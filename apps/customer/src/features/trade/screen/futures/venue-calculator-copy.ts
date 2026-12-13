@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// Standalone margin and P&L calculator on the venue futures desk (J-derivatives-02 #1). English source only.
 export const venueCalculatorCopy = defineCopy('trade.futures.venue.calculator', {
   Heading: 'Margin and P&L calculator',
   Intro: 'Works out the figures from {venue}’s published rules for the numbers you type. Nothing is placed, held or saved.',

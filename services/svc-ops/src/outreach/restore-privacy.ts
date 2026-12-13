@@ -96,7 +96,6 @@ export const erasureArchiveSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Archive identities must be unique and bound' });
   });
 
-/** Owned maintenance metadata only. Protect this independently of backups containing prospect data. */
 export async function exportErasureArchive(sql: Sql) {
   return transaction(
     sql,
@@ -160,7 +159,6 @@ export async function reapplyCompletedErasures(sql: Sql, publisher?: import('./a
   );
 }
 
-/** Never expose the restored database until the independently retained, current archive is applied. */
 export async function applyErasureArchive(
   sql: Sql,
   raw: unknown,

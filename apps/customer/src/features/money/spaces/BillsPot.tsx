@@ -4,11 +4,6 @@ import type { ActionSpec } from '../components';
 import { billsPotCopy } from '../bills-pot-copy';
 import { BANK_SPACES_CLEAR_BILLS_POT, BANK_SPACES_SET_BILLS_POT } from '@intafaced/contracts/bank-spaces-procedures';
 
-/**
- * The bills pot on one of the person's own named spaces (BK-pots-03, J-bank-07 #4): whether this pot pays their bills,
- * and whether a standing order from it that finds too little tops it up from the account first. Each change goes
- * through the review and is the bank's answer; the top-up starts off.
- */
 export function BillsPotState({ space }: { space: Space }) {
   const { t } = billsPotCopy.useCopy();
   if (space.kind !== 'named') return null;

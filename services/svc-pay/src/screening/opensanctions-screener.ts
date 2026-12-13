@@ -3,38 +3,18 @@ import { z } from 'zod';
 import type { ScreeningAnswer } from './decision.js';
 import type { ScreeningScreener, ScreeningSubject } from './guard.js';
 
-/**
- * The OpenSanctions screener, the owner's chosen screening vendor. It asks `/match/default` about one party, scoped with `include_dataset` to exactly the four official lists (OFAC SDN,
- * UN Security Council, EU financial sanctions, UK sanctions list) and nothing else, and maps the reply:
- *
- * - any result OpenSanctions marks `match` (its score at or above the threshold) → `review`: the send is held and queued
- *   for a person, never cleared. Not `refuse`: a score is name-match confidence, not proof it is the listed party, and a
- *   refusal is final with nobody looking; a held send keeps the money still until a person decides.
- * - no result marked `match` → `clear`.
- * - a party this service cannot name → `unavailable` (`party_unresolved`), never clear.
- * - anything else (timeout, network, a status that is not 2xx, a body that is not the documented shape) → `unavailable`
- *   (`provider_down`).
- *
- * The key is read once from settings at boot and only ever put in the `Authorization` header. It is never logged and
- * never part of an answer or a thrown message. A case keeps the factor codes only, never the name it asked about.
- */
 export const OPENSANCTIONS_SCREENER = 'opensanctions';
 export const OPENSANCTIONS_API_KEY_ENV = 'OPENSANCTIONS_API_KEY';
 const OPENSANCTIONS_BASE_URL = 'https://api.opensanctions.org';
-/** The four official lists, exactly as published (OFAC SDN, UN Security Council, EU, UK), by dataset name; no other. */
 const OPENSANCTIONS_DATASETS = ['us_ofac_sdn', 'un_sc_sanctions', 'eu_fsf', 'gb_fcdo_sanctions'] as const;
 
-/** Who a send goes to, as the matcher needs it. Resolved by svc-pay from what it owns; never stored in a case. */
 export interface ScreeningParty {
   readonly schema: 'Person' | 'Organization';
   readonly names: readonly string[];
-  /** YYYY-MM-DD, a person only. */
   readonly birthDate?: string;
-  /** ISO alpha-2: a person's nationality or an organisation's country. */
   readonly country?: string;
 }
 
-/** Null when this service cannot say who the party is: the answer is then unavailable, never clear. */
 export type ScreeningPartyResolver = (subject: ScreeningSubject) => Promise<ScreeningParty | null>;
 
 const QUERY_ID = 'party';
@@ -55,7 +35,6 @@ const MerchantNameRow = z.object({ legal_name: z.string().nullable(), display_na
 const down: ScreeningAnswer = { category: 'unavailable', factors: [{ code: 'provider_down' }] };
 const unresolved: ScreeningAnswer = { category: 'unavailable', factors: [{ code: 'party_unresolved' }] };
 
-/** The match URL with the four lists, built once. */
 function openSanctionsMatchUrl(baseUrl: string = OPENSANCTIONS_BASE_URL): string {
   const url = new URL('/match/default', baseUrl);
   for (const dataset of OPENSANCTIONS_DATASETS) url.searchParams.append('include_dataset', dataset);
@@ -118,12 +97,6 @@ export function createOpenSanctionsScreener(input: {
   };
 }
 
-/**
- * Names the party of a send from what svc-pay itself owns. A payout's party is the business (`pay.merchants`, its
- * legal name, else its display name). A withdrawal's party is a person, whose verified name, birth date and nationality
- * svc-identity owns and does not yet publish to svc-pay through a record: until it does, a withdrawal resolves to
- * nothing and is unavailable, as it is today.
- */
 export function createPayPartyResolver(sql: Sql): ScreeningPartyResolver {
   return async (subject) => {
     if (subject.kind !== 'payout') return null;

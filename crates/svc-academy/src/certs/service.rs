@@ -1,7 +1,3 @@
-//! The certificate methods of `AcademyService` (`academy-service.ts`), statement for statement: progress and grants
-//! with their XP and perks, the issue rules' standing and the sweep, revocation and exceptions, the public check and the
-//! holder's name. Each reads and writes the `academy` schema as the TypeScript does; a grant posts no money.
-
 use std::collections::BTreeSet;
 
 use postgres::{Client, GenericClient, IsolationLevel};
@@ -22,18 +18,14 @@ use crate::db::{self, Store};
 use crate::errors::{AcademyError, Refusal};
 use crate::ports::HostRights;
 
-/// `CERT_ISSUE_SWEEP_BATCH`.
 pub const SWEEP_BATCH: i64 = 100;
-/// `PROGRAMME_CERT_PREFIX`: a programme's certificate is a grant under `programme:<slug>`.
 pub const PROGRAMME_CERT_PREFIX: &str = "programme:";
-/// `HOLDER_NAME_MAX_LENGTH`.
 pub const HOLDER_NAME_MAX_LENGTH: usize = 200;
 
 fn academy(message: impl Into<String>, code: &str) -> Refusal {
     AcademyError::new(message, code).into()
 }
 
-/// `console.error({ err, ... }, msg)`: one line on stderr.
 pub fn log_error(err: &Refusal, fields: &[(&str, &str)], msg: &str) {
     let mut f = vec![("err".to_owned(), Json::str(format!("{err:?}")))];
     f.extend(fields.iter().map(|(k, v)| ((*k).to_owned(), Json::str(*v))));
@@ -41,7 +33,6 @@ pub fn log_error(err: &Refusal, fields: &[(&str, &str)], msg: &str) {
     eprintln!("{}", Json::Object(f).compact());
 }
 
-/// `isPublicId`: 32 lowercase hex characters.
 pub fn is_public_id(value: &str) -> bool {
     value.len() == 32
         && value
@@ -49,14 +40,12 @@ pub fn is_public_id(value: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// `randomPublicId()`: 128 bits from the platform CSPRNG, as hex; never derived from the account or the grant key.
 pub fn random_public_id() -> Result<String, Refusal> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| Refusal::db(e.to_string(), None))?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
-/// `normaliseHolderName`: none clears; a name is trimmed; empty, too long or a control character refuses.
 pub fn normalise_holder_name(raw: Option<&str>) -> Result<Option<String>, Refusal> {
     let Some(raw) = raw else { return Ok(None) };
     let trimmed = js_trim(raw);
@@ -72,7 +61,6 @@ pub fn normalise_holder_name(raw: Option<&str>) -> Result<Option<String>, Refusa
     Ok(Some(trimmed.to_owned()))
 }
 
-/// `AcademyCertIssue`: how a learner's certificate is issued.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
     pub mode: String,
@@ -81,7 +69,6 @@ pub struct Issue {
 }
 
 impl Issue {
-    /// `MANUAL_ISSUE`.
     pub fn manual() -> Issue {
         Issue {
             mode: "manual".to_owned(),
@@ -105,7 +92,6 @@ impl Issue {
     }
 }
 
-/// A grant as the service reads it back: the record, its public code and its status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
     pub grant: Grant,
@@ -113,7 +99,6 @@ pub struct Held {
     pub revoked: bool,
 }
 
-/// `grantCert`'s answer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Granted {
     pub grant: Grant,
@@ -124,7 +109,6 @@ pub struct Granted {
 }
 
 impl Granted {
-    /// The router's output: `{ grant, alreadyGranted, xp, perks }`.
     pub fn json(&self) -> Json {
         Json::obj([
             (
@@ -147,7 +131,6 @@ impl Granted {
     }
 }
 
-/// `academyCertRevocationSchema`.
 fn revocation_columns() -> String {
     format!(
         "public_id, cert_id, proposed_by, approved_by, revoked_by::text, reason, {}",
@@ -167,7 +150,6 @@ fn revocation_of(r: &postgres::Row) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `academyCertExceptionSchema`.
 fn exception_columns() -> String {
     format!(
         "public_id, user_id::text, cert_id, proposed_by, approved_by, granted_by::text, reason, {}",
@@ -188,26 +170,19 @@ fn exception_of(r: &postgres::Row) -> Result<Json, Refusal> {
     ]))
 }
 
-/// Who proposed and who approved a two-person action.
 pub struct Pair<'a> {
     pub proposed_by: &'a str,
     pub approved_by: &'a str,
     pub operator_id: &'a str,
 }
 
-/// The certificate half of `AcademyService`, built once per call (or per sweep) from the service's parts.
 pub struct Certs<'a> {
-    /// The database, or what a store that cannot serve refuses with at the first query.
     pub store: &'a Store,
-    /// `options.certCatalog ?? CERT_CATALOG`.
     pub catalog: &'a [CertDefinition],
     pub xp: &'a dyn Publisher,
     pub host_rights: &'a dyn HostRights,
-    /// `options.certIssueSweepSeconds !== undefined`.
     pub sweep_running: bool,
-    /// `ACADEMY_CERT_ISSUED_ROWS`.
     pub issued_rows: Option<i64>,
-    /// `new Date()` where the TypeScript reads the wall clock.
     pub wall: fn() -> Instant,
 }
 
@@ -216,12 +191,10 @@ impl Certs<'_> {
         db::with_client(self.store.pool()?, f)
     }
 
-    /// `certDefinition(id)`.
     pub fn definition(&self, id: &str) -> Option<&CertDefinition> {
         catalog::by_id(id, self.catalog)
     }
 
-    /// `refuseUnpublishedPath`: a path with no published certificate refuses `academy.certificate_unpublished`.
     pub fn refuse_unpublished_path(&self, path_slug: &str) -> Result<(), Refusal> {
         let path = js_trim(path_slug).to_lowercase();
         if catalog::CERT_PATHS.contains(&path.as_str())
@@ -235,7 +208,6 @@ impl Certs<'_> {
         Ok(())
     }
 
-    /// A published certificate, or `academy.certificate_unpublished` for a path with none, else `academy.cert_not_found`.
     fn known(&self, cert_id: &str) -> Result<&CertDefinition, Refusal> {
         match self.definition(cert_id) {
             Some(c) => Ok(c),
@@ -246,7 +218,6 @@ impl Certs<'_> {
         }
     }
 
-    /// The design store over the same catalogue.
     pub fn designs(&self) -> designs::Designs<'_> {
         designs::Designs {
             store: self.store,
@@ -259,12 +230,10 @@ impl Certs<'_> {
         }
     }
 
-    /// `listCertDefinitions()`.
     pub fn definitions_json(&self) -> Json {
         Json::Array(self.catalog.iter().map(CertDefinition::json).collect())
     }
 
-    /// `certPaths()`.
     pub fn paths_json(&self) -> Json {
         Json::Array(
             catalog::CERT_PATHS
@@ -291,7 +260,6 @@ impl Certs<'_> {
         )
     }
 
-    /// `completedSlugs(userId)`.
     pub fn completed_slugs(&self, user_id: &str) -> Result<BTreeSet<String>, Refusal> {
         self.with(|c| {
             q(
@@ -305,7 +273,6 @@ impl Certs<'_> {
         })
     }
 
-    /// `completionTimes(userId, slugs)`.
     fn completion_times(&self, user_id: &str, slugs: &[String]) -> Result<Vec<i64>, Refusal> {
         if slugs.is_empty() {
             return Ok(Vec::new());
@@ -326,12 +293,10 @@ impl Certs<'_> {
         })
     }
 
-    /// `assessments.passedSlugs(userId, now)`: the passed, unvoided assessments whose result shows by `now`.
     pub fn passed_slugs(&self, user_id: &str, now: i64) -> Result<BTreeSet<String>, Refusal> {
         self.with(|c| crate::assessment::reads::passed_slugs(c, user_id, now))
     }
 
-    /// `existingGrant(userId, certId)`.
     pub fn existing_grant(&self, user_id: &str, cert_id: &str) -> Result<Option<Held>, Refusal> {
         self.with(|c| {
             q(
@@ -360,11 +325,6 @@ impl Certs<'_> {
         })
     }
 
-    /// `insertCertGrant`: a new serial, keeping the design revision active as it is written; nothing when the learner
-    /// already holds this certificate.
-    /// `ON CONFLICT` names no key: the row has three unique keys, `(user_id, cert_id)`, `idempotency_key`
-    /// (`cert:<user>:<cert>`, the same row) and `public_id` (128 random bits), and a target absorbs a clash only on the
-    /// key it names, so two grants racing for the same row raised 23505 on `cert_grants_idempotency_uq` (#8907).
     fn insert_cert_grant(&self, grant: &Grant) -> Result<Option<(Grant, String)>, Refusal> {
         let public_id = random_public_id()?;
         self.with(|c| {
@@ -402,7 +362,6 @@ impl Certs<'_> {
         })
     }
 
-    /// `progressOf(userId, cert)`.
     pub fn progress_of(&self, user_id: &str, cert: &CertDefinition) -> Result<Report, Refusal> {
         let completed = self.completed_slugs(user_id)?;
         let passed = self.passed_slugs(user_id, (self.wall)().0)?;
@@ -416,7 +375,6 @@ impl Certs<'_> {
         )
     }
 
-    /// `issueStanding`: how the learner's certificate stands under its rule, writing nothing but the wait.
     fn issue_standing(
         &self,
         user_id: &str,
@@ -477,7 +435,6 @@ impl Certs<'_> {
         })
     }
 
-    /// `settleCertIssue`: issues the learner's certificate when its rule says it is due; answers how it is issued.
     fn settle_cert_issue(
         &self,
         user_id: &str,
@@ -497,8 +454,6 @@ impl Certs<'_> {
         Ok(issue)
     }
 
-    /// `settleCertificatesNeeding`: after a completion, an Undo or an assessment result, settles every certificate that
-    /// needs `requirement`. A failure is logged and left for the next read or the sweep.
     pub fn settle_certificates_needing(&self, user_id: &str, requirement: &str, now: i64) {
         for cert in self
             .catalog
@@ -515,8 +470,6 @@ impl Certs<'_> {
         }
     }
 
-    /// `issueDueCertificates(now)`: the sweep. Issues every delayed certificate due by `now`, in batches until none is
-    /// left, and answers how many it settled. One failure is logged and left for the next sweep.
     pub fn issue_due_certificates(&self, now: i64) -> Result<i64, Refusal> {
         let mut settled = 0;
         let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -550,8 +503,6 @@ impl Certs<'_> {
         }
     }
 
-    /// `grantCert`: the grant first, then the XP it is worth, then identity's perks (or a refusal). The award is
-    /// published on the already-granted path too: the recovery path for an award the bus missed.
     pub fn grant_cert(
         &self,
         user_id: &str,
@@ -642,7 +593,6 @@ impl Certs<'_> {
         })
     }
 
-    /// `myCertGrants(userId, limit)`: newest first, each printing the design revision it was issued under.
     pub fn my_cert_grants(&self, user_id: &str, requested: Option<f64>) -> Result<Json, Refusal> {
         let limit = sql_list_limit(requested, "academy.my_certs_list_limit_unset", "My certs")?;
         self.with(|c| {
@@ -689,8 +639,6 @@ impl Certs<'_> {
         })
     }
 
-    /// `certProgress`: the caller's progress with how it is issued; a certificate its rule says is due is issued here
-    /// first (the recovery path for an issue a completion did not finish).
     pub fn cert_progress(
         &self,
         user_id: &str,
@@ -720,7 +668,6 @@ impl Certs<'_> {
         Ok((self.progress_of(user_id, cert)?, issue))
     }
 
-    /// `setCertIssueRule`.
     pub fn set_cert_issue_rule(
         &self,
         cert_id: &str,
@@ -748,12 +695,10 @@ impl Certs<'_> {
         )
     }
 
-    /// `certIssueRule(certId)`.
     pub fn cert_issue_rule(&self, cert_id: &str) -> Result<Option<Rule>, Refusal> {
         self.with(|c| issue_rules::rule(c, cert_id))
     }
 
-    /// `certRevocation(publicId, tx)`: the revocation recorded for one issued certificate, or none while it stands.
     pub fn cert_revocation_in<C: GenericClient>(
         c: &mut C,
         public_id: &str,
@@ -783,7 +728,6 @@ impl Certs<'_> {
         .transpose()
     }
 
-    /// `certRevocation(publicId)`.
     pub fn cert_revocation(&self, public_id: &str) -> Result<Option<Json>, Refusal> {
         if !is_public_id(public_id) {
             return Err(academy("Certificate not found", "academy.cert_not_found"));
@@ -791,8 +735,6 @@ impl Certs<'_> {
         self.with(|c| Self::cert_revocation_in(c, public_id))
     }
 
-    /// `revokeCert`: once two people approved it, the grant turns revoked and one record names them; a repeat answers
-    /// the first record. Then the XP goes back.
     pub fn revoke_cert(
         &self,
         public_id: &str,
@@ -856,7 +798,6 @@ impl Certs<'_> {
         Ok(record)
     }
 
-    /// `settleRevokedXp`: a revoked certificate's award is published again, then its reversal. Reported, never thrown.
     pub fn settle_revoked_xp(&self, public_id: &str) -> Option<Emit> {
         let read = self.with(|c| {
             q(
@@ -881,8 +822,6 @@ impl Certs<'_> {
             })
             .transpose()
         });
-        // The read is outside the TypeScript's try: its failure is thrown to the caller there. A failure here is the
-        // only path the TypeScript would have thrown, and the caller has already recorded the revocation.
         let (grant, status) = match read {
             Ok(Some(row)) => row,
             Ok(None) => return None,
@@ -911,8 +850,6 @@ impl Certs<'_> {
         }
     }
 
-    /// `certException(userId, certId, tx)`: the exception already recorded, or none; an unpublished certificate, a held
-    /// one or a revoked one refuses.
     pub fn cert_exception_in<C: GenericClient>(
         &self,
         c: &mut C,
@@ -951,14 +888,11 @@ impl Certs<'_> {
         Ok(None)
     }
 
-    /// `certException(userId, certId)`.
     pub fn cert_exception(&self, user_id: &str, cert_id: &str) -> Result<Option<Json>, Refusal> {
         self.known(cert_id)?;
         self.with(|c| self.cert_exception_in(c, user_id, cert_id))
     }
 
-    /// `grantCertException`: the learner's one ordinary grant without every requirement, and one record naming both
-    /// people, the operator and the reason. The XP is then published as for any grant. A repeat answers the first record.
     pub fn grant_cert_exception(
         &self,
         user_id: &str,
@@ -1026,7 +960,6 @@ impl Certs<'_> {
             .ok_or_else(|| Refusal::db("the exception insert returned no row", None))
             },
         )?;
-        // The grant is the durable fact; the XP is its consequence, published after.
         let grant = self.existing_grant(user_id, cert_id)?;
         if let Some(held) = grant.filter(|h| !h.revoked)
             && let Err(err) = self.xp.publish(&held.grant)
@@ -1040,12 +973,10 @@ impl Certs<'_> {
         Ok(record)
     }
 
-    /// `certTitle`: the published definition's title, or the programme's.
     fn cert_title(&self, cert_id: &str) -> Result<Option<String>, Refusal> {
         let Some(slug) = cert_id.strip_prefix(PROGRAMME_CERT_PREFIX) else {
             return Ok(self.definition(cert_id).map(|c| c.title.clone()));
         };
-        // `programmeRecords.get(slug)`: the programme slice's read, of which the title is read.
         self.with(|c| {
             let w = crate::authoring::programmes::Where {
                 slug: Some(slug),
@@ -1058,7 +989,6 @@ impl Certs<'_> {
         })
     }
 
-    /// `certVerify(publicId)`: exactly the credential's fields; malformed and unknown codes refuse alike.
     pub fn cert_verify(&self, public_id: &str) -> Result<Json, Refusal> {
         if !is_public_id(public_id) {
             return Err(academy("Certificate not found", "academy.cert_not_found"));
@@ -1113,7 +1043,6 @@ impl Certs<'_> {
         Ok(Json::Object(body))
     }
 
-    /// `setCertHolderName`: the holder's consented name on one of their grants, once per client request.
     pub fn set_cert_holder_name(
         &self,
         user_id: &str,
@@ -1194,8 +1123,6 @@ impl Certs<'_> {
     }
 }
 
-/// `assertSqlListLimit` (`sql-list-limit.ts`) and `assertCustomerListLimit` (`learning/limits.ts`), which read alike:
-/// blank, non-finite or below one refuses; otherwise the floor, at most 200.
 pub fn sql_list_limit(limit: Option<f64>, code: &str, label: &str) -> Result<i64, Refusal> {
     let refuse = || {
         academy(
@@ -1210,9 +1137,5 @@ pub fn sql_list_limit(limit: Option<f64>, code: &str, label: &str) -> Result<i64
     if n < 1.0 {
         return Err(refuse());
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a finite whole number, at most 200 once capped"
-    )]
-    Ok((n as i64).min(200))
+    service_kit::json::whole(n.min(200.0)).ok_or_else(refuse)
 }

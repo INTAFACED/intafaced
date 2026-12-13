@@ -1,4 +1,3 @@
-// volt-room: /freeze/confirm
 import { useState } from 'react';
 import { useMounted } from '../../shared/outside';
 import { useLinkToken } from '../../shared/link-token';
@@ -13,13 +12,6 @@ import { IDENTITY_FREEZE_LINK_REDEEM } from '@intafaced/contracts/identity-freez
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Done = { since: string; firstUse: boolean; frozenNow: boolean };
 
-/**
- * /freeze/confirm#token=… : the page a security notice's freeze link opens (I-account-lifecycle-08, J-identity-11 #2).
- * No sign-in: the link is the proof. Opening the page spends nothing, so a mail scanner that fetches the link does not
- * freeze the account; the person presses Freeze my account. The token rides in the fragment, so no server log or
- * Referer ever carries it, and it leaves the address bar once read. A link used
- * before shows the result of its first use and changes nothing. A wrong or dead link is one refusal.
- */
 export function FreezeConfirm() {
   const { t } = freezeConfirmCopy.useCopy();
   const { api } = useSession();

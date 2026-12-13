@@ -1,12 +1,4 @@
-/**
- * One rail try, read from a `rail.authorize` event. The payment's own status
- * stays the column: a later capture is not a new attempt, and deriving the
- * shown payment status from the latest attempt would hide it.
- *
- * `mapsTo` is the fixed map used only while the payment is still at the attempt
- * (pending stays created, authorized stays authorized, a decline is failed).
- */
-export const ATTEMPT_STATUS_MAP = {
+const ATTEMPT_STATUS_MAP = {
   pending: 'created',
   authorized: 'authorized',
   failed: 'failed',

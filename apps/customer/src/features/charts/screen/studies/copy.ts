@@ -1,9 +1,6 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4). Words that name a study, a series, a fact or a refusal are keys here; the formula
-// notation (SMA 20, RSI 14, %K 14, MACD 12 26 9, P, R1) is shown as it is. No vendor or partner name appears in copy.
 const messages = {
-  // The bar and dialog
   Indicators: 'Indicators',
   'Add an indicator': 'Add an indicator',
   'Search indicators': 'Search indicators',
@@ -19,7 +16,6 @@ const messages = {
   'Shown on {interval}': 'Shown on {interval}',
   'Hidden on this interval': 'Hidden on this interval',
   'Not offered on this chart: its market has no such data.': 'Not offered on this chart: its market has no such data.',
-  // An indicator pane's own controls
   '{name} pane': '{name} pane',
   'Move {name} pane up': 'Move {name} pane up',
   'Move {name} pane down': 'Move {name} pane down',
@@ -31,7 +27,6 @@ const messages = {
   'Restore the panes': 'Restore the panes',
   'Move {name} to the main pane': 'Move {name} to the main pane',
   'Move {name} to its own pane': 'Move {name} to its own pane',
-  // The object tree's indicator list
   'Indicators on this chart': 'Indicators on this chart',
   'No indicators on this chart': 'No indicators on this chart.',
   'Hide on {interval}': 'Hide on {interval}',
@@ -72,7 +67,6 @@ const messages = {
   Share: 'Share',
   'Studies on this chart': 'Studies on this chart',
 
-  // Field labels and source names
   Period: 'Period',
   'Conversion (Tenkan)': 'Conversion (Tenkan)',
   'Base (Kijun)': 'Base (Kijun)',
@@ -91,7 +85,6 @@ const messages = {
   typical: 'typical',
   weighted: 'weighted',
 
-  // Categories
   Trend: 'Trend',
   Oscillators: 'Oscillators',
   Volume: 'Volume',
@@ -102,7 +95,6 @@ const messages = {
   Derivatives: 'Derivatives',
   'On-chain': 'On-chain',
 
-  // Study names
   'Simple moving average': 'Simple moving average',
   'Exponential moving average': 'Exponential moving average',
   'Ichimoku Cloud': 'Ichimoku Cloud',
@@ -121,7 +113,6 @@ const messages = {
   'Funding rate': 'Funding rate',
   'On-chain series': 'On-chain series',
 
-  // Series and fact names
   Conversion: 'Conversion',
   Base: 'Base',
   Lagging: 'Lagging',
@@ -161,18 +152,20 @@ const messages = {
   'Prior day': 'Prior day',
   'Trade coverage': 'Trade coverage',
 
-  // Reasons: why a value is not shown
   'Enter a period': 'Enter a period',
   'Enter a value': 'Enter a value',
   'Choose an interval': 'Choose an interval',
   'That input is not one this study reads.': 'That input is not one this study reads.',
-  'Needs {count} bars': 'Needs {count} bars',
-  'Needs {count} bars at {interval}': 'Needs {count} bars at {interval}',
+  'Needs {count} bars': { one: 'Needs {count} bar', other: 'Needs {count} bars' },
+  'Needs {count} bars at {interval}': { one: 'Needs {count} bar at {interval}', other: 'Needs {count} bars at {interval}' },
   'No bars are loaded for this market.': 'No bars are loaded for this market.',
   'This market has no volume in the loaded bars.': 'This market has no volume in the loaded bars.',
   'No public trades for this market.': 'No public trades for this market.',
   'The public trades do not reach the loaded bars.': 'The public trades do not reach the loaded bars.',
-  'Covers the last {count} public trades.': 'Covers the last {count} public trades.',
+  'Covers the last {count} public trades.': {
+    one: 'Covers the last {count} public trade.',
+    other: 'Covers the last {count} public trades.',
+  },
   'The data for this study could not be read. Try again later.': 'The data for this study could not be read. Try again later.',
   'The data for this study was refused.': 'The data for this study was refused.',
   '{series} is not published for {symbol}.': '{series} is not published for {symbol}.',
@@ -191,5 +184,4 @@ export const studiesCopy = defineCopy('charts.studies', messages);
 
 export type StudiesWord = keyof typeof messages;
 
-/** A copy key when the text is one, else the text itself (a formula notation such as "SMA 20"). */
 export const isWord = (text: string): text is StudiesWord => Object.prototype.hasOwnProperty.call(messages, text);

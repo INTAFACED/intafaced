@@ -1,4 +1,3 @@
-// TEST DATA ONLY. Nothing here is a real key, address, secret or event.
 import { createHmac } from 'node:crypto';
 import { NOT_MINE, DAY, iso, ok, page, refuse } from '../../mock/shared.mjs';
 
@@ -11,7 +10,6 @@ const VECTOR = {
 };
 const sign = (secret, ts, body) => createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex');
 
-/** API keys, request signing, webhook endpoints and their deliveries. Identity procedures have no `merchantOps.` prefix. */
 export function createDevelopersMock(ctx) {
   const { scenario, now, state } = ctx;
   const quiet = scenario === 'quiet' || scenario === 'new';
@@ -110,7 +108,6 @@ export function createDevelopersMock(ctx) {
   });
   const canManage = () => WEBHOOK_ROLES.has(ctx.role);
   const secret = (n) => `TEST-secret-${n}-${'x'.repeat(24)}`;
-  /** A key's two signing flags as the service answers them beside its allowlist: what was set here, else the key's own. */
   const signingOf = (keyId) => {
     const key = dev.keys.find((k) => k.id === keyId);
     const set = dev.signing.get(keyId);
@@ -135,9 +132,7 @@ export function createDevelopersMock(ctx) {
             })),
           );
         case 'apiKeys.create': {
-          // A key id is a GUID, as the service's own is (its records check it); 7e57 marks the stand-in's.
           const id = `7e570000-0000-4000-8000-${String(dev.keys.length + 1).padStart(12, '0')}`;
-          // The list shows the start of the very key that was handed out, as the real service does.
           const handedOut = ['test', `TEST-NOT-A-REAL-KEY-${id}`].join('_');
           const prefix = handedOut.slice(0, 9);
           dev.keys.unshift({

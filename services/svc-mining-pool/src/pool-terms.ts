@@ -1,13 +1,5 @@
-/**
- * Pool terms published by the operator.
- *
- * Blank, non-integer, negative, or out-of-range values are null plus a typed
- * reason. Nothing here substitutes a default, and nothing here rewrites a
- * window that already stored its own fee.
- */
-
-export const FEE_UNCONFIGURED = 'fee_unconfigured' as const;
-export const WINDOW_SIZE_UNCONFIGURED = 'window_size_unconfigured' as const;
+const FEE_UNCONFIGURED = 'fee_unconfigured' as const;
+const WINDOW_SIZE_UNCONFIGURED = 'window_size_unconfigured' as const;
 
 export type PoolTerms = {
   readonly feeBps: number | null;
@@ -25,14 +17,13 @@ function integerConfig(raw: string | undefined, allowZero: boolean): number | nu
   return value;
 }
 
-/** Same bounds as `planPplns`: 0 inclusive, 10000 exclusive. */
-export function readFeeBps(raw: string | undefined): { feeBps: number | null; feeReason: typeof FEE_UNCONFIGURED | null } {
+function readFeeBps(raw: string | undefined): { feeBps: number | null; feeReason: typeof FEE_UNCONFIGURED | null } {
   const value = integerConfig(raw, true);
   if (value === null || value < 0 || value >= 10_000) return { feeBps: null, feeReason: FEE_UNCONFIGURED };
   return { feeBps: value, feeReason: null };
 }
 
-export function readWindowSize(raw: string | undefined): {
+function readWindowSize(raw: string | undefined): {
   windowSize: number | null;
   windowSizeReason: typeof WINDOW_SIZE_UNCONFIGURED | null;
 } {

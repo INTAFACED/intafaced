@@ -1,8 +1,3 @@
-/**
- * Plain words for a withdrawal's failure code (W-withdraw-06). `customer` is what the person reads; `support` is what
- * an agent does. A code this map does not know is shown as the raw code with no invented reason, so a new rail code
- * is never dressed up as something it is not.
- */
 export interface FailureReason {
   readonly code: string;
   readonly known: boolean;
@@ -58,7 +53,6 @@ const KNOWN: Record<string, { customer: string; support: string }> = {
   },
 };
 
-/** Codes that are not a stored failure but the sub-status of a blocked or cancelled withdrawal (W-custody-ops-11). */
 const SUB_STATUS: Record<string, { customer: string; support: string }> = {
   'withdrawal.canceled': {
     customer: 'You canceled this withdrawal. Nothing was sent.',
@@ -82,7 +76,6 @@ const SUB_STATUS: Record<string, { customer: string; support: string }> = {
   },
 };
 
-/** Every code this catalog explains, in a stable order. A code not listed is shown raw by `failureReason`. */
 export function listFailureReasons(): FailureReason[] {
   const all = { ...KNOWN, ...SUB_STATUS };
   return Object.keys(all)

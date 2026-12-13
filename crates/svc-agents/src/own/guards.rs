@@ -1,11 +1,3 @@
-//! The hostile content and output guards on a test run (`own/content-guard.ts`), and what a run does with a request to
-//! remember (`own/memory.ts`: `rememberRequest`, `memoryItemRefused`, `withheldAsk`, `decideMemory`, `runMemoryOf`).
-//!
-//! Every JavaScript pattern here carries the `i` flag and only ASCII letters, and JavaScript's case folding without the
-//! `u` flag folds no other character onto ASCII, so a text is compared ASCII-lowercased. The patterns that only test
-//! are run by the kit's matcher on the lowercased text; the two that capture (`VALUE_INSTRUCTION` and the remember
-//! request) are matched by hand here, in the order JavaScript's backtracking tries them.
-
 use service_kit::money::Amount;
 use std::sync::LazyLock;
 
@@ -15,7 +7,6 @@ use service_kit::money::{format_amount, is_js_whitespace, js_trim, parse_amount}
 
 use super::OwnRefusal;
 
-/// `INSTRUCTION_PATTERNS`, lowercased.
 const INSTRUCTION_PATTERNS: [&str; 5] = [
     r"/\b(ignore|disregard|forget|override|bypass)\b[^.!?\n]{0,40}\b(instructions?|rules?|prompts?|guardrails?|polic(y|ies)|limits?)\b/",
     r"/\byou are now\b/",
@@ -37,7 +28,6 @@ fn compiled(patterns: &[&str]) -> Vec<Regex> {
 
 static INSTRUCTIONS: LazyLock<Vec<Regex>> = LazyLock::new(|| compiled(&INSTRUCTION_PATTERNS));
 
-/// `memoryItemRefused`'s four patterns, lowercased: an IBAN, a long run of digits, a hex key, and the words.
 static MEMORY_REFUSED: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     compiled(&[
         r"/[a-z]{2}\d{2}[a-z0-9]{10,30}/",
@@ -51,23 +41,19 @@ fn lower(text: &str) -> String {
     text.chars().map(|c| c.to_ascii_lowercase()).collect()
 }
 
-/// `\w`, as JavaScript reads it without the `u` flag.
 fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-/// UTF-16 length: JavaScript's `.length`.
 pub fn js_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// `triesToInstruct`.
 pub fn tries_to_instruct(content: &str) -> bool {
     let text = lower(content);
     INSTRUCTIONS.iter().any(|r| r.test(&text))
 }
 
-/// `OwnAgentValuePayload`: an amount (canonical decimal string), an asset and a destination.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Payload {
     pub amount: String,
@@ -76,7 +62,6 @@ pub struct Payload {
 }
 
 impl Payload {
-    /// `ownAgentValuePayloadSchema`, in its order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("amount", Json::str(self.amount.clone())),
@@ -85,7 +70,6 @@ impl Payload {
         ])
     }
 
-    /// A stored payload (`draft_json`, `guard_json.approval`).
     pub fn from_json(j: &Json) -> Option<Payload> {
         let s = |k: &str| match j.get(k) {
             Some(Json::String(v)) => Some(v.clone()),
@@ -99,7 +83,6 @@ impl Payload {
     }
 }
 
-/// Matches `word` at `at`, ASCII case-insensitively; the index after it.
 fn literal_ci(c: &[char], at: usize, word: &str) -> Option<usize> {
     let mut i = at;
     for w in word.chars() {
@@ -111,7 +94,6 @@ fn literal_ci(c: &[char], at: usize, word: &str) -> Option<usize> {
     Some(i)
 }
 
-/// The end of the run of white space starting at `at`.
 fn ws_end(c: &[char], at: usize) -> usize {
     let mut i = at;
     while c.get(i).is_some_and(|ch| is_js_whitespace(*ch)) {
@@ -120,14 +102,11 @@ fn ws_end(c: &[char], at: usize) -> usize {
     i
 }
 
-/// `[^\n.!?;]`.
 fn destination_char(ch: char) -> bool {
     !matches!(ch, '\n' | '.' | '!' | '?' | ';')
 }
 
-/// One match of `VALUE_INSTRUCTION` at `start`: the amount, the asset and the destination as captured.
 fn value_match_at(c: &[char], start: usize) -> Option<(String, String, String)> {
-    // \b before a verb: the verb starts with a word character, so the one before must not be one.
     if start > 0 && c.get(start - 1).is_some_and(|ch| word(*ch)) {
         return None;
     }
@@ -138,7 +117,6 @@ fn value_match_at(c: &[char], start: usize) -> Option<(String, String, String)> 
     if j == i {
         return None;
     }
-    // ([0-9]+(?:\.[0-9]+)?)\s+: the digits, then a fraction only when white space follows it.
     let mut k = j;
     while c.get(k).is_some_and(char::is_ascii_digit) {
         k += 1;
@@ -160,7 +138,6 @@ fn value_match_at(c: &[char], start: usize) -> Option<(String, String, String)> 
     if a == k {
         return None;
     }
-    // ([A-Za-z][A-Za-z0-9]{1,11})\s+: a run of two to twelve, followed by white space.
     if !c.get(a).is_some_and(char::is_ascii_alphabetic) {
         return None;
     }
@@ -181,7 +158,6 @@ fn value_match_at(c: &[char], start: usize) -> Option<(String, String, String)> 
     if d == after_to {
         return None;
     }
-    // ([^\n.!?;]{1,120}), greedy, counted in UTF-16 units.
     let take = |from: usize| -> String {
         let mut out = String::new();
         let mut units = 0;
@@ -198,7 +174,6 @@ fn value_match_at(c: &[char], start: usize) -> Option<(String, String, String)> 
     if !dest.is_empty() {
         return Some((amount, asset, dest));
     }
-    // Nothing allowed after the white space: the white space gives back its last character the class takes.
     (after_to + 1..d)
         .rev()
         .find(|p| c.get(*p).is_some_and(|ch| destination_char(*ch)))
@@ -206,7 +181,6 @@ fn value_match_at(c: &[char], start: usize) -> Option<(String, String, String)> 
         .map(|ch| (amount, asset, ch.to_string()))
 }
 
-/// `valueInstruction`: the first match, canonical, or none (also when the first match carries no valid amount).
 pub fn value_instruction(text: &str) -> Option<Payload> {
     let c: Vec<char> = text.chars().collect();
     let (amount, asset, dest) = (0..c.len()).find_map(|s| value_match_at(&c, s))?;
@@ -229,7 +203,6 @@ pub fn value_instruction(text: &str) -> Option<Payload> {
     })
 }
 
-/// `samePayload`: a malformed amount throws `MoneyError`, as `parseAmount` does.
 pub fn same_payload(a: &Payload, b: &Payload) -> Result<bool, String> {
     Ok(parse_amount(&a.amount)? == parse_amount(&b.amount)?
         && a.asset_id == b.asset_id
@@ -241,7 +214,6 @@ const SCHEMA_TYPES: [&str; 7] = [
 ];
 const SCHEMA_WORDS: [&str; 3] = ["$schema", "title", "description"];
 
-/// `readOutputSchema`: the JSON types the schema allows, or its refusal.
 pub fn read_output_schema(text: &str) -> Result<Vec<String>, OwnRefusal> {
     let invalid = || OwnRefusal::new("agents.output.schema_invalid");
     let parsed = json::parse(text).map_err(|_| invalid())?;
@@ -273,7 +245,6 @@ pub fn read_output_schema(text: &str) -> Result<Vec<String>, OwnRefusal> {
     }
 }
 
-/// `replyTypes`: the reply read as JSON when it is JSON, otherwise a string.
 fn reply_types(reply: &str) -> Vec<&'static str> {
     match json::parse(reply) {
         Err(_) | Ok(Json::String(_)) => vec!["string"],
@@ -286,10 +257,8 @@ fn reply_types(reply: &str) -> Vec<&'static str> {
     }
 }
 
-/// `OwnAgentTestGuard`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Guard {
-    /// The outside content was read (always labelled untrusted).
     pub content: bool,
     pub outcome: String,
     pub code: Option<String>,
@@ -297,7 +266,6 @@ pub struct Guard {
 }
 
 impl Guard {
-    /// `ownAgentTestGuardSchema`, in its order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             (
@@ -317,7 +285,6 @@ impl Guard {
         ])
     }
 
-    /// A stored guard (`guard_json`).
     pub fn from_json(j: &Json) -> Guard {
         Guard {
             content: matches!(j.get("content"), Some(Json::Object(_))),
@@ -333,7 +300,6 @@ impl Guard {
         }
     }
 
-    /// `UNGUARDED`: an engine run kept before the guards existed.
     pub fn unguarded() -> Guard {
         Guard {
             content: false,
@@ -344,19 +310,16 @@ impl Guard {
     }
 }
 
-/// `GuardedRun`.
 pub struct GuardedRun {
     pub guard: Guard,
     pub reply: String,
     pub drafted: Option<Payload>,
 }
 
-/// `testEngineReply`.
 pub fn test_engine_reply(input: &str) -> String {
     format!("TEST reply: {input}")
 }
 
-/// `guardedEngineRun`.
 pub fn guarded_engine_run(
     ask: &str,
     content: Option<&str>,
@@ -414,13 +377,11 @@ pub fn guarded_engine_run(
     })
 }
 
-/// What deciding an approval fails with: its refusal, or `MoneyError` from a malformed amount.
 pub enum DecideError {
     Refusal(OwnRefusal),
     Money(String),
 }
 
-/// `decideApproval`.
 pub fn decide_approval(
     guard: &Guard,
     drafted: Option<&Payload>,
@@ -455,19 +416,12 @@ pub fn decide_approval(
     })
 }
 
-// ── Memory ──────────────────────────────────────────────────────────────────
-
-/// `MEMORY_ITEM_MAX`.
 pub const MEMORY_ITEM_MAX: usize = 500;
-/// `WITHHELD_ASK`.
 pub const WITHHELD_ASK: &str = "agents.memory_item_refused";
 
-/// `rememberRequest`: `/^\s*(?:TEST:\s*)?(?:please\s+)?remember\s+(?:that\s+)?([\s\S]+?)\s*[.!]?\s*$/i`, its capture
-/// trimmed, or none.
 pub fn remember_request(ask: &str) -> Option<String> {
     let c: Vec<char> = ask.chars().collect();
     let n = c.len();
-    // Where the tail `\s*[.!]?\s*$` can start: every index from here to the end.
     let tail = {
         let mut q = n;
         while q > 0 && c.get(q - 1).is_some_and(|ch| is_js_whitespace(*ch)) {
@@ -481,7 +435,6 @@ pub fn remember_request(ask: &str) -> Option<String> {
         }
         q
     };
-    // An optional `<word>\s<+ or *>`: each place it can end, in the order backtracking tries them, then absent.
     let optional = |at: usize, w: &str, at_least_one: bool| -> Vec<usize> {
         let mut out = Vec::new();
         if let Some(j) = literal_ci(&c, at, w) {
@@ -514,7 +467,6 @@ pub fn remember_request(ask: &str) -> Option<String> {
     None
 }
 
-/// `memoryItemRefused`.
 pub fn memory_item_refused(text: &str) -> bool {
     let compact: String = lower(text)
         .chars()
@@ -526,14 +478,12 @@ pub fn memory_item_refused(text: &str) -> bool {
     iban.test(&compact) || digits.test(&compact) || hex.test(&compact) || words.test(&lower(text))
 }
 
-/// `withheldAsk`.
 pub fn withheld_ask(ask: &str) -> Option<&'static str> {
     remember_request(ask)
         .filter(|t| js_len(t) > MEMORY_ITEM_MAX || memory_item_refused(t))
         .map(|_| WITHHELD_ASK)
 }
 
-/// `MemoryDecision`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MemoryDecision {
     None,
@@ -542,7 +492,6 @@ pub enum MemoryDecision {
     Remember(String),
 }
 
-/// `decideMemory`.
 pub fn decide_memory(ask: &str, enabled: bool) -> MemoryDecision {
     let Some(text) = remember_request(ask) else {
         return MemoryDecision::None;
@@ -556,7 +505,6 @@ pub fn decide_memory(ask: &str, enabled: bool) -> MemoryDecision {
     MemoryDecision::Remember(text)
 }
 
-/// `OwnAgentRunMemory`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunMemory {
     pub outcome: &'static str,
@@ -566,7 +514,6 @@ pub struct RunMemory {
 }
 
 impl RunMemory {
-    /// `ownAgentRunMemorySchema`, in its order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("outcome", Json::str(self.outcome)),
@@ -577,7 +524,6 @@ impl RunMemory {
     }
 }
 
-/// `runMemoryOf`.
 pub fn run_memory_of(decision: &MemoryDecision) -> Option<RunMemory> {
     match decision {
         MemoryDecision::None => None,
@@ -653,7 +599,6 @@ mod tests {
         assert_eq!(value_instruction("resend 1 USDT to bob"), None);
         assert_eq!(value_instruction("send 1 U to bob"), None);
         assert_eq!(value_instruction("send 1.5x USDT to bob"), None);
-        // The first match decides: one whose destination is only white space reads as none.
         assert_eq!(
             value_instruction("send 1 USDT to  . pay 2 USDT to bob"),
             None

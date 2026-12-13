@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The rate-limits page's words (/developers/rate-limits, DV-limits-01 to 03). Every number on the page comes from the
-// services: the tiers from svc-identity, the costs from the edge. None is written here.
 export const rateLimitsCopy = defineCopy('developers-rate-limits', {
   lead: 'How many calls an API key may make, what each call costs, what a refused call tells you, and how to ask for more.',
   modelTitle: 'How the limit works',
@@ -23,7 +21,10 @@ export const rateLimitsCopy = defineCopy('developers-rate-limits', {
   tier_base: 'Base: every live key',
   tier_sandbox: 'Sandbox: every sandbox key',
   tier_user: 'Per user: all of one account’s keys together',
-  ceiling: 'The most one key may be granted: {count} calls a minute.',
+  ceiling: {
+    one: 'The most one key may be granted: {count} call a minute.',
+    other: 'The most one key may be granted: {count} calls a minute.',
+  },
   ceilingUnset: 'The most one key may be granted is not set, so no higher limit can be granted.',
   costsTitle: 'Cost per route',
   costsLead:
@@ -81,7 +82,7 @@ export const rateLimitsCopy = defineCopy('developers-rate-limits', {
   status_granted: 'Granted',
   status_granted_in_part: 'Granted in part',
   status_refused: 'Refused',
-  answerGranted: 'Granted {count} calls a minute',
+  answerGranted: { one: 'Granted {count} call a minute', other: 'Granted {count} calls a minute' },
   answerNone: '—',
   asOf: 'As of {at}',
   refresh: 'Refresh',

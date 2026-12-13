@@ -1,6 +1,3 @@
-//! The README keeps no hand count of the migrations: `src/migrate.rs` lists them, and a count
-//! written beside it went stale with the next migration (#11684).
-
 #[test]
 fn readme_states_no_migration_count() {
     let readme = include_str!("../README.md");

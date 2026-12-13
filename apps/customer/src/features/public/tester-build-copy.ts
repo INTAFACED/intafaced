@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Shown only on a test build, to the person running it; command names and file names stay as typed.
 const messages = {
   title: 'Tester build',
   intro: 'This is a local test build. Every balance and price in it is TEST, not real money.',

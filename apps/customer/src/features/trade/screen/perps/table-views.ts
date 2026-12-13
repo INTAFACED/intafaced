@@ -1,10 +1,3 @@
-/**
- * Where the perp desk keeps how each of its tables is arranged: in the layout, in the panel the table is drawn in,
- * under `settings.tables[table]`. The layout is the account's (every device that opens it, a phone too, draws the same
- * tables) or, signed out, this browser's. A panel's settings are capped as JSON (`DESK_PANEL_SETTINGS_MAX_CHARS`, past
- * which the whole layouts write is refused), so a change that would pass the cap forgets the tables arranged longest
- * ago, then this table's widths. A kept value this desk can't read is the table's default, never an error.
- */
 import { DESK_PANEL_SETTINGS_MAX_CHARS, type DeskPanel, type DeskPanelSetting } from '@intafaced/contracts/desk-layouts-preferences';
 import type { TableView } from '@intafaced/ui/lit/templates';
 import { z } from 'zod';
@@ -22,13 +15,11 @@ const keptView = z
     w: z.record(key, z.number().int().min(0).max(4096)).optional(),
     sort: z.array(key).max(3).optional(),
     filter: z.record(key, filter).optional(),
-    /** How recently the table was arranged in this panel, against its other tables: higher is newer. */
     n: z.number().int().min(0).optional(),
   })
   .strict();
 type KeptView = z.infer<typeof keptView>;
 
-/** One table's view as the panel keeps it, or null when it keeps none (or none this desk can read). */
 export function readTableView(tables: DeskPanelSetting | undefined, table: string): TableView | null {
   if (!tables || typeof tables !== 'object' || Array.isArray(tables)) return null;
   const parsed = keptView.safeParse(tables[table]);
@@ -37,7 +28,6 @@ export function readTableView(tables: DeskPanelSetting | undefined, table: strin
   return view;
 }
 
-/** The view as it is written: no undefined field and no empty one, but a cleared sort (`sort: []`) kept as cleared. */
 function cleaned(view: TableView): KeptView {
   const out: KeptView = {};
   if (view.order?.length) out.order = [...view.order];
@@ -58,7 +48,6 @@ function cleaned(view: TableView): KeptView {
   return out;
 }
 
-/** The panel's `tables` setting with one table's view kept (newest), the oldest forgotten while the settings pass the cap. */
 export function withTableView(settings: DeskPanel['settings'], table: string, view: TableView): DeskPanelSetting {
   const held = settings.tables;
   const all: Record<string, KeptView> = {};

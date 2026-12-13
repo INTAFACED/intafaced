@@ -10,8 +10,6 @@ import { registerAdminRoutes } from './control-plane.js';
 import { EdgeComplianceQueue } from './compliance-honesty.js';
 import { KillSwitchState } from './kill-switch.js';
 
-// These suites read the live process env for the sanctions-screening posture. An
-// unset APP_ENV is production-like and refuses by design, so they declare the test env.
 vi.stubEnv('APP_ENV', 'test');
 
 const tokens: TokenConfig = {

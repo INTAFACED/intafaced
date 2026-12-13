@@ -47,12 +47,6 @@ function reconciliationAlertError(err: unknown): never {
   throw err;
 }
 
-/**
- * Reconciliation alerts (OPS-reconciliation-03, -04): read, acknowledge, snooze, resolve, accept, the periods' green
- * state and the platform incidents. Without storage every call refuses `ops.alert_storage_unconfigured`; a failed ledger
- * read shows on every answer as the source, never as an empty list. Resolve and accept run on the treasury credential
- * (`admin:treasury`), whose holder is a founder: resolve is that founder alone, accept spends a second founder's approval.
- */
 export function createReconciliationAlertRoutes(
   store: ReconciliationAlertStore | undefined,
   options: { bus?: () => 'attached' | 'detached' } = {},
@@ -130,7 +124,6 @@ export function createReconciliationAlertRoutes(
       .output(opsAlertDetailSchema)
       .mutation(({ ctx, input }) =>
         run((desk) => {
-          // Checked before the second factor and the approval, so a blank note never spends anything.
           if (!input.note.trim()) {
             throw new OpsError(
               OPS_RESOLVE_NOTE_REQUIRED,

@@ -1,9 +1,3 @@
-//! The door against svc-academy's written records (`packages/contracts/src/academy-*-procedures.ts`), read from the
-//! contracts' published schema (`packages/contracts/procedures/svc-academy.schema.json`), so a record added there is held here at
-//! once with no edit. For every tRPC record: the door serves its path, as the same query or mutation, under the same
-//! scope; each refusal it names is a catalogue code (`door/errors_table.rs`) sent with the status it names; and each of
-//! its samples, sent by an operator holding every scope, is refused 400 at the door exactly when the record refuses it
-//! (an accepted one may still be refused by its handler, never for its input).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -42,7 +36,6 @@ fn text(v: &Json, key: &str) -> Option<String> {
     }
 }
 
-/// svc-academy's tRPC records by name.
 fn records() -> Vec<(String, Json)> {
     let schema = json::parse(SCHEMA).unwrap();
     let Some(Json::Object(procedures)) = schema.get("procedures") else {
@@ -58,7 +51,6 @@ fn records() -> Vec<(String, Json)> {
         .collect()
 }
 
-/// A door over a database that is down: what the door decides (input, scope) is answered; a handler fails, never 400.
 fn serve() -> AcademyDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -176,7 +168,6 @@ fn each_named_refusal_is_sent_with_its_status() {
             panic!("{name}: no refusals");
         };
         if !refusals.is_empty() {
-            // An unguarded call sends every refusal as a 500 with its code: it names none.
             assert!(
                 door::call(&path).unwrap().guarded,
                 "{name}: {path} is unguarded, so it sends no named refusal"

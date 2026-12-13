@@ -1,12 +1,3 @@
-/**
- * Per-user preferences. get and set touch only the caller's row.
- * ifVersion is compare-and-set. A replay of the same client id returns the first result. Setting the value the record
- * already holds, at its current version, is stored as it stands: nothing is written, the version stays, and no receipt is kept.
- *
- * A receipt keeps only what a replay needs: the outcome and the version (the value of a replayed set is the value the request
- * carried, which the fingerprint already matched). Receipts older than RECEIPT_RETENTION_DAYS are pruned on the account's next
- * write. A replay past that window is a stale version, so it is a conflict, never a second write.
- */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
@@ -59,8 +50,7 @@ import {
   type TradeViewsValue,
 } from './trade-views.js';
 
-/** How long a receipt is kept. Writes from the account prune the older ones. */
-export const RECEIPT_RETENTION_DAYS = 30;
+const RECEIPT_RETENTION_DAYS = 30;
 
 export type PreferenceNamespace =
   | typeof TRADE_VIEWS_NAMESPACE
@@ -93,12 +83,9 @@ export type PreferenceValue =
   | FavoritesValue
   | SocialSettingsValue;
 
-/** Owner-published settings a value is checked against. Blank means nothing is listed. */
 export type PreferenceSettings = {
   readonly displayCurrencies: readonly string[];
-  /** The watchlist and saved-screen caps. Absent or blank: a write that grows a count past its cap is refused. */
   readonly watchlists?: WatchlistCaps;
-  /** The saved desk layout limits. Absent or blank: a write that needs one is refused. */
   readonly deskLayouts?: DeskLayoutLimits;
 };
 const NO_SETTINGS: PreferenceSettings = { displayCurrencies: [], watchlists: NO_WATCHLIST_CAPS, deskLayouts: NO_DESK_LAYOUT_LIMITS };
@@ -114,7 +101,6 @@ export class PreferencesError extends Error {
   }
 }
 
-/** Each namespace carries its own value shape. */
 export type PreferenceView =
   | { readonly namespace: typeof TRADE_VIEWS_NAMESPACE; readonly version: number; readonly value: TradeViewsValue | null }
   | { readonly namespace: typeof ACCOUNT_DISPLAY_NAMESPACE; readonly version: number; readonly value: AccountDisplayValue | null }
@@ -139,7 +125,6 @@ type StoredResult = {
   code?: typeof PREFERENCES_VERSION_CONFLICT;
 };
 
-/** What a receipt keeps: enough to replay the outcome, no record. */
 type ReceiptResult = { outcome: 'stored' | 'conflict'; version: number };
 
 function callerId(context: Context): string {
@@ -151,13 +136,10 @@ function callerId(context: Context): string {
 }
 
 interface Namespace {
-  /** The value's shape. A value that is not the shape is refused before anything is read or stored. */
   shape: (value: unknown, settings: PreferenceSettings) => PreferenceValue;
-  /** Refuses a write that grows a count past an owner cap, measured against the stored record. Absent for shape-only namespaces. */
   growth?: (next: PreferenceValue, stored: PreferenceValue | null, settings: PreferenceSettings) => void;
 }
 
-/** Every namespace the door stores, each with the check that decides what its value may hold. */
 const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   [TRADE_VIEWS_NAMESPACE]: { shape: (value) => parseTradeViews(value) },
   [ACCOUNT_DISPLAY_NAMESPACE]: { shape: (value, settings) => parseAccountDisplay(value, settings.displayCurrencies) },
@@ -187,9 +169,6 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   [SOCIAL_SETTINGS_NAMESPACE]: { shape: (value) => parseSocialSettings(value) },
 };
 
-/** Every namespace the door stores. The database's `user_preferences_namespace_check` must allow exactly these. */
-export const PREFERENCE_NAMESPACES = Object.keys(NAMESPACES) as PreferenceNamespace[];
-
 function requireNamespace(namespace: string): PreferenceNamespace {
   if (!Object.prototype.hasOwnProperty.call(NAMESPACES, namespace)) {
     throw new PreferencesError(`${PREFERENCES_NAMESPACE_UNKNOWN}: ${namespace}`, PREFERENCES_NAMESPACE_UNKNOWN);
@@ -197,7 +176,6 @@ function requireNamespace(namespace: string): PreferenceNamespace {
   return namespace as PreferenceNamespace;
 }
 
-/** A check's refusal, with the code it carries (or the invalid-value code when it carries none). */
 function refusedAs(err: unknown): PreferencesError {
   const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : PREFERENCES_VALUE_INVALID;
   return new PreferencesError(code, code);
@@ -254,7 +232,6 @@ export async function setPreferences(
         throw new PreferencesError(PREFERENCES_IDEMPOTENCY_CONFLICT, PREFERENCES_IDEMPOTENCY_CONFLICT);
       }
       if (prior.result.outcome === 'stored') return { outcome: 'stored', namespace, version: prior.result.version, value } as StoredResult;
-      // A replayed conflict answers with the record as it stands now, which is what the caller needs to rebase.
       const [now] = await tx<Array<{ version: string; value: PreferenceValue }>>`
         SELECT version::text AS version, value FROM user_preferences WHERE user_id = ${userId} AND namespace = ${namespace}
       `;
@@ -283,12 +260,8 @@ export async function setPreferences(
         value: currentValue,
       };
     } else if (current && stableJson(value) === stableJson(currentValue)) {
-      // Saving what the record already holds changes nothing: no write, the record keeps its version, and no receipt is
-      // kept, so a client whose request id names only the version it read can still send its next change under that id.
-      // Sending this request again is the same no-op, or a conflict once the record has moved on.
       return { outcome: 'stored', namespace, version: currentVersion, value: currentValue } as StoredResult;
     } else {
-      // A refusal here stores no receipt, so the same request can be sent again once the cap allows it.
       try {
         NAMESPACES[namespace].growth?.(value, currentValue, settings);
       } catch (err) {
@@ -325,8 +298,6 @@ export async function setPreferences(
       RETURNING client_request_id
     `;
     if (kept.length === 0) {
-      // An identical request committed first (this transaction's snapshot predates it). A serialization failure makes the
-      // transaction run again on a fresh snapshot, and that run replays the first request's receipt.
       throw Object.assign(new Error('receipt written by a concurrent request'), { code: '40001' });
     }
     return result;

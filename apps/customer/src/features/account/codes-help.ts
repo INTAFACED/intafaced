@@ -1,12 +1,7 @@
 import { TOTP_STEP_SECONDS } from '@intafaced/contracts/identity';
 
-/** A device clock this far from ours, either way, can make codes fail near the change of a code: half a code's life. */
 export const DRIFT_LIMIT_SECONDS = TOTP_STEP_SECONDS / 2;
 
-/**
- * How far this device's clock is from the service's, in whole seconds (positive: the device is ahead). The service's time
- * is read at about the middle of the round trip, so the device time compared is the middle of sent and received.
- */
 export function clockDriftSeconds(serverNow: string, sentAtMs: number, receivedAtMs: number): number {
   const server = Date.parse(serverNow);
   if (!Number.isFinite(server)) throw new Error('server time unreadable');

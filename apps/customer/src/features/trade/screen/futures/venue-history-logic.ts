@@ -1,7 +1,6 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueFill } from '../../venue-api';
 
-/** One closed position in History (J-derivatives-01 #11): its realised result and fees, from its own fills on the venue. */
 export interface ClosedPosition {
   readonly symbol: string;
   readonly closedAt: string;
@@ -21,13 +20,6 @@ interface Open {
 
 const flat = (): Open => ({ held: 0n, realised: 0n, venueFee: 0n, builderFee: 0n, closing: false, lastAt: '' });
 
-/**
- * The closed positions the venue's fills record, newest first. Each market's fills are walked oldest first: a position
- * starts from flat and closes when its fills bring it back to flat, so a position still open, and the fees its opening
- * fills paid, never reach a closed row. A fill that turns the position over gives the closed one its closing part's share
- * of the fill's fees and its whole realised result; the rest of its fees open the new side. Closing fills whose opening
- * fell before the fills read form one row of their own, ended by the next opening fill.
- */
 export function closedPositionsOf(fills: readonly VenueFill[]): ClosedPosition[] {
   const closed: ClosedPosition[] = [];
   const bySymbol = new Map<string, VenueFill[]>();

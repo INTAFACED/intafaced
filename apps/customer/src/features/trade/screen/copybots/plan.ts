@@ -1,6 +1,3 @@
-// The TWAP slice plan the customer sees before they start. It repeats the service's own split (svc-trade
-// algo/schedule.ts): N = floor(duration / interval), at least 1; equal slices, the last takes the remainder; each
-// slice snaps down to the market's lot; what cannot form a lot is dropped and shown as "left out". Exact decimals only.
 import { dec, str, type Scaled } from '../../../../data/decimal';
 
 export type PlanInput = { totalQty: string; durationMs: number; sliceIntervalMs: number; lotSize: string };
@@ -33,7 +30,6 @@ export function planSlices(input: PlanInput): Plan {
   return { ok: true, slices: kept.length, perSlice: str(first), lastSlice: str(end), planned: str(planned), leftOut: str(total - planned) };
 }
 
-/** "10", "1.5" minutes to milliseconds; null for anything that is not a whole number of seconds >= 1. */
 export function minutesToMs(minutes: string): number | null {
   const parsed = dec(minutes);
   if (parsed === null || parsed <= 0n) return null;

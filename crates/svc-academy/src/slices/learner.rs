@@ -1,13 +1,3 @@
-//! The learner slice: the calls the door table gives `Slice::Learner`, answered as `router.ts` and
-//! `learners/learner-desk-router.ts` answer them: the learner path and its enrolment, My learning and progress, the
-//! planner, the video position, Complete and Undo, the courses staff made on the learner side (catalogue, page,
-//! private links, enrolment), course purchases and their staff refund, and the learner desk's access records.
-//!
-//! Each call first meets a service that refuses every method ([`enter`]), except where the TypeScript checks something
-//! before it calls the service (`videoProgress.watched` checks the video is on the spine; a learner-desk change checks
-//! the session may change a learner). The checks a method makes before its first query run before the store is asked:
-//! the learner modules take the store and reach it at their first statement.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 
@@ -24,7 +14,6 @@ use crate::learner::store::Store as Customer;
 use crate::learner::video;
 use crate::slices::{Answer, not_ported};
 
-/// A call into `AcademyService`: a service that refuses every method refuses here, before anything else runs.
 fn enter(ctx: &Ctx<'_>) -> Result<(), Refusal> {
     match ctx.store {
         Store::Refuses(r) => Err(r.clone()),
@@ -48,7 +37,6 @@ fn flag(input: &Value, key: &str) -> bool {
     input.get(key).truthy()
 }
 
-/// A whole-number owner value from the loaded settings, or none while blank.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the environment schema admits only whole numbers in range"
@@ -60,18 +48,15 @@ pub fn setting_int(ctx: &Ctx<'_>, key: &str) -> Option<i64> {
     }
 }
 
-/// `new Date(text)` in epoch milliseconds, for an input the schema already checked as an instant.
 fn instant(text: &str) -> Option<i64> {
     service_kit::time::js_date(text).map(|t| t.0)
 }
 
-/// `mayChange(ctx)`: the session holds `admin:write`.
 fn may_change(ctx: &Ctx<'_>) -> bool {
     ctx.principal
         .is_some_and(|p| p.scopes.iter().any(|s| s == "admin:write"))
 }
 
-/// `changer(ctx)`: who changes a learner, or `academy.permission_denied` for a session that may only read.
 fn changer<'a>(ctx: &'a Ctx<'_>) -> Result<&'a str, Refusal> {
     if !may_change(ctx) {
         return Err(AcademyError::new(
@@ -96,7 +81,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
     let now = ctx.now.0;
     let user = ctx.user_id();
     let store = ctx.store;
-    // `settleCertificatesNeeding` and `settleProgrammesHolding`, which every completion path calls after it records.
     let certificates_needing = |user_id: &str, slug: &str, at: i64| {
         crate::certs::settle_needing(
             store,
@@ -138,7 +122,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
     };
     let desk = || Desk { pool: store };
 
-    // `requireSpineItem` runs before the service is called.
     if ctx.call.path == "videoProgress.watched" {
         let slug = text(input, "videoSlug");
         video::require_spine_item(slug)?;
@@ -158,10 +141,8 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             ),
         ])));
     }
-    // A learner-desk change names its changer before the service is called.
     let operator = match ctx.call.path {
         "admin.markCompleteFor" | "admin.grantAccess" | "admin.reinstateAccess" => {
-            // `expiresAt: new Date(..)` is built before `actorId: changer(ctx)`; it cannot fail.
             Some(changer(ctx)?)
         }
         _ => None,
@@ -170,7 +151,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
     let operator = operator.unwrap_or(user);
 
     let out = match ctx.call.path {
-        // ── The learner path ──
         "courseEnrolment" => learning().course_enrolment(user, text(input, "slug"), now)?,
         "enrolCourse" => {
             learning().enrol_course(user, text(input, "slug"), text(input, "track"), now)?
@@ -210,7 +190,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             now,
         )?,
 
-        // ── The planner ──
         "planner.get" => planner().read(user, now)?,
         "planner.addTodo" => {
             planner().add_todo(user, text(input, "clientKey"), text(input, "text"), now)?
@@ -227,7 +206,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
         )?,
         "planner.sendGoalReminder" => planner().send_goal_reminder(user)?,
 
-        // ── Courses staff made, on the learner side ──
         "publicCourseByLink" => preview().by_link(text(input, "slug"), text(input, "key"), now)?,
         "publicAuthoredCourses"
         | "publicAuthoredCourse"
@@ -259,7 +237,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             }
         }
 
-        // ── Course purchases ──
         "coursePurchase" => purchases().view(user, text(input, "slug"))?,
         "buyCourse" => purchases().buy(user, text(input, "slug"), text(input, "wallet"), now)?,
         "submitCoursePayment" => {
@@ -271,7 +248,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             purchases().refund(text(input, "key"), text(input, "reason"), user, now)?
         }
 
-        // ── Staff: preview and private links ──
         "admin.previewCourse" => preview().preview(text(input, "courseId"), now)?,
         "admin.privateLinks" => preview().links(text(input, "courseId"))?,
         "admin.createPrivateLink" => {
@@ -281,7 +257,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             preview().revoke_link(text(input, "linkId"), text(input, "reason"), user, now)?
         }
 
-        // ── Staff: the learner desk, grants and reports ──
         "admin.learnerProgress" => desk().progress(text(input, "userId"), may_change(ctx))?,
         "admin.markCompleteFor" => learning().staff_mark_complete(
             text(input, "userId"),
@@ -322,7 +297,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             change(target, "access reinstated")
         }
         "admin.grantAudit" => {
-            // The owner's size, or fewer when the caller asks for fewer: never more, and never a default.
             let owner = setting_int(ctx, "ACADEMY_GRANT_AUDIT_PAGE_SIZE");
             #[expect(clippy::cast_precision_loss, reason = "a page size of at most 200")]
             let limit = owner.map(|o| number(input, "limit").map_or(o as f64, |l| l.min(o as f64)));

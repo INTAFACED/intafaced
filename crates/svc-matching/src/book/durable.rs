@@ -1,7 +1,3 @@
-//! The words a durable snapshot is written in (#11465): every amount a decimal string, every count a decimal string,
-//! every absent value `null`, and a pair a two-item list. Each book part writes its own state with these and reads it
-//! back with [`D`], so a book restored from a snapshot is the book that wrote it, field for field.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 
@@ -35,7 +31,6 @@ pub(crate) fn list<T>(items: impl IntoIterator<Item = T>, f: impl Fn(T) -> Json)
     Json::Array(items.into_iter().map(f).collect())
 }
 
-/// Reads one value of a snapshot; each miss names what it expected.
 #[derive(Clone, Copy)]
 pub(crate) struct D<'a>(pub &'a Json);
 
@@ -96,7 +91,6 @@ impl<'a> D<'a> {
         }
     }
 
-    /// A two-item list.
     pub(crate) fn pair(self) -> Result<(D<'a>, D<'a>), StateError> {
         match self.0 {
             Json::Array(items) => match items.as_slice() {

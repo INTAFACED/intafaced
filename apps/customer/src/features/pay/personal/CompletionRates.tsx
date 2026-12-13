@@ -9,11 +9,6 @@ import { completionCopy } from './completion-copy';
 import { CompletionRatesByPeriod } from './completion-rates-view';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * The person's own completion rate on their trading page, and their one appeal: an order they were a party to that
- * reached escrow and ended cancelled or disputed, with a reason. Support decides it; the page shows what the service
- * holds, never a guess.
- */
 export function OwnCompletion({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   return userId ? <OwnCompletionOf pay={pay} userId={userId} /> : null;
 }
@@ -69,7 +64,6 @@ function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
 function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }) {
   const { t, requestedLocale } = completionCopy.useCopy();
   const formId = useId();
-  // The orders an appeal can name: cancelled or disputed after escrow (the ones the rate counts against the person).
   const orders = useResource(
     async (signal): Promise<ApiResult<Trade[]>> => {
       const [cancelled, disputed] = await Promise.all([
@@ -113,7 +107,6 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
           >
             <h3 id={formId}>{t('appealForm')}</h3>
             <p className="lt-muted">{t('appealOnce')}</p>
-            {/* The kit's select is named by its own word only (aria-labelledby), never by every option's text. */}
             <Select
               label={t('appealOrder')}
               value={tradeId}

@@ -172,7 +172,6 @@ if (!available) {
         grantorScopes: ['trade:read'],
       });
 
-      // Simulate a stale/corrupted foreign account_id binding directly in storage.
       await db.sql`UPDATE api_keys SET account_id = ${bobSub.id} WHERE id = ${aliceKey.id}`;
 
       await expect(assertApiKeyAccount(db.sql, alice.userId, aliceKey.id, bobSub.id)).rejects.toMatchObject({
@@ -194,7 +193,6 @@ if (!available) {
         grantorScopes: ['trade:read'],
       });
 
-      // Hold a row lock on the sub-account in an open transaction that revokes it, while bindApiKeyAccount races in.
       let releaseRevoke!: () => void;
       const revokeLocked = new Promise<void>((resolve) => {
         releaseRevoke = resolve;
@@ -211,17 +209,14 @@ if (!available) {
       });
 
       await lockReady;
-      // Attach the rejection handler immediately so a refusal landing before revokeTx resolves is never unhandled.
       const bindAttempt = bindApiKeyAccount(db.sql, session.userId, key.id, sub.id);
       const bindRefused = expect(bindAttempt).rejects.toMatchObject({ code: 'auth.account_revoked' });
-      // Let bindAttempt reach the sub_accounts lock while the revoke transaction is still open.
       for (let i = 0; i < 5; i += 1) {
         await db.sql`SELECT 1`;
       }
       releaseRevoke();
       await revokeTx;
 
-      // With row-locking inside a transaction, bind waits for the revoke commit and refuses with auth.account_revoked.
       await bindRefused;
 
       const rows = await db.sql<Array<{ account_id: string | null }>>`SELECT account_id FROM api_keys WHERE id = ${key.id}`;
@@ -230,7 +225,6 @@ if (!available) {
         code: 'auth.account_mismatch',
       });
 
-      // Reverse order: if bind commits first and revoke commits right after, the stale binding is immediately unusable.
       const sub2 = await auth.createSubAccount(session.userId, 'race-sub-2', 'bot');
       await bindApiKeyAccount(db.sql, session.userId, key.id, sub2.id);
       await auth.revokeSubAccount(session.userId, sub2.id);
@@ -255,7 +249,6 @@ if (!available) {
       });
       await bindApiKeyIpAllowlist(db.sql, session.userId, created.id, ['203.0.113.1', '203.0.113.2', '203.0.113.3']);
 
-      // Run multiple concurrent pairs to prove no lost update occurs under contention.
       for (let i = 0; i < 5; i += 1) {
         await bindApiKeyIpAllowlist(db.sql, session.userId, created.id, ['203.0.113.1', '203.0.113.2', '203.0.113.3']);
         await Promise.all([
@@ -312,7 +305,6 @@ if (!available) {
         expect(row?.product_scopes).toEqual(['trade']);
       }
 
-      // Concurrent key revoke while unbind races in must refuse with auth.not_found.
       await bindApiKeyProductScope(db.sql, session.userId, created.id, ['trade', 'p2p'], ['trade:read', 'p2p:read']);
       let releaseRevoke!: () => void;
       const revokeGate = new Promise<void>((resolve) => {
@@ -328,7 +320,6 @@ if (!available) {
         await revokeGate;
       });
       await locked;
-      // Attach the rejection handler immediately so a refusal landing before revokeTx resolves is never unhandled.
       const unbindAttempt = unbindApiKeyProductScope(db.sql, session.userId, created.id, 'p2p');
       const unbindRefused = expect(unbindAttempt).rejects.toMatchObject({ code: 'auth.not_found' });
       for (let i = 0; i < 5; i += 1) {
@@ -403,7 +394,6 @@ if (!available) {
       const bob = await register(auth);
       const app = await mountAttribution(auth);
       try {
-        // 1. Live session returns durable owner userId (never null).
         const liveRes = await app.inject({
           method: 'POST',
           url: '/trpc/attribution.assert',
@@ -421,7 +411,6 @@ if (!available) {
           },
         });
 
-        // 2. Fabricated / unknown sessionId refuses (never echoed back as valid).
         const unknownRes = await app.inject({
           method: 'POST',
           url: '/trpc/attribution.assert',
@@ -430,7 +419,6 @@ if (!available) {
         });
         expect(unknownRes.statusCode).toBe(404);
 
-        // 3. Another user's live sessionId refuses for a principal caller.
         const foreignRes = await app.inject({
           method: 'POST',
           url: '/trpc/attribution.assert',
@@ -439,7 +427,6 @@ if (!available) {
         });
         expect(foreignRes.statusCode).toBe(404);
 
-        // 4. Live key paired with a foreign/fabricated sessionId refuses (never stamps unverified sessionId).
         const aliceKey = await auth.createApiKey({
           userId: alice.userId,
           name: 'attr-key',
@@ -454,7 +441,6 @@ if (!available) {
         });
         expect(mixedRes.statusCode).toBe(404);
 
-        // 5. Verified service caller gets durable session owner for a live session.
         const svcBody = JSON.stringify({ sessionId: bob.sessionId });
         const svcLive = await app.inject({
           method: 'POST',
@@ -468,7 +454,6 @@ if (!available) {
           userId: bob.userId,
         });
 
-        // 6. Expired session refuses for both owner and service caller.
         await db.sql`UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE id = ${bob.sessionId}`;
         const expiredRes = await app.inject({
           method: 'POST',
@@ -478,7 +463,6 @@ if (!available) {
         });
         expect(expiredRes.statusCode).toBe(404);
 
-        // 7. Frozen user refuses even if the session row itself is unrevoked and unexpired.
         await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${alice.userId}`;
         const frozenRes = await app.inject({
           method: 'POST',
@@ -488,7 +472,6 @@ if (!available) {
         });
         expect(frozenRes.statusCode).toBe(404);
 
-        // 8. Revoked session refuses.
         const carol = await register(auth);
         await auth.logout(carol.refreshToken);
         const revokedRes = await app.inject({
@@ -536,7 +519,6 @@ if (!available) {
       );
       await expect(store.refreshFromAuthSessions()).rejects.toThrow('database connection lost');
 
-      // Mounted HTTP routes must surface 500 instead of fabricating 503 no_live_session_store or 409 session_authority_denied.
       const app = Fastify({ logger: false });
       registerNavigatorSessionRoutes(app, { internalSecret: INTERNAL_SECRET, store, bodyBind: 'require' });
       await app.ready();

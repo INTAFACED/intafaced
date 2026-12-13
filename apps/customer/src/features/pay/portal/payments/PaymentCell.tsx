@@ -3,7 +3,6 @@ import type { PortalApi } from '../api';
 import { shortId } from '../model';
 import { portalCopy } from './copy';
 
-/** The payment a row is about: its reference and its customer. Reads the payment once the row is on screen; until then, and if that read fails, the reference alone. */
 export function PaymentCell({ portal, paymentId }: { portal?: PortalApi; paymentId: string }) {
   const { t } = portalCopy.useCopy();
   const payment = useResource(

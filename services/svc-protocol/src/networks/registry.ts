@@ -7,19 +7,12 @@ import { FORBIDDEN_NETWORK_KINDS, NETWORK_KIND_FORBIDDEN, networkEntrySchema } f
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { parseDeploymentRegistry } from '../deployments/registry.js';
 
-/**
- * The owner-published network registry and router versions, served by `networks.list` and `deployments.list`.
- *
- * The files are `deployments/networks.json` and `deployments/router-versions.json`. A network can be `testnet`, `local` or
- * `unconfirmed`. A registry file that names `mainnet` or `intachain` is refused at load (`protocol.network_kind_forbidden`):
- * a label is never unlocked by editing a line in a data file. Every field the owner has not published stays null.
- */
 const deploymentsDir = join(dirname(fileURLToPath(import.meta.url)), '../../deployments');
 const networksRegistryPath = join(deploymentsDir, 'networks.json');
-export const routerVersionsPath = join(deploymentsDir, 'router-versions.json');
-export const baseSepoliaDeploymentPath = join(deploymentsDir, 'base-sepolia.json');
+const routerVersionsPath = join(deploymentsDir, 'router-versions.json');
+const baseSepoliaDeploymentPath = join(deploymentsDir, 'base-sepolia.json');
 
-export class NetworkRegistryError extends Error {
+class NetworkRegistryError extends Error {
   constructor(
     readonly code: string,
     message: string,
@@ -29,11 +22,7 @@ export class NetworkRegistryError extends Error {
   }
 }
 
-/**
- * An RPC URL is served to every visitor, so one that carries a credential is refused at load: userinfo, a query string, a
- * fragment, or a path segment that looks like an API key (20+ characters of letters, digits, `_` or `-`).
- */
-export function rpcUrlCarriesCredential(raw: string): boolean {
+function rpcUrlCarriesCredential(raw: string): boolean {
   let url: URL;
   try {
     url = new URL(raw);
@@ -79,16 +68,10 @@ const routerVersionFileSchema = z.array(
 );
 export type RouterVersionRow = z.infer<typeof routerVersionFileSchema>[number];
 
-export function parseRouterVersions(json: unknown): RouterVersionRow[] {
+function parseRouterVersions(json: unknown): RouterVersionRow[] {
   return routerVersionFileSchema.parse(json);
 }
 
-/**
- * `PROTOCOL_TEST_NETWORKS_REGISTRY`, read once at boot: the network registry file `networks.list` serves. Blank serves the
- * owner's `deployments/networks.json`. LOCAL TEST only: `TEST:<absolute path>` serves a TEST-labelled registry instead, so a
- * journey can see what a published network adds to a wallet (J-dex-protocol-01 #6, #7); it refuses to boot outside APP_ENV
- * dev or test, and the file is parsed at boot under the same rules as the owner's (no mainnet, no credential in an RPC URL).
- */
 export function networksRegistryPathFromSetting(raw: string | undefined, rawAppEnv: string | undefined): string {
   const value = raw?.trim() ?? '';
   if (!value) return networksRegistryPath;
@@ -107,7 +90,6 @@ export const loadNetworkRegistry = (path = networksRegistryPath): NetworkEntry[]
   parseNetworkRegistry(JSON.parse(readFileSync(path, 'utf8')));
 const loadRouterVersions = (path = routerVersionsPath): RouterVersionRow[] => parseRouterVersions(JSON.parse(readFileSync(path, 'utf8')));
 
-/** The deployed-contract registry for a chain, in the wire shape. Null when no deployment is recorded for that chain. */
 export function deploymentsFor(
   chainId: number,
   sources: { deployments?: unknown; routers?: RouterVersionRow[] } = {},
@@ -146,10 +128,6 @@ export function deploymentsFor(
   };
 }
 
-/**
- * Mainnet unless the owner's network registry names this chain `testnet` or `local`. An unknown or `unconfirmed` chain is
- * treated as mainnet, so what refuses on mainnet (`audit.external`) refuses there too.
- */
 export function chainIsMainnet(chainId: number, networks: ReadonlyArray<{ chainId: number; kind: string }>): boolean {
   const entry = networks.find((n) => n.chainId === chainId);
   return !(entry && (entry.kind === 'testnet' || entry.kind === 'local'));

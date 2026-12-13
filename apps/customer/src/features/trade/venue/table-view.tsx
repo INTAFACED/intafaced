@@ -1,10 +1,3 @@
-/**
- * A desk table the person arranges: which columns show, their order and width, sorting by several columns and a
- * filter per column, through the kit Table's own settings (`view`). The desk around it keeps each table's view by
- * `table` (the perp desk: in the layout's panel, so every device that opens the layout draws the table the same); with
- * none, a view lasts as long as the table is on screen. The person's own change shows at once, whatever keeping it comes
- * to. One pipe for every desk table: filter, then sort (money compared as decimals, never floats).
- */
 import {
   filterRows,
   sortRowsBy,
@@ -29,27 +22,17 @@ export interface TableViews {
 const TableViewsContext = createContext<TableViews | null>(null);
 export const TableViewsProvider = TableViewsContext.Provider;
 
-/**
- * Where a desk table draws its settings key instead of beside the table: its panel's head, before the ⋮ (the redesign's
- * Recent orders and Positions heads, S01). Undefined outside such a panel; null until the head is drawn.
- */
 const TableKeyAtContext = createContext<HTMLElement | null | undefined>(undefined);
 export const TableKeyAtProvider = TableKeyAtContext.Provider;
 
-/**
- * A table's sortable and filterable columns, by column key: how each compares, the value it compares and filters by, and
- * its filter (text by default, a range for a figure; `false`: none).
- */
 export type DeskColumnKeys<Row> = Readonly<
   Record<string, { type: SortType; value: (row: Row) => string | null; filter?: ColumnFilterKind | false }>
 >;
 
-/** The keys as the kit's sort and filter read them. */
 export function sortableOf<Row>(keys: DeskColumnKeys<Row>): SortableColumn<Row>[] {
   return Object.entries(keys).map(([id, k]) => ({ id, sortType: k.type, value: k.value }));
 }
 
-/** The kit's words for an arranged table, in this desk's copy. */
 function useTableViewWords(): TableViewWords {
   const { t } = tableViewCopy.useCopy();
   return useMemo(
@@ -90,11 +73,6 @@ function useTableViewWords(): TableViewWords {
   );
 }
 
-/**
- * One desk table, arranged: off, the rows and columns as given; on, the rows the filters keep in the kept sort (else
- * `opening`), each listed column given its header button, and the table its settings. `fixed` names the columns that
- * never move or hide (the row's name first); a column with no header (a row's keys) stays last.
- */
 export function useDeskTable<Row>(
   table: string,
   rows: readonly Row[],

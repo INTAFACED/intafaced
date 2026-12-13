@@ -30,13 +30,6 @@ import {
 } from './release-step-up.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-trade-orders-07 and -16: a release is confirmed with a fresh passkey or authenticator code. Identity's single-use
- * same-person approval for exactly this order releases it once and opens a ten-minute release window for that session.
- * Without it, with an API key, in another session, after the window, or with a spent approval, nothing is decided and
- * the escrow stays held. A second press on a released order returns that order and posts nothing.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -50,7 +43,6 @@ const OTHER_SESSION = '66666666-6666-4666-8666-666666666666';
 const ASSET = 'USDT';
 const SECRET = 'p2p-release-step-up-edge-secret-long';
 
-/** What identity's consume does for a same-person row: hash, target, user and session must all match the mint. */
 function identity() {
   const minted = new Map<string, { userId: string; sessionId: string; payloadHash: string }>();
   const consumed = new Map<string, string>();
@@ -97,7 +89,6 @@ function identity() {
   return {
     consumer,
     calls,
-    /** Identity's `stepUp.complete` for releasing `tradeId`, as `userId` in `sessionId`. */
     mint(tradeId: string, userId = MAKER, sessionId = SESSION): string {
       const approvalId = crypto.randomUUID();
       minted.set(approvalId, { userId, sessionId, payloadHash: releaseStepUpPayloadHash(userId, tradeId) });
@@ -192,7 +183,6 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
     );
   }
 
-  /** A TEST order of 10 USDT the buyer marked paid. */
   async function paidOrder() {
     const offer = await p2p.createOffer({
       makerId: MAKER,
@@ -247,14 +237,12 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
     const id = identity();
     const c = caller(createReleaseStepUp({ sql, approvals: id.consumer }));
     const approvalId = id.mint(tradeId);
-    // The review shows what the release will post: the fee frozen at take (100 bps here) off the escrowed 10.
     expect(await c.trades.get({ tradeId })).toMatchObject({
       releasePreview: { fee: '0.1', netAmount: '9.9' },
       fee: null,
       escrowHeld: '10',
     });
     const released = await c.trades.confirmReceived({ tradeId, stepUpApprovalId: approvalId });
-    // Posted: nothing of this order is left in escrow, and the fee is the published rate it was taken under.
     expect(await c.trades.get({ tradeId })).toMatchObject({
       releasePreview: null,
       fee: '0.1',
@@ -275,7 +263,6 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
     });
     expect(releases()).toHaveLength(1);
 
-    // Pressed again, with the same confirmation or none at all: the same order, nothing posted, identity not asked.
     expect(await c.trades.confirmReceived({ tradeId, stepUpApprovalId: approvalId })).toEqual(released);
     expect(await c.trades.confirmReceived({ tradeId })).toEqual(released);
     expect(id.calls).toHaveLength(1);
@@ -309,13 +296,11 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
     const id = identity();
     const c = caller(createReleaseStepUp({ sql, approvals: id.consumer }));
     const approvalId = id.mint(first);
-    // Identity refuses the hash of the other order.
     await expect(c.trades.confirmReceived({ tradeId: second, stepUpApprovalId: approvalId })).rejects.toMatchObject({
       cause: { code: 'auth.step_up_failed' },
     });
     await stillHeld(second);
     await c.trades.confirmReceived({ tradeId: first, stepUpApprovalId: approvalId });
-    // Spent on the first: svc-p2p's own record refuses it for the second.
     await expect(c.trades.confirmReceived({ tradeId: second, stepUpApprovalId: approvalId })).rejects.toMatchObject({
       cause: { code: 'auth.step_up_failed' },
     });
@@ -335,10 +320,8 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
     const until = Date.parse((await c.trades.releaseStepUpWindow()).confirmedUntil!);
     expect(until).toBeGreaterThan(before + (RELEASE_STEP_UP_WINDOW_SECONDS - 5) * 1000);
     expect(until).toBeLessThanOrEqual(Date.now() + RELEASE_STEP_UP_WINDOW_SECONDS * 1000 + 1000);
-    // Inside the window: the next release needs nothing more and identity is not asked.
     expect((await c.trades.confirmReceived({ tradeId: second })).status).toBe('released');
     expect(id.calls).toHaveLength(1);
-    // Another session of the same seller is not covered.
     await expect(
       caller(createReleaseStepUp({ sql, approvals: id.consumer }), { sid: OTHER_SESSION }).trades.confirmReceived({ tradeId: third }),
     ).rejects.toMatchObject({
@@ -359,7 +342,6 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
   it('a check by the bank rail that can release asks for the same confirmation; a switched-off rail refuses first', async () => {
     const off = await paidOrder();
     const id = identity();
-    // No rail: the service's own refusal, before any confirmation is asked for.
     await expect(
       caller(createReleaseStepUp({ sql, approvals: id.consumer })).trades.validatePayment({ tradeId: off }),
     ).rejects.toMatchObject({
@@ -368,7 +350,6 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
     expect(id.calls).toHaveLength(0);
     await stillHeld(off);
 
-    // A TEST rail that sees this order's exact payment.
     p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
@@ -395,14 +376,12 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
     const result = await c.trades.validatePayment({ tradeId: off, stepUpApprovalId: id.mint(off) });
     expect(result).toMatchObject({ outcome: 'released', trade: { status: 'released' } });
     expect(releases()).toHaveLength(1);
-    // A second check answers the same released order and posts nothing.
     expect((await c.trades.validatePayment({ tradeId: off })).outcome).toBe('released');
     expect(releases()).toHaveLength(1);
   });
 
   it('a take’s confirmation window never covers a release', async () => {
     const tradeId = await paidOrder();
-    // The seller's session confirmed a take a moment ago: that record is the take's, not the release's.
     await sql`
       INSERT INTO p2p.take_step_ups (approval_id, user_id, session_id, trade_id, payload_hash, confirmed_at, expires_at)
       VALUES ('take-approval', ${MAKER}, ${SESSION}, ${crypto.randomUUID()}, 'sha256:take', now(), now() + interval '10 minutes')
@@ -418,11 +397,9 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
     const tradeId = await paidOrder();
     const id = identity();
     const stepUp = createReleaseStepUp({ sql, approvals: id.consumer });
-    // Proved in this session, spent from another one: identity refuses.
     await expect(
       caller(stepUp, { sid: OTHER_SESSION }).trades.confirmReceived({ tradeId, stepUpApprovalId: id.mint(tradeId) }),
     ).rejects.toMatchObject({ cause: { code: 'auth.step_up_failed' } });
-    // An API key never releases, with or without an approval.
     const key = { userId: MAKER, sessionId: SESSION, viaApiKey: true };
     await expect(stepUp.assertConfirmed(key, tradeId, id.mint(tradeId))).rejects.toMatchObject({ code: 'auth.step_up_required' });
     await expect(stepUp.assertConfirmed(key, tradeId, undefined)).rejects.toMatchObject({ code: 'auth.step_up_required' });
@@ -456,7 +433,6 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
       tradeId: crypto.randomUUID(),
       method: 'sepa',
     });
-    // As if the lock reply were still on its way: the order reads `created`.
     await sql`UPDATE p2p.p2p_trades SET status = 'created' WHERE id = ${trade.id}`.catch(() => undefined);
     const id = identity();
     await expect(

@@ -45,7 +45,6 @@ export const outreachConfigSchema = z
   .refine((x) => x.founders.includes(x.initialOwnerUserId));
 export type OutreachConfig = z.infer<typeof outreachConfigSchema>;
 
-/** Find the next configured business date and local clock, including DST transitions. */
 export function nextReviewAt(now: Date, config: OutreachConfig): string {
   const fmt = new Intl.DateTimeFormat('en-CA', {
     timeZone: config.timeZone,
@@ -64,8 +63,6 @@ export function nextReviewAt(now: Date, config: OutreachConfig): string {
     const weekday = date.getUTCDay() || 7;
     if (!config.businessWeekdays.includes(weekday)) continue;
     const targetDate = date.toISOString().slice(0, 10);
-    // Use the earliest valid local clock at or after the configured clock on this business date.
-    // Spring-forward gaps move to the first valid following clock; folds choose the first occurrence.
     let selected: Date | null = null;
     let selectedClock = Infinity;
     const targetClock = config.reviewHour * 60 + config.reviewMinute;
@@ -81,7 +78,6 @@ export function nextReviewAt(now: Date, config: OutreachConfig): string {
       }
     }
     if (selected) return selected.toISOString();
-    // A whole missing civil date cannot silently become a later review date.
     throw new OutreachError('ops.crm.schedule_unavailable');
   }
   throw new OutreachError('ops.crm.schedule_unavailable');

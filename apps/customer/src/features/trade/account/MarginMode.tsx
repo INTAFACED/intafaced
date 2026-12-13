@@ -7,16 +7,6 @@ import { marginModeCopy } from './margin-mode-copy';
 import { localeTime } from '@intafaced/i18n/display';
 import { percentOf } from '../positions/positions-math';
 
-/**
- * The venue account's margin mode (J-derivatives-25 #5 #6): the mode as the venue reports it, and Switch margin mode, whose
- * pick of Cross is prechecked against the venue's own report before anything is signed. While the venue publishes no
- * cross maintenance tiers the switch is refused naming the venue, and the account stays as it is (#5). With its tiers
- * published, the precheck lists nothing blocking and names each market the switch sets; the person's wallet then signs
- * one `update_leverage` to cross per market, each sent once under its own key, and the account reads Cross with its
- * equity, maintenance requirement, margin ratio and free margin exactly as the venue reports them, with their time (#6).
- * Nothing here moves money, and the ledger posts nothing.
- */
-
 type T = ReturnType<typeof marginModeCopy.useCopy>['t'];
 type Pick = 'isolated' | 'cross';
 type Venue = { id: string | undefined; name: string };
@@ -45,9 +35,7 @@ export function MarginModePanel({
   const [picked, setPicked] = useState<Pick | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [signed, setSigned] = useState<Signed | null>(null);
-  // One draft per market and leverage on this page: a second press of the same switch is the same signed action.
   const drafts = useRef(new Map<string, string>());
-  // The precheck's reads now open: a new pick or Cancel stops them, so a stale answer never lands.
   const reading = useRef<AbortController | null>(null);
   const stopReading = () => {
     reading.current?.abort();
@@ -59,7 +47,6 @@ export function MarginModePanel({
   const word = modeWord(t, mode);
   const refusal = picked === 'cross' ? crossSwitchRefusal(s) : null;
 
-  // What the switch would set, read from the venue now: its markets and the person's own setting on each.
   const pickCross = async () => {
     setPicked('cross');
     setSigned(null);
@@ -163,11 +150,6 @@ export function MarginModePanel({
   );
 }
 
-/**
- * The account's figures in cross, each an exact decimal as the venue reports it, with the venue's time (#6). The margin
- * ratio, which the venue reports as a fraction, reads as its exact percent, as the cross panel and /trade/positions show
- * it; its `data-value` keeps the venue's own figure.
- */
 function CrossFigures({ t, summary }: { t: T; summary: AsOf<VenueAccountSummary> }) {
   const s = summary.value;
   const ratio = s.marginRatio.known ? s.marginRatio.value : null;
@@ -194,7 +176,6 @@ function Line({ name, label, value, shown }: { name: string; label: string; valu
   );
 }
 
-/** What the signed switch came to, market by market, in this panel's words. */
 function SignedLine({ t, results, venue }: { t: T; results: { symbol: string; result: ActionResult }[]; venue: string }) {
   const all = results.every((r) => acceptedOf(r.result));
   const failed = results.find((r) => !acceptedOf(r.result));

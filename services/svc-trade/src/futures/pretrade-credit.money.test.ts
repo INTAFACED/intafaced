@@ -1,15 +1,4 @@
 import { PositionService, TradeService, layeredTradeService, layeredPositionService } from '../controls/test-admission.js';
-/**
- * CARD F5 money proof — pre-trade credit dimensions refuse unset (PTX-M09-R10).
- *
- * Hitch: `installPreTradeCredit` wraps place/open so the mill runs BEFORE
- * `recipes.orderHold` / `recipes.futuresMarginLock`. Live boot: index.ts imports
- * ledger-client.ts which loads the mill. Mill has no default numbers and does
- * not flatten. Not a redo of F4/#3737. router.ts / trade-service.ts /
- * position-service.ts / index.ts not recut.
- *
- * Owner-published integers below are TEST FIXTURES only — never product law.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +30,6 @@ import { runEveryFuturesJobOnce } from './testing/futures-jobs-run.js';
 import { signedTradeCaller } from './testing/router-caller.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withPreTradeCreditPlace);
 const LayeredPositionService = layeredPositionService(withPreTradeCreditOpen);
 
@@ -87,9 +75,7 @@ const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
 const CREDIT_KEYS = ['TRADE_MAX_ORDER', 'TRADE_MAX_POSITION', 'TRADE_MAX_LOSS'] as const;
 
-/** Owner-published F5 fixtures — test labels only, never product law. Never copy into jobs/index. */
 const OWNER_PUBLISHED_F5 = { maxOrder: '3', maxPosition: '5', maxLoss: '8' } as const;
-/** Whole quote units (#4725 compares them): roomy enough for a 1 BTC open at 50,000. */
 const ROOMY_F5 = { maxOrder: '1000000', maxPosition: '5000000', maxLoss: '100000' } as const;
 
 function clearCreditEnv(): void {
@@ -105,10 +91,6 @@ function setCreditEnv(dims: { maxOrder?: string; maxPosition?: string; maxLoss?:
 
 installPreTradeCredit();
 
-/**
- * A base class that records every member a layer asks it for. `method` answers 'base-answer'; any other member is
- * recorded and answers nothing, so a layer that reached for a close, a flatten or a cancel would show here.
- */
 const recordingBase = (method: 'placeOrder' | 'open') => recordingLayerBase({ [method]: async () => 'base-answer' });
 
 type LayerDoor = new () => Record<string, (...a: unknown[]) => Promise<unknown>>;
@@ -129,7 +111,6 @@ const NO_LIMITS = { TRADE_MAX_ORDER: undefined, TRADE_MAX_POSITION: undefined, T
 
 describe('pre-trade credit layers — no invented caps, no flatten', () => {
   it('pretrade-credit.ts has no default numbers and does not flatten', async () => {
-    // Each layer adds one method and nothing else, and its refusal comes before the base is asked for anything.
     for (const [layer, method, refused] of [
       [withPreTradeCreditPlace, 'placeOrder', TradeError],
       [withPreTradeCreditOpen, 'open', FuturesError],
@@ -150,7 +131,6 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
         expect((err as Error).message).toMatch(/is unset — refuse new risk rather than invent/);
         expect(touched, `${method} ${JSON.stringify(dims)}`).toEqual([]);
       }
-      // Published integers, 0 included, pass through to the base's own method, and to nothing else.
       for (const dims of [OWNER_PUBLISHED_F5, { maxOrder: '0', maxPosition: '0', maxLoss: '0' }]) {
         setCreditEnv(dims);
         touched.length = 0;
@@ -158,7 +138,6 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
         expect(touched, method).toEqual([method]);
       }
     }
-    // A reducing place is never refused only because a cap is unset; it goes straight to the base.
     clearCreditEnv();
     const { Base, touched } = recordingBase('placeOrder');
     const Place: LayerDoor = withPreTradeCreditPlace(Base as never) as never;
@@ -167,8 +146,6 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
       expect(await new Place().placeOrder!(principalFor(ALICE), { qty: amt('1'), ...tag })).toBe('base-answer');
       expect(touched).toEqual(['placeOrder']);
     }
-    // The mill names no number of its own: each dimension is the published integer, 0 is published, and anything
-    // else is unset by name.
     expect(checkPreTradeCreditDimensions({ maxOrder: '0', maxPosition: '0', maxLoss: '0' })).toEqual({
       ok: true,
       maxOrder: 0,
@@ -184,7 +161,6 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
     for (const [dims, code] of DIMENSION_UNSET) {
       expect(checkPreTradeCreditDimensions(dims), JSON.stringify(dims)).toMatchObject({ ok: false, code });
     }
-    // It reads exactly the three keys, as set, with no default for an unset one.
     const read = await envReadsDuring(CREDIT_KEYS, () => readOwnerPreTradeCredit(), {
       TRADE_MAX_ORDER: '7',
       TRADE_MAX_POSITION: undefined,
@@ -193,7 +169,6 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
     expect(read.result).toEqual({ maxOrder: '7', maxPosition: undefined, maxLoss: '' });
     expect(read.reads.map((r) => r.key).sort()).toEqual([...CREDIT_KEYS].sort());
     expect(read.writes).toEqual([]);
-    // Neither mill module can reach the close planner (planClose): each loads with it refused.
     const limits = await loadsRefusing('futures/pretrade-limits.ts', ['futures/close-planner.ts']);
     expect(limits.reached).toEqual([]);
     expect(limits.error).toBeNull();
@@ -209,14 +184,12 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
   });
 
   it('router.ts / trade-service.ts / position-service.ts not recut; index.ts applies the layers and holds no limit', async () => {
-    // None of the three can reach the layers: each loads with pretrade-credit.ts refused.
     for (const entry of ['router.ts', 'spot/trade-service.ts', 'futures/position-service.ts']) {
       const fence = await loadsRefusing(entry, ['futures/pretrade-credit.ts']);
       expect(fence.reached, entry).toEqual([]);
       expect(fence.error, entry).toBeNull();
       expect(fence.notInForce, entry).toEqual([]);
     }
-    // The router hands an order to the service as it came and reads no limit of its own.
     const placed: unknown[] = [];
     const routed = await envReadsDuring(
       CREDIT_KEYS,
@@ -250,7 +223,6 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
     expect(routed.reads.filter((r) => r.file === 'router.ts')).toEqual([]);
     expect(JSON.stringify(routed.result)).not.toMatch(/max_order_unset|max_position_unset|max_loss_unset/);
     expect(placed, JSON.stringify(routed.result)).toHaveLength(1);
-    // The live boot applies both layers, reads the limits only through the mill, and writes none.
     const boot = await envReadsDuring(CREDIT_KEYS, () =>
       bootTrade(NO_LIMITS, { spy: { 'futures/pretrade-credit.js': ['withPreTradeCreditPlace', 'withPreTradeCreditOpen'] } }),
     );
@@ -266,7 +238,6 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
   }, 120_000);
 
   it('live boot loads mill; jobs/index do not copy owner fixtures', async () => {
-    // The boot loads ledger-client.ts, which installs the mill, and puts no limit into the env.
     const boot = await envReadsDuring(CREDIT_KEYS, () =>
       bootTrade(NO_LIMITS, {
         spy: { 'ledger-client.js': ['createLedgerClient'], 'futures/pretrade-credit.js': ['installPreTradeCredit'] },
@@ -279,11 +250,8 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
     } finally {
       await boot.result.close();
     }
-    // With none published, the mill the boot installed refuses by name.
     clearCreditEnv();
     expect(checkPreTradeCreditDimensions(readOwnerPreTradeCredit())).toMatchObject({ ok: false, code: MAX_ORDER_UNSET });
-    // The jobs cannot reach the mill or its limits (both refused, they still load), and starting them and running each
-    // job once reads and writes no limit.
     const jobs = await loadsRefusing('futures/futures-jobs.ts', ['futures/pretrade-credit.ts', 'futures/pretrade-limits.ts']);
     expect(jobs.reached).toEqual([]);
     expect(jobs.error).toBeNull();
@@ -575,7 +543,6 @@ describe('svc-trade pretrade-credit (H8a PG-hard)', () => {
         ['placeOrder', place],
         ['open', opened],
       ] as const) {
-        // The installed mill's admission answers (pretrade-limits.ts); the service itself reads no limit and writes none.
         expect((run.result as { code?: string } | null)?.code, door).toBe(MAX_ORDER_UNSET);
         expect(run.reads.length, door).toBeGreaterThan(0);
         expect([...new Set(run.reads.map((r) => r.file))], door).toEqual(['futures/pretrade-limits.ts']);

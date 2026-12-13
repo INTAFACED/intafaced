@@ -7,13 +7,6 @@ import { iso } from '../merchant-ops/money.js';
 import { decodeCursor, encodeCursor, requireLimit, toPage } from '../merchant-ops/pagination.js';
 import { assertPermission, type MerchantCaller } from '../merchant-ops/roles.js';
 
-/**
- * A business's stores (M-adv-org-access-05, J-merchant-03 step 6): where it sells, each with a name unique in the
- * business, an optional address and its time zone. Every team role reads them; the roles that manage products add and
- * archive them, from an interactive session. A store is archived, never deleted (the table refuses a delete), so a
- * product's availability there and anything that names it later stay readable. Nothing here moves money.
- */
-
 interface StoreRow {
   id: string;
   request_hash: string;
@@ -71,7 +64,6 @@ export class MerchantStores {
     return toPage(rows, limit, view, (row) => encodeCursor(row.cursor_ts, row.id));
   }
 
-  /** Add a store. The same request id with the same details answers with the store it made. */
   async create(caller: MerchantCaller, input: StoreCreateInput): Promise<{ store: MerchantStore; replayed: boolean }> {
     assertWriter(caller);
     const hash = requestHash(input);
@@ -95,7 +87,6 @@ export class MerchantStores {
     }
   }
 
-  /** Archive or reopen a store. Setting the status it already has answers with the store unchanged. */
   async setStatus(caller: MerchantCaller, storeId: string, status: 'active' | 'archived'): Promise<MerchantStore> {
     assertWriter(caller);
     if (!UUID.test(storeId)) throw storeNotFound();

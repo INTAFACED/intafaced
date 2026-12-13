@@ -12,13 +12,9 @@ import { miningDepthCopy } from './mining-depth-copy';
 import type { Resource } from '../../shared/resource';
 import './mining-availability.css';
 
-// The Status tab is public liveness only: it supplies no customer records. The other tabs read the customer's own records
-// from the pool. A configured connection or registered job is never evidence of a credit or payout.
 type Status = { resource: Resource<MiningHealth>; reload: () => void };
 const TABS = ['Overview', 'Workers', 'Shares', 'Rewards', 'Status'] as const;
 export type MiningTab = (typeof TABS)[number];
-/** `tab`: the section an address such as /mining/workers opens on; Overview for /mining. */
-/** The pool's public liveness read, shared by this room and the /mining room on the kit. */
 export function useMiningHealth(): Status {
   const api = useApi();
   return useResource((signal) => api.plain('mining', '/health', miningHealth, { signal }), 'mining-health');

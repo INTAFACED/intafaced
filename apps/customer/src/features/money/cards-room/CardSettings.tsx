@@ -28,7 +28,6 @@ import { BANK_CARDS_SET_LIMITS, BANK_CARDS_SET_CHANNELS } from '@intafaced/contr
 
 type CardRecord = z.infer<typeof cardSchema>;
 
-/** The newest cards the customer has, read again just before a change is sent. */
 export function freshCardCheck(
   read: () => Promise<ApiResult<CardRecord[]>>,
   card: CardRecord,
@@ -50,7 +49,6 @@ function useFreshCard(card: CardRecord) {
   return freshCardCheck(() => api.call(BANK_CARDS_LIST, { limit: 200 }), card, copy);
 }
 
-/** A limit as the customer reads it: the exact figure in the card's asset, or "No limit" for a cap that is not set. */
 function limitText(value: string | null, asset: string, none: string): string {
   return value === null ? none : asset ? funds(value, asset) : '—';
 }
@@ -66,7 +64,6 @@ type CardCopy = ReturnType<typeof cardDepthCopy.forLocale>;
 type Fresh = (keys: readonly (LimitKey | ChannelKey)[]) => Promise<ApiResult<null>>;
 const LIMIT_KEYS_ALL = Object.keys(LIMIT_LABEL) as LimitKey[];
 
-/** The confirmation for changing a card's limits: every cap, from what to what, before anything is sent. */
 export function limitsSpec(card: CardRecord, copy: CardCopy, freshCard: Fresh): ActionSpec {
   const { t } = copy;
   const none = t('limitNone');
@@ -86,7 +83,6 @@ export function limitsSpec(card: CardRecord, copy: CardCopy, freshCard: Fresh): 
       [copyText('rooms.card'), maskedPan(card.panTail)],
       [t('fundingLabel'), card.assetId],
     ],
-    // What is about to change, from what to what, worked out from exactly what has been typed.
     liveRows: (values) => {
       const next = buildLimitsInput(card.id, 'review', values);
       return LIMIT_KEYS_ALL.flatMap((key): [string, string][] => {
@@ -113,7 +109,6 @@ export function limitsSpec(card: CardRecord, copy: CardCopy, freshCard: Fresh): 
         ? t('limitNoChange')
         : null,
     preflight: () => freshCard(LIMIT_KEYS_ALL),
-    // The request id is the command id, so sending this same change again is recognised and applied once.
     input: (values, requestId) => buildLimitsInput(card.id, requestId, values),
     verifyOutcome: limitsMatch,
     describeOutcome: (data) => {
@@ -123,7 +118,6 @@ export function limitsSpec(card: CardRecord, copy: CardCopy, freshCard: Fresh): 
   };
 }
 
-/** The four caps on a card, shown exactly, with the change flow behind one button. */
 export function CardLimitsPanel({ card, open }: { card: CardRecord; open: (spec: ActionSpec) => void }) {
   const copy = cardDepthCopy.useCopy();
   const { t } = copy;
@@ -161,7 +155,6 @@ const CHANNEL_LABEL = {
   abroad: 'channelAbroad',
 } as const;
 
-/** The confirmation for turning one channel on or off: what it is now, what it becomes, and what that means. */
 export function channelSpec(card: CardRecord, key: ChannelKey, copy: CardCopy, freshCard: Fresh): ActionSpec {
   const { t } = copy;
   const turningOn = !card[key];
@@ -169,8 +162,6 @@ export function channelSpec(card: CardRecord, key: ChannelKey, copy: CardCopy, f
   return {
     title: turningOn ? t('channelTurnOnTitle', { channel: name }) : t('channelTurnOffTitle', { channel: name }),
     record: BANK_CARDS_SET_CHANNELS,
-    // Turning a channel off only protects the card, so its confirmation is short: one row and one line, one button.
-    // Turning one on loosens the card, so it keeps the full confirmation.
     facts: turningOn
       ? [
           [copyText('rooms.card'), maskedPan(card.panTail)],
@@ -180,9 +171,7 @@ export function channelSpec(card: CardRecord, key: ChannelKey, copy: CardCopy, f
       : [[t('channelFactLabel'), name]],
     notes: [turningOn ? t('channelOnNote') : t('channelOffNote')],
     submit: turningOn ? t('channelsConfirm') : t('channelTurnOffSubmit'),
-    // All four switches are sent together, so the card is read again first: a change made elsewhere is never overwritten.
     preflight: () => freshCard(CHANNEL_KEYS),
-    // The request id is the command id, so sending this same change again is recognised and applied once.
     input: (_values, requestId) => buildChannelsInput(card.id, requestId, channelsOf(card), key, turningOn),
     verifyOutcome: channelsMatch,
     describeOutcome: (data) => {
@@ -195,7 +184,6 @@ export function channelSpec(card: CardRecord, key: ChannelKey, copy: CardCopy, f
   };
 }
 
-/** Where the card works. Each switch shows the real state and asks for a confirmation before it changes it. */
 export function CardChannelsPanel({ card, open }: { card: CardRecord; open: (spec: ActionSpec) => void }) {
   const copy = cardDepthCopy.useCopy();
   const { t } = copy;

@@ -49,10 +49,6 @@ function assertSignedInPerson(principal: { kid?: string | undefined; sub_account
   }
 }
 
-/**
- * The developer sandbox doors (`developerSandboxes.*`, DV-sandbox-01). Only a person signed in on a device may use
- * them: an API key or a sub-account is refused before anything is read.
- */
 export function createDeveloperSandboxesRouter(deps: DeveloperSandboxesDeps) {
   const guarded = async <T>(principal: { kid?: string | undefined; sub_account?: string | undefined }, run: () => Promise<T>) => {
     assertSignedInPerson(principal);

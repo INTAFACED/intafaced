@@ -35,7 +35,6 @@ function harness(start: string) {
     at(iso: string) {
       now = new Date(iso);
     },
-    /** Draft and publish in one step, as two different operators. */
     async publish(input: Parameters<NoticeBoard['draft']>[1]) {
       n += 1;
       const draft = await board.draft(AUTHOR, input);
@@ -79,7 +78,6 @@ describe('market maintenance windows (J-cex-spot-14 #5)', () => {
       }),
       expect.objectContaining({ id: open.id, markets: ['market-eth-usdc'], endsAt: null }),
     ]);
-    // Once its end has passed, a window is no longer served.
     h.at('2026-11-06T11:00:00.000Z');
     expect((await h.board.marketMaintenance()).windows.map((w) => w.id)).toEqual([open.id]);
   });

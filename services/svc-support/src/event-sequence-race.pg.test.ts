@@ -5,17 +5,6 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgresSupportStore } from './store.js';
 
-/**
- * Two trail rows written at once on one ticket both land, with distinct sequences.
- *
- * The ticket page reads the customer's account state (a `grounding_read` row) while the agent asks for the charts
- * lookup (a `charts_lookup` row, J-charts-desk-19 #1). Each row takes MAX(sequence) + 1; without the ticket row lock
- * both would read the same MAX, one would fail the (ticket_id, sequence) unique index, and the lookup would be refused
- * `support.charts_lookup_unaudited`. The test holds the ticket lock so every writer is queued with the same snapshot
- * in view, then commits it: each must land after it, numbered 3..n+2. Without the lock every writer reads the
- * same MAX, waits on the holder's uncommitted index entry and then fails the unique index, every run. Same per-run database shape as settle-under-lock.pg.test.ts.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
@@ -57,10 +46,6 @@ afterAll(async () => {
   await admin.end({ timeout: 5 });
 });
 
-/**
- * True once `n` sessions in this database are waiting on a lock. A lock wait emits no event, so this asks the server
- * itself, one round trip at a time, up to `tries` asks: no clock is involved.
- */
 async function waiting(n: number, tries: number): Promise<boolean> {
   for (let i = 0; i < tries; i++) {
     const rows = await sql<{ n: number }[]>`
@@ -78,7 +63,6 @@ describe('concurrent trail rows on one ticket', () => {
 
     let release!: () => void;
     const released = new Promise<void>((resolve) => (release = resolve));
-    // Another trail write on this ticket, still open: it holds the ticket row and has taken sequence 2, uncommitted.
     let held!: () => void;
     const holding = new Promise<void>((resolve) => (held = resolve));
     const holder = sql.begin(async (tx) => {
@@ -109,7 +93,6 @@ describe('concurrent trail rows on one ticket', () => {
     const settled = await Promise.allSettled(writes);
     expect(settled.filter((s) => s.status === 'rejected')).toEqual([]);
     const sequences = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value.sequence] : [])).sort((a, b) => a - b);
-    // `opened` is row 1 and the holder's row is 2.
     expect(sequences).toEqual(Array.from({ length: WRITERS }, (_, i) => i + 3));
     const trail = await store.listEvents(ticket.id);
     expect(trail.map((e) => e.sequence)).toEqual(Array.from({ length: WRITERS + 2 }, (_, i) => i + 1));

@@ -15,11 +15,6 @@ const COLUMNS: readonly { key: SortKey; label: string; right?: boolean }[] = [
   { key: 'openFlags', label: 'Flags', right: true },
 ];
 
-/**
- * The merchant table for one loaded page. Search and sort act on the rows
- * already loaded (the service pages by id and filters on status and KYB), and
- * the page says so. CSV is exactly the rows shown, with generated-at and as-of.
- */
 export function MerchantTable({
   rows,
   asOf,

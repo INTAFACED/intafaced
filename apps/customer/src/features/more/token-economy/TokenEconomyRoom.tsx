@@ -1,4 +1,3 @@
-// volt-room: /token/economy
 import { MonitorTemplate, SectionTabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { buybackRunsCopy } from '../buyback-runs-copy';
@@ -9,7 +8,6 @@ import { TokenEconomyPanels } from '../TokenEconomy';
 import { preservePaperHref } from '../trade-context';
 import { Section } from '../volt-parts';
 
-/** Each section's own address; /token itself is staking. */
 const SECTION_PATHS: Readonly<Record<TokenTab, string>> = {
   Staking: '/token',
   Governance: '/token/governance',
@@ -17,12 +15,6 @@ const SECTION_PATHS: Readonly<Record<TokenTab, string>> = {
   Burn: '/token/burn',
 };
 
-/**
- * /token/economy on the monitor template (J-more-catalogue-20 #2 #4 #5): the emission schedule, supply and
- * distribution, and this account's real yield, each as the token service reports it, and what this economy does not
- * quote. The same reads and words as the economy tab of the old room (`../Token.tsx`); each other section's button opens
- * its own address, keeping the simulated view when this one is simulated.
- */
 export function TokenEconomyRoom({ paper }: { paper: boolean }) {
   const routes = moreRoomRoutesCopy.useCopy();
   return (

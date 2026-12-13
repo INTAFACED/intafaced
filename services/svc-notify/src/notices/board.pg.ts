@@ -1,8 +1,3 @@
-/**
- * Postgres notice store. Publishing updates a draft once. The trigger in
- * 0011_notify_public_notices.sql refuses a later edit of a published row.
- */
-
 import type { Sql } from 'postgres';
 import type { NoticeCategory } from '@intafaced/contracts';
 import {
@@ -128,7 +123,6 @@ export class PostgresNoticeStore implements NoticeStore {
   constructor(private readonly sql: Sql) {}
 
   async insert(row: NoticeRow): Promise<void> {
-    // The components trigger answers a name the page no longer defines (a definition changed after the board checked).
     await this.insertRow(row).catch((err: { code?: string; message?: string }) => {
       if (err?.code === '23514' && err.message === 'notify.notice_component_unknown')
         throw new NoticeError('notify.notice_component_unknown');
@@ -174,8 +168,6 @@ export class PostgresNoticeStore implements NoticeStore {
   }
 
   async listPublished(kind: NoticeKind | null, limit: number, after?: NoticeCursor): Promise<readonly NoticeRow[]> {
-    // Newest first, ties by id: the page after a cursor is what sorts after it in that same order. The cursor's time is
-    // read from its row here, so the comparison keeps the column's microseconds (a JS Date holds milliseconds).
     const rows = after
       ? await this.sql<NoticePg[]>`
           WITH c AS (SELECT published_at AS cursor_at FROM notify.notices WHERE id = ${after.id})
@@ -208,7 +200,6 @@ export class PostgresNoticeStore implements NoticeStore {
 
   async listOpenForAudiences(audiences: readonly MemberAudience[], at: Date, limit: number): Promise<readonly NoticeRow[]> {
     if (audiences.length === 0) return [];
-    // Open as noticeIsOpen reads it: started (or no start) and not yet ended (or no end).
     const rows = await this.sql<NoticePg[]>`
       SELECT ${this.sql.unsafe(COLUMNS)} FROM notify.notices
        WHERE status = 'published' AND audience = ANY(${[...audiences]}::text[])
@@ -270,8 +261,6 @@ export class PostgresNoticeStore implements NoticeStore {
     await this.sql.begin(async (tx) => {
       const [draft] = await tx<{ parent_id: string | null }[]>`SELECT parent_id FROM notify.notices WHERE id = ${id}`;
       if (draft?.parent_id) {
-        // Every publish under one incident takes the incident's row first, so the check below sees any resolution that
-        // committed before it, and a resolution racing it waits for this one.
         await tx`SELECT id FROM notify.notices WHERE id = ${draft.parent_id} FOR UPDATE`;
         const resolved = await tx<{ one: number }[]>`
           SELECT 1 AS one FROM notify.notices WHERE parent_id = ${draft.parent_id} AND status = 'published' AND resolves LIMIT 1

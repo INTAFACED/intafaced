@@ -5,11 +5,6 @@ import { SeedingRoom } from '@/components/trade-ops/seeding-room';
 import { readMarkets } from '@/lib/trade-ops/reads';
 import { readSeedConfigs } from '@/lib/trade-ops/seeding-calls';
 
-/**
- * Seeding (J-cex-spot-20 #5, RC-cex-spot-17): the internal book seeding configuration per market, written by an operator
- * and approved by a second one. Once any market has a version here, these are the seed job's whole configuration and the
- * environment's values are not used. Seeded orders rest on the house account and are marked seeded everywhere.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function SeedingPage() {

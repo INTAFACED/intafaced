@@ -7,13 +7,6 @@ import { readConsoleStatus } from '@/lib/console-status';
 import { moduleKillBlockedReason } from '@/lib/desk/module-kill-model';
 import { readOperatorEnv } from '@/lib/operator-env';
 
-/**
- * Kill-switch home (§14.6 / A-P5-OPS).
- *
- * Server-loads the live control-plane snapshot so the first paint matches the edge. Flag overrides remain session
- * staging; module kills are two-founder requests the edge enforces, shown from what it returns. See the board and
- * `docs/runbooks/OPS-KILL-SWITCH-RUNBOOK.md`.
- */
 export default async function KillSwitchesPage() {
   requireModulePage('killswitches');
   const { session } = await requireFounderPage();

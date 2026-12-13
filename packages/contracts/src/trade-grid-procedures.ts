@@ -1,19 +1,12 @@
 import { z } from 'zod';
 import { defineProcedure, type Refusals } from './procedure.js';
 
-/**
- * svc-trade's spot grid on the person's own venue account (J-copy-bots-otc-14; svc-trade src/grid/venue-grid.ts). The
- * grid's older doors (`bots.grid.create`, `get`, `list`, `stop`, `withdrawProfit`) are still hand-written in its router;
- * each new one is a record here, mounted with `mountRecord`.
- */
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const WRITE = { caller: 'scope', scope: 'trade:write', module: 'trade' } as const;
 
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
 const status = z.enum(['signing', 'initializing', 'running', 'paused_range', 'stopped']);
 
-/** A venue grid as the person reads it: every figure a decimal string, read from the venue's own record. */
 export const venueGridSchema = z.object({
   botId: z.string(),
   clientRequestId: z.string(),
@@ -70,7 +63,6 @@ export const venueGridSchema = z.object({
     renewBefore: z.string().nullable().optional(),
     needsRenewal: z.boolean().optional(),
   }),
-  /** The grid agent permission action the person's wallet is asked to sign (approve, renew before expiry, or revoke). */
   next: z
     .object({
       step: z.enum(['approve_agent', 'revoke_agent']).optional(),
@@ -90,7 +82,6 @@ export const venueGridSchema = z.object({
 const refuse = (map: Record<string, 'NOT_FOUND' | 'CONFLICT' | 'BAD_REQUEST' | 'FORBIDDEN' | 'SERVICE_UNAVAILABLE'>): Refusals =>
   Object.freeze(map);
 
-/** The wallet's signature of a venue grid's agent permission, sent once under its key; the grid then places its first buys. */
 export const GRID_SUBMIT_PERMISSION = defineProcedure({
   ...base,
   name: 'trade.bots.grid.submitPermission',
@@ -132,10 +123,6 @@ export const GRID_SUBMIT_PERMISSION = defineProcedure({
   ],
 });
 
-/**
- * A grid's exits as saved (svc-trade grid-service.ts `GridExitsView`; CB-bots-03). `rsi.source` is null: no RSI source
- * is connected, so the RSI exit reads Not set and can't be saved.
- */
 export const gridExitsSchema = z.object({
   stopBelow: decimal.nullable(),
   stopAbove: decimal.nullable(),
@@ -144,10 +131,6 @@ export const gridExitsSchema = z.object({
 
 const exitPrice = z.string().max(64).optional().nullable();
 
-/**
- * Save a running grid's exits (J-copy-bots-otc-15 #3): stop once the best bid falls to `stopBelow` or the best ask rises
- * to `stopAbove`; a blank price clears it. Any RSI value is refused: no RSI source is connected.
- */
 export const GRID_SET_EXITS = defineProcedure({
   ...base,
   name: 'trade.bots.grid.setExits',
@@ -179,10 +162,6 @@ export const GRID_SET_EXITS = defineProcedure({
   ],
 });
 
-/**
- * Earn on a grid's idle funds (J-copy-bots-otc-15 #5). It goes only through the bank's earn door; while that door is not
- * wired, turning it on is refused `trade.bots_grid_idle_yield_unwired` and nothing is moved or saved.
- */
 export const GRID_SET_IDLE_YIELD = defineProcedure({
   ...base,
   name: 'trade.bots.grid.setIdleYield',

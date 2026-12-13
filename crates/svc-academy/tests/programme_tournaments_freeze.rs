@@ -1,7 +1,3 @@
-//! The freeze and the score writes on real Postgres: `freeze-replaces-snapshot.test.ts`,
-//! `standing-not-after-freeze.test.ts`, and what the TypeScript could only pin by reading its source
-//! (`tournaments/wire-tx-atomic.test.ts`): a crash at each point inside the freeze, a single write and a bulk write
-//! leaves nothing half-done, and a serialization failure is retried as `transaction()` retries it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -48,7 +44,6 @@ fn t(s: &str) -> i64 {
     js_date(s).unwrap().0
 }
 
-/// `liveSeason(slug)`: created, then moved to live.
 fn live_season(a: &Tournaments<'_>, slug: &str) -> SeasonRecord {
     let season = a
         .create_season(
@@ -96,8 +91,6 @@ macro_rules! needs_postgres {
         }
     };
 }
-
-// ── freeze-replaces-snapshot.test.ts ─────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn writes_the_computed_standings_and_freezes_when_no_snapshot_exists_yet() {
@@ -169,9 +162,6 @@ fn replaces_an_existing_snapshot_with_the_standings_computed_for_this_freeze() {
     );
 }
 
-// ── standing-not-after-freeze.test.ts ────────────────────────────────────────────────────────────────────────────
-
-/// Freeze reads the board inside the season lock, then holds the transaction open until released.
 struct PauseAfterStandingsRead {
     read: Mutex<Option<Sender<()>>>,
     release: Mutex<Receiver<()>>,
@@ -189,7 +179,6 @@ impl Seam for PauseAfterStandingsRead {
     }
 }
 
-/// `waitForLock`: another session of this database waits on a lock, within `timeout` (or until `stop`).
 fn wait_for_lock(db: &support::TestDb, timeout: Duration, stop: impl Fn() -> bool) -> bool {
     let mut c = db.client();
     let started = Clock::now();
@@ -310,9 +299,6 @@ fn does_not_land_a_standing_once_the_season_is_frozen() {
     assert_eq!(a.freeze_snapshot(&season.id).unwrap(), snapshot);
 }
 
-// ── A crash at each point inside the transactions ────────────────────────────────────────────────────────────────
-
-/// The process dies at `point`: the transaction never commits.
 struct CrashAt(Point);
 
 impl Seam for CrashAt {
@@ -352,7 +338,6 @@ fn a_crash_anywhere_inside_the_freeze_leaves_the_season_live_and_the_earlier_sna
     {
         let season = live_season(&a, &format!("crash-freeze-{i}"));
         let alice = a.set_standing(&season.id, ALICE, 5.0).unwrap();
-        // A first freeze that crashes, from a season with no snapshot yet: none is left behind.
         let crash = CrashAt(point);
         let e = academy(&store, &crash)
             .set_season_status(&season.id, SeasonStatus::Frozen)
@@ -360,9 +345,7 @@ fn a_crash_anywhere_inside_the_freeze_leaves_the_season_live_and_the_earlier_sna
         assert!(format!("{e:?}").contains("crash at"), "{point:?}: {e:?}");
         assert_eq!(status_of(&db, &season.id), "live", "{point:?}");
         assert_eq!(a.freeze_snapshot(&season.id).unwrap(), None, "{point:?}");
-        // Scores still write while live: nothing is stranded half-frozen.
         let bob = a.set_standing(&season.id, BOB, 9.0).unwrap();
-        // The retry freezes the whole board.
         let frozen = a
             .set_season_status(&season.id, SeasonStatus::Frozen)
             .unwrap();
@@ -489,7 +472,6 @@ fn a_bulk_write_lands_every_patch_or_refuses_before_any() {
     let users: Vec<&str> = board.iter().map(|r| r.user_id.as_str()).collect();
     assert_eq!(users, [CAROL, BOB, ALICE]);
 
-    // A duplicate in the batch refuses before any row is written.
     let dup = vec![ScorePatch::new(ALICE, 50.0), ScorePatch::new(ALICE, 60.0)];
     let out = a.bulk_set_standings(&season.id, &dup).unwrap();
     assert!(
@@ -498,7 +480,6 @@ fn a_bulk_write_lands_every_patch_or_refuses_before_any() {
     );
     assert_eq!(a.standings(&season.id, Some(10.0)).unwrap(), board);
 
-    // Frozen: the bulk refuses as season_not_live, as data.
     a.set_season_status(&season.id, SeasonStatus::Frozen)
         .unwrap();
     let out = a.bulk_set_standings(&season.id, &patches()).unwrap();
@@ -514,9 +495,6 @@ fn a_bulk_write_lands_every_patch_or_refuses_before_any() {
     );
 }
 
-// ── transaction()'s retry ────────────────────────────────────────────────────────────────────────────────────────
-
-/// A serialization failure at `point` on the first `fail` attempts.
 struct Conflict {
     point: Point,
     fail: u32,

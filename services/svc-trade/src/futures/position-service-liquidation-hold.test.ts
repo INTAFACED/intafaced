@@ -1,12 +1,4 @@
 import { PositionService } from '../controls/test-admission.js';
-/**
- * A TRADER MAY NOT MOVE THE MONEY A LIQUIDATION IS MOVING.
- *
- * `close`, `reduceIsolatedMargin`, `setLeverage` and `addIsolatedMargin` each read
- * `trade.liquidation_rungs` under their existing position row lock and refuse with a typed 409 while a
- * rung is live (or the position is parked). Proven against real Postgres + MemoryLedger, because the
- * row lock and the rung table are Postgres facts. H8a PG-hard: never skip-green.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -111,7 +103,6 @@ describe('position-service: liquidation hold (Postgres)', () => {
     await ledger.post(
       recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('100000'), rail: 'test', railRef: `fund-${Math.random()}` }),
     );
-    // A profit pot filled by a posted trade fee. A loss no longer credits house fees (#5016).
     const seed = `pot-seed-${randomUUID()}`;
     await ledger.post(recipes.deposit({ userId: BOB, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: `pot-${seed}` }));
     await ledger.post(
@@ -127,10 +118,8 @@ describe('position-service: liquidation hold (Postgres)', () => {
     feed('50000');
   });
 
-  /** Who owns each position: one open position per (user, market), so extra positions get their own user. */
   const owner = new Map<string, string>();
   let userSeq = 0;
-  /** One open long: 1 BTC at 50000, 10x → margin 5000, plus 2500 added so there is room to withdraw. */
   async function openPosition(who: 'alice' | 'new' = 'alice') {
     const userId = who === 'alice' ? ALICE : `33333333-3333-4333-8333-${String(++userSeq).padStart(12, '0')}`;
     if (who === 'new') {
@@ -156,7 +145,6 @@ describe('position-service: liquidation hold (Postgres)', () => {
   }
 
   let rungSeq = 0;
-  /** A rung row exactly as the tick's store would leave it, in any state (the guard reads only kind and state). */
   async function putRung(positionId: string, kind: 'partial' | 'closing', state: string, createdAt?: string) {
     const rungId = randomUUID();
     await sql`
@@ -202,13 +190,11 @@ describe('position-service: liquidation hold (Postgres)', () => {
         expect(await available()).toBe(availableBefore);
         const [row] = await sql<{ status: string; margin_adjust_request: string | null }[]>`
           SELECT status, margin_adjust_request FROM trade.positions WHERE id = ${id}`;
-        expect(row).toMatchObject({ status: 'open', margin_adjust_request: null }); // no pending adjustment is left behind
+        expect(row).toMatchObject({ status: 'open', margin_adjust_request: null });
 
-        // A partial rung applies a DELTA to the row, so margin added meanwhile survives it.
         const added = await add(id);
         expect(added.collateral).toBe('7600');
 
-        // Once the rung has applied, the same operations go through.
         await setState(rung, 'applied');
         expect((await reduce(id)).collateral).toBe('7500');
         expect((await lever(id)).leverage).toBe('8');
@@ -260,7 +246,6 @@ describe('position-service: liquidation hold (Postgres)', () => {
       expect((await add(id)).collateral).toBe('7600');
       expect(await rowMargin(id)).toBe('7600');
 
-      // The operator resolves it (runbook section 2): the position is the trader's again.
       await setState(rung, 'resolved');
       expect((await reduce(id)).collateral).toBe('7500');
       expect((await positions.close(ownerOf(id), id)).status).toBe('closed');
@@ -346,7 +331,6 @@ describe('position-service: liquidation hold (Postgres)', () => {
       const listed = (await sqlLiquidationPositionLoader(sql).listOpen()).map((p) => p.positionId).sort();
       expect(listed).toEqual([perp, future, expiredLive].sort());
       expect(listed).not.toContain(expired);
-      // ...and settlement is the one that takes the expired one (the live-rung one waits for its rung).
       const settle = (await sqlDatedSettlementPositionLoader(sql).listOpenForMarket(DATED_EXPIRED)).map((p) => p.positionId);
       expect(settle).toEqual([expired]);
     });
@@ -390,11 +374,11 @@ describe('position-service: liquidation hold (Postgres)', () => {
           expect(await pot(id)).toBe('7500');
         } else {
           reduceWon += 1;
-          expect(begun.status).toBe('changed'); // the row moved under the plan: nothing was planned
+          expect(begun.status).toBe('changed');
           expect(reduced.status).toBe('fulfilled');
           expect(await pot(id)).toBe('7400');
         }
-        expect(await rowMargin(id)).toBe(await pot(id)); // ledger pot == row margin whoever won
+        expect(await rowMargin(id)).toBe(await pot(id));
       }
       expect(rungWon + reduceWon).toBe(6);
     });
@@ -444,7 +428,6 @@ describe('position-service: liquidation hold (Postgres)', () => {
             if (prop === 'begin') {
               return async (...args: Parameters<typeof sql.begin>) => {
                 beginCalls += 1;
-                // Call 1 = claimMarginAdjustment (Tx 1), Call 2 = prepare + stampAttemptInTx (Tx 2a), Call 3 = post + update (Tx 2b).
                 if (beginCalls === 3) {
                   const [pos] = await sql<{ margin_adjust_request: string | null; margin_current: string }[]>`
                     SELECT margin_adjust_request, margin_current FROM trade.positions WHERE id = ${id}
@@ -480,7 +463,6 @@ describe('position-service: liquidation hold (Postgres)', () => {
         expect(await pot(id)).toBe('7400');
         expect(await rowMargin(id)).toBe('7400');
 
-        // Once the adjustment finishes and clears margin_adjust_request, a new rung at the updated margin succeeds.
         const after = await store.begin(beginInput(id, kind, amt('7400')));
         expect(after.status).toBe('created');
       });
@@ -564,8 +546,6 @@ describe('position-service: liquidation hold (Postgres)', () => {
   });
 
   describe('the withdrawal gate follows the ladder when a policy is published', () => {
-    // 20% maintenance on a 10x position: the 7500 held is above the 5000 initial margin, but a
-    // withdrawal of 100 leaves 7400 against a 10_000 requirement - the ladder would liquidate it.
     const STRICT: FuturesLadderPolicy = {
       tiers: [{ uptoDepthBps: Number.MAX_SAFE_INTEGER, maintenanceBps: 2_000 }],
       marginCallBps: 12_000,
@@ -609,8 +589,6 @@ describe('position-service: liquidation hold (Postgres)', () => {
       expect(await pot(id)).toBe('7500');
     });
 
-    // Lowering leverage ADDS margin (target above the 7500 held). It can only improve the position, so the
-    // gate must never refuse it - not for the ladder, not for a dark mark, not for an unreadable book.
     const EVERY_POSITION_LIQUIDATABLE: FuturesLadderPolicy = {
       ...STRICT,
       tiers: [{ uptoDepthBps: Number.MAX_SAFE_INTEGER, maintenanceBps: 6_000 }],
@@ -619,14 +597,14 @@ describe('position-service: liquidation hold (Postgres)', () => {
     it('setLeverage INFLOW (lower leverage, more margin) is not refused by a ladder that would liquidate everything', async () => {
       const id = await openPosition();
       const gated = build({ depth: depth(amt('1000000')), policy: EVERY_POSITION_LIQUIDATABLE });
-      const next = await gated.setLeverage({ ...common(id), leverage: amt('4') }); // target 12500 > 7500
+      const next = await gated.setLeverage({ ...common(id), leverage: amt('4') });
       expect(next.leverage).toBe('4');
       expect(next.collateral).toBe('12500');
     });
 
     it('setLeverage INFLOW is not refused by an unreadable book (no trade.depth_unknown) or a dark mark', async () => {
       const id = await openPosition();
-      marks = memoryMarkBook(); // no mark at all: the inflow does not read one
+      marks = memoryMarkBook();
       const gated = build({ depth: depth(null), policy: LAX });
       const next = await gated.setLeverage({ ...common(id), leverage: amt('4') });
       expect(next.collateral).toBe('12500');
@@ -637,7 +615,7 @@ describe('position-service: liquidation hold (Postgres)', () => {
       const gated = build({ depth: depth(amt('1000000')), policy: STRICT });
       await expect(gated.setLeverage({ ...common(id), leverage: amt('8') })).rejects.toMatchObject({
         code: 'trade.leverage_would_liquidate',
-      }); // target 6250 < 7500, needs 10000
+      });
       expect(await pot(id)).toBe('7500');
     });
 

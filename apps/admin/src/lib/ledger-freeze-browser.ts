@@ -1,4 +1,3 @@
-/** Browser transport to the gated BFF. No deployment credential enters this module. */
 import { founderMutationHeaders } from './founder-browser';
 import {
   decodeFreezeRead,
@@ -28,8 +27,6 @@ export async function fetchFreeze(signal?: AbortSignal): Promise<FreezeResult> {
   }
 }
 
-// Retained-helper guard only; no new UI caller. No actor identity is invented and
-// no private input is persisted. A reload loses this scope; it is not durable recovery.
 let original: FreezeCommandResult | null = null;
 let pending: FreezeIntent | null = null;
 export async function postFreeze(input: FreezeIntent): Promise<FreezeCommandResult> {

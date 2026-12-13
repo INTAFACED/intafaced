@@ -1,8 +1,3 @@
-/**
- * Mint an API key only after a verified passkey.
- * Empty creds → auth.passkey_missing. Creds without lastVerifiedAt →
- * auth.passkey_verify_unavailable. No invented challenge. AuthService mints the secret.
- */
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -31,7 +26,6 @@ function nonEmptyString(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** Identity body only. Never invent a clock. Reads lastVerifiedAt on any enrolled cred. */
 function lastVerifiedAtOnCreds(raw: unknown): string | undefined {
   const creds = asCreds(raw);
   for (const cred of creds) {
@@ -43,10 +37,6 @@ function lastVerifiedAtOnCreds(raw: unknown): string | undefined {
   return undefined;
 }
 
-/**
- * Enrolled + identity-verified passkey may mint. Never invent enrolled/verified.
- * Never start a WebAuthn ceremony. Never invent a challenge.
- */
 export function requireVerifiedPasskey(raw: unknown): void {
   const creds = asCreds(raw);
   if (creds.length === 0) {
@@ -100,7 +90,6 @@ export async function mintApiKeyAfterPasskey(
   return minter.createApiKey(input);
 }
 
-/** Mint refuses without enrolled+verified passkey under the same row lock and executor (no max:1 self-deadlock). */
 export function installPasskeyMintRefuse(auth: AuthService, sql: Sql): void {
   const orig = auth.createApiKey.bind(auth);
   auth.createApiKey = async (input) => {

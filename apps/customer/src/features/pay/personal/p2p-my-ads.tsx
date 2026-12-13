@@ -7,10 +7,6 @@ import type { Offer } from '../schemas';
 import { PayFailure, PayState, PayTime, Status } from '../volt/parts';
 import { myAdsCopy } from './p2p-my-ads-copy';
 
-/**
- * P-ads-merchant-06 (J-p2p-05 #1, #2): the parts of My Ads the board does not show. The day's edit cap with when it
- * starts again, and the closed ads with why each closed and since when, each one relisted as a new ad on request.
- */
 export function MyAdsLifecycle({
   pay,
   userId,
@@ -23,9 +19,7 @@ export function MyAdsLifecycle({
   userId: string | null;
   revision: number;
   choose: (id: string, from: HTMLElement) => void;
-  /** How the board writes an ad's side, coin and price line, so a closed ad reads like the ones above it. */
   side: (offer: Offer) => React.ReactNode;
-  /** A relist posted a new ad: the board and these lists read again. */
   onChanged: () => void;
 }) {
   return (
@@ -131,7 +125,6 @@ function ClosedOffer({
   const { Copy } = myAdsCopy.useCopy();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ApiResult<Offer> | null>(null);
-  // Relisted already (here or earlier): the ad it became, and no second Relist.
   const relistedAs = result?.ok ? result.data.id : (offer.relistedAs ?? null);
   async function relist() {
     if (busy) return;
@@ -176,7 +169,6 @@ function ClosedOffer({
   );
 }
 
-/** "Listed since", "Paused since" or "Closed since", with the time the ad came into that state. */
 export function StateSince({ offer }: { offer: Offer }) {
   const { Copy } = myAdsCopy.useCopy();
   if (!offer.statusSince) return null;
@@ -188,10 +180,6 @@ export function StateSince({ offer }: { offer: Offer }) {
   );
 }
 
-/**
- * Closing an ad with open orders is refused with how many (P-ads-merchant-06): say so in plain words, with the count the
- * service gave, and point at the orders. Any other answer is shown as it came.
- */
 export function closeRefusal<T>(result: ApiResult<T>, t: ReturnType<typeof myAdsCopy.useCopy>['t']): ApiResult<T> {
   if (result.ok || result.code !== 'p2p.offer_has_open_trades') return result;
   const count = result.p2pLimit?.openTrades ?? String(result.p2pLimit?.openTradeIds?.length ?? '');

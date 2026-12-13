@@ -8,13 +8,6 @@ import { academyLmsCopy as copy } from './academy-lms-copy';
 import { academyTabHref, academyTabs, type AcademyRoute } from './academy-lms';
 import { VerifyPanel } from './AcademyCertificates';
 
-/**
- * The Academy's pages under the five tabs for a visitor with no account (J-academy-01) that are not yet on their Volt
- * template: Certificates and progress with the public certificate check, an assignment, and a course discussion, each
- * saying the personal parts need sign-in. Learning, Rooms, Videos and Programmes are their own Volt rooms
- * (academy-catalogue/). Nothing here reads or writes a learner record.
- */
-
 function SignIn() {
   const { Copy } = copy.useCopy();
   const here = safeReturnTo(location.pathname + location.search);
@@ -70,7 +63,6 @@ export function AcademyPublic({ route }: { route: AcademyRoute }) {
 
 function PublicCertificates() {
   const { t } = copy.useCopy();
-  // Checking a certificate's code needs no account: the verify box is the same one signed-in learners use.
   const [reference, setReference] = useState(new URLSearchParams(location.search).get('verify') ?? '');
   return (
     <div className="more-columns">

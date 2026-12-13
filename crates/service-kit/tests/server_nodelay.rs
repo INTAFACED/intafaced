@@ -1,9 +1,3 @@
-//! An answer past the server's 1 KiB write buffer comes back at once over keep-alive (project-state#4572).
-//!
-//! tiny_http writes an answer's head, then its body. Without `TCP_NODELAY` a body past its 1 KiB buffer went out as a
-//! second small write, which Nagle held until the client's delayed ACK, about 40 ms later, so every larger answer took
-//! 40 ms more (svc-dex's `order.createTrigger`: p50 43 ms against the TypeScript's 8 ms). Here a 4 KiB answer is asked
-//! for twenty times on one connection; the median must stay far below that wait.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -35,7 +29,6 @@ impl Door for Large {
     }
 }
 
-/// Well under the 40 ms a delayed ACK costs, well over a loopback round trip on a busy machine.
 const MEDIAN_UNDER: Duration = Duration::from_millis(15);
 
 #[test]

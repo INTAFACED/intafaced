@@ -7,11 +7,6 @@ import type { Preferences } from '../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-/**
- * How each value on the page was worked out (PF-overview-01, portfolio-overview-008): the market and price that valued
- * each coin, when, how often the page asks again, that dollar coins count as exactly one dollar, and which coins were
- * left out and why. Every figure is the valuation's own; nothing here is worked out again.
- */
 export function ValuationNote({
   view,
   copy,
@@ -23,7 +18,6 @@ export function ValuationNote({
   copy: Copy;
   refreshMs: number;
   timeZone: Preferences['timeZone'];
-  /** Optional line naming the published price list and venue behind the prices (launch model). */
   priceSourceNote?: string;
 }) {
   const { t } = copy;

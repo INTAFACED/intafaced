@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of a card's recurring payments and merchant refunds (J-bank-14 #6; BK-cpay-02). */
 const en = {
   recurringTitle: 'Recurring payments',
   recurringLead: 'Merchants that charge this card on file, on a schedule you agreed, as the card issuer marked them.',

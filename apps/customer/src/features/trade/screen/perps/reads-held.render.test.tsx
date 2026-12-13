@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// The desk's Account and Recent orders panels while the venue's rate limit holds reads: the venue is up, the read
-// waits a few seconds. Each panel keeps its last figures (or stays loading on a first load) and reads again by itself; it
-// never says the venue is down, nor names the venue's own reads. The venue's answers are the recorded run's, read from this
-// browser by the desk's own reader through the real adapter, with every read answered 429 while the limit holds.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +9,6 @@ import { DeskViewProvider } from '../futures/desk-view';
 import { RecentOrders } from '../futures/VenueBlotter';
 import { AccountInfo } from './DeskAccount';
 
-// The browser's reader (venue-api.ts loads it on first use) is loaded first: these tests run on a fake clock.
 await import('../../venue/wallet-reads');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,7 +44,6 @@ beforeEach(() => {
   net.limited = false;
   net.sent = [];
   net.held = 0;
-  // The venue's read endpoint: the recorded run's answers, or 429 while its limit holds.
   const replay = recordedVenueFetch('J-derivatives-01-hl-venue');
   vi.stubGlobal(
     'fetch',
@@ -64,7 +58,6 @@ beforeEach(() => {
       return new Response(await answer.text(), { status: answer.status });
     },
   );
-  // The door answers its status (naming the venue's read endpoint) and the person's own order labels (none).
   const api = createApiClient({
     fetch: async (input) => {
       const path = new URL(String(input), 'http://app.test').pathname.replace(/^\/api\/v1/, '');
@@ -116,9 +109,7 @@ const elapse = (ms: number) => act(async () => void (await vi.advanceTimersByTim
 const panel = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 const equity = () => host.querySelector<HTMLElement>('[data-testid="perps-account-equity"]')?.textContent ?? null;
 const orderRows = () => panel('recent').querySelectorAll('tbody tr').length;
-/** The recorded account's equity, as the venue answered it (TEST). */
 const EQUITY = '49.94879 USDC';
-/** No panel says the venue is down, nor names a read the venue was sent, nor shows a read problem. */
 function saysNothingWrong() {
   for (const id of ['account', 'recent']) {
     const text = panel(id).textContent ?? '';
@@ -137,7 +128,6 @@ describe("the desk's panels while the venue's rate limit holds reads (#13357)", 
     const rows = orderRows();
     expect(rows).toBeGreaterThan(0);
 
-    // The venue's limit holds every read from here: each read the desk makes is answered 429, for as long as it lasts.
     net.limited = true;
     const before = net.held;
     await elapse(14_000);
@@ -146,7 +136,6 @@ describe("the desk's panels while the venue's rate limit holds reads (#13357)", 
     expect(orderRows()).toBe(rows);
     saysNothingWrong();
 
-    // The hold ends: the panels' own next reads go, with no reload, and their figures stand.
     net.limited = false;
     const sentBefore = net.sent.length;
     await elapse(14_000);

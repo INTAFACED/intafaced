@@ -171,6 +171,7 @@ test(`${J} starts: a verified TEST account with an agent of its own that has a t
 
 test(`${J} #1 writes "ask before sending a comment", then a rule that acts without asking on a live-write tool: the first saves, the second and any loosening are refused`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(120_000);
   const agent = await ownAgent();
@@ -220,10 +221,13 @@ test(`${J} #1 writes "ask before sending a comment", then a rule that acts witho
   const held = await ownRead('approvals', { id: agent.id, limit: 50 });
   expect(held).toHaveLength(1);
   expect(held[0]).toMatchObject({ tool: 'support.ticket.comment', status: 'waiting', ruleId: saved.id, input: COMMENT });
+  // Picture: the Test page, the comment held as an approval request by the saved rule, its request row waiting.
+  await stepPicture(page);
 });
 
 test(`${J} #2 uses a connector class for the first time: the consent card appears and the call is refused until granted; revoking withdraws it`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(120_000);
   const agent = await ownAgent();
@@ -274,10 +278,13 @@ test(`${J} #2 uses a connector class for the first time: the consent card appear
   await expect(consentCard(page)).toBeVisible();
   await expect(main(page).getByRole('alert').locator('code')).toHaveText('agents.consent_required');
   await expect(tryTool(page).getByRole('region', { name: 'Tool answer' })).toHaveCount(0);
+  // Picture: after revoking, the consent card is back and the call is refused with agents.consent_required.
+  await stepPicture(page);
 });
 
 test(`${J} #3 runs the agent to the gated tool: the tool has not run, the run reads waiting for approval and a request row exists`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(120_000);
   const agent = await ownAgent();
@@ -316,10 +323,13 @@ test(`${J} #3 runs the agent to the gated tool: the tool has not run, the run re
   expect(await ownRead('inbox', { limit: 100 })).toEqual(
     expect.arrayContaining([expect.objectContaining({ id: request.id, agentId: agent.id, agentName: OWN_AGENT, status: 'waiting' })]),
   );
+  // Picture: the Approvals inbox with the held comment's row, waiting for approval.
+  await stepPicture(page);
 });
 
 test(`${J} #4 gets the notice and opens the Approvals inbox: the notice names the action and links to the inbox; the push notice shows the vendor text`, async ({
   page,
+  stepPicture,
 }) => {
   await signIn(page, agents.account());
   await page.goto('/home');
@@ -357,6 +367,8 @@ test(`${J} #4 gets the notice and opens the Approvals inbox: the notice names th
   for (const cell of pushCells) expect(cell).toMatchObject({ configured: false, notConnected: 'vendor.push' });
   expect(push).toEqual([]);
 
+  // Picture before leaving: the notices panel open, each notice naming the comment the agent wants to send.
+  await stepPicture(page);
   // The notice opens the Approvals inbox, which says phone notices are off and names the vendor.
   await notices.first().click();
   await expect(page).toHaveURL(/\/agents\/approvals/);
@@ -365,6 +377,7 @@ test(`${J} #4 gets the notice and opens the Approvals inbox: the notice names th
 
 test(`${J} #5 edits the payload then approves: a new request for the new payload, the old approval does not carry over; approve runs once, a repeat returns the first result`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(120_000);
   await openInbox(page);
@@ -424,10 +437,13 @@ test(`${J} #5 edits the payload then approves: a new request for the new payload
   expect(repeat.body.result.data).toMatchObject({ repeated: true, request: { result: approved.result } });
   expect(await ticketComments()).toHaveLength(1);
   expect((await ownSessionLog(edited.sessionId)).filter((a) => a.tool === 'support.ticket.comment')).toHaveLength(1);
+  // Picture: the inbox, the edited request approved and run once, the old one replaced, the repeat showing the first result.
+  await stepPicture(page);
 });
 
 test(`${J} #6 rejects another request and lets a third expire: the step ends with a typed refusal; an expired request or a down identity service fails closed`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const sent = (await ticketComments()).length;
@@ -483,6 +499,8 @@ test(`${J} #6 rejects another request and lets a third expire: the step ends wit
     await expect(main(page).getByRole('alert').locator('code')).toHaveText('agents.identity.owner_unread');
     await expect(heldRow).toContainText('Waiting for approval');
     expect((await ownRead('inbox', { limit: 100 })).find((r) => r.id === held.id)).toMatchObject({ status: 'waiting', ranAt: null });
+    // Picture: the inbox with the rejected and expired rows and their codes, and the approve refused with identity down.
+    await stepPicture(page);
   } finally {
     restartAgents('LOCAL_STACK_AGENTS_IDENTITY', undefined);
   }
@@ -495,6 +513,7 @@ test(`${J} #6 rejects another request and lets a third expire: the step ends wit
 
 test(`${J} #7 turns on the automatic reviewer for no-value tools: "proceed" runs a no-value call; a value tool always asks; a refusal is logged with its code; with the model unset the owner-decision notice`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   await openOwnAgent(page, agents, 'Rules');
@@ -614,6 +633,10 @@ test(`${J} #7 turns on the automatic reviewer for no-value tools: "proceed" runs
     await expect(panel.getByRole('note').filter({ hasText: 'owner.decision' })).toContainText('reviewer');
     await expect(reviewer).toHaveAttribute('aria-checked', 'true');
     expect(await ownRead('reviewer.get', { id: agent.id })).toMatchObject({ on: true, engine: null });
+    // Picture: the Rules page, the reviewer on, its decisions (a proceed that ran, a refusal with its code) and the
+    // owner.decision notice with the model unset.
+    await expect(decisions().locator(`[data-request-id="${J}:review-refuse"]`)).toContainText('Refused');
+    await stepPicture(page);
     const unset = await agentComment(`${J}:review-unset`, 'TEST comment, model unset');
     expect(unset.answer.status, JSON.stringify(unset.answer.body).slice(0, 300)).toBe(200);
     expect(unset.answer.body.result.data).toMatchObject({ outcome: 'waiting', request: { status: 'waiting', decidedBy: null } });

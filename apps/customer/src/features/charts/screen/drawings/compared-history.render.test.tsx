@@ -1,19 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Candle } from '../../../../data/types';
 import { barNumber, type ChartApi, type ChartHost, type ChartLib } from '../chart-host';
 import { visibleBars } from '../chart-files';
 import { useDrawings, type DrawingsApi } from './useDrawings';
 
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
-// The real chart library, not a stand-in: its bar numbers count from the earliest bar of any market on the chart,
-// so a comparison with a longer history moves the main market's bars along them. TEST bars, not published figures.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const MINUTE = 60;
 const START = 1_699_999_980;
@@ -30,7 +23,6 @@ const bars: Candle[] = Array.from({ length: COUNT }, (_, i) => ({
 
 let lib: ChartLib & { createChart(element: HTMLElement, options: Record<string, unknown>): ChartApi };
 beforeAll(async () => {
-  // The test DOM has no canvas to draw on; what is read back needs none, so drawing goes nowhere.
   const nowhere: Record<string, unknown> = { measureText: () => ({ width: 10, actualBoundingBoxAscent: 5, actualBoundingBoxDescent: 5 }) };
   HTMLCanvasElement.prototype.getContext = function () {
     return new Proxy(nowhere, { get: (t, k: string) => (k in t ? t[k] : () => undefined), set: () => true });
@@ -53,7 +45,6 @@ const hex = (colour: string) => {
   return [n >> 16, (n >> 8) & 255, n & 255, 1];
 };
 
-/** The main market's 60 bars with `compared` other markets, each starting 100 bars or more before it. */
 function hostWith(compared: number): ChartHost {
   element = document.createElement('div');
   document.body.append(element);
@@ -99,7 +90,6 @@ describe.each([1, 3])('with %i longer comparisons on the chart', (compared) => {
   it('exports every bar in view', async () => {
     const { chart: api } = hostWith(compared);
     api.timeScale().setVisibleRange({ from: bars[5]!.t / 1000, to: bars[50]!.t / 1000 });
-    // The library moves the view on its next frame.
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const shown = visibleBars(bars, api.timeScale().getVisibleLogicalRange(), (bar) => barNumber(api, bar));
     expect(shown).toEqual(bars.slice(5, 51));

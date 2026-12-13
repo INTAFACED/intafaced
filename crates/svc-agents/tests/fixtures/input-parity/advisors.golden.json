@@ -1,5 +1,37 @@
 {
   "cases": [
+    ["coach.journal", null, 1],
+    ["coach.journal", "null", 2],
+    ["coach.journal", "7", 3],
+    ["coach.journal", "\"x\"", 4],
+    ["coach.journal", "[]", 5],
+    ["coach.journal", "{}", 647],
+    ["coach.journal", "{\"question\":\"x\",\"requestId\":\"x\"}", 648],
+    ["coach.journal", "{\"question\":\"a\",\"owner\":\"0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1\",\"requestId\":\"placeholder\"}", 7],
+    [
+      "coach.journal",
+      "{\"question\":\"a\",\"owner\":\"0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1\",\"requestId\":\"placeholder\",\"extra\":1}",
+      649
+    ],
+    [
+      "coach.journal",
+      "{\"question\":\"  padded  \",\"owner\":\"0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1\",\"requestId\":\"placeholder\"}",
+      650
+    ],
+    ["coach.journal", "{\"question\":\"\",\"owner\":\"0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1\",\"requestId\":\"placeholder\"}", 27],
+    ["coach.journal", "{\"question\":\"a\",\"owner\":\"\",\"requestId\":\"placeholder\"}", 651],
+    [
+      "coach.journal",
+      "{\"question\":\"a\",\"owner\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"requestId\":\"placeholder\"}",
+      652
+    ],
+    ["coach.journal", "{\"question\":\"a\",\"owner\":7,\"requestId\":\"placeholder\"}", 653],
+    ["coach.journal", "{\"question\":\"a\",\"requestId\":\"placeholder\"}", 654],
+    [
+      "coach.journal",
+      "{\"question\":\"a\",\"owner\":\"0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1\",\"requestId\":\"http://example.com/a\"}",
+      21
+    ],
     ["coach.policy", null, 0],
     ["coach.runSession", null, 1],
     ["coach.runSession", "null", 2],

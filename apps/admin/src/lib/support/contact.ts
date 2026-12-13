@@ -1,8 +1,4 @@
 import { isRecord } from '@intafaced/contracts/guards';
-/**
- * The support contact channels as svc-support returns them (`contactChannels`), and the form's pure rules. Hand-written strict
- * readers: a shape that is not exactly this makes the whole read invalid, so the desk never prints a guess.
- */
 
 export const CONTACT_SETTINGS = ['email', 'phone', 'chatHours'] as const;
 export type ContactSetting = (typeof CONTACT_SETTINGS)[number];
@@ -44,17 +40,12 @@ export function readContactChannels(raw: unknown): ContactChannels | null {
   return { email, phone, chatHours, revision, updatedAt };
 }
 
-/** The form starts from what is stored; a channel that is not set starts empty. */
 export function draftsFrom(current: ContactChannels): ContactDrafts {
   return { email: current.email ?? '', phone: current.phone ?? '', chatHours: current.chatHours ?? '' };
 }
 
 export type ContactChanges = Partial<Record<ContactSetting, string | null>>;
 
-/**
- * What the form changes: a field left alone is left out, a field emptied that was set is cleared (`null`), and a field that
- * differs is set. `null` when nothing differs, so a save with no change is never sent.
- */
 export function contactChanges(current: ContactChannels, drafts: ContactDrafts): ContactChanges | null {
   const out: ContactChanges = {};
   for (const setting of CONTACT_SETTINGS) {
@@ -80,7 +71,6 @@ export function contactGate(current: ContactChannels, drafts: ContactDrafts, rea
   return { ok: true };
 }
 
-/** The request the BFF takes from the page. The revision is the one the page read. */
 export interface ContactSetRequest {
   readonly changes: ContactChanges;
   readonly expectedRevision: number;

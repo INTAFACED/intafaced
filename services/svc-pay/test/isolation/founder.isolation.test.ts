@@ -1,18 +1,3 @@
-/**
- * G — ONLY FOUNDERS SEE THE GLOBAL PANEL (W14, Isolation acceptance suites G1-G5, G7, G8, G10).
- *
- * Every call goes through the REAL merged tRPC router (`createCaller` on the same
- * composition as `src/index.ts`), against a real Postgres. The founder authority
- * is the production `createFounderAuthority`; only its HTTP dependency (identity)
- * is a controllable double, so "identity is down" and "entitlement revoked" are
- * real runtime paths, not mocked guards.
- *
- * Table-driven: the procedure list is READ FROM THE ROUTER. A new `founderAdmin.*`
- * or operator `payHalts.*` procedure is covered by every test here with no edit.
- * (Inputs for the positive control live in procedures.ts. Without an entry the call
- * uses `{}`, which still proves refusal because authority runs before parsing, but the
- * POSITIVE CONTROL then names the procedure as `other:BAD_REQUEST`: add its input there.)
- */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { router, scopedProcedure } from '@intafaced/contracts';
@@ -23,12 +8,6 @@ import { COMPLIANCE_PROCS, FOUNDER_EXTRA, FOUNDER_FLAG_OFF, FOUNDER_INPUTS, FOUN
 
 type Verdict = 'allowed' | 'refused' | 'unavailable' | `other:${string}`;
 
-/**
- * What the caller learns, in four words.
- *  - `allowed`: past the authority (data, a not-built stub, or a business answer about the target).
- *  - `refused`: UNAUTHORIZED / FORBIDDEN, or the control writer's typed `operator.denied` / `mfa.required` refusal.
- *  - `unavailable`: 503, or the control writer's typed `authority.unavailable` refusal.
- */
 function verdict(o: Outcome): Verdict {
   if (o.kind === 'ok') {
     const v = o.value as { outcome?: string; code?: string } | null;
@@ -47,7 +26,6 @@ function verdict(o: Outcome): Verdict {
 describe('G: founder-only procedures', () => {
   let w: World;
   let paths: string[];
-  /** founderAdmin.* and payHalts.set/history/operatorStatus — the ones the static inventory covers. */
   let inventoried: string[];
 
   beforeAll(async () => {
@@ -67,7 +45,6 @@ describe('G: founder-only procedures', () => {
 
   const call = (ctx: Context, path: string) => callTrpc(w, ctx, path, FOUNDER_INPUTS[path]?.(w) ?? {});
 
-  /** Run every founder-only procedure as `ctx`; return `path -> verdict`. */
   async function sweep(ctx: Context): Promise<Record<string, Verdict>> {
     const out: Record<string, Verdict> = {};
     for (const p of paths) out[p] = verdict(await call(ctx, p));
@@ -165,7 +142,6 @@ describe('G: founder-only procedures', () => {
       it(name, async () => {
         w.identity.entitlements.set(w.founderUserId, 'enabled');
         expect(await sweep(ctxOf(make(w.founderUserId)))).toEqual(everyone('refused'));
-        // Refused locally: identity is not even consulted for a key principal.
         expect(w.identity.calls).toHaveLength(0);
       });
     }
@@ -412,7 +388,6 @@ describe('G: founder-only procedures', () => {
   });
 
   describe('G10: founder-only data never appears in outbound merchant webhooks or CSV exports', () => {
-    /** The complete set of keys a merchant webhook may carry. Adding one is a reviewed decision. */
     const ALLOWED_PAYMENT_KEYS = [
       'amount',
       'assetId',
@@ -445,8 +420,4 @@ describe('G: founder-only procedures', () => {
       }
     });
   });
-
-  // The composition this fixture mirrors (the routers, the one live founder authority, the namespaces' database,
-  // registries, halts, treasury and control) is read off the booted service: src/index.db.test.ts, "src/index.ts still
-  // composes the routers this fixture mirrors, with the one live founder authority".
 });

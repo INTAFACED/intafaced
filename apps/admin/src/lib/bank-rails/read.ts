@@ -5,7 +5,6 @@ import { BANK_OPS_SALARY_RAILS } from '@intafaced/contracts/bank-ops-procedures'
 
 export interface RailsDesk {
   readonly asOf: string;
-  /** null inside `ok`: no payroll network is wired, so there is no data (never zero). */
   readonly salary: Part<SalaryRails | null>;
 }
 

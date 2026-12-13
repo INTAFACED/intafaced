@@ -229,16 +229,13 @@ describe.runIf(enabled)('durable outreach PostgreSQL boundary', () => {
       revision: opportunity.revision + 1,
       nextAction: { description: 'Send the deck', dueAt: '2026-10-14T01:00:00.000Z' },
     });
-    // The same request replays the stored result and writes nothing new.
     expect(await crm.updateNextAction(edit, founders[1]!)).toEqual(saved);
     await expect(crm.updateNextAction(edit, founders[0]!)).rejects.toMatchObject({ code: 'ops.crm.idempotency_conflict' });
     await expect(crm.updateNextAction({ ...edit, description: 'Changed' }, founders[1]!)).rejects.toMatchObject({
       code: 'ops.crm.idempotency_conflict',
     });
-    // The same instant written with another offset is the same request: it replays instead of conflicting.
     expect(await crm.updateNextAction({ ...edit, dueAt: '2026-10-14T01:00:00Z' }, founders[1]!)).toEqual(saved);
     expect(await crm.updateNextAction({ ...edit, dueAt: '2026-10-14T01:00:00.000Z' }, founders[1]!)).toEqual(saved);
-    // A different instant is still a different request.
     await expect(crm.updateNextAction({ ...edit, dueAt: '2026-10-14T02:00:00Z' }, founders[1]!)).rejects.toMatchObject({
       code: 'ops.crm.idempotency_conflict',
     });
@@ -261,7 +258,6 @@ describe.runIf(enabled)('durable outreach PostgreSQL boundary', () => {
     expect(detail.activities.some((activity) => activity.kind === 'stage_changed')).toBe(false);
     const audits = await db.sql`SELECT kind FROM ops.crm_workflow_audit WHERE request_id=${edit.requestId} ORDER BY kind`;
     expect(audits.map((row) => row.kind)).toEqual(['task_created', 'task_transitioned']);
-    // A stale revision, an unknown founder and a closed enquiry are all refused.
     await expect(crm.updateNextAction({ ...edit, requestId: randomUUID(), description: 'Stale' }, founders[0]!)).rejects.toMatchObject({
       code: 'ops.crm.revision_conflict',
     });

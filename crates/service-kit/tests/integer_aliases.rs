@@ -1,15 +1,9 @@
-//! No crate names an integer with a type alias (INTAFACED/project-state#3851). `pub type Amount = i128;` let a count, a
-//! basis-point share, a timestamp or a raw integer pass anywhere money was meant, and the compiler said nothing; as the
-//! newtype `service_kit::money::Amount` each of those is a compile error. An alias for an integer would open that door
-//! again for whatever it names, so this test refuses any.
-
 use std::path::{Path, PathBuf};
 
 const INTEGERS: [&str; 12] = [
     "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize",
 ];
 
-/// The integer a line aliases (`pub type Amount = i128;` gives `i128`), or None.
 fn aliased_integer(line: &str) -> Option<&str> {
     let mut rest = line.trim_start();
     if let Some(after) = rest.strip_prefix("pub") {
@@ -31,7 +25,6 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         if path.is_dir() {
-            // vendor holds third-party crates kept byte for byte; target is build output.
             if name != "vendor" && name != "target" {
                 rust_files(&path, out)?;
             }

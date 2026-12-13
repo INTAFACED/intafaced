@@ -31,14 +31,8 @@ import {
   type PqAccountSetting,
 } from './pq-account.js';
 
-/** The day's cap on relayer sends is its own test (relay-cap.router.test.ts); here every send is allowed. */
 const uncapped = async () => undefined;
 
-// The post-quantum account's HyperEVM side (J-wallet-27 #9) against the real contracts and the real SLH-DSA verifier. Money
-// reaches it only from the account's own venue account, as a spot send to the USDC system address under a post-quantum
-// signature over the amount; it leaves only to a listed address whose wait is over, within the same day's limit as the
-// venue account, under a post-quantum signature over the address and the amount. The HyperEVM token here is a TEST token
-// of 6 decimals, as the stack's TEST USD; what HyperCore credits it with is stood in for by minting it to the account.
 const rpcUrl = devRpcUrl();
 const reachable = await devChainReachable(rpcUrl);
 if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but no EVM RPC at ${rpcUrl}`);
@@ -48,9 +42,7 @@ const USDC_SYSTEM_ADDRESS: Address = '0x2000000000000000000000000000000000000000
 const RAW_ACTION = parseAbiItem('event RawAction(address indexed user, bytes data)');
 const TOKEN_ABI = parseAbi(['function mint(address to, uint256 amount)', 'function balanceOf(address owner) view returns (uint256)']);
 const DELAY = 60n;
-/** TEST: 50 USDC a day, in the venue's 8-decimal wei. */
 const DAY_LIMIT = 50n * 10n ** 8n;
-/** One TEST USD in its own 6-decimal units. */
 const USD = 10n ** 6n;
 const pqKey = (seedByte: number) => slh_dsa_sha2_128s.keygen(new Uint8Array(48).fill(seedByte));
 const MAIN = pqKey(31);
@@ -68,7 +60,6 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
   let account: Address;
   let token: Address;
   let sent: unknown[];
-  /** A listed address whose wait is over, and one still waiting. */
   let usable: Address;
   let waiting: Address;
   const relay = async (_url: string, body: unknown) => {
@@ -98,7 +89,6 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
   const deps = () => ({ chain, setting, take: uncapped, post: relay });
   const read = () => readWithdrawalAddresses(chain, account);
   const holds = (who: Address) => chain.readContract({ address: token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [who] });
-  /** TEST: what HyperCore credits the account's HyperEVM side with, stood in for by minting it there. */
   const credit = async (units: bigint) => {
     const hash = await clients.walletClient.writeContract({
       address: token,
@@ -158,7 +148,6 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
     const zero = '0x0000000000000000000000000000000000000000';
     await expect(deploy('PqAccountFactory', [verifier, DELAY, DAY_LIMIT, zero, 6])).rejects.toThrow();
     await expect(deploy('PqAccountFactory', [verifier, DELAY, DAY_LIMIT, token, 9])).rejects.toThrow();
-    // The same arguments with a real token and 8 or fewer decimals make one: the refusals above are the token's.
     expect(await deploy('PqAccountFactory', [verifier, DELAY, DAY_LIMIT, token, 8])).toMatch(/^0x[0-9a-fA-F]{40}$/);
   }, 120_000);
 
@@ -167,7 +156,6 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
     expect(before.evmBalance).toBe('0');
     const signed = await moveToEvmToSign({ chain, chainId, account, amount: '10' });
     expect(signed).toMatchObject({ account, amount: '10', amountWei: '1000000000' });
-    // The digest is what the signing page recomputes before it signs: the account's own, over every field shown.
     expect(signed.digest).toBe(
       keccak256(
         encodeAbiParameters(
@@ -187,8 +175,6 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
     const done = await sendMoveToEvm(deps(), account, { amount: '10', deadline: signed.deadline, by: 'backup', signature });
     expect(done).toMatchObject({ account, amount: '10', nonce: signed.nonce });
 
-    // What the account asked the venue for: CoreWriter action 6 (spot send) of USDC (token 0), 10 in 8-decimal wei, to the
-    // USDC system address, logged under the account itself.
     const receipt = await clients.publicClient.getTransactionReceipt({ hash: done.txHash as Hex });
     const actions = (await clients.publicClient.getLogs({ address: CORE_WRITER, event: RAW_ACTION, blockHash: receipt.blockHash })).filter(
       (l) => l.transactionHash === receipt.transactionHash,
@@ -202,10 +188,8 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
       0n,
       1_000_000_000n,
     ]);
-    // The money stays the person's: the day's limit is untouched.
     expect((await read()).leftToday).toBe(before.leftToday);
 
-    // The same signature again: the nonce is spent, so nothing more is asked of the venue.
     const count = sent.length;
     await expect(sendMoveToEvm(deps(), account, { amount: '10', deadline: signed.deadline, by: 'backup', signature })).rejects.toThrow(
       /^protocol\.pq_signature:/,
@@ -214,7 +198,6 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
   }, 240_000);
 
   it('refuses a move the HyperEVM token can’t carry whole, or a stranger’s signature, before anything moves', async () => {
-    // 1 wei of the venue's 8 decimals is a hundredth of the 6-decimal token's smallest unit.
     await expect(moveToEvmToSign({ chain, chainId, account, amount: '0.00000001' })).rejects.toThrow(
       /^protocol\.pq_evm_units:.*6 decimals/,
     );
@@ -257,7 +240,6 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
         ),
       ),
     );
-    // A signature over the venue withdrawal of the same address and amount is not one over this: the actions differ.
     const venue = await withdrawToSign({ chain, chainId, account, to: usable, amount: '10' });
     expect(venue.digest).not.toBe(signed.digest);
     const count = sent.length;
@@ -273,7 +255,6 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
     const after = await read();
     expect(after.evmBalance).toBe('0');
     expect(Number(after.leftToday)).toBe(Number(before.leftToday) - 10);
-    // Nothing went through the venue: the HyperEVM side's send is the token's own transfer.
     const receipt = await clients.publicClient.getTransactionReceipt({ hash: done.txHash as Hex });
     const actions = (await clients.publicClient.getLogs({ address: CORE_WRITER, event: RAW_ACTION, blockHash: receipt.blockHash })).filter(
       (l) => l.transactionHash === receipt.transactionHash,
@@ -291,7 +272,6 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
     await credit(100n * USD);
     await expect(evmPrepare(usable, String(Number(left) + 1))).rejects.toThrow(/^protocol\.pq_withdraw_over_limit:/);
 
-    // A stranger's signature over a send it could make: the account refuses it, and nothing moves.
     const signed = await evmPrepare(usable, '5');
     const count = sent.length;
     await expect(

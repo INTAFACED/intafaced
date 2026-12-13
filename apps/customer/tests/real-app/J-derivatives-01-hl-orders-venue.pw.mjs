@@ -10,6 +10,7 @@ import {
   expectVenuePrice,
   continueInWallet,
   hyperliquidForThisFile,
+  openPositionsRoom,
   openVenueDesk,
   recordPerpDesk,
   sameDecimal,
@@ -17,10 +18,12 @@ import {
   startVenueSession,
   testDeposit,
   venueInfo,
+  venueMinutePassed,
   venueRecord,
 } from './venue.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
 import { ledgerRead } from './ledger-door.mjs';
+import { grouped } from './home-steps.mjs';
 
 // J-derivatives-01 #6 and #8 to #11 on Hyperliquid's own test network: the steps that sign and trade. The trader sets
 // an isolated leverage, reviews a small TEST long on BTC-PERP, opens it, reads it in the positions room, closes 40
@@ -57,11 +60,23 @@ test.describe.configure({ mode: 'default' });
  */
 test.afterAll(async ({ browser }) => {
   test.setTimeout(240_000);
-  if (!run.read().account) return;
+  await closeLeftover(browser);
+});
+
+/**
+ * A BTC-PERP position on the run's account closed in full, reduce-only, confirmed on the venue's own record; false when
+ * there was none. The funded TEST wallet is the same every day, so a position an earlier run's teardown could not close
+ * is still open when the next run starts.
+ */
+async function closeLeftover(browser) {
+  const { account, walletKey } = run.read();
+  if (!account) return false;
+  const key = venue.key ?? walletKey;
+  if (key && (await positionOf(privateKeyToAccount(key).address.toLowerCase())) === null) return false;
   const page = await browser.newPage();
   try {
     const { owner } = await desk(page);
-    if ((await positionOf(owner)) === null) return;
+    if ((await positionOf(owner)) === null) return false;
     if (sessionVenue) await startVenueSession(page);
     const close = row(page).getByTestId('venue-close');
     await close.getByRole('textbox').fill('100');
@@ -69,10 +84,11 @@ test.afterAll(async ({ browser }) => {
     await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
     await signed(page);
     await expect.poll(async () => positionOf(owner), { timeout: 30_000, message: 'the position closed' }).toBeNull();
+    return true;
   } finally {
     await page.close();
   }
-});
+}
 
 const venue = hyperliquidForThisFile(test, 'J-derivatives-01-hl-orders-venue');
 /** On Hyperliquid (live or replayed) the trading session key signs every order: the wallet signs only the session. */
@@ -140,6 +156,10 @@ test.beforeAll(async ({ browser }) => {
     // The smallest size on the venue's lot worth at least that value at that price.
     const amount = fromUnits((((value * SCALE) / toUnits(price) + lot - 1n) / lot) * lot);
     const { account } = run.read();
+    const began = Date.now();
+    // Connected first, as desk() is: otherwise the session start asks the wallet to connect too, and the one
+    // "Continue in wallet" startVenueSession answers goes to that, leaving the session's own signature unasked.
+    await connectVenueWallet(account, venue.key);
     await openVenueDesk(page, account, `/trade/spot/${SECOND_ASSET_PAIR}`, venue.key);
     await startVenueSession(page);
     await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
@@ -166,9 +186,22 @@ test.beforeAll(async ({ browser }) => {
     await expect
       .poll(besides, { timeout: 30_000, message: `the account holds ${spot.baseAsset} besides ${market.quoteAsset}` })
       .toContain(spot.baseAsset);
+    await page.close();
+    await venueMinutePassed(began);
   } finally {
     await page.close();
   }
+});
+
+/**
+ * TEST setup, not a journey step: the journey starts with no BTC-PERP position, so one an earlier day's run left open is
+ * closed first, as the teardown would have closed it. Live, the box's venue weight window is then waited out, so #6's
+ * desk is not refused its reads.
+ */
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(300_000);
+  const began = Date.now();
+  if ((await closeLeftover(browser)) && sessionVenue) await venueMinutePassed(began);
 });
 
 /** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */
@@ -346,7 +379,9 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const total = lock > marginAndFees ? lock : marginAndFees;
   const [shownTotal, settle] = (await text('total')).split(' ');
   expect(sameDecimal(shownTotal, fromUnits(total)), `total ${shownTotal}, from the venue ${fromUnits(total)}`).toBe(true);
-  expect(settle).toBe(market.quoteAsset);
+  // The total is named in the asset the venue locks for it, as the lock line above (on Hyperliquid `USDC-PERP`, its
+  // perpetual account's USDC; on the simulator the contract's settle asset).
+  expect(settle).toBe(p.lock.asset);
   await expect(line(sheet, 'leverage')).toHaveText(`${LEVERAGE}x, Isolated`);
   await expect(sheet.getByTestId('venue-test').first()).toHaveText('TEST');
   await stepPicture();
@@ -420,7 +455,7 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     await expectVenuePrice(row(page).locator('[data-cell="entry"]'), p.entryPrice, market.tickSize, { timeout: 2_000 });
     await expectVenuePrice(row(page).locator('[data-cell="mark"]'), p.markPrice, market.tickSize, { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="margin"]')).toHaveText(p.margin, { timeout: 2_000 });
+    await expect(row(page).locator('[data-cell="margin"]')).toHaveText(grouped(p.margin), { timeout: 2_000 });
     if (p.liquidationPrice.known)
       await expectVenuePrice(row(page).locator('[data-cell="liquidation"]'), p.liquidationPrice.value, market.tickSize, { timeout: 2_000 });
     else await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText('not known', { timeout: 2_000 });
@@ -436,8 +471,8 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     /^As of (\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)$/,
   );
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
-  // The desk's right column opens on the ticket: the picture is of the positions panel under it.
-  await row(page).scrollIntoViewIfNeeded();
+  // The step's picture is of the positions room, every figure the step names whole in it.
+  await openPositionsRoom(page, row(page), ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
   await stepPicture();
 });
 

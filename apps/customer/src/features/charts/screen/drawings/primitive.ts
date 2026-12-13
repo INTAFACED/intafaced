@@ -1,9 +1,3 @@
-/**
- * The series primitive that draws the drawings on one pane of the chart (the price pane, or an indicator pane) (Lightweight Charts 5 `ISeriesPrimitive`). It is
- * attached to the workbench's main series, so the drawings move with pan, zoom and interval changes: they are re-planned on
- * every paint from their stored bar times and decimal prices. The primitive knows nothing about pointers; the hook asks it
- * what is under a pixel (`hit`).
- */
 import { planDrawing, hitTest, type Hit, type Op, type Plan, type View } from './render';
 import { chartValue } from '../../../../shared/chart-value';
 import { barIndexAt, type Drawing } from './model';
@@ -11,18 +5,14 @@ import type { Decimal } from './decimal';
 import { boxColours } from '../../../../shared/box-colours';
 
 export interface PrimitiveState {
-  /** Drawings to paint, in order (the last is on top). Hidden drawings are not passed. */
   drawings: readonly Drawing[];
   selectedId: string | null;
-  /** A drawing being placed, painted dimmed and never hit-tested. */
   preview: Drawing | null;
   tick: Decimal;
-  /** The loaded bars' times on the current interval, sorted. A stored time maps to the nearest of them. */
   barTimes: readonly number[];
   t(key: string, vars?: Record<string, string>): string;
 }
 
-/** A text as painted: the font and colour are what the canvas was given, read back so a check sees what is drawn. */
 export interface PaintedText {
   id: string;
   text: string;
@@ -37,7 +27,6 @@ interface SeriesLike {
 }
 interface ChartLike {
   timeScale(): { timeToCoordinate(time: number): number | null };
-  /** The library's own box for the chart, inside the room's: the drawings' colours are read there. */
   chartElement?(): HTMLElement;
 }
 interface PaintTarget {
@@ -46,7 +35,6 @@ interface PaintTarget {
   ): void;
 }
 
-/** Token names for each tone (the kit's roles and the market pair). A missing token paints in the current colour. */
 const TONE_TOKEN = { accent: '--lit-text-1', up: '--market-up', down: '--market-down', text: '--lit-text-2' } as const;
 
 export class DrawingsPrimitive {
@@ -58,7 +46,6 @@ export class DrawingsPrimitive {
   private texts: PaintedText[] = [];
   private size = { width: 0, height: 0 };
 
-  /** Lightweight Charts calls this when the primitive joins a series. */
   attached(param: { chart: unknown; series?: unknown; requestUpdate: () => void }): void {
     this.chart = param.chart as ChartLike;
     this.series = (param.series as SeriesLike | undefined) ?? this.series;
@@ -72,7 +59,6 @@ export class DrawingsPrimitive {
     this.plans = [];
   }
 
-  /** Bind the series when the chart attaches without passing one (the hook does this from the host). */
   bind(series: SeriesLike): void {
     this.series = series;
   }
@@ -82,7 +68,6 @@ export class DrawingsPrimitive {
     this.update?.();
   }
 
-  /** Plans as last painted: what the pointer code hit-tests against. */
   current(): readonly Plan[] {
     return this.plans;
   }
@@ -91,12 +76,10 @@ export class DrawingsPrimitive {
     return hitTest(this.plans, x, y);
   }
 
-  /** Each text as last painted: its words, the font and the colour the canvas was given, in this pane's pixels. */
   paintedTexts(): readonly PaintedText[] {
     return this.texts;
   }
 
-  /** The chart's pixel size as last painted (the extended lines run to its edges). */
   paintedSize(): { width: number; height: number } {
     return this.size;
   }
@@ -111,9 +94,7 @@ export class DrawingsPrimitive {
     ];
   }
 
-  updateAllViews(): void {
-    // Plans are rebuilt in `paint`, where the pane size is known; nothing to do here.
-  }
+  updateAllViews(): void {}
 
   private viewFor(width: number, height: number, state: PrimitiveState): View | null {
     const chart = this.chart;
@@ -123,8 +104,6 @@ export class DrawingsPrimitive {
     return {
       width,
       height,
-      // A stored time is drawn on the nearest loaded bar of this interval, so a drawing made on another interval stays
-      // visible where its time falls; a time outside the loaded bars is not drawn (the plan says so).
       x: (time) => {
         const index = barIndexAt(state.barTimes, time);
         return index === null ? null : timeScale.timeToCoordinate(state.barTimes[index]!);

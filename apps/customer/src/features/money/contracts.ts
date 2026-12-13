@@ -13,11 +13,6 @@ import {
   BANK_LOANS_CLOSE,
 } from '@intafaced/contracts/bank-loans-3-procedures';
 
-/**
- * The bank's wire shapes, one file per area (contracts-<area>.ts). This file only re-exports the areas and checks a
- * write's reply against what was sent. A new shape goes in its area's file, never here (contracts-compose.test.ts fails
- * otherwise); a new call is a record in @intafaced/contracts, never a schema keyed by its name.
- */
 export * from './contracts-accounts';
 export * from './contracts-payments';
 export * from './contracts-spaces';
@@ -29,20 +24,12 @@ export * from './contracts-ramps';
 export * from './contracts-analytics';
 export * from './contracts-business';
 
-/**
- * Empty: no bank call goes by name any more. Each is a record in @intafaced/contracts, and `useBankRecord` and `ActionSpec`
- * take only a record. garden/compose-only (.oxlintrc.json) lets these two hold only spreads of the areas this file
- * imports, so a schema keyed by a call's name fails here, and contracts-compose.test.ts holds them empty.
- */
 export const bankReads = {} as const;
 export const bankWrites = {} as const;
 
-/** Bind only fields that the mounted service returns. No invented ID echo or
- * browser-calculated maturity, accrued interest or collateral release. */
 export function bankWriteForReview(
   procedure: string,
   input: Record<string, unknown>,
-  /** The answer's shape when a caller parses it here; `api.call` has the record parse it first. */
   answer: z.ZodType<unknown> = z.unknown(),
 ): z.ZodType<unknown> {
   const exact = (returned: string | null, sent: unknown) =>

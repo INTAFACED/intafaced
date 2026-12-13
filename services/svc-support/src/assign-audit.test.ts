@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SupportService } from './support-service.js';
 
-/**
- * A lead's assign moves an open ticket to pending, so it writes the
- * status_changed row a claim writes for the same move (README: every state
- * change writes its own row). A reassign of a pending ticket changes no status
- * and writes none.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const LEAD = '33333333-3333-4333-8333-333333333333';
 const AGENT = '44444444-4444-4444-8444-444444444444';

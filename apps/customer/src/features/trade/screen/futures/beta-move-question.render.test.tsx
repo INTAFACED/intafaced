@@ -8,11 +8,6 @@ import { flatFrame } from './flat-frame.test-util';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/**
- * The beta's closing question is asked once the tester has closed a trade (a fill with a realised P&L), whichever network
- * their wallet is on. The beta walk's tester traded, then the desk saw the wallet on another network and hid the question.
- * An opening fill alone asks nothing yet.
- */
 const TRADER = '0x2222222222222222222222222222222222222222';
 const at = '2026-12-03T00:00:00Z';
 const mockState: { owner: string | null; trading: string | null; fills: Record<string, unknown[]> } = {
@@ -30,6 +25,8 @@ vi.mock('../../../../app/BetaMoveQuestion', () => ({ BetaMoveQuestion: () => <se
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
@@ -46,9 +43,7 @@ vi.mock('../../venue/VenueKit', async (original) => {
     ...real,
     VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     WalletBar: () => <div data-testid="venue-wallet" />,
-    // The signing owner: the wallet on the venue's network, else none.
     useOwner: () => mockState.owner,
-    // The trading wallet for read-only views: the INTAFACED wallet's address, whichever network it is on.
     useTradingAddress: () => mockState.trading,
     useVenueAccount: (address: string | null) => ({
       balances: read([]),

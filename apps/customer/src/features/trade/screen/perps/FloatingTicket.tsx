@@ -7,12 +7,10 @@ import { CloseKey, OverlayIcon } from './overlay-parts';
 import { useLeaving } from './leaving';
 import { usePopover } from './popover';
 
-/** Where the ticket floats in the desk's room, from its start and its top, in the window's pixels. */
 type Spot = { start: number; top: number };
 
 const MARGIN = 8;
 
-/** The width the desk's panels stack under, as its stylesheets' `room` container has it. */
 const STACKED_BELOW = 1024;
 
 const startOf = (room: HTMLElement, box: DOMRect) => {
@@ -20,7 +18,6 @@ const startOf = (room: HTMLElement, box: DOMRect) => {
   return getComputedStyle(room).direction === 'rtl' ? at.right - box.right : box.left - at.left;
 };
 
-/** Over the chart's start edge, under its head, as the redesign opens it. */
 function firstSpot(room: HTMLElement): Spot {
   const chart = room.querySelector('[data-type="chart"]')?.getBoundingClientRect();
   if (!chart) return { start: MARGIN, top: MARGIN };
@@ -32,10 +29,6 @@ const inWindow = (el: Element | null | undefined) => {
   return box !== undefined && box.bottom >= 0 && box.top <= window.innerHeight - 80;
 };
 
-/**
- * Whether an order opens the ticket over the desk, and where. It does when the layout has no Order panel or that panel is
- * outside the window; on a phone the stylesheet places it, along the window's foot.
- */
 export function useFloatingTicket(room: React.RefObject<HTMLDivElement | null>, panel: string | undefined) {
   const [spot, setSpot] = useState<Spot | null>(null);
   const [open, setOpen] = useState(false);
@@ -59,12 +52,6 @@ export function useFloatingTicket(room: React.RefObject<HTMLDivElement | null>, 
   return { id, open, drawn: leave.shown !== null, leave, spot, setSpot, show, close };
 }
 
-/**
- * The order ticket over the desk: moved by its top, closed by its key, Escape or a press outside. It holds the panel's own
- * box, so a typed order survives. It shows the order alone, as the redesign's (S13): the wallet, the trading session,
- * margin and leverage and the venue's balances the docked panel shows under the order fold under one key at its foot
- * (issue 14362), drawn only when the box has them (ticket.css).
- */
 export function FloatingTicket({
   float,
   room,
@@ -140,7 +127,6 @@ export function FloatingTicket({
 
 const clamp = (value: number, least: number, most: number) => Math.max(least, Math.min(value, Math.max(least, most)));
 
-/** The keyboard goes in as it opens, unless a field in it takes it. */
 function focusOnOpen(el: HTMLElement | null) {
   el?.focus({ preventScroll: true });
 }

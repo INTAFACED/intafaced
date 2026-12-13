@@ -15,7 +15,6 @@ import { RegionNote } from './notes';
 
 type Scope = 'open' | 'all';
 
-/** Futures orders through the book: what rests now (with cancel), and the recent record of every order. */
 export function OrdersTab({
   open,
   all,
@@ -36,7 +35,6 @@ export function OrdersTab({
   const cancel = async (order: FuturesOrder) => {
     setCancelling(order.orderId);
     setFailure(null);
-    // Safe to press twice: the order id names the one order, and an order already off the book answers as it stands.
     const result = await api.cancelOrder(order.orderId);
     setCancelling(null);
     if (!result.ok) setFailure(futuresRefusal(result).title);

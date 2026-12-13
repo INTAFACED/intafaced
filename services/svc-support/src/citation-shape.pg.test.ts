@@ -4,13 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * L1241 — a citation is an object with non-blank kind, ref, digest, and readAt.
- * grounding matches supportAccountGroundingSchema (accountStateSchema when read,
- * or an explicit unread record). Same per-run database as status-pair-enum.pg.test.ts.
- * The migrated name ends in _test and is never intafaced_test.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');

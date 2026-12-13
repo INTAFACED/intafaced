@@ -7,14 +7,6 @@ import { formatAsOf, formatWhen } from '@/lib/as-of';
 import type { Part } from '@/lib/part';
 import './desk.css';
 
-/**
- * STAFF (OPS-admin-access-03, J-ops-console-09 #2).
- *
- * Who is staff in the console, and the two-founder invite. An invite names one person by email and name; identity
- * judges it by the invite's approval policy row, a different founder approves the exact person, and the person then
- * gets a one-time link by email to set their own password. Nobody's password, link or factor appears here.
- */
-
 export interface StaffDeskView {
   readonly asOf: string;
   readonly staff: Part<readonly StaffEntry[]>;
@@ -70,7 +62,6 @@ function StaffTable({ staff }: { staff: readonly StaffEntry[] }) {
 function InviteControls({ userId, onChanged }: { userId: string; onChanged: () => void }) {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
-  // One business key per invite form, so a lost reply is read again, never invited twice.
   const requestId = useMemo(() => `staff-invite-${crypto.randomUUID()}`, []);
   const cleanEmail = email.trim().toLowerCase();
   const cleanName = name.trim();

@@ -1,8 +1,3 @@
-/**
- * Where a Lightweight Charts chart's view stands, told on every pan and zoom and again whenever `scene` (what the chart
- * draws) changes. The chart is the library's own object, typed here by the few calls this hook makes, so it knows no
- * screen (garden/no-effect-in-product). `onRange` is read when it runs, so a room passes a fresh closure.
- */
 import { useEffect, useRef } from 'react';
 import type { LogicalRange, StageTimeScale } from './chart-stage';
 

@@ -4,14 +4,6 @@ import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { useResource } from '../shared/resource';
 import { betaMoveQuestionCopy as copy } from './beta-move-question-copy';
 
-/**
- * The beta's closing question: at the end of the tester path, once the tester has closed a trade on the desk, "Would you
- * move your trading here?" with Yes, Not yet or No and an optional why, or Not now to put it away for this visit. Only
- * the beta's build draws it (betaRooms). On the perp desk it is a strip above the panels (`strip`), brought on screen
- * as it first shows (a phone's page may be scrolled down to the trade just closed), so a tester sees it without
- * scrolling and it covers no order control. The answer goes to the beta's public front (tooling/beta/beta-front.mjs
- * ANSWER_PATH), which keeps one answer per tester, the newest; tooling/beta/beta-testers.mjs counts them.
- */
 export const ANSWER_PATH = '/__beta/answer';
 const MOVE_ANSWERS = ['yes', 'not-yet', 'no'] as const;
 export type MoveAnswer = (typeof MOVE_ANSWERS)[number];
@@ -25,7 +17,6 @@ type State =
 
 const isAnswer = (value: unknown): value is MoveAnswer => MOVE_ANSWERS.includes(value as MoveAnswer);
 
-/** The tester's kept answer, read back from the beta's front; null when there is none or it cannot be read. */
 async function readKept(signal: AbortSignal): Promise<Kept | null> {
   try {
     const r = await fetch(ANSWER_PATH, { signal, credentials: 'same-origin', cache: 'no-store' });
@@ -38,7 +29,6 @@ async function readKept(signal: AbortSignal): Promise<Kept | null> {
 
 const ASK: State = { step: 'ask', answer: null, why: '', missing: false, failed: false };
 
-/** Put away with Not now: kept for this tab's visit only, so the next visit asks again. */
 const AWAY_KEY = 'intafaced.beta-move-question.away';
 function putAwayBefore(): boolean {
   try {

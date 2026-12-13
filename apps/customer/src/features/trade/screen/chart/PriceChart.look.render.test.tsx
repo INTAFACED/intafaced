@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The desk's price chart draws the account's chart look: the crosshair, gridlines by direction and the zoom
-// anchor reach the chart, and the price line, price label, name and the candle's parts reach the main series, in place,
-// each time a setting changes. A recording stand-in takes the library's place.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +32,6 @@ interface Series {
   kind: unknown;
   applied: Record<string, unknown>[];
   lines: Record<string, unknown>[];
-  /** The points last handed to the series. */
   data?: unknown;
 }
 let series: Series[];
@@ -45,7 +41,6 @@ let chartMade: {
   rightPriceScale?: Record<string, unknown>;
   timeScale?: Record<string, unknown>;
 } = {};
-/** The handler the chart gave the library for its visible range, or null once it took it back. */
 let rangeHandler: ((range: { from: number; to: number } | null) => void) | null = null;
 
 function fakeSeries(kind: unknown): Series & Record<string, unknown> {
@@ -147,7 +142,6 @@ async function draw(look: ChartLook, mode: DeskChartMode = 'candles') {
     await vi.dynamicImportSettled();
   });
 }
-/** The main series: the one the look's options (its title among them) are applied to. */
 const main = () => series.find((s) => s.applied.some((o) => 'title' in o))!;
 const lastChart = () => chartApplied[chartApplied.length - 1]!;
 const lastMain = () => main().applied[main().applied.length - 1]!;
@@ -169,8 +163,6 @@ describe('the desk chart draws the account’s chart look', () => {
   });
 
   it.each([
-    // "All other chart types" (C65): its up colour draws a line, an area and columns left in their own default,
-    // and a colour picked for the type itself still wins.
     ['line', { candleColours: OTHER_AMBER }, { line: true }, { color: 'rgb(9, 9, 9)' }],
     ['area', { candleColours: OTHER_AMBER }, { area: true }, { lineColor: 'rgb(9, 9, 9)', topColor: 'rgba(9, 9, 9, 0.4)' }],
     ['columns', { candleColours: OTHER_AMBER }, { columns: true }, { color: 'rgb(9, 9, 9)' }],
@@ -183,7 +175,6 @@ describe('the desk chart draws the account’s chart look', () => {
 
   it('draws each column in the "All other chart types" pair, up or down by its own bar (C65)', async () => {
     await draw(look({ candleColours: OTHER_AMBER }), 'columns');
-    // The TEST bar closed above its open, so it takes the up colour picked: amber.
     expect(main().data).toEqual([{ time: 3600, value: 60030, color: 'rgb(9, 9, 9)' }]);
   });
 
@@ -214,14 +205,12 @@ describe('the desk chart draws the account’s chart look', () => {
       borderUpColor: UP,
       borderDownColor: DOWN,
       wickVisible: true,
-      // The wicks' colours, set when the series is made (chart-style.ts), are now named here too: the same pair.
       wickUpColor: UP,
       wickDownColor: DOWN,
     });
   });
 
   it.each([
-    // The library's own magnet (modes 1 and 3) also snaps to the moving averages, so it stays off.
     ['snap to the close, without the library magnet,', { snap: true, snapTo: 'close' }, { crosshair: { mode: 0 } }],
     ['snap to the nearest price, without the library magnet,', { snap: true, snapTo: 'ohlc' }, { crosshair: { mode: 0 } }],
     ['vertical gridlines only', { gridMode: 'vertical' }, { grid: { vertLines: { visible: true }, horzLines: { visible: false } } }],
@@ -251,11 +240,9 @@ describe('the desk chart draws the account’s chart look', () => {
     expect(series).toHaveLength(made);
   });
 
-  // intafaced issue 13043: the desk draws the Charts room's last two types, so a chart saved in either keeps its type there.
   it('draws Heikin Ashi as candles worked from the bars, with the candle look the person set', async () => {
     await draw(look({ candleBody: false }), 'heikin-ashi');
     expect(main().kind).toEqual(CANDLES);
-    // One TEST bar: its Heikin Ashi close is the mean of its four prices, (58000 + 60100 + 57900 + 60030) / 4; its open the mean of its own open and close.
     expect(main().data).toEqual([{ time: 3600, open: 59015, high: 60100, low: 57900, close: 59007.5 }]);
     expect(lastMain()).toMatchObject({ upColor: 'transparent', downColor: 'transparent', borderUpColor: UP, borderDownColor: DOWN });
   });

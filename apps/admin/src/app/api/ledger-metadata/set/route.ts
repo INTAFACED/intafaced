@@ -4,13 +4,6 @@ import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest, up
 import { isAccountId, metadataSetBody, parseMetadataWrite } from '@/lib/ledger/account-metadata';
 import { postTreasury } from '@/lib/ledger/reconciliation-server';
 
-/**
- * Set or overwrite one metadata key on a ledger account (J-ops-console-03 #6). One founder's write, on the treasury
- * transport like a reconciliation control: `{ accountId, body: { key, value, reason, revision } }`, where `revision` is
- * the key's revision the founder read (0 for a new key). svc-ledger answers a retry of the same set with its first change
- * and refuses `ledger.account_metadata_stale` when someone else wrote first, or `ledger.frozen` under the posting freeze.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

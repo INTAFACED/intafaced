@@ -1,25 +1,14 @@
-//! Slice `credit-previews` (`PORT.md`): `creditCard.*`, `creditPreviews.*`, `ops.fraudPreview` and
-//! `ops.fraudPreviewAction`, as `services/svc-bank/src/loans/credit-card-preview.router.ts`, `credit-card-preview.ts`,
-//! `credit-previews.ts` and `src/cards/fraud-preview.ts` serve them.
-//!
-//! None of these engines exists. Every read is a fixed TEST fixture, labelled "Preview · sample data", and every
-//! engine action answers with the typed Preview refusal (`preview.engine_not_built`), decided before anything is
-//! read: the slice holds no store, no ledger and no other service, so it can touch none. The figures are sample
-//! numbers, not our values and not an offer; amounts are decimal strings and never a number.
-
 use service_kit::json::Json;
 use service_kit::trpc::{PREVIEW_LABEL, Preview, TrpcError};
 
 use crate::door::Ctx;
 
-/// The answer of one of the slice's calls, by its path. `None` is a path outside the slice.
 pub fn answer(ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let input = &ctx.input;
     let field = |key: &str| input.get(key).as_str().unwrap_or_default().to_owned();
     let card = |action: &str| Err(Preview::new(CREDIT_CARD_ENGINE, action).refuse());
     Some(match ctx.call.path {
         "creditCard.preview" => Ok(Some(credit_card_preview())),
-        // The statements read answers with the refusal itself, never an empty list.
         "creditCard.statements" => Ok(Some(
             Preview::new(CREDIT_CARD_ENGINE, "read_statements").to_json(),
         )),
@@ -39,7 +28,6 @@ pub fn answer(ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
             None => Err(unreachable_input(ctx.call.path)),
         },
         "ops.fraudPreview" => Ok(Some(fraud_preview())),
-        // Every engine action on the fraud preview answers the refusal and changes nothing.
         "ops.fraudPreviewAction" => Ok(Some(Json::obj([
             ("kind", Json::str("preview")),
             ("engine", Json::str(FRAUD_PREVIEW_ENGINE)),
@@ -50,7 +38,6 @@ pub fn answer(ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     })
 }
 
-/// The input passed the call's schema, so its enum holds one of the values matched; anything else is a broken port.
 fn unreachable_input(path: &str) -> TrpcError {
     TrpcError::plain(
         "INTERNAL_SERVER_ERROR",
@@ -68,11 +55,7 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|v| s(v)).collect())
 }
 
-// ---- creditCard.* (BK-loan-10) -------------------------------------------------------------------------------------
-
-/// `CREDIT_CARD_PREVIEW_ENGINE`.
 pub const CREDIT_CARD_ENGINE: &str = "bank.credit_card";
-/// `CREDIT_CARD_TABS`.
 pub const CREDIT_CARD_TABS: [&str; 5] = [
     "application",
     "limit",
@@ -80,14 +63,12 @@ pub const CREDIT_CARD_TABS: [&str; 5] = [
     "usage_rules",
     "statements",
 ];
-/// `CREDIT_CARD_REPAYMENT_OPTIONS`, each with the engine action it refuses.
 pub const CREDIT_CARD_REPAYMENTS: [(&str, &str); 4] = [
     ("pay_in_full", "repay_in_full"),
     ("pay_early", "repay_early"),
     ("pay_extra", "repay_extra"),
     ("choose_date", "set_payment_date"),
 ];
-/// `CREDIT_CARD_RESTRICTIONS`.
 pub const CREDIT_CARD_RESTRICTIONS: [&str; 5] = [
     "cash_withdrawal",
     "gambling",
@@ -103,7 +84,6 @@ fn repay_action(option: &str) -> Option<&'static str> {
         .map(|(_, a)| *a)
 }
 
-/// `creditCardPreview()`: TEST rows only, and no number at all.
 fn credit_card_preview() -> Json {
     let mut rows = Vec::new();
     let mut tab = |tab: &str, items: Vec<String>| {
@@ -150,9 +130,6 @@ fn credit_card_preview() -> Json {
     ])
 }
 
-// ---- creditPreviews.* (J-bank-12) ----------------------------------------------------------------------------------
-
-/// `CREDIT_PREVIEW_ENGINES`: each product's missing engine.
 pub const CREDIT_PREVIEW_ENGINES: [(&str, &str); 5] = [
     ("overdraft", "bank.overdraft"),
     ("personal_loan", "bank.personal_loan"),
@@ -168,7 +145,6 @@ fn engine_of(product: &str) -> Option<&'static str> {
         .map(|(_, e)| *e)
 }
 
-/// `label`, `preview`, `blurred`, `currency`: every credit preview's shell.
 fn shell<const N: usize>(rest: [(&str, Json); N]) -> Json {
     let mut fields = vec![
         ("label".to_owned(), s(PREVIEW_LABEL)),
@@ -180,8 +156,6 @@ fn shell<const N: usize>(rest: [(&str, Json); N]) -> Json {
     Json::Object(fields)
 }
 
-/// The overdraft, the personal loan, the business term loan and bureau reporting (BK-loan-08). The monthly payments
-/// are the annuity payment on the sample amount at the sample rate, half-up to cents, worked out once.
 fn overview() -> Json {
     let monthly_cost = [("250.00", "2.29"), ("500.00", "4.58"), ("1000.00", "9.17")]
         .map(|(limit, cost)| Json::obj([("limit", s(limit)), ("cost", s(cost)), ("test", T)]));
@@ -252,10 +226,8 @@ fn overview() -> Json {
     ])
 }
 
-/// `SAMPLE_UNSECURED_LOAN_ID`: a TEST loan id the servicing doors refuse without a lookup.
 pub const SAMPLE_UNSECURED_LOAN_ID: &str = "00000000-0000-4000-8000-000000000012";
 
-/// A sample unsecured-loan schedule for the servicing preview (BK-loan-09).
 fn schedule() -> Json {
     let rows = (1..=12)
         .map(|n| Json::obj([("n", Json::int(n)), ("amount", s("432.40")), ("test", T)]))
@@ -269,7 +241,6 @@ fn schedule() -> Json {
     ])
 }
 
-/// Revolving card credit (BK-cops-09, the customer half).
 fn revolving() -> Json {
     let rows = [
         ("credit_limit", "limit", Some("2000.00")),
@@ -297,13 +268,8 @@ fn revolving() -> Json {
     ])
 }
 
-// ---- ops.fraudPreview* (BK-cops-09, the fraud half) ----------------------------------------------------------------
-
-/// `FRAUD_PREVIEW_ENGINE`: the fraud preview names its engine in words, not as an engine id.
 pub const FRAUD_PREVIEW_ENGINE: &str = "ML fraud risk score";
 
-/// TEST rows only, one per band, covering every signal; a score is a named band and a stance is named, never a
-/// number. It never changes an authorisation, posts nothing and sets no freeze.
 fn fraud_preview() -> Json {
     let rows = [
         (

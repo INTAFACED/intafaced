@@ -22,22 +22,12 @@ import { deskMarketsCopy } from './markets-copy';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
 
-/**
- * The unit of a perp account's figures: the venue names its perpetual account's USDC apart from spot's (`USDC-PERP`, the
- * adapter's `marginBalance`), and the panel's heading already says which account it is, so the figures read in USDC.
- */
 export const perpUnit = (asset: string): string => asset.replace(/-PERP$/, '');
-/** A venue that publishes no account history: the chart says so in its empty line, not as a read problem. */
 export const NOT_OFFERED = 'trade.venue.not_offered';
 export const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
 export const RANGE_WORD = { day: '1D', week: '1W', month: '1M', all: 'ALL' } as const;
 export const RANGE_NAME = { day: 'Range 1D name', week: 'Range 1W name', month: 'Range 1M name', all: 'Range ALL name' } as const;
 
-/**
- * The account panel's eye key: one press flips the desk's privacy mode, the one `hideBalances` setting the top bar's
- * Settings menu and the settings page show too. An open eye while the figures show, a crossed eye while they are hidden;
- * its name says what a press does.
- */
 export function AccountPrivacy() {
   const { t } = deskMarketsCopy.useCopy();
   const { hideBalances } = usePreferences();
@@ -59,11 +49,6 @@ export function AccountPrivacy() {
 
 const TradingAccountSheet = lazy(() => loadTradingAccountSheet().then((m) => ({ default: m.TradingAccountSheet })));
 
-/**
- * The trading account's move-money sheet over the desk (deposit, withdraw, and moves between spot and perps, each with its
- * own review), open while the address asks for it. It waits for the connected wallet: the desk's own wallet bar, under it,
- * connects one, and the Account panel says so meanwhile. Closing it takes the ask off the address.
- */
 export function AccountSheet({ status, owner }: { status: VenueUp; owner: string | null }) {
   const here = useLocation();
   if (!accountSheetAsked(here) || !owner) return null;
@@ -74,11 +59,6 @@ export function AccountSheet({ status, owner }: { status: VenueUp; owner: string
   );
 }
 
-/**
- * The desk's account panel, the redesign's: the venue account's equity large, today's change, `figures` (the desk's risk
- * totals and the flatten hold, seen with nothing scrolled), its value over a range, then the overview (what it can still
- * use). Every figure is the venue's own; one it doesn't publish says so. Privacy mode masks every figure; the line keeps its shape.
- */
 export function AccountInfo({
   status,
   owner,
@@ -88,10 +68,8 @@ export function AccountInfo({
 }: {
   status: VenueUp;
   owner: string | null;
-  /** What the person does next before they can trade, the panel's main key. */
   nextStep?: React.ReactNode;
   figures?: React.ReactNode;
-  /** The daily loss limit's warning (AccountDailyLoss), under the next step. */
   warning?: React.ReactNode;
 }) {
   const { t } = deskMarketsCopy.useCopy();
@@ -123,10 +101,6 @@ export function AccountInfo({
   );
 }
 
-/**
- * The Account panel's daily loss limit warning once today's loss has reached it (J-derivatives-35), as the ticket shows
- * it: the ticket's read, shared, so it asks nothing more.
- */
 export function AccountDailyLoss({ owner }: { owner: string | null }) {
   const read = useDailyLoss(owner, { terms: true });
   return <DeskDailyLoss view={read.status === 'ready' ? counted(read.data) : null} where="account" />;
@@ -141,7 +115,6 @@ export function useAccountSummary(owner: string | null) {
   );
 }
 
-/** The account's value and P&L over a range, one read however many panels show it. */
 export function useAccountHistory(owner: string | null, range: Range) {
   const venue = useVenueApi();
   return useVenueRead(
@@ -253,24 +226,13 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
 type PnlSeries = { known: true; value: readonly { at: string; value: string }[] } | { known: false };
 
 const DAY_MS = 86_400_000;
-/**
- * How far from 00:00 UTC a point of the venue's day series may stand and still mark where the day began. The venue's day
- * series has a point about every 2h20m (its recorded answer, `portfolio-account.json`), so one always stands within 70 minutes.
- */
 const DAY_START_NEAR_MS = 90 * 60_000;
 
-/**
- * The account's result today: the venue's cumulative P&L series' last point less its point at the start of that
- * point's UTC day, the day the daily loss limit counts (00:00 UTC). The venue's "day" series is a rolling window of about 26
- * hours, so its first point is not the day's start. The point taken is the last at or before 00:00 UTC within
- * `DAY_START_NEAR_MS`, else the first after it within that; with neither, or none published, null: never the window's change.
- */
 export function dayPnl(pnl: PnlSeries | null): string | null {
   const span = daySpan(pnl);
   return span ? subtractDecimals(span.last.value, span.from.value) : null;
 }
 
-/** The two points of the P&L series today's change is taken between (dayPnl), or null. */
 function daySpan(pnl: PnlSeries | null): { from: { at: string; value: string }; last: { at: string; value: string } } | null {
   if (!pnl?.known || pnl.value.length === 0) return null;
   const last = pnl.value[pnl.value.length - 1]!;
@@ -283,11 +245,6 @@ function daySpan(pnl: PnlSeries | null): { from: { at: string; value: string }; 
   return from ? { from, last } : null;
 }
 
-/**
- * Today's change as a ratio of the account's value where the day began: dayPnl over the venue's own account value at the
- * very point the change is taken from. Null when the venue publishes no value at that point, or it is zero: never a
- * value from another time.
- */
 function dayChangeRatio(history: { pnl: PnlSeries; accountValue: PnlSeries } | null): string | null {
   const span = daySpan(history?.pnl ?? null);
   const values = history?.accountValue;
@@ -298,13 +255,11 @@ function dayChangeRatio(history: { pnl: PnlSeries; accountValue: PnlSeries } | n
   return start === null || change === null ? null : decOrNull(ratio(change, start));
 }
 
-/** Today's change as the account panels show it. */
 export function todayChange(pnl: PnlSeries | null): string | null {
   const change = dayPnl(pnl);
   return change === null ? null : displayAmount(change);
 }
 
-/** The change over a range: the venue's series, its last point less its first, exact; null with fewer than two points or none published. */
 export function rangeChange(pnl: PnlSeries | null): string | null {
   if (!pnl?.known || pnl.value.length < 2) return null;
   return displayAmount(subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value));
@@ -318,11 +273,6 @@ export function timeText(iso: string): string {
   }
 }
 
-/**
- * A figure whose digits roll to their new value, as the redesign's equity does: each digit stays in the text,
- * drawn by a column of 0 to 9 that slides by its transform (perps.css `.pd-roll`). Digits are keyed from the end, so a
- * figure that grows a digit rolls the ones it kept.
- */
 function Rolling({ text }: { text: string }) {
   const chars = [...text];
   return (

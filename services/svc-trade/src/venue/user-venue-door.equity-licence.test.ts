@@ -13,10 +13,6 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 
-// J-cex-spot-14 #10: a market the venue publishes as a tokenized equity is shown with its class, but takes no order
-// while no equity licence is named. The door refuses it by name before anything is prepared, stored or held; a token pair
-// beside it with the same quote still takes an order. Against the TEST venue simulator over loopback.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111114aa';
 const principal = {

@@ -17,12 +17,6 @@ import { RefusalOnceProvider } from './components';
 import { authorityFromAccess } from './access/authority';
 import { PortalHeadingContext } from './volt/heading';
 
-/**
- * The merchant portal shell (W3a). Every page here is scoped by the server from the signed session, so the
- * browser never names a merchant. `starterFee` is the fee INTAFACED has published for new accounts: null
- * until one is, and a null fee means an account cannot be opened from onboarding.
- * `MerchantAccessProvider` sits at the root: every page and the frame read who is signed in from it.
- */
 export function MerchantPortal(props: { path: string; authority?: PayBusinessAuthority | null; starterFee?: StarterFee | null }) {
   return (
     <MerchantAccessProvider>
@@ -43,7 +37,6 @@ function PortalRooms({
   const { api, userId } = useSession();
   const portal = useMemo(() => createPortalApi(api, userId), [api, userId]);
   const access = useMerchantAccess();
-  // A page that needs a `PayBusinessAuthority` gets one made from the resolved access, for the owner only.
   const effective = authority ?? authorityFromAccess(access.access, userId, access.sessionScopes);
   const pay = useMemo(() => createBusinessPayApi(api, userId, effective), [api, userId, effective]);
   const route = parsePortalRoute(path);
@@ -62,11 +55,6 @@ function PortalRooms({
   );
 }
 
-/**
- * One page inside the frame. A signed-in person with no business account never reaches a page's own code: they get the
- * one calm "No business account yet" state and the header action switched off, unless the page says otherwise
- * (`withoutBusiness` on its room). This is the only place that decision is made.
- */
 function PortalPage({ route, ctx, pay = null }: { route: PortalRoute; ctx: RoomContext; pay?: BusinessPayApi | null }) {
   const room = rooms[route.room];
   const noBusiness = ctx.access.access.status === 'none' && room.withoutBusiness !== 'render';
@@ -98,13 +86,10 @@ export function PortalFrame({
 }: {
   route: PortalRoute;
   actionOff?: boolean;
-  /** The page draws its own title row (its room's `ownTitle`): the frame hands it the heading and draws none. */
   ownTitle?: boolean;
-  /** Why the header action is switched off for this person (their role lacks the scope). Null or left out: it works. */
   actionReason?: string | null;
   children: ReactNode;
 }) {
-  // Subscribes the header to the language preference; the room headers read the same catalogs.
   portalCopy.useCopy();
   const room = rooms[route.room];
   const copy = room.header(route);

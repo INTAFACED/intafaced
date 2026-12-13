@@ -1,10 +1,5 @@
 import type { BuilderAccountReport } from './venues.js';
 
-/**
- * The TEST venues' own records for the capital monitor (J-ops-console-24 #1), on their own with no runtime import, so the
- * journey test compares the page with these very figures (`apps/customer/tests/real-app/J-ops-console-24.pw.mjs`).
- * `test-venue.ts` serves them; every figure is TEST.
- */
 export interface TestVenueRecord {
   readonly venueId: string;
   readonly displayName: string;
@@ -12,7 +7,6 @@ export interface TestVenueRecord {
   readonly minimum: BuilderAccountReport['minimum'];
 }
 
-/** The TEST venues' own records. Every figure is TEST: they stand in for a venue on the test stack only. */
 export const TEST_VENUE_RECORDS: readonly TestVenueRecord[] = Object.freeze([
   {
     venueId: 'test-perp',

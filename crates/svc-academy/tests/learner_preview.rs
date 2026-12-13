@@ -1,5 +1,3 @@
-//! `curriculum/course-preview.db.test.ts` (AC-catalogue-03): Preview as new learner and private links to a course's
-//! unlisted page, against a real Postgres (`TEST_DATABASE_URL`; skips without one unless `REQUIRE_POSTGRES=1`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -71,7 +69,6 @@ fn shows_the_real_syllabus_with_locks_and_writes_nothing() {
     let lesson = &items(&preview.preview(COURSE, NOW).unwrap())[1];
     assert_eq!(lesson.get("title"), Some(&Json::str("Position size")));
     assert_eq!(lesson.get("lock"), Some(&Json::str("enrolment_closed")));
-    // Published, the released items wait only for the reader's enrolment.
     learner_courses::publish_course(&mut c);
     let live = preview.preview(COURSE, NOW).unwrap();
     assert_eq!(live.get("state"), Some(&Json::str("published")));
@@ -138,7 +135,6 @@ fn a_link_opens_the_unlisted_page_only_its_hash_is_stored_a_revoked_one_is_not_f
     assert_eq!(revoked.get("revokedBy"), Some(&Json::str(B)));
     assert_eq!(revoked.get("revokedAt"), Some(&Json::str(LATER_ISO)));
     assert_eq!(revoked.get("revokeReason"), Some(&Json::str("TEST done")));
-    // A repeat answers with the link as it was first revoked.
     assert_eq!(
         preview.revoke_link(&link_id, "again", A, NOW).unwrap(),
         revoked

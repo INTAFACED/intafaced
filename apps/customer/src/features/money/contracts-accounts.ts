@@ -1,4 +1,3 @@
-/** The account itself: its terms, profile, currencies and details, adding money, linked accounts, incoming payments and an estate's recovery. */
 import { z } from 'zod';
 import { decimalSchema as money, signedDecimalSchema } from '../../shared/money';
 
@@ -39,7 +38,6 @@ const eligibilitySchema = z.object({
     .nullable(),
 });
 export type Eligibility = z.infer<typeof eligibilitySchema>;
-/** svc-bank `bank.accounts.features`: the owner's base-tier terms, figures as published decimal strings (BK-acct-01). */
 const accountTermsSchema = z.object({
   tier: z.string(),
   version: z.string(),
@@ -48,16 +46,11 @@ const accountTermsSchema = z.object({
   minimumBalance: money,
   overdraftFee: money.nullable(),
   included: z.array(z.string()),
-  /**
-   * Null when the plan has no overdraft; `bank.overdraft_switched_off` when it publishes one, as no overdraft engine
-   * exists. Absent from a bank that predates it: an overdraft is then still shown switched off, as none can be booked.
-   */
   overdraftBlocker: z.literal('bank.overdraft_switched_off').nullable().optional(),
 });
 export type AccountTerms = z.infer<typeof accountTermsSchema>;
 const accountCurrencySchema = z.object({ assetId: z.string(), spaceId: z.string(), balance: money });
 export type AccountCurrency = z.infer<typeof accountCurrencySchema>;
-/** svc-bank `bank.addMoney.*` (J-bank-02): the ways to pay in with their quotes, and the customer's add-money requests. */
 const ADD_MONEY_METHODS = ['bank_transfer', 'pay_by_bank', 'card', 'wallet_pay'] as const;
 export type AddMoneyMethod = (typeof ADD_MONEY_METHODS)[number];
 const addMoneyQuoteSchema = z.object({
@@ -78,9 +71,7 @@ const addMoneyMethodsSchema = z.object({
       rail: z.enum(['rail.bank', 'rail.card']),
       quote: addMoneyQuoteSchema.nullable(),
       blocker: z.string().nullable(),
-      // The TEST stand-in's label when the local stack's rate stand-in priced this way to pay.
       standIn: z.string().nullable().default(null),
-      // The TEST pay-in stand-in's label when the local stack's TEST partner opens this way to pay.
       payStandIn: z.string().nullable().default(null),
     }),
   ),
@@ -98,7 +89,6 @@ export const addMoneyRequestSchema = z.object({
   onramp: z
     .object({
       onrampId: z.string(),
-      // What the person receives: the quote's receive amount, in this asset.
       assetId: z.string(),
       amount: money,
       payAmount: money,
@@ -110,22 +100,16 @@ export const addMoneyRequestSchema = z.object({
     })
     .nullable(),
   createdAt: z.string(),
-  // When the partner opened the payment, the payer approved it, and the money was credited; null until each happened.
   openedAt: z.string().nullable().default(null),
   pendingAt: z.string().nullable().default(null),
   creditedAt: z.string().nullable().default(null),
-  // What the ledger credited: the quote's receive amount, never anything else. Null until credited.
   creditedAmount: money.nullable().default(null),
-  // When the partner said the payment was sent back and the credit was taken out once; null unless it was returned.
   returnedAt: z.string().nullable().default(null),
-  // Buy to wallet (J-dex-protocol-05 #4): the person's own wallet the partner delivers to, or null for a balance here; when
-  // it delivered and its on-chain transfer, null until then. Nothing is credited here for a wallet purchase.
   walletAddress: z.string().nullable().default(null),
   deliveredAt: z.string().nullable().default(null),
   deliveryTx: z.string().nullable().default(null),
 });
 export type AddMoneyRequest = z.infer<typeof addMoneyRequestSchema>;
-/** svc-bank `bank.linkedAccounts.*` (J-bank-02 #6): the person's own accounts at other banks, each with its state. */
 export const linkedAccountSchema = z.object({
   accountId: z.string(),
   label: z.string(),
@@ -141,10 +125,8 @@ export const linkedAccountSchema = z.object({
 });
 export type LinkedAccount = z.infer<typeof linkedAccountSchema>;
 
-/** svc-bank `bank.activity.list` lines read for incoming payments (J-bank-02 #7). Unknown fields are dropped. */
 const incomingLineSchema = z.object({
   id: z.string(),
-  // Only the kinds asked for: anything else is refused, never shown as a deposit.
   kind: z.enum(['deposit', 'welcome_funds', 'transfer_in']),
   direction: z.literal('in'),
   asset: z.string(),
@@ -154,9 +136,7 @@ const incomingLineSchema = z.object({
   counterparty: z.object({ handle: z.string() }).nullable(),
 });
 export type IncomingLine = z.infer<typeof incomingLineSchema>;
-/** The caller's own stricter answer for incoming payments' `activity.list` read: only the kinds it asked for. */
 export const incomingPageSchema = z.object({ items: z.array(incomingLineSchema), nextCursor: z.string().nullable() });
-/** A ledger balance of a dead owner's account, as the heir's claim room shows it (RC-identity-08). */
 const recoveryAccountSchema = z.object({
   ownerType: z.enum(['user', 'subaccount']),
   assetId: z.string(),
@@ -180,9 +160,7 @@ const recoveryEstateSchema = z.object({
   liveKeys: z.number().int().min(0),
   claim: recoveryClaimSchema.nullable(),
   sweepable: z.array(recoveryAccountSchema),
-  /** Held for an order, withdrawal, stake or collateral: stays until released. */
   held: z.array(recoveryAccountSchema),
-  /** Debts: any of these stops a sweep. */
   blockers: z.array(recoveryAccountSchema),
 });
 export type RecoveryEstate = z.infer<typeof recoveryEstateSchema>;
@@ -197,7 +175,6 @@ const recoverySweepSchema = z.object({
   refusalCode: z.string().nullable(),
 });
 export type RecoverySweep = z.infer<typeof recoverySweepSchema>;
-/** `bank.salary.*` (J-bank-30): the details salary is paid to, the employer form, and the salary credits. */
 const salaryCreditSchema = z.object({
   networkId: z.string(),
   assetId: z.string(),

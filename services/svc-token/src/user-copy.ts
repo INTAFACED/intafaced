@@ -1,27 +1,12 @@
-/**
- * User-visible copy for svc-token refuse paths.
- *
- * Every TokenError code has a plain sentence here. Catalog keys that are not
- * token codes (error.*, ledger.*) still render through `@intafaced/i18n`.
- * A key this module does not own stays the dotted name: missing copy must
- * not invent a sentence, and must not come out blank.
- *
- * Emission magnitudes and supply figures are never written here.
- */
 import { createTranslator } from '@intafaced/i18n';
 import type { TokenError } from './token-service.js';
 
 const translator = createTranslator('en', undefined, { mode: 'prod', onMissing: () => undefined });
 
-/** Ledger / generic keys that already have a catalog sentence. */
 const CATALOG_ALIAS: Readonly<Record<string, string>> = {
   'ledger.insufficient_funds': 'error.insufficientFunds',
 };
 
-/**
- * One sentence per svc-token refusal code. No amounts, no invented schedule.
- * `token.params_unset` names the missing column only when the caller passes it.
- */
 export const TOKEN_REFUSAL_COPY = {
   'token.stake_not_found': 'We could not find that stake.',
   'token.stake_locked': 'This stake is still locked.',
@@ -97,7 +82,6 @@ export const TOKEN_REFUSAL_COPY = {
   'token.proposal_not_cancellable': 'Only a draft or open proposal can be cancelled.',
 } as const satisfies Record<TokenError['code'], string>;
 
-/** Refusal codes that are not TokenError: job HMAC, emissions switch, ready honesty. */
 export const TOKEN_WIRE_COPY = {
   'token.unauthenticated': 'Service credentials are required.',
   'token.forbidden': 'You do not have access to this.',

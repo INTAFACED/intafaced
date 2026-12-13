@@ -29,13 +29,6 @@ import {
   type ProposalDraft,
 } from '@/lib/trade-ops/fees-versions-model';
 
-/**
- * Fees and convert (J-cex-spot-17): fee versions by pair group, a proposal a second founder approves, VIP thresholds and
- * the snapshot runs, maker rebate tiers, the customer's fee-change notice, Convert's state and limits, and finance's read
- * of sell quotes and fiat buy fees. Every number is the service's own string; a blank owner value reads "not set". A
- * proposal is checked on the page before anything is sent, and the services check it again.
- */
-
 function Problem({ outcome, title }: { outcome: Outcome<unknown>; title: string }) {
   return (
     <div className="flex flex-col gap-1 text-sm">
@@ -59,8 +52,6 @@ function Pairs({ items }: { items: ReadonlyArray<{ label: string; value: ReactNo
 }
 
 const TABLE = 'w-full border-collapse text-sm [&_td]:py-1 [&_td]:pe-3 [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start [&_td]:text-start';
-
-// ── #1 fee versions by pair group ──
 
 function Versions({ history, now }: { history: FeeHistory; now: Date }) {
   const groups = pairGroupViews(history.history, now);
@@ -139,8 +130,6 @@ function Versions({ history, now }: { history: FeeHistory; now: Date }) {
   );
 }
 
-// ── #2-#4 the proposal ──
-
 function Propose({ base, caps, onWritten }: { base: FeeVersionRow; caps: BuilderCaps | null; onWritten: (row: FeeVersionRow) => void }) {
   const [draft, setDraft] = useState<ProposalDraft>(() => draftFrom(base));
   const [reason, setReason] = useState('');
@@ -159,7 +148,6 @@ function Propose({ base, caps, onWritten }: { base: FeeVersionRow; caps: Builder
 
   async function propose() {
     setProposed(null);
-    // Checked here first: a blank or malformed value is refused with its typed code, and nothing is sent.
     const check = buildProposal(base, draft, reason, new Date(), caps);
     if (!check.ok) {
       setLocalRefusal({ code: check.code, message: check.message });
@@ -326,8 +314,6 @@ function Propose({ base, caps, onWritten }: { base: FeeVersionRow; caps: Builder
   );
 }
 
-// ── #4 snapshot runs ──
-
 function Snapshots({ view }: { view: FeesDeskView['snapshots'] }) {
   if (view.kind !== 'ok') return <Problem outcome={view} title="The snapshot runs could not be read" />;
   if (view.data.length === 0)
@@ -363,8 +349,6 @@ function Snapshots({ view }: { view: FeesDeskView['snapshots'] }) {
     </table>
   );
 }
-
-// ── #5 maker rebate tiers ──
 
 function Rebates({ inForce }: { inForce: FeeVersionRow | null }) {
   return (
@@ -403,8 +387,6 @@ function Rebates({ inForce }: { inForce: FeeVersionRow | null }) {
   );
 }
 
-// ── #6 the fee-change notice ──
-
 function Notice({ scheduled }: { scheduled: readonly FeeVersionRow[] }) {
   const [version, setVersion] = useState(scheduled[0]?.version ?? '');
   const [title, setTitle] = useState('');
@@ -417,7 +399,6 @@ function Notice({ scheduled }: { scheduled: readonly FeeVersionRow[] }) {
   const row = scheduled.find((r) => r.version === version) ?? null;
   const noticeId = draft?.kind === 'ok' ? draft.data.id : null;
 
-  // New words are a new draft: what was saved, asked for or published belongs to the old words, so it is let go.
   const changed = () => {
     setDraft(null);
     setRequested(null);
@@ -558,8 +539,6 @@ function Notice({ scheduled }: { scheduled: readonly FeeVersionRow[] }) {
   );
 }
 
-// ── #7 Convert's state and limits ──
-
 function ConvertLimits({ view }: { view: FeesDeskView['convert'] }) {
   if (view.kind !== 'ok') return <Problem outcome={view} title="Convert's settings could not be read" />;
   const c = view.data;
@@ -608,8 +587,6 @@ function ConvertLimits({ view }: { view: FeesDeskView['convert'] }) {
   );
 }
 
-// ── #8 sell quotes and the partner's buy fees, or "not known" ──
-
 function SellQuotes({ view }: { view: FeesDeskView['sellQuotes'] }) {
   if (view.kind !== 'ok') return <Problem outcome={view} title="The sell quotes could not be read" />;
   return (
@@ -657,7 +634,6 @@ function SellQuotes({ view }: { view: FeesDeskView['sellQuotes'] }) {
   );
 }
 
-/** A figure the venue gave, with its asset, or "not known": never a 0 standing in for one. */
 const venueFigure = (f: VenueFigure) => (f.known ? `${f.amount} ${f.asset}` : 'not known');
 
 function VenueSellQuotes({ view }: { view: FeesDeskView['venueSellQuotes'] }) {
@@ -819,13 +795,11 @@ function FiatBuyNotKnown({ view }: { view: FeesDeskView['onrampFeesNotKnown'] })
 
 export function FeesRoom({ initial, builderCaps = null }: { initial: FeesDeskView; builderCaps?: Outcome<BuilderCaps> | null }) {
   const [view, setView] = useState(initial);
-  // Kept here, not in the form: the form starts again from the version just written, and this line must stay.
   const [written, setWritten] = useState<FeeVersionRow | null>(null);
   const [rereadFailed, setRereadFailed] = useState<Outcome<unknown> | null>(null);
   const reread = useCallback(async () => {
     const next = await tradeOpsAction<FeesDeskView>('fees', { action: 'read' });
     if (next.kind === 'ok') setView(next.data);
-    // Said, never hidden: the room still shows the read from before the write.
     setRereadFailed(next.kind === 'ok' ? null : next);
   }, []);
   const now = useMemo(() => new Date(view.asOf), [view.asOf]);

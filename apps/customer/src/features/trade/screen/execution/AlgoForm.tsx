@@ -1,7 +1,3 @@
-/**
- * Create a TWAP / VWAP / POV schedule, or a chase. The preview is the all-in view before anything is sent. When the slice scheduler is
- * off the room says so and does not make the call (a schedule created now would sit active and place nothing).
- */
 import { useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Field, Segmented, Tag } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
@@ -40,14 +36,10 @@ export interface AlgoFormValues {
   total: string;
   limit: string;
   pov: string;
-  /** POV only: what the participation rate is applied to. */
   basis: PovBasis;
-  /** TWAP only: random slice sizes fixed by `seed`. */
   random: boolean;
   seed: string;
-  /** TWAP only: blank starts at once; a price makes the schedule wait for the market to reach it. */
   trigger: string;
-  /** Chase only: the maximum distance from the start price, a percent. Blank refuses. */
   chase: string;
 }
 
@@ -68,7 +60,6 @@ const FORM_DEFAULTS: AlgoFormValues = {
   chase: '',
 };
 
-/** The numbers of an existing schedule as form values: schedules are never edited, a new one is made from them. */
 export function valuesFrom(parent: AlgoParent): AlgoFormValues {
   const preset = DURATION_PRESETS.find((p) => p.ms === parent.durationMs);
   return {
@@ -91,7 +82,6 @@ export function valuesFrom(parent: AlgoParent): AlgoFormValues {
 
 const DUPLICATE = /already exists|duplicate/i;
 
-/** The service's slice sizes for a random TWAP, read when the review opens; confirm waits for them. */
 type SizesRead = { state: 'off' } | { state: 'loading' } | { state: 'ready'; sizes: string[] } | { state: 'refused'; code?: string };
 
 export function AlgoForm({
@@ -120,11 +110,9 @@ export function AlgoForm({
   const [review, setReview] = useState(false);
   const [duplicate, setDuplicate] = useState(false);
   const [sizes, setSizes] = useState<SizesRead>({ state: 'off' });
-  // Each review asks afresh; an answer to an earlier ask is dropped, so the list always matches the numbers sent.
   const sizesAsk = useRef(0);
   const set = <K extends keyof AlgoFormValues>(key: K, value: AlgoFormValues[K]) => setForm((f) => ({ ...f, [key]: value }));
 
-  // A schedule cannot be edited, so "create new with these numbers" starts a new intent with a new id.
   const [prefilled, setPrefilled] = useState<typeof prefill>(null);
   if (prefill !== prefilled) {
     setPrefilled(prefill);
@@ -160,7 +148,6 @@ export function AlgoForm({
         lot: market?.lotSize ?? null,
         tick: market?.tickSize ?? null,
         minAmount: market?.minAmount ?? null,
-        // A chase's only bound is its distance: a limit typed under another kind is not sent with it.
         limit: form.kind === 'chase' ? '' : form.limit,
         last,
         taker: market?.taker ?? null,
@@ -217,7 +204,6 @@ export function AlgoForm({
           side: form.side,
           totalQty: form.total,
           durationMs: durationMs!,
-          // A chase has no slices: its one order lives for the whole duration.
           sliceIntervalMs: chase ? durationMs! : intervalMs!,
           kind: form.kind,
           clientAlgoId,

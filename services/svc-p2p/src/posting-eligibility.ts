@@ -1,29 +1,3 @@
-/**
- * WHAT A PERSON NEEDS BEFORE POSTING AN AD IN A FIAT (P-ads-merchant-12).
- *
- * Compliance publishes the posting thresholds per fiat currency in
- * `P2P_POSTING_THRESHOLDS`, a JSON object:
- *
- *   { "EUR": { "minKycTier": "basic", "minCompletedOrders": "5", "minCompletionRatePct": "90", "maxOnlineAds": "20" }, "USD": "none" }
- *
- *   · a fiat with thresholds: every one must be met to post an ad in it;
- *   · "none": compliance says there is no posting threshold for that fiat, so
- *     only the jurisdiction gate applies (it runs on every P2P call);
- *   · a fiat not listed, or the setting blank: posting in it refuses
- *     `p2p.config_unset` naming the fiat (spec C3: a gate that admits posting
- *     treats an unpublished setting as closed);
- *   · a value that is not a whole list refuses every post with
- *     `p2p.posting_thresholds_invalid`, and no fiat is judged against it.
- *
- * Every threshold is a string: the tier a name from `KYC_TIERS`, the order
- * count a whole number, the completion rate a percent with at most two places.
- * The rate is compared in hundredths of a percent, never as a float; a 0% target is met by anyone, with or without
- * finished orders. `maxOnlineAds` is the fiat market's quota: how many open ads one person may hold in that fiat, so
- * a new one is posted only while fewer are open.
- *
- * `postingChecks` is the one place a check is judged, so the checklist the form
- * shows and the refusal at post can never disagree.
- */
 import { POSTING_CHECK_IDS, POSTING_CHECK_STATES, POSTING_POLICIES } from '@intafaced/contracts/p2p-procedures';
 import { KYC_TIERS, tierSatisfies, type KycTier } from '@intafaced/config';
 import { SCALE, parseAmount } from '@intafaced/ledger-client';
@@ -36,11 +10,8 @@ export type PostingCheckState = (typeof POSTING_CHECK_STATES)[number];
 export interface PostingCheck {
   readonly id: PostingCheckId;
   readonly state: PostingCheckState;
-  /** The person's value now, as a string, or null when it cannot be read. */
   readonly current: string | null;
-  /** What posting needs, as a string, or null when nothing is published. */
   readonly required: string | null;
-  /** Why, as a code the app turns into words. Never prose from here. */
   readonly reason: string;
 }
 
@@ -48,7 +19,6 @@ export interface FiatPostingThreshold {
   readonly minKycTier?: KycTier;
   readonly minCompletedOrders?: string;
   readonly minCompletionRatePct?: string;
-  /** The fiat market's quota of open (active or paused) ads per person, a whole number. */
   readonly maxOnlineAds?: string;
 }
 
@@ -57,7 +27,6 @@ export type PostingThresholds =
   | { readonly status: 'invalid' }
   | { readonly status: 'active'; readonly byFiat: ReadonlyMap<string, FiatPostingThreshold | 'none'> };
 
-/** What the policy says for one fiat. */
 export type FiatPostingPolicy = (typeof POSTING_POLICIES)[number];
 
 const FIAT = /^[A-Z]{3}$/;
@@ -65,7 +34,6 @@ const COUNT = /^\d{1,9}$/;
 const PERCENT = /^\d{1,3}(?:\.\d{1,2})?$/;
 const THRESHOLD_KEYS = new Set(['minKycTier', 'minCompletedOrders', 'minCompletionRatePct', 'maxOnlineAds']);
 
-/** A percent string ("90", "95.24") in hundredths of a percent, or null when it is not one. */
 export function percentHundredths(value: string): number | null {
   if (!PERCENT.test(value)) return null;
   const hundredths = Number(parseAmount(value) / (SCALE / 100n));
@@ -119,21 +87,15 @@ export function fiatPostingPolicy(
   return entry === 'none' ? { policy: 'none', threshold: null } : { policy: 'thresholds', threshold: entry };
 }
 
-/** Whether judging this threshold needs the person's order history (a read of their trades). */
 export function needsOrderHistory(threshold: FiatPostingThreshold): boolean {
   return threshold.minCompletedOrders !== undefined || threshold.minCompletionRatePct !== undefined;
 }
 
-/** The person's facts a threshold is judged on. */
 export interface PostingFacts {
-  /** The signed-in verification level, or undefined when none came with the request. */
   readonly tier: KycTier | undefined;
   readonly completedOrders: number;
-  /** Lifetime orders with an outcome, the rate's denominator; the threshold is judged on the counts, never the rounded rate. */
   readonly countedOrders: number;
-  /** Lifetime completion rate as a percent string, shown to the person, or null when no order has an outcome. */
   readonly completionRatePct: string | null;
-  /** The person's open ads in the fiat, read only when the fiat publishes a quota. */
   readonly openAds: number;
 }
 
@@ -141,7 +103,6 @@ function judge(id: PostingCheckId, met: boolean, current: string, required: stri
   return { id, state: met ? 'met' : 'not_met', current, required, reason: met ? 'posting.met' : 'p2p.posting_threshold_not_met' };
 }
 
-/** One check per published threshold, in the order the checklist shows them. */
 export function postingChecks(threshold: FiatPostingThreshold, facts: PostingFacts): PostingCheck[] {
   const checks: PostingCheck[] = [];
   if (threshold.minKycTier !== undefined) {
@@ -158,8 +119,6 @@ export function postingChecks(threshold: FiatPostingThreshold, facts: PostingFac
   }
   if (threshold.minCompletionRatePct !== undefined) {
     const required = threshold.minCompletionRatePct;
-    // completed / counted >= required%, as completed * 10000 >= required in hundredths * counted: exact, so a rate that
-    // rounds up to the target (89.995% shown as 90.00) does not meet a 90% threshold.
     const target = BigInt(percentHundredths(required)!);
     const met = BigInt(facts.completedOrders) * 10_000n >= target * BigInt(facts.countedOrders);
     checks.push(
@@ -177,7 +136,6 @@ export function postingChecks(threshold: FiatPostingThreshold, facts: PostingFac
   return checks;
 }
 
-/** A tier name from the request, or undefined when it is not one of `KYC_TIERS`. */
 export function asKycTier(value: string | undefined): KycTier | undefined {
   return KYC_TIERS.find((tier) => tier === value);
 }

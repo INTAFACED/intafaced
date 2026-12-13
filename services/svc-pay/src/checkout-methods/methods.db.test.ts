@@ -60,9 +60,7 @@ async function refusal(fn: () => Promise<unknown>) {
   throw new Error('expected a refusal');
 }
 
-/** The platform as the local stack has it: the crypto rail everywhere, nothing else. */
 const CRYPTO_ONLY: MethodRails = new Map([['crypto', { countries: ['*'] }]]);
-/** A platform with a card rail for two countries beside the crypto rail. TEST profiles. */
 const WITH_CARD: MethodRails = new Map([
   ['crypto', { countries: ['*'] }],
   ['card', { countries: ['DE', 'FR'] }],
@@ -187,7 +185,6 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
     expect((await as(viewer).merchantCheckoutMethods.preview({ country: 'DE', currency: 'USDT' })).offered).toEqual([
       { method: 'crypto', connection: { state: 'connected' } },
     ]);
-    // Another business still has the default.
     expect((await as(otherOwner).merchantCheckoutMethods.get({})).status).toBe('default');
   });
 
@@ -211,7 +208,6 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
       expect((await preview('DE', 'USDT', '9.99')).leftOut).toContainEqual({ method: 'crypto', reason: 'below_min' });
       expect((await preview('DE', 'USDT', '500.6')).leftOut).toContainEqual({ method: 'crypto', reason: 'above_max' });
       expect((await preview('DE', 'USDT', '500.5')).offered).toEqual([{ method: 'crypto', connection: { state: 'connected' } }]);
-      // A rule in USDT says nothing about a USDC payment.
       expect((await preview('DE', 'USDC', '1')).offered).toEqual([{ method: 'crypto', connection: { state: 'connected' } }]);
       expect((await preview('FR', 'EUR')).offered).toEqual([{ method: 'card', connection: { state: 'connected' } }]);
       expect((await preview('US', 'EUR')).leftOut).toContainEqual({ method: 'card', reason: 'country' });
@@ -234,7 +230,6 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
         )
       ).cause,
     ).toBe('pay.checkout_method_rule_inverted');
-    // Ten and nine: compared as decimals, not as text.
     const tenNine = [rule('crypto', true, { ruleAsset: 'USDT', minAmount: '9', maxAmount: '10' }), ...methods.slice(1)];
     expect(
       (await as(admin).merchantCheckoutMethods.save({ requestId: nid(), expectedVersion: current.version, methods: tenNine })).methods
@@ -272,7 +267,6 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
       INSERT INTO pay.checkout_methods (merchant_id, methods, updated_by)
       VALUES (${otherMerchant}, ${sql.json([{ method: 'cheque', enabled: true }] as never)}, ${otherOwner})`;
     const read = await as(otherOwner).merchantCheckoutMethods.get({});
-    // Its version stays, so the next save replaces it; it was not saved as the methods in force, so there is no date.
     expect(read).toMatchObject({ status: 'default', version: 1, updatedAt: null });
     expect(read.methods.map((m) => [m.rule.method, m.rule.enabled])).toEqual([
       ['crypto', true],
@@ -299,15 +293,12 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
 
     it('for a business that never saved and whose category leaves one method, the default offer decides', async () => {
       const limited = { categoryLimited: true };
-      // The one method the category allows, for a payment it can take; never a blank method routing would refuse.
       const usdt = await link(otherMerchant, '5', 'USDT');
       expect(await checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: usdt, geoCountry: 'DE' }, now, limited)).toBe('crypto');
-      // Euros the category's one method cannot take refuse by name, not as a crypto payment for euros.
       const eur = await link(otherMerchant, '5', 'EUR');
       await expect(checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: eur, geoCountry: 'DE' }, now, limited)).rejects.toMatchObject({
         code: 'pay.checkout_no_method',
       });
-      // A country the offer cannot read refuses as a missing country, as for a saved offer.
       await expect(checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: usdt, geoCountry: 'Germany' }, now, limited)).rejects.toMatchObject({
         code: 'pay.routing_input_missing',
       });
@@ -325,7 +316,6 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
       expect(await checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: token, geoCountry: 'de' }, now)).toBe('crypto');
       expect(await checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: token, geoCountry: 'DE', method: 'crypto' }, now)).toBe('crypto');
       expect(await checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: token, geoCountry: 'DE', method: ' Crypto' }, now)).toBe('crypto');
-      // A country the offer cannot read does not skip the rules.
       expect(
         await refusal(() => checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: token, geoCountry: 'XXX', method: 'card' }, now)),
       ).toMatchObject({ code: 'pay.routing_input_missing', detail: { missing: ['geo'] } });
@@ -362,7 +352,6 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
         },
       });
       expect(await checkoutMethodFor(sql, both, { linkToken: eur, geoCountry: 'DE', method: 'pay_later' }, now)).toBe('pay_later');
-      // Outside the card rails' countries nothing payable is left.
       expect(await refusal(() => checkoutMethodFor(sql, both, { linkToken: eur, geoCountry: 'US' }, now))).toMatchObject({
         code: 'pay.checkout_no_method',
         detail: {
@@ -396,7 +385,6 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
       expect(await checkoutMethodFor(sql, CRYPTO_ONLY, { linkToken: open, geoCountry: 'DE', amount: parseAmount('10') }, now)).toBe(
         'crypto',
       );
-      // No country, no currency, a link that cannot be paid, or no connected method: the open refuses those by name.
       const noCurrency = await link(merchant, null, null);
       const off = await link(merchant, '1', 'EUR', { active: false });
       const expired = await link(merchant, '1', 'EUR', { expiresAt: new Date(now.getTime() - 1000) });

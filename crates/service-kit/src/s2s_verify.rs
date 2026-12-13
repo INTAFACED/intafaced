@@ -1,11 +1,3 @@
-//! How a service judges an incoming call from another service (`packages/contracts/src/service-auth.ts`
-//! `verifyServiceCall`, `service-keys.ts` `createServiceVerifier`, `service-auth-http.ts` `verifyServiceRequest`): the
-//! caller's own Ed25519 key (v3) when the request carries any v3 header, else the shared secret (v2 bound to the body,
-//! v1 without it) while the mode allows it. Every step fails closed; the reasons are the TypeScript's.
-//!
-//! A request with no service credentials has no service caller and is not a refusal: it is a user's or an anonymous
-//! request.
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -22,9 +14,7 @@ use crate::s2s::{
     js_length, length_prefixed,
 };
 
-/// `SERVICE_CALL_MAX_SKEW_SECONDS`.
 pub const SERVICE_CALL_MAX_SKEW_SECONDS: i64 = 300;
-/// `S2S_PAST_SECONDS`, `S2S_FUTURE_SECONDS`.
 pub const S2S_PAST_SECONDS: i64 = 60;
 pub const S2S_FUTURE_SECONDS: i64 = 5;
 const NONCE_TTL_PAST_SECONDS: i64 = S2S_PAST_SECONDS + 1;
@@ -41,17 +31,14 @@ const V3_HEADERS: [&str; 6] = [
     S2S_SIGNATURE_HEADER,
 ];
 
-/// One incoming request as the verifier reads it. `body` is the bytes it carried, when the server kept them.
 pub struct Incoming<'a> {
     pub method: &'a str,
-    /// The raw request target as received: path and query.
     pub url: &'a str,
     pub headers: &'a [(String, String)],
     pub body: Option<&'a [u8]>,
 }
 
 impl Incoming<'_> {
-    /// The header's value; `Err(())` when it came more than once (Node's array form).
     fn single(&self, name: &str) -> Option<Result<&str, ()>> {
         let mut values = self
             .headers
@@ -66,7 +53,6 @@ impl Incoming<'_> {
         })
     }
 
-    /// `headerValue`: the first value of a repeated header.
     fn first(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
@@ -79,13 +65,11 @@ impl Incoming<'_> {
     }
 }
 
-/// `createNonceCache`: remembers each signed call's nonce until it could no longer be fresh.
 pub struct NonceCache {
     max: usize,
     entries: Mutex<BTreeMap<String, i64>>,
 }
 
-/// `NonceCache.add`'s outcome.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NonceAdd {
     Ok,
@@ -101,7 +85,6 @@ impl NonceCache {
         }
     }
 
-    /// Remembers `key` until `expires_at`; never evicts a live entry to make room.
     pub fn add(&self, key: &str, expires_at: i64, now: i64) -> NonceAdd {
         let mut entries = self
             .entries
@@ -119,7 +102,6 @@ impl NonceCache {
     }
 }
 
-/// `ServiceVerifyResultV3`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum V3Outcome {
     Absent,
@@ -127,7 +109,6 @@ pub enum V3Outcome {
     Rejected(&'static str),
 }
 
-/// `createServiceVerifier`: v3 calls to `self_name`, by the keyring's `s2s` keys.
 pub struct ServiceVerifier {
     self_name: String,
     keys: Vec<(String, String, VerifyingKey)>,
@@ -168,7 +149,6 @@ fn matches_pattern(header: &str, v: &str) -> bool {
     }
 }
 
-/// `^[0-9a-f]{64}$`.
 fn is_digest(v: &str) -> bool {
     v.len() == 64
         && v.bytes()
@@ -176,8 +156,6 @@ fn is_digest(v: &str) -> bool {
 }
 
 impl ServiceVerifier {
-    /// The verifier for `self_name`, believing the keyring's `s2s` keys. `boot_second`: calls signed earlier are
-    /// refused, so a restart cannot reopen a cleared replay cache.
     pub fn new(
         self_name: &str,
         keyring: &[KeyringEntry],
@@ -201,13 +179,11 @@ impl ServiceVerifier {
         })
     }
 
-    /// Sets the boot second (a test's fixed clock).
     pub fn with_boot_second(mut self, second: i64) -> ServiceVerifier {
         self.boot_second = second;
         self
     }
 
-    /// `verifier.verify(request)`.
     pub fn verify(&self, req: &Incoming<'_>) -> V3Outcome {
         if !V3_HEADERS.iter().any(|h| req.has(h)) {
             return V3Outcome::Absent;
@@ -308,15 +284,12 @@ fn context_digest(c: &SignedContext) -> String {
     ))
 }
 
-/// `ServiceBodyBindMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BodyBind {
     AcceptBoth,
     Require,
 }
 
-/// `Number(text)` is an integer: decimal digits with an optional sign, after JavaScript's whitespace trim (an empty
-/// string is 0). Other spellings `Number` reads (hex, exponents) are refused as missing; no signer writes them.
 fn js_integer(text: &str) -> Option<i64> {
     let t = crate::schema::js_trim(text);
     if t.is_empty() {
@@ -329,7 +302,6 @@ fn js_integer(text: &str) -> Option<i64> {
     t.parse().ok()
 }
 
-/// Constant-time comparison of a hex signature with the expected one; non-hex is refused.
 fn hex_equals(actual: &str, expected: &str) -> bool {
     if actual.len() != expected.len()
         || !actual
@@ -345,10 +317,8 @@ fn hex_equals(actual: &str, expected: &str) -> bool {
         == 0
 }
 
-/// `ServiceVerifyResult`: the caller, or why it was refused.
 pub type LegacyOutcome = Result<String, &'static str>;
 
-/// `verifyServiceHeaders(headers, secret, { rawBody, mode })` at `now` (seconds).
 pub fn verify_legacy(req: &Incoming<'_>, secret: &str, mode: BodyBind, now: i64) -> LegacyOutcome {
     let (Some(service), Some(timestamp), Some(signature)) = (
         req.first(SERVICE_HEADER).filter(|s| !s.is_empty()),
@@ -410,19 +380,13 @@ pub fn verify_legacy(req: &Incoming<'_>, secret: &str, mode: BodyBind, now: i64)
     Ok(service.to_owned())
 }
 
-/// `ServiceRequestAuth`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestAuth {
-    /// The verified caller; none when there is none or the credentials failed.
     pub service: Option<String>,
-    /// `keypair` or `shared`.
     pub scheme: Option<&'static str>,
-    /// Why credentials were refused; none for success and for a request with no service credentials.
     pub rejected: Option<&'static str>,
 }
 
-/// `verifyServiceRequest(req, { verifier, legacySecret, mode, bodyBindMode })`: a key-signed call is judged by the key
-/// and never falls back to the shared secret. `body_bind` defaults to `Require` in the TypeScript.
 pub fn verify_request(
     req: &Incoming<'_>,
     verifier: Option<&ServiceVerifier>,
@@ -472,9 +436,6 @@ pub fn verify_request(
     }
 }
 
-/// When the caller signed `req`, in seconds on its clock, read from the header the `scheme` that verified it
-/// (`keypair` or `shared`, `RequestAuth::scheme`) signs; none for any other scheme or a header that does not read.
-/// Only meaningful once `verify_request` accepted the request: the value is then the one the signature covers.
 pub fn signed_at(req: &Incoming<'_>, scheme: Option<&str>) -> Option<i64> {
     match scheme? {
         "keypair" => req.single(S2S_TIMESTAMP_HEADER)?.ok()?.parse().ok(),
@@ -483,7 +444,6 @@ pub fn signed_at(req: &Incoming<'_>, scheme: Option<&str>) -> Option<i64> {
     }
 }
 
-/// The digest a signer sends for `body`, for a test building a request.
 pub fn digest_of(body: &str) -> String {
     body_digest(body)
 }
@@ -527,7 +487,6 @@ mod tests {
             signed_at(&incoming(&keyed, "{}"), Some("keypair")),
             Some(NOW - 30)
         );
-        // The other scheme's header is never read, and no verified scheme reads nothing.
         assert_eq!(signed_at(&incoming(&shared, "{}"), Some("keypair")), None);
         assert_eq!(signed_at(&incoming(&keyed, "{}"), Some("shared")), None);
         assert_eq!(signed_at(&incoming(&shared, "{}"), None), None);
@@ -663,7 +622,6 @@ mod tests {
             fresh.verify(&incoming(&partial, "{}")),
             V3Outcome::Rejected("malformed")
         );
-        // A key-signed call that fails never falls back to the shared secret.
         let both: Vec<(String, String)> = partial
             .into_iter()
             .chain(legacy_headers("svc-token", SECRET, "{}", NOW).unwrap())

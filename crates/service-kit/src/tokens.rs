@@ -1,39 +1,24 @@
-//! Access tokens as a service verifies them itself (`packages/auth/src/tokens.ts` `verifyAccessToken`, with
-//! `bearerToken` from `guards.ts`): an HS256 JWT signed with the access secret (or a verify-only key named by the
-//! token's `kid`), its issuer and audience, a required expiry, and the claims `accessClaimsSchema` reads. The refusals
-//! are the TypeScript's: `token.expired` for a signature that matched and an expiry that passed, `token.invalid` for a
-//! claim that is wrong or a token that does not verify, `token.malformed` for verified claims of the wrong shape.
-//!
-//! jose 5's own checks are followed for what a matching signature can still carry (`jwt_claims_set.js`): required
-//! claims, issuer, audience, `iat`, `nbf` and `exp` with no clock tolerance. Two cases are refused here that jose
-//! might accept, both fail closed: a header with `crit` (jose accepts `crit: ["b64"]` with `b64: true`), and base64url
-//! text with characters outside the alphabet (Node's decoder skips them).
-
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
 use crate::edge::Principal;
 use crate::json::{self, Json};
 
-/// One verify-only key: the `kid` it answers to and its secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifyKey {
     pub key_id: String,
     pub secret: String,
 }
 
-/// `TokenConfig`, the parts a verifier reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenConfig {
     pub secret: String,
     pub issuer: String,
     pub audience: String,
-    /// The signing key's id, when it has one.
     pub key_id: Option<String>,
     pub verify_only: Vec<VerifyKey>,
 }
 
-/// `AuthError`: its message and code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthError {
     pub message: String,
@@ -49,14 +34,12 @@ impl AuthError {
     }
 }
 
-/// A verified token: the principal the guards read, and its expiry in seconds.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Verified {
     pub principal: Principal,
     pub expires_at: i64,
 }
 
-/// `bearerToken(header)`: the token after `Bearer` and whitespace, matched without case, on the trimmed header.
 pub fn bearer_token(header: Option<&str>) -> Option<String> {
     let h = crate::schema::js_trim(header.filter(|h| !h.is_empty())?);
     let (word, rest) = h.split_at_checked(6)?;
@@ -64,7 +47,6 @@ pub fn bearer_token(header: Option<&str>) -> Option<String> {
         return None;
     }
     let token = rest.trim_start_matches(js_space);
-    // `\s+` needs at least one space, and `(.+)` one character that is not a line end.
     if token.len() == rest.len()
         || token.is_empty()
         || token.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
@@ -84,7 +66,6 @@ fn invalid() -> AuthError {
     AuthError::new(COULD_NOT_VERIFY, "token.invalid")
 }
 
-/// base64url without padding, the alphabet only.
 fn b64url(text: &str) -> Option<Vec<u8>> {
     use base64::Engine;
     base64::engine::general_purpose::URL_SAFE_NO_PAD
@@ -92,17 +73,13 @@ fn b64url(text: &str) -> Option<Vec<u8>> {
         .ok()
 }
 
-/// How one candidate key judged the token.
 enum Judged {
-    /// The signature did not match, or the token is not a JWT this key can read: try the next key.
     NotThisKey,
-    /// The signature matched and a claim refused it.
     Expired,
     ClaimRejected,
     Ok(Json),
 }
 
-/// `verifyAccessToken(token, config)` at `now` (seconds since the epoch).
 pub fn verify_access_token(
     token: &str,
     config: &TokenConfig,
@@ -130,7 +107,6 @@ fn verify_signature_and_claims(
     config: &TokenConfig,
     now: i64,
 ) -> Result<Json, AuthError> {
-    // `candidateKeys`: the header must read as JSON (`Buffer.from(..., 'base64url')`, then `JSON.parse`).
     let first = token.split('.').next().unwrap_or("");
     let header_text = b64url(first).map(|b| String::from_utf8_lossy(&b).into_owned());
     let header = header_text
@@ -138,7 +114,6 @@ fn verify_signature_and_claims(
         .and_then(|t| json::parse(t).ok())
         .ok_or_else(invalid)?;
     if header == Json::Null {
-        // `(null).kid` throws.
         return Err(invalid());
     }
     let kid = header.get("kid");
@@ -156,7 +131,6 @@ fn verify_signature_and_claims(
             .collect(),
         Some(_) => Vec::new(),
     };
-    // `key(secret)` refuses a short secret before any key is tried.
     if candidates.iter().any(|s| s.encode_utf16().count() < 32) {
         return Err(invalid());
     }
@@ -206,7 +180,6 @@ fn judge(token: &str, secret: &str, config: &TokenConfig, now: i64) -> Judged {
     if !matches!(claims, Json::Object(_)) {
         return Judged::NotThisKey;
     }
-    // jose: presence of exp, aud, iss; then iss, aud, iat, nbf, exp.
     if ["iss", "aud", "exp"]
         .iter()
         .any(|c| claims.get(c).is_none())
@@ -232,7 +205,6 @@ fn judge(token: &str, secret: &str, config: &TokenConfig, now: i64) -> Judged {
     {
         return Judged::ClaimRejected;
     }
-    // A JSON number against the clock, compared as jose compares them.
     let now = now as f64;
     match claims.get("nbf") {
         None => {}
@@ -246,7 +218,6 @@ fn judge(token: &str, secret: &str, config: &TokenConfig, now: i64) -> Judged {
     }
 }
 
-/// `z.string().guid()`.
 pub fn is_guid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -283,7 +254,6 @@ fn is_staff_area_verb(v: &Json) -> bool {
         .is_some_and(|(a, v)| STAFF_AREAS.contains(&a) && STAFF_VERBS.contains(&v))
 }
 
-/// `accessClaimsSchema.safeParse(payload)`, then the staff pairing check: the principal, or none when malformed.
 fn claims(p: &Json) -> Option<Principal> {
     let str_of = |k: &str| match p.get(k) {
         Some(Json::String(s)) => Some(Some(s.clone())),

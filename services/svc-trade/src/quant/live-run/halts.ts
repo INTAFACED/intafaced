@@ -1,20 +1,3 @@
-/**
- * HALT ONE STRATEGY OR EVERY STRATEGY (J-algo-dev-11; AL-live-04, AL-limits-01). The risk desk's control over live
- * strategy runs (live-runs.ts), for founders on the console's /more-ops/quant.
- *
- *   · the desk: every live run of every person, with its owner, state, version and halt; the halts standing; the
- *     requests waiting for a second founder; and the audit rows (`trade.operator_audit`, kind `quant_live.*`);
- *   · halt one strategy (`halt`): one operator with a reason. The strategy's runs place no new order and a new run of
- *     it is refused, while a reduce-only exit (Liquidate) still passes. Its audit row names the operator;
- *   · halt every strategy (`propose` op `halt_all`, then `confirm`): the first founder records a request bound to their
- *     identity approval and nothing is halted; a second founder confirms it, which consumes the approval once and halts
- *     every strategy with a live run at that moment, answering how many runs it halted;
- *   · restore (`propose` op `restore` for one halt or `restore_all` for every halt, then `confirm`): the same two-person
- *     rule, and an audit row naming both founders.
- *
- * Nothing here holds or moves money and no ledger recipe is imported: a halt places, cancels and closes nothing; the
- * person's position stays in their own venue sub-account, which only their wallet controls.
- */
 import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
@@ -30,14 +13,11 @@ import {
 } from '../../admin/common.js';
 import type { LiveRunState } from './store.js';
 
-export const QUANT_HALT_ALL_ACTION = 'trade.quant_live_halt_all' as const;
-export const QUANT_RESTORE_ACTION = 'trade.quant_live_restore' as const;
-export const QUANT_RESTORE_ALL_ACTION = 'trade.quant_live_restore_all' as const;
+const QUANT_HALT_ALL_ACTION = 'trade.quant_live_halt_all' as const;
+const QUANT_RESTORE_ACTION = 'trade.quant_live_restore' as const;
+const QUANT_RESTORE_ALL_ACTION = 'trade.quant_live_restore_all' as const;
 
 export type HaltOp = 'halt_all' | 'restore' | 'restore_all';
-
-/** Where a run is live: it may place an order, or will once its wallet signs. */
-export const LIVE_STATES: readonly LiveRunState[] = ['signing', 'running', 'unknown'];
 
 export interface HaltView {
   readonly id: string;
@@ -138,7 +118,6 @@ interface RequestRow {
 
 const LIST_MAX = 500;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Every halt write takes this lock, so a halt, a halt of everything and a restore never interleave. */
 const LOCK = 'quant-live-halts';
 
 const sameUser = (a: string | null | undefined, b: string | null | undefined) =>
@@ -150,7 +129,6 @@ function uuid(raw: unknown, field: string): string {
   return v;
 }
 
-/** An id derived from a business key, so a retried write lands on the same row. */
 function idFor(key: string): string {
   const h = createHash('sha256').update(key).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -159,11 +137,9 @@ function idFor(key: string): string {
 const actionTypeOf = (op: HaltOp) =>
   op === 'halt_all' ? QUANT_HALT_ALL_ACTION : op === 'restore' ? QUANT_RESTORE_ACTION : QUANT_RESTORE_ALL_ACTION;
 
-/** The state a change starts from, as the approval binds it: every strategy running, one halt standing, or some halted. */
 const expectedVersionOf = (op: HaltOp, haltId: string | null) =>
   op === 'halt_all' ? 'running' : op === 'restore' ? `halt:${haltId}` : 'halted';
 
-/** What an approval binds: the request, its operation, the halt it lifts and its reason. The console hashes the same. */
 function haltApprovalPayload(input: { requestId: string; op: HaltOp; haltId: string | null; reason: string }) {
   return {
     actionType: actionTypeOf(input.op),
@@ -207,7 +183,6 @@ function requestView(r: RequestRow): HaltRequestView {
   };
 }
 
-/** The halt the live runs read: what stands on one strategy now, or null. */
 export interface StrategyHaltRead {
   haltOf(userId: string, strategyId: string): Promise<HaltView | null>;
 }
@@ -222,7 +197,6 @@ export class StrategyHaltDesk implements StrategyHaltRead {
     return row ? haltView(row) : null;
   }
 
-  /** The runs list, newest first, every person's; the halts standing; the requests waiting; the audit, newest first. */
   async desk(principal: Principal): Promise<HaltDeskView> {
     requireOperator(principal);
     const sql = this.deps.sql;
@@ -297,16 +271,11 @@ export class StrategyHaltDesk implements StrategyHaltRead {
     };
   }
 
-  /** One request, for the console to check what an approval is bound to before a second founder approves it. */
   async request(principal: Principal, requestId: string): Promise<HaltRequestView> {
     requireOperator(principal);
     return requestView(await this.requestRow(this.deps.sql, uuid(requestId, 'requestId'), false));
   }
 
-  /**
-   * One operator halts one strategy of one person, with a reason. The request id is the business key: the same request
-   * again answers the same halt. The strategy must have a run here; a strategy already halted refuses.
-   */
   async halt(principal: Principal, input: { requestId: string; userId: string; strategyId: string; reason: string }): Promise<HaltView> {
     requireOperatorWrite(principal);
     const requestId = uuid(input.requestId, 'requestId');
@@ -352,10 +321,6 @@ export class StrategyHaltDesk implements StrategyHaltRead {
     });
   }
 
-  /**
-   * The first founder: record the identity approval they filed for this request. Nothing changes until a second founder
-   * confirms. A restore names a halt standing now; halting everything needs a live run; restoring everything a halt.
-   */
   async propose(
     principal: Principal,
     input: { requestId: string; op: HaltOp; haltId: string | null; reason: string; approvalId: string },
@@ -389,11 +354,6 @@ export class StrategyHaltDesk implements StrategyHaltRead {
     });
   }
 
-  /**
-   * The second founder: consume the approval once (bound to this request; identity refuses the proposer as approver),
-   * apply the change and write its audit row, in one transaction. The founder who asked cannot confirm. The same confirm
-   * again answers the applied request.
-   */
   async confirm(principal: Principal, input: { requestId: string; operationId: string }): Promise<HaltRequestView> {
     requireOperatorWrite(principal);
     const requestId = uuid(input.requestId, 'requestId');
@@ -422,7 +382,6 @@ export class StrategyHaltDesk implements StrategyHaltRead {
       let runs = 0;
       let strategies = 0;
       if (row.op === 'halt_all') {
-        // Every strategy with a live run now; one already halted keeps its own halt and its runs are counted halted.
         const targets = await tx<Array<{ user_id: string; strategy_id: string; already: boolean }>>`
           SELECT DISTINCT r.user_id, r.strategy_id, (h.id IS NOT NULL) AS already
             FROM trade.quant_live_runs r

@@ -1,9 +1,3 @@
-//! svc-trade's read of one person's realised trading result (`pay-yourself/realised-source.ts`, J-bank-31 #2 #7):
-//! `GET <TRADE_URL>/internal/venue/realised?userId=&asset=&since=&until=`, signed as svc-bank. svc-trade adds up the
-//! realised result the venue reports on the closing fills of the person's main venue accounts; nothing is kept there.
-//! Every failure (transport, a non-2xx, a body not in the published shape) is `Unread` with the code svc-trade gave, or
-//! `bank.realised_unread`: never 0, so a read that failed is never "no profit".
-
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
@@ -12,10 +6,8 @@ use service_kit::time::{Instant, zod_datetime};
 
 use crate::errors::Refusal;
 
-/// `REALISED_UNREAD`.
 pub const REALISED_UNREAD: &str = "bank.realised_unread";
 
-/// `Realised`: the venue's realised result over the window, and each main venue account's owner with its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Realised {
     pub venue_id: String,
@@ -24,14 +16,12 @@ pub struct Realised {
     pub accounts: Vec<(String, Amount)>,
 }
 
-/// What a read answers: the figure, or `unread` with its code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Read {
     Realised(Realised),
     Unread(String),
 }
 
-/// `RealisedSource`. `Err` is what the TypeScript throws past the read (an amount `parseAmount` refuses).
 pub trait RealisedSource: Send + Sync {
     fn realised(
         &self,
@@ -42,7 +32,6 @@ pub trait RealisedSource: Send + Sync {
     ) -> Result<Read, Refusal>;
 }
 
-/// `createRealisedSource`: svc-trade's door, five seconds a read.
 pub struct TradeRealised {
     base: String,
     signer: CallSigner,
@@ -59,7 +48,6 @@ impl TradeRealised {
     }
 }
 
-/// `URLSearchParams`' serialisation of one name or value (`application/x-www-form-urlencoded`).
 fn form_encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -74,7 +62,6 @@ fn form_encode(s: &str) -> String {
     out
 }
 
-/// `^-?\d+(\.\d+)?$`.
 fn decimal(s: &str) -> bool {
     let body = s.strip_prefix('-').unwrap_or(s);
     let (whole, frac) = match body.split_once('.') {
@@ -85,7 +72,6 @@ fn decimal(s: &str) -> bool {
     digits(whole) && frac.is_none_or(digits)
 }
 
-/// `^0x[0-9a-f]{40}$`.
 pub fn lower_address(s: &str) -> bool {
     s.len() == 42
         && s.starts_with("0x")
@@ -94,7 +80,6 @@ pub fn lower_address(s: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// The body's figures as svc-trade wrote them: the venue, its time, the realised result and each account's.
 struct Shaped {
     venue_id: String,
     as_of: Instant,
@@ -102,7 +87,6 @@ struct Shaped {
     accounts: Vec<(String, String)>,
 }
 
-/// `realisedSchema.safeParse(body)` with the asset asked: the figures as strings, or none when not in shape.
 fn in_shape(body: &Json, asset: &str) -> Option<Shaped> {
     let text = |k: &str| match body.get(k) {
         Some(Json::String(s)) => Some(s.clone()),
@@ -135,7 +119,6 @@ fn in_shape(body: &Json, asset: &str) -> Option<Shaped> {
     })
 }
 
-/// `^[a-z_.]+$`.
 fn code_shape(c: &str) -> bool {
     !c.is_empty()
         && c.bytes()
@@ -197,7 +180,6 @@ impl RealisedSource for TradeRealised {
         else {
             return unread();
         };
-        // `parseAmount` past the shape: a figure it refuses is thrown, as the TypeScript's is.
         let amount = |s: &str| parse_amount(s).map_err(Refusal::Other);
         let mut accounts = Vec::new();
         let realised = amount(&realised)?;

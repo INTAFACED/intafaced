@@ -103,7 +103,6 @@ if (!available) {
 
     it('an admin removes a member in one step with a history row', async () => {
       const { admin, trader, org } = await orgWithTrader();
-      // A developer role (J-developer-15 #4) ends with the seat: someone added again later starts with none.
       await db.sql`INSERT INTO org_developer_roles (org_id, user_id, role, updated_by) VALUES (${org.id}, ${trader.userId}, 'keys_admin', ${admin.userId})`;
       expect(await removeOrgMember(db.sql, admin.userId, org.id, trader.userId)).toEqual({
         orgId: org.id,
@@ -138,7 +137,6 @@ if (!available) {
       await expect(removeOrgMember(db.sql, admin.userId, org.id, admin.userId)).rejects.toMatchObject({ code: 'org.last_admin' });
       expect((await getOrg(db.sql, admin.userId, org.id)).members).toHaveLength(2);
       expect(await history(org.id)).toEqual([]);
-      // With a second admin, one admin may leave.
       const second = await register();
       await db.sql`INSERT INTO organization_members (org_id, user_id, role) VALUES (${org.id}, ${second.userId}, 'admin') ON CONFLICT DO NOTHING`;
       expect(await removeOrgMember(db.sql, admin.userId, org.id, admin.userId)).toMatchObject({ removed: true });

@@ -18,9 +18,6 @@ import {
 } from './bank-business-team.js';
 import { accountInput, amountString, stepUpApprovalField } from './bank-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `businessTeam.*`, one record per call: svc-bank mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const BANK_BUSINESS_TEAM_OVERVIEW = defineProcedure({
@@ -434,7 +431,6 @@ export const BANK_BUSINESS_TEAM_SET_DEPARTMENT = defineProcedure({
   ],
 });
 
-/** One approval. The one that completes the rule's count sends the partner instruction, once. */
 export const BANK_BUSINESS_TEAM_APPROVE = defineProcedure({
   ...base,
   name: 'bank.businessTeam.approve',
@@ -465,7 +461,6 @@ export const BANK_BUSINESS_TEAM_REJECT = defineProcedure({
   ],
 });
 
-/** A payment whose partner answer was not definite, sent again under the same key: made at most once. */
 export const BANK_BUSINESS_TEAM_RESEND = defineProcedure({
   ...base,
   name: 'bank.businessTeam.resend',

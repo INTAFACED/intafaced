@@ -1,6 +1,3 @@
-//! The hide list (`quote/hide-list.ts`): svc-ops' `protocolListing.hidden`, the markets and pools INTAFACED does not
-//! list. With no list to read, a delisted market cannot be told from a listed one, so nothing is quoted.
-
 use std::sync::Arc;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -15,26 +12,22 @@ pub const HIDE_LIST_UNAVAILABLE: &str = "dex.quote.hide_list_unavailable";
 pub const MARKET_HIDDEN: &str = "dex.quote.market_hidden";
 pub const POOL_HIDDEN: &str = "dex.quote.pool_hidden";
 
-/// `HideListRefusedError`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refused {
     pub code: &'static str,
     pub message: String,
 }
 
-/// `ProtocolOpsHiddenOutput`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HideList {
     pub pools: Vec<(i64, String)>,
     pub markets: Vec<String>,
 }
 
-/// `HideListReader`.
 pub trait Reader: Send + Sync {
     fn read(&self) -> Result<HideList, Refused>;
 }
 
-/// The reader over HTTP (`createHideListReader`).
 pub struct HttpReader {
     pub fetch: Arc<dyn Fetch>,
     pub base_url: String,
@@ -48,7 +41,6 @@ fn unavailable(why: &str) -> Refused {
     }
 }
 
-/// `unwrapTrpcData`.
 fn unwrap_trpc(body: &Json) -> &Json {
     let Json::Object(_) = body else { return body };
     let data = match body.get("result").and_then(|r| r.get("data")) {
@@ -65,7 +57,6 @@ fn is_address(s: &str) -> bool {
     crate::inputs::is_address(s)
 }
 
-/// `protocolOpsHiddenOutputSchema.safeParse`: strict objects, every field as published.
 fn parse(v: &Json) -> Option<HideList> {
     let Json::Object(f) = v else { return None };
     if f.iter()
@@ -147,12 +138,10 @@ impl Reader for HttpReader {
     }
 }
 
-/// `marketTargetId`.
 fn market_id(symbol: &str) -> String {
     js_trim(symbol).to_uppercase()
 }
 
-/// `assertMarketListed`: the list, or the refusal when it is unread or names this market.
 pub fn assert_market_listed(
     reader: Option<&dyn Reader>,
     symbol: &str,
@@ -174,7 +163,6 @@ pub fn assert_market_listed(
     Ok(list)
 }
 
-/// `withoutHiddenPools`.
 pub fn without_hidden_pools(venues: Vec<Box<dyn Venue>>, list: &HideList) -> Vec<Box<dyn Venue>> {
     let hidden: Vec<String> = list
         .pools

@@ -12,7 +12,6 @@ const snapshot = z.object({
 const delta = snapshot.extend({ type: z.literal('delta'), fromSequence: z.number().int().nonnegative().safe() });
 const eventSchema = z.union([snapshot, delta]);
 type Levels = [string, string][];
-/** Public stream boundary. No socket-open event can establish freshness. */
 export class LinkedDepth {
   private sequence = -1;
   private acceptedAt: number | null = null;

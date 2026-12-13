@@ -4,9 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// A 390 px phone: the layout strip runs past the window's edge, and it shows that it does. Until it is scrolled to its
-// end a shade covers its end edge, + beside it stays whole in the window, and scrolled to its end the shade lifts and
-// the last tab's menu key shows whole.
 test('desk at 390x844: the layout strip fades at its end edge until scrolled there, with + always whole', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepareDemoPage(page, {
@@ -19,7 +16,6 @@ test('desk at 390x844: the layout strip fades at its end edge until scrolled the
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   const layouts = page.getByRole('navigation', { name: 'Layouts' });
   await expect(layouts.getByRole('button', { name: 'Two charts', exact: true })).toBeAttached();
-  // Measured until the bar settles (its chips fill in as the demo world answers).
   const measure = () =>
     layouts.evaluate((strip) => {
       const whole = (key) => {
@@ -34,9 +30,7 @@ test('desk at 390x844: the layout strip fades at its end edge until scrolled the
         last: whole(keys.at(-1)),
       };
     });
-  // As the desk opens: more tabs than fit, the end edge faded, + whole.
   await expect.poll(measure, { timeout: 10_000 }).toMatchObject({ more: true, faded: true, add: true });
-  // Scrolled to its end: the fade lifts and the last tab's menu key shows whole.
   await layouts.evaluate((strip) => strip.scrollTo({ left: strip.scrollWidth }));
   await expect.poll(measure, { timeout: 10_000 }).toEqual({ more: true, faded: false, add: true, last: true });
 });

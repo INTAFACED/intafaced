@@ -18,13 +18,8 @@ type Result =
   | { status: 'refused'; refusal: FuturesRefusal }
   | { status: 'ready'; data: CalculatorResult };
 
-/** The order the formulas are listed in, matching the figures above them. */
 const FORMULA_ORDER = ['notional', 'initialMargin', 'tier', 'maintenanceMargin', 'liquidationPrice', 'pnl', 'roe', 'fee'] as const;
 
-/**
- * The standalone margin and P&L calculator (D-account-04, D-margin-03): the service works the figures out with the
- * preview's and the ladder's own functions for the numbers typed here. Nothing is placed, held or stored.
- */
 export function CalculatorTab({ market }: { market: FuturesListing | null }) {
   const { t } = riskCopy.useCopy();
   const api = useFuturesApi();
@@ -49,13 +44,11 @@ export function CalculatorTab({ market }: { market: FuturesListing | null }) {
     const answer = await api.calculate(input);
     if (id !== request.current) return;
     if (answer.ok) setResult({ status: 'ready', data: answer.data });
-    // A typed 4xx is the service's answer about these inputs (a 400 arrives with the reason "error"): show its words.
     else if (answer.code && answer.status !== undefined && answer.status >= 400 && answer.status < 500)
       setResult({ status: 'refused', refusal: futuresRefusal(answer) });
     else if (answer.reason === 'uncertain' || answer.reason === 'unreachable' || answer.reason === 'error') setResult({ status: 'error' });
     else setResult({ status: 'refused', refusal: futuresRefusal(answer) });
   }
-  // A changed input clears the answer: a figure on screen always belongs to the numbers above it.
   const touch = () => {
     request.current += 1;
     setResult({ status: 'idle' });
@@ -166,7 +159,6 @@ export function CalculatorTab({ market }: { market: FuturesListing | null }) {
             )}
           />
           {result.data.refusals.map((r) => {
-            // The words come from the screen's own copy, never the service's message, which is for operators.
             const words = futuresRefusal({ code: r.code });
             return (
               <p key={`${r.code}:${r.field}`} role="status" className="lt-note lt-note-warn" data-code={r.code}>

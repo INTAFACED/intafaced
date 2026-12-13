@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 12921, set beside the redesign's workspace and scanner pictures (shots/ S01, S03 at 1710x985): the chart strip's
-// two keys are one grey, the same fill for both. Only the words tell them apart: Buy in the up colour, Short (Sell) in
-// the muted grey of the position mark beside them. Measured on S01: both keys #2d2d2d on the #141414 panel, Buy's word
-// #00c805, Sell's #8c8c8c, the position mark's icon #8c8c8c. In our colours: the raised fill, --lit-up and --lit-text-3.
 const keysOf = (chart) =>
   chart.evaluate((root) => {
     const probe = document.createElement('span');

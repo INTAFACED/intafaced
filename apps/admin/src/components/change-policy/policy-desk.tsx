@@ -11,12 +11,6 @@ import type { Part } from '@/lib/part';
 import { ChangePolicyRoom } from './room';
 import '../desk.css';
 
-/**
- * Setting one governed type's approval row (J-ops-console-09 #1). The four values go to svc-identity as typed: a blank or
- * unreadable one makes the row unset, and identity then refuses every request of that type until a whole row is set.
- * Two founders must agree: one asks, a different founder approves the exact row, then it is written.
- */
-
 export interface PolicyRowsDeskView {
   readonly asOf: string;
   readonly policies: Part<readonly ActionApprovalPolicyEntry[]>;
@@ -78,7 +72,6 @@ function PolicyRowControls({
 
   return (
     <ControlDesk
-      // Keyed by type only: a run that writes the row bumps its version, and the desk must keep showing the service's answer.
       key={actionType}
       endpoint="/api/identity-ops/policy"
       userId={userId}
@@ -163,7 +156,6 @@ export function ChangePolicyDesk({ initial, userId }: { initial: PolicyRowsDeskV
     }
   }, []);
   const entries = view && view.policies.kind === 'ok' ? view.policies.data : null;
-  // Only the staff changes are set here; the ledger correction rows move money and stay the deployment owner's.
   const settable = entries ? entries.filter((e) => isConsoleSettablePolicyActionType(e.actionType)) : null;
   return (
     <div className="dk-stack" data-testid="change-policy-desk">

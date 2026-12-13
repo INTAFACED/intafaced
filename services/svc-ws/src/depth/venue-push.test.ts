@@ -7,12 +7,6 @@ import { DepthPoller } from './poller.js';
 import type { DepthSource } from './source.js';
 import { VenueBookPush } from './venue-push.js';
 
-/**
- * a venue market's book reaches svc-ws as svc-trade pushes it, and the poller reads nothing upstream for it.
- * A small HTTP server stands in for svc-trade's `GET /api/v1/venue/public-book/stream`, so the stream, its refusals and
- * its breaks are real sockets; the hub and poller are the real ones. Every figure is TEST.
- */
-
 const MARKET = 'BTC-PERP';
 
 class RecordingSink implements DepthSink {
@@ -24,7 +18,6 @@ class RecordingSink implements DepthSink {
   close(): void {}
 }
 
-/** The book as svc-trade's public book answers it: AsOf<VenueBook> on the wire. */
 function bookEvent(sequence: number, bid: string): string {
   const body = {
     venueId: 'test-venue',
@@ -35,7 +28,6 @@ function bookEvent(sequence: number, bid: string): string {
   return `data: ${JSON.stringify(body)}\n\n`;
 }
 
-/** Counts every read the poller makes. The seed's one read is the book a new subscriber starts from. */
 class CountingSource implements DepthSource {
   readonly calls: string[] = [];
   async markets(): Promise<readonly string[]> {
@@ -114,7 +106,6 @@ describe('a venue book, pushed', () => {
     const sink = new RecordingSink();
     hub.attach(MARKET, sink);
     await until(() => sink.frames.length > 0);
-    // The first tick opens the market's stream; no other tick runs in this test.
     await poller.tick();
     await until(() => books.mode(MARKET) === 'push');
 
@@ -127,7 +118,6 @@ describe('a venue book, pushed', () => {
       delays.push(sink.frames[sink.frames.length - 1]!.at - sent);
     }
     delays.sort((a, b) => a - b);
-    // A 250 ms poll put 110 to 210 ms here; a push is one local hop.
     expect(delays[Math.floor(delays.length / 2)]!).toBeLessThan(25);
     expect(delays[delays.length - 1]!).toBeLessThan(75);
     expect(hub.bookFor(MARKET)?.sequence).toBe(29);
@@ -138,7 +128,7 @@ describe('a venue book, pushed', () => {
     const stand = await svcTrade();
     const { hub, poller, books, venue, engine } = rig(stand);
     hub.attach(MARKET, new RecordingSink());
-    await until(() => venue.calls.length === 1); // the subscriber's seed
+    await until(() => venue.calls.length === 1);
     await poller.tick();
     await until(() => books.mode(MARKET) === 'push');
     for (let i = 0; i < 10; i += 1) await poller.tick();
@@ -168,7 +158,6 @@ describe('a venue book, pushed', () => {
     await poller.tick();
     await until(() => books.mode(MARKET) === 'push');
 
-    // svc-trade goes away mid-stream, and answers a venue with no push when it is asked again.
     stand.answer = { status: 501, body: { intafacedCode: 'trade.venue_book_not_pushed' } };
     stand.streams[0]!.destroy();
     await until(() => hub.isEngineUnavailable(MARKET));
@@ -178,7 +167,6 @@ describe('a venue book, pushed', () => {
     expect(engine.calls).toEqual([]);
     expect(hub.isEngineUnavailable(MARKET)).toBe(true);
 
-    // Back: the reopened stream's first event is the whole book, and the market is up again.
     stand.answer = null;
     await until(() => books.mode(MARKET) === 'push');
     await until(() => !hub.isEngineUnavailable(MARKET));

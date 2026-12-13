@@ -1,8 +1,3 @@
-/**
- * S-A4 SPEC done-bar — cascade suite + flash/reentrancy adversarial pack.
- * Public persistent testnet deploy remains Nitro RPC residual (named in tracker).
- * Skips without anvil; CI with REQUIRE_EVM_CHAIN=1 must run this.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Address, Abi, PublicClient } from 'viem';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -41,7 +36,6 @@ describeOnChain('S-A4 cascade + flash adversarial on chain', () => {
   async function write(_client: PublicClient, fn: () => Promise<`0x${string}`>) {
     const hash = await fn();
     const receipt = await a.publicClient.waitForTransactionReceipt({ hash });
-    // A transaction mined as reverted must fail here, naming itself, not later as a bare "0 > 0".
     if (receipt.status !== 'success') {
       throw new Error(`transaction ${hash} reverted in block ${receipt.blockNumber} (to ${receipt.to}, from ${receipt.from})`);
     }
@@ -168,7 +162,7 @@ describeOnChain('S-A4 cascade + flash adversarial on chain', () => {
           maxLtvBps: 5000,
           liquidationThresholdBps: 8000,
           liquidationBonusBps: 500,
-          closeFactorBps: 5000, // 50% — cascade must be bounded per call
+          closeFactorBps: 5000,
           reserveFactorBps: 1000,
           baseRateBps: 200,
           slope1Bps: 400,
@@ -215,14 +209,10 @@ describeOnChain('S-A4 cascade + flash adversarial on chain', () => {
   }, 180_000);
 
   it('cascade: two underwater borrowers — each liquidate call capped by closeFactor', async () => {
-    // Re-assert marks here: on-chain files share one anvil and a sibling suite
-    // can leave disagreement/stale on a colliding sender. 10/50 leaves a wide
-    // margin below 50% LTV before the deliberate price crash.
     await reportBoth(100n * WAD, 100n * WAD);
     await fundBorrower(b1, 50n * WAD, 10n * WAD);
     await fundBorrower(b2, 50n * WAD, 10n * WAD);
 
-    // Crash collateral: debtValue 10*100=1000; 50*P*0.8 < 1000 → P < 25
     await reportBoth(20n * WAD, 100n * WAD);
 
     const debtBefore1 = (await a.publicClient.readContract({
@@ -261,7 +251,6 @@ describeOnChain('S-A4 cascade + flash adversarial on chain', () => {
       }),
     );
 
-    // Ask to repay "everything" — close factor must clip to 50%
     await write(keeper.publicClient, () =>
       keeper.walletClient.writeContract({
         address: market,
@@ -296,7 +285,6 @@ describeOnChain('S-A4 cascade + flash adversarial on chain', () => {
       args: [b2.deployer],
     })) as bigint;
 
-    // Each position retains ~50% debt (close factor), not wiped in one call
     expect(debtAfter1).toBeGreaterThan(debtBefore1 / 3n);
     expect(debtAfter1).toBeLessThanOrEqual((debtBefore1 * 55n) / 100n);
     expect(debtAfter2).toBeGreaterThan(debtBefore2 / 3n);
@@ -335,7 +323,6 @@ describeOnChain('S-A4 cascade + flash adversarial on chain', () => {
         chain: a.walletClient.chain,
       }),
     );
-    // healthy marks again for this borrower path (cascade left a crash mark)
     await reportBoth(100n * WAD, 100n * WAD);
 
     const borBefore = (await a.publicClient.readContract({
@@ -531,8 +518,6 @@ describeOnChain('S-A4 cascade + flash adversarial on chain', () => {
       }),
     );
 
-    // Re-assert marks: sibling files warp the shared anvil; a stale/disagreed
-    // oracle turns this borrow into Unhealthy even though 20/80 is inside 50% LTV.
     for (const [asset, price] of [
       [col2, 100n * WAD],
       [bor2, 100n * WAD],
@@ -559,7 +544,6 @@ describeOnChain('S-A4 cascade + flash adversarial on chain', () => {
       );
     }
 
-    // Arm: during the outbound borrow transfer, try to borrow another 20
     await write(a.publicClient, () =>
       a.walletClient.writeContract({
         address: bor2,
@@ -601,7 +585,6 @@ describeOnChain('S-A4 cascade + flash adversarial on chain', () => {
 
     expect(attempted).toBe(true);
     expect(succeeded).toBe(false);
-    // Only the outer borrow landed
     expect(debt).toBe(20n * WAD);
   }, 30_000);
 });

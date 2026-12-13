@@ -36,7 +36,6 @@ import { IDENTITY_UNLINK_SIGNIN_METHOD } from '@intafaced/contracts/identity-unl
 import { IDENTITY_WALLET_LINK_CHALLENGE } from '@intafaced/contracts/identity-wallet-link-challenge-procedures';
 import { IDENTITY_LINK_PROVIDER_START } from '@intafaced/contracts/identity-link-provider-start-procedures';
 
-/** A refused sign-in method change as the wire answer, or null for any other error. The code travels in `cause.code`. */
 export function signinMethodTrpc(err: unknown): TRPCError | null {
   if (!(err instanceof SigninMethodError)) return null;
   const code =
@@ -72,12 +71,6 @@ function signinMethodTrpcError(err: unknown): never {
   return toSecurityStepUpTrpc(err);
 }
 
-/**
- * Link and unlink sign-in methods (I-account-lifecycle-07). Top-level, beside `listPasskeys`. Each change checks what
- * would refuse it first (a wrong signature, a weak password, the last way in, a phone with no text provider), then the
- * security step-up (`link_method`, `unlink_method`), then writes under the users row lock. The step-up binds the method,
- * and for a wallet the address (`wallet_siwe:<address>`).
- */
 export function createSigninMethodsRouter(
   sql: Sql,
   stepUp: SecurityStepUp,
@@ -98,7 +91,6 @@ export function createSigninMethodsRouter(
       codedRefusal,
     ),
 
-    /** The message a wallet signs to be linked: single use, for this account and this wallet only. */
     walletLinkChallenge: mountRecord(
       IDENTITY_WALLET_LINK_CHALLENGE,
       async ({ ctx, input }) => {
@@ -124,8 +116,6 @@ export function createSigninMethodsRouter(
           const method = parseSigninMethod(input.method);
           const userId = ctx.principal.userId;
           if (method === 'sms_code') {
-            // A number is texted a code first; it links when the code comes back, after the step-up. With no text
-            // transport it is refused with the outside provider's code, and nothing is stored.
             if (!input.phone) throw new SigninMethodError('identity.method_invalid');
             const phoneConfig = options.phone ?? { sms: undefined };
             if (!phoneConfig.sms)
@@ -146,7 +136,6 @@ export function createSigninMethodsRouter(
             await requireLink(ctx.principal, method, input.clientRequestId, input.stepUpApprovalId);
             return await linkEmailCode(sql, userId);
           }
-          // A provider account links only through `linkProviderComplete`, after the provider's own sign-in.
           if (method.startsWith('social:') || !input.wallet) throw new SigninMethodError('identity.method_invalid');
           const address = await checkLinkWallet(sql, options.wallet, userId, input.wallet);
           if (method !== `wallet_siwe:${address}`) throw new SigninMethodError('identity.wallet_challenge_invalid');
@@ -164,7 +153,6 @@ export function createSigninMethodsRouter(
       async ({ ctx, input }) => {
         try {
           const method = parseSigninMethod(input.method);
-          // The last way in is refused before the step-up, so it spends no confirmation.
           await checkUnlink(sql, ctx.principal.userId, method);
           await stepUp.require(
             ctx.principal,
@@ -180,7 +168,6 @@ export function createSigninMethodsRouter(
       codedRefusal,
     ),
 
-    /** Link a provider account. With no provider registered this answers the allowlisted `idp.social`. */
     linkProviderStart: mountRecord(
       IDENTITY_LINK_PROVIDER_START,
       async ({ ctx, input }) => {
@@ -200,10 +187,6 @@ export function createSigninMethodsRouter(
       codedRefusal,
     ),
 
-    /**
-     * Link a provider account, back from the provider: the security step-up first (it binds `social:<provider>`), so a
-     * missing confirmation leaves the state unspent; then the state, which must be one this account started for linking.
-     */
     linkProviderComplete: scopedProcedure('identity:write')
       .input(
         z

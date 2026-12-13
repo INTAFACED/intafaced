@@ -1,8 +1,3 @@
-/**
- * People the customer has chosen to pay, kept on this device only until the service keeps a recipient list.
- * A saved entry is a convenience: the person is looked up again by exact handle before any money moves. Shared, not the
- * money feature's own, so Home's Send to reads it without loading the money feature (src/data/core-imports.test.ts).
- */
 export type Payee = { userId: string; handle: string };
 export interface PayeeStorage {
   getItem(key: string): string | null;
@@ -49,28 +44,22 @@ export function readPayees(ownerId: string, storage: PayeeStorage | null = brows
     return [];
   }
 }
-/** Most recently used first; a person never appears twice. Returns the new list even when the device cannot remember. */
 export function rememberPayee(ownerId: string, payee: Payee, storage: PayeeStorage | null = browserStorage()): Payee[] {
   const id = payee.userId.toLowerCase();
   if (!UUID.test(id) || !HANDLE.test(payee.handle) || id === ownerId.toLowerCase()) return readPayees(ownerId, storage);
   const next = [{ userId: id, handle: payee.handle }, ...readPayees(ownerId, storage).filter((row) => row.userId !== id)].slice(0, LIMIT);
   try {
     storage?.setItem(keyFor(ownerId), JSON.stringify(next));
-  } catch {
-    /* the list simply is not kept */
-  }
+  } catch {}
   return next;
 }
 export function forgetPayee(ownerId: string, userId: string, storage: PayeeStorage | null = browserStorage()): Payee[] {
   const next = readPayees(ownerId, storage).filter((row) => row.userId !== userId.toLowerCase());
   try {
     storage?.setItem(keyFor(ownerId), JSON.stringify(next));
-  } catch {
-    /* nothing to do */
-  }
+  } catch {}
   return next;
 }
-/** Handles of people the customer has recently sent to, newest first, from their own activity. */
 export function recentHandles(
   items: readonly { kind: string; direction: string; counterparty: { handle: string } | null; postedAt: string }[],
   limit = 6,
@@ -87,13 +76,11 @@ export function recentHandles(
   }
   return out;
 }
-/** Filters a saved list by what the customer typed (handle fragment, with or without "@"). */
 export function filterPayees(rows: readonly Payee[], query: string): Payee[] {
   const needle = query.trim().replace(/^@/, '').toLowerCase();
   return needle ? rows.filter((row) => row.handle.toLowerCase().includes(needle)) : [...rows];
 }
 
-/** True when a handle that was saved for one person now points at someone else. Nothing is paid until the customer says so. */
 export function identityChanged(saved: Payee | undefined, resolvedUserId: string): boolean {
   return saved !== undefined && saved.userId.toLowerCase() !== resolvedUserId.toLowerCase();
 }

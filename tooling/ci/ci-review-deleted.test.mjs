@@ -1,5 +1,3 @@
-// A file deleted whole reaching the CI review as one line pointing at the reviewer's own checkout (ci-review.mjs
-// summarizeDeleted): only when the diff is over the cap and the checkout holds exactly the deleted text, else whole.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blobId, MAX_DIFF_BYTES, summarizeDeleted } from './ci-review.mjs';
@@ -49,7 +47,6 @@ test('planted: the checkout differs, lacks the file, or the diff is small: the d
     small,
     'under the cap nothing changes',
   );
-  // A hunk that is not the whole old text (its index names another blob), and a rename, stay whole.
   const wrongIndex = diff.replace(/index [0-9a-f]{10}\.\./, 'index 0123456789..');
   assert.equal(
     summarizeDeleted(wrongIndex, () => t),

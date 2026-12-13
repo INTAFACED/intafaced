@@ -2,11 +2,6 @@ import type { VenueMarket } from '../../venue-api';
 import { spotVenueCopy } from './venue-copy';
 import { bpsAsPercent } from './venue-desk';
 
-/**
- * What this market allows, as the venue publishes it (J-cex-spot-04 #2): the price and amount steps, the smallest order
- * value, the price band, the open-order cap and the largest order, with the venue named. A rule the venue does not
- * publish reads "Not published by <venue>", never a default of ours. Folded on the ticket so it never pushes the form down.
- */
 export function VenueMarketRules({ market, venueName }: { market: VenueMarket; venueName: string }) {
   const { t } = spotVenueCopy.useCopy();
   const none = t('Not published by', { venue: venueName });
@@ -45,7 +40,6 @@ export function VenueMarketRules({ market, venueName }: { market: VenueMarket; v
         {rows.map(([rule, name, value]) => (
           <div key={rule} data-rule={rule}>
             <dt>{name}</dt>
-            {/* A rule's value is often a sentence ("Limit prices within 95% of …"): it wraps in the narrow ticket column. */}
             <dd>{value}</dd>
           </div>
         ))}

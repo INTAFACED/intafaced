@@ -5,7 +5,6 @@ import { perpsCopy } from '../copy';
 import { leastCellsAt, MIN_CELLS, moveBorder, resetBorder, sharesOf, treeOf, type Tree } from '../layouts';
 import { usePanelName } from './panel-names';
 
-/** The border's spoken name: the order column, the markets column, the chart over the positions, else its two panels'. */
 function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'split' }>): string {
   const { t } = perpsCopy.useCopy();
   const first = (tree: Tree, end: boolean): DeskPanel => (tree.kind === 'panel' ? tree.panel : first(end ? tree.b : tree.a, end));
@@ -21,10 +20,6 @@ function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'spl
   return t('Border between', { before: nameBefore, after: nameAfter });
 }
 
-/**
- * Draws each split of `desk` onto its grid in `room` as Node's hairline SplitGrid draws it (b2-controls.tsx `tracks`,
- * a 1px border), without a render; false when a split has no grid there (the tree changed shape).
- */
 function drawSplits(room: HTMLElement | null, desk: DeskWorkspaceV2): boolean {
   let drawn = true;
   const walk = (tree: Tree | null) => {
@@ -45,11 +40,6 @@ function drawSplits(room: HTMLElement | null, desk: DeskWorkspaceV2): boolean {
   return drawn;
 }
 
-/**
- * The least each panel keeps beside a column border drawn in `grid`, `span` grid cells across: its least width
- * (`LEAST_PANEL_PROPERTY`, a length frame.css sets, read in pixels from the grid itself) in this window's cells; beside a
- * row border, `MIN_CELLS`.
- */
 function leastBeside(grid: Element | null, axis: 'cols' | 'rows', span: number) {
   if (axis !== 'cols' || !grid || typeof window === 'undefined') return leastCellsAt(0, () => 0);
   const style = getComputedStyle(grid);
@@ -60,7 +50,6 @@ function leastBeside(grid: Element | null, axis: 'cols' | 'rows', span: number) 
   return leastCellsAt(grid.getBoundingClientRect().width / span, px);
 }
 
-/** A border's drag: where it was pressed, the split's place then, the grid's size, the desk it draws and the room it draws in. */
 type BorderDrag = {
   from: number;
   at: number;
@@ -73,12 +62,6 @@ type BorderDrag = {
   least: (panel: DeskPanel) => number;
 };
 
-/**
- * A border between two parts: dragged with the pointer or moved with the arrow keys, a grid step at a time, as far as
- * each panel keeps its least size; a double click puts it back where the layout's preset has it. A drag draws the panels'
- * sizes straight onto their grids as the pointer moves and keeps the layout once, when it is let go; a drag cancelled puts
- * back what was there.
- */
 export function Border({
   split,
   desk,
@@ -88,7 +71,6 @@ export function Border({
   split: Extract<Tree, { kind: 'split' }>;
   desk: DeskWorkspaceV2;
   setDesk: (next: DeskWorkspaceV2) => void;
-  /** A border let go, put back or moved by a key: the panels settle into their new sizes (never while the pointer is down). */
   settle: (next: DeskWorkspaceV2) => void;
 }) {
   const label = useBorderLabel(desk, split);

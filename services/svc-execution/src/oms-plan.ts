@@ -1,18 +1,3 @@
-/**
- * OMS plan door (D26-P1-X3) — wrap existing SOR, do not invent a second ranker.
- *
- * Caller supplies quotes + §28 cost terms. This module:
- *   · accepts the existing internal-book venue alongside external sources; the
- *     caller still supplies the quote and the execution adapter remains the
- *     only place that can submit a leg
- *   · always passes `costTermsByVenue` (missing terms refuse, never silent zeros)
- *   · unknown venue or missing best-ex evidence refuses the whole plan — never
- *     invent a fill or a mid, never silently drop an unscored venue
- *   · never calls `LiquiditySource.submit` (plan only; trading half stays not_ready)
- *   · does not invent letter→bps
- *
- * Leverage: `@intafaced/venue-adapter` `planRoute` + `buildExecutionReport`.
- */
 import { parseAmount } from '@intafaced/ledger-client';
 import type { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import {
@@ -24,6 +9,7 @@ import {
   type QuoteRequest,
   type SorCostTerms,
   type VenueKind,
+  type RestLatencyGrade,
 } from '@intafaced/venue-adapter';
 
 export type OmsPlanVenue = {
@@ -45,8 +31,8 @@ export type OmsPlanInput = {
   readonly now?: Date;
 };
 
-type OmsPlanOk = { readonly ok: true; readonly report: ExecutionReport };
-type OmsPlanRefuseReason =
+export type OmsPlanOk = { readonly ok: true; readonly report: ExecutionReport };
+export type OmsPlanRefuseReason =
   | 'internal_venue'
   | 'kill_switch'
   | 'unknown_tenant'
@@ -73,7 +59,6 @@ function refusePlan(reason: OmsPlanRefuseReason, detail: string): OmsPlanRefuse 
   return { ok: false, reason, detail, executions: [] };
 }
 
-/** Unknown venue or missing best-ex evidence refuses — never invent a fill or a mid. */
 function bestExEvidenceRefuse(venues: readonly OmsPlanVenue[]): OmsPlanRefuse | null {
   for (const venue of venues) {
     const id = venue.id?.trim() ?? '';
@@ -160,9 +145,6 @@ export async function planOmsRoute(input: OmsPlanInput, registry?: SealedHouseTe
   if (input.tenantId && registry) {
     const actor = input.actor ?? 'oms';
     for (const venue of input.venues) {
-      // Internal-book execution is a house-ledger leg and has no external
-      // credential namespace; the OMS adapter owns its settlement. The tenant
-      // registry remains the kill-switch gate for every leg.
       const auth = registry.authorize(input.tenantId, { kind: 'external', venueId: venue.id }, actor);
       if (auth.ok === false) {
         return { ok: false, reason: auth.reason, detail: auth.detail };
@@ -181,4 +163,21 @@ export async function planOmsRoute(input: OmsPlanInput, registry?: SealedHouseTe
   const plan = await planRoute({ symbol: input.symbol, side: input.side, amount: requested }, sources, { now, costTermsByVenue });
 
   return { ok: true, report: buildExecutionReport(plan) };
+}
+
+export function latencyGradeWire(venueId: string, over: Partial<RestLatencyGrade> = {}): RestLatencyGrade {
+  return {
+    venueId,
+    measurement: 'rest-round-trip',
+    grade: 'A',
+    provisional: false,
+    samples: 20,
+    p50Ms: 30,
+    p95Ms: 40,
+    rejectRateBps: 0,
+    errorRateBps: 0,
+    staleMs: 0,
+    reasons: [],
+    ...over,
+  };
 }

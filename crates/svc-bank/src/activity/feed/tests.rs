@@ -1,7 +1,3 @@
-//! The TypeScript's service tests of the feed (`activity-service`, `activity-browse`, `activity-filters`,
-//! `activity-notes` (its feed checks), `activity-detail-boundary` and the fault's list check of `activity-test-fault`),
-//! each named after the TypeScript test's words, against the same fake ledger: opaque `v2.<seq>` cursors, newest first,
-//! one row past the page for the next cursor, every request recorded.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -36,7 +32,6 @@ const BOB: &str = "22222222-2222-4222-8222-222222222222";
 const ALICE_SPACE: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BOB_SPACE: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
-/// One posting in the fake book.
 #[derive(Clone)]
 struct Posted {
     owner_type: &'static str,
@@ -53,13 +48,10 @@ struct Posted {
     order_id: Option<Option<String>>,
     fee: Option<Option<String>>,
     withdrawal_id: Option<String>,
-    /// Sent the entry id though the ledger is not in entry-id mode (the browse and filter suites' fakes).
     entry_id: bool,
 }
 
-/// 2026-10-13T00:00:00Z: the service suite's day.
 const OCT13: i64 = 1_791_849_600_000;
-/// 2026-10-01T00:00:00Z.
 const OCT1: i64 = 1_790_812_800_000;
 
 fn post(
@@ -99,7 +91,6 @@ fn sub(id: &str) -> (&'static str, &str) {
     ("subaccount", id)
 }
 
-/// The fake svc-ledger `historyPage`.
 struct Fake {
     rows: Mutex<Vec<Posted>>,
     entry_ids: bool,
@@ -163,7 +154,6 @@ impl HistoryPages for Fake {
     }
 }
 
-/// A ledger that fails every read.
 struct Down;
 
 impl HistoryPages for Down {
@@ -189,7 +179,6 @@ impl Spaces for SpaceList {
     }
 }
 
-/// `spacesOf`, with the asset filter.
 struct SpacesOf(Vec<(SpaceRef, &'static str)>);
 
 impl Spaces for SpacesOf {
@@ -203,7 +192,6 @@ impl Spaces for SpacesOf {
     }
 }
 
-/// A lister that answers the same spaces whoever asks.
 struct AnySpaces(Vec<SpaceRef>);
 
 impl Spaces for AnySpaces {
@@ -271,8 +259,6 @@ fn drain(f: &Feed<'_>, user: &str, limit: i64) -> Vec<String> {
     }
     panic!("more than 100 pages");
 }
-
-// ── Merging several owners ──────────────────────────────────────────────────────
 
 fn merging_rows() -> (Vec<Posted>, Vec<String>) {
     let mut rows = Vec::new();
@@ -458,7 +444,6 @@ fn applies_the_asset_filter_to_every_owner_and_only_reads_spaces_of_that_asset()
     let mut owners: Vec<&str> = asked.iter().map(|a| a.owner_id.as_str()).collect();
     owners.sort_unstable();
     assert_eq!(owners, vec![ALICE, coins]);
-    // The strict fields only: no cursor on a first read, no purpose, nothing else.
     assert!(asked.iter().all(|a| a.cursor.is_none()));
 }
 
@@ -993,8 +978,6 @@ fn a_failing_handle_lookup_never_hides_the_movement() {
     assert_eq!(out.items[0].counterparty, None);
 }
 
-// ── The cursor ──────────────────────────────────────────────────────────────────
-
 fn cursor_rows() -> Vec<Posted> {
     (1..=6)
         .map(|i| {
@@ -1172,8 +1155,6 @@ fn a_validly_signed_cursor_naming_an_owner_the_session_does_not_have_reads_nothi
     let body = cursor::decode(SECRET, &signed, ALICE, None, None).unwrap();
     assert!(body.owner(&format!("s:{BOB_SPACE}")).is_some());
 }
-
-// ── Closed spaces, exact resume, welcome funds ──────────────────────────────────
 
 #[test]
 fn a_move_into_an_archived_space_is_a_space_move_not_a_payment_sent() {
@@ -1382,8 +1363,6 @@ fn local_test_deposits_are_welcome_funds_a_real_or_unknown_rail_stays_deposit() 
     );
 }
 
-// ── orderId ─────────────────────────────────────────────────────────────────────
-
 const TAKER: &str = "c1111111-1111-4111-8111-c11111111111";
 const MAKER: &str = "c2222222-2222-4222-8222-c22222222222";
 
@@ -1572,8 +1551,6 @@ fn leaves_the_cursor_unchanged_it_encodes_the_same_positions_with_or_without_ord
     );
 }
 
-// ── Browse: kinds, oldest first, one account, year, address ─────────────────────
-
 const SPACE: &str = "33333333-3333-4333-8333-333333333333";
 const STRANGER_SPACE: &str = "44444444-4444-4444-8444-444444444444";
 
@@ -1629,7 +1606,6 @@ fn shows_an_earn_interest_credit_as_earn_and_an_unknown_reason_as_other_with_eve
         .map(|k| all.iter().filter(|i| i.kind == *k).count())
         .sum();
     assert_eq!(counted, n);
-    // filters to the new kinds
     let earn = f
         .list(
             ALICE,
@@ -2281,8 +2257,6 @@ fn never_builds_a_link_from_an_asset_id_that_is_not_a_plain_code() {
     assert_eq!(asset_page_of(&found.lines), None);
 }
 
-// ── Filters and get ─────────────────────────────────────────────────────────────
-
 fn filter_rows() -> Vec<Posted> {
     let p = |tx: &str, reason: &str, dir: &str, amount: &str, seq, module: &str| {
         let mut x = bmod(bpost(tx, reason, dir, seq), module);
@@ -2435,9 +2409,6 @@ fn matches_a_private_note_in_search() {
     );
 }
 
-// ── Notes: the report description and the has-note filter ──────────────────────
-
-/// The notes suite's ledger: three lines on the main account, one page.
 struct Three;
 
 impl HistoryPages for Three {
@@ -2563,9 +2534,6 @@ fn fails_the_read_not_shows_an_empty_list_when_notes_cannot_be_read_during_the_f
     );
 }
 
-// ── The detail lookup's page boundary ───────────────────────────────────────────
-
-/// The boundary suite's ledger: 99 newer deposits, then a fill's two legs at one instant, paged by entry id.
 struct Boundary(Vec<PageEntry>);
 
 impl HistoryPages for Boundary {
@@ -2674,8 +2642,6 @@ fn opens_both_trade_legs_when_the_detail_lookup_page_ends_between_them() {
     }
 }
 
-// ── The partner's record ────────────────────────────────────────────────────────
-
 struct Book(Vec<Move>);
 
 impl PartnerBook for Book {
@@ -2766,7 +2732,6 @@ fn the_partners_history_is_its_own_record_whole_moves_per_page_and_refuses_what_
             .iter()
             .all(|i| i.held_at.as_deref() == Some(crate::partner::LABEL))
     );
-    // A page of one line still holds both lines of a move between her own spaces.
     let one = f
         .list(
             ALICE,
@@ -2808,7 +2773,6 @@ fn the_partners_history_is_its_own_record_whole_moves_per_page_and_refuses_what_
             other => panic!("{other:?}"),
         }
     }
-    // The tax year is refused by name, as the ledger's history refuses it, even with oldest first asked too.
     assert_eq!(
         f.list(
             ALICE,
@@ -2837,8 +2801,6 @@ fn the_partners_history_is_its_own_record_whole_moves_per_page_and_refuses_what_
 
 #[test]
 fn the_test_fault_fails_a_partner_held_persons_history_as_it_fails_the_ledgers() {
-    // J-home-ia-01 #5 on the launch model: the partner holds the money, so the history is the partner's record, and the
-    // TEST fault fails that read too; with the fault off the same book answers.
     let book = Book(vec![mv(
         "move-1",
         (crate::partner::PAY_INS_OWNER, None),
@@ -2864,7 +2826,6 @@ fn the_test_fault_fails_a_partner_held_persons_history_as_it_fails_the_ledgers()
     );
 }
 
-/// The partner's record while the partner is down for the person: `Book`'s moves, and `down` true.
 struct DownBook(Book);
 
 impl PartnerBook for DownBook {
@@ -2881,8 +2842,6 @@ impl PartnerBook for DownBook {
 
 #[test]
 fn a_partner_down_for_the_person_fails_their_history_rather_than_ending_it_short() {
-    // J-portfolio-03 #8 on the launch model: a partner that can't be read now fails the page (Try again), never an
-    // empty or short list.
     let one = || {
         Book(vec![mv(
             "move-1",
@@ -3014,7 +2973,6 @@ fn the_partners_history_keeps_a_utc_calendar_year_to_the_millisecond() {
     assert_eq!(ids(2027), vec!["move-first.in"]);
     assert_eq!(ids(2026), vec!["move-last.in", "move-oct.in"]);
     assert!(ids(2025).is_empty());
-    // A range that ends just before the year, or starts just after it, leaves nothing of it: refused as the ledger's is.
     let ranged = |from: Option<&str>, to: Option<&str>| {
         f.list(
             ALICE,

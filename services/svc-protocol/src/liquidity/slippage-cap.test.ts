@@ -16,7 +16,6 @@ const TOKEN_B: Address = '0x7777777777777777777777777777777777777777';
 const edgeContext = createEdgeContext({ secret: 'a-liquidity-slippage-test-secret-length', serviceName: 'svc-protocol' });
 const anonymous = () => edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
 
-/** The call's answer or its refusal, so a built call fails the `expect` and shows what was built. */
 const settle = (call: Promise<unknown>) =>
   call.then(
     (built) => ({ built }),

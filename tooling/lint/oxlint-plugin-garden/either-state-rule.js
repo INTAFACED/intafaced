@@ -1,14 +1,5 @@
-// garden/no-either-state-match: a journey step that accepts any of several states proves none of them.
-// `expect(['unknown', 'pending_retry', 'posting', 'qualified']).toContain(open.state)` (J-campaigns-08 #5 at #8512's head)
-// passes whichever of the four the service answered, so the step's own state is never pinned. A list of HTTP statuses
-// (`[401, 403]`) is a different question (which refusal), and is left to the reader. A replay over the 50
-// merged journey builds before 16 Nov found this one case (#8512:343). Judged by the lint ratchet: a new copy fails, the copies on main
-// are the baseline (tooling/ci/lint-ratchet.mjs).
 const JOURNEY = /(?:^|\/)apps\/customer\/tests\/real-app\/[^/]+\.pw\.mjs$/u;
 const isState = (n) => n?.type === 'Literal' && typeof n.value === 'string';
-// A check run once per row, per answer or per link is a rule over a whole set (every row's state is one of the allowed
-// ones: J-ops-console-01 `['set', 'blank']`, J-support-public-10 `['open', 'pending']`), which is honest; only a check of one
-// value is judged.
 const LOOPS = new Set(['ForStatement', 'ForOfStatement', 'ForInStatement', 'WhileStatement', 'DoWhileStatement']);
 const EACH = new Set(['forEach', 'every', 'map', 'some', 'filter', 'flatMap']);
 function inLoop(node) {
@@ -24,7 +15,6 @@ function inLoop(node) {
   return false;
 }
 
-/** The call `expect(<array>)` (or `expect.soft(<array>)`), or null. */
 function expectedArray(call) {
   if (call?.type !== 'CallExpression') return null;
   const c = call.callee;

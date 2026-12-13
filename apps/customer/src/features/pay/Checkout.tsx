@@ -58,8 +58,6 @@ function CheckoutReadState<T>({
   const { t } = checkoutReadCopy.useCopy();
   const failure = resource.status === 'failed' ? resource.failure : undefined;
   const missingCode = kind === 'link' ? 'pay.link_not_found' : 'pay.checkout_session_not_found';
-  // Only a domain-specific missing resource gets this presentation. An absent
-  // endpoint, denied read or unavailable service keeps its original refusal.
   if (
     failure?.status === 404 &&
     (failure.code === missingCode || (failure.code === 'NOT_FOUND' && failure.message.startsWith(`${missingCode}:`)))

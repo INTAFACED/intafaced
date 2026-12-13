@@ -1,16 +1,5 @@
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 
-/**
- * Treasury figures (MC-token-04).
- *
- * Lifetime `minted`, `bought`, `toRewards` and `distributed` are closed
- * emission epochs, settled buyback runs, and yield payouts that name a ledger
- * transaction. `burned` is not one of those sums: the service fills it from
- * `burnedSupply` so it cannot be a second burn total. `lastBuyback` is the
- * latest settled run. No rows is null. A blank or negative total beside rows
- * is unreadable, never zero. This fold does not price the token.
- */
-
 export interface LastBuyback {
   readonly bought: string;
   readonly burned: string;
@@ -19,20 +8,14 @@ export interface LastBuyback {
 }
 
 export interface TreasurySumView {
-  /** Sum of `mined_amount` on closed epochs. Null when none are closed. */
   readonly minted: string | null;
-  /** Sum of `tokens_bought` on settled buyback runs. Null when none are settled. */
   readonly bought: string | null;
-  /** Sum of `tokens_to_rewards` on those same settled runs. */
   readonly toRewards: string | null;
-  /** Sum of yield payout amounts that point at a ledger transaction. */
   readonly distributed: string | null;
 }
 
 export interface TokenTreasuryView extends TreasurySumView {
-  /** `burnedSupply` — the burn-account balance, not the buyback sum. */
   readonly burned: string;
-  /** Latest settled buyback run. Null when none are settled. */
   readonly lastBuyback: LastBuyback | null;
 }
 
@@ -54,7 +37,7 @@ export interface LastBuybackRow {
   readonly executedAt: Date | string | null;
 }
 
-export const TREASURY_FIGURE_UNREADABLE = 'token.treasury_figure_unreadable' as const;
+const TREASURY_FIGURE_UNREADABLE = 'token.treasury_figure_unreadable' as const;
 
 export type TreasuryReportResult = { ok: true; view: TreasurySumView } | { ok: false; code: typeof TREASURY_FIGURE_UNREADABLE };
 
@@ -75,7 +58,6 @@ function blank(value: string | null | undefined): boolean {
   return value == null || value.trim() === '';
 }
 
-/** Canonical decimal, or null when the count is zero. Never a JS number. */
 export function reportTreasury(row: TreasurySums): TreasuryReportResult {
   const view: {
     minted: string | null;
@@ -102,10 +84,6 @@ export function reportTreasury(row: TreasurySums): TreasuryReportResult {
   return { ok: true, view };
 }
 
-/**
- * One settled run, or null when every field is absent (no settled row).
- * A partial or unreadable run is not turned into zeros.
- */
 export function reportLastBuyback(row: LastBuybackRow | null): LastBuybackResult {
   if (row == null) return { ok: true, last: null };
   const bought = readAmount(row.bought);
@@ -120,7 +98,6 @@ export function reportLastBuyback(row: LastBuybackRow | null): LastBuybackResult
   return { ok: true, last: { bought, burned, toRewards, executedAt } };
 }
 
-/** A blank total is missing. A negative or non-decimal total is unreadable, not zero. */
 function readAmount(sum: string | null): 'blank' | 'bad' | string {
   if (blank(sum) || sum == null) return 'blank';
   let parsed: bigint;
@@ -169,11 +146,6 @@ export interface BuybackRunRow {
 
 export type BuybackRunsResult = { ok: true; runs: BuybackRunView[] } | { ok: false; code: typeof TREASURY_FIGURE_UNREADABLE };
 
-/**
- * Settled buyback runs as stored. Every field must read, and each run must
- * add up: bought = burned + toRewards (what `splitBuyback` wrote). A run that
- * does not is unreadable — the page never shows a row that fails its own sum.
- */
 export function reportBuybackRuns(rows: readonly BuybackRunRow[]): BuybackRunsResult {
   const runs: BuybackRunView[] = [];
   for (const row of rows) {

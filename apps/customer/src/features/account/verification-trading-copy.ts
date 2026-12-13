@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The trading checks on /verification (J-cex-spot-01 #3, OWNER 258 (4)). English source only. A held account reads a
-// neutral "under review" that never says why; nothing here names a list, a check vendor or what was compared.
 export const verificationTradingCopy = defineCopy('account.verificationTrading', {
   form: 'Trading checks',
   intro: 'To trade, give your legal name and confirm the country you live in. Nothing else is asked for.',

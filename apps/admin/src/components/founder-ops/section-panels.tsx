@@ -20,16 +20,6 @@ import {
   type Query,
 } from '@/lib/founder-ops/read-model';
 
-/**
- * The seventeen merchant sections of #4870 (F07-F23). One table per section, built from the exact rows the service
- * returned: money stays a decimal string, destinations stay masked, and nothing is added up here that the service did not
- * add up. An empty page, a failed read and an unbuilt catalog are three different pictures.
- */
-
-/**
- * The contract types every list page with the whole section union as its tag, so a page cannot be narrowed by `section`.
- * Each row type is picked out by a field only that section's rows carry; a wrong guess here is a type error, not a runtime one.
- */
 type Page = FounderMerchantSectionPage;
 type AnyItem = Page['items'][number];
 type ProfilePage = Extract<Page, { current: unknown }>;
@@ -55,7 +45,6 @@ type Item<S extends keyof ItemMap> = ItemMap[S];
 interface Col<T> {
   readonly label: string;
   readonly right?: boolean;
-  /** Plain text for the CSV export: the raw decimal strings, not the formatted display. */
   readonly text: (row: T) => string;
   readonly cell?: (row: T) => ReactNode;
 }
@@ -64,7 +53,6 @@ const dash = <span className="mp-muted">—</span>;
 const when = (iso: string | null): ReactNode => (iso === null ? dash : <time dateTime={iso}>{formatUtc(iso)}</time>);
 const whenText = (iso: string | null): string => iso ?? '';
 const orDash = (value: string | null | undefined): ReactNode => (value === null || value === undefined || value === '' ? dash : value);
-/** A payment without a pricing snapshot. The snapshot is written at capture, so the words depend on whether capture happened. */
 export function NoFee({ status }: { status: string }) {
   if (status === 'failed') {
     return (
@@ -483,7 +471,6 @@ const COLUMNS: { [S in keyof ItemMap]: readonly Col<Item<S>>[] } = {
   ],
 };
 
-/** A generic table for a list of columns and rows. Column order is the contract with the CSV. */
 export function RowsTable<T>({
   cols,
   rows,
@@ -524,7 +511,6 @@ export function RowsTable<T>({
   );
 }
 
-/** Next page and first page. The service pages by cursor, so there is no Previous: the browser's back button is that. */
 export function Pager({
   path,
   query,
@@ -560,7 +546,6 @@ export function Pager({
   );
 }
 
-/** A GET form that keeps every other list's state on the page. Changing a filter drops that list's cursor. */
 export function ListFilters({
   path,
   query,
@@ -787,7 +772,6 @@ export function SectionPanel({ section, result, path, query, readAt, testData }:
   );
 }
 
-/** One tile per list on the page: how many rows this page holds, and whether there is more. Never a total the service did not give. */
 export function SectionKpis({
   sections,
   results,

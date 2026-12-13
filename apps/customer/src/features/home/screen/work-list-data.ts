@@ -9,13 +9,8 @@ import { sourceAnswer, workList, WORK_ITEMS_INVALID, WORK_SOURCES, type ConfigRe
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * No such procedure, or the gateway says the service is not connected here: the owner does not answer this read on this
- * deployment yet. A crash, restart or timeout is a failure the person can retry, never "not connected".
- */
 const unwired = (failure: Failure) => failure.reason === 'not_mounted' || isServiceNotConnected(failure.code);
 
-/** One read, keyed by person, so another person's answer is never shown. */
 function useRead<T>(
   read: (api: ApiClient, signal: AbortSignal) => Promise<ApiResult<T>>,
   key: string,
@@ -43,11 +38,9 @@ function sourceRead(source: WorkItemSource, resource: Resource<unknown>): Source
   return { state: 'failed', ...(code === undefined ? {} : { code }), ...(status === undefined ? {} : { status }) };
 }
 
-/** One owner's work items, through its record. */
 const useOwnerRead = (source: WorkItemSource) =>
   useRead((api, signal) => api.call(WORK_ITEMS_RECORDS[source], undefined, { signal }), source);
 
-/** Home's work list: the owner values from svc-ops, then each owner's own items. */
 export function useWorkList(): { list: WorkList; retry: () => void } {
   const config = useRead((api, signal) => api.call(OPS_HOME_CONFIG, undefined, { signal }), 'config');
   const identity = useOwnerRead('identity');

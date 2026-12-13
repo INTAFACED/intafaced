@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The perp desk's chart panel: its head, its foot and the book column beside it. */
 export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Last price': 'Last price',
   'No print': 'No trades on the venue',

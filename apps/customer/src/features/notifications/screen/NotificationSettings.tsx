@@ -7,11 +7,6 @@ import { TelegramCard } from './TelegramCard';
 import { LoadFailed, Loading } from './parts';
 import { useCentre } from './use-centre';
 
-/**
- * Notification preferences (`/notifications?view=settings`). Always reachable: every way of reaching the person is listed, with
- * its real state, a pause switch, and the steps to add, confirm or remove an address. What the platform cannot send yet is shown
- * as such, with the reason, instead of being hidden.
- */
 export default function NotificationSettings() {
   const copy = centreCopy.useCopy();
   const { load, reload, mute } = useCentre();

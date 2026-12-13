@@ -1,22 +1,3 @@
-/**
- * ADL last resort (D26-P1-T1g / DIRECTION:34).
- *
- * After partial liquidation and insurance cover fail, ADL may reduce opposing
- * profitable positions — but never silently, and never with invented parameters.
- *
- * REFUSE-CLOSED OWNER GATE
- *
- * Ranking thresholds and reduce magnitudes are D5 / owner law
- * (`docs/BUILD-STOP-TRADE-2026-08-08.md`). This module accepts an explicit
- * {@link AdlOwnerPolicy} or refuses. There is no default `maxReduceBps`, no
- * invented ranking score, and no silent reduce when policy is absent.
- *
- * When policy IS supplied (owner-gated or test harness):
- *   1. Emit an observable disclosure event for each candidate BEFORE reduce
- *   2. Skip candidates who never ack'd in-product disclosure
- *   3. Cap reduce size by owner `maxReduceBps` only
- *   4. Call the reducer — never hold balances here (Doctrine §0.6)
- */
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { ADL_DISCLOSURE_VERSION, type AdlDisclosureStore } from './adl-disclosure.js';
@@ -25,15 +6,7 @@ export const ADL_UNCONFIGURED = 'trade.adl_unconfigured' as const;
 const ADL_NO_ELIGIBLE_CANDIDATE = 'trade.adl_no_eligible_candidate' as const;
 const ADL_DISCLOSURE_BEFORE_ACTION = 'trade.adl_disclosure_before_action' as const;
 
-/**
- * Owner-supplied ADL parameters. Absent → refuse. Present fields must be
- * positive integers the owner chose — this file does not invent defaults.
- */
 export interface AdlOwnerPolicy {
-  /**
-   * Maximum fraction of a candidate position that one ADL action may reduce,
-   * in basis points (10_000 = 100%). Owner number; no code default.
-   */
   readonly maxReduceBps: number;
 }
 
@@ -50,13 +23,10 @@ export interface AdlBankruptPosition {
   readonly userId: string;
   readonly marketId: string;
   readonly side: 'long' | 'short';
-  /** Shortfall the insurance fund could not cover (quote units). Diagnostic. */
   readonly uncoveredShortfall: Amount;
-  /** Size still open. When set, no single reduce is sized past it. */
   readonly size?: Amount;
 }
 
-/** Observable record that disclosure happened BEFORE any size change. */
 export interface AdlActionDisclosureEvent {
   readonly eventId: string;
   readonly at: Date;
@@ -65,7 +35,6 @@ export interface AdlActionDisclosureEvent {
   readonly candidatePositionId: string;
   readonly candidateUserId: string;
   readonly sizeToReduce: string;
-  /** Always true on this type — post-action writes are refused. */
   readonly beforeAction: true;
 }
 
@@ -76,11 +45,6 @@ export interface AdlDisclosureEventStore {
 }
 
 export interface AdlReducePort {
-  /**
-   * Reduce `positionId` (the candidate) by up to `sizeClosed` against the bankrupt
-   * position. A reducer that pairs both sides (`adl-pairing.ts`) answers with the
-   * size it actually closed; 0 means it found the pair no longer allowed.
-   */
   reduce(input: {
     positionId: string;
     bankruptPositionId: string;
@@ -113,10 +77,6 @@ export type AdlLastResortOutcome =
 export interface AdlLastResortInput {
   readonly policy: AdlOwnerPolicy | null;
   readonly bankrupt: AdlBankruptPosition;
-  /**
-   * Opposing-side candidates in owner-chosen order. This module does not rank —
-   * inventing PnL×leverage scores would be D5 product law.
-   */
   readonly candidates: readonly AdlCandidate[];
   readonly disclosureAcks: AdlDisclosureStore;
   readonly events: AdlDisclosureEventStore;
@@ -129,20 +89,11 @@ function assertPolicy(policy: AdlOwnerPolicy | null): policy is AdlOwnerPolicy {
   return policy != null && Number.isInteger(policy.maxReduceBps) && policy.maxReduceBps > 0 && policy.maxReduceBps <= 10_000;
 }
 
-/**
- * Size to reduce under owner maxReduceBps. Integer bps arithmetic on Amount —
- * never float.
- */
 function sizeUnderAdlCap(size: Amount, maxReduceBps: number): Amount {
   if (size <= 0n || maxReduceBps <= 0) return 0n;
   return (size * BigInt(maxReduceBps)) / 10_000n;
 }
 
-/**
- * Last-resort ADL: refuse when unconfigured; otherwise disclose-then-reduce.
- *
- * Order is the safety property: event store write completes before reducer runs.
- */
 export async function runAdlLastResort(input: AdlLastResortInput): Promise<AdlLastResortOutcome> {
   if (!assertPolicy(input.policy)) {
     return {
@@ -165,7 +116,6 @@ export async function runAdlLastResort(input: AdlLastResortInput): Promise<AdlLa
 
     const ack = await input.disclosureAcks.getAck(candidate.userId, ADL_DISCLOSURE_VERSION);
     if (!ack) {
-      // Never ADL a user who never saw the disclosure — DIRECTION:34.
       continue;
     }
 
@@ -184,7 +134,6 @@ export async function runAdlLastResort(input: AdlLastResortInput): Promise<AdlLa
       beforeAction: true,
     };
 
-    // DISCLOSURE BEFORE ACTION — write is awaited; reducer must not run first.
     await input.events.record(event);
     disclosuresEmitted += 1;
 
@@ -217,7 +166,6 @@ export async function runAdlLastResort(input: AdlLastResortInput): Promise<AdlLa
   };
 }
 
-/** In-memory event log for hermetic tests / public-door proofs. */
 export function memoryAdlDisclosureEventStore(): AdlDisclosureEventStore {
   const rows: AdlActionDisclosureEvent[] = [];
   return {
@@ -264,7 +212,6 @@ export function presentAdlActionDisclosureWire(event: AdlActionDisclosureEvent):
   };
 }
 
-/** Durable disclosure-before-action log. CHECK enforces before_action = true. */
 export function sqlAdlDisclosureEventStore(sql: Sql): AdlDisclosureEventStore {
   return {
     async record(event) {
@@ -343,7 +290,6 @@ function rowFromSql(row: {
   size_to_reduce: string;
   before_action: boolean;
 }): AdlActionDisclosureEvent {
-  // Re-canonicalise via ledger parse/format so wire decimals stay Amount-honest.
   const size = formatAmount(parseAmount(row.size_to_reduce));
   return {
     eventId: row.event_id,

@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A positions read with no answer is never shown as no positions, the desk draws itself while its markets are read, and
-// each dialog gives focus back to what opened it.
 import { mockState, host, root, render, perps, tabTo, blotter } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -44,7 +42,6 @@ describe('/trade/perps with reads that have not answered', () => {
     expect(positionsPanel().querySelector('[data-testid="perps-empty-positions"] p')?.textContent).toBe('No open position on the venue.');
     expect(new Set([failed, slow, empty]).size).toBe(3);
 
-    // Failed with the last rows kept: the rows stay, with their time, under the failure.
     mockState.positions = recorded;
     mockState.positionsRead = 'failed-kept';
     act(() => root!.render(perps()));

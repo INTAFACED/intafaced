@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for the chain explorer on Chain home. English only for now; other languages fall back to it. Nothing
- * here calls a test network INTACHAIN or mainnet, and nothing claims a result the indexer did not give.
- */
 const en = {
   homeTitle: 'Explorer',
   searchLabel: 'Search by address, transaction or block',
@@ -81,7 +77,7 @@ const en = {
   gasTracker: 'Gas tracker',
   gasBaseFee: 'Base fee in block {height}',
   gasBaseFeeNone: 'This network’s blocks carry no base fee',
-  gasUsedShare: 'Gas used across the {count} newest blocks',
+  gasUsedShare: { one: 'Gas used in the newest {count} block', other: 'Gas used across the {count} newest blocks' },
   gasUsedOf: '{used} of {limit} ({share}%)',
   gasNoBlocks: 'No blocks are listed, so there is no gas reading.',
   gwei: '{amount} gwei',

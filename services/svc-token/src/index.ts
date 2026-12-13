@@ -27,11 +27,6 @@ import { BUYBACK_PLACE_PUBLISHED, createTradeIocMarketBuy } from './buyback-trad
 import { readGovernanceParams } from './governance-close.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
-// §9 — register the TracerProvider before the first span is created.
-// `@opentelemetry/api` alone is a no-op: without this call every span in
-// ./tracing.ts is built, tagged and then discarded before it reaches the
-// collector. Tracers grabbed at module scope resolve lazily through the proxy
-// provider, so registering here still captures them.
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -40,17 +35,6 @@ registerProcessHooks(
     environment: env.APP_ENV,
   }),
 );
-
-/**
- * svc-token — the native economy (§4.3).
- *
- * Graph W1-C: mount tRPC with edge-signed principal; keep /internal/stake for S2S.
- *
- * Emissions: HMAC job `mintEpoch` (svc-token), or enable
- * EMISSIONS_AUTO_TICK to mint the next sequential epoch on an interval.
- * Both paths refuse when EMISSIONS_ENABLED=false. Session admin:treasury
- * is not a job back door.
- */
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
@@ -70,9 +54,6 @@ const bus = await JetStreamEventBus.connect({
   ownedStreams: ['token'],
 });
 
-// Value moves through svc-ledger, never through this service's own tables
-// (Doctrine §0.6). This client is the only path.
-// Per-service keys (S2S v3): unset S2S_AUTH_MODE leaves the ledger calls on the shared secret alone.
 const s2s = s2sFromEnv(env, 'svc-token');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, s2sKey);
@@ -82,7 +63,6 @@ const governanceBps = readGovernanceParams({
   TOKEN_GOVERNANCE_THRESHOLD_BPS: env.TOKEN_GOVERNANCE_THRESHOLD_BPS,
 });
 
-// Signed votes (OWNER 108): identity checks each vote's signer. No IDENTITY_URL refuses every vote unavailable.
 const voteSignatures = env.IDENTITY_URL
   ? createIdentityVoteSignatures(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, globalThis.fetch, s2sKey)
   : undefined;
@@ -90,14 +70,10 @@ const voteSignatures = env.IDENTITY_URL
 const token = new TokenService(sql, ledger, bus, {
   ...(voteSignatures ? { voteSignatures } : {}),
   assetId: env.TOKEN_ASSET_ID,
-  // T-02: buyback + emission from token_params, not code defaults.
   loadParamsFromDb: true,
-  // Blank env stays undefined — close refuses token.governance_quorum_unset.
   governanceQuorumBps: governanceBps.quorumBps,
   governanceThresholdBps: governanceBps.thresholdBps,
-  // One-day default (owner-present 2026-10-14): a new epoch cannot start sooner than this after the last claim.
   emissionEpochMs: env.EMISSIONS_EPOCH_MS,
-  // Blank stays undefined — a vote refuses token.vote_rule_unset.
   voteRule: env.TOKEN_VOTE_RULE,
 });
 
@@ -128,8 +104,6 @@ const actionApprovals = env.IDENTITY_URL
   ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
-// Identity's same-person step-up, spent by a governance role change. A blank IDENTITY_URL leaves it unwired: a role
-// change then refuses identity.step_up_unavailable.
 const stepUp = createStepUpCheck({ service: 'svc-token', approvals: env.IDENTITY_URL ? actionApprovals : null });
 
 export const appRouter = createTokenRouter(token, {
@@ -167,12 +141,7 @@ const edgeContext = buildEdgeContext(env, doorS2s);
 
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
 
-// Keep the exact request bytes so S2S verifiers can check the signed digest
-// (L2-6). Installed once here; the four internal registers pass
-// `installRawBody: false` so a second parser does not throw at boot.
 retainRawBody(app);
-// GET stake follows compose. Mutate jobs hardcode require — do not mill the
-// fleet INTERNAL_SERVICE_BODY_BIND default off accept-both.
 const bodyBind = env.INTERNAL_SERVICE_BODY_BIND;
 
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
@@ -186,8 +155,6 @@ app.get('/ready', async () =>
   }),
 );
 
-// The S2S stake gate. Lives in its own module so it can be tested — see
-// internal-stake.ts for what breaks when money is serialised wrong here.
 registerInternalStake(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
@@ -196,8 +163,6 @@ registerInternalStake(app, {
   installRawBody: false,
 });
 
-// Cron mint. Lives in its own module so the kill-switch has a unit test —
-// see internal-emissions.ts (same extract pattern as internal-stake).
 registerInternalEmissions(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
@@ -235,12 +200,7 @@ async function emissionsTick(): Promise<void> {
     const result = await token.mintNextEpoch();
     app.log.info({ epoch: result.epoch, minted: formatAmount(result.minted) }, 'emission epoch minted (auto-tick)');
   } catch (err) {
-    // Never let a tick failure kill the interval. Closed/exhausted epochs are
-    // expected once the schedule ends; log and wait for the next tick.
     if (err instanceof TokenError && err.code === 'token.epoch_too_early') {
-      // Normal between epochs: the time gate says the next one is not due yet. A wait LONGER than one epoch cannot
-      // happen on a sane clock (database clock stepped back, or a row with a future created_at): minting would stop
-      // silently, so that case is a warning.
       if (err.retryAfterMs !== undefined && err.retryAfterMs > env.EMISSIONS_EPOCH_MS) {
         app.log.warn(
           { retryAfterMs: err.retryAfterMs, epochMs: env.EMISSIONS_EPOCH_MS },

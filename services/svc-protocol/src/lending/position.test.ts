@@ -7,7 +7,6 @@ const ACCOUNT = '0x00000000000000000000000000000000000000aa';
 const A = '0x00000000000000000000000000000000000a11ce';
 const USD = '0x000000000000000000000000000000000000d011';
 
-/** A chain that answers the market's and tokens' reads, and records the block each read was asked at. */
 function chainWith(state: { collateral: bigint; debt: bigint }) {
   const blocks: (bigint | undefined)[] = [];
   const chain: LendingChain = {

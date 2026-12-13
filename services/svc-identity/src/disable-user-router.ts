@@ -2,7 +2,6 @@ import { accountControlResultSchema } from '@intafaced/contracts/account-control
 import { router, protectedProcedure } from '@intafaced/contracts/trpc';
 import { callFounderControl, identityFreezeInputSchema, type FounderControlsPort } from './controls/founder-controls-router.js';
 
-/** Legacy name, same founder transaction; old reasonless bodies refuse. */
 export function createDisableUserRouter(controls: Pick<FounderControlsPort, 'change'>) {
   return router({
     disableUser: protectedProcedure

@@ -1,10 +1,3 @@
-/**
- * Operator reads for the founder P2P desk.
- *
- * `admin:compliance` only. Rows name accounts. They do not carry payment
- * instrument details, chat text, evidence, or any sealed snapshot.
- * Amounts stay exact decimal strings. A blank page size is refused.
- */
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { P2pError } from '../p2p-service.js';
@@ -61,7 +54,6 @@ export interface OpsCounts {
 export interface OpsDisputeRate {
   disputesOpened24h: number;
   tradesCreated24h: number;
-  /** Exact `disputes/trades`. Null when no trade was created in the window. Never the number 0. */
   rate: string | null;
 }
 

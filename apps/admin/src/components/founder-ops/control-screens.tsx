@@ -23,12 +23,6 @@ import type { OpsData } from '@/lib/founder-ops/loaders';
 import { hrefWith, one, PAGE_LIMIT, statusChip, type Query } from '@/lib/founder-ops/read-model';
 import { Pager, RowsTable } from './section-panels';
 
-/**
- * Founder pages on the control-room reads: one approval (F25), tiers (F54), limit requests (F58) and activity and audit (F64).
- * Every amount is the decimal string the service returned. A destination is only ever the masked form. A failed read is a named
- * state with Try again, never an empty list.
- */
-
 const when = (iso: string | null): ReactNode =>
   iso === null ? <span className="mp-muted">—</span> : <time dateTime={iso}>{formatUtc(iso)}</time>;
 const dash = <span className="mp-muted">—</span>;
@@ -43,7 +37,6 @@ const idCell = (id: string): ReactNode => (
   </code>
 );
 
-/** A failed read in plain English. A procedure that is switched off is named by what it feeds, never by its internal name. */
 export function ReadFailure({ failure, what, retryHref }: { failure: PayFailure; what: string; retryHref: string }) {
   if (failure.kind === 'not_built')
     return (

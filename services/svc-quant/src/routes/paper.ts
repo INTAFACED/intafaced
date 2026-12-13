@@ -13,15 +13,9 @@ import { paperKey, paperSettingsOf } from '../paper/view.js';
 import { withQuantSpan } from '../tracing.js';
 import { quantRefusal, toTrpc, missingStrategy, type QuantCore } from './core.js';
 
-/** `quant.paper.*`, mounted from its records (`@intafaced/contracts/quant-paper-procedures`). */
 export function paperRoutes(core: QuantCore) {
   const { strategies, runs, presentPaper, accountOf } = core;
   return router({
-    /**
-     * Starts a paper run of one saved signal-rules version on the exchange's own prices (AL-live-01). The key is derived
-     * from the version's run count the start dialog read, so a retry after a lost reply reads the same run. An outside
-     * market feed refuses `feed.market` and stores nothing. The start counts against the plan (AL-limits-01).
-     */
     start: mountRecord(
       QUANT_PAPER_START,
       async ({ input, ctx }) =>
@@ -68,7 +62,6 @@ export function paperRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** Stops one of the caller's paper runs: no new order after this, and the record stays. Stopping again changes nothing. */
     stop: mountRecord(
       QUANT_PAPER_STOP,
       async ({ input, ctx }) => {
@@ -85,7 +78,6 @@ export function paperRoutes(core: QuantCore) {
                 stored: { detail: null, response: { stopped: true } },
               });
             } catch (err) {
-              // Stopped by another tab first: the row is finished either way.
               if (!(err instanceof QuantError) || err.code !== QUANT_RUN_IMMUTABLE) throw err;
             }
           }
@@ -99,7 +91,6 @@ export function paperRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** The caller's paper runs of one strategy, newest first, with each version's run count. A blank page size refuses. */
     list: mountRecord(
       QUANT_PAPER_LIST,
       async ({ input, ctx }) => {
@@ -108,7 +99,6 @@ export function paperRoutes(core: QuantCore) {
           if (input.limit === undefined) {
             throw new QuantError(QUANT_PAPER_LIST_LIMIT_UNSET, 'limit — the page size of the paper run list is unset');
           }
-          // Every run of the strategy, for the counts; the plan's paper-run limit bounds how many there are.
           const all = await runs.paperRuns({ userId: accountId, strategyId: input.strategyId, limit: 10_000 });
           const counts = new Map<number, number>();
           for (const row of all) counts.set(row.run.strategyVersion ?? 0, (counts.get(row.run.strategyVersion ?? 0) ?? 0) + 1);
@@ -135,7 +125,6 @@ export function paperRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** One of the caller's paper runs, with its fills, position and equity derived on this read. */
     get: mountRecord(
       QUANT_PAPER_GET,
       async ({ input, ctx }) => {

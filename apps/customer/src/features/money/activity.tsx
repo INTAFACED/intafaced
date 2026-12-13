@@ -93,7 +93,6 @@ function ActivitySource({ source, asset }: { source: Source; asset?: string }) {
   const [limit, setLimit] = usePageLimit();
   const [selected, setSelected] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  // Each source reads its own call; only the one shown asks svc-bank.
   const incoming = useBankRecord(BANK_RAMPS_ONRAMPS, { limit }, source === 'incoming');
   const outgoing = useBankRecord(BANK_RAMPS_OFFRAMPS, { limit }, source === 'outgoing');
   const scheduled = useBankRecord(BANK_TRANSFERS_LIST_SCHEDULES, { limit }, source === 'scheduled');

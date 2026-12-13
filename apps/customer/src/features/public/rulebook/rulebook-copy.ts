@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only. Every rule on the page is the owner's published text; nothing is filled in when none is.
 export const rulebookCopy = defineCopy('public-rulebook', {
   title: 'Trading rulebook',
   lead: 'The rules this venue trades by: who may take part, how orders match and cancel, how trades settle, liquidation, fees and market data. Each version is fixed once published; a change is a new version.',

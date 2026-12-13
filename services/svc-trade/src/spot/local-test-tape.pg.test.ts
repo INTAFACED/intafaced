@@ -1,6 +1,3 @@
-/**
- * LOCAL TEST tape retime against real Postgres: only `fills.ts` moves, only on a tape-only market, only into the past.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,7 +62,6 @@ describe('LOCAL TEST tape retime (PG-hard)', () => {
     return id;
   }
 
-  /** One match: a maker and a taker leg sharing the engine sequence, both written "now" as the real path does. */
   async function match(sequence: number, opts: { makerClient?: string | null; takerClient?: string | null; seeded?: boolean } = {}) {
     const makerOrder = await order(sequence * 2, MAKER, opts.makerClient === undefined ? `LTEST-TAPE-r1-m${sequence}` : opts.makerClient);
     const takerOrder = await order(
@@ -121,10 +117,8 @@ describe('LOCAL TEST tape retime (PG-hard)', () => {
       [9, 'taker', startMs + 2 * STEP],
     ]);
     expect(after.map(({ ts: _ts, ...rest }) => rest)).toEqual(before.map(({ ts: _ts, ...rest }) => rest));
-    // The candles route now serves one past bucket per trade.
     const candles = await queryCandlesFromFills(db.sql, { marketId: MARKET, timeframe: '15m', limit: 10 });
     expect(candles.map((c) => c.openTimeMs)).toEqual([startMs, startMs + STEP, startMs + 2 * STEP]);
-    // The same input again writes the same times.
     await retimeLocalTestTape(db.sql, { marketId: MARKET, startMs, stepMs: STEP }, NOW);
     expect((await fillRows()).map((r) => r.ts.getTime())).toEqual(after.map((r) => r.ts.getTime()));
   });
@@ -191,7 +185,6 @@ describe('LOCAL TEST tape retime (PG-hard)', () => {
   it('refuses times that reach now or the future, or start more than 31 days back', async () => {
     await match(1);
     await match(2);
-    // Last trade would land exactly on now.
     expect(await code(retimeLocalTestTape(db.sql, { marketId: MARKET, startMs: NOW.getTime() - STEP, stepMs: STEP }, NOW))).toBe(
       'trade.local_test_tape_window_invalid',
     );

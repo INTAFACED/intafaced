@@ -25,12 +25,6 @@ import {
   IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
 } from '@intafaced/contracts/identity-account-controls-procedures';
 
-/**
- * A customer's personal details (J-ops-console-04 #9). GET reads identity's record (`?id=`), its compliance reviews
- * (`?id=&view=reviews&limit=`) or its edit history (`?id=&view=history&limit=`). POST is one founder's edit of one detail:
- * identity applies an open detail at once and opens a compliance review for a name, date of birth or tax number.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

@@ -11,12 +11,6 @@ import {
   permissionEventSchema,
 } from '@intafaced/contracts/customer-pay-portal-settings-account-schemas';
 
-// Everything here is parsed tolerantly: unknown keys are ignored, so a newer service never breaks a page.
-// mirrors feat/pay-portal-be-profile-analytics:packages/contracts/src/merchant-portal.ts (business profile, onboarding progress)
-// and feat/pay-portal-be-profile-analytics:services/svc-pay/src/submerchant-router.ts (summary); import from
-// @intafaced/contracts after merge.
-// mirrors origin/main:services/svc-pay/src/merchant-ops/{activity,router}.ts (activity feed, team filters).
-
 export type Address = z.infer<typeof addressSchema>;
 
 export type BusinessProfile = z.infer<typeof profileSchema>;

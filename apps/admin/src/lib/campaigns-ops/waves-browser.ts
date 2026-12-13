@@ -1,4 +1,3 @@
-/** Browser hop for the waitlist waves desk. Same-origin BFF only; no credential is held here. */
 import type { WavesView } from './waves-server';
 import { isRecord } from '@intafaced/contracts/guards';
 

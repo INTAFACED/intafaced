@@ -5,7 +5,6 @@ import { tokenAmount } from './transfer';
 type IndexedRow = ExplorerAddressTxsPage['rows'][number];
 
 export interface GroupMemberRead {
-  /** The wallet's address and the name the group shows for it. */
   address: string;
   name: string;
   rows: readonly IndexedRow[];
@@ -14,17 +13,11 @@ export interface GroupMemberRead {
 export interface GroupActivityRow {
   hash: string;
   time: number;
-  /** The group's wallets this transaction touched, in the group's order. */
   wallets: string[];
   what: string;
   status: 'confirmed' | 'failed';
 }
 
-/**
- * The group's combined activity (D-portfolio-wallet-03): every transaction our indexer read for any wallet of the group,
- * newest first. A transaction between two wallets of the group is one row naming both, never two. Each transfer says
- * which wallet of the group sent or received it, since "you" is several wallets here.
- */
 export function groupActivityRows(
   reads: readonly GroupMemberRead[],
   words: { sent: (wallet: string) => string; received: (wallet: string) => string; call: string; rawUnits: (amount: string) => string },

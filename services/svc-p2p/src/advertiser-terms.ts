@@ -1,16 +1,3 @@
-/**
- * THE ADVERTISER TERMS A PERSON ACCEPTS BEFORE POSTING AN AD (P-ads-merchant-01).
- *
- * The version is owner-published (`P2P_ADVERTISER_TERMS_VERSION`); compliance owns
- * the text that goes with it. Each acceptance is a row per person and version,
- * written once. Posting an ad, by the form or by a merchant key, refuses until
- * the person accepted the current version:
- *   · blank version: `p2p.config_unset` naming the setting. A gate that admits
- *     posting treats an unpublished setting as closed (spec C3).
- *   · not accepted: `p2p.terms_not_accepted`, so the form opens the terms.
- *   · a form that showed an older version: `p2p.terms_version_stale`, so the
- *     person reads the version they are agreeing to now.
- */
 import type { Sql } from 'postgres';
 
 export const ADVERTISER_TERMS_SETTING = 'P2P_ADVERTISER_TERMS_VERSION';
@@ -27,7 +14,6 @@ export class AdvertiserTermsError extends Error {
   }
 }
 
-/** The owner-published advertiser terms version: trimmed, or null when blank. */
 export function advertiserTermsVersion(raw: string | undefined): string | null {
   const value = raw?.trim();
   return value ? value : null;
@@ -43,7 +29,6 @@ export interface AdvertiserTermsAcceptance {
   readonly acceptedAt: Date;
 }
 
-/** Versioned acceptance rows: one per person and version, written once. */
 export class AdvertiserTermsAcceptances {
   constructor(private readonly sql: Sql) {}
 
@@ -54,7 +39,6 @@ export class AdvertiserTermsAcceptances {
     return row ? { version: row.version, acceptedAt: row.accepted_at } : null;
   }
 
-  /** Idempotent: accepting a version again returns the first acceptance, unchanged. */
   async accept(userId: string, version: string): Promise<AdvertiserTermsAcceptance> {
     await this.sql`
       INSERT INTO p2p.advertiser_terms_acceptances (user_id, version) VALUES (${userId}, ${version})
@@ -66,14 +50,8 @@ export class AdvertiserTermsAcceptances {
 }
 
 export interface AdvertiserTerms {
-  /** The version to accept and the caller's acceptance of it, or `p2p.config_unset`. */
   state(userId: string): Promise<AdvertiserTermsState>;
-  /** Accept exactly the published version; any other refuses `p2p.terms_version_stale`. */
   accept(userId: string, version: string): Promise<AdvertiserTermsAcceptance>;
-  /**
-   * Refuses unless `userId` accepted the published version. `shown` is the version the form showed, when it sends
-   * one: it must be the published one.
-   */
   assertAccepted(userId: string, shown?: string): Promise<void>;
 }
 

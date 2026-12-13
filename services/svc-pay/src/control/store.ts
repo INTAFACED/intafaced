@@ -3,17 +3,9 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { PayCap, PayPayoutFee } from '@intafaced/contracts';
 import { payCapSchema, payPayoutFeeSchema } from '@intafaced/contracts/merchant-control';
-import { parseAmount, formatAmount, type Amount } from '@intafaced/ledger-client';
+import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import { ControlRefusal } from './errors.js';
 import type { PricingBand, PricingLayer, PricingRule, RoundingBeneficiary } from './pricing.js';
-
-/**
- * Reads of control-room configuration. Everything here is READ ONLY and
- * lock-free: configuration is consulted by guards, and the locks a guard takes
- * are on its own counter rows. A row that cannot be parsed throws
- * `pay.control_unreadable` (unavailable): unreadable config refuses, it is
- * never treated as "unset".
- */
 
 export interface ReserveSetting {
   readonly bps: number;
@@ -29,7 +21,6 @@ export interface TierConfig {
   readonly approvalThresholds: ReadonlyMap<string, Amount>;
   readonly founderThresholds: ReadonlyMap<string, Amount>;
   readonly approvalTtlSeconds: number;
-  /** The payout fee the tier publishes; null = none published ("Not set"). */
   readonly payoutFee: PayPayoutFee | null;
   readonly version: bigint;
 }
@@ -38,7 +29,6 @@ export interface ProfileConfig {
   readonly tierId: string | null;
   readonly archetypeId: string | null;
   readonly capsOverride: readonly PayCap[] | null;
-  /** undefined = inherit the tier; null = explicitly no reserve. */
   readonly reserveOverride: ReserveSetting | null | undefined;
   readonly version: bigint;
   readonly updatedAt: Date | null;
@@ -83,7 +73,6 @@ interface TierRow {
   approval_thresholds: unknown;
   founder_thresholds: unknown;
   approval_ttl_seconds: number;
-  /** Absent only on a row read before the payout-fee migration. */
   payout_fee?: unknown;
   version: string;
 }
@@ -103,7 +92,7 @@ export function toTier(row: TierRow): TierConfig {
   };
 }
 
-export async function loadTier(q: Queryable, tierId: string): Promise<TierConfig | null> {
+async function loadTier(q: Queryable, tierId: string): Promise<TierConfig | null> {
   const rows = await q<TierRow[]>`SELECT * FROM pay.control_tiers WHERE id = ${tierId}`;
   return rows[0] ? toTier(rows[0]) : null;
 }
@@ -142,7 +131,6 @@ export async function loadMerchantControl(q: Queryable, merchantId: string): Pro
 
 const capKey = (cap: PayCap): string => (cap.kind === 'beneficiaries_per_day' ? cap.kind : `${cap.kind}:${cap.assetCode}`);
 
-/** Tier caps, with the merchant's overrides replacing the tier's entry of the same kind and asset. Null when no tier. */
 export function effectiveCaps(control: MerchantControl): PayCap[] | null {
   if (!control.tier) return null;
   const merged = new Map<string, PayCap>();
@@ -205,7 +193,6 @@ export function toRule(row: RuleRow): PricingRule {
   };
 }
 
-/** Live rules that could apply to this merchant and asset, one per layer at most. */
 export async function loadApplicableRules(
   q: Queryable,
   merchantId: string,
@@ -227,7 +214,6 @@ export const monthKey = (at: Date): string => at.toISOString().slice(0, 7);
 export const nextDayStart = (at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + 1));
 export const nextMonthStart = (at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
 
-/** Month-to-date intake for the pricing band. Read-only; missing row = 0. */
 export async function monthlyIntake(q: Sql, merchantId: string, assetCode: string, at: Date): Promise<Amount> {
   const rows = await q<Array<{ used: string }>>`
     SELECT used FROM pay.control_cap_usage
@@ -235,5 +221,3 @@ export async function monthlyIntake(q: Sql, merchantId: string, assetCode: strin
   `;
   return rows[0] ? parseAmount(rows[0].used) : 0n;
 }
-
-export const money = { parse: parseAmount, format: formatAmount };

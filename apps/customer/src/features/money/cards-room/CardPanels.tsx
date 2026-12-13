@@ -31,7 +31,6 @@ import { BANK_CARDS_ISSUE } from '@intafaced/contracts/bank-cards-2-procedures';
 
 type CardRecord = z.infer<typeof cardSchema>;
 
-/** The card as the customer pictures it. Only facts the card service returned are drawn on it. */
 export function CardFace({ card }: { card: CardRecord }) {
   const { t } = cardDepthCopy.useCopy();
   const state = card.status === 'frozen' ? t('faceFrozen') : card.status === 'closed' ? t('faceClosed') : t('faceActive');
@@ -72,7 +71,6 @@ const ADDRESS_LINES: ReadonlyArray<{ key: keyof AddressDraft; label: CopyKey; op
   { key: 'country', label: 'addressCountry', autoComplete: 'shipping country' },
 ];
 
-/** The delivery address on one line, as the review and the confirmation read it back. */
 function addressLine(address: AddressDraft): string {
   const wire = wireAddress(address);
   return [
@@ -88,9 +86,7 @@ function addressLine(address: AddressDraft): string {
     .join(', ');
 }
 
-/** Order a card: virtual, or physical with a delivery address. Wired to `cards.issue`; blocked with the real reason otherwise. */
 type CardCopy = ReturnType<typeof cardDepthCopy.forLocale>;
-/** The review for ordering a card: virtual, or physical with the delivery address read back in full. */
 export function orderSpec(copy: CardCopy, assets: HeldAsset[], cardType: CardType, address: AddressDraft): ActionSpec {
   const { t } = copy;
   const physical = cardType === 'physical';
@@ -111,7 +107,6 @@ export function orderSpec(copy: CardCopy, assets: HeldAsset[], cardType: CardTyp
     ],
     notes: [t('orderLead'), t('orderNote'), ...(physical ? [t('orderPhysicalNote')] : [])],
     submit: t('orderButton'),
-    // The request id is the card id: ordering the same card again returns the same card, never a second one.
     input: (values, requestId) => buildIssueInput(requestId, { ...values, cardType, address }),
     verifyOutcome: issuedMatches,
   };
@@ -148,7 +143,6 @@ export function OrderCard({
     if (block !== null || !assets) return;
     if (Object.keys(problems).length > 0) {
       setChecked(true);
-      // After the errors have rendered, move to the first line that needs fixing.
       setTimeout(() => form.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus(), 0);
       return;
     }
@@ -211,7 +205,6 @@ export function OrderCard({
   );
 }
 
-/** Everything else a card owner expects, laid out in full. Limits and channels are live; the rest says why it cannot be used. */
 export function CardControlPanels({
   card,
   orderBlock: blocked = null,

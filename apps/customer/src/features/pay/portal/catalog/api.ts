@@ -39,17 +39,12 @@ import {
 } from '@intafaced/contracts/pay-merchant-stores-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
-// The product catalogue and its prices (J-merchant-03 steps 1 to 6, M-catalogue-01 and -02, M-adv-payments-core-20 and -21): svc-pay `merchantCatalog.*`, parsed with the
-// service's own schemas. The business is the signed-in person's own; the service resolves it and checks the role.
-
 type CatalogMode = 'live' | 'test';
 type ListedStatus = 'active' | 'archived';
 
-/** How many pages of 100 the link price picker reads: a business's newest 1,000 one-time prices. */
 const LINK_PRICE_PAGES = 10;
 
 export const catalogApi = ({ queryRecord, listRecord, mutateRecord }: PortalTools) => ({
-  /** One catalogue's products: live, or test when `mode` says so. */
   products: (status: ListedStatus | undefined, cursor: string | undefined, signal?: AbortSignal, mode: CatalogMode = 'live') =>
     listRecord(
       PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
@@ -74,18 +69,11 @@ export const catalogApi = ({ queryRecord, listRecord, mutateRecord }: PortalTool
   replacePrice: (input: PriceReplaceInput) => mutateRecord(PAY_MERCHANT_CATALOG_PRICES_REPLACE, input),
   priceUsage: (priceId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CATALOG_PRICES_USAGE, { priceId }, signal),
   pricedProduct: (priceId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CATALOG_PRICES_GET, { priceId }, signal),
-  /** A dry run (`commit: false`) checks the file and writes nothing; a commit writes all of it or none. */
   importProducts: (input: { csv: string; commit: boolean; mode?: CatalogMode }) =>
     mutateRecord(PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT, input),
-  /** Copy every active product of one catalogue that has no copy in the other, with its active prices. */
   copyCatalog: (from: CatalogMode, to: CatalogMode) => mutateRecord(PAY_MERCHANT_CATALOG_COPY, { from, to }),
-  /** Active monthly fixed prices with one asset and amount: the ones a subscription on a mandate with those terms can start on. */
   monthlyPriceChoices: (assetId: string, amount: string, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_CATALOG_PRICES_CHOICES, { billing: 'monthly', kind: 'fixed', assetId, amount, limit: 100 }, signal),
-  /**
-   * Active one-time fixed prices of active products: the ones a payment link can sell (M-catalogue-03). Every page up to
-   * `LINK_PRICE_PAGES` of 100, newest first; `more` says older ones were left out.
-   */
   async linkPriceChoices(signal?: AbortSignal) {
     const items: PricedProduct[] = [];
     let cursor: string | null = null;
@@ -102,13 +90,11 @@ export const catalogApi = ({ queryRecord, listRecord, mutateRecord }: PortalTool
     }
     return { ok: true as const, data: { items, more: true } };
   },
-  /** The business's stores (M-adv-org-access-05): open ones, or archived ones when `status` says so. */
   stores: (status: ListedStatus | undefined, cursor: string | undefined, signal?: AbortSignal) =>
     listRecord(PAY_MERCHANT_STORES_LIST, { ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) }, signal),
   createStore: (input: StoreCreateInput) => mutateRecord(PAY_MERCHANT_STORES_CREATE, input),
   archiveStore: (storeId: string) => mutateRecord(PAY_MERCHANT_STORES_ARCHIVE, { storeId }),
   reopenStore: (storeId: string) => mutateRecord(PAY_MERCHANT_STORES_REOPEN, { storeId }),
-  /** Where one product is sold: every store of the business, each channel on or off. */
   availability: (productId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CATALOG_AVAILABILITY_GET, { productId }, signal),
   setAvailability: (input: { productId: string; storeId: string; channel: SaleChannel; sold: boolean }) =>
     mutateRecord(PAY_MERCHANT_CATALOG_AVAILABILITY_SET, input),

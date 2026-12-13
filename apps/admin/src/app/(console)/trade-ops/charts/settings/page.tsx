@@ -6,17 +6,11 @@ import { readChartOwnerValues } from '@/lib/trade-ops/charts-owner-values-calls'
 import { AlertOwnerValuesPanel } from '@/components/trade-ops/alert-owner-values-panel';
 import { readAlertOwnerValues } from '@/lib/trade-ops/alert-owner-values-calls';
 
-/**
- * Charts settings (C-ops-04, LD-14; J-charts-desk-18 #5 #6): the owner values the charts module enforces, in svc-trade
- * (counts, data class) and svc-notify (alert quota per plan, trigger log retention). A value that is not set reads "Not set"
- * and the customer action that needs it refuses; nothing here has a default. A data class change needs a second founder.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function ChartsSettingsPage() {
   const { session, config } = await requireFounderPage();
   const read = await readChartOwnerValues({ session, config });
-  // The alert values live in svc-notify and are read on their own: either read can fail without hiding the other.
   const alerts = await readAlertOwnerValues({ session, config });
 
   return (

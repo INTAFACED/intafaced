@@ -102,7 +102,6 @@ export function createPostgresLifecycleRepository(sql: Sql, schema = 'quant', no
 
     async record(input) {
       return sql.begin(async (tx) => {
-        // One promotion of a version at a time, so two presses can't both pass the "not yet in this stage" read.
         await query(tx, `SELECT pg_advisory_xact_lock(hashtext($1))`, [
           `quant.stage:${input.accountId}:${input.strategyId}:v${input.strategyVersion}`,
         ]);

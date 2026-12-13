@@ -1,8 +1,3 @@
-/**
- * Operator merchantState.set dual-control. Missing/same confirm refuses.
- * History stays single-operator — read is not mutate.
- * No invented second caller.
- */
 export const MISSING_OPERATOR = 'missing_operator' as const;
 
 export class DualControlError extends Error {
@@ -13,7 +8,7 @@ export class DualControlError extends Error {
   }
 }
 
-function readConfirmOperatorId(cmd: { readonly confirmOperatorId?: string | null }): string | null {
+export function readConfirmOperatorId(cmd: { readonly confirmOperatorId?: string | null }): string | null {
   const raw = cmd.confirmOperatorId;
   if (raw === undefined || raw === null) return null;
   const trimmed = raw.trim();

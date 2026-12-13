@@ -3,10 +3,6 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// A room that reads a kit token name (`--if-*`, `--lit-*`) the kit never declares gets the inherited or initial value
-// instead of the colour it meant, and nothing else notices. Every kit name a customer file reads must be declared by a
-// sheet the app loads (packages/ui's theme and lit sheets, or the app's own) or set by code (`'--if-x': ...` in a style
-// object, or `setProperty('--if-x', ...)`). `packages/ui/src/tokens.css` is not one: the customer app does not import it.
 const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, '..');
 const ui = join(here, '../../../../packages/ui/src');

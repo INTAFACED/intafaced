@@ -5,44 +5,19 @@ import { NOTIFY_TELEGRAM_LINK_CODE_MINUTES, type NotifyTelegramStatus } from '@i
 import { compareDecimalStrings, parseDecimalString } from '../alerts/decimal.js';
 import type { TelegramStore } from './store.js';
 
-/**
- * THE LAUNCH DESK'S READ-ONLY TELEGRAM ALERTS.
- *
- * A person links one chat with a one-time code the account settings API issues (`issueLinkCode`, five minutes), by
- * sending `/start <code>` to the bot from that chat; the chat's handle is kept to show which chat is linked. From then on a sweep pushes, for their own venue accounts, each fill once, the
- * 80% and 90% margin-use warnings once per crossing (each naming the position nearest liquidation), and a profit-lock
- * alert once a week when the week's realised profit reaches their target. The bot answers `/positions` and `/pnl`; a
- * trading command is answered "Trading is off in chat. Open INTAFACED to trade.", anything else with what it answers.
- *
- * READ-ONLY BY CONSTRUCTION. The desk's only way to the venue is `TradeDeskSnapshotPort.read`, svc-trade's read of the
- * venue's own figures. It holds no signer, no session key and no door that writes: there is nothing a command could call
- * to trade, cancel or move money, whatever text arrives.
- *
- * ONCE AT ITS THRESHOLD. Every alert is raised under a business key (`fill:<fillId>`,
- * `margin:<account>:<level>:<crossing>`, `profit-lock:<weekStart>`) in the store's outbox, so a sweep that sees it again,
- * or a crash between raising and sending, never raises it twice. A margin level is armed below it and disarmed when it
- * fires, so it warns again only after margin use falls back below it. An alert the transport did not take stays in the
- * outbox and is sent on the next sweep.
- *
- * With no bot token the channel is off (`notify.telegram_token_unset`): status says so, no code is issued, nothing sweeps.
- */
-
 export const TELEGRAM_OFF_TOKEN_UNSET = 'notify.telegram_token_unset' as const;
 const TELEGRAM_OFF_OUT_OF_APP = 'notify.out_of_app_off' as const;
 export type TelegramOffReason = typeof TELEGRAM_OFF_TOKEN_UNSET | typeof TELEGRAM_OFF_OUT_OF_APP;
 const TELEGRAM_TARGET_INVALID = 'notify.telegram_target_invalid' as const;
 
-/** The two margin-use levels, in percent, lowest first. */
 const MARGIN_USE_LEVELS = ['80', '90'] as const;
 
 const PRIVATE_ONLY_REPLY = 'This bot works only in a private chat with you, so no one else sees your figures.';
 
 const READ_ONLY_REPLY = 'This bot is read-only: it answers /positions and /pnl. It never trades, cancels or moves money.';
 
-/** The answer to every command that would trade, cancel or move money (J-charts-desk-21 #5). */
 export const TRADING_OFF_REPLY = 'Trading is off in chat. Open INTAFACED to trade.';
 
-/** Words that ask to trade, cancel or move money, with or without a leading slash: each gets `TRADING_OFF_REPLY`. */
 const TRADING_WORDS = new Set([
   'buy',
   'sell',
@@ -86,24 +61,18 @@ export class TelegramTargetInvalidError extends Error {
   }
 }
 
-/** Sends one message to one chat; throws when the transport did not take it. */
 export interface TelegramTransport {
   send(chatId: string, text: string): Promise<void>;
 }
 
 export interface TelegramDeskDeps {
   readonly store: TelegramStore;
-  /** `null` when no bot token is set: the channel is off. */
   readonly transport: TelegramTransport | null;
-  /** The operator's switch for everything that leaves the platform; absent means on. Off, the channel is off. */
   readonly outOfAppEnabled?: boolean;
   readonly reader: TradeDeskSnapshotPort;
   readonly now?: () => Date;
-  /** The bot's `@handle` people send the code to, as the deployment names it; null where none is named. */
   readonly bot?: string | null;
-  /** The transport is the TEST bot of a test stack: everything it sends is labelled TEST. */
   readonly testBot?: boolean;
-  /** A new link code; 32 random bytes, hex, unless a test supplies its own. */
   readonly newCode?: () => string;
 }
 
@@ -114,7 +83,6 @@ export interface TelegramSweepReport {
   readonly sent: number;
 }
 
-/** What a webhook update carries that the desk reads: the chat and its text. Anything else is ignored. */
 const TelegramUpdate = z.object({
   message: z.object({
     chat: z.object({
@@ -127,13 +95,11 @@ const TelegramUpdate = z.object({
   }),
 });
 
-/** The handle shown for a linked chat: `@username`, else the chat's first name, else none. */
 const handleOf = (chat: { username?: string | undefined; first_name?: string | undefined }): string | null =>
   chat.username ? `@${chat.username}` : chat.first_name?.trim() ? chat.first_name.trim() : null;
 
 const OUTBOX_BATCH = 100;
 
-/** How often the sweep reads each linked desk: a fill or a crossing is pushed within about this long. */
 export const TELEGRAM_SWEEP_INTERVAL_MS = 15_000;
 
 const digestOf = (code: string) => createHash('sha256').update(code, 'utf8').digest('hex');
@@ -147,7 +113,6 @@ export class TelegramDesk {
     this.newCode = deps.newCode ?? (() => randomBytes(32).toString('hex'));
   }
 
-  /** Why the channel is off, or null when it is on. */
   get offReason(): TelegramOffReason | null {
     if (this.deps.transport === null) return TELEGRAM_OFF_TOKEN_UNSET;
     if (this.deps.outOfAppEnabled === false) return TELEGRAM_OFF_OUT_OF_APP;
@@ -195,14 +160,12 @@ export class TelegramDesk {
     return { profitTarget: target };
   }
 
-  /** One webhook update: the reply goes back to the chat it came from. */
   async handleUpdate(update: unknown): Promise<void> {
     const transport = this.deps.transport;
     const parsed = TelegramUpdate.safeParse(update);
     if (!transport || !this.on || !parsed.success) return;
     const { chat, text } = parsed.data.message;
     const chatId = String(chat.id);
-    // Figures go only to the person: a group or channel chat is never linked and is never answered with figures.
     if (chat.type !== 'private') return transport.send(chatId, PRIVATE_ONLY_REPLY);
     await transport.send(chatId, await this.reply(chatId, text, handleOf(chat)));
   }
@@ -234,7 +197,6 @@ export class TelegramDesk {
     return `Linked. ${READ_ONLY_REPLY} Alerts: your fills, margin use at 80% and 90%, and your weekly profit target.`;
   }
 
-  /** One pass: read each linked person's desk, raise what crossed, then send everything raised and not yet sent. */
   async sweep(): Promise<TelegramSweepReport> {
     if (!this.on) return { linked: 0, unread: 0, raised: 0, sent: 0 };
     const links = await this.deps.store.links();
@@ -266,7 +228,6 @@ export class TelegramDesk {
     }
 
     for (const a of desk.accounts) {
-      // A margin use the venue does not report is unknown: it neither fires nor re-arms a level.
       if (a.marginUse === null) continue;
       const account = `${a.owner}${a.subAccount ? `/${a.subAccount}` : ''}`;
       for (const level of MARGIN_USE_LEVELS) {
@@ -345,7 +306,6 @@ function pnlText(desk: TradeDeskSnapshot): string {
 
 type DeskPosition = TradeDeskSnapshot['accounts'][number]['positions'][number];
 
-/** The four decimals as whole numbers on one shared count of decimal places, so they compare and multiply exactly. */
 function onOneScale(...values: string[]): bigint[] {
   const parsed = values.map((v) => {
     const p = parseDecimalString(v);
@@ -361,10 +321,6 @@ function onOneScale(...values: string[]): bigint[] {
 
 const abs = (v: bigint) => (v < 0n ? -v : v);
 
-/**
- * The position whose mark is nearest its liquidation price, as a share of its mark; positions without a liquidation
- * price from the venue are never counted as far away, only left out, and the text says when none has one.
- */
 export function nearestLiquidation(positions: readonly DeskPosition[]): DeskPosition | null {
   let best: DeskPosition | null = null;
   for (const p of positions) {
@@ -373,7 +329,6 @@ export function nearestLiquidation(positions: readonly DeskPosition[]): DeskPosi
       best = p;
       continue;
     }
-    // |mark - liq| / mark, compared without dividing.
     const [m1 = 0n, l1 = 0n, m2 = 0n, l2 = 0n] = onOneScale(p.markPrice, p.liquidationPrice, best.markPrice, best.liquidationPrice);
     if (abs(m1 - l1) * m2 < abs(m2 - l2) * m1) best = p;
   }

@@ -1,10 +1,3 @@
-//! Which ledger `module`/`reason` is which kind of line a person sees (`activity-kind.ts`): one table, unknown is
-//! `other`, never dropped. The book's convention is "debit increases the account", so on the person's `available`
-//! accounts a debit is money in and a credit money out. And the tax effect of each kind (`tax-effects.ts`): the
-//! owner's map is blank, so the view refuses by name; `BANK_TAX_EFFECTS=test` puts a TEST map in its place on a dev or
-//! test stack only.
-
-/// `ACTIVITY_KINDS`, in the contract's order.
 pub const KINDS: [&str; 16] = [
     "deposit",
     "welcome_funds",
@@ -24,7 +17,6 @@ pub const KINDS: [&str; 16] = [
     "other",
 ];
 
-/// `KIND_BY_MODULE_REASON`: `module/reason` to kind, exact; `transfer` is resolved to in or out by direction.
 pub const BY_MODULE_REASON: &[(&str, &str)] = &[
     ("ledger/deposit.credited", "deposit"),
     ("ledger/deposit.reversed", "deposit"),
@@ -90,16 +82,12 @@ pub const BY_MODULE_REASON: &[(&str, &str)] = &[
     ("token/bank.card.cashback", "reward"),
 ];
 
-/// `KIND_BY_REASON`: the reason alone, for postings whose module is the caller's (`feeCharge`).
 pub const BY_REASON: [(&str, &str); 1] = [("fee.charged", "fee")];
 
-/// `KIND_BY_REASON_PREFIX`.
 pub const BY_REASON_PREFIX: [(&str, &str); 2] = [("reward", "reward"), ("token.yield", "reward")];
 
-/// `WELCOME_FUNDS_RAILS`.
 pub const WELCOME_FUNDS_RAILS: [&str; 1] = ["local-test"];
 
-/// `directionOf`: debit is in, credit is out.
 pub fn direction_of(direction: &str) -> &'static str {
     if direction == "debit" { "in" } else { "out" }
 }
@@ -118,7 +106,6 @@ fn row_of(module: &str, reason: &str) -> &'static str {
         .map_or("other", |(_, kind)| kind)
 }
 
-/// `classify`.
 pub fn classify(
     module: &str,
     reason: &str,
@@ -146,7 +133,6 @@ pub fn classify(
     row
 }
 
-/// `ACTIVITY_KIND_LABELS`: the words a screen shows for each kind.
 pub fn label(kind: &str) -> &'static str {
     match kind {
         "deposit" => "Deposit",
@@ -168,10 +154,8 @@ pub fn label(kind: &str) -> &'static str {
     }
 }
 
-/// `TAX_EFFECT_BY_KIND`: the owner's and counsel's call, blank.
 pub const OWNER_TAX_EFFECTS: [(&str, &str); 0] = [];
 
-/// `TEST_TAX_EFFECT_BY_KIND`: made up for test stacks, not a tax treatment anyone decided.
 pub const TEST_TAX_EFFECTS: [(&str, &str); 16] = [
     ("deposit", "neutral"),
     ("welcome_funds", "income"),
@@ -191,18 +175,14 @@ pub const TEST_TAX_EFFECTS: [(&str, &str); 16] = [
     ("other", "neutral"),
 ];
 
-/// `TaxEffectMap`: `label` is `TEST` for the test stacks' stand-in, none for the owner's own map.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaxEffects {
     pub effects: Vec<(String, String)>,
     pub label: Option<&'static str>,
 }
 
-/// `TestTaxEffectsRefusedError`'s words.
 pub const TEST_TAX_EFFECTS_REFUSED: &str = "BANK_TAX_EFFECTS=test is a TEST tax-effect map made up for test stacks; it runs only with APP_ENV exactly dev or test.";
 
-/// `taxEffectsFor`: the owner's map once set; else the TEST one when chosen on a dev or test stack; else none, which
-/// refuses by name. The TEST map chosen anywhere else refuses to start.
 pub fn tax_effects_for(
     setting: &str,
     app_env: Option<&str>,

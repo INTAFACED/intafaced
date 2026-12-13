@@ -1,15 +1,7 @@
-/**
- * The audit room's per-product rows (D-developer-compliance-02). Each Protocol product shows the external audit the owner
- * recorded for it, or none. A row fills only from an owner-committed external claim in `external-claims.json` that names
- * the product AND whose own package hash matches (`evaluatePackage` sets `audited`); each claim is checked on its own, so
- * one claim can never lend its passing check to another, and a claim whose file cannot be read fills nothing. Tests,
- * internal packages and compile hashes never fill a row: they are listed as internal checks, "Our own tests, not an audit".
- */
 import { PROTOCOL_AUDIT_PRODUCTS, type ProtocolAuditProducts } from '@intafaced/contracts/protocol-blockers';
 import type { AuditRecord } from './pipeline.js';
 import { evaluateExternalClaim, loadExternalClaims, loadInternalPackageRecords, type ExternalClaim } from './registry.js';
 
-/** Pure: the rows from each claim paired with its own evaluated record (null when its package could not be read). */
 function productAudits(
   checked: readonly { claim: ExternalClaim; record: AuditRecord | null }[],
   internal: readonly AuditRecord[],
@@ -34,7 +26,6 @@ function productAudits(
 }
 
 let cached: ProtocolAuditProducts | null = null;
-/** The claims and packages are committed files, so they are read and hashed once per process. */
 export function loadProductAudits(root?: string): ProtocolAuditProducts {
   if (root === undefined && cached) return cached;
   const checked = loadExternalClaims(root).map((claim) => ({ claim, record: evaluateExternalClaim(claim, root) }));

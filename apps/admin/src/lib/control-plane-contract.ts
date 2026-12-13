@@ -18,7 +18,6 @@ export interface KillSwitchSnapshot {
 }
 export interface ControlPlaneState {
   readonly status: ControlPlaneStatus;
-  /** Unavailable states carry a compatibility placeholder, never an observed zero. */
   readonly snapshot: KillSwitchSnapshot;
   readonly detail: string | null;
   readonly code?: string;
@@ -36,7 +35,6 @@ export interface ToggleResult {
   readonly detail: string | null;
   readonly code?: string;
   readonly uncertain?: boolean;
-  /** Original caller intent only, not authoritative operation or human identity. */
   readonly intent?: ToggleInput;
 }
 const EMPTY_SNAPSHOT: KillSwitchSnapshot = { disabledModules: [], reasons: {}, audit: [] };
@@ -47,8 +45,6 @@ function instant(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(value);
   if (!parts) return false;
-  // Date.parse normalizes some impossible dates (February 30 becomes March 2).
-  // Check local calendar/time fields before accepting its timezone conversion.
   const year = Number(parts[1]),
     month = Number(parts[2]),
     day = Number(parts[3]);
@@ -165,8 +161,6 @@ export function decodeToggle(body: unknown, status: number, intent: ToggleInput,
     );
   if (status < 200 || status >= 300) {
     const code = refusalCode(body, 'admin.kill_outcome_unresolved');
-    // Only source-pinned pre-dispatch boundaries establish a definite refusal.
-    // An unclassified 4xx may follow approval consumption or an operation start.
     const preDispatch = ['admin.bff_gate', 'admin.bff_gate_origin', 'action_approval.missing', 'action_approval.identity_unwired'].includes(
       code,
     );
@@ -202,7 +196,6 @@ export function decodeToggle(body: unknown, status: number, intent: ToggleInput,
       502,
       'admin.kill_invalid_command_response',
     );
-  // Validated transport data is a returned snapshot, not an original-operation receipt.
   return {
     ok: true,
     status,

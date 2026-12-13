@@ -117,12 +117,10 @@ export function PayPagination({
   setLimit,
   fetched = count,
 }: {
-  /** Rows shown on screen. */
   count: number;
   limit: number;
   max?: number;
   setLimit: (limit: number) => void;
-  /** Rows the read returned, when the screen shows fewer (a client-side filter such as "your offers"). A full read means more may exist. */
   fetched?: number;
 }) {
   const full = fetched === limit;
@@ -233,7 +231,6 @@ export function Status({ value }: { value: string }) {
     />
   );
 }
-/** `refreshed`: the page already shows the new state itself, so it does not tell the person to refresh. */
 function MutationResult({ result, title, refreshed = false }: { result: ApiResult<unknown> | null; title: string; refreshed?: boolean }) {
   if (!result) return null;
   return result.ok ? (
@@ -265,13 +262,7 @@ export function ReviewedAction<T>({
   disabled?: boolean;
   disabledReason?: string;
   variant?: 'primary' | 'secondary' | 'sell';
-  /**
-   * Money leaving the account. Opening the action first asks "Confirm it's you" (a passkey or an authenticator code);
-   * the review opens once that is done. If the confirmation runs out before the send, the person confirms again and the
-   * same `perform` runs once more, so the same request id goes out. See `portal/access/step-up-store.ts`.
-   */
   stepUp?: MoneyKind;
-  /** The review's own confirm stays off until the person has done what the review asks (a checklist, for example). */
   ready?: boolean;
   notReadyReason?: string;
 }) {

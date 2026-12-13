@@ -5,32 +5,25 @@ import type { Pending, PendingState } from '../buy/write-lock';
 import { useFuturesApi } from './data';
 import { checkPending, readPending, runIntent, type Intent, type WriteOutcome } from './write';
 
-/** The device note of an unresolved trade write (any kind), kept in step with other tabs and other screens. */
 export function usePendingNote(userId: string | null): PendingState {
   const [state, setState] = useState<PendingState>(() => readPending(userId));
   const refresh = () => setState(readPending(userId));
   useEventListener(window, 'trade-pending-change', refresh);
   useEventListener(window, 'storage', refresh);
-  // Read again once listening, and for another person: a change made before the listeners were on is not missed.
   useWhenSet(`user:${userId ?? ''}`, refresh);
   return state;
 }
 
 export interface Writer {
-  /** A write or a status check is in flight. */
   busy: boolean;
-  /** The last finished outcome of this panel, until `dismiss`. */
   outcome: WriteOutcome | null;
   note: PendingState;
-  /** True when a new write must not start: busy, or an unresolved note exists. */
   locked: boolean;
   run(intent: Intent): Promise<WriteOutcome>;
-  /** Look up the unresolved request with the same identity. Never builds a new request. */
   check(pending: Pending, options?: { resend?: boolean }): Promise<WriteOutcome>;
   dismiss(): void;
 }
 
-/** One writer per panel. Resolves once per call; ignores a second call while one is in flight. */
 export function useFuturesWriter(onDone?: () => void): Writer {
   const { userId } = useSession();
   const api = useFuturesApi();
@@ -81,7 +74,6 @@ export function useFuturesWriter(onDone?: () => void): Writer {
   return { busy, outcome, note, locked: busy || note.state !== 'none', run, check, dismiss };
 }
 
-/** A fresh request nonce for one intent. Kept in component state so the same intent re-sends the same id. */
 export function newNonce(): string {
   return crypto.randomUUID().replaceAll('-', '').slice(0, 24);
 }

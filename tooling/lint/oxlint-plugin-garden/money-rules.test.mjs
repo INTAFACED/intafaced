@@ -1,6 +1,3 @@
-// The money rules' wider scopes on planted files: garden/no-number-money judges every float conversion in the UI kit (but
-// its drawing code, design values and gallery) and Number(), parseFloat() and parseInt() in the i18n formatter;
-// garden/no-random-request-key judges a client order id. The rules' older cases are in index.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -48,7 +45,6 @@ test('no-random-request-key: a random client order id fires; a business key does
     [`${D}Clean.tsx`]:
       "import { replaceKey } from './replace-key';\nexport const draft = (o, p, a) => ({ clientOrderId: replaceKey(o.id, p, a), other: 'desk-preview' });\n",
   });
-  // The const and the body field it fills are both the random key.
   assert.deepEqual(files, { [`${D}Edit.tsx`]: 2, [`${D}Place.tsx`]: 1 });
 });
 

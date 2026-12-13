@@ -9,7 +9,6 @@ import { usageCopy } from './usage-copy';
 import { QUANT_TIER_LIST } from '@intafaced/contracts/quant-tier-procedures';
 import { QUANT_QUOTA_GET } from '@intafaced/contracts/quant-quota-procedures';
 
-/** What a plan holds, tier or not: its freshness, priority class and one limit per resource; null is "not set". */
 interface PlanValues {
   readonly dataFreshnessSeconds: string | null;
   readonly priorityClass: string | null;
@@ -25,11 +24,6 @@ const valuesOf = (tier: QuantTier): PlanValues => ({
   >,
 });
 
-/**
- * The plan tiers (RC-algo-dev-05): each published tier, what it changes (data freshness, execution priority class, and
- * the limits of its profile) side by side, or an honest empty state when none is published. Choosing a tier shows what
- * would change against the caller's plan; moving to it is an operator's assignment, not done here.
- */
 export function PlanTiers({ revision }: { revision: number }) {
   const api = useApi();
   const { t } = tierCopy.useCopy();
@@ -66,7 +60,6 @@ export function PlanTiers({ revision }: { revision: number }) {
             }
             const current = data.current?.profile ?? null;
             const ownTier = data.tiers.find((tier) => tier.profile === current);
-            // Your plan as it stands: its tier's values when it is a published tier; otherwise its limits, no tier values.
             const yours: PlanValues | null = ownTier
               ? valuesOf(ownTier)
               : current

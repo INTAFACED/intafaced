@@ -3,14 +3,9 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 12921, set beside the redesign's own pictures (shots/ S01, S02, S03 at 1710x985): the chart's panel is filled
-// with the same colour as every other panel, #141414 under the plot as beside it. The hand copy (clone/) filled it with
-// the darker room colour, so our chart sat darker than the panels around it. What the chart paints under its plot (its
-// panel, its body, the book's foot and the plot's own canvas) is the fill of a panel that is no chart.
 const fillsOf = (page) =>
   page.evaluate(() => {
     const fill = (el) => (el ? getComputedStyle(el).backgroundColor : null);
-    // The colour the chart library paints at the plot's top-left corner, as the screen shows it, in the browser's rgb().
     const plotOf = (chart) => {
       const canvas = [...chart.querySelectorAll('.tv-lightweight-charts canvas')].find((el) => el.width > 100 && el.height > 100);
       if (!canvas) return 'no plot';

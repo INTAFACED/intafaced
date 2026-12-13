@@ -1,13 +1,3 @@
-//! How the authoring slice talks to Postgres (through the [`Store`], so a check before the first query answers first, as
-//! the TypeScript's does over a database that is down) as `postgres.js` did for the TypeScript.
-//!
-//! Every parameter goes as text and is cast in the statement (`$1::text::uuid`, `$2::text::timestamptz`), the way an
-//! untyped postgres.js parameter reaches the server; every column comes back as the TypeScript saw it: a `uuid` as its
-//! text, a `numeric` as its text, a `timestamptz` as epoch milliseconds (a JavaScript `Date`), `count(*)::int` as an
-//! integer. A transaction is `sql.begin(...)`: a plain `BEGIN` (read committed, the server's default), committed when
-//! the closure answers and rolled back when it refuses. [`serializable`] is `@intafaced/db`'s `transaction`: serializable,
-//! tried up to five times on a serialization failure or a deadlock.
-
 use postgres::types::{FromSql, ToSql};
 use postgres::{GenericClient, Row, Transaction};
 
@@ -17,20 +7,16 @@ use service_kit::time::Instant;
 use crate::db;
 use crate::errors::Refusal;
 
-/// One statement parameter.
 pub type P<'a> = &'a (dyn ToSql + Sync);
 
-/// A `timestamptz` column as a JavaScript `Date` holds it: epoch milliseconds.
 pub fn ms(column: &str) -> String {
     format!("floor(extract(epoch from {column}) * 1000)::int8")
 }
 
-/// A time as a statement parameter (`${date}`): its ISO text, cast `::text::timestamptz` in the statement.
 pub fn at(ms: i64) -> String {
     Instant(ms).iso()
 }
 
-/// `Date#toISOString()`.
 pub fn iso(ms: i64) -> String {
     Instant(ms).iso()
 }
@@ -43,7 +29,6 @@ pub fn query<C: GenericClient>(
     c.query(sql, params).map_err(|e| db::refusal(&e))
 }
 
-/// The first row, when there is one (`const [row] = await sql...`).
 pub fn first<C: GenericClient>(
     c: &mut C,
     sql: &str,
@@ -56,12 +41,10 @@ pub fn exec<C: GenericClient>(c: &mut C, sql: &str, params: &[P<'_>]) -> Result<
     c.execute(sql, params).map_err(|e| db::refusal(&e))
 }
 
-/// A column by name.
 pub fn get<'a, T: FromSql<'a>>(row: &'a Row, column: &str) -> Result<T, Refusal> {
     row.try_get(column).map_err(|e| db::refusal(&e))
 }
 
-/// An `int4` column as the TypeScript's number.
 pub fn int(row: &Row, column: &str) -> Result<i64, Refusal> {
     get::<i32>(row, column).map(i64::from)
 }
@@ -70,7 +53,6 @@ pub fn opt_int(row: &Row, column: &str) -> Result<Option<i64>, Refusal> {
     get::<Option<i32>>(row, column).map(|v| v.map(i64::from))
 }
 
-/// A millisecond column as `toISOString()`.
 pub fn iso_of(row: &Row, column: &str) -> Result<String, Refusal> {
     get::<i64>(row, column).map(iso)
 }
@@ -79,7 +61,6 @@ pub fn opt_iso_of(row: &Row, column: &str) -> Result<Option<String>, Refusal> {
     get::<Option<i64>>(row, column).map(|v| v.map(iso))
 }
 
-/// `sql.begin(fn)`: one transaction at the server's default isolation.
 pub fn begin<T>(
     store: &Store,
     f: impl FnOnce(&mut Transaction<'_>) -> Result<T, Refusal>,
@@ -92,7 +73,6 @@ pub fn begin<T>(
     })
 }
 
-/// `@intafaced/db` `transaction(sql, fn)`: serializable, up to five tries on `40001` or `40P01`, with jittered backoff.
 pub fn serializable<T>(
     store: &Store,
     mut f: impl FnMut(&mut Transaction<'_>) -> Result<T, Refusal>,
@@ -118,7 +98,6 @@ pub fn serializable<T>(
     }
 }
 
-/// One statement or more outside a transaction, on one connection.
 pub fn client<T>(
     store: &Store,
     f: impl FnOnce(&mut postgres::Client) -> Result<T, Refusal>,
@@ -139,7 +118,6 @@ fn random_u64() -> u64 {
     random_bytes::<8>().map_or(0, u64::from_le_bytes)
 }
 
-/// `randomUUID()`: a version 4 UUID in lower-case hex.
 pub fn uuid() -> Result<String, Refusal> {
     let mut b = random_bytes::<16>()?;
     if let Some(x) = b.get_mut(6) {
@@ -159,7 +137,6 @@ pub fn uuid() -> Result<String, Refusal> {
     ))
 }
 
-/// `randomBytes(n).toString('hex')`.
 pub fn random_hex<const N: usize>() -> Result<String, Refusal> {
     Ok(random_bytes::<N>()?
         .iter()

@@ -11,7 +11,6 @@ import {
 } from './pre-trade-checklist';
 import { checklistCopy } from './pre-trade-checklist-copy';
 
-/** The ticket's checklist settings (J-derivatives-34 #4): three items and the switch, saved to this device. */
 export function ChecklistSettings({ owner, checklist, onSaved }: { owner: string; checklist: Checklist; onSaved: (c: Checklist) => void }) {
   const { t } = checklistCopy.useCopy();
   const [open, setOpen] = useState(false);
@@ -78,7 +77,6 @@ export function ChecklistSettings({ owner, checklist, onSaved }: { owner: string
   );
 }
 
-/** The checklist above Confirm on an opening order (J-derivatives-34 #4 #5): each item ticked here, and what waits. */
 export function ChecklistTicks({
   checklist,
   ticked,
@@ -108,11 +106,6 @@ export function ChecklistTicks({
   );
 }
 
-/**
- * The checklist's hold on one review that sends an opening order (J-derivatives-34 #5): its items, unticked when the review
- * opens, to show above Confirm, and `held()`, which Confirm asks first: true while an item is unticked, naming the first
- * one. A reduce-only order never meets it.
- */
 export function useChecklistHold(checklist: Checklist, order: { reduceOnly: boolean }) {
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   const [waiting, setWaiting] = useState<string | null>(null);

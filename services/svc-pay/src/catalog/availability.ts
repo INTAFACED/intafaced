@@ -5,18 +5,9 @@ import { assertPermission, type MerchantCaller } from '../merchant-ops/roles.js'
 import { storeNotFound } from '../stores/stores.js';
 import { assertWriter, productNotFound, UUID } from './products.js';
 
-/**
- * Where each product is sold (M-adv-payments-core-21 channel availability, J-merchant-03 step 6). A product is sold in
- * every store of its business and every channel until the business turns one off, which is one row in
- * `pay.catalog_product_unavailable`; turning it back on deletes that row. A store's availability changes only while
- * the store is open. A price check for a store and channel the product is not sold in refuses there
- * (`ProductPrices.quote`); a sale that names no store (a subscription, a link) is not limited by it. A copy between the
- * test and live catalogues carries where its source is not sold. Nothing here moves money.
- */
 export class ProductAvailabilities {
   constructor(private readonly sql: Sql) {}
 
-  /** Every store of the business, archived ones too, in the order they were added, with each channel on or off. */
   async get(caller: MerchantCaller, productId: string): Promise<ProductAvailability> {
     assertPermission(caller, 'products.read');
     if (!UUID.test(productId)) throw productNotFound();
@@ -47,15 +38,12 @@ export class ProductAvailabilities {
     };
   }
 
-  /** Sell the product in one store and channel, or stop. Setting what is already set changes nothing. */
   async set(
     caller: MerchantCaller,
     input: { productId: string; storeId: string; channel: SaleChannel; sold: boolean },
   ): Promise<ProductAvailability> {
     assertWriter(caller);
     if (!UUID.test(input.productId)) throw productNotFound();
-    // The store and the product are held for the change (FOR SHARE), so an archive of the store or a delete of the
-    // product waits for it instead of landing in between.
     await this.sql.begin(async (tx) => {
       const [store] = await tx<Array<{ status: 'active' | 'archived' }>>`
         SELECT status FROM pay.stores WHERE id = ${input.storeId}::uuid AND merchant_id = ${caller.merchantId} FOR SHARE`;

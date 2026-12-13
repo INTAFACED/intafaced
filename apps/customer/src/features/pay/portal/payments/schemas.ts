@@ -1,6 +1,3 @@
-// Schemas only the payments pages read. A package that reads a procedure not yet on main mirrors its branch contract here:
-//   // mirrors <branch>:<path>; import from @intafaced/contracts after merge
-// and parses tolerantly (unknown keys ignored, an array and a page both accepted).
 import { z } from 'zod';
 import { linkSchema } from '../../schemas';
 import {
@@ -20,7 +17,6 @@ import {
 } from '@intafaced/contracts/customer-pay-portal-payments-schemas';
 
 export type InvoiceStatus = (typeof invoiceStatuses)[number];
-/** What a list and a filter can say. Overdue is not stored: it is a sent invoice whose due date has passed. */
 export const invoiceDisplayStatuses = ['draft', 'sent', 'overdue', 'paid', 'void'] as const;
 export type InvoiceDisplayStatus = (typeof invoiceDisplayStatuses)[number];
 
@@ -32,7 +28,6 @@ export type InvoiceLink = z.infer<typeof invoiceLinkSchema>;
 
 export type InvoiceSent = z.infer<typeof invoiceSentSchema>;
 
-// mirrors origin/feat/pay-portal-be-reads-money:packages/contracts/src/pay-portal-reads.ts (payment.refunds.list); import from @intafaced/contracts after merge
 export type PaymentRefundRow = z.infer<typeof paymentRefundRowSchema>;
 
 export type ActivityItem = z.infer<typeof activityItemSchema>;
@@ -43,26 +38,13 @@ export type EvidenceFile = z.infer<typeof evidenceFileSchema>;
 
 export type CustomerSeries = z.infer<typeof customerSeriesSchema>;
 
-/**
- * A payment link as the list returns it. `checkoutUrl` is read when the service sends one (the owner's own checkout
- * address, so the link can be copied, opened and scanned again later); an older service omits it and the page says so.
- * Only an http or https address is accepted.
- */
 export const linkRowSchema = linkSchema.extend({
-  // `prefix` (on linkSchema) is the short non-secret start of the token; `token` is the whole secret, only ever sent when the
-  // service chooses to. Both are declared here so a parse never strips them.
   token: z.string().min(1).nullish(),
-  // A full web address, or a path from the service's public base ("/api/pay/checkout?token=…"). The schema takes any string
-  // so one odd row never fails the whole list; `addressOf` (Links.tsx) shows only an http(s) address or a path, else none.
   checkoutUrl: z.string().max(2048).nullish(),
-  /** The catalogue price the link was made from (M-catalogue-03); null or absent when it was made without one. */
   priceId: z.string().nullish(),
-  /** The merchant's words for a customer who opens the link after it was turned off (M-adv-payments-core-19). */
   inactiveMessage: z.string().max(500).nullish(),
-  /** After payment: a message, or an https page. At most one is set. */
   confirmationMessage: z.string().max(500).nullish(),
   confirmationUrl: z.string().max(2048).nullish(),
-  /** Button code for a fixed-amount link, with the checkout as a path; `fullSnippet` completes it. */
   embedSnippet: z.string().max(4000).nullish(),
 });
 export type LinkRow = z.infer<typeof linkRowSchema>;

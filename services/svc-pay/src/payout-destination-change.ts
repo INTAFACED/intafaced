@@ -15,26 +15,8 @@ import { recordMerchantNotification } from './merchant-ops/notifications.js';
 import { PayError, type PayErrorCode } from './payment-service.js';
 import type { MerchantRole } from './merchant-ops/roles.js';
 
-/**
- * Save, verify or change the destination a rail pays. A payout cannot do this.
- *
- * J-merchant-02 #5: `add` saves a destination unverified (no step-up); nothing
- * is paid to it. `set` with a fresh step-up verifies it (or saves and verifies
- * one in a single call): it is then held until `verifiedAt + hold` and reads
- * Active after that. A change of a verified destination is staged as pending
- * until the hold passes. Blank hold config refuses a verification or a change
- * (`pay.destination_hold_unset`) and writes nothing. An API key cannot call
- * either. `pay:payout` is not enough: the caller must be the merchant owner or
- * an admin, in an interactive session.
- *
- * Step-up is the customer verifier from STEPUP #4880. The approval is minted
- * for `pay.step_up.payoutDestination.set` and consumed by svc-pay. The hash
- * is `customerStepUpPayloadHash` over actor, merchantId, railId, kind, ref.
- */
-
 export const PAY_DESTINATION_STEP_UP = 'pay.step_up.payoutDestination.set' as const;
 
-/** Positive integer seconds. Blank, zero, and junk are unset. There is no default. */
 export function loadDestinationHoldSeconds(raw: string | undefined): number | null {
   const text = raw?.trim() ?? '';
   if (!/^[1-9][0-9]*$/.test(text)) return null;
@@ -46,14 +28,11 @@ export function loadDestinationHoldSeconds(raw: string | undefined): number | nu
 export type DestinationCaller = {
   readonly userId: string;
   readonly sessionId: string;
-  /** True when an `ifc_` key minted the token (`kid` is set). */
   readonly viaApiKey: boolean;
-  /** No API key, MFA passed, not a sub-account. */
   readonly interactive: boolean;
 };
 
 export type DestinationChangeResult = {
-  /** `held` until `activatesAt`. `pending`: a change of a verified one waits for `activatesAt`. */
   readonly status: 'held' | 'active' | 'pending';
   readonly railId: string;
   readonly kind: string;
@@ -61,7 +40,6 @@ export type DestinationChangeResult = {
   readonly activatesAt: string | null;
 };
 
-/** What `add` answers: the destination as saved, unverified. */
 export type DestinationSavedResult = {
   readonly status: 'unverified';
   readonly railId: string;
@@ -78,10 +56,6 @@ function refuse(code: PayErrorCode, message: string): never {
   throw new PayError(message, code);
 }
 
-/**
- * Consume one same-person approval. Identity minted it for svc-pay.
- * A missing, foreign, or mismatched approval refuses and nothing is written.
- */
 export async function verifyDestinationStepUp(
   approvals: ActionApprovalConsumer,
   input: {
@@ -155,7 +129,6 @@ export class PayoutDestinationChange {
   }): Promise<DestinationChangeResult> {
     await this.assertCaller(input.caller, input.merchantId);
     const dest = assertPersistableDestination(input.railId, input);
-    // Checked before the step-up is spent (and again under the row lock): verifying never swaps the saved address.
     assertVerifiesSaved(await this.book.read({ merchantId: input.merchantId, railId: input.railId }), dest);
     await this.verify(this.approvals, {
       approvalId: input.stepUpApprovalId,
@@ -189,12 +162,6 @@ export class PayoutDestinationChange {
     return result;
   }
 
-  /**
-   * Save a destination unverified. No step-up: nothing can be paid to it until
-   * `set` verifies it. Saving again on the rail replaces an unverified row; a
-   * verified one is refused (`pay.payout_destination_verified_locked`), since
-   * it changes only through step-up plus the hold. Same caller rules as `set`.
-   */
   async add(input: {
     readonly caller: DestinationCaller;
     readonly merchantId: string;
@@ -222,19 +189,12 @@ export class PayoutDestinationChange {
         input.merchantId,
         'Payout destination added',
         `A payout destination for ${input.railId} (${maskDestination(dest.kind, dest.ref)}) was saved. It is unverified and cannot receive a payout until it is verified.`,
-        // The save's own time is in the key, so saving A, then B, then A again tells the owners each time.
         `payout-destination:${input.railId}:unverified:${createHash('sha256').update(`${dest.kind}:${dest.ref}`).digest('hex').slice(0, 16)}:${this.clock().toISOString()}`,
       );
     }
     return { status: 'unverified', railId: input.railId, kind: dest.kind, ref: dest.ref, activatesAt: null };
   }
 
-  /**
-   * Cancel a hold: a held destination goes back to unverified (the lead's ruling, 2026-10-30 19:19). The owner only,
-   * in an interactive session, never an API key. No step-up: it only lowers risk (nothing can be paid to an unverified
-   * destination). Cancelling an unverified one changes nothing and tells nobody again. An active one is refused
-   * `pay.payout_destination_not_held`; a pending change of an active one is not this door's to cancel.
-   */
   async cancelHold(input: {
     readonly caller: DestinationCaller;
     readonly merchantId: string;
@@ -286,7 +246,6 @@ export class PayoutDestinationChange {
     assertVerifiesSaved(row, dest);
     const sameVerified = row?.verified === true && row.kind === dest.kind && row.ref === dest.ref && row.pending === null;
     if (sameVerified) {
-      // Verifying again changes nothing: the hold keeps its first end.
       const life = destinationLifecycle(row, now);
       return {
         result: {
@@ -300,12 +259,8 @@ export class PayoutDestinationChange {
       };
     }
     if (row?.verified === true && row.kind === dest.kind && row.ref === dest.ref && row.pending !== null) {
-      // Confirming the current address while a change to another one waits would not cancel that change (there is no
-      // cancel door yet), so it is refused by name rather than written over.
       refuse('pay.destination_change_pending', 'A change of this payout destination is pending until its hold passes');
     }
-    // A held destination (verified, not yet active) changed to another address is verified afresh below: the new one
-    // waits the whole hold, as a pending change would, and nothing was payable before.
     const changingVerified =
       row?.verified === true && destinationLifecycle(row, now).state === 'active' && (row.kind !== dest.kind || row.ref !== dest.ref);
     if (changingVerified) {
@@ -333,11 +288,6 @@ export class PayoutDestinationChange {
   }
 }
 
-/**
- * Verify must verify the saved address: with an unverified row on the rail, a different kind or ref is refused
- * (`pay.destination_verify_mismatch`) and nothing is written. Replacing an unverified address goes through `add`, which
- * carries the in-flight check. With no row, `set` saves and verifies in one call (the go-live save).
- */
 function assertVerifiesSaved(row: DestinationState | null, dest: { kind: string; ref: string }): void {
   if (row && !row.verified && (row.kind !== dest.kind || row.ref !== dest.ref)) {
     refuse('pay.destination_verify_mismatch', 'That is not the payout destination saved for this rail; save the new one first');

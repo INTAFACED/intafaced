@@ -1,21 +1,10 @@
-/**
- * SUPPORT READ OF ONE ORDER (SUP-0007; J-support-public-20 #1): `GET /internal/orders/:id`, the route svc-support's
- * client already calls (`services/svc-support/src/ticket-order.ts`). svc-support compares the order's owner with the
- * ticket's customer, so a ticket links only that customer's orders, and a `recovery_required` order ranks first.
- *
- * Read only: it never cancels, amends or posts. Only svc-support may call it. An id with no order is 404, and a read
- * that fails is 503 (`matcher_down`), never an invented order. Amounts are decimal strings. An order whose fills charged
- * fees in more than one asset answers 409 with its owner and status but no fee figure, because one figure would mix them.
- */
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from 'postgres';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 
-// Any well-formed id is looked up, so an id with no order answers 404 the same as svc-support's own id check expects.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A decimal string with no trailing zeros, as the support wire rule wants it. */
 const decimal = (value: string): string => (value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value);
 
 export interface SupportOrderView {

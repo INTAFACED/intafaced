@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_WALLET_ROUTE, embeddedWalletRouteFor, embeddedWalletRouteFromSettings } from './route.js';
 
-/** While the beta runs the owner's paid provider, only invited testers' new wallets are made there. */
 const BETA = { APP_ENV: 'staging', INTAFACED_BETA_POSTURE: 'test-networks' };
 const WALK = 'zenyoda-0123456789.walk-1@local-test.invalid';
 const OPTED = 'zenyoda-0123456789.owner-walk@local-test.invalid';

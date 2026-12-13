@@ -5,9 +5,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// The desk's Settings, Orders page (issue 13321): perpetuals set to Post only and to dollars, kept on the account, start
-// the ticket on both after a reload; an order typed in dollars is reviewed in dollars and in BTC, and the order the review
-// asks the venue about, the one Confirm sends, carries that BTC size and Post only. Reset puts the market's own back.
 test('desk at 1440x900: perpetual order defaults saved in Settings start the ticket, reach the order, and Reset clears them', async ({
   page,
 }) => {
@@ -18,14 +15,12 @@ test('desk at 1440x900: perpetual order defaults saved in Settings start the tic
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await routeDeskSettings(page);
-  // TEST: the wallet signs each order, so the review is asked for without a trading session.
   await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
     const r = route.request();
     const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
     if (!answer) return route.fallback();
     return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
   });
-  // TEST: the demo world has no answer for the review's preview; a post-only order rests, so the venue names it a maker.
   await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
     const { intent } = route.request().postDataJSON();
     const status = demoAnswer('http://demo/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW });
@@ -53,7 +48,6 @@ test('desk at 1440x900: perpetual order defaults saved in Settings start the tic
   });
   const markets = demoAnswer('http://demo/api/v1/venue/markets', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.value;
   const btc = markets.find((m) => m.symbol === 'BTC-PERP');
-  // The market's own defaults: its first time in force, and a size in its base asset.
   expect(btc.timeInForce).toEqual(['GTC', 'IOC', 'ALO']);
 
   const open = async () => {
@@ -90,7 +84,6 @@ test('desk at 1440x900: perpetual order defaults saved in Settings start the tic
   await expect(tif.getByRole('combobox', { name: 'Time in force' })).toHaveValue('ALO');
   await expect(unit).toHaveValue('quote');
 
-  // 1000 USDC at a 50000 limit is 0.02 BTC, a whole number of the market's 0.00001 steps.
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('50000');
   await ticket.getByRole('textbox', { name: 'Size (USDC)', exact: true }).fill('1000');
   await expect(ticket.getByTestId('perps-ticket-value-size')).toHaveAttribute('data-size', '0.02');
@@ -116,7 +109,6 @@ test('desk at 1440x900: perpetual order defaults saved in Settings start the tic
   await page.keyboard.press('Escape');
   await expect(review).toHaveCount(0);
 
-  // Reset: the ticket starts on the market's own defaults again, kept across a reload.
   await openOrdersSettings();
   await page.getByTestId('perps-settings-orders-reset').click();
   await expect(perpTif).toHaveAttribute('data-value', '');

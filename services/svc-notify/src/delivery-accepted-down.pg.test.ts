@@ -1,13 +1,3 @@
-/**
- * Reversal of 0002 must finish while an accepted delivery still exists.
- *
- * Adding `deliveries_status_ck` checks every row already stored. The restored
- * list allows `delivered` and not `accepted`, so the status rewrite has to
- * land before that check. Otherwise Postgres aborts the reversal and the
- * accepted row is never updated.
- *
- * No skip: an unreachable database fails this file.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

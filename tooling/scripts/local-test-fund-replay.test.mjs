@@ -1,13 +1,9 @@
-// local:fund asks the ledger once more, with the same body, when its reply was lost (replayLostReply), as J-agents-11's
-// start met it on main in run 47204360915: `ledger post refused (500)` for one fresh TEST account, which failed the
-// journey's start and so all eight of its steps. Run: node --test tooling/scripts/local-test-fund-replay.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { replayLostReply } from './local-test-stack.mjs';
 
 const reply = (status) => ({ res: { status }, text: status < 300 ? '{"txId":"tx-1"}' : '{"message":"Ledger request failed"}' });
 
-/** A ledger that answers in turn from `answers` (a status, or 'drop' for no reply), counting the bodies it was sent. */
 function ledgerOf(...answers) {
   const sent = [];
   const send = async () => {

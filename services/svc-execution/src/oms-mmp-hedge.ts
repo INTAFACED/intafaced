@@ -1,9 +1,3 @@
-/**
- * Hedge remaining inventory after an MMP fill.
- * Caller hedge size is required. Residual stays on the parent — never
- * consumed or released here. Refuse if hedge size is blank. Never invent
- * size from the fill or a book. Does not submit to matching.
- */
 import { parseAmount } from '@intafaced/ledger-client';
 import type { ApprovedAlgoParentStore } from './oms-start.js';
 
@@ -55,10 +49,6 @@ function parentRemaining(parentStore: ApprovedAlgoParentStore | undefined, paren
   return remaining || null;
 }
 
-/**
- * Plan a hedge of remaining inventory after an MMP fill using caller size.
- * Does not consume parent leftover and does not flatten.
- */
 export function hedgeRemainingAfterMmpFill(input: {
   parentClientOrderId?: string;
   hedgeSize?: string | null;

@@ -2,14 +2,9 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { marketStateSnapshotSchema, type MarketAction, type MarketStateSnapshot } from './market-lifecycle.js';
 
-/** Mutating matching doors that must carry an eligible admission proof. */
 const MARKET_LIFECYCLE_ADMISSION_ACTIONS = ['PLACE', 'PLACE_POST_ONLY', 'AMEND'] as const;
 const marketLifecycleAdmissionActionSchema = z.enum(MARKET_LIFECYCLE_ADMISSION_ACTIONS);
 
-/**
- * Evidence binding for an eligible order admission.  The property order is
- * wire-compatible with the proof previously emitted by svc-trade.
- */
 export const marketLifecycleAdmissionProofSchema = z
   .object({
     action: marketLifecycleAdmissionActionSchema,
@@ -33,8 +28,6 @@ export const marketLifecycleAdmissionProofSchema = z
     if (JSON.stringify(proof.evidenceRefs) !== JSON.stringify(proof.snapshot.evidenceRefs)) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['evidenceRefs'], message: 'evidenceRefs must match snapshot' });
     }
-    // Hashed only when the snapshot itself parses: a broken snapshot is already refused by its own issues, and hashing it
-    // with `.parse` threw out of `safeParse` (svc-matching answered 500 instead of 400).
     const snapshot = marketStateSnapshotSchema.safeParse(proof.snapshot);
     if (snapshot.success && snapshotIdOfParsed(snapshot.data) !== proof.snapshotId) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['snapshotId'], message: 'snapshotId must hash the exact snapshot' });
@@ -51,7 +44,6 @@ function freezeDeep<T>(value: T): T {
   return value;
 }
 
-/** Deterministic ID of the canonical parsed snapshot, compatible with svc-trade. */
 export function snapshotIdFor(snapshot: MarketStateSnapshot): string {
   return snapshotIdOfParsed(marketStateSnapshotSchema.parse(snapshot));
 }
@@ -60,14 +52,8 @@ function snapshotIdOfParsed(parsed: MarketStateSnapshot): string {
   return `trade.lifecycle.snapshot:${createHash('sha256').update(JSON.stringify(parsed)).digest('hex')}`;
 }
 
-/** Descriptive alias for callers that prefer the lifecycle-specific helper name. */
 export const marketLifecycleSnapshotId = snapshotIdFor;
 
-/**
- * Construct the immutable proof at the admission boundary.  Parsing the
- * snapshot and final proof makes malformed inputs return a typed ZodError;
- * this function does not decide market state or own any authority.
- */
 export function createMarketLifecycleAdmissionProof(
   snapshot: MarketStateSnapshot,
   action: MarketAction,
@@ -86,5 +72,4 @@ export function createMarketLifecycleAdmissionProof(
   return freezeDeep(proof);
 }
 
-/** Compatibility name for the service-local constructor during migration. */
 export const createLifecycleAdmissionProof = createMarketLifecycleAdmissionProof;

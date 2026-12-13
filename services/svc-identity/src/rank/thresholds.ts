@@ -1,17 +1,5 @@
 import type { RankPerks } from '@intafaced/contracts';
 
-/**
- * THE RANK LADDER (§4.1).
- *
- * `perks` is the machine-readable table other services query. svc-trade reads
- * `feeDiscountBps` and applies it without knowing what a rank means; svc-p2p
- * reads `p2pLimitMultiplier`. That indirection is what lets the ladder be
- * re-tuned without touching a second service.
- *
- * This file seeds `rank_thresholds`. Once seeded the DATABASE is authoritative,
- * so an operator can re-tune from apps/admin without a deploy.
- */
-
 export interface RankTier {
   readonly rank: number;
   readonly xpRequired: bigint;
@@ -32,11 +20,6 @@ function perks(overrides: Partial<RankPerks>): RankPerks {
   };
 }
 
-/**
- * Curve: each tier costs roughly 2.2× the last. Slow enough that rank means
- * something, shallow enough at the bottom that a new user sees movement in
- * their first session — which is what makes the ladder legible at all.
- */
 export const RANK_TIERS: readonly RankTier[] = [
   { rank: 0, xpRequired: 0n, title: 'Initiate', perks: perks({}) },
   { rank: 1, xpRequired: 500n, title: 'Operator', perks: perks({ feeDiscountBps: 25, p2pLimitMultiplier: 1.25 }) },
@@ -96,14 +79,6 @@ export const RANK_TIERS: readonly RankTier[] = [
   },
 ];
 
-/**
- * Rank for a given XP total.
- *
- * Walks downward so the highest satisfied tier wins. XP never decreases in
- * normal operation, but a correction (a reversed trade, a revoked
- * certification) can lower it — and rank must follow honestly rather than
- * ratchet. A rank you cannot lose is not a rank.
- */
 export function rankForXp(xp: bigint, tiers: readonly RankTier[] = RANK_TIERS): number {
   for (let i = tiers.length - 1; i >= 0; i--) {
     const tier = tiers[i]!;
@@ -120,16 +95,11 @@ export function perksFor(rank: number, tiers: readonly RankTier[] = RANK_TIERS):
   return tierFor(rank, tiers).perks;
 }
 
-/** XP still needed for the next tier — null at max rank. */
 export function xpToNextRank(xp: bigint, tiers: readonly RankTier[] = RANK_TIERS): bigint | null {
   const next = tiers.find((t) => t.xpRequired > xp);
   return next ? next.xpRequired - xp : null;
 }
 
-/**
- * L3 — pure progress snapshot for UI (no money, no invent rank).
- * XP fields are decimal strings of non-negative integers.
- */
 export type RankProgress = {
   readonly rank: number;
   readonly title: string;

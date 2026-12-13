@@ -2,13 +2,6 @@ import type { Sql } from 'postgres';
 import type { MerchantRole, TeamRole } from '../merchant-ops/roles.js';
 import { TEAM_ROLES } from '../merchant-ops/roles.js';
 
-/**
- * Does this user own the merchant, or sit on its team?
- *
- * Missing and somebody else's merchant are both `null`, so a read cannot
- * tell them apart. The owner is `pay.merchants.user_id`. A team member
- * counts only while `pay.merchant_team_members.status` is `active`.
- */
 export interface B2bRampAccess {
   roleFor(userId: string, merchantId: string): Promise<MerchantRole | null>;
 }

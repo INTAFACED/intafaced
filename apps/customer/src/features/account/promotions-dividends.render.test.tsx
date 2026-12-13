@@ -71,7 +71,6 @@ describe('/uc/paydividends room', () => {
     expect(html).toContain('No records yet');
     expect(html.match(/<tbody>[\s\S]*<\/tbody>/)?.[0].match(/<tr /g)?.length).toBe(1);
     expect(html).not.toMatch(/<td[^>]*>\s*[\d.,]+\s*(USDT|USDC|IFC|BTC)?\s*<\/td>/);
-    // While the records are read, the table still invents none.
     const loading = view({ records: { status: 'loading' } });
     expect(loading).toContain('Reading your records');
     expect(loading.match(/data-testid="dividend-record"/g)).toBeNull();

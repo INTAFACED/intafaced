@@ -1,10 +1,3 @@
-//! The slice's calls (`router/transfers.router.ts`, `transfers/personal-request.router.ts`, `router/limits.router.ts`,
-//! `safety/safety.router.ts`, `holds/holds.router.ts`, `router.ts`'s `fees.schedule`, and `ops.runDueTransfers`): each
-//! part answers its own calls, checked as the TypeScript checks them.
-//!
-//! `transfers.list` is the activity feed narrowed to transfers: slice `activity` answers it
-//! (`activity::feed::transfers_list`), and the door sends it there.
-
 use service_kit::json::Json;
 use service_kit::trpc::TrpcError;
 
@@ -14,7 +7,6 @@ use crate::door::Ctx;
 use crate::errors::to_trpc;
 use crate::partner::router::Wiring as PartnerWiring;
 
-/// The answer of one of the slice's calls, by its path; `None` for a path outside it.
 pub fn answer(
     w: &Wiring,
     spaces: &crate::spaces::Wiring,

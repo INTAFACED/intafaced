@@ -26,11 +26,6 @@ function mapError(err: unknown): never {
   return toSecurityStepUpTrpc(err);
 }
 
-/**
- * Top-level `totpManage` (not nested under `totp`, so mergeRouters cannot replace the older enrol door).
- * Disable and replace validate input, then spend the step-up approval, then prove the current authenticator
- * with a code or a recovery code (counted on the MFA lockout), then write.
- */
 export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: SecurityStepUp) {
   return router({
     totpManage: router({
@@ -60,7 +55,6 @@ export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: Secu
         IDENTITY_TOTP_MANAGE_DISABLE,
         async ({ ctx, input }) => {
           try {
-            // Already off answers ok before the guard: the guard needs a second factor, and there is none left.
             if (!(await lifecycle.isEnabled(ctx.principal.userId))) return { disabled: true as const, recoveryCodeSpent: false };
             await stepUp.require(
               ctx.principal,
@@ -80,7 +74,6 @@ export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: Secu
         async ({ ctx, input }) => {
           try {
             if (!ctx.principal.mfa) {
-              // Typed as every other step-up refusal, so the page offers "Confirm it is you".
               if (!input) throw new SecurityStepUpError('identity.step_up_required');
               await stepUp.assertHeld(
                 ctx.principal,

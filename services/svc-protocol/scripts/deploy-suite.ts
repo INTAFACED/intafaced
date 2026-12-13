@@ -1,22 +1,9 @@
-/**
- * The Protocol suite's deploy, written once for every chain it goes to.
- *
- * `deploy-sepolia.ts` is the CLI: it reads its env (`sepolia-deploy-env.ts`, which holds it to Base Sepolia,
- * Circle USDC and the canonical EntryPoint), calls `deployProtocolSuite`, writes the registry and prints
- * `deployEnvLines`. The on-chain test calls the same function against the local dev chain, so the code a public test
- * chain runs is the code CI runs.
- *
- * Refuses, before any transaction: a well-known Anvil / Hardhat key (whoever holds the public key owns what it
- * deploys), a node whose chain id is not the target's, a quote token with no code or not 6 decimals, and an empty
- * deployer balance. Never logs the key.
- */
 import { createPublicClient, createWalletClient, defineChain, http, isAddress, keccak256, stringToHex, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../src/chain/artifacts.js';
 import type { DeploymentRegistry } from '../src/deployments/registry.js';
 import { assertNotDevKey } from './sepolia-deploy-env.js';
 
-/** The venue's one market: TEST base against the chain's USDC. `svc-indexer` aliases this hash to `TEST/USDC`. */
 export const SUITE_MARKET_ID = keccak256(stringToHex('TEST/USDC'));
 
 export type DeployTarget = {
@@ -25,7 +12,6 @@ export type DeployTarget = {
   rpcUrl: string;
   deployerKey: Hex;
   entryPoint: Address;
-  /** The venue's quote token: Circle USDC on a public test chain, a 6-decimal TEST token on a local one. */
   usdc: Address;
   /** Explorer address page prefix, e.g. `https://sepolia.basescan.org/address/`. Omitted on a local chain. */
   explorerAddressUrl?: string;
@@ -34,7 +20,6 @@ export type DeployTarget = {
 
 export type DeployedSuite = {
   registry: DeploymentRegistry;
-  /** Block the venue was deployed in: the indexer starts reading there. */
   venueBlock: bigint;
 };
 
@@ -126,10 +111,6 @@ export async function deployProtocolSuite(target: DeployTarget): Promise<Deploye
   };
 }
 
-/**
- * Each registry row a service reads, and the setting it goes in. `SovereignVenue` feeds both the service (wallets
- * deposit into it) and the indexer (its logs are the book). The TEST token and the paymaster have no setting.
- */
 const ENV_FOR_ROW: readonly (readonly [row: string, key: string])[] = [
   ['AccountFactory', 'PROTOCOL_FACTORY_ADDRESS'],
   ['SmartAccount', 'PROTOCOL_IMPLEMENTATION_ADDRESS'],
@@ -140,10 +121,6 @@ const ENV_FOR_ROW: readonly (readonly [row: string, key: string])[] = [
   ['SovereignVenue', 'INDEXER_VENUE_ADDRESS'],
 ];
 
-/**
- * The `KEY=value` lines svc-protocol and svc-indexer need to run on what was just deployed. Both read the same chain
- * through the same RPC. Holds no secret: the deployer key is never part of it.
- */
 export function deployEnvLines(deployed: DeployedSuite, target: Pick<DeployTarget, 'rpcUrl' | 'entryPoint'>): string[] {
   const { registry, venueBlock } = deployed;
   const at = (row: string): Address => {

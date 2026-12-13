@@ -1,7 +1,3 @@
-// garden/no-switch-router on planted files: a router part chosen between two sets of procedures fires (svc-pay's
-// `founderAdmin.changes` and `.approvals` as they stood, the codemod test's `flag ? liveRouter() : standIn()`, `??`, `||`
-// and one path given `? :` of two procedures), and the message names the fix; one procedure per path switching inside its
-// handler, a spread that adds or leaves out a path, `&&`, an empty side and a test file stay quiet.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +12,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden/no-switch-router';
 
-/** oxlint's JSON diagnostics over planted files, linted with the root config. */
 function lint(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-switch-router-'));
@@ -43,7 +38,6 @@ const OTHER = 'services/svc-x/src/router.ts';
 
 test('a router part chosen between two sets of procedures fires, and names the fix', skip, () => {
   const diagnostics = lint({
-    // The past mistake, as services/svc-pay/src/namespaces/founder-admin.ts wrote it before this rule.
     [PAST]: [
       'export function createFounderAdminRouter(founder: F, control?: C) {',
       '  return router({',

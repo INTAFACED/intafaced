@@ -1,14 +1,3 @@
-/**
- * Owner: lane B2 (templates). A table that becomes stacked rows under the compact width (no sideways scroll on a
- * phone, no labels broken mid-word: room-inventory flaws 4 and 6). Each cell carries its column's label for the
- * stacked form. Selection, when given, is a real link or button per row, so it works by keyboard. A long list sorts
- * by its headers and, with `virtual`, draws only the rows near the window's view. With `onSelect` the rows are
- * pickable (a grid). `virtual` and `onSelect` never go together (the type refuses the pair): a pickable grid has one
- * Tab stop, its picked row, and a windowed body may not have drawn that row, so the grid would lose its only stop.
- * Every other prop combines with either. With `view` the person arranges the table: which columns show, their
- * order and width, sorting by several columns and a filter per column, through its settings key; the room keeps the view
- * and filters and sorts its rows (`filterRows`, `sortRowsBy`). Without `view` the table draws exactly as before.
- */
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
@@ -36,38 +25,23 @@ import { clampWidth, TableViewMenu, withFilter, type ColumnFilterKind, type Tabl
 export { decodeSort, encodeSort, filterRows, nextSort, pressSort, sortRows, sortRowsBy, sortsOf, withFilter };
 export type { ColumnFilter, ColumnFilterKind, SortableColumn, SortState, SortType, TableView, TableViewWords };
 
-/** A row's or a cell's own `data-*` marks (what the room's tests find it by). */
 export type DataMarks = Readonly<Record<`data-${string}`, string | undefined>>;
 
 export interface Column<Row> {
   key: string;
   label: string;
   cell: (row: Row) => React.ReactNode;
-  /** The cell's own marks (`data-cell`, `data-testid`). */
   cellMarks?: (row: Row) => DataMarks;
-  /** The column header's own marks (`data-col`, `data-testid`). */
   headMarks?: DataMarks;
-  /** Figures align to the end. */
   align?: 'start' | 'end';
-  /** Shown only in Pro (column chooser default). */
   pro?: boolean;
-  /** References, addresses: left-to-right even in a right-to-left page. */
   ltr?: boolean;
-  /** Its header sorts the table (the room sorts the rows with `sortRows` and passes `sort`); `decimal` for figures. */
   sortType?: SortType;
-  /** The header button's name, when the label alone doesn't say it sorts (`Sort by Price`). */
   sortLabel?: string;
-  /** With `view`: a column that never moves or hides (`start` before the free columns: the row's name; `end`: its keys). */
   fixed?: 'start' | 'end';
-  /** With `view`: the column's name in the settings, when its header has none (a row's keys). */
   chooserLabel?: string;
 }
 
-/**
- * A table the person arranges: the view as kept, the sort in force (the kept one, else the table's opening sort), each
- * filterable column's kind, how many rows there are before the filters, and every word. The table asks `onChange` for
- * each change, whole.
- */
 export interface TableViewControl {
   value: TableView;
   onChange: (next: TableView) => void;
@@ -75,20 +49,9 @@ export interface TableViewControl {
   filters?: Readonly<Record<string, ColumnFilterKind>>;
   total: number;
   words: TableViewWords;
-  /**
-   * Where the settings key is drawn in place of the table's own tools: the head of the panel the table sits in, as the
-   * redesign's desk puts it before the panel's ⋮. Null while that head is not drawn yet: no key until it is. The filter
-   * chips, count and Clear filters stay with the table. Absent, the key stays with the table.
-   */
   keyAt?: HTMLElement | null;
 }
 
-/**
- * A long list: past `after` rows (default 50) only the rows near the window's view are drawn (TanStack Virtual), and
- * spacer rows keep the rest's height, so the page scrolls as if every row were there. `estimate` is a row's height in
- * CSS pixels before it is measured. The arrow keys, Home and End move between rows' links (`.lt-row-link` or a cell's
- * own `[data-row-link]`), scrolling an undrawn row into view first.
- */
 export interface VirtualRows {
   estimate: number;
   after?: number;
@@ -101,37 +64,23 @@ interface TableBase<Row> {
   rows: readonly Row[];
   rowKey: (row: Row) => string;
   mode?: 'simple' | 'pro';
-  /** Opens the row's record; makes the first cell a link. */
   rowHref?: (row: Row) => string;
   selected?: string;
-  /** The sort in force; a column with `sortType` gets a header button that asks `onSort` for the next one. */
   sort?: SortState | null;
   onSort?: (next: SortState) => void;
-  /** Shown in the body when there are no rows (an honest empty line, never a blank table). */
   empty?: React.ReactNode;
-  /** The row's own marks (`data-testid`, the record's id). */
   rowMarks?: (row: Row) => DataMarks;
-  /** The empty row's own marks (what a room's tests find it by). */
   emptyMarks?: DataMarks;
-  /** Desk rows: the dense row height and type. */
   dense?: boolean;
-  /** A wide table: it scrolls sideways in a labelled region of its own (a keyboard stop, so it can be scrolled). */
   scroll?: boolean;
-  /** The header row's own marks (`data-testid`). */
   headMarks?: DataMarks;
-  /** The rows are placeholders while the list loads: the table says it is busy. */
   busy?: boolean;
-  /** The person arranges the table (columns, sort by several, filters), kept by the room. */
   view?: TableViewControl;
 }
 
 export type TableProps<Row> = TableBase<Row> &
   (
     | {
-        /**
-         * Makes the rows pickable: the table becomes a `grid`, each row one Tab stop with `aria-selected`; a click on the
-         * row (not on a control inside it), Enter or Space picks it, and the arrow keys, Home and End move between rows.
-         */
         onSelect?: (key: string) => void;
         virtual?: never;
       }
@@ -140,7 +89,6 @@ export type TableProps<Row> = TableBase<Row> &
 
 const LINK = '[data-row-link], .lt-row-link';
 
-/** Where an arrow, Home or End key moves from row `index` of `count`, or null when it doesn't move. */
 export function rowStep(key: string, index: number, count: number): number | null {
   const next = key === 'ArrowDown' ? index + 1 : key === 'ArrowUp' ? index - 1 : key === 'Home' ? 0 : key === 'End' ? count - 1 : null;
   return next === null || next < 0 || next >= count || next === index ? null : next;
@@ -149,7 +97,6 @@ export function rowStep(key: string, index: number, count: number): number | nul
 function moveFocus(event: React.KeyboardEvent<HTMLElement>, count: number, reveal?: (index: number) => void) {
   const target = event.target;
   if (!(target instanceof HTMLElement) || !target.matches(LINK)) return;
-  // A row's place in the list (an index, never money).
   const current = Number.parseInt(target.closest<HTMLElement>('tr[data-index]')?.dataset.index ?? '', 10);
   const next = Number.isNaN(current) ? null : rowStep(event.key, current, count);
   if (next === null) return;
@@ -165,7 +112,6 @@ function moveFocus(event: React.KeyboardEvent<HTMLElement>, count: number, revea
 
 type RenderRow<Row> = (row: Row, index: number, extra?: { ref: (node: HTMLTableRowElement | null) => void }) => React.ReactNode;
 
-/** A sorted column's mark, drawn (Volt's faces carry no ▲ ▼ glyphs): up for ascending, down for descending. */
 function SortMark({ order }: { order: ReturnType<typeof ariaSortOf> }) {
   const way = order === 'ascending' ? 'up' : order === 'descending' ? 'down' : null;
   return (
@@ -197,7 +143,6 @@ function WindowBody<Row>({
 }) {
   const body = React.useRef<HTMLTableSectionElement>(null);
   const [margin, setMargin] = React.useState(0);
-  // The list's distance from the page's top, which the window virtualiser counts from; measured after each layout.
   React.useLayoutEffect(() => {
     const measure = () => {
       const top = body.current ? body.current.getBoundingClientRect().top + window.scrollY : 0;
@@ -212,8 +157,6 @@ function WindowBody<Row>({
     estimateSize: () => virtual.estimate,
     overscan: virtual.overscan ?? 8,
     scrollMargin: margin,
-    // Before the window is measured (the first paint, a server render) assume a screen of about 16 rows, so the
-    // first rows draw at once instead of an empty list.
     initialRect: { width: 0, height: typeof window === 'undefined' ? virtual.estimate * 16 : window.innerHeight },
   });
   const items = virtualizer.getVirtualItems();
@@ -233,9 +176,7 @@ function WindowBody<Row>({
   );
 }
 
-/** A column's width, in CSS pixels, before the person sets one (a column shown after the others were sized). */
 const DEFAULT_WIDTH = 112;
-/** How far, in CSS pixels, a pressed header moves before it takes its column along. */
 const DRAG_START = 4;
 
 export function Table<Row>({
@@ -327,9 +268,6 @@ export function Table<Row>({
     edge.addEventListener('pointerup', up);
     edge.addEventListener('pointercancel', cancel);
   };
-  // A free column's header is dragged along the header row to move the column: pressed anywhere in it but its width's edge,
-  // it moves once the pointer has gone DRAG_START px, and drops just before or after the header it is let go over. A press
-  // that never moves that far stays a press (its sort key sorts). Fixed columns neither move nor take a drop.
   const dragFrom = (event: React.PointerEvent<HTMLElement>, key: string) => {
     const table = tableRef.current;
     if (
@@ -386,7 +324,6 @@ export function Table<Row>({
       const to = drop;
       mark(null);
       if (!moving) return;
-      // The press moved a column, so the click it ends in (dispatched right after this pointerup) is not a sort.
       const swallow = (e: MouseEvent) => {
         e.stopPropagation();
         e.preventDefault();
@@ -439,8 +376,6 @@ export function Table<Row>({
           const content = c.cell(row);
           return (
             <td {...c.cellMarks?.(row)} key={c.key} data-label={c.label} data-align={c.align ?? 'start'}>
-              {/* The cell lays out from the page's direction (its label mirrors); only the value is isolated, and only a
-                  left-to-right value takes the mono face. */}
               {i === 0 && rowHref ? (
                 <a className="lt-row-link" href={rowHref(row)}>
                   <bdi dir={c.ltr ? 'ltr' : undefined} data-ltr={c.ltr ? '' : undefined} className={c.ltr ? 'lt-mono' : undefined}>
@@ -493,8 +428,6 @@ export function Table<Row>({
               data-said={headSorts(c) ? c.label : undefined}
               onPointerDown={view && !c.fixed ? (e) => dragFrom(e, c.key) : undefined}
             >
-              {/* The header's drag area (the redesign's), drawn under its words and sort key: it shows the pointer can take
-                  the column, and holds the press. Pointer only: the keyboard moves a column from the table's settings. */}
               {view && !c.fixed ? <span className="lt-col-drag" role="button" aria-hidden="true" /> : null}
               {headSorts(c) ? (
                 <button type="button" className="lt-sort" aria-label={c.sortLabel} onClick={(e) => pressHead(c, e.shiftKey)}>
@@ -551,12 +484,10 @@ export function Table<Row>({
   );
 }
 
-/** The filters in force on the columns drawn, each with its column's key. */
 function askedFilters<Row>(view: TableViewControl, columns: readonly Column<Row>[]): [string, ColumnFilter][] {
   return Object.entries(view.value.filter ?? {}).filter(([key, f]) => filterAsks(f) && columns.some((c) => c.key === key));
 }
 
-/** Above an arranged table: a chip per filter in force (each takes its filter off), the count they leave, and the key (unless it is drawn at `keyAt`). */
 function TableTools<Row>({
   columns,
   view,
@@ -570,7 +501,6 @@ function TableTools<Row>({
   count: number;
   measure: () => Record<string, number>;
   caption: string;
-  /** With no filter in force: the key alone, which a wide table draws in its header row's start corner. */
   corner: boolean;
 }) {
   const { value, words } = view;
@@ -616,7 +546,6 @@ function TableTools<Row>({
   );
 }
 
-/** The table's settings key and its popover, wherever it is drawn. */
 function TableKey<Row>({
   columns,
   view,
@@ -647,7 +576,6 @@ function TableKey<Row>({
   );
 }
 
-/** What a key does on a pickable row at `index`: pick it, move to another row's index, or nothing (null). */
 export function gridKey(key: string, index: number, count: number): 'pick' | number | null {
   if (key === 'Enter' || key === ' ') return 'pick';
   if (key === 'ArrowDown') return Math.min(count - 1, index + 1);

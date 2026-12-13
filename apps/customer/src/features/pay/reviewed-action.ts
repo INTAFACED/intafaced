@@ -5,11 +5,6 @@ import type { MoneyKind } from './portal/access/money-step';
 import { payStepUp } from './portal/access/step-up-store';
 import { stepUpRequired, stepUpWords } from './portal/access/step-up-words';
 
-/**
- * What a reviewed action does, without its look: open the review (asking "Confirm it's you" first for money out), send
- * once while the same review is open, and close on a yes or an unknown answer. `ReviewedAction` in `./components` draws it
- * with the old kit; `./volt/parts` and `portal/volt/Review.tsx` draw the same steps with the Volt kit, so both behave exactly alike.
- */
 export function useReviewedAction<T>({
   perform,
   onConfirmed,
@@ -49,7 +44,6 @@ export function useReviewedAction<T>({
         onConfirmed?.(outcome.data);
         setOpened(false);
       } else if (outcome.reason === 'uncertain') {
-        // The answer is unknown: close the review so the recovery message and its check button are not covered.
         lifetime.current.opened = false;
         lifetime.current.review += 1;
         setOpened(false);
@@ -67,13 +61,11 @@ export function useReviewedAction<T>({
       setOpened(true);
       return;
     }
-    // Money out: confirm it's them first, then show the review.
     asking.current = true;
     void payStepUp.ensure(stepUp).then((confirmed) => {
       asking.current = false;
       if (!mounted.current || lifetime.current.disabled) return;
       if (!confirmed) {
-        // Declining is the person's own choice and needs no message; a page with no one to ask says what is needed.
         setResult(payStepUp.canAsk ? null : stepUpRequired());
         return;
       }
@@ -89,7 +81,6 @@ export function useReviewedAction<T>({
       setOpened(false);
     }
   }
-  /** The answer is unknown: nothing may be sent again until the person has checked. */
   const unknown = Boolean(result && !result.ok && result.reason === 'uncertain');
   return { opened, busy, result, unknown, open, close, confirm };
 }

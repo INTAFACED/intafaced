@@ -6,18 +6,6 @@ import { explainRefusal } from '@/lib/refusal-copy';
 import { haltPhrase } from '@/lib/pay-halts/model';
 import { loadPayHalts, readSetBody, setHalt } from '@/lib/pay-halts/server';
 
-/**
- * Pay halts: read them, stop an operation, and clear a halt with a second founder.
- *
- * Runs as the signed-in founder: svc-pay checks the caller is a live founder itself and records which one. The
- * rules that matter live in svc-pay and are surfaced here, not re-invented:
- *   - a halt is one founder and immediate (the fast stop);
- *   - clearing takes two different founders: the first answers `pending_confirmation`, a different founder repeating
- *     the same request applies it.
- * The console adds typed confirmation and a written reason (checked here as well as in the page), and reports
- * exactly what svc-pay answered. The page then re-reads; it never advances a state itself.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

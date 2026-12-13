@@ -2,23 +2,14 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `directDebits.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const mandateId = z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/);
 
-/**
- * `bank.directDebits.*` (BK-xfer-11, J-bank-06 #4): the person's Direct Debit mandates. Reads are `bank:read`; block,
- * unblock and a refund request are `bank:write`. Support's refund queue is `admin:read`. Setting a mandate up and
- * presenting a collection are the scheme speaking: they are signed job doors (`/internal/jobs/dd-sim/*`), never here.
- */
 export const amountString = z.string().regex(/^\d+(\.\d{1,18})?$/);
 
 export const DD_COLLECTION_STATUSES = ['upcoming', 'processing', 'collected', 'failed', 'rejected'] as const;
 
-/** A failed collection's fee: the owner has no failure fee table, so it is not set and nothing is charged. */
 export const DD_FAILURE_FEE_UNSET = 'bank.dd_failure_fee_unset';
 
 export const collectionView = z.object({
@@ -32,7 +23,6 @@ export const collectionView = z.object({
   status: z.enum(DD_COLLECTION_STATUSES),
   failureCode: z.string().nullable(),
   ledgerTxId: z.string().nullable(),
-  /** The partner's reference for the move that collected it, when the partner bank holds the money. */
   partnerMoveId: z.string().nullable(),
   presentedAt: z.string(),
   settledAt: z.string().nullable(),
@@ -69,7 +59,6 @@ export const BANK_DIRECT_DEBITS_BLOCK = defineProcedure({
     mandate: mandateView,
     rejected: z.array(z.string()),
     tooLate: z.array(z.object({ collectionId: z.string(), code: z.literal('bank.dd_too_late') })),
-    /** The partner the block was sent to, when it holds the money; null on the custodial layer. */
     sentTo: z.string().nullable(),
   }),
   samples: [

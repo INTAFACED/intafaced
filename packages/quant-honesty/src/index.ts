@@ -1,8 +1,3 @@
-/**
- * @intafaced/quant-honesty — §29 contract and refusal boundary.
- *
- * No engine, data lake, return calculation, or user surface lives here.
- */
 export {
   ALLOWED_STRATEGY_COMPARISON_ORDERS,
   FEE_MODEL_KINDS,

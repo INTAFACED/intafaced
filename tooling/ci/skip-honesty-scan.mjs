@@ -1,50 +1,4 @@
 #!/usr/bin/env node
-/**
- * SKIP HONESTY SCAN — a suite may skip itself, but not in private.
- *
- * THE FAILURE THIS EXISTS TO PREVENT
- *
- * `packages/db` has exactly one sanctioned Postgres probe, `postgresAvailable`.
- * It does two things a hand-rolled probe does not: it throws when `CI=true` or
- * `REQUIRE_POSTGRES=1`, so a missing database on CI is a red build rather than a
- * silent pass; and it journals its decision, so `pnpm verify` can name the suites
- * that did not run instead of letting turbo's "N successful" imply that they did.
- *
- * Five suites — svc-token, svc-pay, svc-p2p, svc-blueprint, svc-agents, all of
- * them money or identity paths — had instead copied the same eight-line helper:
- *
- *     async function reachable(): Promise<boolean> {
- *       const probe = postgres(URL, { max: 1, connect_timeout: 3, ... });
- *       try { await probe`SELECT 1`; return true; } catch { return false; }
- *       finally { await probe.end({ timeout: 2 }); }
- *     }
- *
- * `catch { return false }`. No `postgresRequired()`, no journal. On CI, where an
- * unreachable database is supposed to be a hard failure, those five suites would
- * have skipped in silence and been counted as passes. Nobody did that on purpose;
- * it is what copying the file next door produces, and it will happen again the
- * next time somebody adds a service.
- *
- * WHAT COUNTS AS A VIOLATION
- *
- * A test file that (a) decides whether to run based on something it probed, and
- * (b) does that probing itself instead of calling a shared, CI-aware, journalled
- * helper. Concretely: a `describe.skip` / `skipIf` / `runIf` / conditional
- * `describe` in a file that opens its own `postgres(...)` connection or its own
- * `createPublicClient(...)`, without importing `postgresAvailable` or
- * `devChainReachable`.
- *
- * WHAT IS EXPLICITLY NOT A VIOLATION
- *
- *   · Skipping. Skip guards are correct — a laptop without Docker must still be
- *     able to run the suite. The problem was never that suites skip; it is that
- *     they used to do it invisibly.
- *   · Building connections for the test body. A suite that has decided to run and
- *     then opens twenty clients is not deciding anything.
- *   · `it.skip` for a genuinely pending test. That is a to-do, not an outage.
- *
- * Exit 0 = every conditional skip is visible to the verdict. Exit 1 = one is not.
- */
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { PRIVATE_PROBE as KNOWN_PRIVATE_PROBE, UNJOURNALLED as KNOWN_UNJOURNALLED } from './unreported-suites.mjs';
@@ -54,7 +8,6 @@ const ROOTS = ['services', 'packages', 'apps', 'tooling'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.next', '.turbo', 'coverage', '.git', 'vendor']);
 const TEST_FILE = /\.(test|spec)\.(ts|tsx|mts|js|mjs)$/;
 
-/** The file decides, at suite or case level, whether to execute. Hard `it.skip` / `xit` stay out — those are pending, not a probe. */
 const CONDITIONAL_SKIP = [
   /describe\.skipIf\s*\(/,
   /describe\.runIf\s*\(/,
@@ -70,18 +23,12 @@ const CONDITIONAL_SKIP = [
   /=\s*[^;\n]*\?\s*(?:it|test)\.skip\s*:\s*(?:it|test)\b/,
 ];
 
-/** The file opens its own connection to the thing it is deciding about. */
 const PRIVATE_PROBE_SHAPES = [
   { re: /\bpostgres\s*\(\s*[^)]*connect_timeout/, what: 'its own Postgres connection with a connect timeout' },
   { re: /createPublicClient\s*\(/, what: 'its own JSON-RPC client' },
-  // A NATS probe was invisible here until a suite wrote one. The gate knew the
-  // two shapes that had already been written and nothing else, so the first
-  // hand-rolled probe against a third dependency passed unnoticed — which is
-  // the failure this gate exists to prevent, one dependency over.
   { re: /\bconnect\s*\(\s*\{[^}]*servers\s*:/, what: 'its own NATS connection' },
 ];
 
-/** The sanctioned, CI-aware, journalled probes. */
 const SANCTIONED = [/\bpostgresAvailable\b/, /\bdevChainReachable\b/, /\brecordInfraProbe\b/];
 
 /** @param {string} dir @param {string[]} out */
@@ -110,8 +57,6 @@ function walk(dir, out) {
 /** @type {string[]} */
 const files = [];
 for (const r of ROOTS) walk(join(ROOT, r), files);
-// Its own empty-scan guard: stale register entries only warn now (a fix never fails, owner decision 2026-10-27), so
-// they can no longer be what refuses a scan of nothing.
 if (files.length === 0) {
   console.error(
     `\n✖ SKIP HONESTY SCAN FAILED — scope is EMPTY: no test file under ${ROOTS.join(', ')}. A scan of nothing is not a pass.\n`,
@@ -119,12 +64,6 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-/**
- * The register of offenders this change was not permitted to fix — see
- * `tooling/ci/unreported-suites.mjs`. They do not fail the gate. They are also
- * not invisible: they print on every clean run, and both directions are checked
- * below — the list cannot grow, and it cannot outlive the problem it describes.
- */
 const known = new Map(KNOWN_PRIVATE_PROBE.map((e) => [e.file, e]));
 
 /** @type {{file: string, what: string}[]} */
@@ -155,13 +94,6 @@ for (const file of files) {
   }
 }
 
-/**
- * The other direction, and the one that matters in a year. An exemption whose
- * reason has gone stays forever by default and quietly covers the next offender
- * to land on that path. So: an entry that no longer violates, or names a file
- * that no longer exists, is reported with the line to delete. It warns rather
- * than fails: a fix never fails the build (owner decision 2026-10-27).
- */
 const stale = [];
 const seen = new Set(tolerated.map((t) => t.file));
 for (const entry of KNOWN_PRIVATE_PROBE) {
@@ -176,15 +108,6 @@ for (const entry of KNOWN_PRIVATE_PROBE) {
 const warn = (msg) => console.log(process.env.GITHUB_ACTIONS ? `::warning title=Skip honesty::${msg}` : `  ! ${msg}`);
 for (const s of stale) warn(`${s} Delete its PRIVATE_PROBE entry in tooling/ci/unreported-suites.mjs.`);
 
-/**
- * UNJOURNALLED half of the same debt register. skip-honesty only used to prune
- * PRIVATE_PROBE, so half the register could rot forever while the file header
- * claimed "it cannot go stale". Same rule, warning with the entry to delete:
- *   · entry names a missing file → warn (delete the entry)
- *   · file no longer conditionally skips → warn (debt paid; delete the entry)
- *   · file now journals via recordInfraProbe → warn (debt paid; delete the entry)
- * We do not grow UNJOURNALLED here — growth of silent skips is a different gate.
- */
 const unjStale = [];
 for (const entry of KNOWN_UNJOURNALLED) {
   const full = join(ROOT, entry.file);

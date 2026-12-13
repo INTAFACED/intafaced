@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 describe('RTL samples', () => {
   it('never reach a product source', () => {
     const root = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
-    // Test, harness and gallery files may use fixtures; anything shipped may not.
     const exempt = /(\.(test|spec|pw)\.|playwright|\/harness\/|\/gallery\/|^packages\/i18n\/)/;
     const importsFixtures = /@intafaced\/i18n\/(src\/)?fixtures|i18n\/src\/fixtures/;
     const hits: string[] = [];
@@ -24,9 +23,6 @@ describe('RTL samples', () => {
   });
 });
 
-// Other test runs in the same shard make and remove folders while this walk runs
-// (sbe-codec extracts Maven into `.tools/maven.extract-<pid>` and deletes it).
-// A folder or file that is gone by the time it is read was never a product source.
 const SKIP = new Set(['node_modules', 'dist', '.turbo', 'coverage', '.git', '.next', '.tools']);
 type ReadDir = (dir: string) => Dirent[];
 const readDir: ReadDir = (dir) => readdirSync(dir, { withFileTypes: true });
@@ -81,7 +77,6 @@ describe('the product-source walk', () => {
       const seen: string[] = [];
       const read: ReadDir = (dir) => {
         const entries = readDir(dir);
-        // Another run removes the folder right after its parent was listed.
         if (dir === join(root, 'packages/p')) rmSync(join(root, 'packages/p/vanishing'), { recursive: true });
         return entries;
       };

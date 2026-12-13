@@ -1,9 +1,3 @@
-//! J-academy-14: the staff desk for one learner, against a real database (`learners/learner-desk.db.test.ts`). Figures
-//! are TEST values, not owner settings.
-//!
-//! The desk's own calls run here as the TypeScript test calls `academy.learners`: notes, tags, the learners report and
-//! the page. The desk's changes that are other slices' calls (access records, the progress view, an item marked
-//! complete, a voided attempt) run through the door in `join_learner_desk.rs`.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -43,7 +37,6 @@ fn a_note_is_kept_for_staff_and_never_returned_to_the_learner_a_replay_keeps_one
         learner_desk::add_note(&desk, USER, body, "note:1", STAFF, now).unwrap(),
         1
     );
-    // Another note under the same key (a second agent on a stale page) refuses rather than vanishing.
     assert_eq!(
         code(learner_desk::add_note(
             &desk,
@@ -61,7 +54,6 @@ fn a_note_is_kept_for_staff_and_never_returned_to_the_learner_a_replay_keeps_one
     assert_eq!(n(&notes[0], "n"), 1);
     assert_eq!(s(&notes[0], "body"), body);
     assert_eq!(s(&notes[0], "authorId"), STAFF);
-    // The learner may not read the staff page.
     let d = door(Store::Pool(db.pool()), Json::obj([]));
     let mine = query(
         &d,

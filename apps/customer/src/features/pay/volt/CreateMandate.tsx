@@ -11,13 +11,11 @@ import { PayCopy, payCopy } from '../copy';
 import { cadenceWord, mandateFormDirty, submitCreateMandate } from '../MerchantBilling';
 import { PayDetails, PaySection, ReviewedAction } from './parts';
 
-/** A time picked in a datetime-local field, shown the way every other date in the portal is. */
 function localTime(value: string) {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? <DateTime value={date.toISOString()} /> : value;
 }
 
-/** Record an existing customer mandate on the Volt kit; shared by `/pay/subscriptions/new` and `MerchantBilling`. */
 export function CreateMandate({ pay, refresh, portal }: { pay: BusinessPayApi; refresh: () => void; portal?: PortalApi }) {
   const [expanded, setExpanded] = useState(false);
   const [customer, setCustomer] = useState('');

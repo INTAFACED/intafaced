@@ -12,7 +12,6 @@ import { fmtAmount, refusalCopy, type Loadable } from './deps';
 import { ledgerKindKey, sameAmount, sha256Hex, statementRange, sumByAsset, todayEnd } from './ledger';
 import { clockMinutes, dayTime } from './time';
 
-/** A note's classes by its tone, and a ledger change's by its direction. */
 const NOTE = { pending: 'lt-note', finished: 'lt-note', failed: 'lt-note lt-note-bad' } as const;
 const CHANGE = { in: 'lt-end lt-num lt-up', out: 'lt-end lt-num lt-down' } as const;
 
@@ -23,16 +22,10 @@ type Read =
   | { status: 'error' }
   | { status: 'ready'; entries: LedgerEntry[]; next: string | null; more: boolean; failed: boolean };
 
-/**
- * Ledger history (J-cex-spot-07 #6): every change to the person's available balances, newest first, each with the
- * ledger's own reference. Once every line is read, each asset's lines are added up and set beside its available balance,
- * so the person can see the list is whole. The statement export (#5) sits in the same tab.
- */
 export function LedgerTab({ balances }: { balances: Loadable<Record<string, BalanceEntry>> }) {
   const { t } = deskCopy.useCopy();
   const { timeZone } = usePreferences();
   const api = useDeskApi();
-  // The first page, read on arrival and on Reload; older pages are read onto it.
   const { resource, reload } = useResource((signal) => api.ledger({ limit: PAGE }, signal), `desk-ledger:${keyOf(api)}`);
   const [paged, setPaged] = useState<{ first: Resource<LedgerPage>; read: Read } | null>(null);
   const read: Read =
@@ -43,7 +36,6 @@ export function LedgerTab({ balances }: { balances: Loadable<Record<string, Bala
         : resource.status === 'failed'
           ? { status: 'error' }
           : { status: 'ready', entries: resource.data.entries, next: resource.data.nextCursor, more: false, failed: false };
-  // Only the newest request may answer: a Reload makes any older page that lands later moot.
   const latest = useRef(0);
   const again = () => {
     latest.current += 1;
@@ -56,7 +48,6 @@ export function LedgerTab({ balances }: { balances: Loadable<Record<string, Bala
     setPaged({ first, read: { status: 'ready', entries: after, next: cursor, more: true, failed: false } });
     const result = await api.ledger({ limit: PAGE, cursor });
     if (latest.current !== mine) return;
-    // An older page that fails keeps the lines already shown, and says so.
     if (!result.ok) return setPaged({ first, read: { status: 'ready', entries: after, next: cursor, more: false, failed: true } });
     setPaged({
       first,
@@ -127,7 +118,6 @@ export function LedgerTab({ balances }: { balances: Loadable<Record<string, Bala
   );
 }
 
-/** With every line read: each asset's lines added up, beside its available balance. */
 function Totals({ entries, balances }: { entries: LedgerEntry[]; balances: Loadable<Record<string, BalanceEntry>> }) {
   const { t } = deskCopy.useCopy();
   const sums = sumByAsset(entries);
@@ -170,12 +160,10 @@ function Totals({ entries, balances }: { entries: LedgerEntry[]; balances: Loada
 
 type Asked = { status: 'idle' } | { status: 'busy' } | { status: 'job'; job: StatementJob } | { status: 'refused'; text: string };
 
-/** Statement export (J-cex-spot-07 #5): pick the days, ask once, then save the file the service built. */
 function Statement() {
   const { t } = deskCopy.useCopy();
   const api = useDeskApi();
   const [open, setOpen] = useState(false);
-  // The minute the dialog opened: a range that ends today ends here, so asking twice is the same range.
   const [asOf, setAsOf] = useState(() => new Date());
   const [fromDay, setFromDay] = useState('');
   const [toDay, setToDay] = useState('');
@@ -202,7 +190,6 @@ function Statement() {
   async function save(job: StatementJob) {
     const result = await api.statementFile(job.id);
     if (!result.ok) return setSaved(t('Statement save failed'));
-    // The file must be the one the job fingerprinted; anything else is not saved.
     if (result.data.sha256 !== job.sha256 || (await sha256Hex(result.data.csv)) !== job.sha256)
       return setSaved(t('Statement save mismatch'));
     const url = URL.createObjectURL(new Blob([result.data.csv], { type: 'text/csv;charset=utf-8' }));

@@ -21,15 +21,6 @@ import {
   CATEGORIES_REASON_MAX,
 } from '@/lib/notify/notices-model';
 
-/**
- * ANNOUNCEMENT DESK (SP-status-03).
- *
- * Write an announcement filed under one of the founders' categories (or none), ask for the approval its publish spends,
- * approve another founder's request, publish. A published announcement is on the public notice board once, with its kind
- * and category, or, written for P2P merchants, read signed in by active P2P merchants alone and on no public read. The category list is an owner value: blank means the kinds alone, and svc-notify then refuses any
- * category. Incidents and maintenance have their own desks.
- */
-
 function Outcome({ reply }: { reply: IncidentDeskReply | null }) {
   if (!reply) return null;
   if (reply.ok)
@@ -133,7 +124,6 @@ function DraftForm({
   onSubmit,
 }: {
   categories: NoticeCategories | null;
-  /** Null when svc-notify's list could not be read: everyone is still offered, no member audience is. */
   audiences: readonly AudienceOption[] | null;
   basis: string | null;
   busy: boolean;
@@ -145,7 +135,6 @@ function DraftForm({
   const [audience, setAudience] = useState<Audience>('everyone');
   const check = checkAnnouncementDraft({ title, body, category: category === '' ? null : category, audience });
   const merchants = audiences?.find((a) => a.id === 'p2p-merchants') ?? null;
-  // A choice the desk no longer offers (the list was read again and P2P merchants went unavailable) is never sent.
   const audienceOk = audience === 'everyone' || merchants?.available === true;
   const listed = categories?.list ?? [];
   return (
@@ -271,10 +260,7 @@ export function NotifyNoticesDesk({ initial }: { initial: NoticesDeskView }) {
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<IncidentDeskReply | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Approvals this founder approved on this visit: identity lists a decided approval to its requester only.
   const [decided, setDecided] = useState<readonly PublishApproval[]>([]);
-  // Each form clears only after its own change lands. The category form also reloads after a stale-revision refusal, so
-  // the next try names the revision it now shows; the draft form keeps what was typed through a categories change.
   const [categoriesKey, setCategoriesKey] = useState(0);
   const [draftKey, setDraftKey] = useState(0);
 

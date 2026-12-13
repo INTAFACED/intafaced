@@ -86,7 +86,6 @@ async function openHistory(fills: VenueFill[], desk: { onTrade: () => void }) {
 
 describe('History on the perp desk (J-derivatives-01 #11)', () => {
   it('keeps the closed position at its own fees while a new position on the same market is open', async () => {
-    // Open 0.053 long, close 40% and then the rest, then open a new 0.053 long, as the desk walk did.
     const fills = [
       fill({ side: 'buy', venueFee: '0.0715', builderFee: '0.0079', filledAt: '2026-11-30T10:00:00.000Z' }),
       fill({
@@ -118,7 +117,6 @@ describe('History on the perp desk (J-derivatives-01 #11)', () => {
   });
 
   it('lists the newest trade first, a dash for a trade that only opens a position, and each trade’s plain time (#13539)', async () => {
-    // As the venue answers: oldest first, two of them in the same moment.
     await openHistory(
       [
         fill({ fillId: 'open' }),

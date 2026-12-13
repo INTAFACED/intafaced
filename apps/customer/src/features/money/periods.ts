@@ -1,4 +1,3 @@
-/** Time windows for spending: named presets so nobody has to type two timestamps. All times are UTC instants. */
 export const PERIOD_PRESETS = ['7d', '30d', 'month', 'lastMonth'] as const;
 export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
 

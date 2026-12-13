@@ -1,7 +1,3 @@
-/**
- * What the customer app's `features/account/verification-guards.ts` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 
 export const uuid = z.string().guid();
@@ -30,7 +26,6 @@ export const verificationRecord = z.object({
 });
 export const verificationStatusSchema = z.object({
   tier: verificationTier,
-  // `tradingOnly`: the level was cleared by the trading checks alone (J-cex-spot-01 #3), so it is for trading.
   tradingOnly: z.boolean().optional(),
   records: z.array(verificationRecord),
 });

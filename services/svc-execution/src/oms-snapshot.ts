@@ -1,12 +1,3 @@
-/**
- * OMS venue book-snapshot observation door.
- *
- * A VenueBookSnapshot is a rumour with a timestamp — never a mid, never a
- * mark, never a ledger input (Doctrine §0.6). Missing injection / throw is
- * observe_failed, not an invented book. Empty bids/asks stay empty.
- * `sequenced: false` / `sequence: -1` stay as the street sent them (not 0).
- * Internal venues refused. Symbol is required — snapshotBook is per-instrument.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { VenueBookSnapshot } from '@intafaced/venue-contracts';
 

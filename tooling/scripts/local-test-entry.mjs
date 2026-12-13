@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * How a tester signs in to a local test build as a LOCAL TEST founder (J-home-ia-11 #2), with no injected cookie or
- * device: the steps the customer sign-in page's "Tester build" panel names.
- *
- *   node tooling/scripts/local-test-entry.mjs code a|b     a one-time sign-in code for founder a or b
- *   node tooling/scripts/local-test-entry.mjs device a|b   the device code identity mailed to that founder for a new browser
- *
- * The handle and password are in the stack's founders.json. Signing in on a browser identity has not seen asks for a
- * device code, which identity mails only to a confirmed address, so `code` first confirms the founder's address once
- * through identity's own doors (it asks for the link and opens what the stack's LOCAL-TEST outbox received), as a person
- * would. `device` reads the newest unexpired device code from that outbox. Both refuse anything but the active local
- * test stack (makeContext in local-test-gates.mjs) and print no password or second-factor secret.
- */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,17 +6,12 @@ import { FOUNDER_VAULT_NAME } from './local-test-founders.mjs';
 import { approverSessions, founderSignIns, founderTotp, makeContext } from './local-test-gates.mjs';
 import { readLatestEmailConfirmToken } from './local-test-state.mjs';
 
-/** The stack identity's LOCAL-TEST mail file, kept in local-test-facts.mjs. */
 import { OUTBOX_NAME } from './local-test-facts.mjs';
 
 export { OUTBOX_NAME };
 const CONFIRM_WAIT_MS = 20_000;
 const DEVICE_WAIT_MS = 10_000;
 
-/**
- * The LOCAL-TEST new-device-code lines to `email` in `text` (services/svc-identity/src/auth/local-mail.ts), oldest first,
- * as { expires, code }. The address is matched as local-test-state.mjs matches a confirm link: trimmed, any case.
- */
 export function deviceCodesMailedTo(text, email) {
   const want = String(email ?? '')
     .trim()
@@ -44,7 +26,6 @@ export function deviceCodesMailedTo(text, email) {
     }));
 }
 
-/** The newest device code in `text` for `email` that has not expired at `now`, or null. */
 export function waitingDeviceCode(text, email, now = new Date()) {
   const live = deviceCodesMailedTo(text, email).filter((m) => m.code && m.expires && Date.parse(m.expires) > now.getTime());
   return live.at(-1) ?? null;
@@ -64,7 +45,6 @@ function founderOf(ctx, key) {
   return founder;
 }
 
-/** Confirms founder `key`'s address through identity's own doors, once. Returns 'confirmed' or 'already confirmed'. */
 export async function confirmFounderAddress(ctx, key) {
   const founder = founderOf(ctx, key);
   const token = (await approverSessions(ctx))[key].token;
@@ -78,7 +58,6 @@ export async function confirmFounderAddress(ctx, key) {
   const until = Date.now() + CONFIRM_WAIT_MS;
   let confirmToken;
   while ((confirmToken = readLatestEmailConfirmToken(outbox(ctx), founder.email)) === before) {
-    // Identity answers without mailing an address that is already confirmed, so another run may have got there first.
     if (Date.now() > until) {
       if (await verified()) return 'already confirmed';
       throw new Error(`no confirmation email reached ${OUTBOX_NAME} for ${founder.handle}`);
@@ -101,10 +80,8 @@ async function main() {
   if (cmd === 'code') {
     const address = await confirmFounderAddress(ctx, key);
     console.log(`LOCAL TEST founder ${founder.handle}: address ${address}`);
-    // Last, after the sign-ins above, so no local tool spends this step before the tester does.
     console.log(`one-time code: ${await founderTotp(ctx, key, founder.totpSecret)} (about 30 seconds; a used code never works twice)`);
   } else {
-    // Identity's mail relay writes the line just after the sign-in answers, so a code that is not there yet is waited for.
     const until = Date.now() + DEVICE_WAIT_MS;
     let waiting;
     while (!(waiting = waitingDeviceCode(outbox(ctx), founder.email)) && Date.now() < until) {

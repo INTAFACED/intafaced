@@ -2,16 +2,8 @@ import { confirmPhrase, packetExpired, type ApprovalPacket, type DeskRequest } f
 import { REASON_MAX, REASON_MIN } from '@/lib/approval-fields';
 import type { StepName } from '../approval-types';
 
-/**
- * Which buttons a founder may press right now, and why not. Pure, so every disabled state is a test.
- *
- * These gates are friction and clarity, not authority: identity and the target service decide who may do what,
- * and the BFF re-checks the typed phrase. A button that is enabled here can still be refused there.
- */
-
 export type Role = 'requester' | 'approver' | 'unknown';
 
-/** The founder who made the request is the requester; anyone else holding the packet is the second founder. */
 export function roleFor(packet: ApprovalPacket, userId: string): Role {
   if (userId.trim() === '') return 'unknown';
   return packet.requesterId.toLowerCase() === userId.toLowerCase() ? 'requester' : 'approver';
@@ -50,11 +42,6 @@ export interface StepGateInput {
   readonly now: Date;
 }
 
-/**
- * Approve and reject are the second founder's; withdraw is the requester's undo. Execute is open to either
- * (identity decides whether the approval exists), except opening a KYC document, which only its requester runs. Reject and withdraw never need the typed phrase: undoing must
- * never be harder than doing.
- */
 export function stepGate(input: StepGateInput): Gate {
   const { step, packet, userId } = input;
   const role = roleFor(packet, userId);
@@ -68,7 +55,6 @@ export function stepGate(input: StepGateInput): Gate {
   if (packetExpired(packet, input.now)) return { ok: false, why: 'This approval has expired. Start a new request.' };
   if (step === 'approve' && role === 'requester')
     return { ok: false, why: 'You made this request. A different founder has to approve it.' };
-  // A document opens on the console of the founder who asked for it, never on the approver's (identity refuses that too).
   if (step === 'execute' && packet.request.kind === 'identity.kyc_document.open' && role !== 'requester')
     return { ok: false, why: 'Only the founder who asked to open this document can open it.' };
   if (input.confirm !== confirmPhrase(packet.request))
@@ -76,7 +62,6 @@ export function stepGate(input: StepGateInput): Gate {
   return { ok: true };
 }
 
-/** Short, non-identifying form of an identity user id for display. */
 export function shortId(id: string | null): string {
   if (!id) return 'nobody yet';
   return id.length > 13 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
@@ -88,5 +73,4 @@ export function describePacketStatus(role: Role): string {
   return 'Your signed-in identity is not known here, so the console cannot tell which side you are.';
 }
 
-/** Re-exported so views import one place. */
 export type { DeskRequest };

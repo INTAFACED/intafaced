@@ -15,15 +15,7 @@ import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * Lost, won, and shortfall outcomes against the real pay tables and MemoryLedger.
- * These fail on main: a lost dispute did not debit the merchant, a won dispute
- * did not restore it, and a short pot refused instead of posting the shortfall.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
-// Main loads every up migration. That includes 0009_pay_submerchant_tree.sql,
-// which createMerchant needs for parent_merchant_id.
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -38,10 +30,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   if (envUrl) {
     const parsed = new URL(envUrl);
     const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-    // createTestDatabase refuses an admin connection whose database does not
-    // end in _test. The shared lead Postgres (test-db.env) is named "test";
-    // the same server already has intafaced_test, and the per-run database
-    // is created from that admin connection.
     if (!name.endsWith('_test')) parsed.pathname = '/intafaced_test';
     return { url: parsed.toString(), stop: async () => undefined };
   }

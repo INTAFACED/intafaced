@@ -1,0 +1,135 @@
+import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Icon, Key, Note, type IconName } from '@intafaced/ui/app';
+import { AppScope } from '../../../shared/app-system';
+
+const InApp = createContext(false);
+
+export function AppFrame({ children }: { children: ReactNode }) {
+  const inside = useContext(InApp);
+  if (inside) return <>{children}</>;
+  return (
+    <InApp.Provider value={true}>
+      <AppScope>{children}</AppScope>
+    </InApp.Provider>
+  );
+}
+
+const DISC: Record<'empty' | 'error' | 'refused', IconName> = { empty: 'clock', error: 'alert', refused: 'lock' };
+
+export function StateNote({
+  kind,
+  testId,
+  title,
+  body,
+  code,
+  action,
+  onRetry,
+  retryLabel,
+  lead = false,
+}: {
+  kind: 'empty' | 'error' | 'refused';
+  testId?: string;
+  title: ReactNode;
+  body?: ReactNode;
+  code?: string;
+  action?: { label: string; href: string };
+  onRetry?: () => void;
+  retryLabel?: string;
+  lead?: boolean;
+}) {
+  const key = action ? (
+    lead ? (
+      <Key variant="lime" href={action.href}>
+        {action.label}
+      </Key>
+    ) : (
+      <Key variant="grey" href={action.href}>
+        {action.label}
+      </Key>
+    )
+  ) : onRetry ? (
+    <Key variant="grey" onClick={onRetry}>
+      {retryLabel}
+    </Key>
+  ) : undefined;
+  const sub =
+    body !== undefined || code ? (
+      <>
+        {body}
+        {code ? (
+          <>
+            {body !== undefined ? ' ' : null}
+            <span className="app-t3">{code}</span>
+          </>
+        ) : null}
+      </>
+    ) : undefined;
+  return (
+    <div data-slot="state-block" data-kind={kind} data-testid={testId} role={kind === 'error' ? 'alert' : undefined}>
+      <Note center tight disc={DISC[kind]} name={title} sub={sub} keys={key} />
+    </div>
+  );
+}
+
+export function AmountText({
+  value,
+  hidden,
+  gain = false,
+  direction,
+}: {
+  value: string;
+  hidden: boolean;
+  gain?: boolean;
+  direction?: 'in' | 'out';
+}) {
+  return (
+    <span data-slot="amount" data-direction={direction} className={gain ? 'app-num app-mask app-gain' : 'app-num app-mask'}>
+      {hidden ? '••••' : value}
+    </span>
+  );
+}
+
+const SideSlot = createContext<HTMLElement | null>(null);
+
+export function ActivityFrame({ title, head, children }: { title: string; head?: ReactNode; children: ReactNode }) {
+  const [side, setSide] = useState<HTMLDivElement | null>(null);
+  return (
+    <div className="app-grid">
+      <div className="app-c8">
+        <section className="app-panel">
+          <div className="app-panel__head">
+            <h2 className="app-head">{title}</h2>
+          </div>
+          {head}
+          <SideSlot.Provider value={side}>{children}</SideSlot.Provider>
+        </section>
+      </div>
+      <div className="app-c4 app-stack app-stack--col app-actside" ref={setSide} />
+    </div>
+  );
+}
+
+export function Side({ children }: { children: ReactNode }) {
+  const at = useContext(SideSlot);
+  return at ? createPortal(children, at) : null;
+}
+
+export function SidePanel({ title, label, children }: { title: ReactNode; label?: string; children: ReactNode }) {
+  return (
+    <section className="app-panel" aria-label={label}>
+      <div className="app-panel__head">
+        <h2 className="app-head">{title}</h2>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function KindMark({ icon }: { icon: IconName }) {
+  return (
+    <span className="app-row__lead" aria-hidden="true">
+      <Icon name={icon} small />
+    </span>
+  );
+}

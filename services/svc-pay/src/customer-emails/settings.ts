@@ -4,10 +4,6 @@ import { iso } from '../merchant-ops/money.js';
 import { assertPermission, type MerchantCaller } from '../merchant-ops/roles.js';
 import { automaticReceipts } from './receipt.js';
 
-/**
- * Which customer emails a merchant sends. Each switch stays unset until they
- * choose. Nothing here is an address.
- */
 export interface CustomerEmailSettings {
   readonly receipts: boolean | null;
   readonly refunds: boolean | null;
@@ -52,7 +48,6 @@ export class CustomerEmailSettingsService {
     return view(rows[0]);
   }
 
-  /** Same values again keep the same updatedAt. An empty patch is refused. */
   async set(caller: MerchantCaller, patch: CustomerEmailPatch): Promise<CustomerEmailSettings> {
     assertPermission(caller, 'notifications.manage');
     const receiptsSet = patch.receipts !== undefined;

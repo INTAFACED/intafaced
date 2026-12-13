@@ -160,8 +160,6 @@ describe('limit / fee-tier dual-control (R-onboard)', () => {
   it(
     'boot path installs the hitch; mill door names a second actor',
     async () => {
-      // The booted service serves both doors on the shared approvals: no approval, or one the service never issued,
-      // refuses before anything is read or written.
       const boot = await bootIdentity();
       const op = boot.appRouter.createCaller(await contextWith(['admin:compliance'], { userId: ACTOR, mfa: true }));
       const before = boot.queries.length;
@@ -176,7 +174,6 @@ describe('limit / fee-tier dual-control (R-onboard)', () => {
       const unissued = await op
         .changeFeeTier({ rank: 3, feeDiscountBps: 150, approvalId: 'appr-x', operationId: 'op-x' })
         .catch((e: unknown) => e);
-      // The approvals are the service's own (its action_approvals table): an approval it never issued is not found.
       expect(unissued).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringMatching(/approval not found/) });
       expect(boot.queries.slice(before).some((q) => /rank_thresholds/i.test(q.text))).toBe(false);
     },
@@ -203,7 +200,6 @@ describe('limit / fee-tier dual-control (R-onboard)', () => {
     const missing = await op.changeFeeTier({ rank: 3, feeDiscountBps: 150 }).catch((e: unknown) => e);
     expect(missing).toMatchObject({ code: 'PRECONDITION_FAILED' });
     expect((missing as { cause?: { code?: string } }).cause?.code).toBe(ACTION_APPROVAL_MISSING);
-    // No invented bps or multiplier: the door needs the value named.
     await expect(op.changeFeeTier({ rank: 3, approvalId: 'appr-1', operationId: 'op-1' } as never)).rejects.toMatchObject({
       code: 'BAD_REQUEST',
     });
@@ -213,7 +209,6 @@ describe('limit / fee-tier dual-control (R-onboard)', () => {
     expect(sql.writes).toBe(0);
     expect(consumed).toEqual([]);
 
-    // With a second person's approval, each change spends it for its own target.
     await expect(op.changeFeeTier({ rank: 3, feeDiscountBps: 150, approvalId: 'appr-1', operationId: 'op-1' })).resolves.toEqual({
       rank: 3,
       feeDiscountBps: 150,

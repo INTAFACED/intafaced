@@ -1,15 +1,6 @@
 import type { FounderCallFailure } from '@/lib/desk';
 import { explainRefusal, type RefusalView } from '@/lib/refusal-copy';
 
-/**
- * Plain-English answers for what svc-support says back to a founder acting on a ticket or an article.
- *
- * svc-support names a refusal with a dotted code (`support.transition_illegal`) in the message of its answer. This turns
- * each code the desk can receive into a title, what it means and what to do next, and says whether anything changed.
- * A refusal this file does not know falls through to the general answers in `explainRefusal`, never to a raw code.
- */
-
-/** The sentence a founder reads when svc-support says the session lacks the support permission. Said the same everywhere. */
 export const SUPPORT_OPS_FORBIDDEN = 'Your console session does not have support operations permission';
 
 export const SUPPORT_OPS_FORBIDDEN_BODY =
@@ -264,12 +255,10 @@ export function supportCodeOf(message: string, code: string | null): string | nu
   return SUPPORT_CODE.exec(message)?.[0] ?? (code && SUPPORT_CODE.test(code) ? code : null);
 }
 
-/** Every non-ok answer to a support write or read, as a view the page and the BFF share. Never a success, never a raw code. */
 export function explainSupportFailure(result: FounderCallFailure<unknown>): RefusalView {
   switch (result.kind) {
     case 'forbidden': {
       const staffCode = supportCodeOf(result.refusal.message, result.refusal.code);
-      // A refusal svc-support names (not a lead, not the request's owner) is that refusal, not a missing permission.
       if (staffCode && BY_SUPPORT_CODE[staffCode]) return { ...BY_SUPPORT_CODE[staffCode], code: staffCode, changed: 'no' };
       if (result.refusal.status === 401) return explainRefusal('admin.session_required', 401, false);
       return {

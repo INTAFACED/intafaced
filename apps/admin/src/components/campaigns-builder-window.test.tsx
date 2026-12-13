@@ -3,16 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Campaign } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignBuilder } from './campaigns-builder';
 
-// intafaced#11923: the builder read a window's start and end one at a time, so a window across the autumn clock change's
-// repeated hour came back ending before it starts.
-// No DOM here (vitest.config.ts), so the builder runs as a plain function: its state holds what it opened with, and the
-// time tab's form is submitted by calling its handler. What it sends to svc-campaigns is what is checked.
 vi.mock('react', async (actual) => ({
   ...(await actual<typeof import('react')>()),
   useState: <T,>(initial: T | (() => T)) => [typeof initial === 'function' ? (initial as () => T)() : initial, () => {}],
   useEffect: () => {},
-  // A plain function call is the server's first render: a store reads its server value (useHydrated is false, as the
-  // builder's mount effect never ran here before either).
   useSyncExternalStore: <T,>(_subscribe: unknown, _get: () => T, getServer: () => T) => getServer(),
   useCallback: <F,>(f: F) => f,
 }));
@@ -25,7 +19,6 @@ vi.mock('@/lib/campaigns-ops/builder-browser', () => ({
   fetchCampaignDetail: async () => null,
 }));
 
-// 01:00–01:59 on 25 October 2026 happens twice in London: 00:00Z–00:59Z (summer time), then 01:00Z–01:59Z (winter time).
 const stored = (startsAt: string, endsAt: string | null): Campaign => ({
   id: 'cmp_1',
   name: 'TEST',
@@ -59,7 +52,6 @@ function formOf(node: ReactNode): { onSubmit: (e: unknown) => void; 'data-testid
   return formOf(props.children);
 }
 
-/** Opens the builder on a stored window and saves the time tab untouched; the window it sends back. */
 async function resave(startsAt: string, endsAt: string | null) {
   sent.length = 0;
   const campaign = stored(startsAt, endsAt);
@@ -74,7 +66,6 @@ async function resave(startsAt: string, endsAt: string | null) {
 
 describe('a campaign window across the autumn clock change, saved again untouched (#11923)', () => {
   it('keeps a 20-minute window from the first pass of the repeated hour into the second', async () => {
-    // Shown as 01:50 to 01:10: the end only follows the start on its second pass.
     expect(await resave('2026-10-25T00:50:00.000Z', '2026-10-25T01:10:00.000Z')).toEqual({
       startsAt: '2026-10-25T00:50:00.000Z',
       endsAt: '2026-10-25T01:10:00.000Z',

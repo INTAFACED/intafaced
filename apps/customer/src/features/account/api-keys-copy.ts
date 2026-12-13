@@ -37,6 +37,24 @@ const messages = {
   colEnds: 'Ends',
   colLastUsed: 'Last used',
   colState: 'State',
+  colCanDo: 'Can do',
+  colKey: 'Key',
+  rotate: 'Rotate',
+  safeOneKey: 'One key for each program',
+  safeReadOnly: 'Read only, unless it must trade',
+  safeIps: 'Add the IP addresses it calls from',
+  safeRevokeUnused: 'Revoke a key you no longer use',
+  canTitle: 'What a key can do',
+  canRead: 'Read only',
+  canReadWhat: 'Balances, orders and history. It cannot place or cancel orders or change anything.',
+  canTrade: 'Read and trade',
+  canChosen: 'Chosen permissions',
+  capShort: '{live} of {limit} keys',
+  canTradeWhat: 'Also places and cancels orders.',
+  canNever: 'Never',
+  sandboxTitle: 'Try it on TEST first',
+  sandboxName: 'Sandbox',
+  sandboxWhat: 'A named place to try the API with TEST money. Nothing in a sandbox reaches your real balances.',
   modeLive: 'Live',
   modeSandbox: 'Test',
   anyIp: 'Any address',
@@ -64,7 +82,6 @@ const messages = {
   scopesLoading: 'Reading the permissions a key may hold',
   accessRead: 'reads',
   accessWrite: 'acts',
-  /** A permission in plain words, "<area>: <action>"; the raw scope follows it in small type, for the API reference. */
   scopeWords: '{area}: {action}',
   scopeArea_identity: 'Your profile and security',
   scopeArea_ledger: 'Your balances and history',
@@ -283,9 +300,26 @@ const messages = {
   'changeRefused.identity.delegated_refused': 'Sign in on this device. An API key or a sub-account cannot change keys.',
 } as const;
 
-/** Spanish and French for the key list's revoke, the key detail and its end date (DV-keys-03). */
 const written = {
   es: {
+    colCanDo: 'Qué puede hacer',
+    colKey: 'Clave',
+    rotate: 'Rotar',
+    safeOneKey: 'Una clave para cada programa',
+    safeReadOnly: 'Solo lectura, salvo que deba operar',
+    safeIps: 'Añade las direcciones IP desde las que llama',
+    safeRevokeUnused: 'Revoca la clave que ya no uses',
+    canTitle: 'Qué puede hacer una clave',
+    canRead: 'Solo lectura',
+    canReadWhat: 'Saldos, órdenes e historial. No puede crear ni cancelar órdenes ni cambiar nada.',
+    canTrade: 'Lectura y operación',
+    canChosen: 'Permisos elegidos',
+    capShort: '{live} de {limit} claves',
+    canTradeWhat: 'También crea y cancela órdenes.',
+    canNever: 'Nunca',
+    sandboxTitle: 'Pruébalo primero en TEST',
+    sandboxName: 'Sandbox',
+    sandboxWhat: 'Un espacio con nombre para probar la API con dinero TEST. Nada de un sandbox llega a tus saldos reales.',
     permissionsTableLink: 'Ver qué puntos finales alcanza cada permiso',
     idempotencyGuideLink: 'Cómo reintentar órdenes de API de forma segura con Idempotency-Key',
     colActions: 'Acciones',
@@ -359,6 +393,24 @@ const written = {
       'Inicia sesión en este dispositivo. Una clave de API o una subcuenta no puede cambiar claves.',
   },
   fr: {
+    colCanDo: 'Peut faire',
+    colKey: 'Clé',
+    rotate: 'Renouveler',
+    safeOneKey: 'Une clé par programme',
+    safeReadOnly: 'Lecture seule, sauf s’il doit trader',
+    safeIps: 'Ajoutez les adresses IP d’où il appelle',
+    safeRevokeUnused: 'Révoquez une clé que vous n’utilisez plus',
+    canTitle: 'Ce qu’une clé peut faire',
+    canRead: 'Lecture seule',
+    canReadWhat: 'Soldes, ordres et historique. Elle ne peut ni passer ni annuler d’ordre, ni rien changer.',
+    canTrade: 'Lecture et trading',
+    canChosen: 'Permissions choisies',
+    capShort: '{live} clés sur {limit}',
+    canTradeWhat: 'Passe et annule aussi des ordres.',
+    canNever: 'Jamais',
+    sandboxTitle: 'Essayez d’abord en TEST',
+    sandboxName: 'Sandbox',
+    sandboxWhat: 'Un espace nommé pour essayer l’API avec de l’argent TEST. Rien d’un sandbox n’atteint vos soldes réels.',
     permissionsTableLink: 'Voir quels points d’accès chaque autorisation atteint',
     idempotencyGuideLink: 'Comment relancer des ordres API en toute sécurité avec Idempotency-Key',
     colActions: 'Actions',
@@ -434,7 +486,6 @@ const written = {
 
 export const apiKeysCopy = defineCopy('account.api-keys', messages, written);
 export type ApiKeysCopyKey = keyof typeof messages;
-/** A sentence with no placeholder, which a refusal or a notice can name on its own. */
 export type ApiKeysPlainKey = {
   [K in ApiKeysCopyKey]: (typeof messages)[K] extends `${string}{${string}` ? never : K;
 }[ApiKeysCopyKey];
@@ -443,10 +494,6 @@ type ScopeWordKey = Extract<ApiKeysPlainKey, `scopeArea_${string}` | `scopeActio
 const isScopeWordKey = (key: string): key is ScopeWordKey =>
   (key.startsWith('scopeArea_') || key.startsWith('scopeAction_')) && Object.prototype.hasOwnProperty.call(messages, key);
 
-/**
- * A permission named in plain words ("Trading: make changes") in place of its raw scope (`trade:write`), so a first-time
- * trader can choose a key's permissions. A scope this app has no words for yet is shown as it is, never hidden.
- */
 export function scopeWords(t: (typeof apiKeysCopy)['t'], scope: string): string {
   const [area, action, ...rest] = scope.split(':');
   const areaKey = `scopeArea_${area}`,

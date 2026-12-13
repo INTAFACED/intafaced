@@ -1,9 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ApiClient } from '../../shared/api';
 import type { JournalRead } from '../../shared/minimal-original-journal';
-import { Button } from '@intafaced/ui/lit';
-import { Sheet } from '@intafaced/ui/lit/templates';
-import { Loading } from './kit-parts';
+import { Button, Loading, Sheet } from './security-parts';
 import { currentRoute } from '../../shared/route-watch';
 import { useMounted, useTimeout } from '../../shared/outside';
 import { useRouteDeparture } from '../../shared/route-departure';
@@ -60,10 +58,6 @@ type CurrentState = Readonly<{
   status: 'loading' | 'failed' | 'revoked' | 'not-revoked' | 'missing';
 }>;
 
-/** Inventory admission and direct-response proof have separate lifetimes.
- * Closing private Review retires its transport, while a verified result can
- * still authorize exact local cleanup. A later owner list never supplies proof.
- */
 export function useApiKeyRevocation(options: Options) {
   const latest = useRef(options);
   latest.current = options;
@@ -188,7 +182,6 @@ export function useApiKeyRevocation(options: Options) {
     () => {
       const captured = contextRef.current;
       if (!captured) return;
-      // Observe replacement even if a batched A→B→A ends with identical bytes.
       retireReview();
       retireCurrentRead();
       knownRef.current = null;
@@ -237,8 +230,6 @@ export function useApiKeyRevocation(options: Options) {
     if (!dialog || !contextCurrent(dialog.review.context) || dialogRef.current !== dialog) return;
     retireReview();
     refreshSaved(dialog.review.context);
-    // Capture the source at admission: the row is disabled before Dialog's
-    // passive effect can remember it. Return only to this still-current row.
     arrivalRef.current =
       dialog.phase === 'review'
         ? Object.freeze({ kind: 'source', context: dialog.review.context, review: dialog.review })
@@ -273,16 +264,13 @@ export function useApiKeyRevocation(options: Options) {
         setNotice(true);
         return;
       }
-      // This receipt cannot supply a second write after its one captured request.
       spentInventory.current = review.inventory;
       let proof: DirectApiKeyRevokeProof | null = null;
       try {
         const result = await revokeApiKey(review.context.api, original.keyId, operation.controller.signal);
         if (!operationCurrent(operation)) return;
         proof = directApiKeyRevokeProof(result);
-      } catch {
-        /* Invocation may have reached the service; retain the original. */
-      }
+      } catch {}
       if (!operationCurrent(operation)) return;
       if (proof) {
         const known: Known = Object.freeze({ context: review.context, original, raw: operation.raw, proof, retained: true });
@@ -318,8 +306,6 @@ export function useApiKeyRevocation(options: Options) {
     const coordinated = await known.context.journal.coordinate(async (lease) => {
       if (!contextCurrent(known.context) || knownRef.current !== known || !options.actionCurrent()) return;
       const read = lease.read();
-      // If removal succeeded but verification failed, observing empty now is a
-      // local confirmation. Never delete a replacement or infer service proof.
       const finished =
         read.status === 'empty'
           ? { ok: true }
@@ -372,9 +358,7 @@ export function useApiKeyRevocation(options: Options) {
         const target = result.data.find((row) => row.id === (saved.read.status === 'present' ? saved.read.value.keyId : null));
         status = target ? (target.revoked ? 'revoked' : 'not-revoked') : 'missing';
       }
-    } catch {
-      /* Failed reads publish no stale private rows. */
-    }
+    } catch {}
     if (!isCurrent()) return;
     currentStateRef.current = Object.freeze({ ...request, status });
     repaint();
@@ -428,9 +412,6 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
   const { Copy, t } = copy.useCopy();
   const { saved, known, dialog, currentState } = action;
   const outcome = useRef<HTMLHeadingElement>(null);
-  // Run after the Dialog primitive has restored its prior focus. Recheck the
-  // exact current result before this queued visual action; stale context,
-  // original or Review callbacks must not steal the new view's focus.
   useTimeout(
     () => {
       const arrival = action.arrival;
@@ -489,18 +470,18 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
             />
           </p>
           {known.proof === 'marked-revoked' && (
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.token.limit" />
             </p>
           )}
           {known.proof === 'no-matching-change' && (
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.no.change.limit" />
             </p>
           )}
           {refs(known.original)}
           {action.refreshRequired && (
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.refresh.next" />
             </p>
           )}
@@ -509,7 +490,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
               <h4>
                 <Copy k="api.revoke.cleanup.title" />
               </h4>
-              <p className="lt-hint">
+              <p className="app-label app-t2">
                 <Copy k="api.revoke.cleanup.body" />
               </p>
               <Button tone="secondary" onClick={() => void action.cleanup()}>
@@ -528,7 +509,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
             <Copy k="api.revoke.unknown.body" />
           </p>
           {refs(saved.read.value)}
-          <p className="lt-hint">
+          <p className="app-label app-t2">
             <Copy k="api.revoke.blocked.body" />
           </p>
           <div data-testid="api-key-revoke__current">
@@ -554,7 +535,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
                 />
               </p>
             )}
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.current.limit" />
             </p>
           </div>
@@ -565,7 +546,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
           <h3 ref={known ? undefined : outcome} data-testid="api-key-revoke__outcome-heading" tabIndex={-1}>
             <Copy k="api.revoke.unavailable" />
           </h3>
-          <p className="lt-hint">
+          <p className="app-label app-t2">
             <Copy k="api.revoke.unavailable.body" />
           </p>
           <Button tone="secondary" onClick={action.retryRead}>
@@ -581,7 +562,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
       {dialog && (
         <Sheet open title={t('api.revoke.review.title')} onClose={action.close}>
           <div data-testid="api-key-revoke__review">
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.review.source" />
             </p>
             <h3>{dialog.review.target.name ? <bdi lang="und">{dialog.review.target.name}</bdi> : <Copy k="api.records.unnamed" />}</h3>
@@ -627,7 +608,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
             <p>
               <Copy k="api.revoke.consequence" />
             </p>
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.token.limit" />
             </p>
             {dialog.phase === 'sending' && <Loading label={<Copy k="api.revoke.sending" />} />}
@@ -636,7 +617,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
                 <Copy k={known ? proofTitle : saved?.read.status === 'present' ? 'api.revoke.unknown' : 'api.revoke.admission.refused'} />
               </p>
             )}
-            <div className="lt-actions" data-testid="api-key-revoke__actions">
+            <div className="app-safe__acts" data-testid="api-key-revoke__actions">
               {dialog.phase === 'review' && (
                 <Button tone="primary" onClick={() => void action.confirm()}>
                   <Copy k="api.revoke.confirm" />

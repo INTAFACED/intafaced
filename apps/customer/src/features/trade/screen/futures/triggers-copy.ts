@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only. A take profit, stop loss or stop as it stands: what it is, the price it watches, and what it did.
 const messages = {
   'Kind take_profit': 'Take profit',
   'Kind stop_loss': 'Stop loss',

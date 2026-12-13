@@ -1,10 +1,3 @@
-/**
- * venue.aggregation operator trade maps — OMS-style wiring from owner env (D33).
- *
- * Builds place/cancel/fetch/openOrders maps from VENUE_AGGREGATION_* credentials.
- * Blank env → venue omitted (refuse-closed). Never invents adapters.
- */
-
 import type { TradeAdapter } from '@intafaced/venue-contracts';
 import type { VenueTradeAdapterOptions } from './factory.js';
 import { buildOperatorVenueTradeAdapters } from './venue-operator-credentials.js';

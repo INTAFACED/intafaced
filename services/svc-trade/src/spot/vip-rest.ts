@@ -1,13 +1,3 @@
-/**
- * The person's own VIP applications (SP-fees-vip-04, J-cex-spot-10 #7), self only: the user is the edge-signed
- * principal, never a body or query field.
- *
- *   GET  /api/v1/vip/applications  the owner's rules (accepted types and largest file) and the person's applications,
- *                                  metadata only. Not open: rules null and `closed` names why (the owner's rules or
- *                                  the proof key unset), so the screen says it before anyone sends a file.
- *   POST /api/v1/vip/applications  { requestId, proof: { fileName, contentType, bytesBase64 }, note? } → 201, or 200 for
- *                                  the same request again. Refusals name their code (vip-applications.ts).
- */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AuthError, requireScope } from '@intafaced/auth';
@@ -24,10 +14,9 @@ import {
 } from './vip-applications.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 
-export const VIP_APPLICATIONS_PATH = '/api/v1/vip/applications';
+const VIP_APPLICATIONS_PATH = '/api/v1/vip/applications';
 
-/** The largest body the route reads: the largest proof the owner may allow, base64-encoded, and the fields around it. */
-export const VIP_APPLICATION_BODY_LIMIT = Math.ceil(VIP_PROOF_MAX_BYTES_CEILING / 3) * 4 + 16 * 1024;
+const VIP_APPLICATION_BODY_LIMIT = Math.ceil(VIP_PROOF_MAX_BYTES_CEILING / 3) * 4 + 16 * 1024;
 
 const bodySchema = z
   .object({
@@ -46,7 +35,6 @@ export interface VipRestDeps {
   now?: () => Date;
 }
 
-/** The rules in force now, and the version they come from; an unpublished schedule has none. */
 async function rulesNow(deps: VipRestDeps): Promise<{ rules: VipApplicationRules | null; version: string | null }> {
   const schedule = await deps.scheduleAt((deps.now ?? (() => new Date()))());
   if (schedule.published !== true) return { rules: null, version: null };

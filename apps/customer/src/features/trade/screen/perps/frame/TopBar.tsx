@@ -13,12 +13,6 @@ import { DeskIcon } from '../desk-icons';
 import { usePopover } from '../popover';
 import { WIDE } from './frame-fit';
 
-/**
- * The desk's top bar, the redesign's: the logo with the app's links behind it, the layout tabs, the venue and its network
- * in the middle (the venue's own name, TEST on a test stack), and at the end Add panel, the price alerts, what's new (DeskNews.tsx), the
- * app's notifications, the settings (DeskSettings.tsx), full screen and the account. On a phone all but the links and the
- * layouts is in the bar's menu, whose key carries what's new's dot until the list is opened.
- */
 export function TopBar({
   parts,
   alertsOpen,
@@ -30,9 +24,7 @@ export function TopBar({
   layer,
   keyMarket,
 }: {
-  /** The market the trading keys act on now, which the shortcuts sheet names. */
   keyMarket: string;
-  /** What the bar reads of the desk: the venue's state and the connected wallet. */
   parts: Pick<DeskParts, 'status' | 'owner'>;
   alertsOpen: boolean;
   galleryOpen: boolean;

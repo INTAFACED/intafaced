@@ -1,5 +1,3 @@
-/** Postgres contact policy store. Versions are appended under a lock; the trigger in 0024 refuses an edit or delete. */
-
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
 import { OpsConfigError } from './four-eyes.js';

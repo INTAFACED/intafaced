@@ -4,16 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeItemRules, isItemRulesOp, loadItemRules } from '@/lib/academy/item-rules-server';
 
-/**
- * Prerequisites and learners' own due dates on a course staff made (AC-release-access-02).
- *
- *   GET ?courseId=<uuid>   each assignment and quiz with what it requires, and every learner's moved due date
- *   POST { op: 'setPrerequisites', courseId, itemId, prerequisiteIds, reason }   refused when it makes a cycle
- *   POST { op: 'grantExtension', courseId, itemId, userId, dueAt, reason }   one enrolled learner's later due date
- *
- * Founder-only. svc-academy records the founder from their own token.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

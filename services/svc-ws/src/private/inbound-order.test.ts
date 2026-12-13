@@ -24,8 +24,6 @@ describe('L1073 private stream inbound order', () => {
   });
 
   it('handles inbound COD text in arrival order even when the first live check settles last', async () => {
-    // Armed just before the frames go out: the first inbound live check settles
-    // after the second one, which reorders handleText without a per-socket chain.
     let slowNext = false;
     const live: LiveCredentialPort = {
       async getSession() {
@@ -78,10 +76,6 @@ describe('L1073 private stream inbound order', () => {
   });
 
   it('does not hand a queued frame to handleText after an inbound live-check failure closes the socket (Break F1)', async () => {
-    // First inbound live check throws once (transient) -> cod.drop + graceful
-    // closeUnauthorized. The second frame is already queued on the chain; 'close'
-    // has not fired yet, so it must not re-verify and reach handleText on a
-    // CLOSING socket (that would re-arm a COD lease after the drop).
     let failNext = false;
     const live: LiveCredentialPort = {
       async getSession() {

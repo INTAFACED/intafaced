@@ -1,16 +1,3 @@
-// garden/no-read-only-use-owner and garden/no-duplicate-wallet-bar: the customer app has ONE read-only trading wallet
-// hook (`useTradingAddress` / `useTradingWallet` in apps/customer/src/features/trade/venue/VenueKit.tsx) and ONE
-// `WalletBar` (apps/customer/src/features/trade/venue/WalletBar.tsx).
-//
-// Read-only screens that call `useOwner()` ignore a person's made INTAFACED wallet until a browser wallet connects
-// (#10842, #11131, #11208, #11346, #11942); copies of `WalletBar` miss wallet fixes (#10886).
-// - `garden/no-read-only-use-owner`: forbids `useOwner()` in apps/customer/src outside tests, VenueKit.tsx, and files
-//   that sign or manage a trading session (`useVenueActions`, `useDeskSession`, `<DeskSessionProvider>`,
-//   `signWithSessionKey`, or a wallet `.sign()` / `.sendSequence()` call in a file that uses the wallet).
-// - `garden/no-duplicate-wallet-bar`: forbids defining a second `*WalletBar` component in apps/customer/src outside
-//   tests and apps/customer/src/features/trade/venue/WalletBar.tsx.
-//
-// Both are ratcheted with `failInAddedFiles` (tooling/ci/lint-ratchet.mjs, tooling/lint/ratchet.json).
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__|e2e|testing|__fixtures__)\/)/u;
 const CUSTOMER = /(^|\/)apps\/customer\/src\//u;
 const VENUE_KIT = /(^|\/)apps\/customer\/src\/features\/trade\/venue\/VenueKit\.tsx$/u;

@@ -5,7 +5,6 @@ import { detailsReply } from './details';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 
-/** Identity's answer to an edit or a decision, in words, or why it could not be had. */
 export function detailsAnswer(result: FounderCallResult<CustomerDetailsResult>, userId: string): Response {
   if (result.kind !== 'ok') {
     const failed = failureRefusal('svc-identity', 'identity', result);

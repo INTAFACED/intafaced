@@ -1,12 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
 import { tradeLedgerOver } from '../ledger-client.js';
-/**
- * D26-P1-T2 done bar — RFQ → stake gate → fail-closed quote → ledger settle.
- *
- * Proves the product-complete path on OtcDeskService with ledger-client only.
- * No invented mids/spreads: mid is observed + age-gated; spread/stake/max age
- * come from owner-published desk law.
- */
 
 import { describe, expect, it } from 'vitest';
 import { formatAmount, MemoryLedger, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
@@ -25,7 +18,6 @@ const law: OtcDeskLaw = {
   counterparty: 'platform',
   quoteTtlMs: 30_000,
   maxMidAgeSeconds: 30,
-  // A zero desk minimum is an owner value: these quotes are not held by the CB-otc-07 minimum.
   minNotional: { USDT: 0n },
   assets: ['BTC'],
   minTier: 'basic',
@@ -39,7 +31,6 @@ describe('D26-P1-T2 OTC RFQ stake fail-closed settle', () => {
 
     let now = new Date('2026-08-12T05:00:00.000Z');
     const svc = new OtcDeskService(ledger, new FixedOtcStake(parseAmount('1000')), {
-      // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law,
       midSource: createObservedOtcMidSource('BTC/USDT:1000', () => now),
@@ -62,7 +53,6 @@ describe('D26-P1-T2 OTC RFQ stake fail-closed settle', () => {
   it('stake gate refuses before any quote is priced', async () => {
     let now = new Date('2026-08-12T05:00:00.000Z');
     const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1')), {
-      // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law,
       midSource: createObservedOtcMidSource('BTC/USDT:1000', () => now),
@@ -77,9 +67,8 @@ describe('D26-P1-T2 OTC RFQ stake fail-closed settle', () => {
 
   it('fail-closed quote when mid is stale vs owner maxMidAgeSeconds', async () => {
     const observedAt = new Date('2026-08-12T05:00:00.000Z');
-    const now = new Date('2026-08-12T05:01:00.000Z'); // 60s > 30s
+    const now = new Date('2026-08-12T05:01:00.000Z');
     const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
-      // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law,
       midSource: createObservedOtcMidSource('BTC/USDT:1000', () => observedAt),

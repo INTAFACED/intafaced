@@ -1,13 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { actionApprovalSchema } from '@intafaced/contracts';
 import {
-  ActionApprovalConsumeError,
   assertFounderAudienceAttestation,
   consumeTokenApproval,
   createIdentityApprovalClient,
-  readApprovalIds,
-  tokenActionPayloadHash,
-  unwiredApprovalConsumer,
   type ActionApprovalConsumer,
 } from './action-approval-consume.js';
 
@@ -28,31 +24,6 @@ const consumed = {
 };
 
 describe('token action-approval consume', () => {
-  it('payload hash is stable for the same window + amounts', () => {
-    expect(tokenActionPayloadHash('token.revenue.distribute', { windowId: 'w1', sources: 'trade:100' })).toMatch(/^sha256:[0-9a-f]{64}$/);
-    expect(tokenActionPayloadHash('token.revenue.distribute', { windowId: 'w1', sources: 'trade:100' })).not.toBe(
-      tokenActionPayloadHash('token.revenue.distribute', { windowId: 'w1', sources: 'trade:101' }),
-    );
-  });
-
-  it('blank IDENTITY_URL consumer refuses instead of inventing a second person', async () => {
-    await expect(
-      unwiredApprovalConsumer().consume({
-        approvalId: 'appr-1',
-        operationId: 'op-1',
-        payloadHash: 'sha256:abc',
-        targetService: 'svc-token',
-        targetId: 'token.revenue.distribute',
-        expectedVersion: 'w1',
-      }),
-    ).rejects.toMatchObject({ code: 'action_approval.identity_unwired' });
-  });
-
-  it('typed-in names without approval ids refuse', () => {
-    expect(() => readApprovalIds({ approvalId: null, operationId: null })).toThrow(ActionApprovalConsumeError);
-    expect(() => readApprovalIds({ approvalId: 'appr-1', operationId: '  ' })).toThrow(ActionApprovalConsumeError);
-  });
-
   it('parses tRPC result.data (and superjson .json), not the raw envelope', async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,

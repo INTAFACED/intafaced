@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Assembled order-path smoke (Spec CX-8 · B-layer · prod-claim agent-max path C).
- *
- * L1 Health — trade + matching + ledger /health
- * L2 Edge place+cancel — EDGE_PRINCIPAL_SECRET (always when EDGE set)
- * L3 Two-user fill — TRADE_SMOKE_L3=1 (maker sell + taker buy, poll fill + ledger delta)
- * L4 Stress — TRADE_SMOKE_STRESS_N sequential place+cancel + clientOrderId idempotent
- *
- * Never invent fills or balances. STRICT=1 fails closed on missing proof.
- * REQs: PC-L2-1 · PC-L3-1..5 · PC-L4-1..2 — docs/ORDER-ROUTE-PROD-CLAIM-AGENT-MAX-2026-08-02.md (removed)
- */
 import { randomUUID } from 'node:crypto';
 
 const TRADE = process.env.TRADE_HTTP_URL ?? 'http://127.0.0.1:4004';
@@ -39,7 +28,6 @@ function dec(s) {
 
 function isFilledOrder(json, expectedQty) {
   const status = json.status ?? json.state ?? '';
-  // Full terminal fill only — partial filled>0 is not L3 success under STRICT.
   if (status === 'closed' || status === 'filled') return true;
   if (expectedQty != null && json.filled != null && String(json.filled) === String(expectedQty) && dec(json.filled) > 0) {
     return true;
@@ -95,7 +83,6 @@ async function deposit(contracts, userId, assetId, amountStr, railRef) {
   log(`SEED deposit ${amountStr} ${assetId} for ${userId}`);
 }
 
-/** Available balance via S2S — never invent. */
 async function ledgerAvailable(contracts, userId, assetId) {
   const body = { ownerType: 'user', ownerId: userId, assetId, kind: 'available' };
   const raw = JSON.stringify(body);
@@ -145,7 +132,6 @@ async function seedMarketAndFunds(contracts) {
     await sql.end({ timeout: 2 });
   }
 
-  // Buyer (USER): USDT to buy. Maker (MAKER): BTC to sell.
   await deposit(contracts, USER, 'USDT', '10000', `cx8-usdt-${USER}-${Date.now()}`);
   if (L3) {
     await deposit(contracts, MAKER, 'BTC', '10', `cx8-btc-${MAKER}-${Date.now()}`);
@@ -240,7 +226,6 @@ async function edgePlaceCancel(contracts) {
     return 'skip';
   }
 
-  // Below book price so we do not cross a residual ask from prior L3.
   const restPrice = String(Math.max(1, Number(PRICE) - 20));
   const clientOrderId = `cx8-l2-${Date.now()}-${randomUUID().slice(0, 8)}`;
   const { res, json, text, headers } = await placeOrder(contracts, USER, {
@@ -304,7 +289,6 @@ async function twoUserFill(contracts) {
     return 'fail';
   }
 
-  // Maker rests sell; taker buys at same price → match + settle via NATS.
   const makerClientId = `cx8-l3-maker-${Date.now()}`;
   const makerPlace = await placeOrder(contracts, MAKER, {
     symbol: SYMBOL,
@@ -353,7 +337,6 @@ async function twoUserFill(contracts) {
     return 'fail';
   }
 
-  // Ledger conservation signal: buyer received base; seller received quote (fees may shrink amounts).
   try {
     const buyerBtcAfter = await ledgerAvailable(contracts, USER, 'BTC');
     const sellerUsdtAfter = await ledgerAvailable(contracts, MAKER, 'USDT');
@@ -390,7 +373,7 @@ async function stressPlaceCancel(contracts) {
       side: 'buy',
       type: 'limit',
       amount: QTY,
-      price: String(Number(PRICE) - 10), // below book — rest only, no cross
+      price: String(Number(PRICE) - 10),
       timeInForce: 'GTC',
       clientOrderId,
     });
@@ -412,7 +395,6 @@ async function stressPlaceCancel(contracts) {
   return 'ok';
 }
 
-/** Same clientOrderId twice → one order (CX-11 under assembled stack). */
 async function stressIdempotentPlace(contracts) {
   if (STRESS_N <= 0) {
     log('IDEMPOTENT skip (STRESS_N=0)');
@@ -449,7 +431,6 @@ async function stressIdempotentPlace(contracts) {
 
   if (!id1 || id1 !== id2) {
     log(`IDEMPOTENT_FAIL id1=${id1} id2=${id2} — expected same order for clientOrderId`);
-    // Best-effort cancel both if distinct
     if (id1) await cancelOrder(first.headers, id1);
     if (id2 && id2 !== id1) await cancelOrder(second.headers, id2);
     if (STRICT) process.exit(1);
@@ -501,7 +482,6 @@ async function main() {
     if (STRICT && EDGE) process.exit(1);
   }
 
-  // L2 first (rest+cancel below book) — always when EDGE set.
   await edgePlaceCancel(contracts);
 
   if (L3) {

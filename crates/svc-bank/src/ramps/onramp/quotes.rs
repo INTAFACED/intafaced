@@ -1,8 +1,3 @@
-//! The customer's quotes and on-ramp instructions (the quote half of `ramps/customer-ramps.ts`): `quoteOnramp`,
-//! `createOnramp`, `onrampQuoteOf`, `customerOnrampsByIds`, `quoteOfframp` and `normaliseInstruction`.
-//!
-//! Numbers are the port's decimals, canonicalised, or the call refuses. Nothing here posts a ledger transaction.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, is_js_whitespace, js_trim, parse_amount};
@@ -18,7 +13,6 @@ use crate::partner::refuse;
 use crate::ramps::refs::{is_bank_destination_ref, is_evm_address_ref};
 use crate::spaces::space::{at, in_tx, pg, with};
 
-/// The quote columns every read selects, in [`Quote::from_row`]'s order.
 fn quote_cols() -> String {
     format!(
         "id::text, user_id, asset_id, amount::text, method, country, pay_amount::text, fee::text, rate::text, \
@@ -27,7 +21,6 @@ fn quote_cols() -> String {
     )
 }
 
-/// One stored quote (`QuoteRow`), amounts canonical.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Quote {
     pub id: String,
@@ -67,7 +60,6 @@ impl Quote {
         })
     }
 
-    /// `toQuote`: the customer's view, in `ramps.onrampQuote`'s output order.
     pub fn json(&self) -> Json {
         Json::obj([
             ("quoteId", Json::str(self.id.clone())),
@@ -96,7 +88,6 @@ fn onramp_cols() -> String {
     format!("{ONRAMP_COLS_BASE}, {}", ms("created_at"))
 }
 
-/// One customer on-ramp (`CustomerOnrampView`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CustomerOnramp {
     pub id: String,
@@ -111,7 +102,6 @@ pub struct CustomerOnramp {
     pub pay_currency: String,
     pub partner_rail: String,
     pub hosted_url: Option<String>,
-    /// The bank instruction when all three of its fields are stored.
     pub bank: Option<(String, String, String)>,
     pub created_at: Instant,
 }
@@ -160,7 +150,6 @@ impl CustomerOnramp {
         self.hosted_url.clone().map_or(Json::Null, Json::str)
     }
 
-    /// The whole view (`toCustomerOnramp`), as the bank's own services hand it on (the pay-in partner's job door).
     pub fn json(&self) -> Json {
         Json::obj([
             ("onrampId", Json::str(self.id.clone())),
@@ -182,7 +171,6 @@ impl CustomerOnramp {
         ])
     }
 
-    /// `ramps.onrampCreate`'s output.
     pub fn create_json(&self) -> Json {
         Json::obj([
             ("onrampId", Json::str(self.id.clone())),
@@ -203,7 +191,6 @@ impl CustomerOnramp {
         ])
     }
 
-    /// The add-money router's `onramp` (the customer's fields only).
     pub fn add_money_json(&self) -> Json {
         Json::obj([
             ("onrampId", Json::str(self.id.clone())),
@@ -222,7 +209,6 @@ impl CustomerOnramp {
     }
 }
 
-/// `UUID_RE`: versions 1 to 8, the RFC variant, any case.
 fn is_uuid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -234,7 +220,6 @@ fn is_uuid(s: &str) -> bool {
         })
 }
 
-/// `assertUuid`.
 pub fn assert_uuid(value: &str, label: &str) -> Result<(), Refusal> {
     if is_uuid(value) {
         Ok(())
@@ -246,12 +231,10 @@ pub fn assert_uuid(value: &str, label: &str) -> Result<(), Refusal> {
     }
 }
 
-/// `asAmount`.
 fn as_amount(value: &str, what: &str, code: &str) -> Result<Amount, Refusal> {
     parse_amount(value).map_err(|_| refuse(code, format!("{what} is not an exact decimal string")))
 }
 
-/// `positive`.
 pub fn positive(value: &str, what: &str, code: &str) -> Result<Amount, Refusal> {
     let parsed = as_amount(value, what, code)?;
     if parsed <= Amount::ZERO {
@@ -260,7 +243,6 @@ pub fn positive(value: &str, what: &str, code: &str) -> Result<Amount, Refusal> 
     Ok(parsed)
 }
 
-/// `nonNegative`.
 fn non_negative(value: &str, what: &str, code: &str) -> Result<Amount, Refusal> {
     let parsed = as_amount(value, what, code)?;
     if parsed < Amount::ZERO {
@@ -269,7 +251,6 @@ fn non_negative(value: &str, what: &str, code: &str) -> Result<Amount, Refusal> 
     Ok(parsed)
 }
 
-/// `assertAsset`.
 fn assert_asset(asset_id: &str) -> Result<(), Refusal> {
     let trimmed = js_trim(asset_id);
     if trimmed.is_empty() || trimmed != asset_id || js_len(trimmed) > 16 {
@@ -281,7 +262,6 @@ fn assert_asset(asset_id: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `rampQuoteExpired`: the TEST ramp says this person's quote ran out.
 pub fn test_quote_expired(d: &Deps<'_>, user_id: &str) -> bool {
     d.partner
         .partner
@@ -289,7 +269,6 @@ pub fn test_quote_expired(d: &Deps<'_>, user_id: &str) -> bool {
         .is_some_and(|p| p.lock().board.read(user_id, |s| s.ramp_quote == "expired"))
 }
 
-/// `assertRampFeeKnown`: the TEST ramp that gives no fee gives no pay amount either.
 fn assert_test_fee_known(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     let unknown = d
         .partner
@@ -305,7 +284,6 @@ fn assert_test_fee_known(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// What a customer asks to be quoted.
 pub struct OnrampAsk<'a> {
     pub user_id: &'a str,
     pub asset_id: &'a str,
@@ -314,8 +292,6 @@ pub struct OnrampAsk<'a> {
     pub country: &'a str,
 }
 
-/// `quoteOnramp`: pay amount, fee and rate from the rate source, kept as the customer's quote. A blank PSP or a blank
-/// source refuses; nothing is invented.
 pub fn quote_onramp(d: &Deps<'_>, o: &Onramp, ask: &OnrampAsk<'_>) -> Result<Quote, Refusal> {
     let amount = positive(ask.amount, "On-ramp amount", "bank.ramp_invalid_amount")?;
     assert_asset(ask.asset_id)?;
@@ -419,7 +395,6 @@ pub fn quote_onramp(d: &Deps<'_>, o: &Onramp, ask: &OnrampAsk<'_>) -> Result<Quo
     })
 }
 
-/// `loadQuote`: one of the customer's quotes; the TEST ramp that says it expired makes it read as run out now.
 fn load_quote(
     c: &mut impl GenericClient,
     d: &Deps<'_>,
@@ -455,7 +430,6 @@ fn quote_expired() -> Refusal {
     refuse("bank.onramp_quote_expired", "On-ramp quote has expired")
 }
 
-/// `onrampQuoteOf`: one of the customer's own quotes as stored, expired or not.
 pub fn onramp_quote_of(d: &Deps<'_>, user_id: &str, quote_id: &str) -> Result<Quote, Refusal> {
     assert_uuid(quote_id, "quoteId")?;
     with(d.store, |c| load_quote(c, d, user_id, quote_id, false))?.ok_or_else(quote_missing)
@@ -479,7 +453,6 @@ fn onramp_by_id(
     rows.first().map(CustomerOnramp::from_row).transpose()
 }
 
-/// `sameOnramp`.
 fn same_onramp(
     row: CustomerOnramp,
     user_id: &str,
@@ -494,7 +467,6 @@ fn same_onramp(
     Ok(row)
 }
 
-/// What a customer asks to open.
 pub struct CreateAsk<'a> {
     pub user_id: &'a str,
     pub onramp_id: &'a str,
@@ -503,7 +475,6 @@ pub struct CreateAsk<'a> {
     pub wallet_address: Option<&'a str>,
 }
 
-/// The instruction as stored (`normaliseInstruction`'s answer).
 struct Stored {
     partner_rail: String,
     hosted_url: Option<String>,
@@ -514,7 +485,6 @@ fn instruction_missing(message: &str) -> Refusal {
     refuse("bank.onramp_instruction_missing", message)
 }
 
-/// `isLoopbackHttp`: an http page on this machine, which only a dev or test process takes.
 fn is_loopback_http(d: &Deps<'_>, raw: &str) -> bool {
     let s = &d.w.settings;
     if !crate::cards::terms::dev_or_test(s.app_env.as_deref(), s.node_env.as_deref()) {
@@ -523,7 +493,6 @@ fn is_loopback_http(d: &Deps<'_>, raw: &str) -> bool {
     url::Url::parse(raw).is_ok_and(|u| u.scheme() == "http" && super::payin::is_loopback_host(&u))
 }
 
-/// `normaliseInstruction`.
 fn normalise(
     d: &Deps<'_>,
     method: &str,
@@ -586,8 +555,6 @@ fn normalise(
     })
 }
 
-/// `createOnramp`: idempotent by the on-ramp id. Stores the partner's instruction and credits nothing. A blank partner
-/// refuses `bank.fiat_ramp_socket` before any row.
 pub fn create_onramp(
     d: &Deps<'_>,
     o: &Onramp,
@@ -605,7 +572,6 @@ pub fn create_onramp(
             "On-ramp method does not match the quote",
         ));
     }
-    // A replay of an instruction already opened returns it, even after its quote expired: the partner holds it.
     if let Some(existing) = with(d.store, |c| onramp_by_id(c, ask.onramp_id, false))? {
         return same_onramp(existing, ask.user_id, &quote.id);
     }
@@ -692,7 +658,6 @@ pub fn create_onramp(
     same_onramp(inserted, ask.user_id, &quote.id)
 }
 
-/// `customerOnrampsByIds`: the customer's own on-ramps among these ids, in one read; someone else's are left out.
 pub fn onramps_by_ids(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -713,8 +678,6 @@ pub fn onramps_by_ids(
     rows.iter().map(CustomerOnramp::from_row).collect()
 }
 
-/// `quoteOfframp`: the crypto fee from the fee source. Kind fiat refuses the socket; no source refuses rather than
-/// quoting zero; a fee and net that do not add up are not adjusted.
 pub fn quote_offramp(
     d: &Deps<'_>,
     o: &Onramp,

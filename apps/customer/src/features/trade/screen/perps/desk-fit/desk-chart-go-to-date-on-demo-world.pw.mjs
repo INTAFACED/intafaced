@@ -6,13 +6,8 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 useDemoNode();
 
 const H = 3_600_000;
-/** The TEST venue's first hourly candle: 1000 hours before the recording. Nothing older is answered. */
 const FIRST = Math.floor(DEMO_NOW / H) * H - 1000 * H;
 
-/**
- * The venue's older hourly candles (`before`), which the demo world's recording never read: TEST candles back to FIRST, as
- * the venue pages them, newest `limit` before `before`, and none before FIRST.
- */
 async function routeOlderCandles(page) {
   await page.route(/\/api\/v1\/venue\/candles\?.*before=/, (route) => {
     const url = new URL(route.request().url());
@@ -36,10 +31,6 @@ async function routeOlderCandles(page) {
   });
 }
 
-// Issue 13043 (J-charts-desk-01 #5 moving onto the desk): "Jumps to a date → The chart shows that date or says there is no
-// data that far back". From the chart's menu a person picks a date before the loaded candles: the chart reads older
-// candles from the venue and centres the candle open at that moment. A date before the venue's first candle says there
-// is no data that far back and names that candle; a date in the future says so. At a phone and at a laptop.
 for (const [width, height] of [
   [390, 844],
   [1440, 900],
@@ -60,7 +51,6 @@ for (const [width, height] of [
       await page.getByTestId('perps-chart-go-to-date').click();
       return chart.getByRole('form', { name: 'Go to date' });
     };
-    // The date as the person's own clock writes it in the field.
     const local = (ms) =>
       page.evaluate((at) => {
         const d = new Date(at);
@@ -73,7 +63,6 @@ for (const [width, height] of [
       await form.getByRole('button', { name: 'Go', exact: true }).click();
     };
 
-    // 600 hours back, older than every candle the chart has loaded: it reads back and centres the candle open then.
     const target = Math.floor(DEMO_NOW / H) * H - 600 * H;
     expect(target).toBeLessThan(loadedFrom);
     await go(target + 30 * 60_000);
@@ -88,14 +77,12 @@ for (const [width, height] of [
       .toBe(true);
     await expect(chart.getByTestId('perps-chart-date-note')).toHaveCount(0);
 
-    // Before the venue's first candle: no data that far back, and the first candle's time is named.
     await go(FIRST - 100 * H);
     const note = chart.getByTestId('perps-chart-date-note');
     await expect(note).toContainText('There’s no data that far back');
     await expect(note).toContainText(String(new Date(FIRST).getUTCFullYear()));
     expect(mainSeries(await drawnChart(host)).bars[0].time * 1000).toBe(FIRST);
 
-    // A date in the future moves nothing and says so.
     await go(DEMO_NOW + 48 * H);
     await expect(note).toHaveText('That date is in the future.');
   });

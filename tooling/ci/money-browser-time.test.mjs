@@ -1,12 +1,3 @@
-/**
- * #13967: the Customer Money browser checks ran past their job's 20-minute limit on main, so every run was cancelled and
- * the merge seal held every pull request. No one test had slowed: the perp desk's frame checks (desk-fit/) had grown from
- * 191 tests to 222 in a day, at about 3.5 s each, one at a time, until that step alone took 13.7 minutes of the 20.
- *
- * #14094: three workers bought headroom, but the desk checks still shared the rooms' fixed 20 minutes, so their growth
- * would overrun it again. They now run in their own job, sharded across runners with its own limit, and a roll-up job
- * named "Money browser checks" (the one the merge seal reads) passes only when every part did.
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -16,7 +7,6 @@ const DESK_CONFIG = 'apps/customer/src/features/trade/screen/perps/perps-fit.pla
 const DESK_DIR = 'apps/customer/src/features/trade/screen/perps/desk-fit';
 const WORKFLOW = '.github/workflows/customer-money-browser.yml';
 const yml = readFileSync(new URL(`../../${WORKFLOW}`, import.meta.url), 'utf8');
-/** The text of the job whose id is `id` (two-space indent under `jobs:`), up to the next job. */
 const jobText = (id) => {
   const at = yml.indexOf(`\n  ${id}:\n`);
   assert.ok(at >= 0, `${WORKFLOW} has a ${id} job`);
@@ -63,9 +53,6 @@ test("the desk checks have their own sharded job, so their growth never spends t
   assert.match(desk, new RegExp(`PERPS_FIT_SHARD: \\$\\{\\{ matrix\\.shard \\}\\}/${shards.length}\\n`), 'each part runs its own shard');
   assert.match(desk, DESK_STEP);
 
-  // The desk's own growth: about 3.5 s a test (main run 47621750556), three workers a part. The `test(` lines found here
-  // undercount what Playwright runs (186 lines, 252 tests on 6 Dec: some lines run in a loop), so they are scaled by 1.4.
-  // When the estimate passes half of a part's limit (its install and build take most of the rest), add a shard.
   const lines = readdirSync(new URL(`../../${DESK_DIR}`, import.meta.url))
     .filter((f) => f.endsWith('.pw.mjs'))
     .reduce((n, f) => n + (readFileSync(new URL(`../../${DESK_DIR}/${f}`, import.meta.url), 'utf8').match(/^\s*test\(/gm) ?? []).length, 0);

@@ -41,7 +41,6 @@ describe('the review of a send to a person (J-bank-04 #3)', () => {
   it('turns Confirm off for a fee the transfer cannot charge, then the single limit, then today’s', () => {
     const unwired = personSendReview(ok(quote({ fee: '1', feeBlocker: 'bank.personal_transfer_fee_unwired' })), '40', 'USDT');
     expect(unwired.blocked).toContain('bank.personal_transfer_fee_unwired');
-    // Nothing would leave, so no "taken" figure stands beside the refusal.
     expect(unwired.rows.map(([label]) => label)).toEqual(['Transfer fee', 'Fees in total']);
     expect(personSendReview(ok(quote({ withinPerTransfer: false, withinDaily: false })), '40', 'USDT').blocked).toContain(
       '1,000 USDT limit',
@@ -81,7 +80,6 @@ describe('the step-up for a send to a person (J-bank-04 #4)', () => {
     const bound = bindCustomerStepUp('actor-a', begin);
     expect(bound).toMatchObject({
       ok: true,
-      // svc-bank toUserBinding: actor, the five ids and amounts, and the note because the send has one.
       payloadHash: customerStepUpPayloadHash('bank.step_up.transfers.toUser', {
         actor: 'actor-a',
         transferId: 't-1',

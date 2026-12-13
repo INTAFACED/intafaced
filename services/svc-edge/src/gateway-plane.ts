@@ -4,20 +4,6 @@ import { EDGE_API_KEY_RATE_BUCKET, EDGE_RATE_COST } from './hardening.js';
 import { routeCost, type KeyBuckets } from './rate-bucket.js';
 import { userCopy } from './user-copy.js';
 
-/**
- * ONE key / scope / quota / sandbox plane in front of trade and pay (§9).
- *
- * Keys stay `identity.apikeys` — this file does not mint, store, or revoke.
- * Dialects stay two (ADR 2026-08-07-pay-public-api-law): trade speaks CCXT on
- * `/api/v1`, pay speaks the pay/tRPC dialect on `/api/pay`. Scope refuse uses
- * each door's existing vocabulary (`scope.denied`). Quota refuse uses the
- * existing edge throttle code. Do not add a third error taxonomy here.
- *
- * Interactive sessions (no `kid`) keep service-level `scopedProcedure`. This
- * plane gates long-lived API keys only.
- */
-
-/** Two dialects. A third key here is the failure this row exists to refuse. */
 const GATEWAY_DIALECTS = {
   trade: 'ccxt',
   pay: 'pay',
@@ -39,12 +25,10 @@ function requiredScopeFor(door: GatewayDoor, method: string): Scope {
   return write ? 'pay:write' : 'pay:read';
 }
 
-/** What the key's bucket said about an allowed call, for the `x-ratelimit-*` headers. */
 export interface KeyMetered {
   readonly limit: number;
   readonly remaining: number;
   readonly cost: number;
-  /** Whole seconds until the key's bucket is full again. */
   readonly resetSeconds: number;
 }
 
@@ -57,17 +41,12 @@ export type GatewayDecision =
       limited?: { reason: RateLimitReason; limit: number; cost: number; retryAfterSeconds: number | null };
     };
 
-/** The published permission-to-endpoint table. A fixed path: it names no account, so it tells a caller nothing about one. */
 const PERMISSION_TABLE_DOCS = '/developers/permissions' as const;
 
 function scopeMessage(scope: Scope): string {
   return `Scope "${scope}" is required`;
 }
 
-/**
- * Trade door: existing CCXT PermissionDenied. Pay door: existing tRPC FORBIDDEN.
- * Both carry `docs`, the link to the permission table.
- */
 export function scopeRefuseBody(door: GatewayDoor, scope: Scope): Record<string, unknown> {
   const message = scopeMessage(scope);
   if (door === 'trade') {
@@ -81,11 +60,6 @@ export function scopeRefuseBody(door: GatewayDoor, scope: Scope): Record<string,
   };
 }
 
-/**
- * Same code the IP throttle already emits — one quota vocabulary, not a third. `reason` says which limit refused it
- * (`global`: the key's bucket is spent; `endpoint`: the route costs more than the key's whole burst). The request id
- * is added on the way out (`reply-envelope.ts`).
- */
 export function quotaRefuseBody(
   retryAfterSeconds: number | null,
   reason: RateLimitReason = 'global',
@@ -103,10 +77,8 @@ export function quotaRefuseBody(
   };
 }
 
-/** The published limits page: tiers, costs and the backoff guidance. */
 const RATE_LIMITS_DOCS = '/developers/rate-limits' as const;
 
-/** A key's limit or a route's cost that the owner has not set: nothing is metered on a guess, so nothing passes. */
 function limitsUnsetBody(code: 'edge.limits_unset' | 'edge.cost_unset' | 'edge.api_key_bearer_required'): Record<string, unknown> {
   return { error: userCopy(code), code, docs: RATE_LIMITS_DOCS };
 }
@@ -117,16 +89,10 @@ export function sandboxOf(principal: Principal | null): boolean {
 
 export type KeyEnvironment = 'live' | 'sandbox';
 
-/**
- * Doors with a sandbox backing. Only pay has one (its card-sandbox rail); trade has no sandbox book, so a sandbox key
- * at a trade door is refused rather than served from live. Any other path has no sandbox backing either.
- */
 const SANDBOX_BACKED_DOORS: ReadonlySet<GatewayDoor> = new Set<GatewayDoor>(['pay']);
 
-/** One `EDGE_SANDBOX_HOSTS` entry: a host name, IPv4 or bracketed IPv6, an optional port. No scheme, path or wildcard. */
 const SANDBOX_HOST_ENTRY = /^(\[[0-9a-f:.]+\]|[a-z0-9-]+(\.[a-z0-9-]+)*\.?)(:\d{1,5})?$/i;
 
-/** True when every comma-separated entry of `EDGE_SANDBOX_HOSTS` is a `SANDBOX_HOST_ENTRY`. Blank is valid. */
 export function sandboxHostsValid(raw: string | undefined): boolean {
   return (raw ?? '')
     .split(',')
@@ -135,10 +101,6 @@ export function sandboxHostsValid(raw: string | undefined): boolean {
     .every((h) => SANDBOX_HOST_ENTRY.test(h));
 }
 
-/**
- * A Host header value in one spelling: trimmed, case-folded, a trailing root dot dropped and a default port (80, 443)
- * dropped, so `Sandbox.Example.:443` and `sandbox.example` name the same environment.
- */
 function normalizeHost(raw: string | null | undefined): string {
   const h = (raw ?? '').trim().toLowerCase();
   const m = /^(\[[^\]]*\]|[^:]*)(?::(\d+))?$/.exec(h);
@@ -148,7 +110,6 @@ function normalizeHost(raw: string | null | undefined): string {
   return port && port !== '80' && port !== '443' ? `${name}:${port}` : name;
 }
 
-/** `EDGE_SANDBOX_HOSTS` (comma list of Host header values) as a set. Blank: no sandbox host, so every sandbox key refuses. */
 export function parseSandboxHosts(raw: string | undefined): ReadonlySet<string> {
   return new Set(
     (raw ?? '')
@@ -158,7 +119,6 @@ export function parseSandboxHosts(raw: string | undefined): ReadonlySet<string> 
   );
 }
 
-/** The environment a request addresses, from its Host header. Anything not named a sandbox host is live. */
 function hostEnvironment(host: string | null | undefined, sandboxHosts: ReadonlySet<string>): KeyEnvironment {
   const h = normalizeHost(host);
   return h && sandboxHosts.has(h) ? 'sandbox' : 'live';
@@ -166,10 +126,6 @@ function hostEnvironment(host: string | null | undefined, sandboxHosts: Readonly
 
 const ENV_MISMATCH_MESSAGE = 'This key belongs to the other environment';
 
-/**
- * The refusal in the dialect of the door it happens at, like the scope refusal: CCXT PermissionDenied on trade, tRPC
- * FORBIDDEN on pay, the edge's own `{ error, code }` anywhere else. All three carry `env.mismatch`.
- */
 function envMismatchBody(door: GatewayDoor | null): Record<string, unknown> {
   if (door === 'trade') {
     return { code: 'PermissionDenied', message: ENV_MISMATCH_MESSAGE, intafacedCode: 'env.mismatch' };
@@ -182,28 +138,15 @@ function envMismatchBody(door: GatewayDoor | null): Record<string, unknown> {
   return { error: userCopy('env.mismatch'), code: 'env.mismatch' };
 }
 
-/**
- * Decide whether a caller may pass.
- *
- * The environment rule runs first for every principal on every path (CORS preflight aside): the key's environment,
- * fixed at creation, against the host's. A session is live, so a session at a sandbox host is refused too. Then API
- * keys at the trade/pay doors take the scope and quota checks; anonymous callers and sessions skip those (they are
- * not this plane), and paths other than trade/pay pass — there is no "data" door yet.
- */
 export function decideGateway(input: {
   pathname: string;
   method: string;
   principal: Principal | null;
-  /** Every key's token bucket on this replica (`rate-bucket.ts`). */
   buckets: KeyBuckets;
-  /** The key's limit from identity's exchange; null or absent: no limit is set, so a key call is refused. */
   keyRateLimit?: KeyRateLimit | null | undefined;
-  /** The owner's per-route cost table (`EDGE_RATE_ROUTE_COSTS`). A call it names no cost for is refused. */
   costs: readonly RouteCost[];
   now: number;
-  /** The request's Host header. */
   host?: string | null;
-  /** Parsed `EDGE_SANDBOX_HOSTS`. Empty: no sandbox host. */
   sandboxHosts?: ReadonlySet<string>;
 }): GatewayDecision {
   const door = doorForPath(input.pathname);
@@ -211,9 +154,6 @@ export function decideGateway(input: {
   const verb = input.method.toUpperCase();
   if (verb === 'OPTIONS') return { allow: true, sandbox };
 
-  // Environment first, before any scope or quota work. The key's environment is fixed at creation and read from the
-  // verified principal; a session is live. The request's environment is its host. They must match, and a sandbox key
-  // is only served by a door with a sandbox backing, never from live.
   if (input.principal) {
     const keyEnv: KeyEnvironment = sandbox ? 'sandbox' : 'live';
     const hostEnv = hostEnvironment(input.host, input.sandboxHosts ?? new Set());
@@ -231,7 +171,6 @@ export function decideGateway(input: {
     return { allow: false, status: 403, body: scopeRefuseBody(door, needed) };
   }
 
-  // The key's limit is read only when the key itself is presented; its exchanged access token sent instead carries none.
   if (input.keyRateLimit === undefined) return { allow: false, status: 401, body: limitsUnsetBody('edge.api_key_bearer_required') };
   const limit = input.keyRateLimit;
   if (!limit) return { allow: false, status: 503, body: limitsUnsetBody('edge.limits_unset') };

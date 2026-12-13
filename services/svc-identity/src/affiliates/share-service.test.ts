@@ -143,7 +143,6 @@ if (!available) {
 
     it('one session counts once per surface; another session and another surface count apart', async () => {
       await seedUser(REF, 'sharer');
-      // A tag never makes a link: the link comes from its own reviewed request.
       await expect(tagged.createTag(REF, 'promotion')).rejects.toMatchObject({ code: 'share.not_found' });
       await tagged.createShare(REF);
       const promo = await tagged.createTag(REF, 'promotion');

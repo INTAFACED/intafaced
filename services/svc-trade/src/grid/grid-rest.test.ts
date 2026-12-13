@@ -11,7 +11,6 @@ function bot(over: Partial<GridBotView> = {}): GridBotView {
   return { botId: 'bot-1', clientRequestId: 'grid-req-0001', symbol: 'BTC/USDT', status: 'running', ...over } as GridBotView;
 }
 
-/** A grid service that records each call and answers what the test sets. */
 function fakeGrid(answers: Partial<Record<keyof GridService, (...args: unknown[]) => unknown>> = {}) {
   const calls: Array<[string, unknown[]]> = [];
   const grid = new Proxy(

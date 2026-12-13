@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { fillResultOf } from './fill-result.js';
 
-// One fill's result after fees, worked by hand. Every figure is TEST.
 const a = parseAmount;
 const fill = (
   over: Partial<{ symbol: string; price: string; venueFee: string; builderFee: string; feeAsset: string; realisedPnl: string | null }> = {},
@@ -40,7 +39,6 @@ describe('fillResultOf', () => {
 
   it('counts no fill whose fee is in a third asset: that asset has no price here, and the fill price is not its price', () => {
     expect(fillResultOf(fill({ realisedPnl: '7', venueFee: '0.01', feeAsset: 'USDH' }), 'USDC')).toBeNull();
-    // A spot sell on a market quoted in another asset pays its fee in that quote: not the base, not the collateral.
     expect(fillResultOf(fill({ symbol: 'BTC-USDT', venueFee: '0.5', feeAsset: 'USDT' }), 'USDC')).toBeNull();
   });
 });

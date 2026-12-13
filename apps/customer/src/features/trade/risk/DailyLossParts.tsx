@@ -18,8 +18,7 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
 type T = ReturnType<typeof dailyLossCopy.useCopy>['t'];
 const LIMIT_RE = /^[0-9]+(\.[0-9]+)?$/;
 
-/** A time in the person's chosen zone (the device's own clock unless they picked one, which is then named). */
-function useWhen(): (iso: string) => string {
+export function useWhen(): (iso: string) => string {
   const { timeZone } = usePreferences();
   return useCallback(
     (iso: string) => {
@@ -41,7 +40,6 @@ function termsText(t: T, terms: DailyLossTerms, asset: string) {
   return t(terms.mode === 'advisory' ? 'termsAdvisory' : 'termsBlocking', { limit: amount(terms.limit), asset });
 }
 
-/** The Risk rules room's daily loss limit: its state, today's loss, a loosening waiting, and the form that changes it. */
 export function DailyLossRule({ owner }: { owner: string }) {
   const { t } = dailyLossCopy.useCopy();
   const view = useDailyLoss(owner);
@@ -83,7 +81,6 @@ function Rule({ owner, view }: { owner: string; view: CountedDailyLoss }) {
   const today = view.today;
 
   async function apply(change: Parameters<typeof save>[0]) {
-    // The last save's line goes while this one is on its way, so "Saved" always speaks of the newest save.
     setSaved(null);
     const answer = await save(change);
     if (!answer.ok) return setSaved({ text: t('saveFailed', { detail: answer.message }), failed: true });
@@ -240,10 +237,6 @@ function RuleForm({
   );
 }
 
-/**
- * The desk's line once today's loss has reached the limit in force (or could not be read with one on); nothing while off.
- * On the ticket and in the Account panel, each with its own name; its link opens the settings' Daily loss limit page.
- */
 export function DeskDailyLoss({ view, where = 'ticket' }: { view: CountedDailyLoss | null; where?: 'ticket' | 'account' }) {
   const { t } = dailyLossCopy.useCopy();
   const when = useWhen();
@@ -278,7 +271,6 @@ export function DeskDailyLoss({ view, where = 'ticket' }: { view: CountedDailyLo
   );
 }
 
-/** The review's confirm for an opening order past an advisory limit: names the limit, and must be ticked to send. */
 export function DailyLossConfirm({
   view,
   accepted,
@@ -313,17 +305,12 @@ export function DailyLossConfirm({
   );
 }
 
-/** The two codes svc-trade refuses an opening order with on a blocking daily loss limit; any other refusal is not this sheet's. */
 export type DailyLossRefusalCode = 'trade.daily_loss_limit_reached' | 'trade.daily_loss_unreadable';
 
 export function dailyLossRefusal(code: string | undefined): DailyLossRefusalCode | null {
   return code === 'trade.daily_loss_limit_reached' || code === 'trade.daily_loss_unreadable' ? code : null;
 }
 
-/**
- * What the review shows when svc-trade refused an opening order on a blocking limit: the limit, today's loss and the reset;
- * when today's loss could not be counted (`trade.daily_loss_unreadable`), the limit and that it could not be checked.
- */
 export function DailyLossRefused({ view, code }: { view: CountedDailyLoss | null; code: DailyLossRefusalCode }) {
   const { t } = dailyLossCopy.useCopy();
   const when = useWhen();

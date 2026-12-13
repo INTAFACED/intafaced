@@ -1,7 +1,6 @@
 import type { Offer, Trade } from '../schemas';
 import { settlementCopy } from './settlement-copy';
 
-/** A settlement window in the largest whole unit (days, then hours), else minutes rounded up. */
 export function windowParts(seconds: number): { unit: 'day' | 'days' | 'hour' | 'hours' | 'minutes'; count: number } {
   if (seconds % 86_400 === 0) return seconds === 86_400 ? { unit: 'day', count: 1 } : { unit: 'days', count: seconds / 86_400 };
   if (seconds % 3_600 === 0) return seconds === 3_600 ? { unit: 'hour', count: 1 } : { unit: 'hours', count: seconds / 3_600 };
@@ -16,10 +15,6 @@ function useWindowText() {
   };
 }
 
-/**
- * What an ad says about its non-instant methods (P-disputes-security-09): one line per method with the longest window
- * any market sets, and the seller's consent. Nothing for an ad whose methods are all instant.
- */
 export function OfferSettlement({ offer, label }: { offer: Offer; label: (methodId: string) => string }) {
   const { t } = settlementCopy.useCopy();
   const windowText = useWindowText();
@@ -39,7 +34,6 @@ export function OfferSettlement({ offer, label }: { offer: Offer; label: (method
   );
 }
 
-/** The take form's notice for the chosen method, when it is not instant. */
 export function TakeSettlementNotice({ offer, method }: { offer: Offer; method: string }) {
   const { t } = settlementCopy.useCopy();
   const windowText = useWindowText();
@@ -52,7 +46,6 @@ export function TakeSettlementNotice({ offer, method }: { offer: Offer; method: 
   );
 }
 
-/** The order's own profile, copied at take: nothing for an instant method or a read without it. */
 export function OrderSettlement({ trade }: { trade: Trade }) {
   const { t } = settlementCopy.useCopy();
   const windowText = useWindowText();

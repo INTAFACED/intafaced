@@ -1,8 +1,3 @@
-/**
- * A fired alert's text names the side the mark that set it off is on. A `crossing` alert stores `above` as a placeholder
- * direction, and a fall through its level must not read "crossed above 53576 (mark 53495)".
- */
-
 import { describe, expect, it } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
@@ -33,7 +28,7 @@ describe('a fired alert names the side the mark crossed to', () => {
   it('a crossing alert that fires on a fall says below, with the mark that fired it', async () => {
     const { alerts, fired, mark } = rig('53600');
     await alerts.create({ userId: 'u1', marketId: 'BTC-USD', direction: 'above', targetPrice: '53576', condition: 'crossing' }, NOW);
-    await alerts.evaluateDueAlerts(NOW); // first sight: at or above
+    await alerts.evaluateDueAlerts(NOW);
     mark('53495');
     expect((await alerts.evaluateDueAlerts(NOW)).fired).toBe(1);
     const [row] = await fired();

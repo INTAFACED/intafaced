@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The chart's head in a narrow panel (issue 13364): the market's name is never printed over the price. A part with no room
-// is left out whole, the change first, then the price; the TEST mark and every key stay.
 test('desk at 1440x900: a narrow chart panel keeps the market name clear of the price and leaves out whole what does not fit', async ({
   page,
 }) => {
@@ -22,11 +20,8 @@ test('desk at 1440x900: a narrow chart panel keeps the market name clear of the 
   const chart = page.getByTestId('perps-chart');
   await expect(chart.getByTestId('perps-chart-change')).toContainText('24h');
 
-  // From the narrowest panel that holds its keys, up past the width where every figure fits. 354 and 474 are the two widths
-  // the issue saw: a ladder beside the chart at 1440 and at 1920.
   const widths = [354, 474];
   for (let width = 258; width <= 720; width += 6) widths.push(width);
-  /** The head's parts at each width: how much of each is drawn inside every box that clips it. */
   const seen = await chart.evaluate((panel, all) => {
     const part = (selector) => {
       const el = panel.querySelector(`.chart-header ${selector}`);

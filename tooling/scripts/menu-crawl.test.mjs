@@ -2,12 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { crawlFrom, pageLinks, settled } from './menu-crawl.mjs';
 
-/**
- * A fake Playwright page over a fake document: the top bar's links from the start, and a room that shows its loading
- * skeleton (`role="status" aria-busy="true"`) for `busyMs`, then its own links. `waitForFunction` and `evaluate` run the
- * crawl's own in-page functions against that document, as the browser would, on the page's own clock: each poll moves it on
- * by the poll's interval, so no test waits on the real one.
- */
 function fakeRoom({ busyMs, bar = ['/home', '/money', '/trade'], own = ['/charts/BTC-USDT'] }) {
   let clock = 0;
   const performance = { now: () => clock };
@@ -16,7 +10,6 @@ function fakeRoom({ busyMs, bar = ['/home', '/money', '/trade'], own = ['/charts
   const document = {
     querySelectorAll(selector) {
       if (selector === 'a[href]') return [...bar, ...(loading() ? [] : own)].map((href) => el({ href }));
-      // The loading markers: the crawl must ask for aria-busy regions or the room skeleton.
       if (/aria-busy="true"/.test(selector) || /\.room-loading/.test(selector))
         return loading() ? [el({ role: 'status', 'aria-busy': 'true' })] : [];
       return [];

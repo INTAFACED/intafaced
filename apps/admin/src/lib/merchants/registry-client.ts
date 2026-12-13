@@ -1,8 +1,6 @@
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { PlainRefusal, RegistryKind, RegistryPreview } from './registry-model';
 
-/** Browser hop to `/api/merchants/registries`. The CSRF nonce is fetched per call; no token is ever stored. */
-
 export type RefusalView = PlainRefusal & { readonly code: string | null; readonly requestId: string | null };
 
 export interface ApprovalView {
@@ -67,7 +65,6 @@ export async function postRegistry(request: RegistryRequest, signal?: AbortSigna
     if (body && body.ok === true) return body as RegistryReply;
     if (body && body.ok === false && body.refusal) return body as RegistryReply;
     if (body && typeof body.code === 'string') {
-      // A gate refusal from the console itself (`admin.session_*`, `admin.founder_required`, ...).
       return {
         ok: false,
         refusal: {

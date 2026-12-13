@@ -1,12 +1,3 @@
-//! The authorisation (`card-service.ts`: `authorize`, `redriveHold`, `commitHold`, `declineReason`, `quote`,
-//! `recordTrace`, `recordDecision`, `approvedSpend`, `pinDecline`; `card-controls.ts`: `blockedBy`;
-//! `programme/rules.ts` and `programme/decision-store.ts`: the promoted rules, the 3DS policy and the trace).
-//!
-//! IF THIS CRASHES EXACTLY HERE, WHOSE FUNDS ARE STRANDED? None. The decision and its frozen rate are one transaction
-//! (`record_decision`); the hold is posted under `withdraw.hold:<authorisation id>` after it, so a process that dies
-//! between them leaves an approved `pending` row with no hold, and a redelivery re-drives the stored amount under the
-//! same key, never a second quote. A ledger that never spoke is not a decline: the row stays `pending`.
-
 use postgres::GenericClient;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
@@ -21,29 +12,23 @@ use crate::partner::refuse;
 use crate::spaces::ports::LedgerAccount;
 use crate::spaces::space::{in_tx, pg, with};
 
-/// What the issuer asks (`authorize`'s input).
 #[derive(Debug, Clone, Default)]
 pub struct Ask {
     pub card_id: String,
     pub authorization_ref: String,
-    /// The merchant's number, in the card's settlement asset.
     pub amount: Amount,
     pub merchant_category: Option<String>,
     pub merchant: Option<String>,
     pub merchant_country: Option<String>,
-    /// Omitted is card-present.
     pub channel: Option<String>,
     pub pin: Option<String>,
     pub recurring: bool,
-    /// `authenticated` or `failed`.
     pub three_ds: Option<String>,
 }
 
-/// One step of the decision's trace (`TraceStep`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
     pub check: String,
-    /// `pass`, `decline` or `skip`.
     pub result: &'static str,
     pub detail: String,
 }
@@ -58,7 +43,6 @@ impl Step {
     }
 }
 
-/// `RuleParams`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleParams {
     AmountAbove { asset_id: String, amount: String },
@@ -68,7 +52,6 @@ pub enum RuleParams {
 
 const CHANNELS: [&str; 5] = ["card-present", "online", "contactless", "atm", "foreign"];
 
-/// `^\d+(\.\d{1,18})?$`.
 fn is_rule_decimal(s: &str) -> bool {
     let (whole, frac) = s.split_once('.').map_or((s, None), |(w, f)| (w, Some(f)));
     !whole.is_empty()
@@ -76,7 +59,6 @@ fn is_rule_decimal(s: &str) -> bool {
         && frac.is_none_or(|f| (1..=18).contains(&f.len()) && f.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// `^[A-Z0-9]{2,16}$`.
 fn is_rule_asset(s: &str) -> bool {
     (2..=16).contains(&s.len())
         && s.bytes()
@@ -98,7 +80,6 @@ fn str_at<'v>(v: &'v Json, key: &str) -> Option<&'v str> {
 }
 
 impl RuleParams {
-    /// `ruleParamsSchema.safeParse`: a stored rule that does not parse is left out, never guessed.
     pub fn parse(v: &Json) -> Option<RuleParams> {
         match str_at(v, "kind")? {
             "amount_above" => {
@@ -130,7 +111,6 @@ impl RuleParams {
         }
     }
 
-    /// `ruleDeclines`.
     pub fn declines(
         &self,
         asset_id: &str,
@@ -148,7 +128,6 @@ impl RuleParams {
         }
     }
 
-    /// `ruleWords`.
     pub fn words(&self) -> String {
         match self {
             RuleParams::AmountAbove { asset_id, amount } => {
@@ -162,14 +141,12 @@ impl RuleParams {
     }
 }
 
-/// `ActiveRule`.
 pub struct Rule {
     pub name: String,
     pub version: i64,
     pub params: RuleParams,
 }
 
-/// `ProgrammeDecisionStore.activeRules`.
 pub fn active_rules(c: &mut impl GenericClient) -> Result<Vec<Rule>, Refusal> {
     let rows = c
         .query(
@@ -191,11 +168,8 @@ pub fn active_rules(c: &mut impl GenericClient) -> Result<Vec<Rule>, Refusal> {
         .collect())
 }
 
-/// `ThreeDsPolicy`.
 pub struct ThreeDsPolicy {
-    /// `challenge_all` or `frictionless`.
     pub mode: String,
-    /// The low-value exemption's asset and limit, as written.
     pub exemption: Option<(String, String)>,
 }
 
@@ -217,7 +191,6 @@ fn parse_policy(v: &Json) -> Option<ThreeDsPolicy> {
     })
 }
 
-/// `ProgrammeDecisionStore.threeDsPolicy`: an unreadable policy reads as no policy.
 pub fn three_ds_policy(c: &mut impl GenericClient) -> Result<Option<ThreeDsPolicy>, Refusal> {
     let rows = c
         .query(
@@ -231,7 +204,6 @@ pub fn three_ds_policy(c: &mut impl GenericClient) -> Result<Option<ThreeDsPolic
         .and_then(|v| parse_policy(&v)))
 }
 
-/// `threeDsDecision`: the step, and the decline when one is due.
 fn three_ds_decision(
     policy: Option<&ThreeDsPolicy>,
     channel: &str,
@@ -306,7 +278,6 @@ fn three_ds_decision(
     ))
 }
 
-/// `recordTrace`: written once beside the decision; a write that fails never undoes it, and is only logged.
 fn record_trace(m: &Moves<'_>, authorization_id: &str, steps: &[Step]) {
     let body = Json::Array(steps.iter().map(Step::json).collect()).compact();
     let written = with(m.store(), |c| {
@@ -332,7 +303,6 @@ fn record_trace(m: &Moves<'_>, authorization_id: &str, steps: &[Step]) {
     }
 }
 
-/// `channelOpen`.
 fn channel_open(card: &Card, channel: &str) -> bool {
     match channel {
         "online" => card.online,
@@ -343,7 +313,6 @@ fn channel_open(card: &Card, channel: &str) -> bool {
     }
 }
 
-/// `blockedBy`: the person's own blocks, read now.
 fn blocked_by(
     c: &mut impl GenericClient,
     card_id: &str,
@@ -380,8 +349,6 @@ fn blocked_by(
     Ok(None)
 }
 
-/// `approvedSpend` since the start of the UTC `unit` (`day` or `month`) now; a pay-from payment counts at the merchant's
-/// amount.
 fn approved_spend(
     m: &Moves<'_>,
     card_id: &str,
@@ -407,7 +374,6 @@ fn approved_spend(
     parse_amount(&total).map_err(Refusal::Other)
 }
 
-/// `pinDecline`: a PIN typed at a terminal, checked by the issuer against the owner's try limit; `None` is a right PIN.
 fn pin_decline(
     m: &Moves<'_>,
     card: &Card,
@@ -433,16 +399,12 @@ fn pin_decline(
     }
 }
 
-/// What the partner says before anything is decided.
 enum PartnerFunds {
-    /// Not a partner-held person.
     None,
-    /// `partner-decides`: a pay-from order, which the partner walks.
     Decides,
     Available(Amount),
 }
 
-/// `declineReason`: named declines only, each a step of the trace.
 #[allow(
     clippy::too_many_lines,
     reason = "one check after another, in the TypeScript's order"
@@ -639,7 +601,6 @@ fn decline_reason(
     }
 }
 
-/// `quote`: a same-asset card quotes nothing and never touches the rate source.
 fn quote(m: &Moves<'_>, card: &Card, settlement_amount: Amount) -> Result<Option<Quote>, Refusal> {
     if card.settlement_asset_id == card.asset_id {
         return Ok(None);
@@ -657,7 +618,6 @@ fn quote(m: &Moves<'_>, card: &Card, settlement_amount: Amount) -> Result<Option
     .map(Some)
 }
 
-/// What `record_decision` writes.
 struct Decision<'a> {
     card: &'a Card,
     ask: &'a Ask,
@@ -670,8 +630,6 @@ struct Decision<'a> {
     pay_from_order: Option<&'a [String]>,
 }
 
-/// `recordDecision`: the decision and the rate it was taken at, in one transaction. Two deliveries race on
-/// `unique(card_id, authorization_ref)`; the loser writes no conversion and reads the winner's decision.
 fn record_decision(m: &Moves<'_>, x: &Decision<'_>) -> Result<Auth, Refusal> {
     let order: Option<Vec<String>> = x
         .pay_from_order
@@ -773,7 +731,6 @@ fn record_decision(m: &Moves<'_>, x: &Decision<'_>) -> Result<Auth, Refusal> {
     reread(m, x.card, &x.ask.authorization_ref)
 }
 
-/// The hold for an approved row that never received one: no quote, the stored amount, the same key.
 fn redrive_hold(m: &Moves<'_>, card: &Card, already: &Auth) -> Result<Auth, Refusal> {
     let merchant = already
         .conversion
@@ -782,7 +739,6 @@ fn redrive_hold(m: &Moves<'_>, card: &Card, already: &Auth) -> Result<Auth, Refu
     commit_hold(m, card, already, merchant)
 }
 
-/// Mark the claimed row declined (`status = 'rejected'`), tell the issuer, and read it back.
 pub(super) fn decline_claimed(
     m: &Moves<'_>,
     card: &Card,
@@ -806,8 +762,6 @@ pub(super) fn decline_claimed(
     Ok(declined)
 }
 
-/// `commitHold`: post the hold for the claimed row's amount (never this call's quote), then write the row. The ledger's
-/// no is a decline; anything else leaves the row `pending` for a redelivery.
 fn commit_hold(
     m: &Moves<'_>,
     card: &Card,
@@ -850,13 +804,10 @@ fn commit_hold(
     Ok(approved)
 }
 
-/// `authorize`: the issuer asks; the answer is a decision recorded once, and on an approval the amount held.
 pub fn authorize(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     m.d.assert_module_enabled()?;
     m.d.assert_issuer_may_mutate()?;
     let card = crate::cards::read_card(m.d, &ask.card_id)?;
-    // Idempotency first: a finished row returns before the rate source is touched. An approved row still pending with
-    // no hold is not a decision delivered: its hold is re-driven at the stored amount.
     if let Some(already) = read_by_ref(m, &card.id, &ask.authorization_ref)? {
         let stranded = already.decision == "approved"
             && already.status == "pending"
@@ -964,14 +915,12 @@ pub fn authorize(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     Ok(traced(finished, Some(last), &mut trace))
 }
 
-/// The partner card instruction's guard refusals that mean the partner was never asked (`PARTNER_NOT_ASKED`).
 pub(super) const PARTNER_NOT_ASKED: [&str; 3] = [
     "bank.posting_frozen",
     "bank.partner_stopped",
     "bank.partner_stop_unreadable",
 ];
 
-/// Whether a partner instruction's error is a guard's before the partner was asked.
 pub(super) fn not_asked(e: &partner_book::PartnerErr) -> bool {
     matches!(e, partner_book::PartnerErr::Other(r) if super::code_of(r).is_some_and(|c| PARTNER_NOT_ASKED.contains(&c)))
 }

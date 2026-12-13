@@ -1,7 +1,3 @@
-/**
- * Negative controls for the closure parser. Exits non-zero on failure.
- * Computed import/require must not look like a clean pure graph.
- */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,7 +17,6 @@ assert(typesOnly.specifiers.length === 0, 'type-only import counted');
 const typeEquals = dependencyFacts('import type runtime = require("node:fs");\n', 'types.ts');
 assert(typeEquals.specifiers.length === 0 && typeEquals.unresolved.length === 0, 'type-only import-equals counted');
 
-// verbatimModuleSyntax retains these module loads despite erasing the named types.
 const namedTypes = dependencyFacts('import { type X } from "node:fs";\nexport { type Y } from "node:path";\n');
 assert(namedTypes.specifiers.includes('node:fs') && namedTypes.specifiers.includes('node:path'), 'named type module loads missed');
 

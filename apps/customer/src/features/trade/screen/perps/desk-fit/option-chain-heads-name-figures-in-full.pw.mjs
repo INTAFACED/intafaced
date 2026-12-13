@@ -3,9 +3,6 @@ import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.m
 
 useDemoNode();
 
-// The options chain names its figure columns as the redesign's options picture does (S02, issue 12921): Volume, Open
-// interest, Chance of profit, each whole in its column, where the chain has room (1710x985: 130 a column). A narrower
-// chain (1440x900, a phone) draws the short names instead, each whole, never a full name cut.
 for (const { width, height, full } of [
   { width: 1710, height: 985, full: true },
   { width: 1440, height: 900, full: false },
@@ -20,7 +17,6 @@ for (const { width, height, full } of [
     await expect(chain.getByRole('columnheader').nth(2)).toBeVisible();
     const drawn = await chain.evaluate((root) =>
       [...root.querySelectorAll('.chain-head [role="columnheader"]')].slice(2, 6).map((cell) => {
-        // The words the eye sees: the one name whose box is drawn, and whether it fits its column.
         const shown = [...cell.children].find((name) => name.getBoundingClientRect().width > 1);
         return {
           words: shown?.textContent ?? '',
@@ -34,6 +30,5 @@ for (const { width, height, full } of [
         whole: true,
       })),
     );
-    // A screen reader reads the full names at every width.
     await expect(chain.getByRole('columnheader', { name: 'Chance of profit' })).toHaveCount(1);
   });

@@ -7,15 +7,6 @@ import type { RuleAnswer } from '@/lib/campaigns-ops/builder-browser';
 import { riskChange, riskRead } from '@/lib/campaigns-ops/risk-browser';
 import './desk.css';
 
-/**
- * CAMPAIGN RISK REVIEW (J-campaigns-18; CM-abuse-fraud-01, -02).
- *
- * The queue of accounts with duplicate-account, device and anti-churn signals, or with a reward withheld because the
- * account is not active (the freeze itself is identity's), and one account's case. Every row is svc-campaigns' own, read
- * on this visit. Withholding calls no ledger; revoking cancels an owed reward once and records, never pulls back, one
- * already paid to the customer's own wallet; an appeal is decided by a person other than the one who revoked.
- */
-
 type Refusal = Extract<RuleAnswer<never>, { ok: false }>;
 
 export type RiskInitial = {

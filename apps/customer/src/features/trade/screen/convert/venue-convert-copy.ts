@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4). Convert on the person's own venue account (J-cex-spot-11): plain money words, no
-// partner or vendor named.
 const messages = {
   'Venue tagline': 'One order on your own trading account, signed by your wallet. We hold none of your money.',
   'Venue tagline session': 'One order on your own trading account, signed by your trading session. We hold none of your money.',
@@ -58,6 +56,7 @@ const messages = {
   'Wallet failed': 'Your wallet couldn’t sign: {detail}. Nothing was sent.',
   'Wallet waiting': 'Another prompt for this conversion is open in your wallet. Finish it there.',
   'Convert refused': 'Not converted: {detail}',
+  'Approval unknown': 'We couldn’t confirm the fee approval. Nothing was sold. Press again to check it.',
   'Receipt title': 'Converted {from} to {to}',
   Paid: 'Paid',
   Received: 'Received',

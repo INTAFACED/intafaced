@@ -4,33 +4,6 @@ import { InvalidEntryError } from '../types.js';
 import { accountKey } from '../client.js';
 import { BANK_TRANSFER_KEY_SPACES, type BankTransferKeySpace } from './bank.js';
 
-/**
- * CONSENTED REVERSAL OF A POSTED INTERNAL SEND (bank-transfers BK-xfer-09, transfers-payments-068).
- *
- * A posted in-platform send cannot be pulled back by the sender or an operator.
- * It is reversed only when the recipient consents, and then as a new posting
- * that moves the value from the recipient's available account back to the
- * sender's: the original transaction stays in the append-only journal.
- *
- * EVERY INPUT COMES FROM THE STORED TRANSFER ROW. `originalKeySpace`,
- * `transferId`, `occurrence`, `originalFrom`, `originalTo` and `originalAmount`
- * are the original send's own values as svc-bank stored them, never request
- * input. This recipe cannot see the original posting, so it cannot check that
- * those values match one: that is an acceptance test of the svc-bank BK-xfer-09
- * caller. Given them, the reversal key is the original send's identity
- * (`bank.transfer.reverse:<space>:<transferId>:<occurrence>`), so one original
- * send has exactly one reversal, a retried or second consent resolves to it,
- * and `occurrence` is never a free counter (a new occurrence would be a new
- * original send, not a second reversal of the same one).
- *
- * The reversal is whole: `amount` must equal `originalAmount`
- * (`bank.transfer.partial_reversal`). A partial refund is a separate
- * `bankTransfer` under its own refund id (pay ENGINE-SPEC "Not new" row).
- * A recipient who no longer holds the funds is refused by the ledger's
- * non-negative balance and nothing moves.
- */
-
-/** Typed refusals: the code rides on `LedgerError.code`. */
 export class BankTransferReversalError extends InvalidEntryError {
   override readonly code: 'bank.transfer.partial_reversal' | 'bank.transfer.consent_missing';
   constructor(code: 'bank.transfer.partial_reversal' | 'bank.transfer.consent_missing', message: string) {
@@ -47,29 +20,17 @@ function requirePositive(name: string, value: unknown): asserts value is Amount 
   if (typeof value !== 'bigint' || value <= 0n) throw new InvalidEntryError(`${name} must be a positive amount`);
 }
 
-/**
- * Internal sends only: a rail send is reversed by the rail, not by consent, and a recovery sweep is never reversed
- * by consent (the owner it came from has died; a mistaken claim is a new, reviewed claim, not a consent).
- */
 export const NOT_CONSENT_REVERSIBLE = ['rail', 'recovery'] as const satisfies readonly BankTransferKeySpace[];
 export type BankTransferReversalKeySpace = Exclude<BankTransferKeySpace, (typeof NOT_CONSENT_REVERSIBLE)[number]>;
 
 export interface BankTransferReversalInput {
-  /** The original send's key space, from the stored row. */
   originalKeySpace: BankTransferReversalKeySpace;
-  /** The original transfer's business id, from the stored row. */
   transferId: string;
-  /** The original send's occurrence, from the stored row (0 for a one-off). Not a counter. */
   occurrence: number;
-  /** svc-bank's record of the recipient's consent. Required: no consent, no reversal. */
   consentId: string;
-  /** The ORIGINAL sender's available account, from the stored row (the value goes back here). */
   originalFrom: AccountRef;
-  /** The ORIGINAL recipient's available account, from the stored row (the value leaves here). */
   originalTo: AccountRef;
-  /** The original send's amount, from the stored row. */
   originalAmount: Amount;
-  /** Must equal `originalAmount`: a reversal is whole. */
   amount: Amount;
 }
 

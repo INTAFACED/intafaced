@@ -1,14 +1,3 @@
-//! `ActivityService` (`activity-service.ts`): the person's merged money history, newest first. A read, and only a read,
-//! over svc-ledger's `historyPage`; nothing here writes.
-//!
-//! The owners read are the person's own account and every named space they own (svc-bank's own table, by user id). Each
-//! owner is read `limit` newest first, the heads are merged by `postedAt`, then `entryId` (then tx id), and the first
-//! `limit` are the page; a transaction is never split where its other half is in hand. The cursor records where each
-//! owner stopped: the ledger's own cursor when its whole page was used, exactly below the last entry shown when the
-//! ledger sends entry ids, else a re-read of exactly the consumed count.
-//!
-//! When the partner bank holds the person's money, the history is the partner's own record (`partner`).
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use service_kit::json::Json;
@@ -22,34 +11,19 @@ use crate::activity::pages::{HistoryPages, PageEntry, PageRequest};
 use crate::db::StoreError;
 use crate::errors::BankError;
 
-/// What a read of the history can fail with: the TypeScript's error classes, mapped by the router (`activityFailure`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FeedError {
-    /// `ActivityCursorInvalidError`.
     CursorInvalid,
-    /// `ActivityRangeError`.
     Range,
-    /// `ActivityNotFoundError`.
     NotFound,
-    /// `ActivityLookupBoundedError`.
     LookupBounded,
-    /// `ActivityTaxYearUnsetError`.
     TaxYearUnset,
-    /// `ActivityTaxEffectMapUnsetError`.
     TaxEffectMapUnset,
-    /// `ActivitySortBoundedError`.
     SortBounded,
-    /// `ActivityAccountUnknownError`.
     AccountUnknown,
-    /// `ActivityUnavailableError`: the feed cannot be served now (its words are never sent).
     Unavailable,
-    /// A `BankError`.
     Bank(BankError),
-    /// Anything else thrown (a database error, a broken stored value): the opaque failure, with the error's own code
-    /// as its cause when it has one (a Postgres SQLSTATE).
     Other(StoreError),
-    /// A `TRPCError` the handler threw inside the guard (`bank.activity_line_required`): `activityFailure` does not
-    /// pass it through, so it answers the opaque failure with the error's tRPC code as its cause.
     Thrown(&'static str),
 }
 
@@ -65,7 +39,6 @@ impl From<cursor::Invalid> for FeedError {
     }
 }
 
-/// A `BankError` by its code; a code the table does not hold is an opaque failure (none is ever made up).
 pub fn bank(code: &str, message: impl Into<String>) -> FeedError {
     let message = message.into();
     BankError::new(code, message.clone()).map_or_else(
@@ -74,22 +47,18 @@ pub fn bank(code: &str, message: impl Into<String>) -> FeedError {
     )
 }
 
-/// An open dispute on a line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dispute {
     pub id: String,
     pub reason: String,
 }
 
-/// `ActivityItem`. `None` is an absent field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub id: String,
     pub kind: &'static str,
-    /// `in` or `out`.
     pub direction: &'static str,
     pub asset: String,
-    /// Unsigned; the direction carries the sign.
     pub amount: Amount,
     pub posted_at: Instant,
     pub tx_id: String,
@@ -103,14 +72,10 @@ pub struct Item {
     pub report_description: Option<String>,
     pub dispute: Option<Dispute>,
     pub address: Option<String>,
-    /// `heldAt.label`: on a line the partner bank reports.
     pub held_at: Option<String>,
-    /// `fees`: what a personal send cost, as the bank recorded it when the send was made. `None` on every other line.
     pub fees: Option<Fees>,
 }
 
-/// A personal send's recorded fees: our fee and the network fee the moving book stated. `None` is "not recorded" (our
-/// fee) or "not known" (the network fee).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Fees {
     pub fee: Option<String>,
@@ -124,7 +89,6 @@ fn opt(fields: &mut Vec<(String, Json)>, key: &str, v: Option<&String>) {
 }
 
 impl Item {
-    /// The line as the router's output schema writes it (`activityItem`, its keys in the schema's order).
     pub fn json(&self) -> Json {
         let mut f = vec![
             ("id".to_owned(), Json::str(self.id.clone())),
@@ -188,14 +152,12 @@ impl Item {
     }
 }
 
-/// `ActivityPage`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     pub items: Vec<Item>,
     pub next_cursor: Option<String>,
 }
 
-/// One line and the other lines of its transaction (`get`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
     pub item: Item,
@@ -203,7 +165,6 @@ pub struct Found {
     pub complete: bool,
 }
 
-/// `ActivityQuery`: `None` is an absent field.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Query {
     pub limit: Option<i64>,
@@ -217,7 +178,6 @@ pub struct Query {
     pub min_amount: Option<String>,
     pub max_amount: Option<String>,
     pub account_id: Option<String>,
-    /// `asc` or `desc`.
     pub sort: Option<String>,
     pub year: Option<i64>,
     pub tax_year: Option<i64>,
@@ -225,7 +185,6 @@ pub struct Query {
     pub has_note: Option<bool>,
 }
 
-/// What a statement collects (`collect`'s input).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CollectQuery {
     pub from: String,
@@ -236,7 +195,6 @@ pub struct CollectQuery {
     pub limit: usize,
 }
 
-/// A named space the person owns (the fields of `SpaceRecord` the feed reads).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceRef {
     pub id: String,
@@ -245,12 +203,10 @@ pub struct SpaceRef {
     pub name: String,
 }
 
-/// `SpaceLister.allNamedSpaces`: every named space the person owns, archived ones included. A failure is thrown as is.
 pub trait Spaces {
     fn all_named(&self, user_id: &str, asset_id: Option<&str>) -> Result<Vec<SpaceRef>, FeedError>;
 }
 
-/// `ActivityAnnotation`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Annotation {
     pub note: Option<String>,
@@ -260,17 +216,13 @@ pub struct Annotation {
     pub dispute: Option<Dispute>,
 }
 
-/// The records kept against a line (`ActivityRecordService`'s reads). An `Err` is a failed read.
 pub trait Records {
-    /// `forItems`: by line id; the refs are `(id, txId)`.
     fn for_items(
         &self,
         user_id: &str,
         refs: &[(String, String)],
     ) -> Result<BTreeMap<String, Annotation>, FeedError>;
-    /// Whether `addressesFor` is wired (`records.addressesFor` is optional in the TypeScript).
     fn looks_up_addresses(&self) -> bool;
-    /// `addressesFor`: the crypto address of each withdrawal by ledger tx id.
     fn addresses_for(
         &self,
         user_id: &str,
@@ -278,17 +230,14 @@ pub trait Records {
     ) -> Result<BTreeMap<String, String>, FeedError>;
 }
 
-/// `TransferFact`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Fact {
     pub note: Option<String>,
     pub reference: Option<String>,
     pub counterparty_handle: Option<String>,
-    /// The send's recorded fees.
     pub fees: Fees,
 }
 
-/// `ActivityTransferFacts.forTransfers`: a personal send's note, reference and the other person's handle, by tx id.
 pub trait TransferFacts {
     fn for_transfers(
         &self,
@@ -297,7 +246,6 @@ pub trait TransferFacts {
     ) -> Result<BTreeMap<String, Fact>, FeedError>;
 }
 
-/// `ActivityCounterparties.handlesFor`: a handle, never an id. Nothing wires one today.
 pub trait Counterparties {
     fn handles_for(
         &self,
@@ -306,7 +254,6 @@ pub trait Counterparties {
     ) -> Result<BTreeMap<String, String>, FeedError>;
 }
 
-/// `PayWithdrawalAddressesPort.addressesFor`: withdrawal id to address, or `None` when svc-pay could not be asked.
 pub trait PayAddresses: Send + Sync {
     fn addresses_for(
         &self,
@@ -315,29 +262,21 @@ pub trait PayAddresses: Send + Sync {
     ) -> Option<BTreeMap<String, String>>;
 }
 
-/// The partner bank's record, for a person whose money it holds (`custody.bankFor`).
 pub trait PartnerBook {
-    /// Whether the partner holds this person's money.
     fn holds(&self, user_id: &str) -> bool;
-    /// `partner.moves`: the person's moves, newest first.
     fn moves(
         &self,
         user_id: &str,
         q: &crate::partner::MovesQuery,
     ) -> Result<Vec<crate::partner::Move>, FeedError>;
-    /// Whether the partner is down for this person, so its record of their moves can't be read now
-    /// (J-portfolio-03 #8: the history list then fails and offers Try again, never reads as empty).
     fn down(&self, _user_id: &str) -> bool {
         false
     }
 }
 
-/// `ActivityServiceOptions` and the space lister: what one read is given.
 pub struct Feed<'a> {
     pub spaces: &'a dyn Spaces,
-    /// Unset: every read refuses as unavailable.
     pub pages: Option<&'a dyn HistoryPages>,
-    /// Signs the cursors; unset or blank, every read refuses as unavailable.
     pub secret: Option<&'a str>,
     pub counterparties: Option<&'a dyn Counterparties>,
     pub facts: Option<&'a dyn TransferFacts>,
@@ -346,11 +285,8 @@ pub struct Feed<'a> {
     pub pay: Option<&'a dyn PayAddresses>,
 }
 
-/// `ACTIVITY_DEFAULT_LIMIT`.
 pub const DEFAULT_LIMIT: i64 = 50;
-/// `ACTIVITY_MAX_LIMIT`.
 pub const MAX_LIMIT: i64 = 200;
-/// `ACTIVITY_MAX_OWNERS`.
 pub const MAX_OWNERS: usize = 100;
 const ASC_MAX_ITEMS: usize = 2_000;
 const ASC_MAX_CALLS: usize = 25;
@@ -360,18 +296,10 @@ const GET_PAGE: i64 = 100;
 const GET_MAX_PAGES: usize = 100;
 const PAR_ASSETS: [&str; 3] = ["USDT", "USDC", "USD"];
 
-/// The page size `list` clamps to.
 pub fn clamp_limit(limit: Option<i64>) -> usize {
-    #[allow(
-        clippy::cast_sign_loss,
-        clippy::cast_possible_truncation,
-        reason = "clamped to 1..=200"
-    )]
-    let n = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT) as usize;
-    n
+    usize::try_from(limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT)).unwrap_or(1)
 }
 
-/// `ActivityFilter`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Filter {
     kind: Option<Vec<String>>,
@@ -390,12 +318,10 @@ fn null_or(v: Option<&String>) -> Json {
     v.map_or(Json::Null, |s| Json::str(s.clone()))
 }
 
-/// JavaScript's `<` on two strings: UTF-16 code units.
 fn js_lt(a: &str, b: &str) -> bool {
     a.encode_utf16().lt(b.encode_utf16())
 }
 
-/// `activityFilterKey`.
 fn filter_key(f: &Filter, asc: bool) -> String {
     let kinds = f.kind.as_ref().map_or(Json::Null, |k| {
         let mut k = k.clone();
@@ -441,7 +367,6 @@ fn has_filter(q: &Query) -> bool {
         || q.has_note.is_some()
 }
 
-/// `Date.parse` on an ISO text the schema accepted; an unreadable one is NaN, which no comparison holds.
 fn ms(text: &str) -> Option<i64> {
     js_date(text).map(|i| i.0)
 }
@@ -454,15 +379,12 @@ fn amount(s: &str) -> Result<Amount, FeedError> {
     parse_amount(s).map_err(|e| FeedError::Other(StoreError::new(e, None)))
 }
 
-/// The range a UTC calendar year narrows `from` and `to` to (`year`), to the millisecond: a bound already inside the
-/// year is kept, so a range that ends before the year or starts after it is empty. Without a year, `from` and `to`.
 pub fn year_range(q: &Query) -> (Option<String>, Option<String>) {
     let mut from = q.from.clone();
     let mut to = q.to.clone();
     if let Some(year) = q.year {
         let year_from = Instant::start_of_year(year);
         let year_to = Instant(Instant::start_of_year(year + 1).0 - 1);
-        // `Date.parse(from) < yearFrom` is false for NaN, so an unreadable bound is kept as given.
         if from
             .as_deref()
             .is_none_or(|f| ms(f).is_some_and(|m| m < year_from.0))
@@ -479,7 +401,6 @@ pub fn year_range(q: &Query) -> (Option<String>, Option<String>) {
     (from, to)
 }
 
-/// `readFilter`.
 fn read_filter(q: &Query) -> Result<Filter, FeedError> {
     if q.tax_year.is_some() {
         return Err(FeedError::TaxYearUnset);
@@ -512,7 +433,6 @@ fn read_filter(q: &Query) -> Result<Filter, FeedError> {
     Ok(f)
 }
 
-/// `accountOf`: `main`, a space id, or none. Ids are `<txId>:<owner key>:<asset>:<direction>`.
 fn account_of(item: &Item) -> Option<String> {
     let rest = item.id.strip_prefix(&format!("{}:", item.tx_id))?;
     if rest.starts_with("u:") {
@@ -523,7 +443,6 @@ fn account_of(item: &Item) -> Option<String> {
     (!id.is_empty()).then(|| id.to_owned())
 }
 
-/// `withOwnFee`: a fill's fee as its own line out, the fill shown at what it delivered.
 fn with_own_fee(line: Item, fee: Option<&Option<Amount>>) -> Vec<Item> {
     let Some(Some(taken)) = fee else {
         return vec![line];
@@ -548,7 +467,6 @@ fn with_own_fee(line: Item, fee: Option<&Option<Amount>>) -> Vec<Item> {
     ]
 }
 
-/// `isPurchase`.
 fn is_purchase(e: &PageEntry, direction: &str) -> bool {
     if direction != "in" {
         return false;
@@ -561,7 +479,6 @@ fn is_purchase(e: &PageEntry, direction: &str) -> bool {
         && !PAR_ASSETS.contains(&e.asset_id.to_uppercase().as_str())
 }
 
-/// `itemMatches`.
 fn item_matches(item: &Item, f: &Filter) -> Result<bool, FeedError> {
     if let Some(a) = &f.account_id
         && account_of(item).as_ref() != Some(a)
@@ -623,13 +540,11 @@ fn item_matches(item: &Item, f: &Filter) -> Result<bool, FeedError> {
     Ok(hay.contains(q.as_str()))
 }
 
-/// svc-ledger's cursor for "entries older than this entry id": base64url of `v2.<entryId>`.
 fn ledger_cursor_below(entry_id: &str) -> String {
     use base64::Engine as _;
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("v2.{entry_id}"))
 }
 
-/// Positive when `a` belongs after `b` in a newest-first list.
 fn after(a: &PageEntry, b: &PageEntry) -> std::cmp::Ordering {
     use std::cmp::Ordering;
     match b.posted_at.0.cmp(&a.posted_at.0) {
@@ -658,7 +573,6 @@ fn after(a: &PageEntry, b: &PageEntry) -> std::cmp::Ordering {
     }
 }
 
-/// `UUID`, case-insensitive.
 pub fn is_uuid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -668,7 +582,6 @@ pub fn is_uuid(s: &str) -> bool {
         })
 }
 
-/// `/^(.+):\d{1,9}$/`'s first group: the withdrawal id before the attempt.
 fn withdrawal_of(id: &str) -> Option<&str> {
     let (head, tail) = id.rsplit_once(':')?;
     let line_break = |c: char| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}');
@@ -696,7 +609,6 @@ struct Queue<'o> {
 
 const TRANSFER_REASONS: [&str; 2] = ["bank/bank.transfer.manual", "bank/bank.transfer.scheduled"];
 
-/// What `listPage` is asked.
 #[derive(Default)]
 struct PageAsk {
     limit: Option<i64>,
@@ -711,8 +623,6 @@ impl Feed<'_> {
         Some((self.pages?, self.secret.filter(|s| !s.is_empty())?))
     }
 
-    /// The partner's record when it holds this person's money. With the TEST fault on (`FailingPages`), that read fails
-    /// as the ledger's does, so a partner-held person's failed history (J-home-ia-01 #5) is the same failure.
     fn held(&self, user_id: &str) -> Result<Option<&dyn PartnerBook>, FeedError> {
         match self.partner.filter(|p| p.holds(user_id)) {
             Some(_) if self.pages.is_some_and(|p| p.is_test_fault()) => Err(FeedError::Unavailable),
@@ -720,7 +630,6 @@ impl Feed<'_> {
         }
     }
 
-    /// `list`. `user_id` is the verified principal, never input.
     pub fn list(&self, user_id: &str, q: &Query) -> Result<Page, FeedError> {
         if let Some(book) = self.held(user_id)? {
             let limit = clamp_limit(q.limit);
@@ -750,7 +659,6 @@ impl Feed<'_> {
         self.list_filtered(user_id, q)
     }
 
-    /// `get`: one line and the other lines of its transaction; `order:<orderId>` is every line of that order.
     pub fn get(&self, user_id: &str, id: &str) -> Result<Found, FeedError> {
         if let Some(book) = self.held(user_id)? {
             let found = partner::item(user_id, book, self.spaces, id)?;
@@ -778,14 +686,11 @@ impl Feed<'_> {
         self.find_item(user_id, id)
     }
 
-    /// `collect`: every matching line in the range, newest first, for a statement; stops after `limit` matches. The
-    /// caller passes limit + 1 to see an overflow.
     pub fn collect(&self, user_id: &str, input: &CollectQuery) -> Result<Vec<Item>, FeedError> {
         let mut items: Vec<Item> = Vec::new();
         let mut cursor: Option<String> = None;
         while items.len() < input.limit {
-            #[allow(clippy::cast_possible_wrap, reason = "at most 200")]
-            let limit = 200.min(input.limit - items.len()) as i64;
+            let limit = i64::try_from(200.min(input.limit - items.len())).unwrap_or(200);
             let page = self.list(
                 user_id,
                 &Query {
@@ -860,7 +765,6 @@ impl Feed<'_> {
             let mut older = false;
             for item in &window.items {
                 let at = item.posted_at.0;
-                // A bound that does not parse is NaN: no line is past it.
                 if let Some(Some(t)) = to_ms
                     && at > t
                 {
@@ -883,8 +787,7 @@ impl Feed<'_> {
             matches.extend(take);
             let window_start = self.position_body(user_id, asset, position.as_deref())?;
             if took < rest_len {
-                #[allow(clippy::cast_possible_truncation, reason = "a page count")]
-                let s = (skip + took) as u32;
+                let s = u32::try_from(skip + took).unwrap_or(u32::MAX);
                 return Ok(Page {
                     items: matches,
                     next_cursor: Some(cursor::encode(
@@ -1024,7 +927,6 @@ impl Feed<'_> {
             read.extend(got.items);
             cursor = got.next_cursor;
         }
-        // `new Map(...)`: one line per id, at its first place, holding its last value.
         let mut lines: Vec<Item> = Vec::new();
         for item in read.into_iter().filter(|i| i.tx_id == hit.tx_id) {
             match lines.iter_mut().find(|l| l.id == item.id) {
@@ -1125,7 +1027,6 @@ impl Feed<'_> {
         let total = newest_first.len();
         let items: Vec<Item> = newest_first.into_iter().skip(skip).take(limit).collect();
         let shown = skip + items.len();
-        #[allow(clippy::cast_possible_truncation, reason = "at most 2,000")]
         let next_cursor = (shown < total).then(|| {
             cursor::encode(
                 secret,
@@ -1134,7 +1035,7 @@ impl Feed<'_> {
                     asset_id: asset.map(str::to_owned),
                     owners: Vec::new(),
                     filter_key: Some(key),
-                    skip: shown as u32,
+                    skip: u32::try_from(shown).unwrap_or(u32::MAX),
                 },
             )
         });
@@ -1147,7 +1048,6 @@ impl Feed<'_> {
         };
         let limit = clamp_limit(ask.limit);
         let asset_id = ask.asset_id.clone();
-        // The cursor first: a bad one is refused before anything is read.
         let resume = match &ask.cursor {
             None => None,
             Some(c) => Some(cursor::decode(
@@ -1178,7 +1078,6 @@ impl Feed<'_> {
                 cursor: cursor.cloned(),
             })
         };
-        // Everything past the owners is the TypeScript's `try`: any failure is "not available".
         let attempt = || -> Result<Page, FeedError> {
             let mut queues: Vec<Queue<'_>> = Vec::new();
             for owner in &owners {
@@ -1243,7 +1142,6 @@ impl Feed<'_> {
         })
     }
 
-    /// `ownersOf`: the person's own account and their named spaces, from svc-bank's table by user id.
     fn owners_of(&self, user_id: &str, asset_id: Option<&str>) -> Result<Vec<Owner>, FeedError> {
         let named: Vec<SpaceRef> = self
             .spaces
@@ -1269,7 +1167,6 @@ impl Feed<'_> {
         Ok(out)
     }
 
-    /// `assertAccount`: `main`, or one of the person's own spaces.
     fn assert_account(
         &self,
         user_id: &str,
@@ -1378,7 +1275,6 @@ impl Feed<'_> {
         )
     }
 
-    /// `withAddresses`.
     fn with_addresses(
         &self,
         user_id: &str,
@@ -1439,7 +1335,6 @@ impl Feed<'_> {
         Ok(items)
     }
 
-    /// `withTransferFacts`: a partner line of a send to another person, with that send's words and the other handle.
     fn with_transfer_facts(
         &self,
         user_id: &str,
@@ -1464,8 +1359,6 @@ impl Feed<'_> {
         (items, personal)
     }
 
-    /// `withRecords`: a personal send already took its words from its record; a space move takes them from its
-    /// transfer message; private notes and disputes are the caller's own on any line.
     fn with_records(
         &self,
         user_id: &str,
@@ -1545,7 +1438,6 @@ fn apply_facts(
     }
 }
 
-/// `[...new Set(values)]`: first-seen order.
 fn unique<'s>(values: impl Iterator<Item = &'s String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for v in values {
@@ -1556,8 +1448,6 @@ fn unique<'s>(values: impl Iterator<Item = &'s String>) -> Vec<String> {
     out
 }
 
-/// The k-way merge of the owners' newest-first queues: (queue, entry) pairs in page order. Each owner's own order is
-/// kept, and a transaction whose other half is in hand is never split.
 fn merge(queues: &mut [Queue<'_>], limit: usize) -> Vec<(usize, usize)> {
     let head = |queues: &[Queue<'_>]| -> Option<usize> {
         let mut best: Option<usize> = None;
@@ -1608,7 +1498,6 @@ fn merge(queues: &mut [Queue<'_>], limit: usize) -> Vec<(usize, usize)> {
     out
 }
 
-/// `assetPageOf`: the asset the first purchase line brought in, when it is a plain code.
 pub fn asset_page_of(lines: &[Item]) -> Option<String> {
     let bought = lines.iter().find(|l| l.purchase)?;
     let a = &bought.asset;

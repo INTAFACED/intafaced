@@ -12,7 +12,6 @@ import {
 import { toTrpcError } from './router.js';
 import { userCopy } from './user-copy.js';
 
-/** Who is not an operator is 403, a missing second factor 401, an unknown notice 404, the rest 412. */
 function mapError(err: unknown): never {
   if (err instanceof DeathNoticeError) {
     const code =
@@ -28,11 +27,6 @@ function mapError(err: unknown): never {
   throw toTrpcError(err);
 }
 
-/**
- * Top-level `deathNotice` (RC-identity-02, J-identity-05 #7). Staff doors: `admin:compliance`, and in death-notices.ts
- * a second factor on a live session. Recording changes nothing on the account; `confirm` spends a four-eyes approval
- * and freezes it.
- */
 export function createDeathNoticesRouter(deps: () => DeathNoticeDeps) {
   const noticeId = z.object({ noticeId: z.string().guid() }).strict();
   return router({

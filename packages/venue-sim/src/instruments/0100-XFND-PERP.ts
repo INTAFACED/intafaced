@@ -3,9 +3,6 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // J-derivatives-08: a TEST perpetual of its own whose TEST venue builds its funding rate from its mark and index and
-    // settles it, so closing a period (/test/settle-funding) and moving its index reach no other journey. Only
-    // J-derivatives-08 trades it. Priced by its TEST oracle, so a fill never moves its mark.
     symbol: 'XFND-PERP',
     kind: 'perpetual',
     baseAsset: 'XFND',
@@ -22,7 +19,6 @@ const instrument: TestInstrument = {
     maintenanceMarginRate: parseAmount('0.02'),
     markPrice: parseAmount('100'),
     contractSize: parseAmount('1'),
-    // TEST: hourly funding, an interest component of 0.00125% an hour, held within 4% an hour either way.
     funding: {
       rate: ZERO,
       intervalSeconds: 3600,

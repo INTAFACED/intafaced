@@ -3,9 +3,6 @@ import { defineProcedure } from './procedure.js';
 import { profileField } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `bankAccount.*`, one record per call: svc-bank mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const iso = z.string().datetime();
@@ -53,7 +50,6 @@ export const closureOut = z
   })
   .strict();
 
-/** The profile in view, as every bank call carries it (J-bank-01 #7); none is Personal. */
 export const forProfile = z.object({ profile: profileField }).strict().optional();
 
 export const dataRequestOut = z
@@ -67,7 +63,6 @@ export const dataRequestOut = z
   })
   .strict();
 
-/** Answers one open request with one file, which goes to the partner; the request moves to under review once (#2). */
 export const BANK_BANK_ACCOUNT_ANSWER_REQUEST = defineProcedure({
   ...base,
   name: 'bank.bankAccount.answerRequest',
@@ -80,7 +75,6 @@ export const BANK_BANK_ACCOUNT_ANSWER_REQUEST = defineProcedure({
       requestId: z.string().min(1).max(128),
       name: z.string().trim().min(1).max(200),
       type: z.string().trim().min(1).max(100),
-      // The size cap is the owner's; this bound only stops a body far past any cap from being decoded.
       contentBase64: z.string().min(4).max(28_000_000),
       profile: profileField,
     })
@@ -126,7 +120,6 @@ export const BANK_BANK_ACCOUNT_ANSWER_REVIEW = defineProcedure({
   ],
 });
 
-/** Asks the partner to close the account, once per `closureId`; a balance needs a destination; a legal hold refuses (#5). */
 export const BANK_BANK_ACCOUNT_REQUEST_CLOSURE = defineProcedure({
   ...base,
   name: 'bank.bankAccount.requestClosure',
@@ -171,7 +164,6 @@ export const BANK_BANK_ACCOUNT_REQUEST_CLOSURE = defineProcedure({
   ],
 });
 
-/** Reopens a closed account within the owner's window (#6). */
 export const BANK_BANK_ACCOUNT_REOPEN = defineProcedure({
   ...base,
   name: 'bank.bankAccount.reopen',
@@ -206,10 +198,8 @@ export const BANK_BANK_ACCOUNT_REQUEST_DATA = defineProcedure({
   ],
 });
 
-/** An owner value as the app reads it: published, or blank with the code that refuses where it is needed. */
 export const unset = (code: string) => z.object({ state: z.literal('unset'), code: z.literal(code) }).strict();
 
-/** The partner's steps and requirements, with the owner's, and our identity case where the partner accepts it (#1). */
 export const BANK_BANK_ACCOUNT_ONBOARDING = defineProcedure({
   ...base,
   name: 'bank.bankAccount.onboarding',
@@ -250,7 +240,6 @@ export const BANK_BANK_ACCOUNT_ONBOARDING = defineProcedure({
   ],
 });
 
-/** The partner's information requests, newest first, with the owner's size cap and types for an answer (#2). */
 export const BANK_BANK_ACCOUNT_REQUESTS = defineProcedure({
   ...base,
   name: 'bank.bankAccount.requests',
@@ -276,7 +265,6 @@ export const BANK_BANK_ACCOUNT_REQUESTS = defineProcedure({
   ],
 });
 
-/** The partner's periodic reviews: each open one with its due date and what missing it does (#4). */
 export const BANK_BANK_ACCOUNT_REVIEWS = defineProcedure({
   ...base,
   name: 'bank.bankAccount.reviews',
@@ -294,7 +282,6 @@ export const BANK_BANK_ACCOUNT_REVIEWS = defineProcedure({
   ],
 });
 
-/** The person's data-rights requests about the account, each with the partner's record of it (#6). */
 export const BANK_BANK_ACCOUNT_DATA_REQUESTS = defineProcedure({
   ...base,
   name: 'bank.bankAccount.dataRequests',

@@ -1,4 +1,3 @@
-// Proves the journey shard split without a run. Run: node --test tooling/scripts/journey-shards.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -198,7 +197,6 @@ test('a new file and steps added to an old one count at the suite time per step 
     ['old', 100],
     ['grown', 50],
   ]);
-  // 150 ms over 15 timed steps: 10 ms a step.
   const timed = new Map([
     ['old', 10],
     ['grown', 5],
@@ -235,23 +233,16 @@ test("with no timed file every step counts the same, a step's time on main", () 
   );
 });
 
-// #8032: run 43130806194 could not download the last reports (HTTP 403, the installation's rate limit), planned "about
-// 0 min" on the 8-shard floor, and every shard hit its time limit. With no report the full suite still plans its size.
 test('the planner as the workflow calls it with no report plans the full suite at its real size, not the floor', () => {
   const run = execFileSync(process.execPath, ['tooling/scripts/journey-shards.mjs', '--shards', 'auto'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const shards = JSON.parse(run);
-  // Well past the 8-shard floor #8032 fell to: the untimed suite is far over 32 shards of 10 minutes, so it plans past
-  // the old pull-request ceiling, within main's.
   assert.ok(shards.length > 32 && shards.length <= MAX_SHARDS, `${shards.length} shards`);
   assert.deepEqual(shards.flatMap((s) => s.split(' ')).sort(), journeyFiles(JOURNEY_DIR));
 });
 
-// Every full run aims each shard at the floor, up to main's ceiling, so a pull request's journey meets the same
-// neighbours as on main (MAX_SHARDS: #8509's runs 43731598319 and 43745698376 went red in shards of 10 files on
-// steps main passed in shards of 3 to 6). A targeted run keeps its own plan.
 test('every full run, on main or off it, plans 10-minute shards up to 90, the same plan from the same reports', () => {
   const min = 60_000;
   assert.deepEqual(fullPlan(), { target: MIN_TARGET_MINUTES * min, max: MAX_SHARDS });
@@ -264,12 +255,9 @@ test('every full run, on main or off it, plans 10-minute shards up to 90, the sa
       }),
     );
   const main = plan(['--main']);
-  // With no report every step counts UNTIMED_STEP_MS: more shards than the old 32, never past main's ceiling.
   assert.ok(main.length > 32 && main.length <= MAX_SHARDS, `${main.length} shards`);
   assert.deepEqual(main.flatMap((s) => s.split(' ')).sort(), journeyFiles(JOURNEY_DIR));
-  // A pull request's full run (no --main) gets the very same shards, each with the same files.
   assert.deepEqual(plan([]), main);
-  // --only wins: a targeted run is never main's, so --main never lifts its cap.
   assert.ok(plan(['--main', '--only', 'J-wallet-05']).length <= TARGETED_MAX_SHARDS);
 });
 
@@ -305,8 +293,6 @@ test('a targeted run refuses a name that is not a journey file, and an empty lis
 
 test('each shard aims at the longest file less the setup spread, within 10 and 25 minutes', () => {
   const min = 60_000;
-  // Pull request run 45138504039 (23 Nov 2026): J-campaigns-18 took 14.9 minutes and 163 files about 363, so shards of
-  // 12.9 minutes, 29 of them, end with it instead of 30 of 10 that end before it and wait on it.
   assert.equal(SETUP_SPREAD_MINUTES, 2);
   assert.equal(
     shardTarget(
@@ -341,8 +327,6 @@ test('the coverage check names a dropped file, a repeated file, a stranger and a
   assert.deepEqual(planCovers([{ files: ['a.pw.mjs', 'b.pw.mjs', 'c.pw.mjs'] }, { files: [] }], files), ['shard 2 has no file']);
 });
 
-// The real journey list, through the planner as the workflow runs it, at every shard count it may pick: every file runs
-// exactly once. Then the same check, planted with one file dropped and one repeated, must fail.
 test('every real journey file runs exactly once at every shard count, and a dropped or repeated file fails', () => {
   const files = journeyFiles(JOURNEY_DIR);
   assert.ok(files.length >= 8, `found ${files.length} journey files`);
@@ -377,8 +361,6 @@ test("a pull request's run takes the shards its target asks, at most 60, and is 
     const files = Array.from({ length: n }, (_, i) => `J-x-${String(i).padStart(3, '0')}.pw.mjs`);
     return { files, durations: new Map(files.map((f) => [f, each * min])) };
   };
-  // #9170's bounded set (run 44668020108): 65 files, about 194 minutes, at the 10-minute target. A pull request's run
-  // takes the 20 shards the target asks; packed into a run by hand's 10 they ran 20 to 25 minutes each.
   const bounded = timed(65, 3);
   assert.equal(
     targetedShards(bounded.files, bounded.durations, 10 * min, undefined, true),
@@ -386,8 +368,6 @@ test("a pull request's run takes the shards its target asks, at most 60, and is 
     "a pull request's run: what the target asks",
   );
   assert.equal(targetedShards(bounded.files, bounded.durations, 10 * min), TARGETED_MAX_SHARDS, 'a run by hand keeps its cap');
-  // Planted, the past mistake (#8836's run 44250481099: 355 files planned as a full run): a run by hand still fails open
-  // to the full plan, a pull request's stops at 60.
   const big = timed(400, 5);
   assert.equal(targetedShards(big.files, big.durations, 15 * min), MAX_SHARDS, 'a run by hand: planned as a full run');
   assert.equal(targetedShards(big.files, big.durations, 15 * min, undefined, true), 60, "a pull request's run: 60");
@@ -396,9 +376,7 @@ test("a pull request's run takes the shards its target asks, at most 60, and is 
     20,
     'under the cap: what the target asks',
   );
-  // Few files take as few shards as before.
   assert.equal(targetedShards(timed(3, 5).files, timed(3, 5).durations, 10 * min, undefined, true), 2);
-  // The planner refuses a pull request's run with no journeys input (the full suite).
   const out = spawnSync('node', [fileURLToPath(new URL('./journey-shards.mjs', import.meta.url)), '--shards', 'auto', '--pull'], {
     encoding: 'utf8',
   });
@@ -413,21 +391,16 @@ test('a targeted run takes at most 10 shards, packing the same files, while ever
     const files = Array.from({ length: n }, (_, i) => `J-x-${String(i).padStart(3, '0')}.pw.mjs`);
     return { files, durations: new Map(files.map((f) => [f, each * min])) };
   };
-  // 60 files of 5 minutes: the 15-minute target asks 20 shards; 10 shards of 30 minutes each stay clear of 40.
   const mid = timed(60, 5);
   assert.equal(Math.min(60, Math.ceil(300 / 15)), 20, 'what the target alone asks');
   assert.equal(targetedShards(mid.files, mid.durations, 15 * min), 10);
   const plan = planShards(mid.files, mid.durations, 10);
   assert.deepEqual(planCovers(plan, mid.files), [], 'the capped plan still runs every file exactly once');
-  // Few files take as few shards as before: the cap never adds one.
   const few = timed(3, 5);
   assert.equal(targetedShards(few.files, few.durations, 10 * min), 2);
   assert.equal(targetedShards(few.files.slice(0, 1), few.durations, 10 * min), 1);
-  // Fails open: 120 files of 5 minutes in 10 shards would need 60 minutes each, so it plans as a full run: 60 shards
-  // of 10 minutes, not 40 of the 15-minute target.
   const big = timed(120, 5);
   assert.equal(targetedShards(big.files, big.durations, 15 * min), 60);
-  // The boundary: exactly at the limit caps; one minute over doesn't.
   const edge = timed(10, 40);
   assert.equal(targetedShards(edge.files, edge.durations, 10 * min, 40 * min), 10);
   assert.equal(targetedShards(edge.files, edge.durations, 10 * min, 39 * min), 10, 'never more shards than the target asks');
@@ -436,9 +409,6 @@ test('a targeted run takes at most 10 shards, packing the same files, while ever
   assert.equal(targetedShards(over.files, over.durations, 10 * min, 42 * min - 1), 20);
 });
 
-// Run 44250481099 (18 Nov 2026): the touched-journeys map narrowed four svc-bank paths to 355 journey files, about 877
-// minutes. The targeted plan stopped at 32 shards of about 27 minutes and the run took 45 minutes, while full runs of 64
-// shards took 28 to 34. A targeted run too big for its cap plans exactly as the full suite would.
 test('a targeted run too big for its 10-shard cap plans as a full run does, up to 90 shards, never fewer', () => {
   const min = 60_000;
   const files = Array.from({ length: 355 }, (_, i) => `J-x-${String(i).padStart(3, '0')}.pw.mjs`);
@@ -465,8 +435,6 @@ test('the planner as the workflow calls it for a targeted run prints at most 10 
   assert.deepEqual(shards.flat().sort(), [...named].sort());
 });
 
-// A file that needs a fresh stack (`// Stack: fresh`) runs first in its shard: only files after it in name order, the
-// order Playwright runs a shard in, share its shard (#7994: J-more-catalogue-11 #1 read J-more-catalogue-01 #6's launch).
 test('a file that needs a fresh stack runs first in its shard, whatever the times say', () => {
   const files = ['J-a.pw.mjs', 'J-b.pw.mjs', 'J-c.pw.mjs', 'J-m.pw.mjs', 'J-x.pw.mjs', 'J-y.pw.mjs', 'J-z.pw.mjs'];
   const durations = new Map(files.map((f, i) => [f, (i + 1) * 1000]));
@@ -477,7 +445,6 @@ test('a file that needs a fresh stack runs first in its shard, whatever the time
     assert.equal(bin.files[0], 'J-m.pw.mjs', `${shards} shards: ${JSON.stringify(plan)}`);
     assert.deepEqual(planCovers(plan, files, fresh), []);
   }
-  // Without the line the same times put J-c before J-m in J-m's shard: the order that broke #7994.
   const loose = planShards(files, durations, 2);
   assert.notEqual(loose.find((b) => b.files.includes('J-m.pw.mjs')).files[0], 'J-m.pw.mjs', JSON.stringify(loose));
 });
@@ -528,7 +495,6 @@ test("the repo's fresh-stack files, J-more-catalogue-11 among them, each run fir
 
 test('a file far longer than the median shard is named, longest first; the run waits on it whatever the plan (15 Nov 2026)', () => {
   const min = 60_000;
-  // Main's run 43656238027 in small: shards of about 12 minutes, two files of 23 and 15 minutes, one of 13.
   const durations = new Map([
     ['J-long.pw.mjs', 23 * min],
     ['J-mid.pw.mjs', 15 * min],
@@ -545,7 +511,6 @@ test('a file far longer than the median shard is named, longest first; the run w
     ],
     'over the median by more than the 2-minute slack: named; 13 against 12 is within it',
   );
-  // Split the long file into parts of 12 and 11 minutes and nothing is named.
   const split = new Map([...durations].filter(([f]) => f !== 'J-long.pw.mjs' && f !== 'J-mid.pw.mjs'));
   split
     .set('J-long.pw.mjs', 12 * min)
@@ -559,7 +524,6 @@ test('a file far longer than the median shard is named, longest first; the run w
 test('the planner as the workflow calls it on main names the files the run waits on in a warning', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-shards-long-'));
   const files = journeyFiles(JOURNEY_DIR);
-  // Every step timed, so no untimed step adds to a file: the first file 40 minutes, every other 2.
   const steps = stepCounts(JOURNEY_DIR, files);
   const suites = files.map((file, i) => {
     const n = Math.max(1, steps.get(file));
@@ -583,7 +547,6 @@ test('the planner as the workflow calls it on main names the files the run waits
 
 test('a step moved into a part file takes its time with it, found by its title (15 Nov 2026 splits)', () => {
   const min = 60_000;
-  // Main's report from before the split: every step in J-x.pw.mjs, 20 minutes in all.
   const before = {
     suites: [
       {
@@ -640,8 +603,6 @@ test('a step moved into a part file takes its time with it, found by its title (
   assert.equal(stepTime([], new Map(), new Map()), UNTIMED_STEP_MS);
 });
 
-// The run's readers ask one page of 100 jobs (MAX_SHARDS says which), so every shard and every other job of a run fit on
-// it. Planted: one shard more than the page leaves room for is refused by name.
 test("every shard of the largest full run fits on one page of the jobs API beside the run's other jobs", () => {
   const yml = fs.readFileSync('.github/workflows/real-app-journeys.yml', 'utf8');
   assert.deepEqual(jobsFit(yml), []);
@@ -676,12 +637,10 @@ test('a shard ends with its files in name order, the first that reads the tape o
   const tape = new Set(['J-algo-dev-14.pw.mjs']);
   const live = new Set(['J-algo-dev-08.pw.mjs', 'J-algo-dev-14.pw.mjs']);
   const ready = TAPE_READY_MINUTES * min;
-  // A still file before it adds no bar to the tape (project-state#4415): its whole wait comes after it.
   assert.equal(
     shardEnd(['J-wallet-01.pw.mjs', 'J-algo-dev-14.pw.mjs', 'J-academy-02.pw.mjs'], d, tape, undefined, live),
     1.2 * min + ready + 10 * min,
   );
-  // A live file before it fills its wait.
   assert.equal(shardEnd(['J-algo-dev-14.pw.mjs', 'J-algo-dev-08.pw.mjs'], d, tape, undefined, live), ready + 1 * min);
   assert.equal(shardEnd(['J-academy-02.pw.mjs', 'J-identity-08.pw.mjs'], d, tape, undefined, live), 6.2 * min, 'no tape, no wait');
   assert.equal(shardEnd(['J-algo-dev-14.pw.mjs'], d, tape, 0.5 * min), 1.5 * min);
@@ -695,16 +654,13 @@ test("pull request run 47681189150's tape shards: the wait counts only the live 
   const tape = new Set(fx.tape);
   const live = new Set(fx.live);
   const min = 60_000;
-  // The model against the run: each shard holding a file that reads the tape, from its own files' times.
   const holding = fx.plan.map((bin, i) => ({ bin, ran: fx.shardSeconds[i] * 1000 })).filter(({ bin }) => bin.some((f) => tape.has(f)));
   assert.equal(holding.length, 10);
-  // The past mistake: the tape counted ready 8.5 minutes into the shard, whatever ran before it (every file live).
   const blindEnd = (bin) => shardEnd(bin, d, tape, 8.5 * min, new Set(files));
   const liveEnd = (bin) => shardEnd(bin, d, tape, undefined, live);
   const off = (end) => Math.max(...holding.map(({ bin, ran }) => Math.abs(end(bin) - ran)));
   assert.ok(off(blindEnd) > 5 * min, `the old model's worst shard is off by ${(off(blindEnd) / min).toFixed(1)} min`);
   assert.ok(off(liveEnd) < 3 * min, `the live model's worst shard is off by ${(off(liveEnd) / min).toFixed(1)} min`);
-  // A shard job's setup before its journeys (SETUP_SPREAD_MINUTES).
   const ratio = (plan) => {
     const ends = plan.map((bin) => 2.1 * min + liveEnd(bin.files ?? bin)).sort((a, b) => a - b);
     return ends.at(-1) / ends[Math.floor(ends.length / 2)];
@@ -717,7 +673,6 @@ test("pull request run 47681189150's tape shards: the wait counts only the live 
 
 test("pull request run 47678498788's two custody switches: each takes the shards its own time asks, so neither group's shard runs past 1.3 times the median (project-state#4415)", () => {
   const min = 60_000;
-  // The run's plan: the launch desk's 5 files about 13 minutes, today's 11 about 16, a 10-minute target.
   const launch = {
     'J-cex-spot-01-hl-venue.pw.mjs': 0.5,
     'J-cex-spot-01.pw.mjs': 3.3,
@@ -745,7 +700,6 @@ test("pull request run 47678498788's two custody switches: each takes the shards
     const ends = plan.map((bin) => 2.1 * min + bin.ms).sort((a, b) => a - b);
     return ends.at(-1) / ends[Math.floor(ends.length / 2)];
   };
-  // The past mistake: the count from the whole run's time, then split by custody.
   const blind = planByCustody(files, d, Math.ceil(29 / 10), new Set(), new Set(), custodyOf);
   assert.ok(ratio(blind) > 1.3, `the old count's longest shard is ${ratio(blind).toFixed(2)} times its median`);
   const shards = targetedShards(files, d, 10 * min, undefined, true, custodyOf);
@@ -767,7 +721,6 @@ test("the repo's files that read the tape are the ones that call tapeWindow", ()
   const tape = tapeFiles(JOURNEY_DIR, files);
   assert.ok(tape.has('J-algo-dev-14.pw.mjs') && tape.has('J-algo-dev-06.pw.mjs'));
   assert.ok(!tape.has('J-academy-02.pw.mjs'));
-  // A window longer than the oldest seeded stack holds its chart history, so it waits on nothing (LIVE_TAPE_MAX_MINUTES).
   assert.ok(!tape.has('J-algo-dev-16.pw.mjs'));
   assert.deepEqual(tapeMinutes('const W = 60;\nawait tapeWindow(W);\nawait tapeWindow(30, { least: 3 });\nawait tapeWindow(LATER);'), [
     60,
@@ -781,25 +734,20 @@ test("run 45138504039's shard waiting on the tape: the plan that counts the wait
   const d = new Map(Object.entries(fx.seconds).map(([f, s]) => [f, s * 1000]));
   const files = [...d.keys()];
   const tape = new Set(fx.tape);
-  // A shard job's setup before its journeys: the median of 136 shard jobs on 23 Nov 2026 (SETUP_SPREAD_MINUTES).
   const setup = 2.1 * 60_000;
   const ratio = (plan) => {
     const ends = plan.map((bin) => setup + shardEnd(bin.files, d, tape)).sort((a, b) => a - b);
     return ends.at(-1) / ends[Math.floor(ends.length / 2)];
   };
-  // The past mistake: the run's own plan of 30 shards, made blind to the wait (no tape set), as before this change.
   const blind = planShards(files, d, 30);
   assert.ok(ratio(blind) > 1.3, `the blind plan's longest shard is ${ratio(blind).toFixed(2)} times its median`);
-  // The plan as the workflow now makes it: the target and count from the times, the wait counted.
   const shards = targetedShards(files, d, shardTarget(d), undefined, true);
   const plan = planShards(files, d, shards, new Set(), tape);
   assert.deepEqual(planCovers(plan, files), []);
   assert.ok(ratio(plan) <= 1.3, `the plan's longest shard is ${ratio(plan).toFixed(2)} times its median`);
-  // Counting the wait alone, at the run's own 30 shards, already brings it under the bar.
   assert.ok(ratio(planShards(files, d, 30, new Set(), tape)) <= 1.3);
 });
 
-// #11077: a launch-desk file's stack runs custody as launch does, a frozen journey's on today's, so no shard mixes them.
 test('plans each custody switch apart, so no shard mixes a launch-desk file with a frozen one', () => {
   const files = [
     'J-a-1.pw.mjs',
@@ -820,12 +768,9 @@ test('plans each custody switch apart, so no shard mixes a launch-desk file with
     plan.map((bin) => custodyOf(bin.files[0])),
     ['off', 'on', 'on', 'on'],
   );
-  // The same files planned without the switch mix them, and planCovers names it.
   const mixed = planShards(files, durations, 3);
   assert.ok(planCovers(mixed, files, new Set(), custodyOf).some((p) => /mixes custody off and on/.test(p)));
-  // One shard can't keep two switches apart; the caller takes one more shard.
   assert.throws(() => planByCustody(files, durations, 1, new Set(), new Set(), custodyOf), /cannot keep 2 custody switches apart/);
-  // Without a switch the plan is planShards' own.
   assert.deepEqual(planByCustody(files, durations, 3), planShards(files, durations, 3));
 });
 
@@ -858,7 +803,6 @@ test("a run by hand's shard cap is checked on the custody-separated plan CI runs
   const files = ['J-a-1.pw.mjs', ...frozen];
   const durations = new Map([['J-a-1.pw.mjs', min], ...frozen.map((f) => [f, 10 * min])]);
   const custodyOf = (f) => (f.startsWith('J-a-') ? 'off' : 'on');
-  // Mixed, 10 shards hold 41 minutes at most, under the 45-minute limit; kept apart, the frozen files get 9 shards of 50.
   assert.equal(targetedShards(files, durations, 10 * min, 45 * min), TARGETED_MAX_SHARDS);
   assert.ok(targetedShards(files, durations, 10 * min, 45 * min, false, custodyOf) > TARGETED_MAX_SHARDS);
 });
@@ -870,7 +814,6 @@ test("a file's time between its steps is read from each result's start and end, 
       {
         file: 'J-a.pw.mjs',
         specs: [
-          // Out of order in the report: #2 started 30 s after #1 ended, its retry 90 s after the failed try ended.
           {
             title: '#2',
             tests: [

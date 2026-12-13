@@ -1,15 +1,5 @@
 import net from 'node:net';
 
-/**
- * A TEST rig for the local stack: it dials the pool's miner door (svc-mining-pool `stratum-door.ts`) at the address the
- * mining room shows, authorizes with the account id and worker name the room copies and the miner secret the room
- * issues (`secret`; none sends no password), takes the pool's job, finds a
- * nonce for it with the TEST proof-of-work parameters the job names, and submits one share. LOCAL TEST only.
- *
- * `pow` is svc-mining-pool's built `dist/pow.js`. `start` seeds the nonce search, so the same start finds the same work
- * (which the pool refuses as `mining.share_duplicate`); `invalid` sends a nonce that misses the target instead.
- * Resolves `{ ok: true, nonce, jobId }` or `{ ok: false, code, nonce? }` with the pool's typed code.
- */
 export async function rigShare({ host, port, login, pow, start, invalid, secret, timeoutMs = 15_000 }) {
   const socket = net.connect({ host, port });
   socket.setEncoding('utf8');
@@ -41,7 +31,6 @@ export async function rigShare({ host, port, login, pow, start, invalid, secret,
   });
   const timer = setTimeout(() => {
     failure ??= new Error(`the miner door at ${host}:${port} did not answer in ${timeoutMs} ms`);
-    // Also ends a connect that never completes.
     socket.destroy(failure);
     wake?.();
   }, timeoutMs);

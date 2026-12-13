@@ -135,7 +135,6 @@ test(
       mode = 'redirect';
       assert.equal((await run([script, '--verify'], { env })).status, 1);
 
-      // Use the installed Capacitor loader, with an isolated native project.
       const fixture = join(temp, 'native');
       for (const file of ['capacitor.config.js', 'capacitor.config.json', 'package.json']) cpSync(join(mobile, file), join(fixture, file));
       mkdirSync(join(fixture, 'scripts'));

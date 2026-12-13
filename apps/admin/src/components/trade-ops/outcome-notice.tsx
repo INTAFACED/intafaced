@@ -3,10 +3,6 @@
 import { Badge, cn } from '@intafaced/ui';
 import type { Outcome } from '@/lib/trade-ops/outcome';
 
-/**
- * Says what happened to an action or read, in words: applied, refused (service code + the real blocker), or unknown.
- * Colour is never the only cue: every state has a label.
- */
 export function OutcomeNotice({
   outcome,
   doneText = 'Applied',

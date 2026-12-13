@@ -9,8 +9,6 @@ import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
 
-// J-cex-spot-10 #2: the public fee page reads every listed market's rates and our builder fee now. A market the venue
-// listed seconds ago is priced from the list just read, never refused from an older one, which would blank the page.
 const a = parseAmount;
 const BUILDER: BuilderFeeValue = { address: '0x00000000000000000000000000000000000000b1', feeBps: a('0.5') };
 const allowAll: StepUpCheck = {
@@ -43,7 +41,6 @@ describe('UserVenueDoor.publicFees (J-cex-spot-10 #2)', () => {
       now: () => new Date(),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'TFEE-USDC'])),
     });
-    // The door reads (and keeps) the venue's market list before TFEE-USDC exists.
     expect(await d.builderFeeFor('BTC-USDC', 'sell')).toEqual({ carries: true, feeBps: BUILDER.feeBps });
     sim.addMarket({
       symbol: 'TFEE-USDC',

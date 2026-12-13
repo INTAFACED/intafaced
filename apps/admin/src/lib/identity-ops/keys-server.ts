@@ -37,7 +37,6 @@ export async function loadKeys(ctx: FounderCallContext): Promise<KeysView> {
 
 const WRONG_STATE: ExecuteReply = { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
 
-/** Run an approved key change as the signed-in founder. The state the service returns must show the change, or it is not reported done. */
 export function identityKeysExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'identity.auth_key.rotate' && request.kind !== 'identity.auth_key.remove_old') {
@@ -48,7 +47,6 @@ export function identityKeysExecute(ctx: FounderCallContext): ExecuteFn {
       ? founderRecordRead(ctx, IDENTITY_AUTH_KEYS_ROTATE, { keyId: request.keyId, ...ids }, readKeyState)
       : founderRecordRead(ctx, IDENTITY_AUTH_KEYS_REMOVE_OLD, ids, readKeyState));
     if (result.kind === 'refused') {
-      // Identity sends the typed code as the whole message (`auth_key.invalid_id`), not in brackets.
       const fromMessage = /^auth_key\.[a-z_]+$/.test(result.refusal.message) ? result.refusal.message : null;
       const code = result.refusal.code ?? fromMessage ?? codeInText(result.refusal.message);
       return { ok: false, refusal: explainRefusal(isKnownCode(code) ? code : null, result.refusal.status, false) };

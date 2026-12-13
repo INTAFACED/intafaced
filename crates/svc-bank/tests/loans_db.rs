@@ -1,13 +1,3 @@
-//! Slice `loans` against Postgres: the DB half of `services/svc-bank/src/loans/loans.test.ts` ("svc-bank loans
-//! PG-hard › LoanService"), each test named after the TypeScript test's words. A call on `LoanService` is the Rust
-//! function it became, given the dependencies `loans_kit` builds (the TypeScript's `MemoryLedger`, `fixedPriceSource`,
-//! `marketMakerVenue` and recording sink). Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it
-//! fails.
-//!
-//! Every test of that block (`loans.test.ts`, from `describe('LoanService'` up to `describe('the risk sweep'`) is here;
-//! none is skipped. The suite's `ledger.post` overrides (`loseDrawReply`, the gate a resume's draw is parked behind)
-//! are `Hooked`, a wrapper over the kit's book; a second `LoanService` with other marks is the kit's marks reset;
-//! `recipes.withdrawHold` is a seed from the borrower's available into a hold account.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -146,8 +136,6 @@ fn refuses_a_loan_id_reused_by_the_same_borrower_for_a_different_product() {
     assert_eq!(k.ledger.available(BORROWER, "USDT"), "5000");
 }
 
-// ── The crash window between locking collateral and releasing principal ──────────────────────────────────────────
-
 #[test]
 fn leaves_the_collateral_in_the_borrowers_own_account_with_the_reserve_untouched() {
     let Some(k) = kit() else { return };
@@ -282,12 +270,8 @@ fn refuses_to_abandon_a_loan_whose_principal_has_been_drawn() {
     assert!(message(&e).contains("secures drawn principal"), "{e:?}");
 }
 
-// ── Recovering a pending loan looks the draw up first ────────────────────────────────────────────────────────────
-
 const LOAN_ID: &str = "6f000000-0000-4000-8000-0000000000a1";
 
-/// The suite's `ledger.post` override: the kit's book, with a count of draw posts, a draw whose reply is lost once
-/// after it commits (`loseDrawReply`), and a gate a draw post can be parked behind.
 struct Hooked<'a> {
     inner: &'a Book,
     lose_draw: AtomicBool,
@@ -350,7 +334,6 @@ impl Ledger for Hooked<'_> {
     }
 }
 
-/// The kit's dependencies, with `ledger` in place of the kit's book.
 fn deps<'a>(k: &'a Kit, ledger: &'a dyn Ledger) -> Deps<'a> {
     Deps {
         store: &k.store,
@@ -377,7 +360,6 @@ fn open_ask<'a>(product: &'a str, collateral: &str, principal: &str) -> OpenAsk<
     }
 }
 
-/// `openWithLostDrawReply`: a funded reserve, 1 BTC, and an open whose draw commits and whose reply is lost.
 fn open_with_lost_draw_reply<'a>(k: &'a Kit) -> Hooked<'a> {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -496,7 +478,6 @@ fn resume_re_checks_the_ltv_before_re_posting_a_draw_a_failed_check_posts_nothin
     let p = k.product();
     open_pending(&k, &p.id);
     k.fund_reserve("USDT", "100000");
-    // BTC crashed while the loan sat pending: 1 BTC at 5200 against a 5000 draw is 96% LTV.
     k.prices.btc("5200");
     let resumed = k.d(|d| service::resume_pending(d, Some(100.0))).unwrap();
     assert_eq!(resumed.len(), 1);
@@ -515,7 +496,6 @@ fn resume_refuses_a_mark_older_than_the_price_policy_before_re_posting_a_draw() 
     let p = k.product();
     open_pending(&k, &p.id);
     k.fund_reserve("USDT", "100000");
-    // The feed is stuck at a mark stamped two policy windows before "now".
     k.prices.stamp(plus(
         k.now,
         -2 * default_mark_policy().max_age_seconds * 1000,
@@ -553,10 +533,8 @@ fn abandon_blocks_while_a_resume_is_inside_its_draw_post_then_sees_the_loan_acti
     let p = k.product();
     open_pending(&k, &p.id);
     k.fund_reserve("USDT", "100000");
-    // Old enough that the bound alone would let an abandon through.
     k.age_last_attempt(LOAN_ID, service::IN_FLIGHT_BOUND_SECONDS + 60);
 
-    // Park the resume inside its draw post.
     let gated = Hooked::new(&k.ledger);
     let (entered_tx, entered) = mpsc::channel();
     let (open, gate) = mpsc::channel();
@@ -579,7 +557,6 @@ fn abandon_blocks_while_a_resume_is_inside_its_draw_post_then_sees_the_loan_acti
             Err(mpsc::RecvTimeoutError::Timeout),
             "abandon settled while the draw was in flight"
         );
-        // Nothing was released while the draw was in flight.
         let l = k.loan(LOAN_ID);
         assert_eq!(fmt(k.d(|d| service::collateral_of(d, &l)).unwrap()), "1");
 
@@ -638,9 +615,6 @@ fn a_retried_open_with_the_same_loan_id_opens_one_loan_not_two() {
     assert_eq!(k.ledger.available(BORROWER, "BTC"), "1");
 }
 
-// ── Interest accrual is idempotent per (loan, day) ───────────────────────────────────────────────────────────────
-
-/// 36.5% APR == 0.1%/day.
 fn open_accruing(k: &Kit) -> Loan {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -750,8 +724,6 @@ fn does_not_charge_interest_on_a_loan_whose_principal_was_never_drawn() {
     assert_eq!(r.days.len(), 0);
 }
 
-// ── Repayment ────────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn repay(k: &Kit, id: &str, amount: &str) -> Result<service::Repaid, Refusal> {
     k.d(|d| service::repay(d, id, amt(amount), &uuid()))
 }
@@ -802,8 +774,6 @@ fn never_takes_more_than_is_owed() {
 fn a_repayment_the_borrower_cannot_fund_fails_without_corrupting_the_loan() {
     let Some(k) = kit() else { return };
     let l = open_accruing(&k);
-    // `recipes.withdrawHold({ userId: BORROWER, assetId: 'USDT', amount: 5000, withdrawalId: 'drain' })`: the
-    // borrower's available moves to a withdrawal hold.
     k.ledger.seed(
         BORROWER,
         &LedgerAccount {
@@ -833,7 +803,6 @@ fn same_id_open_retry_adopts_a_booked_draw_after_the_mark_falls() {
     assert_eq!(pending.status, "pending");
     assert_eq!(k.ledger.available(BORROWER, "USDT"), "5000");
 
-    // BTC falls to 8000 after the draw booked: 5000 against 1 BTC is 62.5%, above the product's 50% cap.
     k.prices.btc("8000");
     let replay = service::open(
         &deps(&k, &lossy),
@@ -849,7 +818,6 @@ fn same_id_open_retry_without_a_booked_draw_re_checks_the_ltv_and_posts_no_draw(
     let Some(k) = kit() else { return };
     k.fund(BORROWER, "BTC", "1");
     let p = k.product();
-    // No reserve: the collateral locks, the draw is refused, and the loan sits pending with no draw booked.
     open_pending(&k, &p.id);
     assert_eq!(k.status(LOAN_ID), "pending");
     k.fund_reserve("USDT", "100000");

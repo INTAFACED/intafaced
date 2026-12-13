@@ -7,17 +7,11 @@ useDemoNode();
 
 const H = 3_600_000;
 const NOW_HOUR = Math.floor(DEMO_NOW / H) * H;
-/** TEST mark samples, one an hour for 48 hours, each at a price no candle of the recording holds. */
 const MARKS = Array.from({ length: 48 }, (_, n) => ({
   sampledAt: new Date(NOW_HOUR - (47 - n) * H + 60_000).toISOString(),
   price: String(71_000 + n * 7),
 }));
 
-/**
- * The venue's mark history (`/venue/price-history`), which the demo world's recording never read: `serves` names whether
- * the venue publishes one for the market, as a perpetual does and a cash spot market does not (`series: null` with its
- * reason).
- */
 async function routeMarks(page, serves) {
   await page.route(/\/api\/v1\/venue\/price-history\?/, (route) => {
     const url = new URL(route.request().url());
@@ -37,11 +31,6 @@ async function routeMarks(page, serves) {
   });
 }
 
-// Issue 13043 (J-charts-desk-01 #6 moving onto the desk): "Changes the colour scheme and the price source (last, bid,
-// mark) → Candle colours and theme follow; a source the market does not serve is refused with its reason". From the
-// chart's menu a person picks Mark: the chart draws the venue's mark history in place of its candles. Bid, which no venue
-// publishes, and Mark on a market with none are each refused with the reason, and the chart stays on last trade. At a
-// phone and at a laptop.
 for (const [width, height] of [
   [390, 844],
   [1440, 900],
@@ -65,7 +54,6 @@ for (const [width, height] of [
     };
     const marks = new Set(MARKS.map((sample) => Number(sample.price)));
 
-    // Mark: the chart draws the venue's mark samples, one bar an hour, and nothing else.
     await pick('mark');
     await expect(body).toHaveAttribute('data-source', 'mark');
     await expect
@@ -80,12 +68,10 @@ for (const [width, height] of [
     await expect(page.getByTestId('perps-chart-go-to-date')).toBeDisabled();
     await page.keyboard.press('Escape');
 
-    // Last again: the venue's candles come back.
     await pick('last');
     await expect(body).toHaveAttribute('data-source', 'last');
     await expect.poll(async () => (mainSeries(await drawnChart(host))?.bars ?? []).some((bar) => lastCloses.has(bar.close))).toBe(true);
 
-    // Bid: no venue publishes a bid series; it is refused with that reason and the chart stays on last trade.
     await pick('bid');
     await expect(note).toContainText('Best bid is unavailable here');
     await expect(note).toContainText('last trade prices only');

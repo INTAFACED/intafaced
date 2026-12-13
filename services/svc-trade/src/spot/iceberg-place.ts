@@ -4,22 +4,13 @@ import { TradeError } from './types.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
-/**
- * Place an iceberg through the matching door that landed in #3282.
- * Only the display qty is visible. Hidden remainder refills as display takes.
- * Trade does not invent a display.
- */
-
 type PlaceWithIceberg = PlaceOrderInput & { iceberg?: boolean; displayQty?: Amount | null };
-
-export const ICEBERG_DISPLAY_MISSING = 'iceberg_display_missing' as const;
-export const ICEBERG_DISPLAY_NOT_SMALLER = 'iceberg_display_not_smaller' as const;
 
 function wantsIceberg(rec: Record<string, unknown>): boolean {
   return rec.iceberg === true || rec.displayQty !== undefined;
 }
 
-export function icebergDisplayRefuse(qty: Amount, displayQty: Amount | null): TradeError | null {
+function icebergDisplayRefuse(qty: Amount, displayQty: Amount | null): TradeError | null {
   if (displayQty === null || displayQty <= (0n as Amount)) {
     return new TradeError('iceberg requires a display qty; trade does not invent a display', 'trade.iceberg_display_missing');
   }
@@ -32,7 +23,6 @@ export function icebergDisplayRefuse(qty: Amount, displayQty: Amount | null): Tr
   return null;
 }
 
-/** What this request's own body asks for; null when it asks for nothing. */
 function stashedFor(body: Readonly<Record<string, unknown>> | null): { displayQty: string | null } | null {
   if (!body || !wantsIceberg(body)) return null;
   const display = body.displayQty;

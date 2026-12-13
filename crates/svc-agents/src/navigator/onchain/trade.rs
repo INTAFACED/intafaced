@@ -1,7 +1,3 @@
-//! `onchain-trade.ts`: the Navigator trading through the session key the person signed. Inside the cap it does not
-//! ask; above it the trade is refused before anything is signed; and it never moves money out. This service holds no
-//! key: it builds the one session call and hands it to the Navigator's signer.
-
 use service_kit::json::Json;
 use service_kit::pg::Pool;
 
@@ -18,7 +14,6 @@ use super::rules::{
 };
 use super::store::{self, Binding, Order, ReserveInput, Reserved};
 
-/// A refusal by name, or anything else, which the call answers as the TypeScript's thrown error.
 #[derive(Debug)]
 pub enum Fail {
     No(Refused),
@@ -39,7 +34,6 @@ fn chain_failed(e: String) -> Fail {
     Fail::Run(RunError::Other(e))
 }
 
-/// The person's live key and what it was read from.
 struct Key<'a> {
     binding: Binding,
     grant: LiveGrant,
@@ -48,8 +42,6 @@ struct Key<'a> {
     signer: &'a str,
 }
 
-/// `liveKey`: the newest binding not asked to be revoked, the same grant live on the chain, on an account a wallet
-/// linked to the person owns.
 fn live_key<'a>(
     deps: &'a OnchainDeps,
     pool: &Pool,
@@ -95,8 +87,6 @@ fn live_key<'a>(
     }))
 }
 
-/// `navigatorTrading`: the cap the person signed and what the Navigator's orders hold against it; a refusal by name
-/// reads as no key.
 pub fn trading(deps: &OnchainDeps, pool: &Pool, user_id: &str) -> Result<Json, RunError> {
     let none = || Json::obj([("key", Json::Null)]);
     let key = match live_key(deps, pool, user_id) {
@@ -120,7 +110,6 @@ pub fn trading(deps: &OnchainDeps, pool: &Pool, user_id: &str) -> Result<Json, R
             ("chainId", Json::int(TEST_CHAIN_ID)),
             ("account", Json::str(key.binding.account.clone())),
             ("capWei", Json::str(cap.to_string())),
-            // A sum past uint128 is past any cap; the TypeScript's bigint prints it whole, which no key can reach.
             ("spentWei", Json::str(spent.to_string())),
             ("leftWei", Json::str(left.to_string())),
             ("validUntil", Json::int(valid_until)),
@@ -133,7 +122,6 @@ fn same_token(words: &str, t: &Token) -> bool {
     t.symbol.to_lowercase() == w || t.name.to_lowercase() == w
 }
 
-/// One trade ask.
 pub struct TradeInput<'a> {
     pub user_id: &'a str,
     pub session_id: &'a str,
@@ -148,7 +136,6 @@ fn over_cap(parts: [u128; 3], cap: u128) -> bool {
         .is_none_or(|total| total > cap)
 }
 
-/// `navigatorTrade`: refused by name before anything is signed, or recorded under its business key and sent once.
 pub fn trade(deps: &OnchainDeps, pool: &Pool, input: &TradeInput<'_>) -> Result<Order, Fail> {
     if rules::ask_moves_money_out(input.text) {
         return Err(no(MONEY_OUT_FORBIDDEN));
@@ -157,7 +144,6 @@ pub fn trade(deps: &OnchainDeps, pool: &Pool, input: &TradeInput<'_>) -> Result<
         "agents:navigator:order:{}:{}",
         input.session_id, input.request_id
     );
-    // The same request id is the same order, whatever the cap now says: it was sent once.
     if let Some(earlier) = store::order(pool, input.user_id, &order_key)? {
         if earlier.text != input.text {
             return Err(no(REQUEST_ID_REPLAY));
@@ -198,7 +184,6 @@ pub fn trade(deps: &OnchainDeps, pool: &Pool, input: &TradeInput<'_>) -> Result<
         (token_in.address != token_out.address).then_some((p, token_in, token_out))
     });
     let Some((pool_tokens, token_in, token_out)) = matched else {
-        // A pair the market has, but outside the granted targets, is out of scope; a pair it never has is not a trade.
         return Err(no(if market.pools.len() > pools.len() {
             TRADE_OUT_OF_SCOPE
         } else {
@@ -214,7 +199,6 @@ pub fn trade(deps: &OnchainDeps, pool: &Pool, input: &TradeInput<'_>) -> Result<
         Units::Exact(_) | Units::Invalid => return Err(no(TRADE_UNPARSED)),
     };
 
-    // Above what is left of the cap: refused before a quote is asked for or anything is built or signed.
     let held_before = store::held_wei(pool, TEST_CHAIN_ID, &binding.account, &grant.spec_hash)?;
     if over_cap(
         [held_before, grant.spent_wei, amount_in],
@@ -230,7 +214,6 @@ pub fn trade(deps: &OnchainDeps, pool: &Pool, input: &TradeInput<'_>) -> Result<
         return Err(no(TRADE_UNQUOTED));
     }
 
-    // The cap is checked again under the grant's lock as the order is written, so two asks at once cannot both fit.
     let reserved = store::reserve_order(
         pool,
         &ReserveInput {
@@ -295,8 +278,6 @@ pub fn trade(deps: &OnchainDeps, pool: &Pool, input: &TradeInput<'_>) -> Result<
     };
     let hash = match sent {
         Ok(h) => h,
-        // Only a signer that refused before sending frees the order's part of the cap; any other failure may come
-        // after the call was broadcast, so the order stays sending and is never sent again.
         Err(SendError::Refused(_)) => {
             return Ok(store::settle_order(
                 pool,

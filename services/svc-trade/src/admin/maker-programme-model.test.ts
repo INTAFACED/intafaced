@@ -17,7 +17,6 @@ import {
   type TermsInput,
 } from './maker-programme-model.js';
 
-// The same TEST values, and the same pinned hashes, as apps/admin `maker-programme-model.test.ts`.
 const TERMS: TermsInput = {
   tiers: [{ name: 'TEST Gold', minMakerVolume30d: '1000000', minUptimePct: '97.5', maxSpreadAtDepthBps: '20', rebateBps: '3' }],
   maxSpreadBps: '50',

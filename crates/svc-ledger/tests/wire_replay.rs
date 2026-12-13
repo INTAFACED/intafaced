@@ -1,17 +1,3 @@
-//! The wire replay. `tests/fixtures/wire-replay.golden/` is what the TypeScript service's served doors
-//! answered (`wire-replay.test.ts`): every route `index.ts` registers, six bodies, every caller kind, under three
-//! settings (`blank`: the shared secret alone; `set-dual` and `set-keypair`: per-service keys in each mode), with the
-//! database and the bus refusing every call. This sends the same requests, built the same way (signed with fresh
-//! keys and a fresh clock, as the TypeScript replay signs them), to the Rust door.
-//!
-//! An answer the door decides must match byte for byte: every 404, every Fastify body refusal, every 401 and 403 of a
-//! service's signature or caller list, every operator token and scope refusal, and every refusal of a door's first
-//! input check. Any other answer is a slice's: the door names the slice that owes it, and it is counted, printed and
-//! fails nothing. One difference the door decided fails the test.
-//!
-//! `WIRE_REPLAY_SLICE=<slice> cargo test -p svc-ledger --test it -- wire_replay:: --nocapture` prints that slice's owed
-//! answers, and `WIRE_REPLAY_STRICT=<slice>` also fails while it owes any. The recording is read from the TypeScript
-//! service while it exists; the switch copies it here before that service is deleted.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -47,14 +33,12 @@ fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/wire-replay.golden")
 }
 
-/// One recorded answer.
 struct Recorded {
     key: String,
     status: u16,
     body: String,
 }
 
-/// The recording: its routes, each body-taking route's two sample bodies, and every answer.
 struct Golden {
     routes: Vec<String>,
     inputs: BTreeMap<String, (String, String)>,
@@ -127,7 +111,6 @@ fn read_golden() -> Golden {
     }
 }
 
-/// A PKCS8 DER Ed25519 private key around a seed, base64url, as `generateKeyPairSync('ed25519')` exports one.
 fn pkcs8(seed: &[u8; 32]) -> String {
     let mut der = vec![
         0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04,
@@ -137,7 +120,6 @@ fn pkcs8(seed: &[u8; 32]) -> String {
     URL_SAFE_NO_PAD.encode(der)
 }
 
-/// Keys for every service the recording names, and the keyring the ledger verifies them by.
 struct KeySet {
     signers: BTreeMap<String, ServiceSigner>,
     keyring: Vec<KeyringEntry>,
@@ -183,7 +165,6 @@ fn door(mode: Option<Mode>, keyring: &[KeyringEntry]) -> LedgerDoor {
             verify_only: Vec::new(),
         },
         clock: system_seconds,
-        // The TypeScript replay's `sql` stub throws this on every query.
         store: Store::Down("replay stub: sql".to_owned()),
         service_name: "svc-ledger".to_owned(),
         bus: std::sync::Arc::new(svc_ledger::freeze::MemoryBus::default()),
@@ -212,7 +193,6 @@ fn door(mode: Option<Mode>, keyring: &[KeyringEntry]) -> LedgerDoor {
     .unwrap()
 }
 
-/// `issueAccessToken` for the replay's operator, with these scopes and second factor.
 fn bearer(scopes: &[&str], mfa: bool) -> String {
     let now = system_seconds();
     let b64 = |j: Json| URL_SAFE_NO_PAD.encode(j.compact());
@@ -241,7 +221,6 @@ fn bearer(scopes: &[&str], mfa: bool) -> String {
     format!("Bearer {header}.{claims}.{sig}")
 }
 
-/// The operator callers, by the names the recording gives them.
 fn operator_header(caller: &str) -> Option<String> {
     match caller {
         "anon" => None,
@@ -255,7 +234,6 @@ fn operator_header(caller: &str) -> Option<String> {
     }
 }
 
-/// The body sent under each recorded body name.
 fn payload(body: &str, samples: Option<&(String, String)>) -> String {
     match body {
         "absent" => String::new(),
@@ -268,7 +246,6 @@ fn payload(body: &str, samples: Option<&(String, String)>) -> String {
     }
 }
 
-/// A recorded answer only the door gives: a 401, a 403, a 404, or Fastify's own refusal of the body.
 fn door_class(a: &Recorded) -> bool {
     matches!(a.status, 401 | 403 | 404) || a.body.contains("\"code\":\"FST_ERR_")
 }
@@ -387,8 +364,6 @@ fn the_door_answers_every_recorded_request_it_decides_as_the_typescript_does() {
                 "{}\n  want {} {}\n  got  {} {}",
                 a.key, a.status, a.body, r.status, r.body
             )),
-            // Every refusal of who is calling, every route refusal and every body refusal is the door's: a slice can
-            // never owe one, so an answer that should have been one shows here as a difference.
             Outcome::Owed(slice) if door_class(a) => differ.push(format!(
                 "{}\n  want {} {}\n  got  owed by {}",
                 a.key,

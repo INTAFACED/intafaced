@@ -1,6 +1,3 @@
-//! What the svc-ledger Postgres suites share: a fresh database per test on the server `TEST_DATABASE_URL_LEDGER` or
-//! `TEST_DATABASE_URL` names (its admin database's name must end in `_test`). Without a URL a suite skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -11,7 +8,6 @@
 
 pub mod door;
 pub mod operator;
-/// The migrated template each test's database is copied from.
 #[path = "../../../service-kit/tests/support/pg_template.rs"]
 pub mod pg_template;
 
@@ -58,10 +54,8 @@ pub struct TestDb {
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
-/// The database bootstrap's part (tooling/infra/postgres-init): the extensions and the schema.
 const BOOTSTRAP: &str = "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"ledger\"";
 
-/// This process's migrated template (`pg_template::template`), made once.
 pub fn template(admin: &str) -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
@@ -76,7 +70,6 @@ pub fn template(admin: &str) -> &'static str {
 }
 
 impl TestDb {
-    /// A fresh, empty database: the bootstrap only, no migration.
     pub fn new() -> Option<TestDb> {
         let db = TestDb::named()?;
         let mut a = Client::connect(&db.admin, NoTls).expect("the admin database answers");
@@ -88,9 +81,6 @@ impl TestDb {
         Some(db)
     }
 
-    /// A fresh database as `svc-ledger migrate` leaves it, copied straight from the migrated template ([`template`]):
-    /// [`TestDb::new`] then every migration, without running 68 migrations for each test. Postgres's work for those
-    /// took as much CPU as the tests themselves on svc-ledger's part, CI's slowest Rust job (project-state#4566).
     pub fn new_migrated() -> Option<TestDb> {
         let db = TestDb::named()?;
         pg_template::copy(&db.admin, &db.name, template(&db.admin));
@@ -98,7 +88,6 @@ impl TestDb {
         Some(db)
     }
 
-    /// This test's database name and URL on the admin database's server; nothing is made yet.
     fn named() -> Option<TestDb> {
         let admin = admin_url()?;
         let mut a = Client::connect(&admin, NoTls).expect("the admin database answers");
@@ -124,14 +113,12 @@ impl TestDb {
         Client::connect(&self.url, NoTls).unwrap()
     }
 
-    /// `runMigrations(sql, { migrationsDir, down })` over these files.
     pub fn migrate(&self, files: &[(&str, &str)], down: bool) -> Result<String, String> {
         let mut out = Vec::new();
         migrate::apply(&mut self.client(), files, down, &mut out)
             .map(|()| String::from_utf8(out).unwrap())
     }
 
-    /// `svc-ledger migrate [--down]`, the binary itself: its exit code and what it printed.
     pub fn binary(&self, down: bool) -> (i32, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_svc-ledger"));
         cmd.arg("migrate").env("DATABASE_URL", &self.url);
@@ -185,7 +172,6 @@ impl Drop for TestDb {
     }
 }
 
-/// The `posting` slice for a door whose test posts nothing: custody off, refuse mode, its own empty bus.
 pub fn idle_posting() -> svc_ledger::posting::Posting {
     svc_ledger::posting::Posting::new(
         std::sync::Arc::new(svc_ledger::freeze::MemoryBus::default()),

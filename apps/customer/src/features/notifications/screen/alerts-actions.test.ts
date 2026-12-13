@@ -6,9 +6,6 @@ import { listAlerts, type AlertIntent } from './notify-api';
 const USER = 'user-1';
 const ID = '11111111-1111-4111-8111-111111111111';
 const intent: AlertIntent = { marketId: 'market-btc', direction: 'above', targetPrice: '65000.50' };
-// The fields svc-notify sends on every alert (`priceAlertOutput`), at what a plain one-shot alert holds; a test's own
-// fields override them. A create without a condition is stored as the level its direction names (svc-notify's
-// `conditionOf`), so `row` sets `condition` from the direction.
 const SENT = {
   name: null,
   message: null,

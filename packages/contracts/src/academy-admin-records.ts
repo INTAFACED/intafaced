@@ -112,12 +112,8 @@ import {
   academyCertRevocationSchema,
 } from './academy-certificates.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `admin.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/** AC-assignments-01: an assignment item's brief, who saved it, and how many learners handed in. */
 export const ACADEMY_ADMIN_ASSIGNMENT = defineProcedure({
   ...base,
   name: 'academy.admin.assignment',
@@ -137,7 +133,6 @@ export const ACADEMY_ADMIN_ASSIGNMENT = defineProcedure({
   ],
 });
 
-/** AC-assignments-01: learners can no longer hand in; the brief and every hand-in stay. */
 export const ACADEMY_ADMIN_WITHDRAW_ASSIGNMENT = defineProcedure({
   ...base,
   name: 'academy.admin.withdrawAssignment',
@@ -202,7 +197,6 @@ export const ACADEMY_ADMIN_MAKE_GRADE_REPORT = defineProcedure({
   ],
 });
 
-/** AC-assignments-02: each learner's newest hand-in under an alias, with its peer reviews, grade and lease. */
 export const ACADEMY_ADMIN_GRADING_QUEUE = defineProcedure({
   ...base,
   name: 'academy.admin.gradingQueue',
@@ -218,7 +212,6 @@ export const ACADEMY_ADMIN_GRADING_QUEUE = defineProcedure({
   ],
 });
 
-/** AC-assignments-02: take or renew the caller's grader lease on one hand-in. */
 export const ACADEMY_ADMIN_OPEN_GRADING = defineProcedure({
   ...base,
   name: 'academy.admin.openGrading',
@@ -241,7 +234,6 @@ export const ACADEMY_ADMIN_OPEN_GRADING = defineProcedure({
   ],
 });
 
-/** AC-assignments-02: a CSV of grades by alias; good rows apply, bad rows are listed, the same file changes nothing. */
 export const ACADEMY_ADMIN_BULK_GRADE = defineProcedure({
   ...base,
   name: 'academy.admin.bulkGrade',
@@ -267,7 +259,6 @@ export const ACADEMY_ADMIN_BULK_GRADE = defineProcedure({
   ],
 });
 
-/** AC-articles-01: the Learn hub's featured slot as staff left it. */
 export const ACADEMY_ADMIN_FEATURED_SLOT = defineProcedure({
   ...base,
   name: 'academy.admin.featuredSlot',
@@ -280,7 +271,6 @@ export const ACADEMY_ADMIN_FEATURED_SLOT = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** AC-articles-01: nothing is featured, with a reason. */
 export const ACADEMY_ADMIN_CLEAR_FEATURED = defineProcedure({
   ...base,
   name: 'academy.admin.clearFeatured',
@@ -296,7 +286,6 @@ export const ACADEMY_ADMIN_CLEAR_FEATURED = defineProcedure({
   ],
 });
 
-/** AC-articles-01: a topic keyed by its address; an Academy tab's address refuses `academy.slug_reserved`. */
 export const ACADEMY_ADMIN_CREATE_TOPIC = defineProcedure({
   ...base,
   name: 'academy.admin.createTopic',
@@ -312,7 +301,6 @@ export const ACADEMY_ADMIN_CREATE_TOPIC = defineProcedure({
   ],
 });
 
-/** AC-release-access-02: each assignment and quiz with what it requires, and every learner's moved due date. */
 export const ACADEMY_ADMIN_COURSE_ITEM_RULES = defineProcedure({
   ...base,
   name: 'academy.admin.courseItemRules',
@@ -328,7 +316,6 @@ export const ACADEMY_ADMIN_COURSE_ITEM_RULES = defineProcedure({
   ],
 });
 
-/** AC-release-access-02: the whole set an item requires, refused when it makes a cycle; with a reason. */
 export const ACADEMY_ADMIN_SET_COURSE_ITEM_PREREQUISITES = defineProcedure({
   ...base,
   name: 'academy.admin.setCourseItemPrerequisites',
@@ -357,7 +344,6 @@ export const ACADEMY_ADMIN_SET_COURSE_ITEM_PREREQUISITES = defineProcedure({
   ],
 });
 
-/** AC-release-access-02: one enrolled learner's later due date on an assignment, with who and why. */
 export const ACADEMY_ADMIN_GRANT_COURSE_EXTENSION = defineProcedure({
   ...base,
   name: 'academy.admin.grantCourseExtension',
@@ -433,7 +419,6 @@ export const ACADEMY_ADMIN_LEARNERS = defineProcedure({
   ],
 });
 
-/** AC-course-structure-03: one item's lesson revisions, newest first, and the revision learners see. */
 export const ACADEMY_ADMIN_LESSON = defineProcedure({
   ...base,
   name: 'academy.admin.lesson',
@@ -449,7 +434,6 @@ export const ACADEMY_ADMIN_LESSON = defineProcedure({
   ],
 });
 
-/** AC-course-structure-03: a new lesson revision of ordered blocks, over the revision read. Learners keep the live one. */
 export const ACADEMY_ADMIN_SAVE_LESSON = defineProcedure({
   ...base,
   name: 'academy.admin.saveLesson',
@@ -475,7 +459,6 @@ export const ACADEMY_ADMIN_SAVE_LESSON = defineProcedure({
   ],
 });
 
-/** AC-course-structure-03: a new revision with an older revision's blocks. History is never rewritten. */
 export const ACADEMY_ADMIN_REVERT_LESSON = defineProcedure({
   ...base,
   name: 'academy.admin.revertLesson',
@@ -499,7 +482,6 @@ export const ACADEMY_ADMIN_REVERT_LESSON = defineProcedure({
   ],
 });
 
-/** AC-course-structure-03: learners see this lesson revision from now on; a course event names who and why. */
 export const ACADEMY_ADMIN_PUBLISH_LESSON = defineProcedure({
   ...base,
   name: 'academy.admin.publishLesson',
@@ -526,7 +508,6 @@ export const ACADEMY_ADMIN_PUBLISH_LESSON = defineProcedure({
   ],
 });
 
-/** AC-course-structure-04: a template draft from the course's structure; the model path refuses `owner.decision`. */
 export const ACADEMY_ADMIN_ASSISTANT_DRAFT = defineProcedure({
   ...base,
   name: 'academy.admin.assistantDraft',
@@ -547,7 +528,6 @@ export const ACADEMY_ADMIN_ASSISTANT_DRAFT = defineProcedure({
   ],
 });
 
-/** AC-course-structure-04: a person accepts (a new lesson revision) or discards the open draft. */
 export const ACADEMY_ADMIN_DECIDE_DRAFT = defineProcedure({
   ...base,
   name: 'academy.admin.decideDraft',
@@ -572,7 +552,6 @@ export const ACADEMY_ADMIN_DECIDE_DRAFT = defineProcedure({
   ],
 });
 
-/** AC-articles-01: learners stop seeing the lesson; a featured lesson leaves the Learn hub's slot. */
 export const ACADEMY_ADMIN_WITHDRAW_LESSON = defineProcedure({
   ...base,
   name: 'academy.admin.withdrawLesson',
@@ -594,7 +573,6 @@ export const ACADEMY_ADMIN_WITHDRAW_LESSON = defineProcedure({
   ],
 });
 
-/** AC-course-structure-03: copy a draft course's item and its newest lesson after it. No learner record is copied. */
 export const ACADEMY_ADMIN_DUPLICATE_ITEM = defineProcedure({
   ...base,
   name: 'academy.admin.duplicateItem',
@@ -620,7 +598,6 @@ export const ACADEMY_ADMIN_DUPLICATE_ITEM = defineProcedure({
   ],
 });
 
-/** AC-articles-01: a lesson learners can read fills the featured slot, with a reason. */
 export const ACADEMY_ADMIN_FEATURE_LESSON = defineProcedure({
   ...base,
   name: 'academy.admin.featureLesson',
@@ -642,7 +619,6 @@ export const ACADEMY_ADMIN_FEATURE_LESSON = defineProcedure({
   ],
 });
 
-/** AC-course-structure-03: a lesson file as a new revision; over the size limit refuses before parsing, a bad block is reported. */
 export const ACADEMY_ADMIN_IMPORT_LESSON = defineProcedure({
   ...base,
   name: 'academy.admin.importLesson',
@@ -667,7 +643,6 @@ export const ACADEMY_ADMIN_IMPORT_LESSON = defineProcedure({
   ],
 });
 
-/** AC-catalogue-03: Preview as new learner, the real syllabus with its locks; nothing is written. */
 export const ACADEMY_ADMIN_PREVIEW_COURSE = defineProcedure({
   ...base,
   name: 'academy.admin.previewCourse',
@@ -683,7 +658,6 @@ export const ACADEMY_ADMIN_PREVIEW_COURSE = defineProcedure({
   ],
 });
 
-/** AC-catalogue-03: the course's private links, newest first, without their keys. */
 export const ACADEMY_ADMIN_PRIVATE_LINKS = defineProcedure({
   ...base,
   name: 'academy.admin.privateLinks',
@@ -699,7 +673,6 @@ export const ACADEMY_ADMIN_PRIVATE_LINKS = defineProcedure({
   ],
 });
 
-/** AC-catalogue-03: a new link to the unlisted page; its key is shown once. */
 export const ACADEMY_ADMIN_CREATE_PRIVATE_LINK = defineProcedure({
   ...base,
   name: 'academy.admin.createPrivateLink',
@@ -715,7 +688,6 @@ export const ACADEMY_ADMIN_CREATE_PRIVATE_LINK = defineProcedure({
   ],
 });
 
-/** AC-catalogue-03: the link stops opening the page. */
 export const ACADEMY_ADMIN_REVOKE_PRIVATE_LINK = defineProcedure({
   ...base,
   name: 'academy.admin.revokePrivateLink',
@@ -731,7 +703,6 @@ export const ACADEMY_ADMIN_REVOKE_PRIVATE_LINK = defineProcedure({
   ],
 });
 
-/** AC-videos-02: one item's uploads, caption languages and the owner's upload limits. */
 export const ACADEMY_ADMIN_ITEM_MEDIA = defineProcedure({
   ...base,
   name: 'academy.admin.itemMedia',
@@ -754,7 +725,6 @@ export const ACADEMY_ADMIN_ITEM_MEDIA = defineProcedure({
   ],
 });
 
-/** AC-videos-02: the stored file read back; a size or type other than declared refuses. */
 export const ACADEMY_ADMIN_CONFIRM_MEDIA = defineProcedure({
   ...base,
   name: 'academy.admin.confirmMedia',
@@ -778,7 +748,6 @@ export const ACADEMY_ADMIN_CONFIRM_MEDIA = defineProcedure({
   ],
 });
 
-/** AC-quizzes-02: finished attempts waiting for an essay score, under per-quiz aliases. */
 export const ACADEMY_ADMIN_COURSE_QUIZ_REVIEWS = defineProcedure({
   ...base,
   name: 'academy.admin.courseQuizReviews',
@@ -794,7 +763,6 @@ export const ACADEMY_ADMIN_COURSE_QUIZ_REVIEWS = defineProcedure({
   ],
 });
 
-/** AC-quizzes-01: publish when nothing blocks it, or take back to draft while no learner has an attempt, with a reason. */
 export const ACADEMY_ADMIN_SET_COURSE_QUIZ_STATE = defineProcedure({
   ...base,
   name: 'academy.admin.setCourseQuizState',
@@ -838,7 +806,6 @@ const QUIZ_DRAFT = {
   questions: [],
 } as const;
 
-/** AC-quizzes-01: staff save a quiz's draft, its rules and questions, over the revision they read. */
 export const ACADEMY_ADMIN_SAVE_COURSE_QUIZ = defineProcedure({
   ...base,
   name: 'academy.admin.saveCourseQuiz',
@@ -882,7 +849,6 @@ export const ACADEMY_ADMIN_SAVE_COURSE_QUIZ = defineProcedure({
   ],
 });
 
-/** AC-quizzes-02: score an attempt's essays and grade it; answers the quiz's remaining queue. */
 export const ACADEMY_ADMIN_SCORE_COURSE_QUIZ_ESSAYS = defineProcedure({
   ...base,
   name: 'academy.admin.scoreCourseQuizEssays',
@@ -907,7 +873,6 @@ export const ACADEMY_ADMIN_SCORE_COURSE_QUIZ_ESSAYS = defineProcedure({
   ],
 });
 
-/** AC-release-access-01: a course's pacing and each section's release rule. */
 export const ACADEMY_ADMIN_COURSE_RELEASE = defineProcedure({
   ...base,
   name: 'academy.admin.courseRelease',
@@ -923,7 +888,6 @@ export const ACADEMY_ADMIN_COURSE_RELEASE = defineProcedure({
   ],
 });
 
-/** AC-release-access-01: a section opens at an instant or days after enrolment, or with the course; with a reason. */
 export const ACADEMY_ADMIN_SET_SECTION_RELEASE = defineProcedure({
   ...base,
   name: 'academy.admin.setSectionRelease',
@@ -947,7 +911,6 @@ export const ACADEMY_ADMIN_SET_SECTION_RELEASE = defineProcedure({
   ],
 });
 
-/** AC-release-access-01: self-paced or instructor-paced, refused once a learner has enrolled. */
 export const ACADEMY_ADMIN_SET_COURSE_PACING = defineProcedure({
   ...base,
   name: 'academy.admin.setCoursePacing',
@@ -963,7 +926,6 @@ export const ACADEMY_ADMIN_SET_COURSE_PACING = defineProcedure({
   ],
 });
 
-/** AC-roles-01: every role with its permissions and holders, the permission list and the owner's custom role limit. */
 export const ACADEMY_ADMIN_ACADEMY_ROLES = defineProcedure({
   ...base,
   name: 'academy.admin.academyRoles',
@@ -976,7 +938,6 @@ export const ACADEMY_ADMIN_ACADEMY_ROLES = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** AC-roles-01: switch a custom role off (holders keep the row, the permissions stop) or on, with a reason. */
 export const ACADEMY_ADMIN_SET_CUSTOM_ROLE_ACTIVE = defineProcedure({
   ...base,
   name: 'academy.admin.setCustomRoleActive',
@@ -997,7 +958,6 @@ export const ACADEMY_ADMIN_SET_CUSTOM_ROLE_ACTIVE = defineProcedure({
   ],
 });
 
-/** AC-rooms-02: reported entries still showing and the moderation events; readable by a read-only session. */
 export const ACADEMY_ADMIN_MODERATION_QUEUE = defineProcedure({
   ...base,
   name: 'academy.admin.moderationQueue',
@@ -1013,7 +973,6 @@ export const ACADEMY_ADMIN_MODERATION_QUEUE = defineProcedure({
   ],
 });
 
-/** AC-roles-01: a course's team (or the academy-wide team, `courseId: null`) and what the caller may do there. */
 export const ACADEMY_ADMIN_COURSE_TEAM = defineProcedure({
   ...base,
   name: 'academy.admin.courseTeam',
@@ -1029,7 +988,6 @@ export const ACADEMY_ADMIN_COURSE_TEAM = defineProcedure({
   ],
 });
 
-/** AC-rooms-02: delete a post or reply with a reason; the author is told in their tray. */
 export const ACADEMY_ADMIN_DELETE_DISCUSSION_POST = defineProcedure({
   ...base,
   name: 'academy.admin.deleteDiscussionPost',
@@ -1051,7 +1009,6 @@ export const ACADEMY_ADMIN_DELETE_DISCUSSION_POST = defineProcedure({
   ],
 });
 
-/** AC-rooms-02: delete every post and reply of one author in one course, with a reason; their posts elsewhere stay. */
 export const ACADEMY_ADMIN_BULK_DELETE_USER_POSTS = defineProcedure({
   ...base,
   name: 'academy.admin.bulkDeleteUserPosts',
@@ -1076,7 +1033,6 @@ export const ACADEMY_ADMIN_BULK_DELETE_USER_POSTS = defineProcedure({
   ],
 });
 
-/** AC-roles-01: one founder proposes giving or taking a role; it waits for a different founder. */
 export const ACADEMY_ADMIN_PROPOSE_TEAM_CHANGE = defineProcedure({
   ...base,
   name: 'academy.admin.proposeTeamChange',
@@ -1108,7 +1064,6 @@ export const ACADEMY_ADMIN_PROPOSE_TEAM_CHANGE = defineProcedure({
   ],
 });
 
-/** AC-roles-01: a different founder confirms a waiting role change; it takes effect now. */
 export const ACADEMY_ADMIN_CONFIRM_TEAM_CHANGE = defineProcedure({
   ...base,
   name: 'academy.admin.confirmTeamChange',
@@ -1129,11 +1084,6 @@ export const ACADEMY_ADMIN_CONFIRM_TEAM_CHANGE = defineProcedure({
   ],
 });
 
-/**
- * AC-certificates-02: issue one learner a certificate without every required item, with a reason, under two-person
- * approval (`academy.cert.exception`, payload `{userId, certId, reason}`). The grant audit and the issued list then
- * show it with the reason.
- */
 export const ACADEMY_ADMIN_GRANT_CERT_EXCEPTION = defineProcedure({
   ...base,
   name: 'academy.admin.grantCertException',
@@ -1261,7 +1211,6 @@ export const ACADEMY_ADMIN_UNTAG_LEARNER = defineProcedure({
   ],
 });
 
-/** `admin.grantAccess`: the samples are written by hand, since the door's stored sample ends in the past, which the door refuses. */
 export const ACADEMY_ADMIN_GRANT_ACCESS = defineProcedure({
   ...base,
   name: 'academy.admin.grantAccess',
@@ -1285,7 +1234,6 @@ export const ACADEMY_ADMIN_GRANT_ACCESS = defineProcedure({
   ],
 });
 
-/** `admin.reinstateAccess`: the samples are written by hand, since the door's stored sample ends in the past, which the door refuses. */
 export const ACADEMY_ADMIN_REINSTATE_ACCESS = defineProcedure({
   ...base,
   name: 'academy.admin.reinstateAccess',
@@ -1317,7 +1265,6 @@ export const ACADEMY_ADMIN_REINSTATE_ACCESS = defineProcedure({
   ],
 });
 
-/** AC-assignments-04: the grading policy, the course's graded items and each enrolled learner's scores. */
 export const ACADEMY_ADMIN_COURSE_GRADEBOOK = defineProcedure({
   ...base,
   name: 'academy.admin.courseGradebook',
@@ -1340,7 +1287,6 @@ const GRADEBOOK_WRITE = {
 const COURSE_ID = '33333333-3333-4333-8333-333333333333';
 const ITEM_ID = '44444444-4444-4444-8444-444444444444';
 
-/** GR-1: staff set the course's grade types, their weights (adding up to exactly 1) and lowest scores dropped. */
 export const ACADEMY_ADMIN_SAVE_GRADING_POLICY = defineProcedure({
   ...base,
   name: 'academy.admin.saveGradingPolicy',
@@ -1372,7 +1318,6 @@ export const ACADEMY_ADMIN_SAVE_GRADING_POLICY = defineProcedure({
   ],
 });
 
-/** GR-5: staff set or clear the course's late policy. */
 export const ACADEMY_ADMIN_SAVE_LATE_POLICY = defineProcedure({
   ...base,
   name: 'academy.admin.saveLatePolicy',
@@ -1395,11 +1340,6 @@ export const ACADEMY_ADMIN_SAVE_LATE_POLICY = defineProcedure({
   ],
 });
 
-/**
- * AC-access-grants-02: the grant audit, newest first: course access grants, revokes, expiries and reinstatements,
- * and certificates issued and revoked, each with who did it, when and why. The page size is the owner's
- * (`ACADEMY_GRANT_AUDIT_PAGE_SIZE`); a caller may ask for fewer. Blank, it refuses `academy.grant_audit_list_limit_unset`.
- */
 export const ACADEMY_ADMIN_GRANT_AUDIT = defineProcedure({
   ...base,
   name: 'academy.admin.grantAudit',
@@ -1411,7 +1351,6 @@ export const ACADEMY_ADMIN_GRANT_AUDIT = defineProcedure({
     .object({
       limit: z.number().int().min(1).optional(),
       cursor: z.string().min(1).max(512).optional(),
-      /** One course's lines (its slug) or one certificate's (its id); never both. */
       course: z.string().min(1).max(120).optional(),
       certificate: z.string().min(1).max(120).optional(),
     })
@@ -1447,7 +1386,6 @@ export const ACADEMY_ADMIN_GRANT_AUDIT = defineProcedure({
   ],
 });
 
-/** AC-assignments-01: the brief over the revision read; a saved brief releases the item to enrolled learners. */
 export const ACADEMY_ADMIN_SAVE_ASSIGNMENT = defineProcedure({
   ...base,
   name: 'academy.admin.saveAssignment',
@@ -1513,7 +1451,6 @@ export const ACADEMY_ADMIN_SAVE_ASSIGNMENT = defineProcedure({
   ],
 });
 
-/** AC-assignments-03: peer and self review steps and the rubric, over the revision read. */
 export const ACADEMY_ADMIN_SAVE_REVIEW_STEPS = defineProcedure({
   ...base,
   name: 'academy.admin.saveReviewSteps',
@@ -1563,7 +1500,6 @@ export const ACADEMY_ADMIN_SAVE_REVIEW_STEPS = defineProcedure({
   ],
 });
 
-/** AC-assignments-02: grade event n, keyed `grade:<submission>:<n>`; an override needs a reason. */
 export const ACADEMY_ADMIN_GRADE_SUBMISSION = defineProcedure({
   ...base,
   name: 'academy.admin.gradeSubmission',
@@ -1599,7 +1535,6 @@ export const ACADEMY_ADMIN_GRADE_SUBMISSION = defineProcedure({
   ],
 });
 
-/** AC-videos-02: one language's SRT or WebVTT file; the first malformed line comes back and nothing is stored. */
 export const ACADEMY_ADMIN_SET_ITEM_CAPTIONS = defineProcedure({
   ...base,
   name: 'academy.admin.setItemCaptions',
@@ -1627,7 +1562,6 @@ export const ACADEMY_ADMIN_SET_ITEM_CAPTIONS = defineProcedure({
   ],
 });
 
-/** AC-videos-02: a declared file checked against the owner's limits, and a signed upload address for its bytes. */
 export const ACADEMY_ADMIN_MEDIA_UPLOAD_INTENT = defineProcedure({
   ...base,
   name: 'academy.admin.mediaUploadIntent',
@@ -1663,7 +1597,6 @@ export const ACADEMY_ADMIN_MEDIA_UPLOAD_INTENT = defineProcedure({
   ],
 });
 
-/** AC-roles-01: a new custom role inside the owner's limit; blank refuses `academy.role_limit_unset`. */
 export const ACADEMY_ADMIN_SAVE_CUSTOM_ROLE = defineProcedure({
   ...base,
   name: 'academy.admin.saveCustomRole',
@@ -1713,10 +1646,6 @@ export const ACADEMY_ADMIN_ENROLMENTS = defineProcedure({
   ],
 });
 
-/**
- * AC-certificates-03: revoke one issued certificate by its public code, under two-person approval
- * (`academy.cert.revoke`, payload `{publicId, reason}`). The public check then says revoked.
- */
 export const ACADEMY_ADMIN_REVOKE_CERT = defineProcedure({
   ...base,
   name: 'academy.admin.revokeCert',

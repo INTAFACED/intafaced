@@ -13,7 +13,6 @@ const fetcher = vi.fn();
 const nativeGet = vi.fn();
 const authOptionsUrl = '/api/identity/trpc/webauthn.authOptions';
 
-// Only the passkey options requests are the subject. The boot session refresh also goes through fetch.
 function optionsCalls() {
   return fetcher.mock.calls.filter(([url]) => String(url).includes('webauthn.authOptions'));
 }
@@ -29,7 +28,6 @@ async function click() {
 }
 async function edit(value: string) {
   await act(async () => {
-    // Use the native setter so React observes a real input event, rather than its value tracker.
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(identifier(), value);
     identifier().dispatchEvent(new Event('input', { bubbles: true }));
   });
@@ -37,10 +35,9 @@ async function edit(value: string) {
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  // Node 25's built-in localStorage shadows the DOM environment's default.
+  // External: Node 25's built-in localStorage shadows the DOM environment's default.
   vi.stubGlobal('localStorage', new Storage());
   vi.stubGlobal('fetch', fetcher);
-  // The boot refresh gets a definite "no session", so the form stops restoring. Everything else is unavailable.
   fetcher
     .mockReset()
     .mockImplementation(async (url: string) =>
@@ -68,7 +65,6 @@ beforeEach(async () => {
       </SessionProvider>,
     ),
   );
-  // run() returns early while the session is restoring, so wait for the boot refresh to answer.
   await act(async () => {
     await vi.waitFor(() => expect(passkey().disabled).toBe(false));
   });
@@ -189,6 +185,8 @@ describe('password sign-in refusals the service names (J-identity-02 #2, #7)', (
   it('rounds the lockout up to whole minutes from the service’s own wait', async () => {
     const alert = await signInAnswered(429, { intafacedCode: 'auth.too_many_attempts', retryAfterSeconds: 842 });
     expect(alert.textContent).toBe('Too many tries. You can try again in 15 min.');
+    const login = fetcher.mock.calls.find(([url]) => String(url).includes('auth.login'))!;
+    expect(JSON.parse(String(login[1].body))).toEqual({ identifier: 'someone@example.invalid', password: 'a long enough password' });
   });
 
   it('asks for the second step after a right password, in words for this page', async () => {

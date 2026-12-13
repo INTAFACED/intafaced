@@ -1,8 +1,3 @@
-/**
- * Mint an API key with the product/module list already bound.
- * Empty list stays unset (full grantor intersection, no default product).
- * Invalid / widening / outside-list products refuse before create.
- */
 import type { Queryable } from '@intafaced/db';
 import { ApiKeyProductError, assertProductsDelegatable, normalizeProduct, scopesWithinProducts } from './api-key-product.js';
 import { bindApiKeyProductScope } from './auth-service-product.js';

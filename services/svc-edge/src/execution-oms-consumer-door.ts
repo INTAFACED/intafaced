@@ -1,16 +1,10 @@
-/**
- * execution.sor OMS consumer door on svc-edge (P-04).
- *
- * Documents the public OMS/EMS surface proxied to svc-execution. Does not
- * invent plans or parent/child orders — refuses partial wiring honestly.
- */
 import { AuthError } from '@intafaced/auth';
 import type { FastifyInstance } from 'fastify';
 import { statusForAuthError } from './admin-api.js';
 
 export const EXECUTION_OMS_CONSUMER_PATH = '/execution/oms/consumer' as const;
 
-export function describeExecutionOmsConsumerDoor() {
+function describeExecutionOmsConsumerDoor() {
   return {
     path: EXECUTION_OMS_CONSUMER_PATH,
     upstreamTrpcBase: '/api/execution/trpc',

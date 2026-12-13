@@ -12,10 +12,8 @@ import { ReceiveContacts } from './ReceiveContacts';
 import { StrangerRule } from './StrangerRule';
 import { usePayQr, type IdentityState, type PayQrState } from './identity-state';
 
-/** Receive (UI-SPEC 5.10): the customer's @handle to share, or their Account ID until handles are live, with a QR code and a link. */
 export function ReceiveCard({ identity, payQr }: { identity: IdentityState; payQr?: PayQrState }) {
   const { api, userId } = useSession();
-  // A caller that already holds the code passes it in, and nothing is fetched twice.
   const read = usePayQr(api, payQr ? null : userId, identity.status === 'handles' ? identity.handle : '');
   const qr = payQr ?? read;
   const toast = useToast();
@@ -40,7 +38,6 @@ export function ReceiveCard({ identity, payQr }: { identity: IdentityState; payQ
 
   const byHandle = identity.status === 'handles';
   const shown = byHandle ? `@${identity.handle}` : (userId ?? '');
-  // The link and the QR code carry the signed pay code, so a scan pays this account even when its handle can't be found.
   const link = absoluteLink(requestPath({ to: byHandle ? identity.handle : (userId ?? ''), qr: qr.kind === 'ok' ? qr.payload : null }));
 
   async function copy(what: 'value' | 'link') {

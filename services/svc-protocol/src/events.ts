@@ -6,19 +6,6 @@ import type { ProtocolChain } from './chain/client.js';
 import type { AccountRegistry } from './accounts/registry.js';
 import { withSpan } from './tracing.js';
 
-/**
- * CHAIN → BUS. Observation, not authorship.
- *
- * This service publishes only what it has watched happen on chain. It never
- * publishes an intent, a pending action, or anything it caused, because it does
- * not cause anything on this plane — the user's signature does.
- *
- * SOCKET §13 (`indexer.readmodels`): chain indexing belongs in svc-indexer, and
- * moves there when that feature lands. This observer is a narrow stand-in — one
- * factory address plus two account event topics — so smart accounts are usable
- * before the indexer exists, rather than a half-built one being left behind.
- */
-
 const accountCreatedEvent = getAbiItem({ abi: accountFactoryAbi, name: 'AccountCreated' });
 const sessionGrantedEvent = getAbiItem({ abi: smartAccountAbi, name: 'SessionGranted' });
 const sessionRevokedEvent = getAbiItem({ abi: smartAccountAbi, name: 'SessionRevoked' });
@@ -29,7 +16,6 @@ export interface ObserverDeps {
   chain: ProtocolChain;
   bus: EventBus;
   registry: AccountRegistry;
-  /** Poll cadence. Chain events are not latency-critical here. */
   pollingIntervalMs?: number;
   onError?: (err: unknown, context: string) => void;
 }
@@ -52,9 +38,6 @@ export class ChainObserver {
       }),
     );
 
-    // Accounts appear after this watch starts, so there is no address list.
-    // The handler publishes only when ownerOfRecord finds a registry row for
-    // log.address (see #isRegisteredFactoryAccount).
     this.#stoppers.push(
       chain.client.watchEvent({
         event: sessionGrantedEvent,
@@ -79,20 +62,6 @@ export class ChainObserver {
     this.#stoppers = [];
   }
 
-  /**
-   * A registry row was written only by the account claim, which verified that
-   * the address is the CREATE2 account the factory derives for that owner with
-   * the fixed implementation, so a registered address is a factory account. A
-   * look-alike contract has no row and is dropped. The claim call is deleted
-   * (nothing called it), so no new row is written: an account with no row is
-   * dropped as below. The row's `deployed` flag is NOT
-   * checked: a grant that lands in the same transaction as the deployment
-   * arrives before `recordDeployment`, and dropping it would lose a real event.
-   *
-   * Known gap: an account the factory deployed but nobody has claimed yet has
-   * no row, so its events are dropped until it is linked. No consumer needs
-   * those events today.
-   */
   async #isRegisteredFactoryAccount(address: Address): Promise<boolean> {
     const record = await this.deps.registry.ownerOfRecord(address);
     return record !== null;
@@ -118,7 +87,6 @@ export class ChainObserver {
             txHash: log.transactionHash ?? ZERO_HASH,
             ...(record?.userId ? { userId: record.userId } : {}),
           },
-          // A business key, not a random one: a re-delivery finds the original.
           { idempotencyKey: `protocol.account:${this.deps.chain.config.chainId}:${account.toLowerCase()}` },
         );
       }).catch((err) => this.deps.onError?.(err, 'AccountCreated'));

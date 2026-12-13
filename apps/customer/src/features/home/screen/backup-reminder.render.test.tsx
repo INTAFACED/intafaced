@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// J-wallet-22 #5: Home reminds a person to back up their own wallet only after their first trade from it.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

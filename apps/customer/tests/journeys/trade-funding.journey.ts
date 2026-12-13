@@ -4,11 +4,6 @@ import { claimsOf, identityCall, type Issued } from './identity';
 import { payCall } from './pay';
 import { fund, ledgerAvailable, newCustomer } from './stack';
 
-/**
- * Money in and money out of the pro trader's account. Funds arrive through the ledger's deposit recipe (the one custodial
- * book); the desk and the ledger must tell the same story. Money out goes through the payments core's own door. No payout
- * rail or wallet is configured in the rig, so the withdrawal must refuse with the named reason before anything is held.
- */
 const withdrawal = (clientRef: string) => ({
   assetId: QUOTE,
   amount: '10',
@@ -58,8 +53,6 @@ describe('pro trader: funding and withdrawal', () => {
     const elevated = await person.account.stepUp();
     expect(elevated.scopes).toContain('trade:withdraw');
 
-    // No payout rail or wallet is wired in the rig: an absent rail, an unknown one and the sandbox rails all refuse alike, before
-    // anything is claimed or held. The same client reference twice shows the refusal is repeatable and the second ask opens nothing.
     const asks = [
       ['bank-payout', 'journey-w1'],
       ['bank-payout', 'journey-w1'],

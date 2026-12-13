@@ -1,14 +1,3 @@
-//! Cashback and the capture's round-up (`card-service.ts`: `rewardsIssuerConnected`, `cashbackRate`, `payCashback`,
-//! `oweWalletCashback`, `announceWalletCashback`, `earnMissingCashback`, `retryPendingCashback`, `postCashbackReward`,
-//! `fundCashbackPot`, `cashbackCapacity`, `applyRoundUp`; `issuer.ts`: `cashbackOn`).
-//!
-//! Cashback is a share of what actually left the book, paid from the rewards pot (`rewardPay`, keyed
-//! `reward:bank.card.cashback:<authorisation id>`), which `fundCashbackPot` fills from the bank's own fees
-//! (`sweepFeesToRewards`). The row is claimed first and its amount is the decision: a later re-rate never posts a
-//! different reward. A short pot rejects the row by name and the capture stands. On partner-held spend nothing is
-//! credited here: the cashback is recorded once and handed to the rewards programme on the bus
-//! (`bankCardCashbackEarned`), which owes it and pays it to the person's own wallet.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, Rounding, format_amount, mul_ratio, parse_amount};
 use service_kit::time::Instant;
@@ -20,12 +9,9 @@ use crate::errors::Refusal;
 use crate::spaces::ports::LedgerAccount;
 use crate::spaces::space::{pg, with};
 
-/// `CASHBACK_ANNOUNCE_UNWIRED`.
 pub const ANNOUNCE_UNWIRED: &str = "bank.cashback_announce_unwired";
-/// `CASHBACK_ANNOUNCE_FAILED`.
 pub const ANNOUNCE_FAILED: &str = "bank.cashback_announce_failed";
 
-/// `CashbackOutcome`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     None,
@@ -52,7 +38,6 @@ impl Outcome {
         }
     }
 
-    /// The router's `cashback` object: `reason` on a refusal, and on an owed one when it names one.
     pub fn json(&self) -> Json {
         let (status, amount, reason) = match self {
             Outcome::None => ("none", Amount::ZERO, None),
@@ -71,7 +56,6 @@ impl Outcome {
     }
 }
 
-/// `cashbackOn`: floor, so no rounding unit is paid that the pot never earned.
 pub fn cashback_on(captured: Amount, rate_bps: i64) -> Amount {
     if rate_bps <= 0 {
         return Amount::ZERO;
@@ -79,7 +63,6 @@ pub fn cashback_on(captured: Amount, rate_bps: i64) -> Amount {
     mul_ratio(captured, i128::from(rate_bps), 10_000, Rounding::Floor)
 }
 
-/// `rewardsEngine(assetId)`: the pot cashback is paid from.
 pub fn rewards_pot(asset_id: &str) -> LedgerAccount {
     LedgerAccount {
         owner_type: "house",
@@ -90,8 +73,6 @@ pub fn rewards_pot(asset_id: &str) -> LedgerAccount {
     }
 }
 
-/// `rewardsIssuerConnected`: a real issuer is an outside company; card-sim and none are not, but for the boot-guarded
-/// TEST switch (`BANK_CARD_SIM_CASHBACK=test`) on the simulator's own card.
 pub fn issuer_connected(m: &Moves<'_>, card: &Card) -> bool {
     let p = m.d.issuer().programme();
     if m.d.settings().simulator_pays && p.id == "card-sim" && card.issuer == "card-sim" {
@@ -106,7 +87,6 @@ pub fn issuer_connected(m: &Moves<'_>, card: &Card) -> bool {
     card.issuer == p.id
 }
 
-/// Whether the owner's tier table applies to this card (no operator rate, and the table's asset).
 fn tier_applies(m: &Moves<'_>, card: &Card) -> bool {
     card.cashback_bps == 0
         && m.d
@@ -116,7 +96,6 @@ fn tier_applies(m: &Moves<'_>, card: &Card) -> bool {
             .is_some_and(|r| r.asset_id == card.asset_id)
 }
 
-/// `cashbackRate`: an operator's per-card rate wins; else the owner's rate for the person's rank tier.
 fn rate(m: &Moves<'_>, card: &Card) -> Result<(i64, Option<String>), String> {
     if card.cashback_bps > 0 {
         return Ok((card.cashback_bps, None));
@@ -140,7 +119,6 @@ fn rate(m: &Moves<'_>, card: &Card) -> Result<(i64, Option<String>), String> {
     }
 }
 
-/// `payCashback`: pay the reward, or refuse it by name and leave the capture standing.
 pub fn pay(
     m: &Moves<'_>,
     card: &Card,
@@ -208,8 +186,6 @@ pub fn pay(
     post_reward(m, card, &authorization.id, &id, payable)
 }
 
-/// `postCashbackReward`: post one reward, or record why it did not pay. Insufficient funds is the only error that rejects
-/// the row; any other leaves it `pending` and does not throw.
 fn post_reward(
     m: &Moves<'_>,
     card: &Card,
@@ -219,7 +195,6 @@ fn post_reward(
 ) -> Result<Outcome, Refusal> {
     let reward_id = format!("bank.card.cashback:{authorization_id}");
     let key = format!("reward:{reward_id}");
-    // A legacy pending row may name a reward whose acknowledgement was lost: reconcile it without posting again.
     let committed = match m.d.t.ledger.tx_by_key(&key) {
         Ok(t) => t,
         Err(_) => return Ok(Outcome::refused(amount, "bank.post_failed")),
@@ -230,7 +205,6 @@ fn post_reward(
     let posted = match committed {
         Some(tx) => tx.id,
         None => {
-            // The custody guard's refusal is not a ledger error: it reads as `bank.post_failed`, as the TypeScript's.
             if custody_guard(m).is_err() {
                 return Ok(Outcome::refused(amount, "bank.post_failed"));
             }
@@ -277,7 +251,6 @@ fn post_reward(
     })
 }
 
-/// `retryPendingCashback`: re-drive a ledger cashback row still `pending`, for the amount stored on it.
 pub fn retry_pending(m: &Moves<'_>, card: &Card, authorization_id: &str) -> Result<(), Refusal> {
     let rows: Vec<(String, String)> = with(m.store(), |c| {
         Ok(c.query(
@@ -297,7 +270,6 @@ pub fn retry_pending(m: &Moves<'_>, card: &Card, authorization_id: &str) -> Resu
     Ok(())
 }
 
-/// `earnMissingCashback`: a settled capture whose cashback was never claimed earns it now, once.
 pub fn earn_missing(m: &Moves<'_>, card: &Card, authorization: &Auth) -> Result<(), Refusal> {
     let captured: Option<String> = with(m.store(), |c| {
         Ok(c.query(
@@ -321,8 +293,6 @@ pub fn earn_missing(m: &Moves<'_>, card: &Card, authorization: &Auth) -> Result<
     Ok(())
 }
 
-/// `oweWalletCashback`: cashback on a partner-held capture, recorded once (`paid_by = 'wallet'`) and handed to the
-/// rewards programme. Never a balance here.
 pub fn owe_wallet(
     m: &Moves<'_>,
     card: &Card,
@@ -391,8 +361,6 @@ pub fn owe_wallet(
     })
 }
 
-/// `announceWalletCashback`: hand one recorded, unannounced wallet cashback to the rewards programme; true once it was
-/// taken, now or before.
 pub fn announce_wallet(m: &Moves<'_>, authorization_id: &str) -> Result<bool, Refusal> {
     type Row = (
         String,
@@ -489,7 +457,6 @@ pub fn announce_wallet(m: &Moves<'_>, authorization_id: &str) -> Result<bool, Re
     Ok(true)
 }
 
-/// `applyRoundUp`: the spare-change sweep after the capture; never throws out to the capture.
 pub fn apply_round_up(
     m: &Moves<'_>,
     card: &Card,
@@ -515,7 +482,6 @@ pub fn apply_round_up(
     })
 }
 
-/// `fundCashbackPot`: bank revenue into the pot cashback is paid from (`sweepFeesToRewards`), the bank's own money.
 pub fn fund_pot(
     m: &Moves<'_>,
     window_id: &str,
@@ -540,7 +506,6 @@ pub fn fund_pot(
         .map_err(|f| super::post_refusal(&f))
 }
 
-/// `cashbackCapacity`: what the pot can pay now, a ledger read.
 pub fn capacity(m: &Moves<'_>, asset_id: &str) -> Result<Amount, Refusal> {
     m.d.t
         .ledger
@@ -557,7 +522,6 @@ mod tests {
         parse_amount(s).unwrap()
     }
 
-    /// `cards.test.ts`: "cashbackOn".
     #[test]
     fn cashback_is_floored_and_a_rate_of_zero_or_less_earns_nothing() {
         assert_eq!(cashback_on(amt("100"), 100), amt("1"));

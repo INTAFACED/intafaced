@@ -1,6 +1,3 @@
-//! Each door's input schema against zod's own verdicts: `fixtures/input-parity/<door>.json` holds what the TypeScript
-//! schema answered (its output, or its issues) to inputs `scripts/record-door.mjs` made for that door. The list
-//! windows are held to `parsePublicL2QueryLimit`'s own verdicts in `fixtures/list-windows.golden.json`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

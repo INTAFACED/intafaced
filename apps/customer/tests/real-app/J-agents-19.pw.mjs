@@ -4,11 +4,12 @@ import { createPublicClient, createWalletClient, defineChain, encodeFunctionData
 import { privateKeyToAccount } from 'viem/accounts';
 import { chainRecordPath, GATE_URL, TEST_CHAIN_ID } from '../../../../tooling/scripts/local-test-chain.mjs';
 import { test, expect } from './journey.mjs';
-import { UNBUILT, agentCard, agentsRun, openAgents, openNavigatorSession } from './agents.mjs';
+import { UNBUILT, agentDetails, agentsRun, openAgents, openNavigatorSession } from './agents.mjs';
 import { acceptRepresentation, connectWallet, dexRun, fundOnTestChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
 import { signIn } from './desk.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-agents-19, in the running app (docs/roadmap/journeys.json): let the Navigator act on-chain through a session key I
 // can revoke. One test per step, titled "J-agents-19 #<n>", run in order on one verified TEST account with the TEST
@@ -168,12 +169,17 @@ async function continueSigning(page) {
   await sheet.getByRole('button', { name: 'Continue in wallet' }).click();
 }
 
+/** Opens the Navigator's on-chain panel from its Details, where the drawn sheet links it. */
+async function navigatorOnChain(page) {
+  await (await agentDetails(page, 'Navigator')).getByRole('button', { name: 'On-chain access' }).click(UNBUILT);
+}
+
 /** Signs in, connects the run's TEST wallet and opens the Navigator's on-chain panel from its details. */
 async function openOnChain(page) {
   await signIn(page, agents.account());
   await connectWallet(page, wallet);
   await openAgents(page, agents);
-  await agentCard(page, 'Navigator').getByRole('button', { name: 'Details' }).click();
+  await navigatorOnChain(page);
   await expect(onChain(page)).toBeVisible(UNBUILT);
   await expect(grant(page)).toBeVisible({ timeout: 30_000 });
 }
@@ -193,6 +199,7 @@ test(`${J} starts: a verified TEST account with the TEST wallet connected on the
   const linked = await installTestWallet(linking, { chainId: TEST_CHAIN_ID, privateKey: wallet.key() });
   await signIn(linking, agents.account());
   await addPasskey(linking);
+  await openSecurity(linking, 'methods');
   const card = linking.getByTestId('security__signin-methods');
   const walletsRow = card.getByRole('listitem', { name: 'Wallets', exact: true });
   await walletsRow.getByRole('button', { name: 'Link a wallet' }).click();
@@ -356,7 +363,7 @@ test(`${J} #5 revokes: the unsigned revoke call, and the binding reads revoking 
   await expect(status(page)).toHaveText('Revoking');
   // Not signed yet: a reload still reads Revoking, and the chain still holds the key live.
   await page.reload();
-  await agentCard(page, 'Navigator').getByRole('button', { name: 'Details' }).click();
+  await navigatorOnChain(page);
   await expect(status(page)).toHaveText('Revoking', { timeout: 30_000 });
   expect((await chainSession()).record.revoked).toBe(false);
   await expect(onChain(page).getByTestId('unsigned-call')).toHaveText(/^0x[0-9a-f]+$/);

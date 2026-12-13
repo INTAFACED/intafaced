@@ -5,17 +5,6 @@ import { moduleDisabledResponse } from '@/lib/modules';
 import { OUT_OF_APP_CHANNELS, checkReleaseReason, isRecipientState, type RecipientChannel } from '@/lib/notify/recipients-model';
 import { loadRecipients, releaseRecipient } from '@/lib/notify/recipients-server';
 
-/**
- * Notify recipient health.
- *
- *   GET  ?state=quarantined|unconfirmed|active   one page of addresses in that state (masked by svc-notify)
- *   POST { userId, channel, quarantinedAt, reason }   lift one quarantine
- *
- * Founder-only. A release is one founder's action with a written reason: svc-notify records the founder from their own token,
- * keeps the reason in an immutable audit table and replays the same release as a no-op. It sends nothing itself; it only lets the
- * next notification try that address again. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

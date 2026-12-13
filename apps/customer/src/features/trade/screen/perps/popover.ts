@@ -1,11 +1,6 @@
 import { useId, useRef } from 'react';
 import { useEventListener } from '../../../../shared/outside';
 
-/**
- * A popover's id and key: a press outside closes it, and so does Escape wherever focus is, which puts focus back on the key
- * when it was inside (or nowhere, once the control it was on has gone). A modal dialog over it takes both first.
- * `keep` names what else may be pressed without closing it.
- */
 export function usePopover(open: boolean, close: () => void, keep?: string) {
   const id = useId();
   const key = useRef<HTMLButtonElement | null>(null);
@@ -29,6 +24,5 @@ export function usePopover(open: boolean, close: () => void, keep?: string) {
   return { id, key };
 }
 
-/** Whether the address asks for this part of the desk to start open (`?open=alerts`, from a page elsewhere in the app). */
 export const askedToOpen = (part: 'alerts' | 'settings') =>
   typeof location !== 'undefined' && new URLSearchParams(location.search).get('open') === part;

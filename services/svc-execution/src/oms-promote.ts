@@ -1,11 +1,3 @@
-/**
- * Promote one paper parent to live.
- *
- * Marks an already-paper parent `approved` so start can pick it up
- * (start still requires jobs-on). This door never invents leftover,
- * never invents a venue, never places a live child, and does not
- * touch matching.
- */
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { AlgoJobsGate, AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 

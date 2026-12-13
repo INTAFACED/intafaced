@@ -1,18 +1,12 @@
 import { z } from 'zod';
 import { defineProcedure, type Refusals } from './procedure.js';
 
-/**
- * svc-identity's saved pay recipients, one record per call. Names on the wire are handles; `label` is the owner's
- * private nickname for that handle. The service mounts each from here (`saved-recipients.router.ts`).
- */
-
 export const savedRecipientSchema = z.object({
   handle: z.string(),
   label: z.string(),
   addedAt: z.string().datetime(),
 });
 
-/** svc-identity sends `identity.recipient_conflict` as CONFLICT and every other recipient refusal as BAD_REQUEST. */
 const refusals = (bad: readonly string[], conflict = false): Refusals =>
   Object.freeze({
     ...Object.fromEntries(bad.map((c) => [c, 'BAD_REQUEST' as const])),

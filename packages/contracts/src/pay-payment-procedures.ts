@@ -23,9 +23,6 @@ import {
 import { payRefundGetInputSchema, payRefundItemSchema, payRefundListInputSchema } from './pay-portal-reads.js';
 import { limitInput, cursorInput } from './pay-founder-admin-procedures.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `payment.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_PAYMENT_GET = defineProcedure({
@@ -38,7 +35,6 @@ export const PAY_PAYMENT_GET = defineProcedure({
   input: z.object({ paymentId: z.string().guid() }),
   output: paymentView.extend({
     attempts: z.array(payPaymentAttemptSchema),
-    /** While the payment is open and its rail waits for confirmations: how deep, how deep it must be, as of when. */
     confirmations: payPaymentConfirmationsSchema.nullable(),
   }),
   samples: [
@@ -47,7 +43,6 @@ export const PAY_PAYMENT_GET = defineProcedure({
   ],
 });
 
-/** The append-only state history (§6.1). Read-only, by construction. */
 export const PAY_PAYMENT_HISTORY = defineProcedure({
   ...base,
   name: 'pay.payment.history',
@@ -61,10 +56,6 @@ export const PAY_PAYMENT_HISTORY = defineProcedure({
   },
   input: z.object({
     paymentId: z.string().guid(),
-    /**
-     * Page size. Optional so omit reaches `pay.payment_history_limit_unset`
-     * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
-     */
     limit: z.number().int().min(1).max(200).optional(),
   }),
   output: z.array(
@@ -94,7 +85,6 @@ export const PAY_PAYMENT_HISTORY = defineProcedure({
   ],
 });
 
-/** Durable status list for the merchant — projection of `payments.status`. */
 export const PAY_PAYMENT_LIST = defineProcedure({
   ...base,
   name: 'pay.payment.list',
@@ -228,7 +218,6 @@ export const PAY_PAYMENT_VIEWS_LIST = defineProcedure({
   ],
 });
 
-/** Its own scope. Refunding is not the same authority as taking payment. */
 export const PAY_PAYMENT_REFUND = defineProcedure({
   ...base,
   name: 'pay.payment.refund',
@@ -255,9 +244,6 @@ export const PAY_PAYMENT_REFUND = defineProcedure({
   input: z.object({
     paymentId: z.string().guid(),
     amount: amountSchema,
-    // refundId is the caller's idempotency key. Without it the service invented
-    // `${paymentId}:${count + 1}`, so a client retry of a PARTIAL refund that had
-    // already succeeded booked a second refund. A retry must carry the same id.
     refundId: z
       .string()
       .min(1)
@@ -288,7 +274,6 @@ export const PAY_PAYMENT_VIEWS_DELETE = defineProcedure({
   ],
 });
 
-/** One clear payer detail, with a reason, written to the audit first. */
 export const PAY_PAYMENT_UNMASK = defineProcedure({
   ...base,
   name: 'pay.payment.unmask',

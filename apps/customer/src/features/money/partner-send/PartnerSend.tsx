@@ -14,7 +14,6 @@ import { useSession } from '../../session';
 import { funds, useBankRecord } from '../components';
 import { WithdrawStepUp } from '../WithdrawStepUp';
 
-/** Words for a send out of the partner bank to an outside address, on Assets' Withdraw. */
 const partnerSendCopy = defineCopy('partner-send', {
   title: 'Send to an outside address',
   lead: '{partner} sends it for you from your balance there. Its fee is added on top and shown before you confirm.',
@@ -47,16 +46,10 @@ type Quote = ProcedureOutput<typeof BANK_RAMPS_PARTNER_SEND_QUOTE>;
 type Sent = ProcedureOutput<typeof BANK_RAMPS_PARTNER_SEND_START>;
 type Refused = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * One ask's request id, the business key of its send at the partner, and the terms it was first sent with (`null` until a
- * send under it has been tried). A retry of those terms keeps the id, so the partner answers the send it may have made
- * after a lost reply; other terms are another ask, under a new id.
- */
 type Request = { id: string; terms: string | null };
 
 const newRequest = (): Request => ({ id: crypto.randomUUID(), terms: null });
 
-/** The request to send these terms under: the one in hand for its first try or a retry of its terms, else a new one. */
 function requestFor(request: Request, send: Quote): Request {
   const terms = [send.assetId, send.networkId, send.address.toLowerCase(), send.amount].join(' ');
   return request.terms === null || request.terms === terms ? { id: request.id, terms } : { ...newRequest(), terms };
@@ -65,12 +58,6 @@ function requestFor(request: Request, send: Quote): Request {
 const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const AMOUNT = /^\d+(\.\d{1,18})?$/;
 
-/**
- * A withdrawal of money the partner bank holds for the person: one the partner carries out for them, to an outside
- * address on a network the asset list opens for the coin. "Get the fee" asks the partner's terms and moves nothing;
- * confirming asks a fresh second factor and sends once under this ask's request id, with the fee the person read.
- * Shown only to a person whose money the partner holds; everyone else sees nothing here.
- */
 export function PartnerSend() {
   const { t } = partnerSendCopy.useCopy();
   const { api } = useSession();
@@ -105,7 +92,6 @@ export function PartnerSend() {
     : (offered.find((n) => n.networkId === entry?.defaultNetworkId)?.networkId ?? offered[0]?.networkId ?? '');
   const networkLabel = offered.find((n) => n.networkId === network)?.label ?? network;
 
-  /** Any change to what would be sent drops the terms in hand, so a fee is never shown for other terms. */
   const change = (apply: () => void) => {
     apply();
     setQuote(null);
@@ -208,7 +194,6 @@ export function PartnerSend() {
       {refused && (
         <div data-testid="partner-send-refused" data-code={refused.code ?? ''}>
           {refused.code?.startsWith('bank.') && refused.message ? (
-            // The bank's own sentence names the figure that stands in the way (what the partner lets go now, say).
             <div className="lt-refusal" role="status">
               <h4>{t('notSent')}</h4>
               <p lang="und">{refused.message}</p>

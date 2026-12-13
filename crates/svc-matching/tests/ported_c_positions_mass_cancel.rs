@@ -1,7 +1,3 @@
-//! Positions and the mass cancel, ported from the TypeScript service's `close-position.router.test.ts` and
-//! `mass-cancel.router.test.ts`, test for test, through the whole door over a real engine. Where the TypeScript hands
-//! the door a stand-in engine to show it is never called, here the real engine's journal stays empty and it opens no
-//! market.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -36,9 +32,6 @@ fn untouched(door: &MatchingDoor) {
     assert!(!door.engine().has_market("BTC-USDT"), "a market was opened");
 }
 
-// ── close-position.router.test.ts: POST /markets/:marketId/positions/close ─
-
-/// `closeBody()`: close `desk`'s position.
 fn close_body() -> Json {
     Body::empty()
         .s("orderId", FIVE)
@@ -47,7 +40,6 @@ fn close_body() -> Json {
         .json()
 }
 
-/// `submitBody` of `close-position.router.test.ts`: a GTC limit buy of 1 at 100.
 fn order(order_id: &str, account: &str, side: &str, qty: &str, price: &str) -> Body {
     Body::order()
         .s("orderId", order_id)
@@ -136,8 +128,6 @@ fn close_closes_a_long_through_the_http_door_and_fills_at_the_book_price() {
     assert_eq!(door.engine().net_position("BTC-USDT", "desk"), Amount::ZERO);
 }
 
-// ── close-position.router.test.ts: GET /markets/:marketId/positions/:accountId ─
-
 const DESK: &str = "/markets/BTC-USDT/positions/desk";
 
 fn position(door: &MatchingDoor, account: &str) -> String {
@@ -188,7 +178,6 @@ fn positions_read_flat_for_a_book_that_does_not_exist_then_the_signed_net_of_eac
         &order(THREE, "liq", "buy", "2", "100").json(),
     )
     .ok();
-    // More than the position is refused by the reduce-only check, so a close sized from a stale read cannot open a short.
     let reduce = |id: &str, qty: &str| {
         order(id, "desk", "sell", qty, "98")
             .s("tif", "IOC")
@@ -202,7 +191,6 @@ fn positions_read_flat_for_a_book_that_does_not_exist_then_the_signed_net_of_eac
         too_much.rejected_code().as_deref(),
         Some("would_increase_position")
     );
-    // The close svc-trade now sends: a reduce-only IOC limit for the net at its protection floor.
     let close = post(&door, ORDERS, &reduce(FIVE, "2"));
     accepted(&close);
     let fill = &close.list("fills")[0];
@@ -216,9 +204,6 @@ fn positions_read_flat_for_a_book_that_does_not_exist_then_the_signed_net_of_eac
     );
 }
 
-// ── mass-cancel.router.test.ts: POST /markets/:marketId/orders/mass-cancel ─
-
-/// `submitBody` of `mass-cancel.router.test.ts`: `desk`'s GTC limit sell of 1 at 100.
 fn rest(order_id: &str, side: &str, price: &str) -> Json {
     Body::order()
         .s("orderId", order_id)
@@ -242,7 +227,6 @@ fn cancelled_ids(a: &Answer) -> Vec<String> {
         .collect()
 }
 
-/// The first ask is still ONE.
 fn ask_stays(door: &MatchingDoor) {
     assert_eq!(text(at(&first_order(door, "asks"), "orderId")), ONE);
 }

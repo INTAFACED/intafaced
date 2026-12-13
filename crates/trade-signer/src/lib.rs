@@ -14,25 +14,19 @@ use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
 use serde_json::{Map, Value};
 use sha3::{Digest, Keccak256};
 
-/// Why the Rust could not produce a digest or an address. The door answers every one as `signature_mismatch`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
-    /// The typed data is not one viem would hash (a missing type, a bad value).
     BadTypedData(String),
-    /// A value this port does not read the way viem does; never guessed.
     Unsupported(String),
-    /// The signature bytes do not parse or recover.
     BadSignature(String),
 }
 
-/// What the door decides: the signer recovered and matched, or `signature_mismatch`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Accept,
     SignatureMismatch,
 }
 
-/// The whole check, as `assertSignatureRecovers` makes it.
 pub fn check_signature(
     typed_data: &Value,
     prepared_digest: &str,
@@ -52,7 +46,6 @@ pub fn check_signature(
     }
 }
 
-/// `0x` and lowercase hex.
 pub fn to_hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(2 + bytes.len() * 2);
@@ -79,13 +72,11 @@ fn keccak(parts: &[&[u8]]) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-/// viem's `isHex` (strict): `0x` then hex digits, any count.
 fn parse_hex(value: &str) -> Option<Vec<u8>> {
     let digits = value.strip_prefix("0x")?;
     if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    // viem reads odd-length hex left-padded to whole bytes (`hexToBytes`, `encodeBytes`).
     let padded = if digits.len() % 2 == 1 {
         format!("0{digits}")
     } else {
@@ -102,7 +93,6 @@ fn parse_hex(value: &str) -> Option<Vec<u8>> {
 
 type Types = Map<String, Value>;
 
-/// The domain fields viem's `getTypesForEIP712Domain` derives from the domain present (not `undefined` or `null`).
 fn domain_fields(domain: &Map<String, Value>) -> Value {
     let mut fields = Vec::new();
     for (name, kind) in [
@@ -119,7 +109,6 @@ fn domain_fields(domain: &Map<String, Value>) -> Value {
     Value::Array(fields)
 }
 
-/// viem's `hashTypedData`: `keccak256(0x1901 ‖ hashStruct(EIP712Domain, domain) ‖ hashStruct(primaryType, message))`.
 pub fn typed_data_digest(typed_data: &Value) -> Result<[u8; 32], Refusal> {
     let object = typed_data
         .as_object()
@@ -161,8 +150,6 @@ pub fn typed_data_digest(typed_data: &Value) -> Result<[u8; 32], Refusal> {
     Ok(keccak(&[&[0x19, 0x01], &domain_hash, &message_hash]))
 }
 
-/// viem's `validateTypedData` over the type list: every struct name is a plain name that is no Solidity type
-/// (`validateReference`), and every field's type, used or not, is a struct here or an EIP-712 type (`validateField`).
 fn validate_types(types: &Types) -> Result<(), Refusal> {
     for (name, fields) in types {
         let plain = !name.is_empty()
@@ -190,8 +177,6 @@ fn validate_types(types: &Types) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// viem's `isSolidityType`: address, bool, string, `bytesRegex`, `integerRegex` (whose size is required here, as
-/// `validateField` refuses a bare `int` or `uint`).
 fn is_solidity_type(kind: &str) -> bool {
     let sized = |rest: &str, low: u32, high: u32, step: u32| {
         !rest.starts_with('0')
@@ -270,7 +255,6 @@ fn dependencies<'a>(
     Ok(())
 }
 
-/// viem's `encodeType`: the primary type, then its dependencies sorted.
 fn encode_type(primary: &str, types: &Types) -> Result<String, Refusal> {
     let mut deps = Vec::new();
     dependencies(primary, types, &mut deps)?;
@@ -301,7 +285,6 @@ fn encode_data(kind: &str, data: &Map<String, Value>, types: &Types) -> Result<V
     Ok(out)
 }
 
-/// One field as its 32-byte word (every EIP-712 field is static once hashed).
 fn encode_field(kind: &str, value: Option<&Value>, types: &Types) -> Result<[u8; 32], Refusal> {
     if types.contains_key(kind) {
         let data = value
@@ -319,7 +302,6 @@ fn encode_field(kind: &str, value: Option<&Value>, types: &Types) -> Result<[u8;
     if kind == "string" {
         return match value {
             Some(Value::String(text)) => Ok(keccak(&[text.as_bytes()])),
-            // viem's `toHex` on what is not text: a boolean is 0x1 or 0x0, a number its hex (whole bytes).
             Some(Value::Bool(b)) => Ok(keccak(&[&[u8::from(*b)]])),
             Some(Value::Number(n)) => match n.as_u64().filter(|u| *u < (1u64 << 53)) {
                 Some(u) => {
@@ -398,7 +380,6 @@ fn encode_atomic(kind: &str, value: Option<&Value>) -> Result<[u8; 32], Refusal>
         let text = value
             .and_then(Value::as_str)
             .ok_or_else(|| Refusal::Unsupported(format!("{kind} value is not text")))?;
-        // viem checks the size on the hex as given (`size` rounds an odd digit count up), then pads it to whole bytes.
         let bytes = parse_hex(text)
             .ok_or_else(|| Refusal::Unsupported(format!("{kind} value is not hex")))?;
         if bytes.len() != size {
@@ -419,7 +400,6 @@ fn encode_atomic(kind: &str, value: Option<&Value>) -> Result<[u8; 32], Refusal>
     } else {
         return Err(Refusal::BadTypedData(format!("unknown type {kind}")));
     };
-    // viem's `integerRegex`: `u?int` then 8 to 256 in steps of 8, written without a leading zero (a bare `uint` is refused).
     let bits: u32 = match bits {
         "" => return Err(Refusal::BadTypedData(format!("type {kind} has no size"))),
         b if !b.starts_with('0') => b
@@ -452,8 +432,6 @@ fn encode_atomic(kind: &str, value: Option<&Value>) -> Result<[u8; 32], Refusal>
     Ok(word)
 }
 
-/// The integer viem encodes: a JSON integer in JavaScript's safe range, or text `BigInt` reads (decimal, or `0x` hex;
-/// blank is 0). Anything wider than 127 bits, a fraction, or an unsafe JSON number is not read here.
 fn integer_value(kind: &str, value: Option<&Value>) -> Result<i128, Refusal> {
     const SAFE: i128 = (1i128 << 53) - 1;
     let wide = || Refusal::Unsupported(format!("{kind} value is not an integer this port reads"));
@@ -501,7 +479,6 @@ fn integer_value(kind: &str, value: Option<&Value>) -> Result<i128, Refusal> {
     }
 }
 
-/// viem's `isAddress` (strict): 20 bytes of hex, all lowercase or exactly its EIP-55 checksum.
 fn parse_address(text: &str) -> Result<[u8; 20], Refusal> {
     let digits = text
         .strip_prefix("0x")
@@ -520,7 +497,6 @@ fn parse_address(text: &str) -> Result<[u8; 20], Refusal> {
         .map_err(|_| Refusal::BadTypedData("address".into()))
 }
 
-/// EIP-55 mixed case of a lowercase 40-digit address.
 fn checksum(lower: &str) -> String {
     let hash = keccak(&[lower.as_bytes()]);
     lower
@@ -539,10 +515,7 @@ fn checksum(lower: &str) -> String {
         .collect()
 }
 
-/// viem's `recoverAddress` on 65 signature bytes (`r ‖ s ‖ v`, `v` in 0, 1, 27 or 28), lowercased.
 pub fn recover_address(digest: &[u8; 32], signature: &str) -> Result<String, Refusal> {
-    // viem: the hex as given must measure 65 bytes (an odd digit count rounds up); `r ‖ s` are its first 128 digits and
-    // `v` whatever digits follow (one or two).
     let digits = signature
         .strip_prefix("0x")
         .filter(|d| d.bytes().all(|b| b.is_ascii_hexdigit()));

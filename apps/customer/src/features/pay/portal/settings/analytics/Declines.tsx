@@ -7,10 +7,6 @@ import { analyticsCopy as c } from './copy';
 import type { AnalyticsState } from './Controls';
 import type { Declines as DeclinesData } from './schemas';
 
-/**
- * Declines for the chosen period (M-adv-payments-core-02): the rate, the counts behind it and the reasons, all as
- * svc-pay worked them out (merchantAnalytics.declines). The page divides nothing: a rate it was not sent is not shown.
- */
 export function Declines({
   api,
   merchantId,
@@ -90,7 +86,6 @@ function DeclinesBody({ data, state, test }: { data: DeclinesData; state: Analyt
             label: t('tileDeclineRate'),
             period,
             href: failed,
-            // A business that is not live yet carries the TEST tag on its figures, as its money does.
             value: test ? t('declineRateTest', { rate: data.rate }) : t('declineRateIs', { rate: data.rate }),
             note: data.rateStatus === 'rounded' ? t('declineRateRounded') : t('declineRateNote'),
           },

@@ -1,16 +1,3 @@
-/**
- * Unit card — public REST depth/trades/ohlcv limit unset refuse
- *
- * 1. Promise: blank GET orderbook/trades/ohlcv/markets/tickers does not invent 50/100/500.
- *    Owner/query may pass 50/100/500/1 explicitly.
- * 2. Break: parseLimit(raw ?? fallback) made a blank query look chosen
- *    (same class as matching L2 #4058/#4059).
- * 3. Done bar: no DEFAULT_DEPTH/TRADES/CANDLES; blank/non-integer/0/over-max
- *    400 typed; explicit windows 200; ticker still passes depth 1.
- * 4. Class N
- * 5. Paths: public-rest.ts parsePublicRestLimit + markets/tickers/orderbook/trades/ohlcv GET doors
- * 6. RED: omitting limit returns a 50/100/500 window
- */
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import {

@@ -2,14 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
 import { CANDLE_LIMIT } from '../desk/VenueMarketData';
 
-/** The venue door's deepest chart read (UserVenueDoor.CHART_CANDLE_DEPTH), which All asks for. */
 const ALL_RANGE_DEPTH = 720;
-/** A range read by its word, so this file also loads on a build without 5Y. */
 const readOf = (range: string) => rangeRead(range as ChartRange, Date.UTC(2026, 11, 3));
 
 describe('the perp chart ranges', () => {
   // Catches: a chart foot that drops or reorders a range S01 draws, or an All that reads less than 5Y; types
-  // accept any list of words and nothing else compares the foot or the reads with the redesign.
   it("are the ranges at the foot of the redesign's workspace chart (S01, #12921), 5Y before All", () => {
     expect(CHART_RANGES).toEqual(['1D', '1W', '1M', '3M', 'YTD', '1Y', '5Y', 'All']);
     expect(readOf('5Y').limit).toBeLessThan(readOf('All').limit);

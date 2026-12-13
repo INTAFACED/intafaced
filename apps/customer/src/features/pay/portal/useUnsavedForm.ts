@@ -1,6 +1,5 @@
 import { useEventListener } from '../../../shared/outside';
 
-/** Protect typed drafts from reloads and in-app links. Drafts and private fields never enter storage. */
 export function useUnsavedForm(dirty: boolean, message: string) {
   const unload = (event: BeforeUnloadEvent) => {
     event.preventDefault();
@@ -16,8 +15,6 @@ export function useUnsavedForm(dirty: boolean, message: string) {
       event.stopImmediatePropagation();
     }
   };
-  // Same-document Back/Forward happens before popstate through the Navigation API.
-  // Cancelling here preserves the current history entry and its forward stack.
   const traversal = (event: Event) => {
     const destination = event as Event & { navigationType?: string; destination?: { url: string } };
     if (destination.navigationType !== 'traverse' || !event.cancelable || !destination.destination) return;

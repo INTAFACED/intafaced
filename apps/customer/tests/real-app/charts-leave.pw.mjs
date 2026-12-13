@@ -33,10 +33,7 @@ for (const [layout, count] of [
 
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page
-      .getByTestId('tb-tab')
-      .filter({ hasText: /^Home$/ })
-      .click();
+    await page.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Home', exact: true }).click();
     await expect(page).toHaveURL(/\/home$/);
     await expect(charts(page)).toHaveCount(0);
     await page.evaluate(async () => {

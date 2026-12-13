@@ -3,13 +3,8 @@ import { formPreviewCopy } from './form-preview-copy';
 import type { Holding } from './client';
 
 type Row = [string, string];
-/** Formats an exact amount with its asset ("1,000 USDT"); the screen passes the one that honours "hide amounts". */
 type Format = (value: string, asset: string) => string;
 
-/**
- * What the customer can use of one asset: the `available` figure the bank returned, never a sum or a guess.
- * `holdings` is null while the balances could not be read.
- */
 export function availableRow(asset: string, holdings: readonly Holding[] | null, fmt: Format): Row {
   const { t } = formPreviewCopy;
   if (holdings === null) return [t('available'), t('availableUnknown')];
@@ -19,7 +14,6 @@ export function availableRow(asset: string, holdings: readonly Holding[] | null,
 
 export type EarnPool = { name: string; assetId: string; kind: 'flexible' | 'fixed'; aprBps: number; termDays: number | null };
 
-/** The date a fixed-term deposit made today would mature, about: today + the pool's term. UTC date, never invented for flexible pools. */
 export function maturityDate(termDays: number, now: Date): string {
   const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + termDays));
   return at.toISOString().slice(0, 10);
@@ -60,7 +54,6 @@ function estimateRows(
   ];
 }
 
-/** Rows above the Earn deposit form: pool, APR, term and (for a fixed pool) the approximate maturity date, then the balance. */
 export function earnFormFacts(pool: EarnPool, available: Row, now: Date, bps: (value: number) => string): Row[] {
   const { t } = formPreviewCopy;
   const rows: Row[] = [
@@ -78,7 +71,6 @@ export function earnFormFacts(pool: EarnPool, available: Row, now: Date, bps: (v
 }
 
 export function earnLiveRows(pool: EarnPool, values: Record<string, string>, fmt: Format): Row[] {
-  // A fixed pool that does not say how long it runs has no honest day count to estimate over.
   if (pool.kind === 'fixed' && pool.termDays === null) return [[formPreviewCopy.t('estimate'), formPreviewCopy.t('estimateNoTerm')]];
   return estimateRows(values, 'amount', pool.assetId, pool.aprBps, pool.termDays, fmt, 'pool');
 }
@@ -93,11 +85,6 @@ export type LoanProduct = {
   liquidationLtvBps: number;
 };
 
-/**
- * Rows above the loan form. The product read gives the three LTV limits and the APR, so those are shown. It does not give
- * the price the bank values collateral at, so the starting LTV and the liquidation price are shown with that reason and
- * are never worked out from another price.
- */
 export function loanFormFacts(product: LoanProduct, availableCollateral: Row, bps: (value: number) => string): Row[] {
   const { t } = formPreviewCopy;
   return [

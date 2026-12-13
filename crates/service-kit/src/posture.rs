@@ -1,7 +1,3 @@
-//! `assertProductionPosture` (`packages/config/src/production-posture.ts`), which `loadEnv` runs before any schema: a
-//! process that is not explicitly dev or test refuses to start on development material (well-known dev keys, the
-//! Anvil chain, published database passwords, placeholders) or on a migration-only service-call setting.
-
 use std::collections::BTreeMap;
 
 use crate::env::{EnvError, js_number};
@@ -118,12 +114,10 @@ fn published_password(p: &str) -> bool {
 const LOCAL_CHAIN_HOSTNAMES: [&str; 5] =
     ["evm", "anvil", "hardhat", "ganache", "host.docker.internal"];
 
-/// `isExplicitDevOrTest`.
 fn explicit_dev_or_test(app_env: Option<&str>) -> bool {
     matches!(app_env, Some("dev" | "test"))
 }
 
-/// `isProductionPosture(env)`.
 pub fn is_production_posture(env: &BTreeMap<String, String>) -> bool {
     let app_env = env.get("APP_ENV").map(String::as_str);
     if explicit_dev_or_test(app_env) {
@@ -139,7 +133,6 @@ fn word_char(c: Option<char>) -> bool {
     c.is_some_and(|c| c.is_ascii_alphanumeric())
 }
 
-/// `PLACEHOLDER`: `dev-only-`/`test-only-` (also `_`) at a word start, or a whole-word `replace-me`/`change-me`.
 fn placeholder(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
     let chars: Vec<char> = lower.chars().collect();
@@ -177,7 +170,6 @@ fn placeholder(value: &str) -> bool {
     false
 }
 
-/// `isLocalChainHost`.
 fn local_chain_host(hostname: &str) -> bool {
     let lower = hostname.to_lowercase();
     let host = lower.trim_start_matches('[').trim_end_matches(']');
@@ -203,7 +195,6 @@ fn local_chain_host(hostname: &str) -> bool {
     LOCAL_CHAIN_HOSTNAMES.contains(&host)
 }
 
-/// `decodeURIComponent`, falling back to the text as written.
 fn decoded(value: &str) -> String {
     let b = value.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -242,7 +233,6 @@ fn db_url(text: &str) -> bool {
     .any(|s| lower.starts_with(&format!("{s}://")))
 }
 
-/// `credentialIssues`.
 fn credential_issues(key: &str, value: &str, env: &BTreeMap<String, String>) -> Vec<String> {
     let mut issues = Vec::new();
     for part in value.split(',') {
@@ -298,7 +288,6 @@ fn test_runner_key(key: &str) -> bool {
     })
 }
 
-/// `/(?:^|_)(?:RPC|BUNDLER)(?:_|$)|(?:^|_)(?:INDEXER|PROTOCOL|CHAIN)_WS_URL$|CHAIN_URL$/i`.
 fn chain_url_key(key: &str) -> bool {
     let k = key.to_uppercase();
     let segments: Vec<&str> = k.split('_').collect();
@@ -314,7 +303,6 @@ fn chain_url_key(key: &str) -> bool {
     k.ends_with("CHAIN_URL")
 }
 
-/// `productionPostureIssues(env)`.
 pub fn production_posture_issues(env: &BTreeMap<String, String>) -> Vec<String> {
     if !is_production_posture(env) {
         return Vec::new();
@@ -388,7 +376,6 @@ pub fn production_posture_issues(env: &BTreeMap<String, String>) -> Vec<String> 
     issues
 }
 
-/// `productionPostureS2sIssues(env)`.
 pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<String> {
     if !is_production_posture(env) {
         return Vec::new();
@@ -419,7 +406,6 @@ pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<Stri
     issues
 }
 
-/// `assertProductionPosture(env)`.
 pub fn assert_production_posture(env: &BTreeMap<String, String>) -> Result<(), EnvError> {
     let material = production_posture_issues(env);
     let s2s = production_posture_s2s_issues(env);
@@ -453,7 +439,6 @@ fn is_beta_posture(env: &BTreeMap<String, String>) -> bool {
         && env.get(BETA_POSTURE_ENV).map(String::as_str) == Some(BETA_POSTURE_VALUE)
 }
 
-/// `localTestFixtureIssues(env)` (`packages/config/src/local-test-guard.ts`).
 pub fn local_test_fixture_issues(env: &BTreeMap<String, String>) -> Result<Vec<String>, EnvError> {
     if explicit_dev_or_test(env.get("APP_ENV").map(String::as_str)) {
         return Ok(Vec::new());
@@ -491,8 +476,6 @@ pub fn local_test_fixture_issues(env: &BTreeMap<String, String>) -> Result<Vec<S
     Ok(issues)
 }
 
-/// `assertNoLocalTestFixtures(env)` (`packages/config/src/local-test-guard.ts`): local-test stand-ins refuse outside
-/// explicit `APP_ENV` `dev` or `test`. Unset or empty `APP_ENV` counts as NOT dev.
 pub fn assert_no_local_test_fixtures(env: &BTreeMap<String, String>) -> Result<(), EnvError> {
     let issues = local_test_fixture_issues(env)?;
     if issues.is_empty() {
@@ -627,7 +610,6 @@ mod tests {
             }
         }
 
-        // Real list and XK-only list are allowed everywhere; unset screening list is not this guard's job.
         for app_env in [Some("staging"), Some("prod"), None] {
             for ok in [
                 &[][..],
@@ -648,7 +630,6 @@ mod tests {
             }
         }
 
-        // Beta posture allows the ZZ screening list while still refusing fail-closed=off, LOCAL_TEST_KMS and TEST business blocks.
         assert!(
             assert_no_local_test_fixtures(&env(&[
                 ("APP_ENV", "staging"),

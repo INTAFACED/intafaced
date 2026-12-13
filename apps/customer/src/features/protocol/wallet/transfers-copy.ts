@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Copy for the wallet room's claim links (D-swap-12), the claim page, and Activity with speed up and cancel
- * (D-portfolio-wallet-03, RC-dex-protocol-01). English only for now. Names no wallet brand.
- */
 const en = {
   linksTitle: 'Send by link',
   linksNote:
@@ -27,6 +23,8 @@ const en = {
   linksLost: 'The link is shown only here and only now: we never store it. If you lose it, take the tokens back after the expiry.',
   linksMine: 'Your claim links',
   linksNone: 'You have not created a claim link from this wallet.',
+  linksReading: 'Reading your claim links…',
+  linksUnread: 'Your claim links could not be read just now. Any you made are still there; this is read again on its own.',
   linksAmountCol: 'Amount',
   linksExpiryCol: 'Expires',
   linksStatusCol: 'Status',

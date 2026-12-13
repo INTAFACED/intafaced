@@ -7,11 +7,6 @@ import { CapitalThresholdForm } from '@/components/capital/threshold-form';
 import { readCapital, readScenario } from '@/lib/capital/read';
 import '@/components/desk.css';
 
-/**
- * The capital monitor (RC-ops-console-06, J-ops-console-24 #1): INTAFACED's own funds from the ledger, the builder account at
- * each venue, any reserve a partner holds of ours, and each asset against its buffer threshold, as svc-ops evaluates them on
- * every open. `?scenario=counterparty_default&counterparty=…&asset=…&exposure=…&lossShare=…` runs one scenario.
- */
 export const dynamic = 'force-dynamic';
 
 const one = (v: string | string[] | undefined): string | undefined => (typeof v === 'string' ? v : undefined);

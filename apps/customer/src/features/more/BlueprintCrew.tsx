@@ -32,8 +32,6 @@ export function BlueprintCrew() {
     requestRef.current?.controller.abort();
     requestRef.current = null;
   }
-  // The observer runs at the URL departure, including same-task A→B→A.
-  // Commit private DOM retirement before a retained handler can run.
   const mounted = useRouteDeparture(
     () => {
       discard();
@@ -167,7 +165,6 @@ export function BlueprintCrew() {
                   </strong>
                   <span lang="zxx">{member.userId}</span>
                   <span className="lt-hint">{t('joined', { time: date(member.joinedAt) })}</span>
-                  {/* The crewmate is picked here, so nobody has to copy their account code into the card viewer. */}
                   {member.own ? null : <BlueprintMentorCardAction subject={member.userId} available={admits} />}
                 </li>
               ))}

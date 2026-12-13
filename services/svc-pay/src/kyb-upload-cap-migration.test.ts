@@ -4,11 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 
-/**
- * A database that holds a KYB upload rule above the transport cap (a stack seeded
- * with 1 MiB) cannot take CHECK (max_bytes <= 716800). The pre-cap migration
- * unpublishes such a rule first; the cap then holds for every rule after.
- */
 const run = promisify(execFile);
 const PRE_CAP = '20261117184553_pay_kyb_upload_rules_unpublish_over_transport.sql';
 const CAP = '20261117184554_pay_kyb_upload_rules_fit_transport.sql';
@@ -34,7 +29,6 @@ describe('KYB upload cap migration on a database seeded before it (real PostgreS
     );
   }
 
-  /** Puts the database where a stack seeded without the cap is: every older migration run, a 1 MiB rule published. */
   async function seededBeforeTheCap() {
     await db.sql`ALTER TABLE pay.kyb_upload_rules DROP CONSTRAINT IF EXISTS kyb_upload_rules_max_bytes_fits_transport`;
     await db.sql`DELETE FROM pay.__migrations WHERE name IN (${PRE_CAP}, ${CAP})`;

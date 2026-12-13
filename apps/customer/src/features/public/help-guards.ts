@@ -43,7 +43,6 @@ export function helpWindow(limit: number) {
 }
 export const helpHref = (id: string, version?: number) =>
   `/helpdetail?id=${encodeURIComponent(id)}${version === undefined ? '' : `&version=${version}`}`;
-/** Actual support router maps this named exception to412, with no cause.code. */
 export function missingHelpVersion(answer: ApiResult<unknown>): boolean {
   return (
     !answer.ok &&

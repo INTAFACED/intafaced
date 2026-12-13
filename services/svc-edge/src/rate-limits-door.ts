@@ -3,20 +3,16 @@ import type { EdgeLimit, RouteCost } from '@intafaced/contracts/api-rate-limits'
 import type { FastifyInstance } from 'fastify';
 import type { KeyBuckets } from './rate-bucket.js';
 
-/** The published cost table. Public: it names no key and no account. */
-export const RATE_COSTS_PATH = '/api/edge/rate-limits/costs' as const;
-/** One key's usage, for its owner in a signed-in session. */
-export const KEY_USAGE_PATH = '/api/edge/rate-limits/keys/:keyId/usage' as const;
+const RATE_COSTS_PATH = '/api/edge/rate-limits/costs' as const;
+const KEY_USAGE_PATH = '/api/edge/rate-limits/keys/:keyId/usage' as const;
 
 const KEY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface RateLimitsDoorDeps {
   readonly tokens: TokenConfig;
-  /** Refuses a key, a sub-account, or a session identity no longer holds (`token.invalid`). */
   readonly sessionLive: (principal: Principal) => Promise<void>;
   readonly buckets: KeyBuckets;
   readonly costs: readonly RouteCost[];
-  /** The edge's per-address limit as it is in force, or null when the limiter is switched off. */
   readonly edgeLimit: EdgeLimit;
   readonly now?: () => number;
 }
@@ -26,12 +22,6 @@ function bearer(header: string | undefined): string | null {
   return match?.[1] ?? null;
 }
 
-/**
- * The edge's own rate-limit doors (DV-limits-01 and 02, J-developer-06 #1 #3). The cost table is the owner's value as
- * this edge enforces it (an empty list while none is set), with the per-address limit in force beside it
- * (J-derivatives-04 #7). The usage read is the caller's own key on this replica: it
- * is never counted against the key, and a key that is not the caller's reads exactly like a key with no calls yet.
- */
 export function registerRateLimitsDoor(app: FastifyInstance, deps: RateLimitsDoorDeps): void {
   const clock = deps.now ?? Date.now;
 
@@ -48,7 +38,6 @@ export function registerRateLimitsDoor(app: FastifyInstance, deps: RateLimitsDoo
       const token = bearer(req.headers.authorization);
       if (!token) throw new AuthError('Sign in to read a key’s usage', 'token.invalid');
       principal = await verifyAccessToken(token, deps.tokens);
-      // A key or a sub-account never reads usage: only the person, signed in on a device.
       await deps.sessionLive(principal);
     } catch (err) {
       if (err instanceof AuthError) {

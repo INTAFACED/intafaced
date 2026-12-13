@@ -3,10 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const net = vi.hoisted(() => ({
   calls: [] as { path: string; limit?: number }[],
   answer: (() => undefined) as (path: string, limit?: number) => unknown,
@@ -33,7 +29,6 @@ import { PriceAlerts } from './PriceAlerts';
 const USER = 'u1';
 const ID = '11111111-1111-4111-8111-111111111111';
 const live = { markSource: 'live', canFire: true, code: null };
-// Every field svc-notify sends on an alert (`priceAlertOutput`); a plain one-shot level alert above 100.
 const row = (patch: Record<string, unknown> = {}) => ({
   id: ID,
   userId: USER,
@@ -65,7 +60,6 @@ const someoneElse = row({ userId: 'someone-else' });
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  // One tab holds the lock at once; here the panel always gets it.
   Object.defineProperty(navigator, 'locks', {
     configurable: true,
     value: { request: async (_n: string, _o: unknown, run: (lock: object) => unknown) => run({}) },

@@ -1,7 +1,3 @@
-/**
- * Contracts-local closure. Does not read exchange-contract.
- * Own dist is produced by this package's test script (`tsc` then vitest).
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -62,8 +58,6 @@ const pureEntries = [
   ['contracts-identity-dist', 'packages/contracts/dist/identity.js'],
   ['contracts-account-controls-source', 'packages/contracts/src/account-controls.ts'],
   ['contracts-account-controls-dist', 'packages/contracts/dist/account-controls.js'],
-  // The customer app's support and safety rooms read it (J-bank-18): a signed door imported here took every public room
-  // down with `Buffer is not defined`.
   ['contracts-support-safety-source', 'packages/contracts/src/support-safety.ts'],
   ['contracts-support-safety-dist', 'packages/contracts/dist/support-safety.js'],
 ];

@@ -1,18 +1,3 @@
-//! Part `work_items` of slice `activity` against the Rust door on a real Postgres: the checks of the TypeScript's
-//! `home/work-items.db.test.ts`, each test named after the TypeScript test's words. `workItems.list` is called through
-//! the door as the signed person; loans, margin calls and cards are TEST fixtures written straight to the bank's tables,
-//! with the TypeScript's own inserts.
-//!
-//! Not ported:
-//! - "basis points read as the contract's ratio" is a pure check: it is `bps_ratio`'s unit test in
-//!   `src/activity/work_items.rs`.
-//! - the contract's own parse (`workItemsOutputSchema.safeParse`, `ownsAll`) runs the TypeScript contract's zod schema;
-//!   here each item's fields are held to their exact values instead, which the contract's rules (kind owned by `bank`,
-//!   id `<kind>:<record>`, link under `/bank`) follow from.
-//! - `home/margin-warning-level.test.ts` (`readMarginWarningLevel`) is the environment's check, held by `src/env.rs`
-//!   and `tests/env_parity.rs`, not by this call.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -119,7 +104,6 @@ impl Bank {
             .get(0)
     }
 
-    /// `workItems.list` as the person, optionally on an API key or a sub-account: the status and the body.
     fn list_as(&self, user: &str, delegated: Option<(&str, &str)>) -> (u16, Json) {
         let mut fields = vec![
             ("sub".to_owned(), Json::str(user)),
@@ -315,7 +299,6 @@ fn a_frozen_card_frozen_by_them_is_theirs_to_lift_frozen_by_the_bank_they_wait_c
                 "bank.card.frozen_by_bank",
                 Some("bank.card_frozen_by_operator")
             ),
-            // Frozen before the bank recorded who froze it: the owner may lift it, so it is theirs, with no reason invented.
             card(&unrecorded, "action", "bank.card.frozen", None),
         ]
     );
@@ -334,7 +317,6 @@ fn only_the_signed_persons_own_records_only_bank_kinds_never_a_loan_payment_and_
 
     let ada = b.items(ADA);
     for item in &ada {
-        // The contract's rules: a bank kind answered by the bank, its id `<kind>:<record>`, a link in the bank's room.
         assert_eq!(s(item, "source"), "bank");
         assert!(s(item, "id").starts_with(&format!("{}:", s(item, "kind"))));
         assert!(s(item, "link").starts_with("/bank/"));

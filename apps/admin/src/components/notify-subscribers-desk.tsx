@@ -21,14 +21,6 @@ import {
   type SubscriberState,
 } from '@/lib/notify/subscribers-model';
 
-/**
- * SUBSCRIBER DESK (SP-status-04).
- *
- * Who gets status updates and in which state, how each channel leaves this deployment, the delivery rows of one
- * published notice (one per subscriber and channel: a second fan-out reuses them), the subscribe safeguards, and imports.
- * A channel with no sender is named by its code; its rows wait pending and nothing pretends they were sent.
- */
-
 type Submit = (body: Record<string, unknown>) => void;
 
 const STATE_WORDS: Record<SubscriberState, string> = { unconfirmed: 'Unconfirmed', active: 'Active', unsubscribed: 'Unsubscribed' };
@@ -403,7 +395,6 @@ export function NotifySubscribersDesk({ initial }: { initial: SubscriberDeskView
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<SubscriberDeskReply | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Empties the import form after an import landed; any other change, or a refusal, keeps what the founder wrote there.
   const [imports, setImports] = useState(0);
 
   const reread = useCallback(async (state: SubscriberState | null, noticeId: string | null) => {
@@ -462,7 +453,6 @@ export function NotifySubscribersDesk({ initial }: { initial: SubscriberDeskView
       <DeliveriesPanel view={view} busy={busy} onPick={(id) => void select(view.state, id)} onSubmit={onSubmit} />
       <SubscribersPanel view={view} busy={busy} onState={(s) => void select(s, view.noticeId)} />
       {view.safeguards.kind === 'ok' ? (
-        // A new revision (saved here or by another founder) starts the form from what svc-notify holds now.
         <SafeguardsPanel key={view.safeguards.data.revision} safeguards={view.safeguards.data} busy={busy} onSubmit={onSubmit} />
       ) : (
         <Failed title="Safeguards could not be read" message={view.safeguards.message} />

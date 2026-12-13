@@ -1,34 +1,27 @@
-/**
- * The Copy and Bots rooms' thin adapters over the lit kit (`@intafaced/ui/lit`). They keep the shapes the rooms already
- * pass (a column list, label and value items, an empty state with a reason and an action) and keep the marks the
- * rooms' journeys read (`data-slot="table-row"`, `table-empty-row`, a refused state announced as a status).
- */
-import { useId, type ReactNode } from 'react';
-import { PageColumn, PageGrid, StateBlock, Tag } from '@intafaced/ui/lit';
+import { useId, useState, type ReactNode } from 'react';
+import { Button, PageColumn, PageGrid, StateBlock, Tag } from '@intafaced/ui/lit';
 import { KeyValue as LitKeyValue, Table as LitTable, type Column } from '@intafaced/ui/lit/templates';
+import { roomCopy } from './copy';
+import type { Live } from './live';
+import { RefusalNote } from './notes';
 
-/** The dash an unknown value shows: never zero, never blank. */
 const UNKNOWN = '—';
 
 export type BadgeTone = 'neutral' | 'lime' | 'warn' | 'error' | 'up' | 'down';
 
 const TAG_TONE = { neutral: 'neutral', lime: 'accent', warn: 'warn', error: 'error', up: 'up', down: 'down' } as const;
 
-/** A state in words, toned by what it marks: the lit `Tag`. */
 export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; children: ReactNode }) {
   return <Tag tone={TAG_TONE[tone]}>{children}</Tag>;
 }
 
 export interface KeyValueItem {
   label: string;
-  /** null is unknown: drawn as the dash, never zero. */
   value: ReactNode | null;
   hint?: string;
-  /** IDs, addresses and references: left-to-right in the mono face. */
   mono?: boolean;
 }
 
-/** Label and value rows: the lit `KeyValue`. */
 export function KeyValue({ items, label }: { items: readonly KeyValueItem[]; label?: string }) {
   return (
     <LitKeyValue
@@ -44,10 +37,6 @@ export interface EmptyAction {
   href?: string;
 }
 
-/**
- * A panel's empty, refused or unavailable state: the lit `StateBlock`. A refused or unavailable one is announced as a
- * status, as before; an empty one is not.
- */
 export function EmptyState({
   variant = 'empty',
   title,
@@ -78,21 +67,13 @@ export function EmptyState({
 export interface TableColumn<Row> {
   id: string;
   header: string;
-  /** Plain-text value of the cell, drawn when there is no `cell`; null draws the dash. */
   value?: (row: Row) => string | null;
   cell?: (row: Row) => ReactNode;
-  /** Figures: aligned to the end. */
   numeric?: boolean;
   align?: 'start' | 'end';
-  /** References, addresses, ids: left-to-right in the mono face. */
   ltr?: boolean;
 }
 
-/**
- * A list as the lit `Table`. `status` loading shows the kit's loading rows and error shows `errorState` (or a retry), each
- * in the one row the table draws when it has none. `onRowActivate` makes the rows pickable (a `grid`). `scroll` puts a
- * wide table in a labelled region of its own that scrolls sideways.
- */
 export function Table<Row>({
   label,
   columns,
@@ -155,7 +136,12 @@ export function Table<Row>({
   return pick ? <LitTable {...common} onSelect={pick} /> : <LitTable {...common} />;
 }
 
-/** A named part of a room: a region named by its heading, with its actions beside the heading. */
+export const liveRows = (live: Pick<Live<unknown>, 'status' | 'failure' | 'reload'>) => ({
+  status: live.status,
+  onRetry: live.reload,
+  errorState: live.failure ? <RefusalNote failure={live.failure} retry={live.reload} /> : undefined,
+});
+
 export function PageSection({
   title,
   actions,
@@ -182,7 +168,6 @@ export function PageSection({
   );
 }
 
-/** A room's page: the lit page grid and title row. It draws no `<main>` (the shell owns it). */
 export function Page({
   title,
   description,
@@ -191,11 +176,9 @@ export function Page({
   section,
   children,
 }: {
-  /** The section's navigation, above the title row (the Trade sub-navigation). */
   section?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
-  /** A line under the title: the account the room trades on, how fresh its reads are. */
   meta?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -218,4 +201,59 @@ export function Page({
       </PageColumn>
     </PageGrid>
   );
+}
+
+export function StepButtons({
+  step,
+  last,
+  busy,
+  onBack,
+  onNext,
+  finish,
+}: {
+  step: number;
+  last: number;
+  busy: boolean;
+  onBack: () => void;
+  onNext: () => void;
+  finish: ReactNode;
+}) {
+  const { t } = roomCopy.useCopy();
+  return (
+    <div className="lt-toolbar">
+      {step > 1 ? (
+        <Button onClick={onBack} disabled={busy}>
+          {t('Back')}
+        </Button>
+      ) : null}
+      {step < last ? (
+        <Button tone="primary" onClick={onNext}>
+          {t('Next')}
+        </Button>
+      ) : (
+        finish
+      )}
+    </div>
+  );
+}
+
+export function useSteps() {
+  const [step, setStep] = useState(1);
+  const [touched, setTouched] = useState(false);
+  return {
+    step,
+    show: (message: string) => (touched ? message : ''),
+    back: () => setStep(step - 1),
+    next: (valid: readonly boolean[]) => {
+      setTouched(true);
+      if (valid[step - 1]) {
+        setTouched(false);
+        setStep(step + 1);
+      }
+    },
+    restart: () => {
+      setStep(1);
+      setTouched(false);
+    },
+  };
 }

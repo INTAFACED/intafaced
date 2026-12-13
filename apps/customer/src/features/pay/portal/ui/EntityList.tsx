@@ -3,13 +3,8 @@ import { Grid } from '../volt/parts';
 import { uiCopy } from './copy';
 
 export type EntityColumn<T> = { header: ReactNode; cell: (row: T) => ReactNode };
-/** What a row looks like below 720 px: name and time on the left, amount and status on the right. */
 export type EntityCard = { title: ReactNode; time?: ReactNode; amount?: ReactNode; status?: ReactNode };
 
-/**
- * The one list. A table from 720 px; below that, two-line cards. Every row opens its detail: the whole row is a
- * link, and an explicit "Open" link serves the keyboard. A summary list with no detail pages passes no `href`.
- */
 export function EntityList<T>({
   label,
   rows,

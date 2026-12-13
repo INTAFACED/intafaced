@@ -1,13 +1,3 @@
-//! The purchase module's outside clients, each as its TypeScript builds the request:
-//!
-//! - [`LedgerHttp`]: svc-ledger's `postRecipe` door (`purchase-ledger.ts` `createAcademyLedgerClient` over
-//!   `packages/ledger-client` `createHttpRecipePoster`): signed per attempt for audience `svc-ledger`, 10 s per attempt,
-//!   2 retries, 25 s in all, a retry only on a network failure, a timeout, a 502/503/504 or an unreadable 2xx body. The
-//!   receipt must name the key, module and reason the recipe builds, or the outcome is unknown. It names a recipe and its
-//!   inputs, never ledger entries (AGENTS.md floor 1).
-//! - [`RefundHttp`]: the owner's refund signer (`refund-signer.ts`), 15 s.
-//! - [`IdentityWallets`]: svc-identity's linked wallets (`linked-wallets.ts`), 3 s, a redirect refused.
-
 use std::sync::Arc;
 use std::time::{Duration, Instant as Clock};
 
@@ -19,14 +9,10 @@ use super::chain::is_tx_hash;
 use crate::errors::Refusal;
 use crate::ports::{Ledger, LinkedWallets, RefundSend, Refunds};
 
-/// `LEDGER_ACK_INVALID_MESSAGE`.
 pub const LEDGER_ACK_INVALID: &str = "svc-ledger invalid post acknowledgement; outcome unknown";
-/// `LEDGER_POST_RECIPE.path`.
 pub const POST_RECIPE_PATH: &str = "/trpc/postRecipe";
-/// `ACADEMY_PURCHASE_MODULE`.
 pub const ACADEMY_MODULE: &str = "academy";
 
-/// `url.pathname + url.search` of an absolute URL.
 pub fn path_of(url: &str) -> String {
     let after_scheme = url.find("://").map_or(url, |i| &url[i + 3..]);
     let path = after_scheme
@@ -47,12 +33,10 @@ fn internal(message: impl Into<String>, code: Option<&str>) -> Refusal {
     }
 }
 
-/// `POST_RECIPE_INPUT_INVALID`, refused before anything is sent.
 const RECIPE_INPUT_INVALID: &str = "ledger.recipe_input_invalid";
 const RECIPE_UNKNOWN: &str = "ledger.recipe_unknown";
 
 fn is_amount(s: &str) -> bool {
-    // ^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$, at most 64 characters.
     if s.len() > 64 {
         return false;
     }
@@ -109,7 +93,6 @@ fn is_place_id(s: &str) -> bool {
         })
 }
 
-/// The receipt's reason each recipe builds, or none for a recipe the door does not post.
 fn reason_of(recipe: &str) -> Option<&'static str> {
     match recipe {
         "academyPurchase" => Some("academy.purchase.posted"),
@@ -118,8 +101,6 @@ fn reason_of(recipe: &str) -> Option<&'static str> {
     }
 }
 
-/// `postRecipeRequest`'s checks of the wire inputs (`academyPurchaseWire`, `academyRefundWire`), first failing field
-/// named as zod names it.
 fn check_inputs(recipe: &str, input: &Json) -> Result<(), Refusal> {
     let place_key = if recipe == "academyPurchase" {
         "to"
@@ -185,7 +166,6 @@ fn check_inputs(recipe: &str, input: &Json) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `rehydrateLedgerHttpError`, as far as a caller reads it: the code svc-ledger named, or none.
 fn ledger_error(path: &str, status: u16, detail: &str) -> Refusal {
     let parsed = json::parse(detail).ok();
     let code = match parsed.as_ref().and_then(|p| p.get("code")) {
@@ -201,7 +181,6 @@ fn ledger_error(path: &str, status: u16, detail: &str) -> Refusal {
         && (detail.contains("insufficient_funds") || message.contains("Insufficient "));
     match code {
         Some(code) => internal(message, Some(&code)),
-        // `InsufficientFundsError` rebuilt from the sentence carries `ledger.insufficient_funds`.
         None if funds_unnamed && message.contains(": requested ") => {
             internal(message, Some("ledger.insufficient_funds"))
         }
@@ -212,7 +191,6 @@ fn ledger_error(path: &str, status: u16, detail: &str) -> Refusal {
     }
 }
 
-/// svc-ledger's `postRecipe` door over HTTP.
 pub struct LedgerHttp {
     pub base_url: String,
     pub signer: CallSigner,
@@ -225,7 +203,6 @@ pub struct LedgerHttp {
 }
 
 impl LedgerHttp {
-    /// `createAcademyLedgerClient(baseUrl, internalSecret, s2s)` with `POST_BUDGET`.
     pub fn new(base_url: &str, signer: CallSigner, fetch: Arc<dyn Fetch>) -> LedgerHttp {
         LedgerHttp {
             base_url: base_url.strip_suffix('/').unwrap_or(base_url).to_owned(),
@@ -239,7 +216,6 @@ impl LedgerHttp {
         }
     }
 
-    /// `createLedgerTransport`'s `call(path, body)`.
     fn call(&self, path: &str, payload: &str) -> Result<Json, Refusal> {
         let started = Clock::now();
         let remaining = || {
@@ -272,8 +248,6 @@ impl LedgerHttp {
                     None,
                 ));
             }
-            // Signed inside the attempt, as `fetch(target, { headers: { ...sign(...) } })` is: a signing failure is that
-            // attempt's failure.
             let signed = self
                 .signer
                 .sign(payload, "POST", &path_of(&target), "application/json")
@@ -313,8 +287,6 @@ fn is_str(v: Option<&Json>) -> bool {
     matches!(v, Some(Json::String(_)))
 }
 
-/// `LEDGER_POST_RECIPE.output` and `parseLedgerPostAck`: a receipt that names this key, module and reason, with a
-/// txId, a hash, an exact ISO `postedAt` and well-formed entries; anything else is an unknown outcome.
 fn receipt_ok(raw: &Json, key: &str, reason: &str) -> bool {
     let str_is = |k: &str, want: &str| matches!(raw.get(k), Some(Json::String(s)) if s == want);
     let entries_ok = match raw.get("entries") {
@@ -344,7 +316,6 @@ fn receipt_ok(raw: &Json, key: &str, reason: &str) -> bool {
 }
 
 impl Ledger for LedgerHttp {
-    /// `postRecipe({ recipe, input })`. The key is the one the recipe builds from the inputs; the receipt must name it.
     fn post_recipe(
         &self,
         recipe: &str,
@@ -370,7 +341,6 @@ impl Ledger for LedgerHttp {
     }
 }
 
-/// `httpRefundSender(url)`: one send per refund key; a lost or unclear answer is none.
 pub struct RefundHttp {
     pub url: String,
     pub fetch: Arc<dyn Fetch>,
@@ -423,14 +393,12 @@ impl Refunds for RefundHttp {
     }
 }
 
-/// `createIdentityLinkedWallets(baseUrl, internalSecret, s2s)`.
 pub struct IdentityWallets {
     pub target: String,
     pub signer: CallSigner,
     pub fetch: Arc<dyn Fetch>,
 }
 
-/// `LINKED_WALLETS_PATH`.
 pub const LINKED_WALLETS_PATH: &str = "/internal/linked-wallets";
 
 impl IdentityWallets {
@@ -443,7 +411,6 @@ impl IdentityWallets {
     }
 }
 
-/// `linkedWalletsSchema`: `{state:'usable', wallets:[{address, linkedAt}]}` or `{state:'account_inactive'}`, strict.
 pub fn linked_wallets_ok(v: &Json) -> bool {
     let Json::Object(fields) = v else {
         return false;

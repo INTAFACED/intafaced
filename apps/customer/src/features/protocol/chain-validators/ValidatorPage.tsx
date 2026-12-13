@@ -1,4 +1,3 @@
-// volt-room: /chain/validators/:validatorId
 import { Button } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
@@ -7,11 +6,6 @@ import { protocolCopy as copy } from '../copy';
 import { Banner } from '../volt/frame';
 import { DataTable, EmptyState, Panel } from '../volt/parts';
 
-/**
- * One validator (`/chain/validators/:validatorId`) on the monitor template. INTACHAIN is parked, so no validator record exists
- * yet: the page keeps its full layout, its table's columns with no invented rows, and names the chain blocker
- * (`data-blocker`). A malformed id is answered `protocol.not_found` without looking anything up.
- */
 export function ValidatorPage({ validatorId, valid }: { validatorId?: string; valid: boolean }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = copy.forLocale(language);

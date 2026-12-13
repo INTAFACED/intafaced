@@ -19,7 +19,6 @@ describe('P-trade-orders-23 p2p order notice events', () => {
       outcome: 'refunded',
     });
     expect(exp).toMatchObject({ buyerId, sellerId });
-    // A version-1 shaped payload (no party ids) still parses while svc-p2p catches up.
     expect(EVENT_CATALOG.p2pTradeExpired.schema.safeParse({ tradeId: uid(), from: 'x', outcome: 'voided' }).success).toBe(true);
     expect(
       EVENT_CATALOG.p2pDisputeResolved.schema.safeParse({

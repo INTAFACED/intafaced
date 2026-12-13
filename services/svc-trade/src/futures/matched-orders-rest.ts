@@ -1,11 +1,3 @@
-/**
- * Futures orders through the matching book (futures ADR, slices 6 and 6b): place, cancel and list.
- *
- * While TRADE_FUTURES_MATCHING_ENABLED is on, this is the only way into and out of a futures position: an opening order
- * locks its margin hold and rests or crosses on the futures book, and a close is a reduce-only order bounded at the
- * position's bankruptcy price. The mark is read inside the service; a limit is the caller's own price, banded around it.
- * Every amount is a decimal string, and a JSON number is refused rather than read.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
@@ -37,19 +29,16 @@ import type { ReverseInput, ReverseView } from './reverse.js';
 import { CONFIRM_TIER_INVALID, readConfirmTier } from './risk-tier-confirm.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 
-/** The largest page one read may ask for; a blank or larger limit refuses rather than picking one. */
-export const FUTURES_ORDERS_LIMIT_MAX = 500;
+const FUTURES_ORDERS_LIMIT_MAX = 500;
 
 export type FuturesOrderWire = MatchedOrderView & { readonly symbol?: string; readonly createdAt?: string };
 
 export interface MatchedOrdersRestDeps {
-  /** Absent: the routes answer 503 `trade.futures_orders_unmounted`, never a pretend order. */
   readonly place?: (
     principal: Principal,
     input: PlaceMatchedOrderInput,
     context: { readonly region?: string | null },
   ) => Promise<FuturesOrderWire>;
-  /** An opening order above the max-order as children of at most the cap; absent answers 503 like `place`. */
   readonly placeSplit?: (
     principal: Principal,
     input: PlaceMatchedOrderInput,
@@ -61,24 +50,14 @@ export interface MatchedOrdersRestDeps {
   }>;
   readonly cancel?: (principal: Principal, orderId: string) => Promise<FuturesOrderWire>;
   readonly list?: (principal: Principal, input: FuturesOrderQuery) => Promise<readonly FuturesOrderWire[]>;
-  /** One of the caller's own orders; null answers 404. Absent answers 503 like `list`. */
   readonly get?: (principal: Principal, orderId: string) => Promise<FuturesOrderWire | null>;
-  /** The caller's futures executions (`futures-executions.ts`). Absent answers 503 like `list`. */
   readonly executions?: (
     principal: Principal,
     input: FuturesExecutionQuery,
   ) => Promise<{ readonly executions: readonly FuturesExecution[]; readonly next: string | null }>;
-  /**
-   * A take profit and a stop loss attached to an opening order: checked and recorded before the order is placed, armed
-   * on its fills by the conditional job. Absent refuses an order that asks for one.
-   */
   readonly entryProtection?: {
     record(userId: string, input: EntryProtectionInput): Promise<EntryProtectionView | null>;
   };
-  /**
-   * One-tap reverse (`reverse.ts`): one request closes the position through the book and opens the other side at the
-   * same size. Absent answers 503 like `place`.
-   */
   readonly reverse?: (principal: Principal, input: ReverseInput, context: { readonly region?: string | null }) => Promise<ReverseView>;
 }
 
@@ -86,7 +65,6 @@ export interface MatchedOrdersRestGates {
   requirePrincipal(req: FastifyRequest, reply: FastifyReply): Principal | null;
   requireTradeJurisdiction(req: FastifyRequest, reply: FastifyReply, principal: Principal): boolean;
   regionOf(req: FastifyRequest): string | null | undefined;
-  /** The service's shared domain mapping (auth, CCXT); null when it does not know the error. */
   sendDomainError(reply: FastifyReply, err: unknown): FastifyReply | null;
 }
 
@@ -104,7 +82,6 @@ function bad(reply: FastifyReply, code: string, message: string): FastifyReply {
   return reply.code(400).send({ error: code, message });
 }
 
-/** A named decimal string, parsed exactly. Undefined when absent, null when present but not a decimal string. */
 function decimalField(value: unknown): Amount | null | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || value.trim() === '') return null;
@@ -115,7 +92,6 @@ function decimalField(value: unknown): Amount | null | undefined {
   }
 }
 
-/** Reads a place body into the service input, or answers why it cannot. Exported for the route test. */
 export function readPlaceBody(
   userId: string,
   raw: unknown,
@@ -135,13 +111,10 @@ export function readPlaceBody(
     return { ok: false, code: 'trade.reduce_only_invalid', message: 'reduceOnly must be a boolean' };
   }
   const reduceOnly = body.reduceOnly === true;
-  // A reduce-only order keeps the position's own leverage; an opening order names its leverage and never gets 1x.
   const leverage = decimalField(body.leverage);
   if (leverage === null || (leverage === undefined && !reduceOnly)) {
     return { ok: false, code: 'trade.leverage_required', message: 'leverage is required on an opening order — it does not default to 1x' };
   }
-  // The book takes a limit as GTC and a market as IOC at the band edge; another time in force refuses rather than
-  // being dropped silently.
   if (body.timeInForce !== undefined && body.timeInForce !== (body.type === 'market' ? 'IOC' : 'GTC')) {
     return {
       ok: false,
@@ -188,7 +161,6 @@ export function readPlaceBody(
       clientOrderId,
       ...(reduceOnly ? { reduceOnly: true } : {}),
       marginMode: 'isolated',
-      // Passed as sent: the service names a class it does not take (trade.unsupported_collateral_class).
       ...(body.collateralClass !== undefined ? { collateralClass: body.collateralClass } : {}),
       ...(body.priceCorrection !== undefined ? { priceCorrection: body.priceCorrection } : {}),
       ...(confirmTier.tier !== undefined ? { confirmTier: confirmTier.tier } : {}),
@@ -197,14 +169,12 @@ export function readPlaceBody(
   };
 }
 
-/** A whole-number page size from 1 to `max`; anything else is null, and the caller refuses rather than picks one. */
 function pageLimit(raw: unknown, max: number): number | null {
   const text = typeof raw === 'string' ? raw.trim() : '';
   const limit = /^\d+$/.test(text) ? Number(text) : NaN;
   return Number.isInteger(limit) && limit >= 1 && limit <= max ? limit : null;
 }
 
-/** A named filter: absent or blank is no filter, a value outside the known set is refused (never read as "all"). */
 function filterOf<T extends string>(raw: unknown, known: readonly T[]): { ok: true; value: T | null } | { ok: false } {
   if (raw === undefined || raw === '') return { ok: true, value: null };
   return typeof raw === 'string' && (known as readonly string[]).includes(raw) ? { ok: true, value: raw as T } : { ok: false };
@@ -212,7 +182,6 @@ function filterOf<T extends string>(raw: unknown, known: readonly T[]): { ok: tr
 
 type ListQuery = { scope?: string; limit?: string; symbol?: string; label?: string; origin?: string; status?: string; before?: string };
 
-/** Reads a list query into the service's, or answers why it cannot. Exported for the route test. */
 function readListQuery(query: ListQuery): { ok: true; input: FuturesOrderQuery } | { ok: false; code: string; message: string } {
   const scope = query.scope;
   if (scope !== 'open' && scope !== 'history' && scope !== 'all') {
@@ -258,8 +227,6 @@ export function attachMatchedOrderRoutes(app: FastifyInstance, deps: MatchedOrde
       const body = (req.body ?? {}) as Record<string, unknown>;
       const asks = body.takeProfit !== undefined || body.stopLoss !== undefined;
       if (asks && !deps.entryProtection) return reply.code(503).send(ENTRY_PROTECTION_UNMOUNTED);
-      // Recorded before the order is placed, so an order is never live with its protection unrecorded, and a
-      // protection that would refuse refuses before anything is placed. The same request sent again finds the row.
       const protection = asks
         ? await deps.entryProtection!.record(principal.userId, {
             symbol: read.input.symbol,
@@ -279,7 +246,6 @@ export function attachMatchedOrderRoutes(app: FastifyInstance, deps: MatchedOrde
     }
   });
 
-  // The same body as a single order; the answer lists every child placed (`MatchedFuturesOrders.placeSplit`).
   app.post('/api/v1/futures/orders/split', privateWrite, async (req, reply) => {
     const principal = gates.requirePrincipal(req, reply);
     if (!principal) return;
@@ -305,7 +271,6 @@ export function attachMatchedOrderRoutes(app: FastifyInstance, deps: MatchedOrde
     }
   });
 
-  // The same request id sent again carries the reverse on, or answers how it ended; it never places a leg twice.
   app.post<{ Params: { id: string } }>('/api/v1/positions/:id/reverse', privateWrite, async (req, reply) => {
     const principal = gates.requirePrincipal(req, reply);
     if (!principal) return;
@@ -347,7 +312,6 @@ export function attachMatchedOrderRoutes(app: FastifyInstance, deps: MatchedOrde
     }
   });
 
-  // Executions before the `:id` route: Fastify matches the static path first either way, this keeps it readable.
   app.get<{ Querystring: { limit?: string; symbol?: string; kind?: string; orderId?: string; before?: string } }>(
     '/api/v1/futures/executions',
     privateRead,
@@ -403,7 +367,6 @@ export function attachMatchedOrderRoutes(app: FastifyInstance, deps: MatchedOrde
     if (!principal) return;
     if (!deps.cancel) return reply.code(503).send(UNMOUNTED);
     try {
-      // A cancel only ever lowers exposure, so it is not held back by the trading jurisdiction gate.
       requireScope(principal, 'trade:write');
       return reply.code(200).send(await deps.cancel(principal, req.params.id));
     } catch (err) {

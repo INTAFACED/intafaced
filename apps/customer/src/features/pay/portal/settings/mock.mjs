@@ -1,9 +1,7 @@
-// TEST DATA ONLY. Nothing here is a real merchant, customer, amount or id.
 import { NOT_MINE, DAY, MERCHANT_ID, TEAM, USER_ID, iso, ok, page, refuse } from '../mock/shared.mjs';
 import { createAccountMock } from './account/mock.mjs';
 import { createApplicationMock } from './onboarding/mock.mjs';
 
-/** Onboarding, verification and the team. Report files are answered by reports/mock.mjs. */
 export function createSettingsMock(ctx) {
   const { scenario, now, state } = ctx;
   Object.assign(state, {
@@ -144,7 +142,6 @@ export function createSettingsMock(ctx) {
   const account = createAccountMock(ctx);
   const application = createApplicationMock(ctx);
   return {
-    /** Returns NOT_MINE for a procedure this part does not own. */
     async handle(procedure, input, route) {
       const answered = await account.handle(procedure, input, route);
       if (answered !== NOT_MINE) return answered;
@@ -177,7 +174,6 @@ export function createSettingsMock(ctx) {
           });
           return ok(route, { id: MERCHANT_ID, kybStatus: 'pending', kybRef: input.kybRef });
         case 'merchant.setPayoutDestination':
-          // J-merchant-02 #5: verify verifies the saved address only, as svc-pay does, before the confirmation is spent.
           if (
             state.destination &&
             !state.destination.verified &&
@@ -187,7 +183,6 @@ export function createSettingsMock(ctx) {
           if (!ctx.stepUp?.spendDestinationApproval(input.stepUpApprovalId, input))
             return refuse(route, 403, 'pay.destination_step_up_required');
           {
-            // J-merchant-02 #5: verifying starts the hold; the stand-in's TEST hold is 45 seconds, like the local stack's.
             const same = state.destination?.verified && state.destination.ref === input.ref && state.destination.railId === input.railId;
             if (!same)
               state.destination = {
@@ -209,13 +204,11 @@ export function createSettingsMock(ctx) {
           }
         case 'merchantOps.kyb.current':
           return ok(route, state.kyb);
-        // The stand-in keeps no business-step draft: the form opens empty, as for a person who saved none.
         case 'merchant.onboardingDraft':
           return ok(route, null);
         case 'merchant.saveOnboardingDraft':
           return ok(route, null);
         case 'merchantOps.activation.get': {
-          // The stand-in never records an activation, so it is never confirmed here; svc-pay's own record decides that.
           const status = state.merchant?.status ?? 'active';
           const reason = status === 'active' ? 'no_activation_record' : 'not_active';
           return ok(route, { activation: 'unconfirmed', status, activatedAt: null, reason });
@@ -229,7 +222,6 @@ export function createSettingsMock(ctx) {
         case 'merchantOps.team.myInvitations':
           return ok(route, state.invitations);
         case 'merchantOps.team.invite': {
-          // Exactly one target, as the service requires. An email is never looked up, so the reply is the same for every address.
           const accountId = (input.userId ?? '').trim();
           const rawEmail = (input.email ?? '').trim();
           if ((accountId === '') === (rawEmail === '')) return refuse(route, 400, 'pay.team_invite_target_invalid');

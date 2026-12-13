@@ -1,21 +1,3 @@
-/**
- * Futures margin-call transport (D26-P1-T1b / DIRECTION MVP-2).
- *
- * #1211 sealed the C15 port + "no grace without delivery" law with
- * `stubMarginCallNotifier` (always undelivered). This file is the real
- * transport: RAISING the call and ACCEPTING delivery are one durable write
- * the trader can read back. Grace duration stays unset (D3) — delivery alone
- * must not invent a clock.
- *
- * Split mirrors bank's catalog prose without publishing into a void:
- *   · durable row = the call exists and transport accepted it (`delivered_at`)
- *   · bus/notify twin = not wired here (no `tradeMarginCalled` consumer yet);
- *     REST observability is the honest public door until that event exists
- *
- * `delivered: true` on {@link MarginCallNotifier} means this store accepted the
- * notice — the sole predicate that may later start grace
- * (`mayStartMarginCallGrace`). A write failure returns `delivered: false`.
- */
 import type { Sql } from 'postgres';
 import type { MarginCallNotifier } from './liquidation-tick.js';
 
@@ -24,31 +6,20 @@ export interface MarginCallRecord {
   readonly userId: string;
   readonly marketId: string;
   readonly sequence: number;
-  /** Health ratio (bps) at the moment of the call — diagnostic, not a grace key. */
   readonly healthBps: number;
   readonly calledAt: Date;
-  /** When this in-service transport accepted the notice. */
   readonly deliveredAt: Date;
   readonly clearedAt: Date | null;
 }
 
 export interface MarginCallStore {
-  /**
-   * Persist (or refresh) an open margin call for a position.
-   *
-   * First raise: sequence 1. Re-ticks while still open: same sequence, refresh
-   * health + deliveredAt. Never invents graceExpiresAt.
-   */
   recordDelivered(input: { positionId: string; userId: string; marketId: string; healthBps: number; at: Date }): Promise<MarginCallRecord>;
 
-  /** Open (uncleared) call for one position, or null. */
   getOpenForPosition(positionId: string): Promise<MarginCallRecord | null>;
 
-  /** Open calls owned by a user (self-only reads at the REST boundary). */
   listOpenForUser(userId: string): Promise<MarginCallRecord[]>;
 }
 
-/** Wire shape for GET /api/v1/positions/:id/margin-call — decimal-free, ISO times. */
 export interface MarginCallWire {
   positionId: string;
   userId: string;
@@ -57,7 +28,6 @@ export interface MarginCallWire {
   healthBps: number;
   calledAt: string;
   deliveredAt: string;
-  /** Always true on this wire — undelivered calls are not exposed as product facts. */
   delivered: true;
 }
 
@@ -74,10 +44,6 @@ export function presentMarginCallWire(row: MarginCallRecord): MarginCallWire {
   };
 }
 
-/**
- * Real notifier: durable write ⇒ delivered. Failures stay undelivered so C15
- * never starts grace off a bounced transport.
- */
 export function durableMarginCallNotifier(store: MarginCallStore): MarginCallNotifier {
   return {
     async notifyMarginCall(input) {
@@ -102,9 +68,6 @@ function isSequenceClash(err: unknown): boolean {
   );
 }
 
-/**
- * Production store — identity + delivery only. No grace column (D3).
- */
 export function sqlMarginCallStore(sql: Sql): MarginCallStore {
   async function upsertDelivered(input: Parameters<MarginCallStore['recordDelivered']>[0]): Promise<MarginCallRecord> {
     const rows = await sql<
@@ -163,9 +126,6 @@ export function sqlMarginCallStore(sql: Sql): MarginCallStore {
 
   return {
     async recordDelivered(input) {
-      // Two raises on one position at once read the same MAX(sequence); the loser clashes on
-      // position_margin_calls_seq_uidx, which upsertDelivered's ON CONFLICT does not name, only after the winner's row is
-      // committed. Running the write again then meets that open call and refreshes it.
       for (let attempt = 1; ; attempt += 1) {
         try {
           return await upsertDelivered(input);

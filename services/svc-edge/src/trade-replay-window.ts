@@ -1,11 +1,3 @@
-/**
- * Owner replay window for a private trade place.
- *
- * The caller supplies the window length explicitly; the live signed-request
- * window is the owner's, published by identity.
- * A timestamp outside that window is not executed. Inside the window, the
- * same client order id returns the original order.
- */
 export interface PrivatePlaceOrder {
   readonly orderId: string;
   readonly clientOrderId: string;

@@ -1,9 +1,5 @@
 import { loadEnv } from '@intafaced/config';
 
-/**
- * svc-pay's settings as its boot reads them (`loadEnv` over env.ts's schema), from a full test-stack set with one key
- * changed: `undefined` removes it. For tests of what a blank, missing or given setting becomes.
- */
 const PAY_TEST_ENV: Readonly<Record<string, string>> = {
   APP_ENV: 'test',
   SERVICE_NAME: 'svc-pay',
@@ -22,10 +18,6 @@ const PAY_TEST_ENV: Readonly<Record<string, string>> = {
   PAY_CHECKOUT_MAX_OPEN_SESSIONS: '25',
 };
 
-/**
- * env.ts parses `process.env` when it is imported, so it is imported once with the test set filled in for the keys this
- * process lacks, and those keys are taken out again after.
- */
 async function loadSchema() {
   const added = Object.keys(PAY_TEST_ENV).filter((key) => process.env[key] === undefined);
   for (const key of added) process.env[key] = PAY_TEST_ENV[key];

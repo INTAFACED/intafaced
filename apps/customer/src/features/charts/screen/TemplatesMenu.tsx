@@ -7,15 +7,10 @@ import type { ChartStyle, ColourScheme } from './chart-style';
 
 type SaveForm = { name: string; replacing: boolean; problem: string | null };
 
-/**
- * The Templates button in the workbench head: the account's chart templates to apply, and Save as template for this chart's
- * studies and style. Applying is the page's: it knows the workbench.
- */
 export function TemplatesMenu({
   current,
   onApply,
 }: {
-  /** The chart as it is now: its studies and style, read when the person saves. */
   current: () => { studies: StudyStore; style: ChartStyle; scheme: ColourScheme };
   onApply: (template: ChartTemplate) => void;
 }) {
@@ -33,7 +28,6 @@ export function TemplatesMenu({
     if (name.length > CHART_TEMPLATE_NAME_MAX) return setForm({ ...form, problem: t('Name too long') });
     if (!replace && record.status === 'ready' && findTemplate(record.value, name))
       return setForm({ ...form, replacing: true, problem: null });
-    // The menu closes at once, as a save is asked for; a refused save opens it again with the reason and the name kept.
     const asked = { ...form, replacing: false };
     const chart = current();
     setForm(null);
@@ -58,7 +52,6 @@ export function TemplatesMenu({
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          // Read again on opening: another chart on the page may have saved a template since this one read them.
           if (next) void refresh();
           if (next) setSavedName(null);
           if (!next) setForm(null);

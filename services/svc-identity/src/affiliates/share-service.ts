@@ -1,11 +1,3 @@
-/**
- * Affiliate share tokens — ops.social-promotion.
- *
- * Token → referrer id + hit counter. NOT a second attribution tree.
- * Attribution stays on `referral_edges` via `affiliates.attribute`.
- * Revoke deletes the live token; missing/closed referrer is `share.profile_gone`.
- */
-
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { IpMinuteWindow, SESSION_KEY_PATTERN, SHARE_SURFACES, signShareTag, verifyShareTag, type ShareSurface } from './share-tag.js';
@@ -45,22 +37,14 @@ export type ShareHitResult = {
   readonly hits: number;
 };
 
-/** One signed tag for the caller's live token and a surface (RC-campaigns-06). */
 export type ShareTag = { readonly tag: string; readonly token: string; readonly surface: ShareSurface };
 
-/**
- * A tag's visit: `counted` is false when this session already counted on this surface. The public answer carries no
- * counts and no referrer id: the referrer reads their counts through surfaceStats.
- */
 export type ShareTagHit = { readonly token: string; readonly surface: ShareSurface; readonly counted: boolean };
 
-/** Visits per surface for the caller's live token; every surface is listed, zero when none. */
 export type ShareSurfaceStats = { readonly token: string; readonly surfaces: Array<{ surface: ShareSurface; visits: number }> };
 
 export type ShareTagOptions = {
-  /** `IDENTITY_SHARE_TAG_KEY`; blank refuses making and reading tags (`share.key_unset`). */
   readonly tagKey?: string;
-  /** `IDENTITY_SHARE_TAG_HITS_PER_IP_MINUTE`; blank keeps the public tag door shut (`share.rate_unset`). */
   readonly hitsPerIpMinute?: number;
   readonly now?: () => number;
 };
@@ -71,17 +55,14 @@ function requireId(value: string, label: string): string {
   return t;
 }
 
-/** In-memory store for unit tests. Production uses ShareService (SQL). */
 export class MemoryShareStore {
   private readonly byToken = new Map<string, ShareRecord>();
-  /** Live referrer ids. Missing / forgotten → share.profile_gone. */
   private readonly alive = new Set<string>();
 
   rememberUser(userId: string): void {
     this.alive.add(userId);
   }
 
-  /** Profile delete / close — tokens stop attributing. */
   forgetUser(userId: string): void {
     this.alive.delete(userId);
   }
@@ -153,10 +134,6 @@ function toRecord(row: TokenRow): ShareRecord {
   };
 }
 
-/**
- * Durable share tokens. Search_path is `identity`.
- * Hits are a counter (not money). Attribution is not stored here.
- */
 export class ShareService {
   private readonly window: IpMinuteWindow | undefined;
 
@@ -172,10 +149,6 @@ export class ShareService {
     return this.tags.tagKey;
   }
 
-  /**
-   * A signed tag for the referrer's live token on one surface. It never makes a link: the link is made through its own
-   * reviewed request (createShare), so no live link is `share.not_found`.
-   */
   async createTag(referrerId: string, surface: ShareSurface): Promise<ShareTag> {
     const key = this.requireKey();
     const id = requireId(referrerId, 'referrerId');
@@ -188,11 +161,6 @@ export class ShareService {
     return { tag: signShareTag(key, token, surface), token, surface };
   }
 
-  /**
-   * The public visit of a signed tag. Order: the owner's IP limit, the signature (an edited tag counts nothing), the token
-   * (unknown, revoked, gone profile), then one row per (token, surface, session key): a second open in the same session
-   * is answered with the same count and `counted: false`.
-   */
   async tagHit(tag: string, sessionKey: string, ip: string | undefined): Promise<ShareTagHit> {
     if (!this.window) {
       throw new ShareError('The share door is shut: its per-IP visit limit is not set [share.rate_unset]', 'share.rate_unset');
@@ -223,7 +191,6 @@ export class ShareService {
     return { token: verified.token, surface: verified.surface, counted: inserted.length > 0 };
   }
 
-  /** Visits per surface on the referrer's live token. No live token: `share.not_found`. */
   async surfaceStats(referrerId: string): Promise<ShareSurfaceStats> {
     const id = requireId(referrerId, 'referrerId');
     await this.assertReferrerAlive(id);
@@ -281,7 +248,6 @@ export class ShareService {
     }
   }
 
-  /** Who a live link belongs to, without counting a visit; null for an unknown or revoked link. */
   async referrerOf(token: string): Promise<string | null> {
     const rows = await this.sql<Array<{ referrer_id: string }>>`
       SELECT referrer_id FROM affiliate_share_tokens WHERE token = ${requireId(token, 'token')} AND revoked_at IS NULL LIMIT 1

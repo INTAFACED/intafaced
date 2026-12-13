@@ -1,11 +1,5 @@
 import type { Sql } from 'postgres';
 
-/**
- * The founder's audit log over the person's outside assistant connections (J-agents-21 #15; agent-desk.ts):
- * `trade.user_venue_agent_desk_audit` (drizzle/20261114090000_user_venue_agent_desk_audit.sql). One row per switch,
- * naming the operator and the reason. A key is quarantined once. Append-only: a row is never changed or deleted.
- */
-
 export interface AgentDeskAuditRecord {
   readonly id: string;
   readonly action: 'quarantine';
@@ -19,11 +13,8 @@ export interface AgentDeskAuditRecord {
 }
 
 export interface AgentDeskAuditStore {
-  /** Store the key's quarantine unless it has one; returns the stored row and whether this call wrote it. */
   quarantineOnce(row: AgentDeskAuditRecord): Promise<{ readonly row: AgentDeskAuditRecord; readonly created: boolean }>;
-  /** The quarantine rows of these keys, by key id. */
   quarantines(keyIds: readonly string[]): Promise<ReadonlyMap<string, AgentDeskAuditRecord>>;
-  /** The newest rows, newest first, at most `limit`. */
   list(limit: number): Promise<readonly AgentDeskAuditRecord[]>;
 }
 

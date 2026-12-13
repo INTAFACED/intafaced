@@ -1,17 +1,13 @@
 'use client';
 import { formatAsOf } from '@/lib/as-of';
 import { CRM_NOT_CONFIGURED_TEXT, CRM_REFUSED_TEXT, crmRefusalKind, crmUpstreamCode, type CrmRefusalKind } from './crm-refusal';
-/** Writes retain their request identity until a confirmed, validated receipt. */
 export type PendingCrmWrite = { inputKey: string; requestId: string };
-/** An input equal to this is replaced by the current time on every fetch, so "overdue" is measured when the data is read. */
 export const AT_FETCH_TIME = '@now';
 export function resolveFetchTime(input: Record<string, unknown>, now = new Date().toISOString()): Record<string, unknown> {
   return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, value === AT_FETCH_TIME ? now : value]));
 }
-/** A failed reload keeps what is on screen only when that value came from the very same request; otherwise it would be another filter's figures. */
 export const readFailureKeepsValue = (shownUrl: string | null, url: string) => shownUrl !== null && shownUrl === url;
-/** A refused CRM request, with what kind of refusal it was so a screen can drop actions that cannot help. */
-class CrmBrowserError extends Error {
+export class CrmBrowserError extends Error {
   constructor(
     message: string,
     readonly kind: CrmRefusalKind,
@@ -57,15 +53,12 @@ export async function crmWrite<T>(
   return result;
 }
 export const crmLabel = (value: string) => value.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
-// Day-month order and the founder's own clock, whatever the Mac's region setting: "15 Oct 2026, 10:53".
 const DATE_TIME = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 const TIME = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' });
 const RELATIVE = new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto' });
 export const crmDate = (value: string) => DATE_TIME.format(new Date(value));
 export const crmTime = (value: string) => TIME.format(new Date(value));
-/** "Updated 02:58:05 UTC": when the workspace list was last read, in the shared founder time form, so the zone is never a guess. */
 export const crmUpdatedText = (value: string) => `Updated ${formatAsOf(value)}`;
-/** "in 2 days", "yesterday", "3 hours ago": for due dates and ages, next to crmDate, never instead of it. */
 export function crmRelative(value: string, now = Date.now()): string {
   const seconds = (Date.parse(value) - now) / 1000;
   const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
@@ -76,6 +69,13 @@ export function crmRelative(value: string, now = Date.now()): string {
   for (const [unit, size] of units)
     if (Math.abs(seconds) >= size || unit === 'minute') return RELATIVE.format(Math.round(seconds / size), unit);
   return RELATIVE.format(0, 'minute');
+}
+export function crmOverdueCalendarDays(value: string, now = Date.now()): number {
+  const startOfDay = (time: number) => {
+    const day = new Date(time);
+    return new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  };
+  return Math.max(0, Math.round((startOfDay(now) - startOfDay(Date.parse(value))) / 86400000));
 }
 export const crmLocalDate = (value: string) =>
   new Date(Date.parse(value) - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16);

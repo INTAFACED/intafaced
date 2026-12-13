@@ -1,7 +1,6 @@
 import { registerRefusals } from '../refusal';
 import { catalogCopy } from './copy';
 
-/** Plain words for the refusals adding a product, its image or its prices can meet. The codes never reach the screen. */
 registerRefusals({
   'pay.product_id_taken': () => catalogCopy.t('rIdTaken'),
   'pay.product_not_found': () => catalogCopy.t('rNotFound'),

@@ -1,9 +1,3 @@
-// The ratchets that compare a pull request with main (lint-ratchet, look-drift) on main-bisect's automatic revert, in a
-// throwaway repository: a culprit deletes code today's rules count, and its exact revert passes both, judged against the
-// culprit's parent (exact-revert.mjs autoRevertOf; project-state#3635, where intafaced #9482, the revert of #9426, failed
-// both). One planted extra finding on top of the revert, a second commit, or another author is judged as today and fails.
-// The two committed lists that may only fall (kit-ceilings.json, volt-off-kit.json; exact-revert.mjs judgedCopy) the same
-// way: the revert may restore what the culprit's parent held, never more (project-state#3697).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -17,8 +11,6 @@ import { judge } from '../lint/kit-ceilings.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = { skip: !existsSync(OXLINT) && 'no node_modules' };
-// A hook's GIT_* variables would point git at the real repository; CI's GITHUB_ACTIONS would make lint-ratchet fetch main,
-// and CI's own pull request variables would describe another pull request.
 const ENV = Object.fromEntries(
   Object.entries(process.env).filter(
     ([k]) => !k.startsWith('GIT_') && !k.startsWith('PR_') && !['GITHUB_ACTIONS', 'GITHUB_REPOSITORY'].includes(k),
@@ -27,7 +19,6 @@ const ENV = Object.fromEntries(
 const FILE = 'packages/ui/src/lit/fx/glass.ts';
 const RESTORED = 'export const n = ("1" as unknown as number) + 1;\nexport const glass = "#ffffff";\n';
 
-/** Main: FILE, then a culprit that deletes it, then one more commit; a `revert/auto-` branch holding `git revert` of it. */
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'revert-ratchets-'));
   const git = (...args) => execFileSync('git', args, { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -70,12 +61,10 @@ function repo() {
     GITHUB_REPOSITORY: 'o/r',
   };
   return {
-    /** Add `extra` to FILE in the revert's own commit. */
     plant(extra) {
       appendFileSync(join(dir, FILE), extra);
       git('commit', '-q', '--no-verify', '--amend', '--no-edit', '-a');
     },
-    /** Both gates' exit codes, for this pull request as `over` describes it. */
     gates(over = {}) {
       const env = { ...ENV, ...pr, PR_HEAD_SHA: git('rev-parse', 'HEAD'), ...over };
       const run = (script) => spawnSync(process.execPath, [join(ROOT, 'tooling', 'ci', script)], { cwd: dir, env, encoding: 'utf8' });
@@ -134,12 +123,9 @@ test('planted: one more finding on top of the revert fails both', skip, () => {
 const CEILINGS = 'apps/customer/kit-ceilings.json';
 const LIST = 'apps/customer/src/app/volt-off-kit.json';
 const R = 'garden/no-raw-control';
-/** Four files between a.tsx and b.tsx, so the culprit's line and main's later one are apart, as git revert needs. */
 const KEEP = { 'k1.tsx': 1, 'k2.tsx': 1, 'k3.tsx': 1, 'k4.tsx': 1 };
 const ceil = (a, b, more = {}) => ({ [R]: { 'a.tsx': a, ...KEEP, 'b.tsx': b, ...more } });
 
-/** Main holds two ceilings and two off-kit rooms; a culprit lowers one ceiling and drops one room (a Volt batch); main
- *  then lowers the other ceiling; a `revert/auto-` branch holds `git revert` of the culprit. No linter needed. */
 function lists() {
   const dir = mkdtempSync(join(tmpdir(), 'revert-lists-'));
   const git = (...args) => execFileSync('git', args, { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -176,9 +162,7 @@ function lists() {
   const read = (args) => execFileSync('git', args, { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   return {
     write,
-    /** Fold the tree's edits into the revert's own commit: still one commit, no longer `git revert` alone. */
     amend: () => git('commit', '-q', '--no-verify', '--amend', '--no-edit', '-a'),
-    /** The two tests' verdicts on the tree as it stands, for this pull request as `over` describes it. */
     judged(over = {}) {
       const env = { ...pr, PR_HEAD_SHA: git('rev-parse', 'HEAD'), ...over };
       const base = judgedCopy(CEILINGS, { env, main, fork: main, read });
@@ -198,7 +182,6 @@ test("kit ceilings and the off-kit list: main-bisect's exact revert restores its
   const r = lists();
   try {
     assert.deepEqual(r.judged(), { raised: [], added: [] });
-    // Before this change, judged against main alone, the same revert failed both (intafaced #10027, #9948, #9903, #9804).
     assert.deepEqual(r.judged({ PR_AUTHOR: 'someone', PR_AUTHOR_TYPE: 'User' }), {
       raised: ['raised a.tsx 3 over 1'],
       added: ['/x'],
@@ -238,7 +221,6 @@ test('planted: a revert/auto- branch whose one commit is the revert plus one rai
 test("planted: a proven revert's tree holding more than its culprit's parent fails on the excess alone", () => {
   const r = lists();
   try {
-    // The revert itself is exact; the tree judged (its merge with main) holds one ceiling and one room past X^'s.
     r.write(CEILINGS, ceil(4, 1));
     r.write(LIST, ['/x', '/k1', '/k2', '/k3', '/y', '/z']);
     assert.deepEqual(r.judged(), { raised: ['raised a.tsx 4 over 3'], added: ['/z'] });

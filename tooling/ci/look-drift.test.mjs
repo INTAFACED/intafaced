@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blockSides, judgeFile, judgeLine } from './look-drift.mjs';
 
-// Each case compares a judgement with its expected value; the counter proves every case in a block ran.
 function counter() {
   const eq = (got, want, m) => {
     eq.count++;
@@ -259,7 +258,7 @@ test('judgeFile: rule 6, a room never reads an old token name, and is told the r
     ['--text-14', '--lit-type-body-size'],
     ['--text-15', '--lit-type-notice-size'],
     ['--text-18', '--lit-type-heading-size'],
-    ['--spacing-12', 'a --lit-gap-* or --lit-pad-* role, or --if-space-*'],
+    ['--spacing-12', 'a --lit-gap-* or --lit-pad-* role'],
     ['--if-fg', '--lit-text-1'],
     ['--if-fg-2', '--lit-text-2'],
     ['--if-bg', '--lit-page'],

@@ -17,13 +17,6 @@ import {
   NOTIFY_STATUS_PAGE_CONFIGURE,
 } from '@intafaced/contracts/notify-status-page-procedures';
 
-/**
- * svc-notify's status page as the signed-in founder: the definition (`statusPage.definition`, admin:write), the page a
- * visitor reads (`statusPage.read`), a definition change (`statusPage.configure`) and a reading entered by hand
- * (`statusPage.record`). The service records the founder from their own token and keys a change by the revision it read,
- * so a lost reply replays instead of applying twice.
- */
-
 const LABELS: PartLabels = {
   service: 'svc-notify',
   forbiddenMessage:
@@ -64,7 +57,6 @@ function reply<T>(result: FounderCallResult<T>, what: 'configured' | 'recorded')
     case 'unavailable':
       return refused(null, 503, result.uncertain);
     case 'invalid':
-      // A 200 in a shape this console cannot read: the change may have happened.
       return refused(null, 502, true);
   }
 }

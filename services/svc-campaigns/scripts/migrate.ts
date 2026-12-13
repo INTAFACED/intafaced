@@ -3,11 +3,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
-/**
- * Applies every `drizzle/*.sql` in order, tracked in `campaigns.__migrations`.
- * Pass `--down` to reverse them. The `campaigns` schema comes from the database bootstrap.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
 const down = process.argv.includes('--down');
@@ -47,7 +42,6 @@ async function main() {
       continue;
     }
     console.log(`↑ ${file}`);
-    // The file and its record commit together: a failure part way leaves neither.
     await sql.begin(async (tx) => {
       await tx.unsafe(readFileSync(join(migrationsDir, file), 'utf8'));
       await tx`INSERT INTO campaigns.__migrations (name) VALUES (${file})`;

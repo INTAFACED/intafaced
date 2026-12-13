@@ -8,7 +8,6 @@ import { RECORD_PERMISSION_DENIED } from '@/lib/customer-record/tabs';
 import type { ReadOutcome, ReadSpec } from '@/lib/ops-desk/types';
 import './desk.css';
 
-/** The code the page carries when identity's answer holds no case with this id for this person. */
 const KYC_CASE_NOT_FOUND = 'ops.kyc_case_not_found';
 
 export interface KycCaseDetailProps {
@@ -17,20 +16,12 @@ export interface KycCaseDetailProps {
   readonly founderId: string;
   readonly caseRead?: ReadSpec;
   readonly caseOutcome?: ReadOutcome | undefined;
-  /** Identity answered and its answer holds this case. */
   readonly found?: boolean;
-  /** The case's documents read, once the case is found. */
   readonly documents?: ReadSpec | null;
   readonly documentOutcome?: ReadOutcome | undefined;
-  /** The signed-in person may not read identity documents: nothing was read. */
   readonly denied?: boolean;
 }
 
-/**
- * One KYC case: identity's answer for the case, then the documents attached to its verification. A document opens in the KYC
- * document viewer through the same two-founder request as on the customer record's documents tab, because it is the same read
- * and the same row action.
- */
 export function KycCaseDetail(props: KycCaseDetailProps) {
   const { userId, caseId, founderId, caseRead, caseOutcome, found = false, documents = null, documentOutcome, denied = false } = props;
   const router = useRouter();

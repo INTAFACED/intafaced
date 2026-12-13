@@ -1,7 +1,3 @@
-//! Ambassadors and residencies through the door: the programme and residency desks against Postgres
-//! (`academy-service.ts`'s SQL, `learning/customer.db.test.ts`'s cohorts), the pay doors (`ifc-pay-public-door.test.ts`
-//! and the ambassador part of `router.mount.test.ts`), and the source scans (`ledger-isolation.test.ts`,
-//! `mount-vs-tracker.test.ts`, `ambassador-rate-law-compose-pin.test.ts`, `list-ambassadors-limit-unset.test.ts`).
 #![allow(clippy::unwrap_used, reason = "a test")]
 
 use crate::prog_support as support;
@@ -62,7 +58,6 @@ fn reader() -> Vec<(String, String)> {
     support::principal(OTHER, &["academy:read", "academy:write"], false)
 }
 
-/// A door over no database: the pay doors never reach one.
 fn pay_door(settings: &[(&str, Json)]) -> svc_academy::door::AcademyDoor {
     support::door_over(
         Store::Down("the pay doors must not reach the database".to_owned()),
@@ -73,8 +68,6 @@ fn pay_door(settings: &[(&str, Json)]) -> svc_academy::door::AcademyDoor {
 
 const PUBLISHED_IFC: &str =
     r#"{"published":true,"sessionCredit":"7.25000000","asset":"IFC","period":"session"}"#;
-
-// ── Programme: appoint, freeze, unfreeze (programme.test.ts, unfreeze.test.ts on Postgres) ──
 
 #[test]
 fn appoint_freeze_unfreeze_and_the_badge_tracks_active_only() {
@@ -412,8 +405,6 @@ fn the_ambassadors_list_refuses_an_unset_limit_and_keeps_a_published_one() {
     );
     assert!(matches!(support::data(&all), Json::Array(a) if a.len() == 2));
 }
-
-// ── Residencies (residency.test.ts on Postgres) ──
 
 fn apply(
     door: &svc_academy::door::AcademyDoor,
@@ -794,8 +785,6 @@ fn cohorts_list_open_published_rows_and_count_seats_only_from_a_set_capacity() {
     );
 }
 
-// ── Pay doors: never payable while the owner's rates are unset (ifc-pay-public-door.test.ts, router.mount.test.ts) ──
-
 fn admin() -> Vec<(String, String)> {
     support::principal(
         support::OPERATOR,
@@ -1088,8 +1077,6 @@ fn a_malformed_law_refuses_closed_and_check_laws_names_it_at_boot() {
     }
 }
 
-// ── Source scans (ledger-isolation.test.ts, mount-vs-tracker.test.ts, the limit source tests) ──
-
 const SOURCES: [(&str, &str); 9] = [
     (
         "mod.rs",
@@ -1126,7 +1113,6 @@ const SOURCES: [(&str, &str); 9] = [
     ),
 ];
 
-/// The source without its comment lines and its unit tests (which name what they refuse).
 fn strip_comments(text: &str) -> String {
     let text = text.split("#[cfg(test)]\nmod tests").next().unwrap_or(text);
     text.lines()
@@ -1271,8 +1257,6 @@ fn every_list_takes_the_owners_limit_and_none_invents_one() {
     );
 }
 
-/// `ambassador-rate-law-compose-pin.test.ts`: the compose stack passes both laws to svc-academy, once, with an empty
-/// default, and the Rust environment declares both with an empty default (unpublished, so every pay door refuses).
 #[test]
 fn compose_passes_both_rate_laws_once_with_empty_defaults() {
     let env = include_str!("../src/env.rs");

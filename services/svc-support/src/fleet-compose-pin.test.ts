@@ -1,8 +1,3 @@
-/**
- * ops.support Done-bar leftover was "no fleet container / INTERNAL_SERVICE_SECRET".
- * Both are on tip. This pin fails if compose drops the desk or the S2S secret,
- * which would make identity grounding 401 and look like "every account unread".
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -24,11 +19,5 @@ describe('ops.support fleet compose pin', () => {
     expect(block).toMatch(/IDENTITY_URL:\s*http:\/\/svc-identity:4002/);
     expect(block).not.toMatch(/^\s+LEDGER_URL:/m);
     expect(block).toMatch(/svc-identity:\s*\{\s*condition:\s*service_healthy\s*\}/);
-  });
-
-  it('points the edge door at that container (not localhost-in-compose)', () => {
-    const edge = serviceBlock(readFileSync(COMPOSE, 'utf8'), 'svc-edge');
-    expect(edge).toMatch(/SUPPORT_URL:\s*http:\/\/svc-support:4017/);
-    // That the edge sends /api/support to SUPPORT_URL is svc-edge's own: services/svc-edge/src/routes.test.ts.
   });
 });

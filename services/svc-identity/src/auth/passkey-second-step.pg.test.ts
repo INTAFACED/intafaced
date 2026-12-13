@@ -14,11 +14,6 @@ import { credentialsFor, encodePurposes, parsePurposes, stepUpPurposeOf } from '
 import { softPasskey } from './soft-passkey.testkit.js';
 import { b64urlEncode, type AuthenticationOptionsJSON } from './webauthn.js';
 
-/**
- * I-signin-sessions-10 (J-identity-04 #4): a passkey as the second step after the password, and passkeys bound to a
- * purpose. Every number here is a TEST fixture.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
 const tokenConfig = {
@@ -134,7 +129,6 @@ if (!available) {
       const session = await auth.loginSecondStepPasskey({ credential: key.assert(step.passkey!.challenge) });
       expect(session.userId).toBe(who.userId);
       await expect(verifyAccessToken(session.accessToken, tokenConfig)).resolves.toMatchObject({ userId: who.userId, mfa: true });
-      // The challenge is spent.
       expect((await refusal(auth.loginSecondStepPasskey({ credential: key.assert(step.passkey!.challenge) }))).code).toBe(
         'auth.second_step_expired',
       );
@@ -152,7 +146,7 @@ if (!available) {
       );
       expect(await mfaFailures(who.userId)).toBe(1);
       const sessions = await db.sql`SELECT id FROM sessions WHERE user_id = ${who.userId}`;
-      expect(sessions).toHaveLength(1); // the sign-up session only
+      expect(sessions).toHaveLength(1);
     });
 
     it('refuses a code sent instead of the passkey when the account has no authenticator', async () => {

@@ -1,15 +1,10 @@
 import type { Sql } from 'postgres';
 import { merchantNotOnTeam } from './errors.js';
 
-/** The principal's user id. Team membership is a row, not a claim in the token. */
 export interface ConversionCaller {
   readonly userId: string;
 }
 
-/**
- * The caller owns this merchant, or is an active member of its team.
- * A missing merchant and a stranger get the same refusal.
- */
 export async function assertOnMerchantTeam(sql: Sql, caller: ConversionCaller, merchantId: string): Promise<{ merchantUserId: string }> {
   const rows = await sql<Array<{ user_id: string }>>`
     SELECT m.user_id

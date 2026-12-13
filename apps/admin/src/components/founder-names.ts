@@ -9,7 +9,6 @@ async function loadOwners(signal: AbortSignal): Promise<FounderOwner[]> {
   return ((await response.json()) as { owners: FounderOwner[] }).owners;
 }
 
-/** Names come from the protected, configured founder pair; IDs stay internal. */
 export function useFounderOwners(): FounderOwner[] {
   const { resource } = useResource(loadOwners, 'founder-owners');
   return resource.status === 'ready' ? resource.data : [];

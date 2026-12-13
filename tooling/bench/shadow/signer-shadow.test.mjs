@@ -1,4 +1,3 @@
-// The signer shadow's own parts (#14465): its quantiles, its comparison, and the corpus's seeded draws and high-s twin.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { highSTwin, seeded } from './signer-corpus.mjs';

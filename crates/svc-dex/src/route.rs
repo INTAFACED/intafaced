@@ -1,10 +1,3 @@
-//! The smart order router's arithmetic (`router-quote.ts`): effective price after fees and settlement, greedy over the
-//! venues' quotes, ties broken on venue id so routing is a function of the quote set.
-//!
-//! Amounts are 18-place integers as in the TypeScript. Products are formed in 256 bits (`mul_div`), so each quotient is
-//! the bigint one whenever it fits an i128; an amount past that (far beyond any `numeric(38,18)` input's product) is
-//! refused as an internal error rather than wrapped.
-
 use std::cmp::Ordering;
 
 use service_kit::json::Json;
@@ -13,10 +6,8 @@ use service_kit::money::{Amount, Rounding, format_amount, mul_div, mul_ratio};
 const SCALE: Amount = Amount::ONE;
 const BPS: i128 = 10_000;
 
-/// `book` or `pool`.
 pub type Kind = &'static str;
 
-/// One venue's quote for the size it can fill.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VenueQuote {
     pub venue: String,
@@ -44,7 +35,6 @@ pub struct Route {
     pub total_quote_amount: Amount,
 }
 
-/// A thrown `RangeError`: the call answers it as tRPC's internal error with this message.
 pub type Thrown = String;
 
 fn add(a: Amount, b: Amount) -> Result<Amount, Thrown> {
@@ -61,12 +51,10 @@ fn sub(a: Amount, b: Amount) -> Result<Amount, Thrown> {
         .ok_or_else(|| "amount out of range".to_owned())
 }
 
-/// `priceTake`: what taking `take` of this quote costs (buy) or yields (sell), and the effective price.
 fn price_take(q: &VenueQuote, side: &str, take: Amount) -> Result<(Amount, Amount), Thrown> {
     if !q.fillable_qty.is_positive() || !take.is_positive() {
         return Err("cannot price a quote with no fillable quantity".to_owned());
     }
-    // Pro-rate only the venue notional. Settlement stays whole.
     let variable = mul_div(q.quote_amount, take, q.fillable_qty, Rounding::Trunc);
     let fee = i128::from(q.fee_bps);
     if side == "buy" {
@@ -87,12 +75,10 @@ fn price_take(q: &VenueQuote, side: &str, take: Amount) -> Result<(Amount, Amoun
     Ok((proceeds, mul_div(proceeds, SCALE, take, Rounding::Trunc)))
 }
 
-/// JavaScript's `<` on strings: UTF-16 code units.
 fn js_cmp(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// `route(request, quotes)`.
 pub fn route(side: &str, qty: Amount, quotes: &[VenueQuote]) -> Result<Route, Thrown> {
     if !qty.is_positive() {
         return Err("route quantity must be positive".to_owned());
@@ -115,7 +101,6 @@ pub fn route(side: &str, qty: Amount, quotes: &[VenueQuote]) -> Result<Route, Th
             let (quote_amount, effective) = price_take(q, side, take)?;
             ranked.push((i, take, quote_amount, effective));
         }
-        // Stable, as Array.prototype.sort is: buy cheapest first, sell highest proceeds first, then venue id.
         ranked.sort_by(|a, b| {
             let better = if side == "buy" {
                 a.3.cmp(&b.3)
@@ -155,7 +140,6 @@ pub fn route(side: &str, qty: Amount, quotes: &[VenueQuote]) -> Result<Route, Th
     })
 }
 
-/// `presentRoute(route, { kind, executable })`.
 pub fn present(r: &Route, kind: &str, executable: bool) -> Json {
     Json::obj([
         ("kind", Json::str(kind)),

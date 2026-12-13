@@ -1,17 +1,3 @@
-/**
- * STAGE-1 CONNECT CAPTURE — §27:762 / D-S-18 / PTX-M06-R05 (connect.data-lake).
- *
- * Capture only. No TSDB, no retention policy, no compose database.
- *
- * A venue that is not connected is ABSENT in the record. An empty book is a
- * measured market condition and may be written only when the adapter said the
- * book exists and is empty. If the caller cannot tell those two apart, this
- * log writes absent — never `bids: []` as a fake quiet market.
- *
- * A later correction or bust is a NEW row. A measured fill is never rewritten.
- * Unknown stays absent — never an invented fill.
- */
-
 export type CaptureKind = 'tick' | 'book' | 'fill' | 'correction' | 'bust';
 
 export type FillAmendmentKind = 'correction' | 'bust';
@@ -66,7 +52,6 @@ export interface MeasuredFill {
   readonly sequence: number;
 }
 
-/** Append-only amendment of a prior fill. Never mutates the original print. */
 export interface MeasuredFillAmendment {
   readonly status: 'measured';
   readonly kind: FillAmendmentKind;
@@ -76,7 +61,6 @@ export interface MeasuredFillAmendment {
   readonly originalSequence: number;
   readonly sequence: number;
   readonly ts: string;
-  /** Replacement print for a correction. Omitted on bust — never invented. */
   readonly price?: string;
   readonly quantity?: string;
 }
@@ -99,10 +83,6 @@ export function isFillAmendment(record: CaptureRecord): record is MeasuredFillAm
   return record.status === 'measured' && (record.kind === 'correction' || record.kind === 'bust');
 }
 
-/**
- * Book levels for consumers. Absent is `null` — never a synthetic empty book.
- * Measured empty is `{ occupancy: 'empty', bids: [], asks: [] }`.
- */
 export function bookLevelsFromCapture(
   record: CaptureRecord,
 ): { occupancy: 'empty' | 'populated'; bids: readonly WireLevel[]; asks: readonly WireLevel[] } | null {
@@ -122,7 +102,6 @@ export interface BookObservation {
   readonly venueId: string;
   readonly marketId: string;
   readonly connection: VenueConnection;
-  /** Present only when the adapter returned a book (including measured empty). */
   readonly snapshot?: { readonly sequence: number; readonly bids: readonly WireLevel[]; readonly asks: readonly WireLevel[] } | null;
 }
 
@@ -148,7 +127,6 @@ export interface FillAmendmentObservation {
   readonly originalSequence: number;
   readonly sequence: number;
   readonly ts: string;
-  /** Replacement amounts — required for correction; bust must omit them. */
   readonly price?: string | null;
   readonly quantity?: string | null;
 }
@@ -163,10 +141,6 @@ function absentReason(connection: VenueConnection, hasPayload: boolean): AbsentR
   return hasPayload ? 'observation_missing' : 'adapter_no_connection';
 }
 
-/**
- * Decide measured vs absent. Unknown connection prefers absent over silent empty.
- * An empty snapshot on a connected venue is measured empty — not a hole.
- */
 export function classifyBookObservation(
   observation: BookObservation,
 ): { mode: 'absent'; reason: AbsentReason } | { mode: 'measured'; snapshot: NonNullable<BookObservation['snapshot']> } {
@@ -181,10 +155,6 @@ function decimalPresent(value: string | null | undefined): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-/**
- * Unknown/unconnected stays absent. A correction without replacement amounts is
- * a hole — never a zero fill. A bust is measured without inventing amounts.
- */
 export function classifyFillAmendment(
   observation: FillAmendmentObservation,
 ): { mode: 'absent'; reason: AbsentReason } | { mode: 'measured'; amendment: FillAmendmentKind } {
@@ -198,9 +168,6 @@ export function classifyFillAmendment(
   return { mode: 'measured', amendment: observation.amendment };
 }
 
-/**
- * Append-only in-process capture log. Not a store. Holes are first-class rows.
- */
 export class CaptureLog {
   private readonly rows: CaptureRecord[] = [];
 
@@ -287,10 +254,6 @@ export class CaptureLog {
     });
   }
 
-  /**
-   * Append a correction or bust. The original measured fill stays as written.
-   * Unknown / missing replacement amounts stay absent — never a synthetic fill.
-   */
   captureFillAmendment(observation: FillAmendmentObservation): CaptureRecord {
     const classified = classifyFillAmendment(observation);
     if (classified.mode === 'absent') {

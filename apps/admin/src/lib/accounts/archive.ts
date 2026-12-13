@@ -12,19 +12,8 @@ import {
 } from '@/lib/desk';
 import { IDENTITY_ACCOUNT_CONTROLS_ARCHIVE } from '@intafaced/contracts/identity-account-controls-procedures';
 
-/**
- * Run an approved archive of one closed customer record (J-ops-console-04 #10) against identity, as the signed-in founder.
- *
- * Identity spends the approval once, in the same transaction that archives the record, and refuses without it
- * (`identity.archive_requires_approver`) or while the account is open (`identity.archive_blocked_open_account`), before the
- * approval is spent. Each run takes a new request id, for the reason given in `restore.ts`: identity replays a stored
- * refusal per request id, and single use comes from the approval. A run again after a lost answer still reads as done:
- * identity answers the same founder's spent approval with the stored archive.
- */
-
 type ArchiveRequest = Extract<DeskRequest, { kind: 'identity.account.archive' }>;
 
-/** What identity answered, as the desk shows it. Only an archived record counts as done. */
 function archiveReply(request: ArchiveRequest, result: AccountArchiveResult): ExecuteReply {
   if (result.userId !== request.userId || result.reasonCode !== request.reasonCode)
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };

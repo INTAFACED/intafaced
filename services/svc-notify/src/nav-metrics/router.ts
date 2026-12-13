@@ -4,19 +4,12 @@ import { NOTIFY_NAV_METRICS_SEARCH_MISSES, NOTIFY_NAV_METRICS_SEARCH_MISS } from
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { notifyRefusal } from '../record-refusal.js';
 
-/** No store on this deployment: counts are not kept, and the desk must not read that as none. */
 const NAV_METRICS_STORAGE_UNCONFIGURED = 'notify.nav_metrics_storage_unconfigured' as const;
-/** The founder read names its window; a blank window is never a default. */
 const NAV_METRICS_WINDOW_UNSET = 'notify.nav_metrics_window_unset' as const;
 
 const unconfigured = () =>
   new TRPCError({ code: 'PRECONDITION_FAILED', message: `${NAV_METRICS_STORAGE_UNCONFIGURED} — navigation counts are not stored here` });
 
-/**
- * `navMetrics.searchMiss`: the customer app's header search found nothing. Public (a signed-out search counts too), and
- * its only input is the kind, held strict, so nothing about the person or the words can reach the count.
- * `navMetrics.searchMisses`: the founders' read, per UTC day over a window they name, marked approximate.
- */
 export function navMetricsRouter(store: NavMetricStore | undefined, now: () => Date = () => new Date()) {
   return router({
     searchMiss: mountRecord(

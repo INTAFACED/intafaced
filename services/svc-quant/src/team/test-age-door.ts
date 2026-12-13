@@ -9,16 +9,6 @@ function relation(schema: string, table: string): string {
   return `"${schema}"."${table}"`;
 }
 
-/**
- * A strategy's live edit lock (id: the strategy id), made `ms` earlier (J-algo-dev-08 #3): it lapses as if its time had
- * gone by, so another person may take it. Its taken and expiry times move back together. A lock already lapsed is not
- * aged. Support grants are not a subject: they and their reads are insert-only (the audit trigger), so they keep their
- * real times.
- *
- * index.ts opens the door (`testAgeDoorOpen`) before any store, so it refuses to start with it anywhere but a TEST stack,
- * and mounts it always. It reads INTERNAL_SERVICE_SECRET only while the door is open, to check the stack's signed call;
- * closed, no call is verified. svc-quant still holds no ledger client and posts nothing.
- */
 export function ageEditLock(sql: Sql, schema = 'quant'): TestAgeSubject {
   const locks = relation(schema, 'strategy_edit_locks');
   return async (id, ms) => {

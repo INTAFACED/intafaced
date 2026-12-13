@@ -1,17 +1,3 @@
-//! `support.*` (`router.ts` `support`, `support-agent/`): the support desk's policy, its comment draft gate, its desk
-//! plane gate, its Stage-1 guardrail, its tier gate, its three read-only desk tools, the typed "I don't know", and the
-//! metered `support.reply` run.
-//!
-//! Nothing here invents an answer, an article, a ticket or an account state: a dark desk, a blank tier law, a missing
-//! row, somebody else's row or an unreachable desk is a typed refusal, and a KB that refused or missed escalates to a
-//! person. The account projection is status and KYC tier only; no balance crosses it. The live reads go through the
-//! desk port ([`Desk`], [`DeskHttp`]: svc-support's KB and ticket reads, svc-identity's account projection).
-//!
-//! What the TypeScript holds that no call reaches is left out: `invokeSupportDataTool`'s fixture branch (every call
-//! gives it a live plane, as a dark one refuses first, and a live plane without a desk refuses `no_live_kb`), the
-//! fixture articles and account a run's ask resolves to (the desk reads its own), and the board cards and status lines
-//! no answer carries. The desk port's `getKb` and `commentTicket` serve the own agents' calls and come with them.
-
 use std::sync::{Arc, OnceLock};
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -27,14 +13,11 @@ use crate::runtime::eligibility::Law;
 use crate::runtime::guardrails::{Guardrail, is_live_write_tool, parse_guardrail};
 use crate::runtime::{ActInput, act};
 
-/// `SUPPORT_AGENT_ID`.
 pub const AGENT_ID: &str = "support";
-/// `SUPPORT_KB_TOOL`: the one tool a grounded reply can cite.
 pub const KB_TOOL: &str = "support.kb.search";
 const TICKET_TOOL: &str = "support.ticket.read";
 const ACCOUNT_TOOL: &str = "identity.account.read";
 
-/// `SUPPORT_MONEY_TOOLS`: never granted on the support agent.
 pub const MONEY_TOOLS: [&str; 12] = [
     "ledger.post",
     "ledger.hold",
@@ -50,10 +33,8 @@ pub const MONEY_TOOLS: [&str; 12] = [
     "p2p.release",
 ];
 
-/// `SUPPORT_DATA_TOOLS`.
 pub const DATA_TOOLS: [&str; 3] = [KB_TOOL, TICKET_TOOL, ACCOUNT_TOOL];
 
-/// `liveAllowedTasks`, the tasks a live desk plane allows.
 const TASKS: [&str; 2] = ["support.classify", "support.reply"];
 
 const UNAVAILABLE: &str = "agents.support.unavailable";
@@ -62,7 +43,6 @@ const ESCALATED: &str = "agents.support.escalated";
 const COMMENT_REFUSED: &str = "agents.support.comment_refused";
 const LIMIT_UNSET: &str = "agents.refused.kb_search_limit_unset";
 
-/// `supportAgentGuardrail()`: the reads, and the ticket comment as an approval-gated write.
 pub fn guardrail() -> Result<Guardrail, RunError> {
     let spec = json::parse(
         r#"{"agentId":"support","version":3,"capacityMode":"research_only",
@@ -77,14 +57,10 @@ pub fn guardrail() -> Result<Guardrail, RunError> {
     parse_guardrail(&spec).map_err(|e| RunError::Other(e.0))
 }
 
-/// `isSupportMoneyTool`.
 pub fn is_money_tool(tool: &str) -> bool {
     MONEY_TOOLS.contains(&tool) || is_live_write_tool(tool)
 }
 
-// ── Values ─────────────────────────────────────────────────────────────────
-
-/// `KbArticleFixture`: i18n keys, never prose.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Article {
     pub article_key: String,
@@ -92,7 +68,6 @@ pub struct Article {
     pub body_key: String,
 }
 
-/// `TicketFixture`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ticket {
     pub ticket_id: String,
@@ -101,7 +76,6 @@ pub struct Ticket {
     pub category: String,
 }
 
-/// `AccountProjectionFixture`: status and KYC tier only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
     pub user_id: String,
@@ -109,7 +83,6 @@ pub struct Account {
     pub kyc_tier: String,
 }
 
-/// `SupportDataToolResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolResult {
     Kb(Vec<Article>),
@@ -135,7 +108,6 @@ impl ToolResult {
         ToolResult::refuse(tool, reason, UNAVAILABLE)
     }
 
-    /// The tool's answer, in the order the TypeScript builds it (and the outputs declare it).
     pub fn to_json(&self) -> Json {
         let ok = |tool: &str, key: &str, v: Json| {
             Json::obj([
@@ -199,9 +171,6 @@ fn account_json(a: &Account) -> Json {
     ])
 }
 
-// ── The pure gates ─────────────────────────────────────────────────────────
-
-/// `supportGrounded`: a dark desk, a dark KB, or a required KB without hits refuses.
 fn grounded(
     plane: &str,
     kb_plane: Option<&str>,
@@ -220,7 +189,6 @@ fn grounded(
     Ok(())
 }
 
-/// `supportTierGate`: blank or unpublished law, an empty matrix, no tier or no grant refuse.
 fn tier_gate(law: Option<&Law>, user_tier: &str) -> Result<(String, Vec<String>), &'static str> {
     let tier = js_trim(user_tier);
     let Some(Law::Published(matrix)) = law else {
@@ -238,13 +206,11 @@ fn tier_gate(law: Option<&Law>, user_tier: &str) -> Result<(String, Vec<String>)
     Ok((tier.to_owned(), grant.tools.clone()))
 }
 
-/// `assertKbSearchPageLimit`: a finite number, floored, at least 1, at most 500; else none (the named refusal).
 fn kb_page(limit: Option<f64>) -> Option<f64> {
     let n = limit.filter(|l| l.is_finite())?.floor();
     (n >= 1.0).then_some(n.min(500.0))
 }
 
-/// `isKeyLike`: `/^[a-z0-9]+(?:[._-][a-z0-9]+)+$/i` over the trimmed value.
 fn is_key_like(value: &str) -> bool {
     let v = js_trim(value);
     let mut segments = 0;
@@ -271,15 +237,12 @@ const MONEY_STEMS: [&str; 11] = [
     "reserved",
 ];
 
-/// `keyIsInventMoney`: a money stem at the start (followed by `_`, the end or a capital), as a later camel hump, or
-/// `balance`/`amount` anywhere.
 fn key_is_invent_money(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     if lower.contains("balance") || lower.contains("amount") {
         return true;
     }
     if let Some(stem) = MONEY_STEMS.iter().find(|s| lower.starts_with(**s)) {
-        // The stems are ASCII, so the next UTF-16 unit is the next byte when it is ASCII.
         match key.as_bytes().get(stem.len()) {
             None | Some(b'_' | b'A'..=b'Z') => return true,
             _ => {}
@@ -299,7 +262,6 @@ fn key_is_invent_money(key: &str) -> bool {
     })
 }
 
-/// `accountProjectionHasInventMoney`.
 fn has_invent_money<'k>(keys: impl IntoIterator<Item = &'k str>) -> bool {
     keys.into_iter().any(key_is_invent_money)
 }
@@ -308,7 +270,6 @@ fn utf16_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `MONEY_INVENT`, matched on the ASCII-lowercased text (its `i` flag folds nothing outside ASCII onto its letters).
 fn money_invent_language(body: &str) -> bool {
     static MONEY_INVENT: OnceLock<Option<Regex>> = OnceLock::new();
     MONEY_INVENT
@@ -319,11 +280,9 @@ fn money_invent_language(body: &str) -> bool {
             .ok()
         })
         .as_ref()
-        // A pattern the matcher could not read refuses the draft rather than letting it through.
         .is_none_or(|r| r.test(&body.to_ascii_lowercase()))
 }
 
-/// `draftTicketComment`.
 fn draft_comment(ticket_id: Option<&str>, body: Option<&str>) -> Json {
     let refuse = |reason: &str| {
         Json::obj([
@@ -353,18 +312,13 @@ fn draft_comment(ticket_id: Option<&str>, body: Option<&str>) -> Json {
     ])
 }
 
-// ── The desk ───────────────────────────────────────────────────────────────
-
-/// `DeskSearchResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Found {
     Ok(Vec<Article>),
     Unreachable,
-    /// `{ status: 'refuse', reason: 'kb_search_limit_unset' }`.
     LimitUnset,
 }
 
-/// `DeskTicketResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TicketRead {
     Ok(Ticket),
@@ -372,7 +326,6 @@ pub enum TicketRead {
     Unreachable,
 }
 
-/// `DeskAccountResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AccountRead {
     Ok(Account),
@@ -380,22 +333,16 @@ pub enum AccountRead {
     Unreachable,
 }
 
-/// `SupportDeskPort`: svc-support's KB and ticket reads, and svc-identity's account projection. A failure the desk
-/// already names is a result; an error is the TypeScript's throw.
 pub trait Desk: Send + Sync {
-    /// `searchKb(query, limit)`: an unset page size refuses by name; no hits is `Ok([])`.
     fn search_kb(&self, query: &str, limit: Option<f64>) -> Result<Found, RunError>;
-    /// `readTicket(ticketId, headers)`, as the person (`headers` forward their signed principal).
     fn read_ticket(
         &self,
         ticket_id: &str,
         headers: &[(String, String)],
     ) -> Result<TicketRead, RunError>;
-    /// `readAccount(userId)`.
     fn read_account(&self, user_id: &str) -> Result<AccountRead, RunError>;
 }
 
-/// What `invokeSupportDataTool` is handed.
 pub struct ToolCall<'a> {
     pub tool: &'a str,
     pub plane: &'a str,
@@ -407,12 +354,9 @@ pub struct ToolCall<'a> {
     pub desk_headers: &'a [(String, String)],
     pub kb_query: &'a str,
     pub limit: Option<f64>,
-    /// `ticket?.ticketId`.
     pub ticket_id: Option<&'a str>,
 }
 
-/// `invokeSupportDataTool`: one declared read behind the money denylist, the desk plane, the tier, the declared set
-/// and the tier's own tools, read from the desk.
 pub fn invoke_data_tool(c: &ToolCall<'_>) -> Result<ToolResult, RunError> {
     let tool = js_trim(c.tool);
     if is_money_tool(tool) {
@@ -436,14 +380,12 @@ pub fn invoke_data_tool(c: &ToolCall<'_>) -> Result<ToolResult, RunError> {
     if requester.is_empty() {
         return Ok(ToolResult::unavailable(tool, "missing_requester"));
     }
-    // The plane is live here (a dark one refused above), and a live plane reads only the desk.
     let Some(desk) = c.desk else {
         return Ok(ToolResult::unavailable(tool, "no_live_kb"));
     };
     via_desk(tool, requester, desk, c)
 }
 
-/// `invokeViaDesk`.
 fn via_desk(
     tool: &str,
     requester: &str,
@@ -513,7 +455,6 @@ fn via_desk(
         AccountRead::Unread => return unavailable("account_plane_dark"),
         AccountRead::Ok(a) => a,
     };
-    // `accountProjectionHasInventMoney(account)`: the desk's account holds the three fields only, none of them money.
     if js_trim(&account.user_id).is_empty() || js_trim(&account.kyc_tier).is_empty() {
         return unavailable("incomplete_account");
     }
@@ -523,7 +464,6 @@ fn via_desk(
     Ok(ToolResult::Account(account))
 }
 
-/// `supportAnswerOrEscalate`: the typed "I don't know".
 fn answer_or_escalate(kb: &ToolResult, money_request: bool) -> Result<Vec<String>, &'static str> {
     if money_request {
         return Err("money_request");
@@ -542,14 +482,10 @@ fn answer_or_escalate(kb: &ToolResult, money_request: bool) -> Result<Vec<String
     }
 }
 
-// ── The calls ──────────────────────────────────────────────────────────────
-
-/// `forwardedPrincipalHeaders(ctx)`: the edge-signed principal of this request, byte for byte, with its region.
 fn desk_headers(cx: &Cx<'_>) -> Vec<(String, String)> {
     cx.ctx.forwarded.clone()
 }
 
-/// Answers one `support.*` call.
 pub fn handle(cx: &Cx<'_>, call: &str) -> Result<Json, RunError> {
     let input = &cx.ctx.input;
     let law = cx.rt.tier_laws.support.as_ref();
@@ -599,7 +535,6 @@ pub fn handle(cx: &Cx<'_>, call: &str) -> Result<Json, RunError> {
     }
 }
 
-/// `describeSupportPolicy()` as `support.policy`'s output declares it.
 fn policy() -> Result<Json, RunError> {
     let g = guardrail()?;
     let declared = g.tools.len();
@@ -686,7 +621,6 @@ fn policy() -> Result<Json, RunError> {
     ]))
 }
 
-/// `serialiseGuardrail` as `stage1Guardrail`'s output declares it.
 fn serialise(g: &Guardrail) -> Json {
     let tools = g
         .tools
@@ -742,7 +676,6 @@ fn ticket_id_of(v: &Value) -> Option<&str> {
     }
 }
 
-/// `support.invokeDataTool`: the tool, and its user-affecting audit row.
 fn invoke_route(cx: &Cx<'_>, law: Option<&Law>) -> Result<Json, RunError> {
     let input = &cx.ctx.input;
     let headers = desk_headers(cx);
@@ -794,7 +727,6 @@ fn escalation(reason: &str) -> Json {
     ])
 }
 
-/// `support.answerOrEscalate`: the KB read, then the typed "I don't know". An omitted KB plane is dark.
 fn answer_route(cx: &Cx<'_>, law: Option<&Law>) -> Result<Json, RunError> {
     let input = &cx.ctx.input;
     let kb = invoke_data_tool(&ToolCall {
@@ -821,9 +753,6 @@ fn answer_route(cx: &Cx<'_>, law: Option<&Law>) -> Result<Json, RunError> {
     )
 }
 
-// ── The metered run ────────────────────────────────────────────────────────
-
-/// `ACCOUNT_STATE_MISSING_REASONS`: an account read that counts as missing for grounding honesty.
 const ACCOUNT_STATE_MISSING: [&str; 7] = [
     "missing_fixture",
     "incomplete_account",
@@ -834,7 +763,6 @@ const ACCOUNT_STATE_MISSING: [&str; 7] = [
     "no_live_kb",
 ];
 
-/// `SupportUnanswered`: a read that produced no fact, and who refused it.
 struct Unanswered {
     tool: String,
     by_guardrail: bool,
@@ -864,7 +792,6 @@ fn findings_json(findings: &[ToolResult]) -> Json {
     Json::Array(findings.iter().map(ToolResult::to_json).collect())
 }
 
-/// `buildSupportCaseFile`: what the agent already read, for the person it hands over to.
 fn case_file(
     reason: &str,
     money_request: bool,
@@ -926,7 +853,6 @@ fn refuse_answer(reason: &str, key: &str, unanswered: &[Unanswered]) -> Json {
     ])
 }
 
-/// `accountFromState`: money or any key but the three refuses, so does a blank field or somebody else's account.
 fn account_from_state(state: &Value, requester: &str) -> Result<(), &'static str> {
     let keys: Vec<&str> = match state {
         Value::Object(fields) => fields.iter().map(|(k, _)| k.as_str()).collect(),
@@ -951,8 +877,6 @@ fn account_from_state(state: &Value, requester: &str) -> Result<(), &'static str
     Ok(())
 }
 
-/// `resolveSupportAskFixtures`, as far as the desk reads it: an account grounding (or a raw account) that does not
-/// project refuses the ask by name.
 fn resolve_ask(ask: &Value, requester: &str) -> Result<(), &'static str> {
     match ask.get("accountGrounding") {
         g @ Value::Object(_) => {
@@ -972,14 +896,11 @@ fn resolve_ask(ask: &Value, requester: &str) -> Result<(), &'static str> {
     }
 }
 
-/// The KB read's own outcome: refused by the guardrail, or what the tool answered.
 enum KbOutcome {
     Guardrail,
     Tool(ToolResult),
 }
 
-/// `runSupportReplySession` as `support.runSession` answers it: the free outcomes before any session, then each ask
-/// through the runtime's `act`, settled and closed on every path.
 fn run_session(cx: &Cx<'_>, law: Option<&Law>) -> Result<Json, RunError> {
     let input = &cx.ctx.input;
     let asset = cx.fee_asset_id();
@@ -1005,7 +926,6 @@ fn run_session(cx: &Cx<'_>, law: Option<&Law>) -> Result<Json, RunError> {
         return free(refuse_answer("kb_plane_ungrounded", UNAVAILABLE, &[]));
     }
     if asks.is_empty() {
-        // The run's `empty`, which the route answers as an ungrounded KB plane.
         return free(refuse_answer("kb_plane_ungrounded", UNAVAILABLE, &[]));
     }
     let Some(desk) = cx.ports.support_desk.as_deref() else {
@@ -1138,10 +1058,6 @@ fn run_session(cx: &Cx<'_>, law: Option<&Law>) -> Result<Json, RunError> {
     })
 }
 
-// ── The live desk port ─────────────────────────────────────────────────────
-
-/// The three wire shapes the desk reads (`supportKbArticleSchema`, `supportTicketSchema`, `accountStateSchema`), as
-/// `scripts/factories/support.mjs` records them from the contracts.
 const SCHEMAS: &str = include_str!("support_schemas.json");
 
 struct Shapes {
@@ -1178,7 +1094,6 @@ fn shapes() -> Option<&'static Shapes> {
         .as_ref()
 }
 
-/// The shapes have no refines.
 struct NoRefines;
 
 impl Refiner for NoRefines {
@@ -1187,7 +1102,6 @@ impl Refiner for NoRefines {
     }
 }
 
-/// `schema.safeParse(value)`: the output, or none when it does not parse (or the shapes are unreadable).
 fn safe_parse(pick: impl Fn(&Shapes) -> usize, value: &Json) -> Option<Value> {
     let s = shapes()?;
     match s.schema.parse(pick(s), Value::from_json(value), &NoRefines) {
@@ -1200,7 +1114,6 @@ fn text(v: &Value, key: &str) -> String {
     v.get(key).as_str().unwrap_or("").to_owned()
 }
 
-/// `encodeURIComponent`.
 fn encode_uri_component(s: &str) -> String {
     s.bytes()
         .map(|b| {
@@ -1213,7 +1126,6 @@ fn encode_uri_component(s: &str) -> String {
         .collect()
 }
 
-/// `unwrapTrpc`: `result.data` (or its `json`) when present, else the body.
 fn unwrap_trpc(body: Json) -> Json {
     let data = match &body {
         Json::Object(_) => body
@@ -1230,14 +1142,9 @@ fn unwrap_trpc(body: Json) -> Json {
     }
 }
 
-/// `createHttpSupportDeskPort`: svc-support's public `searchKb` and the person's own ticket `get` (tRPC), and
-/// svc-identity's `GET /internal/account/:userId`, signed as svc-agents. A transport or shape failure is unreachable
-/// or unread, never an invented article or an active account.
 pub struct DeskHttp {
     pub support_url: String,
-    /// Empty without `IDENTITY_URL`: every account read is unread.
     pub identity_url: String,
-    /// svc-agents to svc-identity.
     pub signer: CallSigner,
     pub fetch: Arc<dyn Fetch>,
 }
@@ -1258,7 +1165,6 @@ impl DeskHttp {
         }
     }
 
-    /// `trpcQuery`: `(ok, status, body)`, the body null when it is not JSON and the status 0 when the fetch failed.
     fn query(
         &self,
         procedure: &str,
@@ -1290,7 +1196,6 @@ impl DeskHttp {
     }
 }
 
-/// The path and query of a URL (`url.pathname + url.search`).
 fn target_of(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     rest.find('/').and_then(|i| rest.get(i..)).unwrap_or("/")
@@ -1363,7 +1268,6 @@ impl Desk for DeskHttp {
             .signer
             .sign("", "GET", target_of(&url), "application/json")
         else {
-            // `signIdentity` throwing inside the try: the read is unreachable.
             return Ok(AccountRead::Unreachable);
         };
         let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];

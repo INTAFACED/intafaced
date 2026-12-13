@@ -1,7 +1,6 @@
 import type { FounderCallFailure } from '@/lib/desk';
 import { explainRefusal, type RefusalView } from '@/lib/refusal-copy';
 
-/** Plain answers for what svc-identity says back to a limit decision. Unknown codes fall to the general answers. */
 const BY_CODE: Readonly<Record<string, Omit<RefusalView, 'code' | 'changed'>>> = {
   'identity.rate_limits_unset': {
     title: 'Rate limits are not set',

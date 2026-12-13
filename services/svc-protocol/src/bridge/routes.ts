@@ -11,12 +11,6 @@ import {
   type BridgeRoute,
 } from '@intafaced/contracts/protocol-bridge';
 
-/**
- * The owner-published bridge route table (D-bridge-chain-03), `deployments/bridge-routes.json`. Which routes exist and which
- * provider carries them is the owner's decision, so the file ships as an empty list and `bridge.routes.list` refuses
- * `bridge.routes_unset`. A route whose end is a mainnet or INTACHAIN is refused at load: no mainnet leg exists before the
- * external audit, and a label is never unlocked by editing a data file. The bridge is non-custodial and holds no key.
- */
 const bridgeRoutesPath = join(dirname(fileURLToPath(import.meta.url)), '../../deployments/bridge-routes.json');
 
 export class BridgeRoutesError extends Error {
@@ -51,19 +45,12 @@ function parseBridgeRoutes(json: unknown): BridgeRoute[] {
   return parsed.data;
 }
 
-/** The published routes; an empty table refuses `bridge.routes_unset` rather than answering an empty list. */
 export function listBridgeRoutes(load: () => unknown = () => JSON.parse(readFileSync(bridgeRoutesPath, 'utf8'))): BridgeRoute[] {
   const routes = parseBridgeRoutes(load());
   if (routes.length === 0) throw new BridgeRoutesError(BRIDGE_ROUTES_UNSET, 'the owner has published no bridge route');
   return routes;
 }
 
-/**
- * The labelled TEST table for the local and test stacks only (OWNER 18, 44): one route between the stack's two local TEST
- * chains (tooling/scripts/local-test-chain.mjs: the app's chain id 84532 and the second, 31337), carrying the TEST bridge
- * token (TestBridgeToken), its provider marked TEST. It is never the owner's table and is read only when `PROTOCOL_BRIDGE_ROUTES=TEST` on a stack whose
- * raw APP_ENV is exactly `dev` or `test`.
- */
 export const TEST_BRIDGE_ROUTES: readonly BridgeRoute[] = Object.freeze([
   {
     from: { chainId: 84532, name: 'TEST chain', kind: 'local' },
@@ -73,10 +60,6 @@ export const TEST_BRIDGE_ROUTES: readonly BridgeRoute[] = Object.freeze([
   },
 ]);
 
-/**
- * Where the route table comes from. Unset reads the shipped owner file. `TEST` selects the labelled TEST table and refuses
- * to boot unless the raw APP_ENV is `dev` or `test`. Any other value refuses to boot.
- */
 export function bridgeRoutesLoader(env: Record<string, string | undefined> = process.env): (() => unknown) | undefined {
   const value = env.PROTOCOL_BRIDGE_ROUTES?.trim() ?? '';
   if (!value) return undefined;

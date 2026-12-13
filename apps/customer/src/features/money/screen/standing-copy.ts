@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Where a person stands on the launch model (J-home-ia-01 #1 #3): Home's total and Assets' total, one rule. English source
-// only. No venue, partner or price-source brand is written here: each name is the one its own source gives.
 export const standingCopy = defineCopy('money.standing', {
   Title: 'Where you stand',
   'No total': 'No total',
@@ -29,6 +27,7 @@ export const standingCopy = defineCopy('money.standing', {
   'Part not valued': 'Not valued: no published price',
   'Part empty': 'Holds nothing',
   'Unread note': 'Left out of the total because it couldn’t be read: {parts}.',
+  'Missing note': 'Left out of the total because they couldn’t be read: {assets}.',
   'Unpriced note': 'Not counted, because no price is published for them: {assets}.',
   'Held stale': 'Stale',
   'Held unknown': 'Not known',
@@ -40,6 +39,7 @@ export const standingCopy = defineCopy('money.standing', {
   'Line partner': 'Partner',
   'Line value': '{part} {value}',
   'Line not known': '{part} not known',
+  'Line missing': '{assets} not known',
   'Line not valued': '{part} not valued',
   'Line reading': '{part} reading…',
   'Line empty': '{part} holds nothing',

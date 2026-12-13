@@ -1,8 +1,3 @@
-/**
- * Scaled order form, ladder preview and cost block. A ladder is N ordinary limit orders sent as one batch; there is no
- * parent object. Every number here is exact decimal rounded to the market's price and amount steps, and the same ids are
- * reused if the same ladder is sent again.
- */
 import { useId, useMemo, useState } from 'react';
 import { Button, Field, Segmented, Switch } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue, Table, type Column } from '@intafaced/ui/lit/templates';
@@ -44,7 +39,6 @@ export function ScaledForm({
   markets: readonly ExecMarket[];
   freeOf: (asset: string) => string | null;
   writer: RoomWriter;
-  /** True while an order of the last ladder is neither confirmed nor ruled out by a status check. */
   unconfirmed?: boolean;
   onRun: (run: ScaledRun | null) => void;
 }) {

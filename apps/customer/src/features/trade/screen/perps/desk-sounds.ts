@@ -6,9 +6,7 @@ import type { DeskEvents } from '../futures/desk-view';
 
 export type DeskSound = 'ready' | 'filled' | 'refused';
 
-/** Each sound's notes, in hertz, played one after the other. */
 const NOTES: Record<DeskSound, readonly number[]> = { ready: [587], filled: [659, 988], refused: [294, 208] };
-/** Plays a sound made by the browser, after any still playing; a browser that blocks or has no audio plays nothing. */
 function playDeskSound(sound: DeskSound): Promise<void> {
   return playTone(NOTES[sound]);
 }
@@ -21,11 +19,6 @@ function refused(answer: ActionResult): boolean {
   return outcome.order?.status === 'rejected' || (outcome.legs ?? []).some((leg) => !leg.accepted || leg.order?.status === 'rejected');
 }
 
-/**
- * The perp desk's sounds, for the choices the person turned on (Loading, Trading): one when the desk is first ready, one
- * for each order that fills and one for each order refused. The fills the account already had when the desk opened play
- * nothing, nor does a fill or an answer heard before, nor another part of an order whose fill was heard.
- */
 export function deskSounds(play: (sound: DeskSound) => unknown = playDeskSound): DeskEvents {
   let readied = false;
   let account: string | null = null;

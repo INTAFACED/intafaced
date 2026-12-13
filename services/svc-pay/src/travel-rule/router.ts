@@ -24,16 +24,13 @@ import {
 } from './schemas.js';
 import { TravelRuleService, type TravelRuleProvider } from './service.js';
 
-/** What a mount supplies besides the founder authority. */
 export type TravelRuleMountDeps = Omit<TravelRuleRouterDeps, 'founderAuthority'>;
 
 export interface TravelRuleRouterDeps {
   readonly founderAuthority: FounderAuthority;
   readonly sql: Sql;
   readonly cipher?: MessageCipher | null;
-  /** No counterparty network is connected; a send then answers `vendor.travelrule`. */
   readonly provider?: TravelRuleProvider | null;
-  /** Tests inject a clock; production uses the wall clock. */
   readonly now?: () => Date;
 }
 
@@ -51,12 +48,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `founderAdmin.travelRule.*` (W-compliance-notices-04): the owner's applicability rules and wait limits, the transfer
- * records, the encrypted message and the send. Founder-only: every procedure is built from `founderProcedure`. No
- * procedure returns a decrypted message, and none can approve, complete or bypass a transfer: `mark` refuses those with
- * `travel_rule.operator_cannot_bypass`.
- */
 export function createTravelRuleRouter(deps: TravelRuleRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new TravelRuleService({ sql: deps.sql, cipher: deps.cipher, provider: deps.provider, now: deps.now });

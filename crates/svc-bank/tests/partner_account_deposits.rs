@@ -1,7 +1,3 @@
-//! Extra deposit addresses through the Rust door against a real Postgres: the checks of the TypeScript's
-//! `deposits/deposit-addresses.db.test.ts`, each test named after its words. The owner's cap and expiry window are TEST
-//! values handed in; custody is a memory port that issues one address per number and keeps the expiry it was first
-//! given, as svc-pay does. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -31,8 +27,6 @@ const HOLDER: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "22222222-2222-4222-8222-222222222222";
 const PAIR: &str = r#""assetId":"USDT","networkId":"testnet""#;
 
-/// `NOW`: 2098-10-24T12:00:00.000Z, far ahead of the database's real `now()` (and before the session's 2099 expiry), so a 30-day address made at
-/// `NOW` stays active whenever the test runs.
 fn now() -> Instant {
     Instant(4064990400000)
 }
@@ -43,7 +37,6 @@ struct Book {
     stored: BTreeMap<String, (String, Option<String>)>,
 }
 
-/// `memoryCustody`: one address per user, asset, network and number, the expiry kept from the first ask.
 #[derive(Clone, Default)]
 struct Memory {
     book: Arc<Mutex<Book>>,
@@ -130,7 +123,6 @@ impl pay::Custody for Memory {
     }
 }
 
-/// `memoryAssetRegistry([registryRow('USDT', { state })])`.
 struct Listed(&'static str);
 
 impl pay::Registry for Listed {
@@ -154,7 +146,6 @@ fn env() -> BTreeMap<String, String> {
         .collect()
 }
 
-/// `caller(custody, userId, owner, registry)`: the door with this custody, the owner's settings and the registry.
 fn door(
     db: &TestDb,
     custody: &Memory,
@@ -243,7 +234,6 @@ fn query(b: &BankDoor, user: &str, path: &str, input: Option<&str>) -> (u16, Jso
     send(b, "GET", &url, "", user)
 }
 
-/// The answer's data, or a panic naming the refusal.
 fn data(answer: (u16, Json)) -> Json {
     assert_eq!(answer.0, 200, "{}", answer.1.compact());
     answer
@@ -254,7 +244,6 @@ fn data(answer: (u16, Json)) -> Json {
         .unwrap()
 }
 
-/// The refusal's own code (`cause.code`), or `ok`.
 fn code(answer: &(u16, Json)) -> String {
     let cause = answer
         .1
@@ -357,7 +346,6 @@ fn lists_the_first_address_and_each_extra_one_with_its_label_and_expiry_numbered
         Json::str("2098-11-23T12:00:00.000Z")
     );
     assert_eq!(field(&savings, "state"), Json::str("active"));
-    // Custody was asked for number 1 with the owner's window from now.
     assert_eq!(
         custody.last(),
         pay::AddressRequest {
@@ -377,7 +365,6 @@ fn lists_the_first_address_and_each_extra_one_with_its_label_and_expiry_numbered
     ));
     assert_eq!(field(&list, "cap"), Json::int(3));
     assert_eq!(field(&list, "expiryDays"), Json::int(30));
-    // The first address, then the newest first.
     let rows: Vec<String> = items(&list)
         .iter()
         .map(|r| {
@@ -398,7 +385,6 @@ fn lists_the_first_address_and_each_extra_one_with_its_label_and_expiry_numbered
             r#"[1,"Savings","2098-11-23T12:00:00.000Z","active"]"#,
         ]
     );
-    // The first address door still returns the first address, never an extra one.
     assert_eq!(
         field(&first(&b, HOLDER), "address"),
         Json::str("test-addr-1111-0")
@@ -422,7 +408,6 @@ fn refuses_beyond_the_cap_with_the_cap_named_asks_custody_for_nothing_and_an_exp
     assert_eq!(custody.asked(), before);
     assert_eq!(count(&db), 3);
 
-    // Number 1 expires: it stays listed as expired, and the next address is number 3, never 1 again.
     db.client()
         .execute(
             "UPDATE bank.deposit_addresses SET expires_at = now() - interval '1 minute' WHERE address_index = 1",
@@ -458,7 +443,6 @@ fn counts_the_first_address_in_the_cap_even_before_it_is_asked_for_and_refuses_o
         code(&create(&b, HOLDER, "")),
         "bank.deposit_address_cap_reached"
     );
-    // Asking for the first address afterwards fills its reserved place: three open, the cap.
     first(&b, HOLDER);
     let active = items(&data(query(&b, HOLDER, "deposits.addresses.list", None)))
         .iter()

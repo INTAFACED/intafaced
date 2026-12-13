@@ -1,23 +1,3 @@
-//! Ported from the TypeScript service's \`recovery-repair-native.test.ts\` ("native matching review repairs"): each of its
-//! seven scenarios (\`bracket\`, \`quote\`, \`quote-pair\`, \`expiry\`, \`gtt\`, \`option\`, \`codec\`) is one test here, on the
-//! real Rust engine over its real file journal on disk. The TypeScript runs each in a child Node process to keep the
-//! production install order of its prototype wrappers; the Rust engine has no install order (its layers are one
-//! chain), so the scenarios run in-process. "Reopen" is what it is in the TypeScript: the engine is dropped (closing
-//! its journal and releasing the writer lock), the file is opened again and a fresh engine recovers from it.
-//!
-//! Where the port differs, by scenario:
-//! - \`quote\` and \`quote-pair\` replace \`fs.fsyncSync\` with one that syncs and then throws. Rust's \`File::sync_all\`
-//!   cannot be replaced from a test, so the journal under the engine is [\`AckLost\`]: a real \`FileJournal\` whose chosen
-//!   append is written and fsynced, and then reported failed, after which it admits nothing (\`journal_io_unknown\`).
-//!   That is exactly what \`FileJournal\` itself does when \`sync_all\` fails after a whole write: the record may be
-//!   durable, it is not admitted, and the latch holds until a reopen.
-//! - The client order id claims those two scenarios assert (\`client_order_id_reuse\` on a retry after reopen) are their
-//!   own tests, the \`defect_*\` ones, named for the defect they first caught: the Rust engine had no claim. It has one
-//!   now (\`src/engine/client_ids.rs\`), rebuilt from the journal on reopen, and they pass.
-//! - \`codec\`'s \`amend({ ..., replace: true })\` refusing \`amend_field_unsupported\` before the journal: \`EngineAmend\` is
-//!   a struct with no \`replace\` (nor any other unknown) field, so no Rust call can carry one; the door's amend schema
-//!   does not read it either. The rest of \`codec\` (the patch codec's omitted fields, its round trip and explicit nulls,
-//!   and replay to the same state) is ported.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -42,16 +22,13 @@ use svc_matching::journal::{
     EngineJournal, FileJournal, JournalCommand, JournalError, JournalRecord,
 };
 
-/// 2026-10-11T00:00:00Z.
 const START_MS: i64 = 1_791_676_800_000;
-/// 2026-10-11T01:30:00Z.
 const LATER_MS: i64 = 1_791_682_200_000;
 
 thread_local! {
     static NOW: Cell<i64> = const { Cell::new(START_MS) };
 }
 
-/// \`clock = () => new Date(instant)\`, \`instant\` settable per test thread.
 fn clock() -> i64 {
     NOW.with(Cell::get)
 }
@@ -68,7 +45,6 @@ fn p(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// \`order(n, accountId, side)\`: a GTC limit of 1 at 100.
 fn order(n: u32, account: &str, side: Side) -> EngineOrder {
     EngineOrder::new(
         id(n),
@@ -117,7 +93,6 @@ impl Bus {
             .collect()
     }
 
-    /// \`fillPayloads(bus)\`.
     fn fill_payloads(&self) -> Vec<Json> {
         self.emitted("orderFilled")
             .into_iter()
@@ -137,9 +112,6 @@ impl Bus {
     }
 }
 
-/// A real file journal whose \`fail_on\`-th append (counted from its making) is written and fsynced and then reported
-/// failed, as \`FileJournal\` reports a \`sync_all\` that fails after a whole write: the record is not admitted, and every
-/// later append is refused \`journal_io_unknown\` until the file is opened again.
 struct AckLost {
     inner: FileJournal,
     fail_on: usize,
@@ -216,7 +188,6 @@ fn temp_dir(prefix: &str) -> PathBuf {
     dir
 }
 
-/// One scenario's journal file, removed when the scenario ends.
 struct Scenario {
     dir: PathBuf,
     path: PathBuf,
@@ -234,7 +205,6 @@ impl Scenario {
         engine_on(Box::new(FileJournal::open(&self.path).unwrap()), bus)
     }
 
-    /// \`reopen()\`: a fresh engine and bus on the journal opened again, recovered.
     fn reopen(&self) -> (MatchingEngine, Bus) {
         let bus = Bus::default();
         let mut recovered = self.live(bus.clone());
@@ -279,8 +249,6 @@ fn text(j: Option<&Json>) -> String {
         other => panic!("not text: {other:?}"),
     }
 }
-
-// ── bracket ─────────────────────────────────────────────────────────────
 
 #[test]
 fn bracket_preserves_actual_effects_and_durable_replay() {
@@ -352,9 +320,6 @@ fn bracket_preserves_actual_effects_and_durable_replay() {
     assert_eq!(recovered_bus.fill_keys(), bus.fill_keys());
 }
 
-// ── quote ───────────────────────────────────────────────────────────────
-
-/// The \`quote\` scenario up to its reopen: the one-sided quote's only append is written and its ACK lost.
 fn quote_ack_lost(s: &Scenario) -> MatchingEngine {
     let bus = Bus::default();
     let journal = AckLost::open(&s.path, 1, "actual fsync ACK lost");
@@ -414,13 +379,8 @@ fn defect_quote_a_reopened_engine_refuses_the_durable_quotes_client_id() {
     assert_eq!(live_ids(&recovered, "Q"), [id(20)]);
 }
 
-// ── quote-pair ──────────────────────────────────────────────────────────
-
-/// The \`quote-pair\` scenario up to and through its reopen: the bid takes half the maker and rests, the ask's append
-/// is written and its ACK lost.
 fn quote_pair_ack_lost(s: &Scenario) -> MatchingEngine {
     let bus = Bus::default();
-    // Append 1 is the maker, 2 the bid, 3 the ask.
     let journal = AckLost::open(&s.path, 3, "second quote fsync ACK lost");
     let mut engine = engine_on(Box::new(journal), bus.clone());
     engine
@@ -444,7 +404,6 @@ fn quote_pair_ack_lost(s: &Scenario) -> MatchingEngine {
         error.to_string().contains("second quote fsync ACK lost"),
         "{error}"
     );
-    // The bid's print stands and is not undone.
     assert_eq!(bus.fill_payloads().len(), 1);
     assert_eq!(bus.emitted("orderCancelled").len(), 0);
     assert_eq!(live_ids(&engine, "Q"), [id(62)]);
@@ -483,8 +442,6 @@ fn defect_quote_pair_a_reopened_engine_refuses_both_durable_quote_client_ids() {
     }
     assert_eq!(records_of(&recovered, "submit").len(), 3);
 }
-
-// ── expiry and gtt ──────────────────────────────────────────────────────
 
 fn amended_deadline_replays(tif: Tif) {
     let s = Scenario::new();
@@ -542,8 +499,6 @@ fn expiry_preserves_actual_effects_and_durable_replay() {
 fn gtt_preserves_actual_effects_and_durable_replay() {
     amended_deadline_replays(Tif::Gtt);
 }
-
-// ── option ──────────────────────────────────────────────────────────────
 
 const OPTION_EXPIRY: &str = "2026-12-31T00:00:00Z";
 
@@ -604,8 +559,6 @@ fn option_preserves_actual_effects_and_durable_replay() {
     assert_eq!(recovered_bus.fill_payloads(), bus.fill_payloads());
     assert_eq!(recovered.resting_order_count(), 0);
 }
-
-// ── codec ───────────────────────────────────────────────────────────────
 
 #[test]
 fn codec_preserves_actual_effects_and_durable_replay() {

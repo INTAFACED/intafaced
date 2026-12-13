@@ -3,10 +3,6 @@ import type { Announcement, AnnouncementAction } from '@intafaced/contracts';
 import { BANNER_CONFLICT, windowsOverlap } from '@intafaced/contracts/ops-console-announcements';
 import { OpsError } from '../codes.js';
 
-/**
- * An announcement as stored: the wire shape, the business key it was saved under, and the start the founder asked for.
- * `startsAt` is when it shows from: a published window never starts before it was published.
- */
 export interface StoredAnnouncement extends Announcement {
   readonly key: string;
   readonly requestedStartsAt: string;
@@ -23,22 +19,17 @@ export type AnnouncementPatch =
   | { readonly status: 'published'; readonly by: string; readonly at: string; readonly startsAt: string }
   | { readonly status: 'withdrawn'; readonly by: string; readonly at: string };
 
-/** The announcements inside one change: no other change runs until this one returns. */
 export interface LockedAnnouncements {
   byKey(key: string): Promise<StoredAnnouncement | null>;
   byId(id: string): Promise<StoredAnnouncement | null>;
-  /** Published announcements whose window overlaps this one, other than `exceptId`. */
   publishedOverlapping(window: Pick<Announcement, 'startsAt' | 'endsAt'>, exceptId: string | null): Promise<Announcement[]>;
   insert(row: StoredAnnouncement, log: AnnouncementLogEntry): Promise<void>;
   update(id: string, patch: AnnouncementPatch, log: AnnouncementLogEntry): Promise<StoredAnnouncement>;
-  /** A no-op is logged too, so the log shows every attempt. */
   logNoop(id: string, statusAfter: Announcement['status'], log: AnnouncementLogEntry): Promise<void>;
 }
 
 export interface AnnouncementStore {
-  /** Newest first. */
   list(limit: number): Promise<Announcement[]>;
-  /** The published announcement whose window is open at `at`: at most one, by construction. */
   activeAt(at: string): Promise<Announcement | null>;
   change<T>(fn: (locked: LockedAnnouncements) => Promise<T>): Promise<T>;
 }
@@ -83,7 +74,6 @@ export class MemoryAnnouncementStore implements AnnouncementStore {
       publishedOverlapping: async (window, exceptId) =>
         this.rows.filter((r) => r.status === 'published' && r.id !== exceptId && windowsOverlap(r, window)).map(strip),
       insert: async (row, log) => {
-        // The same guard the exclusion constraint gives the SQL store.
         if (row.status === 'published' && this.rows.some((r) => r.status === 'published' && windowsOverlap(r, row))) throw conflict(null);
         this.rows.push(row);
         this.log.push({ ...log, id: row.id });
@@ -151,7 +141,6 @@ const fromRow = (r: Row): StoredAnnouncement => ({
 const COLUMNS =
   'id, key, kind, title, body, action, requested_starts_at, starts_at, ends_at, status, created_by, created_at, published_by, published_at, withdrawn_by, withdrawn_at';
 
-/** The exclusion constraint's refusal (two published windows overlap) is the same typed conflict the desk names. */
 const isOverlap = (err: unknown) => typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23P01';
 
 export class SqlAnnouncementStore implements AnnouncementStore {
@@ -175,7 +164,6 @@ export class SqlAnnouncementStore implements AnnouncementStore {
 
   async change<T>(fn: (locked: LockedAnnouncements) => Promise<T>): Promise<T> {
     return this.sql.begin(async (tx: TransactionSql) => {
-      // One change at a time: the overlap check and the write see the same published set.
       await tx`SELECT pg_advisory_xact_lock(hashtext('ops.console_announcements'))`;
       const one = async (rows: Row[]) => (rows[0] ? fromRow(rows[0]) : null);
       const log = (id: string, entry: AnnouncementLogEntry, statusAfter: string) => tx`

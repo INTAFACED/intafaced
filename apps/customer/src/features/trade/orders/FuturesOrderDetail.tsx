@@ -16,7 +16,6 @@ import { OrderPageFrame, SignedOut, WaitingRows } from './orders-parts';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Read<T> = { status: 'loading' } | { status: 'failed'; failure: Refusal } | { status: 'missing' } | { status: 'ready'; data: T };
-/** The fills one order page lists, newest first; an order with more says so. */
 const FILLS_SHOWN = 200;
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -28,7 +27,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** What placed the order, by name: the conditional order, liquidation step or reverse request it came from. */
 function originRef(order: FuturesOrder, t: FuturesOrdersT): string | null {
   if (!order.originRef) return null;
   if (order.origin === 'liquidation') return t('originRefLiquidation', { ref: order.originRef });
@@ -36,10 +34,6 @@ function originRef(order: FuturesOrder, t: FuturesOrdersT): string | null {
   return t('originRefStop', { ref: order.originRef });
 }
 
-/**
- * One futures order (`/trade/orders/<id>?product=futures`, J-derivatives-04 step 2): where it came from and any label,
- * its terms, what its hold did, and its fills. Read only; cancelling is on the room and the desk.
- */
 export function FuturesOrderDetail({ orderId }: { orderId: string }) {
   const { t } = futuresOrdersCopy.useCopy();
   const orders = ordersCopy.useCopy().t;

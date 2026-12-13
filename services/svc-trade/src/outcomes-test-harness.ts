@@ -7,7 +7,7 @@ import { memoryOutcomeCatalogue, registerOutcomesRest } from './outcomes-rest.js
 import { fakeOrder } from './private-rest.js';
 const EDGE = 'outcomes-rest-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
-export function headers(region: string): Record<string, string> {
+function headers(region: string): Record<string, string> {
   const principal = {
     sub: USER,
     userId: USER,

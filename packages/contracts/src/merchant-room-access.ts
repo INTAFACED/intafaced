@@ -2,10 +2,6 @@ import { z } from 'zod';
 import { payMerchantIdSchema } from './merchant-control.js';
 import { merchantPortalRoleSchema } from './merchant-portal.js';
 
-/**
- * Rooms the business portal opens (M-adv-phantom-order-01).
- * The same ids as the customer registry. A room is never omitted for a role.
- */
 export const MERCHANT_PORTAL_ROOMS = [
   'conversion',
   'conversion-new',
@@ -73,7 +69,6 @@ export const MERCHANT_PORTAL_ROOMS = [
 
 export const merchantPortalRoomSchema = z.enum(MERCHANT_PORTAL_ROOMS);
 
-/** Why a control is off, or that an allowed money control still needs a step-up. */
 export const merchantRoomActionReasonSchema = z.enum(['role', 'kyb', 'step_up', 'inactive', 'session']);
 
 export const merchantRoomActionSchema = z

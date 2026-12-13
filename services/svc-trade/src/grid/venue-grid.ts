@@ -40,28 +40,7 @@ import type { GridPolicy } from './policy.js';
 import { gridClientOrderId } from './types.js';
 import type { VenueGridBot, VenueGridOrder, VenueGridStatus, VenueGridStore } from './venue-grid-store.js';
 
-/**
- * THE SPOT GRID BOT ON THE PERSON'S OWN VENUE ACCOUNT (J-copy-bots-otc-14; CB-bots-02, CB-bots-05, CB-bots-10).
- *
- * Money (J-copy-bots-otc-14 "Money"): INTAFACED holds and moves nothing. The person's coins stay on their own venue
- * account. Each level is one venue limit order on that account, placed under its own business key
- * (`grid:<botId>:<level>:b|s<cycle>`, from which the venue's client order id derives), signed by the grid agent key
- * INTAFACED derives for the person on that account and the person's wallet approves there (the agent permission). The
- * venue lets an agent key place and cancel orders and nothing else: it can never withdraw or approve. Before the key signs
- * a buy, our policy holds the bot to its cap, the investment: the quote every open buy of the bot holds, with this one,
- * never exceeds it. A sell is for the base its own buy received, never more. Each order holds only what the venue locks
- * for it. Grid profit is the sum of closed level pairs, each the sell's quote less the venue's fee and our builder fee,
- * less what the base it sold cost on the buy below it (its fees included), all read from the venue's fills. The ledger
- * posts nothing here: our builder fee on each fill is posted once by the builder-fee poster (builder-fee-poster.ts),
- * which reads the fills of every order our door stored.
- *
- * Crash points (whose funds are stranded? none, ever): an order row is written before its key signs; the door stores the
- * signed bytes before they are sent, and the next pass reads the venue's record by the key first and re-sends only those
- * bytes. Everything rests or fills on the person's own account, which their wallet controls; a stop cancels what is open.
- */
-
 const GRID_AGENT_NAME = 'grid-bots';
-/** The grid agent permission's business key on one venue account. */
 export const gridAgentKey = (owner: string, agentAddress: string) => serverAgentApprovalKey('grid-bots', owner, agentAddress);
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
@@ -76,17 +55,13 @@ export interface VenueGridDeps {
   readonly keys?: ServerAgentKeyStore;
   readonly policy: GridPolicy;
   readonly verification: () => BotVerificationPolicy;
-  /** The seed every venue agent key here derives from (TRADE_AGENT_KEY_SEED); blank refuses every venue grid. */
   readonly keySeed: string;
-  /** The person's level, read from identity before each order the bot sends. */
   readonly liveTier: (userId: string) => Promise<Principal['tier']>;
-  /** The person's own freeze, read before each order the bot sends (null: no order is sent). */
   readonly freeze: AccountFreezeRead | null;
   readonly platformPauses?: () => Promise<PauseSnapshot>;
   readonly now: () => Date;
 }
 
-/** A venue grid as the person reads it: its record's reply (`@intafaced/contracts/trade-grid-procedures`). */
 export type VenueGridView = z.output<typeof venueGridSchema>;
 type VenueGridNext = NonNullable<VenueGridView['next']>;
 const NEXT_TYPED_DATA = venueGridSchema.shape.next.unwrap().shape.typedData;
@@ -108,11 +83,6 @@ function requestHash(input: GridCreateInput & { owner: string }): string {
 
 const sumOf = (xs: readonly Amount[]) => xs.reduce((a, b) => add(a, b), ZERO);
 
-/**
- * One closed level pair's profit, from the venue's fills of its buy and its sell: the sell's quote less its fees in the
- * quote, less the share of the buy's cost (its quote and any fee charged in the quote) that the base sold is of the base
- * the buy received net of any fee charged in the base. The cost share is rounded up, so a profit is never overstated.
- */
 export function pairProfit(
   market: Pick<UserVenueMarket, 'baseAsset' | 'quoteAsset'>,
   buy: readonly UserVenueFill[],
@@ -129,7 +99,6 @@ export function pairProfit(
 }
 
 export class VenueGrid {
-  /** Bots this process is driving now, so a create and the tick never place the same level at once. */
   private readonly driving = new Map<string, Promise<unknown>>();
   private readonly keys: ServerAgentKeys;
 
@@ -150,7 +119,6 @@ export class VenueGrid {
     }
   }
 
-  /** The grid agent key INTAFACED holds for one person's grids on one venue account and generation. Derived, never stored. */
   gridKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
     this.requireSeed();
     return this.keys.derive({ kind: 'grid-bots', userId, owner, generation });
@@ -160,7 +128,6 @@ export class VenueGrid {
     return this.deps.platformPauses ? this.deps.platformPauses() : Promise.resolve(NO_PAUSES);
   }
 
-  /** One bot at a time per process: a create, a signature, a stop and the tick for it run one after another. */
   private async locked<T>(botId: string, f: () => Promise<T>): Promise<T> {
     const before = this.driving.get(botId) ?? Promise.resolve();
     const run = before.then(f, f);
@@ -189,7 +156,6 @@ export class VenueGrid {
     return market;
   }
 
-  /** The mid of the venue's best bid and ask; null while either side is empty. */
   private async mark(symbol: string): Promise<Amount | null> {
     const venue = await this.deps.door.venue();
     const book = (await venue.book(symbol, 1)).value;
@@ -239,7 +205,6 @@ export class VenueGrid {
     if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
       throw new GridError('Your account is frozen, so no new grid bot can start', 'trade.bots_grid_not_signing');
     }
-    // The bot's cap is the investment: it must be free on the person's own venue account now, as the venue reports it.
     let free: Amount;
     try {
       free = (await venue.balances(account)).value.find((b) => b.asset === market.quoteAsset)?.free ?? ZERO;
@@ -259,7 +224,6 @@ export class VenueGrid {
         { asset: market.quoteAsset, free: formatAmount(free) },
       );
     }
-    // Every sell carries our builder fee: without the person's approval of it the venue would refuse each sell.
     await this.assertBuilderFeeApproved(account, market.symbol);
 
     this.requireSeed();
@@ -319,21 +283,18 @@ export class VenueGrid {
     }
   }
 
-  /** Whether the venue lists the active grid agent permission on the person's account now. */
   private async permitted(bot: VenueGridBot): Promise<boolean> {
     const { venue, account } = await this.venueOf(bot.owner);
     const status = await this.keys.statusOnVenue({ userId: bot.userId, kind: 'grid-bots', venue, account });
     return status.approved && status.active !== null;
   }
 
-  /** A bot this service stored: read again after a write, so it is there unless its row was removed under it. */
   private async stored(botId: string): Promise<VenueGridBot> {
     const bot = await this.deps.store.find(botId);
     if (!bot) throw new GridError(`grid bot ${botId} not found`, 'trade.grid_not_found');
     return bot;
   }
 
-  /** A signing bot starts once the venue lists its agent permission; a live one places what it is missing. */
   private async advance(principal: Principal, start: VenueGridBot): Promise<VenueGridBot> {
     let bot = start;
     if (bot.status === 'signing') {
@@ -348,7 +309,6 @@ export class VenueGrid {
     return await this.stored(bot.botId);
   }
 
-  /** The person's wallet signed a grid agent permission (approve, renewal or revoke): it is sent once under its key. */
   async submitPermission(
     principal: Principal,
     sent: { botId: string; actionKey: string; signature: VenueSignature },
@@ -407,13 +367,11 @@ export class VenueGrid {
     return out;
   }
 
-  /** CB-bots-05 on the venue: a bot's agent permission can't withdraw, so nothing is asked of the venue and nothing moves. */
   async withdrawProfit(principal: Principal, botId: string): Promise<never> {
     await this.own(principal, botId);
     throw new GridError(WITHDRAW_REFUSED, 'trade.bots_grid_withdraw_not_permitted');
   }
 
-  /** Stops our server-side signing for the grid key once no live or signing bot remains on `(venueId, owner)`. */
   private async stopKeyIfLastUse(userId: string, venueId: string, owner: string): Promise<void> {
     const o = owner.toLowerCase();
     const stillLive = (await this.deps.store.listForUser(userId)).some(
@@ -422,7 +380,6 @@ export class VenueGrid {
     if (!stillLive) await this.keys.stopKey({ userId, venueId, owner: o, kind: 'grid-bots' }, 'last_use_ended');
   }
 
-  /** Stop: no new order; every open order of the bot is cancelled on the venue by its key. What filled stays the person's. */
   async stop(principal: Principal, botId: string): Promise<VenueGridView> {
     const bot = await this.own(principal, botId);
     return this.locked(bot.botId, async () => {
@@ -439,7 +396,6 @@ export class VenueGrid {
         await this.deps.store.setStatus({ botId: bot.botId, status: 'stopped', reason: 'user_stop', at: this.deps.now(), from: LIVE });
         await this.cancelOpen(now, principal.tier);
       } else if (now.status === 'stopped' && (await this.deps.store.orders(bot.botId)).some((o) => o.status === 'open')) {
-        // A stopped bot whose earlier cancel did not get a definite answer still has orders on the venue: Stop finishes them.
         await this.cancelOpen(now, principal.tier);
       }
       await this.stopKeyIfLastUse(now.userId, now.venueId, now.owner);
@@ -447,12 +403,6 @@ export class VenueGrid {
     });
   }
 
-  /**
-   * Account freeze (self, support or staff): stops every live or signing grid bot at once, cancels every resting grid
-   * order on the venue (never touching reduce-only stops, which are never grid orders), stops server-side signing of the
-   * grid key so nothing resumes on lift without a new wallet signature, and prepares `revoke_agent` for the wallet.
-   * Throws if any resting grid order still has no definite cancel answer so the event delivery retries.
-   */
   async applySelfFreeze(userId: string): Promise<void> {
     const bots = await this.deps.store.listForUser(userId);
     const pendingCancels: string[] = [];
@@ -495,7 +445,6 @@ export class VenueGrid {
     }
   }
 
-  /** Every live bot, once: read its orders from the venue, close pairs, place what is missing, pause out of range. */
   async tickAll(): Promise<void> {
     for (const bot of await this.deps.store.live()) {
       try {
@@ -516,7 +465,6 @@ export class VenueGrid {
     let bot = bot0;
     const actor = engineActor(bot.userId, tier);
     await this.readOrders(bot, actor);
-    // A symbol the platform halted stops the bot, with that reason; its open orders are cancelled.
     if (botOrdersHalted(await this.pauses(), bot.symbol)) {
       if (
         await this.deps.store.setStatus({ botId: bot.botId, status: 'stopped', reason: 'platform_halt', at: this.deps.now(), from: LIVE })
@@ -527,7 +475,6 @@ export class VenueGrid {
       return;
     }
     const orders = await this.deps.store.orders(bot.botId);
-    // Each filled buy with no sell yet: its sell one level up, for what the buy received, in range or not.
     for (const buy of orders.filter((o) => o.side === 'buy' && o.status === 'filled')) {
       if (orders.some((o) => o.side === 'sell' && o.levelIndex === buy.levelIndex && o.cycle === buy.cycle)) continue;
       const up = bot.levels[buy.levelIndex + 1];
@@ -552,13 +499,11 @@ export class VenueGrid {
       });
       bot = await this.stored(bot.botId);
     }
-    // The range pause: no new buy while the mark is outside the bounds.
     if (!inRange) return;
     const after = await this.deps.store.orders(bot.botId);
     for (const level of levelsBelowMark(bot.levels, mark)) {
       if (level.index >= bot.gridCount - 1) continue;
       const mine = after.filter((o) => o.levelIndex === level.index);
-      // A level is busy while its buy is open, or its bought pair's sell is not yet filled.
       const busy =
         mine.some((o) => o.status === 'open') ||
         mine.some(
@@ -575,7 +520,6 @@ export class VenueGrid {
       await this.deps.store.setStatus({ botId: bot.botId, status: 'running', reason: null, at: this.deps.now(), from: ['initializing'] });
   }
 
-  /** The venue's fills of one of the bot's orders, by the client order id its key derives. */
   private async fillsOf(bot: VenueGridBot, actor: Principal, orderKey: string): Promise<UserVenueFill[]> {
     const cloid = (await this.deps.door.stored(actor, orderKey))?.prepared.venueClientOrderId;
     if (!cloid) return [];
@@ -588,7 +532,6 @@ export class VenueGrid {
     return buy.feeAsset === bot.baseAsset ? sub(buy.filled, add(buy.venueFee, buy.builderFee)) : buy.filled;
   }
 
-  /** Each open order as the venue reports it now: filled, part filled, or ended; a closed sell's pair profit, from fills. */
   private async readOrders(bot: VenueGridBot, actor: Principal): Promise<void> {
     const market = await this.market(bot.owner, bot.symbol);
     const orders = await this.deps.store.orders(bot.botId);
@@ -634,11 +577,6 @@ export class VenueGrid {
     }
   }
 
-  /**
-   * One level order, written before the key signs. The bot's policy first: a buy only while the quote its open buys hold,
-   * with this one, fits in its investment. A key already stored is sent again only as it was signed. True when our own
-   * door refused the order for good: the order is refused, and the bot stopped with the refusal's words.
-   */
   private async place(
     bot: VenueGridBot,
     actor: Principal,
@@ -699,7 +637,6 @@ export class VenueGrid {
     return false;
   }
 
-  /** The person's level, freeze and region, read again before each order (as an order they send themselves). */
   private async mayTrade(bot: VenueGridBot, tier: Principal['tier']): Promise<boolean> {
     if (!this.deps.freeze || (await this.deps.freeze.frozen(bot.userId))) return false;
     try {
@@ -719,7 +656,6 @@ export class VenueGrid {
     await this.readOrders(bot, actor);
   }
 
-  /** One action on the person's venue account signed by the grid key. `pending` when the venue has not answered definitely. */
   private async sendAsAgent(
     bot: VenueGridBot,
     actor: Principal,
@@ -752,7 +688,6 @@ export class VenueGrid {
       if (err instanceof VenueRefusalError || err instanceof AuthError) return 'refused';
       throw err;
     }
-    // The invariant: every action names the person's own account and the grid key, nothing else.
     if (
       !sameOwner(answer.prepared.account.owner, bot.owner) ||
       answer.prepared.account.subAccount !== null ||
@@ -794,7 +729,6 @@ export class VenueGrid {
             step: 'approve_agent',
             actionKey: answer.actionKey,
             digest: answer.prepared.digest,
-            // Read back through the record's own schema, so what the wallet is asked to sign is the shape the record names.
             typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
           };
       } else if (bot.status === 'stopped' && keyStatus.active === null && keyStatus.pendingRevoke) {
@@ -860,7 +794,6 @@ export class VenueGrid {
         price: formatAmount(o.price),
         qty: formatAmount(o.qty),
         holdAmount: o.side === 'buy' ? formatAmount(mul(o.price, o.qty, 'ceil')) : formatAmount(o.qty),
-        // A refused order is shown as cancelled: it never rested.
         status: o.status === 'refused' ? 'cancelled' : o.status,
         pairProfit: o.pairProfit === null ? null : formatAmount(o.pairProfit),
       })),

@@ -9,9 +9,6 @@ import {
 } from './campaigns-catalogue.js';
 import { ruleLibraryEntrySchema, ruleLibrarySaveInputSchema, ruleTestInputSchema, ruleTestResultSchema } from './campaigns-rules.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-campaigns `ops.*`, one record per call: svc-campaigns mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc' } as const;
 
 export const CAMPAIGNS_OPS_CAMPAIGNS_LIST = defineProcedure({
@@ -32,7 +29,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_LIST = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** One campaign by id, at any age (the list is the newest 200). */
 export const CAMPAIGNS_OPS_CAMPAIGNS_GET = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.get',
@@ -104,7 +100,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_UPDATE = defineProcedure({
   ],
 });
 
-/** submit, approve (a second person), activate, pause, resume, end, close, archive. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.transition',
@@ -126,7 +121,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION = defineProcedure({
   ],
 });
 
-/** Tries a tree on a TEST fixture account: every failing condition by its place. Reads no account, stores nothing. */
 export const CAMPAIGNS_OPS_RULES_TEST = defineProcedure({
   ...base,
   name: 'campaigns.ops.rules.test',
@@ -142,7 +136,6 @@ export const CAMPAIGNS_OPS_RULES_TEST = defineProcedure({
   ],
 });
 
-/** The name's next revision; the same tree again returns the revision it made. */
 export const CAMPAIGNS_OPS_RULES_LIBRARY_SAVE = defineProcedure({
   ...base,
   name: 'campaigns.ops.rules.library.save',

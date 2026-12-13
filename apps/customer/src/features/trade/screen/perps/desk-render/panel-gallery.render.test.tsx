@@ -28,7 +28,6 @@ describe("/trade/perps's panel gallery", () => {
     expect(card('order-entry').textContent).toContain('On the desk');
     press(card('watchlist'));
     expect(panels()).toEqual(TRADE);
-    // A card adds its panel and closes the gallery.
     expect(host.querySelector('[data-testid="perps-gallery"]')).toBeNull();
     for (const type of ['depth', 'tape']) {
       openGallery();
@@ -39,7 +38,6 @@ describe("/trade/perps's panel gallery", () => {
     for (const id of ['perps-depth', 'perps-tape']) expect(panels()).toContain(id);
     expect(host.querySelector('[data-testid="venue-ticket"]')).toBe(ticket);
     expect(size.value).toBe('0.25');
-    // Escape inside the gallery closes it and puts focus back on its key.
     const gallery = host.querySelector<HTMLElement>('[data-testid="perps-gallery"]')!;
     act(() => gallery.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(host.querySelector('[data-testid="perps-gallery"]')).toBeNull();
@@ -60,7 +58,6 @@ describe("/trade/perps's panel gallery", () => {
     press(host.querySelector('[data-testid="perps-book-long"]'));
     expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-ticket'));
     expect(host.querySelector('[data-testid="perps-floating-ticket"] [data-testid="venue-ticket"]')).not.toBeNull();
-    // It opens filled with the ladder's size.
     const values = [...host.querySelectorAll<HTMLInputElement>('[data-testid="venue-ticket"] input')].map((el) => el.value);
     expect(values).toContain('0.01');
   });
@@ -91,7 +88,6 @@ describe("/trade/perps's panel gallery", () => {
       key({ key: 'b', code: 'KeyB' });
       expect(float()!.contains(size)).toBe(true);
       expect(size.value).toBe('0.25');
-      // The trading keys still work beside it.
       key({ key: 's', code: 'KeyS' });
       expect(float()!.querySelector('[data-lit-part="sides"] button[aria-pressed="true"]')?.textContent).toBe('Short');
       act(() => void document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));

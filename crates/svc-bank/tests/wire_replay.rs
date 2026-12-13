@@ -1,9 +1,3 @@
-//! The wire replay. `tests/fixtures/wire-replay.golden/` is what the TypeScript service answered before it was deleted
-//! (through the production Fastify adapter, every dependency a stub) to every tRPC call and every REST door `index.ts`
-//! mounted through an exported register function, with six inputs (absent, null, a wrong type, empty, the schema's
-//! sample, the sample with every field null), from five people (nobody, a person holding no scope, a verified customer,
-//! a holder of every scope, the same in the US) and seven signed services. This sends the same requests, built the same
-//! way, to the Rust door, and every answer must match byte for byte: status and body.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -27,7 +21,6 @@ const SECRET: &str = "a-bank-wire-replay-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-wire-replay-internal-secret-long-enough";
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 
-/// `SCOPES` (`packages/auth/src/scopes.ts`), in its order: the `all` caller holds every one.
 const SCOPES: [&str; 51] = [
     "identity:read",
     "identity:write",
@@ -90,7 +83,6 @@ struct Caller {
     region: &'static str,
 }
 
-/// The people, in the recording's order.
 const CALLERS: [Caller; 5] = [
     Caller {
         name: "anon",
@@ -129,7 +121,6 @@ const CALLERS: [Caller; 5] = [
     },
 ];
 
-/// The signed services, in the recording's order.
 const SERVICES: [&str; 7] = [
     "svc-bank",
     "svc-ops",
@@ -141,7 +132,6 @@ const SERVICES: [&str; 7] = [
 ];
 
 fn serve() -> BankDoor {
-    // The TypeScript replay's process: vitest's NODE_ENV and svc-bank's vitest env.
     let env: BTreeMap<String, String> = [
         ("APP_ENV", "test"),
         ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
@@ -156,29 +146,24 @@ fn serve() -> BankDoor {
         services: ServiceAuth {
             secret: Some(INTERNAL.to_owned()),
             keys: None,
-            // The replay's context binds the body as `accept-both`.
             trpc_bind: BodyBind::AcceptBoth,
         },
         env,
         now: door::system_now,
-        // The replay's `sql` is a stub that refuses every query with its own name.
         store: svc_bank::db::Store::Down("replay stub: sql".to_owned()),
     })
     .unwrap()
-    // The TypeScript replay's `activity` options: a history port (a stub that throws) and the cursor secret.
     .with_activity(svc_bank::activity::Wiring {
         pages: Box::new(svc_bank::activity::pages::NoPages),
         cursor_secret: Some(INTERNAL.to_owned()),
         ..svc_bank::activity::Wiring::none()
     })
-    // The TypeScript replay's `receiptSecret`: the card programme's exports are signed under it.
     .with_card_programme(svc_bank::card_programme::Wiring {
         export_secret: Some(INTERNAL.to_owned()),
         ..svc_bank::card_programme::Wiring::none()
     })
 }
 
-/// `encodePrincipal` of the replay's principal, signed for the caller's region.
 fn person(c: &Caller) -> Vec<(String, String)> {
     let Some(scopes) = c.scopes else {
         return Vec::new();
@@ -209,7 +194,6 @@ fn person(c: &Caller) -> Vec<(String, String)> {
     ]
 }
 
-/// `encodeURIComponent`.
 fn encode_uri_component(s: &str) -> String {
     s.bytes()
         .map(|b| {
@@ -222,7 +206,6 @@ fn encode_uri_component(s: &str) -> String {
         .collect()
 }
 
-/// The replay's masks: tRPC's stack trace as `<stack>`, an opaque failure's fresh reference as `<ref>`.
 fn mask(body: &str) -> String {
     let key = "\"stack\":\"";
     let mut out = body.to_owned();
@@ -245,7 +228,6 @@ fn mask(body: &str) -> String {
     out
 }
 
-/// One request as the TypeScript replay's `send` sends it: `payload` is `None` for no body (a query, a GET).
 fn send(
     door: &BankDoor,
     method: &str,
@@ -270,7 +252,6 @@ fn send(
 
 struct Golden {
     callers: Vec<(String, String, String)>,
-    /// Per call or REST door: the `sample` and `sample-nulls` JSON texts.
     inputs: BTreeMap<String, (String, String)>,
     answers: BTreeMap<String, (u16, String)>,
 }
@@ -339,7 +320,6 @@ fn golden() -> Golden {
     g
 }
 
-/// The six inputs of a call, as the TypeScript replay builds them: `None` is absent, else the JSON text sent.
 fn inputs(samples: &(String, String)) -> [(&'static str, Option<String>); 6] {
     [
         ("absent", None),
@@ -354,7 +334,6 @@ fn inputs(samples: &(String, String)) -> [(&'static str, Option<String>); 6] {
     ]
 }
 
-/// Who sends a request: a person's headers, or a service's signature over the body.
 fn senders(payload: &str) -> Vec<(&'static str, Vec<(String, String)>)> {
     let mut out: Vec<_> = CALLERS.iter().map(|c| (c.name, person(c))).collect();
     for svc in SERVICES {
@@ -376,8 +355,6 @@ fn message(body: &str) -> String {
     }
 }
 
-/// Whether the door itself decides this recorded tRPC answer: a 401, tRPC's own 404, a zod 400, a guard's or a caller's
-/// 403. A 404 with a cause (`This invite link is not known.`) is the handler's.
 fn door_decides(call: &door::Call, status: u16, body: &str) -> bool {
     let m = message(body);
     call.slice == Slice::Door
@@ -466,7 +443,6 @@ fn every_recorded_request_gets_the_recorded_answer() {
             }
         }
     }
-    // The REST doors: each recorded refusal is the door's own; an accepted body is its slice's.
     for rest in &DOORS {
         let name = rest.name();
         let samples = g

@@ -1,13 +1,9 @@
-//! Transitions rebuilt from the journal and the gateway's timestamps (`journal-gaps.ts`). A hole is named, never healed
-//! with an invented cancel or fill.
-
 use service_kit::json::Json;
 
 use super::record::{JournalRecord, is_str};
 
 pub const JOURNAL_GAP: &str = "journal_gap";
 
-/// A time the gateway stamped on an input, with its journal position when it knows one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GatewayStamp {
     pub at: String,
@@ -15,7 +11,6 @@ pub struct GatewayStamp {
     pub kind: Option<String>,
 }
 
-/// A named hole in the tape. A position is a record's whole-number `seq`; one that is not a whole number is `None`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JournalGap {
     pub after_seq: Option<i64>,
@@ -26,7 +21,6 @@ pub struct JournalGap {
 }
 
 impl JournalGap {
-    /// The gap as the TypeScript returns it.
     pub fn to_json(&self) -> Json {
         let seq = |s: Option<i64>| s.map_or(Json::Null, Json::int);
         let at = |a: &Option<String>| a.clone().map_or(Json::Null, Json::String);
@@ -41,7 +35,6 @@ impl JournalGap {
     }
 }
 
-/// The journalled transitions, untouched, and the holes in them.
 #[derive(Debug)]
 pub struct TransitionReconstruction<'a> {
     pub transitions: &'a [JournalRecord],
@@ -64,7 +57,6 @@ fn at_of(record: &JournalRecord) -> Option<String> {
     }
 }
 
-/// The gap between two records, either one absent at an end of the tape.
 pub fn named_gap(after: Option<&JournalRecord>, before: Option<&JournalRecord>) -> JournalGap {
     let after_seq = after.and_then(JournalRecord::seq);
     let before_seq = before.and_then(JournalRecord::seq);
@@ -77,7 +69,6 @@ pub fn named_gap(after: Option<&JournalRecord>, before: Option<&JournalRecord>) 
     }
 }
 
-/// The named hole when `next.seq` is not `prev.seq + 1`; `None` when the tape runs on.
 pub fn seq_gap(prev: &JournalRecord, next: &JournalRecord) -> Option<JournalGap> {
     let runs_on = match (prev.seq(), next.seq()) {
         (Some(p), Some(n)) => p.checked_add(1) == Some(n),
@@ -97,8 +88,6 @@ fn stamp_matches(record: &JournalRecord, stamp: &GatewayStamp) -> bool {
     }
 }
 
-/// The journalled transitions as they are, and a named gap for every seq hole and every gateway stamp the journal
-/// does not hold. It never makes up a submit, cancel, fill or amend.
 pub fn reconstruct_transitions<'a>(
     records: &'a [JournalRecord],
     stamps: &[GatewayStamp],

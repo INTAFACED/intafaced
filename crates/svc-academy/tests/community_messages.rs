@@ -1,7 +1,3 @@
-//! `curriculum/course-messages.db.test.ts` (AC-rooms-04) against Postgres: an enrolled learner's message lands in their
-//! inbox and the staff inbox, unread on the staff side; a staff reply turns the learner's marker on until they open it; a
-//! stranger and a blank owner length refuse by name; a retry is one message; a learner never opens another learner's
-//! conversation.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -30,7 +26,6 @@ const NOW: &str = "2026-10-24T19:00:00.000Z";
 const LATER: &str = "2026-10-24T19:05:00.000Z";
 const LATEST: &str = "2026-10-24T19:10:00.000Z";
 
-/// A published free course, and enrolments for ME and PEER.
 fn course(db: &TestDb) -> String {
     let id = community_support::course(db, "risk-basics", "published", STAFF, NOW);
     for user in [ME, PEER] {
@@ -43,7 +38,6 @@ fn count(db: &TestDb, table: &str) -> String {
     one(db, &format!("SELECT count(*)::text FROM academy.{table}"))
 }
 
-/// `send(messages(max), over)`.
 struct Send<'a> {
     max: Option<i64>,
     course: &'a str,
@@ -142,7 +136,6 @@ fn stores_the_message_in_both_inboxes_unread_for_staff_and_names_vendor_email_fo
         ),
         (conversation.clone(), c, ME.to_owned(), true)
     );
-    // A second message is the same conversation.
     let again = send(
         &store,
         &Send {
@@ -282,7 +275,6 @@ fn keeps_an_unread_reply_unread_when_the_learner_sends_first_answers_a_stored_re
     let Some((db, store)) = setup() else { return };
     let c = course(&db);
     let conversation = s(&send(&store, &Send::default()).unwrap(), "conversationId");
-    // The staff request id equals the learner's: each side has its own.
     staff_reply(
         &store,
         &conversation,

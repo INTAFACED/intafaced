@@ -1,8 +1,3 @@
-/**
- * svc-quant's own entrypoint, booted: `index.ts` imported with its env (no database, a bus that never answers) and its
- * app driven by inject, the way the edge reaches it. What this proves is what the started process serves and
- * trusts, not what its source text says.
- */
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import type { AnyRouter } from '@trpc/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +16,6 @@ import { MODULES } from '@intafaced/config';
 import { missingLake } from './backtest/lake.js';
 import { quantReadyHonesty } from './ready-honesty.js';
 
-/** The tRPC router index.ts mounts, and where: read to ask every query it serves. */
 type ServedTrpc = { prefix: string; router: AnyRouter };
 
 const booted = vi.hoisted(() => ({
@@ -58,7 +52,6 @@ vi.mock('fastify', async (importOriginal) => {
   const real = await importOriginal<typeof import('fastify')>();
   const make = ((options?: FastifyServerOptions) => {
     const app = real.default(options);
-    // The boot is driven by inject: no port is opened.
     Object.defineProperty(app, 'listen', { value: async () => '' });
     booted.apps.push(app);
     app.addHook('onRoute', (route) => void booted.routes.push({ method: route.method, url: route.url }));
@@ -95,7 +88,6 @@ async function boot(overrides: Record<string, string | undefined> = {}) {
   return { app, appRouter: index.appRouter };
 }
 
-/** studio.list with no page size: a person it accepts meets the named page refusal; one it does not is unauthorized. */
 async function studioListAs(app: FastifyInstance, maxLifetimeSeconds = 120, hmacSecret?: string) {
   const person = {
     sub: ACCOUNT,
@@ -106,7 +98,6 @@ async function studioListAs(app: FastifyInstance, maxLifetimeSeconds = 120, hmac
     mfa: false,
     expiresAt: new Date(Date.now() + 600_000),
   } as Parameters<typeof encodeForwardedPrincipal>[0];
-  // With a shared secret, the edge signs the plain principal with HMAC; with its key pair, the forwarded one with Ed25519.
   const raw = hmacSecret === undefined ? encodeForwardedPrincipal(person, maxLifetimeSeconds) : encodePrincipal(person);
   const res = await app.inject({
     method: 'GET',
@@ -121,14 +112,12 @@ async function studioListAs(app: FastifyInstance, maxLifetimeSeconds = 120, hmac
   return (res.json() as { error?: { data?: { code?: string } } }).error?.data?.code;
 }
 
-/** A tRPC procedure that answers a GET: a query. */
 function isQuery(procedure: unknown): boolean {
   if (typeof procedure !== 'function' || !('_def' in procedure)) return false;
   const def: unknown = procedure._def;
   return typeof def === 'object' && def !== null && 'type' in def && def.type === 'query';
 }
 
-/** What the booted process can answer: every plain GET route it registers and every query of its router, asked anonymously. */
 async function everyAnswer(app: FastifyInstance): Promise<Array<{ url: string; status: number; text: string }>> {
   const served = booted.trpc.at(-1);
   if (!served) throw new Error('index.ts mounted no tRPC router');
@@ -187,7 +176,6 @@ describe('svc-quant index.ts, booted', () => {
 
   it('allow-lists no service for the studio: every service in the registries is refused a call with an explicit account', async () => {
     const { appRouter } = await boot();
-    // Booting hands the router no studio allow-list of its own, so the empty default stands.
     expect(booted.routerDeps).toHaveLength(1);
     expect(booted.routerDeps[0]?.studioServiceAllowlist ?? []).toEqual([]);
     const services = [...new Set([...Object.values(MODULES).map((m) => m.service), ...SERVICE_NAMES])].sort();
@@ -227,8 +215,6 @@ describe('svc-quant index.ts, booted', () => {
       expect(res.json()).toMatchObject({ error: 'test_age.unauthenticated' });
     });
 
-    // Under APP_ENV staging or prod the shared config refuses dev material before the door is read; the door's own
-    // APP_ENV refusal is service-kit's test-age.test.ts. NODE_ENV=production passes the config and meets the door.
     it('on under NODE_ENV=production, the service refuses to start', async () => {
       await expect(boot({ TEST_AGE_DOOR: 'on', APP_ENV: 'test', NODE_ENV: 'production' })).rejects.toThrow(
         /TEST_AGE_DOOR=on is a TEST stack's door/,

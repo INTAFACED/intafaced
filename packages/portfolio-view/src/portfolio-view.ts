@@ -1,13 +1,3 @@
-/**
- * Portfolio view — a VIEW over the ledger book plus an indexer half. Not a second book.
- *
- * Law §25:723 / D-S-18: a holding the platform cannot read is ABSENT AND NAMED,
- * never zero. Indexer `positions` is public tRPC keyed by 0x address, not ledger
- * owner UUID. No wallet map lives here, so the chain half is present only when a
- * caller supplies both a usable INDEXER_URL and a 0x `chainAccount` and the
- * fetch returns decimal strings. Anything else is `indexer.portfolio_positions_unwired`.
- * Empty present list is empty, not zero money.
- */
 import { INDEXER_POSITIONS } from '@intafaced/contracts/indexer-procedures';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
 import { z } from 'zod';
@@ -24,7 +14,6 @@ export type IndexerAbsent = typeof INDEXER_ABSENT;
 
 export const CHAIN_ACCOUNT_RE = /^0x[0-9a-fA-F]{40}$/;
 
-/** parseAmount, not a second decimal regex. Blank and non-decimals fail. JSON numbers never reach it. */
 function isDecimalString(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   try {
@@ -42,9 +31,7 @@ export const indexerAbsentSchema = z.object({
 
 export const indexerPositionSchema = z.object({
   market: z.string().min(1).max(64),
-  /** Signed decimal string — negative is short. Never a JSON number. */
   size: z.string().refine(isDecimalString),
-  /** Decimal string. Never a JSON number. */
   entryPrice: z.string().refine(isDecimalString),
 });
 
@@ -60,7 +47,6 @@ export const custodialHoldingSchema = z.object({
   assetId: z.string(),
   kind: z.string(),
   purpose: z.string(),
-  /** Decimal string. Money never crosses as a `number`. */
   amount: z.string().refine(isDecimalString),
 });
 
@@ -81,16 +67,9 @@ export interface PortfolioViewInput {
   readonly ownerType: OwnerType;
   readonly ownerId: string;
   readonly balances: readonly Balance[];
-  /** When omitted, the chain half is named unwired — never a fabricated zero. */
   readonly indexer?: IndexerHalf;
 }
 
-/**
- * Map existing ledger balances into a portfolio view. Read-only: does not post.
- * Does not invent chain amounts. Does not fill an empty custodial book.
- * A caller-supplied indexer is parsed with indexerHalfSchema. Omitted or
- * rejected is named absent — never copied, never a zero amount.
- */
 export function portfolioViewFromLedgerBalances(input: PortfolioViewInput): PortfolioView {
   const supplied = input.indexer === undefined ? undefined : indexerHalfSchema.safeParse(input.indexer);
   return {
@@ -114,7 +93,6 @@ export interface ResolveIndexerHalfInput {
   readonly timeoutMs?: number;
 }
 
-/** Trim and accept only http(s) URLs. Garbage env is unwired, not a boot crash. */
 export function indexerUrlOf(raw: string | undefined): string | undefined {
   if (raw === undefined) return undefined;
   const trimmed = raw.trim();
@@ -141,10 +119,6 @@ function positionsFromWire(raw: unknown): IndexerPosition[] | null {
   return out;
 }
 
-/**
- * HTTP/tRPC to svc-indexer `positions`, by its record (`INDEXER_POSITIONS`). Never invents an address. Never coerces
- * a JSON number into a size. Unreachable / refused / not the record's shape / unset → named unwired.
- */
 export async function resolveIndexerHalf(input: ResolveIndexerHalfInput): Promise<IndexerHalf> {
   const url = indexerUrlOf(input.url);
   const account = input.chainAccount;
@@ -172,10 +146,6 @@ export async function resolveIndexerHalf(input: ResolveIndexerHalfInput): Promis
 
 export type ComposePortfolioViewInput = PortfolioViewInput & ResolveIndexerHalfInput;
 
-/**
- * Custodial from ledger balances; chain half from an already-resolved indexer
- * payload, or from HTTP when URL + 0x account are both usable.
- */
 export async function composePortfolioView(input: ComposePortfolioViewInput): Promise<PortfolioView> {
   const indexer = input.indexer ?? (await resolveIndexerHalf(input));
   return portfolioViewFromLedgerBalances({

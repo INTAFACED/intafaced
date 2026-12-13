@@ -20,18 +20,8 @@ import {
 import { treasuryHolder, treasuryReadTransport, treasuryWriteTransport } from '@/lib/ledger';
 import { firstReversalOf, type FirstReversal } from './model';
 
-/**
- * The console's hops to svc-ops' operator reversals (OPS-ledger-desk-02, J-ops-console-05 #1-#3).
- *
- * The list goes as the signed-in founder (`admin:read`). Asking and running move value, so svc-ops asks for `admin:treasury`,
- * which a founder session never carries: they go on the treasury transport. svc-ops records the credential's holder as the one
- * who asked, and runs a request only for the one who asked it, so this console sends them only while the signed-in founder is
- * that holder, and otherwise says so and sends nothing. Approving goes to identity as the second founder.
- */
-
 const LIST_LIMIT = 20;
 
-/** Why this founder cannot ask for or run a reversal from this console, or null when they can. */
 export function reversalWritesParked(ctx: FounderCallContext): RefusalView | null {
   const transport = treasuryReadTransport();
   if ('reason' in transport) return { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: transport.reason };
@@ -55,7 +45,6 @@ export function reversalWritesParked(ctx: FounderCallContext): RefusalView | nul
   return null;
 }
 
-/** One write on the treasury transport by its record: the record checks the input before it leaves and parses the reply. */
 async function treasuryWrite(
   founderUserId: string,
   record: typeof OPS_LEDGER_REVERSALS_REQUEST | typeof OPS_LEDGER_REVERSALS_EXECUTE,
@@ -81,10 +70,6 @@ export type AskAnswer =
   | { readonly ok: true; readonly reversal: OpsLedgerReversal }
   | { readonly ok: false; readonly refusal: RefusalView; readonly firstReversal: FirstReversal | null };
 
-/**
- * Ask svc-ops to reverse a transaction: it writes the intent row and nothing posts. A refusal as already reversed comes back
- * with the first reversal, read again from svc-ops' own list of requests for that transaction.
- */
 export async function requestReversal(
   ctx: FounderCallContext,
   ask: { readonly originalTxId: string; readonly reason: string; readonly caseRef: string },
@@ -108,7 +93,6 @@ export async function requestReversal(
   return { ok: false, refusal, firstReversal };
 }
 
-/** What svc-ops' row says after a run, in the desk's words. Only `posted` is a success. */
 function reversalReply(reversal: OpsLedgerReversal, requestNo: string, originalTxId: string): ExecuteReply {
   if (reversal.requestNo !== requestNo || reversal.originalTxId !== originalTxId)
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
@@ -124,12 +108,10 @@ function reversalReply(reversal: OpsLedgerReversal, requestNo: string, originalT
       refusal: reversal.reversedBy ? { ...view, body: `${view.body} The ledger named ${reversal.reversedBy}.` } : view,
     };
   }
-  // posting or pending_retry: the ledger has not answered yet. Never a failure, never a success.
   const view = explainRefusal(reversal.code ?? 'ledger.reply_lost', 0, true);
   return { ok: false, refusal: { ...view, changed: 'unknown' } };
 }
 
-/** Run an approved reversal on the treasury transport; svc-ops spends the approval once and asks the ledger. */
 export function reversalExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'ops.ledger.reverse') return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };

@@ -12,26 +12,18 @@ import { academySectionRedirect, academyTabHref, academyTabs, type AcademyRoute 
 import { navigate } from '../../app/location';
 import { useWhenSet } from '../../shared/outside';
 
-/** `/academy` and everything under it. An old `?section=` link is replaced by the tab's own address before anything reads. */
 export function AcademyRoom({ pathname, search, route }: { pathname: string; search: string; route: AcademyRoute }) {
   const redirect = academySectionRedirect(pathname, search);
   useWhenSet(redirect || null, (to) => navigate(to, true));
   const { userId } = useSession();
   if (redirect) return null;
-  // A shared certificate link opens the same public check for everyone, signed in or not.
   if (route.kind === 'verify') return <CertificateVerifyPage code={route.code} />;
-  // A visitor with no account gets the signed-out Academy.
   if (!userId) return <AcademyPublic route={route} />;
   return <Academy route={route} />;
 }
 
-/**
- * The Academy's pages not yet on their Volt template: an assignment, a course discussion and a conversation with a
- * course team. The five tabs are their own rooms (academy-catalogue/).
- */
 function Academy({ route }: { route: AcademyRoute }) {
   const action = useAcademyAction();
-  // Each tab is its own address: a click pushes history, so the back button returns to the previous tab.
   const tab =
     route.kind === 'tab'
       ? route.tab
@@ -42,7 +34,6 @@ function Academy({ route }: { route: AcademyRoute }) {
           : route.kind === 'discussion' || route.kind === 'messages'
             ? 'Rooms'
             : '';
-  // The course-team inbox is a record list on its Volt template: it draws its own title row and the Academy's tabs.
   if (route.kind === 'messages' && !route.conversationId) return <AcademyInboxRoom />;
   return (
     <div className="lt-stack">
@@ -59,7 +50,6 @@ function Academy({ route }: { route: AcademyRoute }) {
         onChange={(next) => {
           action.retire();
           const target = academyTabs.find(([name]) => name === next);
-          // The open tab is already this address: a second push would make Back seem to do nothing.
           if (target && (next !== tab || route.kind !== 'tab')) navigate(academyTabHref(target[0]));
         }}
         label={copyText('academy.academy.sections')}

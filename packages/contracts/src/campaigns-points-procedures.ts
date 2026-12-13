@@ -2,12 +2,8 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { pointsConvertInputSchema, pointsProgrammeSchema, pointsRedeemInputSchema } from './campaigns-points.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-campaigns `points.*`, one record per call: svc-campaigns mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc' } as const;
 
-/** The points programme: its full layout, with every number blank and the owner question named while it is open. */
 export const CAMPAIGNS_POINTS_PROGRAMME = defineProcedure({
   ...base,
   name: 'campaigns.points.programme',
@@ -20,7 +16,6 @@ export const CAMPAIGNS_POINTS_PROGRAMME = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Converting points to cash waits for the owner decision: always refuses, before anything is read or stored. */
 export const CAMPAIGNS_POINTS_CONVERT = defineProcedure({
   ...base,
   name: 'campaigns.points.convert',
@@ -36,7 +31,6 @@ export const CAMPAIGNS_POINTS_CONVERT = defineProcedure({
   ],
 });
 
-/** Redeeming a catalogue reward waits for the owner decision: always refuses, before anything is read or stored. */
 export const CAMPAIGNS_POINTS_REDEEM = defineProcedure({
   ...base,
   name: 'campaigns.points.redeem',

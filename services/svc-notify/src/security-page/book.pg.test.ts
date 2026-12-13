@@ -7,11 +7,6 @@ import { assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { SqlSecurityCheckBook } from './book.js';
 import { shownProtections } from './page.js';
 
-/**
- * The Security page's check readings on the real table. The readings are append-only, so each run writes at its
- * own instants and keeps what it wrote.
- */
-
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? process.env.TEST_DATABASE_URL;
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const FOUNDER = '5ecur1ty-p4ge-1111-4111-8111-111111111111';
@@ -36,7 +31,6 @@ afterAll(async () => {
 describe.skipIf(!URL || !available)('Security page check readings on the shared test database', () => {
   it('keeps one row per instant, refuses a different result there, answers the newest, and stays append-only', async () => {
     const book = new SqlSecurityCheckBook(client!);
-    // Instants in the near past, unique to this run, so a rerun on the same database writes new rows.
     const now = new Date();
     const earlier = new Date(now.getTime() - 120_000);
     const later = new Date(now.getTime() - 60_000);

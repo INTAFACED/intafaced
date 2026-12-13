@@ -12,15 +12,12 @@ import { mountProtocolRecord } from '../record-mount.js';
 import { chainRefusal, classifyChainError, isZeroAddress } from '../chain/availability.js';
 import { factoryAbi, poolAbi } from './abi.js';
 
-/** The reads `readPoolFees` needs, all at one block. `ChainClient` provides them through `poolFeesChain`. */
 export interface PoolFeesChain {
   headBlock(): Promise<bigint>;
-  /** The pool's `token0`, `token1` and `feeBps`; null when the address does not answer as a pool (a revert, or no code). */
   poolFields(
     pool: Address,
     blockNumber: bigint,
   ): Promise<{ token0: Address; token1: Address; feeBps: number; version?: 'v1' | 'v2' } | null>;
-  /** The factory's `getPool(token0, token1, feeBps)`. */
   factoryPool(factory: Address, token0: Address, token1: Address, feeBps: number, blockNumber: bigint): Promise<Address>;
 }
 
@@ -28,7 +25,6 @@ const V2_MARKER_ABI = [
   { type: 'function', name: 'MAX_FEE_BPS', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint16' }] },
 ] as const;
 
-/** A call that reverted or returned nothing: the address answered, but not as a pool. Never a chain outage. */
 const NOT_AN_ANSWER = new Set(['ContractFunctionRevertedError', 'ContractFunctionZeroDataError', 'AbiDecodingZeroDataError']);
 function notAnAnswer(err: unknown): boolean {
   for (let link: unknown = err, depth = 0; link && depth < 8; link = (link as { cause?: unknown }).cause, depth++) {
@@ -37,7 +33,6 @@ function notAnAnswer(err: unknown): boolean {
   return false;
 }
 
-/** `PoolFeesChain` over viem. A refusal from the node itself stays the shared typed chain refusal. */
 export function poolFeesChain(client: () => PublicClient, rpcUrl: () => string, headBlock: () => Promise<bigint>): PoolFeesChain {
   return {
     headBlock,
@@ -48,7 +43,6 @@ export function poolFeesChain(client: () => PublicClient, rpcUrl: () => string, 
           client().readContract({ address: pool, abi: poolAbi, functionName: 'token1', blockNumber }),
           client().readContract({ address: pool, abi: poolAbi, functionName: 'feeBps', blockNumber }),
         ]);
-        // The v2 pool (contracts/liquidity/LiquidityPool.sol) publishes its fee cap; the v1 pool has no such view.
         const version = await client()
           .readContract({ address: pool, abi: V2_MARKER_ABI, functionName: 'MAX_FEE_BPS', blockNumber })
           .then(
@@ -61,8 +55,6 @@ export function poolFeesChain(client: () => PublicClient, rpcUrl: () => string, 
         return { token0, token1, feeBps: Number(feeBps), version };
       } catch (err) {
         if (!notAnAnswer(err)) throw classifyChainError(err, 'poolFields', rpcUrl());
-        // No code at this block is not "not a pool": a node behind the head has not seen a new pool. Only code that
-        // answered, but not as a pool, is a claim about the address.
         const code = await client()
           .getCode({ address: pool, blockNumber })
           .catch((codeErr: unknown) => {
@@ -94,13 +86,6 @@ export function poolFeesChain(client: () => PublicClient, rpcUrl: () => string, 
   };
 }
 
-/**
- * Who gets a factory pool's fees, from the pool's own fee fields at one block (D-fees-governance-04 (a)). The factory
- * deploys `ConstantProductPool` (v1) or `LiquidityPool` (v2), whose swap fee stays in the pool for its liquidity
- * providers and which have no fee recipient (`src/amm/invariants.test.ts` fails the build if one appears). So the
- * whole fee is the LPs' and there is no third share. An address the factory did not create gets no claim at all: it
- * refuses `protocol.not_factory_pool`, since any contract can answer `feeBps()`.
- */
 async function readPoolFees(chain: PoolFeesChain, factory: Address, pool: Address): Promise<ProtocolPoolFees> {
   const blockNumber = await chain.headBlock();
   const fields = await chain.poolFields(pool, blockNumber);
@@ -125,17 +110,10 @@ async function readPoolFees(chain: PoolFeesChain, factory: Address, pool: Addres
 
 export interface PoolFeesRouterDeps {
   chain: PoolFeesChain;
-  /** `PROTOCOL_AMM_FACTORY_ADDRESS`. Zero refuses. */
   factory: () => Address;
-  /** Shapes a chain refusal the way the rest of the router does. */
   toTrpcError: (err: unknown) => TRPCError;
 }
 
-/**
- * `protocol.amm.poolFees` and `protocol.amm.requestProtocolFee` (D-fees-governance-04 (a), (b)). Public chain reads
- * behind the same permissionless guard as `amm.pairs`. The request moves nothing and records nothing: with the owner's
- * fee policy blank, it refuses by name and lists the fields the owner must publish first.
- */
 export function createPoolFeesProcedures(deps: PoolFeesRouterDeps) {
   return {
     poolFees: mountProtocolRecord(PROTOCOL_AMM_POOL_FEES, async ({ input }) => {

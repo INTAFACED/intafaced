@@ -4,11 +4,6 @@ import { getAddress as toChecksum, type Address } from 'viem';
 import type { AddressReportKind } from '@intafaced/contracts/protocol-address-risk';
 import type { AddressRiskStore, LabelRecord, NewReport, ReportRecord, TokenStanding } from './risk.js';
 
-/**
- * Postgres `AddressRiskStore` over `protocol.address_labels` and `protocol.address_reports` (20261107073648). A report is
- * one row whose open-unique index on its business key refuses a second open report by the same person for the same address;
- * the row is the compliance queue's row, so the write and the queue are one statement.
- */
 type LabelRow = {
   kind: LabelRecord['kind'];
   value: string;
@@ -32,7 +27,6 @@ type ReportRow = {
   inserted: boolean;
 };
 
-// The service's client is shared with drizzle, which reads timestamps back as text.
 const at = (value: Date | string) => new Date(value);
 
 const stamp = z.union([z.date(), z.string()]);
@@ -74,7 +68,6 @@ export class PostgresAddressRiskStore implements AddressRiskStore {
         DO UPDATE SET duplicates_refused = protocol.address_reports.duplicates_refused + 1, updated_at = now()
       RETURNING id, idempotency_key, chain_id, address, reporter_id, kind, evidence_url, note, created_at, (xmax = 0) AS inserted`;
     const row = rows[0];
-    // A second open report by the same person is refused, and counted on the open one so the queue can say so.
     if (!row || !row.inserted) return { kind: 'duplicate' };
     return {
       kind: 'created',

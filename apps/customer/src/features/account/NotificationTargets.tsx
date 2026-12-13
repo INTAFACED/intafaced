@@ -12,6 +12,8 @@ import { notificationTargetsCopy as copy } from './notification-targets-copy';
 import './notification-targets.css';
 import { useMounted } from '../../shared/outside';
 import { useLifetime } from '../../shared/lifetime';
+import { Stamp } from '../../shared/Stamp';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Channel = ProcedureInput<typeof NOTIFY_REMOVE_TARGET>['channel'];
 type Target = ProcedureOutput<typeof NOTIFY_TARGETS>[number];
@@ -91,8 +93,6 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
         onChanged();
         return;
       }
-      // The mounted writes have no version/address precondition. This fresh
-      // owner read narrows the race; it cannot provide atomic compare-and-set.
       let outcome: ApiResult<unknown>;
       if (action.kind === 'register') {
         const result = await api.call(
@@ -134,7 +134,6 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
         setFailure(outcome);
         setNote({ key: outcome.reason === 'uncertain' ? 'unknown' : 'requestRefused', channel: id });
       }
-      // A response is historical evidence, never the current target projection.
       read.reload();
       onChanged();
     } finally {
@@ -185,7 +184,7 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
             <p>
               <Copy k="expiry" />:{' '}
               <time lang="" dateTime={note.expiresAt}>
-                {note.expiresAt}
+                <Stamp at={note.expiresAt} />
               </time>
             </p>
           )}
@@ -201,7 +200,7 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
           <ServiceFailure result={failure} />
           {failure.code && (
             <p>
-              <Copy k="serviceCode" />: <span lang="">{failure.code}</span>
+              <Copy k="serviceCode" />: <RefusalReference code={failure.code} />
             </p>
           )}
         </>

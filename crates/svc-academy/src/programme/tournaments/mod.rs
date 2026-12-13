@@ -1,12 +1,3 @@
-//! Tournament ladders, Stage-1 without prize money (`services/svc-academy/src/tournaments`, the tournament half of
-//! `academy-service.ts`, and `router.ts`'s "Tournament ladders Stage-1"): seasons, standings, the freeze snapshot, the
-//! calendar, the honesty policy and the refused prize plane.
-//!
-//! [`handle`] is the router: each call's handler in the TypeScript's order, with [`crate::programme::method`] right
-//! before each `academy.<method>()` call and the approval consumed first on the four dual-control writes. Each answer
-//! is built in its output schema's key order. The pure parts are `ladder`, `lifecycle`, `bulk`, `calendar`, `prize`,
-//! `policy` and `limits`; the SQL is `service`.
-
 pub mod bulk;
 pub mod calendar;
 pub mod ladder;
@@ -40,7 +31,6 @@ fn iso(ms: i64) -> Json {
     Json::str(Instant(ms).iso())
 }
 
-/// `seasonOut` (and `.extend({ confirmOperatorId })`).
 fn season_json(s: &SeasonRecord, confirm: Option<&str>) -> Json {
     let mut fields = vec![
         ("id".to_owned(), Json::str(s.id.as_str())),
@@ -60,7 +50,6 @@ fn season_json(s: &SeasonRecord, confirm: Option<&str>) -> Json {
     Json::Object(fields)
 }
 
-/// `standingOut`.
 fn ranked_json(r: &RankedStanding) -> Json {
     Json::obj([
         ("seasonId", Json::str(r.season_id.as_str())),
@@ -71,7 +60,6 @@ fn ranked_json(r: &RankedStanding) -> Json {
     ])
 }
 
-/// `standingOut.omit({ rank: true })` (and `.extend({ confirmOperatorId })`).
 fn standing_json(r: &StandingRecord, confirm: Option<&str>) -> Json {
     let mut fields = vec![
         ("seasonId".to_owned(), Json::str(r.season_id.as_str())),
@@ -85,7 +73,6 @@ fn standing_json(r: &StandingRecord, confirm: Option<&str>) -> Json {
     Json::Object(fields)
 }
 
-/// `freezeSnapshot`'s nullable output.
 fn snapshot_json(s: Option<&StoredSnapshot>) -> Json {
     let Some(s) = s else {
         return Json::Null;
@@ -127,7 +114,6 @@ fn date_of(input: &Value, key: &str) -> Option<i64> {
     }
 }
 
-/// `consumeOperatorApproval`: the identity-issued approval for `action`, consumed once; the display-only confirm id.
 fn consume(
     ctx: &Ctx<'_>,
     ids: &ApprovalIds,
@@ -145,7 +131,6 @@ fn consume(
     Ok(consumed.approver_id.unwrap_or(consumed.requester_id))
 }
 
-/// The approval ids the door checked, or this call's own check where the door's table does not gate it.
 fn approval_ids(ctx: &Ctx<'_>) -> Result<ApprovalIds, Refusal> {
     match &ctx.approval {
         Some(ids) => Ok(ids.clone()),
@@ -153,7 +138,6 @@ fn approval_ids(ctx: &Ctx<'_>) -> Result<ApprovalIds, Refusal> {
     }
 }
 
-/// The patches as zod returned them: `{ userId, score }`, each a guid and an integer.
 fn patches_of(input: &Value) -> Vec<ScorePatch> {
     input
         .get("patches")
@@ -169,7 +153,6 @@ fn patches_of(input: &Value) -> Vec<ScorePatch> {
         .collect()
 }
 
-/// `JSON.stringify(input.patches)`.
 fn patches_text(patches: &[ScorePatch]) -> String {
     Json::Array(
         patches
@@ -185,7 +168,6 @@ fn patches_text(patches: &[ScorePatch]) -> String {
     .compact()
 }
 
-/// `tournamentPrizePlane`.
 fn prize_plane() -> Answer {
     let mut intents = Vec::new();
     for kind in PrizeIntentKind::ALL {
@@ -229,7 +211,6 @@ fn prize_plane() -> Answer {
     ])))
 }
 
-/// `tournamentPrizeIntent`: always the closed refuse, as data.
 fn prize_intent(input: &Value) -> Answer {
     let kind = PrizeIntentKind::parse(text(input, "kind")).unwrap_or(PrizeIntentKind::FundPool);
     let d = decide_prize_intent(kind);

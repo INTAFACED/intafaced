@@ -1,28 +1,13 @@
-/**
- * Proportional futures close.
- *
- * The slice's realised P&L is the full-close P&L minus the P&L the remainder
- * would still show at the same mark, both rounded by `unrealizedPnl` (truncation
- * toward zero, the same division a full close already posts). Any later split of
- * the remainder uses the same rule, so the pieces sum to the one-shot close.
- *
- * Margin uses the same truncation: the remainder keeps `margin * remainQty / size`,
- * and the slice is what is left. The two shares sum to the margin that was there.
- * When a partial close's loss exceeds the slice's margin, the excess draws from
- * the position's remaining margin before touching the insurance fund, reducing
- * `remainMargin` by the extra draw so `fromMargin + residualRelease + remainMargin`
- * always equals the starting margin.
- */
 import type { Amount } from '@intafaced/ledger-client';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresProfitCall, futuresReleaseCall } from './close-calls.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 
-export const CLOSE_QUANTITY_INVALID = 'trade.close_quantity_invalid' as const;
-export const CLOSE_QUANTITY_EXCEEDS_SIZE = 'trade.close_quantity_exceeds_size' as const;
-export const CLOSE_QUANTITY_LOT_STEP = 'trade.close_quantity_lot_step' as const;
-export const LOT_SIZE_UNSET = 'trade.lot_size_unset' as const;
-export const CLOSE_QUANTITY_MARGIN_DUST = 'trade.close_quantity_margin_dust' as const;
+const CLOSE_QUANTITY_INVALID = 'trade.close_quantity_invalid' as const;
+const CLOSE_QUANTITY_EXCEEDS_SIZE = 'trade.close_quantity_exceeds_size' as const;
+const CLOSE_QUANTITY_LOT_STEP = 'trade.close_quantity_lot_step' as const;
+const LOT_SIZE_UNSET = 'trade.lot_size_unset' as const;
+const CLOSE_QUANTITY_MARGIN_DUST = 'trade.close_quantity_margin_dust' as const;
 
 export type CloseQuantityCode =
   | typeof CLOSE_QUANTITY_INVALID
@@ -76,7 +61,6 @@ export interface ProportionalFigures {
   readonly initialSlice: Amount;
 }
 
-/** Conserving split. Remainder gets the truncated share; the slice gets the dust. */
 export function proportionalCloseFigures(input: {
   side: 'long' | 'short';
   size: Amount;
@@ -114,9 +98,7 @@ export type ProportionalClosePlan =
       readonly fromMargin: Amount;
       readonly fromInsurance: Amount;
       readonly residualRelease: Amount;
-      /** The close's legs on the ledger's `postRecipe` door, in posting order. */
       readonly calls: PostRecipeCall[];
-      /** The profit leg's id, when the close realises a profit. */
       readonly profitId: string | null;
     }
   | { readonly close: false; readonly code: CloseQuantityCode; readonly reason: string };

@@ -22,14 +22,6 @@ import { useHydrated } from '@/lib/use-hydrated';
 import { StateChip } from './campaigns-desk';
 import './desk.css';
 
-/**
- * CAMPAIGN WATCH (J-campaigns-17; CM-campaign-admin-01, -02, CM-campaign-types-03).
- *
- * The overview of running campaigns and one campaign at a time, as svc-campaigns counted them on this read: no figure is
- * the console's own. A budget shows its limit as reserved plus spent plus left; nothing on this desk moves money. Codes
- * made in a batch are shown here once, to download, and are never stored in plain text by svc-campaigns or this console.
- */
-
 type Refusal = Extract<RuleAnswer<never>, { ok: false }>;
 
 function Refused({ refusal, testId }: { refusal: Refusal; testId: string }) {
@@ -277,7 +269,6 @@ function Batches({ view, reload }: { view: WatchCampaign; reload: () => Promise<
       new Blob([['code', ...fresh.codes].join('\n') + '\n'], { type: 'text/csv' }),
       `${fresh.reference.replace(/[^A-Za-z0-9._-]/g, '_')}-codes.csv`,
     );
-    // The codes leave the page with the file: nothing here can show them again.
     setFresh(null);
     setNotice('The codes were downloaded. They are not stored anywhere, so this was the only download.');
   };
@@ -662,7 +653,6 @@ export function CampaignsWatch({ initial }: { initial: WatchInitial }) {
           </p>
         </div>
       </div>
-      {/* Every control waits for React: a click on the served HTML would do nothing (intafaced#10477). */}
       <fieldset className="dk dk-fieldset" disabled={!hydrated} data-testid="watch-controls">
         <div className="dk-row">
           <a href="/more-ops/campaigns">Campaigns desk</a>

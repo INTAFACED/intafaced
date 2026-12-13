@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Scam reports, complaints and bereavement reports (BK-safe-02 and BK-safe-03, J-bank-18 #3 #5 #6). English source; other languages fall back to English.
-// No service sentence is shown: a refusal is worded here and its code shown small.
 const en = {
   complaintTitle: 'Make a complaint',
   complaintDescription:

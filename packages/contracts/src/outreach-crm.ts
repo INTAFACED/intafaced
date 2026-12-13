@@ -1,10 +1,5 @@
 import { z } from 'zod';
 
-/**
- * Public intake and private CRM boundary, owned by svc-ops.
- * These records describe enquiries, never accounts, balances or received funds.
- * Capture success requires durable persistence; validation alone is not capture.
- */
 export const outreachAudienceSchema = z.enum(['investor', 'trader', 'merchant', 'academy', 'partner']);
 export type OutreachAudience = z.infer<typeof outreachAudienceSchema>;
 
@@ -29,7 +24,6 @@ function unique<T extends z.ZodTypeAny>(schema: T, max: number) {
     .refine((values) => new Set(values).size === values.length, 'Duplicate selections are not allowed');
 }
 
-/** Decimal strings only. A stated contribution is indicative, not a balance. */
 export const outreachIndicativeAmountSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('undecided') }).strict(),
   z
@@ -115,7 +109,6 @@ const partnerAnswers = z
   })
   .strict();
 
-/** Version is pinned to the published questions; unknown versions refuse. */
 export const outreachQuestionnaireSchema = z.discriminatedUnion('audience', [
   z.object({ audience: z.literal('investor'), version: z.literal(1), answers: investorAnswers }).strict(),
   z.object({ audience: z.literal('trader'), version: z.literal(1), answers: traderAnswers }).strict(),
@@ -137,12 +130,6 @@ export const outreachContactCaptureSchema = z
   .strict();
 export type OutreachContactCapture = z.infer<typeof outreachContactCaptureSchema>;
 
-/**
- * Client-generated 256-bit capability, independent of the request ID.
- * Persist only its hash. Never log, put in analytics URLs, or return through
- * a contact lookup. Retries must authenticate this same capability before
- * replaying a result; a request ID or email is not continuation authority.
- */
 export const outreachContinuationTokenSchema = z
   .string()
   .regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/, 'Expected a canonical 256-bit capability');
@@ -152,7 +139,6 @@ export const outreachCaptureInputSchema = z
     requestId: id,
     continuationToken: outreachContinuationTokenSchema,
     contact: outreachContactCaptureSchema,
-    /** Untrusted opaque hint; the server resolves it to a campaign, never an identity. */
     sourceKey: z
       .string()
       .regex(/^[A-Za-z0-9_-]{16,128}$/)
@@ -164,7 +150,6 @@ export type OutreachCaptureInput = z.infer<typeof outreachCaptureInputSchema>;
 export const outreachContinuationInputSchema = z.object({ submissionId: id, continuationToken: outreachContinuationTokenSchema }).strict();
 export type OutreachContinuationInput = z.infer<typeof outreachContinuationInputSchema>;
 
-/** No canonical contact ID, email membership, pipeline state or staff data. */
 export const outreachCaptureReceiptSchema = z
   .object({ submissionId: id, revision: z.number().int().positive(), capturedAt: timestamp, continuationExpiresAt: timestamp })
   .strict();
@@ -200,14 +185,12 @@ function validateSubmission(draft: z.infer<z.ZodObject<typeof submissionFields>>
   }
 }
 
-/** Returned only after validating an unexpired continuation capability. */
 export const outreachDraftSchema = z
   .object({ ...submissionFields, continuationExpiresAt: timestamp })
   .strict()
   .superRefine(validateSubmission);
 export type OutreachDraft = z.infer<typeof outreachDraftSchema>;
 
-/** Staff can read the original answers without obtaining a prospect's capability. */
 export const crmSubmissionSchema = z
   .object({ ...submissionFields, contactId: id })
   .strict()
@@ -234,7 +217,6 @@ export const crmContactSchema = z
     emailEvidence: crmEmailEvidenceSchema,
     organisationIds: z.array(id).max(50),
     interests: unique(outreachAudienceSchema, 5),
-    /** Requires verified ownership or an attributed operator action; never email equality alone. */
     platformIdentity: z
       .object({
         userId: id,
@@ -274,7 +256,6 @@ const opportunityFields = {
   updatedAt: timestamp,
 };
 
-/** Closing an opportunity never implies payment or allocates equity. */
 export const crmOpportunitySchema = z
   .discriminatedUnion('audience', [
     z
@@ -307,7 +288,6 @@ export const crmOpportunitySchema = z
   });
 export type CrmOpportunity = z.infer<typeof crmOpportunitySchema>;
 
-/** Validate against the persisted audience, not an audience supplied by the caller. */
 export function crmStageFitsAudience(audience: OutreachAudience, stage: CrmOpportunityStage): boolean {
   return (audience === 'investor' ? crmInvestorStageSchema : crmCommunityStageSchema).safeParse(stage).success;
 }
@@ -335,10 +315,6 @@ export const crmStageChangeInputSchema = z
   });
 export type CrmStageChangeInput = z.infer<typeof crmStageChangeInputSchema>;
 
-/**
- * Edits the pending next action only: no stage change and no reason. The service writes the "next_action_changed"
- * activity (note = description, referenceId = dueAt) and replaces the pending next-action task.
- */
 export const crmNextActionInputSchema = z
   .object({
     requestId: id,
@@ -365,7 +341,6 @@ export const crmActivitySchema = z
       'call_booked',
       'email_status',
     ]),
-    /** Filled by the authenticated service; input schemas never accept an operator identity. */
     actor: z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('operator'), userId: id }).strict(),
       z.object({ kind: z.literal('prospect'), submissionId: id }).strict(),
@@ -391,7 +366,6 @@ export const crmTaskSchema = z
   .strict();
 export type CrmTask = z.infer<typeof crmTaskSchema>;
 
-/** Free/unconfigured is unavailable, never a successful sync with zero views. */
 export const crmEngagementSyncSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('disabled'), reason: z.enum(['api_access_unavailable', 'unconfigured']) }).strict(),
   z.object({ status: z.literal('not_started') }).strict(),
@@ -412,14 +386,9 @@ export const crmListInputSchema = z
   .strict();
 export type CrmListInput = z.infer<typeof crmListInputSchema>;
 
-/** Private list companions avoid one authenticated detail request per visible row. */
 export const crmSubmissionSummarySchema = z
   .object({ submissionId: id, completedAt: timestamp.nullable(), organisationName: shortText.nullable() })
   .strict();
-/**
- * Present only for a search whose match came through a merged-away (alias) contact rather than the visible one:
- * the old name the founder typed part of, so the row can say "also: <old name>".
- */
 export const crmAliasMatchSchema = z.object({ opportunityId: id, name: z.string().min(1).max(120) }).strict();
 export type CrmAliasMatch = z.infer<typeof crmAliasMatchSchema>;
 export const crmOpportunityPageSchema = z
@@ -468,7 +437,6 @@ export const crmAssignmentInputSchema = z
   .strict();
 export type CrmAssignmentInput = z.infer<typeof crmAssignmentInputSchema>;
 
-/** One outbox row for a submission, as svc-ops `outreach.getOpportunity` lists it (its column names, times as ISO strings). */
 export const crmDeliverySchema = z.object({
   id: z.string(),
   business_key: z.string(),
@@ -482,7 +450,6 @@ export const crmDeliverySchema = z.object({
 });
 export type CrmDelivery = z.infer<typeof crmDeliverySchema>;
 
-/** svc-ops `outreach.getOpportunity`: one opportunity with everything recorded around it, or null when there is none. */
 export const crmOpportunityDetailSchema = z
   .object({
     opportunity: crmOpportunitySchema,
@@ -496,7 +463,6 @@ export const crmOpportunityDetailSchema = z
   .nullable();
 export type CrmOpportunityDetail = z.infer<typeof crmOpportunityDetailSchema>;
 
-/** Capture must not expose staff records; staff methods require real authenticated authority. */
 export interface OutreachCrmContract {
   capture(input: OutreachCaptureInput): Promise<OutreachCaptureReceipt>;
   resume(input: OutreachContinuationInput): Promise<OutreachDraft>;

@@ -1,36 +1,3 @@
-/**
- * THE HOSTED CHECKOUT PAGE.
- *
- * This is the only public, unauthenticated, value-bearing surface svc-pay
- * serves. It renders to somebody who is not logged in, who did not choose to
- * trust us, and who may be an attacker — so the rules it is written to are:
- *
- *   NO SECRETS AND NO ENUMERATION. Merchant ids, link ids, payment ids, profile
- *   configuration and rail adapter ids never reach the browser. What a payer
- *   gets is a label, an amount, and — once a session exists — one rail reference
- *   that belongs to them alone.
- *
- *   NO CLIENT-SIDE AMOUNT. On a fixed-amount link the amount is not in the form
- *   at all, not even as a hidden field: the server reads it off the link and
- *   ignores anything posted, so shipping a field would only advertise an attack
- *   that does not work. On a variable-amount link the payer states an amount
- *   once, at open, and the server freezes it into the session — every page after
- *   that renders the frozen number, never a submitted one.
- *
- *   NO SCRIPT. `script-src 'none'`, and the status poll is a `<meta refresh>`.
- *   A checkout page is the highest-value XSS target in the product, and the
- *   cheapest way to win that argument permanently is to have no script for an
- *   injection to land in.
- *
- *   NO FRAMING, NO CACHING, NO REFERRER. See `send()`.
- *
- * It does NOT collect card details, and it must not until a live acquiring rail
- * exists (see `rails/posture.ts`). A form that took a PAN against a mock
- * acquirer would be the single most dishonest thing in this repository.
- *
- * Browser front door is svc-edge: `/api/pay/checkout?token=…`.
- */
-
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { CheckoutMethodOffer } from '@intafaced/contracts';
 import { checkoutButtonTextColor } from '@intafaced/contracts/merchant-checkout-branding';
@@ -50,12 +17,6 @@ export type CheckoutLinkView = {
   expiresAt?: string | null;
   remainingUses?: number | null;
   checkoutConfig: Record<string, unknown>;
-  /**
-   * The payer's own link token, threaded onto the view so the form can post it
-   * back. It is not read from the database and never rendered anywhere except
-   * the hidden field — it is already in this payer's address bar, so posting it
-   * back grants nothing new.
-   */
   token?: string;
 };
 
@@ -69,13 +30,11 @@ export type CheckoutSessionPageView = {
   expiresAt: string;
   instruction: { reference: string; amount: string; currency: string } | null;
   progress?: { received: string; missing: string; confirming?: string } | null;
-  /** RC-merchant-09: the bank transfer arrived and is held for a review of the name it came from. */
   heldForReview?: boolean;
   confirmationMessage?: string | null;
   confirmationUrl?: string | null;
 };
 
-/** The slice of PayService the hosted page needs. Nothing else is reachable from here. */
 export type CheckoutPay = {
   resolvePaymentLink(token: string): Promise<CheckoutLinkView>;
   openCheckoutSession(input: {
@@ -87,24 +46,9 @@ export type CheckoutPay = {
     payerName?: string;
   }): Promise<{ sessionToken: string; session: CheckoutSessionPageView }>;
   getCheckoutSession(sessionToken: string): Promise<CheckoutSessionPageView>;
-  /**
-   * The business's saved look (M-payments-core-08) for the link or session this token opens: a brand colour and an
-   * optional logo, or null for the page's own colours. Optional, and a failure shows the page's own colours: the look
-   * never stands between a payer and a checkout.
-   */
   checkoutLook?(ref: { linkToken: string } | { sessionToken: string }): Promise<CheckoutPageLook | null>;
 };
 
-/**
- * The prefix the BROWSER sees this page under.
- *
- * svc-pay serves `/checkout`; svc-edge is the only public listener and routes
- * `/api/pay/*` here with the prefix STRIPPED (`services/svc-edge/src/routes.ts`).
- * So the paths this page emits — a form action, a redirect Location — must carry
- * the prefix back, or a form rendered at `/api/pay/checkout` posts to the edge's
- * root and 404s. Empty in unit tests, where the routes are mounted bare.
- */
-/** A business's look as the page receives it. The colour is checked again here before it reaches the style. */
 export type CheckoutPageLook = { brandColor: string; logo: { contentType: string; dataBase64: string } | null };
 
 export type CheckoutPaths = { readonly basePath: string };
@@ -120,26 +64,14 @@ export type CheckoutPageState =
   | { kind: 'expired' }
   | { kind: 'exhausted' }
   | { kind: 'payment_waiting' }
-  /** No rail on this deployment can honestly take a public payment. */
   | { kind: 'unavailable' }
   | { kind: 'busy' }
   | { kind: 'amount_required'; link: CheckoutLinkView; message: string }
-  /**
-   * M-adv-payments-core-11: more than one method the business offers can take this payment. The form comes back with
-   * the payer's own answers and the methods in the business's order; a method with no rail is listed with its notice and
-   * cannot be picked.
-   */
   | { kind: 'choose_method'; link: CheckoutLinkView; offer: CheckoutMethodOffer; values: PayerAnswers; problem?: string }
-  /** M-adv-payments-core-11: no method the business offers for this payment has a rail. Nothing was started. */
   | { kind: 'no_method'; offer: CheckoutMethodOffer }
-  /**
-   * RC-merchant-09: the payment goes by bank transfer and needs the name on the payer's bank account first. The form
-   * comes back with the payer's answers, the method fixed, and the name asked for. Nothing was started.
-   */
   | { kind: 'payer_name'; link: CheckoutLinkView; values: PayerAnswers; problem: string }
   | { kind: 'error'; message?: string };
 
-/** What the payer typed into the form, sent back into it when the page asks for one more answer. */
 type PayerAnswers = { amount?: string; assetId?: string; geoCountry?: string; payerName?: string };
 
 const METHOD_LABELS: Readonly<Record<(typeof CHECKOUT_METHODS)[number], string>> = {
@@ -150,29 +82,22 @@ const METHOD_LABELS: Readonly<Record<(typeof CHECKOUT_METHODS)[number], string>>
   bank_transfer: 'Bank transfer',
 };
 
-/** The outside piece each notice names, as the app's service-off notice names it. */
 const NOTICE_DEPENDENCY: Readonly<Record<string, string>> = {
   'rail.bank': 'a banking partner',
   'rail.card': 'a card issuer',
   'rail.crypto': 'a live network node or custody signer',
 };
 
-/** "Bank debit needs a banking partner. It is switched off here." with its code, as the app shows it. */
 function methodNotice(method: (typeof CHECKOUT_METHODS)[number], notice: string): string {
   return `<p class="notice" data-not-connected="${escapeHtml(notice)}">${escapeHtml(METHOD_LABELS[method])} needs ${escapeHtml(
     NOTICE_DEPENDENCY[notice] ?? 'an outside connection',
   )}. It is switched off here. <span class="code">${escapeHtml(notice)}</span></p>`;
 }
 
-/** Escape for HTML text/attribute contexts. Labels are merchant-supplied. */
 export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-/**
- * Pull a payment-link token from query and/or path.
- * Accepts `/checkout?token=…`, `/checkout/:token`, `/pay/link/:token`.
- */
 export function extractCheckoutToken(input: { queryToken?: string | string[]; pathToken?: string }): string | null {
   const raw = input.pathToken ?? (Array.isArray(input.queryToken) ? input.queryToken[0] : input.queryToken);
   if (typeof raw !== 'string') return null;
@@ -181,15 +106,6 @@ export function extractCheckoutToken(input: { queryToken?: string | string[]; pa
   return token;
 }
 
-/**
- * Parse a payer-supplied amount from a form field.
- *
- * `undefined` for absent, `null` for present-but-not-a-decimal-string. The two
- * are different answers: absent on a fixed-amount link is correct and expected,
- * while garbage is a request to be refused rather than coerced. Money never
- * becomes a `number` on the way through here — `parseFloat` on this line is how
- * a payments book gets 0.1 + 0.2 in it.
- */
 export function parsePayerAmount(raw: unknown): bigint | null | undefined {
   if (raw === undefined || raw === null || raw === '') return undefined;
   if (typeof raw !== 'string') return null;
@@ -203,11 +119,6 @@ export function parsePayerAmount(raw: unknown): bigint | null | undefined {
   }
 }
 
-/**
- * An amount as a payer reads it, in the page's locale: the service's 18-place decimal without its trailing zeros, at
- * least two places (`25.000000000000000000` → `25.00`, `0.123400` → `0.1234`). Exact: up to 18 places are kept, so
- * nothing is rounded. Same formatter as receipts (`@intafaced/i18n`). Anything that is not a decimal is shown as it came.
- */
 export function displayAmount(amount: string): string {
   try {
     return formatMoney(amount.trim(), 'XXX', payerTranslator().renderedLocale, {
@@ -279,11 +190,6 @@ export function renderCheckoutPage(
         ),
       };
     case 'unavailable':
-      // WHAT THIS PAGE MUST NOT SAY. Not "try again" — retrying cannot fix it.
-      // Not which rail, not what mode it is in, not that a sandbox exists at
-      // all. The payer is told the truth at the only level of detail that is
-      // theirs: this merchant cannot take payment right now, and nothing has
-      // been charged.
       return {
         status: 503,
         html: pageShell(
@@ -325,8 +231,6 @@ export function renderCheckoutPage(
         ),
       };
     case 'no_method':
-      // The business offers methods for this payment, and none of them is connected: say which piece each one needs.
-      // Nothing was charged and no payment was started, exactly as on the unavailable page.
       return {
         status: 503,
         html: pageShell(
@@ -372,21 +276,10 @@ function linkBody(
       }</p>`
     : `<p class="amount muted">Choose an amount</p>`;
 
-  // Merchant-safe subset of checkoutConfig only — never dump the whole bag
-  // (profiles may later hold routing hints that should not hit the browser).
   const displayName = readSafeString(link.checkoutConfig, 'displayName');
   const merchantLine = displayName ? `<p class="merchant">Merchant: ${escapeHtml(displayName)}</p>` : '';
   const problemLine = problem ? `<p class="problem" role="alert">${escapeHtml(problem)}</p>` : '';
 
-  // WHAT IS AND IS NOT IN THIS FORM.
-  //
-  // The link token is here because it IS the capability — the payer already
-  // holds it, it is in their address bar, and there is no cookie and no ambient
-  // authority on this surface at all, which is what makes CSRF a non-concept
-  // here rather than a control somebody had to remember to add.
-  //
-  // The amount field exists ONLY on a variable-amount link. There is no rail
-  // field on any link, ever. Country is a routing dim (D26-P1-P3), not a rail name.
   const amountField = fixedAmount
     ? ''
     : `
@@ -409,7 +302,6 @@ function linkBody(
         <input name="geoCountry" autocomplete="country" required minlength="2" maxlength="8" placeholder="DE"${valueAttr(values.geoCountry)} />
       </label>`;
 
-  // The methods in the business's order. Only a connected one can be picked; the first of those is picked already.
   let firstPayable = true;
   const methodField =
     choice?.offer && choice.offer.offered.length > 0
@@ -433,8 +325,6 @@ function linkBody(
       </fieldset>`
       : '';
 
-  // RC-merchant-09: a bank transfer is checked against the name on the account it comes from, so the payer gives it.
-  // Asked for when bank transfer is the method, and offered beside the methods when it is one of the choices.
   const bankTransferOffered = choice?.offer?.offered.some((o) => o.method === 'bank_transfer' && o.connection.state === 'connected');
   const nameField =
     choice?.fixedMethod === 'bank_transfer' || bankTransferOffered
@@ -471,11 +361,6 @@ const BRAND_COLOR = /^#[0-9a-f]{6}$/;
 const LOGO_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
-/**
- * The business's look as markup: its colour as the page's accent (with dark or light button text, whichever reads on
- * it) and its logo above the title. Anything that is not a checked colour, an allowed image type or plain base64 is left
- * out, so nothing unchecked reaches an attribute. No look is the page's own colours and no logo.
- */
 function brandLook(look: CheckoutPageLook | null): { style: string; logo: string } {
   if (!look || !BRAND_COLOR.test(look.brandColor)) return { style: '', logo: '' };
   const style = ` style="--accent: ${look.brandColor}; --on-accent: ${checkoutButtonTextColor(look.brandColor)}"`;
@@ -486,10 +371,6 @@ function brandLook(look: CheckoutPageLook | null): { style: string; logo: string
   return { style, logo };
 }
 
-/**
- * Paid in part (J-merchant-04 step 5): what arrived, what is missing, and what to send to the same reference. An amount
- * already on its way (sent, not yet final) is not asked for again. Nothing reaches the business until it is all in.
- */
 function partReceived(
   session: CheckoutSessionPageView,
   progress: NonNullable<CheckoutSessionPageView['progress']>,
@@ -555,8 +436,6 @@ function sessionBody(session: CheckoutSessionPageView): string {
   }
 
   if (session.heldForReview) {
-    // RC-merchant-09. The payer's money arrived and is held: nothing was taken from it and the business is not paid yet.
-    // The reason (a name that differs, none from the bank, no rule) is the review's, not the payer's to read here.
     return `
       <header class="head">
         <p class="eyebrow">Being checked</p>
@@ -571,18 +450,10 @@ function sessionBody(session: CheckoutSessionPageView): string {
   }
 
   if (session.status === 'expired' && session.progress && session.instruction) {
-    // Closed over a payment paid in part: the payment does not close with the window, so the payer still reads what
-    // arrived and where the rest goes. "Nothing has been charged" would be false here.
     return partReceived(session, session.progress, session.instruction.reference, amountLine, true);
   }
 
   if (session.status === 'expired' || session.status === 'cancelled') {
-    // THE SENTENCE THAT TOOK THE MOST CARE TO WRITE. A checkout window closing
-    // is NOT the payment being cancelled: funds sent to the reference still
-    // land at an address derived from the payment id, are still matched to that
-    // payment by the rail's webhook, and are still credited to the merchant.
-    // Telling a payer their payment was cancelled while their money is in
-    // flight is how a support ticket becomes a chargeback.
     return `
       <header class="head">
         <p class="eyebrow">Checkout closed</p>
@@ -613,8 +484,6 @@ function sessionBody(session: CheckoutSessionPageView): string {
   if (session.progress) return partReceived(session, session.progress, session.instruction.reference, amountLine, false);
 
   if (session.method === 'bank_transfer') {
-    // The only bank-transfer rail today is the TEST bank (`rails/bank-transfer-sandbox.ts`): no real account is behind
-    // it, so the page says so. A live bank rail brings the account to pay into, and this page shows it then.
     return `
     <header class="head">
       <p class="eyebrow">Pay by bank transfer</p>
@@ -719,7 +588,6 @@ function pageShell(body: string, title: string, refreshSeconds?: number, look: C
 </html>`;
 }
 
-/** Read `PayError.code` (or any error with a string `code`) without importing the service. */
 function httpsRedirect(raw: string | null | undefined): string | null {
   if (!raw) return null;
   let parsed: URL;
@@ -737,14 +605,12 @@ function errorMessage(err: unknown): string {
   return '';
 }
 
-/** The routing dimensions a `pay.routing_input_missing` names; none when it names none. */
 function missingDims(err: unknown): readonly string[] {
   const detail = err && typeof err === 'object' && 'detail' in err ? (err as { detail?: { missing?: unknown } }).detail : undefined;
   const missing = detail?.missing;
   return Array.isArray(missing) ? missing.filter((m): m is string => typeof m === 'string') : [];
 }
 
-/** The offer a method refusal carries, read back strictly; anything else is not shown. */
 function offerOf(err: unknown): CheckoutMethodOffer | null {
   const detail = err && typeof err === 'object' && 'detail' in err ? (err as { detail?: { offer?: unknown } }).detail : undefined;
   const parsed = checkoutMethodOfferSchema.safeParse(detail?.offer);
@@ -758,13 +624,6 @@ function errorCode(err: unknown): string | undefined {
   return undefined;
 }
 
-/**
- * Map a service error onto a page, and REFUSE TO GUESS.
- *
- * Every code that reaches here has a page written for it. Anything unrecognised
- * falls to a 500 rather than to a friendlier-looking state, because on this
- * surface the friendly-looking states are the ones that imply money moved.
- */
 export function stateForError(err: unknown): CheckoutPageState {
   switch (errorCode(err)) {
     case 'pay.link_not_found':
@@ -783,12 +642,6 @@ export function stateForError(err: unknown): CheckoutPageState {
       return { kind: 'payment_waiting' };
     case 'pay.checkout_busy':
       return { kind: 'busy' };
-    // Live acquiring refuses that still reached this switch as a 500. Each
-    // means "this merchant cannot take payment right now". Same page as #1808:
-    // nothing charged, no try-again, no estate leak. Operator stubs
-    // (`pay.kyb_operator_required`) and per-payment rail declines stay unmapped
-    // — those are not "merchant cannot take live payment", and the unavailable
-    // copy says no payment was started.
     case 'pay.checkout_rail_not_live':
     case 'pay.checkout_rails_unset':
     case 'pay.psp_unset':
@@ -798,12 +651,9 @@ export function stateForError(err: unknown): CheckoutPageState {
     case 'pay.merchant_not_found':
     case 'pay.merchant_pricing_invalid':
     case 'pay.fee_bps_unset':
-    // Our fee rate with the partner that would take this payment is unset: nothing was started.
     case 'pay.partner_fee_rate_unset':
-    // The business has not given its own receiving wallet: nothing was started, and the page says it cannot take payment.
     case 'pay.receiving_wallet_unset':
     case 'pay.routing_no_rail':
-    // The owner has not declared a success fraction for any rail that could take this.
     case 'pay.routing_approval_rate_unset':
     case 'pay.rail_unknown':
     case 'pay.rail_capability':
@@ -820,21 +670,6 @@ export function stateForError(err: unknown): CheckoutPageState {
   }
 }
 
-/**
- * Security headers for every checkout response.
- *
- * `script-src` is absent from the policy and `default-src 'none'` covers it,
- * which is why the page polls with `<meta refresh>` rather than `fetch`. A
- * checkout page is the highest-value XSS target in the product; the cheapest way
- * to win that argument permanently is to have no script for an injection to land
- * in.
- *
- * `frame-ancestors 'none'` stops a checkout showing an amount inside somebody
- * else's page. `no-store` stops a payer's own rail reference surviving in a
- * shared browser or a proxy. `no-referrer` stops the link token — which is a
- * bearer capability — leaking in a Referer header to wherever the payer clicks
- * next.
- */
 function send(reply: FastifyReply, page: { status: number; html: string }): FastifyReply {
   return reply
     .code(page.status)
@@ -851,15 +686,9 @@ function send(reply: FastifyReply, page: { status: number; html: string }): Fast
     .send(page.html) as unknown as FastifyReply;
 }
 
-/**
- * Public HTML routes for payment links and hosted checkout.
- *
- * Anonymous by design — the token is the capability (same as `resolveLink`).
- * No principal header required, and no cookie is ever set.
- */
 export async function registerCheckoutRoutes(app: FastifyInstance, pay: CheckoutPay, paths: CheckoutPaths = NO_PREFIX): Promise<void> {
   /**
-   * ENCAPSULATED, for the same reason the webhook scope is (`index.ts`).
+   * External: ENCAPSULATED, for the same reason the webhook scope is (`index.ts`).
    *
    * An HTML form posts `application/x-www-form-urlencoded`, which Fastify does
    * not parse out of the box. Registering that parser on the ROOT instance would
@@ -873,17 +702,10 @@ export async function registerCheckoutRoutes(app: FastifyInstance, pay: Checkout
     scope.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
       const out: Record<string, string> = {};
       try {
-        // FIRST value wins for a repeated key. `?amount=1&amount=999` is HTTP
-        // parameter pollution, and "last wins" versus "first wins" versus "array"
-        // is precisely the ambiguity an attacker looks for when two layers
-        // disagree about which one they read. One rule, stated here.
         for (const [key, value] of new URLSearchParams(typeof body === 'string' ? body : '')) {
           if (!(key in out)) out[key] = value;
         }
-      } catch {
-        // Never throw: this endpoint is reachable by anyone on the internet, and
-        // a parser that throws on garbage is a denial-of-service surface.
-      }
+      } catch {}
       done(null, out);
     });
 
@@ -891,7 +713,6 @@ export async function registerCheckoutRoutes(app: FastifyInstance, pay: Checkout
   });
 }
 
-/** The business's look for this token, or the page's own colours when there is none or it cannot be read. */
 async function lookOf(pay: CheckoutPay, ref: { linkToken: string } | { sessionToken: string }): Promise<CheckoutPageLook | null> {
   try {
     return (await pay.checkoutLook?.(ref)) ?? null;
@@ -930,14 +751,6 @@ async function registerRoutes(app: FastifyInstance, pay: CheckoutPay, paths: Che
     showLink(extractCheckoutToken({ pathToken: request.params.token }), reply),
   );
 
-  /**
-   * Open a checkout session. The one state-changing route on this surface.
-   *
-   * It creates a payment row and asks a rail for an acceptance reference. It
-   * moves NO value, and it names NO rail — the rail is chosen server-side, and a
-   * deployment with none that can honestly take a public payment refuses inside
-   * `openCheckoutSession` before anything is written.
-   */
   app.post<{ Body: Record<string, unknown> }>('/checkout/session', { bodyLimit: 8_192 }, async (request, reply) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const token = extractCheckoutToken({ queryToken: typeof body.token === 'string' ? body.token : undefined });
@@ -947,10 +760,7 @@ async function registerRoutes(app: FastifyInstance, pay: CheckoutPay, paths: Che
     if (amount === null) return showLink(token, reply, resolvePayerCopy(PAYER_COPY_KEYS.invalidAmount));
     const assetId = typeof body.assetId === 'string' && body.assetId.trim() ? body.assetId.trim().slice(0, 16) : undefined;
     const geoCountry = typeof body.geoCountry === 'string' && body.geoCountry.trim() ? body.geoCountry.trim().slice(0, 8) : undefined;
-    // Only a catalogue method is passed on; anything else is as if none was picked, and the page asks again.
     const method = CHECKOUT_METHODS.find((m) => m === body.method);
-    // Passed on as typed (bounded); the service decides whether it is a name it can check.
-    // Passed on whole: the service refuses a name a bank could not hold (pay.payer_name_required), never a cut-down one.
     const payerName = typeof body.payerName === 'string' && body.payerName.trim() ? body.payerName.trim() : undefined;
     const answers: PayerAnswers = {
       ...(typeof body.amount === 'string' && amount !== undefined ? { amount: body.amount.trim().slice(0, 64) } : {}),
@@ -968,8 +778,6 @@ async function registerRoutes(app: FastifyInstance, pay: CheckoutPay, paths: Che
         ...(method ? { method } : {}),
         ...(payerName ? { payerName } : {}),
       });
-      // 303, so a refresh of the resulting page does not re-POST and open a
-      // second session — and a second payment — against the same link.
       return reply
         .code(303)
         .header('cache-control', 'no-store')
@@ -982,9 +790,6 @@ async function registerRoutes(app: FastifyInstance, pay: CheckoutPay, paths: Che
         const offer = offerOf(err);
         if (!offer) return send(reply, renderCheckoutPage({ kind: 'error' }, paths));
         const look = await lookOf(pay, { linkToken: token });
-        // Something offered names the piece it needs: that is the business's gap, not the payer's. Nothing offered at all
-        // means every method was left out by its rule, currency or country, so the payer gets the form back to change the
-        // amount.
         if (code === 'pay.checkout_no_method' && offer.offered.length > 0) {
           return send(reply, renderCheckoutPage({ kind: 'no_method', offer }, paths, look));
         }
@@ -1023,8 +828,6 @@ async function registerRoutes(app: FastifyInstance, pay: CheckoutPay, paths: Che
       if (errorCode(err) === 'pay.checkout_amount_required') {
         return showLink(token, reply, resolvePayerCopy(PAYER_COPY_KEYS.invalidAmount));
       }
-      // Only the country is the payer's to give. A blank risk band or an
-      // ambiguous method is the operator's gap: the payer cannot fix it.
       if (errorCode(err) === 'pay.routing_input_missing') {
         const missing = missingDims(err);
         if (missing.length > 0 && missing.every((dim) => dim === 'geo')) {
@@ -1036,7 +839,6 @@ async function registerRoutes(app: FastifyInstance, pay: CheckoutPay, paths: Che
     }
   });
 
-  /** Poll a session. Its OWN token, so one payer cannot read another's checkout. */
   app.get<{ Params: { sessionToken: string } }>('/checkout/session/:sessionToken', async (request, reply) => {
     const token = extractCheckoutToken({ pathToken: request.params.sessionToken });
     if (!token) return send(reply, renderCheckoutPage({ kind: 'missing_token' }, paths));

@@ -24,12 +24,6 @@ import {
 } from '@/lib/desk';
 import type { CertDesignsView, CertDeskReply, CertIssueRules, IssuedCertsView } from './cert-designs-model';
 
-/**
- * Certificate designs and the issued list as the signed-in founder (AC-certificates-03). svc-academy records the founder
- * from their own token with the reason on every save and activation, refuses activation with no signatory or a blank
- * disclaimer, and counts every issued certificate itself. No money moves.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:
@@ -65,7 +59,6 @@ export async function loadIssuedCerts(ctx: FounderCallContext, certificate: stri
   };
 }
 
-/** One stored export with its CSV, exactly as svc-academy made it, or the typed refusal when it cannot be read. */
 export async function loadCertExportFile(
   ctx: FounderCallContext,
   n: number,

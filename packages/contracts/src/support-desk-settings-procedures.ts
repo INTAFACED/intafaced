@@ -34,19 +34,9 @@ import {
   supportVerificationChecksSchema,
 } from './support-verification-checks.js';
 
-/**
- * svc-support's desk settings and authoring calls, one record per call: help articles written, reviewed and published, a
- * ticket's files added and opened by the operator, the verification checks and the reads behind them, and the attachment,
- * contact and help centre settings. svc-support mounts each from here; the admin desk calls each by its record. The help
- * library, the contact channels and the help centre settings are public reads the customer app makes too.
- */
-
-/** Each refusal by its code, with the status svc-support sends it with (`record-refusal.ts`, `kb-review-router.ts`, `verification-checks-router.ts`). */
 const STATUS = {
-  // A ticket outside the operator's desk, or none.
   'support.not_found': 'NOT_FOUND',
   'support.ticket_closed': 'PRECONDITION_FAILED',
-  // Help articles (`kb-authoring.ts`), each sent by `kb-review-router.ts`'s own table.
   'support.kb_title_blank': 'BAD_REQUEST',
   'support.kb_title_invalid': 'BAD_REQUEST',
   'support.kb_body_invalid': 'BAD_REQUEST',
@@ -60,7 +50,6 @@ const STATUS = {
   'support.kb_not_approved': 'PRECONDITION_FAILED',
   'support.kb_already_in_review': 'PRECONDITION_FAILED',
   'support.kb_template_revision_stale': 'CONFLICT',
-  // A ticket's files (`support-service.ts`).
   'support.attachments_unconfigured': 'PRECONDITION_FAILED',
   'support.attachment_body_invalid': 'BAD_REQUEST',
   'support.attachment_type_refused': 'BAD_REQUEST',
@@ -70,7 +59,6 @@ const STATUS = {
   'support.attachment_scan_refused': 'PRECONDITION_FAILED',
   'support.attachment_scan_unknown': 'PRECONDITION_FAILED',
   'support.client_request_id_required': 'BAD_REQUEST',
-  // The disclosure gate (`verification-checks.ts`), each sent by `verification-checks-router.ts`'s own table.
   'support.verification_checks_required': 'PRECONDITION_FAILED',
   'support.verification_mismatch': 'BAD_REQUEST',
   'support.disclosure_unwired': 'PRECONDITION_FAILED',
@@ -85,7 +73,6 @@ const STATUS = {
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
 
-/** A move on a draft that must still be the newest version, and every refusal the review book gives a move. */
 const REVIEW_MOVE = [
   'support.kb_draft_unknown',
   'support.kb_revision_stale',
@@ -94,7 +81,6 @@ const REVIEW_MOVE = [
   'support.kb_not_approved',
   'support.kb_already_in_review',
 ] as const;
-/** A limits reply lists each media type once (the stored list is written that way; JSON Schema cannot say it). */
 const TYPES_ONCE = { typesOnce: { says: 'no media type is listed twice in allowedTypes', holds: supportAttachmentTypesDistinct } };
 const FILES = [
   'support.not_found',
@@ -112,7 +98,6 @@ const GATE = [
 
 const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
 const PUBLIC = { caller: 'public' } as const;
-/** `support:ops` is the desk's interactive scope; no API key holds it. */
 const DESK = { caller: 'scope', scope: 'support:ops' } as const;
 const TICKET = '11111111-1111-4111-8111-111111111111';
 const FILE = '22222222-2222-4222-8222-222222222222';
@@ -346,7 +331,6 @@ export const SUPPORT_DESK_RECORD_VERIFICATION_CHECK = defineProcedure({
   ],
 });
 
-/** A read under the customer's live grant (`support-read-grants.ts`): refused without one, and listed to the customer. */
 export const SUPPORT_DESK_READ_DISCLOSURE = defineProcedure({
   ...base,
   name: 'support.readDisclosure',
@@ -491,7 +475,6 @@ export const SUPPORT_DESK_HELP_CENTRE_TRANSLATIONS = defineProcedure({
   ],
 });
 
-/** Every record this file holds, in the order the desk reads them. */
 export const SUPPORT_DESK_SETTINGS_PROCEDURES = [
   SUPPORT_KB_LIBRARY,
   SUPPORT_DESK_KB_TEMPLATES,

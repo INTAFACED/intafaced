@@ -11,13 +11,6 @@ type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Kind = 'social' | 'wallet';
 const WORDED = ['idp.social', 'identity.social_provider_config_incomplete', 'identity.social_flow_ttl_unset'] as const;
 
-/**
- * Social and wallet sign-in buttons (I-signin-sessions-21). Each press asks the service to start (`auth.oauthStart`);
- * with no provider registered the service answers `idp.social`, and the page says so with the code. A ready provider
- * would answer an https address to go to. The buttons never name an outside company. On the sign-in page `onWallet`
- * signs in with a wallet this browser holds (I-account-lifecycle-07); it answers false when no wallet announced itself,
- * and the wallet button then asks the service as before.
- */
 export function SocialSignIn({ onWallet }: { onWallet?: () => Promise<boolean> } = {}) {
   const { t } = socialSignInCopy.useCopy();
   const { api } = useSession();
@@ -38,7 +31,6 @@ export function SocialSignIn({ onWallet }: { onWallet?: () => Promise<boolean> }
     const answer = await api.call(IDENTITY_AUTH_OAUTH_START, { provider: kind });
     const target = answer.ok ? new URL(answer.data.authorizationUrl) : null;
     if (target?.protocol === 'https:') {
-      // The buttons stay busy while the browser leaves, so a second press cannot start a second flow.
       leaveTo(target.href);
       return;
     }

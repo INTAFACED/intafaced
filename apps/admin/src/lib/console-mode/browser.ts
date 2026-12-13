@@ -1,4 +1,3 @@
-/** Browser hop for the maintenance-mode desk. Same-origin BFF only; no credential is held here. */
 import type { ConsoleModeRead } from './server';
 import { isRecord } from '@intafaced/contracts/guards';
 

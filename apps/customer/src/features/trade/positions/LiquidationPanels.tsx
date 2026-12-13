@@ -19,18 +19,11 @@ import { useEventTime, useVenueApi } from '../venue/VenueKit';
 import { AsOfLine } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
 
-/**
- * A liquidation on the venue and its aftermath (J-derivatives-07): the venue liquidates, charges its fee and runs its
- * insurance fund and auto-deleveraging. Every figure here is the venue's own, read from the venue with the venue's ids and
- * its time; the app computes none of them, INTAFACED runs no fund, and our ledger posts nothing for a liquidation.
- */
-
 interface VenueRef {
   readonly id: string;
   readonly name: string;
 }
 
-/** A read's answer: its data, what failed, or that the venue publishes none of it (never shown as a failure). */
 type Read<T> = { data: T; failure: null; notPublished: false } | { data: null; failure: string | null; notPublished: boolean };
 
 function readOf<T>(r: ApiResult<T>): Read<T> {
@@ -38,10 +31,6 @@ function readOf<T>(r: ApiResult<T>): Read<T> {
   return isNotOffered(r) ? { data: null, failure: null, notPublished: true } : { data: null, failure: r.message, notPublished: false };
 }
 
-/**
- * One position's liquidation panel (#1): the venue's state for it (none, in progress, done) and its price and fee rules,
- * polled while open. It stays open when the venue has closed the position, so the person sees the liquidation finish.
- */
 export function LiquidationPanel({
   owner,
   venue: v,
@@ -110,7 +99,6 @@ export function LiquidationPanel({
   );
 }
 
-/** The liquidations, insurance fund, auto-deleveraging and public alerts of each connected venue (#2 to #7). */
 export function LiquidationAftermath({ owner, venues }: { owner: string; venues: readonly VenueRef[] }) {
   return (
     <>
@@ -128,7 +116,6 @@ export function LiquidationAftermath({ owner, venues }: { owner: string; venues:
   );
 }
 
-/** #2 #3: each liquidation the venue reports, every part with its price, size, fee and the venue's ids. */
 function Liquidations({ owner, venues }: { owner: string; venues: readonly VenueRef[] }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
@@ -199,7 +186,6 @@ function Liquidations({ owner, venues }: { owner: string; venues: readonly Venue
   );
 }
 
-/** #4: the venue's own fund or vault and where to read it; a venue that publishes none reads "not published", never 0. */
 function InsuranceFund({ venue: v }: { venue: VenueRef }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
@@ -242,10 +228,6 @@ function InsuranceFund({ venue: v }: { venue: VenueRef }) {
   );
 }
 
-/**
- * #5 #6: the venue's auto-deleveraging rules and their version, "I have read this" storing the version read (a version the
- * venue has since replaced is shown as not read), and each auto-deleveraging of the person's positions with its notice.
- */
 function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
@@ -345,7 +327,6 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
   );
 }
 
-/** #7: the venue's public liquidation and auto-deleveraging alerts: market, side, size and price, with no account. */
 function PublicAlerts({ venue: v }: { venue: VenueRef }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();

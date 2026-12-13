@@ -8,21 +8,8 @@ import type { Market } from './types.js';
 import { carriedPlacementBody } from './placement-extras.js';
 import { isCloseWait } from './trade-service/fill-booking.js';
 
-/**
- * Place a GTD/GTT through the matching clock that just landed.
- *
- * expireAt is the caller's instant. The engine does not invent one.
- * Matching refuse engine_clock_missing is a service refuse; the hold
- * already taken is released on that reject (existing finalize path).
- * A later `expired` cancellation releases through ledger-client
- * `orderHoldRelease` via finalize('expired').
- *
- * Installed onto TradeService.prototype so trade-service.ts never moves.
- */
-
 type PlaceWithExpire = PlaceOrderInput & { expireAt?: string };
 
-/** The expiry this request's own body carries; the typed create schema does not pass it on. */
 function expireFor(body: Readonly<Record<string, unknown>> | null): string | null {
   return body !== null && typeof body.expireAt === 'string' && body.expireAt.length > 0 ? body.expireAt : null;
 }
@@ -69,8 +56,6 @@ export function withGtdGttPlace(Base: typeof TradeService): typeof TradeService 
       }
       await super.settleOutcome(market, fills, rest);
       for (const c of expired) {
-        // The engine's remainder says how much it executed first (#8560): an order another submission partly matched
-        // may still have that fill on its way, and `finalize` then refuses; the engine's cancel event closes it later.
         try {
           if (ocoLegParent(c.orderId) === null) await this.releaseOnCancelEvent(c.orderId, c.remainingQty, c.reason);
           else {

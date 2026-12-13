@@ -12,10 +12,6 @@ const copy = defineCopy('account.subaccounts.use', {
   reference: 'Reference {code}',
 });
 
-/**
- * Act as one live sub-account in this tab (I-account-lifecycle-04). Identity issues a token on this session that names
- * the sub-account; every service then answers as that sub-account. A refusal changes nothing and says so.
- */
 export function SubaccountUse({ subAccountId }: { subAccountId: string }) {
   const { t } = copy.useCopy();
   const { session, enterSubAccount } = useSession();

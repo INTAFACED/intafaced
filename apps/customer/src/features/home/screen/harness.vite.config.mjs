@@ -1,4 +1,3 @@
-// Test harness only: serves ./harness with the real Home screen, theme and data layer; the test mocks the API.
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';

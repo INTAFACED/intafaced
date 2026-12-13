@@ -24,7 +24,6 @@ test('a report is that reporter and place alone, from its own lines, as of its l
     asOf: '2026-11-24T11:00:00.000Z',
     balances: [{ assetId: 'USDC', amount: '-7.5' }],
   });
-  // Between the two lines: the first report only, with its own as-of.
   assert.deepEqual(ownReport(state, 'venue', 'v1', '2026-11-24T10:30:00.000Z'), {
     source: 'report',
     reporter: 'venue',

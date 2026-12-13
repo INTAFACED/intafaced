@@ -17,10 +17,6 @@ import {
   SESSION_SETTING_OUT_OF_RANGE,
 } from './auth/session-limits.js';
 
-/**
- * I-signin-sessions-06, J-identity-06 #4: idle sign-out (the shorter of the owner's and the person's own) and the
- * signed-in device limit (a sign-in beyond it ends the oldest device).
- */
 const T = { accessTtlSeconds: 900 };
 describe('session limit settings', () => {
   it('reads blank as unset and stops the start on a value that is not a whole number above zero', () => {
@@ -74,7 +70,6 @@ const tokenConfig = {
 };
 const PASSWORD = 'correct horse battery staple';
 
-// Runs unconditionally: CI provides Postgres; without it locally this suite fails, as it should.
 {
   const db: TestDb = await createTestDb({
     service: 'identity_session_limits',
@@ -96,14 +91,12 @@ const PASSWORD = 'correct horse battery staple';
     return { handle, userId: user!.id };
   };
   const login = (handle: string) => auth.login({ identifier: handle, password: PASSWORD, device: 'Phone' });
-  // The sign-in was last used this many minutes ago: every clock the idle time may read moves back together.
   const idleFor = (sessionId: string, minutes: number) =>
     db.sql`
       UPDATE sessions SET created_at = created_at - make_interval(mins => ${minutes}),
         last_used_at = last_used_at - make_interval(mins => ${minutes}),
         active_at = active_at - make_interval(mins => ${minutes})
       WHERE id = ${sessionId}`;
-  // The device's first sign-in, over every row of its family (rotated ones too).
   const firstSignIns = async (userId: string) =>
     (
       await db.sql<Array<{ family_id: string }>>`
@@ -156,11 +149,9 @@ const PASSWORD = 'correct horse battery staple';
       await me.setIdleSignout({ seconds: 1800 });
       for (const seconds of [3601, 899]) {
         await expect(me.setIdleSignout({ seconds })).rejects.toThrow(SESSION_SETTING_OUT_OF_RANGE);
-        // The code is data on the refusal (the formatter sends it as `cause.code`), so the page can name the range.
         await expect(me.setIdleSignout({ seconds })).rejects.toMatchObject({ cause: { code: SESSION_SETTING_OUT_OF_RANGE } });
       }
       expect((await me.sessionSettings({})).own.idleSeconds).toBe(1800);
-      // Clearing goes back to the owner's.
       expect((await me.setIdleSignout({ seconds: null })).appliedIdleSeconds).toBe(3600);
     });
 
@@ -168,7 +159,6 @@ const PASSWORD = 'correct horse battery staple';
       const { handle } = await account();
       const first = await login(handle);
       await idleFor(first.sessionId, 40);
-      // The timer refreshes with no use: the new sign-in carries the 40 minutes already idle.
       const timed = await auth.refresh(first.refreshToken, { idle: true });
       await idleFor(timed.sessionId, 21);
       await expect(auth.refresh(timed.refreshToken, { idle: true })).rejects.toMatchObject({ code: 'auth.session_idle' });
@@ -192,12 +182,10 @@ const PASSWORD = 'correct horse battery staple';
       const before = await listSessions(db.sql, userId, 10);
       const lastUse = before.sessions.find((seat) => seat.id === first.sessionId)!.lastUsedAt;
 
-      // The timer refreshes with no use: Security still shows the last real use, 40 minutes ago.
       const rotated = await auth.refresh(first.refreshToken, { idle: true });
       const after = await listSessions(db.sql, userId, 10);
       expect(after.sessions.find((seat) => seat.id === rotated.sessionId)?.lastUsedAt).toEqual(lastUse);
 
-      // A refresh after use moves the last use to that refresh.
       const used = await auth.refresh(rotated.refreshToken);
       const [row] = await db.sql<Array<{ created_at: Date }>>`SELECT created_at FROM sessions WHERE id = ${used.sessionId}`;
       const latest = await listSessions(db.sql, userId, 10);
@@ -242,14 +230,12 @@ const PASSWORD = 'correct horse battery staple';
 
     it('ends the device signed in on longest ago even when it was refreshed most recently', async () => {
       const { handle, userId } = await account();
-      // Registering signs in too: that device is the oldest, and the third sign-in below ends it.
       await db.sql`UPDATE sessions SET created_at = created_at - interval '3 days' WHERE user_id = ${userId}`;
       const first = await login(handle);
       await db.sql`UPDATE sessions SET created_at = created_at - interval '2 days' WHERE id = ${first.sessionId}`;
       const second = await login(handle);
       await db.sql`UPDATE sessions SET created_at = created_at - interval '1 day' WHERE id = ${second.sessionId}`;
       await login(handle);
-      // The first device is used today: its live row is new, its sign-in is still the oldest.
       const refreshed = await auth.refresh(first.refreshToken);
       expect((await firstSignIns(userId))[0]).toBe(await familyOf(first.sessionId));
       await login(handle);
@@ -264,7 +250,6 @@ const PASSWORD = 'correct horse battery staple';
       await login(handle);
       await login(handle);
       await login(handle);
-      // The ended device presents its rotated token (a lost reply, a second tab): it is dead, not reuse.
       await expect(auth.refresh(first.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
       expect(await liveFamilies(userId)).toHaveLength(3);
     });

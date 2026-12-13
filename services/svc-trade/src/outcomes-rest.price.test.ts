@@ -17,7 +17,7 @@ it('L377 stopPrice and expireAt reach the place call', async () => {
     timeInForce: 'GTD',
     expireAt: '2026-08-24T11:30:00.000Z',
   });
-  if (res.statusCode >= 400) return; // refusing is also correct
+  if (res.statusCode >= 400) return;
   expect(place).toHaveBeenCalled();
   const input = place.mock.calls[0]![1];
   expect(JSON.stringify(input, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).toMatch(/0\.3|300000/);

@@ -1,9 +1,3 @@
-/**
- * The merchant portal's shared parts for a page on its Volt template, drawn only from the kit (`@intafaced/ui/lit`, its
- * templates and their `lt-` classes). Each keeps the words, roles, names and test ids of the part it stands in for in
- * `../components.tsx` and `../ui/`, so a page moves onto the kit without a test or a journey noticing; the logic (what a
- * refusal says, how old figures are) stays where it was and is only called from here.
- */
 import { Children, isValidElement, useId, useState, type ReactElement, type ReactNode } from 'react';
 import type { ApiResult } from '../../../../shared/api';
 import type { Resource } from '../../../../shared/resource';
@@ -33,7 +27,6 @@ import type { TimelineEvent } from '../ui/Timeline';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** One part of a page: its heading, a line on what it is for, its one action and its rows. */
 export function Section({
   title,
   titleLanguage,
@@ -46,7 +39,6 @@ export function Section({
   titleLanguage?: string;
   description?: string;
   action?: ReactNode;
-  /** Where the page's section index links to. */
   id?: string;
   children: ReactNode;
 }) {
@@ -60,7 +52,6 @@ export function Section({
   );
 }
 
-/** The shape of what is coming, announced once to assistive tech. */
 export function Loading({ rows = 3, label }: { rows?: number; label?: string }) {
   const { t } = portalCopy.useCopy();
   return (
@@ -70,7 +61,6 @@ export function Loading({ rows = 3, label }: { rows?: number; label?: string }) 
   );
 }
 
-/** Nothing here yet, said honestly, with what to do about it. */
 export function Empty({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <div data-slot="state-block" data-kind="empty" className="lt-empty">
@@ -81,7 +71,6 @@ export function Empty({ title, children, action }: { title: ReactNode; children?
   );
 }
 
-/** A feature that is not live yet: one calm card that names what it waits for (see `../chrome/NotLiveCard`). */
 export function NotLive({
   reason,
   title,
@@ -117,7 +106,6 @@ export function NotLive({
   );
 }
 
-/** An id the merchant may need to quote. Copying says it worked, or says it didn't, to everyone including screen readers. */
 export function CopyReference({ value, what }: { value: string; what?: string }) {
   const { t } = uiCopy.useCopy();
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -145,10 +133,6 @@ export function CopyReference({ value, what }: { value: string; what?: string })
   );
 }
 
-/**
- * A refusal in plain words. When the service has not switched the feature on, it is the not-live card instead; the same
- * refusal twice on one page is said once (the frame's `RefusalOnceProvider`).
- */
 export function Failure({ result, retry, notLive }: { result: Failed; retry?: () => void; notLive?: string }) {
   const { t } = portalCopy.useCopy();
   const { t: u } = uiCopy.useCopy();
@@ -177,7 +161,6 @@ export function Failure({ result, retry, notLive }: { result: Failed; retry?: ()
           {t('signIn')}
         </a>
       ) : (
-        // Asking again never turns a "you may not" into a "yes", so a refusal for permission has no Try again.
         retry &&
         result.reason !== 'uncertain' &&
         result.reason !== 'forbidden' && (
@@ -190,7 +173,6 @@ export function Failure({ result, retry, notLive }: { result: Failed; retry?: ()
   );
 }
 
-/** Loading and refusal for one read that is not a list. */
 export function Gate<T>({
   resource,
   retry,
@@ -207,7 +189,6 @@ export function Gate<T>({
   return <>{children(resource.data)}</>;
 }
 
-/** Loading, refused and empty for a paged list; the rows themselves come from `children`. */
 export function ListShell<T>({
   state,
   empty,
@@ -230,7 +211,6 @@ export function ListShell<T>({
   return <>{children(state.items)}</>;
 }
 
-/** Row count and "Load more". The count says "so far" while another page exists, so it is never read as a total. */
 export function MoreFooter<T>({ state, onMore }: { state: Extract<ListState<T>, { status: 'ready' }>; onMore: () => void }) {
   const { t } = portalCopy.useCopy();
   const failed = typeof state.more === 'object';
@@ -249,7 +229,6 @@ export function MoreFooter<T>({ state, onMore }: { state: Extract<ListState<T>, 
   );
 }
 
-/** A choice from a short list, its options as `[value, words]` pairs. */
 export function SelectField({
   label,
   value,
@@ -277,7 +256,6 @@ export function SelectField({
   );
 }
 
-/** A summary of key facts: label and value pairs, ids copyable by selection. */
 export function Facts({ items }: { items: ReadonlyArray<readonly [string, ReactNode]> }) {
   return (
     <dl data-testid="pp-facts" className="lt-kv">
@@ -291,7 +269,6 @@ export function Facts({ items }: { items: ReadonlyArray<readonly [string, ReactN
   );
 }
 
-/** A table in the kit's look, named as a region so a reader (and a test) finds it by its name. */
 export function Grid({ label, headers, children }: { label: string; headers: readonly ReactNode[]; children: ReactNode }) {
   return (
     <div data-slot="data-table" tabIndex={0} role="region" aria-label={label}>
@@ -313,7 +290,6 @@ export function Grid({ label, headers, children }: { label: string; headers: rea
 
 export type EntityColumn<T> = { header: ReactNode; cell: (row: T) => ReactNode };
 
-/** The one list: a table of rows; a row with a detail page has an explicit "Open" link. */
 export function EntityList<T>({
   label,
   rows,
@@ -334,8 +310,6 @@ export function EntityList<T>({
         {rows.map((row) => (
           <tr key={rowKey(row)}>
             {columns.map((column, i) => (
-              // A phone stacks each row and names each value by its column's words (the kit's lt-table), so a worded
-              // header travels with its cell; a hidden one (the actions column) names none.
               <td key={i} data-label={typeof column.header === 'string' ? column.header : undefined}>
                 {column.cell(row)}
               </td>
@@ -361,7 +335,6 @@ const CHIP: Record<StatusTone, 'done' | 'pending' | 'failed' | 'unknown'> = {
   failed: 'failed',
 };
 
-/** A status in words with a shape mark, never colour alone. */
 export function ToneChip({ tone, label, tip }: { tone: StatusTone; label: string; tip?: string }) {
   return (
     <span
@@ -378,7 +351,6 @@ export function ToneChip({ tone, label, tip }: { tone: StatusTone; label: string
   );
 }
 
-/** One status vocabulary for every entity (`../ui/StatusChip`): the word carries the meaning. */
 export function StatusChip({ entity, value }: { entity: StatusEntity; value: string }) {
   const { t } = portalCopy.useCopy();
   const { t: u } = uiCopy.useCopy();
@@ -390,7 +362,6 @@ export function Chip({ kind, value }: { kind: ChipKind; value: string }) {
   return <StatusChip entity={kind} value={value} />;
 }
 
-/** Newest or oldest first is the page's choice; every event carries its time, or says the service keeps none. */
 export function Timeline({ items, label }: { items: readonly TimelineEvent[]; label: string }) {
   const { t } = uiCopy.useCopy();
   return (
@@ -406,10 +377,8 @@ export function Timeline({ items, label }: { items: readonly TimelineEvent[]; la
   );
 }
 
-/** The most figures a strip may show (`KPI_MAX` in `../ui/Kpi`): more reads as a wall. */
 const KPI_LIMIT = 8;
 
-/** Figures that each open the list holding the same numbers, and name their period. */
 export function KpiStrip({ label, tiles }: { label: string; tiles: readonly KpiTileProps[] }) {
   return (
     <ul className="lt-kv" role="group" aria-label={label}>
@@ -419,7 +388,6 @@ export function KpiStrip({ label, tiles }: { label: string; tiles: readonly KpiT
             <span>
               {tile.label} <em>{tile.period}</em>
             </span>{' '}
-            {/* The old tile's value hook, as a test id: the merchant journeys read a figure by it. */}
             <strong data-testid="pp-kpi-value">{tile.value}</strong>
             {tile.note && (
               <>
@@ -434,7 +402,6 @@ export function KpiStrip({ label, tiles }: { label: string; tiles: readonly KpiT
   );
 }
 
-/** One figure that opens no list (`Kpi` in `../components`): a record's own lifetime totals, say. */
 export function Kpi({ label, period, value, note }: { label: string; period?: string; value: ReactNode; note?: ReactNode }) {
   return (
     <li>
@@ -458,7 +425,6 @@ export function Kpi({ label, period, value, note }: { label: string; period?: st
   );
 }
 
-/** A named group of `Kpi` figures (`KpiGrid` in `../components`). */
 export function KpiGrid({ label, children }: { label: string; children: ReactNode }) {
   return (
     <ul className="lt-kv" role="group" aria-label={label}>
@@ -467,7 +433,6 @@ export function KpiGrid({ label, children }: { label: string; children: ReactNod
   );
 }
 
-/** The way back to the list a record belongs to (`BackLink` in `../components`). */
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a className="lt-link" href={href}>
@@ -476,10 +441,6 @@ export function BackLink({ href, children }: { href: string; children: ReactNode
   );
 }
 
-/**
- * The top of a record's own page (`DetailHeader` in `../ui/DetailHeader`): the way back, the title (for money, the amount
- * and its status), one line on what it is and at most one primary action.
- */
 export function DetailHeader({
   back,
   title,
@@ -512,7 +473,6 @@ export function DetailHeader({
   );
 }
 
-/** Where a record leads (`RelatedLinks` in `../ui/RelatedLinks`): only links the page can follow. */
 export function RelatedLinks({ links }: { links: ReadonlyArray<{ href: string; label: string }> }) {
   const { t } = uiCopy.useCopy();
   if (links.length === 0) return null;
@@ -532,11 +492,6 @@ export function RelatedLinks({ links }: { links: ReadonlyArray<{ href: string; l
   );
 }
 
-/**
- * The list's one row of filters (`FilterRow` in `../ui/FilterRow`, which keeps the state and the date windows): Search,
- * Status, Date (Today, 7d, 30d, custom), Asset and More filters. A filter shows only when the page passes its options, so
- * a list never offers a control its service cannot apply. The count says "Newest N" unless the service gave a total.
- */
 export function FilterRow({
   filters,
   statuses,
@@ -638,7 +593,6 @@ export function FilterRow({
   );
 }
 
-/** "Updated 2 min ago", once per page. Past the stale line it adds a calm note. */
 export function Freshness({ asOf, lagSeconds = 0 }: { asOf: string | null; lagSeconds?: number }) {
   const { t } = uiCopy.useCopy();
   const now = useNow(30_000);
@@ -661,7 +615,6 @@ export function Freshness({ asOf, lagSeconds = 0 }: { asOf: string | null; lagSe
   );
 }
 
-/** "Last changed by Sam · Oct 15, 10:40 PM". When the record does not say, it says so instead of guessing. */
 export function AuditPanel({ who, at }: { who: string | null; at: string | null }) {
   const { t, requestedLocale } = uiCopy.useCopy();
   const when = at ? formatDateTime(at, requestedLocale)?.short : undefined;
@@ -670,7 +623,6 @@ export function AuditPanel({ who, at }: { who: string | null; at: string | null 
 
 const LINK_LOOK = { primary: 'lt-button lt-button-primary', secondary: 'lt-button lt-button-secondary' } as const;
 
-/** A link drawn as one of the kit's buttons: a page's one action, or a step to another page. */
 export function LinkButton({ href, tone = 'secondary', children }: { href: string; tone?: 'primary' | 'secondary'; children: ReactNode }) {
   const look = LINK_LOOK[tone];
   return (
@@ -680,10 +632,6 @@ export function LinkButton({ href, tone = 'secondary', children }: { href: strin
   );
 }
 
-/**
- * Loading and refusal for one read. A read the service has not switched on yet becomes a card naming what it waits for
- * (`waiting.reason`) instead of an error, so the page still says what is missing and why (`../settings/account/ui`).
- */
 export function ReadGate<T>({
   resource,
   retry,
@@ -710,7 +658,6 @@ export function ReadGate<T>({
   );
 }
 
-/** Label and value rows (`PayDetails` in `../../components`): a label in its own language when it has one. */
 export function Details({ values }: { values: [string, ReactNode, string?][] }) {
   return (
     <dl className="lt-kv">
@@ -724,11 +671,6 @@ export function Details({ values }: { values: [string, ReactNode, string?][] }) 
   );
 }
 
-/**
- * An amount with its asset code, formatted by `formatMoney` (`../ui/format`): fiat and stablecoins at 2 places, thousands
- * separators, never a float (`MoneyText` in `../ui/MoneyText`). Inside a review (`ExactMoneyScope`) it shows every digit;
- * elsewhere a rounded figure carries the exact one in its tooltip. `test`: sandbox money carries the kit's TEST tag.
- */
 export function MoneyText({ value, asset, test = false, sign }: { value: string; asset: string; test?: boolean; sign?: 'minus' | 'plus' }) {
   const { t } = uiCopy.useCopy();
   const exact = useExactMoneyScope();
@@ -749,13 +691,11 @@ export function MoneyText({ value, asset, test = false, sign }: { value: string;
   );
 }
 
-/** A value the service has not set: said in words, never drawn as zero (`NotConfigured` in `../components`). */
 export function NotConfigured({ children }: { children?: ReactNode }) {
   const { t } = portalCopy.useCopy();
   return <em>{children ?? t('notConfigured')}</em>;
 }
 
-/** The kit's TEST tag on a figure that is practice money (`TestTag` in `../components`). */
 export function TestTag() {
   const { t } = portalCopy.useCopy();
   return (
@@ -765,10 +705,6 @@ export function TestTag() {
   );
 }
 
-/**
- * A page's headline figure: the amount and its asset in the kit's hero size (`HeroNumber` on the old pages). With balances
- * hidden it is masked, as every balance is, and read out as hidden.
- */
 export function HeroFigure({ value, asset, testId }: { value: string; asset: string; testId?: string }) {
   const { hideBalances } = usePreferences();
   if (hideBalances)
@@ -791,7 +727,6 @@ export function HeroFigure({ value, asset, testId }: { value: string; asset: str
   );
 }
 
-/** One line per asset (`MoneyLines` in `../components`). Two assets are never added together; none is a dash, not zero. */
 export function MoneyLines({
   items,
   emptyLabel,
@@ -801,13 +736,11 @@ export function MoneyLines({
   items: readonly AssetAmount[];
   emptyLabel?: string;
   test?: boolean;
-  /** `minus`: each line is a fee taken or a debit, shown "−1.20 USDT". */
   sign?: 'minus' | 'plus';
 }) {
   const { t } = portalCopy.useCopy();
   if (items.length === 0)
     return (
-      // The test id names "no rows in this period", which a journey reads apart from a measured figure.
       <span data-testid="pp-none" title={emptyLabel ?? t('noPaymentsInPeriod')}>
         —
       </span>
@@ -823,7 +756,6 @@ export function MoneyLines({
   );
 }
 
-/** Whether `HaltNotice` has anything to say: a pause in force, or a pause store that could not be read. */
 export function haltShows(resource: Resource<HaltStatus>, scopes: readonly HaltScope[]): boolean {
   if (resource.status === 'loading') return false;
   if (resource.status === 'failed') return true;
@@ -831,11 +763,9 @@ export function haltShows(resource: Resource<HaltStatus>, scopes: readonly HaltS
   return unreadable || halts.length > 0;
 }
 
-/** Operation pauses (`HaltBanner` in `../components`): which operation is paused and since when. An unreadable pause store counts as paused. */
 export function HaltNotice({ resource, scopes }: { resource: Resource<HaltStatus>; scopes: readonly HaltScope[] }) {
   const { t } = portalCopy.useCopy();
   if (resource.status === 'loading') return null;
-  // A refused or failed read (a team member's read is refused too) is not "nothing is paused": say we could not check.
   if (resource.status === 'failed')
     return (
       <p className="lt-refusal" data-refusal="unreachable" role="alert">
@@ -874,7 +804,6 @@ export function HaltNotice({ resource, scopes }: { resource: Resource<HaltStatus
 const STALE_LOOK = 'lt-stale';
 const HINT_LOOK = 'lt-hint';
 
-/** "As of" and lag on every metric (`AsOf` in `../components`). Unknown freshness is stated, never dressed as live. */
 export function AsOf({ freshness }: { freshness: FreshnessRead }) {
   const { t } = portalCopy.useCopy();
   const state = staleness(freshness);
@@ -900,7 +829,6 @@ export function AsOf({ freshness }: { freshness: FreshnessRead }) {
   );
 }
 
-/** When a list was read (`ReadAt` in `../components`). */
 export function ReadAt({ at }: { at: string | null }) {
   const { t } = portalCopy.useCopy();
   if (!at) return null;
@@ -911,11 +839,6 @@ export function ReadAt({ at }: { at: string | null }) {
   );
 }
 
-/**
- * A control that sends money out (`MoneyAction` in `../access/MoneyAction`): drawn as given when the session carries the
- * scope, otherwise the same words as a switched-off kit button with the reason beside it. Nothing here guesses that money
- * may move.
- */
 export function MoneyAction({ kind, act, children }: { kind: MoneyKind; act?: PayoutAct; children: ReactElement }) {
   const reason = useMoneyReason(kind, act);
   const reasonId = useId();
@@ -934,7 +857,6 @@ export function MoneyAction({ kind, act, children }: { kind: MoneyKind; act?: Pa
   );
 }
 
-/** A length of time in words ("3 h", "just now"): the age of a request and the time left on it (`SpanText` in `../components`). */
 export function SpanText({ ms }: { ms: number }) {
   const { t } = portalCopy.useCopy();
   const span = spanParts(ms);

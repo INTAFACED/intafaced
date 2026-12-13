@@ -1,14 +1,8 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `videoPlayback.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/**
- * Signed expiring GET after tier/stake gate. URL without grant is refused.
- */
 export const ACADEMY_VIDEO_PLAYBACK = defineProcedure({
   ...base,
   name: 'academy.videoPlayback',
@@ -24,7 +18,6 @@ export const ACADEMY_VIDEO_PLAYBACK = defineProcedure({
   input: z
     .object({
       slug: z.string().min(1).max(120),
-      /** Raw object URL — refused unless it already carries a grant signature. */
       url: z.string().min(1).max(2000).optional(),
     })
     .strict(),

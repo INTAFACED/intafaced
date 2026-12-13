@@ -1,8 +1,3 @@
-//! What the loans database suites share: a stand-in for svc-ledger that books the loan recipes as the TypeScript's
-//! `MemoryLedger` does (one key books once, the same key with another body refuses `ledger.idempotency_conflict`, no
-//! account below zero except `treasury`, `ledger.insufficient_funds` otherwise, `ledger.invalid_entry` for a recipe's
-//! own refusals), settable marks on the test's clock, a venue, a margin-call sink that records, and the slice's
-//! dependencies built from them (`LoanService`'s options in the TypeScript suites) or the door wired with them.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -85,7 +80,6 @@ pub fn plus(t: Instant, ms: i64) -> Instant {
     Instant(t.0 + ms)
 }
 
-/// The refusal's code, or its message when it names none.
 pub fn code(r: &Refusal) -> String {
     match r {
         Refusal::Bank(e) => e.row.code.to_owned(),
@@ -98,10 +92,6 @@ pub fn message(r: &Refusal) -> String {
     svc_bank::loans::service::message_of(r)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// svc-ledger's book
-
-/// (owner type, owner, asset, kind, purpose).
 pub type Acct = (String, String, String, String, String);
 
 pub fn acct(a: &LedgerAccount) -> Acct {
@@ -118,7 +108,6 @@ pub fn acct_id(a: &Acct) -> String {
     format!("acct:{}:{}:{}:{}:{}", a.0, a.1, a.2, a.3, a.4)
 }
 
-/// `userAvailable(user, asset)`.
 pub fn available(user: &str, asset: &str) -> LedgerAccount {
     LedgerAccount {
         owner_type: "user",
@@ -139,16 +128,12 @@ fn treasury(asset: &str) -> LedgerAccount {
     }
 }
 
-/// How a booked post's answer is lost once.
 #[derive(Clone, Copy, Debug)]
 pub enum Loss {
-    /// A timeout after the commit: nothing named.
     Unknown,
-    /// A typed transport error after the commit (`ledger.unavailable`).
     Coded,
 }
 
-/// One booked transaction: its key, recipe, the body it was asked with, and the tx.
 #[derive(Clone, Debug)]
 pub struct Booked {
     pub key: String,
@@ -162,15 +147,10 @@ struct BookState {
     balances: BTreeMap<Acct, Amount>,
     journal: Vec<Booked>,
     lose_reply: Option<(String, Loss)>,
-    /// Refuse the next post whose key starts with this, before it books: (prefix, code, message).
     refuse_next: Option<(String, String, String)>,
-    /// Fail the next post whose key starts with this, before it books, with no code: (prefix, message).
     drop_next: Option<(String, String)>,
-    /// Every post fails before it reaches the book (`svc-ledger unreachable`).
     down: bool,
-    /// Every read fails.
     reads_down: bool,
-    /// Every recipe name asked, in order, booked or not.
     asked: Vec<String>,
 }
 
@@ -186,11 +166,8 @@ fn field(j: &Json, k: &str) -> Result<String, PostFailure> {
 
 fn int(j: &Json, k: &str) -> Result<i64, PostFailure> {
     match j.get(k) {
-        Some(Json::Number(n)) if n.fract() == 0.0 && *n >= 0.0 =>
-        {
-            #[allow(clippy::cast_possible_truncation, reason = "a whole number")]
-            Ok(*n as i64)
-        }
+        Some(Json::Number(n)) if n.fract() == 0.0 && *n >= 0.0 => service_kit::json::whole(*n)
+            .ok_or_else(|| invalid(&format!("{k} must be a non-negative integer, got {n:?}"))),
         other => Err(invalid(&format!(
             "{k} must be a non-negative integer, got {other:?}"
         ))),
@@ -245,7 +222,6 @@ fn account_of(j: &Json) -> Result<Acct, PostFailure> {
     ))
 }
 
-/// One entry: (account, debit when true, amount).
 type Entry = (Acct, bool, Amount);
 
 fn credit(a: &LedgerAccount, x: Amount) -> Entry {
@@ -256,8 +232,6 @@ fn debit(a: &LedgerAccount, x: Amount) -> Entry {
     (acct(a), true, x)
 }
 
-/// One recipe's entries and key, as `packages/ledger-client/src/recipes/loans.ts` and `deposit` write them. A credit
-/// takes from an account, a debit adds to it (the ledger-client's sign for an asset-side account).
 fn entries(recipe: &str, i: &Json) -> Result<(Vec<Entry>, String), PostFailure> {
     Ok(match recipe {
         "loanCollateralLock" | "loanCollateralRelease" => {
@@ -397,13 +371,11 @@ fn entries(recipe: &str, i: &Json) -> Result<(Vec<Entry>, String), PostFailure> 
     })
 }
 
-/// `balanceAllowed`: no account below zero except a `treasury` boundary.
 fn allowed(a: &Acct, next: Amount) -> bool {
     a.0 == "treasury" || next >= Amount::ZERO
 }
 
 impl Book {
-    /// Books raw entries under a key of the test's own (`ledger.post({ idempotencyKey, entries })`).
     fn book(
         st: &mut BookState,
         key: &str,
@@ -428,7 +400,6 @@ impl Book {
             let held = staged.get(a).copied().unwrap_or(Amount::ZERO);
             let next = if *is_debit { held + *x } else { held - *x };
             if !allowed(a, next) {
-                // MemoryLedger's InsufficientFundsError: definite by its code.
                 return Err(PostFailure::Coded {
                     code: "ledger.insufficient_funds".to_owned(),
                     message: format!(
@@ -466,7 +437,6 @@ impl Book {
         Ok(tx)
     }
 
-    /// `recipes.deposit`: a TEST balance on `user`'s `asset`, from the treasury boundary.
     pub fn fund(&self, user: &str, asset: &str, value: &str) {
         let x = amt(value);
         let key = format!("deposit:test:{user}:{asset}:{}", uuid());
@@ -484,7 +454,6 @@ impl Book {
         .unwrap();
     }
 
-    /// A raw seed: `value` from `user`'s available into `to` (`ledger.post({ entries: [credit(user), debit(to)] })`).
     pub fn seed(&self, user: &str, to: &LedgerAccount, value: &str) {
         let x = amt(value);
         let key = format!("seed:{}", uuid());
@@ -499,12 +468,10 @@ impl Book {
         .unwrap();
     }
 
-    /// `shift` with a scaled amount.
     pub fn transfer(&self, from: &LedgerAccount, to: &LedgerAccount, value: Amount) {
         self.shift(from, to, &format_amount(value));
     }
 
-    /// A raw move of the test's own: `value` out of `from` into `to` (`ledger.post({ entries: [credit(from), debit(to)] })`).
     pub fn shift(&self, from: &LedgerAccount, to: &LedgerAccount, value: &str) {
         let x = amt(value);
         let key = format!("shift:{}", uuid());
@@ -519,19 +486,16 @@ impl Book {
         .unwrap();
     }
 
-    /// `fund(MM_FUNDER, asset, value)` then the seed into `marketMaker(asset)`: the market maker's cash.
     pub fn seed_market_maker(&self, asset: &str, value: &str) {
         self.fund(MM_SWEEP, asset, value);
         self.seed(MM_SWEEP, &market_maker(asset), value);
     }
 
-    /// `fund(INSURANCE_FUNDER, asset, value)` then the seed into `insuranceFund(asset)`.
     pub fn seed_insurance(&self, asset: &str, value: &str) {
         self.fund(INSURANCE_FUNDER, asset, value);
         self.seed(INSURANCE_FUNDER, &insurance_fund(asset), value);
     }
 
-    /// A recipe post of the test's own (`ledger.post(recipes.loanX(...))`).
     pub fn post(&self, recipe: &str, input: &Json) -> Result<LedgerTx, PostFailure> {
         let (_, key) = entries(recipe, input)?;
         self.post_recipe(recipe, input, &key)
@@ -547,7 +511,6 @@ impl Book {
             .unwrap_or(Amount::ZERO)
     }
 
-    /// `formatAmount((await ledger.balance(a)).amount)`.
     pub fn bal(&self, a: &LedgerAccount) -> String {
         format_amount(self.of(a))
     }
@@ -564,12 +527,10 @@ impl Book {
         self.bal(&collateral_account(user, asset, loan))
     }
 
-    /// Every booked tx, in order (`ledger.journal()`).
     pub fn journal(&self) -> Vec<Booked> {
         self.0.lock().unwrap().journal.clone()
     }
 
-    /// The posts of one recipe.
     pub fn posts(&self, recipe: &str) -> Vec<Booked> {
         self.journal()
             .into_iter()
@@ -577,7 +538,6 @@ impl Book {
             .collect()
     }
 
-    /// Every recipe asked, booked or refused.
     pub fn asked(&self) -> Vec<String> {
         self.0.lock().unwrap().asked.clone()
     }
@@ -595,8 +555,6 @@ impl Book {
             Some((prefix.to_owned(), code.to_owned(), message.to_owned()));
     }
 
-    /// The next post whose key starts with `prefix` fails before the ledger commits, naming nothing (a thrown
-    /// `Error(message)` in the TypeScript's wrapped `ledger.post`).
     pub fn drop_next(&self, prefix: &str, message: &str) {
         self.0.lock().unwrap().drop_next = Some((prefix.to_owned(), message.to_owned()));
     }
@@ -609,7 +567,6 @@ impl Book {
         self.0.lock().unwrap().reads_down = down;
     }
 
-    /// Each asset's books close: nothing was made or lost outside the treasury boundary.
     pub fn closes(&self) {
         let st = self.0.lock().unwrap();
         let mut by_asset: BTreeMap<&str, Amount> = BTreeMap::new();
@@ -718,17 +675,12 @@ impl Ledger for Book {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Marks, the venue, the margin-call sink, the affiliates, the approvals
-
-/// `fixedPriceSource(prices, () => markNow)`: settable prices, stamped at a settable instant.
 #[derive(Clone)]
 pub struct Prices(Arc<Mutex<PriceState>>);
 
 struct PriceState {
     prices: Vec<(String, String, Option<MarkQuality>)>,
     at: Instant,
-    /// The asked asset lists, in order.
     asked: Vec<Vec<String>>,
 }
 
@@ -740,7 +692,6 @@ impl Prices {
             asked: Vec::new(),
         })))
     }
-    /// `fixedPriceSource({ BTC: { price, quality: 'mid' } })`, the TypeScript suites' `price(btc)`.
     pub fn btc(&self, price: &str) {
         self.set(&[("BTC", price, None)]);
     }
@@ -750,11 +701,9 @@ impl Prices {
             .map(|(a, p, q)| ((*a).to_owned(), (*p).to_owned(), *q))
             .collect();
     }
-    /// No marks at all (`fixedPriceSource({})`).
     pub fn clear(&self) {
         self.0.lock().unwrap().prices.clear();
     }
-    /// `markNow = at`.
     pub fn stamp(&self, at_: Instant) {
         self.0.lock().unwrap().at = at_;
     }
@@ -780,14 +729,10 @@ impl PriceSource for Prices {
     }
 }
 
-/// Who buys seized collateral in a suite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Buyer {
-    /// `marketMakerVenue()`.
     MarketMaker,
-    /// A venue with no buyer (`quote` answers null).
     Nobody,
-    /// A venue whose quote throws.
     Throws,
 }
 
@@ -815,7 +760,6 @@ impl Venue for VenueSwitch {
     }
 }
 
-/// The suites' sink: records every call; fails while `failing`.
 #[derive(Clone, Default)]
 pub struct Calls(Arc<Mutex<(Vec<MarginCallNotice>, bool)>>);
 
@@ -842,7 +786,6 @@ impl MarginCalls for Calls {
     }
 }
 
-/// Records what svc-identity's affiliate doors were told.
 #[derive(Clone, Default)]
 pub struct Told(Arc<Mutex<(Vec<FeeLeg>, Vec<String>)>>);
 
@@ -866,7 +809,6 @@ impl Affiliates for Told {
     }
 }
 
-/// `deskApprovals()`: an approval is bound to one action and one set of fields, and is consumed once.
 #[derive(Clone, Default)]
 pub struct Desk(Arc<Mutex<DeskState>>);
 
@@ -878,7 +820,6 @@ struct DeskState {
 }
 
 impl Desk {
-    /// An approval of `action` over these exact fields; answers (approval id, its request id).
     pub fn issue(&self, action: &str, fields: &[(String, String)]) -> String {
         let id = uuid();
         self.0.lock().unwrap().issued.insert(
@@ -955,11 +896,6 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The bank
-
-/// One suite's bank: a migrated database, the book, the marks, the venue, the sink, the affiliates, the approvals,
-/// and the owner's values (`new LoanService(sql, ledger, { originationFeeBps: '0', ... })` unless a test changes them).
 pub struct Kit {
     pub db: TestDb,
     pub store: Store,
@@ -970,19 +906,15 @@ pub struct Kit {
     pub told: Told,
     pub desk: Desk,
     pub settings: Settings,
-    /// `LEDGER_CUSTODY_LAYER`: the TypeScript suites post straight to the memory ledger, so on.
     pub custody: String,
-    /// The test's clock (`now` in the TypeScript suites).
     pub now: Instant,
 }
 
-/// The suites' default instant.
 pub fn t0() -> Instant {
     at("2026-06-01T12:00:00Z")
 }
 
 impl Kit {
-    /// A fresh database, migrated by the binary; marks BTC at 10000 stamped `t0`; `originationFeeBps: '0'`.
     pub fn new() -> Option<Kit> {
         let db = TestDb::new_migrated()?;
         let store = db.store();
@@ -1008,7 +940,6 @@ impl Kit {
         })
     }
 
-    /// `f` given the slice's dependencies at `now`.
     pub fn at<T>(&self, now: Instant, f: impl FnOnce(&Deps<'_>) -> T) -> T {
         f(&Deps {
             store: &self.store,
@@ -1024,7 +955,6 @@ impl Kit {
         })
     }
 
-    /// `f` at the kit's clock.
     pub fn d<T>(&self, f: impl FnOnce(&Deps<'_>) -> T) -> T {
         self.at(self.now, f)
     }
@@ -1037,7 +967,6 @@ impl Kit {
         self.db.count(q)
     }
 
-    /// Every column of every row, as text.
     pub fn rows(&self, q: &str) -> Vec<Vec<Option<String>>> {
         self.db
             .client()
@@ -1052,7 +981,6 @@ impl Kit {
             .collect()
     }
 
-    /// One text value.
     pub fn one(&self, q: &str) -> Option<String> {
         self.rows(q)
             .first()
@@ -1060,13 +988,10 @@ impl Kit {
             .flatten()
     }
 
-    /// `fund(user, asset, value)`.
     pub fn fund(&self, user: &str, asset: &str, value: &str) {
         self.ledger.fund(user, asset, value);
     }
 
-    /// `fundReserve(asset, value)`: a payer's deposit, funded through the service from that payer's available, so the
-    /// independent funding table records it.
     pub fn fund_reserve(&self, asset: &str, value: &str) {
         self.fund(PAYER, asset, value);
         let from = available(PAYER, asset);
@@ -1082,7 +1007,6 @@ impl Kit {
         .unwrap();
     }
 
-    /// `makeProduct(overrides)`: BTC-backed USDT, 10% APR, 50% max LTV, a 0 floor, the default policy.
     pub fn product_with(&self, f: impl FnOnce(&mut NewProduct)) -> Product {
         let mut p = new_product();
         f(&mut p);
@@ -1093,7 +1017,6 @@ impl Kit {
         self.product_with(|_| {})
     }
 
-    /// `loans.open({ loanId, productId, userId: BORROWER, collateralAmount, principal })`.
     pub fn open(
         &self,
         product: &str,
@@ -1126,7 +1049,6 @@ impl Kit {
         })
     }
 
-    /// The common opening: a 100000 USDT reserve, 1 BTC on the borrower, the default product, 1 BTC for 4000 USDT.
     pub fn opened(&self) -> (Product, loans::service::Opened) {
         self.fund_reserve("USDT", "100000");
         self.fund(BORROWER, "BTC", "1");
@@ -1135,13 +1057,11 @@ impl Kit {
         (p, o)
     }
 
-    /// `sweepAt(at)`: advance the marks with the clock, then sweep 500.
     pub fn sweep_at(&self, at_: Instant) -> Result<loans::sweep::Swept, Refusal> {
         self.prices.stamp(at_);
         self.at(at_, |d| loans::sweep::run_risk_sweep(d, at_, Some(500.0)))
     }
 
-    /// `ageLastAttempt(loanId, seconds)`: the loan's last attempt moved back on the database clock.
     pub fn age_last_attempt(&self, loan_id: &str, seconds: i64) {
         self.sql(&format!(
             "UPDATE bank.loans SET updated_at = now() - ({seconds}::int * interval '1 second') WHERE id = '{loan_id}'"
@@ -1160,18 +1080,15 @@ impl Kit {
         space::with(&self.store, |c| model::outstanding(c, id)).unwrap()
     }
 
-    /// The door wired with this kit's stand-ins.
     pub fn door(&self) -> BankDoor {
         door_for(self, door::system_now)
     }
 
-    /// The door with its clock held at one instant (the TypeScript's `vi.useFakeTimers({ now })`).
     pub fn door_at(&self, now: fn() -> Instant) -> BankDoor {
         door_for(self, now)
     }
 }
 
-/// `makeProduct()`'s defaults.
 pub fn new_product() -> NewProduct {
     NewProduct {
         name: "BTC-backed USDT".to_owned(),
@@ -1190,9 +1107,6 @@ pub fn policy(f: impl FnOnce(&mut LiquidationPolicy)) -> LiquidationPolicy {
     f(&mut p);
     p
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The door
 
 fn door_for(k: &Kit, now: fn() -> Instant) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
@@ -1251,7 +1165,6 @@ fn door_for(k: &Kit, now: fn() -> Instant) -> BankDoor {
     })
 }
 
-/// A signed principal's headers.
 pub fn person(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),
@@ -1286,7 +1199,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// A door's answer: status and body.
 #[derive(Debug, Clone)]
 pub struct Answer(pub u16, pub Json);
 
@@ -1306,14 +1218,12 @@ impl Answer {
             .and_then(|d| d.get(k))
             .cloned()
     }
-    /// The tRPC code.
     pub fn trpc(&self) -> String {
         match self.data("code") {
             Some(Json::String(c)) => c,
             _ => "ok".to_owned(),
         }
     }
-    /// `cause.code`.
     pub fn cause(&self) -> String {
         match self.data("cause").and_then(|c| c.get("code").cloned()) {
             Some(Json::String(c)) => c,
@@ -1358,19 +1268,16 @@ pub fn send(
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
-/// A person's call through the door.
 pub fn call(door: &BankDoor, user: &str, scopes: &[&str], path: &str, input: &Json) -> Answer {
     send(door, path, &input.compact(), person(user, scopes))
 }
 
-/// The bank's own scheduler: an ops job signed as svc-bank.
 pub fn job(door: &BankDoor, path: &str, input: &Json) -> Answer {
     let body = input.compact();
     let headers = s2s::legacy_headers("svc-bank", INTERNAL, &body, system_seconds()).unwrap();
     send(door, path, &body, headers)
 }
 
-/// A JSON field as text: a string as itself, null or absent as "null", anything else compact.
 pub fn s(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(v)) => v.clone(),

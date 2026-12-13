@@ -21,8 +21,8 @@ import {
   PAY_PAYMENT_HISTORY,
   PAY_PAYMENT_CREATE,
 } from '@intafaced/contracts/pay-payment-procedures';
+import { Stamp } from '../../shared/Stamp';
 
-/** The status filter as the record takes it: one of the payment states the select lists, or none. */
 function chosenStatus(status: string) {
   const chosen = s.paymentSchema.shape.status.safeParse(status);
   return chosen.success ? { status: chosen.data } : {};
@@ -32,7 +32,6 @@ export function MerchantPayments({ pay, room }: { pay: BusinessPayApi; room: 'pa
   const merchantId = pay.authority!.merchantId;
   const [limit, setLimit] = useState(50);
   const [status, setStatus] = useState('');
-  // The portal's payment page links here with ?payment=<id> to refund or capture that payment.
   const [openedId, setOpenedId] = useState(() => {
     try {
       return room === 'payments' ? (new URLSearchParams(location.search).get('payment') ?? '') : '';
@@ -132,7 +131,9 @@ export function MerchantPayments({ pay, room }: { pay: BusinessPayApi; room: 'pa
                   <tr key={payment.id}>
                     <td>
                       {paymentLabel(payment)}
-                      <small className="lt-hint">{payment.createdAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={payment.createdAt} />
+                      </small>
                     </td>
                     <td className="lt-num">
                       {portalAmount(payment.amount, payment.assetId)} {payment.assetId}

@@ -1,29 +1,14 @@
 #!/usr/bin/env node
-// How long main's Real-app journeys runs wait and boot, read from GitHub's own run and job times.
-//
-// Usage: node tooling/scripts/main-journeys-time.mjs [--hours 24] [--since <ISO time>] [--json]
-// Reads every run of real-app-journeys.yml on main (push, schedule, manual) created in the window, with its jobs, and
-// prints, each as a median and a 90th percentile:
-//   wait (run)   created -> first job started, over finished runs that ran and were not cancelled (the measure of
-//                project-state #2065 row d37 and the 12 Nov garden's facts/G-tests.md section 1);
-//   wait (push)  each run's created time -> the first job of the first run created at or after it that ran. Main keeps one
-//                run waiting and a newer push replaces it (real-app-journeys.yml, concurrency), so a replaced push's
-//                commits report through that later run; this is how long a merge really waits for its first job;
-//   boot         on each run's last shard to end, the steps that start the stack and make it trade (BOOT_STEPS);
-//   wall         created -> last job ended.
-// Read only: it calls `gh api` and writes nothing.
 
 import { runJobsSync } from '../ci/run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const WORKFLOW = 'real-app-journeys.yml';
-/** A shard's steps that boot the stack, by the start of their names in real-app-journeys.yml. */
 const BOOT_STEPS = ['Start the local test stack', 'Open the TEST markets', 'Load the TEST content', 'Wait for the first BTC/USDT trade'];
 
 const minutes = (a, b) => (Date.parse(b) - Date.parse(a)) / 60_000;
 
-/** The value at fraction `p` of the sorted values (nearest rank below), or null for none. */
 export function quantile(values, p) {
   const xs = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
   if (xs.length === 0) return null;
@@ -33,7 +18,6 @@ export function quantile(values, p) {
   return Math.round((xs[lo] + (xs[hi] - xs[lo]) * (k - lo)) * 10) / 10;
 }
 
-/** One run's times from its jobs: null fields when it ran no job (a replaced run). */
 export function runTimes(run, jobs) {
   const started = jobs.filter((j) => j.started_at && j.status !== 'queued');
   const row = { id: run.id, number: run.run_number, created: run.created_at, status: run.status, conclusion: run.conclusion };
@@ -60,7 +44,6 @@ export function runTimes(run, jobs) {
   };
 }
 
-/** For each run, minutes from its creation to the first job of the first run created at or after it that ran. */
 export function pushWaits(rows) {
   const byTime = [...rows].sort((a, b) => a.created.localeCompare(b.created));
   const out = [];

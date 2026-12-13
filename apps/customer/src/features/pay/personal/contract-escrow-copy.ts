@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// RC-p2p-02 (J-p2p-21): the contract escrow beside the ledger escrow, on the order form and the order page.
 const en = {
   escrowType: 'Escrow type',
   escrowChosenAtOrder: 'Chosen when you place the order, and fixed after.',

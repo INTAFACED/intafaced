@@ -1,7 +1,3 @@
-/**
- * TEST data for the harness and the tests. Every symbol starts with `TEST-` so nothing here can be mistaken for a real
- * listing. The real walk lists no option market; these rows stand in for one so the chain, ticket and orders can be seen.
- */
 import type { ListedMarket, OptionsPolicy } from '../rooms/api';
 
 type Row = Partial<ListedMarket> & Pick<ListedMarket, 'symbol' | 'optionType' | 'strike' | 'expiryDatetime'>;
@@ -46,7 +42,6 @@ function row(partial: Row): ListedMarket {
   };
 }
 
-/** TEST contracts: paper calls and puts over two expiries, one live contract, one with incomplete terms, one closed. */
 export const testChain: ListedMarket[] = [
   row({ symbol: 'TEST-BTC-25DEC26-60000-C', optionType: 'call', strike: '60000', expiryDatetime: '2026-12-25T08:00:00.000Z' }),
   row({ symbol: 'TEST-BTC-25DEC26-60000-P', optionType: 'put', strike: '60000', expiryDatetime: '2026-12-25T08:00:00.000Z' }),
@@ -75,7 +70,6 @@ export const testChain: ListedMarket[] = [
   }),
 ];
 
-/** TEST policy as it reads once paper options are allowed and live is still blocked. */
 export const testPolicyPaper: OptionsPolicy = {
   settlementAssetLawStamped: false,
   settlementFixingConfigured: false,
@@ -87,7 +81,6 @@ export const testPolicyPaper: OptionsPolicy = {
   fullCollateralV1: true,
 };
 
-/** TEST policy with live orders on, to see the live ticket path. */
 export const testPolicyLive: OptionsPolicy = {
   ...testPolicyPaper,
   settlementAssetLawStamped: true,

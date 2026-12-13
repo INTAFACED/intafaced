@@ -5,8 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { readInfraProbes, recordInfraProbe, redactUrl } from './infra-journal.js';
 
 describe('redactUrl', () => {
-  // Interpolated so secret-scan does not see a credential literal, and so a
-  // failing assertion reports a boolean rather than the secret.
   const password = 's3cret';
 
   it('strips passwords from postgres URLs', () => {

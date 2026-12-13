@@ -24,10 +24,11 @@ const mockState: {
   owner: '0x1111111111111111111111111111111111111111',
 };
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
@@ -65,7 +66,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
 
 vi.mock('../../../session', () => ({
   useApi: () => ({}),
-  // The desk reads the trading session only on a venue whose orders a session key signs (VenueSession.tsx); none here.
   useSession: () => ({ api: {}, userId: null }),
 }));
 
@@ -222,7 +222,6 @@ describe('/trade/futures compact gating layout and plain copy (#6177)', () => {
 });
 
 describe('the desk’s Long and Short bring the ticket into view and keep it there while the desk loads (#12137)', () => {
-  // happy-dom lays nothing out: the ticket's place on the page is `ticketTop`, and the page's scroll is the root's.
   let ticketTop = 0;
   const scrolls: Element[] = [];
   const realScroll = Element.prototype.scrollIntoView;
@@ -261,12 +260,10 @@ describe('the desk’s Long and Short bring the ticket into view and keep it the
 
   it('follows the ticket when panels above it finish loading after the tap and push it down', () => {
     tapShort();
-    // The chart, book and tape load after the tap: the ticket moves 2,000 px further down the page.
     ticketTop += 2000;
     act(() => vi.advanceTimersByTime(200));
     expect(scrolls.length).toBe(2);
     expect(scrolls[1]).toBe(ticketEl);
-    // Nothing moves again: no further scroll.
     act(() => vi.advanceTimersByTime(500));
     expect(scrolls.length).toBe(2);
   });

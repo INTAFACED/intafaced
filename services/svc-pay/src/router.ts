@@ -161,12 +161,8 @@ import {
 import { PAY_RAIL_HEALTH } from '@intafaced/contracts/pay-rail-health-procedures';
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from '@intafaced/contracts/pay-fraud-procedures';
 
-/** A JSON object column read back from Postgres: the records type it as JSON, so it is checked as JSON at the edge. */
 const jsonRecordSchema = z.record(z.string(), jsonValueSchema);
 
-/** RC-merchant-10: one captured payment whose funds the rail still holds. `availableOn` is the rail's day, or null. */
-
-/** The published withdrawalView: one schema, the customer's record of it (`@intafaced/contracts/pay-money-room`). */
 const withdrawalView = payWithdrawalSchema;
 
 type PaymentViewOut = z.infer<typeof paymentView>;
@@ -179,21 +175,6 @@ function reviewReasons(c: FraudReviewCase | DurableReviewCase): Array<{ ruleId: 
   return c.reasons.map((r) => ({ ruleId: r.ruleId, detail: r.detail }));
 }
 
-/**
- * A merchant may only touch payments/settlements it owns — or, when a PayFac
- * fence is wired, ones it holds the matching permission area over.
- *
- * HOW MERCHANTS RELATE TO USERS. `pay.merchants` carries `user_id` and inserts
- * `ON CONFLICT (user_id) DO NOTHING` (`payment-service/merchants.ts`), so there is still
- * exactly one merchant per user. Self-action is ownership. Parent action is
- * area (`payment`, `payment.refund`, `settlement`, `settlement.payout`, …).
- *
- * WHY NOT_FOUND AND NOT FORBIDDEN — a distinct "exists but not yours" answer
- * is an existence oracle, so a foreign id is refused exactly like a missing one
- * (merchant-ownership.ts `merchantNotFound` / `refuseAsMissing`). The real
- * reason is operator-only (isolation-log.ts). Do not reintroduce FORBIDDEN here.
- */
-/** Present only for a sandbox API key. Sessions and live keys omit it. */
 function sandboxKeyEnv(principal: { key_env?: string } | null | undefined): { keyEnv: 'sandbox' } | Record<string, never> {
   return principal?.key_env === 'sandbox' ? { keyEnv: 'sandbox' } : {};
 }
@@ -207,15 +188,10 @@ export function createPayRouter(
   approvals: ActionApprovalConsumer = unwiredApprovalConsumer(),
   teamReads: MerchantTeamRead | null = null,
   disputeCases: DisputeCaseStore = defaultDisputeCaseStore,
-  /** Portal profile, onboarding, and analytics. Absent in unit stubs that do not pass a database. */
   portalSql: Sql | null = null,
-  /** Local-test starter fee. Null means the product fee is not set yet. */
   starterFee: MerchantStarterFee | null = null,
-  /** W-withdraw-04: the fee quote store. Absent in unit stubs; `withdrawal.quote` then answers `withdrawal_quote.unwired`. */
   withdrawalQuotes: WithdrawalQuoteService | null = null,
-  /** W-withdraw-11: the approval gate on the direct door. Absent in unit stubs; the direct door is then never gated. */
   withdrawalApprovals: { assertDirectAllowed: WithdrawalDirectGate } | null = null,
-  /** The published merchant terms (`merchant-portal/terms.ts`). Null: none published, acceptance refuses. */
   merchantTerms: MerchantTermsConfig | null = null,
 ) {
   const fraudReviews =
@@ -251,7 +227,6 @@ export function createPayRouter(
       interactive: isInteractivePrincipal(principal),
     };
   };
-  /** J-merchant-02 #5: save a destination unverified. Nothing is paid to it until `setDestination` verifies it. */
   const addDestination = (principal: DestinationPrincipal, input: { merchantId: string; railId: string; kind: string; ref: string }) =>
     destinationChange.add({
       caller: destinationCaller(principal),
@@ -292,10 +267,6 @@ export function createPayRouter(
   const assertAccess = (principalUserId: string | undefined, merchantId: string, surface: PayfacSurface) =>
     assertMerchantAreaAccess(pay, principalUserId, merchantId, areaForSurface(surface), trees);
 
-  /**
-   * Reads: the owner (or a PayFac area grant), or an active team member whose
-   * role holds the read. Writes stay on `assertAccess` alone.
-   */
   const assertRead = (
     principalUserId: string | undefined,
     merchantId: string,
@@ -310,7 +281,6 @@ export function createPayRouter(
       permission,
     });
 
-  /** Fence on a payment's merchant; somebody else's payment id reads as a payment that does not exist. */
   const assertPaymentAccess = (principalUserId: string | undefined, paymentId: string, merchantId: string, surface: PayfacSurface) =>
     refuseAsMissing(
       assertAccess(principalUserId, merchantId, surface),
@@ -344,8 +314,6 @@ export function createPayRouter(
     try {
       facts = (await pay.paymentFacts?.(view.id)) ?? facts;
     } catch (err) {
-      // The mutation has committed. A facts read must not turn that into an error
-      // the client will retry.
       if (!afterCommit) throw err;
       logPaymentFactsReadFailure(view.id);
     }
@@ -364,7 +332,6 @@ export function createPayRouter(
   };
 
   const paymentPrivacy = portalSql ? new PaymentPrivacy(portalSql) : null;
-  /** M-adv-payments-core-01: a role that cannot unmask (viewer, developer) reads every rail reference masked. */
   const railRefFor = (ref: string | null, audience: MerchantReadAudience) => (seesClearRailRef(audience) ? ref : maskRailRef(ref));
 
   const portal =
@@ -377,7 +344,6 @@ export function createPayRouter(
       .output(z.object({ ok: z.literal(true), service: z.string(), rails: z.array(z.string()) }))
       .query(() => ({ ok: true as const, service: 'svc-pay', rails: rails.ids() })),
 
-    /** Public payment-link resolve — checkout intent only, no merchant secrets. */
     resolveLink: mountRecord(
       PAY_RESOLVE_LINK,
       ({ input }) =>
@@ -388,28 +354,6 @@ export function createPayRouter(
       payRefusal,
     ),
 
-    /**
-     * HOSTED CHECKOUT — the public, unauthenticated payment path (§6.1).
-     *
-     * `publicProcedure`, deliberately and unavoidably: it takes money from
-     * somebody who is not logged in, which is what a hosted checkout IS. What
-     * makes that safe is not a scope, because there is no principal to hang one
-     * on. It is the four properties the service enforces:
-     *
-     *   · THE AMOUNT IS NOT THE CALLER'S. On a fixed-amount link the input
-     *     `amount` is ignored outright — not compared, not validated against the
-     *     link, ignored — and the session freezes the link's number.
-     *   · THERE IS NO RAIL INPUT, AND THERE WILL NOT BE ONE. The rail is chosen
-     *     server-side from `PAY_CHECKOUT_RAILS` via smart routing (geo/method/risk).
-     *     A hosted checkout that can name a rail is the route back to the
-     *     sandbox-withdrawal P0. Country is a routing dim, not a rail name.
-     *     Risk comes from operator `PAY_CHECKOUT_RISK_BAND`, never the payer.
-     *   · A SANDBOX RAIL IS REFUSED on the public surface under `live-only`,
-     *     even though sandbox `authorize`/`capture` are allowed on the merchant
-     *     integration path. See `assertRailMayAcceptPublicPayment`.
-     *   · THE SESSION IS NOT A PAYMENT AUTHORITY. Nothing here can mark anything
-     *     paid; only a verified rail webhook can.
-     */
     checkout: router({
       open: mountRecord(
         PAY_CHECKOUT_OPEN,
@@ -428,29 +372,12 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * Poll a session by its OWN token.
-       *
-       * A separate token from the link's, because a link is a many-payer
-       * capability and a session is one payer's: addressing sessions by the link
-       * token would let anybody holding the URL read a stranger's checkout.
-       */
       status: mountRecord(PAY_CHECKOUT_STATUS, ({ input }) => wrap(() => pay.getCheckoutSession(input.sessionToken)), payRefusal),
     }),
 
-    /**
-     * What an operator dashboard renders, and what routing will read (§6.1).
-     *
-     * `mode` is on the wire because `usable: true, healthy: true` is what this
-     * endpoint said about `card-sandbox` — and it was accurate and useless. A
-     * console cannot answer "can users withdraw today" from health alone; a
-     * sandbox is perfectly healthy at simulating.
-     */
     railHealth: mountRecord(
       PAY_RAIL_HEALTH,
       async ({ ctx }) => {
-        // Platform-wide, so a pay:onboard caller sees it only once it owns a business or works on one's team. Rail
-        // health names no merchant, so a member of a business still in review sees it, as that business's owner does.
         const onTeam = async () =>
           portalSql
             ? (
@@ -475,13 +402,6 @@ export function createPayRouter(
 
     merchant: router({
       ...portal?.merchant,
-      /**
-       * Ownership: userId is always the authenticated principal. Body userId
-       * was dropped so a caller with pay:write cannot create a merchant under
-       * another account (full audit L2-1).
-       * Door is pay:onboard. Client mode and pricing are ignored: the server
-       * starter fee and gateway mode are the only account this door opens.
-       */
       create: mountRecord(
         PAY_MERCHANT_CREATE,
         ({ ctx, input }) =>
@@ -502,27 +422,18 @@ export function createPayRouter(
               displayName: input.displayName,
               legalName: input.legalName,
             });
-            // The account is open: the business step's draft has done its job. A failed delete never fails the open.
             if (portalSql) await new OnboardingDraftStore(portalSql).clear(userId).catch(() => undefined);
             return { id: merchant.id, userId: merchant.userId, mode: merchant.mode, feeBps: merchant.pricing.feeBps ?? null };
           }),
         payRefusal,
       ),
 
-      /**
-       * Verify (or save and verify) the stored payout destination, or change a
-       * verified one. Step-up, owner or admin, never an API key. A payout
-       * cannot call this. A newly verified destination is `held` until
-       * `activatesAt` (verified + PAY_DESTINATION_HOLD_SECONDS), then active.
-       * A change stays pending until the hold passes. Blank hold refuses.
-       */
       setPayoutDestination: mountRecord(
         PAY_MERCHANT_SET_PAYOUT_DESTINATION,
         ({ ctx, input }) => wrap(async () => setDestination(ctx.principal, input)),
         payRefusal,
       ),
 
-      /** Current merchant for the principal — null when not yet onboarded. */
       me: mountRecord(
         PAY_MERCHANT_ME,
         ({ ctx }) =>
@@ -546,16 +457,8 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * The published starter fee, including for a caller who has no merchant yet.
-       * Null means the fee is not configured.
-       */
       starterFee: mountRecord(PAY_MERCHANT_STARTER_FEE, () => ({ starterFee }), payRefusal),
 
-      /**
-       * The business step's saved draft for the signed-in person (J-merchant-02 #1), or null. Kept before any account
-       * exists, so leaving the page or signing out never drops what was typed. Never another person's: keyed by session.
-       */
       onboardingDraft: mountRecord(
         PAY_MERCHANT_ONBOARDING_DRAFT,
         ({ ctx }) =>
@@ -568,7 +471,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /** Saves the business step's draft for the signed-in person, newest `seq` winning. It opens no account. */
       saveOnboardingDraft: mountRecord(
         PAY_MERCHANT_SAVE_ONBOARDING_DRAFT,
         ({ ctx, input }) =>
@@ -581,10 +483,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * KYB stub submit — dossier reference only. Does not invent a partner decision.
-       * Digital KYB vendors are `pay.psp`.
-       */
       submitKyb: mountRecord(
         PAY_MERCHANT_SUBMIT_KYB,
         ({ ctx, input }) =>
@@ -596,21 +494,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * Operator digital-KYB decide (`pay.psp`). `admin:compliance` — not merchant `pay:write`.
-       * Works under live-only. Does not invent a vendor, fee bps, or Layer A scopes.
-       * No merchant-ownership fence: the operator is not the merchant.
-       *
-       * Identity action-bound approval is the second person. Typed-in
-       * `confirmOperatorId` is attribution at most. MFA is still required locally
-       * (`admin:compliance` is not INTERACTIVE_ONLY). Missing approval ids refuse.
-       *
-       * The approval hash is the live identity hash. A proposal filed against
-       * an older identity does not consume. The proposer reads
-       * `kyb.decisionBinding` and sends the same fields to identity
-       * (`kybDecisionPayloadHash`). The consume runs under the merchant row
-       * lock, after that identity still matches, and before the status write.
-       */
       decideKyb: scopedProcedure('admin:compliance', { module: 'pay' })
         .input(
           z.object({
@@ -661,10 +544,6 @@ export function createPayRouter(
           }),
         ),
 
-      /**
-       * KYB stub decide — allowed only when valueMovement is allow-sandbox.
-       * Under live-only → `pay.kyb_operator_required` (use `merchant.decideKyb`).
-       */
       decideKybStub: scopedProcedure('pay:write', { module: 'pay' })
         .input(z.object({ merchantId: z.string().guid(), decision: z.enum(['approved', 'rejected']) }))
         .output(
@@ -692,11 +571,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * The checkout profile the write above stored, newest row for this merchant.
-       * No row is `not_configured`. Same area as the write (`checkout.profile`).
-       * `feeRouting` is null unless the caller sees full pricing. `checkoutConfig` stays.
-       */
       checkoutSettings: router({
         get: mountRecord(
           PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
@@ -718,11 +592,6 @@ export function createPayRouter(
         ),
       }),
 
-      /**
-       * Hosted checkout pointer. The token is the checkout credential.
-       * Same key and same body returns the original link, including that token.
-       * Same key and a different body is `pay.idempotency_conflict`.
-       */
       createLink: mountRecord(
         PAY_MERCHANT_CREATE_LINK,
         ({ ctx, input }) =>
@@ -741,11 +610,6 @@ export function createPayRouter(
               amount: input.amount === undefined ? undefined : parseAmount(input.amount),
               currency: input.currency,
               ...(input.priceId !== undefined ? { priceId: input.priceId } : {}),
-              // `undefined`, NOT `null`. This line used to pass `null` when the
-              // caller omitted an expiry, which the service reads as "never
-              // expires" and now refuses outright — a payment link is a
-              // capability URL, and an omitted expiry has to mean the default
-              // rather than forever.
               expiresAt: input.expiresAt ? new Date(input.expiresAt) : undefined,
               maxUses: input.maxUses,
               idempotencyKey: input.idempotencyKey,
@@ -766,11 +630,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * One link, including its checkout path when the credential was stored.
-       * Same gate as listLinks: the owner, or a PayFac grant of `payment.link`.
-       * The team role table has no link permission, so a stored role is not the owner.
-       */
       getLink: mountRecord(
         PAY_MERCHANT_GET_LINK,
         ({ ctx, input }) =>
@@ -791,13 +650,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * What we owe this merchant but have not settled, and the settled proceeds
-       * they can pay out. Not the owner's trading balance. Both read from the
-       * LEDGER, not from svc-pay's tables —
-       * the two are independent on purpose, which is what makes reconciliation
-       * meaningful (Doctrine §0.6).
-       */
       balances: mountRecord(
         PAY_MERCHANT_BALANCES,
         ({ ctx, input }) =>
@@ -811,17 +663,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * Saved destinations for this merchant. Masked. Screening is not stored,
-       * so that field stays `not_recorded`. A default flag is `default` only
-       * after the owner marks the row, otherwise `unset`.
-       * `change` and `merchant.setPayoutDestination` are the step-up door.
-       * Remove applies only to unverified rows. A verified destination
-       * changes only through step-up plus the hold. set-default is an owner
-       * write and does not change the paid ref.
-       * Remove of an unverified row refuses while a payout that names the
-       * destination is in flight.
-       */
       payoutDestinations: router({
         change: scopedProcedure('pay:write', { module: 'pay' })
           .input(
@@ -843,23 +684,11 @@ export function createPayRouter(
             }),
           )
           .mutation(({ ctx, input }) => wrap(async () => setDestination(ctx.principal, input))),
-        /**
-         * J-merchant-02 #5: save a destination unverified. Owner or admin in an
-         * interactive session, never an API key; no step-up, because nothing
-         * is paid to it until `merchant.setPayoutDestination` verifies it with
-         * one. A verified destination on the rail is refused
-         * (`pay.payout_destination_verified_locked`).
-         */
         add: mountRecord(
           PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
           ({ ctx, input }) => wrap(async () => addDestination(ctx.principal, input)),
           payRefusal,
         ),
-        /**
-         * The owner sends a held destination back to unverified (J-merchant-02 #5, the lead's ruling of 2026-10-30).
-         * Owner only, interactive, never an API key; no step-up, since it only lowers risk. Idempotent: an
-         * unverified destination answers `changed: false`. An active one refuses `pay.payout_destination_not_held`.
-         */
         cancelHold: mountRecord(
           PAY_MERCHANT_PAYOUT_DESTINATIONS_CANCEL_HOLD,
           ({ ctx, input }) =>
@@ -901,10 +730,6 @@ export function createPayRouter(
         ),
       }),
 
-      /**
-       * Ledger statement. Needs both the payment read and the settlement read:
-       * one page shows captures and payouts. Reserve is `not_booked`.
-       */
       statement: router({
         list: mountRecord(
           PAY_MERCHANT_STATEMENT_LIST,
@@ -979,7 +804,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /** Its own scope. Refunding is not the same authority as taking payment. */
       refund: mountRecord(
         PAY_PAYMENT_REFUND,
         ({ ctx, input }) =>
@@ -1004,10 +828,6 @@ export function createPayRouter(
         PAY_PAYMENT_GET,
         ({ ctx, input }) =>
           wrap(async () => {
-            // Fetched, then checked, then returned. The row has to be read to
-            // learn which merchant it belongs to — so what the check protects
-            // is the RESPONSE, and it must come before the return, not after
-            // the caller has the object. Attempts are read only after that.
             const payment = await pay.getPayment(input.paymentId);
             const audience = await assertPaymentRead(ctx.principal.userId, input.paymentId, payment.merchantId);
             assertSandboxKeyDoesNotLookLive(ctx.principal.key_env, payment.railAdapter);
@@ -1021,7 +841,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /** Durable status list for the merchant — projection of `payments.status`. */
       list: mountRecord(
         PAY_PAYMENT_LIST,
         ({ ctx, input }) =>
@@ -1032,8 +851,6 @@ export function createPayRouter(
               ...(ctx.principal.key_env === 'sandbox' ? { railMode: 'sandbox' as const } : {}),
               searchRailRef: seesClearRailRef(audience),
             });
-            // M-adv-payments-core-01: the payer email is masked for every role (`payment.unmask` shows one clear value,
-            // audited), and a role that cannot unmask reads the rail reference masked (`railRefFor`).
             const emails = paymentPrivacy
               ? await paymentPrivacy.maskedEmails(
                   input.merchantId,
@@ -1058,16 +875,10 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /** The append-only state history (§6.1). Read-only, by construction. */
       history: mountRecord(
         PAY_PAYMENT_HISTORY,
         ({ ctx, input }) =>
           wrap(async () => {
-            // The payment row is read first only to learn its merchant; the
-            // event log is never touched for a caller who does not own it.
-            // `payment_events` carries instrument metadata, customer refs and
-            // rail references, so this is the more sensitive of the two reads.
-            // A team role gets the allowlisted projection. The owner keeps the payload.
             const payment = await pay.getPayment(input.paymentId);
             const audience = await assertPaymentRead(ctx.principal.userId, input.paymentId, payment.merchantId);
             assertSandboxKeyDoesNotLookLive(ctx.principal.key_env, payment.railAdapter);
@@ -1086,7 +897,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /** Account-wide refund projection. The write stays on `payment.refund`. */
       refunds: router({
         list: mountRecord(
           PAY_PAYMENT_REFUNDS_LIST,
@@ -1125,7 +935,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /** Value leaves the book here, so it carries its own scope. */
       payout: mountRecord(
         PAY_SETTLEMENT_PAYOUT,
         ({ ctx, input }) =>
@@ -1151,8 +960,6 @@ export function createPayRouter(
         PAY_SETTLEMENT_GET,
         ({ ctx, input }) =>
           wrap(async () => {
-            // A settlement names gross, fees and net for a window — another
-            // merchant's revenue and the rate we charge them.
             const settlement = pay.readSettlement
               ? await pay.readSettlement(input.settlementId)
               : await pay.getSettlement(input.settlementId);
@@ -1162,9 +969,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * Merchant fleet list (ops truth). Read-only — no freeze, no payout.
-       */
       list: mountRecord(
         PAY_SETTLEMENT_LIST,
         ({ ctx, input }) =>
@@ -1176,10 +980,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * RC-merchant-10: captured payments whose funds the rail still holds, so clearing can show what it waits on and
-       * the day the rail named. Read-only.
-       */
       clearing: mountRecord(
         PAY_SETTLEMENT_CLEARING,
         ({ ctx, input }) =>
@@ -1190,7 +990,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /** Payments included in one settlement, oldest first. */
       lines: mountRecord(
         PAY_SETTLEMENT_LINES,
         ({ ctx, input }) =>
@@ -1212,10 +1011,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * G3 — unstick a pending freeze so payments can enter a later window.
-       * Moves no ledger value. Requires write (ops / merchant owner).
-       */
       release: mountRecord(
         PAY_SETTLEMENT_RELEASE,
         ({ ctx, input }) =>
@@ -1227,12 +1022,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * Composed payout timeline. `status` is derived from the events.
-       * When the status column is ahead of the recorded timestamps, one
-       * synthetic event (`timeKnown: false`) floors that status. The read
-       * never reports a status lower than the column.
-       */
       lifecycle: mountRecord(
         PAY_SETTLEMENT_LIFECYCLE,
         ({ ctx, input }) =>
@@ -1245,11 +1034,6 @@ export function createPayRouter(
       ),
     }),
 
-    /**
-     * pay.routing — smart geo/method/risk selection (SPEC §5 / DIRECTION §8).
-     * Blank required dims refuse; no invent approval rates / cost weights.
-     * Moves no value — returns a decision record only.
-     */
     routing: router({
       policy: publicProcedure.query(() => describeRoutingPolicy()),
 
@@ -1286,11 +1070,6 @@ export function createPayRouter(
           }
         }),
 
-      /**
-       * Product door: select a rail from geo + method + risk + operator profiles.
-       * Preference list is operator-supplied (never a payer-named rail).
-       * Omitting `profiles` uses REFERENCE_RAIL_ROUTING_PROFILES for the v1 rails.
-       */
       select: publicProcedure
         .input(
           z.object({
@@ -1373,11 +1152,6 @@ export function createPayRouter(
         }),
     }),
 
-    /**
-     * pay.fraud — scoring + review queue + dispute **case** mechanism (D26-P1-P5).
-     * Opening a dispute posts the existing ledger recipe through the
-     * ledger client. Shortfall/recovery policy remains outside this path.
-     */
     fraud: router({
       policy: publicProcedure.query(() => describeFraudPolicy()),
 
@@ -1460,7 +1234,6 @@ export function createPayRouter(
             amount: amountSchema,
             assetId: assetIdSchema,
             paymentId: z.string().guid().nullable().optional(),
-            // Re-evaluate from the same inputs so the queue never accepts a forged review.
             recentPaymentCount: z.number().int().min(0).optional(),
             recentVolume: amountSchema.optional(),
             baselineAmount: amountSchema.nullable().optional(),
@@ -1666,7 +1439,6 @@ export function createPayRouter(
           }
         }),
 
-      /** Dispute case surface — opening posts the existing ledger recipe. Identity consume is the second person. */
       openDispute: scopedProcedure('admin:treasury', { module: 'pay' })
         .input(
           z.object({
@@ -1706,9 +1478,6 @@ export function createPayRouter(
               });
               marked = true;
             }
-            // Lightweight router fixtures may omit the money port; production
-            // PayService posts via ledger-client. No port → named refuse, never
-            // a hardcoded `posted`.
             let ledgerRefuse: ChargebackLedgerRefuse | undefined;
             let posted: { txId: string } | undefined;
             if (typeof pay.openChargeback === 'function') {
@@ -1722,10 +1491,6 @@ export function createPayRouter(
                   ...sandboxKeyEnv(ctx.principal),
                 });
               } catch (e) {
-                // The ledger refused for funds (money moved since the plan), proven on a first, single attempt: only then
-                // may the reply say nothing was booked. A named error, NOT a recorded case: the case store keeps its first
-                // answer, so a recorded refusal would be returned for a later retry that does post. An unproven refusal is
-                // an unknown outcome and is rethrown below.
                 if (refusedWith(e, ['ledger.insufficient_funds'])) {
                   throw new TRPCError({
                     code: 'PRECONDITION_FAILED',
@@ -1733,9 +1498,6 @@ export function createPayRouter(
                     cause: e,
                   });
                 }
-                // The refusals the webhook door records as a case (postChargebackOpenOrRefuse): the dispute exists either
-                // way. An opening that already posted before the shortfall was refused moved the merchant's money, so the
-                // case must name that transaction; a later lost or closed outcome books the shortfall once.
                 const ref = { disputeId: input.disputeId, paymentId: input.paymentId };
                 if (e instanceof PayError && e.code === 'pay.chargeback_plan_conflict') {
                   ledgerRefuse = refuseChargebackPlanConflict(ref);
@@ -1778,7 +1540,6 @@ export function createPayRouter(
             if (e instanceof DualControlError || e instanceof ActionApprovalConsumeError) {
               throw new TRPCError({ code: 'PRECONDITION_FAILED', message: e.message, cause: e });
             }
-            // A redelivered open for another amount is a state conflict (retrying cannot fix it), not a malformed request.
             if (
               e instanceof PayError &&
               (e.code === 'pay.chargeback_plan_conflict' ||
@@ -1863,10 +1624,6 @@ export function createPayRouter(
         ),
     }),
 
-    /**
-     * pay.plugins — reference path surface (TS client, not PHP CMS trees).
-     * Exposes the public base path so integrators and contract tests share one symbol.
-     */
     plugins: router({
       policy: publicProcedure.query(() => describePluginsPolicy()),
 
@@ -1908,50 +1665,7 @@ export function createPayRouter(
         .query(() => describeCmsPluginStatus()),
     }),
 
-    /**
-     * A USER'S OWN BALANCE ENTERING THE BOOK (§4.2 `deposit`).
-     *
-     * OPERATOR-CREDENTIALED, and that is the single most important thing about
-     * this router. Everything else here is a merchant surface; this one credits
-     * a user's spendable balance, and a user who can call it does not need to
-     * deposit at all.
-     */
     deposit: router({
-      /**
-       * `admin:treasury`. WHY THAT SCOPE AND NOT ANOTHER.
-       *
-       * The test in `INTERACTIVE_ONLY_SCOPES` is "does this move value across
-       * the platform boundary", and crediting a user from a rail boundary is
-       * exactly that — inbound instead of outbound, but the same seam and the
-       * same account. `admin:treasury` is already on that list, so this endpoint
-       * inherits both halves of the protection for free: a long-lived API key
-       * may never hold it (`assertKeyScopesAllowed`), and a session without a
-       * second factor may not exercise it (`requireScope`).
-       *
-       * Identity consume is the third half: the MFA treasury session plus an
-       * action-bound approval. A typed-in `confirmOperatorId` is not that.
-       * Missing approval ids refuse. `creditedBy` stays the signed principal.
-       *
-       * The alternatives were all worse. `pay:write` is a MERCHANT scope that
-       * ordinary integrations hold — it would let any merchant credit any user.
-       * `admin:write` is broad, and not interactive-only, so a leaked operator
-       * key could mint balances unattended. A new `ledger:credit` scope would be
-       * a shared-package change (§15.2) to say something `admin:treasury`
-       * already says.
-       *
-       * NO `{ module: 'pay' }` GUARD, deliberately. The jurisdiction matrix
-       * judges THE USER BEING SERVED, and the principal here is an operator who
-       * is not the beneficiary — running `checkAccess` against the operator's own
-       * tier and region would be a check that measures the wrong person and
-       * passes or fails for reasons that have nothing to do with the deposit.
-       *
-       * AND THE BENEFICIARY IS NOT TIER-GATED EITHER. Money that has already
-       * arrived at a rail must always be bookable. Refusing to credit an
-       * unverified user does not undo their payment; it strands it at the
-       * boundary, which is the worst outcome in custody. The gate belongs on
-       * what a balance can DO — `orders.create` needs `basic`, and the
-       * withdrawal below is gated — not on being allowed to receive one.
-       */
       credit: mountRecord(
         PAY_DEPOSIT_CREDIT,
         ({ ctx, input }) =>
@@ -1976,8 +1690,6 @@ export function createPayRouter(
                   amount: parseAmount(input.amount),
                   rail: input.railId,
                   railRef: input.railRef,
-                  // Taken from the token, never from the body. An operator cannot
-                  // credit a balance and name somebody else as having done it.
                   creditedBy: ctx.principal.userId,
                   ...sandboxKeyEnv(ctx.principal),
                 }),
@@ -1989,43 +1701,12 @@ export function createPayRouter(
       ),
     }),
 
-    /**
-     * A USER'S OWN BALANCE LEAVING THE BOOK (§4.2 `withdraw`).
-     *
-     * WHY THIS IS NOT IN svc-trade. `services/svc-trade/src/router.ts` says
-     * `trade:withdraw` "appears nowhere here, deliberately: it is an
-     * INTERACTIVE_ONLY scope that no API key may hold, which is what protects a
-     * leaked bot key from moving value off the platform". That reasoning is
-     * about the SURFACE, not the scope's home: svc-trade is the exchange API
-     * that bots hit with long-lived keys, and putting an interactive-only action
-     * on it invites exactly the confusion the comment guards against. It is
-     * respected here rather than worked around — the withdrawal lives where the
-     * rails live, and svc-trade stays a pure exchange API.
-     */
     withdrawal: router({
-      /**
-       * `trade:withdraw`, which is in `INTERACTIVE_ONLY_SCOPES`. Two
-       * consequences, both load-bearing and both tested: no API key may hold it,
-       * and `requireScope` refuses a session that has not passed 2FA. A normal
-       * session does not carry it at all — `auth.stepUp` in svc-identity is what
-       * mints a five-minute token that does.
-       *
-       * `{ module: 'ledger' }`, not `{ module: 'pay' }`. The matrix rule that
-       * governs a user moving their own custodial balance is the rule for the
-       * module that HOLDS that balance, and the ledger holds it (`ledger` is
-       * `custodial: true`, `OPEN_BASIC`). `pay`'s `full` tier governs merchant
-       * acquiring — taking card money from third parties — which is a different
-       * risk and a different subject. Gating a withdrawal above the tier that
-       * admitted the value would build a one-way door: a user verified enough to
-       * deposit and trade would not be verified enough to leave.
-       */
       create: mountRecord(
         PAY_WITHDRAWAL_CREATE,
         ({ ctx, input }) =>
           wrap(async () => {
             const { tag, ...destination } = input.destination;
-            // A withdrawal the user's policy sends to approvers (or a reference that already names a request) is refused
-            // here with `withdrawal_approval.required`: the direct door never sends what approvers have not approved.
             await withdrawalApprovals?.assertDirectAllowed({
               userId: ctx.principal.userId,
               assetId: input.assetId,
@@ -2034,9 +1715,6 @@ export function createPayRouter(
               destination,
             });
             const request = {
-              // From the token. There is no `userId` input, so there is no way
-              // to withdraw from an account that is not the caller's — an
-              // input the caller cannot supply cannot be forged.
               userId: ctx.principal.userId,
               assetId: input.assetId,
               amount: parseAmount(input.amount),
@@ -2044,14 +1722,9 @@ export function createPayRouter(
               clientRef: input.clientRef,
               ...sandboxKeyEnv(ctx.principal),
             };
-            // W-withdraw-14: an address that is an account on the platform (another person's, the caller's own, or one that
-            // cannot take a transfer now) takes the internal branch whatever rail was named, so it never goes out on a chain
-            // to come straight back. `railId: 'internal'` asks for that branch outright and refuses an outside address.
             const internal =
               input.railId === INTERNAL_RAIL ||
               (await userMoney.platformDestination(ctx.principal.userId, destination)).kind !== 'external';
-            // J-wallet-05 #1: a tag is refused by name before anything is claimed or held. A send inside the platform uses no
-            // network, so no network's rule applies to it.
             if (tag !== undefined) await refuseWithdrawalTag(portalSql, input.assetId, internal ? undefined : input.networkId);
             return toWithdrawalOut(
               internal
@@ -2062,28 +1735,12 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * Where an address leads before anything is sent (W-withdraw-14): `internal` (another account on the platform: the
-       * send settles inside, at once, with no network fee), `self` (one of the caller's own deposit addresses: refused as a
-       * send to yourself), `unavailable` (a platform address that cannot take a transfer now: `expired`, or plain `unavailable`
-       * for a frozen address or one held by more than one account, so a freeze is never disclosed) or `external`. It never
-       * names the other account.
-       */
       destination: mountRecord(
         PAY_WITHDRAWAL_DESTINATION,
         ({ ctx, input }) => wrap(async () => userMoney.platformDestination(ctx.principal.userId, input.destination)),
         payRefusal,
       ),
 
-      /**
-       * Cancel one of the caller's own withdrawals before anything is sent (W-withdraw-07). `trade:write`, not
-       * `trade:withdraw`: a cancel only puts the caller's own funds back and needs no step-up. A requested withdrawal with
-       * no send on record, or a held one whose dispatch journal proves nothing was sent, is cancelled and its hold (if any)
-       * goes back once. A send whose outcome is unknown, a broadcast, a sent and a failed withdrawal answer
-       * `pay.withdrawal_not_cancellable`. Cancelling twice returns the same cancelled record. `holdReleased` says whether a
-       * hold went back (`null`: the ledger could not say on a repeat). The id is checked against the caller, so another
-       * account's id reads as `pay.withdrawal_not_found`.
-       */
       cancel: mountRecord(
         PAY_WITHDRAWAL_CANCEL,
         ({ ctx, input }) =>
@@ -2094,18 +1751,10 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * `trade:read`, not `trade:withdraw`: checking whether a withdrawal landed
-       * is something a user should be able to do from an ordinary session, long
-       * after their five-minute elevation has expired.
-       */
       get: mountRecord(
         PAY_WITHDRAWAL_GET,
         ({ ctx, input }) =>
           wrap(async () => {
-            // Fetched, then checked, then returned. The row has to be read to
-            // learn whose it is, so what the check protects is the RESPONSE —
-            // and a withdrawal names an amount and a destination account.
             const withdrawal = await userMoney.getWithdrawal(input.withdrawalId);
             if (withdrawal.userId !== ctx.principal.userId) {
               throw new TRPCError({ code: 'FORBIDDEN', message: 'This withdrawal belongs to another account' });
@@ -2119,10 +1768,6 @@ export function createPayRouter(
         .input(
           z
             .object({
-              /**
-               * Page size. Optional so omit reaches `pay.withdrawal_list_limit_unset`
-               * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
-               */
               limit: z.number().int().min(1).max(200).optional(),
             })
             .optional(),
@@ -2132,13 +1777,6 @@ export function createPayRouter(
           wrap(async () => (await userMoney.listWithdrawals(ctx.principal.userId, input?.limit)).map(toWithdrawalOut)),
         ),
 
-      /**
-       * What the caller can actually withdraw, read from the LEDGER.
-       *
-       * `ledger:read` because that is whose number it is. Not summed from
-       * svc-pay's tables: the ledger is the balance (Doctrine §0.6), and a
-       * second answer computed here would be the one users saw and the wrong one.
-       */
       balance: scopedProcedure('ledger:read')
         .input(z.object({ assetId: assetIdSchema }))
         .output(z.object({ available: amountSchema }))
@@ -2146,11 +1784,6 @@ export function createPayRouter(
           wrap(async () => ({ available: formatAmount(await userMoney.availableBalance(ctx.principal.userId, input.assetId)) })),
         ),
 
-      /**
-       * Read of one of the caller's own withdrawals (status and attempts). No
-       * recall control. The owner is always the signed-in caller, never a value
-       * from the request, so a withdrawal id alone reads nothing of another account.
-       */
       supportRead: scopedProcedure('support:read')
         .input(z.object({ withdrawalId: z.string().guid() }))
         .output(
@@ -2165,42 +1798,20 @@ export function createPayRouter(
         )
         .query(({ ctx, input }) => wrap(async () => userMoney.supportReadWithdrawal(input.withdrawalId, ctx.principal.userId))),
 
-      /**
-       * What the caller may still withdraw of one asset (D-148): the owner-set per-transaction and rolling 24 hour
-       * figures for their KYC tier (`base`), a founder's override in force with its end time (`override`), the figures in
-       * force, what the window has used, and what is left. `trade:read` like the other
-       * withdrawal reads. Refuses with the guard's own codes (`pay.guard_withdrawal_limit_unset`, ...): a blank limit
-       * is never shown as room. The guard still decides at submit, under its lock.
-       */
       limits: mountRecord(
         PAY_WITHDRAWAL_LIMITS,
         ({ ctx, input }) => wrap(async () => userMoney.withdrawalAllowance(ctx.principal.userId, input.assetId)),
         payRefusal,
       ),
 
-      /**
-       * The owner's withdrawal limits for every KYC tier (D-148), as the verification ladder shows them
-       * (I-kyc-compliance-04): only figures the owner set, per tier and asset; a tier left out has no limit set, never a
-       * number. `enforced` is false when this deployment applies no limits. The same owner figures every customer is held
-       * to, nothing about the caller's own use. `trade:read` like the other withdrawal reads.
-       */
       tierLimits: mountRecord(PAY_WITHDRAWAL_TIER_LIMITS, () => wrap(async () => userMoney.withdrawalTierLimits()), payRefusal),
 
-      /**
-       * The caller's own withdrawals in the customer status vocabulary (W-withdraw-06; a held row split by its dispatch
-       * journal, as `withdrawal.get` shows it), filtered by asset, status, id and time and paged by a cursor. `limit` is required (blank refuses with `pay.withdrawal_list_limit_unset`):
-       * there is no default page size. A status no stored value can mean yet returns an empty page, never a wrong row.
-       */
       history: mountRecord(
         PAY_WITHDRAWAL_HISTORY,
         ({ ctx, input }) => wrap(async () => userMoney.searchWithdrawals(ctx.principal.userId, input)),
         payRefusal,
       ),
 
-      /**
-       * Can the caller start a withdrawal of this asset now? One check per named reason; a reason whose owning service
-       * is not connected here reads `unwired` and blocks (not checked is never fine). The submit path still decides.
-       */
       eligibility: scopedProcedure('trade:read')
         .input(z.object({ assetId: assetIdSchema }).strict())
         .output(
@@ -2217,11 +1828,6 @@ export function createPayRouter(
         )
         .query(({ ctx, input }) => wrap(async () => userMoney.withdrawalEligibilityFor(ctx.principal.userId, input.assetId))),
 
-      /**
-       * A fee quote for one withdrawal (W-withdraw-04): fee parts, on top or deducted, net, total debit and expiry. `trade:write`
-       * (it stores a quote, moves nothing and needs no step-up). `quoteRef` is the caller's own key, kept across a retry.
-       * A blank fee, mode or lifetime refuses with a typed error; no figure is guessed. Create does not read the quote yet.
-       */
       quote: mountRecord(
         PAY_WITHDRAWAL_QUOTE,
         ({ ctx, input }) =>
@@ -2232,11 +1838,6 @@ export function createPayRouter(
         payRefusal,
       ),
 
-      /**
-       * The owner's rules for sending one asset on one network (W-withdraw-02): the minimum, maximum and step of one withdrawal
-       * and whether the network takes a tag or memo. `trade:read`, read before any fee. A pair the owner has not published refuses
-       * `withdrawal_network_rules.unset`; nothing is filled in.
-       */
       networkRules: mountRecord(
         PAY_WITHDRAWAL_NETWORK_RULES,
         ({ input }) =>
@@ -2289,11 +1890,6 @@ function toDepositOut(row: Awaited<ReturnType<UserMoneyService['credit']>>) {
   };
 }
 
-/**
- * `creditedBy` is absent from the wire shape on purpose: which operator credited
- * a balance is an internal audit fact, and naming them to the beneficiary serves
- * nobody. Same reasoning as `reviewedBy` on a KYC record.
- */
 function toWithdrawalOut(row: WithdrawalRecord): WithdrawalViewOut {
   return {
     id: row.id,
@@ -2356,16 +1952,6 @@ function toSettlementOut(row: Awaited<ReturnType<PayService['getSettlement']>>):
   };
 }
 
-/**
- * Map our codes onto tRPC's, so a client can branch on the code rather than
- * parse prose.
- *
- * The distinction that matters: a rail declining is a BAD_REQUEST the merchant
- * can act on, while an over-capture is a CONFLICT their integration has to fix.
- * Collapsing both into INTERNAL_SERVER_ERROR is how a merchant's engineer spends
- * a day guessing.
- */
-/** What the direct withdrawal door asks before it claims: refuse with a typed error, or return. */
 export type WithdrawalDirectGate = (input: {
   userId: string;
   assetId: string;
@@ -2375,13 +1961,7 @@ export type WithdrawalDirectGate = (input: {
 }) => Promise<void>;
 
 export function toTrpcError(err: unknown): unknown {
-  /**
-   * A guard seam refused (seams/guards.ts). Typed, so it never falls into the
-   * PayError default below (BAD_REQUEST reads as "fix your request"). The
-   * message is the code only: composeGuards already stripped any internals.
-   */
   if (err instanceof PayGuardRefusal) return guardRefusalToTrpc(err);
-  // Payout of a merchant who already has a rolling reserve. NOT_IMPLEMENTED, message is the code.
   if (err instanceof ControlError) return controlToTrpcError(err);
   if (err instanceof WithdrawalQuoteError) return withdrawalQuoteToTrpcError(err);
   if (err instanceof WithdrawalNetworkRuleError) return withdrawalNetworkRuleToTrpcError(err);
@@ -2397,28 +1977,9 @@ export function toTrpcError(err: unknown): unknown {
       cause: err,
     });
   }
-  /**
-   * A SANDBOX REFUSAL IS NOT A SERVER ERROR.
-   *
-   * It escapes `PayError`, so without this it reaches the client as
-   * INTERNAL_SERVER_ERROR — which reads as "try again", and this is the one
-   * condition retrying can never fix. SERVICE_UNAVAILABLE is the honest code:
-   * the request was well-formed and the platform cannot serve it, because it has
-   * no rail that would actually move the money. The message says so, because a
-   * user staring at a failed withdrawal deserves better than "unknown error".
-   */
   if (err instanceof SandboxRailRefusal) {
     return new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: `${err.code}: ${err.message}`, cause: err });
   }
-  /**
-   * SERVICE_UNAVAILABLE, for exactly the reason above. A hosted checkout that
-   * cannot reach a real rail is not a bad request and not a server fault: the
-   * request was well-formed and the platform cannot serve it, because it has no
-   * rail that would actually take the payer's money. BAD_REQUEST would send a
-   * merchant's engineer looking for a mistake in their integration that is not
-   * there, and INTERNAL_SERVER_ERROR reads as "retry", which is the one thing
-   * that can never fix this.
-   */
   if (err instanceof PublicCheckoutUnavailable) {
     return new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: `${err.code}: ${err.message}`, cause: err });
   }
@@ -2461,22 +2022,13 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.link_expired':
       case 'pay.checkout_session_expired':
         return 'BAD_REQUEST' as const;
-      /**
-       * CONFLICT, not NOT_FOUND. The link is real and the URL is correct — it
-       * has simply been paid as many times as the merchant allowed, and a
-       * session that is already closed is not a missing one. A 404 sends the
-       * caller looking for a typo that is not there; a conflict says the state
-       * is wrong, which is the only thing that is actually true.
-       */
       case 'pay.link_exhausted':
       case 'pay.link_payment_waiting':
       case 'pay.payment_not_in_our_custody':
       case 'pay.checkout_session_closed':
       case 'pay.merchant_parent_present':
         return 'CONFLICT' as const;
-      /** The caller is anonymous and opening rows in our database. */
       case 'pay.checkout_busy':
-      /** One statement scan per merchant, and at most two on this process. A further call is refused. */
       case 'pay.statement_busy':
         return 'TOO_MANY_REQUESTS' as const;
       case 'pay.routing_input_missing':
@@ -2533,7 +2085,6 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.price_archived':
       case 'pay.product_archived':
       case 'pay.payout_clearing_pending':
-      /** The request is well-formed; the platform has no way to carry a tag on that network. */
       case 'pay.withdrawal_tag_unsupported':
         return 'PRECONDITION_FAILED' as const;
       case 'pay.invalid_transition':
@@ -2579,10 +2130,6 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.withdrawal_not_reversible':
       case 'pay.withdrawal_canceled':
       case 'pay.idempotency_conflict':
-        // CONFLICT, never BAD_REQUEST. The caller reused a business key for
-        // different numbers; retrying repeats it. Nothing they can resend fixes
-        // this, and telling them to try again is how a deposit gets credited
-        // under one reference and reported as another.
         return 'CONFLICT' as const;
       case 'pay.webhook_invalid':
         return 'UNAUTHORIZED' as const;

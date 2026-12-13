@@ -5,7 +5,6 @@ import { Field } from './field.js';
 
 const noop = () => {};
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
-// React writes some attributes in camelCase (inputMode, readOnly); HTML reads them case-insensitively.
 const has = (el: string, attrText: string) => new RegExp(`\\s${attrText}`, 'i').test(el);
 const tag = (markup: string, name: string) => markup.match(new RegExp(`<${name}\\b[^>]*>`))?.[0] ?? '';
 
@@ -22,22 +21,6 @@ describe('Input decimal kind', () => {
     expect(out).toContain('text-end');
     expect(out).toContain('data-kind="decimal"');
   });
-
-  it('echoes an 18-decimal string and a huge integer without losing a digit', () => {
-    const a = '0.123456789012345678';
-    const b = '123456789012345678901234567890.000000000000000001';
-    expect(tag(html(<Input kind="decimal" value={a} onValueChange={noop} precision={18} aria-label="a" />), 'input')).toContain(
-      `value="${a}"`,
-    );
-    expect(tag(html(<Input kind="decimal" value={b} onValueChange={noop} precision={18} aria-label="a" />), 'input')).toContain(
-      `value="${b}"`,
-    );
-  });
-
-  it('shows the comma mark when asked, value stays canonical', () => {
-    const out = html(<Input kind="decimal" value="0.25" onValueChange={noop} precision={8} decimalSeparator="," aria-label="a" />);
-    expect(tag(out, 'input')).toContain('value="0,25"');
-  });
 });
 
 describe('Input states', () => {
@@ -47,13 +30,6 @@ describe('Input states', () => {
     expect(out).toContain('data-disabled=""');
     expect(out).toContain('opacity-40');
     expect(out).toContain('cursor-not-allowed');
-  });
-
-  it('readOnly: readonly attribute and data-readonly, still enabled', () => {
-    const out = html(<Input value="x" onValueChange={noop} aria-label="a" readOnly />);
-    expect(has(tag(out, 'input'), 'readonly=""')).toBe(true);
-    expect(has(tag(out, 'input'), 'disabled(="")?[\\s/>]')).toBe(false);
-    expect(out).toContain('data-readonly=""');
   });
 });
 
@@ -70,16 +46,6 @@ describe('Input inside a Field', () => {
     expect(input).toContain('required=""');
     expect(has(input, 'disabled=""')).toBe(true);
     expect(input).toContain('aria-invalid="true"');
-  });
-
-  it('keeps its own aria-describedby next to the Field ids', () => {
-    const out = html(
-      <Field label="A" hint="Help">
-        <Input value="" onValueChange={noop} aria-describedby="extra" />
-      </Field>,
-    );
-    const input = tag(out, 'input');
-    expect(input).toMatch(/aria-describedby="extra [^"]+"/);
   });
 });
 

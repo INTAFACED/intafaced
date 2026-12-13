@@ -3,27 +3,6 @@ import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError } from '../types.js';
 import { userAvailable, userHold } from '../accounts.js';
 
-/**
- * HOLDS ON RECEIVED FUNDS (pay ENGINE-SPEC section 2, RH-1 to RH-4; slice PP-money-balance-05).
- *
- * A hold on money a user received is a ledger hold in a pot of its own per hold
- * (`pay:recv:<holdId>`), owned by the recipient. It limits only what the
- * recipient can spend or cash out; it never moves value to the house.
- *
- *   hold     recipient available → recipient hold `pay:recv:<holdId>`
- *   release  recipient hold      → recipient available    (release date or early by an agent)
- *   return   recipient hold      → payer available        (a ruling returns it to the payer)
- *
- * One outcome per hold (RH-2): release and return each move the WHOLE hold.
- * The caller passes the amount the hold was placed for (`heldAmount`) and the
- * recipe refuses any other amount (`PayReceivedPartialError`), so a partial
- * release can never leave a remainder for a return, and a retried remainder can
- * never collapse onto the release key. Once one outcome has emptied the pot the
- * other is refused by the ledger's non-negative hold balance.
- * Who may place a hold, the reason class and the release date are svc-bank's
- * (owner rule table); these recipes never choose an amount or a date.
- */
-
 const debit = (account: AccountRef, amount: Amount): EntryInput => ({ account, direction: 'debit', amount });
 const credit = (account: AccountRef, amount: Amount): EntryInput => ({ account, direction: 'credit', amount });
 
@@ -38,21 +17,17 @@ function requirePositive(name: string, value: Amount): void {
   if (typeof value !== 'bigint' || value <= 0n) throw new InvalidEntryError(`${name} must be positive`);
 }
 
-/** The recipient's pot for one hold on received funds. */
 export function payReceivedHoldAccount(userId: string, assetId: string, holdId: string): AccountRef {
   return userHold(userId, assetId, `pay:recv:${holdId}`);
 }
 
 export interface PayReceivedHoldInput {
-  /** Business id of the hold (svc-bank's hold row). */
   holdId: string;
-  /** The recipient whose received funds are held. */
   userId: string;
   assetId: string;
   amount: Amount;
 }
 
-/** A release or return must move exactly the amount the hold was placed for (RH-2). */
 export class PayReceivedPartialError extends InvalidEntryError {
   constructor(action: 'release' | 'return') {
     super(`pay.recv.partial_${action}: a hold on received funds is released or returned whole, never in part`);
@@ -61,7 +36,6 @@ export class PayReceivedPartialError extends InvalidEntryError {
 }
 
 export interface PayReceivedOutcomeInput extends PayReceivedHoldInput {
-  /** The amount `payReceivedHold` placed for this holdId. `amount` must equal it. */
   heldAmount: Amount;
 }
 
@@ -72,7 +46,6 @@ function requireWhole(action: 'release' | 'return', input: PayReceivedOutcomeInp
 }
 
 export interface PayReceivedReturnInput extends PayReceivedOutcomeInput {
-  /** The payer the ruling returns the held funds to. */
   payerUserId: string;
 }
 
@@ -83,7 +56,6 @@ function pots(input: PayReceivedHoldInput) {
   return { holdId, userId, assetId, hold: payReceivedHoldAccount(userId, assetId, holdId), available: userAvailable(userId, assetId) };
 }
 
-/** Place a hold: recipient available → recipient hold `pay:recv:<holdId>`. */
 export function payReceivedHold(input: PayReceivedHoldInput): PostRequest {
   requirePositive('received-funds hold amount', input.amount);
   const p = pots(input);
@@ -96,7 +68,6 @@ export function payReceivedHold(input: PayReceivedHoldInput): PostRequest {
   };
 }
 
-/** Release a hold to the recipient: recipient hold → recipient available. */
 export function payReceivedRelease(input: PayReceivedOutcomeInput): PostRequest {
   requireWhole('release', input);
   const p = pots(input);
@@ -109,7 +80,6 @@ export function payReceivedRelease(input: PayReceivedOutcomeInput): PostRequest 
   };
 }
 
-/** A ruling returns held funds to the payer: recipient hold → payer available. */
 export function payReceivedReturn(input: PayReceivedReturnInput): PostRequest {
   requireWhole('return', input);
   const p = pots(input);

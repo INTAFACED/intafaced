@@ -14,14 +14,12 @@ import type { CampaignServices } from '../router.js';
 import { CAMPAIGNS_REWARDS_MINE } from '@intafaced/contracts/campaigns-rewards-procedures';
 import { CAMPAIGNS_TASKS_WELCOME_LIST, CAMPAIGNS_TASKS_WELCOME_CLAIM } from '@intafaced/contracts/campaigns-tasks-procedures';
 
-/** Task campaigns, the welcome checklist and My Rewards for the customer; the payout board and the reward pot for operators. */
 export function taskRoutes({ tasks }: CampaignServices) {
   return {
     customer: {
       tasks: router({
         progress: mountRecord(
           CAMPAIGNS_TASKS_PROGRESS,
-          // Forwarded so a deposit step reads the person's own wallets for them (J-campaigns-02 #1).
           async ({ ctx, input }) =>
             tasks.progress({ campaignId: input.campaignId, accountId: ctx.principal.userId, forwarded: forwardedPrincipalHeaders(ctx) }),
           refusalOf,
@@ -33,7 +31,6 @@ export function taskRoutes({ tasks }: CampaignServices) {
           refusalOf,
         ),
         welcome: router({
-          /** The caller's own welcome checklist (CM-rewards-hub-03): its window and each task's state and reward. */
           list: mountRecord(
             CAMPAIGNS_TASKS_WELCOME_LIST,
             async ({ ctx }) => {
@@ -45,7 +42,6 @@ export function taskRoutes({ tasks }: CampaignServices) {
             },
             refusalOf,
           ),
-          /** Claims one welcome task for the caller's own account. A second call returns the first claim's reward. */
           claim: mountRecord(
             CAMPAIGNS_TASKS_WELCOME_CLAIM,
             async ({ ctx, input }) => {
@@ -65,7 +61,6 @@ export function taskRoutes({ tasks }: CampaignServices) {
       }),
 
       rewards: router({
-        /** My Rewards hub: the caller's own rewards in plain status words, with totals summed from those rows. */
         mine: mountRecord(
           CAMPAIGNS_REWARDS_MINE,
           async ({ ctx }) => {
@@ -89,7 +84,6 @@ export function taskRoutes({ tasks }: CampaignServices) {
           },
           refusalOf,
         ),
-        /** Every reward record with its account, state, ledger transaction and attempts. */
         list: opsProcedure
           .input(z.object({ campaignId: z.string().min(1).max(128).optional() }).strict())
           .output(payoutRecordListSchema)
@@ -109,7 +103,6 @@ export function taskRoutes({ tasks }: CampaignServices) {
             mapError(err);
           }
         }),
-        /** One operator asks to sweep earned fees into the reward pot. */
         request: opsProcedure
           .input(potFundingRequestInputSchema)
           .output(potFundingSchema)
@@ -120,7 +113,6 @@ export function taskRoutes({ tasks }: CampaignServices) {
               mapError(err);
             }
           }),
-        /** A different operator approves, which posts the sweep. */
         approve: opsProcedure
           .input(potFundingApproveInputSchema)
           .output(potFundingSchema)

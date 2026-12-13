@@ -11,15 +11,6 @@ import { approvalFor, type IncidentDeskReply, type PublishApproval } from '@/lib
 import { fetchChangelogDesk } from '@/lib/notify/changelog-browser';
 import { AREAS, AREA_LABEL, checkChangelogDraft, type ChangelogDeskView, type ChangelogEntry } from '@/lib/notify/changelog-model';
 
-/**
- * DEVELOPER CHANGELOG DESK (DV-versioning-02, J-developer-18 #4).
- *
- * Write a changelog entry under its area, breaking or not, with the day it takes effect; ask for the approval its
- * publish spends, approve another founder's request, publish. A published entry is on /developers/changelog under its
- * area, and a breaking one with a release date is on /developers/changelog/upcoming until that day. A release date is
- * never filled in for the founder: left blank, the entry reads "date not set" and is not upcoming.
- */
-
 function Outcome({ reply }: { reply: IncidentDeskReply | null }) {
   if (!reply) return null;
   if (reply.ok)
@@ -204,7 +195,6 @@ export function NotifyChangelogDesk({ initial }: { initial: ChangelogDeskView })
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<IncidentDeskReply | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Approvals this founder approved on this visit: identity lists a decided approval to its requester only.
   const [decided, setDecided] = useState<readonly PublishApproval[]>([]);
   const [draftKey, setDraftKey] = useState(0);
 

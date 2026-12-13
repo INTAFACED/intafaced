@@ -9,9 +9,6 @@ import {
   complianceQueueDefineInputSchema,
 } from './ops-compliance-cases.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-ops `compliance.*`, one record per call: svc-ops mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 
 export const OPS_COMPLIANCE_INBOXES_SET_FAVOURITE = defineProcedure({
@@ -29,7 +26,6 @@ export const OPS_COMPLIANCE_INBOXES_SET_FAVOURITE = defineProcedure({
   ],
 });
 
-/** Defines a queue. The business key is `compliance:queue:<name>:<version>`: a repeat returns the stored definition. */
 export const OPS_COMPLIANCE_INBOXES_DEFINE = defineProcedure({
   ...base,
   name: 'ops.compliance.inboxes.define',
@@ -76,7 +72,6 @@ export const OPS_COMPLIANCE_CASES_LIST = defineProcedure({
   ],
 });
 
-/** For the access panel: who owns the inbox and whether the caller is a member. No rows, no count. */
 export const OPS_COMPLIANCE_INBOXES_ACCESS = defineProcedure({
   ...base,
   name: 'ops.compliance.inboxes.access',
@@ -107,7 +102,6 @@ export const OPS_COMPLIANCE_CASES_GET_BY_ID = defineProcedure({
   ],
 });
 
-/** The next open, unassigned case of the inbox in stable order. Null is an honest empty, not an error. */
 export const OPS_COMPLIANCE_CASES_NEXT = defineProcedure({
   ...base,
   name: 'ops.compliance.cases.next',

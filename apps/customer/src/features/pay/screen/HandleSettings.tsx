@@ -18,16 +18,9 @@ import { useWrittenOver } from '../../../shared/written-over';
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; settings: Settings };
 
-/**
- * Receive's handle settings (PP-send-request-03): change the handle under the owner's lifetime cap, and choose whether
- * people can find this account by typing its handle. Every refusal names the rule or state that refused it; a cap the
- * owner has not published refuses every change and says so, never a made-up number.
- */
 export function HandleSettings({ handle, onRenamed }: { handle: string; onRenamed: (handle: string) => void }) {
   const { api } = useSession();
   const toast = useToast();
-  // The service's answer wins over the handle the screen first read: a change made in another tab shows here, and the
-  // next change names the handle that is really there.
   const shownHandle = useRef(handle);
   shownHandle.current = handle;
   const renamedIn = (settings: Settings) => {
@@ -80,7 +73,7 @@ export function HandleSettings({ handle, onRenamed }: { handle: string; onRename
         return payCopy.t('Changes not open');
       case 'identity.handle_change_cap_reached':
         return settings?.changeCap != null
-          ? payCopy.t('Changes used up {n}', { n: String(settings.changeCap) })
+          ? payCopy.t('Changes used up {n}', { count: String(settings.changeCap) })
           : payCopy.t('Handle change failed');
       default:
         return payCopy.t('Handle change failed');
@@ -103,7 +96,6 @@ export function HandleSettings({ handle, onRenamed }: { handle: string; onRename
       return;
     }
     setRefusal({ code: outcome.kind === 'refused' ? outcome.code : 'failed', tried });
-    // The count moved somewhere else, or the cap was reached: read the settings again so the count shown is the service's.
     if (outcome.kind === 'refused' && outcome.code.startsWith('identity.handle_change')) read.reload();
   }
 
@@ -125,7 +117,7 @@ export function HandleSettings({ handle, onRenamed }: { handle: string; onRename
       : settings.changeCap === null || settings.changesLeft === null
         ? payCopy.t('Changes not open')
         : settings.changesLeft === 0
-          ? payCopy.t('Changes used up {n}', { n: String(settings.changeCap) })
+          ? payCopy.t('Changes used up {n}', { count: String(settings.changeCap) })
           : settings.changesLeft === 1
             ? payCopy.t('Changes left one')
             : payCopy.t('Changes left {n}', { n: String(settings.changesLeft) });

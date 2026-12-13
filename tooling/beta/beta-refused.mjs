@@ -1,16 +1,3 @@
-/**
- * A refused main reaches a builder (#11417): while the beta refuses main and stays on an older commit, one `bug` + `beta`
- * issue on this repo says so, which the pull hands out first. From 01:55 UTC on 29 Nov 2026 every main was refused for
- * 11 hours, and nobody heard of it until someone filed it by hand.
- *
- * One issue per stuck commit: the first refused round opens it, each later main refused while the beta is still stuck
- * on that commit is one comment on it, and the first round the beta is up on another commit with nothing refused closes
- * it. refused-issue.json in the beta's folder records it; before a new issue its marker is searched for on the repo, so
- * a pass that died after creating one adopts it. beta-host.mjs serve runs it after each round.
- *
- * What an issue names: the refused commit, the round's reason and the TEST funds check's findings, which name keys and
- * hosts, never a value (beta-host.mjs fundsCheck). This repo is public: nothing else from the box goes in it.
- */
 import fs from 'node:fs';
 import path from 'node:path';
 import { marker } from './beta-reports.mjs';
@@ -31,17 +18,11 @@ function refusalFacts(refused) {
   return lines.join('\n');
 }
 
-/**
- * What a pass does, from the round's status.json and the issue filed before (`{ key, issue, stuckOn, sha }` or null).
- * Pure. Returns the actions in order: `{ kind: 'close', issue, body }`, `{ kind: 'open', key, stuckOn, sha, title, body }`
- * or `{ kind: 'comment', issue, sha, body }`.
- */
 export function planRefused({ status, filed }) {
   const actions = [];
   const refused = status?.refused?.sha ? status.refused : null;
   const stuckOn = status?.sha ?? null;
   let open = filed?.issue ? filed : null;
-  // Up on another commit with nothing refused: the beta moved past the commit it was stuck on.
   if (open && !refused && status?.state === 'up' && stuckOn && stuckOn !== open.stuckOn) {
     actions.push({
       kind: 'close',
@@ -89,10 +70,6 @@ const writePrivate = (file, value) => {
   fs.renameSync(tmp, file);
 };
 
-/**
- * One pass: plan, then carry out each action with `deps` (beta-reports.mjs ghDeps: find, open, comment, close), saving the
- * record after each, so a failed call loses nothing done before it. Returns the log lines.
- */
 export function refusedPass({ status, file, deps }) {
   let filed = readJson(file);
   const lines = [];

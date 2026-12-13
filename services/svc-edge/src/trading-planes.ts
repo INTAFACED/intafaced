@@ -1,12 +1,3 @@
-/**
- * Spot and futures each have their own live flag.
- *
- * One operator token cannot flip a plane. The audit line names the operator
- * and a second, distinct confirming operator. The console waits 5 seconds
- * (`apps/admin` control-plane client); a write that does not finish in that
- * time leaves the previous flags for the next read.
- */
-
 export const PLANE_FLAG_TIMEOUT_MS = 5_000;
 
 export type TradingPlane = 'spot' | 'futures';

@@ -30,11 +30,9 @@ import { CheckField, SelectField, TextAreaField } from '@intafaced/ui/lit/templa
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Refusal = { code: string; text: string };
 const utcText = (iso: string) => iso.slice(0, 19).replace('T', ' ');
-/** The detail after the code and the check name: `quant.listing_check_failed — claim — <detail>; nothing was listed`. */
 const checkDetail = (result: Failed) =>
   result.message.replace(/^.*?quant\.[a-z_]+ — ([a-z]+ — )?/, '').replace(/; nothing was (listed|saved)\.?$/, '');
 
-/** The library refusals this screen names; anything else is shown as the failure it is. */
 export function libraryRefusal(result: Failed, t: ReturnType<typeof libraryCopy.useCopy>['t'], version?: number): Refusal | null {
   const code = refusalCode(result);
   if (code === 'quant.listing_check_failed')
@@ -56,7 +54,6 @@ export function libraryRefusal(result: Failed, t: ReturnType<typeof libraryCopy.
   return null;
 }
 
-/** Where a cloned strategy came from, on its own page; nothing for a strategy the person wrote. */
 export function StrategyLineage({ strategy }: { strategy: QuantStrategyDetail }) {
   const api = useApi();
   const { t } = libraryCopy.useCopy();
@@ -76,7 +73,6 @@ export function StrategyLineage({ strategy }: { strategy: QuantStrategyDetail })
   );
 }
 
-/** The owner's publish panel on a strategy's page (AL-library-01): the form, the checks, the checklist and their listings. */
 export function StrategyPublish({ strategy }: { strategy: QuantStrategyDetail }) {
   const api = useApi();
   const { t } = libraryCopy.useCopy();
@@ -309,7 +305,6 @@ function MyListings({ listings, onChange }: { listings: QuantListing[]; onChange
   );
 }
 
-/** The owner's access list of one invite-only listing: who asked, who holds a grant, and grant or revoke. */
 function ListingAccess({ listing, onChange }: { listing: QuantListing; onChange: () => void }) {
   const api = useApi();
   const { t } = libraryCopy.useCopy();

@@ -1,21 +1,3 @@
-//! The posting door's bookings for a key-proven caller, on a real Postgres, through the Rust door, each case in its own
-//! throwaway database (`support`). Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript proved these at the door over a stand-in ledger (or as the caller binding's verdict alone); here each
-//! is a booking on the book, or a refusal that books nothing, case for case:
-//! - `buyback-grant.test.ts`: "a key-proven svc-trade may post %s" and "a key-proven svc-token or svc-pay may not post
-//!   %s" (`buyback_*`); its grant rows are `posting_parity.rs`'s;
-//! - `staff-hold-grant.test.ts`: "on its own key: a staff hold posts, its key reads back, a deposit is refused, and
-//!   balance and history refuse it" (`staff_hold_*`); its grant rows are `posting_parity.rs`'s;
-//! - `caller-binding.test.ts`, "POST /trpc/post caller binding" (`binding_*`): every case, the off-list key-signed
-//!   post counted and logged, the three legacy posts warned once and counted, svc-bank's interest-only loan repayment
-//!   booked and svc-pay's refused, svc-agents' fee in its own module booked and in another refused, and its signature
-//!   cases (no fallback to the shared secret, a replayed signed post, another audience); and "the token buyback recipes
-//!   need a key once keys exist" (`key_required_*`).
-//!
-//! Each body is the TypeScript recipe's own, recorded by `scripts/record-door-books.mjs`; what a body needs on the book
-//! first (funds, an order's hold, a maker's ask) is posted through the engine. `callerBindingCounts()` is
-//! `Posting::binding_counts`, the warning lines the posting slice's log.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -88,9 +70,6 @@ fn total(k: &Kit) -> i64 {
         .get(0)
 }
 
-// ── the buyback recipes ──────────────────────────────────────────────────────────────────────────────────────────
-
-/// What `recipe`'s body (from `buyback.<set>`) needs on the book first, posted by the engine.
 fn buyback_book(k: &Kit, set: &str, recipe: &str) {
     for p in fx_list(&["buyback", set, "book", "funded"]) {
         k.engine(&p);
@@ -161,7 +140,6 @@ fn key_required_dual_refuses_a_shared_secret_buyback_even_under_the_granted_name
             CALLER_UNBOUND,
         );
         assert_eq!(total(&k), before, "{recipe}");
-        // Refused, and still counted as an unbound post under the claimed name.
         assert_eq!(
             counts(&k),
             [("unbound", "svc-trade".to_owned(), 1)],
@@ -210,8 +188,6 @@ fn key_required_with_keys_off_a_shared_secret_buyback_is_only_counted_as_every_r
     }
 }
 
-// ── the staff hold grant ─────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn staff_hold_on_its_own_key_a_staff_hold_posts_its_key_reads_back_a_deposit_is_refused_and_balance_and_history_refuse_it()
  {
@@ -258,11 +234,8 @@ fn staff_hold_on_its_own_key_a_staff_hold_posts_its_key_reads_back_a_deposit_is_
     assert_eq!(total(&k), before);
 }
 
-// ── POST /trpc/post caller binding ───────────────────────────────────────────────────────────────────────────────
-
 const CALLERS: [&str; 5] = ["svc-trade", "svc-pay", "svc-agents", "svc-bank", "svc-edge"];
 
-/// The test's `kit()` and `mount({ mode })`, over a book where the customer has the funds its bodies move.
 fn bound(mode: Option<Mode>) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = kit(&db, mode, &CALLERS);
@@ -339,7 +312,6 @@ fn binding_counts_and_logs_an_off_list_key_signed_post_and_refuses_it_in_dual_mo
         CALLER_FORBIDDEN,
     );
     assert!(k.tx(&s(&body, "idempotencyKey")).is_none());
-    // Reported once, counted once, and the warning logged.
     assert_eq!(
         counts(&k).iter().map(|c| c.2).sum::<u64>(),
         1,
@@ -449,7 +421,6 @@ fn binding_posts_an_interest_only_loan_repayment_from_svc_bank_and_refuses_it_fr
     assert_eq!(total(&k), before);
     assert_eq!(k.tx(&s(&body, "idempotencyKey")).unwrap().0, s(&tx, "txId"));
 
-    // And from svc-pay on a book where it was never booked: refused, nothing booked.
     let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
         return;
     };

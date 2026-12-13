@@ -11,12 +11,6 @@ import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-ads-merchant-19 / J-p2p-04 #5: a party to an order reports a sensitive remark in its payment note. A case opens
- * against the other party, one per (order, reporter), and its row is the outbox of the notice that tells them. The remark
- * never travels on the bus; staff read the case. Nothing moves.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -154,7 +148,6 @@ describe('svc-p2p sensitive-remark cases (P-ads-merchant-19)', () => {
   });
 
   it('refuses a report on an order that was never funded: there is no payment note yet', async () => {
-    // The escrow lock's answer is lost, so the order stays created: the buyer was never asked to pay.
     const unfunded = crypto.randomUUID();
     vi.spyOn(ledger, 'post').mockRejectedValueOnce(new Error('lost lock acknowledgement'));
     await expect(

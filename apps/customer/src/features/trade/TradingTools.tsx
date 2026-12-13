@@ -52,7 +52,6 @@ function useWriteGuard() {
     [message, setMessage] = useState<ReactNode>(''),
     ref = useRef(false),
     mounted = useMounted();
-  // Another tab, or another tool in this one, may set or clear the pending marker: read it again for this account's key.
   const refresh = () => {
     const stored = readMarker(key);
     setLocked(stored.blocked);
@@ -280,7 +279,6 @@ function Convert({ tools, markets, simulation }: { tools: ToolApi; markets: List
     else guard.setFailure(result.ok ? tradeRefusal('thisQuoteDoesNotMatchTheRequestedConversion', { reason: 'invalid_response' }) : result);
     setLoading(false);
   }
-  // A market list or linked asset that arrives later still picks the linked asset's market when none is picked yet.
   const [seenLink, setSeenLink] = useState({ markets, asset });
   if (seenLink.markets !== markets || seenLink.asset !== asset) {
     setSeenLink({ markets, asset });
@@ -418,7 +416,6 @@ function Convert({ tools, markets, simulation }: { tools: ToolApi; markets: List
     </>
   );
 }
-/** "Base quantity (BTC)", or just "Base quantity" before a market is picked (never empty parentheses). */
 function BaseQuantityLabel({ symbol }: { symbol: string }) {
   const base = symbol.split('/')[0] ?? '';
   return base ? <CopyText k={'baseQuantitye5704f'} params={{ symbolSplitAsset: base }} /> : <CopyText k={'baseQuantity'} />;
@@ -461,8 +458,6 @@ function QuoteDesk({ tools, markets, simulation }: { tools: ToolApi; markets: Li
     setQty(result.data.qty);
     setBound(result.data.lifecycle === 'bound');
   }
-  // A quote linked in the address (?quoteId=) is opened as the "Open quoted order" button would open it, again whenever
-  // the link changes or simulation is switched off.
   const linkedKey = linkedQuoteId && !simulation ? linkedQuoteId : '';
   const [seenLinkedKey, setSeenLinkedKey] = useState(linkedKey);
   if (seenLinkedKey !== linkedKey) {
@@ -474,7 +469,6 @@ function QuoteDesk({ tools, markets, simulation }: { tools: ToolApi; markets: Li
     `quote-desk-linked:${linkedKey}`,
   );
   const linkedLoading = linkedKey !== '' && linked.resource.status === 'loading';
-  // The settled reply is the resource's own stored object, so it is applied once.
   const linkedReply = linked.resource.status === 'loading' ? null : linked.resource;
   const [appliedLinked, setAppliedLinked] = useState<typeof linkedReply>(null);
   if (appliedLinked !== linkedReply) {
@@ -485,7 +479,6 @@ function QuoteDesk({ tools, markets, simulation }: { tools: ToolApi; markets: Li
       else if (linkedReply.data) applyLookup(linkedKey, { ok: true, data: linkedReply.data });
     }
   }
-  // A provider the owner's list no longer holds is dropped from the pick, so the request asks only what is shown ticked.
   const listed = makers.resource.status === 'ready' ? makers.resource.data.makers.map((m) => m.id).join('\n') : null;
   const [prunedFor, setPrunedFor] = useState<string | null>(null);
   if (prunedFor !== listed) {
@@ -501,7 +494,6 @@ function QuoteDesk({ tools, markets, simulation }: { tools: ToolApi; markets: Li
     const identity = requestIdentity.current;
     setLoading(true);
     const [baseAsset = '', quoteAsset = ''] = symbol.split('/');
-    // The pick holds only providers on the owner's list (CB-otc-01): it is pruned whenever the list changes, below.
     const result = await tools.otcQuote({ side, baseAsset, quoteAsset, qty, makerIds: picked });
     if (identity !== requestIdentity.current) {
       setLoading(false);
@@ -570,8 +562,6 @@ function QuoteDesk({ tools, markets, simulation }: { tools: ToolApi; markets: Li
               data.published ? (
                 <CopyText k={'quotesRequireActualDeskPricingTheNamedCounterpartyAndYourAccount'} />
               ) : (
-                // `data.residual` is the service's internal wording (a DIRECTION section citation, refuse-closed);
-                // customers get the plain sentence for the same reason: the desk law is not published.
                 <CopyText k={'deskSpreadStakeEligibilityCounterpartyRoutingOrReferencePricingAuthorityIs'} />
               )
             }
@@ -805,7 +795,6 @@ function Futures({
     }
   }
   simulationRef.current = simulation;
-  // Switching between simulation and live drops the preview and the chosen position: they belong to the other book.
   const [previewFor, setPreviewFor] = useState(simulation);
   if (previewFor !== simulation) {
     setPreviewFor(simulation);

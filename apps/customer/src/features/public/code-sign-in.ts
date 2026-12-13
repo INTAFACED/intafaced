@@ -1,6 +1,5 @@
 import type { ApiResult } from '../../shared/api';
 
-/** The refusals the code sign-in words itself. Anything else falls back to the shared failure card. */
 const CODE_SIGN_IN_CODES = [
   'auth.codes_unwired',
   'auth.code_invalid',

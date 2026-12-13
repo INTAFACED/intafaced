@@ -15,14 +15,6 @@ type View =
   | { readonly kind: 'answer'; readonly answer: LedgerLookupAnswer; readonly readAt: string }
   | { readonly kind: 'refused'; readonly code: string | null; readonly status: number };
 
-/**
- * Look up one ledger transaction by its id, or trace a business key to the transaction it booked (J-ops-console-03).
- * The read runs as the signed-in founder, and svc-ledger records each lookup under them before it reads. A transaction
- * shows its place in the ledger's log, its reference, request and ledger times and its audit entry, and every posting
- * with where the value came from or went and the account's balance before and after it; the transaction id and the business key each lead to the
- * other lookup. `initial` (from `/ledger?txId=` or `?businessKey=`, the cross-desk search's link back) is looked up once on
- * opening, as a new recorded read.
- */
 export function LedgerLookup({ initial = null, userId = null }: { initial?: LedgerLookupQuery | null; userId?: string | null }) {
   const [mode, setMode] = useState<Mode>(initial && 'txId' in initial ? 'txId' : 'businessKey');
   const [typed, setTyped] = useState(initial ? ('txId' in initial ? initial.txId : initial.businessKey) : '');
@@ -31,7 +23,6 @@ export function LedgerLookup({ initial = null, userId = null }: { initial?: Ledg
   const opened = useRef(false);
   const hydrated = useHydrated();
 
-  /** `quiet`: read again in place (after a reversal posted), keeping the transaction on screen until the answer comes. */
   const run = async (nextMode: Mode, value: string, quiet = false) => {
     const next = lookupQuery(nextMode, value);
     if (!next) return;
@@ -138,7 +129,6 @@ export function LedgerLookup({ initial = null, userId = null }: { initial?: Ledg
   );
 }
 
-/** One booked transaction and its postings. With `onFollow`, the id and the key each run the other lookup; without, they are text. */
 export function TransactionView({
   transaction,
   readAt,
@@ -148,7 +138,6 @@ export function TransactionView({
   transaction: LedgerTransaction;
   readAt: string;
   onFollow?: (mode: Mode, value: string) => void;
-  /** With it, the operator reversal control for this transaction (OPS-ledger-desk-02): the founder and what to do after a post. */
   reversal?: { readonly userId: string; readonly onChanged: () => void };
 }) {
   const openTx = onFollow ? (id: string) => onFollow('txId', id) : undefined;

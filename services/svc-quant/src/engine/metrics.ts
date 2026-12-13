@@ -1,36 +1,27 @@
 import type { QuantBacktestMetrics, QuantBacktestResult, QuantMetric, QuantRoundTrip } from '@intafaced/contracts';
 import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
 
-/** The reasons a statistic is not defined (ENGINE MT-4). The screen shows each one in words. */
-export const METRIC_NO_TRADES = 'no_trades';
-export const METRIC_NO_WINS = 'no_winning_trades';
-export const METRIC_NO_LOSSES = 'no_losing_trades';
-export const METRIC_TOO_FEW_POINTS = 'too_few_equity_points';
-export const METRIC_ZERO_BASE = 'zero_base';
-export const METRIC_RISK_FREE_UNSET = 'quant.risk_free_unset';
+const METRIC_NO_TRADES = 'no_trades';
+const METRIC_NO_WINS = 'no_winning_trades';
+const METRIC_NO_LOSSES = 'no_losing_trades';
+const METRIC_TOO_FEW_POINTS = 'too_few_equity_points';
+const METRIC_ZERO_BASE = 'zero_base';
+const METRIC_RISK_FREE_UNSET = 'quant.risk_free_unset';
 
 const UNIT = parseAmount('1');
 const PERCENT_CUT = 10n ** 14n;
 
-/** Rounding toward zero, so an average loss never reads deeper than it is. */
 const towardZero = (value: Amount) => (value < 0n ? 'ceil' : 'floor');
 
 const defined = (value: Amount): QuantMetric => ({ value: formatAmount(value), reason: null });
 const undefinedBy = (reason: string): QuantMetric => ({ value: null, reason });
 
-/** `part` as a percent of `base`, four places cut toward zero, so a figure never reads better than it is. */
 export function percent(part: Amount, base: Amount): QuantMetric {
   if (base === 0n) return undefinedBy(METRIC_ZERO_BASE);
-  // One bigint division truncates toward zero, then the cut to four places does too: a loss never reads deeper.
   const exact = (part * 100n * UNIT) / base;
   return defined((exact / PERCENT_CUT) * PERCENT_CUT);
 }
 
-/**
- * Pairs the run's sided fills into round trips, first in first out (ENGINE MT-5). The engine is long only and a sell
- * closes the whole position, so each buy is closed by the next sell. A position still open at the end is not a round
- * trip: its value is in the net result and the equity, not in the trade statistics.
- */
 export function roundTripsOf(trades: QuantBacktestResult['trades']): QuantRoundTrip[] {
   const out: QuantRoundTrip[] = [];
   let open: QuantBacktestResult['trades'][number] | null = null;
@@ -59,10 +50,6 @@ export function roundTripsOf(trades: QuantBacktestResult['trades']): QuantRoundT
   return out;
 }
 
-/**
- * Largest fall from a running peak, and the longest span in points from a peak to the next equal-or-higher point
- * (ENGINE MT-1, R-10). A peak the curve never gets back to counts to the last point.
- */
 export function drawdownOf(points: readonly Amount[]): { fall: Amount; base: Amount; longest: number } {
   let peak = points[0]!;
   let fall = 0n;
@@ -87,7 +74,6 @@ export function drawdownOf(points: readonly Amount[]): { fall: Amount; base: Amo
   return { fall, base, longest };
 }
 
-/** Largest rise from a running trough (run-up mirrors drawdown). */
 function runUpOf(points: readonly Amount[]): { rise: Amount; base: Amount } {
   let trough = points[0]!;
   let rise = 0n;
@@ -115,11 +101,6 @@ function longestStreak(profits: readonly Amount[], win: boolean): number {
   return best;
 }
 
-/**
- * The report of a run (AL-report-01, ENGINE section 7), from its own trades and equity points only. Deterministic, and
- * computed again on every read from what the run stored. A round trip that ends at exactly zero counts as neither a
- * win nor a loss.
- */
 export function metricsOf(result: Pick<QuantBacktestResult, 'trades' | 'equity' | 'totals'>): QuantBacktestMetrics {
   const roundTrips = roundTripsOf(result.trades);
   const profits = roundTrips.map((trip) => parseAmount(trip.profit));
@@ -133,7 +114,6 @@ export function metricsOf(result: Pick<QuantBacktestResult, 'trades' | 'equity' 
   const startCash = parseAmount(result.totals.startCash);
   const net = parseAmount(result.totals.net);
   const points = result.equity.map((point) => parseAmount(point.equity));
-  // The starting cash is the first point of the curve, before the first bar is marked.
   const curve = [startCash, ...points];
   const drawdown = curve.length < 2 ? null : drawdownOf(curve);
   const runUp = curve.length < 2 ? null : runUpOf(curve);

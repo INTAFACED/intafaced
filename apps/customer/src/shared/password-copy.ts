@@ -1,6 +1,5 @@
 import { defineCopy } from './i18n';
 
-/** Plain-English sentences for the password rules and every refusal of the reset and change-password procedures. */
 const messages = {
   hint: 'At least 12 characters, up to 72 bytes. Ordinary letters and digits count one each; accented letters and emoji count more.',
   tooShort: 'Use at least 12 characters.',

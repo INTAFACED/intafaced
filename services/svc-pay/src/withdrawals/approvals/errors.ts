@@ -33,7 +33,6 @@ const KIND: Record<WithdrawalApprovalErrorCode, TRPCError['code']> = {
   'withdrawal_approval.insufficient_funds': 'PRECONDITION_FAILED',
 };
 
-/** One typed refusal per rule. `code` reaches the client in the message and as `error.data.cause.code`; `detail` is safe to show. */
 export class WithdrawalApprovalError extends Error {
   constructor(
     readonly code: WithdrawalApprovalErrorCode,

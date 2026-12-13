@@ -1,21 +1,3 @@
-// Answers the calls the Pay screen makes, for the Playwright tests. No service is contacted.
-//  - /api/identity/trpc/me                    (GET)   caller's own handle        [backend PR #4688]
-//  - /api/identity/trpc/users.resolveHandle   (GET)   exact @handle lookup       [backend PR #4688]
-//  - /api/identity/trpc/users.payeeCard      (GET)   payee card (none here)     [J-pay-01 #2]
-//  - /api/identity/trpc/recipients.list       (GET)   saved recipients (none here) [J-pay-01 #2]
-//  - /api/identity/trpc/handle.get            (GET)   own handle settings        [PP-send-request-03]
-//  - /api/identity/trpc/handle.change         (POST)  change own handle (TEST cap below)
-//  - /api/identity/trpc/handle.setDiscoverable (POST) findable by handle or not
-//  - /api/identity/trpc/receiveContacts.list  (GET)   own ways to receive (none here; TEST cap 3) [J-pay-03 #6]
-//  - /api/bank/trpc/spaces.list               (GET)   the customer's own balances
-//  - /api/bank/trpc/transfers.quote           (GET)   published limits and fee (TEST figures below)
-//  - /api/bank/trpc/transfers.toUser          (POST)  the payment
-//  - /api/bank/trpc/business.list             (GET)   business profiles (none here)
-//  - /api/bank/trpc/activity.list             (GET)   recent payments (none here)
-//  - /api/identity/trpc/qr.mine               (GET)   own pay code's payload (a TEST link)
-// A small world (balances) really changes when a payment is accepted. Overrides replace one answer: a JSON body, a
-// function of the request, 'error' (500), 'abort' (connection dropped), 'hang' (held until release()), or { status, json }.
-
 export const ME = '00000000-0000-4000-8000-000000000001';
 export const MAYA = { userId: '5b0f4c1e-2f6d-4a38-9a51-0f8d2a6c7e11', handle: 'maya_test' };
 export const SPACE = {
@@ -47,7 +29,6 @@ const spacesFor = (balances) => [
   space(SPACE.usdt, 'USDT', balances.USDT),
   space(SPACE.eth, 'ETH', balances.ETH),
   space(SPACE.btc, 'BTC', balances.BTC),
-  // Time-locked: never offered for sending.
   space(SPACE.sol, 'SOL', '9', { lockedUntil: '2099-01-01T00:00:00Z' }),
 ];
 
@@ -56,7 +37,6 @@ const refusal = (status, message, code) => ({ status, json: { error: { message, 
 export { refusal };
 
 export async function mock(page, overrides = {}) {
-  // TEST cap of 3 handle changes: a harness figure, not an owner value.
   const world = {
     balances: startingBalances(),
     sent: new Map(),
@@ -85,7 +65,6 @@ export async function mock(page, overrides = {}) {
     savedRecipients: () => trpc([]),
     businesses: () => trpc([]),
     activity: () => trpc({ items: [], nextCursor: null }),
-    // A TEST payload: the harness's own pay code, never a real link.
     payQr: () => trpc({ payload: 'https://example.test/pay/send?to=harness_me&test=1' }),
     payeeCard: () => trpc({ found: false }),
     handleGet: () => trpc(handleView()),
@@ -105,7 +84,6 @@ export async function mock(page, overrides = {}) {
       return trpc(handleView());
     },
     spaces: () => trpc(spacesFor(world.balances)),
-    // TEST limits, wide enough that only the balance ever stops a harness payment. No fee.
     quote: ({ input }) =>
       trpc({
         assetId: input.assetId,
@@ -119,12 +97,10 @@ export async function mock(page, overrides = {}) {
         withinPerTransfer: true,
         withinDaily: true,
       }),
-    // The bank's rule for payments from people not in your contacts, and nothing waiting (J-pay-03 #5).
     receiveRule: () => trpc({ strangers: 'pay_in', holdDays: 30 }),
     setReceiveRule: ({ body }) => trpc({ strangers: body.strangers, holdDays: 30 }),
     waiting: () => trpc([]),
     toUser: ({ body }) => {
-      // The service is idempotent on transferId: the same id answers with the same transaction and moves money once.
       const known = world.sent.get(body.transferId);
       if (known) return trpc(known);
       const out = {
@@ -185,9 +161,7 @@ export async function mock(page, overrides = {}) {
   return {
     world,
     calls,
-    /** Every call to one procedure, in order. */
     to: (procedure) => calls.filter((call) => call.procedure === procedure),
-    /** Answer every held request with the normal data. */
     release: async () => {
       for (const { route, name, input, body } of held.splice(0)) await answer(route, defaults[name], { input, body });
     },

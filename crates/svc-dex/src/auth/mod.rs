@@ -1,9 +1,3 @@
-//! The wallet-signed order session (`auth/order-session.ts`, `auth/settings.ts`, `auth/router.ts`; D-limit-dca-01,
-//! ENGINE SIG-1..SIG-3). `challenge` seals an EIP-712 `OrderSession` with an HMAC of the owner's secret and stores
-//! nothing; `verify` checks the seal, the expiry and the signer, spends the nonce once, then issues an access and a
-//! refresh token carrying one session id. The secret, both lifetimes and the cap schedule have no default: blank refuses
-//! by name. Externally owned wallets only.
-
 pub mod store;
 
 use std::sync::Mutex;
@@ -25,7 +19,6 @@ pub const SECRET_MIN: usize = 32;
 pub const SCOPE: &str = "Place, change and cancel orders from this wallet\u{2019}s order vault, within the cap below. It moves no funds and grants nothing on chain.";
 pub const DOMAIN_NAME: &str = "INTAFACED order session";
 
-/// One row of the cap schedule (`DexOrderCap`), as the wire carries it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cap {
     pub token: String,
@@ -43,7 +36,6 @@ impl Cap {
     }
 }
 
-/// `OrderSessionSetting`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Setting {
     pub secret: Option<String>,
@@ -62,7 +54,6 @@ fn is_address(s: &str) -> bool {
     s.len() == 42 && s.starts_with("0x") && s.bytes().skip(2).all(|b| b.is_ascii_hexdigit())
 }
 
-/// `dexOrderCapSchema.parse(row)`.
 fn cap_row(v: &Json) -> Option<Cap> {
     let text = |k: &str| match v.get(k) {
         Some(Json::String(s)) => Some(s.clone()),
@@ -77,7 +68,6 @@ fn cap_row(v: &Json) -> Option<Cap> {
     })
 }
 
-/// `parseCapSchedule`.
 pub fn parse_cap_schedule(raw: &str) -> Result<Vec<Cap>, String> {
     let parsed = json::parse(raw).map_err(|_| "DEX_ORDER_CAP_SCHEDULE is not JSON".to_owned())?;
     let rows = match parsed {
@@ -100,18 +90,14 @@ pub fn parse_cap_schedule(raw: &str) -> Result<Vec<Cap>, String> {
     Ok(out)
 }
 
-/// `dexAuthTtlField`'s parse.
 pub fn parse_ttl(raw: &str, name: &str) -> Result<i64, String> {
     let t = js_trim(raw);
     if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
         return Err(format!("{name} must be a whole number of seconds"));
     }
-    // A number past i64 is past the boot bound below as well.
     Ok(t.parse::<i64>().unwrap_or(i64::MAX))
 }
 
-/// `checkOrderSessionSetting`: a short secret, a TEST secret outside raw `APP_ENV` dev or test, or a lifetime outside
-/// 60 s..30 days refuses to boot.
 pub fn check_setting(setting: Setting, raw_app_env: Option<&str>) -> Result<Setting, String> {
     let secret = setting
         .secret
@@ -196,7 +182,6 @@ fn ready(s: &Setting) -> Result<Ready<'_>, Refusal> {
 type HmacSha256 = Hmac<Sha256>;
 
 fn hmac(key: &[u8], data: &[u8]) -> [u8; 32] {
-    // HMAC takes a key of any length, so the error arm is never taken.
     match HmacSha256::new_from_slice(key) {
         Ok(mut m) => {
             m.update(data);
@@ -206,7 +191,6 @@ fn hmac(key: &[u8], data: &[u8]) -> [u8; 32] {
     }
 }
 
-/// One key per purpose, so a challenge is never a token and an access token is never a refresh token.
 fn key(secret: &str, purpose: &str) -> [u8; 32] {
     hmac(
         secret.as_bytes(),
@@ -220,7 +204,6 @@ fn seal(secret: &str, purpose: &str, payload: &Json) -> String {
     format!("v1.{body}.{mac}")
 }
 
-/// Node's lenient base64url read: both alphabets, whitespace skipped, stopping at `=` or any other character.
 fn node_b64(text: &str) -> Vec<u8> {
     let mut bits: u32 = 0;
     let mut n = 0u32;
@@ -245,7 +228,6 @@ fn node_b64(text: &str) -> Vec<u8> {
     out
 }
 
-/// The payload when the seal checks out, else `None`. Never fails on caller input.
 fn unseal(secret: &str, purpose: &str, token: &str) -> Option<Vec<(String, Json)>> {
     let parts: Vec<&str> = token.split('.').collect();
     let [v, body, mac] = parts.as_slice() else {
@@ -256,7 +238,6 @@ fn unseal(secret: &str, purpose: &str, token: &str) -> Option<Vec<(String, Json)
     }
     let expected = hmac(&key(secret, purpose), body.as_bytes());
     let given = node_b64(mac);
-    // Constant time over equal lengths.
     if given.len() != expected.len()
         || given
             .iter()
@@ -295,7 +276,6 @@ fn iso(ms: i64) -> String {
     Instant(ms).iso()
 }
 
-/// A sealed millisecond count: written by this service, so integral.
 fn whole(n: f64) -> Option<i64> {
     #[expect(
         clippy::cast_possible_truncation,
@@ -316,7 +296,6 @@ fn random_hex(bytes: usize) -> Result<String, Refusal> {
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
-/// The words a wallet shows for the cap (`capWords`).
 pub fn cap_words(cap: &[Json]) -> String {
     let word = |row: &Json, k: &str| match row.get(k) {
         Some(Json::String(s)) => s.clone(),
@@ -329,7 +308,6 @@ pub fn cap_words(cap: &[Json]) -> String {
         .join("; ")
 }
 
-/// The sealed fields of a challenge (`ChallengeFields`).
 struct Fields {
     wallet: String,
     chain_id: f64,
@@ -338,7 +316,6 @@ struct Fields {
     cap: Vec<Json>,
 }
 
-/// `orderSessionTypedData`.
 fn typed_data(fl: &Fields) -> Json {
     let pair = |n: &str, t: &str| Json::obj([("name", Json::str(n)), ("type", Json::str(t))]);
     Json::obj([
@@ -390,7 +367,6 @@ fn typed_data(fl: &Fields) -> Json {
     ])
 }
 
-/// The digest the wallet signed, or `None` where viem would throw.
 fn digest(fl: &Fields) -> Option<[u8; 32]> {
     let chain_id = whole(fl.chain_id).filter(|c| *c >= 0)?;
     let expires_at_s = fl.session_expires_at.div_euclid(1000);
@@ -410,7 +386,6 @@ fn digest(fl: &Fields) -> Option<[u8; 32]> {
     )
 }
 
-/// The checked caps of an issued session, in the output schema's shape; `None` fails output validation.
 fn caps_out(cap: &[Json]) -> Option<Json> {
     cap.iter()
         .map(|r| cap_row(r).map(|c| c.json()))
@@ -418,13 +393,11 @@ fn caps_out(cap: &[Json]) -> Option<Json> {
         .map(Json::Array)
 }
 
-/// `OrderSessions`.
 pub struct Sessions {
     setting: Setting,
     store: Mutex<Box<dyn Store>>,
 }
 
-/// What a read token speaks for.
 struct Read {
     wallet: String,
     sid: String,
@@ -452,7 +425,6 @@ impl Sessions {
             .map_err(|_| Refusal::internal("the session store lock is poisoned"))
     }
 
-    /// `challenge`.
     pub fn challenge(&self, address: &str, chain_id: i64, now: Instant) -> Result<Json, Refusal> {
         let s = ready(&self.setting)?;
         let at = now.0;
@@ -488,7 +460,6 @@ impl Sessions {
         ]))
     }
 
-    /// `verify`.
     pub fn verify(&self, challenge: &str, signature: &str, now: Instant) -> Result<Json, Refusal> {
         let s = ready(&self.setting)?;
         let raw = unseal(s.secret, "challenge", challenge);
@@ -562,7 +533,6 @@ impl Sessions {
         self.issue(&s, &fl.wallet, &sid, &fl.cap, at, sx)
     }
 
-    /// `refresh`.
     pub fn refresh(&self, refresh_token: &str, now: Instant) -> Result<Json, Refusal> {
         let s = ready(&self.setting)?;
         let p = self.read(&s, "refresh", refresh_token, now)?;
@@ -579,7 +549,6 @@ impl Sessions {
         self.issue(&s, &p.wallet, &p.sid, &p.cap, now.0, p.end)
     }
 
-    /// `logout`: one session's access and refresh tokens both stop.
     pub fn logout(&self, access_token: &str, now: Instant) -> Result<Json, Refusal> {
         let s = ready(&self.setting)?;
         let p = self.read(&s, "access", access_token, now)?;
@@ -590,7 +559,6 @@ impl Sessions {
         revoked(&p.wallet)
     }
 
-    /// `logoutAll`: every session this wallet opened so far.
     pub fn logout_all(&self, access_token: &str, now: Instant) -> Result<Json, Refusal> {
         let s = ready(&self.setting)?;
         let p = self.read(&s, "access", access_token, now)?;

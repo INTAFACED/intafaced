@@ -2,18 +2,10 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `railSends.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const BANK_RAILS = ['ach', 'wire', 'instant', 'sepa', 'proxy'] as const;
 
-/**
- * `bank.railSends.*` (BK-xfer-02 and BK-xfer-06, J-bank-04 #1 and #2): send from a space to a bank account over a bank
- * rail (`./rail-sends.ts`). Asking takes `trade:withdraw`, the step-up scope, as every money-out door does. Nothing here
- * posts: with no banking partner on the rail, the intent is kept refused with `rail.bank`.
- */
 export const rail = z.enum(BANK_RAILS);
 
 export const payee = z
@@ -47,7 +39,6 @@ export const intent = z
   })
   .strict();
 
-/** The person read the first-time payee scam warning for a recipient (BK-safe-02, J-bank-18 #2). Once per recipient. */
 export const BANK_RAIL_SENDS_READ_PAYEE_WARNING = defineProcedure({
   ...base,
   name: 'bank.railSends.readPayeeWarning',
@@ -63,10 +54,6 @@ export const BANK_RAIL_SENDS_READ_PAYEE_WARNING = defineProcedure({
   ],
 });
 
-/**
- * Each rail's recipient form and who carries it (no one in this build, so each names `rail.bank`), and the countries
- * the recipient book takes with the rails each one's forms come from.
- */
 export const BANK_RAIL_SENDS_REQUIREMENTS = defineProcedure({
   ...base,
   name: 'bank.railSends.requirements',
@@ -84,7 +71,6 @@ export const BANK_RAIL_SENDS_REQUIREMENTS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The customer's own sends over a bank rail, newest first. */
 export const BANK_RAIL_SENDS_LIST = defineProcedure({
   ...base,
   name: 'bank.railSends.list',
@@ -100,7 +86,6 @@ export const BANK_RAIL_SENDS_LIST = defineProcedure({
   ],
 });
 
-/** The recipient book (BK-xfer-06): saved recipients with their name check and cooling-off, newest first. */
 export const BANK_RAIL_SENDS_PAYEES = defineProcedure({
   ...base,
   name: 'bank.railSends.payees',
@@ -116,7 +101,6 @@ export const BANK_RAIL_SENDS_PAYEES = defineProcedure({
   ],
 });
 
-/** Invite a recipient to enter their own details by email: refused by name while no email delivery is connected. */
 export const BANK_RAIL_SENDS_INVITE_PAYEE = defineProcedure({
   ...base,
   name: 'bank.railSends.invitePayee',
@@ -132,7 +116,6 @@ export const BANK_RAIL_SENDS_INVITE_PAYEE = defineProcedure({
   ],
 });
 
-/** Remove a saved recipient, waiting or not. */
 export const BANK_RAIL_SENDS_REMOVE_PAYEE = defineProcedure({
   ...base,
   name: 'bank.railSends.removePayee',
@@ -158,7 +141,6 @@ export const from = {
 
 export const recipient = z.record(z.string().max(64), z.string().max(254)).refine((value) => Object.keys(value).length <= 8);
 
-/** Details typed for this send, or a saved recipient. */
 export const typed = { ...from, rail, recipient };
 
 export const saved = { ...from, payeeId: z.string().guid() };
@@ -167,7 +149,6 @@ export const ask = z.union([z.object(typed).strict(), z.object(saved).strict()])
 
 export const payeeAsk = z.object({ nickname: z.string().max(120), country: z.string().max(8), rail, recipient }).strict();
 
-/** Every check a send makes, keeping nothing: asked before the person spends a code on the confirmation. */
 export const BANK_RAIL_SENDS_CHECK = defineProcedure({
   ...base,
   name: 'bank.railSends.check',
@@ -202,7 +183,6 @@ export const BANK_RAIL_SENDS_CHECK = defineProcedure({
   ],
 });
 
-/** Every check saving makes, keeping nothing: asked before the person spends a code on the confirmation. */
 export const BANK_RAIL_SENDS_CHECK_PAYEE = defineProcedure({
   ...base,
   name: 'bank.railSends.checkPayee',
@@ -237,7 +217,6 @@ export const BANK_RAIL_SENDS_CHECK_PAYEE = defineProcedure({
   ],
 });
 
-/** Save a recipient, behind the step-up scope: the same destination again is the same recipient. */
 export const BANK_RAIL_SENDS_ADD_PAYEE = defineProcedure({
   ...base,
   name: 'bank.railSends.addPayee',

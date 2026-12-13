@@ -4,11 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The market search at a 1440x900 computer (intafaced issue 12226): with BTC-PERP picked in Markets, the watchlist's
-// magnifier opens the whole popup over the workspace: its search box, the All, Perps and Spot chips, each result's open
-// key from its first letter and its add key, and the close key all lie inside the window and are what a pointer hits
-// there (no ancestor clips them), with the Markets column not scrolled sideways to show them. The Markets column is
-// first narrowed as far as its border goes (a person may drag it there), so the popup is wider than the column.
 test('desk at 1440x900: the market search popup shows its box, chips and results whole over the workspace', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
@@ -20,7 +15,6 @@ test('desk at 1440x900: the market search popup shows its box, chips and results
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-  // The border at the Markets column's end, moved back by keys until it stops: the column at its least width.
   const column = page.getByTestId('perps-markets');
   const end = (await column.boundingBox()).x + (await column.boundingBox()).width;
   const borders = page.getByRole('separator');
@@ -41,14 +35,13 @@ test('desk at 1440x900: the market search popup shows its box, chips and results
     .getByLabel(/^BTC-PERP · /)
     .first()
     .click();
-  await page.getByTestId('perps-market-search-open').click();
+  await page.getByTestId('perps-watchlist-add').click();
   const search = page.getByRole('dialog', { name: 'Search markets' });
   await expect(search).toBeVisible();
   await expect(search.getByRole('textbox', { name: 'Search markets', exact: true })).toBeFocused();
   await expect(search.locator('.pdm-hit').first()).toBeVisible();
 
   const seen = await search.evaluate((popup) => {
-    // A part is seen whole when its box lies in the window and a pointer at its start, middle and end lands on it.
     const whole = (el) => {
       const r = el.getBoundingClientRect();
       const y = r.top + r.height / 2;
@@ -78,7 +71,6 @@ test('desk at 1440x900: the market search popup shows its box, chips and results
     };
   });
   expect(seen.scrolled, `the Markets column scrolled sideways: ${JSON.stringify(seen)}`).toBe(false);
-  // Every key drawn: the add keys too, when the signed-in list has loaded.
   for (const name of ['field', 'close', 'chip All', 'chip Perps', 'chip Spot', 'result 0 open', ...Object.keys(seen.parts)]) {
     const part = seen.parts[name];
     expect(part, `${name}: ${JSON.stringify(seen)}`).toBeTruthy();

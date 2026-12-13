@@ -64,14 +64,10 @@ fn migrated() -> Option<TestDb> {
     Some(db)
 }
 
-/// A TEST amount times a count, as a decimal string; never a float.
 fn times(amount: &str, n: usize, sign: i128) -> String {
     format_amount(sign * parse_amount(amount).unwrap() * i128::try_from(n).unwrap())
 }
 
-/// `recipes.deposit` booked as `PostgresLedger.post` books it: the rail boundary credited, the user's available
-/// account debited, each balance moved and named after the entry, the claim, and the `tx.posted` outbox row whose
-/// reference is the transaction id (the request carried no correlation id). Returns the transaction id.
 fn deposit(
     db: &TestDb,
     user: &str,
@@ -141,8 +137,6 @@ fn deposit(
     id
 }
 
-/// The desk's book: A and B alternately in USDT, so the address search has two owners to tell apart, then A in BTC.
-/// The first USDT transaction's id and the BTC one's.
 fn desk_book(db: &TestDb) -> (String, String) {
     let mut first = String::new();
     for i in 0..USDT_DEPOSITS {
@@ -195,8 +189,6 @@ fn iso_in(ms: i64) -> String {
     Instant(system_ms() + ms).iso()
 }
 
-// ── operator-desk.pg.test.ts ────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn lists_newest_first_with_the_ledgers_total_and_the_cursor_walks_the_rest_without_repeating_a_row()
 {
@@ -223,7 +215,6 @@ fn lists_newest_first_with_the_ledgers_total_and_the_cursor_walks_the_rest_witho
     assert_eq!(cursor, s(rows.last().unwrap(), "seq"));
 
     let second = desk::list_transactions(&store, &input(&[("before", &cursor)])).unwrap();
-    // A later page does not count again: the first page's total stands.
     assert_eq!(second.get("total"), Some(&Json::Null));
     let more = list(&second, "rows");
     assert_eq!(more.len(), USDT_DEPOSITS + 1 - DESK_PAGE_SIZE);
@@ -291,7 +282,6 @@ fn answers_each_transactions_place_in_the_log_its_booking_time_and_its_tx_posted
         .unwrap()
         .get(0);
     assert_eq!(s(&booking, "seq"), seq);
-    // No correlation id on the request: the ledger records the transaction id as its reference.
     assert_eq!(s(&booking, "reference"), btc);
     let event = booking.get("event").unwrap();
     assert_eq!(s(event, "subject"), "intafaced.ledger.tx.posted");
@@ -342,7 +332,6 @@ fn finds_accounts_by_address_prefix_with_their_volumes_and_the_balance_derived_f
     assert_eq!(s(&usdt_rail, "credits"), times("1.5", USDT_DEPOSITS, 1));
     assert_eq!(s(&usdt_rail, "balance"), times("1.5", USDT_DEPOSITS, -1));
 
-    // The prefix is taken literally: a wildcard in it matches nothing.
     for literal in ["treasury:%", "treasury:rail_desk"] {
         let found = desk::search_accounts(&store, &input(&[("prefix", literal)])).unwrap();
         assert_eq!(list(&found, "accounts"), Vec::<Json>::new(), "{literal}");
@@ -360,7 +349,6 @@ fn walks_a_search_past_one_page_with_its_cursor() {
         &desk::search_accounts(&store, &input(&[("prefix", &prefix)])).unwrap(),
         "accounts",
     );
-    // The first page holds both of A's accounts; a cursor after the first leaves the second.
     let after = s(&all[0], "accountId");
     let next = list(
         &desk::search_accounts(&store, &input(&[("prefix", &prefix), ("after", &after)])).unwrap(),
@@ -379,7 +367,6 @@ fn counts_the_book() {
     let stats = desk::read_stats(&store).unwrap();
     assert_eq!(s(&stats, "transactions"), (USDT_DEPOSITS + 1).to_string());
     assert_eq!(s(&stats, "postings"), (2 * (USDT_DEPOSITS + 1)).to_string());
-    // A and B in USDT, A in BTC, and the rail in each.
     assert_eq!(s(&stats, "accounts"), "5");
     assert_eq!(s(&stats, "assets"), "2");
     let last: String = db
@@ -435,7 +422,6 @@ fn records_the_desks_list_and_search_in_the_access_log_and_refuses_an_action_it_
         )
         .unwrap_err();
     assert!(format!("{refused:?}").contains("operator_access_log_action_ck"));
-    // The slice's own writer refuses it the same way, as an unrecorded lookup.
     assert!(matches!(
         desk::record_lookup(&store, actor("desk-3"), "x", "y", "ledger.dump"),
         Err(desk::ReadError::Unrecorded(_))
@@ -443,12 +429,8 @@ fn records_the_desks_list_and_search_in_the_access_log_and_refuses_an_action_it_
     store.end();
 }
 
-// ── operator-account-metadata.pg.test.ts ────────────────────────────────────────────────────────────────────────────
-
 type Asked = (String, String, String, String, Option<(String, String)>);
 
-/// `stubApprovalConsumer(approverId)`: a consumed four-eyes row naming the approver, requested by `requester`, both
-/// attested founders; it keeps every consume, and can freeze the book once it has answered (the race).
 struct Stub {
     approver: &'static str,
     seen: Mutex<Vec<Asked>>,
@@ -517,7 +499,6 @@ fn freeze_at(url: &str, frozen: bool) {
     .unwrap();
 }
 
-/// A book with the customer's one account; its id.
 fn meta_book(db: &TestDb) -> String {
     deposit(db, A, "USDT", "1", "meta-test", "meta-1");
     db.client()
@@ -654,7 +635,6 @@ fn answers_a_retried_set_with_its_first_change_and_refuses_a_set_from_a_revision
     )
     .unwrap_err();
     assert_eq!(stale.code.as_deref(), Some(ACCOUNT_METADATA_STALE));
-    // The same words from another person are not a retry: it was someone else who wrote first.
     let other =
         desk::set_account_metadata(&store, OPERATOR, set_input(&account, "desk.retry", "v", 0))
             .unwrap_err();
@@ -718,7 +698,6 @@ fn deletes_a_key_with_a_second_founder_one_consume_bound_to_the_key_and_revision
         )]
     );
 
-    // A lost reply: the same approval answers the same change and identity is not asked again.
     let again =
         change(&desk::delete_account_metadata(&store, &identity, FOUNDER_A, cmd()).unwrap());
     assert_eq!(s(&again, "seq"), s(&done, "seq"));
@@ -730,7 +709,6 @@ fn deletes_a_key_with_a_second_founder_one_consume_bound_to_the_key_and_revision
         ("key", Json::str("desk.gone")),
         ("revision", Json::int(2))
     ])));
-    // Deleting it again has nothing to delete; setting it again starts from the revision the ledger holds.
     let absent = desk::delete_account_metadata(
         &store,
         &approvals(FOUNDER_B),
@@ -770,7 +748,6 @@ fn refuses_a_delete_whose_key_moved_after_approval_and_one_approved_by_the_perso
     assert_eq!(code_of(&stale), ACCOUNT_METADATA_STALE);
     assert!(identity.calls().is_empty());
 
-    // The stand-in names its requester 'requester'; an approver of the same name is the same person twice.
     let selfish = desk::delete_account_metadata(
         &store,
         &approvals("requester"),
@@ -816,7 +793,6 @@ fn under_the_posting_freeze_the_read_answers_a_set_and_a_delete_refuse_ledger_fr
     assert_eq!(code_of(&frozen), FROZEN);
     assert!(identity.calls().is_empty());
     freeze_at(&db.url, false);
-    // After the unfreeze the same approval deletes it.
     let done = change(&desk::delete_account_metadata(&store, &identity, FOUNDER_A, cmd()).unwrap());
     assert_eq!(
         (s(&done, "action"), s(&done, "before")),
@@ -904,7 +880,6 @@ fn refuses_an_unknown_account_a_malformed_key_and_a_short_reason_and_keeps_the_c
         "UPDATE ledger.account_metadata_changes SET after = 'forged' WHERE account_id = $1::text::uuid",
         "DELETE FROM ledger.account_metadata_changes WHERE account_id = $1::text::uuid",
     ] {
-        // A change to refuse: the first refusal above wrote nothing, so set one.
         set(&store, &account, "desk.kept", "v", 0);
         let e = db.client().execute(statement, &[&account]).unwrap_err();
         assert!(format!("{e:?}").contains("append-only"), "{statement}");
@@ -940,8 +915,6 @@ fn the_access_log_takes_a_metadata_read() {
     store.end();
 }
 
-// ── the doors, on a real book ───────────────────────────────────────────────────────────────────────────────────────
-
 fn door(db: &TestDb, approvals: Box<dyn Approvals>) -> LedgerDoor {
     LedgerDoor::new(DoorConfig {
         internal_secret: "placeholder-desk-test-internal-secret".to_owned(),
@@ -972,7 +945,6 @@ fn door(db: &TestDb, approvals: Box<dyn Approvals>) -> LedgerDoor {
     .unwrap()
 }
 
-/// `issueAccessToken` for the operator, with these scopes and second factor.
 fn bearer(scopes: &[&str], mfa: bool) -> String {
     let now = system_seconds();
     let b64 = |j: Json| URL_SAFE_NO_PAD.encode(j.compact());
@@ -1001,7 +973,6 @@ fn bearer(scopes: &[&str], mfa: bool) -> String {
     format!("Bearer {header}.{claims}.{sig}")
 }
 
-/// A founder's sign-in: `admin:read` with a second factor.
 fn founder() -> String {
     bearer(&["admin:read"], true)
 }
@@ -1010,7 +981,6 @@ fn treasury() -> String {
     bearer(&["admin:treasury"], true)
 }
 
-/// One request to the door, as request `req-7`: its status and parsed body.
 fn call(door: &LedgerDoor, method: &str, path: &str, auth: &str, body: &str) -> (u16, Json) {
     let mut headers = vec![("authorization".to_owned(), auth.to_owned())];
     if !body.is_empty() {
@@ -1028,7 +998,6 @@ fn call(door: &LedgerDoor, method: &str, path: &str, auth: &str, body: &str) -> 
     (r.status, json::parse(&r.body).unwrap())
 }
 
-/// Every access row: actor, action, target type, target id, request.
 fn access_log(db: &TestDb) -> Vec<(String, String, String, String, Option<String>)> {
     db.client()
         .query(
@@ -1080,7 +1049,6 @@ fn each_recorded_lookup_writes_its_access_row_under_the_operator_and_the_request
             s(p, "balanceAfter"),
         )
     };
-    // The rail boundary is credited (where the value came from), the user's account debited (where it went).
     let want: Vec<(String, String, String, String, String)> = [
         ("credit", "source", "0.25", "0", "-0.25"),
         ("debit", "destination", "0.25", "0", "0.25"),
@@ -1147,7 +1115,6 @@ fn each_recorded_lookup_writes_its_access_row_under_the_operator_and_the_request
         "",
     );
     assert_eq!((status, s(&meta, "address")), (200, format!("user:{A}")));
-    // The counts name no one: no row.
     let (status, stats) = call(&d, "GET", "/operator/stats", &founder(), "");
     assert_eq!(
         (status, s(&stats, "transactions")),
@@ -1238,7 +1205,6 @@ fn a_lookup_whose_access_row_cannot_be_written_is_refused_and_reads_nothing() {
             "{path}"
         );
     }
-    // The counts write no row, so they still answer.
     assert_eq!(call(&d, "GET", "/operator/stats", &founder(), "").0, 200);
     d.end();
 }
@@ -1247,7 +1213,6 @@ fn a_lookup_whose_access_row_cannot_be_written_is_refused_and_reads_nothing() {
 fn a_recorded_read_the_ledger_cannot_answer_is_503_with_a_fixed_message_never_the_driver_text() {
     let Some(db) = migrated() else { return };
     let (_, btc) = desk_book(&db);
-    // The entries every answer here reads are gone; the access row still writes.
     db.client()
         .batch_execute("ALTER TABLE ledger.ledger_entries RENAME TO ledger_entries_gone")
         .unwrap();
@@ -1288,7 +1253,6 @@ fn the_metadata_doors_take_the_account_from_the_path_and_answer_each_refusal_wit
         ])
         .compact()
     };
-    // A lookup sign-in cannot write.
     assert_eq!(
         call(&d, "POST", &set_path, &founder(), &body("v", 0)).0,
         403
@@ -1356,7 +1320,6 @@ fn the_metadata_doors_take_the_account_from_the_path_and_answer_each_refusal_wit
     );
     d.end();
 
-    // No identity wired: the delete's approval refusal is guarded's 400 with its code, and nothing changed.
     set_once(&db, &account);
     let unwired = door(&db, Box::new(Unwired));
     let (status, refused) = call(

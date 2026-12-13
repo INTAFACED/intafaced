@@ -1,7 +1,3 @@
-//! The JetStream client against a real NATS server with JetStream on (`TEST_NATS_URL`, e.g. `nats-server -js`):
-//! the stream is made and reconciled, a publish is acknowledged, a second with the same `Nats-Msg-Id` is a duplicate,
-//! and a subject no stream holds refuses; a durable consumer is made and reconciled, a message worked once is acked once,
-//! and a failed work is delivered again. Without `TEST_NATS_URL` it skips; with `REQUIRE_NATS=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -29,7 +25,6 @@ fn publishes_once_per_message_id_into_its_own_stream() {
     let prefix = format!("KITTEST{}", std::process::id());
     let config = stream_config("academy", &prefix);
     js.ensure_stream(&config).unwrap();
-    // A second boot reconciles the same stream.
     js.ensure_stream(&config).unwrap();
     let first = js
         .publish("intafaced.academy.cert.granted", "cert:1", br#"{"a":1}"#)
@@ -77,7 +72,6 @@ fn consumes_acking_after_the_work_and_delivers_a_failed_work_again() {
     let subject = "intafaced.identity.self_freeze.frozen";
     let mut spec = ConsumerSpec::new("identity", &prefix, subject, 1, "kit-test-freeze");
     js.ensure_consumer(&spec).unwrap();
-    // A second boot with another budget reconciles the live consumer.
     spec.max_deliver = 3;
     js.ensure_consumer(&spec).unwrap();
     let info = js.consumer_info(&spec.stream, &spec.durable).unwrap();
@@ -128,7 +122,6 @@ fn consumes_acking_after_the_work_and_delivers_a_failed_work_again() {
             );
             std::thread::sleep(Duration::from_millis(100));
         }
-        // A worked and acked message does not come again.
         std::thread::sleep(Duration::from_secs(2));
         stop.store(true, Ordering::Relaxed);
     });

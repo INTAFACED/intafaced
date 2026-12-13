@@ -40,8 +40,6 @@ describe('historical market data REST routes (RC-cex-spot-05; J-cex-spot-15 #10)
   });
 
   it("names the venue's prints as the provenance when the files come from the venue (our own book off, J-cex-spot-15 #10)", async () => {
-    // Our own book off: the files are the venue's public prints and book (HISTORY_VENUE_PROVENANCE, written out so this
-    // test also loads on the code before it).
     const venueFiles = { bookIntervalMs: 5000, source: 'venue' as const, listDatasets: async () => [], downloadDataset: async () => null };
     await mount(venueFiles);
     const body = (await app.inject({ method: 'GET', url: '/api/v1/history/schemas' })).json();

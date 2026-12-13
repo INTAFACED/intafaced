@@ -8,10 +8,6 @@ import { readAlertDetail, readAlertFeed } from '@/lib/recon-alerts/read';
 import { alertWritesParked, evidenceHash } from '@/lib/recon-alerts/treasury';
 import '@/components/desk.css';
 
-/**
- * One reconciliation alert: its evidence, acknowledgement, snoozes, notices and timeline (OPS-reconciliation-03), and its resolve
- * and two-founder accept (OPS-reconciliation-04), and what svc-notify received of its transitions. The evidence hash is computed here from svc-ops's own answer.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function ReconciliationAlertPage({ params }: { params: Promise<{ alertId: string }> }) {

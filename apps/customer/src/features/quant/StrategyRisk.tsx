@@ -16,16 +16,13 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-/** `quant.risk_cap_unset — trading stays off — still blank: A, B`: the caps a refusal names. */
 const blankOf = (message: string) => /^quant\.risk_cap_unset — .* still blank: (.*)$/.exec(message.trim())?.[1] ?? null;
-/** `quant.risk_cap_invalid — <what> — <why>`: what was wrong. */
 const invalidOf = (message: string) => /^quant\.risk_cap_invalid — (.*)$/.exec(message.trim())?.[1] ?? null;
 
 type Draft = Record<QuantRiskCap, string>;
 const draftOf = (screen: QuantRiskScreen): Draft =>
   Object.fromEntries(QUANT_RISK_CAPS.map((name) => [name, screen.caps[name] ?? ''])) as Draft;
 
-/** A strategy's risk screen (AL-risk-01): the caps, the equity-stop floor's policy, and the trading switch. */
 export function StrategyRisk({ strategy }: { strategy: QuantStrategyDetail }) {
   const api = useApi();
   const { t } = riskCopy.useCopy();

@@ -1,5 +1,3 @@
-//! The svc-tax process: `svc-tax` serves; `svc-tax migrate [--down]` applies (or reverses) the tax schema's migrations.
-
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::sync::Arc;

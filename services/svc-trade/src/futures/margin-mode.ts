@@ -1,23 +1,3 @@
-/**
- * PTX-M08-R10 / R11 — named margin products, refuse-closed.
- *
- * Segregation and calculation are orthogonal. The four combinations are named
- * here so a missing product cannot hide as a UI flag. Isolated (segregated ×
- * standard) is the only live futures IM product. Cash is a named mode, not a
- * silent default on this door. Cross and portfolio are named and refused.
- *
- * This file invents no haircut, IM number, scenario shock, or offset. Portfolio
- * without an owner scenario is OWNER-SET refuse. Yield-bearing / staked /
- * lending-idle collateral is a separate product that does not exist — posting
- * it as IM refuses `unsupported_collateral_class`.
- *
- * Mode is set at open. A live switch with open risk and no migration preview
- * refuses (PTX-M08-R02). `POST /positions/margin-mode` stays 501. Attempts
- * (including refuses) are audited. Aggregate reads name isolated books and
- * never silently net them as one cross book (PTX-M08-R08). Live rewrite of
- * collateral is ORE — this mill refuses and records; it does not switch.
- */
-
 import type { Sql } from 'postgres';
 
 export const NAMED_MARGIN_MODES = ['cash', 'isolated', 'cross', 'portfolio'] as const;
@@ -29,10 +9,6 @@ export type MarginSegregation = (typeof MARGIN_SEGREGATION)[number];
 export const MARGIN_CALCULATION = ['standard', 'portfolio'] as const;
 export type MarginCalculation = (typeof MARGIN_CALCULATION)[number];
 
-/**
- * Deribit-shaped 2×2: segregated vs cross-collateral × standard vs portfolio.
- * `namedMode` is the API name for that cell (portfolio calculation shares one).
- */
 export const MARGIN_PRODUCTS_2X2 = [
   { id: 'segregated_standard', segregation: 'segregated', calculation: 'standard', namedMode: 'isolated' },
   { id: 'segregated_portfolio', segregation: 'segregated', calculation: 'portfolio', namedMode: 'portfolio' },
@@ -57,11 +33,6 @@ export const CASH_MARGIN_UNSUPPORTED = 'trade.cash_margin_unsupported';
 export const PORTFOLIO_MARGIN_UNSET = 'trade.portfolio_margin_unset';
 export const UNSUPPORTED_COLLATERAL_CLASS = 'trade.unsupported_collateral_class';
 
-/**
- * The venue whose margin rule this desk applies (J-derivatives-02 #4: "Refused naming the venue"). Today's futures desk
- * trades on INTAFACED's own book (svc-matching), so its venue is INTAFACED; a venue account's rules are the venue's own
- * and are read through the user-venue door, never from here.
- */
 export const FUTURES_VENUE = { id: 'intafaced', name: 'INTAFACED' } as const;
 export const MARGIN_MODE_SWITCH_REQUIRES_PREVIEW = 'trade.margin_mode_switch_requires_preview';
 export const MARGIN_MODE_INELIGIBLE = 'trade.margin_mode_ineligible';
@@ -95,17 +66,10 @@ export function isCollateralClass(value: unknown): value is CollateralClass {
   return typeof value === 'string' && COLLATERAL.has(value);
 }
 
-/**
- * OWNER-SET: portfolio scenarios / shocks / floors. This deployment has none.
- * An env blob is not a calculator — never treat presence as enabling IM.
- */
 export function ownerPortfolioScenarioSet(_env: NodeJS.ProcessEnv = process.env): boolean {
   return false;
 }
 
-/**
- * Parse a caller-supplied mode. Unset and unknown refuse — they are not isolated.
- */
 export function parseNamedMarginMode(
   value: unknown,
 ): { ok: true; mode: NamedMarginMode } | { ok: false; code: MarginModeRefuseCode; reason: string } {
@@ -161,10 +125,6 @@ function refuseCashOnFutures(): MarginModeRefuse {
   };
 }
 
-/**
- * Futures open / live re-leverage door. Isolated (or omitted, meaning isolated)
- * is the only admitted value. Named non-isolated products refuse by name.
- */
 export function checkMarginModeForFuturesOpen(value: unknown): MarginModeCheck {
   if (value === undefined || value === 'isolated') return { ok: true };
   const parsed = parseNamedMarginMode(value);
@@ -175,10 +135,6 @@ export function checkMarginModeForFuturesOpen(value: unknown): MarginModeCheck {
   return refusePortfolio();
 }
 
-/**
- * Posted IM collateral class. Omitted → cash (settled available quote).
- * Yield-bearing / staked / lending-idle is a separate product that is not set.
- */
 export function checkCollateralClassForMargin(value: unknown): MarginModeCheck {
   if (value === undefined) return { ok: true };
   if (value === null || (typeof value === 'string' && value.trim() === '')) {
@@ -210,16 +166,10 @@ export interface MarginModeSwitchInput {
   readonly from: unknown;
   readonly to: unknown;
   readonly hasOpenRisk: boolean;
-  /** Preview id from an R02 migration preview. Absent → no preview. */
   readonly migrationPreviewId?: string | null;
-  /** Eligibility for the destination product. Default false — none is enrolled. */
   readonly eligible?: boolean;
 }
 
-/**
- * Live mode change. Isolated-at-open remains the only path; this names why a
- * switch is refused instead of relabelling collateral.
- */
 export function checkMarginModeSwitch(input: MarginModeSwitchInput): MarginModeCheck {
   const from = parseNamedMarginMode(input.from);
   if (!from.ok) return from;
@@ -277,7 +227,6 @@ export interface MarginModeSwitchAudit {
   list(): Promise<readonly MarginModeSwitchAuditRecord[]>;
 }
 
-/** Append-only in-memory mill event log. Never posts ledger; never rewrites rows. */
 export function memoryMarginModeSwitchAudit(): MarginModeSwitchAudit {
   const rows: MarginModeSwitchAuditRecord[] = [];
   return {
@@ -374,10 +323,6 @@ export async function auditSwitchAttempt(audit: MarginModeSwitchAudit, row: Marg
   await audit.record(row);
 }
 
-/**
- * Check then always audit. Refuses still write a row — no silent fail.
- * Does not post ledger, does not UPDATE position.margin_mode. Live switch is ORE.
- */
 export async function attemptMarginModeSwitch(input: MarginModeSwitchAttemptInput, audit: MarginModeSwitchAudit): Promise<MarginModeCheck> {
   const check = checkMarginModeSwitch(input);
   const from = parseNamedMarginMode(input.from);
@@ -402,7 +347,6 @@ export async function attemptMarginModeSwitch(input: MarginModeSwitchAttemptInpu
 export interface IsolatedPositionMarginRow {
   readonly id: string;
   readonly marginMode: unknown;
-  /** Caller-supplied residual/open IM string — mill echoes, never invents or nets. */
   readonly initialMargin: string;
 }
 
@@ -420,10 +364,6 @@ export type IsolatedMarginAggregation =
     }
   | { readonly ok: false; readonly code: MarginModeRefuseCode; readonly reason: string };
 
-/**
- * PTX-M08-R08 — aggregate reads that would imply cross must name isolated
- * (or refuse). Two isolated rows stay two books. IM is never summed as shared.
- */
 export function readIsolatedMarginAggregation(rows: readonly IsolatedPositionMarginRow[]): IsolatedMarginAggregation {
   const positions: Array<{ id: string; marginMode: 'isolated'; initialMargin: string }> = [];
   for (const row of rows) {

@@ -24,9 +24,6 @@ import {
   signature,
 } from './bank-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `businessPayouts.*`, one record per call: svc-bank mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const BANK_BUSINESS_PAYOUTS_RUNS = defineProcedure({
@@ -119,7 +116,6 @@ export const BANK_BUSINESS_PAYOUTS_INVITE_INFO = defineProcedure({
   ],
 });
 
-/** Imports a CSV as a draft run with its validation report. Nothing is held or sent. */
 export const BANK_BUSINESS_PAYOUTS_IMPORT_RUN = defineProcedure({
   ...base,
   name: 'bank.businessPayouts.importRun',
@@ -138,7 +134,6 @@ export const BANK_BUSINESS_PAYOUTS_IMPORT_RUN = defineProcedure({
   ],
 });
 
-/** The funding step and the confirmation: at or above the business's threshold it waits for an approver. */
 export const BANK_BUSINESS_PAYOUTS_CONFIRM_RUN = defineProcedure({
   ...base,
   name: 'bank.businessPayouts.confirmRun',
@@ -226,7 +221,6 @@ export const BANK_BUSINESS_PAYOUTS_ADD_CONTRACTOR = defineProcedure({
   ],
 });
 
-/** Pays a batch of open invoices: the intent row first, then the business's approval rules, then the payout rail. */
 export const BANK_BUSINESS_PAYOUTS_PAY_BATCH = defineProcedure({
   ...base,
   name: 'bank.businessPayouts.payBatch',
@@ -339,7 +333,6 @@ export const BANK_BUSINESS_PAYOUTS_CREATE_PAYROLL = defineProcedure({
   ],
 });
 
-/** The contractor adds themselves through a one-use link, with their own payout IBAN and wallet. */
 export const BANK_BUSINESS_PAYOUTS_JOIN_AS_CONTRACTOR = defineProcedure({
   ...base,
   name: 'bank.businessPayouts.joinAsContractor',
@@ -386,7 +379,6 @@ export const BANK_BUSINESS_PAYOUTS_CONNECT_WALLET = defineProcedure({
   ],
 });
 
-/** One month's run and its payslips, under its run key: nothing is sent, held or posted. */
 export const BANK_BUSINESS_PAYOUTS_PREPARE_RUN = defineProcedure({
   ...base,
   name: 'bank.businessPayouts.prepareRun',
@@ -402,7 +394,6 @@ export const BANK_BUSINESS_PAYOUTS_PREPARE_RUN = defineProcedure({
   ],
 });
 
-/** The business's own wallet's signature over the run's message. */
 export const BANK_BUSINESS_PAYOUTS_SIGN_RUN = defineProcedure({
   ...base,
   name: 'bank.businessPayouts.signRun',

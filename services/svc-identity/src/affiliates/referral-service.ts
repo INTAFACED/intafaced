@@ -22,20 +22,9 @@ import {
 import { assertAttachWindowOpen } from './attach-window.js';
 import { attachWindowStart } from './referral-lapse.js';
 
-/**
- * Durable referral tree (Slice A) — attribution only, no commission/payout.
- * Stage admin read: treeBoard / nodeStatus / listMembers (structure + freeze overlay).
- *
- * Graph mutations take a transaction-scoped advisory lock so concurrent
- * mutual referrals cannot both pass the cycle check and both insert (TOCTOU).
- */
-
-/** pg_advisory_xact_lock classid — fixed namespace for referral_edges mutations. */
 export const REFERRAL_GRAPH_LOCK_CLASS = 87201401;
-/** pg_advisory_xact_lock objid — single graph mutex (attribution volume is low). */
 export const REFERRAL_GRAPH_LOCK_OBJ = 1;
 
-/** Blank / non-integer / out of 1..500 affiliates.members window. Never invent 100. */
 export const IDENTITY_AFFILIATE_MEMBERS_LIMIT_UNSET = 'identity.affiliate_members_limit_unset' as const;
 const AFFILIATE_MEMBERS_LIMIT_MAX = 500;
 
@@ -49,7 +38,6 @@ export class AffiliateMembersLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published member roster window. Missing / null / non-int / out of 1..max refuses. Never invent 100. */
 function publishedAffiliateMembersLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > AFFILIATE_MEMBERS_LIMIT_MAX) {
     throw new AffiliateMembersLimitUnsetError(
@@ -60,7 +48,6 @@ function publishedAffiliateMembersLimit(value: number | undefined | null): numbe
   return value;
 }
 
-/** Told of each edge once it has committed (the bus announcement, `identity.referral.created`). */
 export type ReferralAttached = (edge: ReferralEdge) => Promise<void>;
 
 export class ReferralService {
@@ -70,7 +57,6 @@ export class ReferralService {
     private readonly attached?: ReferralAttached,
   ) {}
 
-  /** Parent map for accrual dry-run (userId → referrerId). */
   async loadParentMap(): Promise<Map<string, string>> {
     return this.loadParentMapFrom(this.sql);
   }
@@ -82,7 +68,6 @@ export class ReferralService {
     return new Map(rows.map((r) => [r.user_id, r.referrer_id]));
   }
 
-  /** Attributed-at map for admin node cards. */
   async loadAttributedAtMap(): Promise<Map<string, Date>> {
     const rows = await this.sql<Array<{ user_id: string; attributed_at: Date }>>`
       SELECT user_id, attributed_at FROM referral_edges
@@ -90,10 +75,6 @@ export class ReferralService {
     return new Map(rows.map((r) => [r.user_id, r.attributed_at]));
   }
 
-  /**
-   * Admin tree board — structure only (no rates / payouts).
-   * Optional frozenIds overlay from FreezeService.
-   */
   async treeBoard(frozenIds?: ReadonlySet<string>): Promise<AffiliateTreeBoard> {
     const parent = await this.loadParentMap();
     return buildAffiliateTreeBoard({
@@ -103,9 +84,6 @@ export class ReferralService {
     });
   }
 
-  /**
-   * Admin node status — parent, depth, ancestors, hop-0 downline, freeze flag.
-   */
   async nodeStatus(userId: string, frozenIds?: ReadonlySet<string>): Promise<AffiliateNodeStatus> {
     const parent = await this.loadParentMap();
     const attributedAt = await this.loadAttributedAtMap();
@@ -118,12 +96,6 @@ export class ReferralService {
     });
   }
 
-  /**
-   * Stage-2 admin member roster — attributed edges (+ optional root filter).
-   * Structure + freeze only; no rates / payouts.
-   * Limit required — omit never invents 100. Owner/query may pass 100 explicitly.
-   * Returned `members` is the page; board totals stay the untruncated roster.
-   */
   async listMembers(
     frozenIds: ReadonlySet<string> | undefined,
     rootId: string | null | undefined,
@@ -152,21 +124,8 @@ export class ReferralService {
     return rows.length > 0;
   }
 
-  /**
-   * Attribute once under a graph mutex.
-   *
-   * Without a transaction lock, two concurrent mutual referrals (A→B and B→A)
-   * can both load an empty parent map, both pass wouldCreateCycle, and both
-   * insert — bricking the tree. We:
-   *   1. begin txn + advisory xact lock (serialise all graph writes)
-   *   2. re-load parent map
-   *   3. cycle / depth / already-set checks
-   *   4. insert
-   *   5. post-insert chainHasCycle recheck (rollback on failure)
-   */
   async attribute(
     input: { userId: string; referrerId: string },
-    /** Set for a link attach after sign-up (CM-referral-01): the owner window, blank refusing. Sign-up completion omits it. */
     late?: { readonly windowSeconds: number | undefined },
   ): Promise<ReferralEdge> {
     const userId = input.userId.trim();
@@ -183,7 +142,6 @@ export class ReferralService {
       edge = await transaction(
         this.sql,
         async (tx) => {
-          // Transaction-scoped: released on commit/rollback. Serialises attribute writers.
           await tx`SELECT pg_advisory_xact_lock(${REFERRAL_GRAPH_LOCK_CLASS}, ${REFERRAL_GRAPH_LOCK_OBJ})`;
 
           if (!(await this.userExists(tx, userId)) || !(await this.userExists(tx, referrerId))) {
@@ -195,8 +153,6 @@ export class ReferralService {
             throw new ReferralError('Referral already set for this user', 'referral.already_set');
           }
           if (late) {
-            // Both instants from the database, so the app host's clock cannot move the window edge. The window starts at
-            // sign-up, or again when an earlier relationship lapsed (RF-4).
             const opens = await attachWindowStart(tx, userId);
             if (!opens) throw new ReferralError('Referrer is not a known user', 'referral.unknown_referrer');
             assertAttachWindowOpen(opens.start, late.windowSeconds, opens.now);
@@ -218,7 +174,6 @@ export class ReferralService {
             RETURNING user_id, referrer_id, attributed_at
           `;
 
-          // Post-insert integrity: if a race ever bypassed the lock, refuse and roll back.
           const after = await this.loadParentMapFrom(tx);
           if (chainHasCycle(after, userId)) {
             throw new ReferralError('Referral would create a cycle', 'referral.cycle');
@@ -231,7 +186,6 @@ export class ReferralService {
           };
         },
         {
-          // Advisory lock already orders writers; READ COMMITTED avoids serializable aborts.
           isolation: 'read committed',
           maxAttempts: 10,
         },
@@ -244,7 +198,6 @@ export class ReferralService {
       }
       throw err;
     }
-    // After the commit: the edge stands whatever the announcement does. The caller decides how a failed one is logged.
     await this.attached?.(edge);
     return edge;
   }
@@ -268,10 +221,6 @@ export class ReferralService {
     };
   }
 
-  /**
-   * When the account was made, when its attach window last reopened (a lapsed relationship, else null) and the
-   * database's now, for the attach-window read; null for an unknown account.
-   */
   async accountAge(userId: string): Promise<{ createdAt: Date; reopenedAt: Date | null; now: Date } | null> {
     const opens = await attachWindowStart(this.sql, userId);
     return opens ? { createdAt: opens.createdAt, reopenedAt: opens.reopenedAt, now: opens.now } : null;

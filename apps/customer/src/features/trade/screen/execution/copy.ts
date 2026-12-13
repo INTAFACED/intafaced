@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only. Customer words: say what is true and name the real reason in one sentence; service codes only as small support text.
 const messages = {
-  // Room
   Execution: 'Execution',
   'Execution description':
     'Work a large order over time, show only part of it, or spread it over a price range. Read every child order and fill.',
@@ -24,7 +22,6 @@ const messages = {
   'Scheduler off chip': 'Scheduling paused: new schedules will not run',
   'Free {asset} {amount}': 'Free {asset} {amount}',
 
-  // Shared words
   Market: 'Market',
   Side: 'Side',
   Buy: 'Buy',
@@ -68,7 +65,6 @@ const messages = {
   'Locked by unconfirmed request': 'An earlier request is still unconfirmed, so new requests stay locked until you check it.',
   'Market closed block': 'This market is closed right now, so nothing can be placed in it.',
 
-  // Algo form
   'New schedule': 'New schedule',
   TWAP: 'TWAP, equal slices over time',
   VWAP: 'VWAP, follows market volume',
@@ -144,7 +140,6 @@ const messages = {
   'Halt reason chase_expired': 'Chase time ended',
   'Halt reason chase_child_unaccounted': 'Stopped: a fill is still settling',
 
-  // Algo list and detail
   'Open by id': 'Find a schedule by reference',
   'Any schedule id you have, for example from another device': 'Paste a schedule reference to open one not shown in the list.',
   'No schedules known': 'No schedules to show',
@@ -219,7 +214,6 @@ const messages = {
     'This stops remaining slices and cancels open child orders. If any child order cannot be cancelled, the schedule will halt and show why.',
   'Do cancel': 'Cancel schedule',
 
-  // Iceberg
   'New iceberg': 'New iceberg',
   'Lead trade': 'Lead trade',
   'Iceberg orders are never lead trades, so followers don’t copy them.':
@@ -260,7 +254,6 @@ const messages = {
   'Open orders': 'Open orders',
   'No open orders': 'You have no open orders.',
 
-  // Scaled
   'New ladder': 'New ladder',
   'Number of orders': 'Number of orders',
   '{min} to {max}': '{min} to {max}',
@@ -340,7 +333,6 @@ const messages = {
   'Open orders_': 'Open orders',
   'Cancel ladder orders': { one: 'Cancel {count} order', other: 'Cancel {count} orders' },
 
-  // Orders and blotter
   'Cancel this order?': 'Cancel this order?',
   'Cancel order body': 'This order is taken off the book. Anything already filled stays filled.',
   'Cancel order': 'Cancel order',
@@ -378,7 +370,6 @@ const messages = {
   'No orders or fills': 'No orders or fills.',
   'Nothing matches these filters': 'Nothing matches these filters.',
 
-  // Routing
   Capabilities: 'Capabilities',
   Capability: 'Capability',
   'Capability routing': 'Smart routing',
@@ -399,7 +390,6 @@ const messages = {
   'Needs an authorised venue submit port': 'Needs an authorised venue submit port',
   'Planning or observation only': 'Planning or observation only',
   'Open Quant Studio': 'Open Quant Studio',
-  // Random sizes and trigger price (TWAP only)
   'Random slice sizes': 'Random slice sizes',
   'Random slice sizes hint': 'Each slice gets a different size; the sizes still add up to the total.',
   Seed: 'Seed',

@@ -1,33 +1,5 @@
-/**
- * The message catalog — §9: "all surfaces keyed from day one; 100+ languages =
- * translation files, not refactors".
- *
- * English is the source of truth, and as of 2026-08-03 it is the ONLY language
- * in this repo: there is no second catalog file, and no surface in `apps/web`
- * renders through this one. §9 is the target this file is shaped for, not a
- * description of where we are. `catalogs.ts` holds the measured version.
- *
- * Every other language is a `Catalog` derived from English, and the type system
- * enforces that derivation: a translation missing a key is a COMPILE error, not
- * a `undefined` that reaches a user as a blank button. That is the entire reason
- * this package exists before the surfaces do.
- *
- * Conventions:
- *  - Keys are dot-namespaced by surface: `<surface>.<area>.<thing>`.
- *  - Placeholders are `{name}` and are extracted into the type of `t()`, so a
- *    forgotten interpolation param is also a compile error.
- *  - A message that varies with a count is a `PluralMessage`, never a hand-rolled
- *    `n === 1 ? a : b` — see `t.ts`.
- *  - Copy obeys Doctrine §0.7: no third-party system names, ever.
- */
-
-/** CLDR plural categories. Which of these a language uses is `Intl`'s business, not ours. */
 export type PluralCategory = 'zero' | 'one' | 'two' | 'few' | 'many' | 'other';
 
-/**
- * A count-dependent message. `other` is mandatory because CLDR guarantees every
- * language has it; the rest are supplied per language as that language requires.
- */
 export type PluralMessage = { readonly [C in PluralCategory]?: string } & { readonly other: string };
 
 export type Message = string | PluralMessage;
@@ -123,7 +95,6 @@ export const en = {
   'p2p.merchant.badge': 'Verified merchant',
   'p2p.merchant.trades': { one: '{count} trade', other: '{count} trades' },
 
-  // ── notify · in-app inbox (title + body per kind; keys stored on the row) ──
   'notify.trade.fill.title': 'Order filled',
   'notify.outreach.enquiry_acknowledgement.title': 'Your INTAFACED enquiry',
   'notify.outreach.enquiry_acknowledgement.body':
@@ -136,24 +107,17 @@ export const en = {
   'notify.outreach.follow_up.title': 'Following up on your INTAFACED enquiry',
   'notify.outreach.follow_up.body': 'The INTAFACED team is following up on your enquiry.\n\n{staffText}',
   'notify.trade.fill.body': '{side} {qty} on {marketId} at {price}.',
-  // A paper strategy fill under the person's own alert (AL-alerts-01): the body is their template, rendered by svc-quant.
   'notify.quant.fill.title': 'Paper strategy fill (not a real order)',
   'notify.quant.fill.body': '{message}',
   'notify.trade.order.terminal.title': 'Order {status}',
   'notify.trade.order.terminal.body': '{side} {qty} on {marketId} is {status}.',
   'notify.trade.market_halted.title': 'Market halted',
   'notify.trade.market_halted.body': 'New submits on {marketId} are refused. Cancels remain available.',
-  // Posting freeze notices are platform-wide and say nothing about why: the internal reason and actor never reach a customer.
   'notify.ledger.freeze.set.title': 'Postings paused',
   'notify.ledger.freeze.set.body':
     'New postings are paused across the platform. Existing balances are unchanged. We will post here when the pause ends.',
   'notify.ledger.freeze.cleared.title': 'Postings resumed',
   'notify.ledger.freeze.cleared.body': 'Postings are running again. The earlier pause notice stays in your history.',
-  // Liquidation copy names only fields the payload guarantees are present.
-  // Realised loss, mark price and liquidation price are all nullable on
-  // `trade.position.updated`, so none of them appears here: a notification that
-  // interpolated a missing number would print an empty gap on the one message
-  // where a number is what the reader came for.
   'notify.trade.position.liquidated.title': 'Position liquidated',
   'notify.trade.position.liquidated.body': 'Your {side} position on {symbol} was liquidated. Size {contracts}, entry {entryPrice}.',
   'notify.p2p.escrow.locked.title': 'Escrow locked',
@@ -245,7 +209,6 @@ export const en = {
   'notify.pay.transfer_received.body': 'You received {amount} {assetId}.',
   'notify.pay.transfer_sent.title': 'Payment sent',
   'notify.pay.transfer_sent.body': 'You sent {amount} {assetId}.',
-  // Copy trading (J-copy-bots-otc-03 #6): why a follow skipped a copy or stopped, and what the person can do. No raw code.
   'notify.trade.copy_skipped.title': 'A follow skipped a copy',
   'notify.trade.copy_skipped.body.lead_stopped':
     'The leader was suspended, so their trade was not copied for you. You can stop this follow or choose another leader.',
@@ -286,7 +249,6 @@ export const en = {
     'Your standing order of {amount} {assetId} could not run, and nothing was taken. Transfers shows why. Reference: {reasonCode}.',
   'notify.support.rate_request.title': 'How did we do?',
   'notify.support.rate_request.body': 'Your support request was resolved. Tell us how it went.',
-  // The guest verification email (SP-tickets-01): the link opens the guest's request; it is rendered at send time, never stored.
   'notify.support.guest_verify.title': 'Confirm your support request',
   'notify.support.guest_verify.body':
     'Open this link to confirm your email address and open your support request:\n\n{link}\n\nThe link works until {expiresAt}. If you did not ask for help, you can ignore this email.',
@@ -306,18 +268,12 @@ export const en = {
   'notify.bank.margin_call.body':
     'Add {cureCollateralAmount} {collateralAssetId} before {graceExpiresAt} or part of your collateral may be sold.',
 
-  // Rendered server-side by svc-notify for email / SMS / push, from this same
-  // catalog — so an out-of-app message can never carry copy that a screen could
-  // not (§9), and never a provider's name (§0.7).
   'notify.channel.verify.title': 'Confirm this address',
   'notify.channel.verify.body': 'Your confirmation code is {code}. It expires in {minutes} minutes.',
   'notify.channel.footer': 'You are receiving this because you confirmed this address for account alerts.',
-  // v22.alerts — fire path uses these keys; missing catalog fell back to the key string.
   'notify.alert.price.crossed.title': 'Price alert',
   'notify.alert.price.crossed.body': '{marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
-  // J-charts-desk-10: the market by its symbol and the time it fired, so an email holds the alert's market, level and time.
   'notify.alert.price.fired.body': '{market} crossed {direction} {targetPrice} (mark {markPrice}) at {firedAt}.',
-  // An alert the person named or wrote a message for shows their own words; the service renders placeholders before it sends.
   'notify.alert.price.crossed.named.title': '{name}',
   'notify.alert.price.crossed.message.body': '{message}',
   'notify.alert.funding.crossed.title': 'Funding watch',
@@ -347,7 +303,6 @@ export const en = {
   'error.kyc.required': 'Verification is required for this action.',
   'error.region.blocked': 'This is not available in your region.',
 
-  // No third-party product names (§0.7). Bodies stay general platform help.
   'support.kb.account_access.title': 'Sign-in and account access',
   'support.kb.account_access.body':
     'If you cannot sign in, choose “Recover account access” on the sign-in screen. It opens the password reset page, which shows the steps: ask for a code, enter it, then choose a new password. If that page says reset is not switched on, write to support and a person will help. Support never asks for your password or recovery codes in chat.',
@@ -477,79 +432,43 @@ export const en = {
   'admin.console.plane.unreachable': 'Control plane: unreachable',
 } as const;
 
-/** The English catalog's exact shape — the thing every other language is measured against. */
 export type EnCatalog = typeof en;
 
-/** Every key that exists. Adding one here is what makes it usable in `t()`. */
 export type MessageKey = keyof EnCatalog;
 
-/**
- * A complete translation. Every key is required and must keep English's shape
- * (a plural message stays plural), so `defineCatalog` fails to compile the
- * moment a key is added to English and not to a translation.
- */
 export type Catalog = {
   readonly [K in MessageKey]: EnCatalog[K] extends string ? string : PluralMessage;
 };
 
-/**
- * A translation in progress. Real language files land incomplete and catch up —
- * that is normal, and `createTranslator` falls back to English per key. What is
- * NOT allowed is a key nobody ever wrote in English.
- */
 export type PartialCatalog = {
   readonly [K in MessageKey]?: EnCatalog[K] extends string ? string : PluralMessage;
 };
 
-/**
- * Declare a complete catalog. Use this in every language file: it is the line
- * of defence that turns "we forgot to translate the withdraw button" into a
- * build failure instead of a support ticket.
- */
 export function defineCatalog(messages: Catalog): Catalog {
   return messages;
 }
 
-/** Declare a translation that is still being filled in. Missing keys fall back to English. */
 export function definePartialCatalog(messages: PartialCatalog): PartialCatalog {
   return messages;
 }
 
-/** Runtime view of the key list — for scanners, coverage reports, and tests. */
 export const MESSAGE_KEYS: readonly MessageKey[] = Object.keys(en) as MessageKey[];
 
-/** True when the key exists in the English source of truth. */
 export function isMessageKey(key: string): key is MessageKey {
   return Object.prototype.hasOwnProperty.call(en, key);
 }
 
-/** True when the message varies by count. */
 export function isPluralMessage(message: Message | undefined): message is PluralMessage {
   return typeof message === 'object' && message !== null && typeof message.other === 'string';
 }
 
-/**
- * Translation coverage for ONE language, as a fraction of the English key set.
- *
- * For the whole picture use `localeCoverage()` in `catalogs.ts` — it reports a
- * row per declared locale including the 27 that have no catalog at all, which is
- * the part a dashboard built on this function alone would silently omit. "We
- * support 100+ languages" is a §9 target; what these two functions return is the
- * measurement, and today it is one.
- */
 export function coverage(catalog: PartialCatalog): { translated: number; total: number; missing: MessageKey[] } {
   const missing = MESSAGE_KEYS.filter((key) => catalog[key] === undefined);
   return { translated: MESSAGE_KEYS.length - missing.length, total: MESSAGE_KEYS.length, missing };
 }
 
-/** Pull `{name}` placeholders out of a literal message at the type level. */
 type Placeholders<S extends string> = S extends `${string}{${infer P}}${infer Rest}` ? P | Placeholders<Rest> : never;
 
-/**
- * The params a message requires. Plural messages always require `count`; the
- * rest come from the placeholders in the message itself.
- */
 export type ParamsOf<M> = M extends string ? Placeholders<M> : M extends PluralMessage ? Placeholders<M['other']> | 'count' : never;
 
-/** The params `t(key, …)` demands for a given key. */
 export type ParamsFor<K extends MessageKey> = ParamsOf<EnCatalog[K]>;

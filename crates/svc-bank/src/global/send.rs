@@ -1,15 +1,3 @@
-//! `GlobalSendService` (`personal-pay/global.ts`) and its ledger half (`personal-pay/post.ts`).
-//!
-//! Corridors, quotes and payouts come from the ports; an unset port refuses by name. Quote numbers are the provider's
-//! strings, checked for decimal shape and never recomputed. A quote is a rate lock: a send confirmed on it before its
-//! valid-until is paid at exactly its figures, and one lock pays one send. Travel-rule fields are whatever the owner
-//! recorded; an undecided rule refuses before any post. Every definite refusal keeps the send's intent row, failed with
-//! its code, so a retry of the same key is the same refusal.
-//!
-//! If this crashes after the forward entry posts and before it is recorded, nobody's funds are stranded: the entry is
-//! found by its key on the retry and recorded before any refusal, so a posted send is paid at its lock or left open as
-//! unknown, never failed while the rail boundary holds its value.
-
 use base64::Engine as _;
 use hmac::{Hmac, Mac};
 use postgres::Row;
@@ -25,15 +13,16 @@ use super::holds;
 use super::ports::{Corridor, FxQuote, Payout, PayoutAnswer, PayoutLookup, SWIFT_CHARGES};
 use super::refusals::{PSP_BLOCKER, blocker, pay, refuse};
 use super::rules::{self, AccountKind, FieldContext};
-use super::{Deps, ms, one_line, require_text, units, uuid};
+use super::{
+    Deps, Pooled, Sql, get as cell, get_o, get_s, get_t, is_uuid, ms, one_line, require_text,
+    units, uuid,
+};
 use crate::errors::Refusal;
 use crate::spaces::ports::{LedgerAccount, LedgerTx, PostFailure};
 use crate::spaces::space::{self, Space, at, pg, with};
 
-/// `GLOBAL_RECEIPT_INFO`: the HKDF info label of global-send receipts.
 const GLOBAL_RECEIPT_INFO: &str = "bank.global.receipt.v1";
 
-/// `SEND_STATUSES`.
 pub const STATUSES: [&str; 9] = [
     "submitted",
     "held",
@@ -46,7 +35,6 @@ pub const STATUSES: [&str; 9] = [
     "refunded",
 ];
 
-/// `DEFINITE`: the refusals that fail a send's row (nothing was posted, or the posting was turned back).
 const DEFINITE: [&str; 21] = [
     "bank.global_corridors_unset",
     "bank.global_corridor_unknown",
@@ -89,9 +77,6 @@ fn opt_at(v: Option<Instant>) -> Json {
     v.map_or(Json::Null, |t| Json::str(t.iso()))
 }
 
-// ── rows ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `RecipientRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecipientRow {
     pub id: String,
@@ -117,27 +102,21 @@ fn recipient_cols() -> String {
 
 impl RecipientRow {
     fn from_row(r: &Row) -> Result<RecipientRow, Refusal> {
-        let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
-        let o = |i: usize| r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e));
         Ok(RecipientRow {
-            id: s(0)?,
-            user_id: s(1)?,
-            idempotency_key: s(2)?,
-            label: o(3)?,
-            name: s(4)?,
-            account: s(5)?,
-            account_kind: s(6)?,
-            bic: o(7)?,
-            country: s(8)?,
-            removed_at: r
-                .try_get::<_, Option<i64>>(9)
-                .map_err(|e| pg(&e))?
-                .map(Instant),
-            created_at: Instant(r.try_get::<_, i64>(10).map_err(|e| pg(&e))?),
+            id: get_s(r, 0)?,
+            user_id: get_s(r, 1)?,
+            idempotency_key: get_s(r, 2)?,
+            label: get_o(r, 3)?,
+            name: get_s(r, 4)?,
+            account: get_s(r, 5)?,
+            account_kind: get_s(r, 6)?,
+            bic: get_o(r, 7)?,
+            country: get_s(r, 8)?,
+            removed_at: get_t(r, 9)?,
+            created_at: Instant(cell::<i64>(r, 10)?),
         })
     }
 
-    /// `recipientView`, in `globalRecipientSchema`'s order.
     pub fn view(&self) -> Json {
         Json::Object(vec![
             f("id", Json::str(self.id.clone())),
@@ -152,7 +131,6 @@ impl RecipientRow {
     }
 }
 
-/// `SendRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SendRow {
     pub id: String,
@@ -192,7 +170,6 @@ pub struct SendRow {
     pub updated_at: Instant,
 }
 
-/// `SEND_COLUMNS`, in [`SendRow::from_row`]'s order.
 pub fn send_cols() -> String {
     format!(
         "id::text, user_id, idempotency_key, from_space_id::text, asset_id, amount, to_currency, recipient_id::text, \
@@ -212,54 +189,45 @@ pub fn send_cols() -> String {
 
 impl SendRow {
     pub fn from_row(r: &Row) -> Result<SendRow, Refusal> {
-        let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
-        let o = |i: usize| r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e));
-        let t = |i: usize| {
-            r.try_get::<_, Option<i64>>(i)
-                .map(|v| v.map(Instant))
-                .map_err(|e| pg(&e))
-        };
-        let must = |i: usize| r.try_get::<_, i64>(i).map(Instant).map_err(|e| pg(&e));
         Ok(SendRow {
-            id: s(0)?,
-            user_id: s(1)?,
-            idempotency_key: s(2)?,
-            from_space_id: s(3)?,
-            asset_id: s(4)?,
-            amount: s(5)?,
-            to_currency: s(6)?,
-            recipient_id: s(7)?,
-            country: s(8)?,
-            delivery_method: s(9)?,
-            compliance: o(10)?,
-            status: s(11)?,
-            failure_code: o(12)?,
-            failure_blocker: o(13)?,
-            provider_ref: o(14)?,
-            quote_rate: o(15)?,
-            quote_fee: o(16)?,
-            quote_fee_asset: o(17)?,
-            quote_receive: o(18)?,
-            quote_valid_until: t(19)?,
-            quote_eta: o(20)?,
-            quote_id: o(21)?,
-            ledger_tx_id: o(22)?,
-            cancelled_by: o(23)?,
-            return_ref: o(24)?,
-            returned_by: o(25)?,
-            returned_at: t(26)?,
-            refund_operator_id: o(27)?,
-            refunded_at: t(28)?,
-            recall_reason: o(29)?,
-            recall_requested_at: t(30)?,
-            submit_attempted_at: t(31)?,
-            submit_refused_at: t(32)?,
-            created_at: must(33)?,
-            updated_at: must(34)?,
+            id: get_s(r, 0)?,
+            user_id: get_s(r, 1)?,
+            idempotency_key: get_s(r, 2)?,
+            from_space_id: get_s(r, 3)?,
+            asset_id: get_s(r, 4)?,
+            amount: get_s(r, 5)?,
+            to_currency: get_s(r, 6)?,
+            recipient_id: get_s(r, 7)?,
+            country: get_s(r, 8)?,
+            delivery_method: get_s(r, 9)?,
+            compliance: get_o(r, 10)?,
+            status: get_s(r, 11)?,
+            failure_code: get_o(r, 12)?,
+            failure_blocker: get_o(r, 13)?,
+            provider_ref: get_o(r, 14)?,
+            quote_rate: get_o(r, 15)?,
+            quote_fee: get_o(r, 16)?,
+            quote_fee_asset: get_o(r, 17)?,
+            quote_receive: get_o(r, 18)?,
+            quote_valid_until: get_t(r, 19)?,
+            quote_eta: get_o(r, 20)?,
+            quote_id: get_o(r, 21)?,
+            ledger_tx_id: get_o(r, 22)?,
+            cancelled_by: get_o(r, 23)?,
+            return_ref: get_o(r, 24)?,
+            returned_by: get_o(r, 25)?,
+            returned_at: get_t(r, 26)?,
+            refund_operator_id: get_o(r, 27)?,
+            refunded_at: get_t(r, 28)?,
+            recall_reason: get_o(r, 29)?,
+            recall_requested_at: get_t(r, 30)?,
+            submit_attempted_at: get_t(r, 31)?,
+            submit_refused_at: get_t(r, 32)?,
+            created_at: Instant(cell(r, 33)?),
+            updated_at: Instant(cell(r, 34)?),
         })
     }
 
-    /// `sendView`, in `globalSendSchema`'s order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         vec![
             f("id", Json::str(self.id.clone())),
@@ -293,12 +261,10 @@ impl SendRow {
         ]
     }
 
-    /// The customer's view.
     pub fn view(&self) -> Json {
         Json::Object(self.fields())
     }
 
-    /// The operator's view: the customer's and `userId`.
     pub fn ops_view(&self) -> Json {
         let mut v = self.fields();
         v.push(f("userId", Json::str(self.user_id.clone())));
@@ -306,7 +272,6 @@ impl SendRow {
     }
 }
 
-/// `LockRow`: one rate lock (`bank.global_quotes`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct LockRow {
     id: String,
@@ -322,19 +287,14 @@ struct LockRow {
     eta: String,
 }
 
-// ── the ledger half (`post.ts`) ─────────────────────────────────────────────────────────────────────────────────────
-
-/// `bankTransferKey('rail', id, 0)`: the forward entry's key.
 pub fn forward_key(send_id: &str) -> String {
     format!("bank.transfer.rail:{send_id}:0")
 }
 
-/// `bankTransferKey('rail', id, 1)`: the entry back's key.
 pub fn reverse_key(send_id: &str) -> String {
     format!("bank.transfer.rail:{send_id}:1")
 }
 
-/// `railBoundary(rail, assetId)`.
 pub fn rail_boundary(rail: &str, asset_id: &str) -> LedgerAccount {
     LedgerAccount {
         owner_type: "treasury",
@@ -345,16 +305,12 @@ pub fn rail_boundary(rail: &str, asset_id: &str) -> LedgerAccount {
     }
 }
 
-/// Why a post was not made: the custody switch refused it before svc-ledger was asked, or svc-ledger failed.
 #[derive(Debug)]
 pub enum PostError {
     Custody(Refusal),
     Ledger(PostFailure),
 }
 
-/// `ledger.post(recipes.bankTransfer({ transferId, occurrence, from, to, amount, kind: 'manual', keySpace: 'rail' }))`
-/// through the custody guard: with the custodial layer off, a post that moves a customer balance (every one here) is
-/// refused `bank.no_partner_bank`.
 fn post_rail(
     d: &Deps<'_>,
     send_id: &str,
@@ -388,7 +344,6 @@ fn post_rail(
         .map_err(PostError::Ledger)
 }
 
-/// `postToRail`: the space's value to the rail boundary, occurrence 0.
 pub fn post_to_rail(
     d: &Deps<'_>,
     send_id: &str,
@@ -406,7 +361,6 @@ pub fn post_to_rail(
     )
 }
 
-/// `reverseFromRail`: back from the rail boundary to the space, occurrence 1.
 pub fn reverse_from_rail(
     d: &Deps<'_>,
     send_id: &str,
@@ -424,7 +378,6 @@ pub fn reverse_from_rail(
     )
 }
 
-/// A post error the router's guard answers: an opaque failure whose cause is the error's own code, if it has one.
 fn post_thrown(e: PostError) -> Refusal {
     match e {
         PostError::Custody(r) => r,
@@ -441,9 +394,6 @@ fn tx_by_key(d: &Deps<'_>, key: &str) -> Result<Option<LedgerTx>, Refusal> {
     d.ledger.tx_by_key(key).map_err(Refusal::Other)
 }
 
-// ── small checks ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `canonical`: a positive decimal amount, as text and as the ledger's number.
 fn canonical(raw: &str) -> Result<(String, Amount), Refusal> {
     let a = parse_amount(raw).map_err(|_| invalid())?;
     if a <= Amount::ZERO {
@@ -452,7 +402,6 @@ fn canonical(raw: &str) -> Result<(String, Amount), Refusal> {
     Ok((format_amount(a), a))
 }
 
-/// `canonicalCompliance`: the fields sorted by key, blank values dropped, as JSON; `''` for none.
 pub fn canonical_compliance(fields: Option<&Value>) -> Result<String, Refusal> {
     let Some(Value::Object(pairs)) = fields else {
         return Ok(String::new());
@@ -483,7 +432,6 @@ pub fn canonical_compliance(fields: Option<&Value>) -> Result<String, Refusal> {
     Ok(Json::Object(json::js_key_order(obj)).compact())
 }
 
-/// `providerDecimal`.
 fn provider_decimal(raw: &str, allow_zero: bool) -> Result<String, Refusal> {
     let unusable = || refuse("bank.global_fx_unusable");
     if !rules::is_decimal(raw) {
@@ -496,7 +444,6 @@ fn provider_decimal(raw: &str, allow_zero: bool) -> Result<String, Refusal> {
     Ok(raw.to_owned())
 }
 
-/// `providerInstant`: an ISO-looking instant `Date.parse` reads.
 fn provider_instant(raw: &str) -> Result<i64, Refusal> {
     if !raw.contains('T') {
         return Err(refuse("bank.global_fx_unusable"));
@@ -504,12 +451,10 @@ fn provider_instant(raw: &str) -> Result<i64, Refusal> {
     v8_date_parse(raw).ok_or_else(|| refuse("bank.global_fx_unusable"))
 }
 
-/// `encodeCursor`: base64url of `<iso>|<id>`.
 fn encode_cursor(created_at: Instant, id: &str) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{}|{id}", created_at.iso()))
 }
 
-/// `Buffer.from(text, 'base64url')`: either alphabet, anything else skipped, stopping at the first `=`.
 pub(crate) fn node_base64(text: &str) -> Vec<u8> {
     let mut bits: u32 = 0;
     let mut n = 0;
@@ -534,16 +479,6 @@ pub(crate) fn node_base64(text: &str) -> Vec<u8> {
     out
 }
 
-fn is_uuid(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 36
-        && b.iter().enumerate().all(|(i, c)| match i {
-            8 | 13 | 18 | 23 => *c == b'-',
-            _ => c.is_ascii_hexdigit(),
-        })
-}
-
-/// `decodeCursor`: the instant's text and the id, or `bank.global_cursor_invalid`.
 fn decode_cursor(cursor: &str) -> Result<(String, String), Refusal> {
     let text = String::from_utf8_lossy(&node_base64(cursor)).into_owned();
     let (at, id) = match text.rfind('|') {
@@ -556,7 +491,6 @@ fn decode_cursor(cursor: &str) -> Result<(String, String), Refusal> {
     Ok((at, id))
 }
 
-/// `usableCorridor`: the provider's row checked and normalised, or `bank.global_corridors_unusable`.
 fn usable_corridor(row: &Corridor) -> Result<Corridor, Refusal> {
     let unusable = || refuse("bank.global_corridors_unusable");
     let country = js_trim(&row.country).to_uppercase();
@@ -603,19 +537,14 @@ fn usable_corridor(row: &Corridor) -> Result<Corridor, Refusal> {
     })
 }
 
-// ── the catalogue and recipients ────────────────────────────────────────────────────────────────────────────────────
-
-/// Whether the payout partner covers one corridor and method; one that names no coverage covers every corridor.
 fn pays_out(d: &Deps<'_>, country: &str, currency: &str, method: &str) -> Result<bool, Refusal> {
     match d.w.ports.payout_covers(country, currency, method) {
         None => Ok(true),
         Some(Ok(b)) => Ok(b),
-        // A coverage answer the service cannot read is the provider's shape problem: nothing is refused or posted on it.
         Some(Err(_)) => Err(refuse("bank.global_payout_unusable")),
     }
 }
 
-/// `corridors`: the catalogue, each corridor with the delivery methods a payout partner pays out on.
 pub fn corridors(d: &Deps<'_>) -> Result<Vec<(Corridor, Vec<String>)>, Refusal> {
     let p = &d.w.ports;
     if !p.corridors_live() {
@@ -641,7 +570,6 @@ pub fn corridors(d: &Deps<'_>) -> Result<Vec<(Corridor, Vec<String>)>, Refusal> 
     Ok(out)
 }
 
-/// `global.corridors.list`, in `globalCorridorSchema`'s order.
 pub fn corridors_json(d: &Deps<'_>) -> Result<Json, Refusal> {
     let strs = |v: &[String]| Json::Array(v.iter().map(|s| Json::str(s.clone())).collect());
     Ok(Json::Array(
@@ -663,7 +591,6 @@ pub fn corridors_json(d: &Deps<'_>) -> Result<Json, Refusal> {
     ))
 }
 
-/// `validateRecipient`: the account's shape, and the BIC looked up when one is given and the directory is live.
 pub fn validate_recipient(d: &Deps<'_>, account: &str, bic: Option<&str>) -> Result<Json, Refusal> {
     let answer = |kind: Option<AccountKind>, normalized: Option<&str>, lookup: Json| {
         Json::Object(vec![
@@ -714,7 +641,6 @@ pub fn validate_recipient(d: &Deps<'_>, account: &str, bic: Option<&str>) -> Res
     ]))
 }
 
-/// What `global.recipients.add` asks for.
 pub struct NewRecipient<'a> {
     pub user_id: &'a str,
     pub idempotency_key: &'a str,
@@ -725,7 +651,6 @@ pub struct NewRecipient<'a> {
     pub label: Option<&'a str>,
 }
 
-/// `addRecipient`: saved once per key; the same key with other details is `bank.global_conflict`.
 pub fn add_recipient(d: &Deps<'_>, i: &NewRecipient<'_>) -> Result<Json, Refusal> {
     let key = require_text(i.idempotency_key, 128)?;
     if units(&key) < 8 {
@@ -749,14 +674,11 @@ pub fn add_recipient(d: &Deps<'_>, i: &NewRecipient<'_>) -> Result<Json, Refusal
         Some(l) => Some(require_text(l, 64)?),
     };
     let id = uuid()?;
-    with(d.store, |c| {
-        c.execute(
-            "INSERT INTO bank.global_recipients (id, user_id, idempotency_key, label, name, account, account_kind, bic, country) \
-             VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_id, idempotency_key) DO NOTHING",
-            &[&id, &i.user_id, &key, &label, &name, &account, &kind.as_str(), &bic, &country],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    d.store.exec(
+        "INSERT INTO bank.global_recipients (id, user_id, idempotency_key, label, name, account, account_kind, bic, country) \
+         VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_id, idempotency_key) DO NOTHING",
+        &[&id, &i.user_id, &key, &label, &name, &account, &kind.as_str(), &bic, &country],
+    )?;
     let row = recipient_by_key(d, i.user_id, &key)?;
     let same = row.name == name
         && row.account == account
@@ -775,22 +697,19 @@ fn recipients_where(
     clause: &str,
     params: &[&(dyn postgres::types::ToSql + Sync)],
 ) -> Result<Vec<RecipientRow>, Refusal> {
-    with(d.store, |c| {
-        c.query(
+    d.store
+        .rows(
             &format!(
                 "SELECT {} FROM bank.global_recipients WHERE {clause}",
                 recipient_cols()
             ),
             params,
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .iter()
         .map(RecipientRow::from_row)
         .collect()
-    })
 }
 
-/// `listRecipients`: the person's live recipients, newest first.
 pub fn list_recipients(d: &Deps<'_>, user_id: &str, limit: Option<i64>) -> Result<Json, Refusal> {
     let limit = limit.ok_or_else(|| refuse("bank.global_list_limit_unset"))?;
     let rows = recipients_where(
@@ -801,7 +720,6 @@ pub fn list_recipients(d: &Deps<'_>, user_id: &str, limit: Option<i64>) -> Resul
     Ok(Json::Array(rows.iter().map(RecipientRow::view).collect()))
 }
 
-/// `removeRecipient`: marks the person's recipient removed; removing it again is the same answer.
 pub fn remove_recipient(
     d: &Deps<'_>,
     user_id: &str,
@@ -809,66 +727,47 @@ pub fn remove_recipient(
     key: &str,
 ) -> Result<Json, Refusal> {
     require_text(key, 128)?;
-    let row = recipients_where(
-        d,
-        "id = $1::text::uuid AND user_id = $2",
-        &[&recipient_id, &user_id],
-    )?
-    .into_iter()
-    .next()
-    .ok_or_else(|| refuse("bank.global_recipient_not_found"))?;
-    if row.removed_at.is_none() {
-        with(d.store, |c| {
-            c.execute(
-                "UPDATE bank.global_recipients SET removed_at = now() \
+    if own_recipient(d, user_id, recipient_id)?
+        .removed_at
+        .is_none()
+    {
+        d.store.exec(
+            "UPDATE bank.global_recipients SET removed_at = now() \
                  WHERE id = $1::text::uuid AND user_id = $2 AND removed_at IS NULL",
-                &[&recipient_id, &user_id],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+            &[&recipient_id, &user_id],
+        )?;
     }
     Ok(Json::obj([("removed", Json::Bool(true))]))
 }
 
+fn recipient(
+    d: &Deps<'_>,
+    clause: &str,
+    params: &[&(dyn postgres::types::ToSql + Sync)],
+) -> Result<RecipientRow, Refusal> {
+    recipients_where(d, clause, params)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| refuse("bank.global_recipient_not_found"))
+}
+
 fn live_recipient(d: &Deps<'_>, user_id: &str, id: &str) -> Result<RecipientRow, Refusal> {
-    recipients_where(
-        d,
-        "id = $1::text::uuid AND user_id = $2 AND removed_at IS NULL",
-        &[&id, &user_id],
-    )?
-    .into_iter()
-    .next()
-    .ok_or_else(|| refuse("bank.global_recipient_not_found"))
+    let clause = "id = $1::text::uuid AND user_id = $2 AND removed_at IS NULL";
+    recipient(d, clause, &[&id, &user_id])
 }
 
 fn own_recipient(d: &Deps<'_>, user_id: &str, id: &str) -> Result<RecipientRow, Refusal> {
-    recipients_where(d, "id = $1::text::uuid AND user_id = $2", &[&id, &user_id])?
-        .into_iter()
-        .next()
-        .ok_or_else(|| refuse("bank.global_recipient_not_found"))
-}
-
-fn recipient_by_id(d: &Deps<'_>, id: &str) -> Result<RecipientRow, Refusal> {
-    recipients_where(d, "id = $1::text::uuid", &[&id])?
-        .into_iter()
-        .next()
-        .ok_or_else(|| refuse("bank.global_recipient_not_found"))
+    recipient(d, "id = $1::text::uuid AND user_id = $2", &[&id, &user_id])
 }
 
 fn recipient_by_key(d: &Deps<'_>, user_id: &str, key: &str) -> Result<RecipientRow, Refusal> {
-    recipients_where(
+    recipient(
         d,
         "user_id = $1 AND idempotency_key = $2",
         &[&user_id, &key],
-    )?
-    .into_iter()
-    .next()
-    .ok_or_else(|| refuse("bank.global_recipient_not_found"))
+    )
 }
 
-// ── the rate lock ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `checkedQuote`: the provider's quote, each figure checked; a quote already out of date is refused.
 fn checked_quote(
     d: &Deps<'_>,
     asset: &str,
@@ -904,7 +803,6 @@ fn checked_quote(
     })
 }
 
-/// `quote`: a rate lock for this person, asset, amount and currency until the provider's valid-until.
 pub fn quote(
     d: &Deps<'_>,
     user_id: &str,
@@ -921,19 +819,16 @@ pub fn quote(
     let q = checked_quote(d, &asset, &text, &to_currency)?;
     let id = uuid()?;
     with(d.store, |c| {
-        // A lock no send was confirmed on is of no use once it has run out: this person's, an hour past its end, go.
-        c.execute(
+        c.exec(
             "DELETE FROM bank.global_quotes q WHERE q.user_id = $1 AND q.valid_until < now() - interval '1 hour' \
              AND NOT EXISTS (SELECT 1 FROM bank.global_sends s WHERE s.quote_id = q.id)",
             &[&user_id],
-        )
-        .map_err(|e| pg(&e))?;
-        c.execute(
+        )?;
+        c.exec(
             "INSERT INTO bank.global_quotes (id, user_id, asset_id, amount, to_currency, rate, fee, fee_asset, receive_amount, valid_until, eta) \
              VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::timestamptz, $11)",
             &[&id, &user_id, &asset, &text, &to_currency, &q.rate, &q.fee, &q.fee_asset, &q.receive_amount, &q.valid_until, &q.eta],
         )
-        .map_err(|e| pg(&e))
     })?;
     Ok(Json::Object(vec![
         f("quoteId", Json::str(id)),
@@ -950,30 +845,28 @@ pub fn quote(
 fn lock_by_id(d: &Deps<'_>, id: &str) -> Result<Option<LockRow>, Refusal> {
     with(d.store, |c| {
         let rows = c
-            .query(
+            .rows(
                 &format!(
                     "SELECT id::text, user_id, asset_id, amount, to_currency, rate, fee, fee_asset, receive_amount, {}, eta \
                      FROM bank.global_quotes WHERE id = $1::text::uuid",
                     ms("valid_until")
                 ),
                 &[&id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.first()
             .map(|r| -> Result<LockRow, Refusal> {
-                let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
                 Ok(LockRow {
-                    id: s(0)?,
-                    user_id: s(1)?,
-                    asset_id: s(2)?,
-                    amount: s(3)?,
-                    to_currency: s(4)?,
-                    rate: s(5)?,
-                    fee: s(6)?,
-                    fee_asset: s(7)?,
-                    receive_amount: s(8)?,
-                    valid_until: Instant(r.try_get::<_, i64>(9).map_err(|e| pg(&e))?),
-                    eta: s(10)?,
+                    id: get_s(r, 0)?,
+                    user_id: get_s(r, 1)?,
+                    asset_id: get_s(r, 2)?,
+                    amount: get_s(r, 3)?,
+                    to_currency: get_s(r, 4)?,
+                    rate: get_s(r, 5)?,
+                    fee: get_s(r, 6)?,
+                    fee_asset: get_s(r, 7)?,
+                    receive_amount: get_s(r, 8)?,
+                    valid_until: Instant(cell::<i64>(r, 9)?),
+                    eta: get_s(r, 10)?,
                 })
             })
             .transpose()
@@ -991,9 +884,6 @@ fn was_held(d: &Deps<'_>, send_id: &str) -> Result<bool, Refusal> {
     })
 }
 
-/// `lockedQuote`: the figures a send is paid at, the lock it was confirmed on, exactly. It must have been confirmed
-/// before the lock ran out, and still be inside it as it posts, except a send held for review and released, and a
-/// send whose forward entry already posted (only its payout is retried).
 fn locked_quote(d: &Deps<'_>, row: &SendRow) -> Result<LockRow, Refusal> {
     let Some(quote_id) = &row.quote_id else {
         return Err(definite(d, row, "bank.global_quote_required", None));
@@ -1010,29 +900,24 @@ fn locked_quote(d: &Deps<'_>, row: &SendRow) -> Result<LockRow, Refusal> {
     Ok(lock)
 }
 
-// ── sends ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn sends_where(
     d: &Deps<'_>,
     clause: &str,
     params: &[&(dyn postgres::types::ToSql + Sync)],
 ) -> Result<Vec<SendRow>, Refusal> {
-    with(d.store, |c| {
-        c.query(
+    d.store
+        .rows(
             &format!(
                 "SELECT {} FROM bank.global_sends WHERE {clause}",
                 send_cols()
             ),
             params,
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .iter()
         .map(SendRow::from_row)
         .collect()
-    })
 }
 
-/// `sendById`: one send, the person's own when `user_id` is given.
 pub fn send_by_id(
     d: &Deps<'_>,
     id: &str,
@@ -1045,7 +930,6 @@ pub fn send_by_id(
     Ok(rows.into_iter().next())
 }
 
-/// `mustSend`.
 pub fn must_send(d: &Deps<'_>, id: &str) -> Result<SendRow, Refusal> {
     send_by_id(d, id, None)?.ok_or_else(|| refuse("bank.global_not_found"))
 }
@@ -1060,10 +944,6 @@ fn send_by_key(d: &Deps<'_>, user_id: &str, key: &str) -> Result<Option<SendRow>
     .next())
 }
 
-/// `definite`: fails the send's row with a refusal that left nothing posted, and answers the refusal. A send whose
-/// forward entry is recorded is never failed: its outcome is unknown, unless the payout was refused (the entry is
-/// turned back first) or there was too little money. Once a payout submit was attempted, the send is never failed
-/// unless the rail confirmed nothing was paid (`submit_refused_at`).
 fn definite(d: &Deps<'_>, row: &SendRow, code: &str, detail: Option<&str>) -> Refusal {
     if row.submit_attempted_at.is_some() && row.submit_refused_at.is_none() {
         return refuse("bank.global_outcome_unknown");
@@ -1078,21 +958,17 @@ fn definite(d: &Deps<'_>, row: &SendRow, code: &str, detail: Option<&str>) -> Re
         return refuse(code);
     }
     let b = blocker(code);
-    let written = with(d.store, |c| {
-        c.execute(
-            "UPDATE bank.global_sends SET status = 'failed', failure_code = $2, failure_blocker = $3, ledger_tx_id = NULL, \
-             updated_at = now() WHERE id = $1::text::uuid AND status = 'submitted'",
-            &[&row.id, &code, &b],
-        )
-        .map_err(|e| pg(&e))
-    });
+    let written = d.store.exec(
+        "UPDATE bank.global_sends SET status = 'failed', failure_code = $2, failure_blocker = $3, ledger_tx_id = NULL, \
+         updated_at = now() WHERE id = $1::text::uuid AND status = 'submitted'",
+        &[&row.id, &code, &b],
+    );
     match written {
         Ok(_) => pay(code, detail),
         Err(e) => e,
     }
 }
 
-/// `ownedSpace` (the service's): the person's space, checked for a debit at `now`.
 fn owned_space(d: &Deps<'_>, user_id: &str, space_id: &str) -> Result<Space, Refusal> {
     let found = with(d.store, |c| space::find(c, space_id))?;
     let space = found
@@ -1103,7 +979,6 @@ fn owned_space(d: &Deps<'_>, user_id: &str, space_id: &str) -> Result<Space, Ref
     })
 }
 
-/// What `global.send` asks for, as the door read it.
 pub struct SendAsk<'a> {
     pub user_id: &'a str,
     pub idempotency_key: &'a str,
@@ -1117,7 +992,6 @@ pub struct SendAsk<'a> {
     pub quote_id: Option<&'a str>,
 }
 
-/// `send`: records the instruction once per key, then drives it.
 pub fn send(d: &Deps<'_>, i: &SendAsk<'_>) -> Result<Json, Refusal> {
     let key = require_text(i.idempotency_key, 128)?;
     if units(&key) < 8 {
@@ -1132,15 +1006,11 @@ pub fn send(d: &Deps<'_>, i: &SendAsk<'_>) -> Result<Json, Refusal> {
     }
     let compliance = canonical_compliance(i.compliance)?;
     let space = owned_space(d, i.user_id, i.from_space_id)?;
-    // A key that already holds a send is a retry of it: removing its recipient since must not stop the retry that
-    // `bank.global_outcome_unknown` asks for, so the person's own recipient is found removed or not. A new key still
-    // needs a live one.
     let recipient = if send_by_key(d, i.user_id, &key)?.is_some() {
         own_recipient(d, i.user_id, i.recipient_id)?
     } else {
         live_recipient(d, i.user_id, i.recipient_id)?
     };
-    // A lock id in any letter case is the same lock; it is kept as Postgres writes it, so a replay compares equal.
     let quote_id = i.quote_id.map(|q| js_trim(q).to_lowercase());
     if let Some(q) = &quote_id {
         let lock = lock_by_id(d, q)?
@@ -1186,7 +1056,6 @@ struct Instruction<'a> {
     quote_id: Option<&'a str>,
 }
 
-/// `instruction`: the send's row, once per key; the same key with other details is `bank.global_conflict`.
 fn instruction(d: &Deps<'_>, i: &Instruction<'_>) -> Result<SendRow, Refusal> {
     let id = uuid()?;
     let compliance = (!i.compliance.is_empty()).then_some(i.compliance);
@@ -1213,8 +1082,6 @@ fn instruction(d: &Deps<'_>, i: &Instruction<'_>) -> Result<SendRow, Refusal> {
         ))
     })?;
     if let Err(e) = inserted {
-        // One lock pays one send: a second send (another key) on a quote a live or paid send holds is refused, and
-        // nothing is recorded for it. The same request twice at once can meet here too, and is the same send.
         let on_lock = e
             .as_db_error()
             .is_some_and(|db| db.constraint() == Some("global_sends_quote_uq"));
@@ -1251,7 +1118,6 @@ fn rail_id(d: &Deps<'_>, unusable: &str) -> Result<String, Refusal> {
     Ok(id.to_owned())
 }
 
-/// `reverseCancelled`: turns back a cancelled send's forward entry when one exists (occurrence 1, keyed by the send).
 fn reverse_cancelled(d: &Deps<'_>, row: &SendRow) -> Result<(), Refusal> {
     if tx_by_key(d, &forward_key(&row.id))?.is_none() {
         return Ok(());
@@ -1264,8 +1130,6 @@ fn reverse_cancelled(d: &Deps<'_>, row: &SendRow) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `settleCancelled`: a cancelled send keeps nothing; a read never fails on it, and a failed reversal is tried again on
-/// the next read.
 fn settle_cancelled(d: &Deps<'_>, row: &SendRow) {
     if row.status == "cancelled" {
         let _ = reverse_cancelled(d, row);
@@ -1291,7 +1155,6 @@ fn supplied(row: &SendRow) -> Vec<(String, String)> {
     }
 }
 
-/// Records that the rail confirmed nothing was paid under this send's key, reverses the forward entry, and fails it.
 fn confirm_refused(
     d: &Deps<'_>,
     row: &mut SendRow,
@@ -1299,14 +1162,11 @@ fn confirm_refused(
     rail: &str,
     amount: Amount,
 ) -> Refusal {
-    let marked = with(d.store, |c| {
-        c.execute(
-            "UPDATE bank.global_sends SET submit_refused_at = now(), updated_at = now() \
-             WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NOT NULL",
-            &[&row.id],
-        )
-        .map_err(|e| pg(&e))
-    });
+    let marked = d.store.exec(
+        "UPDATE bank.global_sends SET submit_refused_at = now(), updated_at = now() \
+         WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NOT NULL",
+        &[&row.id],
+    );
     if !matches!(marked, Ok(1)) {
         return refuse("bank.global_outcome_unknown");
     }
@@ -1317,8 +1177,6 @@ fn confirm_refused(
     definite(d, row, "bank.global_payout_refused", None)
 }
 
-/// `drive`: serializes concurrent drives of one send under a session advisory lock, reloads the row, and carries it as
-/// far as it can go. Already-settled or failed rows return without taking the lock.
 fn drive(d: &Deps<'_>, row: SendRow, space: &Space, amount: Amount) -> Result<Json, Refusal> {
     if row.status == "failed" {
         return Err(refuse(
@@ -1356,19 +1214,14 @@ fn drive_locked(
     if row.status != "submitted" {
         return Ok(row.view());
     }
-    // A forward entry that posted but was never recorded is recorded before any refusal below: the send is then paid at
-    // its lock, or left open as unknown, and never failed while the rail boundary holds its value.
     if row.ledger_tx_id.is_none()
         && let Some(posted) = tx_by_key(d, &forward_key(&row.id))?
     {
-        with(d.store, |c| {
-            c.execute(
-                "UPDATE bank.global_sends SET ledger_tx_id = $2, updated_at = now() \
+        d.store.exec(
+            "UPDATE bank.global_sends SET ledger_tx_id = $2, updated_at = now() \
                  WHERE id = $1::text::uuid AND status = 'submitted' AND ledger_tx_id IS NULL",
-                &[&row.id, &posted.id],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+            &[&row.id, &posted.id],
+        )?;
         row.ledger_tx_id = Some(posted.id);
     }
     let p = &d.w.ports;
@@ -1383,7 +1236,6 @@ fn drive_locked(
     }) else {
         return Err(definite(d, &row, "bank.global_corridor_unknown", None));
     };
-    // The corridor's own bounds, as the catalogue gives them: outside them nothing is quoted or posted.
     if let Some(min) = &corridor.min_amount
         && amount < parse_amount(min).map_err(Refusal::Other)?
     {
@@ -1445,7 +1297,7 @@ fn drive_locked(
     let Some(controls) = rules::payee_controls(settings.payee_controls.as_deref()) else {
         return Err(definite(d, &row, "bank.payee_controls_unset", None));
     };
-    let payee = recipient_by_id(d, &row.recipient_id)?;
+    let payee = recipient(d, "id = $1::text::uuid", &[&row.recipient_id])?;
     let payee_account = rules::normalize_account(&payee.account);
     if controls.blocked.contains(&payee_account) {
         return Err(definite(d, &row, "bank.payee_blocked", None));
@@ -1457,8 +1309,6 @@ fn drive_locked(
         let Some(limit) = allowance.limits.get(&row.asset_id.to_uppercase()) else {
             return Err(definite(d, &row, "bank.exchange_allowance_unset", None));
         };
-        // Every send to an exchange since the window opened counts, in the order they were taken in, this one included:
-        // two sends made at the same moment cannot both fit a room that holds only one.
         let window =
             i32::try_from(allowance.window_days).map_err(|e| Refusal::Other(e.to_string()))?;
         let total: Option<String> = with(d.store, |c| {
@@ -1502,8 +1352,6 @@ fn drive_locked(
     let rail = rail_id(d, "bank.global_payout_unusable")?;
     let account = space.ledger_account();
     let mut tx_id = row.ledger_tx_id.clone();
-    // The TEST stand-in's screening: a send it marks is put on hold here, with nothing posted. A send screened before
-    // (its hold released) carries on.
     if tx_id.is_none()
         && p.review_waits(&row.asset_id, &row.amount) == Some(true)
         && holds::screen(d, &row.id)?
@@ -1511,7 +1359,6 @@ fn drive_locked(
         return Ok(send_by_id(d, &row.id, None)?.unwrap_or(row).view());
     }
     if tx_id.is_none() {
-        // A hold placed while this send was being checked wins: nothing is posted for a held send.
         if let Some(fresh) = send_by_id(d, &row.id, None)?
             && fresh.status != "submitted"
         {
@@ -1532,20 +1379,14 @@ fn drive_locked(
                 Err(e) => return Err(post_thrown(e)),
             },
         };
-        with(d.store, |c| {
-            c.execute(
-                "UPDATE bank.global_sends SET ledger_tx_id = $2, updated_at = now() \
-                 WHERE id = $1::text::uuid AND status IN ('submitted', 'held') AND ledger_tx_id IS NULL",
-                &[&row.id, &tx.id],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+        d.store.exec(
+            "UPDATE bank.global_sends SET ledger_tx_id = $2, updated_at = now() \
+             WHERE id = $1::text::uuid AND status IN ('submitted', 'held') AND ledger_tx_id IS NULL",
+            &[&row.id, &tx.id],
+        )?;
         tx_id = Some(tx.id);
-        // A hold that landed while the forward entry was being posted stands: no payout until someone else releases it.
         if let Some(after) = send_by_id(d, &row.id, None)? {
             if after.status == "cancelled" {
-                // Held and cancelled in the instant of posting: the cancelled send keeps nothing, so the entry is turned
-                // back; if this fails, the next read or replay of the send turns it back.
                 reverse_cancelled(d, &after)?;
                 return Ok(after.view());
             }
@@ -1561,14 +1402,11 @@ fn drive_locked(
     }
     let prior_attempt = row.submit_attempted_at.is_some();
     if !prior_attempt {
-        let marked = with(d.store, |c| {
-            c.execute(
-                "UPDATE bank.global_sends SET submit_attempted_at = now(), updated_at = now() \
-                 WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NULL",
-                &[&row.id],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+        let marked = d.store.exec(
+            "UPDATE bank.global_sends SET submit_attempted_at = now(), updated_at = now() \
+             WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NULL",
+            &[&row.id],
+        )?;
         if marked != 1 {
             return Err(refuse("bank.global_outcome_unknown"));
         }
@@ -1628,37 +1466,33 @@ fn drive_locked(
         return Err(refuse("bank.global_outcome_unknown"));
     }
     let valid_until = lock.valid_until.0;
-    let updated = with(d.store, |c| {
-        c.execute(
-            &format!(
-                "UPDATE bank.global_sends SET status = $2, provider_ref = $3, ledger_tx_id = $4, quote_rate = $5, \
-                 quote_fee = $6, quote_fee_asset = $7, quote_receive = $8, quote_valid_until = {}, quote_eta = $10, \
-                 failure_code = NULL, failure_blocker = NULL, updated_at = now() \
-                 WHERE id = $1::text::uuid AND status = 'submitted'",
-                at("$9")
-            ),
-            &[
-                &row.id,
-                &status,
-                &provider_ref,
-                &tx_id,
-                &lock.rate,
-                &lock.fee,
-                &lock.fee_asset,
-                &lock.receive_amount,
-                &valid_until,
-                &lock.eta,
-            ],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let updated = d.store.exec(
+        &format!(
+            "UPDATE bank.global_sends SET status = $2, provider_ref = $3, ledger_tx_id = $4, quote_rate = $5, \
+             quote_fee = $6, quote_fee_asset = $7, quote_receive = $8, quote_valid_until = {}, quote_eta = $10, \
+             failure_code = NULL, failure_blocker = NULL, updated_at = now() \
+             WHERE id = $1::text::uuid AND status = 'submitted'",
+            at("$9")
+        ),
+        &[
+            &row.id,
+            &status,
+            &provider_ref,
+            &tx_id,
+            &lock.rate,
+            &lock.fee,
+            &lock.fee_asset,
+            &lock.receive_amount,
+            &valid_until,
+            &lock.eta,
+        ],
+    )?;
     if updated != 1 {
         return Err(refuse("bank.global_outcome_unknown"));
     }
     Ok(must_send(d, &row.id)?.view())
 }
 
-/// `resume`: carries on a send whose hold was released, with the same steps, checks and keys.
 pub fn resume(d: &Deps<'_>, id: &str) -> Result<Json, Refusal> {
     let row = must_send(d, id)?;
     let space = owned_space(d, &row.user_id, &row.from_space_id)?;
@@ -1666,7 +1500,6 @@ pub fn resume(d: &Deps<'_>, id: &str) -> Result<Json, Refusal> {
     drive(d, row, &space, amount)
 }
 
-/// `list`: the person's sends, newest first, a page at a time.
 pub fn list(
     d: &Deps<'_>,
     user_id: &str,
@@ -1678,7 +1511,6 @@ pub fn list(
     let rows = match cursor {
         Some(c) => {
             let (at, id) = decode_cursor(c)?;
-            // The cursor holds its row's time to the millisecond, so the page is keyed on that millisecond (#10267).
             sends_where(
                 d,
                 "user_id = $1 \
@@ -1713,14 +1545,12 @@ pub fn list(
     ]))
 }
 
-/// `get`: the person's own send, any other told it does not exist.
 pub fn get(d: &Deps<'_>, user_id: &str, id: &str) -> Result<SendRow, Refusal> {
     let row = send_by_id(d, id, Some(user_id))?.ok_or_else(|| refuse("bank.global_not_found"))?;
     settle_cancelled(d, &row);
     Ok(row)
 }
 
-/// `opsGet`.
 pub fn ops_get(d: &Deps<'_>, id: &str) -> Result<SendRow, Refusal> {
     let row = send_by_id(d, id, None)?.ok_or_else(|| refuse("bank.global_not_found"))?;
     settle_cancelled(d, &row);
@@ -1740,7 +1570,6 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `signReceipt`: the text's SHA-256, and an HMAC-SHA256 over it under HKDF-SHA256(secret, empty salt, `info`, 32).
 pub fn sign_receipt(text: &str, secret: &str, info: &str) -> (String, String) {
     let prk = hmac(&[0_u8; 32], secret.as_bytes());
     let mut t = info.as_bytes().to_vec();
@@ -1752,7 +1581,6 @@ pub fn sign_receipt(text: &str, secret: &str, info: &str) -> (String, String) {
     )
 }
 
-/// `receipt`: the signed receipt of a send that left; the same send always gives the same bytes.
 pub fn receipt(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Json, Refusal> {
     let row = send_by_id(d, id, Some(user_id))?.ok_or_else(|| refuse("bank.global_not_found"))?;
     let left = ["sent", "on_the_way", "arrived", "returned", "refunded"];
@@ -1773,7 +1601,7 @@ pub fn receipt(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Json, Refusal> {
     if secret.is_empty() {
         return Err(refuse("bank.receipt_signing_unset"));
     }
-    let to = recipient_by_id(d, &row.recipient_id)?;
+    let to = recipient(d, "id = $1::text::uuid", &[&row.recipient_id])?;
     let last4: String = {
         let units: Vec<u16> = to.account.encode_utf16().collect();
         String::from_utf16_lossy(
@@ -1821,21 +1649,16 @@ pub fn receipt(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `opsSummary`: the counts and volumes by status, and which ports are live.
 pub fn ops_summary(d: &Deps<'_>) -> Result<Json, Refusal> {
-    let grouped = with(d.store, |c| {
-        c.query(
-            "SELECT status, asset_id, count(*)::text, sum(amount::numeric)::text FROM bank.global_sends GROUP BY status, asset_id",
-            &[],
-        )
-        .map_err(|e| pg(&e))?
+    let grouped = d.store.rows(
+        "SELECT status, asset_id, count(*)::text, sum(amount::numeric)::text FROM bank.global_sends GROUP BY status, asset_id",
+        &[],
+    )?
         .iter()
         .map(|r| -> Result<(String, String, String, String), Refusal> {
-            let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
-            Ok((s(0)?, s(1)?, s(2)?, s(3)?))
+            Ok((get_s(r, 0)?, get_s(r, 1)?, get_s(r, 2)?, get_s(r, 3)?))
         })
-        .collect::<Result<Vec<_>, _>>()
-    })?;
+        .collect::<Result<Vec<_>, _>>()?;
     let mut counts: Vec<(String, i64)> = STATUSES.iter().map(|s| ((*s).to_owned(), 0)).collect();
     let mut volumes = Vec::new();
     for (status, asset, n, total) in grouped {
@@ -1888,7 +1711,6 @@ pub fn ops_summary(d: &Deps<'_>) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `opsFailed`: failed sends, newest first.
 pub fn ops_failed(d: &Deps<'_>, limit: Option<i64>) -> Result<Json, Refusal> {
     let limit = limit.ok_or_else(|| refuse("bank.global_list_limit_unset"))?;
     let rows = sends_where(
@@ -1899,7 +1721,6 @@ pub fn ops_failed(d: &Deps<'_>, limit: Option<i64>) -> Result<Json, Refusal> {
     Ok(Json::Array(rows.iter().map(SendRow::ops_view).collect()))
 }
 
-/// `opsRecalls`: open recall requests, oldest first.
 pub fn ops_recalls(d: &Deps<'_>, limit: Option<i64>) -> Result<Json, Refusal> {
     let limit = limit.ok_or_else(|| refuse("bank.global_list_limit_unset"))?;
     let rows = sends_where(
@@ -1910,7 +1731,6 @@ pub fn ops_recalls(d: &Deps<'_>, limit: Option<i64>) -> Result<Json, Refusal> {
     Ok(Json::Array(rows.iter().map(SendRow::ops_view).collect()))
 }
 
-/// `recordReturn`: the rail sent a send back, recorded with the rail's own reference. Nothing posts.
 pub fn record_return(
     d: &Deps<'_>,
     send_id: &str,
@@ -1946,7 +1766,6 @@ pub fn record_return(
         Err(e) => return Err(pg(&e)),
     };
     if moved == 0 {
-        // Recorded by someone else in the same instant: their reference stands, and a different one is a conflict.
         let now = must_send(d, &row.id)?;
         if done(&now) && now.return_ref.as_deref() == Some(return_ref.as_str()) {
             return Ok(now.ops_view());
@@ -1956,8 +1775,6 @@ pub fn record_return(
     Ok(must_send(d, &row.id)?.ops_view())
 }
 
-/// `refundReturn`: a returned send's whole amount back to its sender's space, once, by another operator, and only at a
-/// published zero refund fee. The entry back shares the occurrence-1 key with the reversal of a refused payout.
 pub fn refund_return(d: &Deps<'_>, send_id: &str, operator: &str) -> Result<Json, Refusal> {
     let operator = require_text(operator, 128)?;
     let row = must_send(d, send_id)?;
@@ -1990,8 +1807,6 @@ pub fn refund_return(d: &Deps<'_>, send_id: &str, operator: &str) -> Result<Json
         }
         Err(e) => return Err(e),
     };
-    // The refund comes off the rail boundary the send was posted to: if the connected rail is another one now, nothing
-    // is refunded from here.
     let forward = tx_by_key(d, &forward_key(&row.id))?;
     let boundary = d
         .ledger
@@ -2003,36 +1818,28 @@ pub fn refund_return(d: &Deps<'_>, send_id: &str, operator: &str) -> Result<Json
     if !on_boundary {
         return Err(refuse("bank.refund_rail_changed"));
     }
-    // An entry under the occurrence-1 key that no refund of this send started was turned back some other way.
     let prior = tx_by_key(d, &reverse_key(&row.id))?;
     if prior.is_some() && row.refund_operator_id.is_none() {
         return Err(refuse("bank.refund_already_reversed"));
     }
     if prior.is_none() {
-        with(d.store, |c| {
-            c.execute(
-                "UPDATE bank.global_sends SET refund_operator_id = $2, updated_at = now() \
+        d.store.exec(
+            "UPDATE bank.global_sends SET refund_operator_id = $2, updated_at = now() \
                  WHERE id = $1::text::uuid AND status = 'returned'",
-                &[&row.id, &operator],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+            &[&row.id, &operator],
+        )?;
     }
     let (_, amount) = canonical(&row.amount)?;
     reverse_from_rail(d, &row.id, &account, &rail, amount)
         .map_err(|_| refuse("bank.global_outcome_unknown"))?;
-    with(d.store, |c| {
-        c.execute(
-            "UPDATE bank.global_sends SET status = 'refunded', refund_operator_id = $2, refunded_at = now(), \
-             updated_at = now() WHERE id = $1::text::uuid AND status = 'returned'",
-            &[&row.id, &operator],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    d.store.exec(
+        "UPDATE bank.global_sends SET status = 'refunded', refund_operator_id = $2, refunded_at = now(), \
+         updated_at = now() WHERE id = $1::text::uuid AND status = 'returned'",
+        &[&row.id, &operator],
+    )?;
     Ok(must_send(d, &row.id)?.ops_view())
 }
 
-/// `recall`: the person asks for a send that left to come back; kept as a request on the send, nothing moves.
 pub fn recall(d: &Deps<'_>, user_id: &str, id: &str, reason: &str) -> Result<Json, Refusal> {
     let reason = require_text(&one_line_keep(reason), 500)?;
     let row = send_by_id(d, id, Some(user_id))?.ok_or_else(|| refuse("bank.global_not_found"))?;
@@ -2042,18 +1849,14 @@ pub fn recall(d: &Deps<'_>, user_id: &str, id: &str, reason: &str) -> Result<Jso
     if !LEFT.contains(&row.status.as_str()) || row.ledger_tx_id.is_none() {
         return Err(refuse("bank.global_not_recallable"));
     }
-    with(d.store, |c| {
-        c.execute(
-            "UPDATE bank.global_sends SET recall_reason = $2, recall_requested_at = now(), updated_at = now() \
-             WHERE id = $1::text::uuid AND recall_requested_at IS NULL",
-            &[&row.id, &reason],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    d.store.exec(
+        "UPDATE bank.global_sends SET recall_reason = $2, recall_requested_at = now(), updated_at = now() \
+         WHERE id = $1::text::uuid AND recall_requested_at IS NULL",
+        &[&row.id, &reason],
+    )?;
     Ok(must_send(d, &row.id)?.view())
 }
 
-/// `reason.replace(/[\p{Cc}  ]+/gu, ' ')`, untrimmed.
 fn one_line_keep(s: &str) -> String {
     let mut out = String::new();
     let mut gap = false;
@@ -2071,7 +1874,6 @@ fn one_line_keep(s: &str) -> String {
     out
 }
 
-/// `standInPayout`: the TEST stand-in's own record of one send it paid out.
 pub fn stand_in_payout(d: &Deps<'_>, send_id: &str) -> Result<Json, Refusal> {
     let r =
         d.w.ports
@@ -2090,8 +1892,6 @@ pub fn stand_in_payout(d: &Deps<'_>, send_id: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `exchangeAllowanceStatus`, `payeeControlsStatus` and the holds' `proofLimitsStatus`: what the owner published,
-/// never the accounts or limits themselves.
 pub fn controls(d: &Deps<'_>) -> Json {
     let s = &d.w.settings;
     let state = |p: bool| Json::str(if p { "published" } else { "unset" });
@@ -2155,7 +1955,6 @@ pub fn controls(d: &Deps<'_>) -> Json {
     ])
 }
 
-/// `partner`: who answers a send, the TEST stand-in's label or none.
 pub fn partner(d: &Deps<'_>) -> Json {
     Json::obj([(
         "standIn",
@@ -2177,7 +1976,6 @@ mod tests {
             decode_cursor(&c).unwrap(),
             ("2026-11-23T10:00:00.123Z".to_owned(), id.to_owned())
         );
-        // Node skips characters outside both alphabets and stops at the first `=`.
         assert_eq!(node_base64("YW$Jj"), b"abc");
         assert_eq!(node_base64("YWJj==YWJj"), b"abc");
         assert_eq!(node_base64("YW-_"), [0x61, 0x6f, 0xbf]);
@@ -2198,7 +1996,6 @@ mod tests {
 
     #[test]
     fn receipt_key_matches_node_hkdf() {
-        // node -e "const c=require('crypto');const k=Buffer.from(c.hkdfSync('sha256','s',Buffer.alloc(0),'bank.global.receipt.v1',32));console.log(c.createHmac('sha256',k).update('t').digest('hex'))"
         let (sha, signature) = sign_receipt("t", "s", GLOBAL_RECEIPT_INFO);
         assert_eq!(sha, hex(&Sha256::digest(b"t")));
         assert_eq!(

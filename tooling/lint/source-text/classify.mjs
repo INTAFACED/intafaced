@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-/**
- * The tests that read source text (`garden/no-source-text-test`), sorted one site at a time: what each test asserts
- * about the text, whether the test guards money, custody, sign-in, permissions or a journey, and the verdict recorded
- * for it in `verdicts/*.json` beside this file, with the guard that verdict names checked to exist.
- *
- * A verdict is one of:
- *   delete   the property is already guarded elsewhere; `guard` names it, and the site's test block is deleted by
- *            `--apply`. Refused for a protected test (money, custody, sign-in, permissions, a journey): those are
- *            only ever rewritten, keeping every protection.
- *   rewrite  the test is rewritten against behaviour, records or events (RECIPE.md); `guard` names the new test.
- *   rule     the read is no source text (a generator's output in a temp folder, data); `note` says why, and the
- *            rule's own test carries the case.
- * A guard is `{ kind, ref }`: `test` with `path#<words of its title>`, `lint` with a rule `.oxlintrc.json` turns on,
- * `type` with `path#<name>` (the type or symbol), `boundary` with a check name in tooling/ci/boundary-scan.mjs.
- *
- * Usage: node tooling/lint/source-text/classify.mjs [path…] [--json] [--check] [--apply]
- *   path     what to lint (default: apps, packages, services, tooling)
- *   --check  exit 1 when a site has no verdict, a guard does not exist, or a protected test would be deleted
- *   --apply  delete each `delete` site's test block (and the read, and the imports nothing uses any more), then re-lint
- * Safe to rerun: a deleted site is gone from the next run's list.
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,7 +9,6 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
 const SCOPE = ['apps', 'packages', 'services', 'tooling'];
 
-// A test of money, custody, sign-in, permissions or a journey, by its path, its titles or what it asserts.
 const PROTECTED = [
   ['journey', /\.pw\.[cm]?[jt]s$|\/tests\/real-app\//],
   ['money', /\b(ledger|money|balance|posting|recipe|amount|settle|payout|withdraw|deposit|chargeback|fee)s?\b/i],
@@ -39,7 +17,6 @@ const PROTECTED = [
   ['permissions', /\b(permission|privileged|dual[- ]control|approval|role|admin:\w+|founder|consumePrivileged|step[- ]?up|scope)s?\b/i],
 ];
 
-/** The oxlint findings of RULE, as { file, line, target } (target: the path the finding names). */
 function sites(paths = SCOPE, root = ROOT) {
   const run = spawnSync(join(root, 'node_modules', '.bin', 'oxlint'), ['-c', '.oxlintrc.json', '--format', 'json', ...paths], {
     cwd: root,
@@ -62,8 +39,6 @@ function sites(paths = SCOPE, root = ROOT) {
     .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
-/** Index of the character after the bracket closing the one at `open` (`(`, `{`, `[`), skipping strings, comments,
- *  templates and regex literals; -1 when it never closes. */
 export function closeOf(text, open) {
   const pairs = { '(': ')', '{': '}', '[': ']' };
   const stack = [];
@@ -128,7 +103,6 @@ const lineStart = (text, line) => {
 const lineOf = (text, at) => text.slice(0, at).split('\n').length;
 const TEST_CALL = /^[ \t]*(?:it|test)(?:\.(?:each|only|skip|concurrent|todo)(?:\s*\([^\n]*?\)\s*)?)?\s*\(/gm;
 
-/** The test blocks of a file: { start, end, title, from, to } (character range of the whole statement, its lines). */
 export function blocks(text) {
   const out = [];
   for (const m of text.matchAll(TEST_CALL)) {
@@ -139,7 +113,7 @@ export function blocks(text) {
       const e = closeOf(text, end);
       if (e < 0) break;
       end = e;
-    } // it.each(xs)('t', fn)
+    }
     if (text[end] === ';') end++;
     if (text[end] === '\n') end++;
     const title = /^\s*(['"`])((?:\\.|(?!\1).)*)\1/s.exec(text.slice(open + 1))?.[2] ?? '';
@@ -148,7 +122,6 @@ export function blocks(text) {
   return out;
 }
 
-/** The statement at module or describe level that holds `line`: { start, end, name } for a `const x = ...` read. */
 function holder(text, line) {
   const at = lineStart(text, line);
   const eol = text.indexOf('\n', at);
@@ -159,7 +132,6 @@ function holder(text, line) {
   let end = decl.index + decl[0].length,
     depth = 0;
   for (; end < text.length; end++) {
-    // to the `;` or newline ending the statement at depth 0
     const c = text[end];
     if ('([{'.includes(c)) {
       const e = closeOf(text, end);
@@ -182,7 +154,6 @@ function holder(text, line) {
   return { start: decl.index, end, name: decl[1] };
 }
 
-/** One site's facts: the test block(s) it sits in or feeds, what they assert, and whether they are protected. */
 export function facts(site, text) {
   const bs = blocks(text);
   const inner = bs.filter((b) => b.from <= site.line && site.line <= b.to).sort((a, b) => a.to - a.from - (b.to - b.from))[0];
@@ -206,7 +177,6 @@ export function facts(site, text) {
   return { blocks: fed.map(({ title, from, to }) => ({ title, from, to })), holder: h?.name ?? null, asserts, protectedAs };
 }
 
-/** The verdicts on record: one entry per site, keyed by file and target. */
 function verdicts(dir = join(HERE, 'verdicts')) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
@@ -216,7 +186,6 @@ function verdicts(dir = join(HERE, 'verdicts')) {
 }
 const keyOf = (v) => `${v.file}\u0000${v.target}`;
 
-/** Why a guard does not hold, or null when it exists. read(path) returns a file's text or null. */
 export function guardError(g, read) {
   if (!g || !g.kind || !g.ref) return 'no guard named';
   const [path, name] = String(g.ref).split('#');
@@ -235,7 +204,6 @@ export function guardError(g, read) {
   return `unknown guard kind ${g.kind}`;
 }
 
-/** Each site with its facts and verdict, and the problems --check refuses. */
 export function classify(list, read, vs) {
   const byKey = new Map(vs.map((v) => [keyOf(v), v]));
   return list.map((s) => {
@@ -255,9 +223,6 @@ export function classify(list, read, vs) {
   });
 }
 
-/** Delete the `delete` sites' blocks from one file's text: each test block the read sits in or feeds, the module-level
- *  read itself, and the named imports nothing in the file uses any more. Returns the new text, or null when no test is
- *  left in it (the file goes). */
 export function applyDeletes(text, rows) {
   const cuts = [];
   for (const r of rows) {
@@ -276,8 +241,6 @@ export function applyDeletes(text, rows) {
   return pruneImports(out);
 }
 
-/** Drop the named imports a file no longer uses (and an import left with none). A use after a member dot (`a.X`) is
- *  not a use; one after a spread (`...X`) is. */
 export function pruneImports(text) {
   return text.replace(/^import\s+(type\s+)?\{([^}]*)\}\s+from\s+(['"][^'"]+['"]);?[ \t]*\n/gm, (all, type, names, from) => {
     const body = text.replace(all, '');

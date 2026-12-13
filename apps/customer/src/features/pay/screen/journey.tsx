@@ -5,7 +5,6 @@ import { sourcesFrom, type Source } from './send-model';
 import { keyOf } from '../../../shared/object-key';
 import { useReadFor } from '../../../shared/read-for';
 
-/** Why a journey cannot run, in plain words, always on screen. */
 export function Reason({ title, children }: { title: string; children: ReactNode }) {
   return (
     <StatusNote title={title} data-testid="pay-reason">
@@ -14,7 +13,6 @@ export function Reason({ title, children }: { title: string; children: ReactNode
   );
 }
 
-/** The steps of a journey, numbered, so a customer can see the whole path before it is connected. */
 export function Steps({ items }: { items: readonly string[] }) {
   return (
     <ol className="lt-steps" data-testid="pay-steps">
@@ -28,7 +26,6 @@ export function Steps({ items }: { items: readonly string[] }) {
   );
 }
 
-/** The customer's own balances they could pay from. Real reads; nothing is made up while loading or on a failure. */
 export function useSources(): { pay: PersonalPayApi; sources: Source[]; state: 'loading' | 'error' | 'ready' } {
   const { api, userId } = useSession();
   const pay = useMemo(() => createPersonalPayApi(api, userId), [api, userId]);

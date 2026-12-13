@@ -3,9 +3,6 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // J-derivatives-32: a TEST perpetual of its own whose long's stop and target are dragged on the chart and moved to
-    // breakeven, so moving its mark reaches no other journey. Only J-derivatives-32 trades it. Priced by its TEST oracle,
-    // so a fill never moves its mark; its trigger orders are judged on the mark, as Hyperliquid judges them.
     symbol: 'XEXA-PERP',
     kind: 'perpetual',
     baseAsset: 'XEXA',

@@ -2,7 +2,6 @@ import { useId, type ReactNode } from 'react';
 import { Button } from '../../shared/ui';
 import './bank-depth.css';
 
-/** A control that is on the screen but cannot be used, with the reason next to it in plain words. */
 export function DisabledAction({
   label,
   reason,
@@ -25,7 +24,6 @@ export function DisabledAction({
   );
 }
 
-/** Several controls that are blocked for one reason: the buttons sit side by side and the reason is said once. */
 export function DisabledActions({
   labels,
   reason,

@@ -1,10 +1,5 @@
 import { createHash } from 'node:crypto';
 
-/**
- * Convert settle keys (M27). Same derivation as spot/otc ids: a retry computes
- * the same UUID and the ledger returns the original post. Namespace is convert,
- * not otc — the products do not share a money identity.
- */
 function derive(namespace: string, name: string): string {
   const digest = createHash('sha256').update(namespace).update('').update(name).digest();
   const bytes = Uint8Array.prototype.slice.call(digest, 0, 16);

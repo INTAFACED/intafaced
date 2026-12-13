@@ -6,7 +6,6 @@ import {
   PAY_FOUNDER_ADMIN_CATEGORY_POLICY_HISTORY,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
-/** The business category table (`founderAdmin.categoryPolicy.list`) and its latest edits, read fresh on every page load. */
 export function loadCategoryPolicy(ctx: PayCallContext): Promise<PayCallResult<CategoryPolicyView>> {
   return payRecordCall(ctx, PAY_FOUNDER_ADMIN_CATEGORY_POLICY_LIST, {});
 }

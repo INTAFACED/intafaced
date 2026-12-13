@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// P-trade-orders-19 (J-p2p-06 #1, #3 and #8): cancel with a reason, the seller's parked cancellation request, and the
-// refund on a cancelled order.
 const en = {
   reasonLabel: 'Why are you cancelling?',
   reasonPick: 'Choose a reason',

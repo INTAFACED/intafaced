@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Flatten on the spot desk's Assets tab: the market sells only whole lots, so 0.2504 BTC on a lot of 0.001 is a
-// sell of 0.25 and 0.0004 left. The Flatten control and the review it opens both name the 0.0004 that stays unsold, and
-// what is sold and what is left add up to the free balance exactly. TEST figures throughout.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +8,6 @@ import type { BookPick } from './OrderBook';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { preview, api } = vi.hoisted(() => {
-  // TEST: the exchange takes every order asked of it; the order check and the review answer the same.
   const preview = vi.fn(async (draft: { symbol: string; side: 'buy' | 'sell'; type: string; amount: string }) => ({
     ok: true as const,
     data: {
@@ -59,15 +55,10 @@ vi.mock('../../lead-mode', async (original) => ({
   ...(await original<typeof import('../../lead-mode')>()),
   useLeadMode: () => ({ isLead: false, instruments: [], regionBlocked: false, regionReason: null }),
 }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 const { OrderPanel } = await import('./OrderForm');
 const { BottomTabs } = await import('./BottomTabs');
 
-/** TEST market: a lot of 0.001 BTC. */
 const MARKET: DeskMarket = {
   symbol: 'BTC/USDT',
   base: 'BTC',
@@ -97,7 +88,6 @@ afterEach(() => {
   host.remove();
 });
 
-/** The review sheet the click opens once the order check answers. */
 async function reviewOpened() {
   await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull());
 }

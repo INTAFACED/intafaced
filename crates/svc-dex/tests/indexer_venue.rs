@@ -1,8 +1,3 @@
-//! The on-chain CLOB venue (`quote/venue.rs`, `Indexer`; `IndexerQuoteVenue` in the TypeScript) over svc-indexer's
-//! replies. It carries the svc-dex side of `services/svc-indexer/src/dex-quote-finalized.compose.test.ts`: a book whose
-//! `asOfHeight` is the status's `finalizedHeight` is priced, a book above finalized is refused `reorg_unconfirmed`
-//! (MEV or a reorg can still revert it), and an indexer with no finalized block yet (`asOfHeight` and `asOfHash` null,
-//! no levels) is refused `not_ready`. The same venue, built by `venues_for` from the CLOB costs, is what a quote reads.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -20,7 +15,6 @@ use svc_dex::money::{Amount, parse_amount};
 use svc_dex::quote::set::venues_for;
 use svc_dex::quote::venue::{Book, Indexer, Unavailable, Venue};
 
-/// svc-indexer as the venue reads it: `status` and `book` tRPC replies, every URL asked recorded.
 struct IndexerReplies {
     status: Json,
     book: Json,
@@ -52,7 +46,6 @@ fn level(p: &str, q: &str) -> Json {
     Json::Array(vec![Json::str(p), Json::str(q)])
 }
 
-/// A synced, unhalted indexer at `indexed`, finalized at `finalized`, serving a book as of `as_of`.
 fn indexer(
     indexed: i64,
     finalized: Option<i64>,
@@ -106,7 +99,6 @@ fn refused(r: Result<Book, Unavailable>) -> Unavailable {
 
 #[test]
 fn prices_a_book_as_of_the_finalized_height() {
-    // indexedHeight 2, finalityDepth 1: finalized 1, and the book served is the finalized one.
     let replies = indexer(2, Some(1), Some(1), vec![level("101", "2")]);
     let book = venue(&replies).fetch_depth("IFC-USD", 10).unwrap();
     assert_eq!(book.asks, [(amt("101"), amt("2"))]);
@@ -131,7 +123,6 @@ fn prices_a_book_below_the_finalized_height() {
 
 #[test]
 fn refuses_a_book_above_the_finalized_height_as_reorg_unconfirmed() {
-    // RED on 94403f7a: indexedHeight 2, finalizedHeight 1, book asOfHeight 2.
     let replies = indexer(2, Some(1), Some(2), vec![level("101", "9")]);
     let u = refused(venue(&replies).fetch_depth("IFC-USD", 10));
     assert_eq!(u.reason, "reorg_unconfirmed", "{}", u.message);

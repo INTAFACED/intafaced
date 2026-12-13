@@ -1,13 +1,6 @@
-/**
- * WHAT MY AGENTS DID (AG-analytics-01, AG-audit-01, AG-usage-02; J-agents-13): what svc-agents `analytics.summary`,
- * `run.trace`, `log.count`, `log.export` and `usage.summary` answer. Browser-safe: zod only. Read only; amounts and
- * costs are unsigned decimal strings, never a `number`; spend is the sum of sealed usage windows as stored.
- */
-
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 
-/** An unsigned exact decimal string such as `0.0001234`. */
 const decimal = z.string().regex(/^\d+(\.\d+)?$/);
 const count = z.number().int().nonnegative();
 
@@ -25,12 +18,10 @@ export const reviewDayFiguresSchema = z.object({
   executed: count,
   refused: count,
   failed: count,
-  /** Test and dry runs of the day; null when the filter leaves them out. */
   testRuns: count.nullable(),
   spend: z.array(reviewAmountSchema),
 });
 
-/** `analytics.summary`: the person's dashboard over a range of UTC days, both ends included. */
 export const analyticsSummarySchema = z.object({
   from: z.string(),
   to: z.string(),
@@ -42,7 +33,6 @@ export type AnalyticsSummary = z.infer<typeof analyticsSummarySchema>;
 
 export const RUN_PLAN_STATES = ['admitted', 'running', 'waiting_approval', 'completed', 'refused', 'failed'] as const;
 
-/** `run.trace`: one run of one of the person's sessions as timed plan steps and engine or tool calls. */
 export const runTraceSchema = z.object({
   runId: z.string(),
   requestId: z.string(),
@@ -82,7 +72,6 @@ export const runTraceSchema = z.object({
 });
 export type RunTrace = z.infer<typeof runTraceSchema>;
 
-/** One row of the person's activity log, as `log.mine` and `log.export` answer it. */
 export const actionLogRowSchema = z.object({
   id: z.string(),
   sessionId: z.string(),
@@ -103,13 +92,10 @@ export const actionLogRowSchema = z.object({
 });
 export type ActionLogRow = z.infer<typeof actionLogRowSchema>;
 
-/** `log.count`: how many rows the log holds for one outcome or all: what an export of that filter will hold. */
 export const actionLogCountSchema = z.object({ total: count });
 
-/** The most rows one `log.export` page returns. */
 export const ACTION_LOG_EXPORT_PAGE = 500;
 
-/** `log.export`: one page of the whole filtered log, newest first; `nextCursor` is null on the last page. */
 export const actionLogExportPageSchema = z.object({
   rows: z.array(actionLogRowSchema).max(ACTION_LOG_EXPORT_PAGE),
   nextCursor: z.string().nullable(),
@@ -123,7 +109,6 @@ export const usageGroupSchema = z.object({
   amount: decimal,
 });
 
-/** `usage.summary`: sealed usage windows, and their totals by agent, user and task, each adding up to the same total. */
 export const usageSummarySchema = z.object({
   windowCount: count,
   windows: z.array(

@@ -1,4 +1,3 @@
-/** Browser hop for the recipient health panel. Same-origin BFF only; the CSRF nonce is fetched per release. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RecipientState, RecipientsView, ReleaseReply, RecipientRow } from './recipients-model';
 import { isRecord } from '@intafaced/contracts/guards';

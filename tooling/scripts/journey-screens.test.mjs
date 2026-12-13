@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { BETA_SCREENS, makeFileContexts, makeScreens } from './journey-screens.mjs';
 
-/** A page stand-in: its main frame, its URL, and the `framenavigated` and `close` events Playwright sends. */
 function fakePage(url = 'about:blank') {
   const page = new EventEmitter();
   const main = { url: () => url };
@@ -36,13 +35,12 @@ test("a page another journey file left open never shows in this file's screens (
   const own = fakePage();
   screens.watch(own, B);
   const inB = screens.begin();
-  left.go('http://127.0.0.1:5173/wallet/venue'); // still open, still moving, never closed by file A
+  left.go('http://127.0.0.1:5173/wallet/venue');
   own.go('http://127.0.0.1:5173/trade/futures');
   assert.deepEqual(screens.end(inB), shown('/trade/futures'), "file A's page is neither a first screen nor a navigation of B");
   assert.deepEqual(screens.end(screens.begin()), shown('/trade/futures'), "B's next step: still only B's own page");
 });
 
-/** A context stand-in: Playwright's `close` event, and a close that may fail. */
 function fakeContext({ fails = false } = {}) {
   const context = new EventEmitter();
   context.closed = false;
@@ -64,7 +62,7 @@ test("file B's first hook closes what file A left open, keeps its own and the wo
   contexts.opened(brokenA, A);
   contexts.opened(closedA, A);
   contexts.opened(worker, null);
-  await closedA.close(); // A closed this one itself
+  await closedA.close();
   assert.equal(contexts.ownerOf(leftA), A);
   assert.equal(contexts.ownerOf(worker), null);
   assert.equal(await contexts.enter(A, (c) => c.close()), 0, "a file's own contexts stay open for all its tests");
@@ -75,7 +73,7 @@ test("file B's first hook closes what file A left open, keeps its own and the wo
   assert.equal(leftA.closed, true);
   assert.equal(worker.closed, false, 'a context no file opened is never closed here');
   const ownB = fakeContext();
-  contexts.opened(ownB, B); // B's beforeAll page
+  contexts.opened(ownB, B);
   assert.equal(await contexts.enter(B, close), 0, "B's next test keeps its beforeAll page");
   assert.equal(ownB.closed, false);
   assert.equal(await contexts.enter(A, close), 1, 'and the file after B closes it');

@@ -71,7 +71,6 @@ describe('seed configuration values (J-cex-spot-20 #5)', () => {
     expect(payloadHash(seedConfigApprovalBody('m', '2', { ...FULL, levels: '4' }))).not.toBe(a);
     expect(payloadHash(seedConfigApprovalBody('m', '3', FULL))).not.toBe(a);
     expect(a).toMatch(/^sha256:[0-9a-f]{64}$/);
-    // The console hashes the same body to the same string (apps/admin seeding-model.test.ts pins this value too).
     expect(payloadHash(seedConfigApprovalBody('0b6c3d0e-9f1a-4c2b-8d3e-112233445566', '2', normaliseSeedConfig(FULL)))).toBe(
       'sha256:c31b4d9550060f541040ee772f25f8fc0752b15c7b691177484ed413475356e6',
     );

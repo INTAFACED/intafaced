@@ -23,7 +23,6 @@ function memoryStore(): PopupStore {
   const data = new Map<string, string>();
   return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
 }
-/** A lock that runs one holder at a time, as `navigator.locks` does across tabs. */
 function serialLock(): RunLocked {
   let tail: Promise<unknown> = Promise.resolve();
   return (_name, run) => {

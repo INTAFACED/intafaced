@@ -1,7 +1,3 @@
-//! The grading policy, the late policy and the gradebook of a course staff made (`curriculum/course-gradebook.ts`,
-//! `course-gradebook-math.ts`, `late-policy.ts`). Every figure is a fraction in scaled bigint (10^-18), divided with
-//! the remainder cut. Nothing here stores a learner's score.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use postgres::GenericClient;
@@ -18,35 +14,28 @@ use super::{
 };
 use crate::errors::Refusal;
 
-// A score, a weight and a deduction here are fractions, not money: a plain scaled integer (10^-18) that borrows the
-// ledger client's decimal reading, writing and division through the three helpers below.
 const SCALE: i128 = 1_000_000_000_000_000_000;
 const HOUR_MS: i128 = 3_600_000;
 const DAY_MS: i128 = 86_400_000;
 const CENT: i128 = SCALE / 100;
 
-/// A stored or validated decimal as a scaled fraction (a value the schema or the database already holds to form).
 fn amount(text: &str) -> i128 {
     parse_amount(text).unwrap_or(Amount::ZERO).scaled()
 }
 
-/// A scaled fraction as the shortest decimal string (`formatAmount`).
 pub fn format_fraction(value: i128) -> String {
     format_amount(Amount::from_scaled(value))
 }
 
-/// `a * b / d` on scaled fractions, cut toward zero (`divideScaled`).
 fn fraction_mul_div(a: i128, b: i128, d: i128) -> i128 {
     mul_div_count(a, b, d, Rounding::Trunc)
 }
 
-/// `fractionOf(score, points)`: null when there are no points to divide by.
 pub fn fraction_of(score: &str, points: &str) -> Option<i128> {
     let bottom = amount(points);
     (bottom != 0).then(|| fraction_mul_div(amount(score), SCALE, bottom))
 }
 
-/// `typeAverage(scores, dropLowest)`.
 pub fn type_average(
     scores: &[(String, i128)],
     drop_lowest: i64,
@@ -75,7 +64,6 @@ pub fn type_average(
     )
 }
 
-/// `weightedTotal(types)`.
 pub fn weighted_total(types: &[(String, Option<i128>)]) -> Option<i128> {
     let mut weights: i128 = 0;
     let mut sum: i128 = 0;
@@ -88,12 +76,10 @@ pub fn weighted_total(types: &[(String, Option<i128>)]) -> Option<i128> {
     (weights != 0).then(|| sum / weights)
 }
 
-/// `weightSum(weights)`.
 pub fn weight_sum<'a>(weights: impl Iterator<Item = &'a str>) -> i128 {
     weights.map(amount).sum()
 }
 
-/// `policyOf(row)`: a late policy as the contract carries it, or none.
 pub fn policy_of(grace: Option<&str>, deduction: Option<&str>) -> Option<(String, String)> {
     match (grace, deduction) {
         (Some(g), Some(d)) => Some((format_fraction(amount(g)), format_fraction(amount(d)))),
@@ -110,7 +96,6 @@ fn policy_json(p: Option<&(String, String)>) -> Json {
     })
 }
 
-/// `latePolicyOf(sql, courseId)`.
 pub fn late_policy_of<C: GenericClient>(
     c: &mut C,
     course_id: &str,
@@ -130,7 +115,6 @@ pub fn late_policy_of<C: GenericClient>(
     }
 }
 
-/// `lateScore(entered, points, submittedAt, dueAt, policy)`: the score and, when something was taken off, the entered one.
 pub fn late_score(
     entered: &str,
     points: &str,
@@ -159,7 +143,6 @@ pub fn late_score(
     }
 }
 
-/// A grade type as stored and read back (`normal`).
 fn normal(types: &[Json]) -> Vec<Json> {
     types
         .iter()
@@ -199,7 +182,6 @@ fn normal(types: &[Json]) -> Vec<Json> {
         .collect()
 }
 
-/// `quizScore(policy, attempts)`.
 fn quiz_score(policy: Option<&str>, attempts: &[(i32, i128)]) -> i128 {
     let mut by_number = attempts.to_vec();
     by_number.sort_by_key(|a| a.0);
@@ -222,7 +204,6 @@ struct Item {
     scoring_policy: Option<String>,
 }
 
-/// `items(sql, courseId)`: the course's assignments with a brief and its graded quizzes, in outline order.
 fn items<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Vec<Item>, Refusal> {
     query(
         c,
@@ -259,10 +240,8 @@ const PENDING: Cell = Cell {
     entered: None,
 };
 
-/// A gradebook cell's key: `(itemId, userId)`.
 type CellKey = (String, String);
 
-/// One assignment type's line for a learner: `(id, title, score, counted item ids, dropped item ids)`.
 type TypeRow = (String, String, Option<i128>, Vec<String>, Vec<String>);
 
 fn opt_fraction(f: Option<i128>) -> Json {
@@ -273,7 +252,6 @@ fn strings(v: &[String]) -> Json {
     Json::Array(v.iter().cloned().map(Json::String).collect())
 }
 
-/// `viewIn(sql, courseId)`: the gradebook read on a connection the caller holds.
 pub fn view_in<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Json, Refusal> {
     if first(
         c,
@@ -401,7 +379,6 @@ pub fn view_in<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Json, Ref
         .filter(|i| i.kind == "quiz")
         .map(|i| (i.id.as_str(), i.scoring_policy.as_deref()))
         .collect();
-    // Insertion order matters for the cells only by key, so a map keyed like the TypeScript's suffices.
     let mut graded: Vec<(CellKey, Vec<(i32, i128)>)> = Vec::new();
     for a in &attempts {
         let item_id: String = cell(a, "item_id")?;
@@ -574,7 +551,6 @@ pub fn view_in<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Json, Ref
     ]))
 }
 
-/// `view(courseId)`.
 pub fn view(pool: &Store, course_id: &str) -> Result<Json, Refusal> {
     repeatable_read_only(pool, |tx| view_in(tx, course_id))
 }
@@ -592,7 +568,6 @@ fn lock_course<C: GenericClient>(c: &mut C, course_id: &str) -> Result<(), Refus
     Ok(())
 }
 
-/// `savePolicy(input)`.
 pub fn save_policy(
     pool: &Store,
     course_id: &str,
@@ -699,7 +674,6 @@ pub fn save_policy(
     })
 }
 
-/// `saveLatePolicy(input)`: `policy` is `(graceHours, deductionPerDay)` or none to clear.
 pub fn save_late_policy(
     pool: &Store,
     course_id: &str,

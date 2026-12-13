@@ -1,9 +1,3 @@
-/**
- * A journal kept in the browser's storage (minimal-original-journal), kept in step with the room that shows it
- * (garden/no-effect-in-product): after each commit that brings a new journal (the first included), before paint,
- * `onOpen` reads it; while a journal is open, a `storage` event from another tab for its key (or a cleared storage)
- * calls `onStored`. Callbacks are read fresh each time, so a room passes new closures every render.
- */
 import { useLayoutEffect, useRef } from 'react';
 
 export function useStoredJournal<J extends object>(

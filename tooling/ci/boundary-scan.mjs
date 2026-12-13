@@ -1,47 +1,4 @@
 #!/usr/bin/env node
-/**
- * BOUNDARY AND MONEY-FENCE SCAN.
- *
- * Two fences, both green on main today, so a break is a new break:
- *
- * BOUNDARY (services never reach into each other)
- *   B-deps    no `@intafaced/svc-*` dependency from an app or package, or from one service to another.
- *   B-hops    no non-test source file imports a path that climbs into another service or an app
- *             (`../../svc-x/...`, `services/svc-x/...` inside an import specifier).
- *   B-sql     no non-test service or package source runs SQL against another service's schema (`FROM trade.orders` in
- *             svc-pay). Any string or template is read, so `sql<T>`, `tx`, `.unsafe(...)` and plain strings are all seen.
- *   B-reads   no non-test package reads another service's source from disk (`readFileSync(join(ROOT, 'services', ...))`),
- *             and no service reads another service's directory.
- *   B-cycle   no dependency cycle between workspace packages (`dependencies`, `devDependencies`, `peerDependencies`).
- *   F-vue     no Vue: no `vue`, `vuex`, `nuxt`, `@vue/*`, `@nuxt/*` or `vue-*` dependency in the root package.json or any
- *             workspace package's (the front end is React; AGENTS.md, owner's decisions).
- *
- * MONEY FENCE (one custodial ledger, business-key idempotency)
- *   M-entries no ledger entry (`direction: 'debit'|'credit'`) built in non-test code outside packages/ledger-client and
- *             services/svc-ledger, whether in a literal, pushed onto an array or spread.
- *   M-balance no service migration or drizzle schema creates a balance, available, held, locked, reserved, used or
- *             refunded column (also via ADD COLUMN), or `margin_current`, outside svc-ledger. Counters and mirrors that
- *             exist today are allowlisted by name with a reason.
- *   M-client  outside packages/ledger-client and services/svc-ledger, no `implements LedgerClient`, no object-literal or
- *             cast `LedgerClient`, no factory returning `LedgerClient` that does not use the shared client, and no
- *             `/trpc/post` path literal in a file that does not use the shared client.
- *   M-key     no `randomUUID()`, `Date.now()` or `Math.random()` inside an `idempotencyKey` expression, including one
- *             that spans lines or goes through a local variable, in service or ledger-client code.
- *
- * The duplicate kinds this scan once counted against a committed baseline (local 10n ** 18n scales, result?.data unwraps,
- * padEnd parsers, timeout-less fetch) are kinds of the lint rule garden/use-shared-helper now, held kind by kind by
- * tooling/ci/lint-ratchet.mjs.
- *
- * Known limits (a regex scan, not a parser): a SQL string built by concatenation, a second table after a comma in FROM,
- * a key made by destructuring, a default parameter, a reassigned variable or a function other than randomUUID, Date.now and
- * Math.random, an arrow-function LedgerClient factory, and a file path held in a variable are not seen. The Sonnet and
- * Opus reviews on each PR are the second line for those.
- *
- * Known exceptions live in `tooling/ci/boundary-allow.json`, each with a written reason. An entry that no longer
- * matches anything warns with the line to delete (a fix never fails the build; owner decision 2026-10-27).
- *
- *   node tooling/ci/boundary-scan.mjs
- */
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -78,7 +35,6 @@ function* walk(dir) {
   }
 }
 
-/** Schema names that belong to services: `mining_pool`, `trade`, … read from the dev bootstrap. */
 export function loadSchemas(root = ROOT) {
   const f = join(root, 'tooling/infra/postgres-init/01-service-schemas.sql');
   if (!existsSync(f)) return [];
@@ -91,13 +47,8 @@ export function schemaOf(serviceDir) {
   return serviceDir.replace(/^svc-/, '').replace(/-/g, '_');
 }
 
-/** The most characters `keyExpression` reads after the `:` or `=`, strings included, so the scan stays linear. */
 export const KEY_EXPR_CAP = 2000;
 
-/**
- * The expression after `idempotencyKey` (`: expr`, `= expr`), across lines, up to the `,` `;` or closing bracket that ends
- * it. Returns '' for a shorthand property (`{ idempotencyKey }`) and null when the word is not a key being set.
- */
 export function keyExpression(code, from) {
   let i = from;
   while (/\s/.test(code[i] ?? '')) i += 1;
@@ -127,7 +78,6 @@ export function keyExpression(code, from) {
   return code.slice(start, i);
 }
 
-/** Findings for one source text. `ctx` = { rel, group, service } where service is `svc-x` for services/svc-x files. */
 export function checkSource(text, ctx, schemas) {
   const code = stripComments(text);
   const out = [];
@@ -144,16 +94,12 @@ export function checkSource(text, ctx, schemas) {
 
   if (ctx.group === 'services' || ctx.group === 'packages') {
     const own = ctx.service ? schemaOf(ctx.service) : null;
-    // Read the whole text, not only sql`...`: generic tags (sql<T>`...`), tx`...`, .unsafe('...') and plain strings all count.
-    // After FROM or JOIN a trailing `(` is a function call (prose like `ledger.balance(x)`); after INTO, UPDATE or
-    // TRUNCATE it is a column list (`INSERT INTO trade.orders(id)`), so only the first pair excludes it.
     const TABLE =
       /\b(?:FROM|JOIN)\s+"?([a-z_]+)"?\."?[a-z_]+"?(?![a-z_"(])|\b(?:INTO|UPDATE|TRUNCATE(?:\s+TABLE)?)\s+"?([a-z_]+)"?\."?[a-z_]+"?(?![a-z_"])/gi;
     for (const q of code.matchAll(TABLE)) {
       const schema = (q[1] ?? q[2]).toLowerCase();
       if (schema !== own && schemas.includes(schema)) add('B-sql', `queries ${schema}.* from ${ctx.service ?? ctx.rel}`);
     }
-    // A package or service reading another service's files from disk (honesty checks, doc scrapers) is a hidden dependency.
     for (const m of code.matchAll(/\b(?:readFileSync|readFile|existsSync|readdirSync|readdir|statSync)\s*\(([^)\n]*)/g)) {
       const arg = m[1];
       const other = [...arg.matchAll(/\bsvc-[a-z0-9-]+/g)].find((x) => x[0] !== ctx.service);
@@ -165,7 +111,6 @@ export function checkSource(text, ctx, schemas) {
   const ledgerOwner = ctx.rel.startsWith('packages/ledger-client/') || ctx.rel.startsWith('services/svc-ledger/');
   const sharedClient = /\b(?:createHttpLedgerClient|createLedgerTransport)\b/.test(code);
   if (!ledgerOwner && ctx.group !== 'apps') {
-    // A ledger entry carries `direction: 'debit'|'credit'`. A type union (`direction: 'debit' | 'credit'`) is not a value.
     if (/\bentries\s*:\s*\[[^\]]{0,300}?\bdirection\s*:/.test(code) || /\bdirection\s*:\s*['"`](?:debit|credit)['"`](?!\s*\|)/.test(code))
       add('M-entries', 'builds a ledger entry (direction debit/credit) inline');
   }
@@ -179,8 +124,6 @@ export function checkSource(text, ctx, schemas) {
   }
 
   if (ctx.group === 'services' || ctx.rel.startsWith('packages/ledger-client/')) {
-    // A local assigned from a random or clock value is just as unstable as an inline call. Only the nearest earlier
-    // declaration of the name counts, within 4000 characters, so an unrelated variable of the same name elsewhere is not hit.
     const RANDOM = /\brandomUUID\s*\(|\bDate\.now\s*\(|\bMath\.random\s*\(/;
     const decls = [...code.matchAll(/\b(?:const|let|var)\s+(\w+)\s*(?::[^=\n]+)?=\s*([^;\n]*)/g)].map((d) => ({
       name: d[1],
@@ -211,15 +154,12 @@ export function checkSource(text, ctx, schemas) {
   return out;
 }
 
-/** Column names that look like a service keeping its own money: balance, available, held, locked, reserved, used, refunded. */
 const MONEY_NAME =
   '[a-z_]*(?:balance|available)[a-z_]*|(?:[a-z_]*_)?(?:held|locked|reserved|used|refunded)(?:_[a-z_]*)?|hold_amount|margin_current';
 const MONEY_NOT = /_(?:count|at|id|seq|bps|ratio|pct)$/;
 const COLUMN_TYPE =
   '(?:numeric|bigint|integer|int|int4|int8|smallint|decimal|money|real|float4|float8|double\\s+precision|varchar|text)\\b';
-// `"name" numeric(...)` at the start of a line, or `ADD COLUMN [IF NOT EXISTS] name numeric` anywhere.
 const BALANCE_COLUMN = new RegExp(`(?:^\\s*|\\bADD\\s+COLUMN\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?)"?(${MONEY_NAME})"?\\s+${COLUMN_TYPE}`, 'i');
-// drizzle: numeric('balance', ...) / bigint("held", ...)
 const SCHEMA_COLUMN = new RegExp(
   '\\b(?:numeric|bigint|integer|decimal|text|real|varchar|smallint|doublePrecision)\\(\\s*[\'"`](' + MONEY_NAME + ')[\'"`]',
   'gi',
@@ -234,7 +174,6 @@ export function checkMigration(text, ctx) {
   return out;
 }
 
-/** The same check over a drizzle table definition (`src/db/schema.ts`). */
 export function checkSchemaTs(text, ctx) {
   const out = [];
   for (const m of stripComments(text).matchAll(SCHEMA_COLUMN)) {
@@ -243,7 +182,6 @@ export function checkSchemaTs(text, ctx) {
   return out;
 }
 
-/** Dependency cycles between workspace packages (an edge for every kind of dependency, as turbo sees them). */
 export function findCycles(graph) {
   const cycles = [];
   const state = new Map();
@@ -283,10 +221,8 @@ function workspaceCycles(root) {
 }
 
 const DEP_KINDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
-/** A Vue package: the front end is React (AGENTS.md, the owner's decisions), so none may come back. */
 const VUE_PACKAGE = /^(?:vue|vuex|nuxt)$|^@(?:vue|nuxt)\/|^vue-/;
 
-/** The F-vue findings of one package.json. */
 export function vueDeps(file, json) {
   return DEP_KINDS.flatMap((k) =>
     Object.keys(json[k] ?? {})
@@ -352,7 +288,6 @@ export function scan(root = ROOT) {
   return { findings, files, schemas: schemas.length };
 }
 
-/** Splits findings into the ones the allowlist covers and the ones it does not, and lists allow entries that matched nothing. */
 export function applyAllow(findings, allow) {
   const used = new Set();
   const open = [];
@@ -375,7 +310,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const allow = existsSync(join(ROOT, ALLOW_FILE)) ? JSON.parse(readFileSync(join(ROOT, ALLOW_FILE), 'utf8')).allow : [];
   const { open: openFindings, stale } = applyAllow(findings, allow);
   const open = openFindings;
-  // A stale allow entry is a fix nobody recorded: it warns, naming the line to delete (owner decision 2026-10-27).
   for (const a of stale) {
     const msg = `stale in ${ALLOW_FILE}: [${a.rule}] ${a.file} matches nothing; delete it.`;
     console.log(process.env.GITHUB_ACTIONS ? `::warning title=Boundary scan::${msg}` : `  ! ${msg}`);

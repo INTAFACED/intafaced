@@ -159,7 +159,6 @@ describe('request forms per type (SP-tickets-03)', () => {
       formRevision: 1,
       values: { model: 'P7', amount: '12.50' },
     });
-    // A replay of the key answers the first request and keeps its first answers.
     const again = await me.create({
       ...base,
       clientRequestId: 'c1',
@@ -236,11 +235,9 @@ describe('request forms per type (SP-tickets-03)', () => {
     };
     const invalid = { message: 'support.form_definition_invalid' };
     await expect(l.defineRequestField({ ...def('model'), retired: true })).rejects.toMatchObject(invalid);
-    // Dropping the option a dependent field and a showWhen name is refused.
     await expect(l.defineRequestField({ ...def('device'), options: [{ value: 'computer', label: 'Computer' }] })).rejects.toMatchObject(
       invalid,
     );
-    // Retire the form first; then the fields go, dependent before parent, and the form can still be retired again.
     await l.defineRequestForm({ id: form.id, name: form.name, fields: form.fields, retired: true, expectedRevision: 1, reason: R });
     await expect(l.defineRequestField({ ...def('device'), retired: true })).rejects.toMatchObject(invalid);
     for (const id of ['system', 'model', 'amount', 'device']) await l.defineRequestField({ ...def(id), retired: true });
@@ -257,7 +254,6 @@ describe('request forms per type (SP-tickets-03)', () => {
       clientRequestId: 'crash-1',
       form: { formId: 'device-problem', values: { device: 'computer', system: 'windows' } },
     };
-    // The first try writes the ticket and then fails before the answers are kept.
     const record = store.recordValues.bind(store);
     store.recordValues = async () => {
       throw new Error('crash between writes');
@@ -269,7 +265,6 @@ describe('request forms per type (SP-tickets-03)', () => {
     await l.defineRequestForm({ id: form.id, name: form.name, fields: form.fields, retired: true, expectedRevision: 1, reason: R });
     expect((await me.create(send)).id).toBe(made.id);
     expect(await me.listMine({ limit: 10 })).toHaveLength(1);
-    // A new key on the retired form is refused.
     await expect(me.create({ ...send, clientRequestId: 'crash-2' })).rejects.toMatchObject({ message: 'support.form_unknown' });
   });
 

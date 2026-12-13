@@ -16,10 +16,6 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   };
 }
 
-/**
- * Share-link store. No URL means every share call refuses by name. Pool size is never invented.
- * The rate, the window and the embed origins are owner settings read beside this store, never defaulted here.
- */
 export function openShareRepository(env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined }): {
   repository: ShareRepository;
   close: () => Promise<void>;

@@ -1,7 +1,3 @@
-/**
- * §28 / PTX-M22-R07 — venue outage, timeout, and missing fill reports are not
- * a successful arb and never invent a fill. Duplicate recovery is idempotent.
- */
 import { compare, formatAmount, isNegative, isZero, parseAmount } from '@intafaced/ledger-client';
 import { ARB_LEGS_ATOMIC, reduceArbLegGroup, type ArbLegGroupResult, type ArbLegResult } from './arb-legs.js';
 
@@ -73,10 +69,6 @@ function parseFill(venueId: string, fillId: string, clientOrderId: string, amoun
   }
 }
 
-/**
- * Map a venue/adapter observation onto a leg. Outage, timeout, degraded, and a
- * fill_report missing identity/amount stay unknown with `fill: null` — never APPLIED.
- */
 export function observeArbLeg(input: ObserveArbLegInput): ObserveArbLegResult {
   const { side, venueId, signal } = input;
   if (signal.kind === 'refused') {
@@ -93,7 +85,6 @@ export function observeArbLeg(input: ObserveArbLegInput): ObserveArbLegResult {
   return unknownLeg(side, venueId);
 }
 
-/** Same fillId is one fill. A conflicting amount does not create a second fill. */
 export function recoverArbFills(journal: readonly ArbFillFact[], incoming: readonly ArbFillFact[]): RecoverArbFillsResult {
   const byId = new Map<string, ArbFillFact>();
   for (const fact of journal) byId.set(fact.fillId, fact);
@@ -119,12 +110,6 @@ export function recoverArbFills(journal: readonly ArbFillFact[], incoming: reado
   return { journal: [...byId.values()], newlyApplied, duplicatesIgnored, conflicts };
 }
 
-/**
- * Record venue observations into the arb group and fill journal.
- * A dead/degraded venue cannot become group success or an invented fill.
- * A non-empty amount conflict is not group success either. The first amount
- * stays on the journal and the conflict row stays; neither amount wins.
- */
 export function recordArbVenueLegs(input: RecordArbVenueLegsInput): RecordArbVenueLegsResult {
   const observed = input.observations.map(observeArbLeg);
   const legs = observed.map((row) => row.leg);

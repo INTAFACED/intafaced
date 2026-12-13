@@ -1,9 +1,3 @@
-/**
- * Closing one copied position on Postgres (CB-copy-10): the copied positions read from the follower's own orders and
- * fills, the close placed once per key at the protection floor, a retry after an unknown outcome sending the same
- * order, a typed refusal leaving nothing behind, and a flatten after a close never selling the closed coin again.
- * Docker is not started; TEST_DATABASE_URL is moved onto `intafaced_test` as the other copy suites do.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
@@ -26,7 +20,6 @@ import { recordCopySkip } from './skip-log.js';
 import type { LeaderFill } from './copy-service.js';
 import type { StepUpCheck } from '@intafaced/contracts';
 
-/** Identity's step-up, approving: these tests are about the close-all itself (the gate's own tests are in copy-flatten-step-up.test.ts). */
 const approveStepUp: StepUpCheck = { require: async () => ({ stepUpEventId: 'appr-test', consumedAt: null, replayed: false }) };
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -96,7 +89,6 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     `;
   });
 
-  /** A filled order of the follower's, with its fill; a copied buy or sell also gets its copy_placed_mirrors row. */
   async function filledOrder(input: { followId?: string; side: 'buy' | 'sell'; qty: string; at: string; clientOrderId?: string }) {
     const orderId = randomUUID();
     const leaderFillId = `leader-${randomUUID()}`;
@@ -128,7 +120,6 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     return { orderId, leaderFillId };
   }
 
-  /** Marks a placed close order filled, as the matching engine would. */
   async function fillOrder(orderId: string, qty: string) {
     seq += 1;
     await db!.sql`UPDATE trade.orders SET filled_qty = ${qty}, status = 'filled' WHERE id = ${orderId}`;
@@ -148,7 +139,6 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
       calls.push(input);
       const failure = opts.fail?.();
       if (failure) throw failure;
-      // The spot path's own once-per-client-id: the same client id is the same order.
       const orderId = orderIdFor(who.userId, input.marketId!, input.clientOrderId);
       await db!.sql`
         INSERT INTO trade.orders (
@@ -214,7 +204,6 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     const first = await box.copy.closePosition(principal, { followId, positionId: bought.orderId });
     const key = `copy.close:${followId}:${bought.leaderFillId}`;
     expect(first).toMatchObject({ qty: '0.5', duplicate: false, orderId: orderIdFor(FOLLOWER, BTC_ID, copyCloseClientOrderId(key)) });
-    // Floor: best bid 100 less 1% is 99.
     expect(box.calls.map((c) => [c.side, formatAmount(c.qty), formatAmount(c.price), c.clientOrderId])).toEqual([
       ['sell', '0.5', '99', copyCloseClientOrderId(key)],
     ]);
@@ -289,7 +278,6 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     const followId = await follow(box.copy);
     const bought = await filledOrder({ followId, side: 'buy', qty: '0.5', at: '2026-10-24T08:00:01Z' });
     const key = `copy.close:${followId}:${bought.leaderFillId}`;
-    // The follow's own row under this key, whose copied buy no longer joins: the follow's read of its closes skips it.
     await db!.sql`
       INSERT INTO trade.copy_close_orders (close_key, follow_id, leader_fill_id, follower_order_id, client_order_id, qty, price)
       VALUES (${key}, ${followId}, 'fill-without-a-copied-buy', ${randomUUID()}, 'recorded-before', '0.4', '99')
@@ -339,7 +327,6 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     expect(box.calls.map((c) => formatAmount(c.qty))).toEqual(['0.2', '0.3']);
   });
 
-  /** The leader's sell of 0.5 BTC on the follow's market. */
   const leaderSell = (fillId: string): LeaderFill => ({
     fillId,
     userId: LEADER,
@@ -365,7 +352,6 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     const sells = await db!.sql`SELECT id FROM trade.orders WHERE side = 'sell' ORDER BY id`;
 
     await expect(planSell(box.copy, followId, 'lead-sell-after-close')).rejects.toMatchObject({ code: 'trade.copy_position_closed' });
-    // Only the follower's own close was ever placed; no sell order was added and the ledger reads the same, exactly.
     expect(box.calls).toHaveLength(1);
     expect(await db!.sql`SELECT id FROM trade.orders WHERE side = 'sell' ORDER BY id`).toEqual(sells);
     expect(await box.ledger.balances('user', FOLLOWER)).toEqual(holdings);

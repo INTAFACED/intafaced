@@ -1,20 +1,6 @@
 import type { Sql } from 'postgres';
 import { apiKeyExpired } from './expire-api-key.js';
 
-/**
- * PLACE DOOR for one API key or one session.
- *
- * After the user revokes either credential it cannot place, and its private
- * stream/COD must not keep firing as live. Fail-closed:
- *   - missing / empty / unknown id → denied (no existence oracle)
- *   - revoked (session also: expired) → revoked
- *   - API key past expiresAt → revoked (no invented clock; uses the stored instant)
- *
- * Ownership snapshots are { id, userId, revoked } plus stored bind lists.
- * Empty arrays stay empty (unset). Unbound account and missing expiry are
- * omitted — never invent localhost, a product, an account, or a clock.
- * No permission scopes flatten (`productScopes` is the restriction list).
- */
 export type ApiKeyOwnershipSnapshot = {
   id: string;
   userId: string;

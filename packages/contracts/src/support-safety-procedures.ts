@@ -8,9 +8,6 @@ import {
   supportScamReportInputSchema,
 } from './support-safety.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-support `safety.*`, one record per call: svc-support mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
 
 export const SUPPORT_SAFETY_MINE = defineProcedure({
@@ -25,7 +22,6 @@ export const SUPPORT_SAFETY_MINE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The owner's money-mule policy, or that none is published (public: the policy page reads it signed out too). */
 export const SUPPORT_SAFETY_MULE_POLICY = defineProcedure({
   ...base,
   name: 'support.safety.mulePolicy',
@@ -78,7 +74,6 @@ export const SUPPORT_SAFETY_REPORT_BEREAVEMENT = defineProcedure({
   ],
 });
 
-/** A scam report with its amount and the transfer it went out on (BK-safe-02, J-bank-18 #3), acknowledged once. */
 export const SUPPORT_SAFETY_REPORT_SCAM = defineProcedure({
   ...base,
   name: 'support.safety.reportScam',

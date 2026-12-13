@@ -6,7 +6,6 @@ import { useCandles, useMarkets, useMovers, usePortfolio, useSparklines, useTick
 import { createPoller, setDefaultPoller } from './poll';
 import type { Loadable } from './types';
 
-/** Server rendering reads each hook's first snapshot without starting any polling (no subscribe, no request). */
 function firstRender() {
   const seen: Record<string, Loadable<unknown>> = {};
   function Probe() {

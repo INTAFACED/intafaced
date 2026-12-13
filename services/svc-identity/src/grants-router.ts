@@ -3,7 +3,6 @@ import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { revokeCauseOf } from './auth/revoke-all-api-keys.js';
 
-/** The name the account page shows for what a key is. */
 const connectedApp = z.object({
   id: z.string().guid(),
   kind: z.literal('api-key'),
@@ -31,12 +30,6 @@ type Row = {
   ip_allowlist: string[] | null;
 };
 
-/**
- * Connected apps and API access. Only the caller's own live API keys are listed. No third-party
- * app can be authorised yet, so there are no OAuth grants and the answer says that instead of
- * showing an empty list that could be read as "none yet". Revoke goes through the same row update
- * as `apiKeys.revoke`, scoped to the caller, so another account's key looks like a key that does not exist.
- */
 export function createGrantsRouter(sql: Sql) {
   return router({
     grants: router({
@@ -85,7 +78,6 @@ export function createGrantsRouter(sql: Sql) {
         .input(z.object({ keyId: z.string().guid() }).strict())
         .output(z.object({ keyId: z.string().guid(), revoked: z.literal(true), alreadyRevoked: z.boolean() }).strict())
         .mutation(async ({ ctx, input }) => {
-          // A key or sub-account may switch off a sibling key; the list then says so instead of "Revoked by you".
           const updated =
             revokeCauseOf(ctx.principal) === 'delegate'
               ? await sql`

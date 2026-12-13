@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * The backend slice scaffold. Writes the files a new backend part of a slice starts from, already on the kit:
- *
- *   services/<service>/drizzle/<UTC stamp>_<name>.sql and .down.sql   one table, owner-scoped, timestamps
- *   services/<service>/src/<dir>/<name>.ts                            refusals, the store, an owner value
- *   services/<service>/src/<dir>/<name>-router.ts                     tRPC procedures: scope, owner check, typed refusals
- *   services/<service>/src/<dir>/<name>.db.test.ts                    the happy path, every failure branch, the invariant
- *
- * The files pass as written, so the slice starts green and every change after is the slice's own. It prints the lines
- * still to add by hand (the router mount, the env value, the TEST owner value): shared files stay one import line each.
- *
- *   pnpm --filter @intafaced/service-kit slice:new -- --service svc-academy --name grade-reports \
- *     --dir curriculum --slice AC-assignments-04 [--area academy] [--scope academy] [--dry-run]
- *
- * It never writes a ledger call: a slice that moves money adds a `packages/ledger-client` recipe by hand.
- */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -22,7 +6,6 @@ import { SCOPES } from '@intafaced/auth';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-/** `20261027063012`, the UTC second the migration is written (`tooling/ci/migration-check.mjs` rule 4). */
 export function migrationStamp(now = new Date()) {
   return now.toISOString().replace(/[-:T]/g, '').slice(0, 14);
 }
@@ -38,7 +21,6 @@ const snake = (name) => words(name).join('_');
 
 const FLAGS = ['service', 'name', 'slice', 'dir', 'area', 'scope'];
 
-/** Names the templates already use: a slice named for one would declare it twice or shadow it. */
 const RESERVED = new Set([
   'sql',
   'stored',
@@ -82,7 +64,6 @@ export function parseArgs(argv) {
   return out;
 }
 
-/** The names one slice's files share, worked out once. */
 export function sliceNames(opts) {
   const table = snake(opts.name);
   return {
@@ -95,7 +76,6 @@ export function sliceNames(opts) {
   };
 }
 
-/** Every file the scaffold writes, as { path (from the repo root), text }. Pure, so the test reads it. */
 export function sliceFiles(opts, now = new Date()) {
   const { service, name, slice, area, scope } = opts;
   const { table, Name, name_, capEnv, code } = sliceNames(opts);
@@ -268,7 +248,6 @@ describe('${slice} ${name.replace(/-/g, ' ')}', () => {
   ];
 }
 
-/** What the builder adds by hand, in the shared files, one line each where it can be. */
 export function nextSteps(opts) {
   const { service } = opts;
   const { Name, name_, capEnv, module } = sliceNames(opts);
@@ -282,7 +261,6 @@ export function nextSteps(opts) {
   ];
 }
 
-/** The repo's own Prettier settings, so the files pass the format check as written. SQL is left as written. */
 async function formatted(file, cwd) {
   if (!file.path.endsWith('.ts')) return file.text;
   const prettier = await import('prettier');
@@ -292,7 +270,6 @@ async function formatted(file, cwd) {
 
 export async function main(argv, cwd = ROOT, now = new Date()) {
   const opts = parseArgs(argv);
-  // The scaffold only checks the target folder exists and writes new files into it; it reads no service's source.
   const target = join(cwd, 'services', opts.service);
   if (!existsSync(target)) throw new Error(`slice:new: services/${opts.service} does not exist`);
   const files = sliceFiles(opts, now);

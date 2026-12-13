@@ -7,7 +7,6 @@ import { enquiryIdFromSearch, signInHref } from '@/lib/crm-return';
 import { founderName, useFounderOwners } from './founder-names';
 
 const WARN_MS = 10 * 60_000;
-/** What the bar says about the session clock. `now` is null until the browser has mounted, so server and browser markup match. */
 export function sessionStatus(expiresAt: string, now: number | null): { text: string; warning: boolean; expired?: boolean } | null {
   if (now === null) return null;
   const left = Date.parse(expiresAt) - now;
@@ -47,7 +46,6 @@ export function FounderSessionBar({ csrf, userId, expiresAt }: { csrf: string; u
         disabled={busy}
         onClick={async () => {
           setBusy(true);
-          // Signing out is explicit intent: nothing typed in this tab is kept for the next person, even if the server call fails.
           clearAllDrafts(browserDraftStorage());
           try {
             const response = await fetch('/api/session', { method: 'DELETE', headers: { 'x-intafaced-csrf': csrf } });

@@ -5,15 +5,6 @@ import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-sess
 import { RESTORE_NO, refusalWords, startKey, stepKey } from '@/lib/restore/model';
 import { restoreTreasuryCall, restoreWritesParked } from '@/lib/restore/treasury';
 
-/**
- * Restore desk writes for the signed-in founder: start a run, record a step (svc-ops `restore.*`, admin:treasury), on the
- * treasury transport and only while that founder holds it (`@/lib/restore/treasury`). Stamps and finalize need a
- * second founder, so they go through `/api/restore/approvals`. The keys are business
- * keys built here from the restore number and step, so a repeated press or a retry returns the stored row. svc-ops decides the
- * order, the joint check and the second founder; this route only carries the call and says what came back. A reply that never
- * arrived is reported as unknown, never as failed, and is never sent again on its own.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

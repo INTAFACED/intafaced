@@ -1,12 +1,6 @@
 import { testNetworksAllowed } from '@intafaced/config';
 import type { IdentityEmbeddedWalletRoute } from '@intafaced/contracts/identity-embedded-wallet-procedures';
 
-/**
- * Which accounts get their new wallet at the labelled TEST provider while a beta runs the owner's paid provider.
- * `walkers` is the email local-part prefix every automated walk signs up under; `ownerWalk` is the one walker account
- * opted in to the owner's provider, so a single walk can pass there before invites open. Both blank: every account goes
- * to the owner's provider, as before.
- */
 export interface EmbeddedWalletRouteSetting {
   readonly walkers: string | null;
   readonly ownerWalk: string | null;
@@ -27,11 +21,6 @@ function testValue(setting: { name: string; raw: string | undefined; allowed: bo
   return inner;
 }
 
-/**
- * `IDENTITY_EMBEDDED_WALLET_WALKERS` (`TEST:<local-part prefix>`) and `IDENTITY_EMBEDDED_WALLET_OWNER_WALK`
- * (`TEST:<email>`), read once at boot from the raw env. A TEST value anywhere but the local test stack or the beta posture
- * refuses to boot; the opt-in without the walkers' prefix refuses too, since it would change nothing.
- */
 export function embeddedWalletRouteFromSettings(
   walkersRaw: string | undefined,
   ownerWalkRaw: string | undefined,
@@ -50,11 +39,6 @@ export function embeddedWalletRouteFromSettings(
   return { walkers, ownerWalk };
 }
 
-/**
- * Where the account with `email` gets its new wallet. With no walkers' prefix set, the owner's provider. With one, an
- * account whose email starts with it gets the TEST provider, except the one opted-in account; an account with no email
- * is no invited tester's, so it gets the TEST provider too.
- */
 export function embeddedWalletRouteFor(setting: EmbeddedWalletRouteSetting, email: string | null): IdentityEmbeddedWalletRoute {
   if (!setting.walkers) return 'owner';
   const address = email?.trim().toLowerCase() ?? '';

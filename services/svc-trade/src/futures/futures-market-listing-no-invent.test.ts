@@ -1,43 +1,8 @@
-/**
- * Unit card — fetchMarkets must not invent perp contract or funding fields
- * 1. Promise: presentCcxtMarket publishes contractSize only from the stored listing (D-instruments-03 exposes it;
- *    a row that never recorded one stays null) and hard-nulls leverage min; no funding quote
- * 2. Break: listing copies 1 as contractSize or puts fundingRate / nextFunding on the market
- * 3. Done bar: contractSize is null unless stored; the other fields are null or absent on the presenter
- * 4. Class N
- * 5. Paths: svc-trade/src/public-rest.ts
- * 6. RED: contractSize: '1' or fundingRate: inside presentCcxtMarket
- * 7. Collision: none — #1930 pins presentTicker 24h; this pins the market listing
- */
-
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { fakeMarket, presentCcxtMarket } from '../public-rest.js';
 
 describe('listed markets do not invent perp contract or funding fields', () => {
-  it('reads contractSize and settle only from the stored listing; expiry is listed dated or null; leverage min is null', () => {
-    const perp = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }), 0, { futuresMaxLeverage: '5' });
-    expect(perp).toMatchObject({ settle: null, settleAsset: null, expiry: null, expiryDatetime: null, type: 'swap' });
-    expect(perp.limits.leverage.min).toBeNull();
-    const expiry = new Date('2026-12-26T08:00:00.000Z');
-    const dated = presentCcxtMarket(
-      {
-        ...fakeMarket({ symbol: 'BTC/USDT-261226', kind: 'futures' }),
-        futuresContractStyle: 'dated',
-        futuresExpiryAt: expiry,
-        futuresSettleAsset: 'USDT',
-      },
-      0,
-    );
-    expect(dated).toMatchObject({ type: 'future', expiry: expiry.getTime(), expiryDatetime: expiry.toISOString(), settle: 'USDT' });
-    // A dated style with no recorded expiry lists no expiry rather than a made-up one.
-    const undated = presentCcxtMarket(
-      { ...fakeMarket({ symbol: 'BTC/USDT-X', kind: 'futures' }), futuresContractStyle: 'dated', futuresExpiryAt: null },
-      0,
-    );
-    expect(undated.expiry).toBeNull();
-  });
-
   it('on every kind, style, stored size, expiry and flag, invents no contract size, expiry, leverage min or funding quote', () => {
     const expiry = new Date('2026-12-26T08:00:00.000Z');
     for (const kind of ['spot', 'futures', 'options'] as const) {

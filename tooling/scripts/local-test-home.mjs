@@ -15,7 +15,6 @@
  * run drafts a fresh one. Every figure here is an illustrative TEST value.
  */
 
-// The Home's TEST values live in local-test-facts.mjs, so the journeys read them without this script.
 import {
   HOME_PARTNER_ASSET,
   HOME_PARTNER_AMOUNT,
@@ -38,16 +37,11 @@ export {
   HOME_NOTICE_TITLE,
   HOME_NOTICE_DAYS,
 };
-/** svc-notify's inbox row for a person-to-person payment received (services/svc-notify/src/events.ts). */
 export const TRANSFER_RECEIVED_KIND = 'pay.transfer_received';
-/** The one payment founder b makes to founder a: its business key, so a second run is the same payment. */
 export const HOME_TRANSFER_ID = 'local-test-home:transfer:v1';
-/** Each founder's TEST funding at the partner, once per fund id (`testPartner.fund`). */
 export const HOME_FUND_IDS = Object.freeze({ a: 'local-test-home:fund:a:v1', b: 'local-test-home:fund:b:v1' });
-/** The TEST venue deposit's fixed reference, so a second run credits nothing. */
 export const HOME_VENUE_REF = 'local-test-home:venue-deposit:v1';
 export const NOTICE_WINDOW_MS = HOME_NOTICE_DAYS * 24 * 60 * 60_000;
-/** How long `home` waits for svc-notify's row after the payment. */
 const WAIT_MS = 150_000;
 
 const data = (res, what) => {
@@ -58,12 +52,6 @@ const data = (res, what) => {
 
 const refusalCode = (res) => res.json?.error?.data?.cause?.code ?? res.json?.error?.data?.intafacedCode ?? null;
 
-/**
- * Confirms founder b's TEST payment when svc-bank requires money-out step-up (BANK_STEP_UP_MONEY_OUT=required):
- * stepUp.begin bound to the exact fields svc-bank hashes, then stepUp.complete with a fresh TOTP step. One
- * `auth.mfa_invalid` (spent/skewed step) advances past any step identity can hold and retries once on the same
- * pending challenge. Never runs when the bank already accepted the send (so step-up off spends no TOTP step).
- */
 async function confirmTransferStepUp(home, transfer, assetId) {
   if (typeof home.sender.totp !== 'function') {
     throw new Error(`${home.sender.handle} cannot confirm bank transfers.toUser step-up without a second factor`);
@@ -110,13 +98,11 @@ async function confirmTransferStepUp(home, transfer, assetId) {
   return data(completed, 'identity stepUp.complete').stepUpApprovalId;
 }
 
-/** The transfer-received rows in founder a's inbox that svc-notify filed for the seeded payment. */
 async function receivedRows(home) {
   const page = data(await home.edge.query('notify', 'notify.list', { limit: 100 }, home.founder.token), 'notify.list');
   return page.items.filter((item) => item.kind === TRANSFER_RECEIVED_KIND && item.params?.transferId === HOME_TRANSFER_ID);
 }
 
-/** The published TEST notice that is open now (started, not ended), or null. */
 async function seededNotice(home) {
   const rows = data(await home.edge.query('notify', 'notify.notices', { kind: 'announcement', limit: 100 }), 'notify.notices');
   const now = home.now();
@@ -135,7 +121,6 @@ async function until(home, read, done) {
   return value;
 }
 
-/** A founder's bank money held at the TEST partner (the launch model), paid TEST money there once per fund id. */
 async function partnerFunded(home, who, fundId, amount) {
   data(await home.edge.mutate('bank', 'testPartner.set', { custody: 'off' }, who.token), `testPartner.set for ${who.handle}`);
   return data(
@@ -144,13 +129,11 @@ async function partnerFunded(home, who, fundId, amount) {
   );
 }
 
-/** A founder's main space in the partner's asset, as their own bank reads it, or null. */
 async function mainSpace(home, who) {
   const spaces = data(await home.edge.query('bank', 'spaces.list', { limit: 200 }, who.token), `spaces.list for ${who.handle}`);
   return spaces.find((space) => space.kind === 'primary' && space.assetId === HOME_PARTNER_ASSET) ?? null;
 }
 
-/** What the TEST partner says founder a holds there in its asset, from founder a's own bank read, or null. */
 async function partnerHolding(home) {
   const space = await mainSpace(home, home.founder);
   return space?.heldAt ? { label: space.heldAt.label, amount: space.balance } : null;
@@ -175,20 +158,13 @@ async function applyNotice(home, noticeMs) {
   return { notice: 'published', id: published.id };
 }
 
-/**
- * Makes Home's TEST content and waits for the inbox row. Returns report lines. `home` is the live wiring
- * (`homeDeps` in local-test-seed.mjs) or a test's stand-in. `noticeMs` is how long a newly drafted notice stays open
- * (a journey passes minutes, so the board it shares with other journeys empties soon after).
- */
 export async function applyHome(home, { noticeMs = NOTICE_WINDOW_MS } = {}) {
   if (!Number.isSafeInteger(noticeMs) || noticeMs < 60_000 || noticeMs > NOTICE_WINDOW_MS) {
     throw new Error(`the TEST notice window must be a whole number of ms from 1 minute to ${HOME_NOTICE_DAYS} days`);
   }
-  // Founder a's TEST wallet, funded on the TEST chain once, and its TEST venue funds under one fixed reference.
   const wallet = await home.wallet();
   const gas = await home.fundWallet(wallet.address);
   const venue = await home.venueDeposit(wallet.address, HOME_VENUE_ASSET, HOME_VENUE_AMOUNT, HOME_VENUE_REF);
-  // Both founders' bank money at the TEST partner, and founder b's one TEST payment to founder a, which the partner moves.
   await partnerFunded(home, home.founder, HOME_FUND_IDS.a, HOME_PARTNER_AMOUNT);
   await partnerFunded(home, home.sender, HOME_FUND_IDS.b, HOME_SENDER_AMOUNT);
   const from = await mainSpace(home, home.sender);
@@ -216,7 +192,6 @@ export async function applyHome(home, { noticeMs = NOTICE_WINDOW_MS } = {}) {
     (found) => found.length > 0,
   );
   if (rows.length !== 1) throw new Error(`founder a's inbox has ${rows.length} rows for the TEST payment, not 1`);
-  // The notice is published last, so a short window starts only once the money and the row are there.
   const notice = await applyNotice(home, noticeMs);
   return [
     `home wallet: ${wallet.address} on the TEST chain, ${gas}`,
@@ -227,7 +202,6 @@ export async function applyHome(home, { noticeMs = NOTICE_WINDOW_MS } = {}) {
   ];
 }
 
-/** What Home's TEST content is on this stack, read back from its sources; no content is written (the founders sign in). */
 export async function homeStatus(home) {
   const wallet = await home.knownWallet();
   const venue = wallet ? await home.venueBalance(wallet.address, HOME_VENUE_ASSET) : null;

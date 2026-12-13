@@ -6,18 +6,6 @@ import type { UserVenueAccount } from '@intafaced/venue-contracts';
 import { VenueRiskAlerts } from './risk-alerts.js';
 import { VenueAutoTopUp } from './auto-top-up.js';
 
-/**
- * An isolated position's "margin with its result" on Hyperliquid, read through the real adapter from the venue's own
- * recorded test-network answer (`packages/venue-hyperliquid/src/fixtures/liquidation-positions.json`, first isolated
- * row). Every figure is TEST.
- *
- * The venue's `marginUsed` for an isolated position already holds its unrealised result: it is `rawUsd` plus the
- * signed position value. For the HYPE short: 109.261646 − 102.06006 = 7.201586 = marginUsed, with unrealizedPnl
- * −2.69064. So the margin with its result is 7.201586, and the margin posted is 7.201586 + 2.69064 = 9.892226.
- * Counting the result a second time reads 4.510946: a loss counted twice (alerts fire early, a top-up moves the
- * trader's funds while the position still holds more than the level) and a gain counted twice (alerts fire late).
- */
-
 interface RecordedPosition {
   coin: string;
   szi: string;
@@ -32,12 +20,10 @@ const HYPE_SHORT = recorded.opened.find((o) => o.position.coin === 'HYPE' && o.p
 const SYMBOL = 'HYPE-PERP';
 const OWNER = `0x${'a1'.repeat(20)}`;
 const a = parseAmount;
-/** What the venue says backs the position now: its `marginUsed`. */
 const MARGIN_WITH_RESULT = '7.201586';
 
 const unanswered: string[] = [];
 
-/** The real Hyperliquid adapter answering the recorded listing and the recorded position. */
 function hyperliquid() {
   unanswered.length = 0;
   const answers: Record<string, unknown> = {

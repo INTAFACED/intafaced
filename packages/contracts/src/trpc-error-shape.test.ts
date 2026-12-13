@@ -17,7 +17,6 @@ import {
   type Context,
 } from './trpc.js';
 
-/** Stand-in with the same shape as svc-identity's AuthError (a different class from @intafaced/auth's). */
 class FakeAuthError extends Error {
   constructor(
     readonly code: string,

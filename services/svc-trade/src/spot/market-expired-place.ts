@@ -4,14 +4,6 @@ import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import type { EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
 
-/**
- * Matching operator expire of one market (`market_expired`).
- * New submits refuse. Cancels stay. Other markets stay open.
- * Distinct from halt: `resume` does not reopen expire.
- * Distinct from prelaunch: `open` does not clear expire.
- * Trade does not swallow the refuse as a fill.
- */
-
 const MARKET_EXPIRED = 'market_expired' as const;
 
 const MARKET_EXPIRED_MESSAGE = 'market is expired — new submits are refused; trade does not swallow this as a fill';

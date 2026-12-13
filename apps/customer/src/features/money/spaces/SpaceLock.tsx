@@ -7,16 +7,9 @@ import { spaceLockCopy } from '../space-lock-copy';
 import { BANK_SPACES_SET_GOAL } from '@intafaced/contracts/bank-spaces-2-procedures';
 import { BANK_SPACES_CANCEL_UNLOCK, BANK_SPACES_REQUEST_UNLOCK, BANK_SPACES_SET_LOCK } from '@intafaced/contracts/bank-spaces-procedures';
 
-/** Whether a space is locked now, as the bank last said. An early unlock that took effect already came back as no lock. */
 const lockedNow = (space: Pick<Space, 'lockedUntil'>, now = Date.now()) =>
   space.lockedUntil !== null && Date.parse(space.lockedUntil) > now;
 
-/**
- * Goal and lock of one of the person's own named spaces (BK-pots-02, J-bank-07 #1 and #2): set or clear the goal, lock it
- * or keep it locked longer, ask to unlock it early, and withdraw that ask. Each goes through the review and is the bank's
- * answer; a lock never gets shorter here, and when an early unlock opens is the bank's waiting time, shown once it has
- * the request.
- */
 export function SpaceLockActions({ space, open }: { space: Space; open: (spec: ActionSpec) => void }) {
   const { t } = spaceLockCopy.useCopy();
   if (space.kind !== 'named') return null;
@@ -115,7 +108,6 @@ export function SpaceLockActions({ space, open }: { space: Space; open: (spec: A
   );
 }
 
-/** When a space asked to unlock early opens, as a detail row. Nothing when no early unlock waits. */
 export function EarlyUnlock({ space }: { space: Space }) {
   const { t } = spaceLockCopy.useCopy();
   if (!space.unlocksAt || !lockedNow(space)) return null;

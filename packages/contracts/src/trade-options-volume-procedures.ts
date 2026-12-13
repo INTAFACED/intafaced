@@ -2,12 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { decimal } from './trade-call-schemas.js';
 
-/**
- * svc-trade `facts.optionsVolume`: how many option contracts on one coin traded in the last 24 hours on an outside options
- * market, for the desk's asset panel (the Summary's volume, "Options 24h"). The market and the read time are named; a
- * coin it lists no options on answers `none`, never zero.
- */
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const OPTIONS_VOLUME_SOURCE_UNSET = 'trade.options_volume_source_unset' as const;
@@ -20,7 +14,6 @@ export const optionsVolumeAnswer = z.discriminatedUnion('status', [
     .object({
       status: z.literal('known'),
       asset: z.string().min(1),
-      /** Contracts traded in the last 24 hours, each on one coin, summed over every listed option on it. */
       volume: decimal,
       readAt: z.string().datetime({ offset: true }),
       source,

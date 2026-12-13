@@ -1,6 +1,3 @@
-//! svc-trade's public market data (`prices.ts`, `createTradePrices`): a coin's price when it
-//! arrived, and its candles over a window, on its USDT market, else its USDC market. Never a later price, never zero.
-
 use std::sync::Arc;
 
 use crate::http::{Fetch, HttpRequest};
@@ -12,13 +9,11 @@ use crate::tax::{Amount, Failure};
 use crate::time::{Instant, zod_datetime};
 
 const QUOTES: [&str; 2] = ["USDT", "USDC"];
-/// Candle sizes in order, with how far back before the arrival each looks for its last candle (read windows).
 const FRAMES: [(&str, i64, i64); 3] = [
     ("1m", 60_000, 60),
     ("1h", 3_600_000, 24),
     ("1d", 86_400_000, 30),
 ];
-/// A read's timeout and the most points the door returns: technical bounds.
 pub const READ_TIMEOUT_MS: u64 = 3_000;
 pub const POINTS_PER_READ: i64 = 720;
 
@@ -37,7 +32,6 @@ fn thrown(message: String) -> Failure {
     Failure::Internal(message)
 }
 
-/// `encodeURIComponent`.
 fn encode_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -50,13 +44,10 @@ fn encode_component(s: &str) -> String {
     out
 }
 
-/// `Math.floor(t / ms) * ms`.
 fn floor_to(t: i64, ms: i64) -> i64 {
     t.div_euclid(ms) * ms
 }
 
-/// `typeof x === 'number'` holding a time: a whole millisecond count. A fractional open time is not one svc-trade
-/// sends; it is left out rather than rounded.
 fn whole_ms(v: &Json) -> Option<i64> {
     let Json::Number(n) = v else { return None };
     if !n.is_finite() || n.fract() != 0.0 || n.abs() > 9_007_199_254_740_991.0 {
@@ -77,7 +68,6 @@ impl TradePrices {
         }
     }
 
-    /// Candles from `since` on, or why there are none.
     fn candles(&self, market: &str, timeframe: &str, since: i64) -> Result<Rows, Failure> {
         let url = format!(
             "{}/api/v1/ohlcv/{}?timeframe={timeframe}&since={since}&limit={POINTS_PER_READ}",
@@ -150,7 +140,6 @@ impl PriceAtTime for TradePrices {
                 let rows = match self.candles(&market, timeframe, since) {
                     Ok(rows) => rows,
                     Err(e) => {
-                        // One failed read: try the next candle size or market before giving up.
                         failure = Some(e);
                         continue;
                     }
@@ -160,7 +149,6 @@ impl PriceAtTime for TradePrices {
                     Rows::TooFar => continue,
                     Rows::Candles(c) => c,
                 };
-                // One-minute: the minute it arrived in counts. Bigger: only a candle that had ended by the arrival.
                 let last = candles.iter().rfind(|(open, _)| {
                     if timeframe == "1m" {
                         *open <= t
@@ -194,7 +182,6 @@ impl CloseSeriesSource for TradePrices {
         to: Instant,
     ) -> Result<Option<CloseSeries>, Failure> {
         let frame = timeframe.ms();
-        // One read: svc-trade answers a window only whole, from `since` to now.
         let since = floor_to(from.0, frame) - frame;
         for quote in QUOTES {
             let market = format!("{}/{quote}", asset_id.to_uppercase());
@@ -214,8 +201,6 @@ impl CloseSeriesSource for TradePrices {
                 .filter(|(open, _)| *open <= to.0)
                 .map(|(open, close)| Ok((open, parse_amount(&close).map_err(thrown)?)))
                 .collect::<Result<_, Failure>>()?;
-            // A coin that last traded before the window: its last price, on this market only, as a candle ended by the
-            // start. Never a later price.
             if !series.iter().any(|(open, _)| open + frame <= from.0) {
                 let before = self.price_at(asset_id, from)?;
                 if let Some(b) = before.filter(|b| b.market == market) {
@@ -231,16 +216,11 @@ impl CloseSeriesSource for TradePrices {
     }
 }
 
-/// The venue's own spot candles (`GET /api/v1/venue/spot-candles?base=<asset>&interval=<tf>&limit=500`),
-/// used to value coins arriving into the person's own venue account (deposits and staking rewards,
-/// J-portfolio-04 #3) without touching our own order book. Never values from a non-dollar pair, never
-/// reads a candle after the arrival, and never invents a zero.
 pub struct VenueSpotPrices {
     base: String,
     fetch: Arc<dyn Fetch>,
 }
 
-/// The most candles `/api/v1/venue/spot-candles` answers in one read (`user-venue-rest.ts`).
 const VENUE_CANDLES_LIMIT: i64 = 500;
 
 enum VenueRows {
@@ -332,7 +312,6 @@ impl PriceAtTime for VenueSpotPrices {
                     continue;
                 }
             };
-            // One-minute: the minute it arrived in counts. Bigger: only a candle that had ended by the arrival.
             let last = candles.iter().rfind(|(open, _)| {
                 if timeframe == "1m" {
                     *open <= t

@@ -10,7 +10,6 @@ mkdirSync(shots, { recursive: true });
 const forbidden = /unavailable|not connected|restricted|fixture|lifecycle/i;
 const PAIR = '/trade/spot/BTC-USDT';
 
-/** Answer the exchange REST calls and `/ws/stream` book channel the desk uses. A held name waits until `release()`. */
 async function mount(page, exchange = new Exchange(), { hold = [], url = PAIR } = {}) {
   const held = new Set(hold);
   const waiting = [];
@@ -92,10 +91,9 @@ const ready = async (page) => {
   await page.locator('[data-testid="dk-bk-row"][data-side="bid"]').first().waitFor();
 };
 const shot = async (page, name, { full = false } = {}) => {
-  await page.waitForTimeout(350); // let dialogs and fades finish
+  await page.waitForTimeout(350);
   await page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });
 };
-/** Every size the desk is checked at: 1440x900, 1280x800 and the narrow phone width 390x844. */
 const shotBoth = async (page, name, options) => {
   for (const [width, height] of [
     [1440, 900],
@@ -150,10 +148,9 @@ test('ready state at 1440x900: the three columns, ticker, chart, book, form, str
   const m = await mount(page);
   await ready(page);
   await expect(page.locator('canvas').first()).toBeVisible();
-  await expect(page.getByTestId('pc-host').locator('a[href*="tradingview"]')).toHaveCount(1); // attribution kept
+  await expect(page.getByTestId('pc-host').locator('a[href*="tradingview"]')).toHaveCount(1);
   await page.waitForTimeout(800);
 
-  // Classic compact: watchlist | chart and dual ticket | book, with 1 px dividers.
   const box = async (selector) => await page.locator(selector).first().boundingBox();
   expect(Math.abs((await box('[data-testid="dk-left"]')).width - 216)).toBeLessThanOrEqual(2);
   expect(Math.abs((await box('[data-testid="dk-book"]')).width - 264)).toBeLessThanOrEqual(2);
@@ -165,7 +162,6 @@ test('ready state at 1440x900: the three columns, ticker, chart, book, form, str
     .evaluate((node) => getComputedStyle(node).rowGap + ' ' + getComputedStyle(node).backgroundColor);
   expect(gutter).toContain('1px');
 
-  // Ticker strip: every figure from /ticker; plain quote prices, no "$" (critic L8)
   await expect(page.getByTestId('dk-pair')).toHaveText('BTC/USDT');
   await expect(page.getByTestId('dk-last')).toHaveText('65,000.00');
   await expect(page.getByTestId('dk-stats')).toContainText('24h low');
@@ -174,11 +170,9 @@ test('ready state at 1440x900: the three columns, ticker, chart, book, form, str
   await expect(page.getByTestId('dk-stats')).toContainText('24h volume (BTC)');
   await expect(page.getByTestId('dk-stats')).toContainText('1.8894');
   await expect(page.getByTestId('dk-stats')).toContainText('24h turnover (USDT)');
-  // The trading mode is the listing's lifecycle state, not the ticker's
   await expect(page.getByTestId('dk-stats')).toContainText('Trading mode');
   await expect(page.getByTestId('dk-stats')).toContainText('Cash spot · Open');
 
-  // Order book: 22 px rows, asks highest first, best ask next to the mid price, depth bars
   const row = page.locator(':is([data-testid="dk-bk-row"], [data-testid="dk-bk-row--tape"])').first();
   expect((await row.boundingBox()).height).toBe(22);
   expect(await row.evaluate((node) => getComputedStyle(node).fontSize)).toBe('12px');
@@ -206,7 +200,6 @@ test('ready state at 1440x900: the three columns, ticker, chart, book, form, str
   await expect(page.getByTestId('dk-bk-ratio')).toContainText('B ');
   await expect(page.getByTestId('dk-bk-mid')).toContainText('65,000.00');
 
-  // Forms side by side with the up and down colours and near-black text on green
   await expect(buyButton(page)).toBeDisabled();
   expect(await buyButton(page).evaluate((node) => getComputedStyle(node).color)).toBe('rgb(11, 11, 11)');
   expect(
@@ -218,7 +211,6 @@ test('ready state at 1440x900: the three columns, ticker, chart, book, form, str
   await expect(buyForm(page)).toContainText('4,100 USDT');
   await expect(buyForm(page)).toContainText('Fee —');
 
-  // Bottom strip and the market list
   await expect(page.getByRole('tab', { name: 'Open orders' })).toBeVisible();
   await expect(page.getByText('No open orders.')).toBeVisible();
   await page.getByRole('tab', { name: 'Positions' }).click();
@@ -227,7 +219,6 @@ test('ready state at 1440x900: the three columns, ticker, chart, book, form, str
   await expect(page.getByTestId('dk-mk-row')).toHaveCount(4);
   await expect(page.locator('[data-testid="dk-mk-row"][data-selected] [data-testid="dk-mk-pair"]')).toHaveText('BTC/USDT');
 
-  // Words
   expect(await page.locator('main').innerText()).not.toMatch(forbidden);
   expect(m.errors).toEqual([]);
   await shotBoth(page, 'desk-loaded');
@@ -258,12 +249,11 @@ test('market list: a young market’s "since" mark stays inside its own row (Pha
     }),
   );
   expect(overflow).toEqual([]);
-  // Side by side, the name and the figures do not run into each other either.
   const clash = await rows.evaluateAll(
     (items) =>
       items.filter((row) => {
         const name = row.querySelector('[data-testid="dk-mk-name"]');
-        if (name.scrollWidth > name.clientWidth) return true; // its text runs past its own box
+        if (name.scrollWidth > name.clientWidth) return true;
         const right = name.getBoundingClientRect().right;
         return [...row.querySelectorAll('[data-testid="dk-mk-figures"] > *')].some((node) => node.getBoundingClientRect().left < right);
       }).length,
@@ -293,12 +283,10 @@ test('chart: intervals, candles and line, market rules; the book tabs and groupi
   await shotBoth(page, 'desk-chart-info');
   await page.getByRole('tab', { name: 'Chart' }).click();
 
-  // Grouping: x10 merges 0.10 steps into whole-dollar buckets
   await page.getByRole('combobox', { name: 'Group prices by' }).click();
   await page.getByRole('option', { name: '1', exact: true }).click();
   const bids = await page.locator('[data-testid="dk-bk-row"][data-side="bid"] [data-testid="dk-bk-price"]').allTextContents();
   expect(bids[0]).toBe('64,999');
-  // Last trades
   await page.getByRole('tab', { name: 'Last trades' }).click();
   await expect(page.getByTestId('dk-bk-row--tape').first()).toBeVisible();
   await expect.poll(() => m.exchange.requests.some((r) => r.path.startsWith('trades/'))).toBe(true);
@@ -310,10 +298,9 @@ test('limit buy: preview, review, placed, in Open orders, cancelled; one request
   const m = await mount(page);
   await ready(page);
   await fillBuy(page, { price: '63999.9', amount: '0.0001' });
-  await expect(buyForm(page).getByRole('textbox', { name: 'Total' })).toHaveValue('6.39999'); // the exact product
+  await expect(buyForm(page).getByRole('textbox', { name: 'Total' })).toHaveValue('6.39999');
   await openReview(page);
   const dialog = page.getByRole('alertdialog');
-  // The numbers in the review are the server's preview strings.
   const expected = m.exchange.preview({
     symbol: 'BTC/USDT',
     side: 'buy',
@@ -327,23 +314,20 @@ test('limit buy: preview, review, placed, in Open orders, cancelled; one request
   await expect(dialog).toContainText('63,999.90 USDT');
   await expect(dialog).toContainText(`${expected.holdAmount} USDT`);
   await expect(dialog).toContainText(`${expected.estimatedFee} BTC (up to 0.10%)`);
-  // The order's fee role, and the client id a retry sends again (J-cex-spot-01 step 6).
-  // A resting GTC limit is only a taker if it fills at once: the server's taker rate is the worst case.
   await expect(dialog).toContainText('Taker if it fills at once; any part that rests on the book pays the maker rate');
   await expect(dialog).toContainText('A retry sends this same ID, so it can’t become a second order.');
   const shownId = await dialog.getByText('Client order ID').locator('..').getByTestId('client-order-id').innerText();
   await shotBoth(page, 'desk-review-limit');
-  expect(m.requests('POST', 'orders')).toHaveLength(0); // nothing sent until the click
+  expect(m.requests('POST', 'orders')).toHaveLength(0);
 
   m.exchange.opts.delayPlace = 900;
   await dialog.getByRole('button', { name: 'Confirm buy' }).click();
-  // While the order is on its way the desk says nothing about "checking": that is only for a lost answer.
   await page.waitForTimeout(400);
   await expect(page.getByTestId('dk-note--warn')).toHaveCount(0);
   await expect(buyButton(page)).toBeDisabled();
   await expect(dialog).toHaveCount(0);
   await expect(buyForm(page)).toContainText('Your buy order is in');
-  await expect(page.getByText('We haven’t found it. It may still arrive: check again in a moment.')).toHaveCount(0); // no lookup ran for an order still in flight
+  await expect(page.getByText('We haven’t found it. It may still arrive: check again in a moment.')).toHaveCount(0);
   expect(m.requests('POST', 'orders')).toHaveLength(1);
   const sent = m.requests('POST', 'orders')[0].body;
   expect(sent).toMatchObject({
@@ -356,8 +340,7 @@ test('limit buy: preview, review, placed, in Open orders, cancelled; one request
     postOnly: false,
   });
   expect(sent.clientOrderId).toMatch(/^desk:/);
-  expect(sent.clientOrderId.endsWith(`:${shownId}`)).toBe(true); // the reference the review showed is the order sent
-  // The marker that guards against a lost answer is gone once the outcome is known.
+  expect(sent.clientOrderId.endsWith(`:${shownId}`)).toBe(true);
   expect(await page.evaluate(() => localStorage.getItem('trade-pending:00000000-0000-4000-8000-000000000001'))).toBeNull();
 
   const table = page.getByTestId('dk-bottom-body').locator('table');
@@ -365,7 +348,6 @@ test('limit buy: preview, review, placed, in Open orders, cancelled; one request
   await expect(table.locator('tbody tr').first()).toContainText('BTC/USDT');
   await expect(table.locator('tbody tr').first()).toContainText('63,999.90');
   await expect(table.locator('tbody tr').first()).toContainText('Limit');
-  // What the order holds, from the service's wire (J-cex-spot-05 step 1).
   await expect(table.locator('thead')).toContainText('Held');
   await expect(table.locator('tbody tr').first()).toContainText('6.399990 USDT');
   await shotBoth(page, 'desk-open-order', { full: true });
@@ -403,7 +385,6 @@ test('market buy: the preview shows the fee and the price protection before conf
   await expect(row).toContainText('BTC/USDT');
   await expect(row).toContainText('65,000.10');
   await expect(row).toContainText('0.0001');
-  // The fill says which side of the book it was on and the rate its fee was charged at (the service's own words).
   await expect(row).toContainText('Taker');
   await expect(row).toContainText('0.20%');
   await shotBoth(page, 'desk-trade-history', { full: true });
@@ -422,7 +403,6 @@ test('client refusals: below the smallest order; finer than the lot or tick cann
   expect(m.requests('POST', 'orders/preview')).toHaveLength(0);
   expect(m.requests('POST', 'orders')).toHaveLength(0);
   await shotBoth(page, 'desk-client-refusal', { full: true });
-  // A price finer than the tick, or an amount finer than the lot, cannot even be typed.
   const price = buyForm(page).getByRole('textbox', { name: 'Price' });
   await price.fill('');
   await price.pressSequentially('64000.005');
@@ -517,16 +497,12 @@ test('a lost answer: the order is looked up, never sent again, and new orders wa
   await expect(buyButton(page)).toBeDisabled();
   await shotBoth(page, 'desk-checking', { full: true });
   await page.waitForTimeout(1500);
-  expect(m.requests('POST', 'orders')).toHaveLength(1); // never retried
-  // The service still hides the order: the check says it was not found, and that it may still arrive.
+  expect(m.requests('POST', 'orders')).toHaveLength(1);
   await notice.getByRole('button', { name: 'Check order' }).click();
   await expect(page.getByTestId('dk-note--warn')).toContainText('It may still arrive');
   expect(m.requests('POST', 'orders')).toHaveLength(1);
   await shotBoth(page, 'desk-checking-not-found', { full: true });
-  // The service shows the order; the check finds it and the desk is free again.
   exchange.opts.hideOrders = false;
-  // The desk's own timed check may find it first: the note then goes away under the click (#5951). Either way the
-  // outcome below is the same, and it is what this step proves.
   await notice
     .getByRole('button', { name: 'Check order' })
     .click({ timeout: 5_000 })
@@ -543,25 +519,22 @@ test('the preview changing at confirm shows the new numbers and asks again', asy
   await ready(page);
   await fillBuy(page, { price: '63999.9', amount: '0.0001' });
   await openReview(page);
-  // The fee rate changes after the review opened: the service's fresh preview differs from the reviewed one.
   exchange.opts.markets = exchange.opts.markets.map((market) => (market.symbol === 'BTC/USDT' ? { ...market, maker: '0.002' } : market));
   exchange.opts.feeBps = 20n;
   await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm buy' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('changed');
   await expect(page.getByRole('alertdialog')).toContainText('(up to 0.20%)');
-  expect(m.requests('POST', 'orders')).toHaveLength(0); // nothing was sent
+  expect(m.requests('POST', 'orders')).toHaveLength(0);
   await shotBoth(page, 'desk-review-changed', { full: true });
 });
 
 test('states: loading, no book, market closed, errors, signed out', async ({ page, browser }) => {
-  // Loading
   let m = await mount(page, new Exchange(), { hold: ['markets'] });
   await page.locator('[data-testid="if-desk"][aria-busy="true"]').waitFor();
   await shotBoth(page, 'desk-loading');
   await m.release();
   await ready(page);
 
-  // Book panel loading, with the book held back
   const heldBook = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   m = await mount(heldBook, new Exchange(), { hold: ['orderbook', 'ohlcv'] });
   await heldBook.getByTestId('dk-ticker').getByTestId('dk-pair').waitFor();
@@ -572,7 +545,6 @@ test('states: loading, no book, market closed, errors, signed out', async ({ pag
   await ready(heldBook);
   await heldBook.close();
 
-  // No book
   const empty = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const exchange = new Exchange();
   exchange.opts.book = book({ empty: true });
@@ -583,7 +555,6 @@ test('states: loading, no book, market closed, errors, signed out', async ({ pag
   await shotBoth(empty, 'desk-no-book');
   await empty.close();
 
-  // Market closed
   const closed = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const shut = new Exchange();
   shut.opts.markets = markets({ btcOpen: false });
@@ -595,7 +566,6 @@ test('states: loading, no book, market closed, errors, signed out', async ({ pag
   await shotBoth(closed, 'desk-market-closed');
   await closed.close();
 
-  // Errors inside the failing panels only
   const broken = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const down = new Exchange();
   down.opts.fail = { orderbook: 500, ohlcv: 500, orders: 500 };
@@ -603,7 +573,7 @@ test('states: loading, no book, market closed, errors, signed out', async ({ pag
   await broken.getByTestId('dk-bk').locator('[data-kind="error"]').waitFor({ timeout: 40000 });
   await expect(broken.getByTestId('dk-bk')).toContainText('Couldn’t load the order book.');
   await expect(broken.getByTestId('dk-chart')).toContainText('Couldn’t load the chart.');
-  await expect(broken.getByTestId('dk-ticker').getByTestId('dk-pair')).toHaveText('BTC/USDT'); // the rest of the desk stays
+  await expect(broken.getByTestId('dk-ticker').getByTestId('dk-pair')).toHaveText('BTC/USDT');
   await shotBoth(broken, 'desk-errors');
   await broken.close();
 
@@ -615,7 +585,6 @@ test('states: loading, no book, market closed, errors, signed out', async ({ pag
   await expect(bookError.getByTestId('dk-bk')).toContainText('Couldn’t load the order book.');
   await bookError.close();
 
-  // Signed out
   const out = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   m = await mount(out, new Exchange(), { url: `${PAIR}?signedout=1` });
   await out.getByTestId('dk-ticker').getByTestId('dk-pair').waitFor();
@@ -643,7 +612,6 @@ test('keyboard path: amount, then ⌘/Ctrl+Enter opens the review with focus ins
   await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[role="alertdialog"]')))).toBe(true);
   for (let i = 0; i < 4; i += 1) {
     await page.keyboard.press('Tab');
-    // Focus guards hand focus back to the dialog a moment after a Tab; it never settles outside.
     await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[role="alertdialog"]')))).toBe(true);
   }
   await page.keyboard.press('Escape');
@@ -659,7 +627,6 @@ test('book and trade clicks fill the price; percent chips and Max round down to 
   await expect(price).toHaveValue('65000.10');
   await expect(sellForm(page).getByRole('textbox', { name: 'Price' })).toHaveValue('65000.10');
   await buyForm(page).getByRole('button', { name: '50% of max' }).click();
-  // 4,100 USDT / 65,000.10 = 0.06307... BTC (a buy's fee is taken from what it receives); half of it, down to the lot
   const amount = buyForm(page).getByRole('textbox', { name: 'Amount' });
   await expect(amount).toHaveValue('0.03153');
   await sellForm(page).getByRole('button', { name: '100% of max' }).click();
@@ -685,14 +652,14 @@ test('a lost order that never arrived: the person sends the SAME order again, on
   const marker = JSON.parse(await page.evaluate((k) => localStorage.getItem(k), key));
   expect(marker.draft).toMatchObject({ symbol: 'BTC/USDT', side: 'buy', type: 'limit', amount: '0.0001', price: '63999.9' });
   await page.waitForTimeout(1500);
-  expect(m.requests('POST', 'orders')).toHaveLength(1); // nothing is ever sent by itself
+  expect(m.requests('POST', 'orders')).toHaveLength(1);
   exchange.opts.placeMode = 'ok';
   await notice.getByRole('button', { name: 'Send the same order again' }).click();
   await expect(page.getByTestId('dk-note--warn')).toHaveCount(0);
   await expect(page.getByText(/Done: your order is/)).toBeVisible();
   const sent = m.requests('POST', 'orders');
   expect(sent).toHaveLength(2);
-  expect(sent[1].body).toEqual(sent[0].body); // the very same order and clientOrderId
+  expect(sent[1].body).toEqual(sent[0].body);
   expect(exchange.open).toHaveLength(1);
   expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
 });
@@ -730,9 +697,8 @@ test('flatten: one control in Assets reviews a market sell of every free lot; th
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('Review your sell');
   await expect(dialog).toContainText('Price protection');
-  expect(m.requests('POST', 'orders')).toHaveLength(0); // nothing is sent before Confirm
+  expect(m.requests('POST', 'orders')).toHaveLength(0);
   const reference = await dialog.getByText('Client order ID').locator('..').getByTestId('client-order-id').innerText();
-  // Leave and press Flatten again for the same coin: the same order, under the same number.
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await flatten.click();
   await expect(dialog).toContainText('Review your sell');
@@ -764,7 +730,7 @@ test('a market sell the service refuses (no protection published) says so in wor
 test('an order bigger than the balance is refused in words before Confirm, from the exact hold', async ({ page }) => {
   const m = await mount(page);
   await ready(page);
-  await fillBuy(page, { price: '63999.9', amount: '0.07' }); // holds about 4,480 USDT; 4,100 are free
+  await fillBuy(page, { price: '63999.9', amount: '0.07' });
   await expect(buyForm(page)).toContainText('Not enough USDT');
   await expect(buyButton(page)).toBeDisabled();
   expect(m.requests('POST', 'orders')).toHaveLength(0);
@@ -861,10 +827,10 @@ test('request budget: the desk stays at or under 95 requests a minute (UI-SPEC 4
     return Math.round(((m.exchange.requests.length - before) * 60) / seconds);
   };
   await page.waitForTimeout(3000);
-  const normal = await perMinute(30); // Book tab, Open orders tab
+  const normal = await perMinute(30);
   await page.getByRole('tab', { name: 'Trade history' }).click();
   await page.getByRole('tab', { name: 'Last trades' }).click();
-  const busiest = await perMinute(30); // Trades beside the book, Trade history below
+  const busiest = await perMinute(30);
   console.log(`REQUESTS_PER_MINUTE default=${normal} busiest=${busiest}`);
   expect(normal).toBeLessThanOrEqual(95);
   expect(busiest).toBeLessThanOrEqual(95);
@@ -883,11 +849,8 @@ test('commit cost while the desk refreshes: the React Profiler numbers for an id
   console.log(
     `profiler: ${times.length} commits in 12 s, mean ${mean.toFixed(2)} ms, p95 ${p95.toFixed(2)} ms, max ${(times.at(-1) ?? 0).toFixed(2)} ms (dev build, StrictMode doubles renders)`,
   );
-  // Development build with StrictMode is far slower than production; this guards against a runaway, not the 4 ms budget.
   expect(p95).toBeLessThan(25);
 });
-
-// ── The finished ticket: time in force, order kinds the market does not take, changing orders, cancel all, data status ──
 
 const pickTif = async (page, label) => {
   await page.getByRole('combobox', { name: 'Time in force' }).click();
@@ -913,7 +876,6 @@ test('time in force: post only, IOC and FOK are what the order sends; a market o
 
   await pickTif(page, 'Post only');
   await fillBuy(page, { price: '63999.9', amount: '0.0001' });
-  // A post-only order always rests as a maker, so the fee line says maker.
   await expect(buyForm(page)).toContainText('Fee 0.10% · maker');
   await openReview(page);
   await expect(page.getByRole('alertdialog')).toContainText('Time in force');
@@ -986,7 +948,6 @@ test('good till date: pick an expiry, the review shows it, the order sends it; a
   await pickTif(page, 'Good till date');
   const expires = page.getByLabel('Expires');
   await fillBuy(page, { price: '63999.9', amount: '0.0001' });
-  // No expiry yet: nothing can be reviewed.
   await expect(buyButton(page)).toBeDisabled();
   await expires.fill('2020-01-01T00:00');
   await expect(page.getByText('Pick a time in the future.')).toBeVisible();
@@ -1013,13 +974,13 @@ test('a post-only order that would match right away is refused in words, never c
   const m = await mount(page);
   await ready(page);
   await pickTif(page, 'Post only');
-  await fillBuy(page, { price: '65001', amount: '0.0001' }); // above the best ask: it would take
+  await fillBuy(page, { price: '65001', amount: '0.0001' });
   await openReview(page);
   await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm buy' }).click();
   await expect(buyForm(page)).toContainText('Post-only order not placed');
   await expect(buyForm(page)).toContainText('Nothing was traded');
   await expect(buyForm(page)).not.toContainText('is done');
-  await expect(buyForm(page).getByRole('textbox', { name: 'Amount' })).toHaveValue('0.0001'); // kept so the price can be fixed
+  await expect(buyForm(page).getByRole('textbox', { name: 'Amount' })).toHaveValue('0.0001');
   await expect(page.getByText('No open orders.')).toBeVisible();
   expect(m.requests('POST', 'orders')).toHaveLength(1);
   expect(m.requests('POST', 'orders')[0].body).toMatchObject({ timeInForce: 'PO', postOnly: true });
@@ -1030,7 +991,7 @@ test('fill or kill that the book cannot fill, and immediate or cancel with no ma
   const m = await mount(page);
   await ready(page);
   await pickTif(page, 'Fill or kill');
-  await fillBuy(page, { price: '65001', amount: '0.06' }); // more than the 0.04 on offer, within the balance
+  await fillBuy(page, { price: '65001', amount: '0.06' });
   await openReview(page);
   await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm buy' }).click();
   await expect(buyForm(page)).toContainText('Fill-or-kill order not placed');
@@ -1038,7 +999,7 @@ test('fill or kill that the book cannot fill, and immediate or cancel with no ma
   expect(m.requests('POST', 'orders')[0].body).toMatchObject({ timeInForce: 'FOK', postOnly: false });
 
   await pickTif(page, 'Immediate or cancel');
-  await fillBuy(page, { price: '60000', amount: '0.0001' }); // below the ask: nothing to match
+  await fillBuy(page, { price: '60000', amount: '0.0001' });
   await openReview(page);
   await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm buy' }).click();
   await expect(buyForm(page)).toContainText('Nothing filled');
@@ -1093,7 +1054,7 @@ test('open orders: a smaller amount uses native amend and keeps the place in the
   await expect(dialog).toContainText('the old one is cancelled first');
   await dialog.getByRole('button', { name: 'Review replacement' }).click();
   await expect(dialog).toContainText('63,999.90 → 63,990.00');
-  expect(m.requests('POST', 'orders/order-1/replace')).toHaveLength(0); // nothing sent until the second click
+  expect(m.requests('POST', 'orders/order-1/replace')).toHaveLength(0);
   await shotBoth(page, 'desk-edit-replace-review');
   await dialog.getByRole('button', { name: 'Replace order' }).click();
   await expect(dialog).toContainText('Replaced. Your new order is 0.0001 BTC at 63,990.00 USDT.');
@@ -1145,7 +1106,6 @@ test('cancel orders: ticked orders go in one batch, each id answered; an order a
   const tick = (price) => openTable(page).locator('tbody tr').filter({ hasText: price }).getByRole('checkbox');
   await tick('63,999.90').check();
   await tick('63,998.90').check();
-  // One of the two finishes elsewhere before the batch is sent: the service answers that id on its own line.
   const goneId = m.exchange.open.find((order) => order.price === '63998.9').id;
   await page.getByRole('button', { name: 'Cancel orders…' }).click();
   const dialog = page.getByRole('alertdialog');
@@ -1162,7 +1122,6 @@ test('cancel orders: ticked orders go in one batch, each id answered; an order a
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(openTable(page).locator('tbody tr')).toHaveCount(1);
 
-  // Spot only: one DELETE with kind=spot, after the person confirms.
   await page.getByRole('button', { name: 'Cancel orders…' }).click();
   await expect(dialog.getByRole('radio', { name: /The selected orders/ })).toBeDisabled();
   await expect(dialog.getByRole('radio', { name: /Every spot order/ })).toBeChecked();
@@ -1199,7 +1158,7 @@ test('fee line: this order’s rate and role from the check, and the listed pair
   await mount(page);
   await ready(page);
   await fillBuy(page, { price: '63999.9', amount: '0.0001' });
-  await expect(buyForm(page)).toContainText('Fee up to 0.10%'); // a resting limit may fill as a maker, so "up to"
+  await expect(buyForm(page)).toContainText('Fee up to 0.10%');
   await expect(buyForm(page)).toContainText('Your rates: maker 0.08% · taker 0.12%');
 });
 
@@ -1208,18 +1167,15 @@ test('the platform posting freeze: the service refuses the order posting_frozen;
 }) => {
   const m = await mount(page);
   await ready(page);
-  // What svc-trade answers when the freeze refuses the order's first hold, before the engine.
   m.exchange.opts.placeMode = { status: 400, json: { code: 'OnMaintenance', message: 'ledger.frozen', intafacedCode: 'posting_frozen' } };
   await fillBuy(page, { price: '63999.9', amount: '0.0001' });
   await openReview(page);
   const headBefore = (await page.getByTestId('dk-bottom-head').boundingBox()).y;
   await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm buy' }).click();
   await expect(buyForm(page)).toContainText('Orders are paused right now');
-  // The refusal floats: the order monitor stays exactly where it was.
   expect((await page.getByTestId('dk-bottom-head').boundingBox()).y).toBe(headBefore);
   await expect(buyForm(page)).toContainText("this one wasn't placed");
   await expect(buyForm(page)).not.toContainText("can't be done right now");
-  // The desk does not look ready to trade: the status chip says orders are paused, and the layout did not move.
   await expect(page.getByRole('button', { name: /Data status/ })).toContainText('Orders paused');
   await expect(page.getByText('No open orders.')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('trade-pending:00000000-0000-4000-8000-000000000001'))).toBeNull();
@@ -1237,7 +1193,6 @@ test('edit: a higher amount is refused here; a refused or failed replacement nev
   await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm buy' }).click();
   await expect(openTable(page).locator('tbody tr')).toHaveCount(1);
 
-  // More than is left: not sent from here.
   await openTable(page)
     .getByRole('button', { name: /Edit buy order/ })
     .click();
@@ -1245,10 +1200,9 @@ test('edit: a higher amount is refused here; a refused or failed replacement nev
   await dialog.getByRole('textbox', { name: 'Amount left' }).fill('0.0005');
   await expect(dialog).toContainText('You can only lower the amount here');
   await expect(dialog.getByRole('button', { name: 'Change amount' })).toBeDisabled();
-  await expect(dialog.getByRole('button', { name: 'Keep order' })).toBeVisible(); // not "Cancel": the order stays live
+  await expect(dialog.getByRole('button', { name: 'Keep order' })).toBeVisible();
   expect(m.requests('PATCH', 'orders/order-1')).toHaveLength(0);
 
-  // Post-only moved to a price that would match: the old order is cancelled and the new one is REFUSED. Not "Replaced".
   await dialog.getByRole('textbox', { name: 'Amount left' }).fill('0.0002');
   await dialog.getByRole('textbox', { name: 'Price' }).fill('65001');
   await dialog.getByRole('button', { name: 'Review replacement' }).click();
@@ -1256,9 +1210,8 @@ test('edit: a higher amount is refused here; a refused or failed replacement nev
   await expect(dialog).toContainText('the new order was refused');
   await expect(dialog).not.toContainText('Replaced.');
   await dialog.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByText('No open orders.')).toBeVisible(); // the dialog's answer stayed on screen until closed
+  await expect(page.getByText('No open orders.')).toBeVisible();
 
-  // The service fails AFTER cancelling the original: the dialog says it cannot tell, and stops.
   await pickTif(page, 'Good till cancelled');
   await fillBuy(page, { price: '63999.9', amount: '0.0002' });
   await openReview(page);

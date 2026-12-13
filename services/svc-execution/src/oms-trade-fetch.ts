@@ -1,8 +1,3 @@
-/**
- * Bridge TradeAdapter.fetchOrder → OMS fetch (client order id).
- *
- * Pending throws — same honesty as place/cancel. Other statuses pass through.
- */
 import type { TradeAdapter, VenueOrder } from '@intafaced/venue-contracts';
 
 export type OmsFetchFn = (symbol: string, clientOrderId: string) => Promise<VenueOrder>;

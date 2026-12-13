@@ -1,17 +1,7 @@
 #!/usr/bin/env node
-/**
- * Optional, owner-only GitHub configuration. Agents do not run this tool.
- * Review the current settings and intended changes before running it.
- *
- *   node tooling/scripts/setup-github.mjs
- *
- * Writes repository settings; it can replace an owner's later configuration.
- * Requires `gh auth login` with admin rights on the repository.
- */
 import { execFileSync } from 'node:child_process';
 import { throwOnGitHubRefusal } from './github-refusal.mjs';
 
-/** Status contexts required on main before a PR can merge. */
 const REQUIRED_CHECKS = ['Gitleaks', 'Dependency audit', 'Doctrine gates'];
 
 function gh(args, { allowFail = false, input } = {}) {
@@ -28,10 +18,6 @@ function gh(args, { allowFail = false, input } = {}) {
 const repo = gh(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner']);
 console.log(`\nConfiguring ${repo}\n`);
 
-// ── Branch protection on main ───────────────────────────────────────────────
-//
-// Targets the current merge policy, zero human approvals, no up-to-date
-// requirement, and no direct pushes — for everyone, admins included.
 const protection = {
   required_status_checks: { strict: false, contexts: REQUIRED_CHECKS },
   enforce_admins: true,
@@ -54,7 +40,6 @@ const result = gh(
 );
 
 if (result === null) {
-  // Branch protection needs a paid plan on private repos in some tiers.
   console.log('  ⚠ could not set branch protection automatically.');
   console.log('    Private repos need GitHub Pro/Team for protected branches.');
   console.log('    Set it by hand: Settings → Branches → Add rule → main');
@@ -65,11 +50,6 @@ if (result === null) {
   console.log('  ✓ 0 approvals · Gitleaks + Dependency audit + Doctrine gates · no up-to-date requirement · admins included');
 }
 
-// ── Merge behaviour ─────────────────────────────────────────────────────────
-//
-// Squash only, so main reads as one commit per change rather than a transcript
-// of someone's afternoon. Merged branches are kept (never auto-deleted) and auto-merge stays off:
-// agents merge by hand after the gate.
 console.log('· merge settings');
 gh([
   'api',
@@ -93,7 +73,6 @@ gh([
 ]);
 console.log('  ✓ squash-only · merged branches kept · auto-merge off');
 
-// ── Labels ──────────────────────────────────────────────────────────────────
 const labels = [
   ['money-path', 'B60205', 'Touches the ledger, orders, or payments — review every line'],
   ['doctrine', '5319E7', 'Changes the rules themselves'],

@@ -2,8 +2,6 @@
 import { mockState, host, render, perps, press } from '../testing/desk-render.test-util';
 import { describe, expect, it } from 'vitest';
 
-// J-derivatives-04 #5 on the futures desk before a wallet is connected: the cancel-on-disconnect key is on the positions
-// panel, saying what it needs or that the venue doesn't offer it.
 const deadMan = () => host.querySelector('[data-testid="perps-blotter"] [data-testid="venue-dead-man"]');
 const withCancel = (scheduledCancel: unknown) => {
   const on = mockState.mode as { status: Record<string, unknown> };

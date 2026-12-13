@@ -1,9 +1,3 @@
-/**
- * Customer step-up. `stepUp.begin` records the payment and returns a passkey
- * challenge (or accepts an authenticator code). `stepUp.complete` returns a
- * single-use `stepUpApprovalId`. A session access token is required. A refresh
- * token is not a session and is not a factor.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from './auth/auth-service.js';
 import { CustomerStepUpService, StepUpError } from './auth/customer-step-up.js';
@@ -55,12 +49,6 @@ function toTrpc(err: unknown): never {
 export function createStepUpRouter(stepUps: CustomerStepUpService) {
   return router({
     stepUp: router({
-      /**
-       * Start a confirmation for one payment. Returns a passkey challenge when
-       * the account has a passkey, and `totp: true` when a six-digit code will
-       * be accepted. Recovery codes are not a method. The result is not an
-       * approval and not an access token.
-       */
       begin: mountRecord(
         IDENTITY_STEP_UP_BEGIN,
         async ({ ctx, input }) => {
@@ -76,11 +64,6 @@ export function createStepUpRouter(stepUps: CustomerStepUpService) {
         codedRefusal,
       ),
 
-      /**
-       * Prove the fresh factor and mint `stepUpApprovalId`. Bound to this user,
-       * this session, this scope, and the amount and target from begin. The
-       * consuming service spends it once. No access token is returned.
-       */
       complete: mountRecord(
         IDENTITY_STEP_UP_COMPLETE,
         async ({ ctx, input }) => {

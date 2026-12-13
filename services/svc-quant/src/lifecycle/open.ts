@@ -17,7 +17,6 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   };
 }
 
-/** Lifecycle store. No URL means reads and writes refuse by name; the pool size is never invented. */
 export function openLifecycleRepository(env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined }): {
   repository: LifecycleRepository;
   close: () => Promise<void>;

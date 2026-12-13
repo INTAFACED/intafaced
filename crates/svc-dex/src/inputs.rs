@@ -1,7 +1,3 @@
-//! svc-dex's inputs, each checked as its zod schema checks it (`router.ts`, `order/limit-order.ts`,
-//! `order/trigger-order.ts`, `packages/contracts/src/dex-procedures.ts` and `protocol-dex-orders.ts`): a typed input, or
-//! zod's issues in zod's order. An object schema is not strict: a key it does not name is dropped.
-
 use service_kit::json::Json;
 use service_kit::zod::{self, Ctx, Issue};
 
@@ -15,13 +11,11 @@ fn field<'a>(fields: &'a [(String, Json)], key: &str) -> Option<&'a Json> {
     fields.iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
-/// `z.string()`.
 fn string(c: &mut Ctx, fields: &[(String, Json)], key: &str, path: &[String]) -> Option<String> {
     c.string(field(fields, key), &at(path, key))
         .map(str::to_owned)
 }
 
-/// `z.string().optional()`: absent is `None`; anything but a string is an issue.
 fn optional_string(
     c: &mut Ctx,
     fields: &[(String, Json)],
@@ -34,7 +28,6 @@ fn optional_string(
     }
 }
 
-/// `z.string().min(min).max(max)`.
 fn bounded(
     c: &mut Ctx,
     fields: &[(String, Json)],
@@ -65,7 +58,6 @@ const DECIMAL_18: &str = r"/^\d+(\.\d{1,18})?$/";
 const ADDRESS: &str = "/^0x[0-9a-fA-F]{40}$/";
 const HEX: &str = "/^0x[0-9a-fA-F]+$/";
 
-/// `^\d+(\.\d{1,18})?$`.
 pub fn is_decimal_18(s: &str) -> bool {
     let (whole, frac) = match s.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -75,7 +67,6 @@ pub fn is_decimal_18(s: &str) -> bool {
     digits(whole) && frac.is_none_or(|f| digits(f) && f.len() <= 18)
 }
 
-/// `^0x[0-9a-fA-F]{40}$`.
 pub fn is_address(s: &str) -> bool {
     s.len() == 42 && s.starts_with("0x") && s.bytes().skip(2).all(|b| b.is_ascii_hexdigit())
 }
@@ -84,7 +75,6 @@ fn is_hex(s: &str) -> bool {
     s.len() > 2 && s.starts_with("0x") && s.bytes().skip(2).all(|b| b.is_ascii_hexdigit())
 }
 
-/// `quote`'s input.
 pub struct Quote {
     pub symbol: String,
     pub side: String,
@@ -120,7 +110,6 @@ pub fn quote(input: Option<&Json>) -> Result<Quote, Vec<Issue>> {
     done(c, value)
 }
 
-/// One caller-supplied quote (`quoteInput`).
 pub struct PreviewQuote {
     pub venue: String,
     pub kind: String,
@@ -130,7 +119,6 @@ pub struct PreviewQuote {
     pub settlement_cost: String,
 }
 
-/// `routePreview`'s input.
 pub struct Preview {
     pub side: String,
     pub qty: String,
@@ -183,7 +171,6 @@ pub fn route_preview(input: Option<&Json>) -> Result<Preview, Vec<Issue>> {
     done(c, value)
 }
 
-/// `z.string().min(1)`.
 fn bounded_min(
     c: &mut Ctx,
     fields: &[(String, Json)],
@@ -196,7 +183,6 @@ fn bounded_min(
     Some(s.to_owned())
 }
 
-/// `limitOrder`'s window: a string, or `{ startsAt?, endsAt? }`.
 pub enum Window {
     Text(String),
     Bounds {
@@ -205,7 +191,6 @@ pub enum Window {
     },
 }
 
-/// `limitOrder`'s input.
 pub struct LimitOrder {
     pub symbol: String,
     pub side: String,
@@ -219,7 +204,6 @@ fn window(c: &mut Ctx, v: Option<&Json>, path: &[String]) -> Option<Option<Windo
         None => Some(None),
         Some(Json::String(s)) => Some(Some(Window::Text(s.clone()))),
         Some(Json::Object(f)) => {
-            // The object option: two optional strings. A wrong type in either fails both options.
             let mut inner = Ctx::new();
             let starts_at = optional_string(&mut inner, f, "startsAt", &[]);
             let ends_at = optional_string(&mut inner, f, "endsAt", &[]);
@@ -269,7 +253,6 @@ pub fn limit_order(input: Option<&Json>) -> Result<LimitOrder, Vec<Issue>> {
     done(c, value)
 }
 
-/// The typed order a price-trigger order carries (`triggerOrderInput.typedOrder`).
 #[derive(Debug, Clone)]
 pub struct TypedOrder {
     pub variant: String,
@@ -283,7 +266,6 @@ pub struct TypedOrder {
     pub slippage_bps: Option<String>,
 }
 
-/// `order.validate` and `order.createTrigger`'s input.
 #[derive(Debug, Clone)]
 pub struct TriggerOrder {
     pub typed_order: TypedOrder,
@@ -328,7 +310,6 @@ pub fn trigger_order(input: Option<&Json>) -> Result<TriggerOrder, Vec<Issue>> {
     done(c, value)
 }
 
-/// `order.get` and `order.attempts`: `{ orderHash: z.string() }`.
 pub fn order_hash(input: Option<&Json>) -> Result<String, Vec<Issue>> {
     let mut c = Ctx::new();
     let v = root(&mut c, input).and_then(|f| string(&mut c, f, "orderHash", &[]));
@@ -342,7 +323,6 @@ fn address(c: &mut Ctx, fields: &[(String, Json)], key: &str) -> Option<String> 
     Some(s.to_owned())
 }
 
-/// `auth.challenge`: `{ address, chainId: positive int }`.
 pub fn auth_challenge(input: Option<&Json>) -> Result<(String, i64), Vec<Issue>> {
     let mut c = Ctx::new();
     let v = root(&mut c, input).map(|f| {
@@ -353,7 +333,6 @@ pub fn auth_challenge(input: Option<&Json>) -> Result<(String, i64), Vec<Issue>>
     done(c, v.and_then(|(a, chain)| Some((a?, chain?))))
 }
 
-/// `auth.verify`: `{ challenge: 1..4096 chars, signature: 0x hex }`.
 pub fn auth_verify(input: Option<&Json>) -> Result<(String, String), Vec<Issue>> {
     let mut c = Ctx::new();
     let v = root(&mut c, input).map(|f| {
@@ -368,14 +347,12 @@ pub fn auth_verify(input: Option<&Json>) -> Result<(String, String), Vec<Issue>>
     done(c, v.and_then(|(a, b)| Some((a?, b?))))
 }
 
-/// `auth.refresh` (`refreshToken`), `auth.logout` and `auth.logoutAll` (`accessToken`): one 1..4096-character token.
 pub fn token(input: Option<&Json>, key: &str) -> Result<String, Vec<Issue>> {
     let mut c = Ctx::new();
     let v = root(&mut c, input).and_then(|f| bounded(&mut c, f, key, 1, 4096, &[]));
     done(c, v)
 }
 
-/// `orders.count`: `{ wallet: address }`.
 pub fn wallet(input: Option<&Json>) -> Result<String, Vec<Issue>> {
     let mut c = Ctx::new();
     let v = root(&mut c, input).and_then(|f| address(&mut c, f, "wallet"));

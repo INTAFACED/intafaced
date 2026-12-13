@@ -2,17 +2,6 @@ import { mkdir, open, rmdir, truncate } from 'node:fs/promises';
 import path from 'node:path';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 
-/**
- * LOCAL TEST: a stand-in rail's own record of what moved across custody, so the stack's outside source can say what the
- * rail holds in its own words, never by reading the ledger back. Here it is the TEST chain's (`recording-chain.ts`), in
- * the folder the stack names (`PAY_TEST_RAIL_RECORDS_DIR`, its `<state>/test-rail-records`); unset, nothing is written.
- *
- * The format and its checks are the stack's own (`tooling/scripts/local-test-rail-records.mjs`, which reads it; svc-bank's
- * payout stand-in writes the same): one append-only JSONL file per rail, a line
- * `{"label":"TEST","rail","key","direction","assetId","amount","at"}`. `key` is the movement's business key: the same key
- * with the same facts writes nothing new, and with other facts refuses before anything is written. A line counts once its
- * newline is written; a torn last line is cut off by the next write. Writers on the stack share the folder's `.lock`.
- */
 const LABEL = 'TEST';
 const RAIL = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ASSET = /^[A-Z0-9][A-Z0-9._-]{0,31}$/;
@@ -21,13 +10,11 @@ const MAX_KEY = 512;
 
 export interface RailMovement {
   readonly key: string;
-  /** The value's way across custody: `in` to the platform, `out` from it. */
   readonly direction: 'in' | 'out';
   readonly assetId: string;
   readonly amount: bigint;
 }
 
-/** Why the stand-in could not record a movement; nothing was written. `conflict`: the rail already says otherwise. */
 export class RailRecordError extends Error {
   constructor(
     message: string,
@@ -48,7 +35,6 @@ interface RecordLine {
   at: string;
 }
 
-/** The reader's checks, so the writer never leaves a line the stack's reader would refuse. */
 function check(line: RecordLine, where: string): void {
   const ok =
     line?.label === LABEL &&
@@ -79,11 +65,9 @@ function positive(amount: string): boolean {
 const facts = (r: Pick<RecordLine, 'direction' | 'assetId' | 'amount'>) =>
   `${r.direction} ${r.assetId} ${formatAmount(parseAmount(r.amount))}`;
 
-/** One rail's records in `dir`; another writer's `.lock` is waited on for up to `lockWaitMs`. */
 export function railRecorder(dir: string, rail: string, lockWaitMs = 10_000) {
   const file = path.join(dir, `${rail}.jsonl`);
   return {
-    /** Records one movement, unless the rail already recorded its key with the same facts. */
     async record(movement: RailMovement): Promise<void> {
       if (movement.amount <= 0n) throw new RailRecordError(`${rail} ${movement.key}: only an amount above zero is a movement`);
       const fields = { rail, key: movement.key, direction: movement.direction, assetId: movement.assetId };
@@ -92,7 +76,6 @@ export function railRecorder(dir: string, rail: string, lockWaitMs = 10_000) {
       await mkdir(dir, { recursive: true, mode: 0o700 });
       await withLock(dir, lockWaitMs, async () => {
         const { lines, complete, size } = await readComplete(file, rail);
-        // Stamped under the lock, so a statement read before this line lands never gains it afterwards.
         const record: RecordLine = { label: LABEL, ...fields, amount, at: new Date().toISOString() };
         const earlier = lines.find((line) => line.key === record.key);
         if (earlier) {
@@ -111,7 +94,6 @@ export function railRecorder(dir: string, rail: string, lockWaitMs = 10_000) {
         }
       });
     },
-    /** Whether the rail has a complete record under `key`. */
     async has(key: string): Promise<boolean> {
       return (await readComplete(file, rail)).lines.some((line) => line.key === key);
     },
@@ -120,7 +102,6 @@ export function railRecorder(dir: string, rail: string, lockWaitMs = 10_000) {
 
 export type RailRecorder = ReturnType<typeof railRecorder>;
 
-/** The file's complete lines, each checked, and the bytes they take; a torn last line is left out of both. */
 async function readComplete(file: string, rail: string): Promise<{ lines: RecordLine[]; complete: number; size: number }> {
   let bytes: Buffer;
   try {
@@ -156,7 +137,6 @@ async function readComplete(file: string, rail: string): Promise<{ lines: Record
   return { lines, complete, size: bytes.length };
 }
 
-/** One writer at a time across the stack's processes: the folder's `.lock`, waited on, then refused by name. */
 async function withLock<T>(dir: string, waitMs: number, fn: () => Promise<T>): Promise<T> {
   const lock = path.join(dir, '.lock');
   const deadline = Date.now() + waitMs;

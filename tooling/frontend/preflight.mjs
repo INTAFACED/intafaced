@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * frontend:preflight — fail closed if Stream A law / residual / tools are missing.
- *
- * Usage:
- *   node tooling/frontend/preflight.mjs
- *   ORCA_REQUIRED=1 node tooling/frontend/preflight.mjs
- *   SLICE_TYPE=CRAFT node tooling/frontend/preflight.mjs
- *   SLICE_ID=b3-money node tooling/frontend/preflight.mjs
- *
- * Exit 0 = ready to ship at AOS level (or waiver files present).
- * Exit 1 = blocked — do not open product PR.
- */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';

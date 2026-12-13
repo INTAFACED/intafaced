@@ -1,4 +1,3 @@
-/** Browser hop for the grading queue (AC-assignments-02). Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { GradingDeskReply, GradingView } from './grading-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -26,7 +25,6 @@ const unknown = (body: string): GradingDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the queue reads again and never repeats the change on its own. */
 export async function postGradingChange(body: Record<string, unknown>): Promise<GradingDeskReply> {
   let headers: Record<string, string>;
   try {

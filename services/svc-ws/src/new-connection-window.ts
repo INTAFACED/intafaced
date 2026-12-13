@@ -2,11 +2,6 @@ import { isPublishedConnectionCeiling } from './max-connections.js';
 
 const WINDOW_MS = 60_000;
 
-/**
- * Owner-published cap on new public websocket connections in one minute.
- * Blank is unpublished: admit everything, and do not invent 30.
- * A refusal does not close connections already admitted.
- */
 export class NewConnectionWindow {
   readonly #openedAt: number[] = [];
 

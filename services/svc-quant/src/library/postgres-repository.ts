@@ -143,7 +143,6 @@ const disputeOf = (row: DisputeSql): StoredDispute => ({
       : null,
 });
 
-/** The strategy library in the service's own schema (J-algo-dev-09). */
 export function createPostgresLibraryRepository(sql: Sql, schema = 'quant'): LibraryRepository {
   const listings = relation(schema, 'library_listings');
   const access = relation(schema, 'library_access');

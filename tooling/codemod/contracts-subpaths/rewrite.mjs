@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-// Rewrites each value import of the contracts barrel in Node code (`import { a, type B } from '@intafaced/contracts'` in
-// services/*/src and packages/*/src, tests aside) to the files that define the names: `import { a } from
-// '@intafaced/contracts/<file>'`, with the type names left on the barrel as `import type` (erased when compiled, so they
-// load nothing). The barrel re-exports all 210 contract files, so importing one name ran every one of them: 40 MB of heap
-// in each service, where the 10 files svc-quant uses take 6 MB. `export { a } from` and `import * as ns from` are
-// rewritten the same way. oxlint's no-restricted-imports (.oxlintrc.json) refuses a new value import of the barrel.
-//
-//   node tooling/codemod/contracts-subpaths/rewrite.mjs           rewrite, then prettier the files it changed
-//   node tooling/codemod/contracts-subpaths/rewrite.mjs --check   list what it would change; exit 1 if anything
-//
-// The names come from the built package (packages/contracts/dist, `pnpm --filter @intafaced/contracts... build`): each
-// file the barrel re-exports, imported, and its runtime export names; a name goes to the first file in the barrel's own
-// order, as `export *` resolves it. A name that is in no file stops the run.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -24,7 +11,6 @@ const TEST = /(\.(test|spec)\.ts$)|(\/(test|tests|testing|__tests__|fixtures)\/)
 const NAMED = /(import|export)(\s+type)?\s*\{([^}]*)\}\s*from\s*'@intafaced\/contracts';/gu;
 const STAR = /import\s+\*\s+as\s+(\w+)\s+from\s+'@intafaced\/contracts';/gu;
 
-/** name -> the barrel's file (`edge`) that exports it at runtime, in the barrel's order. */
 async function nameFiles(contracts = CONTRACTS) {
   const barrel = readFileSync(join(contracts, 'src', 'index.ts'), 'utf8');
   const files = [...barrel.matchAll(/^export \* from '\.\/(.+)\.js';$/gmu)].map((m) => m[1]);
@@ -38,7 +24,6 @@ async function nameFiles(contracts = CONTRACTS) {
   return out;
 }
 
-/** One file's text with its barrel imports rewritten, or the same text. Throws on a name no file exports. */
 export function rewrite(text, names, file = '') {
   const fileOf = (name) => {
     const f = names.get(name);
@@ -63,8 +48,6 @@ export function rewrite(text, names, file = '') {
   };
   let next = text.replace(NAMED, named);
   for (const [all, ns] of next.matchAll(STAR)) {
-    // `ns.member` becomes the bare name, imported from its file; a member no file exports at runtime is a type, imported
-    // as a type from the barrel. A bare name the file already uses for something else stops the run.
     const used = [...new Set([...next.matchAll(new RegExp(`\\b${ns}\\.(\\w+)`, 'gu'))].map((m) => m[1]))];
     const rest = next.replace(all, '').replace(new RegExp(`\\b${ns}\\.\\w+`, 'gu'), '');
     const clash = used.filter((u) => new RegExp(`(?<![.\\w$])${u}\\b`, 'u').test(rest));

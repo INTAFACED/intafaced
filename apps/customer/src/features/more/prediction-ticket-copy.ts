@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Prediction markets run on INTACORE; until it is activated every control here is switched off with that reason.
 export const ticketCopy = defineCopy('prediction-ticket', {
   title: 'Place an order',
   idleBody: 'Open an event from the list, then choose Yes or No, to see its order ticket.',

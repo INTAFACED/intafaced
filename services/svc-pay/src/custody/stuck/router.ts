@@ -30,10 +30,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `founderAdmin.custody.queue.*` and `.stuck.*` (W-custody-ops-12). Built from the custody router's own founder procedure,
- * so every call is founder-only. With no signer or chain reader connected, the calls that need one answer `rail.crypto`.
- */
 export function createCustodyStuckRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyStuckService,

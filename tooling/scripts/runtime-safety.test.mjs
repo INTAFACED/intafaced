@@ -67,7 +67,6 @@ function run(script, args, mode) {
   return { result, calls };
 }
 
-// Setup's permissive branch-protection fallback must stop on HTTP 403.
 {
   const t = run(join(root, 'tooling/scripts/setup-github.mjs'), [], 'setup-fail403');
   assert.equal(t.result.status, 1, t.result.stderr);
@@ -75,7 +74,6 @@ function run(script, args, mode) {
   assert.match(t.result.stderr, /403/);
 }
 
-// Stub-only success proves the proposed setup settings without contacting GitHub.
 {
   const t = run(join(root, 'tooling/scripts/setup-github.mjs'), [], 'setup-success');
   assert.equal(t.result.status, 0, t.result.stderr);

@@ -5,8 +5,6 @@ import { groupActivityRows } from './group-activity';
 import { transfersCopy } from './transfers-copy';
 import { walletCopy } from './copy';
 
-// A token that did not answer decimals() has its amount in base units; they are said as base units, never shown
-// as if they were the amount (25 of a 6-decimal token is 25000000 base units, not "25000000 USDC").
 const ME = '0x1111111111111111111111111111111111111111';
 const OTHER = '0x2222222222222222222222222222222222222222';
 const TOKEN = '0x3333333333333333333333333333333333333333';

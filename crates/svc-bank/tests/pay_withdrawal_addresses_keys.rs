@@ -1,9 +1,3 @@
-//! #9765: svc-bank's client for svc-pay's withdrawal addresses, as the activity slice is wired with it
-//! (`activity::feed::wiring`), signs as svc-bank's other calls do. svc-pay mounts its address door with the keypair
-//! verifier, which refuses the shared secret in keypair mode; a client that signed with the secret alone got 401 and
-//! answered nothing, so the address filter (J-portfolio-03 #2) could not resolve svc-pay's withdrawals.
-//!
-//! The Ed25519 key is RFC 8032's first test vector: svc-bank's tests have no Ed25519 crate to derive a public key.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -58,8 +52,6 @@ fn bank_signer() -> Arc<ServiceSigner> {
     )
 }
 
-/// svc-pay's address door as it is mounted (`doorS2s`): answered only when the credentials name svc-bank under
-/// `mode`; anything else is 401, as svc-pay answers it.
 struct PayDoor {
     verifier: ServiceVerifier,
     mode: Mode,
@@ -97,8 +89,6 @@ impl Fetch for PayDoor {
     }
 }
 
-/// The addresses the wired client reads, svc-bank signing with `s2s` and the shared `secret` (the environment's must
-/// be set; the signer's may be blank) and svc-pay judging under `door_mode`.
 fn read_through_wiring(
     secret: &str,
     s2s: Option<(Arc<ServiceSigner>, Mode)>,

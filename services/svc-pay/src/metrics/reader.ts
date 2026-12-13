@@ -15,7 +15,6 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import { MetricsError, merchantNotFound } from './errors.js';
 import { resolveRange, resolveWindow } from './window.js';
 
-/** Live ledger reads. Balances are never copied into svc-pay (one money book). */
 export interface BalanceReader {
   clearingBalance(merchantId: string, assetId: string): Promise<Amount>;
   merchantBalance(merchantId: string, assetId: string): Promise<Amount>;
@@ -30,13 +29,8 @@ export interface RailHealthRow {
 export interface MetricsReaderDeps {
   sql: Sql;
   balances: BalanceReader;
-  /** Open fraud-review count, optionally for one merchant. The queue is a port; see runtime.ts. */
   openFraudReviews: (merchantId?: string) => number | Promise<number>;
   railHealth: () => RailHealthRow[];
-  /**
-   * The assets a business can settle in (`PAY_SETTLEMENT_ASSETS`, parsed by `parseSettlementAssets`). `null` or absent
-   * is unset: `merchantSettlementAssets` refuses `pay.settlement_assets_unset` and never guesses a list.
-   */
   settlementAssets?: readonly string[] | null;
   now?: () => Date;
 }
@@ -47,7 +41,6 @@ const KYB_STATUSES = ['none', 'pending', 'approved', 'rejected'] as const;
 const amt = (v: string | null | undefined): Amount => parseAmount(v ?? '0');
 const asAmount = (assetCode: string, v: Amount): PayAssetAmount => ({ assetCode, amount: formatAmount(v) });
 
-/** Wire dates are ISO instants with an explicit `Z`. */
 const iso = (d: Date) => d.toISOString();
 
 function encodeCursor(id: string): string {
@@ -59,14 +52,6 @@ function decodeCursor(cursor: string): string {
   return id;
 }
 
-/**
- * READS the projection (and the ledger for balances). Every response carries
- * `freshness`: `asOf` is the moment through which every committed source write is
- * reflected, and `lagSeconds` is how far behind that is. With nothing waiting to
- * be processed `asOf` is the read time and lag is 0; with marks waiting `asOf` is
- * the oldest unprocessed mark. The mark query and the figures are read in ONE
- * repeatable-read snapshot, so a figure never claims to be fresher than it is.
- */
 export class MetricsReader {
   private readonly now: () => Date;
   constructor(private readonly deps: MetricsReaderDeps) {
@@ -92,7 +77,6 @@ export class MetricsReader {
     if (rows.length === 0) throw merchantNotFound();
   }
 
-  /** A merchant's figures over a window of whole UTC days. The caller has already been authorised for `merchantId`. */
   async merchantSnapshot(merchantId: string, window: PayMetricWindow): Promise<MerchantMetricsSnapshot> {
     const range = resolveWindow(window, this.now());
     const read = await this.snapshot(async (tx) => {
@@ -137,7 +121,6 @@ export class MetricsReader {
           available: formatAmount(await this.deps.balances.merchantBalance(merchantId, assetCode)),
         });
       } catch {
-        // Never invent a balance: if the ledger cannot be read, say so.
         throw new MetricsError('pay.metrics_balance_unavailable');
       }
     }
@@ -162,21 +145,14 @@ export class MetricsReader {
         fees: formatAmount(amt(a.settle_fees)),
         net: formatAmount(amt(a.settle_net)),
       })),
-      // Floor division of the exact scaled sum by the exact count: no float, no rounding up.
       averagePayment: sold.map((a) => asAmount(a.asset_code, amt(a.captured) / BigInt(a.captured_count))),
       largestPayment: sold.map((a) => asAmount(a.asset_code, amt(a.largest))),
       linkUsage: { linksUsed: Number(read.links?.used ?? 0), paymentsViaLinks: Number(read.links?.payments ?? 0) },
       feeRevenue: settled.map((a) => asAmount(a.asset_code, amt(a.settle_fees))),
-      // Conversion (W6) has not landed; null, never zero.
       conversionVolume: null,
     };
   }
 
-  /**
-   * Every asset the business can settle in, each with its clearing and available figures read from the ledger now. A
-   * zero here is the ledger's own answer for an account nothing has posted to, not a filled-in figure. The caller has
-   * already been authorised for `merchantId`.
-   */
   async merchantSettlementAssets(merchantId: string): Promise<MerchantSettlementAssets> {
     const enabled = this.deps.settlementAssets ?? null;
     if (!enabled || enabled.length === 0) throw new MetricsError('pay.settlement_assets_unset');
@@ -191,14 +167,12 @@ export class MetricsReader {
           available: formatAmount(await this.deps.balances.merchantBalance(merchantId, assetCode)),
         });
       } catch {
-        // Never a zero for a balance that could not be read: the whole read refuses, no row is left half-filled.
         throw new MetricsError('pay.metrics_balance_unavailable');
       }
     }
     return { merchantId, asOf, assets };
   }
 
-  /** Daily buckets of captured volume and fee revenue. */
   async merchantSeries(input: { merchantId: string; from: string; to: string }): Promise<MerchantMetricsSeries> {
     const range = resolveRange(input.from, input.to);
     const read = await this.snapshot(async (tx) => {
@@ -223,7 +197,6 @@ export class MetricsReader {
     };
   }
 
-  /** Cross-merchant totals. Founder-only; the caller is authorised by `founderProcedure`. */
   async globalMetrics(window: PayMetricWindow): Promise<FounderGlobalMetrics> {
     const range = resolveWindow(window, this.now());
     const read = await this.snapshot(async (tx) => {
@@ -236,7 +209,6 @@ export class MetricsReader {
       const pending = await tx<Array<{ asset_code: string; amount: string }>>`
         SELECT asset_code, sum(unsettled_net)::text AS amount FROM pay.metrics_merchant_day GROUP BY asset_code
         HAVING sum(unsettled_net) > 0 ORDER BY asset_code`;
-      // The merchant table is small and already exact; counting it live cannot drift.
       const byStatus = await tx<
         Array<{ status: string; n: string }>
       >`SELECT status::text AS status, count(*)::text AS n FROM pay.merchants GROUP BY status`;
@@ -252,7 +224,6 @@ export class MetricsReader {
       volume: read.perAsset.map((a) => asAmount(a.asset_code, amt(a.volume))),
       revenue: read.perAsset.map((a) => asAmount(a.asset_code, amt(a.revenue))),
       activeMerchants: Number(read.active?.n ?? 0),
-      // Captured and not yet settled (net of refunds), as of now - not windowed.
       pendingSettlement: read.pending.map((a) => asAmount(a.asset_code, amt(a.amount))),
       openFraudReviews: await this.deps.openFraudReviews(),
       pendingKyb: kyb.get('pending') ?? 0,
@@ -264,7 +235,6 @@ export class MetricsReader {
     };
   }
 
-  /** One merchant's row per page, lifetime volume and fee revenue. Keyset-paged on merchant id. */
   async merchantList(input: {
     limit: number;
     cursor?: string;
@@ -303,7 +273,6 @@ export class MetricsReader {
           merchantId: m.id,
           displayName: m.display_name,
           status: m.status,
-          // Tiers belong to the control room (W1); until it lands there is no tier to report.
           tierId: null,
           kybStatus: m.kyb_status,
           volume: mine.filter((t) => amt(t.volume) > 0n).map((t) => asAmount(t.asset_code, amt(t.volume))),

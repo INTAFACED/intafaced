@@ -1,7 +1,3 @@
-//! The founder console's daily activity table and completions by item (`learning/customer-store.ts` `opsMetrics`,
-//! `completionsByItem`; `learning/metrics.ts`). A count the service records is a number, including zero; a day before
-//! it began recording is `metric_not_recorded`, never zero. Read only.
-
 use std::cmp::Ordering;
 
 use service_kit::json::Json;
@@ -13,12 +9,9 @@ use crate::curriculum::spine;
 use crate::db::with_client;
 use crate::errors::Refusal;
 
-/// `OPS_METRICS_MAX_DAYS` (`learning/limits.ts`).
 pub const MAX_DAYS: i64 = 366;
 const DAY_MS: i64 = 86_400_000;
 
-/// `parseUtcDay`: `YYYY-MM-DD` naming a real day. `Date.UTC` reads a year below 100 as 19xx, so the TypeScript's
-/// round-trip check refuses those years too.
 pub fn parse_utc_day(value: &str) -> Option<(i64, i64, i64)> {
     let b = value.as_bytes();
     if b.len() != 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') {
@@ -38,7 +31,6 @@ pub fn parse_utc_day(value: &str) -> Option<(i64, i64, i64)> {
     Some((y, m, d))
 }
 
-/// A checked UTC window: its first and last day as given and its bounds in milliseconds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Window {
     pub from: String,
@@ -51,7 +43,6 @@ fn day_ms((y, m, d): (i64, i64, i64)) -> i64 {
     days_from_civil(y, m, d) * DAY_MS
 }
 
-/// `utcWindow(label, from, to)`.
 pub fn utc_window(label: &str, from: &str, to: &str) -> Result<Window, Refusal> {
     let invalid = |m: String| academy("academy.metrics_range_invalid", m);
     let (Some(f), Some(t)) = (parse_utc_day(from), parse_utc_day(to)) else {
@@ -96,7 +87,6 @@ fn cell(count: Option<i32>, recorded: bool) -> Json {
     }
 }
 
-/// The daily activity table. A day before the service began recording has `metric_not_recorded` in every cell.
 pub fn ops_metrics(pool: &Db<'_>, from: &str, to: &str) -> Result<Json, Refusal> {
     let window = utc_window("opsMetrics", from, to)?;
     let (start, end) = (window.start.iso(), window.end_exclusive.iso());
@@ -176,9 +166,6 @@ pub fn ops_metrics(pool: &Db<'_>, from: &str, to: &str) -> Result<Json, Refusal>
     })
 }
 
-/// The ICU root collation's primary weight class of one ASCII character, as `localeCompare` orders the strings this
-/// table sorts (item and path slugs): whitespace, then punctuation and symbols in CLDR's order, then digits, then
-/// letters case-blind. Anything else sorts after, by code point.
 fn weight(c: char) -> (u8, u32) {
     const PUNCT: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
     if c.is_ascii_whitespace() {
@@ -196,7 +183,6 @@ fn weight(c: char) -> (u8, u32) {
     (4, u32::from(c))
 }
 
-/// `a.localeCompare(b)` for slugs: primary weights first; on a tie, lower case before upper case.
 pub fn locale_cmp(a: &str, b: &str) -> Ordering {
     let primary = a.chars().map(weight).cmp(b.chars().map(weight));
     primary.then_with(|| {
@@ -206,8 +192,6 @@ pub fn locale_cmp(a: &str, b: &str) -> Ordering {
     })
 }
 
-/// Completions per spine item in the window (and per slug the spine does not know, when no course is named), by
-/// course then slug.
 pub fn completions_by_item(
     pool: &Db<'_>,
     from: &str,

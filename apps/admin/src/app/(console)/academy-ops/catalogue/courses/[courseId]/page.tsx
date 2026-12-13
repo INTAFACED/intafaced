@@ -10,7 +10,6 @@ import { loadItemRules } from '@/lib/academy/item-rules-server';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** One course: its details, the draft's edit form, Publish with a reason, its history, its release and pacing, and its prerequisites and due dates. */
 export default async function Page({ params }: { params: Promise<{ courseId: string }> }) {
   requireModulePage('academy-ops');
   const founder = await requireFounderPage();

@@ -1,6 +1,3 @@
-//! The programme slice: the calls the door table gives `Slice::Programme`, each routed to its area in
-//! [`crate::programme`]: ambassadors and residencies, tournament seasons and prizes, paper drills.
-
 use crate::door::Ctx;
 use crate::programme::{ambassadors, paper, tournaments};
 use crate::slices::Answer;

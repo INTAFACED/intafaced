@@ -17,7 +17,6 @@ import { deviceName } from './devices-api';
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Listed = { status: 'loading' } | { status: 'ready'; data: TrustedDevices } | { status: 'failed'; failure: Refusal };
 
-/** How often the waiting list is read again while the dialog is open: a phone's sign-in shows within this. */
 const CONNECT_DEVICE_POLL_MS = 4000;
 
 const WORDED = ['auth.device_not_trusted', 'identity.device_not_found', 'auth.code_expired', 'auth.too_many_attempts'] as const;
@@ -26,14 +25,6 @@ const worded = (code: string | undefined): Worded | undefined =>
   (WORDED as readonly string[]).includes(code ?? '') ? (code as Worded) : undefined;
 const named = (label: string) => deviceName({ userAgent: label, device: label }) ?? label;
 
-/**
- * "Connect mobile device", the desk menu's second row (J-identity-02 #5, from the trusted side). Nothing here makes a
- * new way in: the phone signs in as any new browser does, waits on "Authorise this device", and this dialog approves
- * that waiting sign-in from this trusted session, with the same step-up (authenticator code or passkey) and the same
- * `trustedDevices.approve` call as Security's Trusted devices card. The code only opens sign-in on the phone; it
- * carries no secret. The waiting list is read again every few seconds while the dialog is open; a phone trusted while
- * it is open is listed as connected.
- */
 export function ConnectDevice({ onClose, returnTo }: { onClose: () => void; returnTo?: () => HTMLElement | null }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
@@ -53,7 +44,6 @@ export function ConnectDevice({ onClose, returnTo }: { onClose: () => void; retu
     const answer = await api.call(IDENTITY_TRUSTED_DEVICES_LIST, undefined, signal ? { signal } : undefined);
     if (signal?.aborted || !mounted.current) return;
     if (!answer.ok) return setListed({ status: 'failed', failure: answer });
-    // The devices trusted when the dialog first read the list: any other one was connected while it was open.
     known.current ??= new Set(answer.data.devices.map((device) => device.id));
     setListed({ status: 'ready', data: answer.data });
   };

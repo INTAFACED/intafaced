@@ -25,13 +25,11 @@ export type RestoreEventName = 'coreOpsRestoreStarted' | 'coreOpsRestoreComplete
 
 export interface RestoreOutboxEntry {
   readonly event: RestoreEventName;
-  /** Business key, for example `ops:restore:started:<restoreNo>`. */
   readonly idempotencyKey: string;
   readonly payload: Record<string, unknown>;
   readonly createdAt: string;
 }
 
-/** Digest of the request body: a reused key with another body is told apart without storing the body twice. */
 export function runFingerprint(body: unknown): string {
   return createHash('sha256').update(JSON.stringify(body)).digest('hex');
 }
@@ -39,21 +37,14 @@ export function runFingerprint(body: unknown): string {
 const conflict = () => new OpsError(OPS_IDEMPOTENCY_CONFLICT, 'This idempotency key was already used for a different request');
 
 export interface RestoreRunStore {
-  /** Stores the run under the key, or returns the run the same key stored first. A different body under the key conflicts. */
   start(key: string, fingerprint: string, run: RestoreRun, event: RestoreOutboxEntry): Promise<RestoreRun>;
   get(restoreNo: string): Promise<RestoreRun | null>;
   list(): Promise<readonly RestoreRun[]>;
   steps(restoreNo: string): Promise<readonly RestoreStepRow[]>;
-  /**
-   * Appends the step row and its event together. The same key and body returns the stored row; a key reused with another
-   * body conflicts; a second row for the same run and step is never written, the first is returned.
-   */
   appendStep(key: string, fingerprint: string, row: RestoreStepRow, event: RestoreOutboxEntry | null): Promise<RestoreStepRow>;
-  /** A failure is an event and no step row; it commits alone under its business key. */
   recordFailure(event: RestoreOutboxEntry): Promise<void>;
 }
 
-/** For tests that need a store without PostgreSQL. A running service uses the durable store. */
 export function createMemoryRestoreRunStore(): RestoreRunStore & { outbox(): readonly RestoreOutboxEntry[] } {
   const runs = new Map<string, { fingerprint: string; run: RestoreRun }>();
   const byNo = new Map<string, RestoreRun>();
@@ -135,7 +126,6 @@ const toStep = (r: StepRow): RestoreStepRow => ({
   at: r.at.toISOString(),
 });
 
-/** Runs and steps live in `ops.restore_runs` and `ops.restore_steps` (append-only), with `ops.restore_outbox` beside them. */
 export function createPgRestoreRunStore(sql: Sql): RestoreRunStore {
   const queue = (tx: Queryable, e: RestoreOutboxEntry) => tx`INSERT INTO ops.restore_outbox (event,idempotency_key,payload,created_at)
     VALUES (${e.event},${e.idempotencyKey},${tx.json(e.payload as never)},${e.createdAt}) ON CONFLICT (idempotency_key) DO NOTHING`;
@@ -156,7 +146,6 @@ export function createPgRestoreRunStore(sql: Sql): RestoreRunStore {
           VALUES (${run.restoreNo},${key},${fingerprint},${run.cutOff},${run.startedBy},${run.startedAt})
           ON CONFLICT DO NOTHING RETURNING restore_no,cut_off,started_by,started_at`;
         if (!row) {
-          // Either key may have clashed: a racing retry of this key returns its stored run; any other clash is a conflict.
           const won = await byKey();
           if (!won || won.fingerprint !== fingerprint) throw conflict();
           return toRun(won);
@@ -183,8 +172,6 @@ export function createPgRestoreRunStore(sql: Sql): RestoreRunStore {
     },
     async appendStep(key, fingerprint, row, event) {
       return sql.begin(async (tx) => {
-        // The stored step for this key, if any: read before the insert and again after it, because the insert names no
-        // conflict target and an overlapping retry of the same key loses on its idempotency key as often as on the step.
         const byKey = async () => {
           const [stored] = await tx<StepRow[]>`SELECT restore_no,step,actor,approver_id,detail,at,fingerprint
             FROM ops.restore_steps WHERE idempotency_key=${key}`;

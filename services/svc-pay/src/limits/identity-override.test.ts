@@ -13,7 +13,6 @@ const LATER = '2026-10-24T23:00:00.000Z';
 type Reply = { status: number; body?: unknown; delayMs?: number };
 type Asked = { userId: string; rail: string | null; assetId: string | null };
 
-/** A founder's override as identity publishes it. TEST figures. */
 const answer = (q: Asked, override: unknown = { version: '2', perTx: '25', rolling24h: null, expiresAt: LATER }) => ({
   status: 200,
   body: { userId: q.userId, rail: q.rail, assetId: q.assetId, override },
@@ -45,7 +44,7 @@ describe('identity limit override read (J-ops-console-04 #12)', () => {
   }
 
   const client = (baseUrl: string, timeoutMs?: number) =>
-    createIdentityLimitOverrideClient({ baseUrl, internalSecret: SECRET, timeoutMs, now: () => NOW });
+    createIdentityLimitOverrideClient({ baseUrl, internalSecret: SECRET, s2s: undefined, timeoutMs, now: () => NOW });
 
   afterEach(async () => {
     seen.length = 0;
@@ -95,6 +94,6 @@ describe('identity limit override read (J-ops-console-04 #12)', () => {
 
   it('refuses when the transport is down, and to build without a real secret', async () => {
     await expect(client('http://127.0.0.1:1', 200)(USER, 'USDT')).rejects.toThrow(/identity/);
-    expect(() => createIdentityLimitOverrideClient({ baseUrl: 'http://identity', internalSecret: '' })).toThrow(/secret/);
+    expect(() => createIdentityLimitOverrideClient({ baseUrl: 'http://identity', internalSecret: '', s2s: undefined })).toThrow(/secret/);
   });
 });

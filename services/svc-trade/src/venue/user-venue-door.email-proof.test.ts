@@ -14,12 +14,6 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryTradingRestrictionRead } from './trading-restriction.js';
 
-// J-identity-01 #8: "a plain gate saying the email must be proved first" on the launch model. Until identity says the
-// person proved the account's email, the user-venue door prepares and sends no new order that adds exposure, and refuses
-// when the proof can't be read; a cancel and a reduce-only order still go, and once proved the same order goes. Against
-// the TEST venue simulator over loopback. The proof comes in identity's one per-order read, beside the trading restriction
-//.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111101e8';
 const principal = {
@@ -55,7 +49,6 @@ const order = (over: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrderIntent =
     ...over,
   }) as PlaceUserOrderIntent;
 
-/** Identity's answer for USER, settable: unproved until `proved`; `down` throws the read's own fail-closed error. */
 class MemoryEmailProof extends MemoryTradingRestrictionRead {
   constructor() {
     super();
@@ -127,7 +120,6 @@ describe('UserVenueDoor holds new orders until the email is proved', () => {
     const store = new InMemoryPreparedActionStore();
     const before = await openOnVenue();
     const clientOrderKey = keyed();
-    // One read of identity carries the restriction and the proof, so an unreadable proof refuses as that read does.
     await expect(door(proof, store).prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } })).rejects.toMatchObject({
       code: 'trade.account_restriction_unavailable',
       status: 503,

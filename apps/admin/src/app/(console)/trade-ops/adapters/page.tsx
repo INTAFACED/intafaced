@@ -5,10 +5,6 @@ import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { AdaptersRoom } from '@/components/trade-ops/adapters-room';
 import { readAdapterStatus } from '@/lib/trade-ops/adapters';
 
-/**
- * SBE (SP-order-02): the SBE consumers from the adapter's own status, read through svc-edge. SBE is an adapter onto the
- * depth tape: it holds no balance and computes no Greeks value, and nothing here does either.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function AdaptersPage() {

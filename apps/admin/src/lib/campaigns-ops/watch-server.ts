@@ -14,12 +14,6 @@ import {
 import { founderRecordCall, type FounderCallContext } from '@/lib/desk';
 import { check, ruleReply } from './builder-server';
 
-/**
- * The campaign watch desk as the signed-in founder (J-campaigns-17): svc-campaigns counts every figure from its own rows
- * on each read and records the founder from their own token on every change. Nothing here moves money. A code made in a
- * batch passes through here once, in the generate's answer, and is never stored by the console.
- */
-
 export const checkWatchCampaign = check(CAMPAIGNS_OPS_CAMPAIGNS_WATCH_CAMPAIGN.input, 'Which campaign?');
 export const checkAlert = check(CAMPAIGNS_OPS_CAMPAIGNS_WATCH_ALERT.input, 'Which alert, on or off?');
 export const checkGenerate = check(
@@ -35,7 +29,6 @@ export const checkDeactivate = check(CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE
 export const checkExport = check(CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_REQUEST.input, 'Which campaign, which export and which of its fields?');
 export const checkDownload = check(CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_DOWNLOAD.input, 'Which export?');
 
-/** A batch of codes or an export can take longer than a read: up to 30 seconds. */
 const SLOW = { timeoutMs: 30_000 } as const;
 
 export async function loadOverview(ctx: FounderCallContext) {

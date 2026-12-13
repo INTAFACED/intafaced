@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's Options layout on TEST contracts: no control sends a live option order, whatever the policy allows; a
-// paper one is reviewed and placed; its figures say TEST, and its payoff is drawn from what is typed in its ticket.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -105,7 +103,6 @@ const click = (el: Element | null | undefined) => {
   return act(async () => (el as HTMLElement).click());
 };
 const button = (name: string, scope: Element = part(TICKET)) => [...scope.querySelectorAll('button')].find((b) => b.textContent === name);
-/** One of the chain's switches (Buy or Sell, Call or Put, its views): the words drawn over a hidden round button. */
 const choice = (name: string, scope: Element = part('chain')) =>
   [...scope.querySelectorAll('.pdo-switch')].find((b) => b.textContent === name);
 const chosen = (name: string, scope: Element = part('chain')) => choice(name, scope)!.querySelector('input')!.checked;
@@ -163,7 +160,6 @@ describe("the perp desk's Options layout", () => {
     expect(part(TICKET).textContent).toContain('0.1 BTC TEST a contract');
     await type('Size in contracts', '1');
     await type('Limit price', '500');
-    // One bought call of 0.1 BTC at 500: 50 paid, the most it loses, and even at 60,500.
     const payoff = Object.fromEntries(
       [...part('payoff').querySelectorAll('dl > div')].map((r) => [r.querySelector('dt')!.textContent, r.querySelector('dd')!.textContent]),
     );
@@ -282,21 +278,17 @@ describe("the perp desk's Options layout", () => {
     quotes.set(held, quote('BTC-25DEC26-70000-C', '2026-12-02T23:56:10.000Z', true));
     act(() => root.render(<Desk />));
     const asOf = (symbol: string) => row(symbol)!.querySelector('[data-testid="perps-option-row-as-of"]');
-    // The fresh row shows its price alone; the held one says how old its price is, in its own words and to a reader.
     expect(asOf(fresh)).toBeNull();
     expect(asOf(held)?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
-    // Its time, with its date in front when that isn't today where the reader is.
     expect(asOf(held)?.textContent).toMatch(/^as of (.+ )?\d\d:\d\d:\d\d$/);
     expect(row(held)!.querySelector('.chain-ask')?.getAttribute('aria-label')).toMatch(/Deribit’s last good read, as of /);
     expect(part('perps-options-quote-source').textContent).toContain('the latest read failed');
-    // Its ticket says the same beside the price a paper order fills at.
     await click(row(held)!.querySelector('.chain-strike'));
     const age = part('perps-option-quote-age');
     expect(age.dataset.stale).toBe('true');
     expect(age.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
     expect(age.textContent).toMatch(/^Deribit’s last good quote, as of .+: the latest read failed, and a paper order fills at it\.$/);
     await click(host.querySelector('[aria-label="Close the option ticket"]'));
-    // A fresh quote's ticket names its read time too, and nothing stale.
     await click(row(fresh)!.querySelector('.chain-strike'));
     expect(part('perps-option-quote-age').dataset.stale).toBeUndefined();
     expect(part('perps-option-quote-age').textContent).toMatch(/^Deribit’s quote, read /);
@@ -311,7 +303,6 @@ describe("the perp desk's Options layout", () => {
     await click(row(contract)!.querySelector('.chain-strike'));
     const typed = () => [...part(TICKET).querySelectorAll<HTMLInputElement>('.lo-input')].map((input) => input.value);
     expect(typed()).toEqual(['1', '1890']);
-    // The mark is the middle of the bid and the ask.
     expect(part('perps-option-quote').textContent).toBe('Mark 1,860 TEST · Ask 1,890 TEST');
     await click(host.querySelector('[aria-label="Close the option ticket"]'));
     for (const key of ['Enter', ' ']) {
@@ -319,7 +310,6 @@ describe("the perp desk's Options layout", () => {
       expect(part(TICKET).textContent).toContain('70,000');
       await click(host.querySelector('[aria-label="Close the option ticket"]'));
     }
-    // The same contract, reopened after the side changes, opens at the new side's price.
     await click(row(contract)!.querySelector('.chain-strike'));
     await click(host.querySelector('[aria-label="Close the option ticket"]'));
     await click(choice('Sell'));
@@ -327,7 +317,6 @@ describe("the perp desk's Options layout", () => {
     expect(typed()).toEqual(['1', '1830']);
     await click(host.querySelector('[aria-label="Close the option ticket"]'));
     await click(choice('Buy'));
-    // Picked to sell, a contract opens at its bid.
     await click(choice('Sell'));
     await act(async () => void row(contract)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(typed()).toEqual(['1', '1830']);
@@ -346,12 +335,10 @@ describe("the perp desk's Options layout", () => {
     expect(part('perps-option-quote').textContent).toBe('Mark 2.025 TEST · Bid 1.95 TEST');
     await click(button('Buy'));
     expect(typed()).toEqual(['1', '2.10']);
-    // The chain's switch moves it the same way.
     await click(choice('Sell'));
     expect(typed()).toEqual(['1', '1.95']);
     await click(choice('Buy'));
     expect(typed()).toEqual(['1', '2.10']);
-    // A price the person typed stays, from either switch.
     await type('Limit price', '2');
     await click(button('Sell'));
     expect(typed()).toEqual(['1', '2']);
@@ -389,9 +376,7 @@ describe("the perp desk's Options layout", () => {
   });
 });
 
-// ---- The chain's choices kept in the panel's own layout settings: the frame unmounts a panel on a layout switch and a reload.
 describe("the Options chain's choices, kept in its panel's settings", () => {
-  /** Each panel's layout settings, as the frame holds them: kept across a remount. */
   let settings: Record<string, unknown>;
   function Kept({ id }: { id: string }) {
     const [held, setHeld] = useState(() => settings[id]);

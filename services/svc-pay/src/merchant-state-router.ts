@@ -17,8 +17,6 @@ async function mapped<T>(fn: () => Promise<T>): Promise<T> {
       let code: 'FORBIDDEN' | 'UNAUTHORIZED' | 'PRECONDITION_FAILED' | 'SERVICE_UNAVAILABLE' = 'PRECONDITION_FAILED';
       if (error.code === 'operator.denied') code = 'FORBIDDEN';
       else if (error.code === 'mfa.required') code = 'UNAUTHORIZED';
-      // Identity could not be asked: the caller did nothing wrong and retrying
-      // later may work. 503, never a 412 that reads as "fix your request".
       else if (error.code === 'authority.unavailable') code = 'SERVICE_UNAVAILABLE';
       throw new TRPCError({
         code,
@@ -29,7 +27,6 @@ async function mapped<T>(fn: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
-/** Legacy writer and new founder console share one reason/version/UUID command and guard. */
 export function createMerchantStateRouter(_state: MerchantStateService, controls?: MerchantAccountControls) {
   const available = () => {
     if (!controls) throw new MerchantControlError('authority.unavailable');
@@ -40,12 +37,6 @@ export function createMerchantStateRouter(_state: MerchantStateService, controls
     ({ ctx, input }) =>
       mapped(async () => {
         const result = await available().change(ctx, input);
-        /*
-         * `change` audits a refusal caused by an unreachable authority and
-         * returns it as data (HTTP 200). Nothing was allowed, but 200 tells a
-         * client its command was handled. The audit row is already committed;
-         * only the transport answer changes.
-         */
         if (result.outcome === 'refused' && result.code === 'authority.unavailable')
           throw new MerchantControlError('authority.unavailable');
         return result;

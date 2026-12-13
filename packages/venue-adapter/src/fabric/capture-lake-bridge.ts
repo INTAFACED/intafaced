@@ -1,9 +1,3 @@
-/**
- * Fabric CaptureLake → @intafaced/connect-data-lake CaptureLog.
- *
- * One-way bridge: venue-adapter may depend on connect-data-lake; the inverse
- * would cycle (connect-data-lake documents the twin types without importing here).
- */
 import {
   CaptureLog,
   ingestCaptureLakeBatch,
@@ -45,7 +39,6 @@ function fabricRecordToConnectLakeRecord(record: CaptureRecord): CaptureLakeReco
   };
 }
 
-/** Append one fabric capture fact into a stage-1 connect log with hole honesty. */
 export function ingestFabricCaptureRecord(
   log: CaptureLog,
   record: CaptureRecord,
@@ -54,7 +47,6 @@ export function ingestFabricCaptureRecord(
   return ingestCaptureLakeRecord(log, fabricRecordToConnectLakeRecord(record), options);
 }
 
-/** Drain an in-memory fabric lake into connect-data-lake in append order. */
 export function drainFabricCaptureLakeToLog(
   lake: CaptureLake,
   log: CaptureLog,
@@ -63,7 +55,6 @@ export function drainFabricCaptureLakeToLog(
   return ingestCaptureLakeRecords(log, lake.records().map(fabricRecordToConnectLakeRecord), options);
 }
 
-/** Stage-1 log + persistence flush when owner TSDB + retention env are both set (P-08). */
 export async function drainFabricCaptureLakeToPersistence(
   lake: CaptureLake,
   env: NodeJS.ProcessEnv = process.env,

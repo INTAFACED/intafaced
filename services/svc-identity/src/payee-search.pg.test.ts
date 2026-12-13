@@ -11,12 +11,6 @@ import { AuthService } from './auth/auth-service.js';
 import { RankService } from './rank/rank-service.js';
 import { createIdentityRouter } from './router.js';
 
-/**
- * Payee search against real Postgres. Consent defaults off. Exact match only.
- * Frozen and a missing consent are the same miss as an unknown address.
- */
-
-/** The shared env names database `test`. The harness only accepts a name ending in `_test`. `intafaced_test` is that database on the same server. */
 function dedicatedTestUrl(raw: string): string {
   const parsed = new URL(raw);
   const name = parsed.pathname.replace(/^\//, '');

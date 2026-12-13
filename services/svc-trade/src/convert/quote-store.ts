@@ -1,8 +1,3 @@
-/**
- * Durable convert quotes. Process Maps lose a promised firm quote on restart.
- * Stored numbers are as built — never a new mid, spread, or TTL.
- */
-
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { OrderSide } from '../spot/types.js';

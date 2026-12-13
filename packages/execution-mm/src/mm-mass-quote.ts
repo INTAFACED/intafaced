@@ -1,10 +1,3 @@
-/**
- * execution.market-making mass quote — PX-S08/PX-S10 / Deribit-pattern IDs.
- *
- * Plans a multi-instrument two-sided quote set. Does not submit to matching
- * and does not invent mids, sizes, MMP magnitudes, or freeze clocks.
- * Unset owner MMP thresholds refuse the whole set (no quote-storm race).
- */
 import { quoteExternalMm, type MmQuoteAccepted, type MmRefuseReason, type QuoteExternalMmInput } from './market-making.js';
 import {
   runMmMmpAction,
@@ -21,22 +14,13 @@ export type MmMassQuoteEntry = Readonly<{
 }>;
 
 export type MmMassQuoteInput = Readonly<{
-  /** Mass-quote message id. Empty refuses — not invented. */
   quoteId: string;
-  /** MMP group. Empty refuses — no default group. */
   mmpGroup: string;
-  /** Cancel-on-disconnect must be on; false refuses the set. */
   cancelOnDisconnect: boolean;
-  /** Caller-supplied freeze. True refuses quoting; clocks are not invented here. */
   frozen: boolean;
-  /**
-   * Optional matching-engine deadline (ms). When set, `nowMs` is required;
-   * a missing clock refuses rather than inventing server time.
-   */
   validUntilMs: number | null;
   nowMs: number | null;
   observation: MmMmpObservation;
-  /** Caller-measured window; must equal owner observationWindowMs. */
   observationWindowMs: number;
   entries: readonly MmMassQuoteEntry[];
 }>;
@@ -98,13 +82,6 @@ function mmpSetRefuse(result: MmMmpActionRefusal): MmMassQuoteSetRefusal {
   return { ok: false, reason: result.reason, detail: result.detail };
 }
 
-/**
- * Plan an external-only mass quote set.
- *
- * Set-level MMP / COD / freeze / window checks run first. Surviving entries
- * get per-entry quote outcomes — a missing mid on one instrument does not
- * invent a price for the rest.
- */
 export function massQuoteExternalMm(input: MmMassQuoteInput, env: NodeJS.ProcessEnv = process.env): MmMassQuoteResult {
   const quoteId = input.quoteId.trim();
   if (quoteId.length === 0) {
@@ -167,7 +144,6 @@ export function massQuoteExternalMm(input: MmMassQuoteInput, env: NodeJS.Process
     seenInstruments.add(key);
   }
 
-  // Two-sided quote = bid + ask. Do not invent a one-sided collapse.
   const projectedOpen = input.observation.openQuotes + input.entries.length * 2;
   if (projectedOpen > mmp.thresholds.maxOpenQuotes) {
     return setRefuse(

@@ -13,22 +13,14 @@ type Mode = 'closed' | 'review' | 'confirm' | 'done';
 export interface DecisionSubject {
   readonly approvalId: string;
   readonly payloadHash: string;
-  /** "1,200.00 USDT" */
   readonly amountText: string;
-  /** The merchant's name or, with none, its short id. Plain text. */
   readonly merchantText: string;
   readonly createdAt: string;
   readonly expiresAt: string;
-  /** The signed-in founder asked for, or approved on the merchant side, this payout. */
   readonly tookPart: boolean;
   readonly expired: boolean;
 }
 
-/**
- * Sign one payout approval as a founder. Two different founders must each sign; the first signature leaves
- * the payout waiting. The decision is bound to the exact payout hash shown here, so if the payout changes
- * after you open it the service refuses and nothing is approved. Approve has a confirm step; both choices need a reason.
- */
 export function ApprovalDecision({ subject }: { subject: DecisionSubject }) {
   const [mode, setMode] = useState<Mode>('closed');
   const [choice, setChoice] = useState<'approve' | 'reject'>('approve');
@@ -219,7 +211,6 @@ function DecisionPanel({
   );
 }
 
-/** What the service says happened after a founder's decision. A first approval is NOT the end: the payout still waits. */
 function DecisionResult({ approval, choice }: { approval: Pick<PayoutApproval, 'status'>; choice: 'approve' | 'reject' }) {
   if (approval.status === 'approved')
     return (

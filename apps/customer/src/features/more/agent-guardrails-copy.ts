@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of an own agent's Rules and Permissions pages and its tool test (AG-guardrails-01, AG-guardrails-02). */
 const en = {
   rulesTitle: 'Rules',
   rulesIntro:
@@ -336,6 +335,5 @@ const fr = {
   code_other: 'Le service a refusé.',
 } satisfies Record<keyof typeof en, string>;
 export const agentGuardrailsCopy = defineCopy('more.agents.guardrails', en, { es, fr });
-/** Whether a key has words, so a tool the copy does not name shows by its own name instead of a missing message. */
 type PlainKey = { [K in keyof typeof en]: (typeof en)[K] extends `${string}{${string}` ? never : K }[keyof typeof en];
 export const hasGuardrailWords = (key: string): key is PlainKey => Object.hasOwn(en, key) && !en[key as keyof typeof en].includes('{');

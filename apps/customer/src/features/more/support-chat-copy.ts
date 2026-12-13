@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only (the other languages fall back to it and say so). Plain words, one idea per sentence.
 export const chatCopy = defineCopy('support-chat', {
   pageTitle: 'Chat with support',
   openChat: 'Chat with a person on our support team',

@@ -12,14 +12,6 @@ import { loadCustomerBalances, loadCustomerEntries, loadDesk, loadPage, loadTran
 import { transferIdOf } from '@/lib/transfer-id';
 import type { OpsDeskId } from './types';
 
-/**
- * The shared body of the four module-desk BFFs. Each route file only names its desk (and, if it has actions, the
- * request kinds it accepts), so the gate, the session, the read and the two-founder steps are written once.
- *
- * GET reads the desk as the signed-in founder. POST (only where a desk has actions) runs one step of a two-founder
- * request, exactly as `/api/kill-switch` does. A desk with no actions has no POST at all: it cannot change anything.
- */
-
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 
 export async function deskGet(request: Request, deskId: OpsDeskId): Promise<Response> {
@@ -27,10 +19,8 @@ export async function deskGet(request: Request, deskId: OpsDeskId): Promise<Resp
   if (disabled) return disabled;
   const session = await adminBffSession(request);
   if (session instanceof Response) return session;
-  // `?section=<id>` (repeatable) reads only those sections; an id the desk does not have reads nothing.
   const params = new URL(request.url).searchParams;
   const sections = params.getAll('section');
-  // Any other key is a narrowing (`?course=<slug>`), which only a read that names it takes (`narrowDesk`).
   const filter = Object.fromEntries([...params].filter(([k]) => k !== 'section'));
   return Response.json(await loadDesk(session, deskId, new Date(), sections.length > 0 ? sections : undefined, filter), {
     headers: NO_STORE,
@@ -45,10 +35,6 @@ export async function deskPost(request: Request, deskId: OpsDeskId, kinds: reado
   return handleStep(request, session, { kinds, check: () => null, execute: opsExecute(session) });
 }
 
-/**
- * POST for an action one operator takes and the service asks no second person for (a moderator escalating a P2P dispute). The
- * reply has the same shape as the last step of a two-founder request, so the browser reads both the same way.
- */
 export async function deskDirectPost(request: Request, deskId: OpsDeskId): Promise<Response> {
   const disabled = moduleDisabledResponse(DESKS[deskId].module);
   if (disabled) return disabled;
@@ -80,15 +66,8 @@ export async function deskDirectPost(request: Request, deskId: OpsDeskId): Promi
   );
 }
 
-/** The page marker svc-bank issues is base64url; nothing else is passed on. */
 const PAGE_CURSOR = /^[A-Za-z0-9_-]{1,512}$/;
 
-/**
- * GET one transfer's full record (svc-bank `ops.transferDetail`) as the signed-in founder. Every record handed out writes an audit
- * line naming the founder, so the request must come from this console's own page: a browser that says the request is not same-origin
- * (another site, or a sibling subdomain) is refused before anything is read. The id is checked here only for shape; the service
- * judges the rest, and gives an unknown id and a malformed one the same answer.
- */
 export async function payTransferGet(request: Request): Promise<Response> {
   const disabled = moduleDisabledResponse(DESKS.pay.module);
   if (disabled) return disabled;
@@ -101,7 +80,6 @@ export async function payTransferGet(request: Request): Promise<Response> {
   return Response.json(await loadTransferDetail(session, id), { headers: NO_STORE });
 }
 
-/** GET the next page of a Personal Pay list that has a page marker (`?read=<read id>&cursor=<marker>`), as the signed-in founder. */
 export async function payPageGet(request: Request): Promise<Response> {
   const disabled = moduleDisabledResponse(DESKS.pay.module);
   if (disabled) return disabled;
@@ -122,13 +100,6 @@ const CUSTOMER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const COIN_ID = /^[A-Za-z0-9._-]{1,16}$/;
 const ENTRIES_CURSOR = /^[A-Za-z0-9_-]{1,16}$/;
 
-/**
- * GET one customer's balances for the finance-treasury desk (svc-bank `ops.customerBalances`, admin:treasury), or with `asset` the
- * entries behind that coin's balance (`ops.customerBalanceEntries`, with `cursor` for a later page). svc-bank writes a log line
- * naming the operator and the customer before it reads a figure, so the request must come from this console's own page: a browser
- * that says it is not same-origin is refused before anything is read. The ids are checked here only for shape; the service judges
- * the rest. Who may read is the treasury permission on the founder's own session, decided where permissions are granted.
- */
 export async function bankCustomerGet(request: Request): Promise<Response> {
   const disabled = moduleDisabledResponse(DESKS.bank.module);
   if (disabled) return disabled;

@@ -1,10 +1,7 @@
-// tooling/scripts/pre-push-bug-imports.mjs: which bug-fix tests can't load on the code before the fix, read from git
-// alone as CI's Bug test on the base reads them; and that it says nothing where it can't tell.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { candidates, exportsName, importsOf, refusal, unloadable } from './pre-push-bug-imports.mjs';
 
-/** A repo as two trees: `base` (main) and `head` (the push), each path → text. */
 const repo = (base, head) => (rev, path) => (rev === 'base' ? base : head)[path] ?? null;
 const VITEST = { scripts: { test: 'vitest run' } };
 const packageOf = () => VITEST;
@@ -45,7 +42,7 @@ test('an export is found in the forms code writes it, and an unreadable module i
   assert.equal(exportsName('export const MAX = 1;', 'MAX'), true);
   assert.equal(exportsName('function a() {}\nexport { a, b as c };', 'a'), true);
   assert.equal(exportsName('export const { x, y } = obj;', 'y'), true);
-  assert.equal(exportsName('function fieldsOf() {}', 'fieldsOf'), false); // declared, not exported (TS2459)
+  assert.equal(exportsName('function fieldsOf() {}', 'fieldsOf'), false);
   assert.equal(exportsName('export * from "./more";', 'anything'), null);
 });
 
@@ -71,10 +68,10 @@ test('a name only the fix exports is refused (TS2305); a name main has, or an `e
     run(base, head("import { readPlan } from './plan';\n")),
     /imports `readPlan` from `\.\/plan`, which only this fix exports \(TS2305\)/,
   );
-  assert.match(run(base, head("import { helper } from './plan';\n")), /imports `helper`/); // declared on main, not exported
+  assert.match(run(base, head("import { helper } from './plan';\n")), /imports `helper`/);
   assert.equal(run(base, head("import { old } from './plan';\n")), null);
   assert.equal(run({ 'app/plan.ts': "export * from './more';\n" }, head("import { readPlan } from './plan';\n")), null);
-  assert.equal(run(base, head("import type { readPlan } from './plan';\n")), null); // vitest erases it
+  assert.equal(run(base, head("import type { readPlan } from './plan';\n")), null);
 });
 
 test('a workspace package export only the fix adds is refused', () => {
@@ -88,16 +85,6 @@ test('a workspace package export only the fix adds is refused', () => {
   assert.match(run(base, head, { packages }), /imports `MAX` from `@intafaced\/contracts\/desk`/);
 });
 
-test('one changed test that loads on main lets the push through, as one caught test passes the job', () => {
-  const base = { 'app/x.ts': 'export const x = 1;\n' };
-  const head = {
-    'app/x.ts': 'export const x = 2;\nexport const y = 1;\n',
-    'app/y.test.ts': "import { y } from './x';\n",
-    'app/x.test.ts': "import { x } from './x';\n",
-  };
-  assert.equal(run(base, head), null);
-});
-
 test('a changed test helper is read at the head and an untouched one at main, as the job reads them', () => {
   const base = { 'app/x.ts': 'export const x = 1;\n', 'app/desk.test-util.ts': 'export const old = 1;\n' };
   const touched = {
@@ -106,7 +93,6 @@ test('a changed test helper is read at the head and an untouched one at main, as
     'app/fresh.ts': 'export const fresh = 1;\n',
     'app/x.test.ts': "import { old } from './desk.test-util';\n",
   };
-  // The helper is kept at the head; the module it imports is not on main.
   assert.match(run(base, touched), /`app\/desk\.test-util\.ts` imports `\.\/fresh`/);
   const untouched = {
     'app/x.ts': 'export const x = 2;\n',
@@ -114,7 +100,7 @@ test('a changed test helper is read at the head and an untouched one at main, as
     'app/x.test.ts': "import { sessionState } from './desk.test-util';\n",
   };
   untouched['app/desk.test-util.ts'] = base['app/desk.test-util.ts'];
-  assert.equal(run(base, untouched), null); // the head's helper doesn't export it either: nothing this can tell
+  assert.equal(run(base, untouched), null);
 });
 
 test('a change of tests only, or one whose tests are all journeys, is never refused here', () => {

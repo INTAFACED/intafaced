@@ -7,11 +7,6 @@ import { fakeOrder, registerPrivateRest, type OcoExitLegs, type PrivateRestDeps 
 import type { OrderLink } from './order-links.js';
 import { fakeMarket } from '../public-rest.js';
 
-/**
- * The orders API marks an OCO parent and a bracket's exit with their linked legs, and an OTO entry and its close with
- * each other, so the desk can show them.
- */
-
 const SECRET = 'a-trade-order-exit-edge-secret-long-enough-x';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const market = fakeMarket({ id: 'm-btc', symbol: 'BTC/USDT' });

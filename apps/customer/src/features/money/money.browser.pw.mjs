@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-// Exact domain examples exist only at the test/network seam. No fixture app or
-// financial sample route is installed. Screenshots below use honest absence.
 const userId = '11111111-1111-4111-8111-111111111111';
 const fromId = '22222222-2222-4222-8222-222222222222';
 const toId = '33333333-3333-4333-8333-333333333333';
@@ -69,7 +67,6 @@ test('Bank journals the original request before dispatch and survives closing it
     'transfers.create': async (route) => {
       request = route.request().postDataJSON();
       journalAtDispatch = await page.evaluate((owner) => localStorage.getItem('intafaced.customer.bank-unconfirmed.v1:' + owner), userId);
-      // Leave the response unresolved: closing the tab must not erase identity.
       await new Promise((resolve) => page.once('close', resolve));
     },
   });

@@ -8,11 +8,6 @@ import {
   PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
-/**
- * The control-room reads behind the tiers (F54), limit requests (F58) and activity and audit (F64) pages. Each returns a named
- * outcome and never an invented row. Query values are checked in `control-model.ts` before they reach the service.
- */
-
 export function loadTiers(ctx: PayCallContext) {
   return payRecordRead(ctx, PAY_FOUNDER_ADMIN_CONTROL_TIERS_LIST, {}, (raw) => asList(raw, asTier));
 }

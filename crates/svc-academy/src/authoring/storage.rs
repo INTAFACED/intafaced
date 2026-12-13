@@ -1,7 +1,3 @@
-//! The Academy's own object store (`video/storage.ts`): an S3-compatible store (MinIO) reached by path-style SigV4
-//! presigned URLs. Blank endpoint, bucket or keys is no store; a blank region or URL lifetime refuses when a URL is
-//! signed, never defaulted. The bucket is never listed.
-
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 
@@ -14,7 +10,6 @@ type HmacSha256 = Hmac<Sha256>;
 
 const UNSIGNED: &str = "UNSIGNED-PAYLOAD";
 
-/// `VideoStorageConfig`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Storage {
     pub endpoint: String,
@@ -25,7 +20,6 @@ pub struct Storage {
     pub ttl_seconds: Option<i64>,
 }
 
-/// `IssuedPlayback`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issued {
     pub url: String,
@@ -38,7 +32,6 @@ fn filled(s: &str) -> bool {
 }
 
 impl Storage {
-    /// `videoStorageFromEnv`: the store when endpoint, bucket and both keys are set.
     pub fn from_env(
         endpoint: &str,
         bucket: &str,
@@ -58,7 +51,6 @@ impl Storage {
         s.configured().then_some(s)
     }
 
-    /// `isVideoStorageConfigured`.
     pub fn configured(&self) -> bool {
         filled(&self.endpoint)
             && filled(&self.bucket)
@@ -67,7 +59,6 @@ impl Storage {
     }
 }
 
-/// `assertVideoStorageConfigured`.
 pub fn assert_configured(s: Option<&Storage>) -> Result<&Storage, Refusal> {
     match s {
         Some(s) if s.configured() => Ok(s),
@@ -78,7 +69,6 @@ pub fn assert_configured(s: Option<&Storage>) -> Result<&Storage, Refusal> {
     }
 }
 
-/// `assertPublishedVideoUrlTtl`: an integer in 1..=3600, never clamped.
 pub fn assert_ttl(ttl: Option<i64>) -> Result<i64, Refusal> {
     match ttl {
         Some(t) if (1..=3600).contains(&t) => Ok(t),
@@ -89,7 +79,6 @@ pub fn assert_ttl(ttl: Option<i64>) -> Result<i64, Refusal> {
     }
 }
 
-/// `assertPublishedVideoS3Region`.
 pub fn assert_region(region: &str) -> Result<&str, Refusal> {
     let t = service_kit::schema::js_trim(region);
     if t.is_empty() {
@@ -117,7 +106,6 @@ pub fn sha256_hex(data: &[u8]) -> String {
     hex(&Sha256::digest(data))
 }
 
-/// AWS URI-encode: unreserved characters (and `/` in a path) stay; every other byte is `%XX`.
 pub fn aws_encode(value: &str, keep_slash: bool) -> String {
     let mut out = String::new();
     for ch in value.chars() {
@@ -143,7 +131,6 @@ fn signing_key(secret: &str, date_stamp: &str, region: &str) -> Vec<u8> {
     hmac(&k_service, "aws4_request")
 }
 
-/// `endpointParts`: the origin and the `host` header (with its port only when not the scheme's default).
 fn endpoint_parts(endpoint: &str) -> Result<(String, String), Refusal> {
     let raw = if endpoint.contains("://") {
         endpoint.to_owned()
@@ -162,7 +149,6 @@ fn endpoint_parts(endpoint: &str) -> Result<(String, String), Refusal> {
     Ok((format!("{}://{host}", u.scheme()), host))
 }
 
-/// `amzDateOf`: `YYYYMMDDTHHMMSSZ` and `YYYYMMDD`, in UTC.
 fn amz_date_of(at: i64) -> (String, String) {
     let iso = Instant(at).iso();
     let digits: String = iso.chars().take(19).filter(char::is_ascii_digit).collect();
@@ -171,7 +157,6 @@ fn amz_date_of(at: i64) -> (String, String) {
     (format!("{date}T{time}Z"), date)
 }
 
-/// `presign`: a path-style presigned URL for one object and method, valid for the owner's lifetime.
 fn presign(
     s: &Storage,
     method: &str,
@@ -194,7 +179,6 @@ fn presign(
     let scope = format!("{date_stamp}/{region}/s3/aws4_request");
     let credential = format!("{}/{scope}", storage.access_key);
     let canonical_uri = aws_encode(&format!("/{}/{key}", storage.bucket), true);
-    // Already in sorted order.
     let query = [
         ("X-Amz-Algorithm", "AWS4-HMAC-SHA256".to_owned()),
         ("X-Amz-Credential", credential),
@@ -234,7 +218,6 @@ fn presign(
     ))
 }
 
-/// `signGetObjectUrl`.
 pub fn sign_get(s: &Storage, object_key: &str, at: i64) -> Result<Issued, Refusal> {
     let (url, expires_at, key) = presign(s, "GET", object_key, at)?;
     Ok(Issued {
@@ -244,13 +227,11 @@ pub fn sign_get(s: &Storage, object_key: &str, at: i64) -> Result<Issued, Refusa
     })
 }
 
-/// `signPutObjectUrl`.
 pub fn sign_put(s: &Storage, object_key: &str, at: i64) -> Result<(String, i64), Refusal> {
     let (url, expires_at, _) = presign(s, "PUT", object_key, at)?;
     Ok((url, expires_at))
 }
 
-/// `issueGrant`: `v1.<exp seconds>.<hmac hex>`.
 pub fn issue_grant(secret: &str, bound: &str, expires_at: i64) -> String {
     let exp = expires_at.div_euclid(1000);
     format!(
@@ -260,7 +241,6 @@ pub fn issue_grant(secret: &str, bound: &str, expires_at: i64) -> String {
 }
 
 fn hex_bytes(s: &str) -> Vec<u8> {
-    // `Buffer.from(s, 'hex')`: pairs until the first that is not hex.
     let mut out = Vec::new();
     let b = s.as_bytes();
     let mut i = 0;
@@ -283,7 +263,6 @@ fn same(a: &[u8], b: &[u8]) -> bool {
         && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// `grantIsValid`.
 pub fn grant_is_valid(secret: &str, bound: &str, grant: &str, now: i64) -> bool {
     let parts: Vec<&str> = grant.split('.').collect();
     let [v, exp, mac] = parts.as_slice() else {
@@ -302,7 +281,6 @@ pub fn grant_is_valid(secret: &str, bound: &str, grant: &str, now: i64) -> bool 
     same(&hex_bytes(mac), &hex_bytes(&expected))
 }
 
-/// `Number(s)` when it is an integer.
 fn js_integer(s: &str) -> Option<i64> {
     let t = service_kit::schema::js_trim(s);
     if t.is_empty() {
@@ -320,7 +298,6 @@ fn grant_required<T>(message: &str) -> Result<T, Refusal> {
     refuse(message, "academy.video_grant_required")
 }
 
-/// `assertPlaybackUrlGranted`: the SigV4 signature present, unexpired and matching.
 pub fn assert_playback_url_granted(
     s: &Storage,
     playback_url: &str,
@@ -402,11 +379,9 @@ pub fn assert_playback_url_granted(
     Ok(())
 }
 
-/// `Date.UTC(y, m, d, h, mi, s)`, with JavaScript's overflow of each field.
 fn utc_ms(y: i64, m: i64, d: i64, h: i64, mi: i64, s: i64) -> i64 {
     let y = y + m.div_euclid(12);
     let m = m.rem_euclid(12) + 1;
-    // Days from the civil date (Howard Hinnant's algorithm).
     let yy = if m <= 2 { y - 1 } else { y };
     let era = yy.div_euclid(400);
     let yoe = yy - era * 400;
@@ -417,7 +392,6 @@ fn utc_ms(y: i64, m: i64, d: i64, h: i64, mi: i64, s: i64) -> i64 {
     ((days * 24 + h) * 60 + mi) * 60_000 + s * 1000
 }
 
-/// `decodeURIComponent`.
 fn percent_decode(s: &str) -> Result<String, Refusal> {
     let b = s.as_bytes();
     let mut out = Vec::new();

@@ -7,10 +7,6 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 export function quotaRoutes(core: QuantCore) {
   const { quota, accountOf, team } = core;
   return router({
-    /**
-     * The caller's plan (AL-limits-01): the profile that applies, and each resource's usage, counted from the stored
-     * rows, against its limit. A blank limit reads null and the screen says "not set"; with no profile, every limit does.
-     */
     get: mountRecord(
       QUANT_QUOTA_GET,
       async ({ input, ctx }) => {
@@ -28,8 +24,6 @@ export function quotaRoutes(core: QuantCore) {
             concurrent_runs: counts.running,
             paper_runs: counts.paperRuns,
             runs: counts.runs,
-            // Nothing stores these yet: no log line is kept apart from its run's result and no notice is sent, so the
-            // stored count is zero. Collaborators: the most any one of the account's strategies has.
             log_lines: 0n,
             storage: counts.storage,
             collaborators,

@@ -7,7 +7,6 @@ const edgeContext = createEdgeContext({
   serviceName: 'svc-quant',
 });
 
-// A blank account rule is the record's declared refusal, never a 500.
 describe('backtest.accountRules refusal status', () => {
   it('translates quant.account_rule_unset to declared BAD_REQUEST instead of INTERNAL_SERVER_ERROR', async () => {
     const caller = createQuantRouter({

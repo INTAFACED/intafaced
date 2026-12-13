@@ -7,10 +7,6 @@ import { MetricsError, metricsToTrpcError } from '../metrics/errors.js';
 
 export type PortalErrorKind = 'not_found' | 'forbidden' | 'bad_request' | 'conflict' | 'precondition';
 
-/**
- * Refusals for the merchant portal procedures. The message is the code only, so
- * a missing id and a foreign id that share a code are byte-identical.
- */
 export class PortalError extends Error {
   constructor(
     readonly code: `pay.${string}`,

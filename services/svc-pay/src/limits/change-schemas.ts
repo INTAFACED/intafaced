@@ -9,10 +9,8 @@ export const limitChangeInputSchema = z
     tier: kycTierSchema,
     assetId,
     limit: limitFiguresSchema.nullable(),
-    /** `null` creates the entry; otherwise the version the founder loaded. */
     expectedVersion: z.number().int().min(1).max(2_147_483_647).nullable(),
     reason,
-    /** Identity-issued second-founder approval, bound to the exact change (see `preview`). */
     approvalId: z.string().max(128).nullish(),
     operationId: z.string().max(128).nullish(),
   })

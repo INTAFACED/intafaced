@@ -9,14 +9,11 @@ import {
   MLDSA65_SIGNATURE_B64URL_LENGTH,
 } from './device-signature.js';
 
-/** svc-identity `deviceKey.*`: the hybrid signing key of the trusted device this session is signed in on. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 const clientRequestId = z.string().min(1).max(128);
 const stepUpApprovalId = z.string().min(1).max(128).nullish();
 
-/** This session's device: whether it is a trusted device, and the signing key it holds (null when none). */
 export const IDENTITY_DEVICE_KEY_VIEW = defineProcedure({
   ...base,
   name: 'identity.deviceKey.view',
@@ -32,10 +29,6 @@ export const IDENTITY_DEVICE_KEY_VIEW = defineProcedure({
   ],
 });
 
-/**
- * A single-use challenge for this device's key to sign, sent with `auth.stepUp`. `required: false` when this session's
- * device holds no key, so `auth.stepUp` asks for no signature.
- */
 export const IDENTITY_DEVICE_KEY_CHALLENGE = defineProcedure({
   ...base,
   name: 'identity.deviceKey.challenge',
@@ -61,10 +54,6 @@ const sampleKey = {
 };
 const sampleProof = { alg: HYBRID_ALG, mldsa: 'A'.repeat(MLDSA65_SIGNATURE_B64URL_LENGTH), p256: 'A'.repeat(86) };
 
-/**
- * Add this device's key: its public halves and both halves' signature over `deviceKeyProofMessage`. Spends the step-up
- * `identity.step_up.device_key_add` bound to the key's fingerprint. The same key again answers the view unchanged.
- */
 export const IDENTITY_DEVICE_KEY_ADD = defineProcedure({
   ...base,
   name: 'identity.deviceKey.add',

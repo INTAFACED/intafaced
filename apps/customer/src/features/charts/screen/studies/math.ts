@@ -1,12 +1,3 @@
-/**
- * Indicator maths for the chart workbench. Pure functions, no I/O, no React.
- *
- * Bars are the chart's own candles, whose prices are decimal strings. The arithmetic below reads them as numbers (display
- * arithmetic, the same use the desk's chart-data makes), and every value a study shows or draws is rounded to the market's
- * tick (`roundToDecimals`, `formatAt`) before it leaves the study layer. A study value never feeds an order or a ledger.
- *
- * `null` means "no value here": too few bars, a flat series, a bucket with no volume or no prints. It is never zero.
- */
 import type { Candle } from '../../../../data/types';
 import { chartValue } from '../../../../shared/chart-value';
 
@@ -16,7 +7,6 @@ export const DAY_MS = 86_400_000;
 export const SOURCES = ['close', 'open', 'high', 'low', 'median', 'typical', 'weighted'] as const;
 export type SourceName = (typeof SOURCES)[number];
 
-/** The price a study reads from one bar. median = (H+L)/2; typical = (H+L+C)/3; weighted = (H+L+2C)/4. */
 function sourceValue(candle: Candle, source: SourceName): number {
   const o = chartValue(candle.o);
   const h = chartValue(candle.h);
@@ -36,26 +26,14 @@ function sourceValue(candle: Candle, source: SourceName): number {
 
 export const sourceSeries = (bars: readonly Candle[], source: SourceName): number[] => bars.map((bar) => sourceValue(bar, source));
 
-/**
- * Round half away from zero to `digits` decimals. The tie is decided in decimal: a value worked in binary arithmetic
- * lands a hair under a true half (the mean of 20 closes, 64990.055, sums to 64990.05499999998), so the scaled value is
- * first read back at 15 significant digits, which drops that error at any magnitude and leaves real digits alone. (A
- * fixed 1e-9 nudge was under one unit in the last place once the scaled value passed a few million, and the legend
- * showed 64990.05 where the formula gives 64990.06.)
- */
 export function roundToDecimals(value: number, digits: number): number {
   const factor = 10 ** digits;
   const rounded = Math.round(Number((Math.abs(value) * factor).toPrecision(15))) / factor;
   return value < 0 ? -rounded : rounded;
 }
 
-/** The text shown for a value: rounded to `digits` decimals (the market tick's decimals), never in exponent form. */
 export const formatAt = (value: number, digits: number): string => roundToDecimals(value, digits).toFixed(digits);
 
-/**
- * Simple moving average: the mean of the last `period` values. SMA_i = (v_(i-p+1) + ... + v_i) / p. The first p-1 entries
- * are null; a window that holds a null is null.
- */
 export function sma(values: readonly Maybe[], period: number): Maybe[] {
   return values.map((_, i) => {
     if (i < period - 1) return null;
@@ -69,10 +47,6 @@ export function sma(values: readonly Maybe[], period: number): Maybe[] {
   });
 }
 
-/**
- * Exponential moving average. Seed: the SMA of the first p values. Then EMA_i = a * v_i + (1 - a) * EMA_(i-1) with
- * a = 2 / (p + 1). A null value restarts the seed: no value is carried across a gap.
- */
 export function ema(values: readonly Maybe[], period: number): Maybe[] {
   const out: Maybe[] = values.map(() => null);
   const a = 2 / (period + 1);
@@ -100,16 +74,11 @@ export function ema(values: readonly Maybe[], period: number): Maybe[] {
 }
 
 const rsiValue = (gain: number, loss: number): Maybe => {
-  // A flat window (no gain and no loss) has no RSI: the value is omitted, never drawn as 0 or 50.
   if (gain === 0 && loss === 0) return null;
   if (loss === 0) return 100;
   return 100 - 100 / (1 + gain / loss);
 };
 
-/**
- * Relative Strength Index with Wilder's smoothing. Changes d_i = C_i - C_(i-1). The first average gain and loss are the
- * mean of the first p changes; then avg_i = (avg_(i-1) * (p - 1) + current) / p. RSI = 100 - 100 / (1 + avgGain / avgLoss).
- */
 export function rsi(closes: readonly number[], period: number): Maybe[] {
   const out: Maybe[] = closes.map(() => null);
   if (period < 1 || closes.length <= period) return out;
@@ -132,7 +101,6 @@ export function rsi(closes: readonly number[], period: number): Maybe[] {
   return out;
 }
 
-/** MACD: line = EMA(fast) - EMA(slow); signal = EMA(signal period) of the line; histogram = line - signal. */
 export function macd(closes: readonly number[], fast: number, slow: number, signalPeriod: number) {
   const fastLine = ema(closes, fast);
   const slowLine = ema(closes, slow);
@@ -142,10 +110,6 @@ export function macd(closes: readonly number[], fast: number, slow: number, sign
   return { line, signal, histogram };
 }
 
-/**
- * Stochastic: %K = (C - lowest low over k bars) / (highest high - lowest low) * 100, null when that range is 0.
- * %D = SMA of %K over d bars.
- */
 export function stochastic(bars: readonly Candle[], k: number, d: number): { k: Maybe[]; d: Maybe[] } {
   const kLine: Maybe[] = bars.map((_, i) => {
     if (i < k - 1) return null;
@@ -161,10 +125,6 @@ export function stochastic(bars: readonly Candle[], k: number, d: number): { k: 
   return { k: kLine, d: sma(kLine, d) };
 }
 
-/**
- * Bollinger Bands: middle = SMA(p); upper / lower = middle +/- m * sigma, where sigma is the POPULATION standard deviation
- * of the last p values (divide by p, not p - 1).
- */
 export function bollinger(values: readonly number[], period: number, multiplier: number) {
   const middle = sma(values, period);
   const upper: Maybe[] = [];
@@ -185,17 +145,12 @@ export function bollinger(values: readonly number[], period: number, multiplier:
   return { upper, middle, lower };
 }
 
-/** The volume of one bar, or null when the bar carries none (a filled bar or a zero volume: no volume data, not zero). */
 export function volumeOf(candle: Candle): Maybe {
   if (candle.filled) return null;
   const v = chartValue(candle.v);
   return Number.isFinite(v) && v > 0 ? v : null;
 }
 
-/**
- * Session VWAP. Typical price T = (H + L + C) / 3. VWAP = sum(T * V) / sum(V) from the start of the UTC day: the session
- * resets at each UTC midnight. A bar without volume adds nothing; the value is null until a bar with volume is seen.
- */
 export function sessionVwap(bars: readonly Candle[]): Maybe[] {
   let sumPV = 0;
   let sumV = 0;
@@ -217,7 +172,6 @@ export function sessionVwap(bars: readonly Candle[]): Maybe[] {
   });
 }
 
-/** Midpoint of the highest high and lowest low over n bars: (HH + LL) / 2. The first n-1 entries are null. */
 function midpoint(bars: readonly Candle[], n: number): Maybe[] {
   return bars.map((_, i) => {
     if (i < n - 1) return null;
@@ -232,22 +186,13 @@ function midpoint(bars: readonly Candle[], n: number): Maybe[] {
 }
 
 export interface IchimokuLines {
-  /** Conversion line: midpoint over `tenkan` bars. */
   tenkan: Maybe[];
-  /** Base line: midpoint over `kijun` bars. */
   kijun: Maybe[];
-  /** Leading span A: (tenkan + kijun) / 2, drawn `shift` bars ahead. Index-aligned to the bar it was computed on. */
   spanA: Maybe[];
-  /** Leading span B: midpoint over `senkou` bars, drawn `shift` bars ahead. */
   spanB: Maybe[];
-  /** Lagging span: the close, drawn `shift` bars back. Index-aligned to the bar the close belongs to. */
   lagging: Maybe[];
 }
 
-/**
- * Ichimoku. The displacement is the Kijun period (the standard sets them equal). Span B needs `senkou` bars: with fewer
- * bars it is all null, and so is the cloud between A and B, so no cloud is invented. Span A needs the Kijun.
- */
 export function ichimoku(bars: readonly Candle[], tenkan: number, kijun: number, senkou: number): IchimokuLines {
   const t = midpoint(bars, tenkan);
   const k = midpoint(bars, kijun);
@@ -261,11 +206,6 @@ export interface PriorDay {
   close: number;
 }
 
-/**
- * The prior UTC day's high, low and close, for each bar's day (null where the prior day is not whole in the loaded bars).
- * A day is whole when its first bar opens at midnight and its last bar covers the end of the day. `stepMs` must be a day
- * or finer: a weekly chart has no daily levels.
- */
 export function priorDayFor(bars: readonly Candle[], stepMs: number): Array<PriorDay | null> {
   const days = new Map<number, { first: number; last: number; high: number; low: number; close: number }>();
   for (const bar of bars) {
@@ -307,13 +247,6 @@ export interface PivotLevels {
   S3: number;
 }
 
-/**
- * Classic pivot points from the prior day's H, L, C:
- *   P = (H + L + C) / 3
- *   R1 = 2P - L        S1 = 2P - H
- *   R2 = P + (H - L)   S2 = P - (H - L)
- *   R3 = H + 2(P - L)  S3 = L - 2(H - P)
- */
 export function classicPivots(prior: PriorDay): PivotLevels {
   const { high: H, low: L, close: C } = prior;
   const P = (H + L + C) / 3;
@@ -332,7 +265,6 @@ type Signal = 1 | 0 | -1;
 export interface RatingSignal {
   id: string;
   label: string;
-  /** +1 buy, 0 neutral, -1 sell; null when the study has no value at the last bar. */
   value: Signal | null;
 }
 export interface RatingCounts {
@@ -342,17 +274,10 @@ export interface RatingCounts {
   missing: number;
 }
 
-/**
- * The signals of the technical rating, read at the last bar. Fixed rules: a moving average is a buy when the close is
- * above it and a sell when below (equal: neutral); RSI(14) below 30 is a buy and above 70 a sell; Stochastic %K(14)
- * below 20 is a buy and above 80 a sell; MACD(12, 26, 9) is a buy when its line is above the signal line.
- */
 export function ratingSignals(bars: readonly Candle[]): RatingSignal[] {
   const closes = bars.map((bar) => chartValue(bar.c));
   const last = closes.length - 1;
   const at = (series: readonly Maybe[]): Maybe => (last < 0 ? null : (series[last] ?? null));
-  // Floating point: an average of a flat series can sit a rounding error above or below the close. Within that error the
-  // two are equal (neutral), so a flat market is not read as a buy or a sell.
   const against = (value: Maybe, compare: Maybe): Signal | null => {
     if (value === null || compare === null) return null;
     const eps = 1e-9 * Math.max(1, Math.abs(compare));
@@ -383,11 +308,6 @@ export function countSignals(signals: readonly RatingSignal[]): RatingCounts {
   return counts;
 }
 
-/**
- * The weighted rating score in [-1, 1]: sum(weight * signal) / sum(weight), over the signals that have a value. Every
- * weight must be set (a number, zero or more) or there is no score. The weights are the owner's decision: this function
- * never fills one in.
- */
 export function ratingScore(signals: readonly RatingSignal[], weights: Readonly<Record<string, number | null | undefined>>): number | null {
   let total = 0;
   let weightSum = 0;
@@ -401,21 +321,13 @@ export function ratingScore(signals: readonly RatingSignal[], weights: Readonly<
   return weightSum > 0 ? total / weightSum : null;
 }
 
-/** A public print of the tape, with the amount and price as the service sent them (decimal strings). */
 export interface Print {
-  /** Epoch ms. */
   t: number;
   side: 'buy' | 'sell';
   amount: string;
   price: string;
 }
 
-/**
- * Buy and sell volume per bar from the tape. A print belongs to the bar whose bucket holds it. The tape covers a bar only
- * from the first whole bucket after its first print: a bar the tape only partly covers is null, as is a bar with no prints.
- * Absent, never zero.
- */
-/** The first bar time the tape covers: the first whole bucket after its first print. Null with no prints. */
 export function tapeCoveredFrom(prints: readonly Print[], stepMs: number): number | null {
   if (prints.length === 0) return null;
   const first = prints.reduce((min, p) => Math.min(min, p.t), Number.POSITIVE_INFINITY);
@@ -443,7 +355,6 @@ export function volumeDelta(bars: readonly Candle[], prints: readonly Print[], s
   });
 }
 
-/** A running total over the values that are present (a null adds nothing and has no total). */
 export function cumulative(values: readonly Maybe[]): Maybe[] {
   let total = 0;
   return values.map((v) => {
@@ -461,14 +372,9 @@ interface ProfileBin {
 }
 export interface Profile {
   bins: ProfileBin[];
-  /** Index of the bin with the most volume (the first one on a tie). */
   poc: number | null;
 }
 
-/**
- * Volume profile: the prints' amounts summed into `count` equal price bins between the lowest and highest print price.
- * A print at the top price goes in the last bin. No prints: no profile (null), not bins of zeros.
- */
 export function volumeProfile(prints: readonly Print[], count: number): Profile | null {
   if (prints.length === 0 || count < 1) return null;
   const prices = prints.map((p) => chartValue(p.price));
@@ -499,11 +405,6 @@ export function volumeProfile(prints: readonly Print[], count: number): Profile 
   return { bins, poc };
 }
 
-/**
- * A higher-timeframe simple moving average, aligned to the chart's bars. A higher bar is closed at its open plus its
- * interval. For a chart bar the value is that of the last higher bar closed by the end of the chart bar (its open plus the
- * chart step): a bar still forming is never read (no look-ahead).
- */
 export function higherTimeframeSma(
   bars: readonly Candle[],
   higher: readonly Candle[],

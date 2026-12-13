@@ -198,8 +198,8 @@ test(`${J} starts: signed in or out; one open and one past launch event exist`, 
 test(`${J} #2 Opens it with two events and filters by state: only matching cards, each with its issuer state`, async ({ page }) => {
   const { open, past } = started('open', 'past');
   await openCatalogue(page);
-  // Signed out: the app offers to log in.
-  await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+  // Signed out: the app's own bar offers to sign in.
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(card(page, open.label)).toHaveCount(1);
   await expect(card(page, past.label)).toHaveCount(1);
 

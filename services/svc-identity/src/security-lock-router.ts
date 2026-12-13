@@ -21,21 +21,10 @@ function mapError(err: unknown): never {
   return toSecurityStepUpTrpc(err);
 }
 
-/** An API key or a sub-account is not the person at the keyboard: it may neither lock nor ask to unlock. */
 function refuseDelegated(principal: { kid?: string | null | undefined; sub_account?: string | null | undefined }): void {
   if (principal.kid || principal.sub_account) throw new SecurityStepUpError('identity.delegated_refused');
 }
 
-/**
- * Top-level `securityLock` (W-withdraw-09). `read` answers the caller's own lock. `set` locks at once with no step-up.
- * `requestUnlock` order: the owner wait must be published, then a lock that does not hold or already has an unlock
- * waiting answers as it stands (no approval is spent on a request that changes nothing), then the step-up approval is
- * spent, then the request is fixed under the row lock. Nothing here lifts a lock early; support has no unlock door.
- *
- * The state check before the spend is a read, not the authority. Two requests racing with two approvals, or a lock change
- * in between, can spend an approval on a request that answers `changed: false`; an approval spent and then a database
- * error also needs a new one. Both only cost the owner a fresh confirmation, never a shorter lock.
- */
 export function createSecurityLockRouter(lock: SecurityLock, stepUp: SecurityStepUp) {
   return router({
     securityLock: router({

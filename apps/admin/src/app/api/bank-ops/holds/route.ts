@@ -12,20 +12,12 @@ import {
   BANK_GLOBAL_OPS_LINK_REFERENCE,
 } from '@intafaced/contracts/bank-global-records';
 
-/**
- * Global-send holds as the signed-in founder (svc-bank `global.ops.*`). POST places a hold, asks the customer for information,
- * releases a hold or links an incoming reference; GET `?sendId=` hands over the one file a customer uploaded. The service decides
- * the permission (`admin:compliance`) and the four-eyes rule on release; this route only carries the call and says what came back.
- * A reply that never arrived is reported as unknown, never as failed, and is never sent again on its own.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 const answer = (payload: Record<string, unknown>, status: number): Response => Response.json(payload, { status, headers: NO_STORE });
 const accepted = (raw: unknown): { ok: true } | null => (raw && typeof raw === 'object' ? { ok: true } : null);
 
-/** One hold action, each to its own svc-bank call with only the fields that action takes. */
 function sendAction(session: FounderCallContext, input: HoldAction) {
   switch (input.action) {
     case 'hold':
@@ -112,10 +104,6 @@ export async function POST(request: Request) {
   }
 }
 
-/**
- * The customer's file, as a download. It is customer-supplied, so it is never shown inline: it goes out as an opaque attachment
- * that the browser must not sniff, and the read is same-origin only.
- */
 export async function GET(request: Request) {
   const disabled = moduleDisabledResponse('bank-ops');
   if (disabled) return disabled;

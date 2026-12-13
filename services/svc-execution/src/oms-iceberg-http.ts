@@ -1,8 +1,3 @@
-/**
- * Live HTTP door: OMS display-qty that is not matching iceberg refuses.
- * Not a sold iceberg product (C03). router.ts is not recut.
- * Matching book.ts already installs iceberg — do not dual-implement.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseLiveOmsIcebergDisplay, type OmsIcebergDisplayRefusal } from './oms-iceberg-display.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
@@ -27,7 +22,6 @@ const ALWAYS_REFUSE: OmsIcebergDisplayRefusal = {
   detail: 'live OMS iceberg/display-qty is not matching iceberg — refusing rather than silently full-display',
 };
 
-/** Pure door — tests call this. Any iceberg/display-qty on OMS refuses. */
 function handleOmsDisplayQtyDoor(body: OmsDisplayQtyDoorBody): OmsIcebergDisplayRefusal {
   return refuseLiveOmsIcebergDisplay(body) ?? ALWAYS_REFUSE;
 }

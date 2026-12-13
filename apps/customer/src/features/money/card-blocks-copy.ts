@@ -1,9 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/**
- * Words of a card's controls panel and of a declined purchase in its feed (J-bank-14 #1 #2; BK-cctl-01, BK-cctl-02).
- * A known decline code gets a plain reason and a next step; the code itself always shows beside it.
- */
 const en = {
   blocksTitle: 'Card controls',
   blocksLead:
@@ -210,7 +206,6 @@ const fr = {
   declineUnknown: 'Refusé. Ce code n’a pas encore de mots ici : gardez-le si vous contactez le support.',
 } satisfies Record<keyof typeof en, string>;
 export const cardBlocksCopy = defineCopy('customer.bank.card-blocks', en, { es, fr });
-/** Whether a decline code has plain words. */
 export const declineKey = (code: string): keyof typeof en | null => {
   const key = `decline_${code.replaceAll('.', '_')}`;
   return Object.hasOwn(en, key) ? (key as keyof typeof en) : null;

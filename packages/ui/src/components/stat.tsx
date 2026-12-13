@@ -11,7 +11,6 @@ import { useFreshnessClock } from './use-freshness-clock.js';
 
 export type StatSize = 'sm' | 'md' | 'lg';
 
-// Value text size and its exact line height (24 / 28 / 28 px), so the loading skeleton matches.
 const valueSize: Record<StatSize, { text: string; height: string }> = {
   sm: { text: 'text-md', height: 'h-6' },
   md: { text: 'text-lg', height: 'h-7' },
@@ -20,19 +19,14 @@ const valueSize: Record<StatSize, { text: string; height: string }> = {
 
 export interface StatProps extends Omit<React.ComponentProps<'div'>, 'children'> {
   label: string;
-  /** Pre-formatted text. null = unknown: draws the dash, never 0. */
   value: string | null;
   unit?: string;
   hint?: string;
-  /** Pre-formatted signed change ("+1.24%"); the sign decides colour and glyph. */
   delta?: string | null;
-  /** When given (or when refused), a StatusChip with the as-of time is drawn under the value. */
   asOf?: AsOf;
-  /** Epoch ms. Leave it out and the figure re-checks itself and turns Stale by itself; pass it only for stable tests and screenshots, or if your screen re-renders on its own clock. */
   now?: number;
   staleAfterMs?: number | null;
   refused?: boolean;
-  /** Why the figure is unknown or refused, for the chip title and screen readers. */
   reason?: string;
   labels?: Partial<Record<Freshness, string>>;
   timeZone?: string;
@@ -40,12 +34,10 @@ export interface StatProps extends Omit<React.ComponentProps<'div'>, 'children'>
   size?: StatSize;
   density?: Density;
   align?: 'start' | 'end';
-  /** Mask the value (and delta) while "hide balances" is on, using HideBalancesProvider. */
   sensitive?: boolean;
   loading?: boolean;
 }
 
-/** One headline figure with its label, optional change and optional data-freshness chip. */
 export function Stat({
   label,
   value,

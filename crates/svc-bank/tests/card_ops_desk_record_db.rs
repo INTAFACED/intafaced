@@ -1,13 +1,3 @@
-//! LOCAL TEST: the TEST card partner's own book on loopback. Ports `cards/test-card-partner-record.test.ts` (whole),
-//! every test named after the TypeScript's, driving `card_ops_desk::record::answer` as the TypeScript drives
-//! `answerTestCardPartnerRecord`; `the_record_is_mounted_on_loopback_alone_and_reads_the_partner_card_s_own_holds` adds
-//! the door `index.ts` mounts (loopback only, the simulator only, the six routes and their methods).
-//!
-//! Seeded, not driven: the door test's hold is the TEST partner card's own (`ops.cardAuthorize` and `ops.cardCapture`
-//! leave it, the slice's other half), written through the kit's `hold`.
-//!
-//! Where the Rust differs: the TypeScript's door also sends `cache-control: no-store`; the door's answer here carries
-//! no headers (nothing on loopback reads them).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -256,7 +246,6 @@ fn lists_each_funding_instruction_it_took_once_under_its_key_and_none_it_refused
     );
 }
 
-/// The TypeScript test's stand-in holds: 5 held of every asset, 20 captured for Ada alone.
 struct Stub;
 
 impl RecordHolds for Stub {
@@ -351,7 +340,6 @@ fn is_only_on_the_simulator_no_issuer_and_the_simulator_in_a_live_posture_keep_n
     }
 }
 
-/// The door: mounted on the simulator only, loopback only, and reading the TEST partner card's own book of holds.
 #[test]
 fn the_record_is_mounted_on_loopback_alone_and_reads_the_partner_card_s_own_holds() {
     let terms = PartnerTerms {
@@ -376,7 +364,6 @@ fn the_record_is_mounted_on_loopback_alone_and_reads_the_partner_card_s_own_hold
         "127.0.0.1",
     );
     assert_eq!((st, s(&venue, "label")), (200, "TEST".into()));
-    // Off loopback, refused; a method a route is not mounted for is not this door's.
     let (st, out) = rest(
         &b.door,
         "GET",

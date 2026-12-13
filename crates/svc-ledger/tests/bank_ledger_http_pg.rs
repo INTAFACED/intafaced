@@ -1,16 +1,3 @@
-//! svc-bank's own ledger client against this door: the Rust `LedgerHttp` (`crates/svc-bank/src/spaces/ports.rs`) signs
-//! each recipe as svc-bank and sends it to `/trpc/postRecipe` on a real Rust svc-ledger over a fresh Postgres book
-//! (`support`), and reads back the receipt it checks (the key it expects, the transaction, the legs). Without a URL it
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Each body is the one svc-bank sends, field for field, and each key is svc-bank's own key function: loans
-//! (`loans/service.rs` `collateral_input`, the draw in `open`, `repay_input`, `fund_reserve`; `loans/sweep.rs`
-//! `loanLiquidate` and `cover_shortfall`), business (`business/service.rs` `hold_input`, the settle and the payroll),
-//! ramps and card holds (`ramps/onramp/service.rs`, `ramps/offramp.rs` `recipe_input`, `cards/moves/decide.rs` and
-//! `settle.rs`, the cash-out's `Recipe::inputs`), and cashback (`cards/moves/cashback.rs`). The door is mounted as at
-//! launch (per-service keys in `keypair` mode, svc-bank's own key) with the custody layer on, then off. Only the HTTP
-//! transport is in process (`Fetch` hands the request to the door): the signing, the body, the door and the book are
-//! the real ones.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -51,7 +38,6 @@ const PAYROLL: &str = "12345678-1234-4234-8234-123456789abc";
 const OFFRAMP: &str = "11111111-2222-4333-8444-555555555555";
 const AUTHORIZATION: &str = "66666666-7777-4888-8999-aaaaaaaaaaaa";
 
-/// The wire, in process: each request is handed to the door as the server hands it one.
 struct DoorFetch(Arc<Kit>);
 
 impl Fetch for DoorFetch {
@@ -80,7 +66,6 @@ impl Fetch for DoorFetch {
     }
 }
 
-/// The door over a fresh book, and svc-bank's client to it, signed with svc-bank's own key (`main.rs`).
 fn wired(custody_on: bool) -> Option<(TestDb, Arc<Kit>, LedgerHttp)> {
     let db = migrated()?;
     let kit = Arc::new(Kit::new(
@@ -109,7 +94,6 @@ fn s(v: &str) -> Json {
     Json::str(v)
 }
 
-/// `amount` into `account` from a test rail, as the engine books a test's setup (no caller, no gate).
 fn seed(k: &Kit, account: &LedgerAccount, amount: &str) {
     let rail = LedgerAccount {
         owner_type: "treasury",
@@ -150,8 +134,6 @@ fn bal(k: &Kit, account: &LedgerAccount) -> String {
     k.bal(&account.json())
 }
 
-/// Posts through svc-bank's client and checks what svc-bank checks: the receipt names the key it expects, the
-/// transaction is the one booked under it, and a retry (a lost reply) is the same transaction, booked once.
 fn posts(k: &Kit, ledger: &LedgerHttp, recipe: &str, input: &Json, key: &str) -> LedgerTx {
     let tx = ledger
         .post_recipe(recipe, input, key)
@@ -207,7 +189,6 @@ fn collateral_pot() -> LedgerAccount {
     }
 }
 
-/// `loans/service.rs` `collateral_input`.
 fn collateral_input(amount: &str, sequence: i64) -> Json {
     Json::obj([
         ("loanId", s(LOAN)),
@@ -218,7 +199,6 @@ fn collateral_input(amount: &str, sequence: i64) -> Json {
     ])
 }
 
-/// The draw in `loans/service.rs` `open`.
 fn draw_input(principal: &str) -> Json {
     Json::obj([
         ("loanId", s(LOAN)),
@@ -228,7 +208,6 @@ fn draw_input(principal: &str) -> Json {
     ])
 }
 
-/// `loans/service.rs` `fund_reserve` with no `from` (the operator door passes none).
 fn reserve_input(funding_id: &str, amount: &str) -> Json {
     Json::Object(vec![
         ("fundingId".to_owned(), s(funding_id)),
@@ -248,7 +227,6 @@ fn a_loan_funded_locked_drawn_repaid_liquidated_released_and_covered_books_each_
     seed(&k, &house("insurance-fund", "USDT"), "50");
     seed(&k, &market_maker("USDT"), "10000");
 
-    // The reserve, from the bank's own fee revenue.
     let fund_key = "bank.loan.reserve.fund:USDT:treasury-2026-11";
     posts(
         &k,
@@ -260,7 +238,6 @@ fn a_loan_funded_locked_drawn_repaid_liquidated_released_and_covered_books_each_
     assert_eq!(bal(&k, &reserve("USDT")), "1000");
     assert_eq!(bal(&k, &house("fees:bank", "USDT")), "0");
 
-    // Step 1: the collateral into the loan's own pot. Step 2: the principal to the borrower.
     let locked = posts(
         &k,
         &ledger,
@@ -275,7 +252,6 @@ fn a_loan_funded_locked_drawn_repaid_liquidated_released_and_covered_books_each_
     assert_eq!(bal(&k, &reserve("USDT")), "400");
     assert_eq!(bal(&k, &usdt(USER)), "600");
 
-    // A repayment: principal back to the reserve, interest to the bank's revenue (`repay_input`).
     let repay = Json::obj([
         ("loanId", s(LOAN)),
         ("userId", s(USER)),
@@ -290,7 +266,6 @@ fn a_loan_funded_locked_drawn_repaid_liquidated_released_and_covered_books_each_
     assert_eq!(bal(&k, &reserve("USDT")), "500");
     assert_eq!(bal(&k, &house("fees:bank", "USDT")), "1.5");
 
-    // One liquidation rung sold to the house market maker (`loans/sweep.rs`): collateral to the buyer, its payment split.
     let liquidate = Json::obj([
         ("loanId", s(LOAN)),
         ("userId", s(USER)),
@@ -326,7 +301,6 @@ fn a_loan_funded_locked_drawn_repaid_liquidated_released_and_covered_books_each_
     assert_eq!(bal(&k, &house("fees:bank", "USDT")), "41.5");
     assert_eq!(bal(&k, &usdt(USER)), "558.5");
 
-    // The rest of the collateral back to the borrower; a release past what the pot holds is refused by the book.
     let over = refused(
         &ledger,
         "loanCollateralRelease",
@@ -345,7 +319,6 @@ fn a_loan_funded_locked_drawn_repaid_liquidated_released_and_covered_books_each_
     assert_eq!(bal(&k, &collateral_pot()), "0");
     assert_eq!(bal(&k, &LedgerAccount::user_available(USER, "BTC")), "0.9");
 
-    // Bad debt the insurance fund covers (`cover_shortfall`).
     let bad_debt = Json::obj([
         ("loanId", s(LOAN)),
         ("debtAssetId", s("USDT")),
@@ -385,7 +358,6 @@ fn deposits_business_approvals_payroll_card_holds_cash_outs_and_cashback_book_un
     let named = LedgerAccount::sub_account_available(SPACE, "USDC");
     let payee = LedgerAccount::user_available(PAYEE, "USDC");
 
-    // An on-ramp credit (`ramps/onramp/service.rs`), under `deposit:<rail>:<railRef>`.
     let deposit = Json::obj([
         ("userId", s(USER)),
         ("assetId", s("USDC")),
@@ -402,7 +374,6 @@ fn deposits_business_approvals_payroll_card_holds_cash_outs_and_cashback_book_un
     );
     assert_eq!(bal(&k, &primary), "200");
 
-    // Approval A held then released; approval B held then settled to the named space (`hold_input`, the settle).
     let hold = |id: &str, from: &LedgerAccount| {
         Json::obj([
             ("approvalId", s(id)),
@@ -458,7 +429,6 @@ fn deposits_business_approvals_payroll_card_holds_cash_outs_and_cashback_book_un
     assert_eq!(bal(&k, &primary), "170");
     assert_eq!(bal(&k, &named), "30");
 
-    // A payroll run: every line paid in one post.
     let payroll = Json::obj([
         ("payrollId", s(PAYROLL)),
         ("from", primary.json()),
@@ -482,8 +452,6 @@ fn deposits_business_approvals_payroll_card_holds_cash_outs_and_cashback_book_un
     assert_eq!(bal(&k, &named), "40");
     assert_eq!(bal(&k, &payee), "5");
 
-    // An off-ramp held then settled to its rail (`ramps/offramp.rs` `recipe_input`); a card hold reversed
-    // (`cards/moves/settle.rs`); a cash-out held under `cash-out:<id>` (the cash-out's `Recipe::inputs`).
     let withdrawal = |id: &str, rail: &str, amount: &str| {
         Json::obj([
             ("userId", s(USER)),
@@ -536,7 +504,6 @@ fn deposits_business_approvals_payroll_card_holds_cash_outs_and_cashback_book_un
     );
     assert_eq!(bal(&k, &primary), "130");
 
-    // Cashback: the bank's revenue swept into the rewards pot (`fund_pot`), then paid to the cardholder.
     seed(&k, &house("fees:bank", "USDC"), "10");
     let sweep = Json::obj([
         ("windowId", s("bank.card:2026-11")),
@@ -577,7 +544,6 @@ fn with_the_custody_layer_off_the_reserve_is_funded_but_no_customer_balance_move
         return;
     };
     seed(&k, &house("fees:bank", "USDT"), "1000");
-    // The bank's own money into its own reserve touches no customer: it books at launch.
     posts(
         &k,
         &ledger,
@@ -608,7 +574,6 @@ fn inputs_a_recipe_refuses_and_another_services_call_are_refused_before_the_book
         return;
     };
     seed(&k, &LedgerAccount::user_available(USER, "BTC"), "1");
-    // A zero lock and a repayment of nothing are the recipes' own refusals.
     let zero = refused(
         &ledger,
         "loanCollateralLock",
@@ -636,7 +601,6 @@ fn inputs_a_recipe_refuses_and_another_services_call_are_refused_before_the_book
     );
     assert_eq!(k.rows(&lock_key(LOAN, 0)), 0);
     assert_eq!(k.rows(&repay_key(LOAN, 0)), 0);
-    // svc-academy holds no grant for svc-bank's recipes.
     let body = Json::obj([
         ("recipe", s("loanCollateralLock")),
         ("input", collateral_input("0.5", 0)),

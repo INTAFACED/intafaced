@@ -1,4 +1,3 @@
-/** Browser hop for the learner desk (J-academy-14). Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { LearnerDeskReply, LearnerView } from './learners-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -19,7 +18,6 @@ export async function fetchLearner(userId: string): Promise<LearnerView | null> 
   }
 }
 
-/** One change. A dropped connection is an unknown outcome: the page reads again and never repeats the change on its own. */
 export async function postLearnerChange(body: Record<string, unknown>): Promise<LearnerDeskReply> {
   let headers: Record<string, string>;
   try {

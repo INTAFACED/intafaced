@@ -1,37 +1,15 @@
-/**
- * Affiliate commission accrual rate law (DIRECTION §8).
- *
- * Fee-share / IB tier rates are owner-only. Blank / unpublished → refuse-closed
- * at accrual — never invent any percentage as a platform
- * default. Mirrors services/svc-trade/src/copy/fee-share-law.ts.
- *
- * Payout already refused; the invent hole was accrual writing durable rows
- * under DEFAULT_ACCRUAL_TIERS. That constant is gone.
- */
-
 import type { TierRate } from './commission.js';
 import { CommissionError } from './commission.js';
 
 export type AccrualTierLaw = { readonly published: false } | { readonly published: true; readonly tiers: readonly TierRate[] };
 
-/** Production default — no invent. */
 export const UNPUBLISHED_ACCRUAL_TIER_LAW: AccrualTierLaw = { published: false };
 
-/**
- * Stable residual — grep-able in PRECONDITION_FAILED messages and audits.
- * Same class of residual as AFFILIATE_PAYOUT_RESIDUAL, but the refuse fires at
- * accrual (where a money claim is created), not only at payout.
- */
 export const AFFILIATE_ACCRUAL_RATE_RESIDUAL =
   'DIRECTION §8 fee-share / IB rates are owner-only — refuse-closed at accrual (never invent commission percentages)';
 
 export type AccrualRateRefuseCode = 'affiliate.accrual.rates_unset' | 'affiliate.accrual.invent_refused';
 
-/**
- * Named refuse when neither the request nor owner-published env supplies tiers,
- * or when durable accrue is asked to invent via per-call tiers (D26-P1-O2).
- * Never invent fee-share rates to avoid a refuse.
- */
 export class AccrualRateRefuseError extends Error {
   constructor(
     message: string,
@@ -60,14 +38,6 @@ function assertTierShape(raw: unknown, path: string): TierRate {
   return { hop, rate: obj.rate.trim() };
 }
 
-/**
- * Parse owner-published accrual tiers from env JSON.
- * Empty / whitespace → unpublished. Invalid → throw (fail boot, do not invent).
- *
- * Shape:
- *   { "published": false }
- *   { "published": true, "tiers": [{ "hop": 0, "rate": "<decimal 0..1>" }, ...] }
- */
 export function parseAccrualTierLawJson(raw: string | null | undefined): AccrualTierLaw {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return UNPUBLISHED_ACCRUAL_TIER_LAW;
@@ -100,17 +70,6 @@ export function parseAccrualTierLawJson(raw: string | null | undefined): Accrual
   return { published: true, tiers };
 }
 
-/**
- * Resolve tiers for one accrue / dry-run call.
- *
- * Order:
- *   1. Non-empty request tiers (dry-run simulation only — see accrual-tree-authority.ts;
- *      durable accrue refuses invent via `affiliate.accrual.invent_refused` before calling here)
- *   2. Owner-published env law
- *   3. Refuse — never invent
- *
- * D26-P1-O2: production durable path must not pass requestTiers.
- */
 export function resolveAccrualTiers(input: {
   readonly requestTiers?: readonly TierRate[] | null | undefined;
   readonly law: AccrualTierLaw;
@@ -128,7 +87,6 @@ export function resolveAccrualTiers(input: {
   );
 }
 
-/** True when law carries published tiers. */
 export function accrualTierLawIsPublished(law: AccrualTierLaw): boolean {
   return law.published === true;
 }

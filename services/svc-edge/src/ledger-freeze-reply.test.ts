@@ -1,9 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { httpLedgerOperator } from './admin-api.js';
 
-// The edge must never turn an unconfirmed freeze into a 200
-// (control-plane.ts, the ledger freeze route).
-
 afterEach(() => vi.unstubAllGlobals());
 
 function reply(body: ReadableStream<Uint8Array> | string, status: number): void {

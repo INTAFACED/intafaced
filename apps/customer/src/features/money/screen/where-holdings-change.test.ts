@@ -26,7 +26,6 @@ describe('venueHoldingsChange (J-portfolio-06 #3)', () => {
       { arrivalId: 'dep-1', kind: 'deposit', asset: 'USDC', amount: '500', arrivedAt: '2026-11-24T10:00:00.000Z' },
       { arrivalId: 'dep-2', kind: 'deposit', asset: 'USDT', amount: '200', arrivedAt: '2026-11-24T10:01:00.000Z' },
     ];
-    // Bought 0.002 BTC at 60000 = 120 USDC; taker fee 3.5 bps in BTC = 0.0000007 BTC -> net 0.0019993 BTC.
     const fills: VenueFill[] = [
       {
         fillId: 'f-1',
@@ -94,7 +93,6 @@ describe('venueHoldingsChange (J-portfolio-06 #3)', () => {
   });
 
   it('shows both what rose (+) and what fell (−) when a trade occurs after the window start', () => {
-    // Setup happened at 10:00–10:02 (before window start 10:05); second buy of 0.001 BTC at 60000 happened at 10:06.
     const arrivals: VenueArrival[] = [
       { arrivalId: 'dep-1', kind: 'deposit', asset: 'USDC', amount: '500', arrivedAt: '2026-11-24T10:00:00.000Z' },
     ];
@@ -128,7 +126,6 @@ describe('venueHoldingsChange (J-portfolio-06 #3)', () => {
         filledAt: '2026-11-24T10:06:00.000Z',
       },
     ];
-    // After both buys: BTC = 0.00299895, USDC = 500 - 120 - 60 = 320.
     const balances: VenueBalance[] = [
       { asset: 'BTC', free: '0.00299895', locked: '0', total: '0.00299895' },
       { asset: 'USDC', free: '320', locked: '0', total: '320' },

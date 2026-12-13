@@ -1,5 +1,3 @@
-//! The environment against `env.ts`'s own answers: `fixtures/env-parity.golden.json` holds what the TypeScript
-//! loaded (or refused) for each environment `scripts/record-door.mjs` set.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

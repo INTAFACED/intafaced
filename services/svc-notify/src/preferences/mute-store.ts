@@ -1,14 +1,6 @@
 import type { Sql } from 'postgres';
 import { applyMuteToggle, type ChannelMutePrefs, type MuteStore, type MuteableChannel } from './mute.js';
 
-/**
- * Durable mute prefs — rows in `notify.channel_mutes`.
- *
- * Presence of `(user_id, channel)` means that channel is muted for non-critical
- * traffic. Critical fan-out still ignores mute in `dispatch.ts`; this store never
- * invents a critical mute flag.
- */
-
 type MutePgRow = {
   channel: MuteableChannel;
 };
@@ -25,8 +17,6 @@ export class PostgresMuteStore implements MuteStore {
   }
 
   async setMuted(userId: string, channel: MuteableChannel, muted: boolean): Promise<ChannelMutePrefs> {
-    // Validate via the same pure toggle the memory store uses — refuse invalid
-    // channel ids before touching SQL.
     const cur = await this.get(userId);
     applyMuteToggle(cur, { channel, muted });
 

@@ -1,7 +1,3 @@
-/**
- * What still holds an account open, in words, from the blockers identity returns with `identity.close_blocked`. The
- * codes come from the bank, trading and P2P closure checks; one this console does not know is shown by its code.
- */
 const LABEL: Readonly<Record<string, string>> = {
   balance_remaining: 'asset with a balance',
   open_loan: 'open loan',

@@ -89,7 +89,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
       code: 'ops.crm.erasure_not_found',
     });
     const preview = await crm.privacy.preview({ canonicalContactId: original.opportunity.contactId }, founders[0]);
-    // The committed start receipt was lost before the founder received its generated intent identifier.
     await crm.privacy.begin(beginInput(preview), founders[0]);
     const reconnected = postgres(db.url, { max: 2 });
     try {
@@ -203,7 +202,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
     const preview = await crm.privacy.preview({ canonicalContactId: String(target.id) }, founders[0]);
     const intent = await crm.privacy.begin(beginInput(preview), founders[0]);
     expect(intent.status).toBe('pending_notify');
-    // The merged-away name must not surface while erasure is pending, by name or by email, and nothing names it.
     for (const query of ['zelda', 'ZELDA@example', 'old']) {
       const during = await crm.listOpportunities({ limit: 10, query });
       expect(during.items.map((o) => o.contactId)).not.toContain(String(target.id));
@@ -459,9 +457,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
       expect(outcomes[2]?.status).toBe('rejected');
       await finish(outcomes[0].value);
     } else {
-      // Two legitimate losing orders (independent Opus review, 10-13): the merge commits first, so A is an
-      // alias and the erasure refuses canonical_target_required; or an answer commits first, so the
-      // revision moved and it refuses revision_conflict. Either way no erasure intent may exist.
       expect(['ops.crm.revision_conflict', 'ops.crm.canonical_target_required']).toContain(
         (outcomes[0] as PromiseRejectedResult).reason.code,
       );
@@ -503,8 +498,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
       },
       randomUUID(),
     );
-    // The answer runs several statements before it reaches the row lock, so a busy runner takes a while to get there; once it
-    // does it stays blocked until unlock(). Wait on the lock itself, for as long as the test can afford.
     try {
       await vi.waitFor(
         async () => {

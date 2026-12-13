@@ -1,32 +1,3 @@
-/**
- * FUNDING RATE COMPUTER (D-instruments-01, derivatives-instruments-pricing-001; ENGINE FD-1, FD-2, FD-4).
- *
- * One period's rate is
- *
- *     clamp( trimmedMean(premium samples) + owner base component , -cap , +cap )
- *
- * where a premium sample is `(mark - index) / index`, taken at the owner cadence. Samples are sorted by premium,
- * the owner's trim ratio is cut from EACH tail, and the rest is averaged.
- *
- * ── What this file refuses to do
- *
- *  - A blank owner number is not zero. Base component, cap, cadence, trim ratio and minimum samples are read from
- *    `trade.funding_params`; any blank one refuses the period with `trade.funding_rate_unset`, the refusal is
- *    stored, and nothing is published.
- *  - A missing sample is a GAP. It is excluded from the average (never averaged in as zero) and it counts against
- *    the minimum. Fewer valid samples than the minimum refuses the period.
- *  - A stale index pauses the period (FD-4). Nothing is published; the next run looks again.
- *  - A closed (published) period is immutable. Computing it again returns the stored rate, whatever the samples or
- *    parameters have become since.
- *
- * ── How the rate reaches the funding tick
- *
- * A published rate is handed to `deps.publish`, the same `FundingRateEntry` seam the internal publish route uses
- * (`funding-rate-source.ts`). `runFundingTick` reads it through its `FundingRateSource` and keeps freezing the first
- * rate it sees per period. This file never posts a leg and never imports a ledger recipe.
- *
- * Money in memory is scaled bigint; rates and prices are decimal strings at rest and on the wire.
- */
 import type { Sql } from 'postgres';
 import { div, formatAmount, parseAmount, SCALE, type Amount } from '@intafaced/ledger-client';
 import type { MarkSource } from './liquidation-tick.js';
@@ -47,11 +18,6 @@ import type { VenueLatencyHealth } from './venue-latency-health.js';
 const FUNDING_SAMPLES_INSUFFICIENT = 'trade.funding_samples_insufficient';
 const FUNDING_INDEX_STALE = 'trade.funding_index_stale';
 const FUNDING_PERIOD_OPEN = 'trade.funding_period_open';
-/**
- * A window that overlaps a published period of the market without being that period. A period length or anchor
- * change would otherwise charge the overlap twice (a shorter or re-anchored window) or skip time (a longer window
- * reusing a settled period id).
- */
 const FUNDING_WINDOW_OVERLAPS = 'trade.funding_window_overlaps';
 
 export interface PremiumSample {
@@ -59,7 +25,6 @@ export interface PremiumSample {
   readonly index: Amount;
 }
 
-/** `(mark - index) / index`, rounded half-up at 18 decimals. Index must be positive. */
 export function premiumOf(sample: PremiumSample): Amount {
   return div(sample.mark - sample.index, sample.index, 'half-up');
 }
@@ -71,10 +36,6 @@ export interface TrimmedPremium {
   readonly dropped: readonly Amount[];
 }
 
-/**
- * Sort by premium, drop `floor(n * trimRatioBps / 10000)` from each tail, average the rest (half-up).
- * Returns null when nothing would be left. `trimRatioBps` below 5000 always leaves at least one.
- */
 function trimmedMeanPremium(premiums: readonly Amount[], trimRatioBps: number): TrimmedPremium | null {
   const n = premiums.length;
   if (n === 0) return null;
@@ -102,9 +63,7 @@ export interface FundingSampleRow {
 }
 
 export interface FundingSampleStore {
-  /** Idempotent on (marketId, slot). The first write of a slot wins. */
   record(marketId: string, row: FundingSampleRow): Promise<void>;
-  /** Samples with `start <= sampledAt < end`, oldest first. */
   window(marketId: string, start: Date, end: Date): Promise<readonly FundingSampleRow[]>;
 }
 
@@ -141,10 +100,8 @@ export interface FundingRatePeriodRecord {
   readonly periodStart: string | null;
   readonly periodEnd: string | null;
   readonly status: FundingPeriodStatus;
-  /** Refusal or pause code. Null exactly when published. */
   readonly code: string | null;
   readonly message: string | null;
-  /** Decimal string. Null unless published. */
   readonly rate: string | null;
   readonly premium: string | null;
   readonly baseComponent: string | null;
@@ -160,16 +117,9 @@ export type FundingRatePeriodWrite = Omit<FundingRatePeriodRecord, 'attempts' | 
 
 export interface FundingRatePeriodStore {
   get(periodId: string): Promise<FundingRatePeriodRecord | null>;
-  /**
-   * Write a computed period. A published period is never overwritten: the stored one is returned. A refused or
-   * paused period is replaced and its attempt count grows.
-   */
   save(row: FundingRatePeriodWrite): Promise<FundingRatePeriodRecord>;
-  /** Newest first. `limit` is required. */
   recent(input: { marketId: string | null; limit: number }): Promise<readonly FundingRatePeriodRecord[]>;
-  /** The end of the market's latest published period, or null when none is published. */
   latestPublishedEnd(marketId: string): Promise<Date | null>;
-  /** A published period of the market that overlaps `[start, end)` and is not exactly that window, or null. */
   overlappingPublished(marketId: string, start: Date, end: Date): Promise<FundingRatePeriodRecord | null>;
 }
 
@@ -272,12 +222,6 @@ export function sqlFundingRatePeriodStore(sql: Sql): FundingRatePeriodStore {
   };
 }
 
-/**
- * What the computer needs to know about the index at close:
- *  - green: usable.
- *  - red: stale or too thin. The period PAUSES (FD-4) and is looked at again next run.
- *  - refused: not buildable at all (NotConnected `feed.market`, or a blank index number). The period is refused.
- */
 export type IndexHealth =
   | { readonly state: 'green' }
   | { readonly state: 'red'; readonly code: string; readonly message: string }
@@ -287,7 +231,6 @@ export interface IndexHealthPort {
   check(marketId: string, at: Date): Promise<IndexHealth>;
 }
 
-/** The index as one result: a built index, or the reason there is none. */
 export type CurrentIndex =
   | { readonly ok: true; readonly price: Amount }
   | { readonly ok: false; readonly code: string; readonly message: string; readonly health: 'red' | 'refused' };
@@ -296,12 +239,6 @@ export interface IndexProvider {
   current(marketId: string, at: Date): Promise<CurrentIndex>;
 }
 
-/**
- * Build the index for a market from the feed and the operator's source list.
- *
- * `venueHealth`, when given, can turn a built index red: the one grade the venue fabric puts at the bottom of its
- * scale (F) is a red venue. Other grades, and an unmeasured venue, are not red (an ungraded venue is not a low score).
- */
 export function indexProviderFromFeed(deps: {
   feed: IndexFeed;
   sources: (marketId: string) => Promise<IndexSourcesVersion>;
@@ -354,10 +291,6 @@ export type TakeSampleResult =
   | { status: 'skipped'; code: typeof FUNDING_RATE_UNSET; message: string }
   | { status: 'recorded'; sampledAt: string; gap: boolean; gapReason: string | null };
 
-/**
- * Record the sample for the cadence slot containing `at`. A missing mark or index is stored as a gap with its
- * reason. Calling twice in one slot keeps the first row.
- */
 async function takeFundingSample(deps: TakeSampleDeps, marketId: string, at: Date): Promise<TakeSampleResult> {
   const { params } = await deps.params(marketId);
   if (params.cadenceSeconds == null) {
@@ -396,9 +329,7 @@ export interface ComputePeriodDeps {
   samples: FundingSampleStore;
   periods: FundingRatePeriodStore;
   indexHealth: IndexHealthPort;
-  /** The existing rate source seam: `startFuturesJobs().publishFundingRate`, i.e. the rate book `runFundingTick` reads. */
   publish: (entry: FundingRateEntry) => void;
-  /** `TRADE_FUTURES_FUNDING_MAX_ABS_RATE`. A rate over it, or no bound at all, is refused exactly as on the S2S publish route. */
   maxAbsRate: string | null;
   now?: () => Date;
 }
@@ -421,12 +352,6 @@ function paramsSnapshot(p: FundingParams): Record<string, unknown> {
   };
 }
 
-/**
- * Compute, store and publish one CLOSED funding period `[periodStart, periodEnd)`.
- *
- * Idempotent on the period id. A published period returns its stored rate untouched; `opts.republish` hands that
- * stored entry to the rate source again (a restart empties the in-memory rate book, and the scheduled job uses this).
- */
 async function computeFundingPeriod(
   deps: ComputePeriodDeps,
   input: { marketId: string; periodStart: Date; periodEnd: Date },
@@ -443,8 +368,6 @@ async function computeFundingPeriod(
 
   const entryFor = (rate: string): FundingRateEntry => ({ marketId, periodId, rate, asOfMs: now.getTime(), periodEndIso: endIso });
 
-  // Closed means closed: a published period returns what was stored. A published period under this id with another
-  // end is a different window (the period length changed): it is refused below, never replayed as this one.
   const prior = await deps.periods.get(periodId);
   if (prior && prior.status === 'published' && prior.periodEnd === endIso) {
     if (opts.republish) deps.publish(entryFor(prior.rate!));
@@ -458,8 +381,6 @@ async function computeFundingPeriod(
 
   const pv = await deps.params(marketId);
 
-  // Funding time is charged once: a window that overlaps a settled period, without being it, is refused. The refusal
-  // is stored under its own id, since a published period is never overwritten.
   const overlap = await deps.periods.overlappingPublished(marketId, periodStart, periodEnd);
   if (overlap) {
     const message = `${FUNDING_WINDOW_OVERLAPS}: window ${startIso} to ${endIso} overlaps published period ${overlap.periodStart} to ${overlap.periodEnd}; set the period anchor so a boundary falls on its end`;
@@ -503,14 +424,12 @@ async function computeFundingPeriod(
       clamped: false,
       inputs: { paramsVersion: pv.version, params: paramsSnapshot(pv.params), ...inputs },
     });
-    // A concurrent run closed this period first: the stored rate stands.
     if (record.status === 'published') {
       return { status: 'published', periodId, rate: record.rate!, clamped: record.clamped, replayed: true, record };
     }
     return { status, periodId, code, message, record };
   };
 
-  // 1. Blank owner number: refuse, record, publish nothing.
   const blank = missingFundingParams(pv.params);
   if (blank.length > 0) {
     return refuse(
@@ -527,13 +446,11 @@ async function computeFundingPeriod(
   const capAmt = parseAmount(p.cap!);
   const cadenceMs = p.cadenceSeconds! * 1000;
 
-  // 2. The index: not buildable refuses, stale pauses.
   const health = await deps.indexHealth.check(marketId, now);
   if (health.state === 'refused') return refuse('refused', health.code, health.message, { indexHealth: health.state });
   if (health.state === 'red')
     return refuse('paused', FUNDING_INDEX_STALE, health.message, { indexHealth: health.state, indexCode: health.code });
 
-  // 3. Samples. A gap is excluded and counts against the minimum.
   const rows = await deps.samples.window(marketId, periodStart, periodEnd);
   const valid: Array<{ at: Date; premium: Amount }> = [];
   const gapReasons: Record<string, number> = {};
@@ -558,7 +475,6 @@ async function computeFundingPeriod(
     );
   }
 
-  // 4. Formula.
   const trimmed = trimmedMeanPremium(
     valid.map((v) => v.premium),
     p.trimRatioBps!,
@@ -578,7 +494,6 @@ async function computeFundingPeriod(
     indexHealth: health.state,
   };
 
-  // 5. Same magnitude bound the S2S publish route applies, before anything is published.
   try {
     assertFundingRateWithinBound(rateText, deps.maxAbsRate);
   } catch (err) {
@@ -588,7 +503,6 @@ async function computeFundingPeriod(
     throw err;
   }
 
-  // 6. Durable first, then the seam.
   const record = await deps.periods.save({
     ...base,
     status: 'published',
@@ -601,16 +515,11 @@ async function computeFundingPeriod(
     clamped,
     inputs: { paramsVersion: pv.version, params: paramsSnapshot(p), ...inputs },
   });
-  // A concurrent run may have closed the period first: that stored rate is the rate.
   const finalRate = record.rate ?? rateText;
   deps.publish(entryFor(finalRate));
   return { status: 'published', periodId, rate: finalRate, clamped: record.clamped, replayed: false, record };
 }
 
-/**
- * The latest period that has closed by `at`, from the owner's period length and anchor.
- * Null when either is blank.
- */
 function latestClosedWindow(params: FundingParams, at: Date): { periodStart: Date; periodEnd: Date } | null {
   if (missingWindowParams(params).length > 0) return null;
   const lenMs = params.periodSeconds! * 1000;
@@ -622,10 +531,6 @@ function latestClosedWindow(params: FundingParams, at: Date): { periodStart: Dat
   return { periodStart: new Date(endMs - lenMs), periodEnd: new Date(endMs) };
 }
 
-/**
- * One scheduled run for one market: take a sample for the current slot, then compute the latest closed period.
- * Blank window numbers record ONE refusal per parameter version (`trade.funding_rate_unset`) and publish nothing.
- */
 export async function runFundingComputerJob(
   deps: ComputePeriodDeps & Pick<TakeSampleDeps, 'marks' | 'index'>,
   marketId: string,
@@ -636,7 +541,7 @@ export async function runFundingComputerJob(
   const window = latestClosedWindow(pv.params, at);
   if (!window) {
     const blank = missingWindowParams(pv.params);
-    if (blank.length === 0) return { sample, period: null }; // the first period has not closed yet
+    if (blank.length === 0) return { sample, period: null };
     const periodId = `${marketId}:window_unset:v${pv.version}`;
     const existing = await deps.periods.get(periodId);
     const message = `${FUNDING_RATE_UNSET}: ${blank.join(', ')} ${blank.length === 1 ? 'is' : 'are'} blank (params v${pv.version}), so no period window exists`;

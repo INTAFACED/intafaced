@@ -1,14 +1,9 @@
-//! The course team check an edit passes first (`team/course-team.ts` `CourseTeam.require` and `courseOfItem`): an
-//! account with no role on the course or academy-wide holds every permission (the founder's reach, which the session
-//! scopes already gate); otherwise the union of what its active roles permit now.
-
 use postgres::GenericClient;
 
 use super::refuse;
 use super::sql::{first, get, query};
 use crate::errors::Refusal;
 
-/// `ACADEMY_PERMISSIONS`, in order.
 pub const PERMISSIONS: [&str; 15] = [
     "content.edit",
     "content.publish",
@@ -27,10 +22,8 @@ pub const PERMISSIONS: [&str; 15] = [
     "roles.assign",
 ];
 
-/// `ACADEMY_SCOPE`.
 pub const ACADEMY_SCOPE: &str = "academy";
 
-/// `ACADEMY_BUILTIN_ROLE_PERMISSIONS`.
 pub fn builtin(role: &str) -> Option<&'static [&'static str]> {
     Some(match role {
         "admin" => &PERMISSIONS,
@@ -78,7 +71,6 @@ pub fn builtin(role: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-/// `rolePermissions(db, role)`: what a role permits and whether it is active.
 fn role_permissions<C: GenericClient>(
     c: &mut C,
     role: &str,
@@ -106,7 +98,6 @@ fn role_permissions<C: GenericClient>(
     ))
 }
 
-/// `permissionsOf(accountId, courseId)`.
 pub fn permissions_of<C: GenericClient>(
     c: &mut C,
     account_id: &str,
@@ -136,7 +127,6 @@ pub fn permissions_of<C: GenericClient>(
         .collect())
 }
 
-/// `CourseTeam.require(accountId, courseId, permission)`.
 pub fn require<C: GenericClient>(
     c: &mut C,
     account_id: &str,
@@ -154,7 +144,6 @@ pub fn require<C: GenericClient>(
     Ok(())
 }
 
-/// `CourseTeam.courseOfItem(itemId)`.
 pub fn course_of_item<C: GenericClient>(c: &mut C, item_id: &str) -> Result<String, Refusal> {
     match first(
         c,

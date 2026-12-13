@@ -23,7 +23,15 @@ import { bpsToPercent, percentOf, type ProjectedVenueTier } from './venue-risk-l
 import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
 import { DailyLossRefused, dailyLossRefusal } from '../../risk/DailyLossParts';
-import type { CountedDailyLoss } from '../../risk/daily-loss-source';
+import { CooldownRefused } from '../../risk/CooldownParts';
+import {
+  coolDownRefusal,
+  tradeLimitRefusal,
+  type CoolDownView,
+  type CountedDailyLoss,
+  type TradeLimitView,
+} from '../../risk/daily-loss-source';
+import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { useOpeningHolds } from './OpeningHolds';
 
 export interface SplitReviewData {
@@ -31,14 +39,9 @@ export interface SplitReviewData {
   orders: OrderIntent[];
   previews: AsOf<VenuePreview>[];
   priceCorrected: { asked: string; applied: string } | null;
-  tier: ProjectedVenueTier | null;
+  tier: ProjectedVenueTier | 'unread' | null;
 }
 
-/**
- * Review and Confirm sheet for orders split to stay within the venue's max order cap (J-derivatives-02 #5). Signs once
- * via `place_orders`, keeping one action key and one child key per part, and gates Confirm on tier acceptance when the
- * combined size crosses a margin tier (#6).
- */
 export function VenueSplitReview({
   data,
   size,
@@ -50,6 +53,8 @@ export function VenueSplitReview({
   result,
   checklist,
   dailyLoss,
+  coolDown = null,
+  tradeLimit = null,
   onConfirm,
   onClose,
 }: {
@@ -61,13 +66,10 @@ export function VenueSplitReview({
   owner: string;
   run: RunAction;
   result: ActionResult | null;
-  /** The person's pre-trade checklist: it holds the split's opening orders at Confirm until every item is ticked. */
   checklist: Checklist;
-  /**
-   * The person's daily loss limit (J-derivatives-35): past an advisory limit the split's opening orders wait at Confirm for
-   * the same "open it anyway" a single order asks; closes are never held.
-   */
   dailyLoss: CountedDailyLoss | null;
+  coolDown?: CoolDownView | null;
+  tradeLimit?: TradeLimitView | null;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -78,7 +80,6 @@ export function VenueSplitReview({
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
   const [busy, setBusy] = useState(false);
-  // Every part of a split shares the ticket's reduce-only choice: the checklist holds all of them or none.
   const hold = useChecklistHold(checklist, data.orders[0]!);
 
   const first = data.previews[0]!;
@@ -99,10 +100,13 @@ export function VenueSplitReview({
   const perp = first.value.perpetual;
   const holds = useOpeningHolds({
     symbol: market.symbol,
+    venue: status.venue.displayName,
     reduceOnly: data.orders[0]!.reduceOnly,
     tier: data.tier,
     leverageBps: perp?.leverageBps ?? null,
     dailyLoss,
+    coolDown,
+    tradeLimit,
   });
   const band = market.priceBand?.known ? market.priceBand.value : null;
 
@@ -211,7 +215,7 @@ export function VenueSplitReview({
               )}
             </dd>
           </div>
-          {data.tier ? (
+          {data.tier && data.tier !== 'unread' ? (
             <div>
               <dt>{t('Margin tier')}</dt>
               <dd data-line="margin-tier">
@@ -240,10 +244,12 @@ export function VenueSplitReview({
         {holds.ticks}
         {hold.ticks}
         <Button
-          tone="primary"
+          tone={approved === false ? 'secondary' : 'primary'}
           disabled={approved !== true || holds.waits || (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')}
           onClick={() => {
-            if (!hold.held()) onConfirm();
+            if (hold.held()) return;
+            setApproving(null);
+            onConfirm();
           }}
         >
           {confirmLabel}
@@ -253,6 +259,10 @@ export function VenueSplitReview({
         </Button>
         <OutcomeLine result={result} owner={owner} />
         {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
+        {result?.kind === 'refused' && coolDownRefusal(result.code) ? <CooldownRefused view={coolDown} code={result.code ?? ''} /> : null}
+        {result?.kind === 'refused' && tradeLimitRefusal(result.code) ? (
+          <TradeLimitRefused view={tradeLimit} code={result.code ?? ''} />
+        ) : null}
       </div>
     </Sheet>
   );

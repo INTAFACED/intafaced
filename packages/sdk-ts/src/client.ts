@@ -1,19 +1,6 @@
-/**
- * Merchant Payments client.
- *
- * A mutating POST sends one Idempotency-Key for the whole call, including retries.
- * Retries are only for GET, HEAD, DELETE, or a call that carries an Idempotency-Key.
- * Delay is exponential with jitter, unless the response carries Retry-After.
- * Each attempt that is signed uses a new nonce and timestamp. The idempotency key
- * is not a nonce.
- *
- * Amount fields must be decimal strings. A JSON number is refused here.
- * There is no default host: a blank base URL or API key refuses.
- */
 import { randomUUID } from 'node:crypto';
 import { newRequestNonce, REQUEST_NONCE_HEADER, REQUEST_SIGNATURE_HEADER, REQUEST_TIMESTAMP_HEADER, signPayRequest } from './sign.js';
 
-/** Extra attempts after the first. A client transport default, not a server limit. */
 export const DEFAULT_MAX_RETRIES = 2;
 
 export interface PayCallInput {
@@ -51,13 +38,10 @@ export interface PayClientOptions {
   readonly signingSecret?: string;
   readonly maxRetries?: number;
   readonly transport?: PayTransport;
-  /** Milliseconds. Defaults to Date.now. */
   readonly now?: () => number;
   readonly nonce?: () => string;
   readonly newIdempotencyKey?: () => string;
-  /** Test seam. Defaults to a real timer. */
   readonly sleep?: (ms: number) => Promise<void>;
-  /** Test seam. Defaults to Math.random. */
   readonly random?: () => number;
 }
 
@@ -137,7 +121,6 @@ function retryable(status: number): boolean {
 
 const SAFE_RETRY_METHODS = new Set(['GET', 'HEAD', 'DELETE']);
 
-/** Client transport ceiling so a Retry-After cannot stall the process. Not a server business TTL. */
 const MAX_RETRY_DELAY_MS = 60_000;
 
 function headerOf(headers: Readonly<Record<string, string>> | undefined, name: string): string {
@@ -162,7 +145,6 @@ function retryAfterMs(raw: string, nowMs: number): number | null {
   return Math.min(Math.max(0, at - nowMs), MAX_RETRY_DELAY_MS);
 }
 
-/** Half the exponential window plus a random half, so the wait grows and is not a fixed cadence. */
 export function retryDelayMs(attempt: number, retryAfter: string, nowMs: number, random: () => number): number {
   const header = retryAfterMs(retryAfter, nowMs);
   if (header !== null) return header;

@@ -13,7 +13,6 @@ const reminder = {
   userId: OWNER,
   scheduleId: SCHEDULE,
   occurrence: 3,
-  // Far ahead, so the reminder is never read late by the real clock.
   dueAt: '2099-10-25T09:00:00.000Z',
   amount: '40',
   assetId: 'USDT',

@@ -1,10 +1,3 @@
-//! The code-catalogue and staff-published quizzes on curriculum items (`assessment/repository.ts`, `catalog.ts`,
-//! `score.ts`, and the `AcademyService` wrappers): `assessment.get`, `start`, `current`, `answer`, `finish`, `review`,
-//! `submit`, `attempts` and `admin.setQuiz`.
-//!
-//! A definition is held as the JSON the TypeScript keeps (`AssessmentDefinition`). The owner's code catalogue is empty
-//! (`ASSESSMENT_CATALOG`), so in the running service every quiz is one staff published; a test passes its own.
-
 use std::collections::BTreeSet;
 
 use postgres::GenericClient;
@@ -20,14 +13,12 @@ use super::{
 use crate::curriculum::{gates, spine};
 use crate::errors::Refusal;
 
-/// `ASSESSMENT_CATALOG`: no owner-published scored assessment exists in this repo.
 pub const CATALOG: &[Json] = &[];
 
 fn s(j: &Json, key: &str) -> String {
     field_str(j, key).unwrap_or("").to_owned()
 }
 
-/// `assessmentBySlug(slug, catalog)`.
 fn by_slug<'a>(catalog: &'a [Json], slug: &str) -> Option<&'a Json> {
     catalog.iter().find(|d| field_str(d, "slug") == Some(slug))
 }
@@ -36,7 +27,6 @@ fn opt_num(j: &Json, key: &str) -> Option<i64> {
     field_int(j, key)
 }
 
-/// `definition(slug, sql)`: the code catalogue first, then what staff published.
 fn definition<C: GenericClient>(
     c: &mut C,
     catalog: &[Json],
@@ -82,7 +72,6 @@ fn pass_mark_unset<T>(slug: &str) -> Result<T, Refusal> {
     )
 }
 
-/// `scoreAssessment(def, answers)`: `(score, maxScore, pass)`.
 pub fn score_assessment(
     def: &Json,
     answers: &[(String, String)],
@@ -136,7 +125,6 @@ pub fn score_assessment(
     Ok((score, max, score >= pass_mark))
 }
 
-/// `getAssessment(slug)`.
 pub fn get(pool: &Store, catalog: &[Json], slug: &str) -> Result<Json, Refusal> {
     let def = with_client(pool, |c| definition(c, catalog, slug))?;
     let Some(def) = def else {
@@ -199,7 +187,6 @@ fn choices(q: &Json) -> Json {
     )
 }
 
-/// `HIDDEN_UNTIL(sql, now)` with `now` as `$NOW`: over `academy.assessment_attempts a LEFT JOIN academy.quizzes q`.
 fn hidden_until(now_param: &str) -> String {
     format!(
         "CASE WHEN GREATEST(a.hidden_until, q.results_hidden_until) > {now_param}::text::timestamptz \
@@ -224,7 +211,6 @@ fn attempt_sql_columns() -> String {
     )
 }
 
-/// `attempts(userId, slug, now)`.
 pub fn attempts(
     pool: &Store,
     catalog: &[Json],
@@ -273,7 +259,6 @@ pub fn attempts(
     })
 }
 
-/// `assertMayAttempt(tx, def, userId, now)`.
 fn assert_may_attempt<C: GenericClient>(
     c: &mut C,
     def: &Json,
@@ -325,7 +310,6 @@ fn lock<C: GenericClient>(c: &mut C, user_id: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `submit(input)`: one row per `clientAttemptId`; a replay returns that row and does not rescore.
 pub fn submit(
     pool: &Store,
     catalog: &[Json],
@@ -407,7 +391,6 @@ pub fn submit(
     })
 }
 
-/// A timed attempt row (`AttemptRowSql`).
 struct Row {
     id: String,
     user_id: String,
@@ -450,7 +433,6 @@ fn read_row(r: &postgres::Row) -> Result<Row, Refusal> {
     })
 }
 
-/// `attemptView(row, now, hiddenUntil)`.
 fn view(row: &Row, now: i64, hidden: Option<i64>) -> Json {
     let open = row.finished_at.is_none();
     let seconds_left = match (open, row.deadline_at) {
@@ -493,7 +475,6 @@ fn view(row: &Row, now: i64, hidden: Option<i64>) -> Json {
     ])
 }
 
-/// `finishRow(tx, row, at)`: score the saved answers against the attempt's own copy of the quiz, once.
 fn finish_row<C: GenericClient>(c: &mut C, row: &Row, at: i64) -> Result<Row, Refusal> {
     let def = &row.quiz;
     let questions = array(field(def, "questions"));
@@ -547,7 +528,6 @@ fn finish_row<C: GenericClient>(c: &mut C, row: &Row, at: i64) -> Result<Row, Re
     read_row(&updated)
 }
 
-/// `settleOpen(tx, userId, slug, now)`: the open attempt, unless its deadline has passed.
 fn settle_open<C: GenericClient>(
     c: &mut C,
     user_id: &str,
@@ -574,7 +554,6 @@ fn settle_open<C: GenericClient>(
     Ok(Some(open))
 }
 
-/// `attemptHiddenUntil(sql, userId, attemptId, now)`.
 fn attempt_hidden_until<C: GenericClient>(
     c: &mut C,
     user_id: &str,
@@ -596,7 +575,6 @@ fn attempt_hidden_until<C: GenericClient>(
         .flatten())
 }
 
-/// `startQuizAttempt(input)`: the learner's path access first, then Start (or resume) a timed attempt.
 pub fn start(
     pool: &Store,
     catalog: &[Json],
@@ -645,7 +623,6 @@ pub fn start(
     })
 }
 
-/// `current(input)`.
 pub fn current(pool: &Store, user_id: &str, slug: &str, now: i64) -> Result<Json, Refusal> {
     serializable(pool, |tx| {
         lock(tx, user_id)?;
@@ -653,7 +630,6 @@ pub fn current(pool: &Store, user_id: &str, slug: &str, now: i64) -> Result<Json
     })
 }
 
-/// `attemptSlug(userId, attemptId)`.
 fn attempt_slug(pool: &Store, user_id: &str, attempt_id: &str) -> Result<String, Refusal> {
     let row = with_client(pool, |c| {
         first(
@@ -668,7 +644,6 @@ fn attempt_slug(pool: &Store, user_id: &str, attempt_id: &str) -> Result<String,
     }
 }
 
-/// `answer(input)`: save one answer on the caller's open attempt.
 pub fn answer(
     pool: &Store,
     user_id: &str,
@@ -712,7 +687,6 @@ pub fn answer(
     })
 }
 
-/// `finishQuizAttempt(input)`: score the saved answers once; finishing again answers with the same result.
 pub fn finish(pool: &Store, user_id: &str, attempt_id: &str, now: i64) -> Result<Json, Refusal> {
     attempt_slug(pool, user_id, attempt_id)?;
     let out = serializable(pool, |tx| {
@@ -735,7 +709,6 @@ pub fn finish(pool: &Store, user_id: &str, attempt_id: &str, now: i64) -> Result
     Ok(out)
 }
 
-/// `review(input)`: a finished attempt of the caller's own, against the key or the score only.
 pub fn review(pool: &Store, user_id: &str, attempt_id: &str, now: i64) -> Result<Json, Refusal> {
     with_client(pool, |c| {
         let row = first(
@@ -821,7 +794,6 @@ fn whole(j: Option<&Json>) -> Option<i64> {
     }
 }
 
-/// `assertAssessmentCatalog([definition], lesson)` for one staff definition, as `academy.assessment_invalid`.
 fn check_definition(def: &Json) -> Result<(), Refusal> {
     let slug = s(def, "slug");
     if slug.is_empty() {
@@ -906,7 +878,6 @@ fn check_definition(def: &Json) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `setQuiz(input)`: staff publish the quiz on one item, or take it down with `quiz: null`.
 pub fn set_quiz(
     pool: &Store,
     catalog: &[Json],

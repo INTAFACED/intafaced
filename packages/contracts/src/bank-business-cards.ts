@@ -1,26 +1,11 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 
-/**
- * svc-bank `businessCards.*` (J-bank-22; BK-bcard-01, BK-bexp-01, BK-bexp-02): a business gives its team cards and
- * handles their expenses.
- *
- * The business's money is the partner bank's. A card is a TEST card on the TEST card network (`rail.card` is not
- * connected; no card number, CVC or PIN exists). A purchase over the card's per-purchase limit is declined `over_limit`
- * with one request to the admins; one within it is one partner move under `bank.business.card-capture:<purchase id>`. A
- * captured purchase over the business's receipt rule with no receipt needs one, with exactly one reminder queued. A
- * reimbursement approved and paid is one partner move from the business's account to the member's own, under
- * `bank.business.reimbursement:<claim id>`. The ledger posts nothing. Amounts are decimal strings; times are ISO strings.
- *
- * Refusals the app names: `bank.business_card_field_invalid`, `bank.business_card_not_found`, `bank.receipt_invalid`,
- * `bank.business_self_approve`, `bank.business_role_forbidden`, `bank.business_request_conflict`, `bank.test_partner_off`.
- */
 export const BUSINESS_CARD_PURCHASE_STATUSES = ['declined', 'capturing', 'captured'] as const;
 export const BUSINESS_CARD_LIMIT_REQUEST_STATUSES = ['open', 'approved', 'declined'] as const;
 export const BUSINESS_REIMBURSEMENT_STATUSES = ['submitted', 'paying', 'paid', 'declined'] as const;
 export const BUSINESS_RECEIPT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'text/plain'] as const;
 
-/** The API path of each business card door, as svc-bank mounts it behind Edge (the Developers page lists them). */
 export const BUSINESS_CARD_API_PATHS = {
   overview: 'GET /api/bank/trpc/businessCards.overview',
   issueCard: 'POST /api/bank/trpc/businessCards.issueCard',

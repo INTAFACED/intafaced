@@ -8,14 +8,6 @@ import { iso } from '../merchant-ops/money.js';
 import { assertPermission, type MerchantCaller } from '../merchant-ops/roles.js';
 import type { CheckoutLogoRule } from './logo-rules.js';
 
-/**
- * The look of a business's hosted checkout (M-payments-core-08, J-merchant-04 step 1): a brand colour and an optional
- * logo, one row per business in `pay.checkout_branding`; no row is the default look. Every team role reads it; the
- * owner and admins (`profile.manage`) save it, from an interactive session. A save names the version it was made from,
- * so it never overwrites a newer one, and every save is logged with its request id (`pay.checkout_branding_saves`), so a
- * retried one is recognised even after later saves. Nothing here moves money.
- */
-
 type LogoType = (typeof CHECKOUT_LOGO_TYPES)[number];
 
 interface BrandingRow {
@@ -29,17 +21,11 @@ interface BrandingRow {
 
 const COLOR = /^#[0-9a-f]{6}$/;
 
-/** What the hosted page shows for a business: its saved colour and logo, or null for the default look. */
 export interface CheckoutLook {
   readonly brandColor: string;
   readonly logo: { readonly contentType: LogoType; readonly dataBase64: string } | null;
 }
 
-/**
- * The look the hosted page shows, from the columns of a `pay.checkout_branding` row (all null when the business has
- * none). A stored colour that is not six lower-case hex digits is not shown: the page keeps its own colours rather than
- * write an unchecked value into its style.
- */
 export function checkoutLookOf(row: {
   brand_color: string | null;
   logo_type: string | null;
@@ -53,7 +39,6 @@ export function checkoutLookOf(row: {
   return { brandColor: row.brand_color, logo };
 }
 
-/** A new logo checked against the owner's rule: its type from its own first bytes, which must be the one it claims. */
 function decodeLogo(rule: CheckoutLogoRule, logo: { contentType: string; dataBase64: string }) {
   if (rule.maxBytes === null) throw new MerchantOpsError('pay.checkout_logo_rules_unset', 'precondition');
   return decodeImageUpload(rule.maxBytes, logo, {
@@ -79,10 +64,6 @@ export class CheckoutBrandings {
     return this.view(row);
   }
 
-  /**
-   * Save the look. The same request id with the same details answers with the look it saved; with other details it
-   * refuses `pay.request_id_reused`. A save made from an older version refuses `pay.checkout_branding_stale`.
-   */
   async save(caller: MerchantCaller, input: CheckoutBrandingSaveInput): Promise<{ branding: CheckoutBranding; replayed: boolean }> {
     assertPermission(caller, 'profile.manage');
     if (!caller.interactive) throw new MerchantOpsError('pay.checkout_branding_interactive_only', 'forbidden');
@@ -97,7 +78,6 @@ export class CheckoutBrandings {
       )
       .digest('hex');
     const outcome = await this.sql.begin(async (tx) => {
-      // One save at a time per business: the first save has no row to lock yet.
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`pay.checkout_branding:${caller.merchantId}`}, 0))`;
       const read = async () => {
         const [current] = await tx<BrandingRow[]>`
@@ -109,7 +89,6 @@ export class CheckoutBrandings {
          WHERE merchant_id = ${caller.merchantId} AND request_id = ${input.requestId}::uuid`;
       if (earlier) {
         if (earlier.request_hash !== hash) throw new MerchantOpsError('pay.request_id_reused', 'conflict');
-        // Already saved: the answer is the look as it is now, which may hold later saves too.
         return { row: await read(), replayed: true };
       }
       const row = await read();

@@ -1,10 +1,3 @@
-/**
- * S2S read for svc-identity's sign-in (M-plat-org-06): does any merchant this
- * user owns or is an active member of require MFA? Answers
- * `{ rule: 'required' | 'not_required' | 'unset' | 'none' }`. Only svc-identity
- * may call this; the body is bound to the signature.
- */
-
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';

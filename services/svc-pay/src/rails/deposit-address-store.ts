@@ -1,20 +1,6 @@
 import { getAddress, isAddress, type Address } from 'viem';
 import { z } from 'zod';
 
-/**
- * Durable journal for live EVM deposit address assignments (`pay.crypto_deposit_addresses`).
- *
- * Every newly assigned acceptance address is journalled with its original
- * `(chainId, paymentId, assetId, address, derivationIndex, derivationPath)` identity so
- * restarts, collision resolution, and concurrent replicas always preserve the exact address
- * originally handed to the payer.
- *
- * Historical process-only collision walks are never guessed from a hash:
- *   - Verified original assignments enter via `importVerified` (`status: 'assigned'`, `origin: 'imported'`).
- *   - Unverifiable assignments enter via `markUnavailable` (`status: 'unavailable'`, `origin: 'unverifiable'`),
- *     with NULL index/path, blocking hash-guessing while reserving any recorded address against collisions.
- */
-
 export type AssignedDepositAddressRecord = {
   readonly status: 'assigned';
   readonly origin: 'derived' | 'imported';
@@ -134,7 +120,6 @@ function pathSlotKey(chainId: number, path: string): string {
   return `${chainId}\0${path}`;
 }
 
-/** Single-process in-memory store for unit tests and local runners. */
 export class MemoryDepositAddressStore implements DepositAddressStore {
   private readonly byPayment = new Map<string, DepositAddressRecord>();
   private readonly byAddress = new Map<string, DepositAddressRecord>();
@@ -350,14 +335,6 @@ function parsePgError(err: unknown): { code?: string; constraint_name?: string }
   return parsed.success ? parsed.data : {};
 }
 
-/**
- * Postgres-backed durable deposit address journal (`pay.crypto_deposit_addresses`).
- *
- * Uses primary key `(chain_id, payment_id, asset_id)` plus unique indexes on
- * `(chain_id, lower(address))` and `(chain_id, derivation_path)` so concurrent
- * replicas converge on one assignment for the same payment and never hand one
- * address to two payments.
- */
 export class PostgresDepositAddressStore implements DepositAddressStore {
   constructor(private readonly sql: DepositAddressSql) {}
 

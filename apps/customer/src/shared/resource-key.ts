@@ -1,8 +1,3 @@
-/**
- * A `useResource` key built from every input a load reads, values and objects alike: a string or number stands for
- * itself, and an object or function (an API client) for its own identity, so a new client is a new key and the load
- * runs again, as it would for a changed value. Ids are held weakly; nothing is kept alive by being keyed.
- */
 const ids = new WeakMap<object, number>();
 let next = 0;
 

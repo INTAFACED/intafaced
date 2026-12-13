@@ -1,5 +1,3 @@
-// volt-room: /pay/settings/security
-// volt-room: portal:settings-security
 import { useMerchantAccess, readyAccess } from '../../access/MerchantAccess';
 import { IdentitySessions } from '../../../../account';
 import { reason as notLive } from '../../chrome/copy';
@@ -9,10 +7,6 @@ import { SettingsRoom } from '../../volt/SettingsRoom';
 import { accountCopy } from '../account/copy';
 import { portalCopy } from '../copy';
 
-/**
- * `/pay/settings/security`: where this account is signed in, and how it is protected. Sign-in protection for the
- * person (passkeys, two-step codes) lives on their Account page and is linked, not copied.
- */
 export function Security() {
   const value = useMerchantAccess();
   const ready = readyAccess(value);
@@ -35,7 +29,6 @@ export function Security() {
   );
 }
 
-/** `kybStatus` is the business check as the service reports it; null when it could not be read. */
 function SecurityView({
   role,
   interactive,

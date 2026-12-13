@@ -1,9 +1,3 @@
-/**
- * File-backed algo parent + pause journals — sibling JSONL next to the EMS ack log.
- *
- * Missing file is an honest empty journal: never invent a live parent, never invent a pause.
- * Last write per key wins. Blank path refuses (named error) — tests inject in-memory.
- */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { InMemoryAlgoPauseStore, type AlgoPauseIds, type AlgoPauseKey, type AlgoPauseStore } from './oms-pause.js';

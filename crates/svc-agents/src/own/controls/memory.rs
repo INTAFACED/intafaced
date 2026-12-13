@@ -1,9 +1,3 @@
-//! What a person's own agent remembers, and what is kept about them (`own/memory.ts`, AG-builder-02, AG-guardrails-04;
-//! J-agents-09 #1-#5): whether memory is on and each item with the run that remembered it, clearing one item, the
-//! retention periods and keeping transcripts. A run's `remember` step is the test runs' (`own::test_runs`); the share
-//! with co-owners is `own-sharing`'s. Retention periods are the owner's values: a blank one reads "not set" and a
-//! write that needs it refuses `agents.retention_unset`; none is invented. Nothing here is a balance.
-
 use service_kit::json::Json;
 use service_kit::pg::Pool;
 use service_kit::time::Instant;
@@ -12,7 +6,6 @@ use super::super::{OwnError, OwnRefusal};
 use crate::db;
 use crate::runtime::ms;
 
-/// `OWN_AGENT_RETENTION_KINDS`, in their order, with the environment variable each is stored under.
 pub const RETENTION_KINDS: [(&str, &str); 5] = [
     ("action_log", "AGENTS_RETENTION_ACTION_LOG_DAYS"),
     ("memory", "AGENTS_RETENTION_MEMORY_DAYS"),
@@ -21,14 +14,12 @@ pub const RETENTION_KINDS: [(&str, &str); 5] = [
     ("usage", "AGENTS_RETENTION_USAGE_DAYS"),
 ];
 
-/// `RetentionPeriods`: the owner's period in whole days for each kind, or none when blank.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Retention {
     pub days: [Option<i64>; 5],
 }
 
 impl Retention {
-    /// `retentionPeriods`: the periods the owner stored, leaving out every blank one.
     pub fn from_env(read: impl Fn(&str) -> Option<i64>) -> Retention {
         let mut days = [None; 5];
         for (slot, (_, key)) in days.iter_mut().zip(RETENTION_KINDS) {
@@ -45,7 +36,6 @@ impl Retention {
     }
 }
 
-/// The data-control row, or its defaults: memory on, nothing kept or shared.
 struct Controls {
     memory_enabled: bool,
     keep_transcripts: bool,
@@ -71,7 +61,6 @@ fn controls(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Controls, Own
     })
 }
 
-/// `OwnMemoryStore.get`: whether memory is on, and each item with its source run, newest first.
 pub fn get(pool: &Pool, owner_id: &str, agent_id: &str, limit: i64) -> Result<Json, OwnError> {
     let enabled = controls(pool, owner_id, agent_id)?.memory_enabled;
     let rows = db::with_client(pool, |c| {
@@ -103,7 +92,6 @@ pub fn get(pool: &Pool, owner_id: &str, agent_id: &str, limit: i64) -> Result<Js
     ]))
 }
 
-/// `OwnMemoryStore.clear`: one delete of the person's own row; another person's item, or one already gone, is not found.
 pub fn clear(pool: &Pool, owner_id: &str, agent_id: &str, item_id: &str) -> Result<(), OwnError> {
     let deleted = db::with_client(pool, |c| {
         Ok(c.query(
@@ -119,7 +107,6 @@ pub fn clear(pool: &Pool, owner_id: &str, agent_id: &str, item_id: &str) -> Resu
     Ok(())
 }
 
-/// `OwnMemoryStore.setEnabled`.
 pub fn set_enabled(
     pool: &Pool,
     owner_id: &str,
@@ -138,7 +125,6 @@ pub fn set_enabled(
     Ok(())
 }
 
-/// `OwnMemoryStore.privacy`: each period (the owner's value or null), whether transcripts are kept, and memory.
 pub fn privacy(
     pool: &Pool,
     owner_id: &str,
@@ -166,8 +152,6 @@ pub fn privacy(
     ]))
 }
 
-/// `OwnMemoryStore.setKeepTranscripts`: keeping them needs the owner's transcript period (blank refuses
-/// `agents.retention_unset` and stores nothing); stopping only tightens, so it never needs one.
 pub fn set_keep_transcripts(
     pool: &Pool,
     owner_id: &str,
@@ -198,7 +182,6 @@ pub fn set_keep_transcripts(
 mod tests {
     use super::*;
 
-    /// `memory.test.ts`: "keeps only the retention periods the owner stored; a blank one is left out, never defaulted".
     #[test]
     fn only_the_periods_the_owner_stored_are_kept() {
         let r = Retention::from_env(|k| match k {

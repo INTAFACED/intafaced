@@ -8,7 +8,6 @@ const CODE = {
   simulated_as_live: QUANT_SIMULATED_AS_LIVE,
 } as const;
 
-/** Paper / backtest / shadow stamp, or a named refuse. Never defaults to live. */
 export function requireSimulatedStamp(
   environment: string | null | undefined,
   presentedAs?: string | null,

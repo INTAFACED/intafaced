@@ -1,11 +1,3 @@
-/**
- * Trade identity doors for one sub-account freeze flag, a frozen read of
- * the caller's own fill, account close while the book is flat, and a dead
- * staff session that must not unfreeze a customer.
- *
- * Orders, escrow and fills live in other services. When that reader is
- * absent this module refuses by name. It does not invent a flat book or a fill.
- */
 import type { Sql } from 'postgres';
 import { generateToken, hashToken } from './passwords.js';
 
@@ -37,7 +29,6 @@ export class TradeIdentityAuthError extends Error {
 export type FrozenFlag = 0 | 1;
 export type AccountStatus = 'active' | 'frozen' | 'closed';
 
-/** Read scopes a frozen account keeps. Place (`trade:write`) is not one of them. */
 const FROZEN_READ_SCOPES = ['identity:read', 'ledger:read', 'trade:read'] as const;
 
 export interface SubAccountRow {
@@ -86,9 +77,7 @@ export interface CloseBook {
   payRequests: number;
   chargebacks: number;
   restingQuotes: number;
-  /** Exact available balance. Only a canonical zero is flat. */
   available: string;
-  /** Held with the open order. Close must return this string unchanged. */
   orderHold: string;
 }
 
@@ -131,7 +120,6 @@ function asStatus(value: string): AccountStatus {
   throw new TradeIdentityAuthError('Account status is not a known value', 'auth.not_found');
 }
 
-/** True only for an unsigned canonical zero (`0`, `0.00`). Anything else still needs a withdrawal. */
 function availableIsFlat(available: string): boolean {
   if (!/^[0-9]+(\.[0-9]+)?$/.test(available)) return false;
   const [whole, frac = ''] = available.split('.');
@@ -171,11 +159,6 @@ async function makerCanPlace(store: TradeIdentityStore, userId: string, status: 
   return keys.some((key) => key.revoked === false);
 }
 
-/**
- * Parent sets Bybit `frozen` to 1 or 0 on one live sub-account id.
- * The same id comes back. A repeat of the current value does not write.
- * A call without that parent's live API key is refused.
- */
 export async function setSubAccountFrozen(
   store: TradeIdentityStore,
   input: {
@@ -208,12 +191,6 @@ export async function setSubAccountFrozen(
   return { id: row.id, frozen, changed: true };
 }
 
-/**
- * Self-serve or operator deletion. Refuses while any order, position, pay
- * lock, pending cash movement, chargeback, resting quote, or available
- * balance remains. Never posts a debit. A second call after close does not
- * debit either. A missing book reader refuses; it is not treated as flat.
- */
 export async function requestAccountDeletion(
   store: TradeIdentityStore,
   input: { userId: string; book: CloseBook | null },
@@ -277,10 +254,6 @@ export async function requestAccountDeletion(
   };
 }
 
-/**
- * A frozen account's revoked session is replaced by a session whose access
- * token carries trade:read and not trade:write. The old session stays revoked.
- */
 export async function replaceRevokedSessionWithFrozenRead(
   store: TradeIdentityStore,
   input: { userId: string; revokedSessionId: string },
@@ -301,7 +274,6 @@ export async function replaceRevokedSessionWithFrozenRead(
   return { sessionId: inserted.id, scopes: [...FROZEN_READ_SCOPES], readOnly: true };
 }
 
-/** The fill the frozen read session is allowed to load. Place is a different door. */
 export async function fillsForOrderWhileFrozen(input: {
   userId: string;
   orderId: string;
@@ -328,7 +300,6 @@ export async function fillsForOrderWhileFrozen(input: {
   return fill;
 }
 
-/** New order admission for a frozen account. Always refused. Does not cancel resting orders. */
 export function admitNewOrderWhileFrozen(accountStatus: string): { admitted: false; code: 'auth.account_frozen' } {
   if (accountStatus !== 'frozen') {
     throw new TradeIdentityAuthError('This door only answers a frozen account', 'auth.frozen_read_denied');
@@ -336,7 +307,6 @@ export function admitNewOrderWhileFrozen(accountStatus: string): { admitted: fal
   return { admitted: false, code: 'auth.account_frozen' };
 }
 
-/** A staff unfreeze requires a live session row. Logout leaves the row revoked. */
 export async function assertStaffSessionLive(store: TradeIdentityStore, sessionId: string, officerUserId: string): Promise<void> {
   const session = await store.getSession(sessionId);
   if (!session || session.userId !== officerUserId || session.revoked) {

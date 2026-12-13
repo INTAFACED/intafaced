@@ -1,10 +1,3 @@
-/**
- * The perp desk chart's nine switches, read once from the account's desk settings record with this device's choices
- * carried over, and the writes on them. The chart draws them; the settings dialog's Chart pages set them. `set` writes
- * one switch and the other eight as drawn, so a carried-over device value is kept with the account too; `reset` puts a
- * page's switches back to the chart's defaults and keeps the other pages'. The drawing settings beyond the nine
- * (`charts/chart-look.ts`) are read and set here too: `setLook` and `resetPage`.
- */
 import { useMemo } from 'react';
 import { useSession } from '../../../session';
 import { DEFAULT_CHART_SETTINGS, readDeviceChartSettings, type ChartSettings } from '../../../charts';
@@ -30,7 +23,6 @@ export function useDeskChartSwitches() {
     record,
     switches,
     look,
-    /** The favourite intervals, kept with the account (signed out, on this device), and the write making one a favourite or not. */
     favourites: intervalFavouritesOf(keptSettings(record)),
     setFavourite: (interval: DeskChartInterval, on: boolean) => change((value) => withIntervalFavourite(value, interval, on)),
     setLook: (patch: Parameters<typeof withChartLook>[1]) => change((value) => withChartLook(value, patch)),
@@ -46,7 +38,6 @@ export function useDeskChartSwitches() {
   };
 }
 
-/** The record with these switches set to their defaults and these drawing settings forgotten; every other field kept. */
 function withDefaults(
   value: DeskSettingsValue,
   device: Partial<ChartSettings>,

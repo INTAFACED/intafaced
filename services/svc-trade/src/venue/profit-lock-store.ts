@@ -3,12 +3,6 @@ import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { TestAgeSubject } from '@intafaced/service-kit';
 
-/**
- * The person's weekly Profit lock on their own venue account (J-wallet-26; profit-lock.ts), held in
- * `trade.user_venue_profit_lock*` (drizzle/20261127214036_user_venue_profit_locks.sql). A setting and its weekly offers:
- * no balance, no post, nothing sent to the venue from here.
- */
-
 export interface ProfitLockAccount {
   readonly userId: string;
   readonly venueId: string;
@@ -19,12 +13,9 @@ export interface ProfitLock extends ProfitLockAccount {
   readonly id: string;
   readonly asset: string;
   readonly target: Amount;
-  /** In percent, above 0 and at most 100. */
   readonly share: Amount;
   readonly coldWallet: string;
-  /** The start of the week being counted. */
   readonly weekFrom: Date;
-  /** TEST only: when the TEST clock last moved this lock's week back; fills before it belong to the week that ended. */
   readonly testAgedAt: Date | null;
   readonly lastReadAt: Date | null;
   readonly createdAt: Date;
@@ -51,13 +42,11 @@ export interface ProfitLockOffer {
 }
 
 export interface ProfitLockSave extends ProfitLockAccount {
-  /** Used only when the account has no lock yet. */
   readonly id: string;
   readonly asset: string;
   readonly target: Amount;
   readonly share: Amount;
   readonly coldWallet: string;
-  /** Used only when the account has no lock yet: the week the new lock starts counting. */
   readonly weekFrom: Date;
   readonly at: Date;
 }
@@ -73,10 +62,8 @@ export interface ProfitLockStore {
   get(account: ProfitLockAccount): Promise<ProfitLock | null>;
   save(input: ProfitLockSave): Promise<ProfitLock>;
   all(): Promise<readonly ProfitLock[]>;
-  /** The lock's next week: `weekFrom` moves forward to `to`, only from `from` (so two passes roll it once). */
   rollWeek(roll: ProfitLockRoll): Promise<void>;
   markRead(lockId: string, at: Date): Promise<void>;
-  /** The week's one offer: written once per (lock, week); a second claim for the same week returns null. */
   claimOffer(offer: Omit<ProfitLockOffer, 'publishedAt' | 'state'>): Promise<ProfitLockOffer | null>;
   offer(lockId: string, weekFrom: Date): Promise<ProfitLockOffer | null>;
   decline(offerKey: string, at: Date): Promise<ProfitLockOffer | null>;
@@ -150,7 +137,6 @@ export class InMemoryProfitLockStore implements ProfitLockStore {
     const o = this.offers.get(offerKey);
     if (o) this.offers.set(offerKey, { ...o, publishedAt: at });
   }
-  /** TEST clock, as the SQL store's `ageProfitLock`. */
   age(lockId: string, ms: number, at: Date) {
     const hit = this.byId(lockId);
     if (!hit) return null;
@@ -322,11 +308,6 @@ export class SqlProfitLockStore implements ProfitLockStore {
   }
 }
 
-/**
- * TEST clock for one Profit lock (svc-trade's TEST age door, subject `profit-lock`, id the lock's id): its week and that
- * week's offer move back `ms`, as if the time had gone by, and the moment of aging is kept, so venue fills before it stay
- * in the week that ended (the venue's own fill times can't move). Nothing that holds or moves value.
- */
 const AgedRow = z.object({ week_from: z.date() });
 
 export function ageProfitLock(sql: Sql): TestAgeSubject {

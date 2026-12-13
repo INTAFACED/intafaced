@@ -133,6 +133,7 @@ const certCard = (page, id = CERT) => page.locator(`[data-certificate="${id}"]`)
 test(`${J} #1 the last required item completes the course; with a delay rule the certificate waits, with none it is issued once`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   // Staff hold Foundations certificates for a TEST delay: the first learner finishes and has no certificate yet.
@@ -143,6 +144,8 @@ test(`${J} #1 the last required item completes the course; with a delay rule the
   await page.goto('/academy/certificates');
   await expect(certCard(page)).toHaveAttribute('data-state', 'issuing');
   await expect(certCard(page).getByTestId('certificate-issue')).toContainText(/^Issued automatically on .+, after the 1-minute wait\.$/);
+  // The step's picture: the finished course's certificate waiting out the delay rule, not issued yet.
+  await stepPicture(page);
 
   // No delay: the second learner finishes, presses Complete twice, and holds exactly one certificate at once.
   await setIssueRule('automatic');
@@ -192,6 +195,7 @@ test(`${J} #1 the last required item completes the course; with a delay rule the
 
 test(`${J} #2 the Certificates tab lists my course and programme certificates, and a path with no published design says so`, async ({
   page,
+  stepPicture,
 }) => {
   const { earner } = state('earner');
   // Staff publish a programme of the one course this learner finished; the learner's programme read issues its certificate.
@@ -232,11 +236,13 @@ test(`${J} #2 the Certificates tab lists my course and programme certificates, a
     'href',
     `/academy/certificates/verify/${mine.certificate.publicId}`,
   );
+  await stepPicture(page);
 });
 
 test(`${J} #3 the certificate sheet shows its serial number and offers only Copy link and Print, naming no partner`, async ({
   page,
   context,
+  stepPicture,
 }) => {
   const { earner, code } = state('earner', 'code');
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
@@ -261,10 +267,13 @@ test(`${J} #3 the certificate sheet shows its serial number and offers only Copy
   });
   await share.getByRole('button', { name: 'Print', exact: true }).click();
   expect(await page.evaluate(() => window.__printed)).toBe(1);
+  // The step's picture: the sheet still open, its serial number and its two share controls.
+  await stepPicture(page);
 });
 
 test(`${J} #4 the public verify page says valid with the issue date, revoked once revoked, and refuses reads past the rate limit`, async ({
   browser,
+  stepPicture,
 }) => {
   const { code, waitingCode, issuedAt } = state('code', 'waitingCode', 'issuedAt');
   // Signed out, as anyone the link was sent to.
@@ -276,6 +285,9 @@ test(`${J} #4 the public verify page says valid with the issue date, revoked onc
   await expect(answer).toContainText('Foundations');
   // The issue date is the day the certificate was stored as issued.
   await expect(answer.getByTestId('verify-issued')).toHaveText(day(issuedAt));
+  // The step's picture: the public verify page saying Valid with its issue date. This test's pages are its own signed-out
+  // context, so no end picture is taken for it.
+  await stepPicture(page);
 
   // Staff revoke the other learner's certificate (two founders); its verify page now says revoked.
   await revoke(waitingCode);

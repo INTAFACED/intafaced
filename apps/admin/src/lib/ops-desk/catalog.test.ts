@@ -36,8 +36,6 @@ const ROUTER: Record<ReadSpec['module'], string | null> = {
   support: null,
   notify: null,
 };
-// A router.ts may compose one router file per area from src/router/, as svc-quant's one `<area>Routes` factory per area
-// from src/routes/ (`health: healthRoutes(core)`); those files are read with it.
 const source = (service: string) => {
   const src = fileURLToPath(new URL(`../../../../../services/${service}/src`, import.meta.url));
   const filesOf = (dir: string, suffix: string) =>
@@ -50,7 +48,6 @@ const source = (service: string) => {
   return [...filesOf('router', '.router.ts'), ...filesOf('routes', '.ts'), readFileSync(join(src, 'router.ts'), 'utf8')].join('\n');
 };
 
-/** `crates/<service>/src/door/calls.rs` as path → kind (`Query` or `Mutation`), or null when the service is not Rust. */
 const rustCalls = (service: string): Map<string, string> | null => {
   const file = fileURLToPath(new URL(`../../../../../crates/${service}/src/door/calls.rs`, import.meta.url));
   if (!existsSync(file)) return null;
@@ -58,7 +55,6 @@ const rustCalls = (service: string): Map<string, string> | null => {
   return new Map([...text.matchAll(/path: "([^"]+)",\s*kind: Kind::(Query|Mutation),/g)].map((m) => [m[1]!, m[2]!]));
 };
 
-// The transfer record is read on request, so it sits in no section; it is held to the same rules as every other read.
 const all = [
   ...DESK_IDS.flatMap((id) => allReads(DESKS[id]).map((read) => ({ desk: DESKS[id] as DeskSpec, read }))),
   { desk: DESKS.pay as DeskSpec, read: PAY_TRANSFER_DETAIL },
@@ -77,7 +73,6 @@ describe('the catalogue is internally consistent', () => {
   it('lists name a stable row id, and the page size matches the limit asked for', () => {
     for (const { read } of all) {
       if (read.shape === 'list') {
-        // A list names a stable row id, or says outright that the service gives its rows none (and then it has no row action).
         if (read.anonymousRows) {
           expect(read.idKey, `${read.id} is anonymous, so it has no idKey`).toBeUndefined();
           expect(read.rowAction, `${read.id} is anonymous, so it has no row action`).toBeUndefined();
@@ -117,10 +112,8 @@ describe('the desks cover what the product order asks for', () => {
   });
   it('bank: the windowed reads state their window in the title and stay inside the service’s own limits', () => {
     for (const read of allReads(DESKS.bank).filter((r) => r.windowDays !== undefined)) {
-      // The card counts are all-time; only the authorisations are windowed, and the title says both.
       if (read.id === 'bank.card-counts') expect(read.title).toMatch(/all time/);
       expect(read.title, read.id).toMatch(/last 30 days/);
-      // svc-bank refuses a card programme span over 92 days.
       expect(read.windowDays, read.id).toBeLessThanOrEqual(92);
     }
   });
@@ -133,7 +126,6 @@ describe('the desks cover what the product order asks for', () => {
     expect(orders.reads.map((r) => r.procedure)).toEqual(
       expect.arrayContaining(['ops.counts', 'ops.disputeRate24h', 'ops.offers', 'ops.trades']),
     );
-    // Every operator read of P2POPS asks for an explicit page size: the service refuses a blank one.
     for (const r of orders.reads.filter((x) => x.procedure === 'ops.offers' || x.procedure === 'ops.trades')) {
       expect(r.input?.limit, r.id).toBe(50);
       expect(['active', 'paused', 'closed', 'created', 'escrowed', 'fiat_sent', 'released', 'cancelled', 'disputed']).toContain(
@@ -150,10 +142,8 @@ describe('the desks cover what the product order asks for', () => {
       const hours = r.input?.windowHours;
       expect(hours === 24 || hours === 168, r.id).toBe(true);
       expect(r.title, r.id).toMatch(hours === 24 ? /last 24 hours/ : /last 7 days/);
-      // svc-bank refuses a window outside 1 to 720 hours.
       expect(hours as number).toBeGreaterThanOrEqual(1);
       expect(hours as number).toBeLessThanOrEqual(720);
-      // Every block states the time svc-bank computed it.
       expect(
         r.columns.find((c) => c.key === 'asOf'),
         r.id,
@@ -229,7 +219,6 @@ describe('the desks cover what the product order asks for', () => {
     expect(more.find((r) => r.id === 'market.sales')).toMatchObject({ procedure: 'ops.sales', windowDays: 30, input: { limit: 50 } });
     expect(more.find((r) => r.id === 'market.listings')!.rowAction).toBe('market.listing.takedown');
     expect(more.find((r) => r.id === 'quant.strategies')).toMatchObject({ procedure: 'studio.operatorList', input: { limit: 50 } });
-    // The mining shares read has an object input with every field optional, so it must send one.
     expect(more.find((r) => r.id === 'mining.shares')!.sendEmptyInput).toBe(true);
     const market = DESKS.more.sections.find((s) => s.id === 'market')!;
     expect(market.disabledActions).toEqual([]);
@@ -246,9 +235,7 @@ describe('the desks cover what the product order asks for', () => {
     expect(course.filter).toEqual({ course: 'foundations' });
     expect(enrolments(course)).toBe(enrolments(desk));
     expect(audit(narrowDesk(desk, { certificate: 'foundations-v1' })).input).toEqual({ certificate: 'foundations-v1' });
-    // Both named: only the first the read lists goes on, so the service is never asked for both.
     expect(audit(narrowDesk(desk, { certificate: 'c', course: 'a' })).input).toEqual({ course: 'a' });
-    // A key no read names, a value of the wrong shape, or a repeated key narrows nothing: the desk is the same object.
     for (const params of [{}, { section: 'grants' }, { learner: 'x' }, { course: 'a b' }, { course: '' }, { course: ['a', 'b'] }]) {
       expect(narrowDesk(desk, params)).toBe(desk);
     }
@@ -256,7 +243,6 @@ describe('the desks cover what the product order asks for', () => {
   });
   it('protocol: chain, audit, indexer finality, DEX health the blockers panel and the listing control link, never INTACHAIN or audited', () => {
     expect(sections('protocol')).toEqual(['chain', 'audit', 'indexer', 'dex', 'blockers', 'listing', 'trust']);
-    // J-dex-protocol-30: the trust desk is its own panel, read from svc-protocol as the founder.
     expect(DESKS.protocol.sections.find((s) => s.id === 'trust')).toMatchObject({ title: 'Trust and safety', panel: 'protocol.trust' });
     expect(allReads(DESKS.protocol).map((r) => `${r.module}.${r.procedure}`)).toEqual([
       'protocol.chainStatus',
@@ -269,7 +255,6 @@ describe('the desks cover what the product order asks for', () => {
     expect(DESKS.protocol.sections.find((s) => s.id === 'blockers')!.panel).toBe('protocol.blockers');
     const audit = allReads(DESKS.protocol).find((r) => r.id === 'protocol.audit')!;
     expect(audit.columns.find((c) => c.key === 'audited')).toMatchObject({ kind: 'bool', mustBe: false });
-    // The kind of the audit package is pinned too, so the page can only ever describe the internal review.
     expect(audit.columns.find((c) => c.key === 'kind')).toMatchObject({ mustBe: 'internal' });
     expect(DESKS.protocol.module).toBe('protocol-ops');
     expect(DESKS.protocol.sections.find((s) => s.id === 'listing')!.links.map((l) => l.href)).toEqual(['/protocol-ops/listing']);
@@ -284,7 +269,6 @@ describe('the desks cover what the product order asks for', () => {
   });
 });
 
-/** Every .ts under a service's src, so a procedure built in its own file (`poolTotalsProcedure`) can be found. */
 function serviceSources(service: string): string[] {
   const root = fileURLToPath(new URL(`../../../../../services/${service}/src`, import.meta.url));
   const out: string[] = [];
@@ -308,17 +292,11 @@ describe('a read whose call has a record takes its module and path from the reco
   });
 });
 
-// A read of a call with a record names it (`readOf`): only then does the server parse the answer by the record and its checks.
-// The reads named by their call alone, not by a record: none today. Each check below is one test per such read, outside a
-// `describe`, which vitest refuses when it holds no test.
 const byName = all.filter((a) => a.read.recordName === undefined).map((a) => [a.read.id, a.read] as const);
 
-// A read with a record is mounted from that record (`mountRecords`), so its query is checked there, not in router text.
 it.each(byName)('every read names a QUERY that exists in the owning router (drift guard): %s', (_id, read) => {
   const service = ROUTER[read.module];
   expect(service, `${read.module} has a router mapping`).not.toBeNull();
-  // A Rust service (svc-academy, svc-bank) lists every call its door serves, with its kind, in one table
-  // (`src/door/calls.rs`).
   const calls = rustCalls(service!);
   if (calls) {
     expect(calls.get(read.procedure), `${service} has ${read.procedure}`).toBeDefined();
@@ -336,19 +314,16 @@ it.each(byName)('every read names a QUERY that exists in the owning router (drif
     from = group!.index;
   }
   const name = parts[parts.length - 1]!;
-  // A top-level procedure built by its area's factory (svc-quant `health: healthRoutes(core)`) is read from that factory.
   const area = parts.length === 1 ? new RegExp(`\\b${name}: (\\w+Routes)\\(`).exec(text)?.[1] : undefined;
   if (area) from = text.indexOf(`export function ${area}(`);
   const proc = area
     ? new RegExp(`export function ${area}\\(`).exec(text.slice(from))
     : new RegExp(`\\b${name}: (\\w*Procedure)\\b`).exec(text.slice(from));
   expect(proc, `${service} has ${read.procedure}`).not.toBeNull();
-  // From the procedure up to the next procedure definition, the call kind must be a query.
   const rest = text.slice(from + proc!.index + 1);
   const next = rest.search(/\n\s+[a-zA-Z]+: (\w*Procedure)\b/);
   let body = next === -1 ? rest : rest.slice(0, next);
   if (area) body = rest.slice(0, rest.search(/\nexport function /) >>> 0);
-  // A procedure built in its own file (`poolTotals: poolTotalsProcedure(...)`) is judged by that factory's body.
   if (!body.includes('.query(') && !body.includes('.mutation(')) {
     const factory = new RegExp(`\\b${name}: (\\w+Procedure)\\(`).exec(text.slice(from))?.[1];
     expect(factory, `${read.procedure} is defined inline or by a factory`).toBeTruthy();

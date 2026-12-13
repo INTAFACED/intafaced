@@ -4,36 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * subscription_executions.payment_id and ledger_tx_id link an occurrence to a
- * payment and a ledger transaction. Unique (subscription_id, occurrence)
- * stops two rows for the same occurrence. It does not stop two occurrences,
- * including on different subscriptions, from storing the same payment_id or
- * the same ledger_tx_id and both being marked settled. The payment lookup
- * index is not unique.
- *
- * 0033 adds a unique index on payment_id WHERE payment_id IS NOT NULL, and a
- * unique index on ledger_tx_id WHERE ledger_tx_id IS NOT NULL. Multiple NULL
- * payment_id rows stay allowed. Multiple NULL ledger_tx_id rows stay allowed.
- * NULLS NOT DISTINCT is not used. A second occurrence, including on a
- * different subscription, that stores the same payment_id refuses 23505. The
- * same payment_id or ledger_tx_id on a second row refuses the same way. The
- * unique (subscription_id, occurrence) stays. The non-unique payment lookup
- * index stays. Stored rows are not rewritten. If duplicates already exist,
- * creating the unique index fails and those rows stay. There is no upsert
- * and no ledger post. Money stays numeric. The down file drops only the two
- * new unique indexes.
- *
- * Prior forward files are applied first, including 0032. Pay SQL is
- * schema-qualified and rewritten onto a schema in the database
- * TEST_DATABASE_URL names. This file does not start Postgres and does not
- * create a database.
- *
- * The fixture merchant, customer, asset, currency, method, and rail live
- * only in this test. The amount is the decimal string '10' only. 'tx-1' is
- * a fixture label, not a product constant.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0033_pay_subscription_execution_payment_unique.sql';
@@ -46,9 +16,7 @@ const PAYMENT_IDX = 'subscription_executions_payment_idx';
 
 const FIXTURE_CUSTOMER = 'l878-fixture-customer';
 const FIXTURE_ASSET = 'l878-fixture-asset';
-/** Decimal string. The only amount in this test. Not a product magnitude. */
 const AMOUNT = '10';
-/** Fixture label, not a product constant. */
 const LEDGER_TX = 'tx-1';
 const STARTS_AT = new Date('2026-01-15T00:00:00.000Z');
 const NEXT_RUN_AT = new Date('2026-02-15T00:00:00.000Z');

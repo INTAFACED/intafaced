@@ -1,4 +1,3 @@
-// volt-room: /money/balance/:asset
 import { ArrowLeft, Check } from 'lucide-react';
 import { Amount, Button, Segmented, StateBlock } from '@intafaced/ui/lit';
 import { RecordListTemplate, Skeleton, type RoomState } from '@intafaced/ui/lit/templates';
@@ -13,7 +12,6 @@ import { SetAside } from './SetAside';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-/** The switch's value for every account at once (no `account` in the address). */
 const ALL = '*all';
 const READY: RoomState = { kind: 'ready' };
 
@@ -64,7 +62,6 @@ function Row({
   );
 }
 
-/** The ledger entries behind one coin's spendable balance (PF-balances-01), with the bank's sum check on top. */
 export default function BalanceEntries({ rawAsset, search }: { rawAsset: string; search: string }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
@@ -95,7 +92,6 @@ export default function BalanceEntries({ rawAsset, search }: { rawAsset: string;
     body = <StateBlock kind="error" title={t('Couldn’t load these entries')} onRetry={state.retry} retryLabel={t('Try again')} />;
   } else if (state.status === 'refused') {
     const words = refusalCopy(state.code);
-    // The bank names the gap; it is money, so it is not shown while balances are hidden.
     const detail = state.detail && !hideBalances ? ` ${state.detail}.` : '';
     body = <StateBlock kind="refused" title={words.title} body={`${words.body}${detail}`} code={words.reference} action={words.action} />;
   } else if (state.rows.length === 0) {

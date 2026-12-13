@@ -24,11 +24,6 @@ import {
   PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
-/**
- * Custody approval tasks, read and decided as the signed-in founder. `founderAdmin.custody.*` is behind svc-pay's own founder
- * authority: the service checks the caller is a live founder, records which one, and decides whether they are a registered
- * approver. This console adds no authority and holds no quorum or approver list of its own.
- */
 const LABELS: PartLabels = {
   service: 'svc-pay',
   forbiddenMessage: 'svc-pay did not accept your founder session for this read.',
@@ -75,7 +70,6 @@ export async function loadTask(ctx: FounderCallContext, taskId: string): Promise
   return founderRecordCall(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_GET, { taskId });
 }
 
-/** One decision. Approve and reject name the fingerprint the approver read; cancel is the initiator's own. */
 export type DecisionAsk = { decision: Extract<Decision, 'cancel'> } | { decision: Exclude<Decision, 'cancel'>; payloadHash: string };
 
 export async function decideTask(ctx: FounderCallContext, ask: DecisionAsk, taskId: string): Promise<FounderCallResult<CustodyTask>> {

@@ -28,11 +28,6 @@ import {
 import { PartFailed } from '../part-failed';
 import '../desk.css';
 
-/**
- * The card programme desk (J-bank-26). Every figure is svc-bank's own answer; a part that failed says why and shows no
- * rows. The programme is the TEST card simulator on every stack today, and every surface here says so.
- */
-
 const TestMark = ({ test }: { test: boolean }) => (test ? <span className="dk-badge">TEST</span> : null);
 
 function Section({ id, title, intro, children }: { id: string; title: string; intro: string; children: ReactNode }) {

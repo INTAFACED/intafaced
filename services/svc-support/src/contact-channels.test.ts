@@ -89,10 +89,8 @@ describe('contact channels', () => {
   it('a change from a stale revision is refused, and a lost reply replayed is the first answer', async () => {
     const { contact, lead } = await desk();
     const first = await lead.setContactChannels({ ...set, expectedRevision: 0, email: 'help@example.test' });
-    // The reply was lost and the operator sends the same change again from the revision they read.
     expect(await lead.setContactChannels({ ...set, expectedRevision: 0, email: 'help@example.test' })).toEqual(first);
     expect(contact.log).toHaveLength(1);
-    // A different change from the same stale revision must not overwrite.
     await expect(lead.setContactChannels({ ...set, expectedRevision: 0, email: 'other@example.test' })).rejects.toMatchObject({
       code: 'CONFLICT',
       message: 'support.contact_revision_stale',

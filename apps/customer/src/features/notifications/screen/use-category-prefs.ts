@@ -8,12 +8,10 @@ export type CategoryLoad = { status: 'loading' } | { status: 'failed' } | { stat
 
 export type CategoryWrite = 'saved' | 'locked' | 'failed';
 
-/** Replace the rows the service returned for a write; a cell the service did not return keeps what it had. */
 export function mergeRows(current: readonly CategoryPrefRow[], returned: readonly CategoryPrefRow[]): CategoryPrefRow[] {
   return current.map((row) => returned.find((next) => next.category === row.category && next.channel === row.channel) ?? row);
 }
 
-/** Read the category-by-channel preferences and write one cell at a time; the service's answer replaces what is shown. */
 export function useCategoryPrefs() {
   const { api, userId } = useSession();
   const { resource, reload: readAgain } = useResource<CategoryPrefRow[]>(
@@ -21,8 +19,6 @@ export function useCategoryPrefs() {
     `notify-category-prefs:${keyOf(api, userId)}`,
   );
   const [load, setLoad] = useState<CategoryLoad>({ status: 'loading' });
-  // Each answer the read gives is shown once it lands; a write's answer changes it in place until the next read lands. A new
-  // session reads again and keeps what is on screen until then.
   const answer = resource.status === 'loading' ? null : resource;
   const [shown, setShown] = useState(answer);
   if (answer !== shown) {

@@ -3,9 +3,6 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // J-derivatives-12: a TEST perpetual of its own on which the TEST venue settles funding and liquidates, so one account
-    // gets a funding payment, a close and a liquidation on its bills, and moving its mark or closing its period reaches no
-    // other journey. Only J-derivatives-12 trades it. Priced by its TEST oracle, so a fill never moves its mark.
     symbol: 'XBIL-PERP',
     kind: 'perpetual',
     baseAsset: 'XBIL',
@@ -22,9 +19,7 @@ const instrument: TestInstrument = {
     maintenanceMarginRate: parseAmount('0.02'),
     markPrice: parseAmount('100'),
     contractSize: parseAmount('1'),
-    // TEST: the venue takes USDC alone as margin here, at no haircut.
     collateral: [{ asset: 'USDC', haircut: { known: true, value: parseAmount('0') } }],
-    // TEST: hourly funding as on XFND-PERP.
     funding: {
       rate: ZERO,
       intervalSeconds: 3600,

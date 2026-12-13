@@ -1,8 +1,3 @@
-/**
- * The pop-up for a fired alert, on every signed-in screen: the alert's own title and text, with the alert tone,
- * within seconds of the cross. It reads the unread fired alerts through the tab's scheduler (paused while the tab is
- * hidden) and shows each one once across tabs (`claimPopup`). The bell and Notifications still list it.
- */
 import { useMemo } from 'react';
 import { useToast } from '@intafaced/ui/lit';
 import { useWhenSet } from '../../../shared/outside';
@@ -13,7 +8,6 @@ import { listNotifications, type Notification } from './notify-api';
 import { bodyInZone } from './notify-view';
 import { ALERT_POPUP_INTERVAL_MS, ALERT_POPUP_SHOW_MS, claimPopup, isFiredAlert, popupCandidates } from './alert-popups';
 
-/** Mounted once in the signed-in frame; draws nothing itself (the shell's toast host shows the pop-up). */
 export function AlertPopups() {
   const env = useDataEnv();
   return env.userId ? <FiredAlertWatch /> : null;

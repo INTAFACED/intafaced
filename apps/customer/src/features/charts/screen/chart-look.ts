@@ -1,13 +1,3 @@
-/**
- * How a chart is drawn beyond its nine switches (the redesign's Chart pages): crosshair snap and its target, the
- * zoom anchor, gridline directions, high and low markers, the price line, price label and name of the main market, of
- * compared markets and of indicators, open-order lines by kind, the open position's result unit, stacked labels, and
- * which parts of a candle are drawn. Held with the account in the desk settings record (`trade.desk.settings` `chart`);
- * the perp desk's chart and the chart workbench both draw them, read through `ChartLookContext`. Every other chart (the
- * spot desk, the futures desk, pools) reads the default, which draws them as a person who never chose sees them.
- *
- * Only the chart's library options and line lists are made here; colours stay the app's own role tokens.
- */
 import { createContext } from 'react';
 import {
   DESK_CANDLE_COLOURS,
@@ -33,14 +23,12 @@ export type CandleColour = (typeof DESK_CANDLE_COLOURS)[number];
 export type CandlePart = (typeof DESK_CANDLE_PARTS)[number];
 export const CANDLE_COLOURS = DESK_CANDLE_COLOURS;
 const CANDLE_PARTS = DESK_CANDLE_PARTS;
-/** A part's up and down colour. */
 interface CandlePair {
   up: CandleColour;
   down: CandleColour;
 }
 
 export interface ChartLook {
-  /** The perp desk chart's type; the full chart keeps its own style control. */
   mode: DeskChartMode;
   lineColour: ChartColour;
   areaColour: ChartColour;
@@ -65,18 +53,15 @@ export interface ChartLook {
   openOrders: boolean;
   orderKinds: Record<OrderKind, boolean>;
   openPositions: boolean;
-  /** Resting option orders drawn on their underlying's chart, each at its contract's strike. */
   optionOrders: boolean;
   pnlUnit: PnlUnit;
   stackLabels: boolean;
   candleBody: boolean;
   candleBorder: boolean;
   candleWick: boolean;
-  /** Each candle part's up and down colour, and every other up-and-down chart type's; the app's own up and down by default. */
   candleColours: Record<CandlePart, CandlePair>;
 }
 
-/** What a person who never chose sees. */
 export const DEFAULT_CHART_LOOK: ChartLook = {
   mode: 'candles',
   lineColour: 'lime',
@@ -121,7 +106,6 @@ const FLAT_KEYS = (Object.keys(DEFAULT_CHART_LOOK) as (keyof ChartLook)[]).filte
   (key): key is ChartLookKey => key !== 'orderKinds' && key !== 'candleColours',
 );
 
-/** The look the account keeps: each setting it holds, else the default. */
 export function chartLookOf(value: DeskSettingsValue): ChartLook {
   const chart = value.chart ?? {};
   const out: ChartLook = { ...DEFAULT_CHART_LOOK, orderKinds: { ...DEFAULT_CHART_LOOK.orderKinds } };
@@ -138,7 +122,6 @@ export function chartLookOf(value: DeskSettingsValue): ChartLook {
   return out;
 }
 
-/** The colours as held, each one not picked yet the default; a held pair whose up and down are the same is ignored. */
 function candleColoursOf(held: DeskChartLook['candleColours']): Record<CandlePart, CandlePair> {
   const out = { ...DEFAULT_CHART_LOOK.candleColours };
   for (const part of CANDLE_PARTS) {
@@ -148,7 +131,6 @@ function candleColoursOf(held: DeskChartLook['candleColours']): Record<CandlePar
   return out;
 }
 
-/** The record with these settings set; every other field kept as read. */
 export function withChartLook(
   value: DeskSettingsValue,
   patch: Partial<Omit<ChartLook, 'orderKinds' | 'candleColours'>> & {
@@ -162,30 +144,19 @@ export function withChartLook(
   return { ...value, chart };
 }
 
-/** The record with these settings back to their defaults (forgotten, so a later default change reaches the person). */
 export function withoutChartLook(value: DeskSettingsValue, keys: readonly (keyof ChartLook)[]): DeskSettingsValue {
   const chart: Record<string, unknown> = { ...value.chart };
   for (const key of keys) delete chart[key];
   return { ...value, chart: chart as DeskSettingsValue['chart'] };
 }
 
-/** What every chart that knows no account reads: the default. The perp desk and the workbench provide the account's. */
 export const ChartLookContext = createContext<ChartLook>(DEFAULT_CHART_LOOK);
 
-/**
- * Which price of the main series' bar the crosshair is set on (`useCrosshairSnap`), or null when nothing snaps. A line
- * series has only its value, so every target snaps to it there.
- */
 export function snapOf(look: ChartLook, series: 'bars' | 'line'): SnapTarget | 'value' | null {
   if (!look.snap) return null;
   return series === 'line' ? 'value' : look.snapTo;
 }
 
-/**
- * The chart's options for these settings, applied in place: the gridlines by direction (only while the chart's gridlines
- * switch is on) and what a zoom keeps in place. The library's crosshair stays free: its own magnet snaps to every line
- * drawn on the price scale, a moving average as much as the candle.
- */
 export function chartLookOptions(look: ChartLook, gridLines: boolean): Record<string, unknown> {
   return {
     crosshair: { mode: 0 },
@@ -197,7 +168,6 @@ export function chartLookOptions(look: ChartLook, gridLines: boolean): Record<st
   };
 }
 
-/** The app's role token behind each colour a chart type can be drawn in. */
 const CHART_COLOUR_TOKEN: Readonly<Record<ChartColour, string>> = {
   lime: '--lit-text-1',
   white: '--lit-text-1',
@@ -206,12 +176,6 @@ const CHART_COLOUR_TOKEN: Readonly<Record<ChartColour, string>> = {
   cyan: '--lit-study-3',
 };
 
-/**
- * The token the desk's chart type is drawn in, or null for its up and down pair (candles always, bars by default). A line
- * or an area left in its own default colour takes the "All other chart types" up colour once one is picked there (the
- * redesign's C65): a colour picked for the type itself wins. With Accessible colours on (`accessible`) that pick
- * is set aside, as candleColoursIn sets aside every part's.
- */
 export function chartColourToken(look: ChartLook, accessible = false): string | null {
   const otherUp = accessible ? DEFAULT_CHART_LOOK.candleColours.other.up : look.candleColours.other.up;
   const single = (colour: ChartColour, unpicked: ChartColour) =>
@@ -224,17 +188,12 @@ export function chartColourToken(look: ChartLook, accessible = false): string | 
   return null;
 }
 
-/** The app's role token behind each colour a candle part can be picked in. */
 export const CANDLE_COLOUR_TOKEN: Readonly<Record<CandleColour, string>> = {
   up: '--market-up',
   down: '--market-down',
   ...CHART_COLOUR_TOKEN,
 };
 
-/**
- * The colours each part is drawn in, read through `read` (a role token to the colour the chart is given). With
- * Accessible colours on, every part keeps the app's accessible up and down pair, whatever was picked.
- */
 export function candleColoursIn(
   look: ChartLook,
   read: (token: string) => string,
@@ -247,13 +206,8 @@ export function candleColoursIn(
   return { body: pair('body'), border: pair('border'), wick: pair('wick'), other: pair('other') };
 }
 
-/** A colour the library draws as nothing: a candle whose body is off keeps its border and wick. */
 const NO_FILL = 'transparent';
 
-/**
- * The main series' options for these settings: its price line, its last-price label and its name on that label; for
- * candles, which of body, border and wick are drawn, in the given up and down colours (the app's own tokens).
- */
 export function mainSeriesLook(
   look: ChartLook,
   name: string,
@@ -283,13 +237,8 @@ export function mainSeriesLook(
   return options;
 }
 
-/**
- * Whether the countdown to the next candle is drawn: its own setting, as in the redesign. It sits under the main market's
- * price label, or in that label's place when the label is off.
- */
 export const showsCountdown = (look: ChartLook): boolean => look.countdown;
 
-/** A compared market's line: its price line, its last-price label and its name. */
 export function compareSeriesLook(look: ChartLook, symbol: string): Record<string, unknown> {
   const shown = look.compareMarkers;
   return {
@@ -299,13 +248,11 @@ export function compareSeriesLook(look: ChartLook, symbol: string): Record<strin
   };
 }
 
-/** An indicator's series: its last-value line and label. */
 export function studySeriesLook(look: ChartLook): { priceLineVisible: boolean; lastValueVisible: boolean } {
   const shown = look.studyMarkers;
   return { priceLineVisible: shown && look.studyLastLine, lastValueVisible: shown && look.studyLastLabel };
 }
 
-/** The highest high and lowest low of the bars, as decimals, or null with no bars. */
 export function highLowOf(candles: readonly Candle[]): { high: string; low: string } | null {
   let high: bigint | null = null;
   let low: bigint | null = null;
@@ -326,10 +273,6 @@ export function highLowOf(candles: readonly Candle[]): { high: string; low: stri
   return high === null ? null : { high: highText, low: lowText };
 }
 
-/**
- * An open order's kind as the chart's order-line settings name it: a trigger order is a stop (market or limit by what
- * it sends when triggered), a trailing stop is its own kind, anything else is its type.
- */
 export function orderKindOf(order: { type: string; trigger?: { role: string } | null }): OrderKind {
   const type = order.type.toLowerCase();
   if (/trail/.test(type) || /trail/.test(order.trigger?.role ?? '')) return 'trailingStop';
@@ -337,13 +280,8 @@ export function orderKindOf(order: { type: string; trigger?: { role: string } | 
   return type === 'market' ? 'market' : 'limit';
 }
 
-/** Whether an open order of this kind is drawn on the chart. */
 export const drawsOrderKind = (look: ChartLook, kind: OrderKind): boolean => look.openOrders && look.orderKinds[kind];
 
-/**
- * An open position's result as a percent of its entry value (entry price × size), to two places, signed; null when the
- * entry value is zero or a figure is missing.
- */
 export function pnlPercentOf(result: string | null, entryPrice: string, size: string): string | null {
   if (result === null) return null;
   const entry = (parseAmount(entryPrice) * parseAmount(size.replace(/^-/, ''))) / parseAmount('1');

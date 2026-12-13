@@ -1,10 +1,5 @@
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 
-/**
- * Tracing (§9, §14 DoD).
- *
- * `intafaced.money_path=false` — paper book only, no ledger post.
- */
 const tracer = trace.getTracer('svc-quant');
 
 export async function withQuantSpan<T>(name: string, attributes: { language: string }, fn: () => Promise<T>): Promise<T> {

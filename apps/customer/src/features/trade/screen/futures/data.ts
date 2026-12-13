@@ -1,11 +1,3 @@
-/**
- * The Futures and Margin rooms' reads, all through the tab's one scheduler (`data/poll.ts`): identical requests are shared,
- * polling pauses while the tab is hidden, and the tab stays inside the request budget. Private reads are keyed by the
- * signed-in user so one person's rows can never show for another.
- *
- * Cadence (TRFUT-SPEC §4): mark strip 5 s, positions 5 s, funding 60 s, margin calls 30 s, ADL 60 s, history 30 s, markets 5 min.
- * Writes are not here: they run through `useFuturesWrite` (write.ts) under the shared device guard.
- */
 import { useMemo } from 'react';
 import { useDataEnv, useSource } from '../../../../data/hooks';
 import type { DataEnv } from '../../../../data/queries';
@@ -45,20 +37,16 @@ const FUTURES_INTERVALS = {
   adl: 60_000,
   history: 30_000,
   orders: 5_000,
-  /** Take profit, stop loss and stops: a fired one is followed from armed to filled, so it is read as often as orders. */
   conditional: 5_000,
   orderTypes: 300_000,
   access: 60_000,
   tiers: 60_000,
   collateral: 30_000,
-  /** Account metrics move with the mark, so they are read as often as positions. */
   summary: 5_000,
 } as const;
 
-/** How old a read may be before the room calls it stale and disables actions that need a fresh mark. */
 export const STALE_AFTER_MS = { strip: 15_000, positions: 15_000, funding: 120_000 } as const;
 
-/** Most margin-call reads one poll makes. A trader with more live positions sees the first ones and a note. */
 export const MARGIN_CALL_CAP = 20;
 
 const SIGNED_OUT: Loadable<never> = { status: 'refused', code: 'auth.required' };
@@ -75,7 +63,6 @@ function privateSource<T>(env: DataEnv, key: string, fetcher: Fetcher<T>, interv
   return env.poller.source<T>(`${key}:${env.userId}`, fetcher, { intervalMs });
 }
 
-/** Every real futures contract. An empty list is a real answer (the local stack lists none): the room says so. */
 export function useFuturesMarkets(): Loadable<FuturesListing[]> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -127,7 +114,6 @@ export function useFundingRate(symbol: string | null): Loadable<FundingRate> {
   );
 }
 
-/** What counts as margin for the account, read while the Collateral tab is open. Private: keyed by the signed-in user. */
 export function useCollateral(enabled: boolean): Loadable<Collateral> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -139,7 +125,6 @@ export function useCollateral(enabled: boolean): Loadable<Collateral> {
   );
 }
 
-/** The account metrics in one margin asset, worked out by the service. Private: keyed by the signed-in user. */
 export function useMarginSummary(asset: string): Loadable<MarginSummary> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -157,7 +142,6 @@ export function useMarginSummary(asset: string): Loadable<MarginSummary> {
   );
 }
 
-/** The maintenance tiers for one contract, read while the Margin tiers tab is open (the depth moves, so it polls). */
 export function useRiskTiers(symbol: string | null, enabled: boolean): Loadable<RiskTiers> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -174,7 +158,6 @@ export function useRiskTiers(symbol: string | null, enabled: boolean): Loadable<
   );
 }
 
-/** Open and closing positions. `reload` on the loadable's `retry` is the manual refresh. */
 export function useOpenPositions(): Loadable<Position[]> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -186,7 +169,6 @@ export function useOpenPositions(): Loadable<Position[]> {
   );
 }
 
-/** Closed and liquidated positions. Polls only while the History tab shows. */
 export function useClosedPositions(enabled: boolean): Loadable<Position[]> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -222,10 +204,6 @@ export function useAdlEvents(enabled: boolean): Loadable<AdlEvent[]> {
 
 export type MarginCalls = Record<string, MarginCall | null>;
 
-/**
- * Delivered margin calls for live positions, by position id. `null` means the service answered "no delivered call"
- * (a 404 by design); a position missing from the map was not asked about (past the cap). Any other failure fails the read.
- */
 export function useMarginCalls(positions: readonly Position[], enabled: boolean): Loadable<MarginCalls> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -259,13 +237,8 @@ export function useMarginCalls(positions: readonly Position[], enabled: boolean)
   );
 }
 
-/** Pre-liquidation stops of live positions, by position id; a position missing from the map was not asked (past the cap). */
 export type RiskStops = Record<string, RiskStop>;
 
-/**
- * Each live position's pre-liquidation stop, read as often as its stop orders (a fired one is followed to its close).
- * Any failure fails the read: a stop that cannot be read is never shown as "none".
- */
 function riskStopIds(positions: readonly Position[]): string {
   return positions
     .filter(isLive)
@@ -275,11 +248,6 @@ function riskStopIds(positions: readonly Position[]): string {
     .join(',');
 }
 
-/**
- * Read the stops again now, after a stop was set or cleared: their read is keyed by the positions it covers, so the
- * room's shared refresh cannot name it. One read per position, one after another, as the margin calls are read, so a
- * poll stays inside the tab's request budget.
- */
 export function useRefreshRiskStops(positions: readonly Position[]): () => void {
   const env = useDataEnv();
   const key = riskStopIds(positions);
@@ -318,7 +286,6 @@ export function useRiskStops(positions: readonly Position[], enabled: boolean): 
   );
 }
 
-/** What the futures book offers, per contract (public). */
 export function useOrderTypes(): Loadable<OrderTypeCatalogue> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -333,7 +300,6 @@ export function useOrderTypes(): Loadable<OrderTypeCatalogue> {
   );
 }
 
-/** The trader's futures orders through the book: resting ones, or all recent ones. */
 export function useFuturesOrders(scope: 'open' | 'all', enabled: boolean): Loadable<FuturesOrder[]> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -352,8 +318,6 @@ export function useFuturesOrders(scope: 'open' | 'all', enabled: boolean): Loada
   );
 }
 
-/** The trader's take-profit, stop-loss and stop orders, armed and recent, with what each did when it fired. */
-/** The take profits and stop losses attached to opening orders, read as often as the conditional orders. */
 export function useEntryProtections(enabled: boolean): Loadable<EntryProtection[]> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -390,7 +354,6 @@ export function useConditionalOrders(enabled: boolean): Loadable<ConditionalOrde
   );
 }
 
-/** Each contract open or blocked for this account, with every reason (D-ops-01). */
 export function useGatedList(): Loadable<GatedList> {
   const env = useDataEnv();
   const api = useFuturesApi();
@@ -399,7 +362,6 @@ export function useGatedList(): Loadable<GatedList> {
   );
 }
 
-/** Re-read now, after a write or when the trader presses refresh. Only keys with a mounted reader fetch. */
 export function useFuturesRefresh(): () => void {
   const env = useDataEnv();
   return useMemo(

@@ -16,10 +16,6 @@ const METHODS: readonly Method[] = [
   { id: 'user', label: 'methodUser', note: 'methodUserNote', href: '/pay/receive' },
 ];
 
-/**
- * The one chooser for how money gets in. Crypto is this page; each other way opens the room that owns it, with that room's own
- * blocker named where one exists. Nothing is hidden: a way whose partner is not connected still lists, and says so.
- */
 export function DepositMethods() {
   const { t } = depositCopy.useCopy();
   return (

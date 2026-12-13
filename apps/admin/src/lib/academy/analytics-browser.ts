@@ -1,4 +1,3 @@
-/** Browser hop for the Academy reports centre. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { ReportsDeskReply, ReportsView } from './analytics-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -23,7 +22,6 @@ const unknown = (body: string): ReportsDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the list reads again and never repeats the change on its own. */
 export async function postReportsChange(body: Record<string, unknown>): Promise<ReportsDeskReply> {
   let headers: Record<string, string>;
   try {

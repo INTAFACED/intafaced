@@ -1,16 +1,8 @@
-/**
- * Redeem a one-time recovery code to revoke all other live sessions.
- * The recovered session stays and must be live and owned by `userId`. Refuse if the code is spent
- * or missing. Reuses revokeSession. No invented session.
- * Spends the code through `redeemRecoveryCode` (recovery-redeem.ts): the `mfa` attempt is
- * reserved first, the code is claimed under `SELECT ... FOR UPDATE`, so it can never be
- * used twice, and a success clears the counter.
- */
 import type { Sql } from 'postgres';
 import { revokeSession } from './revoke-session.js';
 import { assertOwnLiveSession, assertOwnLiveSessionLocked, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
-export class RedeemRecoveryRevokeSessionsError extends Error {
+class RedeemRecoveryRevokeSessionsError extends Error {
   constructor(
     message: string,
     readonly code: RecoveryRedeemCode,
@@ -22,7 +14,7 @@ export class RedeemRecoveryRevokeSessionsError extends Error {
 
 const make = (message: string, code: RecoveryRedeemCode) => new RedeemRecoveryRevokeSessionsError(message, code);
 
-export function recoveryCodeRevokesOtherSessions(code: unknown): void {
+function recoveryCodeRevokesOtherSessions(code: unknown): void {
   const trimmed = typeof code === 'string' ? code.trim() : '';
   if (!trimmed) {
     throw make('Recovery code missing', 'auth.recovery_missing');

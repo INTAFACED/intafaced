@@ -7,10 +7,6 @@ import { ListingState } from '@/components/protocol-listing/state';
 import { readProtocolListing } from '@/lib/protocol-listing/read';
 import '@/components/desk.css';
 
-/**
- * Pool and market control for the Protocol Plane: what INTAFACED has hidden or delisted, and the two-founder request to change it.
- * The decisions live in svc-ops; svc-dex reads them on every quote and refuses a delisted market.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function ProtocolListingPage() {

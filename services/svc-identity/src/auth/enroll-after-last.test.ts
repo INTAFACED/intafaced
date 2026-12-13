@@ -3,7 +3,6 @@ import * as webauthnLib from '@simplewebauthn/server';
 import { beginEnrollAfterLastUnenroll, enrollAfterLastUnenroll } from './enroll-after-last.js';
 import { beginEnrollPasskey, enrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
 
-// The WebAuthn library, watched: enrolling after the last passkey runs the ceremony it is given, never one of its own.
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return {
@@ -24,6 +23,7 @@ function persistSql(initialCreds: unknown[]) {
   const written: unknown[] = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?');
+    if (text.includes('account_self_freezes')) return [];
     if (text.includes('SELECT')) return [{ email: 'a@b.c', handle: 'h', webauthn_creds: creds }];
     written.push(values);
     const payload = values.find((v) => Array.isArray(v));
@@ -175,7 +175,6 @@ describe('enrollAfterLastUnenroll — enroll after last passkey was unenrolled',
   it('reuses beginEnrollPasskey / enrollPasskey; does not invent a challenge', async () => {
     vi.useFakeTimers({ now: new Date('2026-09-01T00:00:00.000Z'), toFake: ['Date'] });
     try {
-      // The same options, held challenge and written passkeys as beginEnrollPasskey / enrollPasskey, from the given ceremony.
       const run = async (begin: typeof beginEnrollPasskey, finish: typeof enrollPasskey) => {
         const sql = persistSql([]);
         const generateCalls: unknown[] = [];
@@ -207,7 +206,6 @@ describe('enrollAfterLastUnenroll — enroll after last passkey was unenrolled',
     } finally {
       vi.useRealTimers();
     }
-    // The WebAuthn library itself is never called: the ceremony given is the only one.
     expect(vi.mocked(webauthnLib.generateRegistrationOptions)).not.toHaveBeenCalled();
     expect(vi.mocked(webauthnLib.verifyRegistrationResponse)).not.toHaveBeenCalled();
     expect(vi.mocked(webauthnLib.generateAuthenticationOptions)).not.toHaveBeenCalled();

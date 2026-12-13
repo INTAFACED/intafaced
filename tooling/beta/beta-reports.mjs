@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-/**
- * A beta tester's trouble reaches a builder (#11218): each invited tester STUCK on a failed call, and each help request a tester opens
- * from /support, becomes one `bug` + `beta` issue on this repo, which the pull hands out first.
- *
- *   node tooling/beta/beta-reports.mjs pass [--root <dir>] [--dry]   on the beta stack (beta-host.mjs runs it every 5 min)
- *
- * What an issue names: the account id, the stage the tester reached, their last call and the venue's refusal words; a
- * help request's id, category and the tester's stage. Never an email or a viewer token, and never the tester's own words:
- * this repo is public and its issues are read by agents, so the request's text stays on the box
- * (`beta-host.mjs testers` prints it). The agents' own walks (beta-invited.mjs agentsInvite) are never reported.
- *
- * The public front's record of failed identity calls (signed out included) and app crashes (beta-testers.mjs
- * frontTrouble) becomes one issue per kind of trouble a builder must fix: a server error or a crash, by call and code or
- * by room and words (any address blanked at the front), with how many testers and times; never a viewer token (#12399).
- *
- * One issue per tester stuck on a failed or refused call and per help request; testers who only went idle are one issue a
- * day (planReports), and no day files more than REPORTS_PER_DAY new issues of any kind. reports.json in the beta's folder
- * records each key's issue. A tester seen stuck again (a new stage or a new kind of trouble, beta-testers.mjs stuckSince) gets a comment on their issue, not
- * a second one. Before a new issue the key's marker is searched for on the repo, so a pass that died after creating one
- * adopts it instead of filing it again.
- */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,9 +9,7 @@ const SELF = fileURLToPath(import.meta.url);
 export const REPORT_REPO = 'INTAFACED/intafaced';
 export const REPORT_LABELS = Object.freeze(['bug', 'beta']);
 const STAGE_WORDS = { signedUp: 'signed up', wallet: 'wallet made', funded: 'funded', desk: 'desk reached', firstOrder: 'first order' };
-/** A marker in each issue's body: the key it reports, searched for before a new one is filed. */
 export const marker = (key) => `<!-- beta-report: ${key} -->`;
-/** Venue words are outside text: one line, quoted as code, never longer than this. */
 const WORDS_MAX = 200;
 const quoted = (text) =>
   `\`${String(text ?? '(no words)')
@@ -55,22 +32,10 @@ function stuckFacts(row) {
 
 const READ_ON_BOX = "Read the tester's whole record on the box: `node tooling/beta/beta-host.mjs testers`.";
 
-/** New issues a pass files in one UTC day, all kinds together; the rest wait for the next day (#12397). */
 export const REPORTS_PER_DAY = 10;
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const idleLine = (row) => `- \`${row.accountId}\` at "${stageOf(row)}": ${row.stuck}`;
 
-/**
- * What a pass does, from the testers' view (beta-testers.mjs readView rows) and what was filed before. Pure; `now` in
- * ms, `opened` the day's count of new issues so far (`{ day, count }`). Returns the actions in order, `{ kind: 'open',
- * key, title, body }` or `{ kind: 'comment', key, issue, body }`, each with the `record` its key keeps once done; the
- * record of who is stuck now (`stuckSince` per stuck key, cleared when a tester is no longer stuck); and `held`, the
- * keys of new issues past the day's cap (REPORTS_PER_DAY), filed on a later day.
- *
- * Only a tester whose call failed or was refused after their last stage is filed at once, one issue each. A tester who
- * only went quiet (idle, beta-testers.mjs stuckKind) may have stepped away: the day's idle testers are one issue, and
- * testers idle later that day a comment on it.
- */
 export function planReports({ rows, front = [], filed = {}, now = Date.now(), opened = {} }) {
   const actions = [];
   const record = {};
@@ -192,7 +157,6 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
   return { actions: allowed, now: record, held };
 }
 
-/** gh as the box is signed in: open an issue (its number), find a marker's issue (its number or null), comment, close. */
 export function ghDeps(sh = (args, input) => spawnSync('gh', args, { input, encoding: 'utf8', timeout: 60_000 })) {
   const run = (args, input) => {
     const r = sh(args, input);
@@ -256,10 +220,6 @@ const writePrivate = (file, value) => {
 };
 const reportsPath = (root) => path.join(root, 'reports.json');
 
-/**
- * One pass: plan, then carry out each action, saving the record after each, so a failed call loses nothing done before
- * it. Returns the log lines.
- */
 export function runReports({ rows, front = [], file, deps, now = Date.now() }) {
   const doc = readJson(file, null) ?? { kind: 'intafaced-beta-reports', filed: {} };
   const day = new Date(now).toISOString().slice(0, 10);
@@ -282,7 +242,6 @@ export function runReports({ rows, front = [], file, deps, now = Date.now() }) {
   }
   if (plan.held.length)
     lines.push(`reports: daily cap of ${REPORTS_PER_DAY} new issues reached; held for a later day: ${plan.held.join(', ')}`);
-  // A tester no longer stuck is recorded so, and their next STUCK is a new comment.
   for (const [key, since] of Object.entries(plan.now))
     if (doc.filed[key]?.issue && since === null && doc.filed[key].stuckSince !== null)
       doc.filed[key] = { ...doc.filed[key], stuckSince: null };

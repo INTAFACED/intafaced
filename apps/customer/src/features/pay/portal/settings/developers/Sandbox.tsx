@@ -1,5 +1,3 @@
-// volt-room: /pay/developer/sandbox
-// volt-room: portal:developer-sandbox
 import { useResource, type Resource } from '../../../../../shared/resource';
 import type { SettingsBApi } from '../b-client';
 import { developersCopy as c } from './copy';
@@ -16,7 +14,6 @@ const tools = [
   ['/pay/payouts?view=tools', 'toolPayout', 'toolPayoutBody'],
 ] as const;
 
-/** Test mode at a glance: what you have set up, what has been delivered, and the tools that make test activity. */
 function Sandbox({ api }: { api: SettingsBApi }) {
   const keys = useResource((signal) => api.keysList(signal), 'dev:sandbox:keys');
   const health = useResource((signal) => api.webhookHealth(signal), 'dev:sandbox:health');
@@ -99,7 +96,6 @@ function SandboxView({ keys, health, reload }: { keys: Resource<ApiKey[]>; healt
   );
 }
 
-/** `/pay/developer/sandbox` on the settings template. */
 export function SandboxRoom() {
   const { t } = c.useCopy();
   return (

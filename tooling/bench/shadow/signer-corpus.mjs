@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE SIGNER SHADOW'S INPUTS (#14465): the requests svc-trade's signature check (`assertSignatureRecovers`,
- * services/svc-trade/src/venue/user-venue-door.ts) answers, made by the venues' own code, so the TypeScript check and its
- * Rust shadow (crates/trade-signer) are run on the same bytes.
- *
- *   node tooling/bench/shadow/signer-corpus.mjs --out <file.jsonl> [--cases 4000] [--seed 1]
- *
- * Each line is one request as the door sees it after the venue wire (JSON): `{ id, family, fault, typedData, digest,
- * signature, signer }`. The families are what our venues prepare:
- *   - sim-place, sim-cancel: the TEST venue simulator's `Action` (packages/venue-sim/src/signing.ts buildTypedData), the
- *     beta's venue: the desk's limit order and its cancel, the shapes tooling/bench/desk-bench.mjs sends.
- *   - hl-order, hl-cancel: Hyperliquid's L1 phantom agent (packages/venue-hyperliquid/src/signing.ts actionHash and
- *     l1TypedData) over an order and a cancel by client id.
- *   - hl-user: Hyperliquid's user-signed actions (USER_SIGNED_TYPES), each `uint64` as its JSON number.
- * About a third of the requests carry one fault (`fault` names it), each a way bytes reach the door wrong or unusual:
- * another signer, a flipped bit, the high-s twin of a good signature, v as 0/1, an odd digit count, a tampered message,
- * a stale digest, a mixed-case address, a chain id as text, and the like. The TEST keys are derived from the seed, and
- * hold nothing anywhere: every key and figure here is TEST.
- */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +11,6 @@ const load = (name) => import(pathToFileURL(trade.resolve(name)).href);
 
 const SECP_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 
-/** A small seeded generator (mulberry32), so a corpus is the same bytes on every machine. */
 export function seeded(seed) {
   let a = seed >>> 0;
   return () => {
@@ -42,7 +22,6 @@ export function seeded(seed) {
   };
 }
 
-/** The signature with its s replaced by n - s and its parity flipped: the same signer, the other ("high-s") encoding. */
 export function highSTwin(signature) {
   const r = signature.slice(2, 66);
   const s = BigInt(`0x${signature.slice(66, 130)}`);
@@ -107,7 +86,6 @@ async function main() {
   const price = () => money.parseAmount(`${60000 + Math.floor(rand() * 9000)}.${Math.floor(rand() * 10)}`);
   const symbol = () => pick(['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'BTC-USDC']);
 
-  /** Plain JSON, as the venue wire leaves typed data (`encodeVenueWire` passes it through; JSON carries it). */
   const wire = (value) => JSON.parse(JSON.stringify(value, (_k, v) => (typeof v === 'bigint' ? Number(v) : v)));
 
   function prepare(family, i) {

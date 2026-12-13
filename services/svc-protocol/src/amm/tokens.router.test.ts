@@ -17,7 +17,6 @@ const anonymous = () => edge({ headers: { 'x-intafaced-region': 'DE' }, id: 'req
 const FACTORY = '0xcf7ed3acca5a467e9e704c703e8d87f634fb0fc9';
 const TOKEN = '0x00000000000000000000000000000000000a11ce';
 
-/** The protocol router with a chain client that counts every read, so a refusal can show it read nothing. */
 function caller(overrides: Partial<ProtocolRouterDeps>) {
   const reads = { count: 0 };
   const client = new Proxy({}, { get: () => () => (reads.count++, Promise.reject(new Error('no chain read expected'))) });
@@ -130,7 +129,6 @@ describe('protocol.tokens.list at a stated block', () => {
   const QUOTE = '0x00000000000000000000000000000000000b0b00' as Address;
   const POOL = '0x00000000000000000000000000000000000000b1' as Address;
   const HEAD = 500n;
-  /** A chain whose every read records the block it was asked at, so a test can show which block the list read. */
   function tokensAt() {
     const asked: bigint[] = [];
     const at = (block: bigint) => (asked.push(block), block);

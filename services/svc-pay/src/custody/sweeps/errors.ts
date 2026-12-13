@@ -25,7 +25,6 @@ const KIND: Record<CustodySweepErrorCode, TRPCError['code']> = {
   'rail.crypto': 'SERVICE_UNAVAILABLE',
 };
 
-/** One typed refusal per rule. `code` reaches the client as `error.data.cause.code`. */
 export class CustodySweepError extends Error {
   constructor(
     readonly code: CustodySweepErrorCode,

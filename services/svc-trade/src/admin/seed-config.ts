@@ -15,23 +15,11 @@ import {
   type ApprovalBook,
 } from './common.js';
 
-/**
- * The internal book seeding configuration, operator-written (J-cex-spot-20 #5, RC-cex-spot-17).
- *
- * Each market's seed row (trade.operator_mm_seed, append-only, latest version wins) carries the whole configuration the
- * seed job places from: on or off, half spread, step, levels, quantity per level and where the mid comes from. A version
- * is written only under a second operator's approval, bound to a hash of exactly that configuration. A blank value
- * refuses `mm.seed_unset` naming it, before any approval is spent; the job refuses the same way on a row that has one (a
- * row written by the older on/off switch), and places nothing for that market. Turning a market off needs nothing but
- * the switch, so stopping the seed is never harder than starting it.
- */
-
 export const MM_SEED_UNSET = 'mm.seed_unset';
-export const MM_SEED_ACTION_TYPE = 'trade.mm_seed';
+const MM_SEED_ACTION_TYPE = 'trade.mm_seed';
 
 export type MidSource = 'configured' | 'venue';
 
-/** Exactly what an operator writes. Decimal and integer values travel as strings; null is blank. */
 export interface SeedConfigInput {
   readonly enabled: boolean;
   readonly halfSpreadBps: string | null;
@@ -42,7 +30,6 @@ export interface SeedConfigInput {
   readonly configuredMid: string | null;
 }
 
-/** A configuration the job can place from. */
 export interface CompleteSeedConfig {
   readonly halfSpreadBps: number;
   readonly stepBps: number;
@@ -56,7 +43,6 @@ const POSITIVE_INT = /^[1-9]\d{0,5}$/;
 const POSITIVE_DECIMAL = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 const blank = (v: string | null | undefined): boolean => v == null || v.trim() === '';
 
-/** The first blank value of an enabled configuration, named as the console names it; null when none is blank. */
 export function firstUnset(c: SeedConfigInput): string | null {
   if (!c.enabled) return null;
   if (blank(c.halfSpreadBps)) return 'half spread';
@@ -68,7 +54,6 @@ export function firstUnset(c: SeedConfigInput): string | null {
   return null;
 }
 
-/** The configuration as it is bound and stored: trimmed, checked, blanks refused by name. */
 export function normaliseSeedConfig(c: SeedConfigInput): SeedConfigInput {
   const unset = firstUnset(c);
   if (unset) throw new TradeOpsError(MM_SEED_UNSET, `${unset} is not set; the seed places nothing until it is`);
@@ -102,7 +87,6 @@ export function normaliseSeedConfig(c: SeedConfigInput): SeedConfigInput {
   return out;
 }
 
-/** A stored row's configuration complete enough to place from, or the blank that stops it. */
 export function completeConfig(c: SeedConfigInput): { ok: true; config: CompleteSeedConfig } | { ok: false; unset: string } {
   const unset = firstUnset({ ...c, enabled: true });
   if (unset) return { ok: false, unset };
@@ -119,7 +103,6 @@ export function completeConfig(c: SeedConfigInput): { ok: true; config: Complete
   };
 }
 
-/** The approval body: the console hashes exactly this (apps/admin `seed-config-hash.ts`). */
 export function seedConfigApprovalBody(market: string, expectedVersion: string, config: SeedConfigInput) {
   return { actionType: MM_SEED_ACTION_TYPE, market, expectedVersion, config };
 }
@@ -174,8 +157,7 @@ function rowOf(r: DbRow): SeedConfigRow {
   };
 }
 
-/** The latest version of every market that has one. */
-export async function latestSeedConfigs(sql: Sql): Promise<SeedConfigRow[]> {
+async function latestSeedConfigs(sql: Sql): Promise<SeedConfigRow[]> {
   return (await latestRows(sql)).map(rowOf).sort((a, b) => a.symbol.localeCompare(b.symbol));
 }
 
@@ -189,7 +171,6 @@ async function latestRows(sql: Sql): Promise<DbRow[]> {
      ORDER BY s.market_id, s.version DESC`;
 }
 
-/** Every version of one market, newest first. */
 async function history(sql: Sql, market: string): Promise<SeedConfigRow[]> {
   const rows = await sql<DbRow[]>`
     SELECT s.market_id::text, m.symbol, m.base_asset, m.quote_asset, s.version::text, s.enabled, s.half_spread_bps, s.step_bps, s.levels,
@@ -214,7 +195,6 @@ export class SeedConfigAdmin {
     return { versions: await history(this.deps.sql, market) };
   }
 
-  /** The version a new proposal is bound to: the market's latest, or "0" when it has none. */
   async currentVersion(market: string): Promise<string> {
     const [row] = await this.deps.sql<Array<{ version: string }>>`
       SELECT version::text FROM trade.operator_mm_seed WHERE market_id = ${market} ORDER BY version DESC LIMIT 1`;
@@ -233,8 +213,6 @@ export class SeedConfigAdmin {
     const prior = await loadRequest(this.deps.sql, clientRequestId, 'mm_seed_config', fingerprint);
     if (prior) return prior as SeedConfigRow;
     const written = await this.deps.sql.begin(async (q) => {
-      // One writer per market at a time: the market row is locked, so a second write bound to the same version waits
-      // here and is then refused as stale, before its approval is spent.
       const [market] = await q<Array<{ id: string; symbol: string }>>`
         SELECT id::text, symbol FROM trade.markets WHERE id = ${input.market} FOR UPDATE`;
       if (!market) throw new TradeOpsError('market_not_found', 'no such market');
@@ -264,8 +242,6 @@ export class SeedConfigAdmin {
         approvalId: input.approvalId,
         writtenAt: writtenAt.toISOString(),
       };
-      // The version, its audit row and the answer to this request id commit together: a retry after a lost reply finds
-      // the answer, never a second version and never a stale refusal of its own write.
       await q`INSERT INTO trade.operator_mm_seed (
         id, market_id, version, enabled, operator_id, approver_id, approval_id, created_at,
         half_spread_bps, step_bps, levels, qty_per_level, mid_source, configured_mid
@@ -290,7 +266,6 @@ export class SeedConfigAdmin {
   }
 }
 
-/** What the seed job reads each tick: every market's latest row with its assets, complete or naming its first blank. */
 export async function operatorSeedTargets(sql: Sql): Promise<OperatorSeedTarget[]> {
   return (await latestRows(sql)).map((r) => {
     const done = completeConfig(rowOf(r));

@@ -1,8 +1,3 @@
-/**
- * The Child orders and fills table as data: orders and fills merged, sourced (scaled by id prefix; algo when a schedule the
- * service read back lists the order among its children, or else only by market, side and time, said as such; manual
- * otherwise), filtered, and written out as the CSV of exactly what is on screen. Pure and React-free.
- */
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import type { Order } from '../../trade-api';
 import { dec } from '../../../../data/decimal';
@@ -31,14 +26,10 @@ export interface BlotterRow {
   avg: string | null;
   state: RowState;
   clientOrderId: string | null;
-  /** The order's id; for a fill, the id of the order it filled (null when the fill names none). */
   orderId: string | null;
-  /** The schedule whose children, as the service lists them, include this row's order; null for any other row. */
   parentId: string | null;
   source: Source;
-  /** Algo only by market, side and time: no schedule read back lists this order. */
   byTime: boolean;
-  /** Present on a still-working order, so the table can offer Cancel. */
   order: Order | null;
 }
 
@@ -50,12 +41,10 @@ function stateOf(order: Order): RowState {
   return order.status === 'closed' ? 'filled' : order.status === 'canceled' ? 'cancelled' : order.status;
 }
 
-/** A fill whose order is not listed carries no client id, so it counts as algo only when market, side and time fit a schedule. */
 export function inAlgoWindow(row: { symbol: string; side: Side; time: number }, windows: readonly AlgoWindow[]): boolean {
   return windows.some((w) => w.symbol === row.symbol && w.side === row.side && row.time >= w.fromMs && row.time <= w.toMs);
 }
 
-/** The time span each known schedule could have placed children in (start, to its projected end plus one slice). */
 export function algoWindows(
   parents: ReadonlyArray<{ symbol: string; side: Side; createdAt: string; projectedEndsAt: string; sliceIntervalMs: number }>,
 ): AlgoWindow[] {
@@ -66,7 +55,6 @@ export function algoWindows(
   });
 }
 
-/** Child order id to its schedule, from the children each schedule's own read lists (never from an id anyone can type). */
 export function childParents(parents: ReadonlyArray<{ id: string; children?: ReadonlyArray<{ orderId: string }> | null }>) {
   const map = new Map<string, string>();
   for (const p of parents) for (const c of p.children ?? []) map.set(c.orderId, p.id);
@@ -120,7 +108,6 @@ export function buildBlotter(
   const byOrder = new Map(orders.map((row) => [row.id, row]));
   const fillRows: BlotterRow[] = fills.map((fill) => {
     const parent = fill.order ? byOrder.get(`order:${fill.order}`) : undefined;
-    // A fill whose order fell out of the lists is still linked when its schedule lists that order.
     const parentId = parent?.parentId ?? (fill.order ? (childOf.get(fill.order) ?? null) : null);
     return {
       id: `fill:${fill.id}`,
@@ -148,7 +135,6 @@ export interface BlotterFilter {
   market: string;
   side: 'all' | Side;
   source: 'all' | Source;
-  /** One schedule's children and their fills, or every row. */
   parent: 'all' | string;
 }
 
@@ -164,14 +150,12 @@ export function filterBlotter(rows: readonly BlotterRow[], filter: BlotterFilter
 
 const CSV_HEAD = ['time_utc', 'kind', 'market', 'side', 'type', 'price', 'size', 'filled', 'avg', 'state', 'source', 'client_order_id'];
 
-/** A text cell that starts with a formula character is prefixed so a spreadsheet reads it as text. */
 function cell(value: string | null): string {
   const text = value ?? '';
   const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-/** CSV of exactly the rows given, amounts as the exact strings the service sent. */
 export function blotterCsv(rows: readonly BlotterRow[]): string {
   const lines = rows.map((r) =>
     [

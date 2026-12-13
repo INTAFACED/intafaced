@@ -1,12 +1,6 @@
-// garden/asset-id-schema: in `packages/contracts/src`, an `assetId` field is written from `assetIdSchema`
-// (`packages/contracts/src/asset-id.ts`), never from a bare `z.string()`. The brand is what makes an account or user id
-// passed where an asset id is wanted fail to compile; a field started from `z.string()` drops it, and every caller of that
-// field can swap the ids again in silence (84 such fields were there before the brand).
-// Judged by the lint ratchet: a new copy fails, the copies on main are the baseline (tooling/ci/lint-ratchet.mjs).
 const CONTRACTS = /(?:^|\/)packages\/contracts\/src\/[^/]+\.[cm]?tsx?$/u;
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/u;
 
-/** True when `node` is `z.string()` or a chain started from it (`z.string().min(1).nullable()`). */
 function startsFromZString(node) {
   let n = node;
   while (n) {

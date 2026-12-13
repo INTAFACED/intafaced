@@ -3,11 +3,6 @@ import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest } f
 import { parseOutsideAction } from '@/lib/agents-outside/model';
 import { runOutside } from '@/lib/agents-outside/server';
 
-/**
- * The outside assistant connections desk (J-agents-21 #15). POST reads the connections or the desk's audit log, or
- * quarantines one connection, as the signed-in founder. A refusal keeps the service's code.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' };

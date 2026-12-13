@@ -1,7 +1,3 @@
-//! A customer's own basis (`basis-store.ts`, `createPgBasisStore`): append-only versions in
-//! `tax.basis_overrides`, one chain per lot under an advisory lock, the same payload twice storing one version, a removal
-//! a tombstone. Business key `basisoverride:<userId>:<lotId>:<version>`.
-
 use std::sync::Arc;
 
 use postgres::GenericClient;
@@ -29,7 +25,6 @@ fn refused(code: &'static str, message: &str) -> Failure {
     })
 }
 
-/// `decimalColumn`: numeric(38,18) comes back with trailing zeros; the book compares the canonical decimal string.
 fn decimal_column(value: Option<String>) -> Result<Option<String>, Failure> {
     value
         .map(|v| {
@@ -52,7 +47,6 @@ fn kind_of(raw: &str) -> Result<BasisKind, Failure> {
     }
 }
 
-/// `toRow`.
 fn to_row(row: &postgres::Row) -> Result<BasisRow, Failure> {
     let get = |e: postgres::Error| db_failure(&e);
     let version: i32 = row.try_get("version").map_err(get)?;
@@ -71,7 +65,6 @@ fn to_row(row: &postgres::Row) -> Result<BasisRow, Failure> {
     })
 }
 
-/// `activeOf`.
 fn active_of(row: &BasisRow) -> Option<ActiveBasis> {
     if row.kind == BasisKind::Tombstone {
         return None;
@@ -105,7 +98,6 @@ fn write_kind(w: &BasisWrite) -> BasisKind {
     }
 }
 
-/// `sameWrite`.
 fn same_write(row: &BasisRow, w: &BasisWrite) -> bool {
     row.kind == write_kind(w)
         && row.price_per_unit.as_deref() == Some(w.price_per_unit.as_str())
@@ -169,7 +161,6 @@ impl PgBasisStore {
         PgBasisStore { pool }
     }
 
-    /// `sql.begin`: one transaction holding the lot's advisory lock.
     fn locked<T>(
         &self,
         user_id: &str,

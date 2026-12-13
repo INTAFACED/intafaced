@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * A stacked toast on its way out finishes its way out when a new one arrives (issue 13675): it stays drawn, marked
- * leaving, until its animation ends or WAY_OUT_BOUND_MS passes, and the limit counts only the toasts that are staying.
- */
 import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

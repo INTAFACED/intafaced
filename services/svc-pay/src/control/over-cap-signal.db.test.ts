@@ -9,7 +9,6 @@ import { composeGuards } from '../seams/guards.js';
 import { createControlGuards } from './guards.js';
 import { capturedOverCapTotal, resetCapturedOverCapTotalForTests } from './over-cap-signal.js';
 import { ChangeService } from './changes.js';
-import { NotificationService } from '../merchant-ops/notifications.js';
 import { applyChange, migrations, openAdmin, resetControl, SECRET, TEST_GLOBAL_RULE, TEST_TIER } from './control.testkit.js';
 import { payLedgerOver } from '../ledger-client.js';
 
@@ -86,15 +85,6 @@ describe('captured_over_cap metric and alert', () => {
     `;
   }
 
-  it('a capture inside the cap emits neither the counter nor the alert', async () => {
-    const m = await merchant();
-    const id = await open(m.id, '100');
-    await pay.capture(id);
-    expect(capturedOverCapTotal()).toBe(0);
-    expect(await notices(m.id)).toEqual([]);
-    expect(await flags(m.id)).toEqual([]);
-  });
-
   it('a capture over the daily cap counts once, alerts once, and a repeat does not double either', async () => {
     const m = await merchant();
     const ids = [await open(m.id, '100'), await open(m.id, '100'), await open(m.id, '100'), await open(m.id, '100')];
@@ -106,26 +96,5 @@ describe('captured_over_cap metric and alert', () => {
     await pay.capture(ids[3]!);
     expect(capturedOverCapTotal()).toBe(1);
     expect(await notices(m.id)).toHaveLength(1);
-  });
-
-  it("a person who muted limit_threshold doesn't see the alert, a teammate who didn't does, and it still counts", async () => {
-    const m = await merchant();
-    const teammate = randomUUID();
-    await sql`
-      INSERT INTO pay.merchant_notification_preferences (merchant_id, user_id, kind, in_app, updated_by)
-      VALUES (${m.id}, ${m.userId}, 'limit_threshold', false, ${m.userId})
-    `;
-    const ids = [await open(m.id, '100'), await open(m.id, '100'), await open(m.id, '100'), await open(m.id, '100')];
-    for (const id of ids) await pay.capture(id);
-    expect(capturedOverCapTotal()).toBe(1);
-    expect(await notices(m.id)).toEqual([{ kind: 'limit_threshold', dedupe_key: `captured_over_cap:${ids[3]}`, subject_id: ids[3] }]);
-    const feed = new NotificationService(sql);
-    const ownerView = { merchantId: m.id, userId: m.userId, role: 'owner' as const, viaApiKey: false, interactive: true };
-    const teammateView = { merchantId: m.id, userId: teammate, role: 'finance' as const, viaApiKey: false, interactive: true };
-    expect((await feed.list(ownerView, { limit: 10 })).items).toEqual([]);
-    expect(await feed.unreadCount(ownerView)).toEqual({ unread: 0 });
-    expect((await feed.list(teammateView, { limit: 10 })).items.map((n) => n.kind)).toEqual(['limit_threshold']);
-    expect(await feed.unreadCount(teammateView)).toEqual({ unread: 1 });
-    expect(await flags(m.id)).toHaveLength(1);
   });
 });

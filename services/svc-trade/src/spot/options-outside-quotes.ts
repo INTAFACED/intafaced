@@ -7,13 +7,6 @@ import {
 } from '@intafaced/contracts/trade-options-volume-procedures';
 import { FactsError, OUTSIDE_FETCH_MS, outsideFetch, parseJsonKeepingNumbers, type OutsideFetch } from '../market-facts/outside-json.js';
 
-/**
- * An outside options market's own quotes for the contracts we list, read through this adapter and never kept as a book
- * of ours: the chain shows what that market quotes, named and dated, and our option orders stay paper.
- *
- * `TRADE_OPTIONS_QUOTE_SOURCE`: blank shows no outside quote; `deribit` reads Deribit's public market data, which takes
- * no key and no sign-up.
- */
 export const OPTION_QUOTE_SOURCES = ['', 'deribit'] as const;
 export type OptionQuoteSourceName = (typeof OPTION_QUOTE_SOURCES)[number];
 
@@ -24,22 +17,13 @@ export interface OptionContractTerms {
   readonly type: 'call' | 'put';
 }
 
-/** One contract's quote as the outside market publishes it, in our quote asset (USD-pegged), decimal strings. */
 export interface OutsideOptionQuote {
   readonly bid: string | null;
   readonly ask: string | null;
-  /** A year, as a ratio: "0.7573" is 75.73%. */
   readonly iv: string | null;
-  /** In contracts of one underlying coin. */
   readonly openInterest: string | null;
-  /** The last 24 hours, in contracts. */
   readonly volume: string | null;
-  /** The market's own delta, signed. */
   readonly delta: string | null;
-  /**
-   * Who quoted it, the instrument, and `at`, the market's own time for the snapshot. `stale` is true when the latest read
-   * failed and this is the last good quote standing in: the chain and the ticket then say how old it is.
-   */
   readonly source: {
     readonly name: string;
     readonly instrument: string;
@@ -57,20 +41,11 @@ export interface OptionQuoteSource {
 }
 
 const DERIBIT = 'https://www.deribit.com/api/v2/public';
-/** A quote moves by the second; the chain reads it again after thirty. */
 const QUOTE_TTL_MS = 30_000;
-/** A read that fails falls back to the last quote only while it is this fresh; older, the row shows unread. */
 const QUOTE_STALE_MS = 5 * 60_000;
-/** An instrument the market doesn't list is asked about again after ten minutes. */
 const MISSING_TTL_MS = 10 * 60_000;
-/**
- * At most this many ticker reads are in flight at once, across every reader: a first read of a 500-contract page queues
- * behind them instead of asking the market 500 times in one instant, so it stays inside the public rate and the page is
- * quoted whole.
- */
 const DERIBIT_TICKER_READS_IN_FLIGHT = 8;
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] as const;
-/** Deribit's coin-settled options, priced in the coin; every other underlying is read from its USDC-settled ones. */
 const COIN_SETTLED = new Set(['BTC', 'ETH']);
 
 const figure = z.string().regex(/^-?\d+(\.\d+)?$/);
@@ -96,7 +71,6 @@ export function optionQuoteSource(
   return source === 'deribit' ? deribitQuotes(deps) : null;
 }
 
-/** Deribit's instrument name for a contract: `BTC-29JAN27-55000-C`, or `SOL_USDC-29JAN27-200-C` off the coin-settled two. */
 export function deribitInstrument(terms: OptionContractTerms): string {
   const day = terms.expiry.getUTCDate();
   const month = MONTHS[terms.expiry.getUTCMonth()];
@@ -106,11 +80,6 @@ export function deribitInstrument(terms: OptionContractTerms): string {
   return `${base}-${day}${month}${year}-${strike}-${terms.type === 'call' ? 'C' : 'P'}`;
 }
 
-/**
- * Deribit's public ticker, one read per contract: its best bid and ask, mark volatility, open interest, 24-hour volume and
- * delta, all from one snapshot. A coin-settled option's prices are in the coin, so they are turned into USD at the
- * underlying price of the same snapshot. Kept thirty seconds, so a desk full of readers costs the market one read each.
- */
 export function deribitQuotes({
   fetch = outsideFetch,
   now = Date.now,
@@ -126,7 +95,6 @@ export function deribitQuotes({
     try {
       return await read(instrument, coinSettled);
     } finally {
-      // The slot passes straight to the next waiting read, so the count never drops between them.
       const next = waiting.shift();
       if (next) next();
       else inFlight -= 1;
@@ -152,7 +120,6 @@ export function deribitQuotes({
     try {
       return quoted(parsed.data.result, instrument, coinSettled);
     } catch {
-      // A figure the ledger's decimals can't carry is not shown rather than rounded through a float.
       return { kind: 'unread' };
     }
   };
@@ -189,7 +156,6 @@ export function deribitQuotes({
       if (out) return out;
       const next = load(instrument, COIN_SETTLED.has(terms.underlying))
         .then((read) => {
-          // An unread answer is not kept: the next reader asks again.
           if (read.kind !== 'unread') kept.set(instrument, { at: now(), read });
           else if (held && now() - held.at < QUOTE_STALE_MS) return standIn(held.read);
           return read;
@@ -201,19 +167,16 @@ export function deribitQuotes({
   };
 }
 
-/** The last good read, standing in for one that failed: a quote says it is stale, so its age is shown with it. */
 function standIn(read: OutsideQuoteRead): OutsideQuoteRead {
   return read.kind === 'quoted' ? { kind: 'quoted', quote: { ...read.quote, source: { ...read.quote.source, stale: true } } } : read;
 }
 
-/** A scaled amount as dollars and cents, half up. */
 function cents(amount: bigint): string {
   const unit = SCALE / 100n;
   const rounded = (amount + unit / 2n) / unit;
   return formatAmount(rounded * unit);
 }
 
-/** "75.73" percent as the ratio "0.7573". */
 function percentToRatio(percent: string): string {
   return formatAmount(parseAmount(percent) / 100n);
 }
@@ -248,17 +211,12 @@ export function optionsVolumeReader(
   return source === 'deribit' ? deribitDayVolume(deps) : unsetOptionsVolume;
 }
 
-/** Summaries are read again after five minutes; a failed read keeps the last one for up to an hour. */
 const SUMMARY_TTL_MS = 5 * 60_000;
 const SUMMARY_STALE_MS = 60 * 60_000;
 const summaryBody = z.object({
   result: z.array(z.object({ base_currency: z.string(), volume: figure.nullish() })),
 });
 
-/**
- * Deribit's public book summaries: one read for its BTC options, one for ETH's and one for every USDC-settled option, each
- * row the last 24 hours' volume of one contract. A coin's day volume is the sum over its rows.
- */
 export function deribitDayVolume({
   fetch = outsideFetch,
   now = Date.now,

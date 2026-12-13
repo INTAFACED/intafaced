@@ -11,18 +11,11 @@ import { TokensReadError } from './tokens.js';
 
 export interface PortfolioRouterDeps {
   chain: PortfolioChain;
-  /** `PROTOCOL_AMM_FACTORY_ADDRESS`: the factory whose pools list the tokens and price them. Zero refuses. */
   factory: () => Address;
-  /** `PROTOCOL_PRICE_USD_TOKENS` and `PROTOCOL_PRICE_MIN_RESERVE_USD`. Null refuses, as `amm.prices` does. */
   priceSetting: () => PriceSetting | null;
   toTrpcError: (err: unknown) => TRPCError;
 }
 
-/**
- * `protocol.portfolio.read` (D-portfolio-wallet-04, J-dex-protocol-06): any address's holdings, value, profit and loss,
- * drawdown and transfers, read from the chain. Public chain data behind the same permissionless guard as `amm.prices`:
- * the address asked about is the scope, so no session is read and none is needed. Nothing here can sign or post.
- */
 export function createPortfolioRouter(deps: PortfolioRouterDeps) {
   return router({
     read: mountRecord(

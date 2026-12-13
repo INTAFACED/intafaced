@@ -1,34 +1,4 @@
 #!/usr/bin/env node
-/**
- * CROSS-PACKAGE READ SCAN.
- *
- * `turbo --affected` picks tests from the workspace dependency graph. A test
- * that reads another package's files (a source scan, a fixture, a migration)
- * without declaring that package is invisible to the graph: change the other
- * package and this test is not selected, and a red lands on main instead of
- * the PR (MAINRED3: a svc-trade change broke an apps/customer test that reads
- * svc-trade's files).
- *
- * Finds every test file that names another workspace package's directory, by
- * literal path or by `..` hops. The affected-test selection (ci-affected.mjs)
- * adds each detected read as an edge itself, so an undeclared read is only
- * printed as a notice. What still fails: an edge-list entry naming a directory
- * that is not a workspace package. An edge can also be declared in
- * `tooling/ci/test-read-edges.json` for a read the scan cannot see ("<reader dir>": ["<read dir>", ...]); the
- * affected-test selection treats each edge as "the reader depends on the read
- * package". The edge list, not a package.json devDependency, because a
- * devDependency would make a cycle for 18 of today's 38 edges (contracts and
- * i18n are read by nearly everything, and read back) and turbo rejects cycles.
- * A reader that already lists the package in package.json needs no edge.
- *
- * The same reads are hidden from turbo's cache key: turbo hashes a task from its own package's files and its declared
- * dependencies, so a cached `typecheck` of a reader would replay a pass after a package its tests import changed. The
- * plain run therefore also fails when turbo.json's `<reader>#typecheck` / `#build` inputs differ from what these reads
- * need (turboReadInputs below); `--write-turbo` rewrites them.
- *
- *   node tooling/ci/cross-package-reads.mjs
- *   node tooling/ci/cross-package-reads.mjs --write-turbo
- */
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, relative, sep, dirname, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -68,32 +38,26 @@ function* walk(dir) {
   }
 }
 
-/** Comments only mention paths; they read nothing. Cheap strip, not a parser: URLs in strings keep their `//`. */
 export function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
 }
 
-/** Workspace dirs a test file's text points at (own package excluded). */
 export function referencedDirs(text, fileDir, own, dirs) {
   const hit = new Set();
-  // 1. literal "packages/foo" / "services/svc-x" / "apps/y" followed by a path boundary
   for (const m of text.matchAll(/\b(apps|services|packages)\/([A-Za-z0-9._-]+)(?=[/'"`\s)\]]|$)/g)) {
     const d = `${m[1]}/${m[2]}`;
     if (dirs.has(d)) hit.add(d);
   }
-  // 2. segment-list joins: 'packages', 'foo'
   for (const m of text.matchAll(/['"`](apps|services|packages)['"`]\s*,\s*['"`]([A-Za-z0-9._-]+)['"`]/g)) {
     const d = `${m[1]}/${m[2]}`;
     if (dirs.has(d)) hit.add(d);
   }
-  // 3. relative hops: '../../svc-x/...' or '../../../packages/foo'
   for (const m of text.matchAll(/['"`]((?:\.\.\/)+)([A-Za-z0-9._-]+)(?:\/([A-Za-z0-9._-]+))?/g)) {
     const up = resolve(ROOT, fileDir, m[1]);
     const rel = relative(ROOT, up).split(sep).join('/');
     for (const cand of [`${rel}/${m[2]}`.replace(/^\//, ''), rel && m[3] ? `${rel}/${m[2]}/${m[3]}` : null]) {
       if (cand && dirs.has(cand)) hit.add(cand);
     }
-    // '../..' landing at a group dir: services + svc-x
     if (['apps', 'services', 'packages'].includes(rel.split('/')[0]) && rel.split('/').length === 1) {
       const d = `${rel}/${m[2]}`;
       if (dirs.has(d)) hit.add(d);
@@ -135,7 +99,6 @@ export function scan(root = ROOT, { ignoreDeclared = false } = {}) {
   return { problems, files, packages: pkgs.size };
 }
 
-/** Reads the scan found, as the edge-list shape: { "<reader dir>": ["<read dir>", ...] }. */
 export function detectedEdges(root = ROOT) {
   const out = {};
   for (const p of scan(root, { ignoreDeclared: true }).problems) {
@@ -146,11 +109,6 @@ export function detectedEdges(root = ROOT) {
   return out;
 }
 
-/**
- * Reads of paths outside the workspace packages, as the edge-list shape: `{ "<reader dir>": ["<path>", ...] }`, a test
- * reading `<path>` when its code (comments stripped) names it: a folder (`tooling/lint/`) by its path, a file by its
- * name. The affected-test selection runs these readers when such a path changes (ci-affected.mjs isGateOnlyTooling).
- */
 export function pathReadEdges(paths, root = ROOT) {
   const needles = paths.map((p) => [p, p.endsWith('/') ? p.slice(0, -1) : p.split('/').pop()]);
   const out = {};
@@ -163,7 +121,6 @@ export function pathReadEdges(paths, root = ROOT) {
   return out;
 }
 
-/** Every read: the declared edges plus what the scan finds. The affected-test selection (ci-affected.mjs) uses this too. */
 export function allEdges(root = ROOT) {
   const out = {};
   for (const src of [loadEdges(root), detectedEdges(root)])
@@ -171,20 +128,12 @@ export function allEdges(root = ROOT) {
   return out;
 }
 
-// ── TURBO'S HASH COVERS EVERY READ ───────────────────────────────────────────
-// turbo.json's `<package>#build` and `<package>#typecheck` entries belong to this section: it writes them and checks them.
 export const TURBO_FILE = 'turbo.json';
 export const CACHED_TASKS = ['typecheck', 'build'];
-/**
- * turbo 2.11 hashes every file an explicit `$TURBO_ROOT$` input matches, .gitignore or not (measured 13 Nov 2026: a file
- * in an ignored dist/ changed the hash), so build output and installs are left out by name. checkTurbo fails if any
- * tracked file sits under one of them, since that file would then be missing from the hash.
- */
 export const IGNORED_SEGMENTS = ['node_modules', 'dist', '.next', '.turbo', 'coverage'];
 const IGNORED_INPUTS = [`!$TURBO_ROOT$/**/{${IGNORED_SEGMENTS.join(',')}}/**`, '!$TURBO_ROOT$/**/*.tsbuildinfo'];
 const REL_PATH = /(?:\.\.\/)+[A-Za-z0-9._@/-]*/g;
 
-/** tsconfig is JSONC: comments and trailing commas, skipped outside strings only (a glob like "src/**\/*" holds `/*`). */
 function looseJson(text) {
   let out = '';
   for (let i = 0; i < text.length; i++) {
@@ -216,7 +165,6 @@ function globRegex(glob) {
   return new RegExp(`^${re}(?:/.*)?$`);
 }
 
-/** True when the package's build can type its test files: some test file is not excluded by its tsconfig.json. */
 export function buildCompilesTests(root, pkg) {
   const tsconfig = join(root, pkg.dir, 'tsconfig.json');
   if (!existsSync(tsconfig)) return true;
@@ -228,10 +176,6 @@ export function buildCompilesTests(root, pkg) {
   return false;
 }
 
-/**
- * Packages a task reads through its own script or a tsconfig (`node ../svc-ledger/ensure-workspace-types.mjs`), per
- * task, and paths outside every package that turbo would not hash.
- */
 export function scriptReads(root, pkg, dirs, globalDeps = []) {
   const reads = Object.fromEntries(CACHED_TASKS.map((t) => [t, new Set()]));
   const unhashed = [];
@@ -255,8 +199,7 @@ export function scriptReads(root, pkg, dirs, globalDeps = []) {
 
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|json)$/;
 const IMPORT_SPEC = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"`]((?:\.\.?\/)+[^'"`\s]+)['"`]/g;
-/** A triple-slash reference is a comment, so it is matched before comments are stripped (review R2 of round 2). */
-const REFERENCE_PATH = /^\s*\/\/\/\s*<reference\s+path\s*=\s*['"]([^'"\s]+)['"]/gm; // file-relative, ./ or not
+const REFERENCE_PATH = /^\s*\/\/\/\s*<reference\s+path\s*=\s*['"]([^'"\s]+)['"]/gm;
 
 function* walkCode(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -267,21 +210,12 @@ function* walkCode(dir) {
   }
 }
 
-/** True when `rel` (package-relative) is compiled by this tsconfig: matched by its include (default all) and not its exclude. */
 function inTsconfig(cfg, rel) {
   const include = (cfg.include ?? (cfg.files ? [] : ['**/*'])).map(globRegex);
   const exclude = (cfg.exclude ?? []).map(globRegex);
   return ((cfg.files ?? []).includes(rel) || include.some((re) => re.test(rel))) && !exclude.some((re) => re.test(rel));
 }
 
-/**
- * Files outside every workspace package that a task's compiler reads through an import. Per task:
- * build compiles tsconfig.json's files, typecheck every tsconfig*.json's. Each read becomes `$TURBO_ROOT$/<stem>.*`
- * (the module and its type siblings) and, for an extensionless import, `$TURBO_ROOT$/<stem>/**`; an outside file's own
- * relative imports are followed, and a package one of them imports joins the reader's reads. A non-script file (JSON)
- * is hashed as itself; `/// <reference path>` counts as an import. Reads into node_modules, outside the repo or into
- * globalDependencies are not added.
- */
 export function outsideImports(root, pkg, dirs, globalDeps = []) {
   const out = Object.fromEntries(CACHED_TASKS.map((t) => [t, new Set()]));
   const reads = Object.fromEntries(CACHED_TASKS.map((t) => [t, new Set()]));
@@ -289,7 +223,6 @@ export function outsideImports(root, pkg, dirs, globalDeps = []) {
     .filter((f) => /^tsconfig.*\.json$/.test(f))
     .map((f) => ({ f, cfg: looseJson(readFileSync(join(root, pkg.dir, f), 'utf8')) }));
   const workspaceDir = (t) => [...dirs].find((d) => t === d || t.startsWith(`${d}/`));
-  // `pkgDirs` collects packages an outside file imports back into: the reader's hash must cover them too.
   const follow = (fromFile, text, into, seen, pkgDirs, fromOutside) => {
     const specs = [...stripComments(text).matchAll(IMPORT_SPEC), ...text.matchAll(REFERENCE_PATH)].map((m) => m[1]);
     for (const spec of specs) {
@@ -303,7 +236,7 @@ export function outsideImports(root, pkg, dirs, globalDeps = []) {
       if (globalDeps.includes(target)) continue;
       const ext = posix.extname(target);
       if (ext && !/^\.[cm]?[jt]sx?$/.test(ext)) {
-        into.add(`$TURBO_ROOT$/${target}`); // JSON and other data: the file itself
+        into.add(`$TURBO_ROOT$/${target}`);
         continue;
       }
       const stem = ext ? target.slice(0, -ext.length) : target;
@@ -328,7 +261,6 @@ export function outsideImports(root, pkg, dirs, globalDeps = []) {
     if (!tasks.length) continue;
     const found = new Set();
     const back = new Set();
-    // `back`: packages imported only through an outside file (the reader's own reads are the scan's edges).
     follow(`${pkg.dir}/${inPkg}`, readFileSync(file, 'utf8'), found, new Set(), back, false);
     for (const t of tasks) {
       for (const i of found) out[t].add(i);
@@ -338,7 +270,6 @@ export function outsideImports(root, pkg, dirs, globalDeps = []) {
   return { inputs: out, reads };
 }
 
-/** The `<package>#<task>` entries turbo.json must hold so that each task's hash covers what it reads. */
 export function turboReadInputs(root = ROOT) {
   const pkgs = loadPackages(root);
   const dirs = new Set(pkgs.keys());
@@ -369,16 +300,11 @@ export function turboReadInputs(root = ROOT) {
       if (!pkg.scripts[task]) continue;
       const reads = new Set([...scripts.reads[task], ...outside.reads[task]]);
       if (task === 'typecheck' || buildCompilesTests(root, pkg)) for (const d of testReads[pkg.dir] ?? []) reads.add(d);
-      // The reader's own dependency tree is in its hash already (turbo folds in every dependency task's hash).
       const own = closure(pkg.dir).add(pkg.dir);
       const extra = new Set();
       for (const d of reads) for (const x of [d, ...closure(d)]) if (!own.has(x)) extra.add(x);
       if (!extra.size && !outside.inputs[task].size) continue;
       const { inputs = ['$TURBO_DEFAULT$'], dependsOn = [], ...generic } = turbo.tasks[task];
-      // A package read outside the reader's own tree resolves to its built dist (its `exports` types): `^build` does
-      // not build it first, so the reader waits for its build by name (admin's tsc reached @intafaced/ledger-client
-      // through a service source its tests import, and ran before that dist existed). A package dependency would do
-      // it too, but makes the reader money code when the package is ledger-client.
       const built = [...extra]
         .filter((d) => d.startsWith('packages/') && pkgs.get(d)?.scripts.build)
         .map((d) => `${pkgs.get(d).name}#build`);
@@ -399,7 +325,6 @@ export function turboReadInputs(root = ROOT) {
 
 const OWNED_KEY = new RegExp(`#(?:${CACHED_TASKS.join('|')})$`);
 
-/** Problems: an entry missing, stale or extra in turbo.json; a script path turbo cannot hash; a tracked file left out by IGNORED_INPUTS. */
 export function checkTurbo(root = ROOT, { tracked } = {}) {
   const { entries, unhashed, turbo } = turboReadInputs(root);
   const problems = [];

@@ -1,13 +1,3 @@
-/**
- * Change or remove the signed-in user's phone.
- *
- * The number is E.164 and is stored only after the code is confirmed. It is
- * not a sign-in factor, a recovery channel, or a step-up factor: no auth path
- * reads `user_phones`.
- *
- * `PhoneCodeSender` is the port. No provider is installed, so `begin` refuses
- * `auth.change_unwired` and writes nothing until an owner wires one.
- */
 import {
   assertLiveSession,
   consumeStepUp,

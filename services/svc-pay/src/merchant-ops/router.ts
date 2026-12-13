@@ -106,51 +106,22 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
-/**
- * `merchantOps.*`   - the merchant's own operations pages (W15). Scoped to the
- *                     caller's merchant, which is resolved from the signed
- *                     principal and never accepted from the request body.
- * `founderAdmin.ops.*` - operator-only notes. Built from `founderProcedure`
- *                     (never `admin:read`); see namespaces/founder-procedure.ts.
- *
- * Every procedure refuses another merchant's ids with the same answer as an id
- * that does not exist (M1), lists only the caller's rows (M2), and checks the
- * caller's team role on top of the session scope.
- */
 export interface MerchantOpsDeps {
-  /** The pay database. Absent = every merchantOps procedure refuses `pay.merchant_ops_unavailable`. */
   readonly sql?: Sql;
   readonly founderAuthority: FounderAuthority;
-  /** Defaults to the process-wide dispute case store the fraud code already uses. */
   readonly disputes?: DisputeCaseStore;
-  /** Default off. Upload stays refused until both switches are on and a scanner is set. */
   readonly evidence?: DisputeEvidenceGate;
-  /** Hosted payment links. Absent: invoice send refuses, it does not mint a second checkout. */
   readonly invoiceLinks?: InvoiceLinkPort;
   readonly exports?: ExportDeps;
-  /** Ledger balances for a statement export. Absent: that kind refuses. */
   readonly ledger?: ExportDeps['ledger'];
   /** http://localhost webhook URLs. Production leaves this off. */
   readonly webhooksAllowLocalHttp?: boolean;
-  /** Retry window. Unset: retry refuses. No production default. */
   readonly webhookRetry?: WebhookRetryLimit;
-  /** The owner's webhook values (cap, overlap maximum, resend window, retry policy, guide). Each absent is blank. */
   readonly webhookSettings?: WebhookSettings;
-  /** DNS for the add-time address check. Absent: the delivery worker's default. */
   readonly webhookResolver?: WebhookResolver | undefined;
-  /** Chargeback transactions by key, for the read-only dispute funds card. Absent: that read refuses. */
   readonly disputeFundsLedger?: DisputeFundsLedger;
-  /** Email-invite window. Unset: email invite refuses. Account-id invite is unchanged. */
   readonly teamEmailInvite?: TeamEmailInviteLimit;
-  /**
-   * How a freshly queued export gets generated. Default: run it in this process
-   * on the next tick. Tests pass a no-op and drive `processQueued` themselves.
-   */
   readonly exportKick?: (jobId: string, run: () => Promise<boolean>) => void;
-  /**
-   * Decimal places from the asset registry (M-adv-payments-core-07). Absent, or a
-   * null answer, refuses `ledger.asset_precision_unset`. No place count is invented.
-   */
   readonly receiptPlaces?: ReceiptAssetPlaces;
 }
 
@@ -185,7 +156,6 @@ function makeParts(deps: MerchantOpsDeps) {
         notes: new OperatorNotes(sql),
       }
     : null;
-  /** Without a database every procedure refuses closed; none answers empty. */
   const need = () => {
     if (!parts) throw new MerchantOpsError('pay.merchant_ops_unavailable', 'unavailable');
     return parts;
@@ -196,7 +166,6 @@ function makeParts(deps: MerchantOpsDeps) {
 export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
   const read = ownMerchantRead();
   const { need } = makeParts(deps);
-  /** pay:write, or pay:onboard for an active member of a verified business: see team-member-write.ts. */
   const teamMember = teamMemberCheck(() => need().sql);
   const memberWrite = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay', check: teamMember });
   const exit = signedInProcedure({ check: membershipExit });
@@ -206,7 +175,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
       setImmediate(() => void run().catch(() => undefined));
     });
 
-  /** Resolve once per call: the merchant and role of whoever is calling. */
   const callerOf = (ctx: { principal: { userId: string; kid?: string | undefined; mfa?: boolean; sub_account?: string | undefined } }) =>
     resolveMerchantCaller(need().sql, ctx.principal);
   return router({
@@ -222,7 +190,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           ({ ctx }) => wrapOps(async () => need().disputes.summary(await callerOf(ctx))),
           payRefusal,
         ),
-        /** M-disp-02: what a contest would send now, what is missing, and the rail's due date. Writes nothing. */
         reviewDraft: read
           .input(z.object({ disputeId: z.string().trim().min(1).max(200) }))
           .query(({ ctx, input }) =>
@@ -230,14 +197,12 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
               new DisputeEvidenceDraft(need().sql, need().disputeStore).reviewDraft(await callerOf(ctx), input.disputeId),
             ),
           ),
-        /** M-disp-02: plain-words meaning and recommended evidence for a reason category. Static; no merchant data. */
         guidance: read.input(z.object({ reason: z.enum(DISPUTE_REASON_CATEGORIES) })).query(({ ctx, input }) =>
           wrapOps(async () => {
             await callerOf(ctx);
             return disputeGuidance(input.reason);
           }),
         ),
-        /** M-disp-01: where the money is. Reads the chargeback posts by their dispute keys; posts nothing. */
         funds: mountRecord(
           PAY_MERCHANT_OPS_DISPUTES_FUNDS,
           ({ ctx, input }) =>
@@ -292,7 +257,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           ({ ctx, input }) => wrapOps(async () => need().invoices.send(await callerOf(ctx), input)),
           { refusalOf: payRefusal, checks: { teamMember } },
         ),
-        /** M-bill-07: copy a draft into a new draft (same lines, no link, payer email not copied). */
         duplicate: memberWrite
           .input(z.object({ requestId: id, invoiceId: id }))
           .mutation(({ ctx, input }) => wrapOps(async () => need().invoices.duplicate(await callerOf(ctx), input))),
@@ -336,7 +300,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
         ),
       }),
 
-      /** Team-wide sign-in rule (M-plat-org-06). Members read it; only the owner changes it. svc-identity enforces it. */
       security: router({
         get: read.input(z.object({}).strict()).query(({ ctx }) => wrapOps(async () => need().security.get(await callerOf(ctx)))),
         setRequireMfa: memberWrite
@@ -355,7 +318,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           ({ ctx, input }) => wrapOps(async () => need().team.history(await callerOf(ctx), input)),
           payRefusal,
         ),
-        /** Which role the caller holds, so the portal can hide what they cannot do. */
         me: mountRecord(
           PAY_MERCHANT_OPS_TEAM_ME,
           ({ ctx }) =>
@@ -406,7 +368,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
         ),
       }),
 
-      /** M-plat-org-03: the built-in roles and what each can do, read from the role table. Built-in roles have no write. */
       permissions: router({
         catalogue: mountRecord(
           PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE,
@@ -417,7 +378,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
             }),
           payRefusal,
         ),
-        /** Mounted on the read scope on purpose: a read-only caller gets the named refusal too, not a scope error. It never writes. */
         updateRole: read.input(z.object({ role: z.string().trim().min(1).max(32) }).passthrough()).mutation(({ ctx }) =>
           wrapOps(async () => {
             await callerOf(ctx);
@@ -426,7 +386,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
         ),
       }),
 
-      /** M-disp-05: the default risk rules in plain words, from fraud-policy.ts. Read only; enforces nothing. */
       risk: router({
         policy: read.input(z.object({}).strict()).query(({ ctx }) =>
           wrapOps(async () => {
@@ -449,10 +408,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
         ),
       }),
 
-      /**
-       * J-merchant-02 step 6: whether the business is activated, from svc-pay's own status record (activation.ts).
-       * Unconfirmed until a recorded change to active says otherwise; never derived from the verification.
-       */
       activation: router({
         get: mountRecord(
           PAY_MERCHANT_OPS_ACTIVATION_GET,
@@ -476,7 +431,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
             }),
           { refusalOf: payRefusal, checks: { teamMember } },
         ),
-        /** M-rep-01: per kind, the date basis and the columns this caller's role may pick; formats offered. */
         options: read.input(z.object({}).strict()).query(({ ctx }) => wrapOps(async () => reportOptions(await callerOf(ctx)))),
         list: mountRecord(
           PAY_MERCHANT_OPS_EXPORTS_LIST,
@@ -658,7 +612,7 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
 export type MerchantOpsRouter = ReturnType<typeof createMerchantOpsRouter>;
 
 /**
- * The subtree mounted at `founderAdmin.ops` (see namespaces/founder-admin.ts).
+ * External: The subtree mounted at `founderAdmin.ops` (see namespaces/founder-admin.ts).
  * tRPC cannot merge two routers that both define `founderAdmin`, so the notes
  * are handed to the founder-admin router to mount, not merged beside it.
  */

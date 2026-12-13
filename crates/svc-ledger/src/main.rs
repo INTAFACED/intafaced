@@ -62,7 +62,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// The door, built once from the environment, as `index.ts` mounts its doors.
 fn door(
     env: &LedgerEnv,
     store: Store,
@@ -109,7 +108,6 @@ fn door(
     .binding_claimed_names(env.production_posture);
     LedgerDoor::new(DoorConfig {
         internal_secret: str_of("INTERNAL_SERVICE_SECRET"),
-        // `registerS2sHttp(..., { bodyBind: 'require' })`: the live money plane always binds the body.
         body_bind: BodyBind::Require,
         keys,
         tokens: TokenConfig {
@@ -131,18 +129,13 @@ fn door(
         reconcile_statement_timeout_ms: env
             .int("LEDGER_RECONCILE_STATEMENT_TIMEOUT_MS")
             .unwrap_or(reconcile::DEFAULT_STATEMENT_TIMEOUT_MS),
-        // `handleS2sPortfolio` reads `process.env.INDEXER_URL`; nothing in `env.ts` holds it.
         indexer_url: std::env::var("INDEXER_URL").ok(),
         reconciliation_sources: reconciliation_sources(env, s2s, fetch.clone()),
-        // The same wire the approvals client uses.
         fetch,
         posting,
     })
 }
 
-/// `reconciliationSourcesFrom(LEDGER_RECONCILE_OUTSIDE_SNAPSHOT_URL, railStatementUrls, fetch, undefined, { urls:
-/// openItemsUrls, sign })`: a blank snapshot URL leaves an outside-balance control's outside side unset; a rail with an
-/// open-items URL reads svc-pay's open items too, each call signed as svc-ledger for svc-pay.
 fn reconciliation_sources(
     env: &LedgerEnv,
     s2s: service_kit::s2s::S2s,
@@ -180,9 +173,6 @@ fn reconciliation_sources(
     })
 }
 
-/// `env.IDENTITY_URL ? createIdentityApprovalClient(IDENTITY_URL, INTERNAL_SERVICE_SECRET, s2sKey) :
-/// unwiredApprovalConsumer()`: each consume signed by svc-ledger's own key when S2S gives it one, else by the shared
-/// secret (#10112).
 fn approvals(
     env: &LedgerEnv,
     s2s: &service_kit::s2s::S2s,
@@ -241,7 +231,6 @@ fn serve(
         env.flag("DATABASE_SSL"),
     )?;
     let tip = boot::chain_tip(&store).map_err(|e| failed(&e))?;
-    // `JetStreamEventBus.connect({ ..., ownedStreams: ['ledger'] })`: a bus that cannot be reached stops the start.
     let bus = JetStream::connect(
         &str_of("NATS_URL"),
         &str_of("SERVICE_NAME"),
@@ -259,7 +248,6 @@ fn serve(
         producer: str_of("SERVICE_NAME"),
         now_ms: system_ms,
     };
-    // Before the first request, never after: the custody guard, then the startup freeze (it can freeze, never thaw).
     boot::assert_custody_layer_bootable(
         door.store(),
         env.str("LEDGER_CUSTODY_LAYER") == Some("on"),
@@ -277,11 +265,8 @@ fn serve(
         service_name: str_of("SERVICE_NAME"),
         ready_body: String::new(),
     };
-    // The relays the outbox recovery drives: `ledgerFreezeUpdated` and `ledgerTxPosted`.
     let tx_relay = TxRelay(app.wire.posting());
     let relays: Vec<&dyn Relay> = vec![&freeze_relay, &tx_relay];
-    // Outbox recovery is not inside the startup policy: that path only freezes. Committed, unsent intents drain here,
-    // then on the timer below.
     if let Err(e) = boot::recover_outbox(app.wire.store(), &relays) {
         log.error(
             vec![("err", Json::str(failed(&e)))],
@@ -309,7 +294,6 @@ fn serve(
         ],
         "svc-ledger ready",
     );
-    // Loud, because a process that came up frozen looks like a healthy one in every graph but the one nobody watches.
     if freeze_at_boot.frozen {
         log.error(
             vec![
@@ -332,7 +316,6 @@ fn serve(
         );
     }
 
-    // `RECONCILE_CRON_MINUTES` is the owner's; blank refuses the start (the env check), never an invented cadence.
     let cron_minutes = env.int("RECONCILE_CRON_MINUTES").ok_or(
         "RECONCILE_CRON_MINUTES is required: the owner publishes the reconciliation cadence",
     )?;
@@ -362,8 +345,6 @@ fn serve(
     Ok(())
 }
 
-/// `setInterval(() => ledger.recoverUnpublishedOutbox(), OUTBOX_RECOVER_MS)`: a failed recovery is logged and the
-/// next tick retries. One recovery at a time.
 fn outbox_timer(store: &Store, relays: &[&dyn Relay], stop: &AtomicBool, log: &Logger) {
     while wait(Duration::from_millis(OUTBOX_RECOVER_MS), stop) {
         if let Err(e) = boot::recover_outbox(store, relays) {
@@ -375,7 +356,6 @@ fn outbox_timer(store: &Store, relays: &[&dyn Relay], stop: &AtomicBool, log: &L
     }
 }
 
-/// Sleeps `every`, in short steps so a stop is seen; false once the process is stopping.
 fn wait(every: Duration, stop: &AtomicBool) -> bool {
     let step = Duration::from_millis(200);
     let started = Instant::now();
@@ -388,9 +368,6 @@ fn wait(every: Duration, stop: &AtomicBool) -> bool {
     true
 }
 
-/// `setInterval(() => runScheduledReconciliationTick(...), RECONCILE_CRON_MINUTES * 60_000)`: one state for the life of
-/// the timer, so backoff spans ticks. A tick whose due freeze did not land is logged; the next one tries again. The
-/// due-controls part of the tick is the `controls` slice's.
 fn reconcile_timer(
     door: &LedgerDoor,
     cron_minutes: i64,
@@ -418,8 +395,6 @@ fn reconcile_timer(
     }
 }
 
-/// #10112: the approvals client `door` builds signs its consume with svc-ledger's own key under `S2S_AUTH_MODE=keypair`,
-/// and svc-identity's verifier, keypair only, accepts it as svc-ledger's; with no key it signs with the shared secret.
 #[cfg(test)]
 mod approval_keys {
     #![allow(
@@ -501,7 +476,6 @@ mod approval_keys {
         }
     }
 
-    /// The one request the client `door` would build sends, as it went on the wire.
     fn sent(env: &LedgerEnv) -> HttpRequest {
         let s2s = s2s_from_env(
             env.str("S2S_AUTH_MODE").unwrap_or_default(),
@@ -532,7 +506,6 @@ mod approval_keys {
         sent[0].clone()
     }
 
-    /// svc-identity's `verifyServiceRequest` fed the request exactly as sent.
     fn judged(req: &HttpRequest, mode: Mode) -> (Option<String>, Option<&'static str>) {
         let verifier = ServiceVerifier::new(
             "svc-identity",

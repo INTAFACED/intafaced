@@ -1,7 +1,3 @@
-// volt-room: /pay/refunds
-// volt-room: /pay/refunds/:refundId
-// volt-room: portal:refunds
-// volt-room: portal:refund
 import { PaymentCell } from '../payments/PaymentCell';
 import { RefundsIssuedValue } from '../payments/RefundsIssued';
 import { Button } from '@intafaced/ui/lit';
@@ -61,7 +57,6 @@ const potWords = (t: Words, pot: NonNullable<RefundItem['ledgerEffect']>['pot'])
         ? t('rfPot_userAvailable')
         : t('rfPot_unknown');
 
-/** `/pay/refunds` on the record-list template, for the business the access resolved. */
 export function RefundsRoom({ portal }: { portal: PortalApi }) {
   return (
     <RecordListRoom need="payments.read">
@@ -70,12 +65,10 @@ export function RefundsRoom({ portal }: { portal: PortalApi }) {
   );
 }
 
-/** `/pay/refunds/:id` on the record-list template: one refund's own page. */
 export function RefundRoom({ portal, refundId }: { portal: PortalApi; refundId: string }) {
   return <RecordListRoom need="payments.read">{() => ({ detail: <RefundDetail portal={portal} refundId={refundId} /> })}</RecordListRoom>;
 }
 
-/** `/pay/refunds`: every refund on the account. A refund starts from a payment, never from typing an id. */
 function Refunds({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
@@ -122,7 +115,6 @@ function Refunds({ portal, merchantId }: { portal: PortalApi; merchantId: string
   const captured = snap?.captured.find((a) => a.assetCode === asset)?.amount ?? null;
   const rate = refunded !== null && captured !== null ? refundRate(refunded, captured) : null;
   const n = newest.resource.status === 'ready' ? newest.resource.data : null;
-  // Reversed refunds never reached the customer, so the count leaves them out and says how many there were.
   const done = n ? n.items.filter((r) => r.status !== 'reversed') : [];
   const reversed = n ? n.items.length - done.length : 0;
   return (
@@ -251,7 +243,6 @@ function Refunds({ portal, merchantId }: { portal: PortalApi; merchantId: string
   );
 }
 
-/** `/pay/refunds/:id`: what went back to the customer, from where, and what happened to it. */
 function RefundDetail({ portal, refundId }: { portal: PortalApi; refundId: string }) {
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;

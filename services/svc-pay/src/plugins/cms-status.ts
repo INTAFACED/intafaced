@@ -1,6 +1,3 @@
-/**
- * pay.plugins CMS family status — honest §13 surface for integrators.
- */
 import {
   CMS_PLUGIN_FAMILIES,
   CMS_PLUGIN_SOCKET,
@@ -32,7 +29,6 @@ function familyStatus(family: CmsPluginFamily): CmsPluginFamilyStatus {
   return { family, shipped: false, refuse: refuseCmsPlugin(family) };
 }
 
-/** Full CMS plugin honesty board — WooCommerce shipped; Magento/OpenCart refuse. */
 export function describeCmsPluginStatus(): CmsPluginStatusSummary {
   return {
     socket: CMS_PLUGIN_SOCKET,

@@ -7,10 +7,6 @@ import { refundsIssuedTotals } from './model';
 
 export type RefundsWindow = 'today' | '7d' | '30d';
 
-/**
- * Refunds made in a window, read from the refunds list. The headline "refunded" figure counts a refund on the day its
- * payment was taken, so this is the figure for "what did I give back today".
- */
 export function RefundsIssuedValue({ portal, merchantId, when }: { portal: PortalApi; merchantId: string; when: RefundsWindow }) {
   const { t } = portalCopy.useCopy();
   const range = dateRange(when, Date.now());

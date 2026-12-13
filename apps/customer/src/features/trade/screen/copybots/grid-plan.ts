@@ -1,6 +1,3 @@
-// The level prices a spot grid would use, for the wizard's preview only: the service plans the real levels and its
-// answer replaces this one. Same rule as svc-trade grid/plan.ts: evenly spaced from lower to upper inclusive, each
-// rounded down onto the market's price step. Exact decimals throughout; nothing here is a number of money.
 import { dec, str } from '../../../../data/decimal';
 
 export type GridPreview = { kind: 'levels'; prices: string[] } | { kind: 'none' };
@@ -32,7 +29,6 @@ export function previewGridPrices(input: {
   return { kind: 'levels', prices };
 }
 
-/** The grid count as typed: a whole number, or null when blank or not a whole number (the service then names the field). */
 export function parseGridCount(text: string): number | null {
   const trimmed = text.trim();
   return /^\d{1,4}$/.test(trimmed) ? Number(trimmed) : null;

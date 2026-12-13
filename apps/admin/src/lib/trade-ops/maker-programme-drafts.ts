@@ -1,10 +1,5 @@
 import type { MemberInput, MemberStatus, PlanInput, TermsInput, Typed } from './maker-programme-model';
 
-/**
- * A draft as the browser sent it, read into the model's input shape, or null when it is not that shape. Every value is
- * a string or null; a blank stays blank so the model refuses it by name. Nothing is filled in.
- */
-
 type R = Record<string, unknown>;
 const obj = (v: unknown): R | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as R) : null);
 const typed = (v: unknown): Typed | undefined => (v === null || v === undefined ? null : typeof v === 'string' ? v : undefined);

@@ -5,10 +5,6 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
 const zoneName = (zone: Preferences['timeZone']): string | undefined =>
   zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
 
-/**
- * "17 Oct, 21:43" ("17 Oct 2025, 21:43" in another year) in the viewer's own clock unless they picked UTC or UTC+8 in
- * Settings, in which case the zone is named. English uses day-month order, never "10/17/2026, 9:43 PM".
- */
 export function payTimeText(
   value: string,
   locale: string,

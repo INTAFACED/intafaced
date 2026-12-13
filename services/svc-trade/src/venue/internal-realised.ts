@@ -1,19 +1,3 @@
-/**
- * ONE PERSON'S REALISED TRADING RESULT, FOR svc-bank's "pay yourself" (J-bank-31 #2 #7):
- * `GET /internal/venue/realised?userId=<id>&asset=<asset>&since=<iso>[&until=<iso>]`.
- *
- * Paying yourself moves what your trading realised, as the venue reports it, never a figure we keep. This read takes the
- * main venue accounts whose owner wallet signed an action this person prepared through the door (`ownerSignedAccounts`;
- * a sub-account's result is not withdrawable from the main account, so it is left out), reads each account's fills from
- * the venue in [since, until), and adds up the realised result the venue reports on each closing fill of a market quoted
- * in `asset` (an opening fill reports none). The sum may be negative: a week that lost money. Each account is listed with
- * its owner wallet, its own sum and the venue's as-of time; the answer's as-of time is the oldest of them. Read only: it
- * prepares, sends and posts nothing.
- *
- * Only svc-bank may call it (service credentials). The door off answers 503 `trade.venue.door_off`; the venue down or
- * refusing answers 503 with its typed code, never 0, so a read that failed is never "no profit". Amounts are decimal
- * strings.
- */
 import type { FastifyInstance } from 'fastify';
 import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
@@ -21,7 +5,7 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { VenueRefusalError, type UserVenueAccount, type UserVenueFill } from '@intafaced/venue-contracts';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
-export const INTERNAL_REALISED_CALLERS: ReadonlySet<string> = new Set(['svc-bank']);
+const INTERNAL_REALISED_CALLERS: ReadonlySet<string> = new Set(['svc-bank']);
 const USER_ID = /^[A-Za-z0-9_:.@-]{1,128}$/;
 const ASSET = /^[A-Z0-9]{2,12}$/;
 
@@ -35,7 +19,6 @@ export interface RealisedRead {
   readonly accounts: readonly { readonly owner: string; readonly realised: string; readonly asOf: string }[];
 }
 
-/** The venue reads this needs: its id, its markets' quote assets and an account's fills. A `UserVenue` is one. */
 export interface RealisedVenue {
   readonly venue: { readonly id: string };
   markets(scope: null): Promise<{ readonly value: readonly { readonly symbol: string; readonly quoteAsset: string }[] }>;
@@ -48,8 +31,7 @@ export interface RealisedDeps {
   readonly now: () => Date;
 }
 
-/** The person's realised result in `asset` on their main venue accounts, from `since` up to (not including) `until`. */
-export async function readRealised(deps: RealisedDeps, userId: string, asset: string, since: Date, until: Date): Promise<RealisedRead> {
+async function readRealised(deps: RealisedDeps, userId: string, asset: string, since: Date, until: Date): Promise<RealisedRead> {
   const venue = await deps.venue();
   const venueId = venue.venue.id;
   const accounts = (await deps.store.ownerSignedAccounts(userId, venueId)).filter((a) => a.subAccount === null);

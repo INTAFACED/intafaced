@@ -308,7 +308,7 @@
     font-weight: 700;
   }
   .pd-blotter .lt-table-scroll {
-    margin-inline: -1rem;
+    margin-inline: calc(-1 * var(--pd-inset));
     max-inline-size: none;
   }
   /* The redesign's lists: the first cell 16px in from the panel's edge (the list's own 1px edge counted), and the first

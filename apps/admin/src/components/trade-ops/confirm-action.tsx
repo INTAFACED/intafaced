@@ -17,23 +17,14 @@ import {
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * One consequential action: say what it will do, ask for a reason (written to the audit), send once, and show the
- * result in words. No optimistic success: the dialog stays open on a refusal or an unknown result.
- * It never retries by itself: after "Result unknown" the operator must read the state again.
- */
 export function ConfirmAction(props: {
   trigger: string;
   title: string;
-  /** What will change on the book, in plain words. */
   consequence: ReactNode;
   confirmLabel: string;
-  /** danger = red sell-style button. */
   tone?: 'default' | 'danger';
-  /** Minimum reason length. 0 hides the reason field. */
   reasonMin?: number;
   triggerVariant?: 'primary' | 'secondary' | 'ghost' | 'sell';
-  /** The word on the green badge after success. Default "Applied". */
   doneText?: string;
   disabled?: boolean;
   disabledReason?: string;
@@ -45,8 +36,6 @@ export function ConfirmAction(props: {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Outcome<unknown> | null>(null);
-  // The words shown when the dialog opened stay fixed: a successful action refreshes the page behind it, and the
-  // title must not flip to the opposite action (Stop -> "Resume the trade module?") while the result is on screen.
   const [opened, setOpened] = useState<{ title: string; consequence: ReactNode } | null>(null);
   const title = opened?.title ?? props.title;
   const consequence = opened?.consequence ?? props.consequence;

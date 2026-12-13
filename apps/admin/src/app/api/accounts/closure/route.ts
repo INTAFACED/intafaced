@@ -20,14 +20,6 @@ import {
   IDENTITY_ACCOUNT_CONTROLS_CLOSURE_HISTORY,
 } from '@intafaced/contracts/identity-account-controls-procedures';
 
-/**
- * Staff close and reopen of one account (J-ops-console-04 #7).
- *
- * GET reads identity's closure state for an account (`?id=`), or its closure history (`?id=&history=true&limit=`).
- * POST runs one step of a two-founder request: the first founder proposes at identity, a different person approves the
- * same account, version, reason code and reason, and identity's closure spends the approval once.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {

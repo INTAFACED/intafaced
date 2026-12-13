@@ -1,23 +1,3 @@
-/**
- * THE BETA'S NIGHTLY BACKUP (#12400): the beta's Postgres and the files that say who was invited, granted and funded
- * lived on one disk with no copy. Once a day, at the first round after BETA_BACKUP_AT (UTC), the supervisor
- * (beta-host.mjs serve) runs one backup:
- *
- *   1. the stack's Postgres, every database and its roles, with the backup script the hosted beta uses
- *      (tooling/infra/backup/pg-backup.sh, its own restore test in Docker), and the beta's state files (STATE_FILES),
- *      each with its checksum, into ~/.intafaced/beta/backups/<UTC stamp>/; the newest KEEP_LOCAL are kept;
- *   2. off the box: `restic backup` into the repository ~/.intafaced/beta/backup.env names (readBackupEnv:
- *      RESTIC_REPOSITORY, with RESTIC_PASSWORD_FILE or RESTIC_PASSWORD, and the store's own credentials, restic's own
- *      variables), encrypted by restic with that password; a daily copy is kept for KEEP_DAYS days;
- *   3. the restore test: the copy is read back from where it went (`restic restore` into a scratch folder; the local
- *      copy when nothing is off the box), every checksum is checked, every state file parses, and the database dump is
- *      restored into a scratch database on the stack's own server, whose tables are counted against the live one's,
- *      then dropped.
- *
- * What happened is ~/.intafaced/beta/backup.json; `beta-host.mjs status` prints it with the beta's limits (backupLimit).
- * A backup with no off-box destination set still runs and is read back locally, and its line says `warn` until the
- * owner sets one: a copy on the same disk does not survive the disk.
- */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -26,17 +6,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localPgBin } from '../scripts/local-test-state.mjs';
 
-/** The daily slot (UTC, HH:MM): 19:17 UTC, 03:17 in Bali, the beta's quietest hour and before the 20:00 move. */
 export const BETA_BACKUP_AT = '19:17';
-/** A backup that failed is tried again at the first round this long after its attempt, the same night. */
 const RETRY_AFTER_MS = 2 * 60 * 60_000;
-/** A last good backup older than this is `warn`: one night was missed. */
 const STALE_AFTER_MS = 26 * 60 * 60_000;
 export const KEEP_LOCAL = 3;
 const KEEP_DAYS = 14;
-/** The beta's state files, in ~/.intafaced/beta: who was invited, granted, funded on the testnet, reported, served. */
 const STATE_FILES = ['invited.json', 'granted.json', 'testnet-funded.json', 'reports.json', 'served.json'];
-/** The stack's own files a restore needs, in its state folder: the database's roles' and the services' keys. */
 const STACK_FILES = ['secrets.json'];
 const DB = 'intafaced_local_test';
 const DB_ADMIN = 'local_test_admin';
@@ -60,7 +35,6 @@ const stampOf = (ms) =>
     .replace(/[-:]/g, '')
     .replace(/\.\d+Z$/, 'Z');
 
-/** The start of the latest daily slot `at` (HH:MM, UTC) at or before `now` (ms). */
 function backupSlot(now, at = BETA_BACKUP_AT) {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(at);
   if (!m) throw new Error(`beta: BETA_BACKUP_AT must be HH:MM in UTC, not "${at}"`);
@@ -69,7 +43,6 @@ function backupSlot(now, at = BETA_BACKUP_AT) {
   return slot <= now ? slot : slot - 86_400_000;
 }
 
-/** Whether a backup is due now: none good since the latest slot, and none tried in the last RETRY_AFTER_MS. */
 export function backupDue({ record, now, at = BETA_BACKUP_AT }) {
   const slot = backupSlot(now, at);
   const lastOk = Date.parse(record?.lastOkAt ?? '');
@@ -78,7 +51,6 @@ export function backupDue({ record, now, at = BETA_BACKUP_AT }) {
   return !(Number.isFinite(tried) && tried >= slot && now - tried < RETRY_AFTER_MS);
 }
 
-/** Where the copy goes off the box: restic's own repository variable, or null when the owner has set none. */
 function offBoxRepository(env) {
   const repo = String(env.RESTIC_REPOSITORY ?? '').trim();
   if (!repo) return null;
@@ -89,7 +61,6 @@ function offBoxRepository(env) {
   return repo;
 }
 
-/** The stack's Postgres, as its admin: the port from the stack's record, the password from its secrets. */
 function pgEnv(state, env) {
   const port = readJson(path.join(state, 'LOCAL-TEST-STACK.json'))?.database?.port;
   const password = readJson(path.join(state, 'secrets.json'))?.pgAdmin;
@@ -132,7 +103,6 @@ const tableCount = (exec, env, db) =>
     ).trim(),
   );
 
-/** Write one backup into `backups/<stamp>/` (via `.partial`); returns its folder. */
 function writeBackup({ root, state, backups, now, exec, pg }) {
   const stamp = stampOf(now);
   const work = path.join(backups, `${stamp}.partial`);
@@ -164,7 +134,6 @@ function writeBackup({ root, state, backups, now, exec, pg }) {
   return done;
 }
 
-/** Check a copy read back from where it went: every checksum, every state file, and the dump restored and counted. */
 function restoreCheck(copy, { exec = defaultExec, pg, liveTables }) {
   const files = path.join(copy, 'files');
   for (const line of fs.readFileSync(path.join(files, 'SHA256SUMS'), 'utf8').split('\n').filter(Boolean)) {
@@ -198,10 +167,6 @@ function restoreCheck(copy, { exec = defaultExec, pg, liveTables }) {
   }
 }
 
-/**
- * One backup now: write it, send it off the box, read it back and restore it. Records the outcome in backup.json and
- * returns it; never throws.
- */
 export function runBackup({ root, state, now = Date.now(), env = process.env, exec = defaultExec, scratch = os.tmpdir() }) {
   const { backups, record: recordFile } = backupPaths(root);
   const before = readJson(recordFile, {});
@@ -217,7 +182,6 @@ export function runBackup({ root, state, now = Date.now(), env = process.env, ex
     let copy = done;
     if (repo) {
       const restic = { env };
-      // A new repository is made once; restic's exit code 10 is "no repository there" (restic 0.17 and later).
       const opened = exec('restic', ['cat', 'config'], restic);
       if (opened.status === 10) must(exec, 'restic', ['init'], restic, 'creating the off-box repository');
       else if (opened.status !== 0) must(exec, 'restic', ['cat', 'config'], restic, 'opening the off-box repository');
@@ -261,7 +225,6 @@ function dirBytes(dir) {
 
 const hhmm = (iso) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 
-/** The backup's line among the beta's limits: `ok` only for a good copy off the box within STALE_AFTER_MS. */
 export function backupLimit(record, now = Date.now()) {
   const name = 'backup';
   if (!record?.at) return { name, state: 'warn', line: 'backup: none yet; the first runs at the first round after 19:17 UTC' };
@@ -278,11 +241,6 @@ export function backupLimit(record, now = Date.now()) {
   return { name, state: 'ok', line: `backup: ${what}` };
 }
 
-/**
- * The off-box destination's settings, kept on the box only, outside every checkout: `NAME=value` lines in
- * ~/.intafaced/beta/backup.env (mode 600), restic's own variables (RESTIC_REPOSITORY, RESTIC_PASSWORD_FILE and the
- * store's credentials). Missing: none.
- */
 export function readBackupEnv(file) {
   let text;
   try {
@@ -300,7 +258,6 @@ export function readBackupEnv(file) {
 
 const backupEnvFile = (root) => path.join(root, 'backup.env');
 
-/** `node tooling/beta/beta-backup.mjs run [--root <dir>]`: one backup now; exit 0 only when it went off the box and read back. */
 async function main(argv) {
   const [cmd, ...rest] = argv;
   if (cmd !== 'run') {

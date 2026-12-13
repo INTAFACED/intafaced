@@ -1,7 +1,6 @@
 import { registerRefusals } from '../../refusal';
 import { categoryCopy } from './category-copy';
 
-/** Plain words for the refusals choosing a category, or paying under one, can meet. The codes never reach the screen. */
 registerRefusals({
   'pay.business_category_policy_unset': () => categoryCopy.t('rUnset'),
   'pay.category_policy_changed': () => categoryCopy.t('rChanged'),

@@ -1,4 +1,3 @@
-// volt-room: /invite
 import { useRef, useState } from 'react';
 import { useEventListener, useMounted } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';
@@ -37,6 +36,8 @@ import {
   IDENTITY_AFFILIATES_ATTACH_WINDOW,
   IDENTITY_AFFILIATES_SHARE_HITS,
 } from '@intafaced/contracts/identity-affiliates-procedures';
+import { Stamp } from '../../shared/Stamp';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Context = { client: ApiClient; owner: string | null; token: string | null; url: string; generation: number };
 type Original = Context & { owner: string; capability: string };
@@ -61,7 +62,6 @@ const REFUSAL_COPY = {
   'referral.attach_window_closed': 'refusalWindowClosed',
   'referral.attach_window_unset': 'refusalWindowNotSet',
 } as const satisfies Record<ReferralRefusal, string>;
-/** A share tag's named refusals (RC-campaigns-06); anything else reads as a plain refusal with its code. */
 const SHARE_REFUSAL_TITLE: Record<string, 'tagInvalid' | 'tagRevoked' | 'tagUnknown' | 'tagOff' | 'tagBusy'> = {
   'share.tag_invalid': 'tagInvalid',
   'share.revoked': 'tagRevoked',
@@ -71,7 +71,6 @@ const SHARE_REFUSAL_TITLE: Record<string, 'tagInvalid' | 'tagRevoked' | 'tagUnkn
   'share.rate_unset': 'tagOff',
   'share.rate_limited': 'tagBusy',
 };
-/** A link that could not attach for these reasons can still be asked for through a reviewed change (J-campaigns-05 #5). */
 const REVIEWABLE = new Set<string>(['referral.attach_window_closed', 'referral.attach_window_unset', 'referral.already_set']);
 
 export function Invitation() {
@@ -80,7 +79,6 @@ export function Invitation() {
   const { t, languageFor } = copy.useCopy();
   const search = new URLSearchParams(location.search);
   const tag = search.get('token') ? null : search.get('tag');
-  // A signed share tag counts its visit first; its link then works as a `?token=` link does (J-campaigns-05 #2).
   const visit = useShareVisit(api, tag);
   const capability = search.get('token') ?? (visit.status === 'ready' ? visit.data.token : null);
   const parsed = z.string().guid().safeParse(capability);
@@ -178,7 +176,6 @@ export function Invitation() {
   function departed() {
     const previous = version.current;
     if (previous.url === location.href) return;
-    // Observe each departure before React can batch an A→B→A URL into A.
     const next = { ...previous, url: location.href, generation: previous.generation + 1 };
     version.current = next;
     current.current = next;
@@ -345,7 +342,9 @@ export function Invitation() {
           <div>
             <dt>{t('started')}</dt>
             <dd lang="zxx">
-              <time dateTime={record.createdAt}>{record.createdAt}</time>
+              <time dateTime={record.createdAt}>
+                <Stamp at={record.createdAt} />
+              </time>
             </dd>
           </div>
           <div>
@@ -395,7 +394,7 @@ export function Invitation() {
         <section data-testid="invitation__card" className="lt-stack" role="alert">
           <h2>{t(SHARE_REFUSAL_TITLE[visit.failure.code ?? ''] ?? 'tagRefused')}</h2>
           <p className="lt-hint">{t('tagRefusedBody')}</p>
-          {visit.failure.code && <p lang="zxx">{visit.failure.code}</p>}
+          {visit.failure.code && <RefusalReference code={visit.failure.code} />}
         </section>
       )}
       {tag && visit.status === 'ready' && (
@@ -509,7 +508,7 @@ export function Invitation() {
           <FailureNote result={unknownFailure} />
           {unknownFailure.code && (
             <p lang="zxx">
-              HTTP {unknownFailure.status} · {unknownFailure.code}
+              HTTP {unknownFailure.status} · <RefusalReference code={unknownFailure.code} />
             </p>
           )}
         </div>
@@ -525,7 +524,7 @@ export function Invitation() {
             <div>
               <p lang="und">{receipt.answer.message}</p>
               <p lang="zxx">
-                HTTP {receipt.answer.status} · {receipt.answer.code}
+                HTTP {receipt.answer.status} · <RefusalReference code={receipt.answer.code} />
               </p>
             </div>
           )}
@@ -590,7 +589,9 @@ export function Invitation() {
                   <div>
                     <dt>{t('attributedAt')}</dt>
                     <dd lang="zxx">
-                      <time dateTime={visibleRead.data.attributedAt}>{visibleRead.data.attributedAt}</time>
+                      <time dateTime={visibleRead.data.attributedAt}>
+                        <Stamp at={visibleRead.data.attributedAt} />
+                      </time>
                     </dd>
                   </div>
                 </dl>
@@ -621,7 +622,6 @@ export function Invitation() {
   );
 }
 
-/** How long this account may still attach a referrer through a link, as the service measures it (J-campaigns-05 #4-#5). */
 function AttachWindowNote() {
   const { api } = useSession();
   const { t, requestedLocale } = copy.useCopy();

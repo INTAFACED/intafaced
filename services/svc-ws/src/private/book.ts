@@ -1,29 +1,12 @@
 import type { PrivateOrderUpdate, PrivatePositionUpdate } from './hub.js';
 
-/**
- * READ PORT FOR PRIVATE SNAPSHOTS.
- *
- * The hub is push-only; it does not remember open orders. After reconnect the
- * client has no book unless something reads current open rows. This port is
- * that read — injected in tests, HTTP to svc-trade private REST in production.
- *
- * Never invents a mid or a price. Decimal strings on the wire; a JSON number
- * fails the parse and the snapshot is empty rather than coerced.
- */
 export interface PrivateBookPort {
   listOpenOrders(input: { accessToken: string; userId: string }): Promise<readonly PrivateOrderUpdate[]>;
   listOpenPositions(input: { accessToken: string; userId: string }): Promise<readonly PrivatePositionUpdate[]>;
-  /**
-   * Strict open-positions read for the positions-stream seed.
-   * Throws {@link PrivateBookError} on a failed fetch, timeout, non-2xx,
-   * unparseable JSON, a non-array body, or any row `parseOpenPosition` refuses.
-   * Optional so a port that only lists still compiles. The positions seed stays
-   * unwired when this method is absent — a cold subscribe then refuses.
-   */
   readOpenPositions?(input: { accessToken: string; userId: string }): Promise<readonly unknown[]>;
 }
 
-class PrivateBookError extends Error {
+export class PrivateBookError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'PrivateBookError';
@@ -82,12 +65,7 @@ function textOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
-/**
- * Map one REST open-order row (CCXT `presentCcxtOrder` or tRPC `presentOrder`)
- * onto the same shape private deltas already use. `userId` comes from the
- * verified socket principal — never from the body.
- */
-function parseOpenOrder(raw: unknown, userId: string): PrivateOrderUpdate {
+export function parseOpenOrder(raw: unknown, userId: string): PrivateOrderUpdate {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new PrivateBookError('open order row is not an object');
   }
@@ -117,7 +95,7 @@ function parseOpenOrder(raw: unknown, userId: string): PrivateOrderUpdate {
   };
 }
 
-function parseOpenPosition(raw: unknown, userId: string): PrivatePositionUpdate {
+export function parseOpenPosition(raw: unknown, userId: string): PrivatePositionUpdate {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new PrivateBookError('open position row is not an object');
   }
@@ -155,14 +133,12 @@ function parseOpenPosition(raw: unknown, userId: string): PrivatePositionUpdate 
   };
 }
 
-function parseOpenOrderList(body: unknown, userId: string): PrivateOrderUpdate[] {
+export function parseOpenOrderList(body: unknown, userId: string): PrivateOrderUpdate[] {
   if (!Array.isArray(body)) throw new PrivateBookError('open orders body is not an array');
-  // A dropped row would make the reconnect snapshot look complete or empty.
-  // Refuse the read so hydration names the unavailable book instead.
   return body.map((row) => parseOpenOrder(row, userId));
 }
 
-export function parseOpenPositionList(body: unknown, userId: string): PrivatePositionUpdate[] {
+function parseOpenPositionList(body: unknown, userId: string): PrivatePositionUpdate[] {
   if (!Array.isArray(body)) throw new PrivateBookError('open positions body is not an array');
   return body.map((row) => parseOpenPosition(row, userId));
 }
@@ -173,14 +149,6 @@ export interface HttpPrivateBookPortOptions {
   readonly fetch?: typeof globalThis.fetch;
 }
 
-/**
- * svc-trade private REST: `GET /api/v1/orders/open` and `GET /api/v1/positions`.
- *
- * Forwards the socket's access token. The process still holds no edge principal
- * secret and no service secret — it is a user-scoped read, same token the
- * client already presented on upgrade. Non-OK / unreachable → empty list
- * (honest miss, not a fabricated book).
- */
 export class HttpPrivateBookPort implements PrivateBookPort {
   readonly #baseUrl: string;
   readonly #timeoutMs: number;
@@ -193,38 +161,21 @@ export class HttpPrivateBookPort implements PrivateBookPort {
   }
 
   async listOpenOrders(input: { accessToken: string; userId: string }): Promise<readonly PrivateOrderUpdate[]> {
-    const body = await this.#get('/api/v1/orders/open', input.accessToken);
-    if (body === null) return [];
-    try {
-      return parseOpenOrderList(body, input.userId);
-    } catch {
-      return [];
-    }
+    return parseOpenOrderList(await this.#get('/api/v1/orders/open', input.accessToken), input.userId);
   }
 
   async listOpenPositions(input: { accessToken: string; userId: string }): Promise<readonly PrivatePositionUpdate[]> {
-    const body = await this.#get('/api/v1/positions', input.accessToken);
-    if (body === null) return [];
-    try {
-      return parseOpenPositionList(body, input.userId);
-    } catch {
-      return [];
-    }
+    return parseOpenPositionList(await this.#get('/api/v1/positions', input.accessToken), input.userId);
   }
 
-  /**
-   * Same `GET /api/v1/positions` as {@link listOpenPositions}, but a miss is a
-   * throw. The positions stream must not store that miss as an empty book.
-   * Returns the raw JSON rows after every row has passed `parseOpenPosition`.
-   */
   async readOpenPositions(input: { accessToken: string; userId: string }): Promise<readonly unknown[]> {
-    const body = await this.#getStrict('/api/v1/positions', input.accessToken);
+    const body = await this.#get('/api/v1/positions', input.accessToken);
     if (!Array.isArray(body)) throw new PrivateBookError('open positions body is not an array');
     for (const row of body) parseOpenPosition(row, input.userId);
     return body;
   }
 
-  async #getStrict(path: string, accessToken: string): Promise<unknown> {
+  async #get(path: string, accessToken: string): Promise<unknown> {
     let response: Response;
     try {
       response = await this.#fetch(`${this.#baseUrl}${path}`, {
@@ -232,31 +183,13 @@ export class HttpPrivateBookPort implements PrivateBookPort {
         signal: AbortSignal.timeout(this.#timeoutMs),
       });
     } catch (err) {
-      throw new PrivateBookError(err instanceof Error ? err.message : 'open positions read failed');
+      throw new PrivateBookError(err instanceof Error ? err.message : `${path} read failed`);
     }
-    if (!response.ok) throw new PrivateBookError(`open positions read failed: HTTP ${response.status}`);
+    if (!response.ok) throw new PrivateBookError(`${path} read failed: HTTP ${response.status}`);
     try {
       return await response.json();
     } catch {
-      throw new PrivateBookError('open positions body is not JSON');
-    }
-  }
-
-  async #get(path: string, accessToken: string): Promise<unknown | null> {
-    let response: Response;
-    try {
-      response = await this.#fetch(`${this.#baseUrl}${path}`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        signal: AbortSignal.timeout(this.#timeoutMs),
-      });
-    } catch {
-      return null;
-    }
-    if (!response.ok) return null;
-    try {
-      return await response.json();
-    } catch {
-      return null;
+      throw new PrivateBookError(`${path} body is not JSON`);
     }
   }
 }

@@ -53,7 +53,6 @@ export async function signInWithPasskey(
     (json.allowCredentials && new Set(json.allowCredentials.map((item) => item.id)).size !== json.allowCredentials.length)
   )
     return authoredRefusal('uncertain', { key: 'unverifiedWrite' });
-  // The original options reply is known; a departed view may not start a browser ceremony.
   intent.optionsReceived(options);
   if (!active()) return changed();
   try {
@@ -109,7 +108,6 @@ export async function signInWithPasskey(
   }
 }
 
-/** A passkey answer in the shape `auth.stepUpPay` takes. */
 export type PasskeyAssertion = {
   id: string;
   rawId: string;
@@ -120,12 +118,6 @@ export type PasskeyAssertion = {
 type Failed = Extract<ApiResult<never>, { ok: false }>;
 const passkeyFailure = (code: string, reason: Failed['reason'] = 'error'): Failed => ({ ok: false, reason, message: code, code });
 
-/**
- * Asks the person's passkey to confirm a payment. The identity service issues a single-use challenge for this person
- * (`auth.stepUpOptions`); the browser signs it; the answer goes back to `auth.stepUpPay` and nowhere else. Nothing here
- * ends the session on a refusal of the assertion itself (`auth.webauthn_invalid`); any other 401 is the normal sign-out path. A failure carries a `portal.passkey_*` code
- * the caller words itself.
- */
 export async function requestPasskeyAssertion(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<PasskeyAssertion>> {
   if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials?.get)
     return passkeyFailure('portal.passkey_unavailable', 'not_supported');
@@ -134,10 +126,6 @@ export async function requestPasskeyAssertion(api: ApiClient, signal?: AbortSign
   return signAssertion(options.data, signal);
 }
 
-/**
- * Asks the person's passkey where a form takes their password. Signed out, the challenge is the sign-in page's for the name
- * they typed; signed in, it is their own session's. Fails as `requestPasskeyAssertion` does.
- */
 export async function requestOwnerPasskey(api: ApiClient, identifier?: string): Promise<ApiResult<PasskeyAssertion>> {
   if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials?.get)
     return passkeyFailure('portal.passkey_unavailable', 'not_supported');
@@ -148,7 +136,6 @@ export async function requestOwnerPasskey(api: ApiClient, identifier?: string): 
   return options.ok ? signAssertion(options.data) : options;
 }
 
-/** Asks the browser to sign options the service already issued. Shared by every passkey confirmation. */
 export async function signAssertion(
   json: ProcedureOutput<typeof IDENTITY_WEBAUTHN_AUTH_OPTIONS>,
   signal?: AbortSignal,

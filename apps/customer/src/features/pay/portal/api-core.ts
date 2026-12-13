@@ -8,7 +8,6 @@ import { PAY_MERCHANT_OPS_TEAM_ME } from '@intafaced/contracts/pay-merchant-ops-
 
 export const coreApi = ({ userId, queryRecord }: PortalTools) => ({
   userId,
-  /** Who the signed-in person is in each business, with what they may do. Not live on every server: the portal then works it out in `access/`. */
   myAccess: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_MY_ACCESS, {}, signal),
   merchant: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_ME, undefined, signal),
   rails: (signal?: AbortSignal) => queryRecord(PAY_RAIL_HEALTH, undefined, signal),

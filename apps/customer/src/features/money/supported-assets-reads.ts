@@ -10,7 +10,6 @@ import type { ApiClient, ApiResult } from '../../shared/api';
 import { BANK_ASSETS_LIST } from '@intafaced/contracts/bank-assets-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
-/** svc-bank `assets.list` (W-balances-05), read with the schema in `@intafaced/contracts/bank-money-room`. */
 export { bankSupportedAssetsSchema as supportedAssetsSchema } from '@intafaced/contracts/bank-money-room';
 export type SupportedAsset = z.infer<typeof bankSupportedAssetSchema>;
 export type SupportedAssetAction = (typeof BANK_SUPPORTED_ASSET_ACTIONS)[number];

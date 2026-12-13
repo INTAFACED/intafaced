@@ -75,7 +75,6 @@ const en = {
   openEnded: 'Open ended',
   fee: 'Fee',
   cadence: 'Billing cadence',
-  arrives: 'Not available here',
   backHome: 'Back to overview',
   reference: 'Reference',
   copy: 'Copy reference',
@@ -83,5 +82,4 @@ const en = {
   copyFailed: 'Copy failed. Select the reference and copy it manually.',
 } as const;
 export const extensionCopy = defineCopy('pay.portal.w3c2', en);
-/** The wording as written, for the copy lint. */
 export const extensionMessages: Record<string, string> = en;

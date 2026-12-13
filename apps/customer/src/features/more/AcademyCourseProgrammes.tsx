@@ -6,12 +6,6 @@ import { AcademyRefusal } from './academy-refusal';
 import { Waiting } from './volt-parts';
 import { useProgrammes } from './AcademyProgrammesList';
 
-/**
- * Course programmes (AC-programmes-01) on the Certificates tab: the programme certificates apart from the course ones. The
- * Programmes tab's list and each programme's page are AcademyProgrammesList.tsx. Every count is read from Academy.
- */
-
-/** The most programmes the Certificates tab lists: the reader's own, which is every one they started. */
 const MINE_PAGE = ACADEMY_PROGRAMMES_LIST_MAX;
 
 function Counts({ programme }: { programme: AcademyProgramme }) {
@@ -29,14 +23,9 @@ function Counts({ programme }: { programme: AcademyProgramme }) {
   );
 }
 
-/**
- * The Certificates tab's programme section: the programmes the reader has started a course in or earned, each with its
- * certificate state. With none published, or none started, it says which.
- */
 export function ProgrammeCertificates() {
   const { t, Copy } = copy.useCopy();
   const { language } = usePreferences();
-  // Whether any programme is published, and the reader's own: an older programme's certificate is never paged out.
   const any = useProgrammes(1);
   const mine = useProgrammes(MINE_PAGE, true);
   for (const read of [any, mine]) {

@@ -1,10 +1,6 @@
 import { z } from 'zod';
 import { credentialIdSchema as credentialId, securityInstantSchema as securityInstant } from '@intafaced/contracts/identity-account-room';
 
-/**
- * This browser's own journal of the account security changes it has sent (localStorage, per owner): what a reload must
- * not send twice. Never a service's answer; the answers are read in security-guards.ts from `@intafaced/contracts`.
- */
 const uuid = z.string().guid();
 const securityKind = z.enum(['options', 'register', 'remove', 'setup', 'confirm', 'logout']);
 export type SecurityKind = z.infer<typeof securityKind>;
@@ -58,7 +54,6 @@ function writeRecords(owner: string, records: SecurityRecord[]): boolean {
     return false;
   }
 }
-/** Called under the owner Web Lock. Only nonsecret original references are serialized. */
 export function saveSecurity(record: SecurityRecord): boolean {
   const current = readSecurity(record.owner);
   if (current.failed || current.records.some((row) => row.requestId === record.requestId)) return false;
@@ -73,7 +68,6 @@ export function finishSecurity(original: SecurityRecord): boolean {
     current.records.filter((row) => row.requestId !== original.requestId),
   );
 }
-/** A confirmed sign-out everywhere ended every session an earlier unconfirmed one may have: their rows settle with it. */
 export function finishSignOut(original: SecurityRecord): boolean {
   const current = readSecurity(original.owner);
   const found = current.records.find((row) => row.requestId === original.requestId);
@@ -83,7 +77,6 @@ export function finishSignOut(original: SecurityRecord): boolean {
     current.records.filter((row) => row.kind !== 'logout'),
   );
 }
-/** A known setup replaces only known prepared setups; uncertain preparations remain original records. */
 export function prepareSecurity(original: SecurityRecord): boolean {
   const current = readSecurity(original.owner);
   const found = current.records.find((row) => row.requestId === original.requestId);

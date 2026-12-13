@@ -1,8 +1,3 @@
-/**
- * QuickSend: a row of the people someone sends to most, each a round avatar with their name under it, after one key
- * that adds a new person. Names come from the person's own saved recipients; the row draws no photo it was not given,
- * so a person with none shows their initials. Each avatar opens its send flow (`href`).
- */
 import * as React from 'react';
 
 export interface Person {

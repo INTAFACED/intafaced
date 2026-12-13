@@ -38,7 +38,6 @@ export async function readCardholder(
   return { asOf: new Date().toISOString(), part: partFrom(result, (d) => d, labels) };
 }
 
-/** The programme's own figures as the card partner reports them, from the funding read (J-bank-26 #5). */
 export type ProgrammeFigures = BankCardProgrammeFigures;
 export async function readProgrammeFigures(ctx: FounderCallContext): Promise<Part<ProgrammeFigures>> {
   const result = await founderRecordCall(ctx, BANK_OPS_CARD_PROGRAMME_FUNDING, undefined);

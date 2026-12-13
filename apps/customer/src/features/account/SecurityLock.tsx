@@ -2,8 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Button, Failure, Field, Loading } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { securityLockCopy as copy } from './security-lock-copy';
@@ -18,16 +17,11 @@ import { useMounted } from '../../shared/outside';
 
 type Mode = 'view' | 'lock' | 'unlock';
 
-/**
- * The security lock card in Security (W-withdraw-09): the lock's state, turn it on at once, ask to unlock with a fresh
- * 6-digit code or a passkey, and keep it locked while an unlock waits. The end time is identity's, fixed when the unlock
- * was asked for; nothing here can bring it closer.
- */
-export function SecurityLock() {
+export function SecurityLock({ start = 'view' }: { start?: Mode } = {}) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
-  const [mode, setMode] = useState<Mode>('view');
+  const [mode, setMode] = useState<Mode>(start);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [problem, setProblem] = useState<'invalidOtp' | SecurityLockRefusal | null>(null);
@@ -55,7 +49,6 @@ export function SecurityLock() {
     return true;
   }
 
-  /** Turns the lock on, or keeps it on and withdraws a waiting unlock. No confirmation of who you are: it only stops things. */
   async function lock(keep: boolean) {
     if (busy) return;
     setBusy(true);
@@ -106,7 +99,6 @@ export function SecurityLock() {
   if (resource.status === 'failed') {
     return (
       <section data-testid="security__lock" aria-label={t('title')} lang={languageFor('title')}>
-        <h2>{t('title')}</h2>
         <p>{t('body')}</p>
         <Failure result={resource.failure} retry={reload} />
       </section>
@@ -117,9 +109,8 @@ export function SecurityLock() {
   const stage = lockStage(state);
   return (
     <section data-testid="security__lock" aria-label={t('title')} lang={languageFor('title')}>
-      <h2>{t('title')}</h2>
       <p>{t('body')}</p>
-      <p className="lt-hint">{t('scope')}</p>
+      <p className="app-label app-t2">{t('scope')}</p>
       <p data-testid="security__lock-state" role="status">
         <strong>
           {stage === 'open'
@@ -131,7 +122,7 @@ export function SecurityLock() {
                 : t('locked', { time: stamp(state.lockedAt!, timeZone) })}
         </strong>
       </p>
-      {stage !== 'open' && <p className="lt-hint">{t('waitNote')}</p>}
+      {stage !== 'open' && <p className="app-label app-t2">{t('waitNote')}</p>}
       {note && (
         <p data-testid="notice" role="status">
           {note}
@@ -140,7 +131,7 @@ export function SecurityLock() {
       {failure && <Failure result={failure} />}
       {problem && mode === 'view' && <p role="alert">{t(problem)}</p>}
       {mode === 'view' ? (
-        <div className="lt-actions">
+        <div className="app-safe__acts">
           {stage === 'open' && (
             <Button tone="secondary" disabled={busy} onClick={() => open('lock')}>
               {t('lock')}
@@ -160,7 +151,7 @@ export function SecurityLock() {
       ) : mode === 'lock' ? (
         <div>
           <p>{t('lockReview')}</p>
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" disabled={busy} onClick={() => void lock(false)}>
               {busy ? t('working') : t('lockConfirm')}
             </Button>
@@ -191,7 +182,7 @@ export function SecurityLock() {
             data-security-sensitive="true"
           />
           {problem && <p role="alert">{t(problem)}</p>}
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('unlockCode')}
             </Button>

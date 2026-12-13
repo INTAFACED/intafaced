@@ -3,30 +3,6 @@ import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError } from '../types.js';
 import { houseFees, userAvailable, userEscrow } from '../accounts.js';
 
-/**
- * MARKET PURCHASE HELD UNTIL ITS REFUND WINDOW ENDS (§8.7, J-more-catalogue-02 #4 to #6).
- *
- * A purchase with a refund window is charged into a pot of its own, owned by the
- * buyer (`market:purchase:<purchaseId>`). The seller sees nothing while it is held.
- *
- *   hold     buyer available → buyer escrow `market:purchase:<purchaseId>`   market:hold:<purchaseId>
- *   refund   buyer escrow    → buyer available                                market:refund:<purchaseId>:<n>
- *   release  buyer escrow    → seller available (net) + houseFees(market)    market:release:<purchaseId>
- *
- * Refunds are numbered by svc-market (1, 2, …, allocated with the refund row) so a
- * retried refund posts once and a second, separate refund gets its own key. Release
- * moves exactly what is left: the caller states the held amount and the total
- * refunded, and any other release amount is refused (`MarketReleaseRemainderError`),
- * so a release can never leave a remainder behind its one key. The ledger's
- * non-negative escrow balance refuses a refund or release larger than what is held,
- * so the pot can never pay out twice.
- * The window, the refund policy and the commission are svc-market's; these recipes
- * never choose an amount, a date or a rate.
- *
- * Commission rounding is floor (customer favour), as `marketPurchase`; seller net
- * and commission always sum exactly to the released amount.
- */
-
 const debit = (account: AccountRef, amount: Amount): EntryInput => ({ account, direction: 'debit', amount });
 const credit = (account: AccountRef, amount: Amount): EntryInput => ({ account, direction: 'credit', amount });
 
@@ -41,7 +17,6 @@ function requirePositive(name: string, value: Amount): void {
   if (typeof value !== 'bigint' || value <= 0n) throw new InvalidEntryError(`${name} must be positive`);
 }
 
-/** The buyer's pot for one held purchase. Ids are trimmed exactly as the recipes trim them. */
 export function marketPurchaseEscrowAccount(buyerId: string, assetId: string, purchaseId: string): AccountRef {
   return userEscrow(
     requireText('buyerId', buyerId),
@@ -50,7 +25,6 @@ export function marketPurchaseEscrowAccount(buyerId: string, assetId: string, pu
   );
 }
 
-/** A release that would not empty the pot. */
 export class MarketReleaseRemainderError extends InvalidEntryError {
   constructor() {
     super('market.release_remainder: a held purchase is released for exactly what is left (held minus refunded)');
@@ -59,7 +33,6 @@ export class MarketReleaseRemainderError extends InvalidEntryError {
 }
 
 export interface MarketPurchaseHeldInput {
-  /** svc-market's purchase id: the business key of every post on this pot. */
   purchaseId: string;
   listingId: string;
   buyerId: string;
@@ -68,17 +41,13 @@ export interface MarketPurchaseHeldInput {
 }
 
 export interface MarketPurchaseRefundInput extends MarketPurchaseHeldInput {
-  /** 1 for the first refund on this purchase, 2 for the next. A retry reuses its number. */
   refundNo: number;
 }
 
 export interface MarketPurchaseReleaseInput extends MarketPurchaseHeldInput {
-  /** The amount `marketPurchaseHold` placed for this purchase. */
   heldAmount: Amount;
-  /** The sum of every refund posted for this purchase ('0' when none). `amount` must equal held minus refunded. */
   refundedAmount: Amount;
   vendorUserId: string;
-  /** House commission in basis points (0..9999). Required: a blank commission is never zero. */
   commissionBps: number;
 }
 
@@ -97,7 +66,6 @@ function pot(input: MarketPurchaseHeldInput) {
   };
 }
 
-/** Charge a purchase into its held pot: buyer available → buyer escrow. */
 export function marketPurchaseHold(input: MarketPurchaseHeldInput): PostRequest {
   requirePositive('held purchase amount', input.amount);
   const p = pot(input);
@@ -110,7 +78,6 @@ export function marketPurchaseHold(input: MarketPurchaseHeldInput): PostRequest 
   };
 }
 
-/** Return part or all of a held purchase to the buyer: buyer escrow → buyer available. */
 export function marketPurchaseRefund(input: MarketPurchaseRefundInput): PostRequest {
   requirePositive('refund amount', input.amount);
   if (!Number.isSafeInteger(input.refundNo) || input.refundNo < 1) {
@@ -126,7 +93,6 @@ export function marketPurchaseRefund(input: MarketPurchaseRefundInput): PostRequ
   };
 }
 
-/** Pay out what is left of a held purchase: buyer escrow → seller net + house commission. */
 export function marketPurchaseRelease(input: MarketPurchaseReleaseInput): PostRequest {
   requirePositive('release amount', input.amount);
   if (!Number.isInteger(input.commissionBps) || input.commissionBps < 0 || input.commissionBps > 9_999) {
@@ -140,7 +106,6 @@ export function marketPurchaseRelease(input: MarketPurchaseReleaseInput): PostRe
   const p = pot(input);
   const vendorUserId = requireText('vendorUserId', input.vendorUserId);
   if (vendorUserId === p.buyerId) throw new InvalidEntryError('buyer and vendor must be different users');
-  // Floor with bps ≤ 9999 leaves the vendor at least one unit of a positive amount.
   const commission = mulBps(input.amount, input.commissionBps, 'floor');
   const vendorNet = sub(input.amount, commission);
   return {

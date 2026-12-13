@@ -81,7 +81,6 @@ import { planOmsArbAtomicLegs } from './oms-arb-plan-legs.js';
 import { executeOmsArbAtomicLegs } from './oms-arb-execute-legs.js';
 import { describeExecutionSpine } from './oms-spine.js';
 
-/** The spine's handler throws nothing of its own; its guard's refusals pass through unchanged. */
 const noRefusal: RefusalOf = () => undefined;
 import { planOmsExternalMmHedge, quoteOmsExternalMm } from './oms-market-making.js';
 import { planOmsRoute } from './oms-plan.js';
@@ -387,7 +386,6 @@ export function createExecutionRouter(
   fetchImpl: typeof fetch | undefined = undefined,
   operatorApprovals?: { consume(input: ActionApprovalConsumeInput): Promise<ActionApproval> },
   matchingS2s?: OmsMatchingS2s,
-  /** CB-execution-06: market inputs for the customer opportunity read. None wired: NotConnected `feed.market`. */
   arbOpportunityFeed?: ArbOpportunityFeed,
 ) {
   const haltIdem = new Map<string, { fingerprint: string; value: unknown }>();
@@ -970,11 +968,6 @@ export function createExecutionRouter(
         unattended: scopedProcedure('admin:read', { module: 'execution' })
           .input(
             z.object({
-              /**
-               * Page size. Optional so omit reaches the named refuse
-               * (`execution.unattended_list_limit_unset`) instead of a Zod "Required".
-               * Blank is not 50; pass 50 explicitly when that is the page you want.
-               */
               limit: z.number().int().min(1).max(200).optional(),
             }),
           )
@@ -1187,11 +1180,6 @@ export function createExecutionRouter(
         orphaned: scopedProcedure('admin:read', { module: 'execution' })
           .input(
             z.object({
-              /**
-               * Page size. Optional so omit reaches the named refuse
-               * (`execution.orphaned_list_limit_unset`) instead of a Zod "Required".
-               * Blank is not 50; pass 50 explicitly when that is the page you want.
-               */
               limit: z.number().int().min(1).max(200).optional(),
             }),
           )
@@ -1621,11 +1609,6 @@ export function createExecutionRouter(
                 parentClientOrderId: z.string().min(1).max(200).optional(),
                 state: z.enum(['ACKNOWLEDGED', 'REJECTED', 'UNWIRED', 'SUBMIT_UNKNOWN', 'OUTCOME_UNKNOWN']).optional(),
                 reconciliationKey: z.string().min(1).max(300).optional(),
-                /**
-                 * Page size. Optional so omit reaches the named refuse
-                 * (`execution.ems_list_limit_unset`) instead of a Zod "Required".
-                 * Blank is not 50; pass 50 explicitly when that is the page you want.
-                 */
                 limit: z.number().int().min(1).max(200).optional(),
               }),
             )
@@ -1695,13 +1678,7 @@ export function createExecutionRouter(
       spine: mountRecord(EXECUTION_SPINE, () => describeExecutionSpine(), noRefusal),
 
       arb: router({
-        /**
-         * CB-execution-06: customer read of funding and spread opportunities. Read only: places no order.
-         * No feed attached answers NotConnected `feed.market`. Blank symbol or amount refuse with typed codes, a failed
-         * feed read is retryable `execution.arb.feed_unavailable`, and scanner blanks come back as coded refused rows.
-         */
         opportunities: scopedProcedure('trade:read')
-          // Blank symbol/amount reach the read so they refuse with a typed code, not a schema message.
           .input(
             z
               .object({

@@ -1,30 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE HOSTED BETA'S SECRETS — generated straight into a GitHub environment, never printed (#10209).
- *
- *   node tooling/beta/beta-secrets.mjs plan
- *       the dry run: every secret the beta's services read at boot, which service reads it under which name, and how
- *       it is made. Prints names only; makes no value and calls nothing.
- *   node tooling/beta/beta-secrets.mjs write --env <github environment> [--repo INTAFACED/intafaced] [--rotate]
- *       makes each value in memory and hands it to `gh secret set` on stdin, never on a command line, in a file or on
- *       screen. A secret the environment already holds is kept unless --rotate (a rotated database password also needs
- *       its role's password changed in Postgres before the services restart). The beta's three settings go in as
- *       environment variables, which are not secret. It refuses an environment that does not exist yet.
- *
- * Where the names come from: the local test stack (tooling/scripts/local-test-stack.mjs), which boots every service,
- * the founder console included, on every journey run, and so is the one place in the repo that knows every secret each
- * one needs. This file builds every environment the stack would hand its processes twice, each time with freshly minted
- * secrets, and reads off every setting whose value moved. Nothing is listed by hand, so a secret the stack gains is in
- * the next plan with no edit here; a setting that moves in a shape this file does not know stops the plan.
- *
- * What the beta value is: the same shape the stack mints (32 random bytes; hex, or base64url for the console's session
- * key), so whatever accepts the stack's value accepts it; one fresh value per secret the stack shares, so services that
- * must agree still agree; the stack's `local-test:` TEST marker dropped (production posture refuses it); and one
- * database password per role, not the stack's one shared password.
- *
- * Not here: the S2S keypair (LOCAL_STACK_S2S=dual; the beta runs S2S off), the stack's fixed TEST stand-ins such as the
- * test chain's keys (the beta posture's own work), and outside partners' credentials, which only their owner issues.
- */
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -37,20 +11,14 @@ import {
   mintLocalTestSecret,
 } from '../scripts/local-test-stack.mjs';
 
-/** What the hosted beta runs as (docs/adr/2026-08-08-staging-deploy-path.md, the 23 Nov amendment). Not secret. */
 export const BETA_SETTINGS = Object.freeze({
   APP_ENV: 'staging',
   INTAFACED_BETA_POSTURE: 'test-networks',
   INTERNAL_SERVICE_BODY_BIND: 'require',
 });
 
-/** A secret the stack uses for itself, read by no service's environment. */
 const STACK_OWN = { pgAdmin: { name: 'POSTGRES_PASSWORD', reads: ['postgres (the database superuser)'] } };
 
-/**
- * The stack's TEST markers on a secret: `local-test:` (svc-identity's pay QR key) and `TEST-` (svc-protocol's wallet
- * session key). Staging refuses a secret that starts with either, so a beta value carries none.
- */
 const TEST_MARKERS = ['local-test:', 'TEST-'];
 const unmarked = (value) => {
   const marker = TEST_MARKERS.find((m) => value.startsWith(m));
@@ -60,7 +28,6 @@ const LOOKS_TEST = /^(?:test|local-test)/i;
 
 export const DEFAULT_REPO = 'INTAFACED/intafaced';
 
-/** Every environment the stack hands a process: its services, then the founder console. */
 function stackEnvs(secrets) {
   return [...localTestServiceEnvs(secrets), { name: 'admin', env: localTestAdminEnv(secrets) }];
 }
@@ -69,7 +36,6 @@ function minted() {
   return { ...PLAN_SECRETS, ...Object.fromEntries(LOCAL_TEST_SECRET_SLOTS.map((s) => [s, mintLocalTestSecret(s)])) };
 }
 
-/** The encoding and byte length of a value the stack minted. */
 export function shapeOf(value) {
   if (/^(?:[0-9a-f]{2})+$/.test(value)) return { encoding: 'hex', bytes: value.length / 2 };
   if (/^[A-Za-z0-9_-]+$/.test(value) && Buffer.from(value, 'base64url').toString('base64url') === value)
@@ -79,7 +45,6 @@ export function shapeOf(value) {
   return null;
 }
 
-/** A fresh value of a shape. The only place a value is made. Never one that reads as a TEST secret. */
 export function makeValue(shape) {
   for (;;) {
     const value = crypto.randomBytes(shape.bytes).toString(shape.encoding);
@@ -87,11 +52,6 @@ export function makeValue(shape) {
   }
 }
 
-/**
- * Every place a stack secret reaches a process. Each use is one setting in one process: `slot` (the stack's own name
- * for the secret) and `form` (`plain`, `marked` for a value behind the TEST marker, `db` for the password inside a
- * database URL, `derived` for a value made from a secret, such as a digest).
- */
 let memo;
 export function secretUses() {
   memo ??= findUses();
@@ -131,9 +91,6 @@ function findUses() {
       uses.push({ service, key, slot: null, form: 'derived', shape });
     }
   });
-  // A derived value's sources: the secrets that move it when they alone move. The stack derives a key so it needs no
-  // new secret of its own (each is domain-separated from its source, and no process derives it again), so the beta
-  // mints it on its own; the sources are kept only so the plan can say no stack secret goes unused.
   const derived = uses.filter((u) => u.form === 'derived');
   if (derived.length) {
     for (const slot of LOCAL_TEST_SECRET_SLOTS) {
@@ -164,11 +121,6 @@ function dbPasswordUse(value, slotOf) {
 const shapeOfSlot = (slot) => shapeOf(mintLocalTestSecret(slot));
 const dbSecretName = (role) => `${role.toUpperCase()}_DB_PASSWORD`;
 
-/**
- * The plan: one GitHub secret per value the beta needs. `name` is the setting it is stored as (for a secret several
- * settings share, the one setting that carries nothing else), `reads` every `<process> <setting>` that reads it.
- * `unused` names the stack's secrets no beta process reads (a TEST stand-in that is off by default).
- */
 export function betaSecretPlan(uses = secretUses()) {
   const secrets = new Map();
   const add = (name, shape, read, note) => {
@@ -212,15 +164,10 @@ export function betaSecretPlan(uses = secretUses()) {
   };
 }
 
-/** One fresh value for every secret in the plan, in memory only. */
 export function generateValues(plan) {
   return new Map(plan.secrets.map((s) => [s.name, makeValue(s.shape)]));
 }
 
-/**
- * Every process's beta environment: the stack's, with the beta settings and every secret replaced by `values`. Used by
- * the boot check (beta-secrets.test.mjs); it never leaves this process.
- */
 export function betaEnvs(values, uses = secretUses(), plan = betaSecretPlan(uses)) {
   const nameOf = new Map();
   for (const s of plan.secrets) for (const r of s.reads) nameOf.set(r, s.name);
@@ -256,10 +203,6 @@ function runGh(args, input) {
   return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
-/**
- * Writes the plan's secrets and settings to `env` in `repo`. Each value goes to gh on stdin only; gh's own output is
- * dropped and only this file's lines, which hold names, are said. Returns the names it set and kept.
- */
 export function writeToGitHub({ env, repo = DEFAULT_REPO, rotate = false, plan = betaSecretPlan(), gh = runGh, say = console.log }) {
   if (!/^[A-Za-z0-9._-]+$/.test(env ?? '')) throw new Error('--env <github environment> is required');
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) throw new Error(`--repo must be owner/name, not ${repo}`);

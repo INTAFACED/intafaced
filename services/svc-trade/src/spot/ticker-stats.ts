@@ -1,31 +1,12 @@
-/**
- * Rolling 24 h ticker statistics + hourly sparkline, from real taker fills.
- *
- * Same source and the same exclusions as the candles and the public tape
- * (`candles.ts`, `trade-service.publicTape`): `trade.fills` where
- * `liquidity = 'taker'`, never a fill that touches a seeded order (SD-3).
- * Nothing is modelled. The only thing carried forward is a price that really
- * printed — a silent hour repeats the previous hour's real close.
- *
- * ONE QUERY FOR ALL MARKETS. `queryTickerStats` takes every market id of a
- * request and answers with a single statement (one scan of the last 24 h on
- * `fills_market_ts_idx`, plus one indexed lookup per market for the price
- * carried into the window). The caller never loops queries over markets.
- *
- * All money is exact: numerics travel as text, are parsed to scaled bigints,
- * and VWAP / percentage are bigint divisions (`div`, half-up). No floats.
- */
 import type { Sql } from 'postgres';
 import { div, parseAmount, type Amount } from '@intafaced/ledger-client';
 
-/** How far before the window the last-print (carry) lookup searches. */
-export const CARRY_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
+const CARRY_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const TICKER_WINDOW_MS = 24 * 60 * 60 * 1000;
-export const SPARKLINE_BUCKET_MS = 60 * 60 * 1000;
-export const SPARKLINE_POINTS = 24;
+const SPARKLINE_BUCKET_MS = 60 * 60 * 1000;
+const SPARKLINE_POINTS = 24;
 
-/** Server-side ticker facts for one market. All-null `open…quoteVolume` = no trade in the window. */
 export interface TickerStats24h {
   readonly open: Amount | null;
   readonly high: Amount | null;
@@ -33,16 +14,7 @@ export interface TickerStats24h {
   readonly vwap: Amount | null;
   readonly baseVolume: Amount | null;
   readonly quoteVolume: Amount | null;
-  /**
-   * Start of the span the stats describe, unix ms. `now − 24 h` when the market
-   * has a real print in the 30 days before that instant (a full window);
-   * otherwise the first in-window trade's timestamp, so the UI can say
-   * "since HH:mm". A market idle for over 30 days before the window therefore
-   * reports its first in-window trade, not `now − 24 h`. Null = no trade in the
-   * window and none in the 30 days before it.
-   */
   readonly windowStart: number | null;
-  /** Up to 24 hourly closes, oldest first. Empty when the market has never traded. */
   readonly sparkline: readonly Amount[];
 }
 
@@ -59,20 +31,10 @@ type StatsRow = {
   hours: Array<[string, string]> | null;
 };
 
-/**
- * Pure assembly of the sparkline: slots `[firstSlot … currentHour]`, each the
- * close of that hour if it traded, else the previous slot's close. The first
- * slot is the carried-in price (the last print before the window), or — for a
- * market younger than the window — the hour of its first trade. Never null,
- * never invented: a younger market gets a SHORTER line, not a padded one.
- */
 export function buildSparkline(opts: { nowMs: number; carryIn: Amount | null; closesByHour: ReadonlyMap<number, Amount> }): Amount[] {
   const currentHour = Math.floor(opts.nowMs / SPARKLINE_BUCKET_MS);
   const windowFirstHour = currentHour - (SPARKLINE_POINTS - 1);
   let first = windowFirstHour;
-  // The window starts mid-hour (now − 24 h) but the first slot is the next whole
-  // hour, so prints of the partial hour before it still precede slot 0: the
-  // latest of those wins over the older carried-in price.
   let prev: Amount | null = opts.carryIn;
   let prevHour = Number.NEGATIVE_INFINITY;
   for (const [h, close] of opts.closesByHour) {
@@ -96,21 +58,16 @@ export function buildSparkline(opts: { nowMs: number; carryIn: Amount | null; cl
   return out;
 }
 
-/** Stats for every market id, one SQL statement. Missing ids still get an (empty) entry. */
 export async function queryTickerStats(sql: Sql, marketIds: readonly string[], nowMs: number): Promise<Map<string, TickerStats24h>> {
   const result = new Map<string, TickerStats24h>();
   if (marketIds.length === 0) return result;
 
   const sinceMs = nowMs - TICKER_WINDOW_MS;
   const since = new Date(sinceMs);
-  // The carry lookup only looks back this far, so a market whose older prints are
-  // all seeded never scans its whole history on a cache miss.
   const carryFloor = new Date(sinceMs - CARRY_LOOKBACK_MS);
   const now = new Date(nowMs);
   const ids = [...new Set(marketIds)];
 
-  // Hour index (epoch ms / 1h) matches the candle bucketing in `candles.ts`.
-  // `base` is every real taker fill of the last 24 h for all requested markets.
   const rows = await sql<StatsRow[]>`
     WITH base AS (
       SELECT f.market_id, f.price, f.qty, f.quote_amount, f.sequence, f.ts,
@@ -183,8 +140,6 @@ export async function queryTickerStats(sql: Sql, marketIds: readonly string[], n
     for (const [hour, close] of row.hours ?? []) closesByHour.set(Number(hour), parseAmount(close));
     const sparkline = buildSparkline({ nowMs, carryIn, closesByHour });
 
-    // A fill exactly at `since` counts as "at or after now−24h" (>=), so a market
-    // whose only history starts there still reports a window that starts there.
     const firstTradeMs = row.first_ts_ms === null ? null : Number(row.first_ts_ms);
     const windowStart = carryIn !== null ? sinceMs : firstTradeMs;
 
@@ -217,18 +172,6 @@ export async function queryTickerStats(sql: Sql, marketIds: readonly string[], n
   return result;
 }
 
-/**
- * Short in-process cache over `queryTickerStats`, per market id.
- *
- * A Home page, a markets list and a ticker strip all poll `/tickers` every few
- * seconds; the 24 h aggregate does not change meaningfully in that time. Only
- * ids that are missing or expired go to the database — in ONE statement — so a
- * warm cache costs zero queries and a cold one costs exactly one.
- *
- * A market that printed after its entry was cached is expired too (`newestPrintMs`, the time of each market's newest
- * public print, as the caller just read it): a ticker row never pairs a fresh last price with a 24 h volume, high and
- * low that leave that print out (J-cex-spot-14 #8).
- */
 export function createTickerStatsReader(
   sql: Sql,
   opts: { ttlMs: number; maxEntries?: number },
@@ -258,7 +201,6 @@ export function createTickerStatsReader(
   };
 }
 
-/** change ÷ open × 100, exact (bigint, half-up at 18 places). Null when open is zero. */
 export function percentageOf(change: Amount, open: Amount): Amount | null {
   if (open === 0n) return null;
   return div(change * 100n, open);

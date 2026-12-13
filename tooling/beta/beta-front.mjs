@@ -27,10 +27,16 @@
  *     A service token (the automated public walk's) names no email; it is the one walker viewer SERVICE_VIEWER (#11637).
  *   - Every identity call a viewer the Access token names makes for their own account that names an address (sign-up,
  *     code and password sign-in, the password reset, an email change: ADDRESS_CALLS, which the test checks against
- *     svc-identity's router), with any address but one of that viewer's TEST addresses (the token, or the token, a dot
- *     and more, at local-test.invalid), is refused here, before the stack sees it: no other address's code ever reaches
+ *     svc-identity's router), with any address but that viewer's own Access email or one of their TEST addresses (the
+ *     token, or the token, a dot and more, at local-test.invalid), is refused here, before the stack sees it: no other address's code ever reaches
  *     the viewer's mailbox, no other account is approved or funded (beta-invited.mjs invitedOwner), and nobody is told a
  *     code is on its way that never comes. The refusal names the address to use and the mailbox (#11217, #11578).
+ *   - The one real address a viewer may use is the email Access verified for them (#14902): Access mailed that inbox a
+ *     code and checked it, so on the beta it is theirs. The stack's mail to it lands in the box's TEST outbox like all
+ *     its mail; the watch script asks OWN_CODE_PATH for that address's newest code once the code field shows, and the
+ *     front answers it (from the mailbox's `/code?own=1`) only when the address the page typed is exactly that email, so
+ *     the person types no code beyond Access's own and never opens the mailbox. That call also records the viewer with
+ *     their email in invited.json (beta-invited.mjs), so the account is approved and funded like a TEST address's.
  *   - Refused before anything else (#12398): a viewer removed with `beta-host.mjs revoke`, a request whose raw path is
  *     not its normal form (normalPath: Edge would forward another path than the one checked here), and the code-less
  *     `auth.register` door (REFUSED_CALLS), so every sign-up takes the mailed code.
@@ -68,14 +74,11 @@ import { pathToFileURL } from 'node:url';
 
 export const PUBLIC_ORIGIN = 'https://beta.intafaced.com';
 const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
-/** The TEST mailbox, where every code the beta mails is read (beta-host.mjs mailboxPage). */
 export const MAILBOX_URL = `https://${MAIL_PUBLIC_HOST}/`;
 const APP = { listen: 6211, upstream: 6210, upstreamHost: 'localhost:6210', upstreamOrigin: 'http://localhost:6210' };
 const MAIL = { listen: 6291, upstream: 6290, upstreamHost: 'localhost:6290' };
-/** The site a new tester starts from, where TOUR_ON_PATH sends the viewer when it names no beta path. */
 export const SITE_ORIGIN = 'https://intafaced.com';
 const LOOPBACK_ORIGINS = ['http://localhost:6210', 'http://127.0.0.1:6210'];
-/** The join host: the stack's invitation site, behind the same Access sign-in as the beta (project-state decision PR #4539). */
 export const JOIN_PUBLIC_ORIGIN = 'https://join.intafaced.com';
 const JOIN = { listen: 6221, upstream: 6220, upstreamHost: 'localhost:6220', upstreamOrigin: 'http://localhost:6220' };
 const JOIN_LOOPBACK_ORIGINS = ['http://localhost:6220', 'http://127.0.0.1:6220'];
@@ -87,12 +90,8 @@ const MAIL_HOSTS = servedHosts(MAIL_PUBLIC_HOST, MAIL.listen);
 const JOIN_HOSTS = servedHosts(new URL(JOIN_PUBLIC_ORIGIN).host, JOIN.listen);
 
 export const VIEWER_HEADER = 'x-beta-viewer';
+export const OWN_EMAIL_HEADER = 'x-beta-viewer-email';
 
-/**
- * The token a viewer's TEST addresses start with: their Access email, lowercased, every other character a dash, then a
- * dash and the first 10 hex characters of the SHA-256 of the lowercased email. The readable part alone can fold two
- * emails into one (`a.b@x.io`, `a_b@x.io`); the hash keeps one token per email.
- */
 export function viewerToken(email) {
   const e = String(email ?? '')
     .trim()
@@ -102,42 +101,34 @@ export function viewerToken(email) {
   return `${readable}-${createHash('sha256').update(e).digest('hex').slice(0, 10)}`;
 }
 
-/**
- * The viewer token of every Access service token (#11637): the automated public-link walk (project-state
- * beta-public.mjs probe-open) gets in with a service token minted for that one run, whose Access token names no
- * `email`, only the token's Client ID as `common_name`. One fixed token, not one per Client ID, so a later run's
- * `trade` or `walk` (a new service token) still reads the device codes of the account an earlier run signed up. It
- * starts with AGENTS_INVITE_PREFIX (beta-invited.mjs): the walk is the agents' own, so its wallets stay at the TEST
- * provider (#11567). No email's token is this one: an email's readable part always holds its domain.
- */
 const SERVICE_VIEWER = `zenyoda-service-walk-${createHash('sha256').update('beta-front service token').digest('hex').slice(0, 10)}`;
 
-/**
- * The Access-verified viewer's token, from Cf-Access-Jwt-Assertion or the CF_Authorization cookie: a person's from
- * their email, a service token's SERVICE_VIEWER; null without a token, or with one that names neither.
- */
 export function viewerFromAccess(headers) {
+  const claims = accessClaims(headers);
+  if (claims?.email) return viewerToken(claims.email);
+  return typeof claims?.common_name === 'string' && claims.common_name.trim() ? SERVICE_VIEWER : null;
+}
+
+function viewerEmailFromAccess(headers) {
+  const email = accessClaims(headers)?.email;
+  return typeof email === 'string' && viewerToken(email) ? email.trim().toLowerCase() : null;
+}
+
+function accessClaims(headers) {
   const fromCookie = /(?:^|;\s*)CF_Authorization=([^;]+)/i.exec(String(headers.cookie ?? ''))?.[1];
   const jwt = String(headers['cf-access-jwt-assertion'] ?? fromCookie ?? '');
   const payload = jwt.split('.')[1];
   if (!payload) return null;
   try {
     const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (claims?.email) return viewerToken(claims.email);
-    return typeof claims?.common_name === 'string' && claims.common_name.trim() ? SERVICE_VIEWER : null;
+    return claims && typeof claims === 'object' ? claims : null;
   } catch {
     return null;
   }
 }
 
-/** The only domain a viewer's TEST addresses use (beta-invited.mjs INVITED_DOMAIN). */
 const TEST_DOMAIN = 'local-test.invalid';
 const IDENTITY_TRPC = '/api/identity/trpc/';
-/**
- * Every svc-identity call a viewer makes for their own account that names an address, and how its refusal words it
- * (beta-front.test.mjs reads svc-identity's router and fails when one is missing). Scoped and service calls name
- * someone else (a payee search), not the viewer's own account, and are not here.
- */
 export const ADDRESS_CALLS = Object.freeze({
   'auth.signUpFinish': 'sign-up',
   'auth.register': 'sign-up',
@@ -154,11 +145,6 @@ export const ADDRESS_CALLS = Object.freeze({
   'account.email.begin': 'other',
   'waitlist.enroll': 'other',
 });
-/**
- * Calls the front refuses outright, whoever asks (#12398): `auth.register` is the stack's code-less sign-up door, open on
- * a dev stack (svc-identity `directRegister`), which the beta runs. A tester signs up through `auth.loginCodeRequest` and the
- * mailed code; the beta's own tools reach the stack on its loopback port, never through this front.
- */
 export const REFUSED_CALLS = Object.freeze(['auth.register']);
 const REGISTER_REFUSAL = JSON.stringify({
   error: {
@@ -168,11 +154,6 @@ const REGISTER_REFUSAL = JSON.stringify({
   },
 });
 
-/**
- * Whether a request's raw path is exactly the path the stack is sent after normalising (#12398): Edge reads the path
- * with `new URL`, which removes `.` and `..` segments (their `%2e` forms too) and turns `\` into `/`, so a raw path that
- * differs names one call to this front's checks and another to the stack. Such a request is refused, never forwarded.
- */
 function normalPath(url) {
   const raw = String(url ?? '').split(/[?#]/)[0];
   if (!raw.startsWith('/')) return false;
@@ -183,35 +164,25 @@ function normalPath(url) {
   }
 }
 
-/** The input fields, at any depth, that hold an address. An `identifier` with no @ is a handle, not an address. */
 export const ADDRESS_FIELDS = Object.freeze(['email', 'newEmail', 'identifier']);
-/** The most of a body the front reads to check its address; a longer one is refused by size. */
 const ADDRESS_CALL_MAX_BYTES = 16 * 1024;
 
-/** Whether `email` is one of `token`'s TEST addresses: the token, or the token, a dot and more, at local-test.invalid. */
-function viewerAddress(email, token) {
+function viewerAddress(email, token, own = null) {
   const e = String(email ?? '')
     .trim()
     .toLowerCase();
+  if (own && e === own) return true;
   const at = e.lastIndexOf('@');
   if (!token || at < 1 || e.slice(at + 1) !== TEST_DOMAIN) return false;
   const local = e.slice(0, at);
   return local === token || (local.startsWith(`${token}.`) && local.length > token.length + 1);
 }
 
-/**
- * The address-taking calls a request names, in order, or [] when it names none: a batch names each call it carries
- * (`a,b?batch=1`), and a name is read decoded, as tRPC reads it.
- */
 function addressCallsOf(method, url) {
   if (method !== 'POST') return [];
   return identityCallsOf(url).filter((name) => name === 'unreadable' || Object.hasOwn(ADDRESS_CALLS, name));
 }
 
-/**
- * Every identity tRPC call a request names, read decoded as tRPC reads it; ['unreadable'] when it cannot be read. The
- * whole path is decoded before its prefix is read, so an escaped separator (`/api/identity%2Ftrpc/...`) names its calls too.
- */
 function identityCallsOf(url) {
   const [raw] = String(url ?? '').split('?');
   let pathname;
@@ -224,46 +195,40 @@ function identityCallsOf(url) {
   return pathname.slice(IDENTITY_TRPC.length).split(',');
 }
 
-/** Whether a request names a call the front refuses outright (REFUSED_CALLS). */
 const refusedCall = (url) => identityCallsOf(url).some((name) => REFUSED_CALLS.includes(name));
 
-/** Whether any address field anywhere in `input` names an address other than `token`'s TEST addresses. */
-function namesOtherAddress(input, token) {
+function namesOtherAddress(input, token, own) {
   if (!input || typeof input !== 'object') return false;
   if (!Array.isArray(input) && input.channel === 'email' && input.email == null) return true;
   return Object.entries(input).some(([key, value]) => {
     if (ADDRESS_FIELDS.includes(key) && value != null) {
       const handle = key === 'identifier' && typeof value === 'string' && !value.includes('@');
-      if (!handle && !viewerAddress(value, token)) return true;
+      if (!handle && !viewerAddress(value, token, own)) return true;
     }
-    return namesOtherAddress(value, token);
+    return namesOtherAddress(value, token, own);
   });
 }
 
+const OWN_FIRST = 'the email you signed in to the beta with (its code is filled in for you)';
 const REFUSAL_COPY = {
   'sign-up': (token) =>
-    `On the beta, sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+    `On the beta, sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
   code: (token) =>
-    `On the beta, sign in or sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+    `On the beta, sign in or sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
   'sign-in': (token) =>
-    `On the beta, sign in with the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}) or your handle, not your own email. Your codes arrive only in your TEST mailbox, ${MAILBOX_URL}`,
+    `On the beta, sign in with ${OWN_FIRST}, your handle, or the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes arrive in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
   other: (token) =>
-    `On the beta, use the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: every code and link arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+    `On the beta, use ${OWN_FIRST} or the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes and links arrive in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
 };
 
-/**
- * The front's refusal of an address-taking call's body from `token`'s viewer, as the stack's tRPC refusals are shaped
- * (the app shows its message), or null when it may pass. A body the front cannot read is refused too: the stack reads
- * some bodies JSON.parse does not (a byte-order mark), so passing it on would let an address past the check.
- */
-function addressRefusal(calls, text, token) {
+function addressRefusal(calls, text, token, own = null) {
   let input;
   try {
     input = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     input = undefined;
   }
-  if (input !== undefined && !namesOtherAddress(input, token)) return null;
+  if (input !== undefined && !namesOtherAddress(input, token, own)) return null;
   const kind = ADDRESS_CALLS[calls[0]] ?? 'other';
   const code = kind === 'sign-up' ? 'beta.signup_address_not_yours' : 'beta.address_not_yours';
   return JSON.stringify({ error: { message: REFUSAL_COPY[kind](token), code: -32600, data: { code, httpStatus: 400 } } });
@@ -277,20 +242,14 @@ function withoutAccessCookie(cookie) {
   return kept.length ? kept.join('; ') : null;
 }
 
-/** Forwarding headers only this front writes: whatever a caller sends under these names is dropped. */
 const FORWARDING = new Set(['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'x-real-ip', 'forwarded']);
 
-/** The caller's own address: Cloudflare's Cf-Connecting-Ip when it is one IP address, else this front's TCP peer. */
 function callerAddress(headers, peer) {
   const cf = String(headers['cf-connecting-ip'] ?? '').trim();
   if (net.isIP(cf)) return cf;
   return peer && net.isIP(peer) ? peer : null;
 }
 
-/**
- * Request headers for the app upstream. `upgrade` keeps Connection/Upgrade for a WebSocket handshake; `peer` is this
- * front's TCP peer (cloudflared's address), the caller's address when Cloudflare named none.
- */
 export function appRequestHeaders(headers, { upgrade = false, peer = null, site = APP, publicOrigin = PUBLIC_ORIGIN } = {}) {
   const out = {};
   for (const [k, v] of Object.entries(headers)) {
@@ -314,7 +273,6 @@ export function appRequestHeaders(headers, { upgrade = false, peer = null, site 
   return out;
 }
 
-/** A Location on the loopback origin points at the public origin; anything else is left as it is. */
 export function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
   for (const o of loopbacks) {
     if (location === o || location.startsWith(`${o}/`)) return publicOrigin + location.slice(o.length);
@@ -340,32 +298,19 @@ function refuse(res, status, body) {
   res.end(body);
 }
 
-// ── While the beta updates ──────────────────────────────────────────────────
-
-/** The live beta's own folder on the box, where every file below lives. */
 const LIVE_DIR = path.join(os.homedir(), '.intafaced', 'beta');
 const STATE_PATH = '/__beta/state';
+export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
-/** Where the app's page sends an uncaught error or rejected promise. */
 export const BEACON_PATH = '/__beta/error';
-/**
- * The beta's closing question (project-state decision PR #4265; apps/customer BetaMoveQuestion.tsx): "Would you move your trading
- * here?". A viewer's POST to ANSWER_PATH keeps their answer (yes, not-yet or no) and their why in ANSWERS_FILE, one per
- * viewer, the newest; their GET reads it back. The why is the tester's own words: it stays in this private file on the
- * box, never in an issue (beta-testers.mjs counts the answers).
- */
 export const ANSWER_PATH = '/__beta/answer';
 const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
 const WHY_MAX = 1000;
-/** The `msg` of each line in front-events.log. */
 export const FRONT_EVENT = Object.freeze({ identity: 'front.identity_failure', client: 'front.client_error' });
-/** A viewer's repeat request rewrites their seen time at most this often. */
 const SEEN_EVERY_MS = 10 * 60_000;
-/** The events log past this size moves to `.1` (one kept), so the record never fills the disk. */
 const EVENTS_MAX_BYTES = 5 * 1024 * 1024;
 const BEACON_MAX_BYTES = 4 * 1024;
-/** The most beacons one viewer is logged for per minute; past it they are answered 429 and dropped. */
 const BEACONS_PER_MINUTE = 20;
 const WORDS_MAX = 300;
 
@@ -376,7 +321,6 @@ function writePrivate(file, value) {
   fs.renameSync(tmp, file);
 }
 
-/** Marks a viewer seen in `file`, at most once per SEEN_EVERY_MS each. The front is the file's only writer. */
 function seenRecorder(file) {
   let doc = null;
   return (token, now = Date.now()) => {
@@ -396,7 +340,6 @@ function seenRecorder(file) {
   };
 }
 
-/** Appends one event line to `file`, privately; a record, never a gate: a failed write changes no reply. */
 function eventLogger(file) {
   return (event) => {
     try {
@@ -407,10 +350,6 @@ function eventLogger(file) {
   };
 }
 
-/**
- * Words with every address blanked, and every run that may be a secret (a code of 6 or more digits, a token, a session
- * id or key: 16 or more hex, base64 or base64url characters, a digit among them, so a long error name stays), on one line, cut to WORDS_MAX: they go into public issues.
- */
 const blanked = (text) =>
   String(text ?? '')
     .replace(/[^\s@<>"'`]+@[^\s@<>"'`]+/g, '<address>')
@@ -420,7 +359,6 @@ const blanked = (text) =>
     .trim()
     .slice(0, WORDS_MAX);
 
-/** The room a page path names: its first segment only, never a query, an id or a handle further on. */
 const roomOf = (where) =>
   `/${
     String(where ?? '')
@@ -429,7 +367,6 @@ const roomOf = (where) =>
       .filter(Boolean)[0] ?? ''
   }`;
 
-/** The typed code a tRPC error reply names (one call or a batch), as the edge reads it (svc-edge replyErrorCode); else null. */
 function errorCodeOf(text) {
   let body;
   try {
@@ -447,7 +384,6 @@ function errorCodeOf(text) {
   return null;
 }
 
-/** The identity calls a request names, joined as tRPC names them (`a,b` for a batch), never its query; null for others. */
 function identityCallOf(url) {
   const [pathname] = String(url ?? '').split('?');
   if (!pathname.startsWith(IDENTITY_TRPC)) return null;
@@ -458,10 +394,6 @@ function identityCallOf(url) {
   }
 }
 
-/**
- * What a tester is shown instead of the app, from the status file: 'updating' while a round moves the stack to main or
- * starts it, 'closed' when it is down, refused or blocked, null (the app) when it is up or there is no status yet.
- */
 export function holdOf(status) {
   const state = status?.state;
   if (state === 'updating') return 'updating';
@@ -469,50 +401,156 @@ export function holdOf(status) {
   return null;
 }
 
+const HOLD_RECHECK_S = 20;
+
 const HOLD_COPY = {
-  updating: {
-    title: 'Updating the beta',
-    body: 'We are moving the beta to the newest build. It is back in a few minutes, and this page opens it by itself.',
-  },
-  closed: {
-    title: 'The beta is resting',
-    body: 'The beta is not answering right now. We are on it; this page opens it by itself as soon as it is back.',
-  },
+  updating: { title: 'Updating the beta', line: 'A newer build is going live. This page comes back by itself.', icon: 'refresh' },
+  closed: { title: 'The beta is resting', line: 'The beta is not answering right now. This page comes back by itself.', icon: 'alert' },
 };
 
-/** The page shown while held: Volt's dark look (packages/ui tokens.css), no script, reloading itself every 20 seconds. */
-function holdPage(kind) {
-  const { title, body } = HOLD_COPY[kind] ?? HOLD_COPY.closed;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="20"><meta name="color-scheme" content="dark"><title>${title} · INTAFACED</title>
-<style>html{background:#000;color:#f7f7f8;color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
-main{max-width:28rem;margin:1.5rem;padding:2rem;background:#0c0c0e;border:1px solid rgba(255,255,255,.09);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.4)}
-.mark{font:700 .85rem/1 Orbitron,Rajdhani,system-ui,sans-serif;letter-spacing:.2em;color:#ff6b00}h1{font:600 1.4rem/1.3 Orbitron,Rajdhani,system-ui,sans-serif;margin:1rem 0 .5rem}
-p{color:#a2a2ac;margin:0}.dot{display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:#ff6b00;box-shadow:0 0 12px rgba(255,107,0,.24);margin-inline-end:.5rem;animation:p 1.6s ease-in-out infinite}
-@keyframes p{50%{opacity:.3}}@media (prefers-reduced-motion:reduce){.dot{animation:none}}.test{margin-top:1.5rem;font-size:.8rem;color:rgba(247,247,248,.4)}</style></head>
-<body><main><div class="mark">INTAFACED</div><h1><span class="dot" aria-hidden="true"></span>${title}</h1><p>${body}</p><p class="test">Beta on TEST funds: nothing here is real money.</p></main></body></html>`;
+const HOLD_ICONS = {
+  refresh: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4',
+  alert: 'M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5',
+  pulse: 'M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5',
+  help: 'M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01',
+  chev: 'm9.5 6 6 6-6 6',
+};
+const icon = (name, cls = 'ic') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${HOLD_ICONS[name]}"/></svg>`;
+
+const LOCKUP = (() => {
+  try {
+    const svg = fs.readFileSync(new URL('../../apps/customer/public/brand/lockup-topbar.svg', import.meta.url), 'utf8');
+    return svg
+      .replace(/<\?xml[^>]*>\s*/, '')
+      .replace(/<title>[^<]*<\/title>/, '')
+      .replace('<svg ', '<svg class="lockup" aria-hidden="true" focusable="false" ')
+      .replace(/ width="[^"]*" height="[^"]*"/, '');
+  } catch {
+    return '';
+  }
+})();
+
+const MANROPE = new URL(
+  '../../packages/ui/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2',
+  import.meta.url,
+);
+let holdFace = '';
+function manropeOnceInstalled() {
+  if (holdFace) return holdFace;
+  try {
+    const woff2 = fs.readFileSync(MANROPE).toString('base64');
+    holdFace = `@font-face{font-family:'Manrope Variable';font-weight:200 800;src:url(data:font/woff2;base64,${woff2}) format('woff2')}`;
+  } catch {}
+  return holdFace;
 }
 
-/**
- * The script added to the app's page: an open tab reloads onto the updating page when the beta starts updating, and
- * reloads once when the viewer's account is approved or funded (`changed`, #11217), so the app reads the new level and
- * balance with no sign-out. The first answer, read at once, is the page's own; only a later, different one reloads.
- */
+const instant = (text) => {
+  const at = typeof text === 'string' ? Date.parse(text) : NaN;
+  return Number.isFinite(at) ? new Date(at) : null;
+};
+const hhmm = (at) => `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')} UTC`;
+
+function usuallyTakes(took) {
+  if (!Number.isFinite(took) || took <= 0) return null;
+  const minutes = Math.round(took / 60);
+  return minutes <= 1 ? 'About a minute' : `About ${minutes} minutes`;
+}
+
+function holdSteps(status) {
+  const live = status?.phase === 'going-live';
+  return [
+    { name: 'Built', step: live ? 'done' : 'now' },
+    { name: 'Going live', step: live ? 'now' : 'todo' },
+    { name: 'Back', step: 'todo' },
+  ];
+}
+
+const HOLD_SCRIPT =
+  "(()=>{const n=document.querySelector('[data-count]');if(n){let s=Number(n.textContent);const t=setInterval(()=>{s=Math.max(0,s-1);n.textContent=String(s);if(s===0){clearInterval(t);location.reload()}},1000)}" +
+  "for(const el of document.querySelectorAll('time[data-local]')){try{el.textContent=new Date(el.dateTime).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'})}catch{}}})();";
+const HOLD_SCRIPT_HASH = `sha256-${createHash('sha256').update(HOLD_SCRIPT).digest('base64')}`;
+
+const HOLD_STYLE = `:root{color-scheme:dark;--page:#07080c;--panel:#0f1117;--raised:#1a1d26;--line:#232734;--text-1:#edf0f7;--text-2:#aab1c2;--text-3:#8d95a8;--warn:#f2c14e;--key:#a6d94e;
+--rim:color-mix(in srgb,var(--text-1) 6%,transparent);--rim-hi:color-mix(in srgb,var(--text-1) 10%,transparent);--edge:color-mix(in srgb,var(--text-1) 3.5%,transparent);--shade:color-mix(in srgb,black 55%,transparent);--shade-2:color-mix(in srgb,black 80%,transparent);
+--line-2:#323848;--ease:cubic-bezier(0.2,0.8,0.2,1);--font:'Manrope Variable',Manrope,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box}html{background:var(--page)}body{margin:0;min-block-size:100vh;color:var(--text-1);font:400 15px/20px var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+background:radial-gradient(120% 280px at 50% 0,color-mix(in srgb,var(--key) 9%,var(--page)),transparent) no-repeat var(--page)}
+.testbar{display:flex;justify-content:center;align-items:center;gap:8px;block-size:28px;padding-inline:16px;font-size:13px;line-height:18px;font-weight:400;color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--page));border-block-end:1px solid color-mix(in srgb,var(--warn) 22%,transparent);white-space:nowrap;overflow:hidden}
+.testbar i{inline-size:6px;block-size:6px;border-radius:999px;background:var(--warn)}.testbar b{font-weight:500}.testbar span{color:color-mix(in srgb,var(--warn) 70%,var(--text-2))}
+.brand{display:flex;justify-content:center;padding:24px 16px 8px;color:var(--text-1)}.lockup{block-size:16px;inline-size:auto}
+main{display:grid;padding:0 16px 48px}
+.panel{inline-size:100%;max-inline-size:684px;margin-inline:auto;background:var(--panel);border-radius:12px;overflow:hidden;
+box-shadow:inset 0 1px 0 var(--rim),0 0 0 1px var(--edge),0 1px 2px var(--shade),0 12px 28px -18px var(--shade-2)}
+.card{display:grid;justify-items:center;gap:8px;text-align:center;padding:32px 16px 24px}
+.mark{display:grid;place-items:center;inline-size:56px;block-size:56px;border-radius:999px;margin-block-end:8px;background:var(--raised);box-shadow:inset 0 1px 0 var(--rim-hi),0 1px 2px var(--shade)}
+.ic{inline-size:20px;block-size:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}.ic.s{inline-size:16px;block-size:16px}
+h1{margin:0;font-size:24px;line-height:30px;font-weight:400;max-inline-size:22ch}
+.line{margin:0;color:var(--text-2);max-inline-size:34ch}
+.track{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;inline-size:100%;max-inline-size:320px;margin:12px 0 0;padding:0;list-style:none;text-align:start}
+.track li{display:grid;gap:6px;font-size:13px;line-height:18px;font-weight:400;color:var(--text-2)}
+.track li::before{content:'';block-size:4px;border-radius:999px;background:var(--line-2)}
+.track .done::before{background:var(--text-1)}
+.track .now::before{background:linear-gradient(90deg,var(--text-1) 0 40%,var(--line-2) 40%) 100% 0/250% 100%;animation:fill 2.4s var(--ease) infinite}
+.track .done,.track .now{color:var(--text-1)}@keyframes fill{to{background-position:0 0}}
+.live{display:inline-flex;align-items:center;gap:6px;margin-block-start:12px;font-size:13px;line-height:18px;font-weight:400;color:var(--text-1)}
+.live i{inline-size:6px;block-size:6px;border-radius:999px;background:var(--text-1);animation:live 2s var(--ease) infinite}@keyframes live{50%{opacity:.35}}
+.lines{margin:0;padding:4px 16px;border-block-start:1px solid var(--line)}
+.lines div{display:flex;justify-content:space-between;align-items:center;gap:16px;min-block-size:40px}
+.lines dt{color:var(--text-2);font-size:13px;line-height:18px;font-weight:400}.lines dd{margin:0;text-align:end;font-weight:400}
+.rows{margin:0;padding:0 16px;list-style:none;border-block-start:1px solid var(--line)}
+.rows li+li{box-shadow:inset 0 1px 0 var(--line)}
+.rows a{display:flex;align-items:center;gap:12px;min-block-size:52px;color:var(--text-1);text-decoration:none}
+.rows a:hover .name{color:var(--text-1)}.rows a:focus-visible{outline:2px solid var(--text-1);outline-offset:2px;border-radius:8px}
+.lead{display:grid;place-items:center;inline-size:32px;block-size:32px;border-radius:999px;background:var(--raised);color:var(--text-2)}
+.name{flex:1;font-weight:500}.chev{display:grid;color:var(--text-3)}.mark .ic{inline-size:28px;block-size:28px;stroke-width:2}
+@media (min-width:1024px){.brand{padding-block-end:32px}main{padding-block-end:64px}.card{padding:48px 32px 32px}}
+@media (prefers-reduced-motion:reduce){.track .now::before{animation:none;background-position:32% 0}.live i{animation:none}}`;
+
+export function holdPage(kind, status = null) {
+  const copy = HOLD_COPY[kind] ?? HOLD_COPY.closed;
+  const updating = kind === 'updating';
+  const since = instant(updating ? status?.since : holdOf(status) === 'closed' ? status?.at : null);
+  const usual = usuallyTakes(status?.took);
+  const steps = updating
+    ? `<ol class="track" aria-label="Steps">${holdSteps(status)
+        .map((s) => `<li class="${s.step}"${s.step === 'now' ? ' aria-current="step"' : ''}>${s.name}</li>`)
+        .join('')}</ol>`
+    : '';
+  const lines = [
+    ['Your orders', 'Stay on the venue, untouched'],
+    ...(updating ? [['Usually takes', usual ?? 'Not timed yet']] : []),
+    ...(since ? [[updating ? 'Started' : 'Since', `<time datetime="${since.toISOString()}" data-local>${hhmm(since)}</time>`]] : []),
+  ];
+  const row = (href, lead, name) =>
+    `<li><a href="${href}"><span class="lead">${icon(lead, 'ic s')}</span><span class="name">${name}</span><span class="chev">${icon('chev', 'ic s')}</span></a></li>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="refresh" content="${HOLD_RECHECK_S}"><meta name="color-scheme" content="dark"><title>${copy.title} · INTAFACED</title><style>${manropeOnceInstalled()}${HOLD_STYLE}</style></head>
+<body data-system="app"><div class="testbar" role="note"><i aria-hidden="true"></i><b>TEST network</b><span>Test prices, test USDC, not real money</span></div>
+<div class="brand">${LOCKUP || '<b>INTAFACED</b>'}</div>
+<main><section class="panel" data-hold="${updating ? 'updating' : 'closed'}" aria-labelledby="hold-title">
+<div class="card"><span class="mark">${icon(copy.icon)}</span><h1 id="hold-title">${copy.title}</h1><p class="line">${copy.line}</p>${steps}
+<span class="live" role="status"><i aria-hidden="true"></i>Checking again in <span data-count>${HOLD_RECHECK_S}</span> s</span></div>
+<dl class="lines">${lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+<ul class="rows">${row('/status', 'pulse', 'Status, every component')}${row('/help', 'help', 'Help')}</ul>
+</section></main><script>${HOLD_SCRIPT}</script></body></html>`;
+}
+
 export const WATCH_SCRIPT =
   `(()=>{let seen;const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
-  // Each uncaught error and rejected promise of the app's own code (not an extension's), at most 5 a page (#12399).
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
-  `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
-  `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n`;
+  `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
+  `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
+  `(()=>{if(typeof document==='undefined'||typeof addEventListener!=='function')return;const K='intafaced-own-address';let typed='';let used=[];try{typed=sessionStorage.getItem(K)||'';used=JSON.parse(sessionStorage.getItem(K+'-used')||'[]')}catch{}let asking=false;` +
+  `addEventListener('input',(e)=>{const t=e.target;if(t&&(t.name==='identifier'||t.name==='codeIdentifier')){typed=String(t.value||'').trim();try{sessionStorage.setItem(K,typed)}catch{}}},true);` +
+  `const tick=()=>{if(asking||!typed.includes('@'))return;const el=[...document.querySelectorAll('input[name="code"],input[name="loginCode"],input[name="deviceCode"]')].find((x)=>!x.disabled&&x.value===''&&x.getClientRects().length>0);if(!el)return;asking=true;const purpose=el.name==='deviceCode'?'new-device-code':'signup-code,login-code';` +
+  `fetch('${OWN_CODE_PATH}?for='+encodeURIComponent(typed)+'&purpose='+purpose,{cache:'no-store',credentials:'same-origin'}).then((r)=>r.ok?r.json():null).then((m)=>{if(!m||!m.code||used.includes(m.code)||el.value!==''||el.disabled)return;used=[m.code,...used].slice(0,20);try{sessionStorage.setItem(K+'-used',JSON.stringify(used))}catch{}const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value');d.set.call(el,m.code);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));const f=el.form;if(f&&typeof f.requestSubmit==='function')setTimeout(()=>f.requestSubmit(),0)}).catch(()=>{}).finally(()=>{asking=false})};setInterval(tick,1500)})();\n`;
 
-/** The app's HTML with the watch script, and the tour's when it is on, added in its head; anything else unchanged (null). */
 function withWatch(html, tour = false) {
   const at = html.indexOf('</head>');
   const tourTag = tour ? `<script src="${TOUR_SCRIPT_PATH}" defer></script>` : '';
   return at < 0 ? null : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`;
 }
-
-// ── The tour (#14350) ───────────────────────────────────────────────────────
 
 export const TOUR_COOKIE = 'intafaced_tour';
 const TOUR_ON_PATH = '/__tour/on';
@@ -521,13 +559,11 @@ const TOUR_SCRIPT_PATH = '/__tour/tour.js';
 const TOUR_CODE_PATH = '/__tour/code';
 const TOUR_DAYS = 7;
 
-/** Whether this browser turned the tour on. */
 const tourOn = (headers) =>
   String(headers.cookie ?? '')
     .split(';')
     .some((p) => p.trim() === `${TOUR_COOKIE}=1`);
 
-/** Where TOUR_ON_PATH sends the viewer: `next` when it is a beta path in its normal form, else the site. */
 function tourNext(url) {
   const next = new URL(String(url ?? '/'), 'http://front.invalid').searchParams.get('next');
   if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') && normalPath(next.split(/[?#]/)[0]))
@@ -535,15 +571,6 @@ function tourNext(url) {
   return `${SITE_ORIGIN}/`;
 }
 
-/**
- * The tour's script for `viewer` (their token is the start of every TEST address it types). Each browser's first tour,
- * and each Start over, takes an address no earlier tour of that viewer used, `tour<time in base36><6 random>` (#14409);
- * Start over also skips every id this browser toured before (`was`), so two in one millisecond never repeat (#14435),
- * so a new browser walks the new tester's journey, never signs in as another browser's account; a browser that already
- * toured by the old counter keeps its `tour<n>`. It fills a field only when
- * it is empty and on screen, once; a select the app pre-chose (the country, the verification level) is set once per
- * form. Codes come from TOUR_CODE_PATH, each one filled once. Its chip sits in a shadow root, out of the app's layout.
- */
 export function tourScript(viewer) {
   return `(()=>{'use strict';
 const V=${JSON.stringify(String(viewer))},K='intafaced-tour',D='local-test.invalid';
@@ -600,10 +627,10 @@ function send(res, status, type, body, extra = {}) {
   res.end(body);
 }
 
-const sendHold = (req, res, kind) =>
-  send(res, 503, 'text/html; charset=utf-8', req.method === 'HEAD' ? '' : holdPage(kind), {
-    'retry-after': '30',
-    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+const sendHold = (req, res, kind, status = null) =>
+  send(res, 503, 'text/html; charset=utf-8', req.method === 'HEAD' ? '' : holdPage(kind, status), {
+    'retry-after': String(HOLD_RECHECK_S),
+    'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; font-src data:; script-src '${HOLD_SCRIPT_HASH}'; frame-ancestors 'none'`,
     'x-frame-options': 'DENY',
   });
 
@@ -622,7 +649,6 @@ function statusReader(file, cacheMs) {
   };
 }
 
-/** The answers file, or an empty one. */
 export function readAnswers(file = ANSWERS_FILE) {
   try {
     const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -631,7 +657,6 @@ export function readAnswers(file = ANSWERS_FILE) {
   return { kind: 'intafaced-beta-answers', label: 'TEST beta: each viewer\'s answer to "Would you move your trading here?"', viewers: {} };
 }
 
-/** An answer's body as `{ answer, why }`, or null when it names no known answer. */
 function answerOf(text) {
   let b;
   try {
@@ -652,7 +677,6 @@ function answerOf(text) {
 const REVOKED_COPY = 'Your beta invite was removed. Ask the person who invited you if you think this is a mistake.';
 const ODD_PATH_COPY = 'refused: the request path is not in its normal form (no "." or ".." segments, no backslashes)';
 
-/** The beacon's body as one event line, or null when it is not a JSON object. */
 function beaconEvent(text, viewer) {
   let b;
   try {
@@ -670,11 +694,6 @@ function beaconEvent(text, viewer) {
   };
 }
 
-/**
- * #13727: a front started by a test that writes into LIVE_DIR marks its planted viewers as testers in the live beta's
- * seen.json, and the round then holds main off the beta for up to a day. Under the test runner a front refuses any
- * file there: the test passes `dir` (its own mkdtemp) instead.
- */
 function refuseLiveFilesUnderTest(files) {
   if (!process.env.NODE_TEST_CONTEXT && !process.execArgv.includes('--test')) return;
   const live = path.resolve(LIVE_DIR) + path.sep;
@@ -685,11 +704,6 @@ function refuseLiveFilesUnderTest(files) {
     );
 }
 
-/**
- * Why a front refuses this request before reading it further, or null: a removed tester, an odd path, a refused call.
- * The app and join fronts both run it, so a tester removed with `beta-host.mjs revoke` (whose Access seat stays) reaches
- * the stack through neither host.
- */
 const refusalFrom = (invited) => (req) => {
   const viewer = viewerFromAccess(req.headers);
   if (viewer && Object.hasOwn(invited()?.revoked ?? {}, viewer)) return [403, 'text/plain; charset=utf-8', REVOKED_COPY];
@@ -701,19 +715,13 @@ const refusalFrom = (invited) => (req) => {
 export function frontApp({
   upstream = APP.upstream,
   dir = LIVE_DIR,
-  /** The status file beta-host.mjs writes after each step of a round. */
   statusFile = path.join(dir, 'status.json'),
-  /** When each viewer's account was last approved or funded (beta-invited.mjs markChanged). */
   changedFile = path.join(dir, 'changed.json'),
-  /** The invite list (beta-invited.mjs): its `revoked` tokens are testers removed with `beta-host.mjs revoke` (#12398). */
   invitedFile = path.join(dir, 'invited.json'),
   cacheMs = 1000,
-  /** The front's record of failed identity calls and app crashes, one JSON line each (beta-testers.mjs readFrontEvents). */
   eventsFile = path.join(dir, 'front-events.log'),
-  /** When the front last saw each viewer on any request (beta-invited.mjs readInvited `seen`); only the front writes it. */
   seenFile = path.join(dir, 'seen.json'),
   answersFile = path.join(dir, 'answers.json'),
-  /** The TEST mailbox (beta-host.mjs serveMailbox), which answers the tour's code (TOUR_CODE_PATH). */
   mailUpstream = MAIL.upstream,
 } = {}) {
   refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile });
@@ -755,6 +763,25 @@ export function frontApp({
       const query = String(req.url ?? '').slice(pathname.length);
       const headers = { host: MAIL.upstreamHost, accept: 'application/json', [VIEWER_HEADER]: who };
       const up = http.request({ host: '127.0.0.1', port: mailUpstream, method: 'GET', path: `/code${query}`, headers }, (ur) => {
+        res.writeHead(ur.statusCode ?? 502, { ...responseHeaders(ur), 'cache-control': 'no-store' });
+        ur.pipe(res);
+      });
+      up.on('error', () => (res.headersSent ? res.destroy() : refuse(res, 502, 'mailbox unreachable')));
+      return void up.end();
+    }
+    if (pathname === OWN_CODE_PATH) {
+      req.resume();
+      if (!who) return refuse(res, 403, 'no viewer');
+      if (req.method !== 'GET') return refuse(res, 405, 'GET');
+      const own = viewerEmailFromAccess(req.headers);
+      const asked = new URL(String(req.url ?? '/'), 'http://front.invalid').searchParams;
+      const wanted = String(asked.get('for') ?? '')
+        .trim()
+        .toLowerCase();
+      if (!own || wanted !== own) return send(res, 404, 'application/json; charset=utf-8', '{"code":null}');
+      const query = new URLSearchParams({ own: '1', purpose: String(asked.get('purpose') ?? '') });
+      const headers = { host: MAIL.upstreamHost, accept: 'application/json', [VIEWER_HEADER]: who, [OWN_EMAIL_HEADER]: own };
+      const up = http.request({ host: '127.0.0.1', port: mailUpstream, method: 'GET', path: `/code?${query}`, headers }, (ur) => {
         res.writeHead(ur.statusCode ?? 502, { ...responseHeaders(ur), 'cache-control': 'no-store' });
         ur.pipe(res);
       });
@@ -816,14 +843,15 @@ export function frontApp({
     }
     if (pathname === WATCH_PATH) return send(res, 200, 'text/javascript; charset=utf-8', WATCH_SCRIPT);
     const page = wantsPage(req);
-    const hold = holdOf(status());
-    if (page && hold) return sendHold(req, res, hold);
+    const read = status();
+    const hold = holdOf(read);
+    if (page && hold) return sendHold(req, res, hold, read);
     const calls = addressCallsOf(req.method, req.url);
     const viewer = calls.length > 0 ? who : null;
     const identityCall = who ? identityCallOf(req.url) : null;
     const failed = (status, code) => record({ msg: FRONT_EVENT.identity, viewer: who, call: identityCall, status, code });
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress });
-    if (page) delete headers['accept-encoding']; // the page comes back plain, so the watch script can be added
+    if (page) delete headers['accept-encoding'];
     const forward = () => {
       const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
         const out = responseHeaders(ur);
@@ -833,7 +861,6 @@ export function frontApp({
           /^text\/html\b/i.test(String(ur.headers['content-type'] ?? '')) &&
           !ur.headers['content-encoding'];
         if (identityCall && (ur.statusCode ?? 502) >= 400) {
-          // A failed identity call, signed in or out: its typed code, read from the reply as it passes, is recorded.
           const seenBytes = [];
           let size = 0;
           ur.on('data', (c) => {
@@ -861,12 +888,11 @@ export function frontApp({
       up.on('error', () => {
         if (identityCall) failed(502, 'beta.app_unreachable');
         if (res.headersSent) return res.destroy();
-        return page ? sendHold(req, res, 'closed') : refuse(res, 502, 'beta app unreachable');
+        return page ? sendHold(req, res, 'closed', status()) : refuse(res, 502, 'beta app unreachable');
       });
       return up;
     };
     if (!viewer) return void req.pipe(forward());
-    // A viewer's address-taking call: read the body whole, check its addresses, then send it on unchanged or refuse it.
     const chunks = [];
     let size = 0;
     req.on('data', (c) => {
@@ -879,7 +905,7 @@ export function frontApp({
         return refuse(res, 413, 'request too large');
       }
       const body = Buffer.concat(chunks);
-      const refusal = addressRefusal(calls, body.toString('utf8'), viewer);
+      const refusal = addressRefusal(calls, body.toString('utf8'), viewer, viewerEmailFromAccess(req.headers));
       if (!refusal) return void forward().end(body);
       failed(400, errorCodeOf(refusal));
       send(res, 400, 'application/json; charset=utf-8', refusal);
@@ -896,7 +922,6 @@ export function frontApp({
       for (const [k, v] of Object.entries(headers)) for (const one of [].concat(v)) lines.push(`${k}: ${one}`);
       upSocket.write(`${lines.join('\r\n')}\r\n\r\n`);
       if (head.length) upSocket.write(head);
-      // The stack's handshake answer and the frames after it pass through byte for byte.
       upSocket.pipe(socket).pipe(upSocket);
     });
     upSocket.on('error', () => socket.destroy());
@@ -915,7 +940,8 @@ export function frontMail({ upstream = MAIL.upstream } = {}) {
     const headers = {};
     for (const [k, v] of Object.entries(req.headers)) {
       const lk = k.toLowerCase();
-      if (HOP.has(lk) || lk === 'cf-access-jwt-assertion' || lk === 'accept-encoding' || lk === VIEWER_HEADER) continue;
+      if (HOP.has(lk) || lk === 'cf-access-jwt-assertion' || lk === 'accept-encoding' || lk === VIEWER_HEADER || lk === OWN_EMAIL_HEADER)
+        continue;
       headers[lk] = v;
     }
     headers.host = MAIL.upstreamHost;
@@ -946,17 +972,7 @@ export function frontMail({ upstream = MAIL.upstream } = {}) {
   });
 }
 
-/**
- * The join host's front: the stack's invitation site at JOIN_PUBLIC_ORIGIN, with the same request rewrites as the app
- * (Host, an Origin and Referer of exactly the public origin, the Access token dropped, the caller's own address).
- */
-export function frontJoin({
-  upstream = JOIN.upstream,
-  dir = LIVE_DIR,
-  /** The invite list: a removed tester is refused here as on the app (refusalFrom). */
-  invitedFile = path.join(dir, 'invited.json'),
-  cacheMs = 1000,
-} = {}) {
+export function frontJoin({ upstream = JOIN.upstream, dir = LIVE_DIR, invitedFile = path.join(dir, 'invited.json'), cacheMs = 1000 } = {}) {
   refuseLiveFilesUnderTest({ invitedFile });
   const refusalOf = refusalFrom(statusReader(invitedFile, cacheMs));
   return http.createServer((req, res) => {

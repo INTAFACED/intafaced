@@ -31,7 +31,6 @@ export interface PaperReverseLeg {
   readonly reason: string | null;
 }
 
-/** A paper run's order events, its reversal legs and the TEST price path its resting limits met (AL-orders-01..03). */
 export function PaperOrders({
   events,
   legs,

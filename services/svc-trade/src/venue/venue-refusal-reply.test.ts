@@ -1,6 +1,3 @@
-// A read the venue's request limit holds is a wait with a known end, not a refusal: the door answers it 503,
-// as every venue_down, and says when the hold ends, as `retry-after` and `retryAfterSeconds`, so the app asks again by
-// itself. Any other venue_down says no such time.
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { VenueRefusalError, type VenueRefusal } from '@intafaced/venue-contracts';

@@ -13,21 +13,11 @@ import type { OrderAck, OrderEvent, PaperBook, PaperFill, ReverseLeg } from './b
 import type { RunLimits } from './limits.js';
 import { assertPublishedSandboxMaxOps, assertPublishedSandboxMaxSource } from './max.js';
 
-/**
- * Restricted strategy isolate.
- *
- * User source is tokenised and interpreted here. It is never `eval`'d, never
- * handed to Node `Function`, and never given `fetch` / `require` / `process`.
- * Market data and OMS are the only host objects. That is the sandbox: a runtime
- * that can reach the network is not a sandbox with a gap.
- */
-
 export type Language = 'javascript' | 'typescript' | 'python';
 
 export interface IsolateLimits {
   readonly maxOps: number | undefined;
   readonly maxSource: number | undefined;
-  /** The plan's run limits (wall-clock, memory, output). Absent refuses `quant.sandbox_limit_unset` before anything runs. */
   readonly run?: RunLimits | undefined;
 }
 
@@ -48,7 +38,6 @@ type Tok = { k: 'num'; v: string } | { k: 'str'; v: string } | { k: 'id'; v: str
 
 type Val = string | boolean | null | Host | Rec | readonly unknown[];
 
-/** A read-only record the runtime hands back (an order's acknowledgement, a reversal's legs). Fields only, no methods. */
 interface Rec {
   readonly $rec: Readonly<Record<string, Val>>;
 }
@@ -69,11 +58,11 @@ interface Host {
   readonly $host: 'market' | 'oms' | 'book' | 'console';
 }
 
-export function assertIsolateWired(wired: boolean): void {
+function assertIsolateWired(wired: boolean): void {
   if (!wired) throw new QuantError(QUANT_SANDBOX_UNWIRED, 'strategy isolate is not wired');
 }
 
-export function scanEscape(source: string): void {
+function scanEscape(source: string): void {
   if (FORBIDDEN.test(source)) {
     throw new QuantError(QUANT_SANDBOX_ESCAPE, 'user code may not reach the network or the host runtime');
   }
@@ -195,13 +184,11 @@ function stringify(v: Val): string {
 }
 
 function valuesEqual(a: Val, b: Val): boolean {
-  // Spelling is not value: 50000 and 50000.0 are the same scaled amount. Other text stays stringify.
   if (isAmountString(a) && isAmountString(b)) return parseAmount(a) === parseAmount(b);
   return stringify(a) === stringify(b);
 }
 
 function isTruthy(v: Val): boolean {
-  // "0" is a non-empty string. An amount is truthy only when the scaled value is not zero.
   if (typeof v === 'boolean') return v;
   if (isAmountString(v)) return parseAmount(v) !== 0n;
   if (typeof v === 'string') return v !== '';
@@ -241,8 +228,6 @@ export function runIsolate(language: Language, source: string, book: PaperBook, 
   let live = true;
   let exited = false;
   const shouldEvaluate = (): boolean => live && !exited;
-  // The run limits are enforced here, by the interpreter, never by the strategy: the clock and the counters are host
-  // values the strategy cannot reach.
   const started = performance.now();
   const bump = () => {
     ops += 1;
@@ -251,7 +236,6 @@ export function runIsolate(language: Language, source: string, book: PaperBook, 
       throw new QuantError(QUANT_SANDBOX_TIMEOUT, `wall_clock_ms: exceeded ${run.wallClockMs} ms of wall-clock time`);
     }
   };
-  // Memory: the bytes of text the run's values hold, two per character, checked before a longer text is made.
   const memoryRefusal = (bytes: number) =>
     new QuantError(QUANT_SANDBOX_MEMORY, `memory_bytes: ${bytes} bytes would pass the limit of ${run.memoryBytes} bytes`);
   const sizeOf = (v: Val): number => {
@@ -265,7 +249,6 @@ export function runIsolate(language: Language, source: string, book: PaperBook, 
     if (held > run.memoryBytes) throw memoryRefusal(held);
     env.set(name, value);
   };
-  // Output: the bytes of log the run writes, UTF-8. The log stops at the limit and the run ends.
   let written = 0;
   const emit = (line: string) => {
     const bytes = Buffer.byteLength(line, 'utf8') + 1;
@@ -452,7 +435,6 @@ export function runIsolate(language: Language, source: string, book: PaperBook, 
           }
           throw new QuantError(QUANT_SANDBOX_ESCAPE, 'only runtime API methods may be called');
         }
-        // A record the runtime handed back reads its own fields; a list reads its length. Nothing else has properties.
         if (!shouldEvaluate()) {
           v = null;
           continue;
@@ -555,8 +537,6 @@ export function runIsolate(language: Language, source: string, book: PaperBook, 
     return parseCmp();
   }
 
-  // Parse a brace body recursively. `execute` controls effects while the normal
-  // statement parser still validates nested if/else ownership and delimiters.
   function parseBraceBody(execute: boolean): void {
     const previousLive = live;
     const previousEnv = execute ? null : new Map(env);
@@ -629,7 +609,6 @@ export function runIsolate(language: Language, source: string, book: PaperBook, 
       if (!python) eatOp(')');
       if (python) eatOp(':');
       else eatOp('{');
-      // Indentation is discarded, so a python if body is the next statement, not a brace block.
       if (python) {
         while (peek().k === 'nl') p++;
         const previousLive = live;
@@ -676,7 +655,6 @@ export function runIsolate(language: Language, source: string, book: PaperBook, 
     skipNl();
   }
 
-  // The script has ended: resting limit orders meet the TEST price path once.
   book.settle();
   const symbols = new Set(book.fills().map((f) => f.symbol));
   return {
@@ -684,7 +662,6 @@ export function runIsolate(language: Language, source: string, book: PaperBook, 
     cash: book.cash(),
     pnl: book.pnl(),
     fills: book.fills(),
-    // A flat symbol is no position.
     positions: [...symbols].map((symbol) => ({ symbol, qty: book.position(symbol) })).filter((p) => parseAmount(p.qty) !== 0n),
     events: book.events(),
     legs: book.legs(),

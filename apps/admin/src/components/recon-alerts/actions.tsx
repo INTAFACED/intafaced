@@ -19,7 +19,6 @@ async function post(body: Record<string, unknown>): Promise<ApiAnswer> {
   try {
     headers = await founderMutationHeaders();
   } catch (error) {
-    // Nothing was sent: the session nonce could not be had.
     return { ok: false, message: error instanceof Error ? error.message : 'Your founder session is unavailable. Sign in again.' };
   }
   try {
@@ -30,18 +29,10 @@ async function post(body: Record<string, unknown>): Promise<ApiAnswer> {
     });
     return (await res.json()) as ApiAnswer;
   } catch {
-    // The request may or may not have arrived: the founder re-reads the stored alert instead of repeating the move.
     return { ok: false, unknown: true, message: 'The answer was lost. Reload to see what was stored; nothing is repeated automatically.' };
   }
 }
 
-/**
- * One founder's moves on one alert: acknowledge with a note, snooze until a time, lift the snooze, and resolve as fixed by linking
- * the corrective ledger transactions (OPS-reconciliation-04). Resolve goes on the treasury credential; when this founder cannot
- * send it, or the alert cannot take it, the form stays on screen, disabled, with the reason. The page passes the version the
- * founder is looking at, so the route's key names that version; a refusal shows its exact code and the page re-reads the alert, so a
- * founder who lost a race sees the winner's acknowledgement.
- */
 export function AlertActions({
   alertId,
   version,
@@ -53,7 +44,6 @@ export function AlertActions({
   version: number;
   state: string;
   snoozed: boolean;
-  /** Why resolve cannot be sent from here (the alert's state or cause, or the treasury credential), or null. */
   resolveBlocked: string | null;
 }) {
   const router = useRouter();

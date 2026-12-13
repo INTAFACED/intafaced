@@ -1,7 +1,3 @@
-//! The `history` slice's service doors (`s2s-http.ts`): `history`, `historyPage` and `holdingsHistory`. Each runs past
-//! `authenticate` and the door's first input check (`history` refuses a paged-history field before it); a failure is
-//! `httpError`'s answer: a read's refusal is 400 with its own message, the database's failure 500.
-
 use service_kit::json::Json;
 use service_kit::money::format_amount;
 use service_kit::schema::Value;
@@ -23,7 +19,6 @@ impl From<ReadError> for Failure {
     }
 }
 
-/// A string field of the parsed input, or none when the schema let it be absent.
 fn text(input: &Value, key: &str) -> Option<String> {
     match input.get(key) {
         Value::String(s) => Some(s.clone()),
@@ -42,7 +37,6 @@ fn number(input: &Value, key: &str) -> Option<f64> {
     }
 }
 
-/// `new Date(<a datetime the schema passed>)`; the schema only passes real dates, so none is never expected.
 fn moment(input: &Value, key: &str) -> Result<service_kit::time::Instant, Failure> {
     v8_date_parse(&required(input, key))
         .map(service_kit::time::Instant)
@@ -57,7 +51,6 @@ fn nullable(v: Option<String>) -> Json {
     v.map_or(Json::Null, Json::String)
 }
 
-/// One line as `handleS2sHistory` and `serializeHistoryPage` start it: decimal-string amount, ISO time.
 fn line(e: &HistoryEntry) -> Vec<(String, Json)> {
     vec![
         field("txId", Json::str(e.tx_id.clone())),
@@ -70,7 +63,6 @@ fn line(e: &HistoryEntry) -> Vec<(String, Json)> {
 }
 
 impl LedgerDoor {
-    /// One history door, past its guard and its first input check (`input` is what that check returned).
     pub(super) fn history_door(&self, door: &str, input: &Value) -> Response {
         let out = match door {
             "history" => self.history(input),
@@ -88,7 +80,6 @@ impl LedgerDoor {
         }
     }
 
-    /// `handleS2sHistory`: a bare array, oldest first, because that is the shape svc-bank already parses.
     fn history(&self, input: &Value) -> Result<Json, Failure> {
         let account = input.get("account");
         let account = AccountRef {
@@ -105,7 +96,6 @@ impl LedgerDoor {
         ))
     }
 
-    /// `handleS2sHistoryPage`: `serializeHistoryPage`, in the record's output order.
     fn history_page(&self, input: &Value) -> Result<Json, Failure> {
         let page_input = PageInput {
             owner_type: required(input, "ownerType"),
@@ -113,9 +103,9 @@ impl LedgerDoor {
             kind: required(input, "kind"),
             purpose: text(input, "purpose"),
             asset_id: text(input, "assetId"),
-            // The schema holds it to a whole number from 1 to 200, 50 when absent.
-            #[allow(clippy::cast_possible_truncation, reason = "an integer from 1 to 200")]
-            limit: number(input, "limit").map_or(50, |n| n as i64),
+            limit: number(input, "limit")
+                .and_then(service_kit::json::whole)
+                .unwrap_or(50),
             cursor: text(input, "cursor"),
         };
         let page = history::history_page(&self.cfg.store, &page_input)?;
@@ -142,14 +132,10 @@ impl LedgerDoor {
         ]))
     }
 
-    /// `handleS2sHoldingsHistory`: `parseHoldingsHistoryInput`'s window checks, the read, `serializeHoldingsHistory`.
     fn holdings_history(&self, input: &Value) -> Result<Json, Failure> {
-        // The schema holds it to one of the five buckets.
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "one of 60, 300, 3600, 14400, 86400"
-        )]
-        let bucket_seconds = number(input, "bucketSeconds").map_or(0, |n| n as i64);
+        let bucket_seconds = number(input, "bucketSeconds")
+            .and_then(service_kit::json::whole)
+            .unwrap_or(0);
         let from = history::holdings_window(
             v8_date_parse(&required(input, "from")),
             bucket_seconds,

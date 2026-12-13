@@ -5,11 +5,6 @@ import type { DeskAdlPair, DeskNearThreshold, DeskRung, InsuranceHistory, Liquid
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { ReadProblem } from './blocker-panel';
 
-/**
- * The liquidation desk (D-ops-06), read only. Every figure is a row svc-trade wrote or a ledger balance; a figure it
- * cannot know is a dash with the reason, never zero. Nothing here posts, retries or overrides a liquidation.
- */
-
 const when = (iso: string) => iso.replace('T', ' ').slice(0, 19);
 const section = 'flex flex-col gap-2';
 

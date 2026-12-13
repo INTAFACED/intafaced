@@ -1,10 +1,6 @@
 import type { AcademyCourseItemRules } from '@intafaced/contracts/academy-course-item-rules';
 import type { Part } from '@/lib/part';
 
-/**
- * A course's prerequisites and learners' own due dates on the founder console (AC-release-access-02). Pure, so the
- * server loader, the route and the browser component share it.
- */
 export type { AcademyCourseItemRules };
 
 export interface ItemRulesView {

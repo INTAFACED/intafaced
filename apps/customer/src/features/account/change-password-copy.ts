@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Refusal sentences and the password hint live in shared/password-copy.ts.
 const messages = {
   title: 'Password',
   body: 'Change the password you sign in with. You stay signed in here; every other device is signed out.',

@@ -102,7 +102,6 @@ describe('recoveryCodeDropsOtherDropCopyStreams', () => {
     expect(refusal({ code: '  ', recoveryCodeHashes: HASHES })).toEqual({ error: 'auth.recovery_missing' });
     expect(refusal({ code: CODE, recoveryCodeHashes: 'x' })).toEqual({ error: 'auth.recovery_spent' });
     expect(refusal({ code: OTHER_CODE, recoveryCodeHashes: HASHES })).toEqual({ error: 'auth.recovery_invalid' });
-    // Its only effect is calling drop on the seats it was handed; it takes no port to revoke keys or write sessions.
     expect(recoveryCodeDropsOtherDropCopyStreams.length).toBe(1);
     const dropped: string[] = [];
     expect(

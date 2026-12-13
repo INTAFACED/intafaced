@@ -10,10 +10,6 @@ import type { TicketLinks } from './ticket-links.js';
 import { requireSupportOps } from './support-service.js';
 import { supportRefusal } from './record-refusal.js';
 
-/**
- * Links from a request to the customer's own records (J-support-public-20 #1). The desk's (`support:ops`) only, by
- * ticket: the customer comes off the ticket, and the owning service decides whether the record is theirs.
- */
 export function ticketLinkProcedures(links: TicketLinks, mapError: (err: unknown) => never) {
   return {
     linkRecord: scopedProcedure('support:ops')

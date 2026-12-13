@@ -4,12 +4,6 @@ import type { ScreenId, ScreenProps } from './screen-types';
 
 export type ScreenComponent = ComponentType<ScreenProps>;
 
-/**
- * Registry of redesigned screens (UI-SPEC 7.2, B2). Every id is a folder, `src/features/<id>/screen/` (the ids
- * tooling/shape/feature-folders.mjs lists as WAITING: `src/screens/<id>/`), whose `index.tsx` default-exports a component taking `ScreenProps`. Until a screen's builder
- * replaces its file, the stub there renders the old view through `LegacyRoom`, so every route
- * keeps working through the migration. Each stub file belongs to that screen's builder.
- */
 type Loader = () => Promise<{ default: ComponentType<ScreenProps> }>;
 
 const loaders: Record<ScreenId, Loader> = {
@@ -38,10 +32,6 @@ export const screens = Object.fromEntries(Object.entries(loaders).map(([id, load
   ScreenComponent
 >;
 
-/**
- * Starts downloading a screen's code before it can render (a signed-in room waits for the boot refresh first), so
- * the two happen side by side. `lazy` reuses the same module when the screen renders.
- */
 export function preloadScreen(id: ScreenId): void {
   void loaders[id]().catch(() => undefined);
 }

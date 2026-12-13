@@ -40,11 +40,7 @@ import {
   customerDetailsEditInputSchema,
 } from './account-controls.js';
 
-/** What a phone number on record holds: zod trims it first, which JSON Schema cannot say before its pattern. */
 const PHONE_SAYS = 'trimmed, an optional + then a digit and 3 to 31 digits, spaces, brackets or dashes';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `accountControls.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 

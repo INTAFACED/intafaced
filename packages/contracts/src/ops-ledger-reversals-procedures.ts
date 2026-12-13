@@ -8,13 +8,6 @@ import {
   opsReversalRequestInputSchema,
 } from './ops-ledger-reversals.js';
 
-/**
- * svc-ops `ledgerReversals.*` (OPS-ledger-desk-02): an operator's corrective reversal of a posted ledger transaction, asked
- * for by one founder, approved at identity by a different one, run once. svc-ops mounts each record (`mountRecord`) and the
- * console calls it by its record. Asking and running move value in the ledger, so they need `admin:treasury`; reading needs
- * `admin:read`.
- */
-
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 const ORIGINAL = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 

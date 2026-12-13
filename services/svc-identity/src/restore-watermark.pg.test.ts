@@ -109,11 +109,9 @@ if (!available) {
       await db.sql`UPDATE users SET updated_at = now() - interval '1 hour'`;
       const before = await readIdentityWatermark(db.sql, new Date(), db.schema);
       expect(before.kind).toBe(WATERMARK_KIND);
-      // A failed second step at sign-in: the attempt row is traffic.
       await db.sql`INSERT INTO auth_attempts (user_id, kind, failures) VALUES (${user!.id}, 'mfa', 1)`;
       const signedIn = await readIdentityWatermark(db.sql, new Date(), db.schema);
       expect({ ...signedIn, readAt: '' }).toEqual({ ...before, readAt: '' });
-      // Freezing the account changes no count, but it is a write after the cut-off and shows as one.
       await db.sql`UPDATE users SET status = 'frozen', updated_at = now() WHERE id = ${user!.id}`;
       const frozen = await readIdentityWatermark(db.sql, new Date(), db.schema);
       expect(frozen.position).toBe(before.position);
@@ -146,7 +144,6 @@ if (!available) {
         region: 'DE',
       });
       const started = await auth.startTotpEnrolment(session.userId, password);
-      // Enrolled one step back, so the code below is a fresh step.
       await auth.confirmTotpEnrolment(
         session.userId,
         password,
@@ -182,12 +179,10 @@ if (!available) {
       expect(BigInt(freezing.position)).toBe(BigInt(before.position) + 1n);
       expect(freezing.integrity).not.toBe(before.integrity);
       expect(Date.parse(freezing.lastWriteAt!)).toBeGreaterThan(Date.parse(before.lastWriteAt!));
-      // Revoking it changes no count and sets no time, but the per-status digest moves.
       await db.sql`UPDATE action_approvals SET status = 'REVOKED' WHERE approval_id = 'appr_wm_freeze'`;
       const revoked = await readIdentityWatermark(db.sql, new Date(), db.schema);
       expect(revoked.position).toBe(freezing.position);
       expect(revoked.integrity).not.toBe(freezing.integrity);
-      // A vote cast later moves the count and lastWriteAt; a vote on the restore's own request moves neither.
       await db.sql`INSERT INTO action_approval_votes (approval_id, approver_id, approved_at) VALUES ('appr_wm_restore', 'founder-b', now() + interval '1 minute')`;
       const ownVote = await readIdentityWatermark(db.sql, new Date(), db.schema);
       expect({ ...ownVote, readAt: '' }).toEqual({ ...revoked, readAt: '' });

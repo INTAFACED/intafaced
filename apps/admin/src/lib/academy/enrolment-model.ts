@@ -7,10 +7,6 @@ import type {
 } from '@intafaced/contracts/academy-staff-enrolment';
 import type { Part, RefusalView } from '@/lib/desk';
 
-/**
- * Staff enrolment, invitations, course email and learner exports (J-academy-15). Pure, so the server loader, the route
- * and the browser components share it.
- */
 export type { AcademyStaffEnrolmentEvent };
 
 export const COURSES = [
@@ -43,7 +39,6 @@ export const RECIPIENT_WORDS: Record<string, string> = {
   skipped_inactive: 'Left out: inactive',
 };
 
-/** The allowlisted words for a mail that needs an email provider (`vendor.email`). */
 export const MAIL_NOT_CONNECTED = (action: string) => `${action} needs an email provider. It is switched off in this build.`;
 
 export interface EnrolmentView {
@@ -76,7 +71,6 @@ export type EnrolmentReply =
       readonly changed: 'no' | 'unknown';
     };
 
-/** These pages' own words for svc-academy's codes; the rest come from the shared catalogue. */
 export const ENROLMENT_COPY: Record<string, Omit<RefusalView, 'code' | 'changed'>> = {
   'academy.reason_required': {
     title: 'A reason is required',

@@ -16,15 +16,6 @@ import { supportRefusal } from './record-refusal.js';
 import { mapError } from './router.js';
 import { userCopy } from './user-copy.js';
 
-/**
- * The desk's reads of a customer's balance or withdrawal destination, and the customer's grant that opens them
- * (RC-support-public-01, J-support-public-20 #2). The desk's procedures are `support:ops` (an interactive-only scope, so
- * never an API key) and take a ticket, never a customer: the customer comes off the ticket, and a ticket outside the
- * caller's desk scope answers as not found. `readDisclosure` (balance, fills or destination) and `customerBalance` (the
- * journey's name for the balance read) refuse `support.read_grant_required` until the customer's own grant is live, then
- * answer from the read's owner or refuse `support.disclosure_unwired` naming it. `grantRead` and `readAccess` are the
- * customer's own, on their own request: the grant for a set time, and the list of each read the desk was answered.
- */
 export function verificationCheckProcedures(checks: VerificationChecks, reads: ReadGrants) {
   return {
     grantRead: mountRecord(SUPPORT_GRANT_READ, ({ ctx, input }) => reads.grant(ctx.principal.userId, input), supportRefusal),
@@ -93,10 +84,6 @@ const HTTP: Record<SupportVerificationErrorCode, TRPCError['code']> = {
 const isGateCode = (code: string): code is SupportVerificationErrorCode =>
   (SUPPORT_VERIFICATION_ERROR_CODES as readonly string[]).includes(code);
 
-/**
- * A gate refusal in its own status, keeping its code first in the message, then its detail (the owner it waits on, or the
- * checks matched). Anything else is returned unchanged: a door mounted from a record lets it reach `supportRefusal`.
- */
 function asGate(err: unknown): unknown {
   if (err instanceof SupportError && isGateCode(err.code)) {
     const message = err.missingKey ? `${userCopy(err.code)} ${err.missingKey}` : userCopy(err.code);
@@ -105,7 +92,6 @@ function asGate(err: unknown): unknown {
   return err;
 }
 
-/** `asGate`, then every other SupportError in its wire form, for a door not mounted from a record. */
 function mapCheck(err: unknown): never {
   const gate = asGate(err);
   if (gate !== err) throw gate;

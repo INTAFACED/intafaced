@@ -66,17 +66,11 @@ describe('tabs', () => {
 });
 
 let n = 0;
-/** A ledger line. Each has its own id and txId, as on the server; `orderId` is what groups them. */
 const L = (ms: number, kind: ActivityItem['kind'], direction: 'in' | 'out', asset: string, amount: string, orderId?: string) =>
   item({ id: `i${++n}`, txId: `t${n}`, kind, direction, asset, amount, postedAt: new Date(T0 + ms).toISOString(), orderId });
 
 const signed = (direction: 'in' | 'out', amount: string): bigint => (direction === 'in' ? 1n : -1n) * (dec(amount) ?? 0n);
 
-/**
- * Conservation: every ledger line is in exactly one group, and the money each row shows (its amount, its counter, its
- * set-aside and returned notes, its fees) adds up, per asset, to the money of the lines it holds. Nothing hidden,
- * nothing made up. A cancelled order shows the money it set aside and got back, which nets to nothing.
- */
 function expectConserved(lines: ActivityItem[], groups: ActivityGroup[]) {
   const seen = groups.flatMap((group) => group.lines);
   expect(new Set(seen).size, 'a line is in two groups').toBe(seen.length);
@@ -87,7 +81,7 @@ function expectConserved(lines: ActivityItem[], groups: ActivityGroup[]) {
   for (const asset of assets) {
     const fromLines = total(lines, asset);
     const shown = groups.reduce((sum, group) => {
-      if (group.kind === 'cancelled') return sum; // set aside and returned in full: nets to nothing
+      if (group.kind === 'cancelled') return sum;
       const parts = [group.main, ...(group.counter ? [group.counter] : []), ...group.notes, ...group.fees];
       return sum + total(parts, asset);
     }, 0n);
@@ -151,7 +145,6 @@ describe('groupActivity: only the same orderId groups lines', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]!.main).toMatchObject({ asset: 'BTC', direction: 'in', amount: '0.0015' });
     expect(groups[0]!.counter).toBeNull();
-    // "Returned 2.1 USDT" is in the detail; it is never shown as "Got".
     expect(groups[0]!.notes).toEqual([money('out', 'USDT', '100.5'), money('in', 'USDT', '2.1')]);
   });
 
@@ -399,7 +392,6 @@ describe('Fees and Ledger tabs', () => {
 
 describe('groupActivityPages: loading the next page never rewrites a row already shown (J-portfolio-03 #8)', () => {
   it("an order split by the page edge shows its real lines on each page, and the first page's rows stay as they were", () => {
-    // Newest first: the release is on page one, its hold (and an older deposit) on page two.
     const page1 = [L(30, 'deposit', 'in', 'USDT', '1'), L(20, 'order_release', 'in', 'USDT', '5', 'o-edge')];
     const page2 = [L(10, 'order_hold', 'out', 'USDT', '5', 'o-edge'), L(0, 'deposit', 'in', 'USDT', '2')];
     const first = groupActivityPages(page1, [0]).groups;
@@ -407,7 +399,6 @@ describe('groupActivityPages: loading the next page never rewrites a row already
     expect(both.slice(0, first.length)).toEqual(first);
     expect(both.map((group) => group.main.kind)).toEqual(['deposit', 'order_release', 'order_hold', 'deposit']);
     expectConserved([...page1, ...page2], both);
-    // Grouped as one list, the same lines would fold into one cancelled row: what a page edge must not do to a shown row.
     expect(groupActivity([...page1, ...page2]).groups.map((group) => group.kind)).toContain('cancelled');
   });
 

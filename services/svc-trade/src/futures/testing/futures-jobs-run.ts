@@ -1,21 +1,10 @@
-/**
- * Test-only: the live futures jobs started with every job scheduled, and each job run once through the host's own
- * interval callback. The database answers no rows to every query (each query's text is kept), the matching engine
- * answers an empty book, and no bus is wired. A test wraps this in a watch (env reads, mocked modules) to ask what
- * starting the jobs and running each of them does.
- *
- * Imported by tests only.
- */
 import { vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import type { FuturesJobsDeps, FuturesJobsHandle } from '../futures-jobs.js';
 
 export interface JobsRun {
-  /** The jobs the host scheduled, by name. */
   ran: string[];
-  /** Every query the jobs ran, as its joined text. */
   queries: string[];
-  /** What each job reported to `onError`. */
   errors: Array<{ name: string; err: unknown }>;
   handle: FuturesJobsHandle;
 }

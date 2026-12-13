@@ -3,11 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13112: on a phone every ticket and position control answers a press 44px tall around it, drawn at the size it was.
-// Issue 12942: the ticket and the positions are each a part of the desk of their own; a control is checked where it lies
-// between the desk's head and the Long and Short bar at the foot, which cover what passes under them. Issue 13370: the
-// ticket's foot rests on the window's foot and covers what scrolls under it too, so a ticket control it covers at the
-// top is checked again scrolled to the window's middle, and every control in the ticket's card is checked.
 test('desk at 390x844: every ticket and position control a finger uses answers a press 44px tall around it, the look unchanged', async ({
   page,
 }) => {
@@ -21,7 +16,6 @@ test('desk at 390x844: every ticket and position control a finger uses answers a
       const controls = [...document.querySelectorAll(selector)].filter((el) => {
         const b = el.getBoundingClientRect();
         const foot = pinned && !pinned.contains(el) ? Math.min(bar, pinned.getBoundingClientRect().top) : bar;
-        // The two points pressed, a reach above and below its middle, both lie clear of what covers the window.
         const middle = b.top + b.height / 2;
         return b.height > 0 && b.width > 0 && middle - reach >= head && middle + reach <= Math.min(innerHeight, foot);
       });
@@ -45,7 +39,6 @@ test('desk at 390x844: every ticket and position control a finger uses answers a
     '[data-testid="perps-ticket"] :is(button, [role="tab"], [role="radio"]):not(:disabled), [data-testid="perps-ticket"] label.lt-field';
   const ticket = await misses(inTicket);
   expect(ticket.out).toEqual([]);
-  // Every control in the ticket's card, at least four, is checked: at the top, or else scrolled to the window's middle.
   const card = page.getByTestId('perps-ticket').getByTestId('venue-ticket');
   const controls = card.locator(':is(button, [role="tab"], [role="radio"]):not(:disabled), label.lt-field');
   const drawn = await controls.evaluateAll((els) =>
@@ -65,4 +58,30 @@ test('desk at 390x844: every ticket and position control a finger uses answers a
   const positions = await misses('.pd-blotter :is(button, [role="tab"]):not(:disabled)');
   expect(positions.checked.length).toBeGreaterThan(2);
   expect(positions.out).toEqual([]);
+});
+
+// Catches: a press box drawn over a switch's knob, which puts its dot outside the pill; no type, lint or other test reads where the knob is drawn.
+test('desk at 390x844: "Size from my risk" keeps its dot inside the pill, off and on, and answers a press 44px tall (#15362)', async ({
+  page,
+}) => {
+  await openDesk(page, 390, 844);
+  await showPart(page, 'Order');
+  const ticket = page.getByTestId('perps-ticket').getByTestId('venue-ticket');
+  await ticket.getByRole('button', { name: 'More order options' }).click();
+  const risk = ticket.getByRole('switch', { name: 'Size from my risk', exact: true });
+  await risk.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const drawn = () =>
+    risk.evaluate((el) => {
+      const px = (pseudo, name) => Number.parseFloat(getComputedStyle(el, pseudo)[name]);
+      const knob = new DOMMatrixReadOnly(getComputedStyle(el, '::after').transform);
+      const left = px('::after', 'left') + knob.m41;
+      const top = px('::after', 'top') + knob.m42;
+      const box = el.getBoundingClientRect();
+      const press = [-21, 21].map((y) => el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2 + y)));
+      return { left, top, right: left + px('::after', 'width'), bottom: top + px('::after', 'height'), press };
+    });
+  expect(await drawn()).toEqual({ left: 3, top: 6, right: 15, bottom: 18, press: [true, true] });
+  await risk.click();
+  await expect(risk).toHaveAttribute('aria-checked', 'true');
+  expect(await drawn()).toEqual({ left: 17, top: 6, right: 29, bottom: 18, press: [true, true] });
 });

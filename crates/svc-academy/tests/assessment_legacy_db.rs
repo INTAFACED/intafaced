@@ -1,8 +1,3 @@
-//! Staff-published timed quizzes on curriculum items, against a real Postgres: the port of
-//! `assessment/quiz.db.test.ts` (AC-quizzes-03), assertion for assertion, through the calls `AcademyService` makes
-//! (`setQuiz`, `getAssessment`, `startQuizAttempt`, `answerQuizAttempt`, `currentQuizAttempt`, `finishQuizAttempt`,
-//! `reviewQuizAttempt`, `submitAssessment`, `assessmentAttempts`). The last TypeScript test (the item rule on the course
-//! outline and `markCurriculumComplete`) is the learner slice's, and stays with it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -41,7 +36,6 @@ fn text(j: &Json) -> String {
     }
 }
 
-/// `listCurriculum({ path: 'markets' })[1].slug`.
 fn slug() -> String {
     spine::list(Some("markets"), None)[1].slug.clone()
 }
@@ -266,7 +260,6 @@ fn finish_scores_once_the_review_shows_my_own_answers_and_the_limit_refuses_star
     );
     assert_eq!(code_of(f.start(USER, now)), "academy.attempt_limit");
 
-    // The review is of the quiz as it was at Start: a later switch to score only does not hide this attempt's answers.
     f.publish(Some(&quiz(
         r#"{"attemptLimit":1,"reviewMode":"score_only"}"#,
         QUESTIONS,
@@ -288,7 +281,6 @@ fn an_attempt_keeps_the_quiz_it_started_with_through_an_edit_or_a_take_down() {
     let now = system_now().0;
     let attempt = text(&at(&f.start(USER, now).unwrap(), "attemptId"));
     f.answer(USER, &attempt, "q1", "b", now).unwrap();
-    // Staff change the key on q1, then take the quiz down, while the attempt is open.
     let changed = QUESTIONS.replacen(r#""correctChoiceId":"b""#, r#""correctChoiceId":"a""#, 1);
     legacy::set_quiz(
         &f.store,

@@ -1,7 +1,3 @@
-//! The edges the replay never sends: each bound in svc-tax's logic, tested on both sides of the line, with the refusal
-//! codes written out as the wire carries them (not through the crate's constants, so a renamed code fails here).
-//! Ported from the TypeScript unit tests: `pnl-over-time.test.ts` (the range checks and `chooseInterval`'s limits) and
-//! `year-pack.acceptance.test.ts` (the published window), plus `requirePublishedHistoryYears`' 1 to 100.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -28,7 +24,6 @@ fn at(text: &str) -> Instant {
     time::zod_datetime(text, false).unwrap()
 }
 
-/// A ledger with no balances and one sub-account whose lines are the ones given; it records the window it was asked.
 struct Ledger {
     lines: Vec<SubAccountLine>,
     asked: Arc<Mutex<Option<Range>>>,
@@ -175,7 +170,6 @@ fn the_pnl_range_must_start_before_it_ends_and_before_now() {
         pnl(&tax, now + DAY, Some(now + 2 * DAY)),
         "tax.pnl_range_invalid"
     );
-    // Past the range checks, the book is read, and its reader is not here yet.
     assert_eq!(pnl(&tax, from, Some(from + 1)), "tax.ledger_unwired");
 }
 
@@ -189,7 +183,6 @@ fn the_pnl_range_may_start_at_most_718_weekly_candles_back() {
         pnl(&tax, edge - 1, Some(edge + DAY)),
         "tax.pnl_range_too_long"
     );
-    // A whole range of 400 weekly candles fits a chart; one more millisecond does not.
     let from = now - 400 * WEEK;
     assert_eq!(pnl(&tax, from, None), "tax.ledger_unwired");
     assert_eq!(pnl(&tax, from - 1, None), "tax.pnl_range_too_long");

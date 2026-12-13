@@ -3,13 +3,8 @@ import { assetIdSchema } from './asset-id.js';
 import { venueGridSchema } from './trade-grid-procedures.js';
 import { orderSideSchema } from './order-enums.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** The schemas svc-trade's records share, moved from the service so the records and every caller read one copy. */
-
-/** The desk's answer schemas: each names every key its handler answers with (`answerKeys`), and checks no more. */
 export const deskQuarantine = z.object({ operatorId: z.string(), reason: z.string(), at: z.string(), requestId: z.string() });
 
-/** A value the desk could not read reads `known: false`; the two branches differ on the literal, so either order is safe. */
 export const deskConnectionsAnswer = z.object({
   rows: z
     .array(
@@ -40,7 +35,6 @@ export const deskConnectionsAnswer = z.object({
   test: z.boolean().nullable(),
 });
 
-/** An audit row, keys in the order the desk writes them: its own fields, then the quarantine's. */
 export const deskAuditRow = z.object({
   id: z.string(),
   action: z.literal('quarantine'),
@@ -65,10 +59,8 @@ export const myLeadApplicationShape = z.object({
   reapplyAfter: z.string().nullable(),
 });
 
-/** `copy.myLeadApplication`: the caller's newest application, or null. */
 export const myLeadApplicationAnswer = myLeadApplicationShape.nullable();
 
-/** `copy.leadEligibility`. The read form is tried first: only it has `owner`, `test`, `usdc` and `asOf`, and its state is `read`, which the other branch refuses. */
 export const leadEligibilityAnswer = z.object({
   following: z.object({ leaderRef: z.string().nullable(), displayName: z.string() }).nullable(),
   threshold: z.string().nullable(),
@@ -78,10 +70,8 @@ export const leadEligibilityAnswer = z.object({
   ]),
 });
 
-/** `copy.applyToLead`: the caller's application, new or the open one answered again. */
 export const applyToLeadAnswer = myLeadApplicationShape;
 
-/** `copy.myLead`: the caller's lead account once approved, or null. */
 export const myLeadAnswer = z
   .object({
     leaderRef: z.string(),
@@ -115,10 +105,8 @@ export const copyLeaderTradesAnswer = z.object({
   nextCursor: z.string().nullable(),
 });
 
-/** Unsigned decimal string. Reuses the exchange contract's rule rather than inventing a second one. */
 export const decimal = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places');
 
-/** copy.follow's input, and copy.checkVenueFollow's without the agent account. */
 export const copyFollowInput = z.object({
   leaderId: z.string().min(1).max(120).optional(),
   leaderRef: z.string().min(1).max(80).optional(),
@@ -132,19 +120,11 @@ export const copyFollowInput = z.object({
   maxDrawdown: decimal.optional(),
   maxLeverage: z.union([z.string(), z.number()]).optional(),
   expiresAt: z.string().datetime(),
-  /** The request's own key: a second press with the same key returns the same follow. */
   clientRequestId: z.string().min(8).max(120),
-  /** Quote amount each copied order uses. Omitted means no fixed size. */
   fixedOrderSize: decimal.optional(),
-  /** How each copy is sized; multiplier is accepted and refused (owner decision). Omitted → fixed amount. */
   sizingMode: z.enum(['fixed_amount', 'smart_sync', 'multiplier']).optional(),
-  /** Most copied into one market, and per owner day. Omitted → not set. */
   maxPerMarket: decimal.optional(),
   maxPerDay: decimal.optional(),
-  /**
-   * One of the follower's own open agent accounts: the follow then copies on the venue, each copy a venue order
-   * on that account placed by its agent permission, and nothing is held from a balance of ours (venue-copy.ts).
-   */
   agentAccountId: z.string().uuid().optional(),
   leaderSettings: z
     .object({
@@ -158,7 +138,6 @@ export const copyFollowInput = z.object({
     .optional(),
 });
 
-/** One follow as its follower sees it (follows.ts `presentCopyFollow`). */
 export const copyFollowAnswer = z.object({
   followId: z.string(),
   followerId: z.string(),
@@ -189,22 +168,16 @@ export const copyFollowAnswer = z.object({
   relationshipState: z.enum(['ACTIVE', 'PAUSED', 'STOPPING', 'CLOSE_ONLY', 'DETACHED']),
   newIntentFenced: z.boolean(),
   leaderStatus: z.enum(['listed', 'suspended', 'delisted', 'unknown']),
-  // Last, as presentCopyFollow spreads them after every other key (and a grant adds sessionKey after them).
   sessionKeyPrefix: z.string().optional(),
   sessionKeyId: z.string().optional(),
   sessionKey: z.string().optional(),
 });
 
-/**
- * The venue follow's check (copy-service.ts `checkVenueFollow`). The unwritten form is tried first: only it has
- * `quoteAsset`, and its follow is null, so a follow already written (an object) never reads as one.
- */
 export const copyCheckVenueFollowAnswer = z.union([
   z.object({ followId: z.string(), follow: z.null(), quoteAsset: z.string(), maxAggregateExposure: z.string() }),
   z.object({ followId: z.string(), follow: copyFollowAnswer }),
 ]);
 
-/** A new session key's grant: the follow with the key's id and its raw token, shown this once. `extend` keeps both keys where copyFollowAnswer puts them, last. */
 export const copyGrantSessionKeyAnswer = copyFollowAnswer.extend({ sessionKeyId: z.string(), sessionKey: z.string() });
 
 export const copyCloseCopiedPositionAnswer = z.object({
@@ -239,7 +212,6 @@ export const copySkipLogAnswer = z.object({
   ),
 });
 
-/** `copy.leadEarnings`. */
 export const leadEarningsAnswer = z.object({
   profitShare: z.string(),
   leaderShareBps: z.string().nullable(),
@@ -260,7 +232,6 @@ export const leadEarningsAnswer = z.object({
   ),
 });
 
-/** `copy.leadLevel`. */
 export const leadLevelAnswer = z.object({
   leaderRef: z.string().nullable(),
   listingState: z.string().nullable(),
@@ -269,7 +240,6 @@ export const leadLevelAnswer = z.object({
   maxRatio: z.null(),
 });
 
-/** `copy.leadMissions`. */
 export const leadMissionsAnswer = z.object({
   missions: z.array(z.object({ id: z.enum(['apply', 'fund', 'listed']), done: z.boolean(), detail: z.string() })).readonly(),
   done: z.number(),
@@ -287,14 +257,12 @@ export const leadTradeShape = z.object({
   at: z.string(),
 });
 
-/** `copy.leadTrades`. */
 export const leadTradesAnswer = z.object({
   ongoing: z.array(leadTradeShape).readonly(),
   history: z.array(leadTradeShape).readonly(),
   counts: z.object({ ongoing: z.number(), history: z.number() }),
 });
 
-/** `copy.leadCopiers`. */
 export const leadCopiersAnswer = z.array(
   z.object({
     followRef: z.string(),
@@ -303,7 +271,6 @@ export const leadCopiersAnswer = z.array(
   }),
 );
 
-/** `copy.platformPauses`. */
 export const platformPausesAnswer = z.object({
   leads: z.array(z.string()).readonly(),
   botTypes: z.array(z.string()).readonly(),
@@ -363,7 +330,6 @@ export const ALGO_STOP_REASONS = {
 
 export type AlgoStopReasonCode = keyof typeof ALGO_STOP_REASONS;
 
-/** Shared TWAP parent presentation (create/get/pause/resume/cancel). */
 export const algoStopReasonSchema = z
   .object({
     code: z.enum(Object.keys(ALGO_STOP_REASONS) as [AlgoStopReasonCode, ...AlgoStopReasonCode[]]),
@@ -381,7 +347,6 @@ export const algoScheduleHonestySchema = {
   scheduler: algoSchedulerOutputSchema,
 };
 
-/** Largest seed a schedule accepts: an unsigned 32-bit integer, the PRNG's whole state. */
 export const MAX_ALGO_SEED = 0xffff_ffff;
 
 export const signedDecimal = z.string().regex(/^-?\d+(\.\d{1,18})?$/, 'signed amounts are decimal strings with at most 18 decimal places');
@@ -415,7 +380,6 @@ export const otcMaker = z.object({
   spreadBps: z.number().optional(),
 });
 
-/** The two forms differ in their `published` literal, so neither can read as the other and the order is safe. */
 export const otcMakersAnswer = z.union([
   z.object({ published: z.literal(false), makers: z.array(otcMaker), selectCap: z.null(), emptyLabel: z.string() }),
   z.object({ published: z.literal(true), makers: z.array(otcMaker), selectCap: z.number(), emptyLabel: z.null() }),
@@ -452,7 +416,6 @@ export const convertFlowBounds = z.object({ minQty: z.string(), maxQty: z.string
 
 export const otcConvertBoundsAnswer = z.object({ convert: convertFlowBounds, oneClickBuy: convertFlowBounds });
 
-/** `presentOtcQuote` (rfq.ts). */
 export const otcQuoteFields = {
   quoteId: z.string(),
   side: otcSide,
@@ -476,7 +439,6 @@ export const otcQuoteFields = {
   test: z.boolean(),
 };
 
-/** `presentFirmRfq` (rfq.ts). */
 export const firmRfqFields = {
   ...otcQuoteFields,
   lifecycle: z.enum(['open', 'bound', 'expired', 'settled']),
@@ -490,10 +452,6 @@ export const firmRfqFields = {
 
 export const firmRfqAnswer = z.object(firmRfqFields);
 
-/**
- * The answer schemas: each names every key its handler answers with (`answerKeys`) and checks no more than the
- * handler's own type, so a reply leaves exactly as it did before the schema was added.
- */
 export const signalWebhookFields = {
   webhookId: z.string(),
   symbol: z.string(),
@@ -504,13 +462,8 @@ export const signalWebhookFields = {
   createdAt: z.string(),
 };
 
-/** The new webhook with its token, shown once; null on a repeat of the same request. */
 export const signalWebhookCreatedAnswer = z.object({ ...signalWebhookFields, token: z.string().nullable() });
 
-/**
- * The answer schemas: each names every key its handler answers with (`answerKeys`) and checks no more than the
- * handler's own type, so a reply leaves exactly as it did before the schema was added.
- */
 export const gridSetupAnswer = z.object({
   countRange: z.object({ min: z.number(), max: z.number() }).nullable(),
   boundsMaxDistanceBps: z.number().nullable(),
@@ -520,7 +473,6 @@ export const gridPresetsAnswer = z.object({ source: z.null(), presets: z.tuple([
 
 export const gridSide = z.enum(['buy', 'sell']);
 
-/** A grid on our own book (grid-service.ts). */
 export const ownGridAnswer = z.object({
   botId: z.string(),
   clientRequestId: z.string(),
@@ -573,15 +525,10 @@ export const ownGridAnswer = z.object({
   createdAt: z.string(),
 });
 
-/**
- * A grid on the person's own venue account (venue-grid.ts) or on our own book. The venue form is tried first: only it
- * has `venue`, so a grid on our own book never reads as one.
- */
 export const gridAnswer = z.union([venueGridSchema, ownGridAnswer]);
 
 export const gridTopUpFreeAnswer = z.object({ asset: z.string(), free: z.string() });
 
-/** Decimal strings only on the wire; blank is allowed through so the service names the blank field. */
 export const decimalOrBlank = z.string().max(64).optional().nullable();
 
 export const gridTopUpAnswer = z.object({
@@ -666,10 +613,6 @@ export const convertTradeOutput = z.object({
   settledAt: z.string(),
 });
 
-/**
- * What a POV participation rate is applied to: the taker volume traded in the last interval, or the resting
- * quantity on the opposite side of the book (the side the child would take from).
- */
 export type PovBasis = 'traded_volume' | 'opposite_liquidity';
 
 export const POV_BASES: readonly PovBasis[] = ['traded_volume', 'opposite_liquidity'];
@@ -691,28 +634,19 @@ export const algoParentOutputSchema = z.object({
   haltReason: z.string().nullable(),
   stopReason: algoStopReasonSchema,
   participationBps: z.number().int().nullable(),
-  /** POV: what participation is applied to; null for TWAP and VWAP. */
   povBasis: z.enum(POV_BASES).nullable(),
   createdAt: z.string(),
   startedAt: z.string(),
   nextDueAt: z.string(),
-  /** Projected wall-clock end after last re-space (ADR 2026-08-08). */
   projectedEndsAt: z.string(),
-  /** Distinguishes user pause from tick outage; null until first stretch. */
   scheduleStretchReason: z.enum(['user_pause', 'tick_outage']).nullable(),
-  /** Set when the slice sizes are random, fixed by this seed. */
   randomSeed: z.number().int().nullable(),
-  /** The price the schedule waits for before its first slice; null when it starts at once. */
   triggerPrice: decimal.nullable(),
   triggeredAt: z.string().nullable(),
   awaitingTrigger: z.boolean(),
-  /** Chase: the caller's maximum distance from the start price, in bps; null for other kinds. */
   chaseMaxDistanceBps: z.number().int().nullable(),
-  /** Chase: the best same-side price read at create, the distance's origin. */
   chaseStartPrice: decimal.nullable(),
-  /** Chase: the price of the newest child; null before the first child and for other kinds. */
   chasePrice: decimal.nullable(),
-  /** Chase: how many times the child was re-priced (children placed after the first). */
   chaseReprices: z.number().int().nullable(),
 });
 
@@ -729,7 +663,6 @@ export const algoGetOutputSchema = algoParentOutputSchema.extend({
   ),
   misses: z.array(z.object({ sliceIndex: z.number().int(), time: z.string(), code: z.string() })),
   filledQty: decimal,
-  /** The planned size of every slice, in order, as stored with the parent. */
   plannedSliceQtys: z.array(decimal),
   ...algoScheduleHonestySchema,
 });
@@ -756,18 +689,11 @@ export const algoPolicyAnswer = z.object({
   moneyViaLedgerClientOnly: z.literal(true),
 });
 
-/** The kinds an engine runs. */
 export const ALGO_KINDS = ['twap', 'vwap', 'pov', 'chase'] as const;
 
-/**
- * The algo order API's states (SP-conditional-algo-04), one set for every kind, in the order the developer page lists
- * them: live (running or waiting), effective (finished, filled whole), partially_effective (finished, part filled),
- * canceled, order_failed (halted, or finished with nothing filled). svc-trade maps each parent to one of them.
- */
 export const ALGO_API_STATES = ['live', 'effective', 'partially_effective', 'canceled', 'order_failed'] as const;
 export type AlgoApiState = (typeof ALGO_API_STATES)[number];
 
-/** One algo create, as the web's `trade.algo.createTwap` and the public `POST /api/v1/algo` take it. */
 export const algoCreateInputSchema = z.object({
   symbol: z.string().min(3),
   side: orderSideSchema,
@@ -812,10 +738,6 @@ export const otcConvertQuoteAnswer = z.object({
   settleWindowMs: z.number().nullable(),
 });
 
-/**
- * Closed set for the customer desk and blank-law refusals.
- * TRD-0722 names no code for an unmounted copy service, so that case is `trade.copy_unavailable`.
- */
 export const COPY_DESK_BLOCKER_CODES = [
   'trade.copy_fee_share_blank',
   'trade.copy_jurisdiction_blank',
@@ -844,7 +766,6 @@ export const copyDeskStatusOutput = z.object({
     published: z.boolean(),
     socket: z.string(),
   }),
-  /** The owner's minimum investment per follow in the quote asset; null when unpublished (every follow refuses). */
   minInvestment: z.string().nullable(),
 });
 
@@ -890,10 +811,6 @@ export const COPY_RESUME_DISPOSITIONS = ['RESUME'] as const satisfies readonly (
 
 export const copyResumeOutput = controlOutput(COPY_RESUME_DISPOSITIONS);
 
-/**
- * A held figure (leader-listing.ts `Held`): the set form is tried first. Only it has a non-null value, so a figure
- * with no record (value null) never reads as set and falls to the second form.
- */
 export const heldText = z.union([
   z.object({ value: z.string(), reason: z.null() }),
   z.object({ value: z.null(), reason: z.literal('no_published_record') }),
@@ -911,7 +828,6 @@ export const leaderDirectoryRowAnswer = z.object({
   maximumDrawdown: heldText,
   windowStart: heldText,
   windowEnd: heldText,
-  // The set form first, as in heldText: only it has a non-null value.
   netOfCosts: z.union([
     z.object({ value: z.boolean(), reason: z.null() }),
     z.object({ value: z.null(), reason: z.literal('no_published_record') }),
@@ -1026,10 +942,6 @@ export const copyFlattenOutput = z.object({
 
 export const midFeedSocket = z.literal('socket.otc-mid-feed');
 
-/**
- * The desk's mid feed. The wired form is tried first: only it has `wiring`, so a plain status never reads as one, and a
- * wired status is never stripped of it. The two plain forms differ in their `published` literal.
- */
 export const otcMidFeedAnswer = z.union([
   z.object({
     wiring: z.enum(['flag_off', 'flag_on_venue_unwired', 'flag_on_symbol_map_empty', 'live_observation']),
@@ -1140,21 +1052,14 @@ export const optionsCatalogueAnswer = z.object({
       openInterest: z.string().nullable(),
       volume: z.string().nullable(),
       chanceOfProfit: z.object({ buy: z.string(), sell: z.string() }).nullable(),
-      /** Signed: a put's is below zero. */
       delta: z.string().nullable(),
       test: z.boolean(),
-      /**
-       * The outside market that quoted the figures above, its instrument and when; null when none did. `stale`: its latest
-       * read failed, so these are the last good read's figures, as of `at`, and a paper order fills at them.
-       */
       quoteSource: z.object({ name: z.string(), instrument: z.string(), url: z.string(), at: z.string(), stale: z.boolean() }).nullable(),
-      /** Why the figures are missing: no quote source set, no such contract outside, or not read just now. */
       quoteReason: z.enum(['no_quote_feed', 'no_outside_contract', 'quote_unread']).nullable(),
     }),
   ),
   nextCursor: z.string().nullable(),
   reason: z.literal('trade.options_settlement_law_unset').nullable(),
-  /** `no_quote_feed` while no outside quote source is set; null once one is. */
   quoteReason: z.literal('no_quote_feed').nullable(),
 });
 
@@ -1166,7 +1071,6 @@ export const optionsPolicyAnswer = z.object({
   settlementAssetLawStamped: z.boolean(),
   settlementFixingConfigured: z.boolean(),
   statusLine: z.string(),
-  /** Typed as its one sentence (OPTIONS_SETTLEMENT_RESIDUAL); a string here checks no more than that. */
   residual: z.string(),
   blockers: z.tuple([z.literal('settlement_asset_law'), z.literal('settlement_fixing'), z.literal('european_terms')]).readonly(),
   allowed: z.object({
@@ -1186,5 +1090,4 @@ export const optionsPolicyAnswer = z.object({
   paperEngine: z.literal(true),
 });
 
-/** `copy.setProfitShare` and `copy.setMaxRatio`: both always refuse, so neither ever answers (`z.never()`, as every always-refused record writes it). */
 export const refusedAlwaysAnswer = z.never();

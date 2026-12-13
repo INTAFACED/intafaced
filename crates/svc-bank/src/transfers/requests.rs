@@ -1,8 +1,3 @@
-//! Payment requests (`transfers/personal-pay.ts`'s request half, `transfers/personal-request.router.ts`): one person asks
-//! another to pay; the payer settles it with a send (`personal`), which claims the request inside the send's
-//! reservation and marks it paid once the money posted. Reminders follow the owner's rule
-//! (`BANK_REQUEST_REMIND_POLICY_JSON`); a report closes the request and may block the asker.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -19,7 +14,6 @@ use crate::spaces::space::{at, in_tx, pg, with};
 const NOTE_MAX: usize = 140;
 const REFERENCE_MAX: usize = 64;
 
-/// `plainNote`: trimmed plain text up to 140 characters, or none.
 pub fn plain_note(value: Option<&str>) -> Result<Option<String>, Refusal> {
     let Some(v) = value else { return Ok(None) };
     let note = v.trim();
@@ -37,7 +31,6 @@ pub fn plain_note(value: Option<&str>) -> Result<Option<String>, Refusal> {
     Ok(Some(note.to_owned()))
 }
 
-/// `plainReference`: trimmed printable ASCII up to 64 characters, or none.
 pub fn plain_reference(value: Option<&str>) -> Result<Option<String>, Refusal> {
     let Some(v) = value else { return Ok(None) };
     let reference = v.trim();
@@ -57,14 +50,12 @@ pub fn plain_reference(value: Option<&str>) -> Result<Option<String>, Refusal> {
     Ok(Some(reference.to_owned()))
 }
 
-/// `RemindPolicy`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemindPolicy {
     pub cap: i64,
     pub window_seconds: i64,
 }
 
-/// `parseRemindPolicy`: `{"cap":<1-100>,"windowSeconds":<60-7776000>}`, else none.
 pub fn parse_remind_policy(raw: Option<&str>) -> Option<RemindPolicy> {
     let raw = raw.filter(|r| !r.trim().is_empty())?;
     let Ok(Json::Object(fields)) = json::parse(raw) else {
@@ -85,12 +76,10 @@ pub fn parse_remind_policy(raw: Option<&str>) -> Option<RemindPolicy> {
     })
 }
 
-/// `REQUEST_COLS`, in [`RequestRow::from_row`]'s order.
 const COLS: &str = "id::text, idempotency_key, payee_user_id, payer_user_id, asset_id, amount::text, note, \
      floor(extract(epoch from expires_at) * 1000)::int8, status, claim_transfer_id, ledger_tx_id, payee_handle, \
      payer_handle, notice_blocker, floor(extract(epoch from created_at) * 1000)::int8";
 
-/// `RequestRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestRow {
     pub id: String,
@@ -135,7 +124,6 @@ impl RequestRow {
     }
 }
 
-/// `effectiveStatus`: an open request past its expiry reads as expired.
 pub fn effective_status(row: &RequestRow, now: Instant) -> String {
     if row.status == "open" && row.expires_at.0 <= now.0 {
         "expired".to_owned()
@@ -144,7 +132,6 @@ pub fn effective_status(row: &RequestRow, now: Instant) -> String {
     }
 }
 
-/// A notice's outcome: delivered, or the code of why not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
     pub delivered: bool,
@@ -164,7 +151,6 @@ fn opt(s: Option<&String>) -> Json {
     s.map_or(Json::Null, |v| Json::str(v.clone()))
 }
 
-/// `toRequestView`, in `personalRequestSchema`'s key order.
 fn view(row: &RequestRow, now: Instant, notice: &Notice) -> Vec<(String, Json)> {
     let f = |k: &str, v: Json| (k.to_owned(), v);
     vec![
@@ -204,7 +190,6 @@ fn claim_held(id: &str) -> Refusal {
     )
 }
 
-/// `throwClosed`.
 fn closed(status: &str) -> Refusal {
     if status == "expired" {
         return refuse(
@@ -219,7 +204,6 @@ fn closed(status: &str) -> Refusal {
 }
 
 fn by_id(c: &mut impl GenericClient, id: &str) -> Result<Option<RequestRow>, Refusal> {
-    // A request id that is no uuid names no request, as the TypeScript's query finds none.
     if !service_kit::tokens::is_guid(id) {
         return Ok(None);
     }
@@ -232,7 +216,6 @@ fn by_id(c: &mut impl GenericClient, id: &str) -> Result<Option<RequestRow>, Ref
     rows.first().map(RequestRow::from_row).transpose()
 }
 
-/// `mustRequest`.
 fn must(c: &mut impl GenericClient, id: &str) -> Result<RequestRow, Refusal> {
     by_id(c, id)?.ok_or_else(|| not_found(id))
 }
@@ -253,7 +236,6 @@ fn by_key(
     rows.first().map(RequestRow::from_row).transpose()
 }
 
-/// `assertParty`.
 fn assert_party(row: &RequestRow, actor: &str, payee: bool) -> Result<(), Refusal> {
     let owner = if payee {
         &row.payee_user_id
@@ -277,7 +259,6 @@ fn assert_party(row: &RequestRow, actor: &str, payee: bool) -> Result<(), Refusa
     ))
 }
 
-/// `remindPolicy`.
 fn remind_policy(d: &Deps<'_>) -> Result<RemindPolicy, Refusal> {
     parse_remind_policy(d.w.settings.remind_policy.as_deref()).ok_or_else(|| {
         refuse(
@@ -287,7 +268,6 @@ fn remind_policy(d: &Deps<'_>) -> Result<RemindPolicy, Refusal> {
     })
 }
 
-/// `assertNotBlocked`.
 fn assert_not_blocked(d: &Deps<'_>, payer: &str, asker: &str) -> Result<(), Refusal> {
     let blocked = with(d.store, |c| {
         c.query(
@@ -305,7 +285,6 @@ fn assert_not_blocked(d: &Deps<'_>, payer: &str, asker: &str) -> Result<(), Refu
     ))
 }
 
-/// `requireHandles`: both people's handles, or why the request cannot name them.
 fn require_handles(d: &Deps<'_>, payee: &str, payer: &str) -> Result<(String, String), Refusal> {
     let Some(port) = d.w.handles.as_deref() else {
         return Err(refuse(
@@ -336,7 +315,6 @@ fn require_handles(d: &Deps<'_>, payee: &str, payer: &str) -> Result<(String, St
     Ok((payee_handle, payer_handle))
 }
 
-/// `findPrimary`: the person's open main space in the asset, if any.
 fn has_primary(d: &Deps<'_>, user_id: &str, asset_id: &str) -> Result<bool, Refusal> {
     let id = user_id.trim();
     if id.is_empty() {
@@ -352,7 +330,6 @@ fn has_primary(d: &Deps<'_>, user_id: &str, asset_id: &str) -> Result<bool, Refu
     Ok(!rows.is_empty())
 }
 
-/// `rememberNotice`.
 fn remember_notice(d: &Deps<'_>, id: &str, blocker: Option<&str>) -> Result<(), Refusal> {
     with(d.store, |c| {
         c.execute(
@@ -364,10 +341,8 @@ fn remember_notice(d: &Deps<'_>, id: &str, blocker: Option<&str>) -> Result<(), 
     Ok(())
 }
 
-/// `noticeBlocker`: every publish failure here is the bus's, never a `BankError`.
 const NOTIFY_FAILED: &str = "bank.pay_request_notify_failed";
 
-/// `publishCreated`.
 fn publish_created(d: &Deps<'_>, row: &RequestRow, sequence: i64) -> Result<Notice, Refusal> {
     let Some(handle) = row.payee_handle.clone() else {
         remember_notice(d, &row.id, Some("bank.party_handles_unset"))?;
@@ -400,7 +375,6 @@ fn publish_created(d: &Deps<'_>, row: &RequestRow, sequence: i64) -> Result<Noti
     })
 }
 
-/// What `createRequest` is given.
 pub struct NewRequest<'a> {
     pub payee_user_id: &'a str,
     pub payer_user_id: &'a str,
@@ -411,7 +385,6 @@ pub struct NewRequest<'a> {
     pub idempotency_key: &'a str,
 }
 
-/// `sameRequest`.
 fn same_request(row: &RequestRow, ask: &NewRequest<'_>, note: Option<&str>) -> bool {
     row.payer_user_id == ask.payer_user_id
         && row.asset_id == ask.asset_id
@@ -429,7 +402,6 @@ fn request_conflict(key: &str) -> Refusal {
     )
 }
 
-/// `createRequest`.
 pub fn create(d: &Deps<'_>, ask: &NewRequest<'_>) -> Result<Json, Refusal> {
     let now = d.now;
     let note = plain_note(ask.note)?;
@@ -510,7 +482,6 @@ pub fn create(d: &Deps<'_>, ask: &NewRequest<'_>) -> Result<Json, Refusal> {
     Ok(Json::Object(view(&row, now, &notice)))
 }
 
-/// `listLimit`.
 fn list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     match limit {
         Some(l) if l.fract() == 0.0 && (1.0..=100.0).contains(&l) => Ok(l as i64),
@@ -521,7 +492,6 @@ fn list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     }
 }
 
-/// `listRequests`.
 pub fn list(
     d: &Deps<'_>,
     actor: &str,
@@ -543,7 +513,6 @@ pub fn list(
         Some("open") => format!("status = 'open' AND expires_at > {ts}"),
         Some(_) => "status = $3".to_owned(),
     };
-    // Every parameter is named in the text, so Postgres types each one.
     let sql = format!(
         "SELECT {COLS} FROM bank.personal_requests WHERE {party} AND {clause} \
          AND $2::int8 IS NOT NULL AND $3::text IS NOT DISTINCT FROM $3::text \
@@ -562,7 +531,6 @@ pub fn list(
     Ok(Json::Array(out))
 }
 
-/// `getRequest`.
 pub fn get(d: &Deps<'_>, actor: &str, id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| must(c, id))?;
     if row.payee_user_id != actor && row.payer_user_id != actor {
@@ -571,7 +539,6 @@ pub fn get(d: &Deps<'_>, actor: &str, id: &str) -> Result<Json, Refusal> {
     Ok(Json::Object(view(&row, d.now, &Notice::remembered(&row))))
 }
 
-/// `closeRequest`: the payee cancels, the payer declines.
 pub fn close(
     d: &Deps<'_>,
     actor: &str,
@@ -614,7 +581,6 @@ pub fn close(
     Ok(view(&saved, now, &Notice::remembered(&saved)))
 }
 
-/// `ReminderFacts`, in `personalRequestReminderSchema`'s key order.
 fn reminder_facts(
     c: &mut impl GenericClient,
     id: &str,
@@ -657,7 +623,6 @@ fn reminder_facts(
     ))
 }
 
-/// `remindRequest`.
 pub fn remind(d: &Deps<'_>, actor: &str, id: &str, key: &str) -> Result<Json, Refusal> {
     let now = d.now;
     let row = with(d.store, |c| must(c, id))?;
@@ -770,7 +735,6 @@ pub fn remind(d: &Deps<'_>, actor: &str, id: &str, key: &str) -> Result<Json, Re
     Ok(Json::Object(out))
 }
 
-/// `reminders`.
 pub fn reminders(d: &Deps<'_>, actor: &str, id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| must(c, id))?;
     assert_party(&row, actor, true)?;
@@ -781,7 +745,6 @@ pub fn reminders(d: &Deps<'_>, actor: &str, id: &str) -> Result<Json, Refusal> {
 
 const REPORT_REASONS: [&str; 4] = ["scam", "spam", "harassment", "other"];
 
-/// `reportFor` and `safetyView`: the report on this request, and whether the payer blocked the asker.
 fn safety_view(d: &Deps<'_>, user: &str, asker: &str, id: &str) -> Result<Option<Json>, Refusal> {
     let report = with(d.store, |c| {
         c.query(
@@ -814,7 +777,6 @@ fn safety_view(d: &Deps<'_>, user: &str, asker: &str, id: &str) -> Result<Option
     ])))
 }
 
-/// `reportRequest`.
 pub fn report(
     d: &Deps<'_>,
     actor: &str,
@@ -874,7 +836,6 @@ pub fn report(
     ]))
 }
 
-/// `requestSafety`.
 pub fn safety(d: &Deps<'_>, actor: &str, id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| must(c, id))?;
     if row.payer_user_id != actor {
@@ -883,7 +844,6 @@ pub fn safety(d: &Deps<'_>, actor: &str, id: &str) -> Result<Json, Refusal> {
     Ok(safety_view(d, actor, &row.payee_user_id, id)?.unwrap_or(Json::Null))
 }
 
-/// What a send settling a request claims it with (`claim`'s input).
 pub struct Claim<'a> {
     pub request_id: &'a str,
     pub transfer_id: &'a str,
@@ -894,7 +854,6 @@ pub struct Claim<'a> {
     pub now: Instant,
 }
 
-/// `claim`: inside the send's transaction, the request is this send's, or the refusal says why not.
 pub fn claim(tx: &mut impl GenericClient, c: &Claim<'_>) -> Result<(), Refusal> {
     let amount = format_amount(c.amount);
     let updated = if service_kit::tokens::is_guid(c.request_id) {
@@ -973,7 +932,6 @@ pub fn claim(tx: &mut impl GenericClient, c: &Claim<'_>) -> Result<(), Refusal> 
     Err(closed(&status))
 }
 
-/// `finishRequest`: a posted send marks its request paid and tells the payee, once.
 pub fn finish(
     d: &Deps<'_>,
     request_id: &str,
@@ -1012,7 +970,6 @@ pub fn finish(
     remember_notice(d, request_id, sent.err().map(|_| NOTIFY_FAILED))
 }
 
-/// `abandon`'s request half: a send that never posted lets go of its claim.
 pub fn release_claim(
     c: &mut impl GenericClient,
     request_id: &str,
@@ -1031,7 +988,6 @@ fn text<'v>(v: &'v service_kit::schema::Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let path = ctx.call.path.strip_prefix("personalRequest.")?;
     let user = ctx

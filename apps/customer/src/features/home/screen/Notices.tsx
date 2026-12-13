@@ -13,19 +13,14 @@ import { useSession } from '../../session';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
 
-/** Only an incident interrupts a screen reader; a planned window and an announcement are read when reached. */
 const KIND = {
   incident: { status: 'failed', label: 'Notice kind incident', role: 'alert' },
   maintenance: { status: 'pending', label: 'Notice kind maintenance', role: 'status' },
   announcement: { status: 'working', label: 'Notice kind announcement', role: 'status' },
 } as const;
 
-/** How often an open Home reads the board again, so a new window shows and a closed one goes. */
 const REREAD_MS = 60_000;
 
-/**
- * The board's last answer. A re-read keeps it on screen while it loads; a failed read draws nothing, as on first load.
- */
 function useLastAnswer<T>(resource: Resource<T>): T | null {
   const last = useRef<T | null>(null);
   if (resource.status === 'ready') last.current = resource.data;
@@ -33,18 +28,11 @@ function useLastAnswer<T>(resource: Resource<T>): T | null {
   return last.current;
 }
 
-/** A failed read draws nothing on Home; one line goes to the console so the gap is not silent. */
 function useLogged(resource: Resource<unknown>, what: string) {
   const code = resource.status === 'failed' ? resource.failure.code : null;
   useWhenSet(code || null, (unread) => console.warn(`home notices: ${what} unread (${unread})`));
 }
 
-/**
- * The notice board on Home (HM-widgets-03): a banner for each open incident or maintenance window, with its end time,
- * and a strip of the latest announcements, as many as the owner's strip count (`home.config`). Published notices only,
- * plain text only, and nothing at all when there is nothing to show or the board does not answer. While the strip count
- * is blank the strip says so with `home.notice_strip_limit_unset`, and no number of notices is invented.
- */
 export function HomeNotices() {
   const { api } = useSession();
   const status = useResource((signal) => readNoticeStatus(api, signal), 'home-notice-status');
@@ -85,7 +73,6 @@ export function HomeNotices() {
   );
 }
 
-/** The strip while the owner's strip count is blank: it says so, with the typed code, and lists no notice. */
 function StripUnset() {
   const { t } = homeCopy.useCopy();
   const { t: strip } = noticeCopy.useCopy();
@@ -104,7 +91,6 @@ function NoticeRow({ notice, banner, all = !banner }: { notice: HomeNotice; bann
   const { timeZone } = usePreferences();
   const kind = KIND[notice.kind];
   const until = notice.endsAt ? dayTime(notice.endsAt, timeZone) : null;
-  // A banner is drawn as the kit's notice; a strip row is one line of its parts.
   const look = banner ? 'lt-refusal' : 'lt-actions';
   return (
     <section

@@ -1,11 +1,3 @@
-//! The gateway slice's calls (`router.ts` `routes`, `gateway/route-changes.ts` `routeDeskProcedures`): `routes.list`,
-//! the tasks this deployment serves with their ceilings and rates, and the founders' desk over the same table
-//! (`routes.desk`, `routes.propose`, `routes.withdraw`, `routes.confirm`; J-agents-20).
-//!
-//! The door has already run every check before the handler: the scope, the region, a service refused for the person's
-//! call, a key or a sub-account refused `agents.route_change_person_only`, and the input. The desk needs the database:
-//! without one it refuses `agents.capability_unavailable`, as the TypeScript does with no route store.
-
 use std::sync::Arc;
 
 use service_kit::json::Json;
@@ -19,18 +11,13 @@ use super::routing::{Price, Route};
 use crate::db::{Store, StoreError, with_client};
 use crate::door::Ctx;
 
-/// What the gateway slice is built from, once, at start-up.
 pub struct GatewaySlice {
     pub gateway: Arc<Gateway>,
-    /// `AGENTS_FEE_ASSET_ID`.
     pub fee_asset_id: String,
-    /// `AGENTS_METERING_ENABLED`; `None` is treated as billed.
     pub metering_enabled: Option<bool>,
-    /// `AGENTS_USAGE_WINDOW_MINUTES`: a confirmed rate starts at the next window.
     pub window_minutes: i64,
 }
 
-/// The desk's `guard`: a refusal answers its own code as the message and the cause; anything else is the database's.
 fn desk_error(e: DeskError) -> TrpcError {
     match e {
         DeskError::Refused(code) => TrpcError::caused(changes::status_of(code), code, code),
@@ -38,7 +25,6 @@ fn desk_error(e: DeskError) -> TrpcError {
     }
 }
 
-/// An error thrown past every guard: tRPC answers it as an internal error with its message and its code.
 fn store_error(e: StoreError) -> TrpcError {
     TrpcError {
         code: "INTERNAL_SERVER_ERROR",
@@ -61,7 +47,6 @@ fn rate_json(price: Option<&Price>) -> (Json, Json) {
 }
 
 impl GatewaySlice {
-    /// No provider and an empty routing table, as the wire replay builds the TypeScript router's gateway.
     pub fn unwired(fee_asset_id: &str) -> GatewaySlice {
         GatewaySlice {
             gateway: Arc::new(Gateway::new(
@@ -74,7 +59,6 @@ impl GatewaySlice {
         }
     }
 
-    /// Reads `route_overrides` again and lays them over the configured table (`RouteTableSync.refresh`).
     pub fn refresh(&self, store: &Store) -> Result<Vec<RouteOverride>, StoreError> {
         let overrides = with_client(store.pool()?, changes::read_overrides)?;
         self.gateway.set_overrides(overrides.clone());
@@ -86,7 +70,6 @@ impl GatewaySlice {
         (Json::str(engine.name()), Json::Bool(metered))
     }
 
-    /// Answers one call of the slice.
     pub fn handle(&self, store: &Store, ctx: &Ctx<'_>) -> Result<Option<Json>, TrpcError> {
         let user = ctx.principal.map_or("", |p| p.user_id.as_str());
         match ctx.call.path {
@@ -130,7 +113,6 @@ impl GatewaySlice {
         }
     }
 
-    /// `ready()`: the desk's store, or `agents.capability_unavailable` without a database.
     fn store<'a>(&'a self, store: &'a Store, now: Instant) -> Result<ChangeStore<'a>, DeskError> {
         let pool = store
             .pool()
@@ -143,7 +125,6 @@ impl GatewaySlice {
         })
     }
 
-    /// `routes.list`.
     pub fn list(&self, now: Instant) -> Json {
         let table = self.gateway.routing_table(now);
         Json::Array(
@@ -168,10 +149,6 @@ impl GatewaySlice {
         )
     }
 
-    /// `routes.desk`: each task with its provider and model alias (configuration's), its ceiling and rates in force now,
-    /// a rate that takes effect at the next window, the change waiting for a second founder, the last change two
-    /// founders made, and the newest audit rows. Read fresh, so the desk never shows a table this replica has not caught
-    /// up with.
     fn desk(&self, store: &Store, now: Instant) -> Result<Json, DeskError> {
         let pool = self.store(store, now)?.pool;
         let overrides = self.refresh(store)?;
@@ -227,7 +204,6 @@ impl GatewaySlice {
     }
 }
 
-/// `z.number().int()` has passed: the value is a whole number.
 fn whole(v: &Value) -> i64 {
     match v.as_number() {
         #[expect(

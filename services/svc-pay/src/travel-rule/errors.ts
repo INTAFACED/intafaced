@@ -33,7 +33,6 @@ const KIND: Record<TravelRuleErrorCode, TRPCError['code']> = {
   'vendor.travelrule': 'SERVICE_UNAVAILABLE',
 };
 
-/** One typed refusal per rule. `code` reaches the client as `error.data.cause.code`. */
 export class TravelRuleError extends Error {
   constructor(
     readonly code: TravelRuleErrorCode,

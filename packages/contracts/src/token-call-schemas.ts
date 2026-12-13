@@ -1,22 +1,9 @@
 import { z } from 'zod';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** The schemas svc-token's records share, moved from the service so the records and every caller read one copy. */
-
 export const launchId = z.string().min(3).max(63);
 
 export const ISSUER_STATES = ['applied', 'reviewing', 'onboarded', 'suspended'] as const;
 
-/**
- * Token launch events (J-more-catalogue-11): the catalogue, one event with its periods, issuer state, allocation rule
- * and terms, and the holdings snapshot an allocation by holdings is based on.
- *
- * Nothing here moves value. Allocation and distribution would move tokens, and no ledger recipe is wired for them, so
- * an event stops at `closed` and the next move refuses `launch.allocation_unwired`. A snapshot row is a measurement of
- * active stake taken in the move to `snapshot`, never a claim on anything.
- *
- * A blank price, cap, ticket size or weight stays null and the reader shows "not set". Nothing is defaulted.
- */
 export const LAUNCH_TYPES = ['token_sale', 'whitelist_drop', 'primary_subscription'] as const;
 
 export const LAUNCH_STATUSES = [

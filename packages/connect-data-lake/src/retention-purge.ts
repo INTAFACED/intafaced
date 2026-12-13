@@ -1,9 +1,3 @@
-/**
- * connect.data-lake retention purge — delete lake_ticks older than owner TTL.
- *
- * Refuse-closed when TSDB URL or retention days are unset. Never invents a TTL.
- */
-
 import type { PersistenceSqlClient } from './postgres-persistence-sink.js';
 import { retentionPersistenceGate, type DataLakeRetentionRefuseReason } from './retention-policy.js';
 
@@ -27,9 +21,6 @@ export function retentionCutoffIso(retentionDays: number, nowMs: number): string
   return new Date(nowMs - retentionDays * MS_PER_DAY).toISOString();
 }
 
-/**
- * DELETE rows older than owner retention window. Absent env → refuse, not silent no-op.
- */
 export async function purgeExpiredLakeTicks(
   client: PersistenceSqlClient,
   env: NodeJS.ProcessEnv = process.env,

@@ -4,12 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The Trade layout's narrow column shows every position's market, result and liquidation price, with their headers, and its
-// keys (issue 12820): nothing scrolled sideways, no figure on another, and what is drawn at each figure's place is that
-// figure. The redesign's S01 gives the positions half the column (issue 13830), so the first position is whole as the desk
-// opens and each one after it is whole once the panel is scrolled down to it, never sideways. Each position keeps its other
-// figures on the same line, reached sideways, as S01 and S21 draw them (issue 12921). A heading cut short with "…" counts
-// as what it draws.
 test('desk at 1440x900: each position shows its unrealised result and liquidation price with nothing scrolled', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
@@ -35,7 +29,6 @@ test('desk at 1440x900: each position shows its unrealised result and liquidatio
       }
       const region = list.querySelector('.lt-table-scroll');
       const edge = body.getBoundingClientRect();
-      // A cell's words as drawn: a heading cut short with "…" draws only inside its button.
       const words = (cell) => {
         const range = document.createRange();
         range.selectNodeContents(cell);
@@ -50,7 +43,6 @@ test('desk at 1440x900: each position shows its unrealised result and liquidatio
           row ? 'td:not([data-cell="actions"])' : 'tbody tr:first-child td:not([data-cell="actions"])',
         ),
       ];
-      // What shows with nothing scrolled: the market, the result, its percentage, the liquidation price and the keys.
       const first = ['unrealised', 'unrealised-pct', 'liquidation', 'keys'];
       const columnOf = (th) => [...th.parentElement.children].indexOf(th);
       const firstColumns = [
@@ -80,7 +72,6 @@ test('desk at 1440x900: each position shows its unrealised result and liquidatio
         scrolled: [body.scrollTop, region.scrollLeft],
         results: [...list.querySelectorAll('tbody [data-cell="unrealised"], tbody [data-cell="liquidation"]')].length,
         hidden: firstLine.filter((one) => !one.seen).map((one) => one.name),
-        // Every other figure on the same line as its row's first one (a heading on the headings' line), past them.
         offLine: parts
           .filter((one) => !one.first && one.row && !one.keys)
           .filter((one) => Math.abs(one.middle - parts.find((f) => f.row === one.row).middle) > 8)
@@ -96,9 +87,7 @@ test('desk at 1440x900: each position shows its unrealised result and liquidatio
         ),
       };
     }, symbol);
-  // As the desk opens: nothing scrolled, the headers and the first position whole.
   expect(await look(null)).toEqual({ scrolled: [0, 0], results: 4, hidden: [], offLine: [], overlaps: [] });
-  // Each position, the panel scrolled down to it: whole, and the table never scrolled sideways.
   for (const symbol of await positions.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-symbol')))) {
     const seen = await look(symbol);
     expect(seen.scrolled[1], symbol).toBe(0);

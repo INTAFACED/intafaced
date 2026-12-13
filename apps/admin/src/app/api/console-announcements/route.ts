@@ -10,17 +10,6 @@ import { adminBffSession } from '@/lib/admin-bff-gate';
 import { changeAnnouncement, loadAnnouncements, saveAnnouncement } from '@/lib/console-announcements/server';
 import { adminSessionErrorResponse } from '@/lib/founder-session';
 
-/**
- * The console's announcement banner (OPS-admin-access-08).
- *
- *   GET                                                                     the newest announcements and the one showing now
- *   POST { op: 'save', basis, kind, title, body, action, startsAt, endsAt, publish }   save a draft, or publish at once
- *   POST { op: 'publish' | 'withdraw', id }                                 publish a draft, or take one down
- *
- * Founder-only and always on (no module gate), like maintenance mode: the banner shows on every page. svc-ops records the
- * founder from their own token and holds the one-at-a-time rule. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

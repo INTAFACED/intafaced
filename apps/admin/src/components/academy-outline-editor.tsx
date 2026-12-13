@@ -9,16 +9,6 @@ import {
 } from '@intafaced/contracts/academy-courses';
 import type { AcademyCourseDetail } from '@/lib/academy/courses-model';
 
-/**
- * COURSE OUTLINE EDITOR (AC-course-structure-02).
- *
- * Sections of typed items, in order, with an indent of 0 to 2. The whole outline is saved at once over the revision the
- * page read; svc-academy refuses while the owner's section and item limits are blank, and past them. A published course's
- * outline is shown, not edited here. A stored item keeps its id, so its lesson (AC-course-structure-03) survives reordering
- * and renaming; removing the item and saving deletes its lesson with it.
- */
-
-/** `id` is the stored item's or section's: it keeps an item's lesson across saves. A new one has none until saved. */
 type Item = {
   id?: string;
   kind: AcademyOutlineItemKind;
@@ -56,7 +46,6 @@ const fromDetail = (d: AcademyCourseDetail): Section[] =>
     })),
   }));
 
-/** What the service takes: a link keeps its address, every other kind sends none. */
 export const outlineBody = (sections: readonly Section[]) =>
   sections.map((s) => ({
     ...(s.id ? { id: s.id } : {}),
@@ -70,7 +59,6 @@ export const outlineBody = (sections: readonly Section[]) =>
     })),
   }));
 
-/** Where an item's lesson is written, and what learners see of it. Only a saved item that holds a lesson has one. */
 function LessonLink({ courseId, item, name }: { courseId: string; item: Item; name: string }) {
   if (!item.id || (ACADEMY_ITEMS_WITHOUT_LESSON as readonly string[]).includes(item.kind)) return null;
   const state =
@@ -89,7 +77,6 @@ function LessonLink({ courseId, item, name }: { courseId: string; item: Item; na
   );
 }
 
-/** One entry moved from `from` to `to`; out of range leaves the list as it is. */
 export function move<T>(list: readonly T[], from: number, to: number): T[] {
   if (to < 0 || to >= list.length) return [...list];
   const next = [...list];

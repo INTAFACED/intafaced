@@ -4,7 +4,7 @@ import type { VenueIntent } from '../venue-api';
 import { SESSION_SIGNED_KINDS, chooseSigner, sessionLine, signerOfSignature, startSession, type SessionStartDeps } from './session-signer';
 import { venueCopy } from './venue-copy';
 
-// The beta's "place an order" step on a venue whose orders the owner's wallet cannot sign (Hyperliquid's L1 actions name
+// External: The beta's "place an order" step on a venue whose orders the owner's wallet cannot sign (Hyperliquid's L1 actions name
 // chain 1337): who signs each desk action, what the desk says about the session, and every branch of starting one.
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -35,7 +35,6 @@ const ALL_KINDS: VenueIntent['kind'][] = [
   'staking_transfer',
   'staking_delegate',
 ];
-/** What svc-trade's door refuses from an agent key (venue-contracts OWNER_ONLY_INTENTS), and orders signed together. */
 const OWNER_ONLY: VenueIntent['kind'][] = [
   'withdraw',
   'approve_builder_fee',
@@ -68,7 +67,6 @@ describe('who signs a desk action', () => {
         signer: { role: 'owner', address: OWNER },
       });
     }
-    // Every kind is either the key's or the owner's: a new kind is the owner's until someone adds it here.
     expect(ALL_KINDS.filter((k) => !SESSION_SIGNED_KINDS.has(k)).sort()).toEqual([...OWNER_ONLY].sort());
   });
 
@@ -140,8 +138,6 @@ describe('what the desk says about the session', () => {
       expect(sessionLine(view(AGENT, state), live)).toEqual({ line: state, offer: 'start' });
   });
 });
-
-// ── starting a session ────────────────────────────────────────────────────────────────────────────────────────────
 
 function memoryStorage() {
   const m = new Map<string, string>();

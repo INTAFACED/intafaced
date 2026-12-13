@@ -7,15 +7,6 @@ import { isReviewStatus, readReviewRequest, statusAfter } from '@/lib/oauth-ops/
 import { explainOAuthFailure } from '@/lib/oauth-ops/refusal';
 import { loadOAuthQueue, reviewOAuthApp } from '@/lib/oauth-ops/server';
 
-/**
- * OAuth app approval queue (DV-oauth-01). GET reads the apps in one status, oldest first. POST approves or suspends ONE app.
- *
- * Runs as the signed-in founder: svc-identity takes the reviewer from the verified session and requires the compliance
- * permission and a second factor, and it refuses the developer approving their own app. A decision is one person's call, so
- * the console adds friction (a written reason, and the app name typed back to approve) and an audit line naming the founder.
- * It reports done only when the app svc-identity returns holds the status that was asked for.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -57,7 +48,6 @@ export async function POST(request: Request) {
   if (!review) return Response.json(INVALID, { status: 400, headers: NO_STORE });
 
   const result = await reviewOAuthApp(session, review);
-  // The audit line names who decided what for which app. It never carries the words the founder wrote.
   console.warn(
     JSON.stringify({
       audit: `admin.oauth_app_${review.decision}`,

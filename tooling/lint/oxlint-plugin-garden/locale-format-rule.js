@@ -1,9 +1,3 @@
-// garden/no-bare-locale-format: the customer app and the UI kit write every date, time, number and money figure through
-// packages/i18n, in the language the person chose (#9327). A bare `toLocaleString()` takes the browser's language instead,
-// and a hand-made `new Intl.NumberFormat(...)` or `Intl.DateTimeFormat(...)` is one more formatter beside the one in
-// packages/i18n. The one way: `localeNumber`, `localeDate`, `localeTime`, `localeDateTime`, `numberFormatter` or
-// `dateTimeFormatter` from '@intafaced/i18n/display' (the display language by default), or `formatMoney`, `formatNumber`,
-// `formatDate` from '@intafaced/i18n' with `displayLocale()`. Tests and the kit's gallery are not judged.
 const SCOPE = /(?:^|\/)(?:apps\/customer\/src|packages\/ui\/src)\//u;
 const LEFT_OUT = /(?:^|\/)(?:__gallery__|vendor|test|tests|__tests__)\/|\.(?:test|spec|testkit|pw)\.[cm]?[jt]sx?$/u;
 const LOCALE_METHODS = new Set(['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']);

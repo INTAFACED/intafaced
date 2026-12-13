@@ -3,8 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// The positions panel's History shows a closed position's result, the venue's fee and our builder fee, and every fill's
-// figures, whole inside the panel with nothing scrolled sideways.
 for (const [width, height] of [
   [1440, 900],
   [1710, 985],

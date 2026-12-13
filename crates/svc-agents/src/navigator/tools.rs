@@ -1,7 +1,3 @@
-//! The navigator's pure tools: `guardrail.ts` (the declared toolset and the money denylist), `grounded.ts` and
-//! `trade-plane-env.ts` (the plane), `policy.ts` with `money-deny-honesty.ts`, `tier-gate.ts`, `tool-select.ts`,
-//! `data-tools.ts` and `action-audit.ts`. None reads or writes anything; each answers as the TypeScript does.
-
 use service_kit::json::Json;
 use service_kit::money::Amount;
 use service_kit::money::parse_amount;
@@ -10,14 +6,12 @@ use service_kit::time::{Instant, es_date_at_midnight, zod_datetime};
 use crate::runtime::eligibility::Law;
 use crate::runtime::guardrails::{Guardrail, is_live_write_tool, parse_guardrail};
 
-/// `TradeDataPlane`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Plane {
     Live,
     Dark,
 }
 
-/// `effectiveNavigatorTradePlane`: without `TRADE_URL` a caller's `live` is `dark`.
 pub fn effective_plane(requested: &str, trade_url: Option<&str>) -> Plane {
     if requested == "dark" || trade_url.is_none_or(|u| u.trim().is_empty()) {
         Plane::Dark
@@ -31,7 +25,6 @@ pub const TIER_CLOSED: &str = "agents.navigator.tier_closed";
 pub const MARKETS_LIMIT_UNSET: &str = "agents.navigator.markets_limit_unset";
 const LIVE_TASKS: [&str; 2] = ["navigator.plan", "navigator.tool_select"];
 
-/// `NAVIGATOR_MONEY_WRITE_TOOLS`.
 pub const MONEY_WRITE_TOOLS: [&str; 12] = [
     "ledger.post",
     "ledger.hold",
@@ -47,10 +40,8 @@ pub const MONEY_WRITE_TOOLS: [&str; 12] = [
     "p2p.release",
 ];
 
-/// `NAVIGATOR_DATA_TOOLS`.
 pub const DATA_TOOLS: [&str; 3] = ["trade.quote", "trade.markets.list", "identity.session.read"];
 
-/// `navigatorAgentGuardrail()`: plan and tool_select with the three read tools.
 pub fn guardrail() -> Guardrail {
     let tool = |name: &str, module: &str| {
         Json::obj([
@@ -90,12 +81,10 @@ pub fn guardrail() -> Guardrail {
     parse_guardrail(&raw).expect("the navigator's guardrail parses")
 }
 
-/// `isNavigatorMoneyWriteTool`.
 pub fn is_money_write_tool(tool: &str) -> bool {
     MONEY_WRITE_TOOLS.contains(&tool) || is_live_write_tool(tool)
 }
 
-/// `navigatorDeclaredTools()`.
 pub fn declared_tools() -> Vec<String> {
     guardrail().tools.into_iter().map(|t| t.name).collect()
 }
@@ -104,7 +93,6 @@ fn strings(l: &[&str]) -> Json {
     Json::Array(l.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// `navigator.policy`: `describeNavigatorPolicy()`.
 pub fn policy() -> Json {
     let has = |t: &str| Json::int(i64::from(MONEY_WRITE_TOOLS.contains(&t)));
     let count = i64::try_from(MONEY_WRITE_TOOLS.len()).unwrap_or(0);
@@ -149,7 +137,6 @@ pub fn policy() -> Json {
     ])
 }
 
-/// `navigator.grounded`: `navigatorGrounded(plane)` as the route answers it.
 pub fn grounded(plane: Plane) -> Json {
     match plane {
         Plane::Live => Json::obj([
@@ -166,7 +153,6 @@ pub fn grounded(plane: Plane) -> Json {
     }
 }
 
-/// `navigator.stage1Guardrail`: the declared toolset and ceilings, as the route's output keeps them.
 pub fn stage1_guardrail() -> Json {
     let g = guardrail();
     Json::obj([
@@ -237,18 +223,15 @@ pub fn stage1_guardrail() -> Json {
     ])
 }
 
-/// `navigatorTierGate`'s answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TierGate {
     Ok {
         user_tier: String,
         allowed_tools: Vec<String>,
     },
-    /// `tier_law_blank` or `tier_not_granted`, always `agents.navigator.tier_closed`.
     Refuse(&'static str),
 }
 
-/// `navigatorTierGate`: an unpublished or empty matrix refuses everyone; a tier it does not name is not granted.
 pub fn tier_gate(law: Option<&Law>, user_tier: &str) -> TierGate {
     let tier = user_tier.trim();
     let Some(Law::Published(matrix)) = law else {
@@ -269,7 +252,6 @@ pub fn tier_gate(law: Option<&Law>, user_tier: &str) -> TierGate {
     }
 }
 
-/// `navigator.tierGate`.
 pub fn tier_gate_json(gate: &TierGate) -> Json {
     match gate {
         TierGate::Ok {
@@ -291,7 +273,6 @@ pub fn tier_gate_json(gate: &TierGate) -> Json {
     }
 }
 
-/// `navigator.selectTools`: `selectNavigatorTools` over the declared toolset; the caller's `tools` widen nothing.
 pub fn select_tools(plane: Plane, candidates: &[String]) -> Json {
     if plane == Plane::Dark {
         return Json::obj([
@@ -336,7 +317,6 @@ pub fn select_tools(plane: Plane, candidates: &[String]) -> Json {
     ])
 }
 
-/// `QuoteFixture`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Quote {
     pub market_id: String,
@@ -345,7 +325,6 @@ pub struct Quote {
     pub max_age_ms: f64,
 }
 
-/// `MarketListFixture`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Market {
     pub market_id: String,
@@ -353,7 +332,6 @@ pub struct Market {
     pub status: String,
 }
 
-/// `SessionFixture`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionFixture {
     pub session_id: String,
@@ -361,7 +339,6 @@ pub struct SessionFixture {
     pub status: String,
 }
 
-/// `DataToolResult`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DataTool {
     Quote {
@@ -379,7 +356,6 @@ pub enum DataTool {
 }
 
 impl DataTool {
-    /// The tool's name as the result carries it.
     pub fn tool(&self) -> &str {
         match self {
             DataTool::Quote { .. } => "trade.quote",
@@ -389,7 +365,6 @@ impl DataTool {
         }
     }
 
-    /// The result as `JSON.stringify` writes the TypeScript's object, keys in its order.
     pub fn to_json(&self) -> Json {
         match self {
             DataTool::Quote {
@@ -445,7 +420,6 @@ pub fn markets_json(markets: &[Market]) -> Json {
     )
 }
 
-/// What one data tool is invoked with.
 pub struct DataToolInput<'a> {
     pub tool: &'a str,
     pub plane: Plane,
@@ -458,7 +432,6 @@ pub struct DataToolInput<'a> {
     pub session: Option<&'a SessionFixture>,
 }
 
-/// `parseUnsignedDecimal`: digits with at most 18 decimals, read exactly.
 fn unsigned_decimal(s: &str) -> bool {
     let (int, frac) = s.split_once('.').map_or((s, None), |(i, f)| (i, Some(f)));
     let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
@@ -468,7 +441,6 @@ fn unsigned_decimal(s: &str) -> bool {
     parse_amount(s).is_ok_and(|a| a >= Amount::ZERO)
 }
 
-/// `Date.parse` for the forms a quote's `asOf` takes: an ISO date-time with `Z` or an offset, or a bare date.
 pub fn date_parse(text: &str) -> Option<Instant> {
     zod_datetime(text, true).or_else(|| es_date_at_midnight(text))
 }
@@ -485,7 +457,6 @@ fn fresh(as_of: &str, max_age_ms: f64, now: Instant) -> bool {
     age <= max_age_ms && age >= 0.0
 }
 
-/// `invokeNavigatorDataTool`: the plane, the tier, the allowlist, then the tool's own checks of its fixture.
 pub fn invoke_data_tool(input: &DataToolInput<'_>) -> DataTool {
     let tool = service_kit::schema::js_trim(input.tool).to_owned();
     let refuse = |reason: &'static str, key: &'static str| DataTool::Refuse {
@@ -561,7 +532,6 @@ pub fn invoke_data_tool(input: &DataToolInput<'_>) -> DataTool {
     }
 }
 
-/// `auditNavigatorDataTool(emptyNavigatorAuditLog(), result, occurredAt)`'s one entry, as the route answers it.
 pub fn audit_entry(result: &DataTool, occurred_at: &str) -> Json {
     let (status, reason, key) = match result {
         DataTool::Refuse { reason, key, .. } => ("refused", Json::str(*reason), *key),

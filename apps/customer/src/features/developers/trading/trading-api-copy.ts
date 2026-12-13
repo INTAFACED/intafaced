@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The bot policy and order types pages' words (J-cex-spot-15 #3, #4, and the algo order states of #6). The policy text is the owner's, and the type
-// list, its fields and its codes come from svc-trade's GET /api/v1/order-types.
 export const tradingApiCopy = defineCopy(
   'developers-trading-api',
   {

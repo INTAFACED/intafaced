@@ -6,8 +6,6 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { savePreferences } from '../../../../../shared/preferences';
 import type { VenueOrder } from '../../../venue-api';
 
-// A resting stop loss and take profit rest on the venue as market sells; Recent orders and History name each
-// by its trigger and the price it fires at, while open and once done, never "Market" with a dash for the limit.
 describe('Recent orders and History name a stop loss and a take profit by their trigger', () => {
   const trigger = (role: 'stop_loss' | 'take_profit', price: string, state: 'waiting' | 'triggered') => ({
     price,

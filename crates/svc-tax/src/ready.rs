@@ -5,7 +5,6 @@
 use crate::json::Json;
 use crate::tax::{TAX_JURISDICTION_UNMAPPED, parse_map};
 
-/// `taxJurisdictionReadyHonesty(raw)`. A map that does not parse never reaches here: the service refuses to boot on it.
 pub fn jurisdiction(raw: &str) -> Json {
     let mut regions = parse_map(raw).unwrap_or_default();
     regions.sort();
@@ -26,7 +25,6 @@ pub fn jurisdiction(raw: &str) -> Json {
     ])
 }
 
-/// `taxReadyHonesty(env)`.
 pub fn ready(raw: &str) -> Json {
     Json::obj([
         ("ready", Json::Bool(true)),
@@ -38,7 +36,6 @@ pub fn ready(raw: &str) -> Json {
 mod tests {
     use super::*;
 
-    // ready-honesty.test.ts
     #[test]
     fn blank_empty_object_and_empty_array_are_unmapped_never_mapped() {
         for raw in ["", "   ", "{}", "[]"] {

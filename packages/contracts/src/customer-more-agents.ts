@@ -1,7 +1,3 @@
-/**
- * What the customer app's `features/more/Agents.tsx` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
@@ -12,7 +8,6 @@ export const routeSchema = z.object({
   task: z.string(),
   maxOutputTokens: z.number().int().positive().safe(),
   capability: z.enum(['complete', 'stream', 'embed']),
-  /** Null when the deployment publishes no rate for the task: every run of it refuses. */
   inputPerMillion: decimalSchema.nullable(),
   outputPerMillion: decimalSchema.nullable(),
   assetId: assetIdSchema.min(1),
@@ -65,7 +60,6 @@ export const actionSchema = z.object({
   messageParams: z.record(z.string(), z.union([z.string(), z.number()])),
   occurredAt: z.string().datetime({ offset: true }),
 });
-/** A completed run (`run.complete`): the answer, its metered cost and the action it recorded. */
 export const runCompleteSchema = z.object({
   text: z.string(),
   inputTokens: z.number().int(),

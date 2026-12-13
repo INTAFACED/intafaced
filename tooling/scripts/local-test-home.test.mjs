@@ -1,8 +1,3 @@
-/**
- * Unit tests for local-test-home (Home's TEST wallet, venue funds, partner balance, notice and inbox row). A stand-in for
- * the stack's doors: no services, no ledger. The live path is proven by J-home-ia-11 #1 and #3 on the running stack.
- * Run: node --test tooling/scripts/local-test-home.test.mjs
- */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -31,10 +26,6 @@ const ok = (data) => ({ status: 200, json: { result: { data } }, text: '' });
 const refused = (code, status = 400) => ({ status, json: { error: { data: { cause: { code } } } }, text: code });
 const add = (x, y) => String(Number(x) + Number(y));
 
-/**
- * A stand-in stack: the TEST partner pays in once per fund id and moves a payment once per transfer id, svc-notify files
- * one row per payment, the TEST venue credits once per reference, and the TEST chain funds a wallet with no TEST ETH.
- */
 function stack({ fileRow = true, ledgerMove = false, venue = true, stepUpRequired = false, rejectFirstTotp = false } = {}) {
   const state = {
     t: Date.parse('2026-11-24T00:00:00.000Z'),
@@ -204,7 +195,6 @@ test('apply gives founder a a TEST wallet, TEST venue funds and a TEST partner b
   assert.deepEqual(await applyHome(home), APPLIED);
   assert.equal(state.fundings, 1);
   assert.deepEqual([...state.venue], [[HOME_VENUE_REF, HOME_VENUE_AMOUNT]]);
-  // Both founders' bank money is at the partner; founder b paid founder a once, by a partner move.
   assert.deepEqual(state.custody, { 'user-a': 'off', 'user-b': 'off' });
   assert.deepEqual(state.funds, new Set([`user-a|${HOME_FUND_IDS.a}`, `user-b|${HOME_FUND_IDS.b}`]));
   assert.equal(state.partner['user-a'], add(HOME_PARTNER_AMOUNT, HOME_TRANSFER_AMOUNT));
@@ -235,7 +225,6 @@ test('when svc-bank requires money-out step-up, apply confirms with founder b’
   ]);
   assert.equal(state.transfers.size, 1);
   assert.equal(state.inbox.length, 1);
-  // A second apply confirms step-up again and still moves nothing a second time.
   const again = await applyHome(home);
   assert.equal(state.totpCalls, 2);
   assert.equal(state.transfers.size, 1);
@@ -287,7 +276,7 @@ test('a payment the ledger posted instead of the partner stops the seed by name,
 test('an ended TEST notice is drafted afresh under the next window key, and each publish names its approval', async () => {
   const { home, state } = stack();
   await applyHome(home);
-  state.t += 31 * 24 * 60 * 60_000; // the 30-day notice has ended
+  state.t += 31 * 24 * 60 * 60_000;
   const again = await applyHome(home);
   assert.equal(again[3], `home notice: ${HOME_NOTICE_TITLE} published`);
   assert.equal(state.drafts.length, 2);
@@ -303,7 +292,7 @@ test('a short notice window ends the notice within minutes, and the next run dra
   const { home, state } = stack();
   await applyHome(home, { noticeMs: 6 * 60_000 });
   const [first] = state.notices;
-  assert.equal(Date.parse(first.endsAt) - Date.parse(first.startsAt), 7 * 60_000); // drafted a minute back, open 6 ahead
+  assert.equal(Date.parse(first.endsAt) - Date.parse(first.startsAt), 7 * 60_000);
   assert.match(state.drafts[0], /^local-test-seed:home-notice:draft:v1:360000:\d+$/);
   state.t += 7 * 60_000;
   await applyHome(home, { noticeMs: 6 * 60_000 });

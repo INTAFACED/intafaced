@@ -4,15 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeLearner, isLearnerOp, loadLearner } from '@/lib/academy/learners-server';
 
-/**
- * One learner on the staff desk (J-academy-14).
- *
- *   GET ?userId=<uuid>   the profile and sign-in statistics (identity), and the access, enrolments, notes, tags,
- *                        progress and audit (svc-academy)
- *   POST { op, userId, ... }   one change with its reason: addNote, markComplete, voidAttempt, extension, grantAccess,
- *                        reinstate, tag, untag. svc-academy refuses a change from a session that may only read.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

@@ -1,28 +1,3 @@
-/**
- * PAYING A WINNER FROM THE CLEARING POT, OR OWING IT UNTIL THE POT HOLDS IT.
- *
- * docs/adr/2026-10-20-futures-matched-traders.md section 4. Futures match trader
- * against trader, so every unit of profit is a unit another trader lost, and
- * `futuresRealizeProfit` pays it out of the clearing pot that realised losses
- * fill (`futuresLossSink`). The pot can be short for a while: losers still hold
- * their losses as unrealised, or a bankruptcy has not been booked yet. That is
- * not a reason to keep a winner in the trade, and it is never a reason to pay
- * from house money. So:
- *
- *   · the pot covers it → post `futuresRealizeProfit` now, row `paid`;
- *   · it does not → the close goes ahead, the profit is an intent row
- *     `pending` with `trade.clearing_pot_short`, and the payout tick posts the
- *     SAME recipe under the SAME key once the pot holds it.
- *
- * The row is an intent to post one recipe with one key. It is never a balance:
- * nothing reads it to let money leave, and the ledger posting under
- * `profit_id` is the money. Replays are safe in both directions because the
- * ledger posts a key once: a close retried after its profit already posted
- * returns the original transaction, and the tick does the same.
- *
- * The profit is named on the ledger's `postRecipe` door (`futuresRealizeProfit` and its inputs): the ledger builds the
- * post, so a raw post does not compile here.
- */
 import { claimRow, type Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount, refusedWith, type Amount, type LedgerClient } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
@@ -40,7 +15,6 @@ export interface FuturesPayout {
   readonly assetId: string;
   readonly amount: string;
   readonly state: PayoutState;
-  /** `trade.clearing_pot_short` while pending; null once paid. */
   readonly refusalCode: string | null;
   readonly createdAt: string;
   readonly paidAt: string | null;
@@ -59,22 +33,10 @@ const PayoutRowSchema = z.object({
 });
 type PayoutRow = z.infer<typeof PayoutRowSchema>;
 
-/** `futuresRealizeProfit` on the door exactly as the payout row describes it, so a retry names the identical call. */
 const payoutCall = futuresProfitCall;
 
-/** The door plus the balance read: no `post`, so a profit the caller assembled does not compile here. */
 export type PayoutLedger = Pick<LedgerClient, 'balance'> & RecipePoster;
 
-/**
- * Post the profit leg if the clearing pot holds it, otherwise record it as owed.
- *
- * Called inside the close transaction, under the position row lock, BEFORE the
- * close's other posts. The intent row is written first, then the profit is
- * posted, and the ledger is the bound: an insufficient-funds answer (a short
- * pot, or two winners racing for one) leaves the profit owed, never an error
- * after margin has moved. A replay of a profit that already posted is
- * recognised by its key and marked paid.
- */
 export async function payOrOweProfit(input: {
   tx: Queryable;
   ledger: PayoutLedger;
@@ -112,8 +74,6 @@ export async function payOrOweProfit(input: {
       try {
         await input.ledger.postRecipe(call);
       } catch (err) {
-        // Owed only when the ledger proves nothing booked; a refusal of a retried call may follow an earlier attempt
-        // that paid, so it rethrows and the close retries under the same key.
         if (refusedWith(err, ['ledger.insufficient_funds'])) return 'pending';
         throw err;
       }
@@ -181,14 +141,6 @@ async function settleOnePayout(sql: Sql, ledger: PayoutLedger, profitId: string)
   });
 }
 
-/**
- * Pay every owed profit the clearing pot can now cover, oldest first.
- *
- * One row at a time, each in its own `claimRow` transaction with `FOR UPDATE SKIP LOCKED`,
- * so two replicas never post the same row and one row's failure is never the
- * book's (engine spec X-4). A row the pot cannot cover stays pending; a later,
- * smaller row that fits is still paid.
- */
 export async function runPayoutTick(input: { sql: Sql; ledger: PayoutLedger; limit?: number }): Promise<PayoutTickResult> {
   const ids = await listPendingPayoutIds(input.sql, input.limit ?? 200);
   const paid: string[] = [];
@@ -219,7 +171,6 @@ function present(row: PayoutRow): FuturesPayout {
   };
 }
 
-/** A trader's own payouts, newest first: what was paid and what is still owed. */
 export async function listPayoutsForUser(sql: Queryable, userId: string, limit = 100): Promise<readonly FuturesPayout[]> {
   const rows = await sql<PayoutRow[]>`
     SELECT * FROM trade.futures_payouts
@@ -230,10 +181,6 @@ export async function listPayoutsForUser(sql: Queryable, userId: string, limit =
   return rows.map(present);
 }
 
-/**
- * What the platform owes winners, per asset, to show beside the clearing pot's
- * ledger balance (ADR section 4 item 5). The ledger alone cannot show it.
- */
 export async function pendingPayoutTotals(sql: Queryable): Promise<readonly { assetId: string; owed: string; count: number }[]> {
   const rows = await sql<{ asset_id: string; owed: string; n: string }[]>`
     SELECT asset_id, sum(amount)::text AS owed, count(*)::text AS n

@@ -12,12 +12,6 @@ import {
   AGENTS_OPS_ALERTS_CHECK_RULE,
 } from '@intafaced/contracts/agents-ops-alerts-procedures';
 
-/**
- * The agent alert desk's hops (AG-analytics-02, AG-guardrails-02), always as the signed-in founder through svc-edge:
- * svc-agents stores the rules, runs the evaluator, keeps the alerts and holds the policy baseline and this
- * environment's overrides. Nothing is cached or kept here.
- */
-
 export type AlertsAnswer =
   { readonly kind: 'ok'; readonly data: unknown } | { readonly kind: 'refused'; readonly code: string; readonly status: number };
 

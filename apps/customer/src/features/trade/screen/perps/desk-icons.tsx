@@ -1,7 +1,3 @@
-/**
- * The redesign's icons (its desk's own symbols), drawn in place in the text's colour. `size` is the box it draws at, in
- * CSS pixels at the desk's 14 px root: 14 in a tab or a panel's head, 18 in the top bar.
- */
 const SHAPES = {
   grid: {
     box: '0 0 16 16',
@@ -172,7 +168,6 @@ const SHAPES = {
       </>
     ),
   },
-  /** Nothing to act on (the ladder head's Flatten with no position and no order): a circle struck through. */
   'no-value': {
     box: '0 0 16 16',
     shape: (
@@ -182,7 +177,6 @@ const SHAPES = {
       </>
     ),
   },
-  /** Flatten: two arrows closing on a level line. */
   flatten: {
     box: '0 0 16 16',
     shape: (
@@ -260,23 +254,13 @@ const SHAPES = {
       </>
     ),
   },
-  // The scan title's pair, as the redesign's scanner picture (S03) draws it: two filled points 7 wide and 4 tall, 4 apart.
   upDown: {
     box: '0 0 7 12',
     shape: <path d="M3.5 0 7 4H0L3.5 0ZM0 8h7l-3.5 4L0 8Z" />,
   },
   sortUp: {
-    box: '0 0 16 16',
-    shape: (
-      <path
-        d="M8 13V3.4M4.3 7.1 8 3.4l3.7 3.7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    ),
+    box: '2 1 16 18',
+    shape: <path d="M9 19V4.8L3.4 10.4 2 9l8-8 8 8-1.4 1.4L11 4.8V19z" fill="currentColor" />,
   },
   drag: {
     box: '0 0 16 16',

@@ -13,15 +13,6 @@ import {
 } from './dispute-case.js';
 import type { ChargebackLedgerRefuse } from './chargeback-ledger-socket.js';
 
-/**
- * Postgres `DisputeCaseStore`. Same operations as the memory store, so a
- * restart still lists, reads, and moves the case. Rail won/lost/closed
- * deliveries are applied once per rail event id.
- *
- * Callers that already hold a transaction (merchant respond) pass it in.
- * The case change then commits or rolls back with their journal row.
- */
-
 const RAIL_STATUS: Record<RailResolutionOutcome, DisputeCaseStatus> = {
   won: 'won',
   lost: 'lost',

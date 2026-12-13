@@ -1,14 +1,3 @@
-/**
- * The order number of a replacement.
- *
- * `desk:replace:<first 8 of the order id>:<digest of the order id, new price and amount>`. The same replacement of the same order is the same
- * intent, so a retry after an unknown result sends the same number and the service returns what it already did. A
- * changed price or amount is a different replacement and gets a different number. Once an order is replaced it is a
- * new order with a new id, so replacing the replacement never reuses this number. 13 + 8 + 1 + 14 = 36
- * characters: the service refuses a replacement number over 56 (`replaceOrder`), tighter than the 64 a create allows.
- */
-
-/** cyrb53: a 53-bit string hash of the whole intent, order id included. */
 function digestOf(text: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;

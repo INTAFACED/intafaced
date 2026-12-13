@@ -3,9 +3,6 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // TEST: a perpetual of its own for the venue's trigger orders (J-derivatives-03): a take profit, a stop loss, a stop
-    // market and a stop limit rest here, judged on the mark or the last trade, and only J-derivatives-03 trades it, so
-    // moving its mark (/test/set-mark) or pulling a side of its ladder (/test/pull-ladder) reaches no other journey.
     symbol: 'ETH-PERP',
     kind: 'perpetual',
     baseAsset: 'ETH',
@@ -27,7 +24,6 @@ const instrument: TestInstrument = {
     maxOrderNotional: parseAmount('100000000'),
     listedBy: VENUE_LISTED,
     triggerSources: ['mark', 'last'],
-    // TEST: priced by its TEST oracle, so a fill never moves its mark: a journey step moves it only by /test/set-mark.
     oracle: {},
   },
   ladder: { mid: parseAmount('3000'), step: parseAmount('1') },

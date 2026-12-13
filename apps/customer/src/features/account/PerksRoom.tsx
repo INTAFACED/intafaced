@@ -1,4 +1,3 @@
-// volt-room: /uc/promotion/perks
 import { useMemo } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';
@@ -13,14 +12,6 @@ import { PromotionTabs } from './promotion-tabs';
 import { promotionsCopy } from './promotions-copy';
 import { perksCopy } from './perks-copy';
 
-/**
- * /uc/promotion/perks (CM-vip-tiers-01, J-campaigns-14 #1 to #4): the person's loyalty tier, reached on spend (svc-trade's
- * 30-day volume tier), its fee multiplier (the tier's taker rate over regular's in the owner's default pair group), the
- * next tier and what is left to reach it, and a tier on points, which waits for the owner (OWNER 87) and says so. A VIP
- * trial pass granted as a campaign reward shows as a badge with its end time while it is in force; its fee discount is
- * the tier every order placed until then is charged at. When it ends the badge goes, and the pass's row says how it
- * ended. Read every few seconds, so the badge goes when the pass ends without a reload. Nothing here is a sample.
- */
 export function PromotionPerks() {
   const { userId } = useSession();
   const { t, Copy } = promotionsCopy.useCopy();
@@ -56,10 +47,9 @@ function SignedInPerks() {
   return <PerksView load={useSource(source)} />;
 }
 
-/** "2026-11-16 03:02:00 UTC": a pass ends to the second. */
 const utc = (iso: string): string => `${iso.slice(0, 19).replace('T', ' ')} UTC`;
 
-export function PerksView({ load }: { load: Loadable<FeeTier | null> }) {
+function PerksView({ load }: { load: Loadable<FeeTier | null> }) {
   const { t } = perksCopy.useCopy();
   return (
     <section aria-label={t('title')} data-testid="perks" data-state={load.status}>
@@ -179,7 +169,6 @@ function Passes({ passes }: { passes: readonly FeeTierPass[] }) {
   );
 }
 
-/** A tier on a points basis waits for the owner's decision (OWNER 87): its blocker, named in plain words. */
 function PointsTier() {
   const { t } = perksCopy.useCopy();
   return (

@@ -3,8 +3,6 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // J-derivatives-32: the second TEST perpetual of its own, where the short with no stop has one dragged out from its
-    // entry line. Only J-derivatives-32 trades it; priced by its TEST oracle, its trigger orders judged on the mark.
     symbol: 'XEXB-PERP',
     kind: 'perpetual',
     baseAsset: 'XEXB',

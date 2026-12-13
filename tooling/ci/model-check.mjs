@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * Which TLA+ models a change is checked against (.github/workflows/model-check.yml, #8645).
- *
- * The models are found, never listed: every tracked `*.tla` file must sit in `services/<service>/model/` (or a Rust
- * service's `crates/<service>/model/`) beside an executable `check.sh`, or the plan fails naming it. A change is checked when it touches a service that has a model,
- * a file under `services/`, `packages/` or `crates/` that one of a model's COVERS files names (the OneHold model covers
- * svc-matching's book and the ledger recipes that build its fill and release keys), the workflow or this script. A checked change runs every model in the repo, not only the touched one.
- *
- *   node tooling/ci/model-check.mjs plan < changed-paths.txt   one path per line; prints the plan as JSON
- *   node tooling/ci/model-check.mjs plan --all                 every model, whatever changed
- *
- * With GITHUB_OUTPUT set, it also writes `run` (true or false) and `models` (a JSON list for the job matrix).
- */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,17 +8,12 @@ export const SELF = ['.github/workflows/model-check.yml', 'tooling/ci/model-chec
 const MODEL_FILE = /^((?:services|crates)\/[^/]+)\/model\/([^/]+)\.tla$/;
 const NAMED_PATH = /(?:services|packages|crates)\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+/g;
 
-/** The repo's tracked files, relative to root. */
 export function trackedFiles(root) {
   return execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
     .split('\0')
     .filter(Boolean);
 }
 
-/**
- * Every model in the tracked files: { name, service, dir, check }, one per `model/` folder (a folder's several `.tla`
- * files are one model, run by its one check.sh). `errors` names each `.tla` that no check.sh would run.
- */
 export function findModels(root, files = trackedFiles(root)) {
   const tracked = new Set(files);
   const byDir = new Map();
@@ -58,7 +40,6 @@ export function findModels(root, files = trackedFiles(root)) {
   return { models: [...byDir.values()], errors };
 }
 
-/** Each COVERS file of a model, `COVERS.md` and any `<name>-COVERS.md`, as { cover, text }; a missing one is skipped. */
 function coverTexts(root, model, files) {
   const out = [];
   for (const cover of [
@@ -74,7 +55,6 @@ function coverTexts(root, model, files) {
   return out;
 }
 
-/** The paths under `services/`, `packages/` or `crates/` that a model's COVERS files name, outside the model's own service. */
 export function namedPaths(root, model, files) {
   const tracked = new Set(files);
   const out = new Set();
@@ -87,7 +67,6 @@ export function namedPaths(root, model, files) {
   return [...out].sort();
 }
 
-/** Why each changed path calls for the model check; empty when none does. */
 export function hits(changed, models, named) {
   const out = [];
   for (const path of changed) {
@@ -100,14 +79,11 @@ export function hits(changed, models, named) {
   return out;
 }
 
-/** A code file a COVERS file names by its extension; `check.sh` and the `.tla` files are its own folder's. */
 const CODE_FILE = /\.(?:ts|tsx|mts|mjs|js|rs|sql|sh|tla)$/;
 const ROOTED = /^(?:services|packages|crates|apps|tooling)\//;
 const NAME = /^[A-Za-z_]\w*(?:(?:\.|::)[A-Za-z_]\w*)*$/;
-/** A dotted span that is a file of another kind (`OneHold.cfg`, `Cargo.toml`): neither a code path nor a code name. */
 const OTHER_FILE = /\.(?:cfg|toml|json|md|ya?ml|txt|lock)$/;
 
-/** The backticked spans of Markdown, line by line, fenced blocks left out. */
 function spans(text) {
   const out = [];
   let fenced = false;
@@ -118,11 +94,6 @@ function spans(text) {
   return out;
 }
 
-/**
- * The code names a backticked span gives: a call's arguments are dropped (`with_lock(d.store, ...)` is `with_lock`,
- * `held_bank(...).move_` is `held_bank` and `move_`), then each part of a `.` or `::` chain is a name. Prose, SQL and
- * other files give none.
- */
 function namesOf(span) {
   let s = span;
   for (let prev = ''; prev !== s;) [prev, s] = [s, s.replace(/\([^()]*\)/g, '')];
@@ -130,12 +101,6 @@ function namesOf(span) {
   return s.split(/\.|::/);
 }
 
-/**
- * Where a backticked span points, or null when it is no path: a path from the repo root (under services/, packages/,
- * crates/, apps/ or tooling/), or a code file beside the COVERS file (its check.sh, its .tla). A code file named any
- * other way (`trade-service/holds.ts`, `received-holds.ts`) is still a path, resolved beside the COVERS file, so it
- * fails unless it is there: a short name is one the check could not follow, so it is not allowed to pass unread.
- */
 function pathOf(span, dir) {
   if (/\s/.test(span)) return null;
   const p = span.replace(/(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$/, '');
@@ -146,17 +111,11 @@ function pathOf(span, dir) {
 
 const exists = (files, p) => files.some((f) => f === p || f.startsWith(`${p}/`));
 
-/**
- * Each path a model's COVERS files name that no tracked file is (or is a folder of): the model would go on passing while
- * covering nothing there, so the plan fails naming it (project-state#2962). A code file named short is resolved beside
- * the COVERS file, so a name the check cannot follow fails too (project-state#4355 A3). Pure.
- */
 export function gonePaths(root, models, files) {
   const errors = [];
   for (const m of models) {
     for (const { cover, text } of coverTexts(root, m, files)) {
       const seen = new Set();
-      // A path from the root written outside backticks counts as much (project-state#2962).
       for (const p of new Set((text.match(NAMED_PATH) ?? []).map((x) => x.replace(/[.]+$/, '')))) {
         seen.add(p);
         if (!exists(files, p))
@@ -178,13 +137,6 @@ export function gonePaths(root, models, files) {
   return errors;
 }
 
-/**
- * Each name in a COVERS file's "What it covers" table that the code it points at no longer has: a row's backticked
- * names (`finalize`, `mark_held`, `store.claim`'s `claim`) must each appear, as a whole word, in a file that row or
- * its column's header names. A function renamed or moved away fails the plan by name, though every
- * path is still there (project-state#4355 A3: "the check can keep passing while it describes code that no longer
- * exists"). A row that names a code name and no file to find it in fails too. Pure.
- */
 export function goneNames(root, models, files) {
   const errors = [];
   const cache = new Map();
@@ -237,7 +189,6 @@ export function goneNames(root, models, files) {
       ];
       const head = cells(rows[0]);
       const header = named(head[1] ?? '');
-      // The header's own names (`drive` in "Code (`cash_out.rs`, `drive`)") are checked against the header's files.
       const body = [
         [`${head[0].trim()} (the header)`, head[1] ?? '', true],
         ...rows.slice(1).map((r) => [cells(r)[0].trim(), cells(r)[1] ?? '', false]),
@@ -247,7 +198,7 @@ export function goneNames(root, models, files) {
         const where = all.filter((p) => exists(files, p));
         const names = namesIn(cell);
         if (!names.length) continue;
-        if (all.length && !where.length) continue; // every file it names is gone: gonePaths says so
+        if (all.length && !where.length) continue;
         if (!where.length) {
           errors.push(`${m.dir}/${cover}: the row "${label}" names ${names.map((n) => `\`${n}\``).join(', ')} and no file to find them in`);
           continue;
@@ -264,7 +215,6 @@ export function goneNames(root, models, files) {
   return errors;
 }
 
-/** The plan: { run, models, reasons, errors }. `all` runs every model whatever changed. */
 export function plan(root, changed, { all = false, files } = {}) {
   const list = files ?? trackedFiles(root);
   const { models, errors: found } = findModels(root, list);

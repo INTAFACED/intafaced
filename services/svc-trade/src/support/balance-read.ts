@@ -1,13 +1,3 @@
-/**
- * SUPPORT READ OF ONE CUSTOMER'S BALANCE (J-support-public-20 #2, RC-support-public-01): the door of the record
- * `SUPPORT_CUSTOMER_BALANCE_READ`. svc-support asks it for the customer of a request that holds the customer's own live
- * grant (svc-support checks the grant and lists the read to the customer; svc-trade cannot read the support tables).
- *
- * The answer is the customer's balance by asset, the same projection of the ledger their own balance read gives
- * (`GET /api/v1/account/balance`): no second balance store, no recipe, no post. Only svc-support may call it, signed with
- * the body bound. Unsigned is 401, any other service 403, bad input 400, and a read that fails is 503, never an empty
- * balance.
- */
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier, SupportCustomerBalances } from '@intafaced/contracts';
 import { httpRecordHandler } from '@intafaced/contracts/procedure-http';
@@ -15,7 +5,6 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { SUPPORT_CUSTOMER_BALANCE_READ } from '@intafaced/contracts/support-read-grants';
 
 export interface SupportBalanceReadDeps {
-  /** The customer's balance by asset, as their own balance read presents it. */
   readonly balances: (userId: string) => Promise<SupportCustomerBalances>;
   readonly secret: string;
   readonly s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode };

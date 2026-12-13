@@ -1,7 +1,3 @@
-/**
- * Gallery section for Stat, KeyValue, Badge and StatusChip. TEST DATA only: every figure and
- * timestamp is fixed sample text, and `now` is pinned so the stale examples never change.
- */
 import * as React from 'react';
 import { Clock } from 'lucide-react';
 import { Badge, type BadgeTone } from '../../badge.js';
@@ -12,13 +8,11 @@ import { HideBalancesProvider } from '../../numbers.js';
 import { Stat } from '../../stat.js';
 import { StatusChip } from '../../status-chip.js';
 
-// TEST timestamps. NOW is pinned: 2026-10-17 14:05:00 UTC.
 const NOW = Date.UTC(2026, 9, 17, 14, 5, 0);
 const LIVE_AT = '2026-10-17T14:04:30Z';
 const STALE_AT = '2026-10-17T13:41:07Z';
 const OLD_DAY_AT = '2026-10-15T09:12:44Z';
 const STALE_AFTER = 5 * 60_000;
-// Page-load time, read once: the one example that runs on a real clock (no `now`), so it must turn Stale by itself.
 const LOADED_AT = Date.now();
 const TZ = { timeZone: 'UTC', locale: 'en-GB' } as const;
 
@@ -150,7 +144,6 @@ export function FiguresSection() {
   );
 }
 
-// TEST holders and figures for the HeldMark example: two holders under one header, each part in its own state.
 const HELD_PARTS: Array<{ holder: string; value: string | null; state: HeldState; asOf: string | null; route?: string }> = [
   { holder: 'Partner account (TEST)', value: '1,000.00 USDC', state: 'known', asOf: LIVE_AT },
   { holder: 'Venue account (TEST)', value: '500.00 USDC', state: 'stale', asOf: STALE_AT },

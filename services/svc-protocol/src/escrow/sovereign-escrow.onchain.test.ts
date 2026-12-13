@@ -1,11 +1,3 @@
-/**
- * Sovereign escrow on-chain suite (S-A3 / protocol.escrow).
- *
- * Proves lock → release / refund / dispute → timeout (keeper) and that a locked
- * deal cannot strand funds: every terminal path zeroes the deal's amount.
- *
- * Skips without anvil; CI with REQUIRE_EVM_CHAIN=1 must run this.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Address, Abi } from 'viem';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -84,7 +76,6 @@ describeOnChain('SovereignEscrow on chain (S-A3)', () => {
     await seller.publicClient.waitForTransactionReceipt({ hash: mintHash });
   }, 120_000);
 
-  /** viem writeContract returns a hash — under CI load, reads can race the mine. */
   async function write(fn: () => Promise<`0x${string}`>) {
     const hash = await fn();
     await seller.publicClient.waitForTransactionReceipt({ hash });

@@ -1,16 +1,5 @@
-/**
- * Affiliates L3 — beneficiary freeze (non-pay).
- *
- * Frozen beneficiaries are skipped at accrual time. No ledger payout here.
- */
-
 import { accrueCommission, type CommissionRow, type FeeEvent, type TierRate } from './commission.js';
 
-/**
- * Accrue commissions skipping frozen beneficiary ids.
- * Freeze is operator control — not a money invent.
- * `tiers` is required — never default invented rates (see commission-rate-law.ts).
- */
 export function accrueWithFreezes(input: {
   fee: FeeEvent;
   parent: ReadonlyMap<string, string>;

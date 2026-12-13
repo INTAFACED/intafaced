@@ -1,4 +1,3 @@
-/** Browser hop for the identity keys desk. Same-origin BFF only; no credential is held here. */
 import type { KeysView } from './keys-server';
 import { isRecord } from '@intafaced/contracts/guards';
 

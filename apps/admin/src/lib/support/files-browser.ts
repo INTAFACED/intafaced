@@ -1,4 +1,3 @@
-/** Browser hop for a ticket's files. Same-origin BFF only; no credential is held here. */
 import type { RefusalView } from '@/lib/refusal-copy';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { uploadKey, type TicketFile } from './files';
@@ -33,7 +32,6 @@ const UNKNOWN: DownloadReply = {
   },
 };
 
-/** The file as bytes, or the plain refusal svc-support gave. Only a binary answer is a file. */
 export async function downloadFile(fileId: string): Promise<DownloadReply> {
   try {
     const res = await fetch(`/api/support/attachments/download?id=${encodeURIComponent(fileId)}`, {
@@ -84,10 +82,6 @@ async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * Adds one file to a ticket. The retry key is the ticket and the file's own digest, so sending the same file again after a
- * lost reply replays the first answer instead of adding a second copy.
- */
 export async function uploadFile(ticketId: string, file: File): Promise<UploadReply> {
   let csrf: string | undefined;
   try {

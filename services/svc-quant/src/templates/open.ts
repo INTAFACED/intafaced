@@ -10,7 +10,6 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   return { publish: async () => fail(), list: async () => fail(), get: async () => fail(), setListed: async () => fail() };
 }
 
-/** Template store. No URL means reads and writes refuse by name; the pool size is never invented. */
 export function openTemplateRepository(env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined }): {
   repository: TemplateRepository;
   close: () => Promise<void>;

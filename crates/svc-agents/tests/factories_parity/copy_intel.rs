@@ -1,8 +1,3 @@
-//! Copy-Intel's port double: the real svc-trade copy leaders port over a fetch serving the case's recorded reply
-//! (`{ status, body }`, `{ status, bodyText }` or `{ throws: true }`), signed as svc-agents with the recording's
-//! placeholder secret. Each recorded port also holds what the TypeScript port made of the reply (`sample`) and the
-//! request it sent (`sent`); `the_port_reads_every_reply_as_the_typescript_does` holds the Rust port to both.
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -15,7 +10,6 @@ use svc_agents::factories::copy_intel::{LeaderFixtures, LeaderFixturesHttp};
 const TRADE_URL: &str = "http://trade.test/";
 const INTERNAL_SECRET: &str = "placeholder-agents-copy-intel-internal-secret";
 
-/// A fetch answering with the recorded reply, keeping what it was sent.
 pub struct ReplyFetch {
     reply: Json,
     pub sent: Mutex<Vec<HttpRequest>>,
@@ -76,8 +70,6 @@ fn the_port_reads_every_reply_as_the_typescript_does() {
         let Some(reply) = c.get("port") else { continue };
         let name = c.get("name").unwrap().compact();
         let (port, fetch) = port_of(reply);
-        // Issue #4550: only an actual HTTP 200 `{ ok: true, fixtures: [...] }` succeeds; thrown, non-200,
-        // non-JSON and malformed replies return `Err` instead of collapsing into an empty list.
         let is_valid_200 = reply.get("throws") != Some(&Json::Bool(true))
             && reply.get("status") == Some(&Json::Number(200.0))
             && reply.get("bodyText").is_none()

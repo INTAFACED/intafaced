@@ -30,7 +30,6 @@ async function guest(context, language = 'en') {
   const state = { writes: [], pageErrors: 0 };
   await context.route('**/api/**', (route) => {
     const procedure = new URL(route.request().url()).pathname.split('/').at(-1);
-    // The boot refresh is not a user write. A guest has no `ifc_rt` cookie, so the server answers session_invalid.
     if (procedure === 'auth.refresh') return route.fulfill({ status: 401, json: refusal });
     if (route.request().method() === 'POST') state.writes.push(procedure);
     return route.fulfill({ status: 503, json: { error: { message: 'Isolated unavailable' } } });
@@ -39,7 +38,6 @@ async function guest(context, language = 'en') {
 }
 const refusal = { error: { message: 'Session not found', data: { intafacedCode: 'auth.session_invalid' } } };
 const USER = '11111111-1111-4111-8111-111111111111';
-/** A browser whose HttpOnly `ifc_rt` cookie is valid (`cookie.valid`): auth.refresh answers with a new access token only. */
 async function restorable(context, cookie) {
   const refreshes = [];
   await context.route('**/api/**', (route) => {
@@ -76,6 +74,7 @@ async function switched(page, path, destination, invite) {
 }
 const formSwitch = (page) => page.locator('[data-testid="auth-form-links"] a');
 const headerSwitch = (page) => page.locator('.public-signin');
+const recoveryExit = (page) => page.locator('.app-gbi > header a[href^="/login"]:visible');
 const recovery = (page) => page.locator('[data-testid="auth-form"] form > a[href^="/findPwd"]');
 async function fit(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -99,9 +98,9 @@ for (const language of ['en', 'es', 'fr'])
         await switched(page, '/login', destination);
         await recovery(page).click();
         expect(await matches(page, '/findPwd', destination)).toBe(true);
-        await expect(page.locator('h1')).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await fit(page);
-        await headerSwitch(page).click();
+        await recoveryExit(page).click();
         await switched(page, '/login', destination);
         await page.goBack();
         expect(await matches(page, '/findPwd', destination)).toBe(true);
@@ -133,7 +132,7 @@ for (const [label, target] of [
     await headerSwitch(page).click();
     await switched(page, '/login', '/money');
     await recovery(page).click();
-    await headerSwitch(page).click();
+    await recoveryExit(page).click();
     await switched(page, '/login', '/money');
     expect(state.writes.length).toBe(0);
   });
@@ -161,7 +160,7 @@ for (const valid of [true, false])
     await switched(page, '/register', destination, valid ? invitation : undefined);
     await formSwitch(page).click();
     await recovery(page).click();
-    await headerSwitch(page).click();
+    await recoveryExit(page).click();
     await switched(page, '/login', destination, valid ? invitation : undefined);
     expect(state.writes.length).toBe(0);
   });
@@ -183,7 +182,7 @@ for (const path of ['/login', '/register'])
     expect(await page.evaluate(() => location.search === '')).toBe(true);
     if (path === '/login') {
       await recovery(page).click();
-      await headerSwitch(page).click();
+      await recoveryExit(page).click();
       expect(await page.evaluate(() => location.pathname === '/login' && location.search === '')).toBe(true);
     }
     expect(state.writes.length).toBe(0);
@@ -266,8 +265,6 @@ for (const next of ['form', 'recovery'])
     expect(state.writes).toEqual(['auth.login']);
   });
 
-// These probes deliberately deliver late known replies even after client cancellation.
-// The actual production API parser and real isolated AuthService still handle each body.
 async function controlledAuth(context, procedure, phase = 'after', mfa = false) {
   const service = await import(pathToFileURL(process.env.PUBLIC_AUTH_SERVICE_FIXTURE).href);
   const instance = await service.makeService();
@@ -578,7 +575,6 @@ test('typing a private URL or reloading keeps the sign-in while the refresh cook
   await expect.poll(() => refreshes.length).toBe(2);
   await expect(page.getByText('Sign in to continue', { exact: true })).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe('/money');
-  // Cookie only: the page sends no refresh token and no bearer, and keeps none in storage.
   for (const call of refreshes) {
     expect(call.body ?? '{}').not.toMatch(/refreshToken/);
     expect(call.authorization).toBeUndefined();

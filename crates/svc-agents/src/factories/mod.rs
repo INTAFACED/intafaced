@@ -1,19 +1,3 @@
-//! The \`factories\` slice: the four product factories' calls in \`router.ts\` (\`scanner\`, \`support\`, \`copyIntel\`,
-//! \`merchant\`) and what they run on (\`scanner/\`, \`support-agent/\`, \`copy-intel/\`, \`merchant/\`).
-//!
-//! Each factory's pure calls answer what it would say without a session. Its \`runSession\` runs the same pure code as a
-//! metered session on the runtime (\`open → act → settle → close\`): every tool fetch is the runtime's \`act\`, judged by
-//! the guardrail bound at open and written to the action log, and the run settles through the meter. A refusal known
-//! before any tool (a blank law, a dark plane, no live port) opens no session and bills nothing.
-//!
-//! The live data each \`runSession\` reads comes through its port, built once at start-up from the environment
-//! (\`Factories\`); an absent port is the TypeScript's absent dependency, and its run refuses rather than invent data.
-//!
-//! - [\`scanner\`][]: \`scanner.*\`.
-//! - [\`support\`][]: \`support.*\`.
-//! - [\`copy_intel\`][]: \`copyIntel.*\`.
-//! - [\`merchant\`][]: \`merchant.*\`.
-
 pub mod copy_intel;
 pub mod js;
 pub mod merchant;
@@ -33,29 +17,21 @@ use crate::metering::Metering;
 use crate::metering::settle;
 use crate::runtime::{self, Rt, RunError, Runtime, to_trpc};
 
-/// The live ports the factories read, built once at start-up (\`index.ts\`). None is an absent dependency.
 #[derive(Default)]
 pub struct Factories {
-    /// \`spotTickersPort\`: svc-trade's tickers (\`TRADE_URL\`).
     pub spot_tickers: Option<Box<dyn scanner::SpotTickers>>,
-    /// \`supportDesk\`: svc-support's desk (\`SUPPORT_URL\`), with svc-identity's session reads (\`IDENTITY_URL\`).
     pub support_desk: Option<Box<dyn support::Desk>>,
-    /// \`copyLeaderFixturesPort\`: svc-trade's copy leaders (\`TRADE_URL\`).
     pub copy_leaders: Option<Box<dyn copy_intel::LeaderFixtures>>,
-    /// The owner's live copy-leader plane (\`LIVE_TRADE_COPY_LEADER_PLANE_OPEN\`, \`LIVE_TRADE_COPY_LEADER_IDS\`).
     pub copy_leader_plane: copy_intel::LivePlane,
-    /// \`payMetricsPort\`: svc-pay's merchant metrics (\`PAY_URL\`).
     pub pay_metrics: Option<Box<dyn merchant::PayMetrics>>,
 }
 
 impl Factories {
-    /// No port: every live run refuses as the TypeScript's does with its dependency left out.
     pub fn unwired() -> Factories {
         Factories::default()
     }
 }
 
-/// One call's view of the slice: the door's context, the runtime's parts and the ports.
 pub struct Cx<'a> {
     pub ctx: &'a Ctx<'a>,
     pub store: &'a Store,
@@ -66,7 +42,6 @@ pub struct Cx<'a> {
 }
 
 impl<'a> Cx<'a> {
-    /// The runtime over the database; a database that is down fails the call as the TypeScript's \`sql\` would.
     pub fn x(&self) -> Result<Rt<'a>, RunError> {
         let pool: &'a Pool = self.store.pool()?;
         Ok(Rt {
@@ -78,23 +53,18 @@ impl<'a> Cx<'a> {
         })
     }
 
-    /// \`feeAssetId\`: the asset the fleet meters in.
     pub fn fee_asset_id(&self) -> &str {
         &self.gateway.fee_asset_id
     }
 
-    /// \`ctx.principal.userId\`.
     pub fn user(&self) -> &str {
         self.ctx.principal.map_or("", |p| p.user_id.as_str())
     }
 
-    /// \`ctx.principal.tier\`.
     pub fn tier(&self) -> &str {
         self.ctx.principal.map_or("", |p| p.tier.as_str())
     }
 
-    /// \`input.now === undefined ? new Date() : new Date(input.now)\`: the input's \`now\` (a zod datetime), else the
-    /// clock.
     pub fn now_of(&self, key: &str) -> Instant {
         self.ctx
             .input
@@ -105,7 +75,6 @@ impl<'a> Cx<'a> {
     }
 }
 
-/// Answers one call of the slice.
 pub fn handle(
     ctx: &Ctx<'_>,
     store: &Store,
@@ -137,7 +106,6 @@ pub fn handle(
     answer.map(Some).map_err(to_trpc)
 }
 
-/// \`unmetered\`: a run that refused before opening a session metered nothing.
 pub fn unmetered(asset_id: &str) -> Json {
     Json::obj([
         ("sessionId", Json::Null),
@@ -179,20 +147,12 @@ fn metering_output(
     ])
 }
 
-/// \`settleAndClose\`: every open window settled, then the session closed; the run's metering as it leaves the
-/// service (\`runMeteringOutput\`). A settlement that fails is the answer, never a zero. Once settlement has
-/// confirmed, a close failure never re-runs settlement or discards the confirmed metering receipt: it returns
-/// the known original settlement with \`sessionClosed: false\`.
 pub fn settle_and_close(x: &Rt<'_>, session_id: &str, asset_id: &str) -> Result<Json, RunError> {
     let results = settle::settle_session(x.m, x.pool, session_id, x.now)?;
     let closed = runtime::close_session(x, session_id).is_ok_and(|s| s.status == "closed");
     Ok(metering_output(session_id, asset_id, &results, closed))
 }
 
-/// A metered run: the session opened for \`agent_id\`, \`run\` over it, and the session settled and closed on every
-/// path. \`run\` answers its outcome without the metering, which is laid on as its last field; on a thrown path the
-/// settle still runs once, and its own failure never replaces the run's. If settlement itself fails, the failure
-/// is returned without retrying settlement blindly or hiding the unknown outcome.
 pub fn metered_run(
     x: &Rt<'_>,
     user_id: &str,
@@ -213,7 +173,6 @@ pub fn metered_run(
     }
 }
 
-/// The object with one more field at its end.
 pub fn with_field(answer: Json, key: &str, value: Json) -> Json {
     match answer {
         Json::Object(mut fields) => {
@@ -224,17 +183,14 @@ pub fn with_field(answer: Json, key: &str, value: Json) -> Json {
     }
 }
 
-/// A list of strings.
 pub fn strings<S: AsRef<str>>(items: &[S]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(s.as_ref())).collect())
 }
 
-/// \`err instanceof RefusedError\`: the guardrail said no and its row is written.
 pub fn is_refused(e: &RunError) -> bool {
     matches!(e, RunError::Refused { .. })
 }
 
-/// A JSON string's text.
 pub fn json_str(v: &Json) -> Option<&str> {
     match v {
         Json::String(s) => Some(s),
@@ -242,7 +198,6 @@ pub fn json_str(v: &Json) -> Option<&str> {
     }
 }
 
-/// A JSON number.
 pub fn json_num(v: &Json) -> Option<f64> {
     match v {
         Json::Number(n) => Some(*n),

@@ -1,5 +1,3 @@
-// Isolated UI regression check. Run against this worktree's Vite dev server.
-// Every API request is fulfilled locally; no account or payment is created.
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -101,8 +99,6 @@ try {
     results.push({ language, title });
     await context.close();
   }
-  // These routes remain hidden in customer builds; a private Vite dev build
-  // exposes them. Authentication here is only an intercepted TEST fixture.
   for (const [language, route, title] of [
     ['en', '/uc/ad/update', 'Edit an offer'],
     ['es', '/uc/ad/update', 'Editar una oferta'],

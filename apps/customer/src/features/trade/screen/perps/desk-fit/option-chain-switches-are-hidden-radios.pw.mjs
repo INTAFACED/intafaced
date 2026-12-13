@@ -3,10 +3,6 @@ import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.m
 
 useDemoNode();
 
-// The option chain's switches as the reference draws them (issue 13829, the desk-parity reading's `input`): Buy or Sell,
-// Call or Put and the chain's views are each a group of round buttons the size of the browser's own (13, round, no
-// motion), hidden under the words a person presses, and looking the same chosen or not; the words draw the switch, 24
-// tall. A screen reader hears one choice of a few, and the arrow keys move between them.
 for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 390, height: 844 },
@@ -57,7 +53,6 @@ for (const { width, height } of [
       expect(new Set(radios.map((one) => one.look)).size, JSON.stringify(radios)).toBe(1);
     }
 
-    // Pressing the words chooses; the arrow key moves the choice and rings the words, not the hidden button.
     const side = groups[1];
     await side.getByText('Put', { exact: true }).click();
     await expect(side.getByRole('radio', { name: 'Put' })).toBeChecked();

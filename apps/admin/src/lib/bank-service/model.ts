@@ -1,8 +1,3 @@
-/**
- * The finance desk's bank service reads (J-bank-28 #3 #4): ramp metrics and direct debit mandates, each as the partner
- * reports it through svc-bank (`ops.rampMetrics`, `ops.directDebitMandates`). A shape this console does not understand is
- * refused whole, never guessed at. Pure, so the server loader and its tests share it.
- */
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : null);
 const str = (v: unknown): v is string => typeof v === 'string';

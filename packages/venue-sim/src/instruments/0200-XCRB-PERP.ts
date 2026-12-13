@@ -3,9 +3,6 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // J-derivatives-25 #8: a second TEST perpetual of its own on cross margin, the market the journey's TEST short is on,
-    // beside its long on XCRS-PERP. Only J-derivatives-25 trades it, and nothing moves its mark: priced by its TEST
-    // oracle at 100, so a fill never moves it. It tracks nothing outside the simulator.
     symbol: 'XCRB-PERP',
     kind: 'perpetual',
     baseAsset: 'XCRB',
@@ -19,7 +16,6 @@ const instrument: TestInstrument = {
     makerFeeBps: { known: true, value: parseAmount('1.5') },
     takerFeeBps: { known: true, value: parseAmount('4.5') },
     builderFeeCapBps: { known: true, value: parseAmount('10') },
-    // TEST: maintenance half the initial margin at the most leverage (20x).
     maintenanceMarginRate: parseAmount('0.025'),
     markPrice: parseAmount('100'),
     contractSize: parseAmount('1'),

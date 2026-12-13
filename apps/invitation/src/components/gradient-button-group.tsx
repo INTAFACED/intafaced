@@ -7,7 +7,6 @@ import { useReducedMotion } from 'motion/react';
 
 import { cn } from '../lib/utils';
 
-// Theme-aware color configurations
 const themes = {
   dark: {
     bg: '#111113',
@@ -105,7 +104,6 @@ export function GradientButtonGroup({ items: navItems, value, onValueChange, dis
     <div className="flex w-full justify-center py-1">
       <div className="flex w-full min-w-0 items-center">
         <div className="relative flex w-full items-center">
-          {/* Background tray layer (recessed) - spans full width including theme toggle */}
           <div
             className="absolute inset-0 z-0 rounded-[28px] transition-colors duration-300"
             style={{
@@ -118,9 +116,7 @@ export function GradientButtonGroup({ items: navItems, value, onValueChange, dis
             }}
           />
 
-          {/* Foreground nav layer (raised) - sits on the left */}
           <div className="relative z-10 flex w-full">
-            {/* Outer rim/bezel */}
             <div
               className="bg-muted dark:bg-background absolute -inset-[4px] rounded-[28px] border-[1px] transition-colors duration-300"
               style={{
@@ -128,7 +124,6 @@ export function GradientButtonGroup({ items: navItems, value, onValueChange, dis
               }}
             />
 
-            {/* Inner container */}
             <div
               role="group"
               aria-label={label}
@@ -177,10 +172,8 @@ export function GradientButtonGroup({ items: navItems, value, onValueChange, dis
                     )}
                     aria-label={item.label}
                   >
-                    {/* Layered inset effect for active state - animated with layoutId */}
                     {isActive && (
                       <>
-                        {/* Inset well/channel - creates the recessed groove */}
                         <motion.span
                           layoutId={`active-well-${item.id}`}
                           className="bg-muted absolute inset-0 rounded-[18px] transition-colors duration-300"
@@ -196,7 +189,6 @@ export function GradientButtonGroup({ items: navItems, value, onValueChange, dis
                           }
                         />
 
-                        {/* Gold ring container */}
                         <motion.span
                           layoutId={`active-gold-ring-${item.id}`}
                           className="absolute inset-[3px] overflow-hidden rounded-[15px]"
@@ -211,7 +203,6 @@ export function GradientButtonGroup({ items: navItems, value, onValueChange, dis
                                 }
                           }
                         >
-                          {/* Spinning gradient ring */}
                           <span
                             className="absolute inset-[-60%] origin-center will-change-transform"
                             style={{
@@ -220,7 +211,6 @@ export function GradientButtonGroup({ items: navItems, value, onValueChange, dis
                           />
                         </motion.span>
 
-                        {/* Inner gap - thin dark channel between gold and button */}
                         <motion.span
                           layoutId={`active-inner-ring-${item.id}`}
                           className="bg-muted absolute inset-[6px] rounded-[12px] transition-colors duration-300"
@@ -238,7 +228,6 @@ export function GradientButtonGroup({ items: navItems, value, onValueChange, dis
                       </>
                     )}
 
-                    {/* Inner button background */}
                     <motion.span
                       initial={false}
                       className={cn(

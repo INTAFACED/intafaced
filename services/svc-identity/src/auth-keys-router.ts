@@ -9,11 +9,6 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 
-/**
- * Founder-ops signing-key rotation (/identity-ops/keys). Only a live founder on an interactive
- * second-factor session may read or change it; rotate and remove-old also consume a four-eyes approval.
- * Key material is never returned or logged: only ids.
- */
 export function createAuthKeysRouter(ring: AuthKeyRing, founders: Founders) {
   const founder = founderProcedure(founders);
   const map = (err: unknown): never => {

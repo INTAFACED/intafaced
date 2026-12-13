@@ -1,4 +1,3 @@
-/** Redesigned screens (UI-SPEC 3.2 and 7.2). Each id maps to one folder: `apps/customer/src/features/<id>/screen/`, or `apps/customer/src/screens/<id>/` while it waits (tooling/shape/feature-folders.mjs). */
 export type ScreenId =
   | 'home'
   | 'money'
@@ -19,10 +18,8 @@ export type ScreenId =
   | 'notifications'
   | 'account';
 
-/** What the shell hands to a screen: the matched route's path, its query string and its `:param` values. */
 export interface ScreenProps {
   path: string;
-  /** Includes the leading `?`, or is empty. */
   search: string;
   params: Record<string, string>;
 }

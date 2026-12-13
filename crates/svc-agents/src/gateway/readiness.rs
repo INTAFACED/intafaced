@@ -1,8 +1,3 @@
-//! Honest readiness (`services/svc-agents/src/readiness.ts`, `/ready` in `index.ts`): process ready stays true once
-//! boot succeeded, and the body says what an operator must not misread: the mock is not production inference,
-//! `usefulPath.available` is whether a completion can leave the process now, metering off is audit-only, and a fleet
-//! URL pinned is not an upstream store live. No vendor is named.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::Json;
@@ -13,13 +8,9 @@ use super::providers::{is_usable, supports};
 use super::routing::{Capability, default_table};
 use crate::boot::BootAgent;
 
-/// `FLEET_PRODUCT_AGENTS` (`fleet/matrix.ts`): the five product agents with a guardrail factory, each with a metered
-/// `runSession` mounted and registered at boot.
 pub const FLEET_PRODUCT_AGENTS: [&str; 5] =
     ["navigator", "support", "scanner", "merchant", "copy-intel"];
 
-/// `fleetMatrixBoardCard`: the product agents, their mounts, and the tasks their guardrails allow that the default
-/// routing table has no route for.
 pub fn fleet_card(boot: &[BootAgent]) -> Json {
     let routes = default_table();
     let mut allowed: Vec<String> = boot
@@ -60,7 +51,6 @@ pub fn fleet_card(boot: &[BootAgent]) -> Json {
     ])
 }
 
-/// How many product agents the boot wrote (`bootAgents.count`): the fleet's, not the Coach or the catalogue's.
 pub fn product_agents_registered(registered: &[String]) -> i64 {
     let n = registered
         .iter()
@@ -74,7 +64,6 @@ fn configured(env: &BTreeMap<String, String>, key: &str) -> bool {
         .is_some_and(|v| !service_kit::money::js_trim(v).is_empty())
 }
 
-/// `describeAgentsLivePlanes(process.env)`.
 pub fn live_planes(env: &BTreeMap<String, String>) -> Json {
     let trimmed = |k: &str| {
         env.get(k)
@@ -117,10 +106,8 @@ pub fn live_planes(env: &BTreeMap<String, String>) -> Json {
     ])
 }
 
-/// What `/ready` is built from, besides the gateway.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadyInput {
-    /// `AGENTS_PROVIDER`: `mock` or `upstream`.
     pub provider_mode: String,
     pub metering_enabled: bool,
     pub product_agents_registered: i64,
@@ -129,7 +116,6 @@ pub struct ReadyInput {
 }
 
 impl ReadyInput {
-    /// The mock, metering off, no product agents and no fleet or live-plane cards.
     pub fn unwired() -> ReadyInput {
         ReadyInput {
             provider_mode: "mock".to_owned(),
@@ -141,7 +127,6 @@ impl ReadyInput {
     }
 }
 
-/// `agentsReadiness`.
 pub fn readiness(gateway: &Gateway, input: &ReadyInput, now: Instant) -> Json {
     let providers = gateway
         .providers()

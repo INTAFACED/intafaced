@@ -17,11 +17,6 @@ import { requireSupportOps, type SupportService } from './support-service.js';
 import { mapError } from './router.js';
 import { supportRefusal } from './record-refusal.js';
 
-/**
- * Routing, capacity and skills (SP-routing-01), and the logs the agent directory and group settings read (SP-agents-01,
- * SP-desk-04). Every procedure is the desk's (`support:ops`); every write is a lead's. The desk's are mounted from their
- * records (`@intafaced/contracts/support-desk-procedures`).
- */
 const guid = z.string().guid();
 
 export function routingProcedures(routing: DeskRouting, support: SupportService) {
@@ -86,7 +81,6 @@ export function routingProcedures(routing: DeskRouting, support: SupportService)
       },
       supportRefusal,
     ),
-    /** A lead runs the worker's pass for one request. Racing passes, or a pass and a hand claim, make one assignment. */
     routingRun: scopedProcedure('support:ops')
       .input(z.object({ ticketId: guid }))
       .output(supportRouteOutcomeSchema)

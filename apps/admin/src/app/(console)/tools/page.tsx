@@ -6,10 +6,6 @@ import { OPERATOR_TOOLS } from '@/lib/operator-tools-catalog';
 import { readConsoleStatus } from '@/lib/console-status';
 import type { ToolListResponse } from '@/lib/operator-tools-browser';
 
-/**
- * Operator tools — UI for procedures already reachable via edge `/api/*` tRPC
- * with an admin-scoped token. No new service work; not-wired when env missing.
- */
 export default async function OperatorToolsPage() {
   requireModulePage('tools');
   const { session } = await requireFounderPage();

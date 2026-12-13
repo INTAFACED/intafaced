@@ -1,15 +1,6 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 
-/**
- * svc-bank's card programme desk (`ops.cardProgramme*`, J-bank-26): what the service answers, in one place, so the admin
- * console reads it from the same file the service's shape is named in.
- *
- * These are answer schemas: the fields a reader uses (unknown fields ignored, so a new field on the service does not break
- * a console deployed before it). Every amount is a decimal string as svc-bank sends it; a count is a safe, non-negative
- * integer. A figure the partner has not reported is null, never 0.
- */
-
 const count = z.number().int().nonnegative().safe();
 const decimal = z.string().regex(/^-?\d+(\.\d+)?$/, 'decimal string');
 const when = z.string();
@@ -162,7 +153,6 @@ export const bankCardAuthorizationDetailSchema = z.object({
 });
 export type BankCardAuthorizationDetail = z.infer<typeof bankCardAuthorizationDetailSchema>;
 
-/** One asset's card funds for a cardholder: held plus captured in the app beside the partner's own figure (null: not known). */
 export const bankCardholderFundsSchema = z.object({
   assetId: assetIdSchema,
   appHeld: decimal,
@@ -183,14 +173,12 @@ export const bankCardholderDetailSchema = bankCardholderSchema.extend({
 });
 export type BankCardholderDetail = z.infer<typeof bankCardholderDetailSchema>;
 
-/** The programme's own figures from the funding read (`ops.cardProgrammeFunding`), as the partner reports them. */
 const knownOrNot = z.union([decimal, z.literal('not known')]);
 export const bankCardProgrammeFiguresSchema = z.object({
   test: z.boolean(),
   rows: z.array(
     z.object({
       assetId: assetIdSchema,
-      // svc-bank sends an unknown as the words "not known" (ops.cardProgrammeFunding), never 0 or a blank.
       partnerFigure: knownOrNot,
       partnerState: z.enum(['known', 'stale', 'unknown']),
       partnerAsOf: z.string(),

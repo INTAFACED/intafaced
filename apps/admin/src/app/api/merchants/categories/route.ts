@@ -14,20 +14,6 @@ import {
   PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
-/**
- * Merchants panel BFF: the business category table (RC-merchant-08, J-merchant-02 step 7).
- *
- *   POST { action: 'preview', change }              what the change needs (always a second founder) and its hash
- *   POST { action: 'propose', change }              step 1: ask identity for the other founder's approval
- *   POST { action: 'approve', change, approvalId }  step 2: the OTHER founder approves exactly this change
- *   POST { action: 'reject',  approvalId }          the other founder declines
- *   POST { action: 'save',    change, approvalId, operationId }   write it; svc-pay consumes the approval
- *
- * Founder-only (`authorizeAdminRequest`: sealed cookie, exact origin, CSRF nonce, live founder entitlement), `no-store`
- * on every answer, and every call carries the signed-in founder's own token. The browser never names an actor. The
- * change is checked with the same contract svc-pay applies before anything is sent. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const bad = () => new AdminSessionError('admin.merchants_input', 400);
@@ -73,7 +59,6 @@ export async function POST(request: Request) {
 
     if (!['preview', 'propose', 'approve', 'save'].includes(String(body.action))) throw bad();
     const change = changeOf(body.change);
-    // The ids are checked before anything is sent, so a malformed save or approve reaches no service.
     const approvalId = body.action === 'approve' || body.action === 'save' ? approvalIdOf(body.approvalId) : '';
     const operationId = body.action === 'save' ? approvalIdOf(body.operationId) : '';
     const preview = await previewOf(ctx, change);
@@ -105,7 +90,6 @@ export async function POST(request: Request) {
     }
 
     if (body.action === 'approve') {
-      // Bound to the change this founder just reviewed: identity refuses unless its stored hash equals this one.
       const approved = await payRecordCall(ctx, IDENTITY_ACTION_APPROVAL_APPROVE, {
         approvalId,
         expectedPayloadHash: preview.data.payloadHash,

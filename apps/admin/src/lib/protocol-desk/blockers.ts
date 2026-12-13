@@ -2,26 +2,8 @@ import { cellOfRow } from '@/lib/cell-of-row';
 import type { Cell, DeskView } from '@/lib/ops-desk';
 import { formatAsOf } from '@/lib/as-of';
 
-/**
- * The named blockers in front of every Protocol action, worked out from what the founder desk just read.
- *
- * The label set and the order of the checks are COPIED from the customer rooms (apps/customer/src/features/protocol/
- * blockers.ts and copy.ts) so a founder and a customer read the same reasons. They are copied, not imported: the console
- * must not depend on customer code. If the customer wording changes, change it here too.
- *
- * Pure: no React, no network. A source that did not answer cannot clear a blocker, so "unknown" blocks exactly like "no".
- * Nothing here ever calls a network INTACHAIN or audited: the label comes from the chain id a service reported, and
- * "not audited" is a blocker on every action.
- */
-
-/**
- * Whether Nitro has recorded the INTACHAIN P1 GO. TRUE since decision D-134 (docs/adr/2026-09-03-protocol-rails-until-intachain.md,
- * entry "2026-10-13 (later) — P1 GO"). It clears only the P1 blocker: bridge, stake and unstake still stop at the missing
- * chain and bridge services, and every action stays not audited.
- */
 const INTACHAIN_P1_GO: boolean = true;
 
-/** Network labels by chain id (services/svc-protocol/deployments/base-sepolia.json). No id is ever labelled INTACHAIN or mainnet. */
 const KNOWN_NETWORKS: Readonly<Record<number, { name: string; note: string }>> = {
   84532: { name: 'Base Sepolia test network', note: 'Testnet only.' },
   31337: { name: 'Local test chain', note: 'Used for automated checks only.' },
@@ -69,7 +51,6 @@ export interface ProtocolFacts {
 
 const READ_IDS = { chain: 'protocol.chain', indexer: 'protocol.indexer', dex: 'protocol.dex', health: 'protocol.health' } as const;
 
-/** What an operator calls each source, for "could not load <name>". */
 export const SOURCE_NAMES: Readonly<Record<keyof ProtocolFacts, string>> = {
   chain: 'chain status',
   indexer: 'indexer finality',
@@ -96,7 +77,6 @@ function source<T>(view: DeskView | null, readId: string, build: (cells: readonl
     : { status: 'ok', data, asOf: outcome.asOf };
 }
 
-/** Fold the desk's reads into the facts the blockers need. A field that cannot be read makes its source "down", never a default. */
 export function factsFrom(view: DeskView | null): ProtocolFacts {
   return {
     chain: source(view, READ_IDS.chain, (c) => {
@@ -186,11 +166,9 @@ type BlockerCode =
 
 export interface Blocker {
   readonly code: BlockerCode;
-  /** The sentence, with its parameters filled in. */
   readonly text: string;
 }
 
-/** The customer rooms' sentences (`blk_*` in their copy.ts), in the same words. `source_down` is reworded for a founder: it names the read and its time. */
 const SENTENCES: Readonly<Record<BlockerCode, string>> = {
   p1_go: 'Not activated: the INTACHAIN network launch has not been approved yet. Nothing here runs on it.',
   no_chain_service: 'No INTACHAIN chain service or validator set runs on this stack, so this would be refused rather than shown as done.',
@@ -260,7 +238,6 @@ const network: Check = (facts) => {
   return blocker('network_label', { name: label.name, note: label.note });
 };
 
-/** Same order as the customer rooms: P1 GO, chain reachable, contracts deployed, venue, finality, audit, network label. */
 const CHECKS: Readonly<Record<ProtocolAction, readonly Check[]>> = {
   swap: [chainUp, venue, finality, always('no_execution_path'), always('not_audited'), network],
   addLiquidity: [chainUp, amm, venue, finality, always('no_execution_path'), always('not_audited'), network],
@@ -274,7 +251,6 @@ const CHECKS: Readonly<Record<ProtocolAction, readonly Check[]>> = {
   unstake: [p1, always('no_chain_service'), always('not_audited'), network],
 };
 
-/** Every blocker in front of `action`, first failing one first. Never empty: "not audited" is on every action. */
 export function blockersFor(action: ProtocolAction, facts: ProtocolFacts, p1Go: boolean = INTACHAIN_P1_GO): Blocker[] {
   return CHECKS[action].map((check) => check(facts, p1Go)).filter((found): found is Blocker => found !== null);
 }

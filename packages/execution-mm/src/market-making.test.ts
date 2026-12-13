@@ -139,7 +139,6 @@ describe('quoteExternalMm — D26-P1-X5', () => {
     const result = quoteExternalMm(baseQuote());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // halfSpread 10 bps on 100 → 0.10 each side
     expect(formatAmount(result.bid.price)).toBe('99.9');
     expect(formatAmount(result.ask.price)).toBe('100.1');
     expect(result.bid.size).toBe(amt('1'));
@@ -150,7 +149,6 @@ describe('quoteExternalMm — D26-P1-X5', () => {
     const result = quoteExternalMm(baseQuote({ inventorySkewBps: 10 }));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // half 10 + skew 10 → bid 100 - 0.10 - 0.10; ask 100 + 0.10 - 0.10
     expect(formatAmount(result.bid.price)).toBe('99.8');
     expect(formatAmount(result.ask.price)).toBe('100');
   });

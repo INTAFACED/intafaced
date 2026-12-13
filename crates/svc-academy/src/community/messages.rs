@@ -1,11 +1,3 @@
-//! AC-rooms-04: message the course team (`curriculum/course-messages.ts`).
-//!
-//! One conversation per course and learner; each side's unread marker is on while the other side wrote after it last
-//! read, and opening the conversation clears it. Mail copies need an email provider this build has none of, so every
-//! answer names `vendor.email`. Message length is an owner value with no default (`ACADEMY_MESSAGE_MAX_CHARS`). A retry
-//! with the same client request id from the same side is the same message; a different message under it refuses
-//! `academy.request_reused`. No money moves here.
-
 use postgres::{Client, Row};
 use service_kit::json::Json;
 use service_kit::time::Instant;
@@ -30,7 +22,6 @@ impl Sender {
     }
 }
 
-/// The mail copy of every message: there is no email provider in this build.
 pub fn mail_copy() -> Json {
     Json::obj([
         ("state", Json::str("not_connected")),
@@ -79,7 +70,6 @@ fn message_of(m: &MessageRow) -> Json {
     ])
 }
 
-/// Refuses a message while the owner's length is blank, or over it (in code points, as `[...body].length`).
 pub fn check_message_length(body: &str, max_chars: Option<i64>) -> Result<(), Refusal> {
     let Some(max) = max_chars else {
         return Err(academy(
@@ -107,7 +97,6 @@ struct ConversationRow {
     unread: bool,
 }
 
-/// Conversations with the reader's unread marker: on while the other side wrote after the reader last read.
 fn conversations(
     db: &mut Client,
     reader: Sender,
@@ -146,7 +135,6 @@ fn conversations(
         .collect()
 }
 
-/// The newest `limit` messages, oldest first, and whether older ones were left out.
 fn messages(
     db: &mut Client,
     conversation_id: &str,
@@ -177,7 +165,6 @@ enum Same<'a> {
     Course(&'a str),
 }
 
-/// The stored message under this side's request id, refusing one that answers a different message.
 fn by_request(
     db: &mut Client,
     sender: Sender,
@@ -254,7 +241,6 @@ fn insert(
                 &now.iso(),
             ],
         )?;
-        // Sending never marks the other side's messages read: only opening the conversation does.
         if inserted.is_some() {
             exec(
                 tx,
@@ -271,7 +257,6 @@ fn insert(
     .ok_or_else(undefined)
 }
 
-/// The learner writes to the course team of a published course they are enrolled in.
 pub fn send(
     pool: &Db<'_>,
     max_chars: Option<i64>,
@@ -282,7 +267,6 @@ pub fn send(
     now: Instant,
 ) -> Result<Json, Refusal> {
     let conversation = with_client(pool.get()?, |db| {
-        // A retry of a message already stored answers with it, even if the course or the limit changed since.
         if let Some(stored) = by_request(
             db,
             Sender::Learner,
@@ -352,7 +336,6 @@ fn sent(conversation_id: &str, m: &MessageRow) -> Json {
     ])
 }
 
-/// The learner's own conversations, newest first.
 pub fn inbox(pool: &Db<'_>, user_id: &str, limit: i64) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let list = conversations(db, Sender::Learner, None, Some(user_id), limit)?;
@@ -379,7 +362,6 @@ fn not_found(id: &str) -> Refusal {
     )
 }
 
-/// One of the learner's own conversations; opening it marks it read on their side. Anyone else's is not found.
 pub fn open(
     pool: &Db<'_>,
     user_id: &str,
@@ -412,7 +394,6 @@ pub fn open(
     })
 }
 
-/// Staff: every conversation, newest first.
 pub fn staff_inbox(pool: &Db<'_>, limit: i64) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let list = conversations(db, Sender::Staff, None, None, limit)?;
@@ -434,7 +415,6 @@ pub fn staff_inbox(pool: &Db<'_>, limit: i64) -> Result<Json, Refusal> {
     })
 }
 
-/// Staff: one conversation with the account behind each message; opening it marks it read on the staff side.
 pub fn staff_open(
     pool: &Db<'_>,
     conversation_id: &str,
@@ -480,7 +460,6 @@ pub fn staff_open(
     })
 }
 
-/// Staff answer a conversation. The learner's marker turns on until they open it.
 pub fn staff_reply(
     pool: &Db<'_>,
     max_chars: Option<i64>,

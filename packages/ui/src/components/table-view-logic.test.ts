@@ -1,5 +1,3 @@
-// A table a person arranges: several sort keys, the three-step header press, the kept column order with a column
-// added since, and filters that never throw on a bad bound or call an unknown figure zero.
 import { describe, expect, it } from 'vitest';
 import {
   arrangeColumns,

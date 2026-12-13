@@ -18,8 +18,6 @@ import {
   OPS_INCIDENTS_RESOLVE,
 } from '@intafaced/contracts/ops-incidents-procedures';
 
-/** svc-ops' staff incidents (OPS-oncall-02), read and changed as the signed-in person. Nothing is cached. */
-
 const parse =
   <T>(schema: { safeParse(raw: unknown): { success: true; data: T } | { success: false } }) =>
   (raw: unknown): T | null => {

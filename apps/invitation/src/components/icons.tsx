@@ -1,10 +1,5 @@
 import type { SVGProps } from 'react';
 
-/**
- * Three small line icons for the questionnaire. Inter's shipped files have no ← → ✓, so text arrows and ticks fell back to a
- * system font. These draw the same marks as inline SVG: 16px, 1.75 stroke, currentColor, hidden from assistive technology
- * (the words beside them carry the meaning), and centred on the text line.
- */
 function Icon({ children, ...props }: SVGProps<SVGSVGElement>) {
   return (
     <svg

@@ -2,33 +2,18 @@ import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
 
-/**
- * svc-mining-pool's whole call surface, one record per call. The service mounts each from here (`mountRecords`), so its
- * path, guard, input, output and named refusals are this file, not its router. Every app caller (`api.call`, the admin
- * desk) takes its path and reply parser from the same record.
- */
-
-/** A minimum difficulty as a rig sets it: a positive whole number, at most 38 digits. svc-mining-pool's settings use it too. */
 export const MINING_DIFFICULTY = /^[1-9]\d{0,37}$/;
-/** A rig name: letters, digits, dash and underscore, 1 to 64. svc-mining-pool's miner door uses it too. */
 export const MINING_WORKER_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 
 const decimal = z.string().regex(/^(0|[1-9]\d*)(\.\d+)?$/);
 const money = z.string().regex(/^(0|[1-9]\d*)(\.\d+)?$/);
-/**
- * A list limit or hashrate window as sent. The service judges the value itself and refuses a bad one by name
- * (`mining.*_list_limit_unset`, `mining.hashrate_window_unset`), so the wire takes any JSON scalar here.
- */
 const sentNumber = z.union([z.number(), z.string(), z.boolean(), z.null()]);
 
 const CUSTOMER = { caller: 'scope', scope: 'ledger:read', module: 'mining-pool' } as const;
 const OPERATOR = { caller: 'scope', scope: 'admin:read', module: 'mining-pool' } as const;
-/** A rig setting is the account's own trading-side write; a read-only key cannot change it. */
 const RIG = { caller: 'scope', scope: 'trade:write', module: 'mining-pool' } as const;
-/** Signed in, no scope, then the same mining-pool fiat jurisdiction check as `workers.mine`. */
 const SIGNED = { caller: 'signedIn', module: 'mining-pool' } as const;
 
-/** A `MiningError` leaves as PRECONDITION_FAILED, except a bad cursor or share range (BAD_REQUEST); `router.ts`. */
 const refuse = (...codes: string[]): Refusals =>
   Object.freeze(
     Object.fromEntries(
@@ -72,7 +57,6 @@ const PAGE_SAMPLES = [
   { verdict: 'refuse', input: { cursor: 7 } },
 ] as const;
 
-/** A worker row: a hashrate, or none with its reason; never both, never neither. */
 const workerRow = <H extends z.ZodType, R extends z.ZodType>(hashrate: H, hashrateReason: R) =>
   z.object({
     id: z.string(),
@@ -145,7 +129,6 @@ export const MINING_WORKERS_SET_MODE = defineProcedure({
   ],
 });
 
-/** A solo rig's credit: always refused today (`mining.emission_unpublished`), as the payout job refuses a solo window. */
 export const MINING_WORKERS_SOLO_CREDIT = defineProcedure({
   ...base,
   name: 'mining.workers.soloCredit',
@@ -276,7 +259,6 @@ export const MINING_PAYOUTS_MINE = defineProcedure({
   samples: PAGE_SAMPLES,
 });
 
-/** The pool's fee and window size; blank values carry their reason. Signed in, no scope and no jurisdiction check. */
 export const MINING_TERMS = defineProcedure({
   ...base,
   name: 'mining.terms',
@@ -294,7 +276,6 @@ export const MINING_TERMS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The owner's published pool sections. A blank section is null; a wholly blank overview refuses. */
 export const MINING_OVERVIEW = defineProcedure({
   ...base,
   name: 'mining.overview',
@@ -314,7 +295,6 @@ export const MINING_OVERVIEW = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** When the caller's miner secret was issued, or null. Never the secret. */
 export const MINING_MINER_SECRET_STATUS = defineProcedure({
   ...base,
   name: 'mining.minerSecret.status',
@@ -327,7 +307,6 @@ export const MINING_MINER_SECRET_STATUS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** A new miner secret, replacing the old one, returned this once; the pool keeps only its SHA-256. A rig setting. */
 export const MINING_MINER_SECRET_ISSUE = defineProcedure({
   ...base,
   name: 'mining.minerSecret.issue',
@@ -340,7 +319,6 @@ export const MINING_MINER_SECRET_ISSUE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The published host and port, and the signed account's own id. A blank host or port refuses. */
 export const MINING_CONNECTION = defineProcedure({
   ...base,
   name: 'mining.connection',
@@ -359,7 +337,6 @@ export const MINING_CONNECTION = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The pool's proof-of-work parameters as published: a TEST testnet set, or blank. A mainnet set is never served. */
 export const MINING_POW = defineProcedure({
   ...base,
   name: 'mining.pow',
@@ -375,7 +352,6 @@ export const MINING_POW = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** One TCP connect from the pool's network to its own published address. Stores nothing; counts against a limit. */
 export const MINING_PROBE = defineProcedure({
   ...base,
   name: 'mining.probe',

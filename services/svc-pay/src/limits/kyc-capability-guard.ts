@@ -3,15 +3,6 @@ import type { KycCapability } from '@intafaced/contracts/identity-kyc-capabiliti
 import { PayGuardRefusal, type PartialPayGuards } from '../seams/guards.js';
 import type { KycGatesOf } from './identity-kyc-gates.js';
 
-/**
- * KYC capability gate for customer withdrawals (I-kyc-compliance-07). Runs in `beforeUserMoneyWithdrawal` for fresh
- * withdrawals only (replays and recoveries already hold their funds and are never stranded).
- *
- * Fiat assets require `transfer_fiat`; crypto assets require `transfer_crypto`. A capability switched off by
- * compliance refuses `pay.guard_capability_inactive`; one not yet active refuses `pay.guard_capability_required`;
- * an unwired client when `mode: 'required'` refuses `pay.guard_kyc_gates_unwired`; a failed read throws so the
- * composer refuses `pay.guard_unavailable` (fail closed).
- */
 export const GUARD_CAPABILITY_INACTIVE = 'pay.guard_capability_inactive' as const;
 export const GUARD_CAPABILITY_REQUIRED = 'pay.guard_capability_required' as const;
 export const GUARD_KYC_GATES_UNWIRED = 'pay.guard_kyc_gates_unwired' as const;

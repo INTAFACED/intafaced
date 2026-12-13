@@ -1,27 +1,10 @@
 #!/usr/bin/env node
-// Gives each Rust crate one integration-test binary, `it`, instead of one per `tests/*.rs` file. Each file Cargo finds in
-// `tests/` is linked into its own 55 to 126 MB binary, so a workspace test build linked about 220 of them and wrote
-// about 10 GB per worktree, which wore out the build machine's disk (intafaced#9589). One root per crate,
-// `tests/it.rs`, holds each file as a module; the files keep their paths.
-//
-// This writes, for every crate under crates/ (not crates/vendor) with a `tests/*.rs` file:
-// - `tests/it.rs`, listing every other `tests/*.rs` file and every `tests/<dir>/main.rs` (Cargo's other test layout),
-//   and a test that fails when one is not listed (with `autotests = false` an unlisted file would never run); and once,
-//   each shared helper `tests/<dir>/mod.rs`, which the files reach by `use crate::<dir>;`;
-// - `autotests = false` and the one `[[test]]` entry in the crate's Cargo.toml.
-//
-//   node tooling/scripts/rust-test-roots.mjs           writes them
-//   node tooling/scripts/rust-test-roots.mjs --check   exits 1 naming each stale file
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const ROOT_FILE = 'it.rs';
 const MODULE = /^[a-z_][a-z0-9_]*$/;
 
-/**
- * The test files of one crate's tests folder, as Cargo finds them without `autotests = false`: each `tests/<name>.rs`
- * but the root, and each `tests/<name>/main.rs`. Sorted [module, path] pairs, the path relative to tests/.
- */
 export function testFiles(testsDir) {
   if (!existsSync(testsDir)) return [];
   const found = [];
@@ -32,7 +15,6 @@ export function testFiles(testsDir) {
   return found.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-/** The helpers a crate's test files share: each `tests/<name>/mod.rs`, declared once in the root. Sorted names. */
 export function helperDirs(testsDir) {
   if (!existsSync(testsDir)) return [];
   return readdirSync(testsDir, { withFileTypes: true })
@@ -41,7 +23,6 @@ export function helperDirs(testsDir) {
     .sort();
 }
 
-/** The text of a crate's `tests/it.rs` for these [module, path] pairs and helper names. */
 export function rootSource(files, helpers = []) {
   const bad = files.filter(([m]) => !MODULE.test(m));
   if (bad.length > 0) throw new Error(`not a Rust module name, rename it: ${bad.map(([, p]) => p).join(', ')}`);
@@ -50,12 +31,8 @@ export function rootSource(files, helpers = []) {
     '//! module here, so a test build links one binary, not one per file (intafaced#9589). Written by',
     "//! `node tooling/scripts/rust-test-roots.mjs`; do not edit by hand. One file's tests: `--test it -- <file>::`.",
     '',
-    // #[path] makes each file a directory owner, as it was as its own crate root: its `mod support;` still reads
-    // tests/support/mod.rs.
     ...files.flatMap(([m, p]) => [`#[path = "${p}"]`, `mod ${m};`]),
     '',
-    // A helper is compiled once, here, and a file reaches it by `use crate::<helper>;`: a second `mod` of the same file
-    // in one binary is refused by clippy's duplicate_mod, whose help says the same.
     ...(helpers.length > 0 ? ['// The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.'] : []),
     ...helpers.map((h) => `mod ${h};`),
     ...(helpers.length > 0 ? [''] : []),
@@ -90,13 +67,11 @@ export function rootSource(files, helpers = []) {
 
 const TEST_ENTRY = '[[test]]\nname = "it"\npath = "tests/it.rs"\n';
 
-/** The crate's Cargo.toml with `autotests = false` in [package] and the one [[test]] entry. */
 export function manifestSource(text) {
   let out = text;
   if (!/^autotests = false$/m.test(out)) {
     const pkg = out.indexOf('[package]\n');
     if (pkg < 0) throw new Error('no [package] section');
-    // The end of the [package] section: the next section header, or the end of the file.
     const next = out.slice(pkg + 1).search(/^\[/m);
     const end = next < 0 ? out.length : pkg + 1 + next;
     const head = out.slice(0, end).replace(/\n*$/, '\n');
@@ -106,7 +81,6 @@ export function manifestSource(text) {
   return out;
 }
 
-/** Every file this writes, with its wanted text: [path, text][]. */
 export function plan(repo) {
   const crates = join(repo, 'crates');
   const out = [];

@@ -3,13 +3,6 @@ import { Button, Dialog, Field } from '../../shared/ui';
 import { useWithdrawStepUp } from './use-withdraw-step-up';
 import { withdrawStepUpCopy } from './withdraw-step-up-copy';
 
-/**
- * The shared "Confirm it's you" for anything that needs `trade:withdraw` (the withdrawal address list today; the bank
- * address book and the withdraw page next). The person answers with a passkey, an authenticator code or a recovery
- * code; `useWithdrawStepUp` hands the token it buys to `run` for exactly one call. A refusal of the action stays in the
- * dialog in the service's words so the person can fix it and send again; success closes it. The settings rooms draw
- * the same confirmation from the kit (`bank-settings/StepUpSheet`).
- */
 export function WithdrawStepUp({
   why,
   run,

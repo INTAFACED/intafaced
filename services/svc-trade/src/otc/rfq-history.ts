@@ -4,14 +4,13 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { DeskError } from '../desk/errors.js';
 import { csvCell } from '../convert/convert-history.js';
 
-/** Same database-protection bound as convert history. Not a commercial window. */
-export const RFQ_LIST_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
-export const RFQ_LIST_LIMIT_MAX = 500;
+const RFQ_LIST_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
+const RFQ_LIST_LIMIT_MAX = 500;
 
-export const TRADE_RFQ_LIST_WINDOW_UNSET = 'trade.rfq_list_window_unset' as const;
-export const TRADE_RFQ_LIST_WINDOW_TOO_WIDE = 'trade.rfq_list_window_too_wide' as const;
-export const TRADE_RFQ_LIST_LIMIT_UNSET = 'trade.rfq_list_limit_unset' as const;
-export const TRADE_RFQ_LIST_CURSOR_INVALID = 'trade.rfq_list_cursor_invalid' as const;
+const TRADE_RFQ_LIST_WINDOW_UNSET = 'trade.rfq_list_window_unset' as const;
+const TRADE_RFQ_LIST_WINDOW_TOO_WIDE = 'trade.rfq_list_window_too_wide' as const;
+const TRADE_RFQ_LIST_LIMIT_UNSET = 'trade.rfq_list_limit_unset' as const;
+const TRADE_RFQ_LIST_CURSOR_INVALID = 'trade.rfq_list_cursor_invalid' as const;
 
 export interface RfqListQuery {
   readonly from?: string | null;
@@ -108,10 +107,6 @@ function present(row: StoredRow): RfqHistoryRow {
   };
 }
 
-/**
- * Caller RFQs from the durable otc_desk_quotes table (migration 0026).
- * The quote store is not process memory.
- */
 export async function listRfqHistory(sql: Sql, principal: Principal, query: RfqListQuery): Promise<RfqListPage> {
   requireScope(principal, 'trade:read');
   const window = assertRfqListWindow(query.from, query.to);
@@ -124,7 +119,7 @@ export async function listRfqHistory(sql: Sql, principal: Principal, query: RfqL
   return { rows: page, nextCursor };
 }
 
-export function rfqHistoryCsv(rows: readonly RfqHistoryRow[]): string {
+function rfqHistoryCsv(rows: readonly RfqHistoryRow[]): string {
   const header = 'quoteId,side,baseAsset,quoteAsset,qty,quotedPrice,userNotional,state,createdAt';
   const lines = rows.map((row) =>
     [row.quoteId, row.side, row.baseAsset, row.quoteAsset, row.qty, row.quotedPrice, row.userNotional, row.state, row.createdAt]
@@ -152,35 +147,14 @@ async function selectPage(
   cursor: { createdAt: string; quoteId: string } | null,
   limit: number | null,
 ): Promise<StoredRow[]> {
-  const cursorAt = cursor ? new Date(cursor.createdAt) : null;
-  if (cursor && cursorAt && limit != null) {
-    return sql<StoredRow[]>`
-      SELECT quote_id, side, base_asset, quote_asset, qty::text AS qty, quoted_price::text AS quoted_price,
-             user_notional::text AS user_notional, lifecycle, created_at
-      FROM otc_desk_quotes
-      WHERE user_id = ${userId}
-        AND created_at >= ${window.from}
-        AND created_at <= ${window.to}
-        AND (created_at < ${cursorAt} OR (created_at = ${cursorAt} AND quote_id < ${cursor.quoteId}))
-      ORDER BY created_at DESC, quote_id DESC
-      LIMIT ${limit}
-    `;
-  }
-  if (limit != null) {
-    return sql<StoredRow[]>`
-      SELECT quote_id, side, base_asset, quote_asset, qty::text AS qty, quoted_price::text AS quoted_price,
-             user_notional::text AS user_notional, lifecycle, created_at
-      FROM otc_desk_quotes
-      WHERE user_id = ${userId} AND created_at >= ${window.from} AND created_at <= ${window.to}
-      ORDER BY created_at DESC, quote_id DESC
-      LIMIT ${limit}
-    `;
-  }
+  const after = cursor && limit != null ? { at: new Date(cursor.createdAt), id: cursor.quoteId } : null;
   return sql<StoredRow[]>`
     SELECT quote_id, side, base_asset, quote_asset, qty::text AS qty, quoted_price::text AS quoted_price,
            user_notional::text AS user_notional, lifecycle, created_at
     FROM otc_desk_quotes
     WHERE user_id = ${userId} AND created_at >= ${window.from} AND created_at <= ${window.to}
+      ${after ? sql`AND (created_at < ${after.at} OR (created_at = ${after.at} AND quote_id < ${after.id}))` : sql``}
     ORDER BY created_at DESC, quote_id DESC
+    ${limit != null ? sql`LIMIT ${limit}` : sql``}
   `;
 }

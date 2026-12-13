@@ -1,12 +1,3 @@
-/**
- * Parent residual.remaining is the hard qty cap for children.
- * Caller-supplied parentCap on the child door is the hard price-discretion
- * cap — a worse child limit/print refuses. Missing cap refuses; this never
- * invents ticks from a book or a schedule.
- *
- * The leftover must already be a ledger amount. Missing remaining refuses —
- * this never invents a cap from duration, slicesPlanned, or a book.
- */
 import { compare, formatAmount, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client';
 import type { ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
@@ -31,7 +22,6 @@ function priceRefuse(reason: ParentPriceCapRefuse['reason'], detail: string): Pa
   return { ok: false, reason, detail };
 }
 
-/** Buy paying more, or sell receiving less, is worse than the parent cap. */
 export function capAgainstParentPrice(
   side: 'buy' | 'sell',
   childLimit: Amount,

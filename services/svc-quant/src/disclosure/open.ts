@@ -16,10 +16,6 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   };
 }
 
-/**
- * Risk disclosure store. No URL means reads and writes refuse by name.
- * Pool size is never invented. The wording is published by an operator, never set here.
- */
 export function openDisclosureRepository(env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined }): {
   repository: DisclosureRepository;
   close: () => Promise<void>;

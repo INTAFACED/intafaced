@@ -7,44 +7,9 @@ import { PayError, type PayErrorCode } from '../../payment-service.js';
 import { WithdrawalQuoteError } from '../quotes/errors.js';
 import { signerFor, type WithdrawSignerPosture } from './signer-posture.js';
 
-/**
- * THE DOOR FOR A SEND OUT OF THE PLATFORM (J-wallet-05 #6 and #7, issue #6517).
- *
- * `withdrawal.create` to a wallet outside the platform (not the internal branch, W-withdraw-14) passes three checks, in this
- * order, before anything is claimed or held, and the claim then accepts the quote inside its own transaction:
- *
- *   1. A SIGNER (`assertSigner`). The send names its network, and that network has a custody signer (`signer-posture.ts`).
- *      No network, another rail, or no signer for the network refuses `pay.wallet_withdraw_unavailable`, the code the
- *      customer app words as "no custody signer is set up". Checked first, so nothing else is asked of a send that cannot go.
- *   1b. A SETTLE DEPTH (`assertSigner` too, W-withdraw-06). The owner publishes how deep the chain must hold a send before it
- *      settles (`PAY_WITHDRAW_MIN_CONFIRMATIONS`). Blank refuses `pay.withdraw_confirmations_unset`; no depth is assumed.
- *   2. A QUOTE NAMED (`assertSigner` too). A send with no `quoteRef` refuses `withdrawal_quote.required`: its fee would be a
- *      guess.
- *   3. A SAVED ADDRESS ON THAT NETWORK (`assertDestination`). svc-bank owns the address book, so svc-pay asks it over
- *      `ramps.destinations.sendable` (packages/contracts) and never reads its tables. Only `ready` passes: saved for that
- *      asset on that network, approved, past its cooling-off, and the security lock open. Each other answer refuses by name
- *      (`pay.withdrawal_destination_*`); no answer at all refuses `pay.withdrawal_destination_unavailable`.
- *   4. THE QUOTE, IN THE CLAIM (`acceptQuoteForSend`). In the claim's transaction, after the guards: the quote is this
- *      person's, for the same asset, network and amount, not used by another withdrawal and not expired; its fee mode is
- *      `on_top`. It is accepted under the withdrawal's client reference in the same transaction that writes the row, so a
- *      refusal anywhere in the claim accepts nothing, and the row keeps the network, the quote reference and the fee.
- *
- * The fee then rides the hold, the settle and every reverse of the withdrawal from the stored row (`user-money-service.ts`):
- * what leaves the balance is the quote's total debit, and svc-ledger's door refuses a settle or reverse whose fee is not the
- * one its posted hold carries.
- *
- * If it crashes here, whose funds are stranded? None: checks 1 to 3 run before the claim; check 4 commits with the claim
- * row or not at all, and nothing is posted until the claim has committed.
- */
 export interface SendOutDoorDeps {
   readonly signer: WithdrawSignerPosture;
-  /**
-   * W-withdraw-06: the owner-set depth at which a send out of the platform settles (`PAY_WITHDRAW_MIN_CONFIRMATIONS`).
-   * `null` is blank: every send out refuses `pay.withdraw_confirmations_unset` before anything is claimed or held; no
-   * depth is ever assumed.
-   */
   readonly settleDepth: number | null;
-  /** svc-bank's address book, asked by address. */
   readonly destinations: BankSendDestinationPort;
 }
 
@@ -57,7 +22,6 @@ export interface SendOutAsk {
   readonly destination: { readonly kind: string; readonly ref: string };
 }
 
-// Keyed by every state but `ready`, so a new state in the contract fails the typecheck until it has its refusal.
 const DESTINATION_REFUSALS: Record<Exclude<BankSendDestinationState, 'ready'>, { code: PayErrorCode; message: string }> = {
   not_saved: {
     code: 'pay.withdrawal_destination_not_saved',
@@ -83,12 +47,10 @@ const DESTINATION_REFUSALS: Record<Exclude<BankSendDestinationState, 'ready'>, {
 export class SendOutDoor {
   constructor(private readonly deps: SendOutDoorDeps) {}
 
-  /** The owner's settle depth, or `null` when it is blank. */
   get settleDepth(): number | null {
     return this.deps.settleDepth;
   }
 
-  /** Checks 1 and 2: a signer for the send's network, the owner's settle depth, and a quote named. Asks nothing outside this process. */
   assertSigner(ask: SendOutAsk): void {
     if (signerFor(this.deps.signer, ask.rail, ask.networkId) === null) {
       const networkId = ask.networkId ?? null;
@@ -112,10 +74,8 @@ export class SendOutDoor {
     }
   }
 
-  /** Check 3: svc-bank's address book says the address is saved on this network and may be sent to now. */
   async assertDestination(ask: SendOutAsk): Promise<void> {
     const question = { userId: ask.userId, assetId: asAssetId(ask.assetId), network: ask.networkId ?? '', ref: ask.destination.ref };
-    // An asset, network or address the address book cannot hold is not in it: refused as not saved, never as "try again".
     const answer = bankSendDestinationInputSchema.safeParse(question).success
       ? await this.deps.destinations.check(question)
       : ({ state: 'not_saved', destinationId: null, coolingOffEndsAt: null } as const);
@@ -153,17 +113,8 @@ interface QuoteRow {
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Check 4, run on the claim's own transaction (READ COMMITTED): the quote covers exactly this send and is accepted under its
- * client reference. Returns the fee the withdrawal carries.
- *
- * The quote row is locked first, alone. Its acceptance is then read by a statement of its own, so a claim that waited on the
- * lock sees an acceptance another claim committed meanwhile (a join in the locking statement would keep the old, empty
- * answer). The insert is `ON CONFLICT DO NOTHING`, and a conflict is decided from what is stored, never surfaced raw.
- */
 export async function acceptQuoteForSend(tx: Sql, terms: QuotedSendTerms, at: Date): Promise<{ fee: Amount; totalDebit: Amount }> {
   const notFound = () => new WithdrawalQuoteError('withdrawal_quote.not_found', `no quote ${terms.quoteRef} for this account`);
-  // Quotes are stored under the account's uuid; any other id has none.
   if (!GUID.test(terms.userId)) throw notFound();
   const [quote] = await tx<QuoteRow[]>`
     SELECT id, asset_id, network_id, amount::text AS amount, fee_mode, fee_total::text AS fee_total,
@@ -216,7 +167,6 @@ export async function acceptQuoteForSend(tx: Sql, terms: QuotedSendTerms, at: Da
     VALUES (${quote.id}, ${terms.userId}, ${terms.clientRef}, ${at})
     ON CONFLICT DO NOTHING
     RETURNING quote_id`;
-  // Another claim took the quote or this reference first: decide from what is stored now. Free again cannot happen.
   if (inserted.length === 0 && (await decide()) !== 'mine') {
     throw new WithdrawalQuoteError('withdrawal_quote.already_used', `quote ${terms.quoteRef} was used by another withdrawal`);
   }

@@ -7,10 +7,6 @@ import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
 import { RotateApiKeyError } from './auth/rotate-api-key.js';
 import { rotateApiKeyAfterPasskey } from './auth/rotate-api-key-passkey.js';
 
-/**
- * Top-level rotate (not nested under apiKeys) so mergeRouters cannot
- * replace apiKeys.exchange. identity:write. No invented secret.
- */
 export function createApiKeyRotateRouter(sql: Sql, minter: ApiKeyMinter, gate: ApiKeyFactorGate, encKey: Buffer | null = null) {
   return router({
     rotateApiKey: scopedProcedure('identity:write')

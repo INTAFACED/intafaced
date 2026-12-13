@@ -3,9 +3,6 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueMode } from '../use-venue-mode';
 
-// The menus' Orders (Trade) and Order history (More) are one address, and with venue trading on it opens the desk's
-// Orders panel, which lists the trader's venue orders, or says "No orders to show" in one plain line, never a wallet
-// prompt standing in for the list (the desk's own ticket holds the wallet and its Connect).
 const state: { mode: VenueMode; userId: string | null } = {
   userId: 'u-1',
   mode: {

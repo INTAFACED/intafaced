@@ -26,7 +26,6 @@ const resumeKeys = {
   start: 'resumeStart',
 } as const;
 
-/** The Learning home, drawn with the kit: where to carry on, every path with its real progress, and the selected path in order. */
 export function AcademyCatalogue({ lessons, tracking, certId, selectedPath }: Props) {
   const { userId } = useSession();
   const { t, Copy } = copy.useCopy();

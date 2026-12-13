@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * S-A8 — run Foundry fuzz tests without replacing solc-js as the compiler.
- *
- * CI uses the same foundry image as anvil (`ghcr.io/foundry-rs/foundry:v1.5.1`).
- * A laptop without Docker or forge skips unless CI / REQUIRE_FORGE is set.
- * A run that breaks on forge's solc download before any test ran is retried (scripts/forge-retry.mjs).
- */
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +8,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const required = process.env.CI === 'true' || process.env.CI === '1' || process.env.REQUIRE_FORGE === '1';
 const image = 'ghcr.io/foundry-rs/foundry:v1.5.1';
 
-/** Runs a command, echoing its output as it was, and returns its status and combined output. */
 function run(cmd, args) {
   const r = spawnSync(cmd, args, {
     cwd: root,

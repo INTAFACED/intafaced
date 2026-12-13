@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Paper runs on the exchange's own prices (AL-live-01; J-algo-dev-03 #6, J-algo-dev-04). Figures enter through parameters.
 const en = {
   title: 'Paper runs',
   label: 'Paper — not live performance',

@@ -7,7 +7,6 @@ import { assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
 import { PostgresPaidSignatureStore } from './paid-signatures.pg.js';
 import { paidSignatureKey } from './paid-signatures.js';
 
-/** `protocol.paid_signatures` (20261129130000) on a real test database. Deletes only this file's rows. */
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const migration = join(here, '..', '..', 'drizzle', '20261129130000_protocol_paid_signatures.sql');
@@ -50,7 +49,6 @@ describe('paid signature store (Postgres)', () => {
     await cleanup();
     const store = new PostgresPaidSignatureStore(sql);
     const results = await Promise.all(Array.from({ length: 20 }, (_, n) => take(store, 200 + n, MONTH, 20, PERSON)));
-    // Under a shared ceiling of 20, one person's share is 2 (10%), leaving 18 for everyone else.
     expect(results.filter((r) => r.counted)).toHaveLength(2);
     expect(results.filter((r) => r.refused && r.refusedBy === 'person')).toHaveLength(18);
     expect(await store.count(MONTH)).toBe(2);

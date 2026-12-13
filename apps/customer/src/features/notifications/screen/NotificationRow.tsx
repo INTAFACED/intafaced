@@ -3,20 +3,13 @@ import { Award, Bell, CircleCheck, CircleX, ShieldCheck, type LucideIcon } from 
 import { usePreferences } from '../../../shared/preferences';
 import { isTestBuild } from '../../../shared/test-build';
 import { Button } from '@intafaced/ui/lit';
-import { navigate, refusalCopy } from './data';
+import { navigate } from './data';
 import { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
 import { carriesFigure, describe, fullTime, linkFor, whenLabel, type NotifyIcon, type NotifyMarket } from './notify-view';
-import type { InboxState } from './use-notifications';
 
 const ICONS: Record<NotifyIcon, LucideIcon> = { fill: CircleCheck, ended: CircleX, verified: ShieldCheck, rank: Award, bell: Bell };
 
-/**
- * One notification, drawn from the Volt kit wherever it shows (the inbox, the bell, Home): type icon, title, one line of
- * body, relative time and, while unread, a dot.
- * It is a link when the notification opens a live screen; otherwise a button that only marks it read.
- * `onOpen` is called for every click on an unread row (the caller marks it read).
- */
 export function NotificationRow({
   item,
   markets,
@@ -28,7 +21,6 @@ export function NotificationRow({
   markets: ReadonlyMap<string, NotifyMarket>;
   now: number;
   onOpen: (item: Notification) => void;
-  /** Set by the popover: called with the destination before the app navigates, so it can close itself. */
   onNavigate?: (href: string) => void;
 }) {
   const copy = notifyCopy.useCopy();
@@ -68,7 +60,6 @@ export function NotificationRow({
     if (unread) onOpen(item);
     if (!href) return;
     onNavigate?.(href);
-    // Popover only: it sits outside the page's own link handler, so a plain left-click goes there from here.
     if (onNavigate && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       navigate(href);
@@ -85,7 +76,6 @@ export function NotificationRow({
   );
 }
 
-/** On a test build every amount is TEST money, so a notification that names one says so (inbox and delivery log). */
 function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) {
   const copy = notifyCopy.useCopy();
   return isTestBuild() && carriesFigure(item) ? (
@@ -93,33 +83,4 @@ function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) {
       {copy.t('TEST')}
     </span>
   ) : null;
-}
-
-/** The failure state shared by the popover and the page: refused words from the data layer, or "Couldn't load" with Try again. */
-export function InboxFailure({ state, onRetry }: { state: Extract<InboxState, { status: 'failed' }>; onRetry: () => void }) {
-  const copy = notifyCopy.useCopy();
-  const { failure } = state;
-  if (failure.code && (failure.reason === 'forbidden' || failure.reason === 'error')) {
-    const words = refusalCopy(failure.code);
-    return (
-      <div data-slot="state-block" data-kind="refused" className="lt-refusal" data-refusal="refused">
-        <p className="lt-refusal-title">{words.title}</p>
-        <p className="lt-refusal-body">{words.body}</p>
-        {words.action ? (
-          <a className="lt-button lt-button-secondary" href={words.action.href}>
-            {words.action.label}
-          </a>
-        ) : null}
-        {words.reference ? <p className="lt-ref">{words.reference}</p> : null}
-      </div>
-    );
-  }
-  return (
-    <div data-slot="state-block" data-kind="error" role="alert" className="lt-refusal" data-refusal="unreachable">
-      <p className="lt-refusal-title">{copy.t('Couldn’t load your notifications.')}</p>
-      <Button tone="secondary" onClick={onRetry}>
-        {copy.t('Try again')}
-      </Button>
-    </div>
-  );
 }

@@ -44,7 +44,6 @@ import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } f
 import { templatesCopy } from './templates-copy';
 import { FEATURESETS, describeFeatureset, styleOnDesk } from './featureset';
 
-/** The workbench's chart parts (charts-desk-embed-feed-ops-018): the full chart. */
 const FEATURES = FEATURESETS.workbench;
 import { storeKey } from './studies/model';
 
@@ -71,15 +70,10 @@ function MarketSelect({
   );
 }
 
-/**
- * The chart's way to the desk for its market. While the market's state is halted, not open or unreadable, the control is
- * disabled and names the reason: the chart never offers an order into a market that cannot take one.
- */
 function TradeLink({ symbol }: { symbol: string }) {
   const { t } = chartsCopy.useCopy();
   const source = useChartSource();
   const venue = source.kind === 'venue' ? source : null;
-  // The link is disabled until the state and the book are read, and while either is refused: one rule, the chart's own.
   const engineLifecycle = useMarketLifecycle(symbol, venue === null);
   const engineBookHalt = useBookHalt(symbol, venue === null);
   const now = Date.now();
@@ -132,8 +126,6 @@ function Page({
   const offeredIntervals = source.kind === 'venue' ? source.intervals : undefined;
   const id = workbenchId(search);
   const [setting, setSetting] = useDeviceSetting<WorkbenchSetting>(settingKey(userId, id), DEFAULT_SETTING, isWorkbenchSetting);
-  // An interval in the address opens the workbench at that interval, once; after that the person's choice stands.
-  // A shared link also names the style (`?style=line`), applied the same way.
   const [fromAddress] = useState(() => ({
     interval: intervalFromSearch(search, offeredIntervals),
     style: new URLSearchParams(search).get('style'),
@@ -149,7 +141,6 @@ function Page({
   const setScheme = useCallback((scheme: ColourScheme) => setSetting((now) => ({ ...now, scheme })), [setSetting]);
   const unoffered = useMemo(() => unofferedInterval(search, offeredIntervals), [search, offeredIntervals]);
   const chooseMarket = useCallback((symbol: string) => navigate(chartsHref(pairOf(symbol), { workbench: id })), [id]);
-  // The owner's drawing caps. A blank, loading or failed read is null, and the drawing tools refuse with the typed reason.
   const engineOwner = useChartOwnerValues(market.symbol, source.kind === 'engine');
   const venueOwner = useChartOwnerCounts(source.kind === 'venue');
   const owner = source.kind === 'venue' ? venueOwner : engineOwner;
@@ -161,8 +152,6 @@ function Page({
     brushPointCap: brushCap.ok ? brushCap.value : null,
     brushWhy: brushCap.ok ? undefined : brushCap.why,
   };
-  // Chart templates (C-embed-feed-ops-03): applying one replaces this workbench's study set and style and adds its drawings
-  // on the market they were drawn on, then draws the grid again so every chart reads them; the interval and symbol stay.
   const { t: tt } = templatesCopy.useCopy();
   type Applied =
     | { name: string; count: number; placed: number; keptFor: string | null; kept: number; nonce: number }
@@ -196,7 +185,6 @@ function Page({
         drawingCap: limits.drawingCap,
       });
       if ('refused' in plan) return setApplied({ refused: plan.refused, nonce });
-      // Only the parts this desk turns on: studies where it draws them, a style it draws (else it keeps its own).
       try {
         if (FEATURES.studies) localStorage.setItem(studiesKey, JSON.stringify(plan.studies));
         if (plan.placing && !writeDoc(localStorage, drawingKey, plan.placing.doc)) return setApplied({ refused: 'Not drawable', nonce });
@@ -262,7 +250,6 @@ function Page({
         }}
         onDragEnd={() => setDraggingSymbol(false)}
       >
-        {/* A watchlist row dragged here opens its market on this chart, at the interval the workbench already has. */}
         <div
           data-testid="cw-split-chart"
           className="cw-split-chart"
@@ -314,7 +301,6 @@ function Page({
   );
 }
 
-/** The workbench, `/charts/:symbol`: a chart for the market in the address, with the interval and style shared by every chart on the page. */
 export default function ChartsScreen({ params, search, openSocket }: ScreenProps & { openSocket?: WidgetProps['openSocket'] }) {
   const { t } = chartsCopy.useCopy();
   const venueMarkets = useVenueChartMarkets();

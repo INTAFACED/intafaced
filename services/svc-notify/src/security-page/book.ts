@@ -1,8 +1,3 @@
-/**
- * The Security page's check readings: each result a live check reported for a protection the page may list.
- * Append-only. A reading is keyed by (check, instant): a replay is one row, and a different result or source at the same
- * instant is refused. A reading from the future is refused: a check cannot report a handshake it has not made.
- */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import {
@@ -11,7 +6,6 @@ import {
   type SecurityProtectionId,
 } from '@intafaced/contracts/notify-security-page-procedures';
 
-/** Readings ahead of the service clock by more than this are refused. */
 const SECURITY_READING_SKEW_MS = 60_000;
 
 export type SecurityRefusalCode = (typeof SECURITY_PAGE_REFUSALS)[keyof typeof SECURITY_PAGE_REFUSALS];
@@ -31,9 +25,7 @@ export type SecurityReading = {
 };
 
 export interface SecurityCheckBook {
-  /** Throws SecurityPageError for a future instant or a conflicting replay. */
   record(reading: SecurityReading, by: string, at: Date): Promise<SecurityReading>;
-  /** The newest reading of each check, whatever its age. */
   latest(): Promise<readonly SecurityReading[]>;
 }
 

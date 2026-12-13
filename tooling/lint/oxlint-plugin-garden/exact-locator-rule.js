@@ -1,12 +1,4 @@
-// garden/exact-locator: a journey locator named by a plain string matches by part, so a page that grows breaks it.
-// Playwright's getByLabel / getByText / getByRole({ name }) match any element whose name CONTAINS the string, case-blind,
-// unless `exact: true` is given. Twice in 14 days that turned main red on a step nobody changed:
-//   - J-support-public-10 #5 (#7124, runs 1144 and 1146): `getByRole('region', { name: 'Customer' })` also matched the
-//     "Verify the customer" section #7118 added (fixed by #7126 with `exact: true`);
-//   - J-developer-06 #5 (#8517): `getByLabel('Why')` also matched a key whose random name held "why" (fixed by #8519).
-// and builds lost pushes on the same kind: 'Export', 'Asset', 'To', 'Amount', a radio label. A regex is an explicit part
-// match and passes; so does an explicit `exact: false`. Judged by the lint ratchet: a new copy fails, the copies on main are
-// the baseline (tooling/ci/lint-ratchet.mjs).
+// External: Playwright's getByLabel / getByText / getByRole({ name }) match any element whose name contains the string, case-insensitively.
 const REAL_APP = /(?:^|\/)apps\/customer\/tests\/real-app\/.+\.mjs$/u;
 const BY_STRING = new Set(['getByLabel', 'getByText', 'getByPlaceholder', 'getByTitle', 'getByAltText']);
 
@@ -18,7 +10,6 @@ const propOf = (obj, key) =>
         (p) => p.type === 'Property' && !p.computed && (p.key?.name === key || (p.key?.type === 'Literal' && p.key.value === key)),
       )
     : undefined;
-/** The options object says `exact:` itself (true or false), or spreads something that may. */
 const decidesExact = (obj) =>
   obj?.type === 'ObjectExpression' && (propOf(obj, 'exact') !== undefined || obj.properties.some((p) => p.type === 'SpreadElement'));
 

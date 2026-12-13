@@ -7,11 +7,6 @@ const SENT: Record<VenueOrderRead['sent'], string> = {
   unknown: 'No definite answer from the venue: the send is not known',
 };
 
-/**
- * One customer's routed order as the venue reports it (J-cex-spot-18 #1, #2), read by the customer's own address: its
- * state in the words the customer's own order page uses, what filled, the reject reason in the venue's words, and every
- * fill. INTAFACED holds none of it; nothing is added or estimated.
- */
 export function VenueOrderReadView({ read }: { read: VenueOrderRead }) {
   const o = read.order;
   const rows: Array<{ label: string; value: string; testId?: string; mono?: boolean }> = [

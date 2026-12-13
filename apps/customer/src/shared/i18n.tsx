@@ -30,7 +30,6 @@ export interface CopyCatalog<T extends Record<string, CopyMessage>> {
 }
 type Dictionaries<T> = Partial<Record<Exclude<UiLocale, 'en'>, Written<T>>>;
 type Registered = { en: Record<string, CopyMessage> } & Partial<Record<UiLocale, Partial<Record<string, CopyMessage>>>>;
-/** For a language whose text is in a file of its own, the keys of each catalog it left in English (scripts/copy-languages.mjs). */
 type Late = Partial<Record<UiLocale, readonly string[]>>;
 type LanguageFile = Record<string, Partial<Record<string, CopyMessage>>>;
 const registered = new Map<string, Registered>();
@@ -39,18 +38,12 @@ const translators = new Map<string, Map<UiLocale, ReturnType<typeof createTransl
 const listeners = new Set<() => void>();
 let revision = 0;
 let renderingLanguages: Set<UiLocale> | undefined;
-/**
- * A language file the build put beside a script file (scripts/copy-languages.mjs): where it is, and once asked for, its
- * arrival. Each catalog with copy in it names its file in each language.
- */
 type LanguageLoad = () => Promise<{ default: LanguageFile }>;
 type Shelf = { load: LanguageLoad; language: UiLocale; arrival?: Promise<void>; here: boolean };
 const shelves = new Map<string, Shelf>();
-/** How many files in each language are not here yet. */
 const waiting = new Map<UiLocale, number>();
 const languageListeners = new Set<() => void>();
 
-/** Match the enumerable own entries validated and expanded at registration. */
 function hasWrittenEntry(values: Partial<Record<string, CopyMessage>> | undefined, key: string): boolean {
   if (values === undefined || !Object.prototype.propertyIsEnumerable.call(values, key)) return false;
   const value = values[key];
@@ -60,8 +53,6 @@ function formsOf(message: CopyMessage): Array<[form: string, text: unknown]> {
   return typeof message === 'string' ? [['', message]] : Object.entries(message);
 }
 
-/** Explicit authored render callbacks carry provenance through plain .t text.
- * No output/user/provider text is searched or saved. Mixed/unknown prose is und. */
 export function renderAuthoredCopy<T>(render: () => T): { value: T; language: UiLocale | 'und' } {
   const previous = renderingLanguages;
   const languages = new Set<UiLocale>();
@@ -75,13 +66,10 @@ export function renderAuthoredCopy<T>(render: () => T): { value: T; language: Ui
   }
 }
 
-/** Authored UI only. A feature owns its namespace and dictionaries. Domain
- * values enter only through explicit parameters; no DOM/user text is scanned. */
 export function defineCopy<const T extends Record<string, CopyMessage>>(
   namespace: string,
   en: T,
   written: Dictionaries<T> = {},
-  /** Written by the build (scripts/copy-languages.mjs), never by hand: the languages whose text comes in a file of its own. */
   comesLater?: Late,
 ): CopyCatalog<T> {
   for (const [key, source] of Object.entries(en)) {
@@ -113,8 +101,6 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
       translator = createTranslator(locale, expand(messages[locale] ?? {}) as PartialCatalog, {
         fallback: expand(en) as unknown as Catalog,
         mode: import.meta.env.DEV ? 'dev' : 'prod',
-        // Coverage is exposed explicitly below; avoid one console warning per
-        // known fallback on every mounted feature/page.
         onMissing: () => {},
       });
       cache.set(locale, translator);
@@ -166,7 +152,6 @@ function placeholders(value: CopyMessage) {
   return [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]))].sort().join(',');
 }
 
-/** A language's text for one catalog is refused unless every key is the English one's, in the same shape and placeholders. */
 function checkWritten(namespace: string, en: Record<string, CopyMessage>, code: string, dictionary: Partial<Record<string, CopyMessage>>) {
   if (canonicalUiLocale(code) !== code || code === 'en') throw new Error(`Unsupported authored UI locale: ${code}`);
   for (const [key, translated] of Object.entries(dictionary)) {
@@ -182,14 +167,12 @@ function checkWritten(namespace: string, en: Record<string, CopyMessage>, code: 
   }
 }
 
-/** The keys a language leaves in English: from its text once it is here, else as the build counted them. */
 function missingIn(namespace: string, catalogs: Registered, locale: UiLocale): string[] {
   const coming = catalogs[locale] === undefined ? late.get(namespace)?.[locale] : undefined;
   if (coming) return [...coming];
   return Object.keys(catalogs.en).filter((key) => !hasWrittenEntry(catalogs[locale], key));
 }
 
-/** One catalog takes its text in a language that arrived in a file of its own. */
 function takeLanguage(namespace: string, code: UiLocale, dictionary: Partial<Record<string, CopyMessage>> | undefined) {
   const catalogs = registered.get(namespace);
   if (!catalogs || !dictionary) return;
@@ -198,7 +181,6 @@ function takeLanguage(namespace: string, code: UiLocale, dictionary: Partial<Rec
   translators.get(namespace)?.delete(code);
 }
 
-/** Fetches one language file, once; each catalog in it takes its part. One that fails leaves the English. */
 function fetchShelf(shelf: Shelf): Promise<void> {
   shelf.arrival ??= shelf
     .load()
@@ -215,11 +197,6 @@ function fetchShelf(shelf: Shelf): Promise<void> {
   return shelf.arrival;
 }
 
-/**
- * What each script file says as it runs (scripts/copy-languages.mjs): each language's file, by its name (a hash of its
- * text) with its loader, and the catalogs in it. The reader's own language is fetched at once, before the page draws
- * what the file holds.
- */
 function shelve(files: Partial<Record<UiLocale, [name: string, load: LanguageLoad]>>, namespaces: readonly string[]) {
   for (const [language, [name, load]] of Object.entries(files) as [UiLocale, [string, LanguageLoad]][]) {
     if (shelves.has(name) || !namespaces.some((namespace) => late.get(namespace)?.[language])) continue;
@@ -230,16 +207,10 @@ function shelve(files: Partial<Record<UiLocale, [name: string, load: LanguageLoa
 }
 (globalThis as Record<symbol, unknown>)[Symbol.for('intafaced.copy-files')] = shelve;
 
-/** Whether every catalog loaded so far has its text in this language. English always has. */
 function copyLanguageHere(locale: UiLocale): boolean {
   return !waiting.get(locale);
 }
 
-/**
- * Fetches a language's files for every catalog loaded so far, for a person who reads it; settles once all are here (or
- * failed, leaving English). The app's first draw and each part loaded on demand (shared/lazy-room.ts) wait for it, so
- * nothing is drawn in English first.
- */
 export function loadCopyLanguage(locale: UiLocale): Promise<void> {
   const waits: Promise<void>[] = [];
   if (copyLanguageHere(locale)) return Promise.resolve();
@@ -247,7 +218,6 @@ export function loadCopyLanguage(locale: UiLocale): Promise<void> {
   return Promise.all(waits).then(() => undefined);
 }
 
-/** A component drawn in a language whose files have not all arrived (the person just chose it) draws again once they are here. */
 function useCopyLanguage(locale: UiLocale) {
   const here = useSyncExternalStore(
     (notify) => {
@@ -269,7 +239,6 @@ export function customerCopyCoverage(locale: UiLocale) {
     return { namespace, total: keys.length, translated: keys.length - missing.length, missing };
   });
 }
-/** Every registered catalog with its written text per language. For tests that guard customer wording; the UI never calls it. */
 export function registeredCopy(): Array<{ namespace: string; messages: Record<string, Partial<Record<string, string>>> }> {
   const flat = (values: Partial<Record<string, CopyMessage>>) => {
     const entries: Array<[string, string]> = [];

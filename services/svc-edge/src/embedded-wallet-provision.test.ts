@@ -8,12 +8,6 @@ import { prepareUpstreamRequestHeaders } from './refresh-cookie-proxy.js';
 import { REQUEST_ID_HEADER } from './reply-envelope.js';
 import { currentAuthorityTestReply } from './test-current-authority.js';
 
-/**
- * A signed-in person reaching `/api/identity/trpc/embeddedWallet.provision` through the edge must be
- * refused, even with `identity:write` and forged service headers. Only `svc-protocol` calling service-to-service with
- * the person's edge-signed principal forwarded may reach it.
- */
-
 const TOKENS: TokenConfig = {
   secret: 'edge-embedded-wallet-jwt-secret-32-chars',
   issuer: 'intafaced',

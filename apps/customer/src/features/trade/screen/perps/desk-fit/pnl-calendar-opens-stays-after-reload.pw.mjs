@@ -4,8 +4,6 @@ import { connectDemoWallet } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
-// The calendar of daily results (issue 12968): the P&L panel's second view opens on the month, its cells inside the panel
-// with no result cut, and it is still the view after a reload. The desk asks for no day's fills before it opens.
 for (const [width, height] of [
   [1440, 900],
   [390, 844],

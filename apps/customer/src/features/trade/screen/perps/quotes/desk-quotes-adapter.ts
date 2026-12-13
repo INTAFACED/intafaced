@@ -1,15 +1,3 @@
-/**
- * The desk contract's quotes slice, on our back end: the one adapter between what our services answer today and what
- * the desk contract types (`@intafaced/contracts/desk-api-*`).
- *
- * - REST `markets.quotes` (GET /desk/v1/markets/quotes): from svc-trade's public `GET /venue/tickers` (the venue's book
- *   and tape) and `GET /venue/market-states` (each market's trading status).
- * - WebSocket market data: from svc-ws's multiplexed door (`/ws/stream`) through the tab's one live market: a book
- *   update becomes a `quote` frame, each venue print a `trade` frame, a candle a `candle` frame.
- *
- * Every answer is parsed by the contract before a screen sees it. The contract holds only fields our back end has a
- * source for, so every figure here is ours or null.
- */
 import { marketsQuotesResponse } from '@intafaced/contracts/desk-api-routes.generated';
 import { marketDataFrameSchema, type MarketDataFrame } from '@intafaced/contracts/desk-api-streams.generated';
 import {
@@ -24,14 +12,12 @@ import type { LiveMarket, LiveUpdate } from '../../../venue/live-market';
 
 export type DeskQuotes = z.infer<typeof marketsQuotesResponse>;
 
-/** What the adapter reads from our back end. */
 export interface DeskQuotesBackend {
   readonly tickers: (signal?: AbortSignal) => Promise<ApiResult<VenueTickersRead>>;
   readonly marketStates: (signal?: AbortSignal) => Promise<ApiResult<VenueMarketStates>>;
   readonly live: LiveMarket;
 }
 
-/** The back end the app talks to: svc-trade's public venue reads through the API client, svc-ws through the live market. */
 export function deskQuotesBackend(
   api: { rest: <T>(path: string, schema: z.ZodType<T>, options?: { signal?: AbortSignal }) => Promise<ApiResult<T>> },
   live: LiveMarket,
@@ -43,12 +29,10 @@ export function deskQuotesBackend(
   };
 }
 
-/** The part of svc-trade's market states the quotes read: each market's trading status. */
 export type MarketStatuses = {
   readonly value: { readonly markets: readonly { readonly symbol: string; readonly status?: string | null }[] };
 };
 
-/** The contract's `markets.quotes` answer for `symbols`, from our two reads (market states optional: null fields without them). */
 export function quotesFromVenue(tickers: VenueTickersRead, states: MarketStatuses | null, symbols: readonly string[]): DeskQuotes {
   const status = new Map((states?.value.markets ?? []).map((m) => [m.symbol, m.status ?? null]));
   const quotes = symbols.flatMap((symbol) => {
@@ -74,7 +58,6 @@ export function quotesFromVenue(tickers: VenueTickersRead, states: MarketStatuse
   return marketsQuotesResponse.parse({ quotes });
 }
 
-/** One live update from svc-ws as the contract's market-data frames (none for an update the contract has no frame for). */
 function framesFromLive(symbol: string, update: LiveUpdate, interval?: string): MarketDataFrame[] {
   const frames: unknown[] =
     update.ch === 'book'
@@ -116,7 +99,6 @@ function framesFromLive(symbol: string, update: LiveUpdate, interval?: string): 
   return frames.map((f) => marketDataFrameSchema.parse(f));
 }
 
-/** GET markets.quotes through the adapter: the tickers read must answer; the market states only add status. */
 export async function readDeskQuotes(
   backend: DeskQuotesBackend,
   symbols: readonly string[],
@@ -127,10 +109,6 @@ export async function readDeskQuotes(
   return { ok: true, data: quotesFromVenue(tickers.data, states.ok ? states.data : null, symbols) };
 }
 
-/**
- * Market data for `symbols` through the adapter: each market's book and trades on svc-ws, told as contract frames.
- * `down(symbol)` when a market's stream is lost (the panel keeps its last figures and says so). Returns the stop.
- */
 export function watchDeskQuotes(
   backend: DeskQuotesBackend,
   symbols: readonly string[],

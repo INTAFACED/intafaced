@@ -22,11 +22,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `screening.*`: the compliance desk over screened sends. `admin:compliance` in the pay module, like KYB decide.
- * A decision or rescreen also needs MFA locally (the scope is not interactive-only). The actor is the signed-in
- * operator, never a field in the body.
- */
 export function createScreeningRouter(desk: ScreeningDeskService) {
   const compliance = scopedProcedure('admin:compliance', { module: 'pay' });
   return router({

@@ -1,5 +1,3 @@
-// #11124: the beta runbook told testers the beta is "in Volt", whose colours are retired. Like
-// packages/ui/src/lit/README.md, a line that names Volt says its values are Volt's only until the new palette lands.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

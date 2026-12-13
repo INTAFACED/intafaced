@@ -4,7 +4,6 @@ import { HoldsDesk } from '@/components/bank-holds/desk';
 import { readHoldDesk } from '@/lib/bank-holds/read';
 import '@/components/desk.css';
 
-/** Global send holds: the queue, place, release, ask for information, link a reference, read the customer's file. */
 export const dynamic = 'force-dynamic';
 
 export default async function BankHoldsPage() {

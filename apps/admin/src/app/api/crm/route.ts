@@ -38,10 +38,6 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 type Write = { input: { opportunityId: string }; nextAction?: CrmNextActionInput; send: () => Promise<unknown> };
-/**
- * One write, its input checked as the service checks it, and sent through its record. `changeStage` keeps its call by
- * name until its record can carry the stage rules its input checks.
- */
 function writeOf(action: unknown, raw: unknown, config: AdminSessionConfig, accessToken: string): Write | null {
   const via = <I extends { opportunityId: string }>(
     schema: { safeParse(value: unknown): { success: true; data: I } | { success: false } },
@@ -208,7 +204,6 @@ export async function POST(request: Request) {
     if (!result.success) throw new AdminSessionError('admin.upstream_invalid', 502);
     const row = result.data;
     if (body.action === 'updateNextAction') {
-      // The receipt must be the edit that was asked for: same enquiry, one revision on, the new text and time, stage untouched.
       const asked = write.nextAction;
       if (
         !asked ||

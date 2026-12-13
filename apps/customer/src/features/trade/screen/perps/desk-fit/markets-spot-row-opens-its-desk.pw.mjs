@@ -4,9 +4,6 @@ import { connectDemoWallet, prepareDemoPage } from '../../../../../../tests/demo
 
 useDemoNode();
 
-// intafaced issue 13380: signed in, the venue's PURR/USDC on Markets' Spot tab opened /coin/PURR, which reads only our own
-// book, found no PURR there and sent the trader straight back to Markets. Its row and its Buy link each open the market's
-// spot desk, where it trades, and the address stays there.
 for (const [width, height] of [
   [390, 844],
   [1440, 900],
@@ -34,15 +31,12 @@ for (const [width, height] of [
       await expect(target).toHaveAttribute('href', desk);
       await target.click();
       await expect(page).toHaveURL(new RegExp(`${desk}$`));
-      // The room the address names stays: the coin page's bounce back to Markets came a moment after it opened.
       await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
       await expect(page).toHaveURL(new RegExp(`${desk}$`));
       await expect(page.getByText('PURR/USDC').first()).toBeVisible();
     };
     await press((row) => row.getByRole('link', { name: /^PURR\/USDC/ }));
-    // The table's Action column, drawn where the screen is wide enough for it.
     if (width >= 1024) await press((row) => row.getByRole('button', { name: 'Buy PURR' }));
-    // The featured board's Buy link, at every width.
     await press(async () => {
       const board = page.getByRole('region', { name: 'Featured' });
       await board.getByRole('group', { name: 'Show a market' }).getByRole('button', { name: 'PURR', exact: true }).click();

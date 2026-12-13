@@ -1,7 +1,3 @@
-//! The lobbies slice: the calls the door table gives `Slice::Lobbies` (rooms, sessions, seats, invitations, pinned
-//! lessons, the scene and the stream credential), answered as `router.ts` answers them: the same service calls in
-//! the same order, and each answer in its output schema's key order (`roomOut`, `sessionOut`, `curriculumSummaryOut`).
-
 use service_kit::json::Json;
 use service_kit::money::{format_amount, parse_amount};
 use service_kit::schema::Value;
@@ -26,7 +22,6 @@ fn text<'v>(input: &'v Value, key: &str) -> &'v str {
     input.get(key).as_str().unwrap_or("")
 }
 
-/// `seatFor(seats, id, kind)`: the caller's role there, or none.
 fn seat_for<'s>(seats: &'s [CallerSeat], id: &str, room: bool) -> Option<&'s str> {
     seats
         .iter()
@@ -47,7 +42,6 @@ fn role_json(role: Option<&str>) -> (Json, Json) {
     )
 }
 
-/// `serialiseRoom` through `roomOut`.
 pub fn room_json(room: &Room, role: Option<&str>) -> Json {
     let (seated, role) = role_json(role);
     Json::obj([
@@ -64,7 +58,6 @@ pub fn room_json(room: &Room, role: Option<&str>) -> Json {
     ])
 }
 
-/// `serialiseSession` through `sessionOut`.
 pub fn session_json(session: &Session, role: Option<&str>) -> Json {
     let (seated, role) = role_json(role);
     Json::obj([
@@ -95,13 +88,10 @@ pub fn session_json(session: &Session, role: Option<&str>) -> Json {
     ])
 }
 
-/// A moment the door has already held to `Date#toISOString()` (`z.iso.datetime()`, no offset), read as `new Date` would.
 fn date(v: &Value) -> Option<Instant> {
     v.as_str().and_then(|t| zod_datetime(t, false))
 }
 
-/// A session answer with the caller's seat in it, as `scheduleSession`, `startSession`, `endSession` and
-/// `updateScene` read the seats after the write.
 fn with_seat(l: &Lobbies<'_>, user: &str, session: &Session) -> Answer {
     let seats = l.caller_live_seats(user)?;
     Ok(Some(session_json(
@@ -175,7 +165,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             ])))
         }
         "createRoom" => {
-            // `parseAmount(minStake)` runs inside the guard, before the service is asked.
             let min_stake = match input.get("minStake") {
                 v if v.truthy() => {
                     Some(parse_amount(v.as_str().unwrap_or("")).map_err(|message| {

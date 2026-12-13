@@ -12,7 +12,6 @@ interface Parsed {
   readonly change: Record<string, unknown>;
 }
 
-/** Reads the request the first founder copied. Anything that is not exactly that shape is refused. */
 function parseHandoff(text: string): Parsed | null {
   try {
     const raw = JSON.parse(text) as Record<string, unknown>;
@@ -25,12 +24,6 @@ function parseHandoff(text: string): Parsed | null {
   }
 }
 
-/**
- * Step 2 of dual control, on the SECOND founder's screen. They see in words
- * what they are approving. The service checks the approval is for exactly that
- * change; if the hashes differ this says so loudly. Identity refuses an
- * approval from the founder who asked.
- */
 export function ApprovePanel() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);

@@ -1,8 +1,3 @@
-/**
- * Browser hop to this app's `/api/operator-tools` route.
- * Edge tokens never leave the server.
- */
-
 import { founderMutationHeaders } from './founder-browser';
 
 export interface ToolListItem {

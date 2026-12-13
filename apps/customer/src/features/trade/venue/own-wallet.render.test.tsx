@@ -5,10 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/**
- * A wallet made on a laptop is the phone's too. On a desk, the signed-in person's own made wallet connects
- * itself when nothing else is connected or being restored, once per tab, so a person who disconnects it keeps that.
- */
 const own = { info: { uuid: 'own', name: 'INTAFACED wallet (TEST)', icon: '', rdns: 'com.intafaced.wallet' }, provider: {} };
 const other = { info: { uuid: 'other', name: 'TEST Wallet', icon: '', rdns: 'test.wallet' }, provider: {} };
 const state = {
@@ -73,7 +69,6 @@ describe('the person’s own made wallet on a desk', () => {
     state.status = 'disconnected';
     render();
     expect(state.connect).toHaveBeenCalledTimes(1);
-    // A reload: the page's own memory is gone, the tab's is not.
     act(() => root.unmount());
     vi.resetModules();
     ({ useOwnMadeWalletConnectedOnEveryDevice } = await import('./own-wallet'));

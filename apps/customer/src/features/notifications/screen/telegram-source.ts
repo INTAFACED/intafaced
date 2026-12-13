@@ -1,4 +1,3 @@
-/** svc-notify's `telegram.*` records, as the preferences page reads and changes them (J-charts-desk-21 #1, #6). */
 import { useMemo } from 'react';
 import {
   NOTIFY_TELEGRAM_LINK_CODE,
@@ -11,7 +10,6 @@ import { useDataEnv, useSource, type Loadable } from '../../../data';
 import type { ApiResult } from '../../../shared/api';
 import { constantSource } from '../../../data/source';
 
-/** While a code waits to be sent, the link state is read this often, so the page shows the link within a few seconds. */
 const STATUS_INTERVAL = 3_000;
 
 const statusKey = (userId: string) => `notify-telegram-status:${userId}`;

@@ -17,15 +17,6 @@ import {
 } from './blueprint.js';
 import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
 
-/**
- * svc-blueprint's whole call surface, one record per call. The service mounts each from here (`mountRecords`), so its
- * path, guard, input, output and named refusals are this file, not its router. Every owner call acts on the signed
- * principal, never on an account id from the input; `cardOf` alone names whose share card to read.
- *
- * Refusals sent as INTERNAL_SERVER_ERROR (`blueprint.engine_unavailable`, `blueprint.engine_protocol`,
- * `blueprint.invalid_profile`, `blueprint.open_log_unavailable`) are failures, not named refusals, and are not listed.
- */
-
 const READ = { caller: 'scope', scope: 'blueprint:read', module: 'blueprint' } as const;
 const WRITE = { caller: 'scope', scope: 'blueprint:write', module: 'blueprint' } as const;
 const base = { service: 'svc-blueprint', module: 'blueprint', transport: 'trpc' } as const;
@@ -48,7 +39,6 @@ export const BLUEPRINT_HEALTH = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The Blueprint session. Answers and birth data go to the Neural Engine and are dropped; nothing here persists them. */
 export const BLUEPRINT_ONBOARD = defineProcedure({
   ...base,
   name: 'blueprint.onboard',
@@ -73,7 +63,6 @@ export const BLUEPRINT_ONBOARD = defineProcedure({
   ],
 });
 
-/** The caller's own Blueprint, or null before the session. */
 export const BLUEPRINT_ME = defineProcedure({
   ...base,
   name: 'blueprint.me',
@@ -86,7 +75,6 @@ export const BLUEPRINT_ME = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The caller's own share card, whatever its visibility. */
 export const BLUEPRINT_CARD = defineProcedure({
   ...base,
   name: 'blueprint.card',
@@ -103,7 +91,6 @@ export const BLUEPRINT_CARD = defineProcedure({
   ],
 });
 
-/** Someone else's share card, by account or by share, gated by its visibility. Denied and missing are one NOT_FOUND. */
 export const BLUEPRINT_CARD_OF = defineProcedure({
   ...base,
   name: 'blueprint.cardOf',
@@ -198,7 +185,6 @@ export const BLUEPRINT_SET_VISIBILITY = defineProcedure({
   ],
 });
 
-/** The caller's mentor shortlist, read directly (not through the export, which composes a card). */
 export const BLUEPRINT_MENTORS = defineProcedure({
   ...base,
   name: 'blueprint.mentors',
@@ -211,7 +197,6 @@ export const BLUEPRINT_MENTORS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Everything this service holds about the caller, as JSON, in one reply (portable). */
 export const BLUEPRINT_EXPORT = defineProcedure({
   ...base,
   name: 'blueprint.export',
@@ -224,7 +209,6 @@ export const BLUEPRINT_EXPORT = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** A hard delete that cascades (deletable). `blueprint:write` alone: a lost second factor never blocks erasure. */
 export const BLUEPRINT_ERASE = defineProcedure({
   ...base,
   name: 'blueprint.erase',

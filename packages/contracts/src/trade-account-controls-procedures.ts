@@ -8,9 +8,6 @@ import {
   accountControlStateSchema,
 } from './account-controls.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-trade `accountControls.*`, one record per call: svc-trade mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const TRADE_ACCOUNT_CONTROLS_HISTORY = defineProcedure({
@@ -49,10 +46,6 @@ export const TRADE_ACCOUNT_CONTROLS_GET_STATE = defineProcedure({
   ],
 });
 
-/**
- * svc-trade's change takes one input whatever its four-eyes setting: an `approvalId` is optional here, and the service
- * refuses with BAD_REQUEST, before anything runs, an id sent while the setting is off or one missing while it is on.
- */
 export const tradeAccountControlChangeInputSchema = accountControlInputSchema
   .extend({ approvalId: z.string().trim().min(1).max(128).optional() })
   .strict();

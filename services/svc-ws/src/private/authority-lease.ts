@@ -4,8 +4,8 @@ import { currentAuthorityInputSchema, currentAuthorityResultSchema } from '@inta
 import type { CurrentAuthorityPort } from './authority.js';
 import type { LiveCredentialInput } from './live-credential.js';
 
-export const PRIVATE_AUTHORITY_MAX_MS = 5000;
-export const PRIVATE_AUTHORITY_REQUEST_MS = 1000;
+const PRIVATE_AUTHORITY_MAX_MS = 5000;
+const PRIVATE_AUTHORITY_REQUEST_MS = 1000;
 export interface AuthorityClock {
   monotonic(): number;
   wall(): number;
@@ -20,7 +20,6 @@ type LeaseOptions = {
   clock?: AuthorityClock;
 };
 
-/** An expired lease is terminal even if a pending read later reports eligible. */
 export class PrivateAuthorityLease {
   private dead = false;
   private started = false;
@@ -100,8 +99,6 @@ export class PrivateAuthorityLease {
     if (!this.isCurrent()) return;
     try {
       const next = await this.readDeadline();
-      // The old expiry timer remains armed throughout the request. A late
-      // response cannot create a new lease on an expired/closed connection.
       if (!this.isCurrent()) return;
       this.deadline = next;
       this.arm();
@@ -142,8 +139,6 @@ export class PrivateAuthorityLease {
       const wall = this.time.wall();
       const checked = Date.parse(result.checkedAt);
       const until = Date.parse(result.leaseExpiresAt);
-      // Never trust eligibility from the future, including after a backward
-      // local wall-clock jump. Request elapsed time is measured monotonically.
       if (checked > wall || checked > Math.ceil(wallStarted + (now - started))) throw new Error('Private identity clock mismatch');
       const deadline = Math.min(
         started + PRIVATE_AUTHORITY_MAX_MS,

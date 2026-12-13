@@ -15,11 +15,9 @@ const instrument: TestInstrument = {
     lotSize: parseAmount('0.01'),
     makerFeeBps: { known: true, value: parseAmount('1') },
     takerFeeBps: { known: true, value: parseAmount('3') },
-    // TEST: the same perpetual builder-fee cap as BTC-PERP.
     builderFeeCapBps: { known: true, value: parseAmount('10') },
     maintenanceMarginRate: parseAmount('0.01'),
     markPrice: parseAmount('2650'),
-    // TEST: one contract is one unit of the base; no funding rate is published for it.
     contractSize: parseAmount('1'),
     status: 'trading',
     maxOrderQty: parseAmount('1000'),

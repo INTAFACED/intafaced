@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-// The futures desk's selector contract: every test id, role and name, label, placeholder, text,
-// element id and column header that the futures journey tests, their venue helpers and the factory's tester walk read
-// from the desk, written to futures-selectors.json beside this script. The new desk at /trade/perps renders every name
-// in it on its default preset before /trade/futures is pointed at it; this list is what it is checked against.
-//   node apps/customer/scripts/futures-selectors.mjs           checks the list is current (exit 1 if stale)
-//   node apps/customer/scripts/futures-selectors.mjs --write   writes it
-//   --factory <dir>        the factory repo's checkout to read the tester walk from (default: the box's own checkout,
-//                          read at its origin/main); without one the tester walk's entries are kept from the list as it is.
-// It reads the tests' source only (no browser, no stack) and edits no journey test.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -20,9 +11,8 @@ import { HELPERS, HELPER_FAMILY, JOURNEY, REAL_APP } from './futures-selectors-r
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 export const LIST = join(ROOT, 'apps/customer/scripts/futures-selectors.json');
 
-/** The factory's tester walk, in the factory repo. */
 const TESTER = ['tooling/beta/tester.mjs', 'tooling/beta/ready.mjs'];
-export const TESTER_PREFIX = 'project-state:';
+const TESTER_PREFIX = 'project-state:';
 
 const LOCATORS = new Set(['getByTestId', 'getByRole', 'getByLabel', 'getByText', 'getByPlaceholder', 'getByTitle']);
 const KIND_OF = {
@@ -46,7 +36,6 @@ function walk(node, visit, parent = null) {
   }
 }
 
-/** Top-level `const X = <string or template>` of one file, resolved in order. */
 function constantsOf(program, imported = {}) {
   const out = { ...imported };
   for (const stmt of program.body) {
@@ -61,10 +50,6 @@ function constantsOf(program, imported = {}) {
   return out;
 }
 
-/**
- * The names an expression can stand for: a string, a template whose `${}` are this file's constants (an unknown one is
- * kept as `${expr}`), each side of a `?:` or `??`/`||`, a regex as `/source/flags`, `new RegExp(<string>)` likewise.
- */
 function values(node, consts, src = '') {
   if (!node) return [];
   switch (node.type) {
@@ -107,8 +92,7 @@ const propOf = (obj, key) =>
     ? obj.properties.find((p) => p.type === 'Property' && !p.computed && (p.key.name ?? p.key.value) === key)
     : undefined;
 
-/** Test ids and element ids a CSS selector string names. */
-export function cssNames(selector) {
+function cssNames(selector) {
   const out = [];
   for (const m of selector.matchAll(/\[data-testid\s*([~^$*|]?=)\s*["']?([^"'\]]+)["']?\s*\]/g))
     out.push({ kind: 'testid', name: m[1] === '=' ? m[2] : `[${m[1]}${m[2]}]` });
@@ -118,15 +102,12 @@ export function cssNames(selector) {
   return out;
 }
 
-/** Every name one source file reads, as `{ kind, role?, name? }` (unsorted, may repeat). */
-export function namesIn(src, file = 'file.mjs', imported = {}) {
+function namesIn(src, file = 'file.mjs', imported = {}) {
   const { program, errors } = parseSync(file, src);
   if (errors.length > 0) throw new Error(`${file}: ${errors[0].message}`);
   const consts = constantsOf(program, imported);
   const out = [];
   const headerVars = new Set();
-  // A variable holding the column headers' texts (`getByRole('columnheader')…allInnerTexts()`): the literals it is
-  // searched for are column headers.
   walk(program, (node) => {
     if (node.type !== 'VariableDeclarator' || node.id.type !== 'Identifier' || !node.init) return;
     const text = src.slice(node.init.start, node.init.end);
@@ -164,7 +145,6 @@ export function namesIn(src, file = 'file.mjs', imported = {}) {
       }
       return;
     }
-    // A selector string anywhere else (an `evaluate` callback, a shared constant) still names a test id.
     if ((node.type === 'Literal' && typeof node.value === 'string') || node.type === 'TemplateLiteral') {
       const [s] = values(node, consts, src);
       if (s && /data-testid/.test(s)) for (const n of cssNames(s)) if (n.kind === 'testid') out.push(n);
@@ -173,7 +153,6 @@ export function namesIn(src, file = 'file.mjs', imported = {}) {
   return out;
 }
 
-/** The constants a file's relative imports export, one level deep (`import { SYMBOL } from './venue.mjs'`). */
 function importedConstants(src, file, read) {
   const { program } = parseSync(file, src);
   const out = {};
@@ -191,8 +170,7 @@ function importedConstants(src, file, read) {
 
 const key = (e) => `${e.kind}\u0000${e.role ?? ''}\u0000${e.name ?? ''}`;
 
-/** One sorted list: each distinct name once, with the sources that read it. */
-export function merge(perSource) {
+function merge(perSource) {
   const by = new Map();
   for (const [source, entries] of Object.entries(perSource))
     for (const e of entries) {
@@ -203,7 +181,6 @@ export function merge(perSource) {
   return [...by.values()].map((e) => ({ ...e, from: [...e.from].sort() })).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 }
 
-/** The intafaced sources the contract reads: the covered journeys, the named helpers and the venue helpers they import. */
 function intafacedSources(root = ROOT) {
   const dir = join(root, REAL_APP);
   const journeys = readdirSync(dir)
@@ -215,7 +192,6 @@ function intafacedSources(root = ROOT) {
   return [...journeys, ...[...helpers].sort()].map((f) => `${REAL_APP}/${f}`);
 }
 
-/** The tester walk's text at the factory repo's origin/main (its working tree when it has no origin/main). */
 function testerReader(dir) {
   if (!dir || !existsSync(dir)) return null;
   return (path) => {
@@ -228,7 +204,6 @@ function testerReader(dir) {
   };
 }
 
-/** The list as it should be. Without the factory repo, the tester walk's entries come from `previous`. */
 export function build({ root = ROOT, projectState, previous } = {}) {
   const readLocal = (abs) => (existsSync(abs) ? readFileSync(abs, 'utf8') : undefined);
   const perSource = {};
@@ -256,14 +231,7 @@ export function build({ root = ROOT, projectState, previous } = {}) {
   };
 }
 
-/** The list's text as checked in: JSON in the repo's Prettier format, so `pnpm format` leaves it as written. */
 export const render = async (list) => format(JSON.stringify(list), { ...(await resolveConfig(LIST)), parser: 'json', filepath: LIST });
-
-/** The names a list misses from another: what the new desk would fail to render. */
-export function missing(want, have) {
-  const got = new Set(have.entries.map(key));
-  return want.entries.filter((e) => !got.has(key(e)));
-}
 
 async function main(argv) {
   const write = argv.includes('--write');

@@ -1,24 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE SIGNER SHADOW (#14465): svc-trade's signature check in TypeScript and its Rust port (crates/trade-signer) run on
- * the same requests, their answers compared one by one and their time per call measured. Users only ever see the
- * TypeScript answer: nothing here is wired into a service. A service moves only when its own numbers show a gain
- * (project-state#4238); this prints those numbers.
- *
- *   node tooling/bench/shadow/signer-shadow.mjs --requests <file.jsonl> [--rounds 5] [--json <report.json>]
- *   node tooling/bench/shadow/signer-shadow.mjs --requests <file.jsonl> --record <fixture.jsonl>
- *
- * `--requests` is what signer-corpus.mjs writes. The TypeScript side is `assertSignatureRecovers`
- * (services/svc-trade/src/venue/user-venue-door.ts) call for call: viem's `hashTypedData`, the lowercase digest
- * compare, viem's `recoverAddress` (svc-trade's `recoverInThread`), the lowercase signer compare, any throw a mismatch.
- * It is timed in this thread; svc-trade runs the recovery on worker threads, which adds a message each way, so the
- * TypeScript figure here is its floor. The Rust side is `cargo run --release --example shadow`.
- *
- * For each request it compares the verdict (accept or signature_mismatch, what the door answers), the digest, and the
- * recovered address. Exit 0 when every one is identical; 1 when any differs (each named); 2 usage. `--record` writes each
- * request with the TypeScript's answer and stops: crates/trade-signer/tests/fixtures/shadow.golden.jsonl, which the
- * crate's own test replays in CI's Rust job, is made this way (signer-corpus.mjs --cases 400 --seed 7).
- */
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -29,14 +9,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');
 
-/** The q-th quantile (0..1) of numbers, nearest rank; null for none. */
 export function quantile(values, q) {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))];
 }
 
-/** Each field of the TypeScript and Rust answers that differs, by request id. */
 export function differences(tsAnswers, rustAnswers) {
   const rust = new Map(rustAnswers.map((a) => [a.id, a]));
   const out = [];
@@ -75,7 +53,6 @@ async function main() {
     .filter(Boolean)
     .map((l) => JSON.parse(l));
 
-  // The door's check, as written in user-venue-door.ts.
   async function check(r) {
     let recovered = null;
     let digest = null;
@@ -96,7 +73,6 @@ async function main() {
   const tsAnswers = [];
   for (const r of requests) tsAnswers.push({ id: r.id, ...(await check(r)) });
 
-  // `--record <file>`: keep each request with the TypeScript's answer, the fixture crates/trade-signer's test replays.
   const record = opt('record', null);
   if (record) {
     fs.writeFileSync(record, requests.map((r, i) => JSON.stringify({ ...r, ts: tsAnswers[i] })).join('\n') + '\n');

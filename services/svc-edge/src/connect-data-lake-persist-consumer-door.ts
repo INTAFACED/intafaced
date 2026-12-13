@@ -1,9 +1,3 @@
-/**
- * connect.data-lake persist consumer status on svc-edge (P-08).
- *
- * Runtime capture → TSDB flush lives in venue-adapter + connect-data-lake.
- * This door exposes owner-wiring honesty for operators.
- */
 import { describeIngestCaptureLakeBatch } from '@intafaced/connect-data-lake';
 import { AuthError } from '@intafaced/auth';
 import type { FastifyInstance } from 'fastify';
@@ -11,7 +5,7 @@ import { statusForAuthError } from './admin-api.js';
 
 export const CONNECT_DATA_LAKE_PERSIST_CONSUMER_PATH = '/connect/data-lake/persist-consumer' as const;
 
-export function describeConnectDataLakePersistConsumerDoor(env: NodeJS.ProcessEnv = process.env) {
+function describeConnectDataLakePersistConsumerDoor(env: NodeJS.ProcessEnv = process.env) {
   const batch = describeIngestCaptureLakeBatch(env);
   return {
     path: CONNECT_DATA_LAKE_PERSIST_CONSUMER_PATH,

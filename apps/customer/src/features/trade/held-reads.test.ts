@@ -1,5 +1,3 @@
-// A call the venue's request limit holds is asked again by itself once the hold has passed, for calls that change nothing
-// at the venue: a preview, and a prepare (stored under its business key, nothing sent).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { heldReadSeconds, PREVIEW_HOLD_WAIT_MAX_MS, throughHeldReads, venueApi } from './venue-api';

@@ -5,12 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { movesCustomerBalance } from '../index.js';
 import { recipeGateSamples, unsampledRecipeNames } from './recipe-gate.js';
 
-/**
- * Pins `customerBalanceRecipes` in tooling/ci/custody-layer-inventory.json (custody-scan check 4) to the ledger's own
- * recipe samples. A recipe is a customer-balance recipe when any sampled shape of it has a leg on a customer account
- * (`isCustomerBalanceAccount`). A new recipe that touches a customer account, or a recipe whose legs change, fails here
- * until the list says so, so the static check can never quietly stop looking for it.
- */
 const inventoryPath = join(
   dirname(fileURLToPath(import.meta.url)),
   '..',

@@ -22,14 +22,6 @@ import {
   IDENTITY_ACCOUNT_CONTROLS_TIER_HISTORY,
 } from '@intafaced/contracts/identity-account-controls-procedures';
 
-/**
- * Account product tiers (J-ops-console-04 #11).
- *
- * GET reads the tiers on offer (`?list=true`), an account's tier (`?id=`), or its tier history (`?id=&history=true&limit=`).
- * POST runs one step of a two-founder request: the first founder proposes at identity, the other founder approves the
- * same account, tier, reason and tier version, and identity's tier move spends the approval once.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {

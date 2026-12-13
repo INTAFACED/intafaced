@@ -7,11 +7,6 @@ import type { createProtocolApi } from '../api';
 import { auditCopy } from './audit-copy';
 import { canRetry, failureRefusal } from './failure';
 
-/**
- * The audit room's per-product list (/chain/audit, /protocol/audit; D-developer-compliance-02): Swap, Pools, Lending,
- * Orders, Launch and Bridge, each with the external audit the owner recorded or "External audit: not done". No check mark
- * and no positive "audited" claim is ever drawn; the internal checks are named as our own tests.
- */
 export function AuditProducts({ api }: { api: Pick<ReturnType<typeof createProtocolApi>, 'auditProducts'> }) {
   const { language } = usePreferences();
   const { t } = auditCopy.forLocale(language);

@@ -1,20 +1,13 @@
-/**
- * The Audit room's one row shape and its filters. Kill-switch entries, restriction history and the approvals
- * this session did all become the same six columns (time, actor, action, target, reason, outcome) plus a
- * request id, so one table and one filter bar serve them. Pure logic: no network, runs in the browser and in tests.
- */
 import type { RestrictionHistoryRow } from './restrictions';
 import type { ApprovalLogEntry } from './approvals';
 import type { KillAuditLike } from './csv';
 
 export interface AuditRow {
   readonly id: string;
-  /** ISO 8601 UTC, normalised so text sort is time sort. */
   readonly at: string;
   readonly actor: string;
   readonly action: string;
   readonly target: string;
-  /** Machine-readable module or area, for the module filter. */
   readonly module: string;
   readonly reason: string | null;
   readonly outcome: string;
@@ -61,7 +54,6 @@ export function auditRowsFromRestrictions(rows: readonly RestrictionHistoryRow[]
 
 const VERB_WORDS = { propose: 'Propose approval', approve: 'Approve', reject: 'Reject', revoke: 'Revoke' } as const;
 
-/** What this tab did on approvals. Not the service's record: labelled "this session" wherever it is shown. */
 export function auditRowsFromApprovalLog(log: readonly ApprovalLogEntry[]): AuditRow[] {
   return log.map((e, i) => ({
     id: `ap-${i}-${e.at}-${e.approvalId ?? ''}`,
@@ -82,14 +74,12 @@ export const WINDOW_LABEL: Record<TimeWindow, string> = { all: 'Any time', '1h':
 
 export interface AuditFilter {
   readonly actor: string;
-  /** '' or 'all' = every module. */
   readonly module: string;
   readonly window: TimeWindow;
 }
 
 export const NO_FILTER: AuditFilter = { actor: '', module: 'all', window: 'all' };
 
-/** `now` is passed in (ms since epoch) so the result is the same in a test and on screen. */
 export function filterAudit(rows: readonly AuditRow[], f: AuditFilter, now: number): AuditRow[] {
   const actor = f.actor.trim().toLowerCase();
   const since = f.window === 'all' ? null : now - WINDOW_MS[f.window];

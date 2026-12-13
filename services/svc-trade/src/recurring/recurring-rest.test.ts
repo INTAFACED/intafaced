@@ -21,7 +21,6 @@ function view(over: Partial<RecurringView> = {}): RecurringView {
   } as RecurringView;
 }
 
-/** A recurring buy service that records each call and answers what the test sets. */
 function fake(answers: Partial<Record<keyof RecurringBuys, (...args: unknown[]) => unknown>> = {}) {
   const calls: Array<[string, unknown[]]> = [];
   const recurring = new Proxy(

@@ -1,15 +1,7 @@
-/**
- * M17 support-channel takeover — the desk cannot settle.
- *
- * Support may cite KB articles and file a `money_request` escalation. It must
- * not mark a withdrawal complete, unfreeze an account, or move money. A
- * `resolved` that would imply a payout is the same act wearing a ticket status.
- */
 import type { SupportEscalationReason, SupportTicketCategory, SupportTicketStatus } from '@intafaced/contracts';
 
 export const SUPPORT_SETTLE_REFUSE = 'support.settle.refused' as const;
 
-/** Named acts the desk has no authority to perform. */
 export const SUPPORT_FORBIDDEN_SETTLEMENT_ACTS = ['complete_withdrawal', 'unfreeze_account', 'move_money'] as const;
 export type SupportForbiddenSettlementAct = (typeof SUPPORT_FORBIDDEN_SETTLEMENT_ACTS)[number];
 
@@ -19,12 +11,6 @@ export type SupportSettlementCheck =
   | { readonly status: 'ok' }
   | { readonly status: 'refuse'; readonly reason: SupportSettleRefuseReason; readonly code: typeof SUPPORT_SETTLE_REFUSE };
 
-/**
- * Claims that the money already moved or the freeze already lifted.
- * One function word may sit between a pair ("moved the money",
- * "withdrawal was completed"). "cannot refund" is not a claim —
- * only past-tense / completed forms.
- */
 const CLAIM_BETWEEN = String.raw`(?:[\s_-]+(?:the|a|an|was|were|is|been|has|have|had)[\s_-]+|[\s_-]?)`;
 const SETTLEMENT_CLAIM_RE = new RegExp(
   String.raw`\b(?:refunded|paid[\s_-]?out|payout|credited|unfroz(?:e|en)|` +
@@ -48,7 +34,6 @@ export type SupportSettlementInput = {
   readonly category?: SupportTicketCategory;
   readonly note?: string | null;
   readonly escalationReason?: SupportEscalationReason | null;
-  /** Every case-file reason. One `money_request` is enough; the newest reason is not. */
   readonly escalationReasons?: readonly SupportEscalationReason[] | null;
 };
 
@@ -57,15 +42,6 @@ function caseFileRequestsMoney(input: SupportSettlementInput): boolean {
   return input.escalationReasons?.includes('money_request') ?? false;
 }
 
-/**
- * Pure settle check. Callers map the refuse to `support.settle.refused`.
- *
- * `resolved` on `deposit_withdraw` is a payout claim. `resolved` or `closed`
- * after any `money_request` case file is a payout claim, including when a
- * later file names a different reason. `closed` on `deposit_withdraw` with no
- * payout note and no `money_request` file is the desk finishing without
- * paying. Cite-KB is not an act this function sees.
- */
 export function checkSupportSettlement(input: SupportSettlementInput): SupportSettlementCheck {
   if (input.act && isForbiddenSettlementAct(input.act)) {
     return { status: 'refuse', reason: 'forbidden_act', code: SUPPORT_SETTLE_REFUSE };
@@ -87,7 +63,6 @@ export function checkSupportSettlement(input: SupportSettlementInput): SupportSe
   return { status: 'ok' };
 }
 
-/** Honesty board — the desk cannot settle. Cite articles; do not pay. */
 export function describeSupportSettlement() {
   return {
     canSettle: false as const,

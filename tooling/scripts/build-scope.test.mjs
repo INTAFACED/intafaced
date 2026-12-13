@@ -1,6 +1,3 @@
-// The hosted beta's builds run in their own systemd scope at a builder's weight (#12926): wrapped only under the beta's
-// switch on a host with systemd-run, untouched everywhere else, and the command's own exit status, folder and
-// environment survive the wrapping. That the beta sets the switch and the stack's builds use it: beta-build-scope.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -71,8 +68,6 @@ test('everywhere else the command is untouched, and systemd-run is not even look
 
 test('a wrapped build keeps its exit status, folder and environment, and systemd-run gets the user manager from a bare env', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'build-scope-'));
-  // A stand-in systemd-run: refuses without a user manager to ask, as the real one does, records its options, then runs
-  // what follows `--`, as `systemd-run --scope` does.
   const fake = path.join(dir, 'systemd-run');
   fs.writeFileSync(
     fake,
@@ -85,7 +80,6 @@ test('a wrapped build keeps its exit status, folder and environment, and systemd
     env: beta,
     systemdRun: () => fake,
   });
-  // What the stack hands a build: its baseEnv(), with nothing from the caller's shell, so no XDG_RUNTIME_DIR.
   const r = spawnSync(cmd, args, { cwd: dir, env: { PATH: process.env.PATH, BUILD_MARK: 'kept' } });
   assert.equal(r.status, 3, 'a failed build still fails');
   assert.equal(fs.readFileSync(path.join(dir, 'out'), 'utf8'), `${fs.realpathSync(dir)}\nkept`);

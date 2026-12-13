@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../../shared/i18n';
 
-/** English source only. The desk's quotes panel (the desk contract's first slice). */
 export const deskQuotesCopy = defineCopy('trade.perps.quotes', {
   Quotes: 'Quotes',
   Market: 'Market',

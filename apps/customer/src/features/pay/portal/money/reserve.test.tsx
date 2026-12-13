@@ -1,10 +1,5 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { describe, expect, it } from 'vitest';
 
 import type { Resource } from '../../../../shared/resource';
 import { ReserveCard } from './Reserve';
@@ -13,7 +8,6 @@ import {
   merchantReserveViewSchema as reserveViewSchema,
 } from '@intafaced/contracts/merchant-control';
 
-// TEST DATA written for these tests: no real merchant or amount.
 const view = (patch: Partial<ReserveView> = {}): ReserveView => ({
   merchantId: '00000000-0000-4000-8000-000000000001',
   rule: { rollingReserveBps: 500, holdDays: 30 },

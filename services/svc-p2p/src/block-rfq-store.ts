@@ -1,9 +1,3 @@
-/**
- * Durable block/RFQ quote store.
- *
- * Quotes are firm numbers as built — never a new mid, size, price, or expiry.
- */
-
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import {
@@ -84,9 +78,6 @@ export class SqlBlockQuoteStore implements BlockQuoteStore {
   constructor(private readonly sql: Sql) {}
 
   async save(quote: BlockQuote): Promise<void> {
-    // Accept and expire decide in memory, then save. The update applies only
-    // while the stored lifecycle is still open, so a firm fill stays put and
-    // an expired quote stays expired.
     const written = await this.sql<{ quote_id: string }[]>`
       INSERT INTO p2p.block_quotes (
         quote_id, maker_id, taker_id, side, asset, fiat_currency,

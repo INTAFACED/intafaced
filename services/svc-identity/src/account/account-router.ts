@@ -1,6 +1,3 @@
-/**
- * `account.email.*`, `account.phone.*` and `account.compromised.*` (compromise-router.ts). Customer sessions only.
- */
 import { z } from 'zod';
 import { protectedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
 import { userCopy } from '../user-copy.js';

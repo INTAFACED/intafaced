@@ -3,15 +3,6 @@ import { type ExecuteFn, explainRefusal, failureRefusal, type FounderCallContext
 import { readOpenedDocument } from './document';
 import { IDENTITY_KYC_GET_DOCUMENT } from '@intafaced/contracts/identity-kyc-procedures';
 
-/**
- * Open one approved KYC document (J-ops-console-02 #5) at identity, as the signed-in founder.
- *
- * Identity checks the approval is for this document and that the caller is the operator who asked for it, then spends it on
- * the read; a second run with the same approval refuses. The answer goes back to the page that asked and nowhere else: it is
- * not logged, cached or stored here.
- */
-
-/** A document is up to 10 MiB, so its read gets longer than an ordinary call. */
 const OPEN_TIMEOUT_MS = 30_000;
 
 export function kycDocumentOpenExecute(ctx: FounderCallContext): ExecuteFn {

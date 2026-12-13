@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assertValidBlock, ChainDataError, type ChainBlock, type ChainEvent } from './source.js';
 
-/**
- * The port boundary.
- *
- * These are the checks that stand between a wrong adapter and a wrong book. An
- * indexer that projects a malformed block does not fail — it produces a price
- * nobody can explain, which is the same failure mode as an unhandled reorg
- * arriving from a different direction.
- */
-
 const OK = '0x'.padEnd(66, 'a');
 const OK_PARENT = '0x'.padEnd(66, 'b');
 
@@ -75,7 +66,6 @@ describe('chain/source · block validation', () => {
 
   it('refuses a hash that is not 0x + 64 lowercase hex', () => {
     expect(() => assertValidBlock(blockWith([], { hash: '0xABC' }))).toThrow(ChainDataError);
-    // Uppercase too: a hash compared two ways is a fork that is not there.
     expect(() => assertValidBlock(blockWith([], { hash: '0x'.padEnd(66, 'A') }))).toThrow(ChainDataError);
   });
 
@@ -83,11 +73,6 @@ describe('chain/source · block validation', () => {
     expect(() => assertValidBlock(blockWith([], { parentHash: OK }))).toThrow(/its own parent/);
   });
 
-  /**
-   * Log index is half of a fill's primary key. Two events sharing one would let
-   * an insert collide with an unrelated event and silently drop it — the
-   * double-count guarantee failing open.
-   */
   it('refuses two events sharing a log index', () => {
     expect(() =>
       assertValidBlock(
@@ -129,8 +114,6 @@ describe('chain/source · block validation', () => {
     expect(() => assertValidBlock(blockWith([level('1e5')]))).toThrow(ChainDataError);
     expect(() => assertValidBlock(blockWith([level('0')]))).toThrow(/must be positive/);
     expect(() => assertValidBlock(blockWith([level('100', '-1')]))).toThrow(/must not be negative/);
-    // 19 decimal places is lossy at numeric(38,18) and is refused rather than
-    // silently rounded — a rounded price is a price nobody sent.
     expect(() => assertValidBlock(blockWith([level('1.0000000000000000001')]))).toThrow(ChainDataError);
   });
 

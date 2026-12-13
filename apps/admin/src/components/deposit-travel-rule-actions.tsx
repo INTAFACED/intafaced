@@ -11,12 +11,6 @@ import { rowText } from '@/lib/ops-desk/actions-model';
 import type { Row } from '@/lib/ops-desk/types';
 import './desk.css';
 
-/**
- * Review one deposit held for the inbound travel rule (J-wallet-03 #2-#3, W-deposit-07). One founder with a reason either records
- * a wait on the sending platform (nothing is released when it runs out) or releases a declared deposit, which svc-pay then credits
- * once under its usual key. The declared values are sealed in svc-pay and never shown here.
- */
-
 const NOT_SENT = (body: string): StepReply => ({
   ok: false,
   step: 'execute',
@@ -43,7 +37,6 @@ async function postStep(body: { action: TravelRuleAction; depositId: string; rea
       return NOT_SENT('The console did not accept your founder session. Sign out and in again.');
     return readStepReply(answer);
   } catch {
-    // Sent, no answer: a release seen twice is refused (a released deposit takes no step), so reading again shows what happened.
     return {
       ok: false,
       step: 'execute',

@@ -1,17 +1,3 @@
-/**
- * CARD F3 money proof — dated futures settlement job (PTX-M10-R03).
- *
- * Hitch: runDatedFuturesSettlementJob wraps runDatedFuturesExpiryTick + planClose.
- * Owner decimal fixing posts existing ledger-client recipes (futuresRealizeProfit /
- * futuresRealizeLoss / futuresMarginRelease). Blank fixing refuses
- * trade.dated_futures_settlement_price_unset with zero posts. Never last trade / mark.
- * Listing still refuses blank TRADE_FUTURES_SETTLEMENT_FIXING. router.ts not recut.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,12 +81,6 @@ function longPosition() {
   };
 }
 
-/**
- * Alice locks 20 of a 1000 deposit. Bob is the loser on the other side: his
- * 50 deposit, margin lock and realised loss fill the clearing pot
- * (`futuresLossSink`), the account losers pay into and `futuresRealizeProfit`
- * pays winners from.
- */
 async function seedMarginAndProfitPot(ledger: MemoryLedger) {
   await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'alice-usdt' }));
   await ledger.post(recipes.futuresMarginLock({ positionId: POS, userId: ALICE, assetId: 'USDT', amount: amt('20') }));
@@ -118,7 +98,6 @@ async function seedMarginAndProfitPot(ledger: MemoryLedger) {
   );
 }
 
-/** A door that records each call and books nothing: what the mill names, in order. */
 const recordingLedger = (posted: PostRecipeCall[]): RecipePoster => ({
   async postRecipe(call) {
     posted.push(call);
@@ -130,8 +109,6 @@ const recordingLedger = (posted: PostRecipeCall[]): RecipePoster => ({
 describe('dated futures settlement hitch (source)', () => {
   it('router.ts not recut; mill never last-trade exitPrice; listing refuse kept', async () => {
     expect(tradeRouterPaths().filter((path) => /dated.?settle|datedFuturesSettlement|settlementJob/i.test(path))).toEqual([]);
-    // The mill posts exactly planClose's recipes at the owner fixing, keyed dated-settle:<position>,
-    // whatever last trade and mark say.
     const expected = planClose({ closeId: datedSettlementIdFor(POS), position: longPosition(), exitPrice: '110' });
     expect(expected.close).toBe(true);
     for (const [lastTradePrice, markPrice] of [
@@ -158,7 +135,6 @@ describe('dated futures settlement hitch (source)', () => {
       });
       expect(posted).toEqual(expected.close ? expected.calls : []);
     }
-    // No owner fixing: last trade and mark never stand in, nothing is posted.
     for (const ownerSettlementPrice of [null, undefined, '']) {
       expect(
         await runDatedFuturesSettlementJob({
@@ -177,7 +153,6 @@ describe('dated futures settlement hitch (source)', () => {
         }),
       ).toEqual({ status: 'refused', reason: 'settlement_price_unset', code: DATED_FUTURES_SETTLEMENT_PRICE_UNSET, calls: [] });
     }
-    // The listing refuses a dated contract with no fixing named, naming TRADE_FUTURES_SETTLEMENT_FIXING.
     try {
       resolveDatedFuturesListing({
         kind: 'futures',
@@ -220,10 +195,8 @@ describe('dated futures settlement mill (hermetic)', () => {
     expect(booked[0]!.idempotencyKey).toBe(`futures.profit:${datedSettlementIdFor(POS)}:profit`);
     expect(ledger.journal().length).toBe(before + 2);
     expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', POS))).amount)).toBe('0');
-    // 1000 - 20 lock + 10 profit + 20 release = 1010. Clearing pot 50 - 10 = 40.
     expect(formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount)).toBe('1010');
     expect(formatAmount((await ledger.balance(futuresLossSink('USDT'))).amount)).toBe('40');
-    // House trade fees never pay a winner.
     expect(formatAmount((await ledger.balance(houseFees('trade', 'USDT'))).amount)).toBe('0');
     expect(ledger.reconcile()).toEqual({ ok: true });
   });

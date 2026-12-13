@@ -1,8 +1,3 @@
-/**
- * Academy's staged action drawn with the kit (intafaced issue 9568): the same review, wait, failure, success, journal
- * and cleanup states `useAcademyAction` (../academy-action.tsx) draws with the old parts, from the one logic in
- * ../academy-action-state.ts. The review opens in the kit's Sheet; the words are the old ones.
- */
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
@@ -18,7 +13,6 @@ import { Waiting } from '../volt-parts';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** Authored copy in the language it was found in; anything else is the person's own words. */
 function KitPresented({ value }: { value: Presented<ReactNode> }) {
   const shown = typeof value === 'function' ? renderAuthoredCopy(value) : { value, language: 'und' };
   return (
@@ -28,7 +22,6 @@ function KitPresented({ value }: { value: Presented<ReactNode> }) {
   );
 }
 
-/** A failed send, in the shared `Failure`'s words. */
 function ActionFailure({ result, lang }: { result: Failed; lang: string }) {
   const words = useFailureWords()(result);
   if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
@@ -50,7 +43,6 @@ function ActionFailure({ result, lang }: { result: Failed; lang: string }) {
   );
 }
 
-/** `useAcademyAction`, drawn with the kit. */
 export function useKitAcademyAction() {
   const { controls, view } = useAcademyActionState();
   const { language, running, failure, presentation, ownedFailure, shown, snapshot, copy, redraw, cleanup, reviewing, dismiss, send } = view;

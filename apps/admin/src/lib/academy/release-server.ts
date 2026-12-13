@@ -20,12 +20,6 @@ import {
   ACADEMY_ADMIN_SET_COURSE_PACING,
 } from '@intafaced/contracts/academy-admin-records';
 
-/**
- * A course's pacing and section release as the signed-in founder (AC-release-access-01). svc-academy records the founder
- * from their own token with the reason on every change, and refuses a pacing change once a learner has enrolled. No money
- * moves.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:
@@ -61,7 +55,6 @@ function reply(result: FounderCallResult<AcademyCourseRelease | null>, what: str
   }
 }
 
-/** What the founder sent, checked as svc-academy checks it, so a form mistake is named before anything is sent. */
 const OPS = {
   setSectionRelease: {
     schema: academySetSectionReleaseInputSchema,

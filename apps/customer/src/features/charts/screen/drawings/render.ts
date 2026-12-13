@@ -1,11 +1,3 @@
-/**
- * The render plan: every drawing as canvas-agnostic draw operations in chart pixels, plus its handles and hit geometry.
- * The series primitive draws the plan; the pointer code hit-tests it. Nothing here touches a canvas, so the rules are tested
- * without one. Stored prices become numbers only here, as canvas coordinates.
- *
- * Lines that run to the edge (ray, horizontal, vertical, cross, channel and pitchfork lines, Gann fan rays) are extended
- * from their anchor in their own direction until they leave the plot.
- */
 import {
   retracementPrices,
   extensionPrices,
@@ -22,17 +14,10 @@ import { type Decimal } from './decimal';
 export interface View {
   width: number;
   height: number;
-  /**
-   * Chart x of a stored time: the nearest loaded bar on the current interval, or null when the time lies outside the loaded
-   * bars (so it is not drawn, and says so).
-   */
   x(time: number): number | null;
-  /** Chart y of a decimal price, or null when the chart cannot place it. */
   y(price: Decimal): number | null;
-  /** Index of a stored time among the loaded bars (for bar counts), or null outside the loaded bars. */
   indexOf(time: number): number | null;
   tick: Decimal;
-  /** The copy catalogue for the labels drawn on the canvas. */
   t(key: string, vars?: Record<string, string>): string;
 }
 
@@ -47,7 +32,6 @@ export type Op =
 interface Handle {
   x: number;
   y: number;
-  /** A point index, or 'middle' for the midpoint of a two-point drawing (dragging it moves the whole drawing). */
   index: number | 'middle';
 }
 
@@ -55,13 +39,11 @@ export interface Plan {
   id: string;
   ops: Op[];
   handles: Handle[];
-  /** Why a drawing is not drawn as stored (a refusal the person can read); empty when it draws. */
   note: string | null;
 }
 
 type Xy = { x: number; y: number };
 
-/** Where a line from `a` in the direction of `b` leaves the plot: the far point of the ray within the box, or null. */
 function extendFrom(a: Xy, b: Xy, width: number, height: number): Xy | null {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -75,7 +57,6 @@ function extendFrom(a: Xy, b: Xy, width: number, height: number): Xy | null {
   return { x: a.x + dx * s, y: a.y + dy * s };
 }
 
-/** Chart coordinates of each stored point, or null when any point has no place on the chart yet. */
 function coords(points: readonly Pt[], view: View): Xy[] | null {
   const out: Xy[] = [];
   for (const p of points) {
@@ -176,7 +157,6 @@ const bodyOps = (d: Drawing, view: View, xy: Xy[]): { ops: Op[]; note: string | 
     }
     case 'channel': {
       if (!p2) break;
-      // Parallel lines: the base line through the first two points, and the line through the third with the same direction.
       const base = ray(p0!, p1!);
       ops.push(line(p0!, base));
       const dx = p1!.x - p0!.x;
@@ -188,7 +168,6 @@ const bodyOps = (d: Drawing, view: View, xy: Xy[]): { ops: Op[]; note: string | 
     }
     case 'pitchfork': {
       if (!p2) break;
-      // Andrews: the median from the first point through the midpoint of the second and third; tines through them, parallel.
       const mid = { x: (p1!.x + p2.x) / 2, y: (p1!.y + p2.y) / 2 };
       const median = ray(p0!, mid);
       ops.push(line(p0!, median));
@@ -233,7 +212,6 @@ const bodyOps = (d: Drawing, view: View, xy: Xy[]): { ops: Op[]; note: string | 
       const right = Math.max(p0!.x, p1!.x, p2.x);
       const left = Math.min(p0!.x, p1!.x, p2.x);
       const figures = positionFigures(d.kind, d.points[0]!, d.points[1]!, d.points[2]!, view.tick);
-      // Points are ordered entry, stop, target. Profit lies on the target's side of the entry, loss on the stop's side.
       const profit = p2.y;
       const loss = p1!.y;
       const top = Math.min(p0!.y, p1!.y, p2.y);
@@ -299,13 +277,8 @@ function rectOf(a: Xy, b: Xy): { x: number; y: number; w: number; h: number } {
   return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
 }
 
-/** Two-point drawings get a handle on their midpoint, so the whole drawing moves from one handle. */
 const MIDDLE_HANDLE: ReadonlySet<DrawingKind> = new Set(['trend', 'info', 'ray', 'measure', 'rectangle', 'ellipse', 'gannBox']);
 
-/**
- * The plan of one drawing. A drawing with a point outside the loaded bars is not drawn, and its plan says so; nothing is
- * drawn for it in silence.
- */
 export function planDrawing(d: Drawing, view: View, options: { selected?: boolean } = {}): Plan {
   const xy = coords(d.points, view);
   if (!xy) {
@@ -327,7 +300,6 @@ export function planDrawing(d: Drawing, view: View, options: { selected?: boolea
 
 export interface Hit {
   id: string;
-  /** The handle grabbed, when a handle was hit; otherwise the body of the drawing. */
   handle?: number | 'middle';
 }
 
@@ -342,10 +314,6 @@ function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: n
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
-/**
- * The drawing under a pointer, top-most first (the plans are in drawing order, so the last one wins). A handle wins over the
- * body of its own drawing.
- */
 export function hitTest(plans: readonly Plan[], px: number, py: number): Hit | null {
   for (let i = plans.length - 1; i >= 0; i -= 1) {
     const plan = plans[i]!;

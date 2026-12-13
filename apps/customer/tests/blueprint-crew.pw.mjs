@@ -185,7 +185,6 @@ for (const [width, language, title, button, role] of [
     await context.addInitScript((language) => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ language })), language);
     const state = await network(context, { exportReply: record({ blueprint: null, card: null, crew: { ...record().crew, name: '' } }) });
     await signIn(page);
-    // Locale setup is verified by its actual rendered authored wrapper, never a raw-key assertion.
     const action = panel(page).getByRole('button', { name: button, exact: true });
     await expect(panel(page)).toContainText(title);
     await action.focus();

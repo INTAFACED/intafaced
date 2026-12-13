@@ -15,12 +15,6 @@ import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { RailRegistry } from './rails/registry.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 
-/**
- * A single-use link (an invoice's) is paid once (intafaced#12768; M-bill-07, N7): a second checkout is refused while an
- * earlier session's payment can still be paid, and a payment captured on a link with nothing left to take is recorded
- * in `pay.link_overpayments` for review, never silently kept (the alert: payment-service/link-overpayment.test.ts).
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((name) => name.endsWith('.sql') && !name.endsWith('.down.sql'))
@@ -114,7 +108,6 @@ describe('a single-use link is paid once', { timeout: 30_000 }, () => {
   it('refuses a second checkout on a maxUses: 1 link while the first payment can still be paid, and writes nothing', async () => {
     const { link } = await capturedLink(1);
     await openPayment(link.token);
-    // The first session expiring does not expire its payment: it still holds the single use.
     await sql`UPDATE pay.checkout_sessions SET status = 'expired', expires_at = now() - interval '1 minute'`;
     const before = await sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM pay.payments`;
     await expect(pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', method: 'crypto' })).rejects.toMatchObject({
@@ -137,7 +130,6 @@ describe('a single-use link is paid once', { timeout: 30_000 }, () => {
   });
 
   it('captures a payment past the link’s last use and records it for review', async () => {
-    // Two payments opened while the link allowed two, then the cap became one: what a link opened before this fix holds.
     const { link } = await capturedLink(2);
     const first = await openPayment(link.token);
     const second = await openPayment(link.token);

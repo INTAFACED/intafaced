@@ -1,70 +1,25 @@
 import type { HubLogger } from './depth/hub.js';
 
-/**
- * NATS / JetStream lifecycle for the trade tape + private fan-out.
- *
- * Depth keeps serving whether the bus is up or not. When connect/subscribe
- * fails **before any successful attach** (boot or pre-success retries), we
- * retry with exponential backoff instead of leaving `tradesBus` / `privateBus`
- * false until process restart.
- *
- * Ownership split (do not blur these):
- * - **Before first attach:** this loop owns retry + `/ready` flags.
- * - **Tape up, a half still down:** this loop keeps the tape handle and retries
- *   only that half (do not reconnect while the half is merely down). If
- *   `sessionLost` resolves during the retry, close and re-attach — do not
- *   leave the tape reported up.
- * - **After first full attach:** nats.js still owns TCP reconnect on that
- *   socket. If the connection is gone for good, `sessionLost` (nats `closed()`)
- *   drops `/ready` flags and this loop re-attaches — depth keeps serving.
- */
-
 export interface BusLifecycleConnectResult {
-  /** Tear down bus + subscriptions on stop or before a retry. */
   readonly close: () => Promise<void>;
-  /** Public tape consumer attached. */
   readonly tradesUp: boolean;
-  /** Private order (and fill/position) consumers attached. */
   readonly privateUp: boolean;
-  /**
-   * Independent drop-copy `fillSettled` consumer. Separate durable from the
-   * private fills half — omit/`false` until attached.
-   */
   readonly dropCopyUp?: boolean;
-  /**
-   * When the tape is up but private is not, lifecycle calls this on backoff
-   * instead of tearing the tape and reconnecting. Return true when all three
-   * private consumers are attached. Omit when private is disabled (no JWT).
-   */
   readonly retryPrivate?: () => Promise<boolean>;
-  /**
-   * Retry drop-copy without tearing tape or waiting on the private half.
-   * Omit when drop-copy is disabled (no JWT).
-   */
   readonly retryDropCopy?: () => Promise<boolean>;
-  /**
-   * Resolves when this session's NATS connection is gone for good.
-   * Omit to park until `stop()` (tests / no closed() hook).
-   */
   readonly sessionLost?: Promise<void>;
 }
 
 export interface BusLifecycleOptions {
-  /** One full connect+subscribe attempt. Throw or return closed state on fail. */
   readonly attempt: () => Promise<BusLifecycleConnectResult>;
   readonly log: HubLogger;
-  /** First wait after a failed attempt (ms). */
   readonly initialBackoffMs?: number;
-  /** Cap on backoff (ms). */
   readonly maxBackoffMs?: number;
-  /** Injectable for tests. */
   readonly sleep?: (ms: number) => Promise<void>;
 }
 
 export interface BusLifecycle {
-  /** Non-blocking: first attempt + background retry until up or stopped. */
   start(): void;
-  /** Cancel retries and close any live bus handle. */
   stop(): Promise<void>;
   readonly tradesBus: () => boolean;
   readonly privateBus: () => boolean;
@@ -243,8 +198,6 @@ export function createBusLifecycle(options: BusLifecycleOptions): BusLifecycle {
           if (watch.gonePromise) {
             const outcome = await Promise.race([retries.then(() => 'halves' as const), watch.gonePromise.then(() => 'lost' as const)]);
             if (outcome === 'lost') {
-              // The old half may never settle. Its watch prevents a late
-              // success from patching the replacement session's flags.
               void retries.catch(() => undefined);
               if ((await afterAttach(result, backoff)) === 'lost' && !stopped) continue;
               return;
@@ -257,7 +210,6 @@ export function createBusLifecycle(options: BusLifecycleOptions): BusLifecycle {
           return;
         }
         if (result.tradesUp || result.privateUp || result.dropCopyUp === true) {
-          // Partial without a retry hook (JWT unset) — park, or re-attach on sessionLost.
           log.info(
             { tradesBus: result.tradesUp, privateBus: result.privateUp, dropCopyBus: result.dropCopyUp === true },
             'svc-ws: bus consumers attached',
@@ -265,7 +217,6 @@ export function createBusLifecycle(options: BusLifecycleOptions): BusLifecycle {
           if ((await afterAttach(result, backoff)) === 'lost' && !stopped) continue;
           return;
         }
-        // Connected but nothing subscribed — treat as fail and retry.
         await result.close().catch(() => undefined);
         apply(null);
       } catch (err) {
@@ -290,7 +241,6 @@ export function createBusLifecycle(options: BusLifecycleOptions): BusLifecycle {
     },
     async stop() {
       stopped = true;
-      // Close first so `sessionLost` (nats closed()) unblocks a parked loop.
       if (handle) {
         await handle.close().catch(() => undefined);
         apply(null);

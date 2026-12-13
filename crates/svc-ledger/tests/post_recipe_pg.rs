@@ -1,25 +1,3 @@
-//! `/trpc/postRecipe` on a real Postgres, through the Rust door, each case in its own throwaway database (`support`).
-//! Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The door runs as the TypeScript tests mount it: per-service keys in `keypair` mode, the body bound, `svc-academy`'s
-//! own key, the conflict mode `refuse`, and the custody layer off (as at launch). Case for case:
-//! - `post-recipe-door.pg.test.ts`, all 8 cases (`pg_*`), which ran on the Rust binary only through
-//!   `tests/conformance` (project `post-recipe-pg`);
-//! - `post-recipe-door.test.ts`, its booking cases (`books_*`: under its key, a retry, a different body's 409, a refund
-//!   over revenue, the refund after the purchase), there over an in-memory book and here over the real one, and its
-//!   property "postRecipe books exactly what post(recipes[name](input)) books" (`property_*`), its runs the ones
-//!   fast-check draws for the test's own seed (3343, 60 runs), recorded with the post `recipes[name](input)` builds.
-//!   Its who-may-call and body refusals are `post_recipe_parity.rs` and `wire_replay.rs`.
-//!
-//! The calls and posts are the TypeScript's own, recorded by `scripts/record-door-books.mjs`.
-//!
-//! svc-bank's recipes (`bank_*`), under svc-bank's own key: one of each booked on the real book with the custody layer
-//! on (each moves a customer's balance), a retry booking nothing twice, the custody layer off refusing them, and a
-//! service other than svc-bank refused before anything is read. Their bodies are `post_recipe_parity.rs`'s. Its earn
-//! recipes (`bank_earn_*`): a pool funded from the bank's fee revenue, a position opened, a day's interest paid once (a
-//! retry the same transaction, a different payout list 409, a day the reserve cannot cover refused), the position
-//! closed; the recipe's refusals (a day the calendar lacks, no payouts, a zero payout, a zero amount) before the book;
-//! with the layer off the pool still funded and every customer move refused 412; another service refused 403.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -79,7 +57,6 @@ fn pr(name: &str) -> Json {
     fx(&["postRecipe", name])
 }
 
-/// The door as the tests mount it (above), over a fresh book.
 fn door() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
@@ -93,7 +70,6 @@ fn door() -> Option<(TestDb, Kit)> {
     Some((db, k))
 }
 
-/// `poster().postRecipe(call)`: signed by svc-academy's key, a fresh signature each attempt.
 fn post_recipe(k: &Kit, call: &Json) -> (u16, Json) {
     k.keyed("svc-academy", "/trpc/postRecipe", call)
 }
@@ -103,7 +79,6 @@ fn booked((status, body): (u16, Json)) -> Json {
     body
 }
 
-/// `[direction, amount]` of each booked entry.
 fn legs(reply: &Json) -> Vec<(String, String)> {
     list(reply, "entries")
         .iter()
@@ -111,12 +86,9 @@ fn legs(reply: &Json) -> Vec<(String, String)> {
         .collect()
 }
 
-/// `ledger.balance(houseFees('academy', 'USDC')).amount`.
 fn revenue(k: &Kit) -> String {
     k.bal(&pr("revenue"))
 }
-
-// ── post-recipe-door.pg.test.ts ──────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn pg_books_the_purchase_once_with_custody_off_under_the_business_key_the_receipt_is_the_booked_entries()
@@ -140,13 +112,11 @@ fn pg_books_the_purchase_once_with_custody_off_under_the_business_key_the_receip
 fn pg_crash_after_the_ledger_committed_but_before_the_caller_heard_the_retry_is_the_same_key_and_books_nothing_twice()
  {
     let Some((_db, k)) = door() else { return };
-    // The first attempt commits and its answer is lost on the way back; the client retries the same bytes, signed anew.
     let lost = booked(post_recipe(&k, &pr("purchase")));
     let tx = booked(post_recipe(&k, &pr("purchase")));
     assert_eq!(s(&tx, "txId"), s(&lost, "txId"));
     assert_eq!(k.rows(&key()), 1);
     assert_eq!(k.tx(&key()).unwrap().0, s(&tx, "txId"));
-    // And the caller asking again later (a restart) still gets the same transaction.
     assert_eq!(
         s(&booked(post_recipe(&k, &pr("purchase"))), "txId"),
         s(&tx, "txId")
@@ -179,7 +149,6 @@ fn pg_the_same_key_with_a_different_body_is_refused_409_idempotency_conflict_the
     let tx = booked(post_recipe(&k, &pr("purchase")));
     let (status, err) = post_recipe(&k, &pr("purchaseOther"));
     assert_eq!(code(&err).as_deref(), Some(IDEMPOTENCY_CONFLICT));
-    // Never read as a refusal: `classifyPostOutcome` reads a 409 as 'unknown' (the key is taken).
     assert_eq!(status, 409);
     assert_eq!(k.rows(&key()), 1);
     assert_eq!(k.tx(&key()).unwrap().0, s(&tx, "txId"));
@@ -200,7 +169,6 @@ fn pg_frozen_refused_412_a_definite_refusal_nothing_booked_after_the_thaw_the_sa
     .unwrap();
     let (status, err) = post_recipe(&k, &pr("purchase"));
     assert_eq!(code(&err).as_deref(), Some(FROZEN));
-    // `classifyPostOutcome` reads a 412 as 'refused'.
     assert_eq!(status, 412);
     assert_eq!(k.rows(&key()), 0);
 
@@ -259,12 +227,9 @@ fn pg_a_body_the_door_refuses_never_reaches_the_book_sent_raw_over_the_port() {
     assert_eq!(k.rows(&key()), 0);
 }
 
-// ── post-recipe-door.test.ts: what it books ──────────────────────────────────────────────────────────────────────
-
 #[test]
 fn books_the_purchase_under_its_business_key_and_answers_the_booked_entries_as_decimal_strings() {
     let Some((_db, k)) = door() else { return };
-    // The door itself checks its reply against the record's output (`postRecipeReply`) before it answers.
     let reply = booked(post_recipe(&k, &pr("purchase")));
     assert_eq!(s(&reply, "idempotencyKey"), key());
     assert_eq!(s(&reply, "module"), "academy");
@@ -290,7 +255,6 @@ fn books_a_retry_of_the_same_call_the_first_answer_was_lost_returns_the_same_tra
     let again = booked(post_recipe(&k, &pr("purchase")));
     assert_eq!(s(&again, "txId"), s(&first, "txId"));
     assert_eq!(s(&again, "hash"), s(&first, "hash"));
-    // Both calls reached the book under the one key, which holds one transaction.
     assert_eq!(k.rows(&s(&first, "idempotencyKey")), 1);
     assert_eq!(revenue(&k), "2.5");
 }
@@ -329,9 +293,6 @@ fn books_the_refund_after_the_purchase_revenue_back_to_zero_the_wallet_back_to_z
     assert_eq!(revenue(&k), "0");
 }
 
-// ── post-recipe-door.test.ts: the property ───────────────────────────────────────────────────────────────────────
-
-/// What a book holds under a key, with the per-book ids taken out (the test's `shape`).
 fn shape(k: &Kit, key: &str) -> Option<String> {
     let (_, meta) = k.tx(key)?;
     let mut c = postgres::Client::connect(&k_url(k), postgres::NoTls).unwrap();
@@ -374,7 +335,6 @@ fn k_url(k: &Kit) -> String {
     k.url()
 }
 
-/// A reply's `[assetId, direction, amount, balanceAfter]` per entry (the test's `strip`).
 fn strip(reply: &Json) -> Vec<[String; 4]> {
     list(reply, "entries")
         .iter()
@@ -389,8 +349,6 @@ fn strip(reply: &Json) -> Vec<[String; 4]> {
         .collect()
 }
 
-/// One run: its purchase and refund through `postRecipe` on one book, and the posts `recipes[name](input)` builds
-/// through `post` on another; whether the purchase booked.
 fn run(n: usize, call: &Json) -> bool {
     let (Some((_a, via_recipe)), Some((_b, via_post))) = (door(), door()) else {
         panic!("run {n}: no book")
@@ -401,8 +359,6 @@ fn run(n: usize, call: &Json) -> bool {
     let (p1, p2) = (get("purchasePost"), get("refundPost"));
     let b1 = via_post.keyed("svc-academy", "/trpc/post", &p1);
     let b2 = via_post.keyed("svc-academy", "/trpc/post", &p2);
-    // The same answer on both doors, refusals included (a purchase into a partner reserve is refused by the book on
-    // both: a reserve never shows less than nothing of ours).
     assert_eq!(
         [a1.0, a2.0],
         [b1.0, b2.0],
@@ -437,7 +393,6 @@ fn run(n: usize, call: &Json) -> bool {
         s(&p2, "idempotencyKey"),
         "run {n}"
     );
-    // Same reply on both doors, ids aside.
     assert_eq!(strip(&a1.1), strip(&b1.1), "run {n}");
     assert_eq!(strip(&a2.1), strip(&b2.1), "run {n}");
     assert_eq!(
@@ -476,12 +431,9 @@ fn property_for_random_valid_purchases_and_their_refunds_the_two_doors_leave_the
             .collect();
         handles.into_iter().map(|h| h.join().unwrap()).sum()
     });
-    // Most runs book (a treasury wallet may go below zero): the property is not only refusals agreeing.
     assert!(booked > 20, "only {booked} of 60 runs booked");
     println!("postRecipe property: 60 runs, {booked} booked on both doors");
 }
-
-// ── svc-bank's recipes ───────────────────────────────────────────────────────────────────────────────────────────
 
 const PAYER: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const PAYEE: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -514,7 +466,6 @@ fn call(recipe: &str, input: Json) -> Json {
     Json::obj([("recipe", Json::str(recipe)), ("input", input)])
 }
 
-/// svc-bank's p2p transfer of 12.5 USDC from PAYER to PAYEE.
 fn transfer() -> Json {
     call(
         "bankTransfer",
@@ -530,7 +481,6 @@ fn transfer() -> Json {
     )
 }
 
-/// A hold, release or return of 12.5 USDC PAYEE received (`extra` adds the outcome's own fields).
 fn received(recipe: &str, hold_id: &str, extra: &[(&str, Json)]) -> Json {
     let mut fields = vec![
         ("holdId", Json::str(hold_id)),
@@ -545,7 +495,6 @@ fn received(recipe: &str, hold_id: &str, extra: &[(&str, Json)]) -> Json {
     )
 }
 
-/// The door with svc-bank's and svc-academy's keys, over a book where PAYER holds 100 USDC.
 fn bank_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
@@ -611,13 +560,11 @@ fn bank_books_one_of_each_recipe_once_under_its_business_key_and_the_balances_mo
             ("debit".to_owned(), "12.5".to_owned())
         ]
     );
-    // A retry after a lost reply is the same key and body: the same transaction, nothing booked twice.
     assert_eq!(s(&booked(bank(&k, &transfer())), "txId"), s(&tx, "txId"));
     assert_eq!(k.rows(&key), 1);
     assert_eq!(k.bal(&available(PAYER)), "87.5");
     assert_eq!(k.bal(&available(PAYEE)), "12.5");
 
-    // Held, then released whole: the pot fills and empties, the recipient's available comes back.
     let held = booked(bank(&k, &received("payReceivedHold", HOLD, &[])));
     assert_eq!(s(&held, "idempotencyKey"), format!("pay.recv.hold:{HOLD}"));
     assert_eq!(k.bal(&available(PAYEE)), "0");
@@ -630,7 +577,6 @@ fn bank_books_one_of_each_recipe_once_under_its_business_key_and_the_balances_mo
     );
     assert_eq!(k.bal(&pot(PAYEE, HOLD)), "0");
     assert_eq!(k.bal(&available(PAYEE)), "12.5");
-    // One outcome per hold: a return after the release finds the pot empty.
     let returned = [
         ("heldAmount", Json::str("12.5")),
         ("payerUserId", Json::str(PAYER)),
@@ -642,7 +588,6 @@ fn bank_books_one_of_each_recipe_once_under_its_business_key_and_the_balances_mo
     );
     assert_eq!(k.rows(&format!("pay.recv.return:{HOLD}")), 0);
 
-    // A second hold, returned to the payer by a ruling.
     booked(bank(&k, &received("payReceivedHold", SECOND_HOLD, &[])));
     let back = booked(bank(
         &k,
@@ -711,8 +656,6 @@ fn bank_a_service_other_than_svc_bank_may_not_post_svc_banks_recipes_403_nothing
     assert_eq!(k.bal(&available(PAYER)), "100");
 }
 
-// ── svc-bank's earn pools ────────────────────────────────────────────────────────────────────────────────────────
-
 const POOL: &str = "99999999-9999-4999-8999-999999999999";
 const POSITION: &str = "aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -725,22 +668,18 @@ fn usdc(owner_type: &str, owner_id: &str) -> Json {
     ])
 }
 
-/// `earnPoolReserve(POOL, 'USDC')`.
 fn reserve() -> Json {
     usdc("module", &format!("bank:earn:{POOL}"))
 }
 
-/// `houseFees('bank', 'USDC')`.
 fn bank_fees() -> Json {
     usdc("house", "fees:bank")
 }
 
-/// `earnStakeAccount(PAYER, 'USDC', POSITION)`.
 fn stake() -> Json {
     account(PAYER, "stake", Some(&format!("bank:earn:{POSITION}")))
 }
 
-/// The bank's own fee revenue holds `amount` USDC (no customer balance moves, so it books with the layer off too).
 fn seed_bank_fees(k: &Kit, amount: &str) {
     k.engine(&Json::obj([
         ("idempotencyKey", Json::str("deposit:test:bank-fees")),
@@ -822,7 +761,6 @@ fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_un
     };
     seed_bank_fees(&k, "10");
 
-    // The pool's reserve is funded from the bank's own fee revenue; a retry is the same transaction.
     let fund_key = format!("bank.earn.fund:{POOL}:treasury-2026-11");
     let funded = booked(bank(&k, &fund("treasury-2026-11", "10")));
     assert_eq!(s(&funded, "idempotencyKey"), fund_key);
@@ -835,7 +773,6 @@ fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_un
     assert_eq!(k.bal(&bank_fees()), "0");
     assert_eq!(k.bal(&reserve()), "10");
 
-    // A position: PAYER's available into PAYER's own stake pot for it.
     let deposit = booked(bank(&k, &position("earnDeposit", "40")));
     assert_eq!(
         s(&deposit, "idempotencyKey"),
@@ -851,7 +788,6 @@ fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_un
     assert_eq!(k.bal(&available(PAYER)), "60");
     assert_eq!(k.bal(&stake()), "40");
 
-    // One day's interest for the pool: the reserve down by the total, each person up by theirs; once per pool and day.
     let day = interest("2026-11-22", &[(PAYER, "0.5"), (PAYEE, "0.25")]);
     let day_key = format!("bank.interest:{POOL}:2026-11-22");
     let paid = booked(bank(&k, &day));
@@ -867,7 +803,6 @@ fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_un
     );
     assert_eq!(s(&booked(bank(&k, &day)), "txId"), s(&paid, "txId"));
     assert_eq!(k.rows(&day_key), 1);
-    // The same day paid differently is refused: the first accrual stands.
     let (status, refused) = bank(&k, &interest("2026-11-22", &[(PAYER, "1")]));
     assert_eq!(
         (status, code(&refused).as_deref()),
@@ -877,7 +812,6 @@ fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_un
     assert_eq!(k.bal(&available(PAYER)), "60.5");
     assert_eq!(k.bal(&available(PAYEE)), "0.25");
 
-    // A day the reserve cannot cover is refused by the book: interest is never minted.
     let (status, refused) = bank(&k, &interest("2026-11-23", &[(PAYER, "9.26")]));
     assert_eq!(
         (status, code(&refused).as_deref()),
@@ -886,7 +820,6 @@ fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_un
     assert_eq!(k.rows(&format!("bank.interest:{POOL}:2026-11-23")), 0);
     assert_eq!(k.bal(&reserve()), "9.25");
 
-    // The position closes: the principal back to available, the pot empty.
     let withdraw = booked(bank(&k, &position("earnWithdraw", "40")));
     assert_eq!(
         s(&withdraw, "idempotencyKey"),
@@ -944,7 +877,6 @@ fn bank_earn_with_the_custody_layer_off_a_pool_is_funded_but_no_customer_balance
         return;
     };
     seed_bank_fees(&k, "10");
-    // The bank's own money moving into its own reserve touches no customer: it books at launch.
     booked(bank(&k, &fund("treasury-2026-11", "10")));
     assert_eq!(k.bal(&reserve()), "10");
     for (body, key) in [
@@ -997,11 +929,8 @@ fn bank_earn_a_service_other_than_svc_bank_may_not_post_the_earn_recipes_403_not
     assert_eq!(k.bal(&available(PAYER)), "100");
 }
 
-// ── svc-campaigns' rewards on the door ───────────────────────────────────────────────────────────────────────────
-
 const CAMPAIGN: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
-/// The door with svc-campaigns' own key, the custody layer off (as at launch), and the rewards engine holding `100` USDC.
 fn campaigns_door() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
@@ -1101,7 +1030,6 @@ fn campaigns_funds_owes_and_reclaims_a_reward_and_locks_and_forfeits_another_eac
     ]);
     booked(campaigns(&k, &fund));
     let first = booked(campaigns(&k, &owe(ceiling.clone())));
-    // A retry of the same call is the same transaction.
     let again = booked(campaigns(&k, &owe(ceiling)));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
     assert_eq!(k.rows(&format!("campaigns:owe:{}", reward_id())), 1);
@@ -1145,7 +1073,6 @@ fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service
     let Some((_db, k)) = campaigns_door() else {
         return;
     };
-    // The lock binding reads the book on this door too: an outcome with no lock behind it books nothing.
     let unbound = format!("task:{CAMPAIGN}:{USER}:never-locked");
     let (status, body) = campaigns(&k, &lock("campaignRewardUnlock", &unbound));
     assert_eq!(
@@ -1155,7 +1082,6 @@ fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service
         body.compact()
     );
     assert_eq!(k.rows(&format!("campaigns:unlock:{unbound}")), 0);
-    // An unset ceiling refuses with its own code, and nothing is owed.
     let unset = Json::obj([("perCampaign", Json::Null), ("total", Json::str("1000"))]);
     let (status, body) = campaigns(&k, &owe(unset));
     assert_eq!(
@@ -1176,7 +1102,6 @@ fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service
         body.compact()
     );
     assert_eq!(k.rows(&format!("campaigns:owe:{}", reward_id())), 0);
-    // svc-academy holds no grant for svc-campaigns' recipes.
     let (status, body) = k.keyed(
         "svc-academy",
         "/trpc/postRecipe",
@@ -1191,13 +1116,10 @@ fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service
     assert_eq!(k.rows(&format!("campaigns:lock:{unbound}")), 0);
 }
 
-// ── svc-p2p's escrow ─────────────────────────────────────────────────────────────────────────────────────────────
-
 const TRADE: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const P2P_SELLER: &str = "11111111-1111-4111-8111-111111111111";
 const P2P_BUYER: &str = "33333333-3333-4333-8333-333333333333";
 
-/// The door with svc-p2p's own key; with the custody layer on, the seller holds `40` USDT.
 fn p2p_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
@@ -1233,7 +1155,6 @@ fn p2p_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     Some((db, k))
 }
 
-/// A USDT account: `available`, or the trade's own `escrow` pot when `purpose` names it.
 fn usdt(owner_type: &str, owner_id: &str, purpose: &str) -> Json {
     let mut fields = vec![
         ("ownerType", Json::str(owner_type)),
@@ -1280,8 +1201,6 @@ fn p2p_locks_and_releases_a_trade_once_with_the_fee_and_refuses_a_lock_short_of_
         return;
     };
     let pot = usdt("user", P2P_SELLER, &format!("trade:{TRADE}"));
-    // A lock above what the seller holds: a definite funds refusal, with every field svc-p2p's client checks before it
-    // voids the trade (`definitiveFundsRefusal`), and nothing booked.
     let (status, body) = p2p(&k, &escrow("escrowLock", "100", None));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -1307,14 +1226,12 @@ fn p2p_locks_and_releases_a_trade_once_with_the_fee_and_refuses_a_lock_short_of_
         ("100".to_owned(), "40".to_owned())
     );
     assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 0);
-    // The lock the seller can cover books once; a retry is the same transaction.
     let lock = escrow("escrowLock", "40", None);
     let first = booked(p2p(&k, &lock));
     let again = booked(p2p(&k, &lock));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
     assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 1);
     assert_eq!(k.bal(&pot), "40");
-    // The release pays the buyer the pot less 30 bps, rounded up for the house.
     let release = escrow("escrowRelease", "40", Some(("feeBps", Json::int(30))));
     booked(p2p(&k, &release));
     booked(p2p(&k, &release));
@@ -1333,7 +1250,6 @@ fn p2p_locks_and_releases_a_trade_once_with_the_fee_and_refuses_a_lock_short_of_
             "0".to_owned()
         )
     );
-    // A machine refund reason is refused before the book.
     let (status, body) = p2p(
         &k,
         &escrow(
@@ -1349,7 +1265,6 @@ fn p2p_locks_and_releases_a_trade_once_with_the_fee_and_refuses_a_lock_short_of_
         body.compact()
     );
     assert_eq!(k.rows(&format!("p2p.escrow.refund:{TRADE}")), 0);
-    // svc-academy holds no grant for svc-p2p's escrow.
     let (status, body) = k.keyed(
         "svc-academy",
         "/trpc/postRecipe",
@@ -1378,15 +1293,12 @@ fn p2p_escrow_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_n
     assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 0);
 }
 
-// ── svc-market's purchases ───────────────────────────────────────────────────────────────────────────────────────
-
 const PURCHASE: &str = "12121212-1212-4212-8212-121212121212";
 const HELD_PURCHASE: &str = "56565656-5656-4656-8656-565656565656";
 const LISTING: &str = "34343434-3434-4434-8434-343434343434";
 const MARKET_BUYER: &str = "11111111-1111-4111-8111-111111111111";
 const MARKET_SELLER: &str = "33333333-3333-4333-8333-333333333333";
 
-/// The door with svc-market's own key; with the custody layer on, the buyer holds `40` USDT.
 fn market_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
@@ -1425,7 +1337,6 @@ fn market_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     Some((db, k))
 }
 
-/// A market recipe's call for one purchase of the listing by the buyer, in USDT, with the recipe's own fields.
 fn market_call(recipe: &str, purchase: &str, fields: &[(&str, Json)]) -> Json {
     let mut input = vec![
         ("purchaseId", Json::str(purchase)),
@@ -1453,7 +1364,6 @@ fn market_a_sale_and_a_held_purchase_book_once_with_the_commission_rounded_down_
     let buyer = usdt("user", MARKET_BUYER, "");
     let seller = usdt("user", MARKET_SELLER, "");
     let house = usdt("house", "fees:market", "");
-    // A sale above what the buyer holds is refused for funds, and nothing is booked.
     let sale = |price: &str| {
         market_call(
             "marketPurchase",
@@ -1473,7 +1383,6 @@ fn market_a_sale_and_a_held_purchase_book_once_with_the_commission_rounded_down_
         body.compact()
     );
     assert_eq!(k.rows(&format!("market.purchase:{PURCHASE}")), 0);
-    // 15 at 333 bps: the commission 0.4995 goes to the house, 14.5005 to the seller; a retry is the same transaction.
     let first = booked(market(&k, &sale("15")));
     let again = booked(market(&k, &sale("15")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -1482,7 +1391,6 @@ fn market_a_sale_and_a_held_purchase_book_once_with_the_commission_rounded_down_
         (k.bal(&buyer), k.bal(&seller), k.bal(&house)),
         ("25".to_owned(), "14.5005".to_owned(), "0.4995".to_owned())
     );
-    // A held purchase: 25 into its own pot, once.
     let pot = usdt(
         "user",
         MARKET_BUYER,
@@ -1500,7 +1408,6 @@ fn market_a_sale_and_a_held_purchase_book_once_with_the_commission_rounded_down_
         (k.bal(&buyer), k.bal(&pot)),
         ("0".to_owned(), "25".to_owned())
     );
-    // A release that would leave part of the pot behind is refused before the book.
     let release = |amount: &str| {
         market_call(
             "marketPurchaseRelease",
@@ -1522,7 +1429,6 @@ fn market_a_sale_and_a_held_purchase_book_once_with_the_commission_rounded_down_
         body.compact()
     );
     assert_eq!(k.rows(&format!("market:release:{HELD_PURCHASE}")), 0);
-    // The whole pot: 1.25 to the house at 500 bps, 23.75 to the seller, once.
     booked(market(&k, &release("25")));
     booked(market(&k, &release("25")));
     assert_eq!(k.rows(&format!("market:release:{HELD_PURCHASE}")), 1);
@@ -1530,7 +1436,6 @@ fn market_a_sale_and_a_held_purchase_book_once_with_the_commission_rounded_down_
         (k.bal(&pot), k.bal(&seller), k.bal(&house)),
         ("0".to_owned(), "38.2505".to_owned(), "1.7495".to_owned())
     );
-    // A refund of an emptied pot is refused by the book; svc-p2p holds no grant for svc-market's purchases.
     let refund = market_call(
         "marketPurchaseRefund",
         HELD_PURCHASE,
@@ -1609,12 +1514,9 @@ fn market_a_purchase_moves_a_customer_balance_so_the_custody_layer_off_refuses_i
     assert_eq!(k.rows(&format!("market:hold:{HELD_PURCHASE}")), 0);
 }
 
-// ── svc-trade's builder fees and own-funds sweep ─────────────────────────────────────────────────────────────────────
-
 const TRADE_USER: &str = "11111111-1111-4111-8111-111111111111";
 const SWEEP_TX: &str = "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
 
-/// The door with svc-trade's own key, the custody layer off: these recipes move only our own money.
 fn trade_door() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
@@ -1632,7 +1534,6 @@ fn trade(k: &Kit, body: &Json) -> (u16, Json) {
     k.keyed("svc-trade", "/trpc/postRecipe", body)
 }
 
-/// One `ownFundsMove` from our builder account at the venue to our wallet, of `arrived`, with the venue's fee `fee`.
 fn sweep(arrived: &str, fee: &str) -> Json {
     call(
         "ownFundsMove",
@@ -1680,7 +1581,6 @@ fn trade_a_builder_fee_earned_collected_and_swept_books_once_each_with_the_custo
         "own-funds-cost:venue-withdrawal-fee:test-venue-sim",
         "",
     );
-    // Earned on one venue fill: house builder-fee revenue up, what the venue owes us down; a retry is the same transaction.
     let earn = call(
         "builderFeeEarn",
         Json::obj([
@@ -1704,7 +1604,6 @@ fn trade_a_builder_fee_earned_collected_and_swept_books_once_each_with_the_custo
         (k.bal(&house), k.bal(&owed)),
         ("10.25".to_owned(), "-10.25".to_owned())
     );
-    // Collected: one claim the venue paid us; the receivable is back to zero and our builder account holds it.
     let claim = call(
         "builderFeeReceive",
         Json::obj([
@@ -1721,7 +1620,6 @@ fn trade_a_builder_fee_earned_collected_and_swept_books_once_each_with_the_custo
         (k.bal(&owed), k.bal(&builder)),
         ("0".to_owned(), "-10.25".to_owned())
     );
-    // A sweep of more than the builder account holds is refused by the book, and nothing is booked.
     let key = format!("own-funds-move:venue-builder-account:test-venue-sim:USDT:{SWEEP_TX}");
     let (status, body) = trade(&k, &sweep("10", "1"));
     assert_eq!(
@@ -1731,7 +1629,6 @@ fn trade_a_builder_fee_earned_collected_and_swept_books_once_each_with_the_custo
         body.compact()
     );
     assert_eq!(k.rows(&key), 0);
-    // The sweep as the venue paid it: 10 arrived and 0.25 was the venue's fee; the builder account is empty, once.
     let first = booked(trade(&k, &sweep("10", "0.25")));
     let again = booked(trade(&k, &sweep("10", "0.25")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -1740,7 +1637,6 @@ fn trade_a_builder_fee_earned_collected_and_swept_books_once_each_with_the_custo
         (k.bal(&builder), k.bal(&wallet), k.bal(&fee_paid)),
         ("0".to_owned(), "-10".to_owned(), "-0.25".to_owned())
     );
-    // svc-market holds no grant for svc-trade's builder fees.
     let (status, body) = k.keyed("svc-market", "/trpc/postRecipe", &claim);
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -1750,8 +1646,6 @@ fn trade_a_builder_fee_earned_collected_and_swept_books_once_each_with_the_custo
     );
 }
 
-/// `feeShareOwe` of `amount` on venue fill `fill` for the lead, at `bps` (`None`: the owner's rate unset), of a builder fee of
-/// `fee`.
 fn owe_share(fill: &str, fee: &str, bps: Option<f64>, amount: &str) -> Json {
     call(
         "feeShareOwe",
@@ -1793,7 +1687,6 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         &format!("trade:fee-share-owed:lead-trader.{TRADE_USER}"),
         "",
     );
-    // Our builder fee of 10.25 on a copied fill, earned and collected (as `trade_a_builder_fee_...` books it).
     booked(trade(
         &k,
         &call(
@@ -1824,7 +1717,6 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         )
     };
     let fund_key = "fee-share:budget-fund:test-venue-sim:claim-1";
-    // More than the claim collected is refused with the fee share's own code, and nothing is booked.
     let (status, body) = trade(&k, &fund("10.250000000000000001"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -1833,7 +1725,6 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         body.compact()
     );
     assert_eq!(k.rows(fund_key), 0);
-    // The claim's set-aside for the lead's share books once: revenue down, the venue's budget up; a retry is the same transaction.
     let first = booked(trade(&k, &fund("2.05")));
     let again = booked(trade(&k, &fund("2.05")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -1842,7 +1733,6 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         (k.bal(&house), k.bal(&budget)),
         ("8.2".to_owned(), "2.05".to_owned())
     );
-    // While the owner's rate is unset nothing is owed, with its own code.
     let owe_key = format!(
         "fee-share:builder-fee:test-venue-sim:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:9001:lead-trader:{TRADE_USER}"
     );
@@ -1853,7 +1743,6 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         "{}",
         body.compact()
     );
-    // One unit past the rate's share of the fee is refused with its own code.
     let (status, body) = trade(
         &k,
         &owe_share("9001", "10.25", Some(2000.0), "2.050000000000000001"),
@@ -1865,7 +1754,6 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         body.compact()
     );
     assert_eq!(k.rows(&owe_key), 0);
-    // The share at the rate exactly books once: the budget back to zero, what we owe the lead up.
     let first = booked(trade(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")));
     let again = booked(trade(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -1874,7 +1762,6 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         (k.bal(&budget), k.bal(&owed)),
         ("0".to_owned(), "2.05".to_owned())
     );
-    // A share the budget cannot cover is refused by the book, and nothing is booked.
     let (status, body) = trade(&k, &owe_share("9002", "10.25", Some(2000.0), "1"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -1888,7 +1775,6 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         )),
         0
     );
-    // svc-market holds no grant for svc-trade's fee shares.
     let (status, body) = k.keyed("svc-market", "/trpc/postRecipe", &fund("2.05"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -1898,15 +1784,12 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
     );
 }
 
-// ── svc-trade's house-maker quotes (OTC and the market maker's seed book) ───────────────────────────────────────────
-
 const QUOTE_TAKER: &str = "22222222-2222-4222-8222-222222222222";
 const TAKER_ORDER: &str = "0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 const MM_ORDER: &str = "1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 const MM_ORDER_2: &str = "3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 const QUOTE_FILL: &str = "2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 
-/// An account in any asset: `available`, or a `hold` for one order when `order` names it.
 fn quote_account(owner_type: &str, owner_id: &str, asset_id: &str, order: &str) -> Json {
     let mut fields = vec![
         ("ownerType", Json::str(owner_type)),
@@ -1927,7 +1810,6 @@ fn quote_account(owner_type: &str, owner_id: &str, asset_id: &str, order: &str) 
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 
-/// Money into `to` from a rail, booked on the engine as the test's own setup.
 fn seed_quote(k: &Kit, key: &str, to: Json, asset_id: &str, amount: &str) {
     k.engine(&Json::obj([
         ("idempotencyKey", Json::str(key)),
@@ -1954,7 +1836,6 @@ fn seed_quote(k: &Kit, key: &str, to: Json, asset_id: &str, amount: &str) {
     ]));
 }
 
-/// The door with svc-trade's own key and the custody layer as given.
 fn quote_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
@@ -2017,7 +1898,6 @@ fn trade_a_house_maker_quote_holds_both_sides_fills_once_and_a_seed_hold_is_rele
         "BTC",
         "0.002",
     );
-    // The house holds its side first (OTC's order): once, a retry the same transaction.
     let first = booked(trade(&k, &mm_hold(MM_ORDER, "0.001")));
     let again = booked(trade(&k, &mm_hold(MM_ORDER, "0.001")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -2026,7 +1906,6 @@ fn trade_a_house_maker_quote_holds_both_sides_fills_once_and_a_seed_hold_is_rele
         (k.bal(&mm_btc), k.bal(&mm_hold_1)),
         ("0.001".to_owned(), "0.001".to_owned())
     );
-    // A customer hold past what they hold is refused by the book, and nothing is booked.
     let (status, body) = trade(&k, &customer_hold("100.000000000000000001"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2035,14 +1914,11 @@ fn trade_a_house_maker_quote_holds_both_sides_fills_once_and_a_seed_hold_is_rele
         body.compact()
     );
     assert_eq!(k.rows(&format!("order.hold:{TAKER_ORDER}")), 0);
-    // The customer's side books once.
     booked(trade(&k, &customer_hold("100")));
     assert_eq!(
         (k.bal(&taker_usdt), k.bal(&taker_hold)),
         ("0".to_owned(), "100".to_owned())
     );
-    // The fill: both holds emptied, the customer's BTC and the house's USDT up, no fee legs at zero bps; a retry books
-    // nothing twice.
     let fill = call(
         "marketMakerMakerFill",
         Json::obj([
@@ -2078,7 +1954,6 @@ fn trade_a_house_maker_quote_holds_both_sides_fills_once_and_a_seed_hold_is_rele
             "100".to_owned()
         )
     );
-    // A seed hold past the house's inventory is refused, and nothing is booked.
     let (status, body) = trade(&k, &mm_hold(MM_ORDER_2, "0.002"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2087,7 +1962,6 @@ fn trade_a_house_maker_quote_holds_both_sides_fills_once_and_a_seed_hold_is_rele
         body.compact()
     );
     assert_eq!(k.rows(&format!("order.hold.mm:{MM_ORDER_2}")), 0);
-    // A seed hold the engine rejected is released once, under its sequence.
     booked(trade(&k, &mm_hold(MM_ORDER_2, "0.001")));
     let release = call(
         "marketMakerOrderHoldRelease",
@@ -2106,7 +1980,6 @@ fn trade_a_house_maker_quote_holds_both_sides_fills_once_and_a_seed_hold_is_rele
         (k.bal(&mm_btc), k.bal(&mm_hold_2)),
         ("0.001".to_owned(), "0".to_owned())
     );
-    // svc-market holds no grant for svc-trade's quotes.
     let (status, body) = k.keyed(
         "svc-market",
         "/trpc/postRecipe",
@@ -2133,9 +2006,7 @@ fn trade_a_house_maker_quote_with_the_custody_layer_off_holds_the_house_side_and
         "BTC",
         "0.001",
     );
-    // The house's own inventory moves with the layer off.
     booked(trade(&k, &mm_hold(MM_ORDER, "0.001")));
-    // The customer's hold moves a customer balance: refused 412, nothing booked.
     let (status, body) = trade(&k, &customer_hold("100"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2173,7 +2044,6 @@ fn trade_a_convert_the_house_cannot_cover_releases_the_customer_hold_once() {
         "USDT",
         "100",
     );
-    // Convert holds the customer's side first, then the house's: the house holds no BTC, so its hold is refused.
     booked(trade(&k, &customer_hold("100")));
     let (status, body) = trade(&k, &mm_hold(MM_ORDER, "0.001"));
     assert_eq!(
@@ -2183,7 +2053,6 @@ fn trade_a_convert_the_house_cannot_cover_releases_the_customer_hold_once() {
         body.compact()
     );
     assert_eq!(k.rows(&format!("order.hold.mm:{MM_ORDER}")), 0);
-    // A release past what the hold holds is refused, and nothing is booked.
     let (status, body) = trade(&k, &customer_hold_release("100.000000000000000001"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2192,7 +2061,6 @@ fn trade_a_convert_the_house_cannot_cover_releases_the_customer_hold_once() {
         body.compact()
     );
     assert_eq!(k.rows(&format!("order.release:{TAKER_ORDER}:0")), 0);
-    // The customer's hold goes back once; a retry is the same transaction.
     let first = booked(trade(&k, &customer_hold_release("100")));
     let again = booked(trade(&k, &customer_hold_release("100")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -2201,7 +2069,6 @@ fn trade_a_convert_the_house_cannot_cover_releases_the_customer_hold_once() {
         (k.bal(&taker_usdt), k.bal(&taker_hold)),
         ("100".to_owned(), "0".to_owned())
     );
-    // svc-market holds no grant for Convert's release.
     let (status, body) = k.keyed(
         "svc-market",
         "/trpc/postRecipe",
@@ -2220,7 +2087,6 @@ fn trade_a_convert_release_with_the_custody_layer_off_is_refused() {
     let Some((_db, k)) = quote_door(false) else {
         return;
     };
-    // The release moves a customer balance: refused 412, nothing booked.
     let (status, body) = trade(&k, &customer_hold_release("100"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2231,7 +2097,6 @@ fn trade_a_convert_release_with_the_custody_layer_off_is_refused() {
     assert_eq!(k.rows(&format!("order.release:{TAKER_ORDER}:0")), 0);
 }
 
-/// `futuresInsuranceTopup` of `amount` USDT under the operator's request id `topup-1`.
 fn insurance_topup(amount: &str) -> Json {
     call(
         "futuresInsuranceTopup",
@@ -2253,7 +2118,6 @@ fn trade_a_insurance_topup_books_once_from_trade_fees_with_the_custody_layer_off
     let fund = usdt("house", "insurance-fund", "");
     seed_quote(&k, "deposit:test:trade-fees", fees.clone(), "USDT", "200");
     let key = "futures.insurance.topup:topup-1";
-    // More than the trade fee pot holds is refused by the book, and nothing is booked.
     let (status, body) = trade(&k, &insurance_topup("200.000000000000000001"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2262,7 +2126,6 @@ fn trade_a_insurance_topup_books_once_from_trade_fees_with_the_custody_layer_off
         body.compact()
     );
     assert_eq!(k.rows(key), 0);
-    // Our own money only, so it books with the custody layer off: once, a retry the same transaction.
     let first = booked(trade(&k, &insurance_topup("80")));
     let again = booked(trade(&k, &insurance_topup("80")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -2271,7 +2134,6 @@ fn trade_a_insurance_topup_books_once_from_trade_fees_with_the_custody_layer_off
         (k.bal(&fees), k.bal(&fund)),
         ("120".to_owned(), "80".to_owned())
     );
-    // svc-market holds no grant for it.
     let (status, body) = market(&k, &insurance_topup("1"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2283,7 +2145,6 @@ fn trade_a_insurance_topup_books_once_from_trade_fees_with_the_custody_layer_off
 
 const PROFIT_ID: &str = "close-7f3c:profit";
 
-/// `futuresRealizeProfit` of `amount` USDT to `TRADE_USER` under the profit id `close-7f3c:profit`.
 fn futures_profit(amount: &str) -> Json {
     call(
         "futuresRealizeProfit",
@@ -2309,7 +2170,6 @@ fn trade_a_futures_profit_is_paid_from_the_clearing_pot_once_and_a_short_pot_is_
     let winner = usdt("user", TRADE_USER, "");
     seed_quote(&k, "deposit:test:futures-loss", pot.clone(), "USDT", "50");
     let key = format!("futures.profit:{PROFIT_ID}");
-    // More than the clearing pot holds is refused by the book, and nothing is booked: svc-trade owes it instead.
     let (status, body) = trade(&k, &futures_profit("50.000000000000000001"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2318,7 +2178,6 @@ fn trade_a_futures_profit_is_paid_from_the_clearing_pot_once_and_a_short_pot_is_
         body.compact()
     );
     assert_eq!(k.rows(&key), 0);
-    // The payout books once; the payout tick's retry under the same key is the same transaction.
     let first = booked(trade(&k, &futures_profit("42.5")));
     let again = booked(trade(&k, &futures_profit("42.5")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -2327,7 +2186,6 @@ fn trade_a_futures_profit_is_paid_from_the_clearing_pot_once_and_a_short_pot_is_
         (k.bal(&pot), k.bal(&winner)),
         ("7.5".to_owned(), "42.5".to_owned())
     );
-    // svc-market holds no grant for it.
     let (status, body) = market(&k, &futures_profit("1"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2342,7 +2200,6 @@ fn trade_a_futures_profit_with_the_custody_layer_off_is_refused() {
     let Some((_db, k)) = quote_door(false) else {
         return;
     };
-    // The payout moves a customer balance: refused 412, nothing booked.
     let (status, body) = trade(&k, &futures_profit("1"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2356,7 +2213,6 @@ fn trade_a_futures_profit_with_the_custody_layer_off_is_refused() {
 const CLOSE_POSITION: &str = "3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 const CLOSE_ROOT: &str = "fill:BTC-PERP:7:3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 
-/// `TRADE_USER`'s margin pot for `CLOSE_POSITION`: `collateral`, purpose `position:<id>`.
 fn position_pot() -> Json {
     Json::obj([
         ("ownerType", Json::str("user")),
@@ -2367,7 +2223,6 @@ fn position_pot() -> Json {
     ])
 }
 
-/// `futuresRealizeLoss` of `fromMargin` and `fromInsurance` USDT on `CLOSE_POSITION`, under `<CLOSE_ROOT>:loss`.
 fn futures_loss(from_margin: &str, from_insurance: &str) -> Json {
     call(
         "futuresRealizeLoss",
@@ -2382,7 +2237,6 @@ fn futures_loss(from_margin: &str, from_insurance: &str) -> Json {
     )
 }
 
-/// `futuresMarginRelease` of `amount` USDT with the closing fee `fee` on `CLOSE_POSITION`, under `<CLOSE_ROOT>:release`.
 fn futures_release(amount: &str, fee: &str) -> Json {
     call(
         "futuresMarginRelease",
@@ -2407,7 +2261,6 @@ fn trade_a_futures_close_legs_book_once_and_a_short_pot_or_fund_is_refused() {
     let clearing = usdt("house", "futures-loss", "");
     let owner = usdt("user", TRADE_USER, "");
     let fees = usdt("house", "fees:trade", "");
-    // The owner's 100 locked into the position's pot, as `futuresMarginLock` books it.
     seed_quote(
         &k,
         "deposit:test:position-owner",
@@ -2438,7 +2291,6 @@ fn trade_a_futures_close_legs_book_once_and_a_short_pot_or_fund_is_refused() {
     seed_quote(&k, "deposit:test:insurance-fund", fund.clone(), "USDT", "5");
     let loss_key = format!("futures.loss:{CLOSE_ROOT}:loss");
     let release_key = format!("futures.margin.release:{CLOSE_POSITION}:{CLOSE_ROOT}:release");
-    // A draw past what the insurance fund holds is refused by the book, and nothing is booked.
     let (status, body) = trade(&k, &futures_loss("60", "10"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2447,12 +2299,10 @@ fn trade_a_futures_close_legs_book_once_and_a_short_pot_or_fund_is_refused() {
         body.compact()
     );
     assert_eq!(k.rows(&loss_key), 0);
-    // The loss books once; the retry under the same key is the same transaction.
     let first = booked(trade(&k, &futures_loss("60", "2.5")));
     let again = booked(trade(&k, &futures_loss("60", "2.5")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
     assert_eq!(k.rows(&loss_key), 1);
-    // A release past what the margin pot still holds is refused, and nothing is booked.
     let (status, body) = trade(&k, &futures_release("39.75", "0.250000000000000001"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2461,7 +2311,6 @@ fn trade_a_futures_close_legs_book_once_and_a_short_pot_or_fund_is_refused() {
         body.compact()
     );
     assert_eq!(k.rows(&release_key), 0);
-    // The rest of the pot goes back to its owner and the closing fee to `trade`'s fee pot, once.
     let first = booked(trade(&k, &futures_release("39.75", "0.25")));
     let again = booked(trade(&k, &futures_release("39.75", "0.25")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -2482,7 +2331,6 @@ fn trade_a_futures_close_legs_book_once_and_a_short_pot_or_fund_is_refused() {
             "0.25".to_owned()
         )
     );
-    // svc-market holds no grant for either.
     for body in [futures_loss("1", "0"), futures_release("1", "0")] {
         let (status, body) = market(&k, &body);
         assert_eq!(
@@ -2499,7 +2347,6 @@ fn trade_a_futures_close_legs_with_the_custody_layer_off_are_refused() {
     let Some((_db, k)) = quote_door(false) else {
         return;
     };
-    // Both move a customer's margin pot: refused 412, nothing booked.
     for (body, key) in [
         (
             futures_loss("1", "0"),
@@ -2525,7 +2372,6 @@ const MARGIN_ORDER: &str = "4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 const MARGIN_FILL: &str =
     "4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:7:3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 
-/// `TRADE_USER`'s hold for `MARGIN_ORDER`: `hold`, purpose `futures-order:<id>`.
 fn order_margin_pot() -> Json {
     Json::obj([
         ("ownerType", Json::str("user")),
@@ -2539,7 +2385,6 @@ fn order_margin_pot() -> Json {
     ])
 }
 
-/// `futuresOrderMarginHold` (no sequence) or `futuresOrderMarginRelease` (`sequence`) of `amount` USDT on `MARGIN_ORDER`.
 fn futures_order_margin(recipe: &str, amount: &str, sequence: Option<f64>) -> Json {
     let mut input = vec![
         ("orderId", Json::str(MARGIN_ORDER)),
@@ -2556,7 +2401,6 @@ fn futures_order_margin(recipe: &str, amount: &str, sequence: Option<f64>) -> Js
     )
 }
 
-/// `futuresOrderMarginApply` of `amount` USDT into `CLOSE_POSITION`'s pot, with the fill's fee `fee`, under `MARGIN_FILL`.
 fn futures_apply(amount: &str, fee: &str) -> Json {
     call(
         "futuresOrderMarginApply",
@@ -2572,7 +2416,6 @@ fn futures_apply(amount: &str, fee: &str) -> Json {
     )
 }
 
-/// `futuresMarginLock` (no sequence) or `futuresMarginAdd` (`sequence`) of `amount` USDT into `CLOSE_POSITION`'s pot.
 fn futures_position_margin(recipe: &str, amount: &str, sequence: Option<f64>) -> Json {
     let mut input = vec![
         ("positionId", Json::str(CLOSE_POSITION)),
@@ -2626,7 +2469,6 @@ fn trade_a_futures_margin_books_once_and_a_short_balance_or_hold_is_refused() {
     let release_key = format!("futures.order.margin.release:{MARGIN_ORDER}:0");
     let lock_key = format!("futures.margin.lock:{CLOSE_POSITION}");
     let add_key = format!("futures.margin.add:{CLOSE_POSITION}:2");
-    // An order's hold past what its owner has is refused; within it, it books once.
     refused(
         &futures_order_margin("futuresOrderMarginHold", "100.000000000000000001", None),
         &hold_key,
@@ -2635,10 +2477,8 @@ fn trade_a_futures_margin_books_once_and_a_short_balance_or_hold_is_refused() {
         &futures_order_margin("futuresOrderMarginHold", "41", None),
         &hold_key,
     );
-    // A fill drawing past the hold is refused; the fill's margin into the position's pot and its fee book once.
     refused(&futures_apply("40.75", "0.250000000000000001"), &fill_key);
     once(&futures_apply("40", "0.25"), &fill_key);
-    // A release past what the hold has left is refused; the rest goes back once.
     refused(
         &futures_order_margin(
             "futuresOrderMarginRelease",
@@ -2651,7 +2491,6 @@ fn trade_a_futures_margin_books_once_and_a_short_balance_or_hold_is_refused() {
         &futures_order_margin("futuresOrderMarginRelease", "0.75", Some(0.0)),
         &release_key,
     );
-    // A position's lock and top-up past what the owner has are refused; within it, each books once.
     refused(
         &futures_position_margin("futuresMarginLock", "59.750000000000000001", None),
         &lock_key,
@@ -2677,7 +2516,6 @@ fn trade_a_futures_margin_books_once_and_a_short_balance_or_hold_is_refused() {
             "0.25".to_owned()
         )
     );
-    // svc-market holds no grant for any of them.
     for body in [
         futures_order_margin("futuresOrderMarginHold", "1", None),
         futures_apply("1", "0"),
@@ -2700,7 +2538,6 @@ fn trade_a_futures_margin_with_the_custody_layer_off_is_refused() {
     let Some((_db, k)) = quote_door(false) else {
         return;
     };
-    // Each moves a customer's balance: refused 412, nothing booked.
     for (body, key) in [
         (
             futures_order_margin("futuresOrderMarginHold", "1", None),
@@ -2737,7 +2574,6 @@ fn trade_a_futures_margin_with_the_custody_layer_off_is_refused() {
 const FUNDING_PAYEE_POSITION: &str = "5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
 const FUNDING_ID: &str = "BTC-PERP:2026-09-03T00:00:00.000Z:3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
 
-/// `futuresFundingPay` of `amount` USDT from `CLOSE_POSITION`'s pot (`TRADE_USER`) to `USER`'s available.
 fn futures_funding(amount: &str) -> Json {
     call(
         "futuresFundingPay",
@@ -2760,7 +2596,6 @@ fn trade_a_futures_funding_books_once_and_a_short_pot_is_refused() {
     };
     let pot = position_pot();
     let payee = usdt("user", USER, "");
-    // The payer's pot holds 10: deposited to its owner, then locked into the position.
     seed_quote(
         &k,
         "deposit:test:funding-owner",
@@ -2773,7 +2608,6 @@ fn trade_a_futures_funding_books_once_and_a_short_pot_is_refused() {
         &futures_position_margin("futuresMarginLock", "10", None),
     ));
     let key = format!("futures.funding:{FUNDING_ID}");
-    // A payment past what the payer's pot holds is refused, with nothing booked.
     let (status, reply) = trade(&k, &futures_funding("10.000000000000000001"));
     assert_eq!(
         (status, code(&reply).as_deref()),
@@ -2782,7 +2616,6 @@ fn trade_a_futures_funding_books_once_and_a_short_pot_is_refused() {
         reply.compact()
     );
     assert_eq!(k.rows(&key), 0);
-    // Within it, it books once: a retry is the same transaction.
     let first = booked(trade(&k, &futures_funding("2.5")));
     let again = booked(trade(&k, &futures_funding("2.5")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -2791,7 +2624,6 @@ fn trade_a_futures_funding_books_once_and_a_short_pot_is_refused() {
         (k.bal(&pot), k.bal(&payee)),
         ("7.5".to_owned(), "2.5".to_owned())
     );
-    // svc-market holds no grant for it.
     let (status, body) = market(&k, &futures_funding("1"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2806,7 +2638,6 @@ fn trade_a_futures_funding_with_the_custody_layer_off_is_refused() {
     let Some((_db, k)) = quote_door(false) else {
         return;
     };
-    // It moves a customer's balance: refused 412, nothing booked.
     let (status, body) = trade(&k, &futures_funding("1"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2816,8 +2647,6 @@ fn trade_a_futures_funding_with_the_custody_layer_off_is_refused() {
     );
     assert_eq!(k.rows(&format!("futures.funding:{FUNDING_ID}")), 0);
 }
-
-// ── svc-trade's spot holds: a call's attribution, and the token buyback's hold ─────────────────────────────────────
 
 const SPOT_SESSION: &str = "6c6d6e6f-7071-4273-8475-767778797a7b";
 const BUYBACK_ORDER: &str = "5a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
@@ -2872,7 +2701,6 @@ fn trade_a_spot_hold_names_who_placed_it_in_the_meta_and_a_hold_posted_raw_befor
         "100",
     );
     let key = format!("order.hold:{TAKER_ORDER}");
-    // The hold as svc-trade posted it raw before the door took it: the recipe's post with both ids stamped in its meta.
     let raw = Json::obj([
         ("idempotencyKey", Json::str(key.clone())),
         ("module", Json::str("trade")),
@@ -2902,7 +2730,6 @@ fn trade_a_spot_hold_names_who_placed_it_in_the_meta_and_a_hold_posted_raw_befor
         ),
     ]);
     let first = booked(k.keyed("svc-trade", "/trpc/post", &raw));
-    // The same hold through the door, named by the same session: the same transaction, nothing booked twice.
     let door_call = attributed(customer_hold("40"), Some(SPOT_SESSION), None);
     let again = booked(trade(&k, &door_call));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -2915,8 +2742,6 @@ fn trade_a_spot_hold_names_who_placed_it_in_the_meta_and_a_hold_posted_raw_befor
         (k.bal(&taker_usdt), k.bal(&taker_hold)),
         ("60".to_owned(), "40".to_owned())
     );
-    // The ledger judges a repeat by its legs, not its meta: another stamp under the same key answers the first
-    // transaction, and the book keeps the first stamp.
     let other = booked(trade(
         &k,
         &attributed(customer_hold("40"), None, Some("api-key-1")),
@@ -2924,7 +2749,6 @@ fn trade_a_spot_hold_names_who_placed_it_in_the_meta_and_a_hold_posted_raw_befor
     assert_eq!(s(&first, "txId"), s(&other, "txId"));
     let (_, meta) = k.tx(&key).unwrap();
     assert_eq!(meta.get("sessionId"), Some(&Json::str(SPOT_SESSION)));
-    // Other legs under the same key are refused 409; the first booking stands.
     let (status, body) = trade(
         &k,
         &attributed(customer_hold("41"), Some(SPOT_SESSION), None),
@@ -2935,7 +2759,6 @@ fn trade_a_spot_hold_names_who_placed_it_in_the_meta_and_a_hold_posted_raw_befor
         "{}",
         body.compact()
     );
-    // An attribution that names neither id never reaches the book.
     let (status, body) = trade(&k, &attributed(customer_hold("40"), None, None));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -2969,7 +2792,6 @@ fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_s
         "50",
     );
     let hold_key = format!("order.hold.buyback:{BUYBACK_ORDER}");
-    // More than the engine holds is refused, with nothing booked.
     let (status, body) = trade(
         &k,
         &attributed(
@@ -2985,7 +2807,6 @@ fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_s
         body.compact()
     );
     assert_eq!(k.rows(&hold_key), 0);
-    // It is our own money: it books with the custody layer off, once, its key and house key id on the book.
     let held = attributed(buyback_hold("50"), None, Some("house-buyback"));
     let first = booked(trade(&k, &held));
     let again = booked(trade(&k, &held));
@@ -2995,7 +2816,6 @@ fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_s
     assert_eq!(meta.get("house"), Some(&Json::str("buyback")));
     assert_eq!(meta.get("apiKeyId"), Some(&Json::str("house-buyback")));
     assert_eq!(meta.get("sessionId"), Some(&Json::Null));
-    // The unfilled remainder goes back once; a release past what the hold still holds is refused.
     let release = attributed(buyback_release("12.5", 0.0), None, Some("house-buyback"));
     booked(trade(&k, &release));
     booked(trade(&k, &release));
@@ -3018,7 +2838,6 @@ fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_s
         (k.bal(&engine), k.bal(&hold)),
         ("12.5".to_owned(), "37.5".to_owned())
     );
-    // A customer's spot hold moves a customer balance: refused 412 with the layer off.
     let (status, body) = trade(
         &k,
         &attributed(customer_hold("1"), Some(SPOT_SESSION), None),
@@ -3029,7 +2848,6 @@ fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_s
         "{}",
         body.compact()
     );
-    // svc-market holds no grant for the buyback.
     let (status, body) = market(&k, &buyback_hold("1"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -3039,12 +2857,9 @@ fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_s
     );
 }
 
-// ── svc-trade's spot fills ───────────────────────────────────────────────────────────────────────────────────────────
-
 const SPOT_MAKER: &str = "33333333-3333-4333-8333-333333333333";
 const SPOT_MAKER_ORDER: &str = "4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
 
-/// The taker buys `qty` BTC for `quote` USDT from the maker's resting ask; the maker pays no fee, the taker 20 bps.
 fn spot_fill(qty: &str, quote: &str) -> Json {
     Json::obj([
         ("fillId", Json::str(QUOTE_FILL)),
@@ -3062,7 +2877,6 @@ fn spot_fill(qty: &str, quote: &str) -> Json {
     ])
 }
 
-/// The fill's call, with the maker's session and the taker's API key stamped as each side placed its order.
 fn fill_stamped(recipe: &str, input: Json) -> Json {
     let mut body = call(recipe, input);
     if let Json::Object(fields) = &mut body {
@@ -3142,7 +2956,6 @@ fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_
         "tradeFillMakerRebate",
         with_field(spot_fill("1", "100"), "makerRebateBps", Json::Number(5.0)),
     );
-    // A rebate for a fill the ledger has not booked is refused, with nothing booked.
     let (status, body) = trade(&k, &rebate);
     assert_ne!(status, 200, "{}", body.compact());
     assert_eq!(
@@ -3152,7 +2965,6 @@ fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_
         body.compact()
     );
     assert_eq!(k.rows(&rebate_key), 0);
-    // A fill larger than the taker's hold is refused, with nothing booked.
     let (status, body) = trade(
         &k,
         &fill_stamped("tradeFill", spot_fill("1", "100.000000000000000001")),
@@ -3164,7 +2976,6 @@ fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_
         body.compact()
     );
     assert_eq!(k.rows(&fill_key), 0);
-    // The fill books once, both sides' stamps on the book.
     let fill = fill_stamped("tradeFill", spot_fill("1", "100"));
     let first = booked(trade(&k, &fill));
     let again = booked(trade(&k, &fill));
@@ -3176,7 +2987,6 @@ fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_
     assert_eq!(meta.get("takerSessionId"), Some(&Json::Null));
     assert_eq!(meta.get("takerApiKeyId"), Some(&Json::str("api-key-1")));
     assert_eq!(meta.get("makerOrderId"), Some(&Json::str(SPOT_MAKER_ORDER)));
-    // The taker's 20 bps fee is 0.002 BTC; the maker pays none.
     assert_eq!(
         (
             k.bal(&taker_hold),
@@ -3191,7 +3001,6 @@ fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_
             "100".to_owned()
         )
     );
-    // Now the rebate is bound to that fill: 5 bps of the 1 BTC the maker paid, rounded down, paid once.
     let first = booked(trade(&k, &rebate));
     let again = booked(trade(&k, &rebate));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
@@ -3199,7 +3008,6 @@ fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_
     assert_eq!(k.bal(&maker_btc), "0.0005");
     let (_, meta) = k.tx(&rebate_key).unwrap();
     assert_eq!(meta.get("makerRebate"), Some(&Json::str("500000000000000")));
-    // A stamp missing a side never reaches the book.
     let mut half = call("tradeFill", spot_fill("1", "100"));
     if let Json::Object(fields) = &mut half {
         fields.push((
@@ -3220,7 +3028,6 @@ fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_
         "{}",
         body.compact()
     );
-    // svc-market holds no grant for a spot fill.
     let (status, body) = market(&k, &fill);
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -3265,7 +3072,6 @@ fn trade_a_spot_fill_a_rebate_and_a_buyback_fill_are_refused_with_the_custody_la
         );
         assert_eq!(k.rows(&key), 0);
     }
-    // A rebate is bound to its posted fill, which the layer never let book: refused before the layer is asked.
     let (status, reply) = trade(
         &k,
         &fill_stamped(
@@ -3283,9 +3089,6 @@ fn trade_a_spot_fill_a_rebate_and_a_buyback_fill_are_refused_with_the_custody_la
     assert_eq!(k.rows(&format!("trade.fill.rebate:{QUOTE_FILL}")), 0);
 }
 
-// ── svc-trade's spot fee paid in the token (`feeCharge` in its token mode, `fee-ifc.ts`) ───────────────────────────
-
-/// One fill leg's fee in the token: `gross` IFC at the order's 20% stake discount, stamped with the order's session.
 fn token_fee(gross: &str) -> Json {
     attributed(
         call(
@@ -3316,7 +3119,6 @@ fn trade_a_token_fee_books_once_at_the_discount_with_the_stamp_and_a_short_balan
     let fees = quote_account("house", "fees:trade", "IFC", "");
     let key = format!("fee:trade:ifc:{QUOTE_FILL}:taker");
     seed_quote(&k, "deposit:test:ifc-fee", payer.clone(), "IFC", "80");
-    // 100.000000000000000001 gross at 20% charges 80.000000000000000001 less a discount rounded up: more than 80 held.
     let (status, body) = trade(&k, &token_fee("100.000000000000000002"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -3329,7 +3131,6 @@ fn trade_a_token_fee_books_once_at_the_discount_with_the_stamp_and_a_short_balan
         (k.bal(&payer), k.bal(&fees)),
         ("80".to_owned(), "0".to_owned())
     );
-    // The discount rounds in the payer's favour: 100.000000000000000001 gross charges exactly 80, once.
     let charge = token_fee("100.000000000000000001");
     let first = booked(trade(&k, &charge));
     let again = booked(trade(&k, &charge));
@@ -3345,7 +3146,6 @@ fn trade_a_token_fee_books_once_at_the_discount_with_the_stamp_and_a_short_balan
     assert_eq!(meta.get("gross"), Some(&Json::str("100000000000000000001")));
     assert_eq!(meta.get("sessionId"), Some(&Json::str(SPOT_SESSION)));
     assert_eq!(meta.get("apiKeyId"), Some(&Json::Null));
-    // A token body carrying the asset mode's fields never reaches the book.
     let mut mixed = call(
         "feeCharge",
         Json::obj([
@@ -3367,7 +3167,6 @@ fn trade_a_token_fee_books_once_at_the_discount_with_the_stamp_and_a_short_balan
         "{}",
         body.compact()
     );
-    // svc-market holds no grant for the fee charge.
     mixed = token_fee("1");
     let (status, body) = market(&k, &mixed);
     assert_eq!(
@@ -3384,7 +3183,6 @@ fn trade_a_token_fee_is_refused_with_the_custody_layer_off() {
     let Some((_db, k)) = quote_door(false) else {
         return;
     };
-    // No customer balance can be seeded with the layer off: the charge is refused before the balance is read.
     let payer = quote_account("user", QUOTE_TAKER, "IFC", "");
     let (status, body) = trade(&k, &token_fee("100"));
     assert_eq!(
@@ -3397,8 +3195,6 @@ fn trade_a_token_fee_is_refused_with_the_custody_layer_off() {
     assert_eq!(k.bal(&payer), "0");
 }
 
-// ── svc-pay's ramps ──────────────────────────────────────────────────────────────────────────────────────────────────
-
 const PAY_USER: &str = "44444444-4444-4444-8444-444444444444";
 const PAY_WITHDRAWAL: &str = "55555555-5555-4555-8555-555555555555";
 const CHAIN_OUT: &str =
@@ -3406,7 +3202,6 @@ const CHAIN_OUT: &str =
 const SECOND_OUT: &str =
     "base-sepolia:0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd:1";
 
-/// The door with svc-pay's and svc-bank's own keys.
 fn pay_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
@@ -3424,7 +3219,6 @@ fn pay(k: &Kit, body: &Json) -> (u16, Json) {
     k.keyed("svc-pay", "/trpc/postRecipe", body)
 }
 
-/// A USDC account of any owner.
 fn usdc_account(owner_type: &str, owner_id: &str, kind: &str, purpose: Option<&str>) -> Json {
     let mut fields = vec![
         ("ownerType", Json::str(owner_type)),
@@ -3438,7 +3232,6 @@ fn usdc_account(owner_type: &str, owner_id: &str, kind: &str, purpose: Option<&s
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 
-/// svc-pay's custody deposit of `amount` USDC on chain output `railref`, as `depositCall` sends it.
 fn pay_deposit(railref: &str, amount: &str) -> Json {
     call(
         "deposit",
@@ -3452,7 +3245,6 @@ fn pay_deposit(railref: &str, amount: &str) -> Json {
     )
 }
 
-/// Its reversal, as `depositReverseCall` sends it: keyed by `<rail>:<railRef>`.
 fn pay_deposit_reverse(railref: &str, amount: &str) -> Json {
     call(
         "depositReverse",
@@ -3467,7 +3259,6 @@ fn pay_deposit_reverse(railref: &str, amount: &str) -> Json {
     )
 }
 
-/// One step of a withdrawal attempt, as `withdrawCall` sends it, with the quoted fee.
 fn pay_withdraw(recipe: &str, attempt: &str, amount: &str, fee: &str) -> Json {
     call(
         recipe,
@@ -3491,13 +3282,11 @@ fn pay_a_deposit_and_a_withdrawal_with_its_fee_book_once_each_and_a_settle_namin
     let user = usdc_account("user", PAY_USER, "available", None);
     let rail = usdc_account("treasury", "rail:crypto-native", "available", None);
     let fees = usdc_account("house", "fees:pay", "available", None);
-    // The deposit: 40 from the rail into the person's available, once.
     let first = booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
     let again = booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
     assert_eq!(k.rows(&format!("deposit:crypto-native:{CHAIN_OUT}")), 1);
     assert_eq!(k.bal(&user), "40");
-    // The hold: 25 and its 0.5 fee leave available for this attempt's own hold, once.
     let attempt = format!("{PAY_WITHDRAWAL}:0");
     let held = usdc_account(
         "user",
@@ -3514,7 +3303,6 @@ fn pay_a_deposit_and_a_withdrawal_with_its_fee_book_once_each_and_a_settle_namin
         (k.bal(&user), k.bal(&held)),
         ("14.5".to_owned(), "25.5".to_owned())
     );
-    // A settle naming another fee than the hold carries is refused by the fee binding, and nothing is booked.
     let (status, body) = pay(&k, &pay_withdraw("withdrawSettle", &attempt, "25", "0.4"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -3523,7 +3311,6 @@ fn pay_a_deposit_and_a_withdrawal_with_its_fee_book_once_each_and_a_settle_namin
         body.compact()
     );
     assert_eq!(k.rows(&format!("withdraw.settle:{attempt}")), 0);
-    // The settle: the whole hold drawn, 25 to the rail and 0.5 to pay's fee pot, once.
     let settle = pay_withdraw("withdrawSettle", &attempt, "25", "0.5");
     booked(pay(&k, &settle));
     booked(pay(&k, &settle));
@@ -3532,7 +3319,6 @@ fn pay_a_deposit_and_a_withdrawal_with_its_fee_book_once_each_and_a_settle_namin
         (k.bal(&held), k.bal(&fees), k.bal(&rail)),
         ("0".to_owned(), "0.5".to_owned(), "-15".to_owned())
     );
-    // A second attempt held and then reversed: the amount and the fee both go back to available, once.
     let second = format!("{PAY_WITHDRAWAL}:1");
     booked(pay(&k, &pay_withdraw("withdrawHold", &second, "10", "1")));
     let reverse = pay_withdraw("withdrawReverse", &second, "10", "1");
@@ -3540,7 +3326,6 @@ fn pay_a_deposit_and_a_withdrawal_with_its_fee_book_once_each_and_a_settle_namin
     booked(pay(&k, &reverse));
     assert_eq!(k.rows(&format!("withdraw.reverse:{second}")), 1);
     assert_eq!(k.bal(&user), "14.5");
-    // svc-bank holds the withdrawal grants, but only svc-pay posts a withdrawal fee: its fee-carrying hold is refused.
     let third = format!("{PAY_WITHDRAWAL}:2");
     let (status, body) = k.keyed(
         "svc-bank",
@@ -3566,7 +3351,6 @@ fn pay_a_reversed_deposit_books_once_one_the_balance_cannot_cover_is_refused_and
     let user = usdc_account("user", PAY_USER, "available", None);
     booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
     booked(pay(&k, &pay_deposit(SECOND_OUT, "5")));
-    // Spend 30 of the 45, so the first deposit's 40 can no longer come back.
     booked(pay(
         &k,
         &pay_withdraw("withdrawHold", &format!("{PAY_WITHDRAWAL}:0"), "29", "1"),
@@ -3583,7 +3367,6 @@ fn pay_a_reversed_deposit_books_once_one_the_balance_cannot_cover_is_refused_and
         0
     );
     assert_eq!(k.bal(&user), "15");
-    // The second deposit's 5 goes back to the rail, once.
     let reverse = pay_deposit_reverse(SECOND_OUT, "5");
     let first = booked(pay(&k, &reverse));
     let again = booked(pay(&k, &reverse));
@@ -3593,7 +3376,6 @@ fn pay_a_reversed_deposit_books_once_one_the_balance_cannot_cover_is_refused_and
         1
     );
     assert_eq!(k.bal(&user), "10");
-    // svc-bank holds no grant for it.
     let (status, body) = k.keyed(
         "svc-bank",
         "/trpc/postRecipe",
@@ -3628,11 +3410,8 @@ fn pay_a_ramp_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_n
     assert_eq!(k.rows(&format!("deposit:crypto-native:{CHAIN_OUT}")), 0);
 }
 
-// ── svc-pay's chargebacks ────────────────────────────────────────────────────────────────────────────────────────────
-
 const PAY_MERCHANT: &str = "66666666-6666-4666-8666-666666666666";
 
-/// A chargeback's debit or its won return, as `postDisputeOpening` and `postDisputeWon` send it.
 fn pay_chargeback(recipe: &str, dispute: &str, clearing: &str, settled: &str) -> Json {
     call(
         recipe,
@@ -3649,7 +3428,6 @@ fn pay_chargeback(recipe: &str, dispute: &str, clearing: &str, settled: &str) ->
     )
 }
 
-/// The insurance fund's cover or its repayment, as `postDisputeShortfall` and `postDisputeShortfallRecovered` send it.
 fn pay_shortfall(recipe: &str, dispute: &str, amount: &str) -> Json {
     call(
         recipe,
@@ -3692,7 +3470,6 @@ fn pay_a_chargeback_its_cover_and_its_win_book_once_each_and_a_pot_or_fund_that_
         "USDC",
         "10",
     );
-    // The debit: 30 from the unsettled window, 5 from settled proceeds, once.
     let open = pay_chargeback("chargebackOpen", "dsp_1", "30", "5");
     let first = booked(pay(&k, &open));
     let again = booked(pay(&k, &open));
@@ -3702,7 +3479,6 @@ fn pay_a_chargeback_its_cover_and_its_win_book_once_each_and_a_pot_or_fund_that_
         (k.bal(&clearing), k.bal(&proceeds)),
         ("0".to_owned(), "0".to_owned())
     );
-    // A second dispute the pots can no longer cover is refused, with nothing booked.
     let (status, body) = pay(&k, &pay_chargeback("chargebackOpen", "dsp_2", "1", "0"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -3711,7 +3487,6 @@ fn pay_a_chargeback_its_cover_and_its_win_book_once_each_and_a_pot_or_fund_that_
         body.compact()
     );
     assert_eq!(k.rows("pay.chargeback.open:dsp_2"), 0);
-    // The fund covers 10 once; a cover past what it holds is refused.
     let cover = pay_shortfall("chargebackShortfall", "dsp_2", "10");
     booked(pay(&k, &cover));
     booked(pay(&k, &cover));
@@ -3724,7 +3499,6 @@ fn pay_a_chargeback_its_cover_and_its_win_book_once_each_and_a_pot_or_fund_that_
         "{}",
         body.compact()
     );
-    // Won: the fund is repaid, then the merchant's legs come back in the same proportions, each once.
     booked(pay(
         &k,
         &pay_shortfall("chargebackShortfallRecovered", "dsp_2", "10"),
@@ -3738,7 +3512,6 @@ fn pay_a_chargeback_its_cover_and_its_win_book_once_each_and_a_pot_or_fund_that_
         (k.bal(&clearing), k.bal(&proceeds), k.bal(&fund)),
         ("30".to_owned(), "5".to_owned(), "10".to_owned())
     );
-    // svc-bank holds no grant for them.
     let (status, body) = k.keyed(
         "svc-bank",
         "/trpc/postRecipe",
@@ -3779,15 +3552,12 @@ fn pay_a_chargeback_moves_a_merchants_pot_so_the_custody_layer_off_refuses_it_an
         );
     }
     assert_eq!(k.rows("pay.chargeback.open:dsp_1"), 0);
-    // The fund and the rail are INTAFACED's own: its cover is not a customer balance.
     booked(pay(
         &k,
         &pay_shortfall("chargebackShortfall", "dsp_1", "10"),
     ));
     assert_eq!(k.bal(&fund), "0");
 }
-
-// ── svc-pay's FX conversions ─────────────────────────────────────────────────────────────────────────────────────────
 
 const PAY_FX_CONV: &str = "77777777-7777-4777-8777-777777777777";
 const PAY_FX_CONV_2: &str = "88888888-8888-4888-8888-888888888888";
@@ -3908,7 +3678,6 @@ fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_
         "USD",
         "100",
     );
-    // Hold 100 USD once; a retry returns the same transaction.
     let hold = pay_fx_hold("fxConversionHold", PAY_FX_CONV, "100", None);
     let first = booked(pay(&k, &hold));
     let again = booked(pay(&k, &hold));
@@ -3918,7 +3687,6 @@ fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_
         (k.bal(&clearing_usd), k.bal(&hold_usd)),
         ("0".to_owned(), "100".to_owned())
     );
-    // A second hold past clearing is refused, with nothing booked.
     let (status, body) = pay(
         &k,
         &pay_fx_hold("fxConversionHold", PAY_FX_CONV_2, "1", None),
@@ -3930,7 +3698,6 @@ fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_
         body.compact()
     );
     assert_eq!(k.rows(&format!("pay.conversion.hold:{PAY_FX_CONV_2}")), 0);
-    // Partial fill of 60 USD (59.5 USDT to merchant + 0.3 fee + 0.2 spread), booked once.
     let fill = pay_fx_fill("fxConversion", PAY_FX_CONV, "60", "59.5", "0.3", "0.2");
     booked(pay(&k, &fill));
     booked(pay(&k, &fill));
@@ -3951,7 +3718,6 @@ fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_
             "-60".to_owned()
         )
     );
-    // Release the unfilled 40 USD under sequence 1, once.
     let release = pay_fx_hold("fxConversionRelease", PAY_FX_CONV, "40", Some(1.0));
     booked(pay(&k, &release));
     booked(pay(&k, &release));
@@ -3963,8 +3729,6 @@ fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_
         (k.bal(&hold_usd), k.bal(&clearing_usd)),
         ("0".to_owned(), "40".to_owned())
     );
-    // Below-minimum fill settles directly from its own hold onto house inventory in one post:
-    // clearing is restored, venue and inventory legs are booked, and merchant/fee USDT stay untouched.
     let hold_rev_id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef";
     let hold_rev_usd = pay_fx_account(
         "module",
@@ -4010,7 +3774,6 @@ fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_
             "40".to_owned()
         )
     );
-    // Late fill funded from merchant clearing books once, and an inventory-funded one lands on house inventory.
     let late_merchant = pay_fx_late(
         "audit-late-merchant",
         PAY_FX_CONV_2,
@@ -4043,7 +3806,6 @@ fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_
         (k.bal(&inv_usd), k.bal(&inv_usdt)),
         ("-50".to_owned(), "50".to_owned())
     );
-    // svc-bank holds no grant for FX conversions.
     let (status, body) = k.keyed("svc-bank", "/trpc/postRecipe", &hold);
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -4091,7 +3853,6 @@ fn pay_fx_conversion_custody_layer_off_refuses_merchant_legs_and_inventory_late_
         );
     }
     assert_eq!(k.rows(&format!("pay.conversion.hold:{PAY_FX_CONV}")), 0);
-    // Inventory-funded late fill touches only house inventory and the venue boundary (both treasury).
     booked(pay(
         &k,
         &pay_fx_late(
@@ -4109,8 +3870,6 @@ fn pay_fx_conversion_custody_layer_off_refuses_merchant_legs_and_inventory_late_
         ("-10".to_owned(), "10".to_owned())
     );
 }
-
-// ── svc-pay's payment capture, outside-custody fees and refunds ──────────────────────────────────────────────────────
 
 const PAY_PAYMENT_ID: &str = "99999999-9999-4999-8999-999999999999";
 
@@ -4226,14 +3985,12 @@ fn pay_capture_outside_fees_and_refunds_book_once_each_and_unfunded_blank_rate_a
         "available",
         None,
     );
-    // Capture books once, entering clearing.
     let cap = pay_capture(PAY_PAYMENT_ID, "100");
     let first = booked(pay(&k, &cap));
     let again = booked(pay(&k, &cap));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
     assert_eq!(k.rows(&format!("payment.capture:{PAY_PAYMENT_ID}")), 1);
     assert_eq!(k.bal(&clearing), "100");
-    // Partial refund out of clearing books once; an unfunded refund is refused with nothing booked.
     let ref_clearing = pay_refund("paymentRefund", "r-clr-1", "30", "clearing", None);
     booked(pay(&k, &ref_clearing));
     booked(pay(&k, &ref_clearing));
@@ -4256,7 +4013,6 @@ fn pay_capture_outside_fees_and_refunds_book_once_each_and_unfunded_blank_rate_a
         k.rows(&format!("payment.refund:{PAY_PAYMENT_ID}:r-clr-over")),
         0
     );
-    // Reversing the clearing refund puts 30 back, once.
     let rev_clearing = pay_refund("paymentRefundReverse", "r-clr-1", "30", "clearing", None);
     booked(pay(&k, &rev_clearing));
     booked(pay(&k, &rev_clearing));
@@ -4265,7 +4021,6 @@ fn pay_capture_outside_fees_and_refunds_book_once_each_and_unfunded_blank_rate_a
         1
     );
     assert_eq!(k.bal(&clearing), "100");
-    // Settled refunds: proceeds pot and pre-cutover userAvailable pot (`settledPot: "user"`), plus reversal.
     seed_quote(
         &k,
         "deposit:test:proceeds-ref",
@@ -4295,7 +4050,6 @@ fn pay_capture_outside_fees_and_refunds_book_once_each_and_unfunded_blank_rate_a
         ),
     ));
     assert_eq!(k.bal(&user), "15");
-    // Outside-custody fees book once; blank rates keep their own 400 codes; wrong module is 403.
     let mfee = pay_merchant_fee("pay", PAY_PAYMENT_ID, "100", Some(100));
     let m1 = booked(pay(&k, &mfee));
     let m2 = booked(pay(&k, &mfee));
@@ -4346,7 +4100,6 @@ fn pay_capture_outside_fees_and_refunds_book_once_each_and_unfunded_blank_rate_a
         "{}",
         body.compact()
     );
-    // svc-bank holds no grant for paymentCapture.
     let (status, body) = k.keyed(
         "svc-bank",
         "/trpc/postRecipe",
@@ -4394,7 +4147,6 @@ fn pay_capture_and_refunds_refuse_custody_layer_off_while_outside_custody_fees_s
         );
     }
     assert_eq!(k.rows(&format!("payment.capture:{PAY_PAYMENT_ID}")), 0);
-    // Launch money model: outside-custody fees touch only house fees and treasury receivables, so they still book.
     booked(pay(
         &k,
         &pay_merchant_fee("pay", PAY_PAYMENT_ID, "100", Some(100)),
@@ -4408,8 +4160,6 @@ fn pay_capture_and_refunds_refuse_custody_layer_off_while_outside_custody_fees_s
         ("3.5".to_owned(), "-1".to_owned(), "-2.5".to_owned())
     );
 }
-
-// ── svc-pay's settlements, merchant proceeds payouts and returned withdrawals ────────────────────────────────────────
 
 fn pay_settlement(window: &str, gross: &str, fee: &str) -> Json {
     call(
@@ -4482,7 +4232,6 @@ fn pay_settlement_proceeds_payout_and_withdraw_returned_book_once_and_refuse_unf
     );
     let fees = usdc_account("house", "fees:pay", "available", None);
     let user = usdc_account("user", PAY_USER, "available", None);
-    // Capture 100 into clearing, then settle with 2.5 fee -> 97.5 proceeds + 2.5 house fees, once.
     booked(pay(&k, &pay_capture(PAY_PAYMENT_ID, "100")));
     let settle = pay_settlement("2026-12-02", "100", "2.5");
     let s1 = booked(pay(&k, &settle));
@@ -4496,7 +4245,6 @@ fn pay_settlement_proceeds_payout_and_withdraw_returned_book_once_and_refuse_unf
         (k.bal(&clearing), k.bal(&proceeds), k.bal(&fees)),
         ("0".to_owned(), "97.5".to_owned(), "2.5".to_owned())
     );
-    // Settling past clearing is refused, nothing booked.
     let (status, body) = pay(&k, &pay_settlement("2026-12-03", "10", "0"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -4508,7 +4256,6 @@ fn pay_settlement_proceeds_payout_and_withdraw_returned_book_once_and_refuse_unf
         k.rows(&format!("settlement:{PAY_MERCHANT}:2026-12-03:USDC")),
         0
     );
-    // Proceeds payout hold -> reverse puts money back into proceeds, once each.
     let p_hold_1 = pay_proceeds_payout("merchantProceedsPayoutHold", "s-1:0", "97.5");
     let p_rev_1 = pay_proceeds_payout("merchantProceedsPayoutReverse", "s-1:0", "97.5");
     let h1 = booked(pay(&k, &p_hold_1));
@@ -4526,7 +4273,6 @@ fn pay_settlement_proceeds_payout_and_withdraw_returned_book_once_and_refuse_unf
         (k.bal(&proceeds), k.bal(&hold_1)),
         ("97.5".to_owned(), "0".to_owned())
     );
-    // Second attempt: hold -> settle out through the rail, once each; over-hold is refused.
     let (status, body) = pay(
         &k,
         &pay_proceeds_payout("merchantProceedsPayoutHold", "s-over:0", "100"),
@@ -4550,7 +4296,6 @@ fn pay_settlement_proceeds_payout_and_withdraw_returned_book_once_and_refuse_unf
         (k.bal(&proceeds), k.bal(&hold_2)),
         ("0".to_owned(), "0".to_owned())
     );
-    // withdrawReturned without a posted settle is refused by the binding check (`ledger.withdraw_return_unbound`).
     let (status, body) = pay(&k, &pay_withdraw_returned("w-none:0", "10"));
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -4559,7 +4304,6 @@ fn pay_settlement_proceeds_payout_and_withdraw_returned_book_once_and_refuse_unf
         body.compact()
     );
     assert_eq!(k.rows("withdraw.returned:w-none:0"), 0);
-    // Fund user, hold and settle a withdrawal, then return a partial amount once; over-return is refused.
     booked(pay(
         &k,
         &call(
@@ -4597,7 +4341,6 @@ fn pay_settlement_proceeds_payout_and_withdraw_returned_book_once_and_refuse_unf
     assert_eq!(s(&r1, "txId"), s(&r2, "txId"));
     assert_eq!(k.rows("withdraw.returned:w-ret:0"), 1);
     assert_eq!(k.bal(&user), "85");
-    // svc-bank holds no grant for merchantSettlement, proceeds payouts or withdrawReturned.
     for body in [
         pay_settlement("2026-12-04", "10", "0"),
         pay_proceeds_payout("merchantProceedsPayoutHold", "s-unauth:0", "10"),
@@ -4618,8 +4361,6 @@ fn pay_settlement_proceeds_payout_and_withdraw_returned_refuse_custody_layer_off
     let Some((db, on)) = pay_door(true) else {
         return;
     };
-    // Seed a historical settled withdrawal while custody was on so `bindings::withdraw_return` passes once custody is
-    // switched off and the custody gate itself is reached.
     booked(pay(
         &on,
         &call(

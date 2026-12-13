@@ -2,10 +2,6 @@ import type { Part } from '@/lib/part';
 import { SEARCH_MISS_DAYS, type SearchMisses } from '@/lib/notify/search-misses-model';
 import './desk.css';
 
-/**
- * SEARCH MISSES — read-only (HM-navigation-04). How often the customer app's header search found nothing, per UTC day.
- * svc-notify stores no account and no words, so nothing here can say who searched or for what; the counts are approximate.
- */
 export function SearchMissesPanel({ part }: { part: Part<SearchMisses> }) {
   return (
     <section className="dk" aria-labelledby="search-misses-title" data-testid="search-misses">

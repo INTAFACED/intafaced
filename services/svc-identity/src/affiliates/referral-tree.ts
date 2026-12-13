@@ -1,17 +1,3 @@
-/**
- * AFFILIATE / IB REFERRAL TREE — Slice A (TRK-ops.affiliates).
- *
- * Attribution edges only: who introduced whom. NO commission rates, NO fee
- * accrual, NO ledger payouts (Slice B/C Class M).
- *
- * Law:
- *   · self-referral refused
- *   · cycles refused (A→B→…→A)
- *   · depth capped (DEFAULT_MAX_REFERRAL_DEPTH) so multi-tier payout later has a bound
- *   · one parent per user (re-attribute refused once set — audit integrity)
- */
-
-/** Product default multi-tier depth (referrer chain length). */
 export const DEFAULT_MAX_REFERRAL_DEPTH = 5;
 
 export type ReferralErrorCode =
@@ -46,32 +32,21 @@ export class ReferralError extends Error {
 export interface ReferralEdge {
   userId: string;
   referrerId: string;
-  /** When the edge was written (audit). */
   attributedAt: Date;
 }
 
-/**
- * Pure graph helpers — no I/O.
- *
- * `parent` map: userId → referrerId
- */
 export function wouldCreateCycle(parent: ReadonlyMap<string, string>, userId: string, referrerId: string): boolean {
-  // Walk from referrer upward; if we hit userId, attaching userId→referrer closes a cycle.
   let cur: string | undefined = referrerId;
   const seen = new Set<string>();
   while (cur) {
     if (cur === userId) return true;
-    if (seen.has(cur)) return true; // corrupt graph
+    if (seen.has(cur)) return true;
     seen.add(cur);
     cur = parent.get(cur);
   }
   return false;
 }
 
-/**
- * Post-insert / integrity: true if the upward chain from `start` revisits a node.
- * Used after a durable edge write so concurrent races cannot leave a cycle committed.
- */
 export function chainHasCycle(parent: ReadonlyMap<string, string>, start: string): boolean {
   let cur: string | undefined = parent.get(start);
   const seen = new Set<string>([start]);
@@ -83,7 +58,6 @@ export function chainHasCycle(parent: ReadonlyMap<string, string>, start: string
   return false;
 }
 
-/** How many hops from user to root (0 if no parent). */
 export function chainDepth(parent: ReadonlyMap<string, string>, userId: string): number {
   let depth = 0;
   let cur: string | undefined = parent.get(userId);
@@ -97,7 +71,6 @@ export function chainDepth(parent: ReadonlyMap<string, string>, userId: string):
   return depth;
 }
 
-/** Ancestors of user, nearest parent first, up to maxDepth entries. */
 export function ancestors(parent: ReadonlyMap<string, string>, userId: string, maxDepth: number = DEFAULT_MAX_REFERRAL_DEPTH): string[] {
   const out: string[] = [];
   let cur: string | undefined = parent.get(userId);

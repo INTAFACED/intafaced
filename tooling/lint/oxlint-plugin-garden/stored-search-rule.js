@@ -1,11 +1,4 @@
-// garden/no-raw-stored-search: a test that searches serialized values for a short run of digits that must be absent
-// (`expect(JSON.stringify(rows)).not.toContain('4321')`) fails by chance whenever a random id, hash or clock time in those
-// values holds the same digits: a stored card row's payload hash held a PIN's four digits, and a customer-details event's
-// uuid held a phone number's. The fix is `storedText(...)` from `@intafaced/db/testing` (packages/db/src/testing.ts),
-// which masks uuids, hex hashes and clock times and leaves every other value as strict. Judged by the lint ratchet: a new
-// copy fails, the copies on main are the baseline (tooling/ci/lint-ratchet.mjs).
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
-// A run of digits or lowercase hex short enough to turn up inside a random id by chance.
 const SHORT_HEX = /^[0-9a-f]{1,8}$/u;
 
 const unwrap = (n) => {
@@ -28,7 +21,6 @@ const isStringify = (n) =>
   n.callee.object.name === 'JSON' &&
   n.callee.property?.name === 'stringify';
 
-/** The value the nearest enclosing block declares `name` with, or null. */
 function declaredInit(node, name) {
   for (let n = node.parent; n; n = n.parent) {
     if (n.type !== 'BlockStatement' && n.type !== 'Program') continue;
@@ -41,7 +33,6 @@ function declaredInit(node, name) {
   return null;
 }
 
-/** Is this value serialized text: JSON.stringify(...), a string method on it, `+` holding it, or a const that is one? */
 function serialized(node, depth = 0) {
   const n = unwrap(node);
   if (!n || depth > 8) return false;
@@ -54,7 +45,6 @@ function serialized(node, depth = 0) {
   return false;
 }
 
-/** `expect(x).not.toContain('<short hex>')`: the searched value and the literal, or null. */
 function absenceSearch(call) {
   const c = call.callee;
   if (c?.type !== 'MemberExpression' || c.computed || c.property?.name !== 'toContain') return null;

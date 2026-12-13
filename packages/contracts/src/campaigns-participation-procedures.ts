@@ -1,9 +1,6 @@
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { myCampaignsSchema } from './campaigns-catalogue.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-campaigns `participation.*`, one record per call: svc-campaigns mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc' } as const;
 
 export const CAMPAIGNS_PARTICIPATION_MINE = defineProcedure({

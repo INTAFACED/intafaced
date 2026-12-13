@@ -21,11 +21,6 @@ type Said =
   | { kind: 'refused'; words: string; code: string | null }
   | null;
 
-/**
- * `/bank/statements` (PF-statements-01): the statement and export centre. One signed door, `bank.statements.export`,
- * makes each file of the person's own posted lines: a month's account statement, the ledger or the trades between two
- * UTC days, or a balance snapshot. A month still running is not offered; every other limit is the bank's, refused in words.
- */
 export function StatementCentre() {
   const { t } = statementCentreCopy.useCopy();
   const documents = statementDocumentsCopy.useCopy();
@@ -34,7 +29,6 @@ export function StatementCentre() {
   const [report, setReport] = useState<StatementReport>('statement');
   const [month, setMonth] = useState(() => lastFullMonth(new Date()));
   const [days, setDays] = useState(() => last30Days(new Date()));
-  // A snapshot is of a day that is over: yesterday, in UTC.
   const [asOf, setAsOf] = useState(() => utcDay(new Date(Date.now() - 86_400_000)));
   const [format, setFormat] = useState<'pdf' | 'csv'>('pdf');
   const [busy, setBusy] = useState(false);
@@ -58,11 +52,9 @@ export function StatementCentre() {
 
   function choose(next: StatementReport) {
     setReport(next);
-    // A month's statement opens as a PDF; dates that may cross months open as a CSV, which any range up to 366 days takes.
     setFormat(next === 'statement' ? 'pdf' : 'csv');
     setSaid(null);
   }
-  /** Any change to what is asked clears the last answer, which was about the old choice. */
   function changed<T>(set: (value: T) => void) {
     return (value: T) => {
       set(value);
@@ -94,7 +86,6 @@ export function StatementCentre() {
     });
   }
 
-  /** The same request, made in the background (PF-statements-02): it appears in the documents below. */
   async function makeLater() {
     if (busy || !range || problem) return;
     setBusy(true);

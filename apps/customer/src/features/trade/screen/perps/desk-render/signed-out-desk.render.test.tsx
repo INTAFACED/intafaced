@@ -1,12 +1,7 @@
 // @vitest-environment happy-dom
-// Signed out, on a deployment whose venue door is on, /trade/futures (the first screen `/` opens) is the same
-// workspace a signed-in trader gets, drawn from the venue's public market list: its panels and layouts, not an older
-// public desk. Each panel that needs an account says so, and its key reads "Sign in to trade", a sign-in link App opens
-// as the sheet over the desk (J-cex-spot-01 #1). The desk asks the venue door nothing private.
 import { mockState, host, render } from '../testing/desk-render.test-util';
 import { describe, expect, it, vi } from 'vitest';
 
-// The futures screen reads the public list from its own module; the harness answers it from `mockState.publicStates`.
 vi.mock('../../../../../data/venue-market-states', async (original) => ({
   ...(await original<typeof import('../../../../../data/venue-market-states')>()),
   useVenueMarketStates: () => mockState.publicStates ?? { status: 'empty' },
@@ -15,7 +10,6 @@ vi.mock('../../../../../data/venue-market-states', async (original) => ({
 import FuturesScreen from '../../futures';
 import type { VenueMarketState, VenueMarketStates } from '../../../../../data';
 
-/** The venue's public market list (`/venue/market-states`): the desk's perpetuals and one spot market. */
 function publicList(markets = mockState.markets) {
   const row = (symbol: string, kind: 'perpetual' | 'spot', baseAsset: string): VenueMarketState => ({
     symbol,
@@ -68,7 +62,6 @@ describe('/trade/futures signed out, the venue door on', () => {
     }
     expect(panel('order-entry')!.textContent).toContain('Sign in to open a position on BTC-PERP.');
     expect(panel('account')!.textContent).toContain('Positions, margin and orders belong to your account.');
-    // Never the unverified desk's ask to verify: a visitor has no account to verify yet.
     expect(host.querySelector('[data-refusal="verify"]')).toBeNull();
     expect(host.querySelector('a[href="/verification"]')).toBeNull();
   });

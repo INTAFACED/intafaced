@@ -24,7 +24,6 @@ const KIND: Record<string, TRPCError['code']> = {
   'pay.category_unchanged': 'BAD_REQUEST',
 };
 
-/** Category refusals keep their typed code as the cause; approval and dual-control refusals are preconditions. */
 export function categoryToTrpcError(error: unknown): unknown {
   if (error instanceof TRPCError) return error;
   if (error instanceof CategoryPolicyError) {
@@ -55,10 +54,6 @@ export interface CategoryPolicyMountDeps {
   approvals: ActionApprovalConsumer;
 }
 
-/**
- * `founderAdmin.categoryPolicy.*` (RC-merchant-08): the business category table. Founder-only, every procedure from
- * `founderProcedure`; every edit needs a second founder's approval bound to `preview`'s hash.
- */
 export function createCategoryPolicyRouter(deps: CategoryPolicyMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new CategoryPolicyService(deps.sql, deps.approvals);

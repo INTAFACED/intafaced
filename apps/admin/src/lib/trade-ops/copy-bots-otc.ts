@@ -1,10 +1,3 @@
-/**
- * The copy, bots and OTC room's data (CB-ops-05, CB-ops-04): the shapes svc-trade's `admin.copyBotsOtc` reads answer,
- * and strict parsers. A body that is not this shape parses to null, so the room shows a refusal rather than a guess.
- * Plain data, safe in server and browser code.
- */
-
-/** A count, or null with the code that says why it could not be read. Never 0 for a failed read. */
 export interface OpsMetric {
   readonly value: number | null;
   readonly unavailable: string | null;
@@ -62,7 +55,6 @@ export interface QuoteDesk {
   readonly exceptions: readonly SettlementException[];
 }
 
-/** The code svc-trade answers when the caller lacks the lookup scope. */
 export const LOOKUP_DENIED_CODE = 'scope.denied';
 
 type Obj = Record<string, unknown>;
@@ -144,7 +136,6 @@ export function parseQuoteDesk(raw: unknown): QuoteDesk | null {
   return { asOf: o.asOf, quotes, exceptions };
 }
 
-/** The first account of identity's exact-email search answer (`id: null` when none matched), or null: not that shape. */
 export function parseFirstAccountId(raw: unknown): { readonly id: string | null } | null {
   const rows = obj(raw)?.rows;
   if (!Array.isArray(rows)) return null;
@@ -153,7 +144,6 @@ export function parseFirstAccountId(raw: unknown): { readonly id: string | null 
   return str(id) ? { id } : null;
 }
 
-/** A window in whole seconds, in words: "24 hours", "90 minutes", "45 seconds". */
 export function windowText(seconds: number): string {
   if (seconds % 86_400 === 0) return `${seconds / 86_400} ${seconds === 86_400 ? 'day' : 'days'}`;
   if (seconds % 3_600 === 0) return `${seconds / 3_600} ${seconds === 3_600 ? 'hour' : 'hours'}`;
@@ -161,7 +151,6 @@ export function windowText(seconds: number): string {
   return `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
 }
 
-/** A count for the screen: the number, or "Could not load" when its source failed. Never 0 in place of a failure. */
 export function metricText(metric: OpsMetric | null): string {
   return metric?.value == null ? 'Could not load' : String(metric.value);
 }

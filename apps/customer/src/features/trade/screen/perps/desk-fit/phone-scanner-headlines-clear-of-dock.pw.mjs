@@ -3,16 +3,11 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-/**
- * Each headline link's part that shows (its box cut to every box that clips it), and whether that part meets the app's
- * dock or the foot's Long and Short: a press there could land on either.
- */
 const headlinesUnderBars = (page) =>
   page.evaluate(() => {
-    const bars = [
-      document.querySelector('nav[aria-label="Customer doors on phone"]'),
-      document.querySelector('[data-testid="venue-phone-bar"]'),
-    ].flatMap((bar) => (bar && bar.getBoundingClientRect().height > 0 ? [bar.getBoundingClientRect()] : []));
+    const bars = [document.querySelector('nav[aria-label="Main"]'), document.querySelector('[data-testid="venue-phone-bar"]')].flatMap(
+      (bar) => (bar && bar.getBoundingClientRect().height > 0 ? [bar.getBoundingClientRect()] : []),
+    );
     const shown = (el) => {
       let [l, t, r, b] = [
         el.getBoundingClientRect().left,
@@ -38,9 +33,6 @@ const headlinesUnderBars = (page) =>
     });
   });
 
-// Issue 14753: on a phone the Scanner layout opens on its Markets part, whose asset panel lists Recent headlines. The
-// part scrolls in its own box, which ends above the app's dock and the foot's Long and Short: no headline is drawn under
-// Home, Money, Trade, Pay or More, and scrolled to, each is pressed at its middle.
 test('desk at 390x844: the Scanner layout draws no headline under the dock or Long and Short, and each is pressable (issue 14753)', async ({
   page,
 }) => {

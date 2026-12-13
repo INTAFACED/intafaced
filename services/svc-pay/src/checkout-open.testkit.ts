@@ -8,11 +8,6 @@ import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import { scriptedSql, type SqlCall } from './scripted-sql.testkit.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * A hosted checkout opened on a scripted database: one active TEST link of 10 USDT on one active merchant, no session
- * open on it unless `openSessions` says so; `merchant` changes the merchant row. For unit tests of what `openCheckoutSession` refuses with a setting the owner has not published, and
- * what it writes when it is published. `calls` is every query the open sent, in order.
- */
 export const CHECKOUT_MERCHANT = '11111111-1111-4111-8111-111111111111';
 const CHECKOUT_LINK = '22222222-2222-4222-8222-222222222222';
 const CHECKOUT_PAYMENT = '33333333-3333-4333-8333-333333333333';
@@ -79,12 +74,10 @@ export function scriptedCheckout(
   return { pay, calls };
 }
 
-/** Whether the open wrote a checkout session row. */
 export function wroteSession(calls: readonly SqlCall[]): boolean {
   return calls.some((c) => c.text.includes('INSERT INTO pay.checkout_sessions'));
 }
 
-/** Whether the open wrote a payment row. */
 export function wrotePayment(calls: readonly SqlCall[]): boolean {
   return calls.some((c) => c.text.includes('INSERT INTO pay.payments'));
 }

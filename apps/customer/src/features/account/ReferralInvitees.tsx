@@ -10,13 +10,6 @@ import { referralInviteesCopy } from './referral-invitees-copy';
 import { CAMPAIGNS_REFERRAL_INVITEES } from '@intafaced/contracts/campaigns-referral-procedures';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * The referrer's invitees on /uc/promotion/mypromotion (CM-referral-02, J-campaigns-06 #1 #2): each one's place in the
- * order they joined, when, each step (verified, deposited, traded) done or not, and their state. svc-campaigns ticks the
- * steps from the invitee's own events and returns only this bounded summary: no name, handle, id, amount or event of the
- * invitee reaches this page.
- */
-
 const STEPS = ['verified', 'deposited', 'traded'] as const;
 const COLUMN = { verified: 'colVerified', deposited: 'colDeposited', traded: 'colTraded' } as const;
 
@@ -37,7 +30,6 @@ function useWhen() {
   }, [renderedLocale]);
 }
 
-/** `first`: the invitees are what this view is for, so an empty list is drawn as the room's first state. */
 export function ReferralInvitees({ first = false }: { first?: boolean } = {}) {
   const api = useApi();
   const { t } = referralInviteesCopy.useCopy();

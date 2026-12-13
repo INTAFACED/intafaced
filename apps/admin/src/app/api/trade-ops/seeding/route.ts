@@ -14,16 +14,6 @@ import {
   type SeedConfigDraft,
 } from '@/lib/trade-ops/seeding-model';
 
-/**
- * Seeding room (J-cex-spot-20 #5), through svc-trade `admin.marketMaker.*` and identity's approvals.
- *
- *   POST { action: 'propose', market, draft }               file the two-person request for the market's next version
- *   POST { action: 'apply',   market, draft, approvalId }   write it, once the request is APPROVED
- *
- * The version a request is bound to is read here, from svc-trade, never taken from the page. A blank value refuses with
- * svc-trade's own `mm.seed_unset` before anything is filed; svc-trade checks it again when it writes. Nothing here moves
- * money: the seed job places the house account's orders through the ordinary order path.
- */
 export const dynamic = 'force-dynamic';
 
 const TOKEN = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -50,7 +40,6 @@ function draftOf(v: unknown): SeedConfigDraft | null {
   };
 }
 
-/** The request for the market's next version exactly as the form asks, or the refusal that stops it. */
 async function bodyOf(ctx: TradeCtx, body: Record<string, unknown>): Promise<Outcome<SeedConfigBody>> {
   const market = typeof body.market === 'string' ? body.market : '';
   if (!UUID.test(market)) return bad('trade_ops.seed_market_missing', 'Choose a market.');

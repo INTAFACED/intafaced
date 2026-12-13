@@ -33,20 +33,6 @@ import {
 } from '@/lib/support/server';
 import type { FounderCallFailure } from '@/lib/desk/founder-call';
 
-/**
- * Support desk BFF: the operator queue, one ticket (with its case file and rating), the help articles, and the desk's
- * writes: claim, unclaim, reassign, reply, set status, escalate, publish and unpublish an article, and the agent's own
- * signature. A macro is read filled from one request (`view=macro`) and only goes into the agent's draft.
- *
- * Runs as the signed-in founder: svc-support takes the operator id from the verified session, so a claim is recorded
- * against the founder who made it and cannot be made on anyone else's behalf. Every procedure is `support:ops`; if
- * founder sign-in does not carry it, svc-support answers 403 and the desk says that (admin-BACKEND-NEEDS.md).
- *
- * A claim holds the request until its holder unclaims it or a lead gives it to someone else (svc-support refuses both to
- * anyone else), and it still takes a second click in the page. Every other write needs one too: a reply cannot be unsent, a closed ticket stays closed, an escalation's case file is immutable, and
- * a published article changes what customers read. No write here moves money, and none needs a second approver.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -115,7 +101,6 @@ export async function GET(request: Request) {
     if (!isTicketId(id)) return Response.json({ code: 'admin.support_ticket_id' }, { status: 400, headers: NO_STORE });
     return Response.json(await loadCustomerCard(session, id), { headers: NO_STORE });
   }
-  // A charts lookup (J-charts-desk-19 #1): svc-support records it on the request before it reads, so it runs on the click only.
   if (url.searchParams.get('view') === 'charts') {
     const id = url.searchParams.get('id');
     if (!isTicketId(id)) return Response.json({ code: 'admin.support_ticket_id' }, { status: 400, headers: NO_STORE });
@@ -140,7 +125,6 @@ export async function GET(request: Request) {
   }
   if (url.searchParams.get('view') === 'kb') return Response.json(await loadKb(session), { headers: NO_STORE });
   if (url.searchParams.get('view') === 'views') return Response.json(await loadViews(session), { headers: NO_STORE });
-  // The queue, narrowed by `filter`, `q` or `savedView` (a saved view's id; `view` names the part of the desk asked for).
   const query = readQueueQuery({
     get: (name) => url.searchParams.get(name === 'view' ? 'savedView' : name),
   });
@@ -255,7 +239,6 @@ async function writeAction(session: Session, raw: Record<string, unknown>) {
   const request = readActionRequest(raw);
   if (!request) return Response.json(INVALID, { status: 400, headers: NO_STORE });
   const result = await runSupportAction(session, request);
-  // The audit line names who did what to which ticket or article. It never carries the words the founder wrote.
   console.warn(
     JSON.stringify({
       audit: `admin.support_${request.action}`,
@@ -274,7 +257,6 @@ async function writeAction(session: Session, raw: Record<string, unknown>) {
       action: request.action,
       summary: summaryOf(request, result.data),
       ...(request.action === 'bulk' ? { results: result.data } : {}),
-      // The claimed request is the page's next address: the id, holder and status come from svc-support's answer.
       ...(request.action === 'claim_next' ? claimedOf(result.data) : {}),
     },
     { headers: NO_STORE },
@@ -292,7 +274,6 @@ function audienceWords(audience: unknown): string {
   return 'everyone';
 }
 
-/** What svc-support says happened, in a sentence, taken from its own answer and not from what was sent. */
 function summaryOf(request: SupportActionRequest, data: unknown): string {
   const d = data as Record<string, unknown>;
   switch (request.action) {

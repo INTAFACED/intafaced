@@ -3,9 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 12921, set beside the redesign's workspace and scanner pictures (shots/ S01, S03 at 1710x985): the chart foot's
-// ranges read 1D 1W 1M 3M YTD 1Y 5Y All, "All" in its own case, never "ALL"; each 13px bold. With no range picked (S01) every
-// range is the same muted grey; a picked range (S03's 1D) is drawn in the main text colour, the others muted.
 const rangesOf = (chart) =>
   chart.getByTestId('perps-chart-ranges').evaluate((row) =>
     [...row.querySelectorAll('button')].map((key) => {

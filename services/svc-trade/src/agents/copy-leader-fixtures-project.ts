@@ -1,8 +1,7 @@
 import type postgres from 'postgres';
 import type { CopyLeaderFixture } from './copy-leader-fixtures-store.js';
 
-/** Rolling window for mirrored-fill fixture projection (30d). */
-export const COPY_LEADER_FIXTURES_PROJECT_WINDOW_MS = 2_592_000_000 as const;
+const COPY_LEADER_FIXTURES_PROJECT_WINDOW_MS = 2_592_000_000 as const;
 
 export const COPY_LEADER_FIXTURES_MIRRORED_SOURCE = 'trade.copy.mirrored_fills' as const;
 
@@ -13,10 +12,6 @@ type MirroredAggRow = {
   window_end: Date;
 };
 
-/**
- * Partial leader fixtures from durable mirrored fills — PnL and win rate stay
- * null (unknown), never invented §8 magnitudes.
- */
 export async function listProjectedCopyLeaderFixtures(
   sql: postgres.Sql,
   windowMs: number = COPY_LEADER_FIXTURES_PROJECT_WINDOW_MS,

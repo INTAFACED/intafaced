@@ -6,7 +6,6 @@ import { loadGradebook } from '@/lib/academy/gradebook-server';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** One course's gradebook (AC-assignments-04): the grading policy, and each enrolled learner's scores and total. */
 export default async function Page({ params }: { params: Promise<{ courseId: string }> }) {
   requireModulePage('academy-ops');
   const founder = await requireFounderPage();

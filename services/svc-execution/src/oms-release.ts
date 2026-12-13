@@ -1,11 +1,3 @@
-/**
- * Release one staged TWAP/VWAP/POV parent to live.
- *
- * Marks an already-staged parent `approved`. This door never invents an
- * operator, never invents a fill, never places a child, and does not
- * touch matching. Matching halt-all (`venueHalted`) refuses — missing halt
- * source refuses; never invent live.
- */
 import { matchingVenueHaltRefuse, type MatchingVenueHalt } from './oms-matching-venue-halt.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 

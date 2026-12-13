@@ -1,14 +1,3 @@
-/**
- * A founder's read of one person's venue accounts (J-derivatives-26 #8, /trade-ops/accounts): each venue account the
- * person signed for through our door, its margin now as the venue reports it, and its ratio history, every figure the
- * venue's own with its as-of time. Read-only: nothing is signed, sent or changed.
- *
- * The person's accounts are the ones their own signed actions named (`PreparedActionStore.ownerSignedAccounts`): a
- * founder never types an address. The history is the venue's readings kept by our door (venue-margin-samples.ts), since
- * the venue keeps none. Every read writes one append-only audit row (`venue_accounts.get`) naming the founder and the
- * person before the venue is asked, so a lookup is logged even when the venue is down; the person reads it in their own
- * access list (`staffAccess.mine`). With the user-venue door off the read refuses `trade.user_venue_off`.
- */
 import type { Principal } from '@intafaced/auth';
 import type { Amount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, encodeVenueWire, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
@@ -22,7 +11,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface VenueAccountReadDeps {
   readonly audit: (row: AuditWrite, at: Date) => Promise<string>;
-  /** The user-venue door's venue; null when the door is off. */
   readonly venue: (() => Promise<UserVenue>) | null;
   readonly store: PreparedActionStore;
   readonly samples: MarginSampleStore;
@@ -32,16 +20,13 @@ export interface VenueAccountReadDeps {
 export interface VenueAccountView {
   readonly owner: string;
   readonly subAccount: string | null;
-  /** The account's margin now, as the venue reports it; null where the venue reads no margin summary. */
   readonly now: VenueMarginSample | null;
-  /** The venue's readings our door kept, newest first. */
   readonly history: readonly VenueMarginSample[];
 }
 
 export interface VenueAccountsRead {
   readonly userId: string;
   readonly venueId: string;
-  /** The venue's name: the source of every figure here. */
   readonly source: string;
   readonly accounts: readonly VenueAccountView[];
   readonly auditId: string;
@@ -89,12 +74,10 @@ export async function readVenueAccounts(
   }
 }
 
-/** The read on the wire: every amount a decimal string, every time an ISO string. */
 export const venueAccountsReadWire = (read: VenueAccountsRead): unknown => encodeVenueWire(read);
 
 export const VENUE_ORDERS_LIST_KIND = 'venue_orders.list';
 
-/** One order on one of the person's venue accounts, as the venue keeps it. */
 export interface VenueCustomerOrder {
   readonly owner: string;
   readonly subAccount: string | null;
@@ -114,23 +97,13 @@ export interface VenueCustomerOrder {
 export interface VenueOrdersRead {
   readonly userId: string;
   readonly venueId: string;
-  /** The venue's name: the source of every order here. */
   readonly source: string;
-  /** The oldest as-of time of the venue's reads; null when the person signed for no account. */
   readonly asOf: Date | null;
   readonly orders: readonly VenueCustomerOrder[];
-  /** An older order exists beyond `limit`. */
   readonly truncated: boolean;
   readonly auditId: string;
 }
 
-/**
- * One person's orders on their own venue accounts, newest first (J-ops-console-02 #3: the customer record's trade tab on
- * the launch model, where the person's orders are the venue's, never a book of ours). The accounts are the ones their own
- * signed actions named, as `readVenueAccounts` reads them; each account's orders are the venue's own order history. The
- * read is audited (`venue_orders.list`) naming the founder and the person before the venue is asked. A venue that
- * publishes no order history refuses `trade.venue.not_offered`, never an empty list.
- */
 export async function readVenueOrders(
   deps: Pick<VenueAccountReadDeps, 'audit' | 'venue' | 'store' | 'now'>,
   principal: Principal,
@@ -205,5 +178,4 @@ export async function readVenueOrders(
   }
 }
 
-/** The orders read on the wire: every amount a decimal string, every time an ISO string. */
 export const venueOrdersReadWire = (read: VenueOrdersRead): unknown => encodeVenueWire(read);

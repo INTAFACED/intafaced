@@ -1,16 +1,14 @@
 import { useMemo } from 'react';
-import { Figure, TileRow } from '@intafaced/ui/lit';
-import { Shares } from '@intafaced/ui/lit/templates';
+import { Panel, Split } from '@intafaced/ui/app';
 import type { PartnerWithdrawable } from '..';
-import { displayAmount } from '../../../shared/money';
-import { fmtPct } from './deps';
-import { Shown, usdParts } from './money-parts';
+import { Shown } from './money-parts';
 import { collateralPar, type Standing } from './standing';
 import type { VenueRead } from './standing-data';
 import type { WalletRead } from './where-it-sits';
 import { tilesOf, type LockedPart, type Tile } from './where-tiles';
 import type { whereCopy } from './where-it-sits-copy';
 import type { DepositsRead } from './WhereSide';
+import { num } from '../../../data';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 type Polled<D> = { data: D | null; failure: { message?: string } | null };
@@ -24,18 +22,11 @@ const LOCKED_WORD = {
   locked: 'Tile locked locked',
 } as const satisfies Record<LockedPart['kind'], string>;
 
-/** "a, b and c". */
 function joined(items: readonly string[], t: T): string {
   if (items.length <= 1) return items[0] ?? '';
   return t('Total line and', { a: items.slice(0, -1).join(', '), b: items[items.length - 1] ?? '' });
 }
 
-/**
- * The three tiles across Assets (the owner's Money target, 25 Nov): withdrawable now, locked, and moving into the venue,
- * each a figure and one sentence, over one bar of their shares. Each figure is worked out from what the page already
- * reads (`where-tiles.ts`), at the prices the total uses; a source not read says so in words, never as zero.
- */
-/** An asset as a person reads it: the perp account's `USDC-PERP` is USDC. */
 const shownAsset = (asset: string): string => collateralPar(asset) ?? asset;
 
 export function WhereTiles({
@@ -50,18 +41,19 @@ export function WhereTiles({
   standing: Standing;
   venue: Polled<VenueRead>;
   wallet: Polled<WalletRead>;
-  /** What the partner says can be withdrawn now: the figure its Withdraw shows. */
   partner: PartnerWithdrawable;
   deposits: DepositsRead;
   hidden: boolean;
   t: T;
 }) {
+  const walletMissing = wallet.data?.ok ? wallet.data.unread : [];
+  const walletUnknown = wallet.data?.ok && wallet.data.rows.length === 0 && walletMissing.length > 0;
   const tiles = useMemo(() => {
     const prices = new Map<string, string>();
     for (const part of standing.parts) for (const row of part.rows) if (row.priceUsd !== null) prices.set(row.asset, row.priceUsd);
     return tilesOf({
       venue: venue.data?.rows ?? null,
-      wallet: wallet.data?.ok ? wallet.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) : null,
+      wallet: wallet.data?.ok && !walletUnknown ? wallet.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) : null,
       partner: partner.state === 'none' ? 'none' : partner.state === 'read' ? partner.rows : null,
       moving:
         deposits.status === 'ready'
@@ -69,7 +61,7 @@ export function WhereTiles({
           : null,
       priceOf: (asset) => prices.get(asset) ?? null,
     });
-  }, [standing, venue.data, wallet.data, partner, deposits]);
+  }, [standing, venue.data, wallet.data, walletUnknown, partner, deposits]);
 
   const reading = {
     withdrawable: (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
@@ -88,8 +80,7 @@ export function WhereTiles({
     withdrawable: [
       tiles.withdrawable.any
         ? t('Tile withdrawable sentence', { assets: joined(free, t) })
-        : // With a source not known, nothing found in the rest is never said to be nothing at all.
-          t((tiles.withdrawable.missing ?? []).length > 0 ? 'Tile withdrawable none answered' : 'Tile withdrawable none'),
+        : t((tiles.withdrawable.missing ?? []).length > 0 ? 'Tile withdrawable none answered' : 'Tile withdrawable none'),
       ...(tiles.withdrawable.missing ?? []).map((source) =>
         source === 'partner'
           ? partner.state === 'read'
@@ -97,18 +88,19 @@ export function WhereTiles({
             : t('Tile missing partner unnamed')
           : t(source === 'wallet' ? 'Tile missing wallet' : 'Tile missing venue'),
       ),
+      ...(walletMissing.length > 0 && !walletUnknown ? [t('Wallet unread', { tokens: walletMissing.join(', ') })] : []),
     ].join(' '),
     locked:
       tiles.lockedParts.length > 0
         ? `${joined(
-            tiles.lockedParts.map((p) => t(LOCKED_WORD[p.kind], { amount: displayAmount(p.amount), asset: shownAsset(p.asset) })),
+            tiles.lockedParts.map((p) => t(LOCKED_WORD[p.kind], { amount: num.coin(p.amount), asset: shownAsset(p.asset) })),
             t,
           )}.`
         : t('Tile locked none'),
     moving: tiles.moving.any
       ? t('Tile moving sentence', {
           amounts: joined(
-            moving.map((d) => `${displayAmount(d.amount)} ${d.asset}`),
+            moving.map((d) => `${num.coin(d.amount)} ${d.asset}`),
             t,
           ),
         })
@@ -117,30 +109,19 @@ export function WhereTiles({
   const shares = tiles.shares
     ? (['withdrawable', 'locked', 'moving'] as const).flatMap((key) => {
         const share = tiles.shares?.[key] ?? null;
-        return share === null ? [] : [{ key, label: t(TILE_TITLE[key]), share, text: fmtPct(share, { signed: false }) }];
+        return share === null ? [] : [{ id: key, name: t(TILE_TITLE[key]), share: Number(share), shareText: num.share(share) }];
       })
     : [];
   return (
-    <section className="lt-stack money-where__tiles" aria-label={t('Tiles label')} data-testid="assets-tiles">
-      <TileRow min="wide">
-        {(['withdrawable', 'locked', 'moving'] as const).map((key, index) => (
-          <TileFace
-            key={key}
-            id={key}
-            index={index}
-            tile={tiles[key]}
-            reading={reading[key]}
-            sentence={sentence[key]}
-            hidden={hidden}
-            t={t}
-          />
-        ))}
-      </TileRow>
-      {shares.length > 1 ? (
-        <div className="money-where__tiles-bar">
-          <Shares label={t('Tiles label')} shares={shares} />
-        </div>
-      ) : null}
+    <section aria-label={t('Tiles label')} data-testid="assets-tiles">
+      <Panel>
+        <dl className="app-figs app-moneytiles" data-count={3}>
+          {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
+            <TileFace key={key} id={key} tile={tiles[key]} reading={reading[key]} sentence={sentence[key]} hidden={hidden} t={t} />
+          ))}
+        </dl>
+        {shares.length > 1 ? <Split label={t('Tiles label')} parts={shares} /> : null}
+      </Panel>
     </section>
   );
 }
@@ -154,7 +135,6 @@ const NOT_KNOWN = {
 
 function TileFace({
   id,
-  index,
   tile,
   reading,
   sentence,
@@ -162,7 +142,6 @@ function TileFace({
   t,
 }: {
   id: keyof typeof TILE_TITLE;
-  index: number;
   tile: Tile;
   reading: boolean;
   sentence: string;
@@ -170,28 +149,23 @@ function TileFace({
   t: T;
 }) {
   return (
-    <div className="lt-stack lt-stack-tight" data-testid="assets-tile" data-tile={id} data-value-usd={tile.valueUsd ?? ''}>
-      <span className="lt-row lt-row-nowrap lt-hint">
-        <span className="lt-parts-swatch" data-part={index} aria-hidden="true" />
-        <span>{t(TILE_TITLE[id])}</span>
-      </span>
+    <div data-testid="assets-tile" data-tile={id} data-value-usd={tile.valueUsd ?? ''}>
+      <dt>{t(TILE_TITLE[id])}</dt>
       {reading || !tile.known ? (
-        // A source still on its way draws no partial figure: the tile waits for every source it adds up.
-        <p className="lt-hint">{reading ? t('Tile reading') : t(NOT_KNOWN[id])}</p>
+        <dd className="app-pline">{reading ? t('Tile reading') : t(NOT_KNOWN[id])}</dd>
       ) : (
         <>
-          {/* A tile that holds nothing draws no figure, only its sentence: a zero is never shown as a value (J-wallet-01 #4). */}
           {!tile.any ? null : tile.valueUsd === null ? (
-            <p className="lt-hint">{t('Tile no price')}</p>
-          ) : hidden ? (
-            <Shown text={null} hidden />
+            <dd className="app-pline">{t('Tile no price')}</dd>
           ) : (
-            <Figure parts={usdParts(tile.valueUsd)} size="figure" />
+            <dd className="app-num app-mask">
+              <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} />
+            </dd>
           )}
-          <p className="lt-hint">
+          <dd className="app-pline">
             {sentence}
             {tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : null}
-          </p>
+          </dd>
         </>
       )}
     </div>

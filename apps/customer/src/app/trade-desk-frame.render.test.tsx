@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Signed out, with the boot refresh answered: the shell draws at once and no room reads anything.
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
   const api = {
@@ -56,9 +55,6 @@ async function open(path: string) {
   return host.querySelector('main');
 }
 
-// Issue 14329: Order detail and Market analytics drew in the older wrapper (`.legacy-room`), so a venue order's address,
-// which is the desk with the order's side sheet, laid the desk under that wrapper's element styles. Each now draws in the
-// desk's frame, as /trade/orders does.
 describe("the trading pages the desk holds open in the desk's frame", () => {
   it.each([
     '/trade/orders',

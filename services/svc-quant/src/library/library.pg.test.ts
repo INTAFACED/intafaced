@@ -6,7 +6,6 @@ import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPostgresLibraryRepository } from './postgres-repository.js';
 
-// AL-library-01 and AL-library-02 (J-algo-dev-09): listings, access rows, clone lineage and reviews on Postgres.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVICE = join(HERE, '../..');
 const SCHEMA = `qlib_${process.pid}_${Date.now().toString(36)}`;
@@ -39,7 +38,6 @@ describe.skipIf(!ready)('strategy library store on Postgres (AL-library-01, AL-l
     try {
       await sql.unsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
       await sql.unsafe(`CREATE SCHEMA "${SCHEMA}"`);
-      // The strategies table as 0000_quant_strategies.sql makes it, so the library tables' references hold.
       await sql.unsafe(
         `CREATE TABLE "${SCHEMA}"."strategies" (id text PRIMARY KEY, account_id uuid NOT NULL, client_strategy_id text NOT NULL, deleted_at timestamptz, created_at timestamptz NOT NULL)`,
       );

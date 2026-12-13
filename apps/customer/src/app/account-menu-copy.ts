@@ -1,6 +1,5 @@
 import { defineCopy } from '../shared/i18n';
 
-// The account menu in the top bar (HM-navigation-01). Plain words; a value that could not be read says so.
 const en = {
   summaryLabel: 'Your profile',
   summaryUnread: 'Not shown',

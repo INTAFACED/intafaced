@@ -1,6 +1,3 @@
-//! The Postgres harness the database suites share: a throwaway database per test on the server
-//! `TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL` names (its admin database's name ends in `_test`). Without a URL a
-//! suite skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -9,11 +6,9 @@
     reason = "a test harness: each suite uses part of it, and a failure is the point"
 )]
 
-/// The migrated template each test's database is copied from.
 #[path = "../../../service-kit/tests/support/pg_template.rs"]
 pub mod pg_template;
 
-/// The NATS stand-in service-kit's tests run on, shared with the suites that need a bus.
 #[path = "../../../service-kit/tests/support/standin.rs"]
 pub mod standin;
 
@@ -52,10 +47,8 @@ fn assert_test_database(c: &mut Client) {
     );
 }
 
-/// The database bootstrap's part (tooling/infra/postgres-init): the extensions and the schema.
 const BOOTSTRAP: &str = "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"agents\"";
 
-/// This process's migrated template (`pg_template::template`), made once.
 fn template(admin: &str) -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
@@ -109,7 +102,6 @@ impl TestDb {
         Client::connect(&self.url, NoTls).unwrap()
     }
 
-    /// `svc-agents migrate [--down]`, the binary itself: its exit code and what it printed.
     pub fn binary(&self, down: bool) -> (i32, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_svc-agents"));
         cmd.arg("migrate").env("DATABASE_URL", &self.url);
@@ -127,14 +119,11 @@ impl TestDb {
         )
     }
 
-    /// `svc-agents migrate` run on this database in place, for a test that holds a connection to it across the migration.
     pub fn migrated_in_place(&self) {
         let (code, out) = self.binary(false);
         assert_eq!(code, 0, "{out}");
     }
 
-    /// This database as `svc-agents migrate` leaves it: a fresh copy of the migrated template ([`template`]). Nothing may be
-    /// connected to it yet; a test that is, migrates in place.
     pub fn migrated(&self) {
         pg_template::copy(&self.admin, &self.name, template(&self.admin));
     }

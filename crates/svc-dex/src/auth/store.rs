@@ -1,24 +1,16 @@
-//! What the order session remembers (`auth/session-store.ts`): spent nonces, signed-out sessions and, per wallet, when
-//! "sign out everywhere" was pressed. One JSON file, `dex.auth.json`, beside the orders. Entries live only until what they
-//! guard would have expired anyway.
-
 use std::path::{Path, PathBuf};
 
 use service_kit::json::{self, Json};
 
-/// `SessionStore`.
 pub trait Store: Send {
-    /// True the first time `nonce` is spent.
     fn spend_nonce(&mut self, nonce: &str, until: i64) -> Result<bool, String>;
     fn revoke_session(&mut self, sid: &str, until: i64) -> Result<(), String>;
     fn revoke_wallet_before(&mut self, wallet: &str, at: i64) -> Result<(), String>;
     fn revoked(&self, sid: &str, wallet: &str, issued_at: f64) -> bool;
 }
 
-/// A table in insertion order, as a JavaScript object keeps non-index keys.
 type Table = Vec<(String, f64)>;
 
-/// `FileSessionStore`.
 pub struct FileStore {
     path: PathBuf,
     nonces: Table,

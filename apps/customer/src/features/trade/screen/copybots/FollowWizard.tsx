@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
-import { KeyValue } from './kit';
+import { KeyValue, StepButtons, useSteps } from './kit';
 import type { Listing } from '../../trade-api';
 import { dec } from '../../../../data/decimal';
 import { displayAmount } from '../../../../shared/money';
@@ -13,16 +13,12 @@ import type { WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-type Step = 1 | 2 | 3 | 4;
-
-/** The sizing modes shown. Multiplier is shown so the person sees it exists, and refused by name. */
 export type SizingChoice = 'smart_sync' | 'fixed_amount' | 'multiplier';
 
 export function sizingWord(mode: string, t: (key: 'Smart sync' | 'Fixed amount' | 'Multiplier') => string): string {
   return mode === 'smart_sync' ? t('Smart sync') : mode === 'multiplier' ? t('Multiplier') : t('Fixed amount');
 }
 
-/** The three sizing modes as one radio group (the wizard and Edit limits share it). */
 export function SizingChoices({ value, onChange, name }: { value: SizingChoice; onChange: (next: SizingChoice) => void; name: string }) {
   const { t } = roomCopy.useCopy();
   const options: { mode: SizingChoice; label: string }[] = [
@@ -44,11 +40,175 @@ export function SizingChoices({ value, onChange, name }: { value: SizingChoice; 
   );
 }
 
-/** The datetime-local box gives "2026-10-20T12:00" in the person's own zone; the service wants an instant. */
-function instantOf(local: string): string | null {
+export function instantOf(local: string): string | null {
   if (!local) return null;
   const when = new Date(local);
   return Number.isNaN(when.getTime()) ? null : when.toISOString();
+}
+
+type T = ReturnType<typeof roomCopy.useCopy>['t'];
+
+export function followProblems(
+  t: T,
+  f: { listed: LeaderRow | null; leader: string; region: string; picked: string[]; perOrder: string; aggregate: string; expiry: string },
+  quote: string | null,
+) {
+  return {
+    leader: f.listed || f.leader.trim() ? '' : t('Enter the leader’s ID'),
+    region: /^[A-Za-z]{2}$/.test(f.region.trim()) ? '' : t('Enter your country as two letters, for example ID'),
+    markets: f.picked.length ? '' : t('Choose at least one market'),
+    perOrder: (dec(f.perOrder) ?? 0n) > 0n ? '' : t('Enter an amount above zero'),
+    aggregate:
+      (dec(f.aggregate) ?? 0n) > 0n && (dec(f.aggregate) ?? 0n) >= (dec(f.perOrder) ?? 0n)
+        ? ''
+        : t('The total can’t be below the amount per order'),
+    expiry: instantOf(f.expiry) && new Date(f.expiry).getTime() > Date.now() ? '' : t('Choose a time in the future'),
+    mixedQuote: f.picked.length > 0 && quote === null ? t('Choose markets that settle in the same asset') : '',
+  };
+}
+
+export function FollowFrame({
+  step,
+  desk,
+  busy,
+  onClose,
+  onBack,
+  onNext,
+  finish,
+  children,
+}: {
+  step: number;
+  desk: CopyDesk | null;
+  busy: boolean;
+  onClose: () => void;
+  onBack: () => void;
+  onNext: () => void;
+  finish: ReactNode;
+  children: ReactNode;
+}) {
+  const { t } = roomCopy.useCopy();
+  const state = deskState(desk);
+  return (
+    <Dialog title={t('Follow a leader')} closeLabel={t('Close')} onClose={onClose}>
+      <p className="lt-hint">{t('Step {step} of 4. You set every limit. A leader’s order is only a suggestion.', { step })}</p>
+
+      {state && !state.open ? (
+        <InfoNote tone="warn">
+          {t('Copy trading is closed right now, so the final step will be refused. Nothing is followed and no money moves.')}
+        </InfoNote>
+      ) : null}
+      {children}
+      <StepButtons step={step} last={4} busy={busy} onBack={onBack} onNext={onNext} finish={finish} />
+    </Dialog>
+  );
+}
+
+export function CostBox({ fee, share }: { fee: string; share: string }) {
+  const { t } = roomCopy.useCopy();
+  return (
+    <section aria-label={t('What it costs')} className="cb-cost">
+      <h3>{t('What it costs')}</h3>
+      <KeyValue
+        items={[
+          { label: t('Fee on each copied order'), value: fee },
+          { label: t('Leader’s share'), value: share },
+          { label: t('Extra charge on your profit'), value: t('None. Leaders are never paid from your profit') },
+        ]}
+      />
+    </section>
+  );
+}
+
+export function LeaderStep({
+  listed,
+  leader,
+  onLeader,
+  region,
+  onRegion,
+  problems,
+}: {
+  listed: LeaderRow | null;
+  leader: string;
+  onLeader: (leader: string) => void;
+  region: string;
+  onRegion: (region: string) => void;
+  problems: { leader: string; region: string };
+}) {
+  const { t } = roomCopy.useCopy();
+  return (
+    <div className="lt-stack">
+      {listed ? (
+        <KeyValue items={[{ label: t('Leader'), value: listed.displayName }]} />
+      ) : (
+        <Field
+          label={t('Leader’s code')}
+          hint={t('The code the leader gave you')}
+          error={problems.leader}
+          required
+          value={leader}
+          onChange={(e) => onLeader(e.target.value)}
+          maxLength={120}
+          autoComplete="off"
+        />
+      )}
+      <Field
+        label={t('Your country')}
+        hint={t('Two letters. Copy trading is only offered in some countries.')}
+        error={problems.region}
+        required
+        value={region}
+        onChange={(e) => onRegion(e.target.value.toUpperCase())}
+        maxLength={2}
+        autoComplete="country"
+      />
+    </div>
+  );
+}
+
+export function MarketsStep({
+  symbols,
+  picked,
+  onPicked,
+  error,
+  refused,
+}: {
+  symbols: string[];
+  picked: string[];
+  onPicked: (update: (picked: string[]) => string[]) => void;
+  error: string;
+  refused?: ReactNode;
+}) {
+  const { t } = roomCopy.useCopy();
+  return (
+    <div className="lt-stack">
+      <fieldset className="cb-fieldset">
+        <legend className="cb-label">{t('Markets you allow')}</legend>
+        {refused ??
+          (symbols.length === 0 ? (
+            <InfoNote>{t('No markets are open for copying right now.')}</InfoNote>
+          ) : (
+            <ul className="cb-checklist">
+              {symbols.map((symbol) => (
+                <li key={symbol}>
+                  <Checkbox
+                    checked={picked.includes(symbol)}
+                    onCheckedChange={(checked) => onPicked((p) => (checked ? [...p, symbol] : p.filter((s) => s !== symbol)))}
+                  >
+                    {symbol}
+                  </Checkbox>
+                </li>
+              ))}
+            </ul>
+          ))}
+        {error ? (
+          <p className="cb-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </fieldset>
+      <InfoNote>{t('Only the leader’s trades in these markets can be copied. Nothing else.')}</InfoNote>
+    </div>
+  );
 }
 
 export function FollowWizard({
@@ -69,12 +229,11 @@ export function FollowWizard({
   desk: CopyDesk | null;
   markets: Listing[];
   initialLeader: string;
-  /** A listed leader picked in the directory or on their page: followed by its public ref, not a typed ID. */
   listed?: LeaderRow | null;
   onFollowed: () => void;
 }) {
   const { t } = roomCopy.useCopy();
-  const [step, setStep] = useState<Step>(1);
+  const { step, show, back, next, restart } = useSteps();
   const [leader, setLeader] = useState(initialLeader);
   const [region, setRegion] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
@@ -85,12 +244,8 @@ export function FollowWizard({
   const useFixed = sizing === 'fixed_amount';
   const [fixed, setFixed] = useState('');
   const [expiry, setExpiry] = useState('');
-  // One key per opening of the wizard: a second press of Start copying, or a retry after a lost answer, is the same
-  // request and returns the same follow.
   const [requestKey, setRequestKey] = useState('');
-  const state = deskState(desk);
   const balances = useBalances();
-  // Each opening (or a new leader while open) starts from that leader with a new key.
   const [openedFor, setOpenedFor] = useState<{ open: boolean; initialLeader: string } | null>(null);
   if (!openedFor || openedFor.open !== open || openedFor.initialLeader !== initialLeader) {
     setOpenedFor({ open, initialLeader });
@@ -107,14 +262,7 @@ export function FollowWizard({
 
   const free = quote && balances.status === 'ready' ? (dec(balances.data[quote]?.free ?? '0') ?? 0n) : null;
   const problems = {
-    leader: listed || leader.trim() ? '' : t('Enter the leader’s ID'),
-    region: /^[A-Za-z]{2}$/.test(region.trim()) ? '' : t('Enter your country as two letters, for example ID'),
-    markets: picked.length ? '' : t('Choose at least one market'),
-    perOrder: (dec(perOrder) ?? 0n) > 0n ? '' : t('Enter an amount above zero'),
-    aggregate:
-      (dec(aggregate) ?? 0n) > 0n && (dec(aggregate) ?? 0n) >= (dec(perOrder) ?? 0n)
-        ? ''
-        : t('The total can’t be below the amount per order'),
+    ...followProblems(t, { listed, leader, region, picked, perOrder, aggregate, expiry }, quote),
     maxLoss: !maxLoss || (dec(maxLoss) ?? 0n) > 0n ? '' : t('Enter an amount above zero, or leave it empty'),
     fixed: !useFixed
       ? ''
@@ -124,39 +272,28 @@ export function FollowWizard({
           ? t('The most per order is {cap} {asset}', { cap: displayAmount(perOrder || '0'), asset: quote ?? '' })
           : '',
     reserve: free !== null && (dec(aggregate) ?? 0n) > free ? t('That is more than your free {asset}', { asset: quote ?? '' }) : '',
-    expiry: instantOf(expiry) && new Date(expiry).getTime() > Date.now() ? '' : t('Choose a time in the future'),
     sizing: sizing === 'multiplier' ? t('Multiplier sizing is not offered: the platform has not decided it.') : '',
     belowMin:
       desk?.minInvestment && (dec(aggregate) ?? 0n) > 0n && (dec(aggregate) ?? 0n) < (dec(desk.minInvestment) ?? 0n)
         ? t('The minimum investment is {min} {asset}', { min: displayAmount(desk.minInvestment), asset: quote ?? '' })
         : '',
-    mixedQuote: picked.length > 0 && quote === null ? t('Choose markets that settle in the same asset') : '',
   };
-  const valid1 = !problems.leader && !problems.region;
-  const valid2 = !problems.markets && !problems.mixedQuote;
-  const valid3 =
+  const valid = [
+    !problems.leader && !problems.region,
+    !problems.markets && !problems.mixedQuote,
     !problems.perOrder &&
-    !problems.aggregate &&
-    !problems.belowMin &&
-    !problems.sizing &&
-    !problems.maxLoss &&
-    !problems.fixed &&
-    !problems.reserve &&
-    !problems.expiry;
-  const [touched, setTouched] = useState(false);
-  const show = (message: string) => (touched ? message : '');
+      !problems.aggregate &&
+      !problems.belowMin &&
+      !problems.sizing &&
+      !problems.maxLoss &&
+      !problems.fixed &&
+      !problems.reserve &&
+      !problems.expiry,
+  ];
 
   const reset = () => {
-    setStep(1);
-    setTouched(false);
+    restart();
     guard.setFailure(null);
-  };
-  const next = () => {
-    setTouched(true);
-    if ((step === 1 && valid1) || (step === 2 && valid2) || (step === 3 && valid3)) {
-      setTouched(false);
-      setStep((step + 1) as Step);
-    }
   };
   const confirm = () => {
     const expiresAt = instantOf(expiry);
@@ -177,7 +314,6 @@ export function FollowWizard({
           clientRequestId: requestKey,
         });
         if (!followed.ok) return followed;
-        // Starting to copy is the grant to place each copy as you; it can be turned off on the follow.
         return api.grantCopying(followed.data.followId);
       },
       () => {
@@ -191,81 +327,40 @@ export function FollowWizard({
   const asset = quote ?? '';
   const share = bpsText(desk?.leaderShareBps ?? null);
   return open ? (
-    <Dialog
-      title={t('Follow a leader')}
-      closeLabel={t('Close')}
+    <FollowFrame
+      step={step}
+      desk={desk}
+      busy={guard.busy}
       onClose={() => {
         onOpenChange(false);
         reset();
       }}
+      onBack={back}
+      onNext={() => next(valid)}
+      finish={
+        <Button tone="primary" onClick={confirm} busy={guard.busy} disabled={guard.locked || !guard.signedIn}>
+          {t('Start copying')}
+        </Button>
+      }
     >
-      <p className="lt-hint">{t('Step {step} of 4. You set every limit. A leader’s order is only a suggestion.', { step })}</p>
-
-      {state && !state.open ? (
-        <InfoNote tone="warn">
-          {t('Copy trading is closed right now, so the final step will be refused. Nothing is followed and no money moves.')}
-        </InfoNote>
-      ) : null}
-
       {step === 1 ? (
-        <div className="lt-stack">
-          {listed ? (
-            <KeyValue items={[{ label: t('Leader'), value: listed.displayName }]} />
-          ) : (
-            <Field
-              label={t('Leader’s code')}
-              hint={t('The code the leader gave you')}
-              error={show(problems.leader)}
-              required
-              value={leader}
-              onChange={(e) => setLeader(e.target.value)}
-              maxLength={120}
-              autoComplete="off"
-            />
-          )}
-          <Field
-            label={t('Your country')}
-            hint={t('Two letters. Copy trading is only offered in some countries.')}
-            error={show(problems.region)}
-            required
-            value={region}
-            onChange={(e) => setRegion(e.target.value.toUpperCase())}
-            maxLength={2}
-            autoComplete="country"
-          />
-        </div>
+        <LeaderStep
+          listed={listed}
+          leader={leader}
+          onLeader={setLeader}
+          region={region}
+          onRegion={setRegion}
+          problems={{ leader: show(problems.leader), region: show(problems.region) }}
+        />
       ) : null}
 
       {step === 2 ? (
-        <div className="lt-stack">
-          <fieldset className="cb-fieldset">
-            <legend className="cb-label">{t('Markets you allow')}</legend>
-            {markets.length === 0 ? (
-              <InfoNote>{t('No markets are open for copying right now.')}</InfoNote>
-            ) : (
-              <ul className="cb-checklist">
-                {markets.map((market) => (
-                  <li key={market.symbol}>
-                    <Checkbox
-                      checked={picked.includes(market.symbol)}
-                      onCheckedChange={(checked) =>
-                        setPicked((p) => (checked ? [...p, market.symbol] : p.filter((s) => s !== market.symbol)))
-                      }
-                    >
-                      {market.symbol}
-                    </Checkbox>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {show(problems.markets || problems.mixedQuote) ? (
-              <p className="cb-error" role="alert">
-                {problems.markets || problems.mixedQuote}
-              </p>
-            ) : null}
-          </fieldset>
-          <InfoNote>{t('Only the leader’s trades in these markets can be copied. Nothing else.')}</InfoNote>
-        </div>
+        <MarketsStep
+          symbols={markets.map((m) => m.symbol)}
+          picked={picked}
+          onPicked={setPicked}
+          error={show(problems.markets || problems.mixedQuote)}
+        />
       ) : null}
 
       {step === 3 ? (
@@ -380,19 +475,10 @@ export function FollowWizard({
               { label: t('Permission ends'), value: localeDateTime(new Date(expiry)) },
             ]}
           />
-          <section aria-label={t('What it costs')} className="cb-cost">
-            <h3>{t('What it costs')}</h3>
-            <KeyValue
-              items={[
-                { label: t('Fee on each copied order'), value: t('The same trading fee as trading alone') },
-                {
-                  label: t('Leader’s share'),
-                  value: share ? t('{share} of that fee, paid by the platform from the fee', { share }) : t('Not approved'),
-                },
-                { label: t('Extra charge on your profit'), value: t('None. Leaders are never paid from your profit') },
-              ]}
-            />
-          </section>
+          <CostBox
+            fee={t('The same trading fee as trading alone')}
+            share={share ? t('{share} of that fee, paid by the platform from the fee', { share }) : t('Not approved')}
+          />
           <InfoNote>
             {t(
               'Start copying also turns on automatic copying: each new trade the leader makes is placed for you, as you, within these limits, until you turn it off or the permission ends.',
@@ -401,23 +487,6 @@ export function FollowWizard({
           <InfoNote>{t('If you stop, new copies stop at once. Positions already open stay yours until you close them.')}</InfoNote>
         </div>
       ) : null}
-
-      <div className="lt-toolbar">
-        {step > 1 ? (
-          <Button onClick={() => setStep((step - 1) as Step)} disabled={guard.busy}>
-            {t('Back')}
-          </Button>
-        ) : null}
-        {step < 4 ? (
-          <Button tone="primary" onClick={next}>
-            {t('Next')}
-          </Button>
-        ) : (
-          <Button tone="primary" onClick={confirm} busy={guard.busy} disabled={guard.locked || !guard.signedIn}>
-            {t('Start copying')}
-          </Button>
-        )}
-      </div>
-    </Dialog>
+    </FollowFrame>
   ) : null;
 }

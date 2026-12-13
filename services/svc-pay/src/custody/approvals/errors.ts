@@ -29,7 +29,6 @@ const KIND: Record<CustodyApprovalErrorCode, TRPCError['code']> = {
   'custody_approval.list_limit_unset': 'BAD_REQUEST',
 };
 
-/** One typed refusal per rule. `code` reaches the client in the message and as `error.data.cause.code`; `detail` is safe to show. */
 export class CustodyApprovalError extends Error {
   constructor(
     readonly code: CustodyApprovalErrorCode,
@@ -41,7 +40,6 @@ export class CustodyApprovalError extends Error {
   }
 }
 
-/** What an executor throws: `retryable` keeps the task `approved` so the same task runs again; otherwise it ends `failed` with `code`. */
 export class CustodyTaskExecutionError extends Error {
   constructor(
     readonly code: string,

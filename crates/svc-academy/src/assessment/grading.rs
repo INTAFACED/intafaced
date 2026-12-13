@@ -1,6 +1,3 @@
-//! Staff grading of assignment hand-ins (`curriculum/grading.ts`): the queue under aliases, the grader's lease, the
-//! append-only grade trail keyed `grade:<submission>:<n>`, the bulk grade file and the learner's read of their feedback.
-
 use std::collections::BTreeMap;
 
 use postgres::{GenericClient, Transaction};
@@ -18,7 +15,6 @@ use super::{
 };
 use crate::errors::{AcademyError, Refusal};
 
-/// `learnerGradeOf(sql, itemId, userId)`: the learner's newest grade after the late policy, or none before staff grade.
 pub fn learner_grade_of<C: GenericClient>(
     c: &mut C,
     item_id: &str,
@@ -73,7 +69,6 @@ pub fn learner_grade_of<C: GenericClient>(
     ])))
 }
 
-/// `requireLease()`.
 fn require_lease(lease_seconds: Option<i64>) -> Result<i64, Refusal> {
     lease_seconds.ok_or_else(|| {
         AcademyError::new(
@@ -84,7 +79,6 @@ fn require_lease(lease_seconds: Option<i64>) -> Result<i64, Refusal> {
     })
 }
 
-/// `lease(tx, ...)`: the caller's lease, taken when free or expired and renewed when theirs.
 fn lease(
     tx: &mut Transaction<'_>,
     submission_id: &str,
@@ -117,7 +111,6 @@ struct HandIn {
     points: String,
 }
 
-/// `handIn(tx, itemId, submissionId)`: the newest hand-in of its learner, locked, neither withdrawn nor closed.
 fn hand_in(
     tx: &mut Transaction<'_>,
     item_id: &str,
@@ -153,7 +146,6 @@ fn hand_in(
     })
 }
 
-/// `queueIn(sql, itemId, operatorId, now)`.
 fn queue_in<C: GenericClient>(
     c: &mut C,
     lease_seconds: Option<i64>,
@@ -298,7 +290,6 @@ fn queue_in<C: GenericClient>(
     ]))
 }
 
-/// `queue(input)`. Writes nothing.
 pub fn queue(
     pool: &Store,
     lease_seconds: Option<i64>,
@@ -309,7 +300,6 @@ pub fn queue(
     with_client(pool, |c| queue_in(c, lease_seconds, item_id, operator, now))
 }
 
-/// `open(input)`: take or renew the caller's lease on one hand-in.
 pub fn open(
     pool: &Store,
     lease_seconds: Option<i64>,
@@ -326,7 +316,6 @@ pub fn open(
     queue(pool, lease_seconds, item_id, operator, now)
 }
 
-/// A grade as staff send it.
 pub struct GradeInput<'a> {
     pub item_id: &'a str,
     pub submission_id: &'a str,
@@ -336,7 +325,6 @@ pub struct GradeInput<'a> {
     pub reason: Option<&'a str>,
 }
 
-/// `grade(input)`: grade event `n` under the caller's lease, which it then releases.
 pub fn grade(
     pool: &Store,
     lease_seconds: Option<i64>,
@@ -435,7 +423,6 @@ fn bad_json(b: &BadRow) -> Json {
     ])
 }
 
-/// `bulkGrade(input)`: a file of grades for one assignment, by alias.
 pub fn bulk_grade(
     pool: &Store,
     lease_seconds: Option<i64>,
@@ -638,7 +625,6 @@ pub fn bulk_grade(
     Ok(Json::Object(out))
 }
 
-/// `markRead(input)`: the learner read grade event `n` on version `version`. A repeat answers as stored.
 pub fn mark_read(
     pool: &Store,
     item_id: &str,

@@ -21,27 +21,16 @@ import type { StaffMemberView } from '@/lib/support/staff';
 import type { TicketStatus } from '@/lib/support/types';
 import { ConfirmStep } from './support-action-parts';
 
-/**
- * BULK CHANGE — one change to every ticked request in the queue.
- *
- * The bar sends one batch under one key: an assignee, a status or a priority, with an optional reason that is kept in the
- * log. svc-support answers each request on its own (changed, already there, or refused with a reason), and this shows that
- * list as it came back. The batch size is the owner's setting; while it is blank the bar says so and sends nothing.
- * Sending takes a second click, and the same key is kept until an answer is known so a retry cannot change anything twice.
- */
-
 const KIND_LABEL: Record<BulkKind, string> = { status: 'Status', priority: 'Priority', assign: 'Assignee' };
 
 interface BulkBarViewProps {
   readonly selected: readonly string[];
-  /** The batch size, `null` while the owner has not set it, or absent when it could not be read. */
   readonly policy: BulkPolicyView | null;
   readonly policyFailed: string | null;
   readonly roster: readonly StaffMemberView[] | null;
   readonly form: BulkForm;
   readonly armed: boolean;
   readonly busy: boolean;
-  /** A send whose outcome is not known: the ticks and the change are held, and the next send repeats exactly that change. */
   readonly pending: boolean;
   readonly reply: BulkReply | null;
   readonly onField: (patch: Partial<BulkForm>) => void;
@@ -258,7 +247,6 @@ function SupportBulkBarView(p: BulkBarViewProps) {
   );
 }
 
-/** The bar wired to svc-support. It reads the batch size and the staff list once, the first time something is ticked. */
 interface HeldSend {
   readonly key: string;
   readonly ids: readonly string[];
@@ -273,8 +261,6 @@ export function SupportBulkBar({ selected, onDone, onClear }: { selected: readon
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<BulkReply | null>(null);
-  // A send whose outcome is not known keeps its key, its requests and its change until an answer is known, so a retry
-  // is the same command and svc-support changes nothing twice. Nothing else holds a key.
   const [held, setHeld] = useState<HeldSend | null>(null);
   const loaded = useRef(false);
   const lock = useRef(false);
@@ -310,7 +296,6 @@ export function SupportBulkBar({ selected, onDone, onClear }: { selected: readon
       const result = await postBulk({ batchKey: mine.key, ticketIds: mine.ids, change, ...(reason ? { reason } : {}) });
       setReply(result);
       if (result.ok || result.refusal.changed === 'no') {
-        // A known answer ends this send; the next one is a new command under a new key.
         setHeld(null);
         setArmed(false);
       }

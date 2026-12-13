@@ -22,10 +22,6 @@ async function currentList(sql: Queryable, userId: string, keyId: string): Promi
   return rows[0]?.domain_whitelist ?? [];
 }
 
-/**
- * Top-level bind / unbind / mint (not nested under apiKeys) so mergeRouters cannot
- * replace apiKeys.exchange. identity:write. Invalid origins refuse.
- */
 export function createApiKeyOriginRouter(sql: Sql, minter: ApiKeyMinter, gate: ApiKeyFactorGate) {
   return router({
     bindApiKeyOriginAllowlist: scopedProcedure('identity:write')

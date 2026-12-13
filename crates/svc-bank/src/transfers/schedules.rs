@@ -1,13 +1,3 @@
-//! Standing orders (`transfers/transfer-service.ts`): create, read, list, edit, cancel, pause and resume, and the runner
-//! that fires their occurrences; and the calls that reach them and one-off moves (`router/transfers.router.ts`'s
-//! `create`, `schedule`, `scheduleToUser`, `listSchedules`, `updateSchedule`, `executions`, `cancel`, `pause`, `resume`,
-//! and `ops.runDueTransfers`).
-//!
-//! "Exactly once" does not rest on the timer. It rests on `unique(schedule_id, occurrence)` on
-//! `bank.transfer_executions` (the runner claims an occurrence by inserting before it posts) and on the ledger key
-//! `bank.transfer.sched:<scheduleId>:<occurrence>`; both come from the same (schedule, occurrence) pair, and the
-//! occurrence from the order's start and cadence alone (`calendar`).
-
 use std::cell::Cell;
 
 use postgres::{GenericClient, Row, Transaction};
@@ -33,14 +23,12 @@ use crate::spaces::ports::PostFailure;
 use crate::spaces::shared::{assert_may_add_to, assert_may_take_out};
 use crate::spaces::space::{self, Space, at, in_tx, owner_list_limit, pg, reported, with};
 
-/// `PAUSED_SKIP_REASON`: what an occurrence skipped while its order was paused records as its reason.
 pub const PAUSED_SKIP_REASON: &str = "bank.schedule_paused";
 
 fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
 }
 
-/// The columns every order read selects, in [`Schedule::from_row`]'s order, for a table aliased `t`.
 fn cols(t: &str) -> String {
     format!(
         "{t}id::text, {t}user_id, {t}asset_id, {t}from_space_id::text, {t}to_space_id::text, {t}amount::text, \
@@ -51,7 +39,6 @@ fn cols(t: &str) -> String {
     )
 }
 
-/// `ScheduleRecord`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Schedule {
     pub id: String,
@@ -64,7 +51,6 @@ pub struct Schedule {
     pub starts_at: Instant,
     pub ends_at: Option<Instant>,
     pub next_run_at: Instant,
-    /// `active`, `paused`, `cancelled` or `completed`.
     pub status: String,
     pub revision: i64,
 }
@@ -109,8 +95,6 @@ fn validation(message: &str) -> Refusal {
     refuse("bank.validation_failed", message)
 }
 
-/// `parseScheduleEditCutoff`: the owner's minutes before the next run after which an order cannot be edited; blank or not
-/// a whole number of at most six digits refuses `bank.schedule_edit_cutoff_unset`. Zero is a real choice.
 pub fn edit_cutoff(raw: Option<&str>) -> Result<i64, Refusal> {
     let t = raw.map(service_kit::money::js_trim).unwrap_or_default();
     if (1..=6).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit()) {
@@ -126,7 +110,6 @@ fn cutoff_unset() -> Refusal {
     )
 }
 
-/// What a standing order is created with.
 pub struct NewSchedule<'a> {
     pub user_id: &'a str,
     pub from_space_id: &'a str,
@@ -138,8 +121,6 @@ pub struct NewSchedule<'a> {
     pub schedule_id: &'a str,
 }
 
-/// `scheduleToUser`: an order paying another person's main space, refused with the one code for unknown, frozen and
-/// closed, so a far-future order is not a free way to learn an id's state.
 pub fn schedule_to_user(
     d: &Deps<'_>,
     n: &NewSchedule<'_>,
@@ -167,8 +148,6 @@ pub fn schedule_to_user(
     )
 }
 
-/// `schedule`: one order per caller-stable id. A retry with the same id is the same order when it carries the terms it
-/// was created with (an edited order is compared on revision 1), else `bank.schedule_conflict`.
 pub fn create(d: &Deps<'_>, n: &NewSchedule<'_>) -> Result<Schedule, Refusal> {
     if n.schedule_id.is_empty() {
         return Err(refuse(
@@ -298,12 +277,10 @@ fn find(c: &mut impl GenericClient, id: &str) -> Result<Option<Schedule>, Refusa
     one(&rows)
 }
 
-/// `getSchedule`: one order by id, whoever owns it; the router decides what the caller is told.
 pub fn get(d: &Deps<'_>, id: &str) -> Result<Schedule, Refusal> {
     with(d.store, |c| find(c, id))?.ok_or_else(|| not_found(id))
 }
 
-/// `listSchedules`: the caller's orders, newest first, each with the caller's own destination space or none.
 pub fn list(
     d: &Deps<'_>,
     user_id: &str,
@@ -335,7 +312,6 @@ pub fn list(
     })
 }
 
-/// What an edit asks for.
 pub struct Edit<'a> {
     pub schedule_id: &'a str,
     pub user_id: &'a str,
@@ -344,8 +320,6 @@ pub struct Edit<'a> {
     pub ends_at: Option<Instant>,
 }
 
-/// `updateSchedule`: a new amount or end at the revision the caller read; the same edit again is answered with what it
-/// made; another revision refuses `bank.schedule_revision_conflict`. Nothing is posted; what the order said before is kept.
 pub fn update(d: &Deps<'_>, e: &Edit<'_>) -> Result<Schedule, Refusal> {
     let now = d.now;
     let cutoff = edit_cutoff(d.w.settings.schedule_edit_cutoff.as_deref())?;
@@ -456,7 +430,6 @@ pub fn update(d: &Deps<'_>, e: &Edit<'_>) -> Result<Schedule, Refusal> {
     })
 }
 
-/// `cancelSchedule`: never touches occurrences already fired; cancel is not reverse.
 pub fn cancel(d: &Deps<'_>, id: &str) -> Result<(), Refusal> {
     let n = with(d.store, |c| {
         c.execute(
@@ -475,7 +448,6 @@ pub fn cancel(d: &Deps<'_>, id: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `pauseSchedule`: stops the order firing without destroying it; a missing order and one not running refuse apart.
 pub fn pause(d: &Deps<'_>, id: &str) -> Result<Schedule, Refusal> {
     let row = with(d.store, |c| {
         let rows = c
@@ -500,7 +472,6 @@ pub fn pause(d: &Deps<'_>, id: &str) -> Result<Schedule, Refusal> {
     ))
 }
 
-/// `ResumeReport`: the order as it now stands, and the occurrences that came due while paused and will never fire.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resumed {
     pub schedule: Schedule,
@@ -517,8 +488,6 @@ fn last_fired(c: &mut impl GenericClient, id: &str) -> Result<Option<i64>, Refus
     Ok(r.get::<_, Option<i32>>(0).map(i64::from))
 }
 
-/// `resumeSchedule`: starts a paused order again WITHOUT settling up: every occurrence that came due while paused is
-/// recorded as skipped (`bank.schedule_paused`), and nothing is due the moment it resumes.
 pub fn resume(d: &Deps<'_>, id: &str, max_catch_up: i64) -> Result<Resumed, Refusal> {
     let now = d.now;
     in_tx(d.store, |tx| {
@@ -604,9 +573,6 @@ pub fn resume(d: &Deps<'_>, id: &str, max_catch_up: i64) -> Result<Resumed, Refu
     })
 }
 
-// ── The runner ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `FiringOutcome`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Settled,
@@ -616,7 +582,6 @@ pub enum Outcome {
     Busy,
 }
 
-/// One schedule's fault on a pass (`RunReport.failures`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
     pub schedule_id: String,
@@ -624,7 +589,6 @@ pub struct Failure {
     pub code: Option<String>,
 }
 
-/// `RunReport`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RunReport {
     pub schedules_considered: i64,
@@ -636,7 +600,6 @@ pub struct RunReport {
 }
 
 impl RunReport {
-    /// The report in the output schema's key order.
     pub fn json(&self) -> Json {
         Json::obj([
             ("schedulesConsidered", Json::int(self.schedules_considered)),
@@ -677,7 +640,6 @@ impl RunReport {
     }
 }
 
-/// `assertTransferDueLimit`: the pass's batch, 1 to 10000; blank refuses, never 200.
 pub fn due_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     let Some(l) = limit.filter(|l| l.is_finite()) else {
         return Err(refuse(
@@ -685,20 +647,15 @@ pub fn due_limit(limit: Option<f64>) -> Result<i64, Refusal> {
             "transfers.runDueTransfers batch size is unset. Blank refuses — never 200. Pass a positive integer (200 is allowed if explicit).",
         ));
     };
-    if l.fract() != 0.0 || !(1.0..=10_000.0).contains(&l) {
+    let Some(valid) = service_kit::json::whole(l).filter(|w| (1..=10_000).contains(w)) else {
         return Err(validation(&format!(
             "limit must be an integer 1..10000, got {}",
             Json::Number(l).compact()
         )));
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number up to 10000"
-    )]
-    Ok(l as i64)
+    };
+    Ok(valid)
 }
 
-/// A post that failed on the runner: kept with its ledger code for the report, never shown to a caller.
 fn ledger_fail(f: &PostFailure) -> Refusal {
     match f.code() {
         Some(code) => Refusal::Trpc(TrpcError::caused(
@@ -723,8 +680,6 @@ fn failure(schedule_id: &str, r: &Refusal) -> Failure {
     }
 }
 
-/// `runDueTransfers`: every active order due at `now` (oldest first, at most `limit`), then every order holding a claim a
-/// dead pass left. One order's fault is recorded and pushes it behind healthier ones; it never stops the pass.
 pub fn run_due(d: &Deps<'_>, limit: Option<f64>, max_catch_up: i64) -> Result<RunReport, Refusal> {
     let now = d.now;
     let limit = due_limit(limit)?;
@@ -801,7 +756,6 @@ pub fn run_due(d: &Deps<'_>, limit: Option<f64>, max_catch_up: i64) -> Result<Ru
     Ok(report)
 }
 
-/// `sweepStrandedClaims`: finish every claim of this order still pending, in occurrence order.
 fn sweep_stranded(d: &Deps<'_>, s: &Schedule) -> Result<Vec<Outcome>, Refusal> {
     let pending = with(d.store, |c| {
         let rows = c
@@ -819,7 +773,6 @@ fn sweep_stranded(d: &Deps<'_>, s: &Schedule) -> Result<Vec<Outcome>, Refusal> {
     pending.into_iter().map(|n| fire(d, s, n)).collect()
 }
 
-/// `driveSchedule`: stranded claims first, then the planned occurrences, then the scheduling hint, last.
 fn drive(d: &Deps<'_>, s: &Schedule, max_catch_up: i64) -> Result<Vec<Outcome>, Refusal> {
     let last = with(d.store, |c| last_fired(c, &s.id))?;
     let plan = calendar::plan_due(s.starts_at, s.cadence, s.ends_at, last, d.now, max_catch_up);
@@ -857,12 +810,10 @@ fn drive(d: &Deps<'_>, s: &Schedule, max_catch_up: i64) -> Result<Vec<Outcome>, 
     Ok(outcomes)
 }
 
-/// An occurrence's claim as it stands, locked.
 struct ExecRow {
     id: String,
     status: String,
     amount: Amount,
-    /// `Some(in_flight)` once a post was attempted: `true` while that post may still land.
     attempt: Option<bool>,
 }
 
@@ -913,8 +864,6 @@ fn mark_rejected(tx: &mut Transaction<'_>, exec: &str, code: &str) -> Result<Out
     Ok(Outcome::Rejected)
 }
 
-/// What a run to another person is refused with as a one-off send would be: the occurrence is consumed as rejected with
-/// that code (never retried every pass), unless an earlier attempt already moved the money.
 const RUN_REFUSALS: [&str; 8] = [
     "bank.capability_inactive",
     "bank.capability_required",
@@ -926,14 +875,6 @@ const RUN_REFUSALS: [&str; 8] = [
     super::terms::FEE_UNWIRED,
 ];
 
-/// `fireOccurrence`: claim occurrence `n` under the order's row lock (a locked row is another pass: `busy`), check it,
-/// commit the attempt, then post it. A locked or archived space, or a person who may not send or receive, consumes the
-/// occurrence as rejected, unless an earlier attempt already moved the money, which is recovered as settled.
-///
-/// The attempt (`post_attempted_at`) is committed before the post: it is the run's counted reservation against the
-/// sender's daily limit, so a rollback after the ledger commits never leaves a payment uncounted, and while it is
-/// younger than the in-flight bound an absent ledger key proves nothing, so the occurrence stays pending rather than
-/// being refused (project-state#4442).
 fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
     let now = d.now;
     let occ = i32::try_from(n).map_err(|e| Refusal::Other(e.to_string()))?;
@@ -972,8 +913,6 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
                 _ => return Ok(Claim::Done(Outcome::Stopped)),
             }
         };
-        // An earlier attempt: settled if its post landed; while it may still land, the occurrence waits; past the
-        // bound with nothing under its key it is dead, and its reservation goes before this attempt is checked.
         if let Some(in_flight) = attempt {
             if let Some(o) = recover_landed(d, tx, s, n, &exec, claim_amount)? {
                 return Ok(Claim::Done(o));
@@ -992,9 +931,6 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
             let to = resolve_for_credit(d, tx, &s.to_space_id, Some(&from.user_id), None)?;
             if to.user_id != from.user_id {
                 moves::assert_can_send(d, &from.user_id)?;
-                // A run paying another person is a send to them: it asks what a one-off send asks, the sender's live
-                // transfer capability and the published per-transfer and daily limits (which count this run's
-                // settled siblings), under the same per-sender lock as a one-off send.
                 crate::kyc_gates::assert_capability_active(
                     d.w.kyc_gates.as_deref(),
                     &from.user_id,
@@ -1009,7 +945,6 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
                     claim_amount,
                     now,
                 )?;
-                // The sender's own extra checks: a run above their allowance is refused as a one-off send is.
                 super::safety::assert_extras_allow(
                     d.w.extras.as_ref(),
                     &from.user_id,
@@ -1017,9 +952,6 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
                     &from.asset_id,
                     claim_amount,
                 )?;
-                // A recipient who holds payments from strangers for their answer: a one-off send waits in its hold, but a
-                // run has no send row a hold can wait on, so it pays nothing in. Money the partner bank holds is never
-                // held, as for a one-off send.
                 if d.custody.bank_for(&from.user_id).is_none()
                     && super::holds::holds_from(
                         tx,
@@ -1096,7 +1028,6 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
         settle(d, tx, &exec, &order, &from, &to, n, &unposted)
     });
     if settled.is_err() && unposted.get() {
-        // The ledger proved this attempt posted nothing: the claim goes back to how this pass found it.
         with(d.store, |c| {
             let undo = if created {
                 "DELETE FROM bank.transfer_executions WHERE id = $1::text::uuid AND status = 'pending'"
@@ -1111,13 +1042,11 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
     settled
 }
 
-/// What the claim's transaction decided: an outcome already, or an attempt committed and ready to post.
 enum Claim {
     Done(Outcome),
     Go(Box<Attempt>),
 }
 
-/// A committed attempt: the claim, whether this pass made it, and what it moves between.
 struct Attempt {
     exec: String,
     created: bool,
@@ -1126,7 +1055,6 @@ struct Attempt {
     to: Space,
 }
 
-/// An earlier attempt's movement under the occurrence's key, recovered as settled; `None` when nothing is there.
 fn recover_landed(
     d: &Deps<'_>,
     tx: &mut Transaction<'_>,
@@ -1151,8 +1079,6 @@ fn recover_landed(
     Ok(None)
 }
 
-/// `settle`: post the occurrence. Too little money is an ordinary outcome, recorded and consumed (a bills pot with the
-/// fallback on is topped up from the main account first and tried once more); any other failure rolls the claim back.
 #[allow(
     clippy::too_many_arguments,
     reason = "the occurrence's parts and the flag a proven-unposted failure raises"
@@ -1264,12 +1190,10 @@ fn settle_at_partner(
     mark_settled(tx, exec, &Made::Partner(moved))
 }
 
-/// `billsFallbackTransferId`: the ledger key's transfer id for a bills pot's top-up before one standing order.
 pub fn bills_fallback_transfer_id(schedule_id: &str, pot_id: &str) -> String {
     format!("bills-fallback:{schedule_id}:{pot_id}")
 }
 
-/// The pot's bills role with the fallback on, and the owner's main space, when a top-up may be made at all.
 fn fallback_source(
     tx: &mut Transaction<'_>,
     pot: &Space,
@@ -1291,7 +1215,6 @@ fn fallback_source(
     moves::find_primary(tx, &pot.user_id, &pot.asset_id)
 }
 
-/// `topUpBillsPot`: the pot's shortfall for this order from the owner's main account, once per occurrence.
 fn top_up_bills_pot(
     d: &Deps<'_>,
     tx: &mut Transaction<'_>,
@@ -1365,7 +1288,6 @@ fn top_up_bills_pot(
     }
 }
 
-/// `topUpBillsPotAtPartner`: the same top-up as one partner move.
 fn top_up_bills_pot_at_partner(
     d: &Deps<'_>,
     tx: &mut Transaction<'_>,
@@ -1408,7 +1330,6 @@ fn top_up_bills_pot_at_partner(
     }
 }
 
-/// `executions`: what ran, and why anything did not, in occurrence order.
 pub fn executions(d: &Deps<'_>, id: &str, limit: Option<f64>) -> Result<Json, Refusal> {
     let page = owner_list_limit(
         limit,
@@ -1445,8 +1366,6 @@ pub fn executions(d: &Deps<'_>, id: &str, limit: Option<f64>) -> Result<Json, Re
     })
 }
 
-// ── The calls ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn text<'v>(v: &'v Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
 }
@@ -1474,7 +1393,6 @@ fn iso(t: Option<Instant>) -> Json {
     t.map_or(Json::Null, |t| Json::str(t.iso()))
 }
 
-/// `assertSelf`.
 pub fn assert_self(user_id: &str, owner: &str) -> Result<(), Refusal> {
     if user_id == owner {
         return Ok(());
@@ -1485,7 +1403,6 @@ pub fn assert_self(user_id: &str, owner: &str) -> Result<(), Refusal> {
     )))
 }
 
-/// `assertPartnerAnswering`: the partner-down switch alone.
 fn partner_answering(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     if d.partner
         .partner
@@ -1500,14 +1417,11 @@ fn partner_answering(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Where a payment goes, for the review line.
 enum Payee<'a> {
     User(&'a str),
     Space(&'a str),
 }
 
-/// `refuseOverReviewLine`: every door that pays another person but Send refuses above the owner's review line, so none
-/// is a way around the review. An unknown destination counts as another person's.
 fn refuse_over_review_line(
     d: &Deps<'_>,
     caller: &str,
@@ -1533,8 +1447,6 @@ fn refuse_over_review_line(
     ))
 }
 
-/// A destination space's step-up, as `create` and `schedule` ask it: a viewer of the pot is refused before any second
-/// factor is spent, and a space not the caller's own (or unknown) needs one.
 fn space_step_up(
     d: &Deps<'_>,
     principal: &Principal,
@@ -1561,8 +1473,6 @@ fn space_step_up(
     Ok(())
 }
 
-/// The debit side of every door: the space exists, a shared pot's member who is not its owner takes nothing out, and it
-/// is the caller's own.
 fn own_source(d: &Deps<'_>, user: &str, from_space_id: &str) -> Result<Space, Refusal> {
     let from = with(d.store, |c| {
         let from = space::get(c, from_space_id)?;
@@ -1750,8 +1660,7 @@ fn update_call(d: &Deps<'_>, principal: &Principal, input: &Value) -> Result<Jso
         amount_of(input, "amount")?,
         &Payee::Space(&s.to_space_id),
     )?;
-    #[allow(clippy::cast_possible_truncation, reason = "the schema's integer")]
-    let revision = input.get("revision").as_number().unwrap_or(0.0) as i64;
+    let revision = input.get("revision").as_whole().unwrap_or(0);
     if step_up::enforced(d) {
         let to = with(d.store, |c| space::find(c, &s.to_space_id))?;
         if to.is_none_or(|t| t.user_id != user) {
@@ -1820,14 +1729,12 @@ fn list_call(d: &Deps<'_>, user: &str, input: &Value) -> Result<Json, Refusal> {
     ))
 }
 
-/// One owned order, read before anything is written, as `cancel` reads it.
 fn owned(d: &Deps<'_>, user: &str, input: &Value) -> Result<Schedule, Refusal> {
     let s = get(d, text(input, "scheduleId"))?;
     assert_self(user, &s.user_id)?;
     Ok(s)
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
     if ctx.call.path == "ops.runDueTransfers" {

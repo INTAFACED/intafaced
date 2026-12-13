@@ -3,13 +3,6 @@ import { recordingSql } from './sql-recorder.testkit.js';
 import { MarketError, VendorService, assertListedVendorsListLimit } from './vendor-service.js';
 import { userCopy } from './user-copy.js';
 
-/**
- * listedVendors page size is refuse-closed when unset.
- *
- * listedVendors used `options.limit ?? 20`, so omit invented a 20-vendor page.
- * Blank must refuse. Owner/client may pass 20 explicitly.
- */
-
 describe('listedVendors limit unset refuse', () => {
   it('assertListedVendorsListLimit refuses blank / NaN / 0 — never invents 20', () => {
     expect(() => assertListedVendorsListLimit(undefined)).toThrow(MarketError);

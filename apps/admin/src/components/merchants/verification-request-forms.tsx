@@ -14,7 +14,6 @@ function tooShortOrLong(text: string, max: number, what: string): string | null 
   return null;
 }
 
-/** Ask the merchant for more, with a due date. The merchant reads the words as written. */
 export function NewInformationRequest({ merchantId }: { merchantId: string }) {
   const router = useRouter();
   const [text, setText] = useState('');
@@ -67,7 +66,6 @@ export function NewInformationRequest({ merchantId }: { merchantId: string }) {
   );
 }
 
-/** Close an open or answered request. The merchant reads the note and who closed it. */
 export function CloseInformationRequest({ requestId, label }: { requestId: string; label: string }) {
   const router = useRouter();
   const [note, setNote] = useState('');

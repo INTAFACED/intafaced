@@ -1,17 +1,3 @@
-//! Cash through a coin: the partner's cash leg (`partner/cash-leg.ts`, J-cex-spot-11 #11). The partner that holds a
-//! person's cash sells them the venue's quote coin for it and pays that coin into their own venue account; the second
-//! leg is the venue order their wallet signs.
-//!
-//! - Offered only where the partner offers it: it holds the person's cash, it is answering, it has not switched the cash
-//!   leg off for them, and it gives a rate for that cash and coin.
-//! - One leg per key (`convert-cash:<owner>:<quoteId>`): the cash leaves as one partner move under that key, and the
-//!   coin is paid out once under the same key; until then the leg reads `sending` and asking again finishes it.
-//! - Every figure is the partner's; INTAFACED's ledger posts nothing for either leg.
-//!
-//! Only the TEST partner offers one: its rates are a labelled TEST value of the stack (`BANK_TEST_CASH_LEG_RATES`) and
-//! its payout is the TEST venue's own deposit control (`BANK_TEST_CASH_LEG_VENUE_URL`). Off the TEST stack nothing is
-//! offered and every carry refuses `bank.cash_leg_not_offered`.
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -26,14 +12,10 @@ use super::custody::Custody;
 use super::{AccountRef, MoveRequest, money_held_by, payouts_account, refuse};
 use crate::errors::Refusal;
 
-/// The coin's smallest unit the partner pays in: 6 places, as USDC is.
 const COIN_STEP: Amount = Amount::from_scaled(1_000_000_000_000);
-/// The most legs the TEST partner keeps (`MAX_LEGS`).
 const MAX_LEGS: usize = 50_000;
-/// Nothing offered on a deployment with no partner giving a cash leg (`NO_CASH_LEGS`).
 pub const NONE_HERE: &str = "no partner offers a cash leg on this deployment";
 
-/// One rate the partner gives: `rate` coins for one unit of `cash`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rate {
     pub cash: String,
@@ -41,14 +23,12 @@ pub struct Rate {
     pub rate: Amount,
 }
 
-/// The person's own venue account the coin is paid into.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VenueAccount {
     pub venue_id: String,
     pub owner: String,
 }
 
-/// What a carry asks (`CashLegAsk`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ask {
     pub key: String,
@@ -59,7 +39,6 @@ pub struct Ask {
     pub venue: VenueAccount,
 }
 
-/// One leg as the partner keeps it (`CashLeg`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Leg {
     pub key: String,
@@ -76,7 +55,6 @@ pub struct Leg {
     pub label: &'static str,
 }
 
-/// How the partner pays the coin into a venue account: once per `reference`, whatever else is asked.
 pub trait Payout: Send + Sync {
     fn pay(
         &self,
@@ -87,17 +65,13 @@ pub trait Payout: Send + Sync {
     ) -> Result<(), String>;
 }
 
-/// The TEST cash leg: its rates, its payout and its own record of each leg, in memory as the rest of its book is.
 pub struct CashLegs {
     pub rates: Vec<Rate>,
     pub payout: Box<dyn Payout>,
     legs: Mutex<HashMap<String, Leg>>,
-    /// Held for a whole carry, so two carries of one key never both pay and stamp their own delivery time: the
-    /// second reads the leg the first stored (#9872).
     carrying: Mutex<()>,
 }
 
-/// `parseCashLegRates`: `EUR:USDC:1.08,USD:USDC:1`. `None` when blank; a malformed list refuses to start.
 pub fn parse_rates(raw: Option<&str>) -> Result<Option<Vec<Rate>>, String> {
     let Some(raw) = raw.filter(|r| !js_trim(r).is_empty()) else {
         return Ok(None);
@@ -140,8 +114,6 @@ pub fn parse_rates(raw: Option<&str>) -> Result<Option<Vec<Rate>>, String> {
     Ok(Some(out))
 }
 
-/// `testCashLegFor`: both values set, with the TEST partner, on dev or test only; neither set, none. One without the
-/// other, or either without the TEST partner or outside dev or test, refuses to start.
 pub fn for_stack(
     rates: Option<&str>,
     venue_url: Option<&str>,
@@ -177,8 +149,6 @@ pub fn for_stack(
     )))
 }
 
-/// The TEST partner pays the coin into the TEST venue by the venue's own deposit control, under a reference made from
-/// the leg's key, so a payout asked again is credited once (`testVenuePayout`).
 pub struct TestVenuePayout {
     pub base: String,
     pub fetch: Box<dyn Fetch>,
@@ -257,7 +227,6 @@ fn not_offered(reason: &str) -> Refusal {
     )
 }
 
-/// Why nothing is offered to this person, or `None` when the partner offers it.
 fn why(custody: &Custody<'_>, custody_layer: &str, user_id: &str) -> Option<&'static str> {
     if money_held_by(custody.partner, user_id, custody_layer) != "partner" {
         return Some("the partner does not hold this person’s cash");
@@ -272,7 +241,6 @@ fn why(custody: &Custody<'_>, custody_layer: &str, user_id: &str) -> Option<&'st
     None
 }
 
-/// The offers as the record's output lists them.
 pub fn offers(
     legs: Option<&CashLegs>,
     custody: &Custody<'_>,
@@ -322,7 +290,6 @@ pub fn offers(
     wrap(list, None)
 }
 
-/// A leg as the record's output lists it (`presentCashLeg`).
 pub fn present(leg: &Leg) -> Json {
     Json::obj([
         ("legKey", Json::str(&leg.key)),
@@ -373,7 +340,6 @@ impl CashLegs {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// `finish`: pays the coin out under the leg's key until it is delivered.
     fn finish(&self, leg: Leg, now: Instant) -> Result<Leg, Refusal> {
         if leg.delivered_at.is_some() {
             return Ok(leg);
@@ -402,8 +368,6 @@ impl CashLegs {
         Ok(done)
     }
 
-    /// `carry`: one leg per key, made once and paid out once. Carries run one at a time, so every caller of a key
-    /// gets the one stored leg, whatever the clock read when each asked.
     pub fn carry(
         &self,
         custody: &Custody<'_>,
@@ -473,7 +437,6 @@ impl CashLegs {
                 ask.cash, ask.coin
             )));
         };
-        // Whole coin steps only: the count of steps the spend buys, times the step.
         let steps =
             mul_rounded(ask.spend, rate.rate, Rounding::Floor).scaled() / COIN_STEP.scaled();
         let delivered = COIN_STEP.saturating_times(steps);
@@ -527,7 +490,6 @@ impl CashLegs {
         self.finish(leg, now)
     }
 
-    /// `leg`: the leg under `key` when it is this person's.
     pub fn leg(&self, user_id: &str, key: &str) -> Option<Leg> {
         self.legs()
             .get(key)
@@ -610,7 +572,6 @@ mod tests {
         );
     }
 
-    /// A payout that tells the test each time it is asked, and answers only when the test lets it.
     struct Held {
         asked: std::sync::mpsc::Sender<()>,
         answer: Mutex<std::sync::mpsc::Receiver<()>>,
@@ -622,7 +583,6 @@ mod tests {
             self.asked.send(()).unwrap();
             self.answer.lock().unwrap().recv().unwrap();
             let mut paid = self.paid.lock().unwrap();
-            // The venue credits a reference once.
             if !paid.iter().any(|p| p == reference) {
                 paid.push(reference.to_owned());
             }
@@ -647,7 +607,6 @@ mod tests {
             venue_id: "venue".to_owned(),
             owner: "0xabc".to_owned(),
         };
-        // The cash has left already: the leg is stored, sending, and each carry finishes it.
         let sending = Leg {
             key: key.to_owned(),
             user_id: "u1".to_owned(),
@@ -679,18 +638,14 @@ mod tests {
         };
         let (a, b) = std::thread::scope(|s| {
             let first = s.spawn(|| legs.carry(&custody, "off", "u1", &ask, Instant(2_000)));
-            // The first carry is paying out, and has not been answered.
             asked.recv_timeout(Duration::from_secs(10)).unwrap();
-            // A millisecond later the same key is carried again.
             let second = s.spawn(|| legs.carry(&custody, "off", "u1", &ask, Instant(2_001)));
-            // The second may not pay while the first is unanswered; give it the time it would take.
             let second_paid_too = asked.recv_timeout(Duration::from_millis(300)).is_ok();
             let_go.send(()).unwrap();
             if second_paid_too {
                 let_go.send(()).unwrap();
             }
             let a = first.join().unwrap().unwrap();
-            // A pay the second asks after the first is answered is let go, so a wrong answer fails, never hangs.
             if !second_paid_too && asked.recv_timeout(Duration::from_millis(300)).is_ok() {
                 let_go.send(()).unwrap();
             }

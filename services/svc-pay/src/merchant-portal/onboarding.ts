@@ -12,16 +12,6 @@ import { ONBOARDING_BLOCKERS } from '@intafaced/contracts/merchant-portal';
 
 type Blocker = (typeof ONBOARDING_BLOCKERS)[number];
 
-/**
- * Onboarding and go-live progress, derived from rows this service already has.
- *
- * Documents stay `pending_vendor`: no KYB document vendor is configured, and
- * this read does not pretend one is. Terms are `not_configured` while the owner
- * has published no version, so there is nothing to accept (`terms.ts`). Destinations are masked
- * with the same function the payout approval list uses. A PayFac parent sees
- * those masked destinations only when it holds `settlement.payout` over the
- * subject. The owner and an active team member still see them.
- */
 export async function readOnboardingProgress(
   sql: Sql,
   pay: Pick<PayService, 'getMerchant' | 'getMerchantByUserId'>,
@@ -44,9 +34,6 @@ export async function readOnboardingProgress(
     SELECT rail_id, kind, ref, verified, activates_at FROM pay.merchant_payout_destinations
      WHERE merchant_id = ${profile.merchantId}
      ORDER BY rail_id`;
-  // J-merchant-02 #5: only a destination verified with a step-up counts. A held one (verified, waiting out the hold,
-  // stored `verified = false` with `activates_at`) counts: it becomes payable with no further step from the owner. An
-  // unverified one does not.
   const verifiedCount = destinations.filter((row) => row.verified || row.activates_at !== null).length;
   const missing: Array<'legalName' | 'displayName' | 'address'> = [];
   if (!profile.legalName) missing.push('legalName');
@@ -83,11 +70,6 @@ export async function readOnboardingProgress(
   };
 }
 
-/**
- * Owner and this merchant's team see masked destinations. A PayFac ancestor
- * sees them only with the `settlement.payout` area. The root of a tree holds
- * every area; an intermediate node does not until that area is granted.
- */
 async function payoutDestinationsVisible(
   pay: Pick<PayService, 'getMerchant' | 'getMerchantByUserId'>,
   trees: MerchantAreaFence | null,

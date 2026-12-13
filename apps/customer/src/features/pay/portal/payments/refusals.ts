@@ -1,7 +1,6 @@
 import { registerRefusals } from '../refusal';
 import { paymentsCopy } from './copy';
 
-/** Plain words for the service's invoice refusals. A code never reaches the screen. */
 registerRefusals({
   'pay.subscription_already_open': () => paymentsCopy.t('sub_r_alreadyOpen'),
   'pay.subscription_mandate_open': () => paymentsCopy.t('sub_r_alreadyOpen'),

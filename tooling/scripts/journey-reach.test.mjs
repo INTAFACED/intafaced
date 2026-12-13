@@ -1,4 +1,3 @@
-// node --test tooling/scripts/journey-reach.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -37,7 +36,6 @@ const vlq = (n) => {
   } while (v);
   return out;
 };
-/** mappings from [[genLine0, genCol, src, srcLine0]] (absolute; encoded relative as the format wants). */
 function encode(points) {
   const byLine = [];
   for (const p of points) (byLine[p[0]] ??= []).push(p);
@@ -62,7 +60,6 @@ function encode(points) {
   return out.join(';');
 }
 
-// A built script: line 0 holds two functions from two sources; line 1 the top level of a dependency.
 const SCRIPT = 'function a(){return 1}function b(){return 2}\nconsole.log(a());\n';
 const SECRET_SOURCE = 'const token = "sk_live_PLANTED_SOURCE_TEXT";';
 const ROOT = mkdtempSync(path.join(tmpdir(), 'journey-reach-'));
@@ -277,7 +274,6 @@ test('planted: a token, an email and an id in a log line or a request leave no t
   );
   rec.request('J-identity-01.pw.mjs', `ws://127.0.0.1:14523/${PLANTED[4]}?t=${PLANTED[0]}`, 'WS');
   rec.incomplete('J-identity-01.pw.mjs', `failed for ${PLANTED[1]}`);
-  // A planted log name and a planted script path are passed over as well.
   writeFileSync(path.join(logs, `${PLANTED[2]}.log`), JSON.stringify(lines[0]) + '\n');
   rec.served(reader.read(), 'J-identity-01.pw.mjs');
   rec.coverage('J-identity-01.pw.mjs', cov([fn('', 0, 1, 1)], `http://127.0.0.1:3210/assets/${PLANTED[2]}.js?t=${PLANTED[0]}`));
@@ -289,7 +285,6 @@ test('planted: a token, an email and an id in a log line or a request leave no t
 });
 
 test('spanSources (#7512 review): a function counts in every source its span maps to, and is never cut short', () => {
-  // Line 0: bundler code with no segment at cols 0-4, then a.ts from col 5, then b.ts from col 20 (scope hoisting).
   const script = {
     text: 'x'.repeat(40),
     starts: [0, 30],
@@ -350,7 +345,6 @@ test("the stack's logs (#7512 review): a character split across two reads is dec
 test("the bus logs each delivery (#8657): a record says so only when the checkout's bus does, and the line makes its service active", () => {
   assert.equal(busLogs(REPO), true, "this checkout's bus writes a line for each delivery");
   assert.equal(busLogs(ROOT), false, 'a root with no bus source: no claim');
-  // A planted bus: the claim needs both the event's name exported and the pump's call; either alone is no claim.
   const fake = mkdtempSync(path.join(tmpdir(), 'bus-'));
   mkdirSync(path.join(fake, 'packages/events/src'), { recursive: true });
   const bus = (body) => writeFileSync(path.join(fake, 'packages/events/src/jetstream-bus.ts'), body);
@@ -370,7 +364,6 @@ test("the bus logs each delivery (#8657): a record says so only when the checkou
   const rec = makeRecorder({ root: REPO, distDir: DIST, routes: ROUTES });
   rec.enter('A', 100);
   rec.enter('B', 200);
-  // The line announceDelivered writes (packages/events jetstream-bus.test.ts checks its shape against a real server).
   const line = {
     level: 30,
     time: 150,

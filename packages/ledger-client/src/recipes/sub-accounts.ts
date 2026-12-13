@@ -3,25 +3,6 @@ import type { EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError } from '../types.js';
 import { subAccountAvailable } from '../accounts.js';
 
-/**
- * SUB-ACCOUNT TRANSFER — the only legal path value crosses between identity
- * sub-account partitions (SPEC-SUBACCOUNTS §1 "the one exception").
- *
- * Pure recipe: no I/O, no ownership check. Ownership-at-the-door is identity's
- * job (`assertSubAccountTransferDoor`); this only asserts the journal shape:
- *
- *   - both legs are `subaccount` available pots (never user/house/module)
- *   - same asset (no invented FX)
- *   - different partitions
- *   - positive amount
- *   - business-key idempotency (`identity.sub_account.transfer:<transferId>`)
- *
- * `bankTransfer` is related but different: it takes arbitrary `AccountRef`s so
- * bank *spaces* can move primary↔named. This recipe refuses anything that is
- * not a sub-account available pot, so a caller cannot quietly credit a user
- * pot or a house fee account under a "sub-account transfer" reason.
- */
-
 const debit = (account: ReturnType<typeof subAccountAvailable>, amount: Amount): EntryInput => ({
   account,
   direction: 'debit',
@@ -38,7 +19,6 @@ function requirePositive(name: string, value: Amount): void {
 }
 
 export interface SubAccountTransferInput {
-  /** Caller-supplied business id. Retries must reuse it. */
   transferId: string;
   fromSubAccountId: string;
   toSubAccountId: string;
@@ -46,15 +26,6 @@ export interface SubAccountTransferInput {
   amount: Amount;
 }
 
-/**
- * Move value from one identity sub-account available pot to another.
- *
- * Debit convention matches `bankTransfer`: credit the source (value leaves),
- * debit the destination (value arrives). The ledger refuses a credit that
- * would take the source below zero — that is the "insufficient B never drains
- * A" half of zero cross-leak: the shortfall is a refusal, never a reach into
- * a sibling.
- */
 export function subAccountTransfer(input: SubAccountTransferInput): PostRequest {
   requirePositive('sub-account transfer amount', input.amount);
 

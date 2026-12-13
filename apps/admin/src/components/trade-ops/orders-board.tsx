@@ -36,12 +36,6 @@ import {
   type OrderFilters,
 } from '@/lib/trade-ops/orders-model';
 
-/**
- * The open-orders blotter: summary strip, filters, page size, exact-decimal sorting, row selection with
- * "Save selected as CSV" (client side, only the rows ticked), the honest truncation notice and a panel for held orders.
- * A row opens the order page. Everything shown is a row the service returned; nothing is computed into a total.
- */
-
 function Sel({
   label,
   value,
@@ -170,7 +164,7 @@ export function OrdersBoard({ rows, limit }: { rows: readonly AdminOrderRow[]; l
   ];
 
   const filtered = useMemo(() => filterOrders(rows, filters), [rows, filters]);
-  const sorted = useMemo(() => sortRows(filtered, columns, sort), [filtered, sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sorted = sortRows(filtered, columns, sort);
   const summary = summarize(rows);
   const notice = truncationNotice(rows.length, limit);
   const heldRows = rows.filter((o) => o.held);

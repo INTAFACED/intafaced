@@ -1,9 +1,3 @@
-/**
- * H6 — JobHost actually invokes dated futures settlement (not mill-only).
- *
- * Blank TRADE_FUTURES_SETTLEMENT_FIXING refuses. Owner decimal posts
- * ledger-client recipes. lastTrade / mark are ignored. Env default stays empty.
- */
 import { describe, expect, it } from 'vitest';
 import {
   MemoryLedger,
@@ -55,12 +49,6 @@ function longPosition() {
   };
 }
 
-/**
- * Alice locks 20 of a 1000 deposit. Bob is the loser on the other side: his
- * 50 deposit, margin lock and realised loss fill the clearing pot
- * (`futuresLossSink`), the account losers pay into and `futuresRealizeProfit`
- * pays winners from.
- */
 async function seedMarginAndProfitPot(ledger: MemoryLedger) {
   await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'alice-usdt' }));
   await ledger.post(recipes.futuresMarginLock({ positionId: POS, userId: ALICE, assetId: 'USDT', amount: amt('20') }));
@@ -137,10 +125,8 @@ describe('H6 JobHost invokes settlement mill', () => {
         .map((p) => p.reason),
     ).toEqual(['futures.profit.realized', 'futures.margin.release']);
     expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', POS))).amount)).toBe('0');
-    // 1000 - 20 lock + 10 profit + 20 release = 1010. Clearing pot 50 - 10 = 40.
     expect(formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount)).toBe('1010');
     expect(formatAmount((await ledger.balance(futuresLossSink('USDT'))).amount)).toBe('40');
-    // House trade fees never pay a winner.
     expect(formatAmount((await ledger.balance(houseFees('trade', 'USDT'))).amount)).toBe('0');
     expect(ledger.reconcile()).toEqual({ ok: true });
     expect(closed).toEqual([POS]);

@@ -28,7 +28,6 @@
     "@intafaced/service-kit": 10,
     "@intafaced/svc-blueprint": 26,
     "@intafaced/svc-campaigns": 70,
-    "@intafaced/svc-dex": 51,
     "@intafaced/svc-edge": 105,
     "@intafaced/svc-execution": 125,
     "@intafaced/svc-identity": 553,

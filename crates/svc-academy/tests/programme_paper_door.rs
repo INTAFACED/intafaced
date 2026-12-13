@@ -1,6 +1,3 @@
-//! The paper drill calls through the door, ported from the paper `describe`s of `services/svc-academy/src/router.mount.test.ts`
-//! ("the paper drill gate is reachable, and refuses live" and "a paper drill produces a labelled simulated result").
-//! The calls hold no state, so the door runs over a store that refuses every query: nothing here may reach the database.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -31,12 +28,10 @@ fn listing() -> MemoryPaperFlags {
     ])
 }
 
-/// The door as `index.ts` builds it with `TRADE_URL` set: trade's listing verifies every `paper: true`.
 fn door_with(extra: &[(&str, Json)], trade_url: bool) -> AcademyDoor {
     let mut ports = Ports::unwired();
     let mut pairs: Vec<(&str, Json)> = extra.to_vec();
     if trade_url {
-        // `index.ts` builds the trade port only when TRADE_URL is set.
         ports.paper_flags = Box::new(listing());
         pairs.push(("TRADE_URL", Json::str("http://svc-trade:4004")));
     }
@@ -59,7 +54,6 @@ fn ask(door: &AcademyDoor, path: &str, input: Option<&Json>) -> (u16, Json) {
     support::call(door, &reader(), path, true, input)
 }
 
-/// The tRPC code of a refusal.
 fn trpc_code(answer: &(u16, Json)) -> String {
     match answer
         .1
@@ -100,8 +94,6 @@ fn get<'a>(j: &'a Json, key: &str) -> &'a Json {
     j.get(key)
         .unwrap_or_else(|| panic!("no {key} in {}", j.compact()))
 }
-
-// ── the paper drill gate is reachable, and refuses live ───────────────────────────────────────────────────────────
 
 #[test]
 fn returns_the_drill_steps_for_a_workbook_on_a_paper_market() {
@@ -255,8 +247,6 @@ fn a_started_drill_arrives_sealed_so_the_client_has_something_to_badge() {
     };
     assert!(disclaimer.to_lowercase().contains("no value moved"));
 }
-
-// ── a paper drill produces a labelled simulated result ─────────────────────────────────────────────────────────────
 
 fn fill(id: &str, market: &str, side: &str, price: Json, size: &str) -> Json {
     Json::obj([

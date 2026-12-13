@@ -1,7 +1,3 @@
-//! What the Navigator's on-chain calls read and hand off: the chain (`NavigatorChain`, over JSON-RPC as viem reads it),
-//! its signer (`httpNavigatorSender`), the person's linked wallets and their own freeze (svc-identity), and the market
-//! it may trade (`AGENTS_NAVIGATOR_ONCHAIN_MARKET`).
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -14,7 +10,6 @@ use service_kit::time::zod_datetime;
 use super::abi;
 use crate::navigator::ports::encode_uri_component;
 
-/// `LiveGrant`: the key as the chain holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveGrant {
     pub live: bool,
@@ -27,7 +22,6 @@ pub struct LiveGrant {
     pub selectors: Vec<String>,
 }
 
-/// One token of a pool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
     pub address: String,
@@ -36,21 +30,18 @@ pub struct Token {
     pub decimals: u32,
 }
 
-/// `PoolTokens`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PoolTokens {
     pub pool: String,
     pub tokens: Vec<Token>,
 }
 
-/// A receipt's status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mined {
     Success,
     Reverted,
 }
 
-/// `NavigatorChain`. An `Err` is a read that failed: the call answers it as the TypeScript's thrown error.
 pub trait Chain: Send + Sync {
     fn grant(&self, account: &str, session_key: &str) -> Result<Option<LiveGrant>, String>;
     fn owner(&self, account: &str) -> Result<String, String>;
@@ -62,20 +53,15 @@ pub trait Chain: Send + Sync {
         token_in: &str,
         amount_in: u128,
     ) -> Result<u128, String>;
-    /// The receipt's status, or none when it is not mined within the wait.
     fn receipt(&self, hash: &str) -> Option<Mined>;
 }
 
-/// Why the signer gave no hash.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SendError {
-    /// `NavigatorSignerRefused`: a 4xx, before anything was sent.
     Refused(u16),
-    /// Any other failure: the call may have been broadcast.
     Unknown(String),
 }
 
-/// The one session call the signer is handed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionCall {
     pub chain_id: i64,
@@ -84,45 +70,36 @@ pub struct SessionCall {
     pub data: String,
 }
 
-/// `NavigatorSender`.
 pub trait Sender: Send + Sync {
     fn send(&self, call: &SessionCall) -> Result<String, SendError>;
 }
 
-/// One wallet the person linked by their own signature, as identity lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkedWallet {
-    /// Lower-case `0x` address.
     pub address: String,
-    /// When it was linked, as identity wrote it.
     pub linked_at: String,
 }
 
-/// `LinkedWallets`, as identity answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Linked {
     Usable(Vec<LinkedWallet>),
     AccountInactive,
 }
 
-/// `LinkedWalletsPort`: none when identity could not be asked or read.
 pub trait LinkedWallets: Send + Sync {
     fn read(&self, user_id: &str) -> Option<Linked>;
 }
 
-/// `SelfFreezeReading`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Freeze {
     Open,
     Frozen { since: Option<String> },
 }
 
-/// `OwnSelfFreezeRead`: an `Err` is `SelfFreezeUnavailable`.
 pub trait SelfFreeze: Send + Sync {
     fn read(&self, user_id: &str) -> Result<Freeze, String>;
 }
 
-/// `NavigatorMarket`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Market {
     pub router: String,
@@ -135,7 +112,6 @@ fn is_address(s: &str) -> bool {
     s.len() == 42 && s.starts_with("0x") && s.bytes().skip(2).all(|b| b.is_ascii_hexdigit())
 }
 
-/// `navigatorMarketSchema.parse(JSON.parse(raw))`: a bad value stops the boot.
 pub fn parse_market(raw: &str) -> Result<Market, String> {
     let bad = |why: &str| format!("AGENTS_NAVIGATOR_ONCHAIN_MARKET: {why}");
     let v = json::parse(raw).map_err(|e| bad(&e.message))?;
@@ -155,17 +131,14 @@ pub fn parse_market(raw: &str) -> Result<Market, String> {
             .collect::<Result<Vec<_>, _>>()?,
         _ => return Err(bad("pools must list 1 to 16 addresses")),
     };
-    let slippage_bps = match v.get("slippageBps") {
-        Some(Json::Number(n)) if n.fract() == 0.0 && (1.0..=5_000.0).contains(n) => {
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "an integer from 1 to 5000"
-            )]
-            let n = *n as u32;
-            n
-        }
-        _ => return Err(bad("slippageBps must be an integer from 1 to 5000")),
+    let slippage = match v.get("slippageBps") {
+        Some(Json::Number(n)) => service_kit::json::whole(*n)
+            .filter(|w| (1..=5_000).contains(w))
+            .and_then(|w| u32::try_from(w).ok()),
+        _ => None,
+    };
+    let Some(slippage_bps) = slippage else {
+        return Err(bad("slippageBps must be an integer from 1 to 5000"));
     };
     Ok(Market {
         router,
@@ -175,7 +148,6 @@ pub fn parse_market(raw: &str) -> Result<Market, String> {
     })
 }
 
-/// The chain over JSON-RPC (`viemNavigatorChain`): ten seconds a request, thirty for a receipt.
 pub struct RpcChain {
     pub url: String,
     pub fetch: Arc<dyn Fetch>,
@@ -383,7 +355,6 @@ impl Chain for RpcChain {
     }
 }
 
-/// `httpNavigatorSender`: POST `{chainId, from, to, data}`, answered `{hash}`.
 pub struct HttpSender {
     pub url: String,
     pub fetch: Arc<dyn Fetch>,
@@ -426,14 +397,12 @@ impl Sender for HttpSender {
     }
 }
 
-/// `LINKED_WALLETS_PATH`.
 pub const LINKED_WALLETS_PATH: &str = "/internal/linked-wallets";
 
 fn base(url: &str) -> String {
     url.trim_end_matches('/').to_owned()
 }
 
-/// `createIdentityLinkedWallets`: POST `{userId}`, signed as svc-agents, three seconds, no redirect.
 pub struct LinkedWalletsHttp {
     pub identity_url: String,
     pub signer: CallSigner,
@@ -454,7 +423,6 @@ fn keys_are(v: &Json, keys: &[&str]) -> bool {
     matches!(v, Json::Object(fields) if fields.iter().all(|(k, _)| keys.contains(&k.as_str())))
 }
 
-/// `linkedWalletsSchema`, strict.
 pub fn linked_of(v: &Json) -> Option<Linked> {
     match v.get("state") {
         Some(Json::String(s)) if s == "account_inactive" && keys_are(v, &["state"]) => {
@@ -525,7 +493,6 @@ impl LinkedWallets for LinkedWalletsHttp {
     }
 }
 
-/// `createIdentitySelfFreezeRead`: GET `/internal/self-freeze/:userId`, signed, three seconds.
 pub struct SelfFreezeHttp {
     pub identity_url: String,
     pub signer: CallSigner,
@@ -551,7 +518,6 @@ fn is_guid(s: &str) -> bool {
         })
 }
 
-/// `selfFreezeStateSchema`, strict, for this person.
 pub fn freeze_of(v: &Json, user_id: &str) -> Option<Freeze> {
     if !keys_are(v, &["userId", "frozen", "since"]) {
         return None;

@@ -10,18 +10,10 @@ import { readRecent, rememberRecent, searchGroups, type SearchFilter, type Searc
 import { RdIcon } from './redesign/icons';
 import { under } from './redesign/place';
 
-/** The row Enter opens: the first result of what is typed; none until something is. */
 const firstOf = (typed: string) => (typed.trim() === '' ? -1 : 0);
 
-/** The symbol search's width, as `shell.css` draws it. */
 const WIDTH_REM = 27.142857143;
 
-/**
- * The chart head's market, from the redesign's symbol search: the market is the field. Focus, a press or typing opens the list
- * under it (All, Perps and Spot, then Recent and Popular, or what the typed words match, its first result marked); the arrow
- * keys move through it, Enter opens the marked market and a press the pressed one, Escape or leaving the field puts the
- * shown market back.
- */
 export function ChartSearch({ head }: { head: PanelHead }) {
   const { t } = perpsCopy.useCopy();
   const { t: m } = deskMarketsCopy.useCopy();

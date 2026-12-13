@@ -7,24 +7,10 @@ import { INTERNAL_RAIL } from '../internal.js';
 import { WithdrawalReturnError } from './errors.js';
 import { RETURN_BLOCKER, type ListInput, type RecordInput, type RecreditInput, type ReturnView } from './schemas.js';
 
-/**
- * Returned withdrawals (W-withdraw-07, wallet-withdraw-R01). A returned withdrawal is a SENT withdrawal whose funds came
- * back from the outside. One founder records it (parked, nothing booked); a second founder, never the one who recorded
- * it, approves the credit, and the amount goes back to the person's available balance through `withdrawReturned`, keyed
- * on the attempt the settle was posted under, so it is booked once however often it is approved or retried. svc-ledger
- * books it only against that posted settle, for no more than it sent. Every write is append-only and appends to
- * `pay.withdrawal_return_events` in the same transaction.
- *
- * If this crashes exactly here: after the approval and before the post, nothing is booked and the same approval again
- * posts it; after the post and before the posting row, the person is already credited and the same approval again finds
- * the ledger's transaction under the same key and records it. Nobody's funds are stranded or credited twice.
- */
-/** What returned withdrawals ask of svc-ledger: the `postRecipe` door and `balance` for receipt proof, never a raw `post`. */
 export type WithdrawalReturnLedger = RecipePoster & Pick<LedgerClient, 'balance'>;
 
 export interface WithdrawalReturnServiceDeps {
   readonly sql: Sql;
-  /** svc-pay's ledger door. The credit is booked through `withdrawReturned` on it and nowhere else. */
   readonly ledger: WithdrawalReturnLedger;
 }
 
@@ -47,13 +33,8 @@ interface ReturnRow {
   last_failure: string | null;
 }
 
-/** The ledger refusal that will refuse again on a retry, as opposed to an answer that was lost. */
 const WITHDRAW_RETURN_UNBOUND = 'ledger.withdraw_return_unbound';
 
-/**
- * One SELECT for get, list and recredit. `last_failure` is the ledger's code from the newest failed credit, so a credit
- * that is approved and not booked names what stops it.
- */
 const rowColumns = (q: Queryable) => q`
   r.withdrawal_id, r.return_ref, w.user_id, r.asset_id, r.amount::text AS amount, r.reason, r.reason_code, r.blocker,
   r.recorded_by, r.recorded_at, c.approved_by, c.approved_at, c.ledger_withdrawal_id, p.ledger_tx_id, p.posted_at,
@@ -69,8 +50,6 @@ const view = (r: ReturnRow): ReturnView => ({
   reason: r.reason,
   reasonCode: r.reason_code,
   state: r.ledger_tx_id ? 'credited' : r.approved_by ? 'crediting' : 'parked',
-  // A parked return always waits on the second founder now; rows recorded before the recipe existed still store the
-  // old `ledger.recipe_missing` blocker, which is no longer true.
   blocker: r.ledger_tx_id ? null : r.approved_by ? r.last_failure : RETURN_BLOCKER,
   recordedBy: r.recorded_by,
   recordedAt: r.recorded_at.toISOString(),
@@ -159,11 +138,6 @@ export class WithdrawalReturnService {
     return rows.map(view);
   }
 
-  /**
-   * Put a recorded return back in the person's available balance. A second founder approves it: the founder who recorded
-   * it is refused. The approval is written before anything is posted; the post is keyed on the settled attempt, so the
-   * same approval again (by either founder) books nothing new and records the ledger's answer if it was lost.
-   */
   async recredit(actor: string, input: RecreditInput): Promise<ReturnView> {
     const { row: approved, rail } = await transaction(this.deps.sql, async (tx) => {
       const [withdrawal] = await tx<Array<{ status: string; attempts: number; rail: string }>>`

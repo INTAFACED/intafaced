@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 
-/** Copies an id to the clipboard. Falls back quietly: the id is always shown as text next to it. */
 export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   return (

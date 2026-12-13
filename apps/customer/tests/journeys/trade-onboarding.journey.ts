@@ -3,10 +3,6 @@ import { orderSchema } from '../../src/features/trade/trade-api';
 import { QUOTE, SYMBOL, balance, draft, orderOf, reviewAndPlace } from './desk';
 import { fund, ledgerAvailable, newCustomer, type Customer } from './stack';
 
-/**
- * The pro trader's real onboarding: sign up, ask to be verified, get approved by two operators through identity's own
- * path, sign in again, and only then trade. Until then every door refuses with the typed reason and nothing is held.
- */
 async function refusedWithNothingHeld(c: Customer) {
   const d = draft();
   const review = await c.trade.preview(d);

@@ -1,23 +1,3 @@
-//! The cards slice (`PORT.md`): the person's own card calls (`router/cards.router.ts`, `cards.*`, 40 calls), the
-//! printer's shipment door (`/internal/jobs/card-sim/shipment`) and the card a shared pot's holder freezes
-//! (`sharedPots.freezeCard`).
-//!
-//! A card holds no money. It draws on one of its owner's balances, and every move a card makes (a hold, a capture, a
-//! reversal, a cashback) is the issuer speaking and belongs to slice `card-ops`. This slice issues and orders cards,
-//! sets their status, limits, channels and controls, reveals what the issuer offers (the TEST partner's stand-ins only:
-//! no live issuer exists), answers 3D Secure challenges, takes fraud reports and the person's own disputes, and reads
-//! back what the partner and the authorisations say.
-//!
-//! - `terms`: the owner's and the TEST partner's values, read at boot.
-//! - `issuer`: the issuer port (`none`, `card-sim`, `card-sim` refused in a live posture).
-//! - `core`: the card itself: programme, list, issue, status, limits, channels, controls, replace, activate, uses.
-//! - `orders`: the card room (J-bank-13): catalogue, terms, order, delivery, the shipment door.
-//! - `secrets`: card details, PIN and phone wallets (J-bank-14 #3, #4).
-//! - `safety`: 3D Secure and fraud reports (J-bank-14 #5, #7).
-//! - `disputes`: the cardholder's own disputes (J-bank-15).
-//! - `reads`: authorisations, recurring payments, cashback, rewards, pay from, and the partner's holds.
-//! - `router`: the calls.
-
 pub mod core;
 pub mod disputes;
 pub mod issuer;
@@ -41,13 +21,10 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::pg;
 
-/// `RankTierPort`: which card tier a person's rank gives (svc-identity's rank perks door).
 pub trait RankTier: Send + Sync {
-    /// One of `terms::CARD_TIERS`, or `bank.rank_unavailable`.
     fn card_tier_of(&self, user_id: &str) -> Result<String, Refusal>;
 }
 
-/// `unconfiguredRankTier`: no `IDENTITY_URL`.
 pub struct NoRankTier;
 
 impl RankTier for NoRankTier {
@@ -59,24 +36,15 @@ impl RankTier for NoRankTier {
     }
 }
 
-/// The owner's card values (`index.ts`'s `cards` options).
 #[derive(Debug, Clone)]
 pub struct Settings {
-    /// `BANK_CARDS_ENABLED`: on unless the owner turns cards off.
     pub module_enabled: bool,
-    /// `BANK_CARD_PROGRAMME_JSON`.
     pub programme: Option<ProgrammeTerms>,
-    /// `BANK_CARD_CASHBACK_RATES_JSON`.
     pub cashback_rates: Option<CashbackRates>,
-    /// `BANK_CARD_SIM_CASHBACK=test`.
     pub simulator_pays: bool,
-    /// `BANK_CARD_SPEND_ASSETS`.
     pub spend_assets: Option<Vec<String>>,
-    /// `BANK_CARD_PIN_TRY_LIMIT`.
     pub pin_try_limit: Option<i64>,
-    /// `BANK_CARD_3DS_TRY_LIMIT`.
     pub three_ds_try_limit: Option<i64>,
-    /// `BANK_CARD_DISPUTE_CAP_JSON`, per asset; `None` is not published.
     pub dispute_cap: Option<Vec<(String, String)>>,
 }
 
@@ -95,18 +63,14 @@ impl Default for Settings {
     }
 }
 
-/// What the binary hands the slice: the issuer, the rank door and the owner's values.
 pub struct Wiring {
     pub issuer: Issuer,
     pub rank: Box<dyn RankTier>,
-    /// The TEST partner card's hold book (`testPartnerCardHolds`), one per process: `cards.partnerHeld` reads it and
-    /// slice `card-ops`' hold, capture, release and refund instructions write it.
     pub holds: std::sync::Mutex<reads::CardHoldBook>,
     pub settings: Settings,
 }
 
 impl Wiring {
-    /// No card programme: what a door gets until the binary hands one in.
     pub fn none() -> Wiring {
         Wiring {
             issuer: Issuer::None,
@@ -117,13 +81,9 @@ impl Wiring {
     }
 }
 
-/// What every part of the slice is handed for one call: the transfers slice's dependencies (the store, the ledger, the
-/// partner, identity's approvals and the step-up gate) and the card wiring.
 pub struct Deps<'a> {
     pub t: &'a crate::transfers::Deps<'a>,
     pub w: &'a Wiring,
-    /// The conversion rate source: the loan book's port (svc-trade's ticker in the binary), as the TypeScript wires both
-    /// from one `tickerPriceSource`. Slice `card-ops`' authorisation quotes a converted card's spend from it.
     pub rates: &'a dyn crate::loans::prices::PriceSource,
 }
 
@@ -144,7 +104,6 @@ impl Deps<'_> {
         &self.w.settings
     }
 
-    /// `assertModuleEnabled`.
     pub fn assert_module_enabled(&self) -> Result<(), Refusal> {
         if self.w.settings.module_enabled {
             return Ok(());
@@ -155,7 +114,6 @@ impl Deps<'_> {
         ))
     }
 
-    /// `assertIssuerMayMutate`: the simulator in a live posture refuses before a row is written.
     pub fn assert_issuer_may_mutate(&self) -> Result<(), Refusal> {
         match self.w.issuer.mutation_refuse() {
             None => Ok(()),
@@ -167,7 +125,6 @@ impl Deps<'_> {
     }
 }
 
-/// `CardShippingAddress`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Address {
     pub name: String,
@@ -180,7 +137,6 @@ pub struct Address {
 }
 
 impl Address {
-    /// The stored and shown shape, in the TypeScript's key order (`JSON.stringify` of the object it builds).
     pub fn json(&self) -> Json {
         let opt = |v: &Option<String>| v.clone().map_or(Json::Null, Json::str);
         Json::obj([
@@ -194,7 +150,6 @@ impl Address {
         ])
     }
 
-    /// `toAddress`: a stored delivery address read back from its jsonb, or `None`.
     pub fn from_json(v: &Json) -> Option<Address> {
         let s = |k: &str| match v.get(k) {
             Some(Json::String(s)) => Some(s.clone()),
@@ -212,7 +167,6 @@ impl Address {
     }
 }
 
-/// `CardRecord`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
     pub id: String,
@@ -223,7 +177,6 @@ pub struct Card {
     pub simulated: bool,
     pub issuer_ref: String,
     pub pan_tail: String,
-    /// `active`, `frozen` or `closed`.
     pub status: String,
     pub cashback_bps: i64,
     pub per_authorization_limit: Amount,
@@ -234,13 +187,11 @@ pub struct Card {
     pub contactless: bool,
     pub atm: bool,
     pub abroad: bool,
-    /// `virtual` or `physical`.
     pub card_type: String,
     pub shipping_address: Option<Address>,
     pub replaces_card_id: Option<String>,
     pub replaced_by_card_id: Option<String>,
     pub replace_reason: Option<String>,
-    /// `owner`, `holder` or `operator`.
     pub frozen_by: Option<String>,
     pub activated_at: Option<Instant>,
     pub uses_allowed: Option<i64>,
@@ -249,7 +200,6 @@ pub struct Card {
     pub residence_country: Option<String>,
 }
 
-/// The columns every card read selects, in [`Card::from_row`]'s order.
 pub const CARD_COLS: &str = "id::text, user_id, asset_id, settlement_asset_id, issuer, simulated, issuer_ref, pan_tail, \
      status::text, cashback_bps::int8, per_authorization_limit::text, daily_limit::text, monthly_limit::text, \
      cash_limit::text, channel_online, channel_contactless, channel_atm, channel_abroad, card_type, \
@@ -269,7 +219,6 @@ fn opt_amount_at(r: &Row, i: usize) -> Result<Option<Amount>, Refusal> {
 }
 
 impl Card {
-    /// `toCard`.
     pub fn from_row(r: &Row) -> Result<Card, Refusal> {
         let g = |i: usize| -> Result<String, Refusal> { r.try_get(i).map_err(|e| pg(&e)) };
         let o = |i: usize| -> Result<Option<String>, Refusal> { r.try_get(i).map_err(|e| pg(&e)) };
@@ -319,12 +268,10 @@ impl Card {
         })
     }
 
-    /// `cardInactive`: issued but not activated yet.
     pub fn inactive(&self) -> bool {
         self.activated_at.is_none()
     }
 
-    /// `presentStatus`.
     pub fn shown_status(&self) -> &str {
         if self.status == "active" && self.inactive() {
             "inactive"
@@ -333,7 +280,6 @@ impl Card {
         }
     }
 
-    /// `presentCard`: the one view of a card that leaves svc-bank. Nothing secret is in it.
     pub fn view(&self) -> Json {
         let amt = |a: Option<Amount>| a.map_or(Json::Null, |a| Json::str(format_amount(a)));
         let opt = |v: &Option<String>| v.clone().map_or(Json::Null, Json::str);
@@ -379,12 +325,10 @@ impl Card {
     }
 }
 
-/// `bank.card_not_found`.
 pub fn card_not_found(card_id: &str) -> Refusal {
     refuse("bank.card_not_found", format!("Card {card_id} not found"))
 }
 
-/// `cardOrNull`.
 pub fn card_or_none(
     c: &mut impl postgres::GenericClient,
     card_id: &str,
@@ -398,12 +342,10 @@ pub fn card_or_none(
     rows.first().map(Card::from_row).transpose()
 }
 
-/// `card`: the card, or `bank.card_not_found`.
 pub fn card(c: &mut impl postgres::GenericClient, card_id: &str) -> Result<Card, Refusal> {
     card_or_none(c, card_id)?.ok_or_else(|| card_not_found(card_id))
 }
 
-/// `ownedCard`: the card, when it is this person's; another's is not found.
 pub fn owned_card(
     c: &mut impl postgres::GenericClient,
     card_id: &str,
@@ -416,19 +358,16 @@ pub fn owned_card(
     Ok(card)
 }
 
-/// `card` through the pool.
 pub fn read_card(d: &Deps<'_>, card_id: &str) -> Result<Card, Refusal> {
     crate::spaces::space::with(d.store(), |c| card(c, card_id))
 }
 
-/// The router's opening for a card call: the card, then `assertSelf` (another person's card is the guard's 403).
 pub fn own(d: &Deps<'_>, user_id: &str, card_id: &str) -> Result<Card, Refusal> {
     let card = read_card(d, card_id)?;
     crate::transfers::schedules::assert_self(user_id, &card.user_id)?;
     Ok(card)
 }
 
-/// `noteStatusEvent`: one line in the card's lock history.
 pub fn note_status_event(
     tx: &mut postgres::Transaction<'_>,
     card_id: &str,
@@ -443,9 +382,6 @@ pub fn note_status_event(
     Ok(())
 }
 
-/// `updateStatus`: set a card's status under its row lock (`set` is the SQL `SET` list, its values bound from `$2`).
-/// True when the status it had differs from `status`, so two callers making the same change hear it once. A closed card
-/// stays closed: the check reads the locked row, so a caller that read the card before another closed it is refused.
 pub fn update_status(
     tx: &mut postgres::Transaction<'_>,
     card_id: &str,
@@ -484,18 +420,14 @@ pub fn update_status(
         .is_some_and(|r| r.get::<_, String>(0) != status))
 }
 
-/// `CardStatusChange`, as the shared pot's log hears it (`sharedPots.noteCardStatus`).
 pub struct StatusChange<'a> {
     pub card_id: &'a str,
     pub owner_user_id: &'a str,
-    /// The person who acted, or `None` for the bank's operator.
     pub actor: Option<&'a str>,
     pub status: &'a str,
     pub replacement_card_id: Option<&'a str>,
 }
 
-/// `SharedPotService.noteCardStatus`: a card linked to a shared pot writes each change of its status into the pot's log,
-/// in the card's transaction; a holder's freeze is checked again under the card's row lock.
 pub fn note_card_status(
     tx: &mut postgres::Transaction<'_>,
     change: &StatusChange<'_>,
@@ -562,12 +494,10 @@ pub fn note_card_status(
     Ok(())
 }
 
-/// A timestamp column as epoch milliseconds, as `Date` reads it.
 pub fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
 }
 
-/// An ISO time, or null.
 pub fn iso(t: Option<Instant>) -> Json {
     t.map_or(Json::Null, |t| Json::str(t.iso()))
 }

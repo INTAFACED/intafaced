@@ -1,24 +1,3 @@
-/**
- * Unit card — compose stack passes access-token TTL and kill-state path into svc-edge
- *
- * 1. Promise: host `.env` can shorten JWT_ACCESS_TTL_SECONDS and persist
- *    EDGE_KILL_STATE_PATH across restart (env.ts already defaults 900 and
- *    `.data/edge-kill-state.json`).
- * 2. Break: compose booted edge with rate-limit + body-limit but no TTL or
- *    kill-state path → operator pin is a no-op and the container keeps schema
- *    defaults / in-memory kill forever.
- * 3. Done bar: docker-compose.apps.yml svc-edge has
- *    JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
- *    EDGE_KILL_STATE_PATH: ${EDGE_KILL_STATE_PATH:-.data/edge-kill-state.json}
- * 4. Class N
- * 5. Paths: docker-compose.apps.yml (svc-edge block only)
- * 6. RED: pin fails if a unique key drops, defaults drift from env.ts, or
- *    EDGE_GEO_COUNTRY_HEADER / screening lists appear (EDGE_TRUST_PROXY is
- *    pinned to vendor-shell's fixed IP in trust-proxy-compose-pin.test.ts)
- * 7. Collision: none — this pin does not restamp EDGE_RATE_LIMIT_* /
- *    EDGE_BODY_LIMIT_BYTES / JWT_ACCESS_SECRET / ISSUER / AUDIENCE /
- *    UPSTREAM_TIMEOUT_MS
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -46,7 +25,6 @@ describe('compose access-token TTL and kill-state path for svc-edge', () => {
   it('pins EDGE_TRUST_PROXY to vendor-shell and does not invent a geo header or screening lists', () => {
     expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block).not.toMatch(/EDGE_GEO_COUNTRY_HEADER:/);
-    // Operator-provided screening configuration passes through; no list/source is invented.
     const screening = block
       .split('\n')
       .filter((line) => /^\s*INTAFACED_SANCTIONS/.test(line))

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Studio saving and the strategy library (J-algo-dev-01 #4). Versions and names enter through parameters.
 const en = {
   save: 'Save to library',
   saving: 'Saving',

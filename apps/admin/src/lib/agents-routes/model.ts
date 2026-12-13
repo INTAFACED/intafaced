@@ -1,8 +1,3 @@
-/**
- * The model routing table's desk on More modules (J-agents-20; AG-usage-02, RC-agents-05): what the page sends and
- * what the desk's one API route accepts. Shared by the page and the route; holds no data.
- */
-
 export type RoutesAction =
   | { readonly action: 'desk' }
   | {
@@ -19,13 +14,10 @@ export type RoutesAction =
 const REQUEST_ID = /^[A-Za-z0-9:_-]{8,200}$/;
 const TASK = /^[A-Za-z0-9._-]{1,120}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** A rate as typed: an unsigned decimal. Blank is "not set", passed on as null. */
 const RATE = /^\d{1,20}(\.\d{1,18})?$/;
 
-/** One request id per change sheet, so a retried press lands on the same row. Its shape is the route body's own check. */
 export const routeRequestId = (): string => `agents-routes:propose:${crypto.randomUUID()}`;
 
-/** A typed rate: null for blank, the string for a decimal, undefined for anything else. */
 export function rateOf(value: unknown): string | null | undefined {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'string') return undefined;
@@ -34,7 +26,6 @@ export function rateOf(value: unknown): string | null | undefined {
   return RATE.test(v) ? v : undefined;
 }
 
-/** The route's body, checked field by field; the service holds every rule beyond the shape. */
 export function parseRoutesAction(body: unknown): RoutesAction | null {
   if (!body || typeof body !== 'object') return null;
   const b = body as Record<string, unknown>;
@@ -65,7 +56,6 @@ export function parseRoutesAction(body: unknown): RoutesAction | null {
   }
 }
 
-/** The service's refusals in words. */
 const ROUTE_WORDS: Record<string, string> = {
   'agents.route_not_found': 'svc-agents serves no such task.',
   'agents.route_change_invalid': 'The ceiling must be a whole number from 1 to 1,000,000, and the rates both set or both blank.',

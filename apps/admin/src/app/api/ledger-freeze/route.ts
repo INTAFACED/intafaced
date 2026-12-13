@@ -6,22 +6,6 @@ import { explainRefusal } from '@/lib/refusal-copy';
 import { handleStep } from '@/lib/desk/step-route';
 import { treasuryStepCheck } from '@/lib/ledger/reconciliation-server';
 
-/**
- * The console's route to the switch that halts ALL value movement (§4.2, §14.6).
- *
- * Separate from `/api/kill-switch` because it is a separate authority. Module halts travel on
- * `ADMIN_OPERATOR_TOKEN` (`admin:write`); this travels on `ADMIN_TREASURY_TOKEN` (`admin:treasury`), and a console
- * configured with only the first cannot stop the money plane. `svc-edge` enforces the split independently.
- *
- * GET reads the posting record. POST runs one step of a TWO-FOUNDER request, exactly as `/api/kill-switch` does:
- * a freeze or unfreeze needs an identity-issued approval a different founder signed, bound to the ledger's own
- * version token, and svc-ledger spends it once. A freeze is a protective brake (any two operators); an unfreeze
- * needs two current founders, which identity checks at approve and again at consume.
- *
- * Every answer from below is passed through with its own status, including the failures. An operator told the
- * platform is halted when it is not walks away from a book that is still accepting writes.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {

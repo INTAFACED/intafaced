@@ -1,10 +1,3 @@
-//! The progress page and the planner against a real Postgres: the port of `learning/progress.db.test.ts`. Figures are
-//! TEST values, not owner settings.
-//!
-//! A quiz and its attempts are written by the assessment slice's calls (`setQuiz`, `startQuizAttempt`,
-//! `answerQuizAttempt`, `finishQuizAttempt`); here they are written as the rows those calls leave (`academy.quizzes`,
-//! `academy.assessment_attempts`), and the assertions on those calls' own answers (a hidden finish, the review and
-//! resubmission refusals, the attempt list, the outline's rule) are left to that slice's port.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -134,8 +127,6 @@ macro_rules! db {
     };
 }
 
-// ── progress page (AC-progress-02) ─────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn shows_percent_complete_over_the_courses_items_with_each_completion_and_an_empty_grades_list_with_no_average()
  {
@@ -180,7 +171,6 @@ fn shows_percent_complete_over_the_courses_items_with_each_completion_and_an_emp
         page.get("grades").unwrap().compact(),
         r#"{"rows":[],"averages":[]}"#
     );
-    // Another learner's progress is not this learner's.
     assert_eq!(
         t.page(OTHER, now()).get("courses"),
         Some(&Json::Array(vec![]))
@@ -202,7 +192,6 @@ fn grades_a_quiz_at_the_best_attempt_hides_results_until_their_date_everywhere_t
              ON CONFLICT (slug) DO UPDATE SET results_hidden_until = EXCLUDED.results_hidden_until"
         ));
     };
-    // A finished attempt as `finishQuizAttempt` stores it: its score, and the hiding date the quiz had at finish.
     let attempt = |id: &str, score: i32, at: i64, hidden_until: Option<i64>| {
         let until =
             hidden_until.map_or("NULL".to_owned(), |u| format!("'{}'::timestamptz", iso(u)));
@@ -244,7 +233,6 @@ fn grades_a_quiz_at_the_best_attempt_hides_results_until_their_date_everywhere_t
         r#"[{"type":"quiz","percent":"100.0","count":1}]"#
     );
 
-    // Staff hide results until next week: the grade is pending and the score is nowhere.
     let until = now_at + WEEK;
     publish(Some(until));
     let page = t.page(USER, now_at + 2);
@@ -266,15 +254,12 @@ fn grades_a_quiz_at_the_best_attempt_hides_results_until_their_date_everywhere_t
         !text.contains("score") && !text.contains("percent"),
         "{text}"
     );
-    // A third attempt finished while hidden keeps the date it finished under.
     attempt("three", 0, now_at + 3, Some(until));
-    // The rule is not met while hidden: Complete refuses.
     assert_eq!(
         code(t.learning().mark_complete(USER, "none", &slug, now_at + 4)),
         "academy.completion_rule_unmet"
     );
 
-    // A staff re-publish without the date, or a take-down, does not release a result kept hidden at finish.
     publish(None);
     assert_eq!(
         arr(t
@@ -299,7 +284,6 @@ fn grades_a_quiz_at_the_best_attempt_hides_results_until_their_date_everywhere_t
     assert_eq!(row.get("pending"), Some(&Json::Bool(true)));
     assert_eq!(s(&row, "hiddenUntil"), iso(until));
 
-    // Past the date the results show again.
     let released = t.page(USER, until + 1000);
     let row = &arr(released.get("grades").unwrap().get("rows").unwrap())[0];
     assert_eq!(row.get("pending"), Some(&Json::Bool(false)));
@@ -309,8 +293,6 @@ fn grades_a_quiz_at_the_best_attempt_hides_results_until_their_date_everywhere_t
         ("2".to_owned(), "100.0".to_owned())
     );
 }
-
-// ── progress page grades and courses staff made (AC-quizzes-01) ─────────────────────────────────────────────────────
 
 #[test]
 fn leaves_a_quiz_in_a_course_staff_made_out_of_the_path_grades() {
@@ -325,8 +307,6 @@ fn leaves_a_quiz_in_a_course_staff_made_out_of_the_path_grades() {
         r#"{"rows":[],"averages":[]}"#
     );
 }
-
-// ── planner (AC-progress-02) ────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn refuses_an_add_while_the_owner_has_set_no_cap_in_words() {
@@ -384,7 +364,6 @@ fn adds_once_per_key_refuses_a_reused_key_for_other_text_keeps_to_the_cap_and_is
         "academy.todo_not_found"
     );
     p.remove_todo(USER, &s(&first, "id"), now()).unwrap();
-    // A late replay of the removed item's add does not bring it back.
     p.add_todo(USER, "todo:0", "TEST read chapter two", now())
         .unwrap();
     let planner = p.read(USER, now()).unwrap();

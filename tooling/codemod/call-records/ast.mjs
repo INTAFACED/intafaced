@@ -1,13 +1,10 @@
-// The parse, walk and edit helpers the call-records codemod shares (tooling/codemod/call-records/run.mjs).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseSync } from 'oxc-parser';
 
 const cache = new Map();
-/** The files `touching` is recording loads for, when it is. */
 let touched;
 
-/** One source file, parsed once per run: its text, its program and the parent of every node. */
 export function load(file) {
   const abs = resolve(file);
   touched?.add(abs);
@@ -23,16 +20,12 @@ export function load(file) {
   return parsed;
 }
 
-/** Forgets a file, after an edit is written, or once nothing holds its nodes. */
 export const forget = (file) => cache.delete(resolve(file));
 
-/** The files parsed and held now. */
 export const cachedFiles = () => new Set(cache.keys());
 
-/** A file's text, from its parse when it has one, without parsing it. */
 export const sourceOf = (file) => cache.get(resolve(file))?.src ?? readFileSync(resolve(file), 'utf8');
 
-/** Runs `fn`, returning what it returned and every file it loaded (an outer `touching` sees them too). */
 export function touching(fn) {
   const outer = touched;
   const mine = new Set();
@@ -45,7 +38,6 @@ export function touching(fn) {
   }
 }
 
-/** Every node under `node`, parent first. `visit` returning false skips a node's children. */
 export function walk(node, visit, parent = null) {
   if (!node || typeof node.type !== 'string') return;
   if (visit(node, parent) === false) return;
@@ -59,21 +51,18 @@ export function walk(node, visit, parent = null) {
 
 export const text = (p, node) => p.src.slice(node.start, node.end);
 
-/** A string literal's value, or a template with no `${}`; else undefined. */
 export function literal(node) {
   if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
   if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked;
   return undefined;
 }
 
-/** A property's key as written, when it is a plain name or a string. */
 export function keyOf(prop) {
   if (prop.computed) return undefined;
   if (prop.key?.type === 'Identifier') return prop.key.name;
   return literal(prop.key);
 }
 
-/** The name a call is made by: `f(...)` and `a.b.f(...)` both read `f`. */
 export function calleeName(call) {
   const c = call.callee;
   if (c?.type === 'Identifier') return c.name;
@@ -81,7 +70,6 @@ export function calleeName(call) {
   return undefined;
 }
 
-/** Where a relative import of `from` in `file` lands: `./x.js` is `./x.ts` (or `./x/index.ts`). */
 export function resolveRelative(file, from) {
   if (!from.startsWith('.')) return undefined;
   const base = join(dirname(file), from);
@@ -98,7 +86,6 @@ export function resolveRelative(file, from) {
   return undefined;
 }
 
-/** The scopes (function bodies, blocks, the program) that enclose a node, innermost first. */
 function scopesOf(p, node) {
   const out = [];
   for (let n = p.parents.get(node); n; n = p.parents.get(n)) {
@@ -112,9 +99,7 @@ function scopesOf(p, node) {
   return out;
 }
 
-/** What a name means where it is used: a declaration in an enclosing scope, a parameter, an import, or nothing. */
 export function bindingOf(p, node, name) {
-  // The name in `export { x } from './y'` is y's x: an import, though the file declares nothing of that name.
   const sp = p.parents.get(node);
   const reexport = sp?.type === 'ExportSpecifier' && sp.local === node ? p.parents.get(sp) : undefined;
   if (reexport?.type === 'ExportNamedDeclaration' && reexport.source)
@@ -194,10 +179,6 @@ function patternNames(pattern) {
   }
 }
 
-/**
- * The names an expression reads from its surroundings, each with its first use: identifiers that are not a property name,
- * an object key or a name the expression binds itself (a parameter of a function inside it). Type references count.
- */
 export function freeNames(p, node) {
   const bound = new Set();
   walk(node, (n) => {
@@ -219,7 +200,6 @@ export function freeNames(p, node) {
   return out;
 }
 
-/** Applies edits (`{ start, end, text }`, none overlapping) to a source text. */
 export function applyEdits(src, edits) {
   const sorted = [...edits].sort((a, b) => b.start - a.start || b.end - a.end);
   let out = src;
@@ -232,14 +212,12 @@ export function applyEdits(src, edits) {
   return out;
 }
 
-/** The JSDoc block right before a node (`/** ... *\/` on the lines above it), or ''. */
 export function leadingDoc(p, node) {
   const before = p.src.slice(0, node.start);
   const m = /(\/\*\*(?:(?!\*\/)[\s\S])*\*\/)\s*$/.exec(before);
   return m ? m[1] : '';
 }
 
-/** The start of the line a node sits on, and of the JSDoc above it when it has one: what deleting the node takes away. */
 export function statementStart(p, node) {
   const doc = leadingDoc(p, node);
   const start = doc ? p.src.lastIndexOf(doc, node.start) : node.start;
@@ -247,19 +225,12 @@ export function statementStart(p, node) {
   return /^\s*$/.test(p.src.slice(lineStart, start)) ? lineStart : start;
 }
 
-/** The end of a statement's line, past its newline. */
 export function statementEnd(p, node) {
   const nl = p.src.indexOf('\n', node.end);
   return nl === -1 ? node.end : nl + 1;
 }
 
-/**
- * The entry `<map>[key]` of a schema map, followed from the file the binding `via` (a name imported or declared in `p`)
- * comes from, through `<map>`'s own import and the spreads it is composed of: `{ p, node }` of the entry's value, or
- * undefined. `useBankRead(path)` reads `bankReads` this way, and so does a caller's own `bankReads['x']`.
- */
 export function keyedEntry(p, via, map, key) {
-  // `./components` may be a .tsx file, which resolveRelative does not try without an extension.
   const fileOf = (q, b) =>
     b?.kind === 'import' && b.from.startsWith('.')
       ? (resolveRelative(q.file, b.from) ?? resolveRelative(q.file, `${b.from}.tsx`))
@@ -268,7 +239,6 @@ export function keyedEntry(p, via, map, key) {
     if (!file || seen.has(`${file}#${name}`)) return undefined;
     seen.add(`${file}#${name}`);
     const q = load(file);
-    // A top-level name, asked from the file's first statement (the program itself has no enclosing scope).
     const d = bindingOf(q, q.program.body[0] ?? q.program, name);
     if (d.kind === 'import') return declared(fileOf(q, d), d.imported, seen);
     return d.kind === 'var' && d.declarator.init ? { q, init: d.declarator.init } : undefined;

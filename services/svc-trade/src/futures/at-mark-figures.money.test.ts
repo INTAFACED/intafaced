@@ -1,12 +1,3 @@
-/**
- * The futures book's figures for a position closed at the mark.
- *
- * A closed position partly closed at the mark first reports what it realised and closed in all, not its last remainder:
- * long 1 @50000, close 0.4 @51000 (+400), then the rest @52000 (+1200) is 1600 on 1 contract, as the ledger paid.
- *
- * The margin summary's buying power is the open admission's own: deposit 1000 and open with 100 of initial margin, and
- * admission still allows 900 more (haircut 0), so the summary says 900, not the free 900 less the 100 a second time.
- */
 import { randomUUID } from 'node:crypto';
 import { layeredPositionService, type PositionService } from '../controls/test-admission.js';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -123,11 +114,11 @@ describe('futures figures at the mark', () => {
       .filter((tx) => tx.reason === 'futures.profit.realized' && tx.idempotencyKey.includes(pos.id!))
       .map((tx) => tx.entries.find((e) => e.direction === 'debit')!.amount as bigint)
       .reduce((a, b) => a + b, 0n);
-    expect(formatAmount(posted as never)).toBe('1600'); // the ledger paid 400 + 1200
+    expect(formatAmount(posted as never)).toBe('1600');
 
     const [listed] = await positions.listClosed(ALICE, { limit: 10 });
     expect({ realizedPnl: listed!.realizedPnl, contracts: listed!.contracts }).toEqual({ realizedPnl: '1600', contracts: '1' });
-    expect(last.realizedPnl).toBe('1200'); // this close's own result
+    expect(last.realizedPnl).toBe('1200');
     const got = await positions.get(ALICE, pos.id!);
     expect({ realizedPnl: got.realizedPnl, contracts: got.contracts }).toEqual({ realizedPnl: '1600', contracts: '1' });
   });

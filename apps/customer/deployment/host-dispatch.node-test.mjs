@@ -25,7 +25,6 @@ const stop = (server) =>
     server.close(resolve);
   });
 
-/** One stub server per host. `handle(path)` returns [status, body] or null to leave the socket silent. */
 async function stubs(handlers) {
   const servers = {};
   const hits = { apex: [], app: [], join: [] };
@@ -41,7 +40,6 @@ async function stubs(handlers) {
     ports[role] = await listen(servers[role]);
   }
   const names = { apex: 'apex.test', app: 'app.test', join: 'join.test' };
-  // Each owner HTTPS host name is answered by its own local stub. The check itself still sees https origins.
   const fetchImpl = (url, init) => {
     const target = new URL(url);
     const role = Object.keys(names).find((key) => names[key] === target.hostname);
@@ -247,7 +245,6 @@ test('probing (the LOCAL TEST default), an api path whose prefix was rewritten i
     assert.equal(join.result, 'host.proxy_prefix_changed');
     assert.match(join.detail, /ops\/trpc\/host-dispatch\.probe/);
   });
-  // The index fallback answering the api path means the edge was never reached.
   const fallback = (path) => (path === '/invitation-deployment.json' ? [200, inviteDescriptor] : [200, inviteIndex]);
   await withRun({ ...healthy, join: fallback }, undefined, async ({ run }) => {
     const { hosts } = await run({ probe: true });
@@ -269,7 +266,6 @@ test('a failed run keeps the last good receipt, marked stale with the failing ru
       now: () => new Date('2026-10-20T10:00:00Z'),
     });
     assert.equal(first.ok, true);
-    // A second run with the join host down.
     const failing = await runHostDispatch({
       env: { ...stub.env, INTAFACED_JOIN_HOST: 'https://nowhere.test' },
       fetchImpl: stub.fetchImpl,
@@ -284,7 +280,6 @@ test('a failed run keeps the last good receipt, marked stale with the failing ru
     assert.equal(receipt.lastGood.staleSince, '2026-10-20T11:00:00.000Z');
     assert.equal(receipt.lastGood.checkedAt, '2026-10-20T10:00:00.000Z');
     assert.equal(receipt.lastGood.status, 'served');
-    // A third failing run keeps pointing at the same good run and the time it first went stale.
     await runHostDispatch({
       env: { ...stub.env, INTAFACED_JOIN_HOST: 'https://nowhere.test' },
       fetchImpl: stub.fetchImpl,
@@ -296,7 +291,6 @@ test('a failed run keeps the last good receipt, marked stale with the failing ru
     assert.equal(third.lastGood.checkedAt, '2026-10-20T10:00:00.000Z');
     assert.equal(third.lastGood.staleSince, '2026-10-20T11:00:00.000Z');
     assert.equal(third.lastGood.lastGood, undefined);
-    // A good run replaces it all.
     const recovered = await runHostDispatch({ env: stub.env, fetchImpl: stub.fetchImpl, receiptFile, timeoutMs: 400 });
     assert.equal(recovered.ok, true);
     assert.equal(JSON.parse(readFileSync(receiptFile, 'utf8')).lastGood, undefined);
@@ -334,7 +328,6 @@ test('the command exits 1 with the typed code and writes a receipt when a settin
   }
 });
 
-/** The local stack's own sites: real loopback servers, checked with the real fetch. */
 async function withLoopback(handlers, assertions) {
   const temp = mkdtempSync(join(tmpdir(), 'intafaced-host-dispatch-'));
   const servers = [];
@@ -428,7 +421,6 @@ test('LOCAL TEST: refused outside a dev or test APP_ENV, and never into the rece
 
 test('LOCAL TEST: the command checks loopback sites with the real fetch and exits 0', async () => {
   await withLoopback(healthy, async ({ env, receiptFile }) => {
-    // Spawned without blocking, so this process's loopback servers can answer the command.
     const cli = await new Promise((done) => {
       const child = spawn(process.execPath, [script, '--local-test', '--out', receiptFile], { env: { PATH: process.env.PATH, ...env } });
       let stdout = '';

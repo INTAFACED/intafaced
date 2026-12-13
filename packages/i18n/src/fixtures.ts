@@ -1,21 +1,3 @@
-/**
- * Test fixtures for layout under other languages: never a locale, never shipped copy.
- *
- * Two tools for the screenshot and review harnesses (kit gallery, templates,
- * the look gate):
- *
- *   - `pseudoLocalize` makes English copy about 30% longer, accented and
- *     bracketed, so a label that clips, wraps badly or was never keyed shows
- *     at a glance. German and Finnish labels run 30% or more past English.
- *   - `RTL_SAMPLES` holds short Arabic and Hebrew interface strings and
- *     bidi traps (an amount, a ticker, an address inside right-to-left text),
- *     to render a screen in `dir="rtl"` with real script instead of mirrored
- *     English.
- *
- * The samples are fixture text written for layout tests, not reviewed
- * translations. Nothing here may reach a user: no catalog, no locale file,
- * no screen imports this module outside tests and harnesses.
- */
 import { en, isPluralMessage, type Catalog, type Message, type PluralMessage } from './catalog.js';
 
 const ACCENTED: Readonly<Record<string, string>> = {
@@ -51,29 +33,19 @@ const ACCENTED: Readonly<Record<string, string>> = {
   Y: 'Ý',
 };
 
-/** Characters added to reach the target length. Wide-ish, so the growth is honest. */
 const PADDING = '~·ẅ';
 
 export interface PseudoOptions {
-  /** Target length as a multiple of the original. Defaults to 1.3. */
   readonly expansion?: number;
-  /** Wrap in ⟦ ⟧ so a clipped end is visible. Defaults to true. */
   readonly brackets?: boolean;
 }
 
-/**
- * English → pseudo-English: "Send money" → "⟦Šéñð ɱóñéý ~·ẅ⟧".
- *
- * `{placeholders}` are kept exactly, so an interpolated message still
- * interpolates. Digits and punctuation are left alone.
- */
 export function pseudoLocalize(text: string, options: PseudoOptions = {}): string {
   const expansion = options.expansion ?? 1.3;
   const brackets = options.brackets ?? true;
 
   let out = '';
   let visible = 0;
-  // Same placeholder shape as `t.ts`. A capturing split puts placeholders at odd indices.
   const pieces = text.split(/(\{\w+\})/);
   for (let index = 0; index < pieces.length; index++) {
     const piece = pieces[index] ?? '';
@@ -103,11 +75,6 @@ function pseudoMessage(message: Message, options: PseudoOptions): Message {
   return out as PluralMessage;
 }
 
-/**
- * The whole English catalog in pseudo-English, for `createTranslator(locale,
- * pseudoCatalog())` in a harness. Every key is present, so nothing falls
- * back to plain English and hides.
- */
 export function pseudoCatalog(options: PseudoOptions = {}): Catalog {
   const out: Record<string, Message> = {};
   for (const [key, message] of Object.entries(en)) out[key] = pseudoMessage(message as Message, options);
@@ -115,7 +82,6 @@ export function pseudoCatalog(options: PseudoOptions = {}): Catalog {
 }
 
 export interface RtlSample {
-  /** BCP-47 tag to put on `lang`. */
   readonly lang: 'ar' | 'he';
   readonly balanceLabel: string;
   readonly send: string;
@@ -123,16 +89,10 @@ export interface RtlSample {
   readonly confirm: string;
   readonly cancel: string;
   readonly settings: string;
-  /** A sentence of body copy, long enough to wrap on a phone. */
   readonly paragraph: string;
-  /** A person's name, for payee rows. */
   readonly name: string;
 }
 
-/**
- * Short interface strings in real script, for `dir="rtl"` layout shots. Fixture
- * text written for layout tests, not reviewed copy.
- */
 export const RTL_SAMPLES: Readonly<Record<'ar' | 'he', RtlSample>> = {
   ar: {
     lang: 'ar',
@@ -158,18 +118,8 @@ export const RTL_SAMPLES: Readonly<Record<'ar' | 'he', RtlSample>> = {
   },
 };
 
-/** Shown beside every fixture figure in a shot: illustrative numbers carry TEST (AGENTS.md product law). */
 export const FIXTURE_LABEL = 'TEST';
 
-/**
- * TEST values that must stay left-to-right inside right-to-left text, with the
- * neighbours that make them jump when they are not isolated: a minus sign, a
- * ticker after a number, an address next to a word. Render each inside
- * `RTL_SAMPLES.*.paragraph`-style copy and check the shot reads in order.
- * None is a real account: the IBAN is the ISO 13616 documentation example and
- * the address is the EIP-55 test vector. A harness shows `FIXTURE_LABEL`
- * beside them.
- */
 export const BIDI_TRAPS = {
   address: '0x52908400098527886E0F7030069857D2E4169EE7',
   iban: 'GB33 BUKB 2020 1555 5555 55',

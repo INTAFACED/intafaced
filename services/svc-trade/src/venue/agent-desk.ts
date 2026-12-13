@@ -8,22 +8,7 @@ import type { AgentConnectionRecord, AgentConnectionStore } from './agent-connec
 import type { AgentDeskAuditRecord, AgentDeskAuditStore } from './agent-desk-store.js';
 import type { AgentKeyCallReader, AgentKeyReader } from './agent-key-read-client.js';
 
-/**
- * The founder's desk over every person's outside assistant connections (J-agents-21 #15; AG-outside-04, AG-control-02).
- *
- * The list: each connection (one of a person's own `agent` API keys bound to one of their agent accounts) with its
- * person, the account's cap, the account's balance as the venue reports it, the key's state as identity holds it, and the
- * key's last call from identity's call log. A value that could not be read reads unknown, never a guess.
- *
- * Quarantine: the connection ends here, so svc-trade places nothing more for the key, and one audit row names the
- * operator and their reason. The console revokes the key itself at identity first (`ops.apiKeyOps.revoke`, which keeps
- * its own row of actor and reason), so the key's next call is refused at the door. A key is quarantined once: the same
- * call again reads back the first row and ends nothing new. Money: nothing moves; the funds stay on the person's own
- * venue sub-account under their own wallet, and the person's own Revoke and Close still work.
- */
-
-/** How many connections and audit rows one read shows; more is said, never cut silently. */
-export const AGENT_DESK_READ_LIMIT = 200;
+const AGENT_DESK_READ_LIMIT = 200;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const REQUEST_ID_RE = /^[A-Za-z0-9:_-]{8,200}$/;
@@ -34,7 +19,6 @@ export interface AgentDeskDeps {
   readonly audit: AgentDeskAuditStore;
   readonly keys: AgentKeyReader;
   readonly calls: AgentKeyCallReader;
-  /** The person's venue, for the agent account's balance as the venue reports it; `null` when the door is off. */
   readonly venue: (() => Promise<UserVenue>) | null;
   readonly now: () => Date;
 }
@@ -54,15 +38,11 @@ export interface AgentDeskConnectionRow {
   readonly accountId: string;
   readonly connectedAt: string;
   readonly endedAt: string | null;
-  /** The agent account's cap and asset, as the person set them. */
   readonly asset: string | null;
   readonly cap: string | null;
   readonly accountStatus: string | null;
-  /** The agent account's total in its asset, as the venue reports it. */
   readonly balance: AgentDeskKnown<string>;
-  /** `live`, `revoked` (or past its end date), `missing` when identity has no such key, `unknown` when it could not be asked. */
   readonly keyState: 'live' | 'revoked' | 'missing' | 'unknown';
-  /** The key's newest call, as the edge logged it. `null`: no call yet. */
   readonly lastAction: AgentDeskKnown<{
     readonly at: string;
     readonly method: string;
@@ -76,7 +56,6 @@ export interface AgentDeskConnections {
   readonly rows: readonly AgentDeskConnectionRow[];
   readonly limit: number;
   readonly more: boolean;
-  /** Whether the balances are the TEST venue's. */
   readonly test: boolean | null;
 }
 
@@ -107,7 +86,6 @@ const auditRow = (r: AgentDeskAuditRecord): AgentDeskAuditRow => ({
 export class AgentDesk {
   constructor(private readonly deps: AgentDeskDeps) {}
 
-  /** Every connection, newest first, each with its person, cap, balance, key state, last action and quarantine. */
   async connections(): Promise<AgentDeskConnections> {
     const all = await this.deps.connections.listAll(AGENT_DESK_READ_LIMIT + 1);
     const page = all.slice(0, AGENT_DESK_READ_LIMIT);
@@ -153,7 +131,6 @@ export class AgentDesk {
     };
   }
 
-  /** The key's newest connection and whose it is, or the typed refusal: what the console revokes at identity first. */
   async connection(keyIdRaw: string): Promise<{ readonly keyId: string; readonly userId: string; readonly accountId: string }> {
     const keyId = keyIdRaw.trim().toLowerCase();
     if (!UUID_RE.test(keyId)) throw new AgentAccountError('agents.desk_request_invalid', 'keyId must be a UUID', 400);
@@ -162,10 +139,6 @@ export class AgentDesk {
     return { keyId: c.keyId, userId: c.userId, accountId: c.accountId };
   }
 
-  /**
-   * Quarantine one connection: its audit row naming the operator and the reason, then the connection ends. Safe to
-   * repeat: a key already quarantined reads back its first row, and the end is written again only if it is not ended.
-   */
   async quarantine(
     operator: Principal,
     input: { keyId: string; reason: string; requestId: string },
@@ -197,7 +170,6 @@ export class AgentDesk {
     return { quarantine: auditRow(row), endedAt: ended.toISOString(), replayed: !created };
   }
 
-  /** The desk's audit log, newest first. */
   async audit(): Promise<{ readonly rows: readonly AgentDeskAuditRow[]; readonly limit: number }> {
     return { rows: (await this.deps.audit.list(AGENT_DESK_READ_LIMIT)).map(auditRow), limit: AGENT_DESK_READ_LIMIT };
   }

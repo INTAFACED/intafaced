@@ -1,16 +1,3 @@
-/**
- * POST /internal/buyback/run-window — cron / S2S buyback market-buy.
- *
- * Same extract pattern as `internal-yield.ts`: `index.ts` cannot be imported
- * by a test, so the kill-switch (`BUYBACK_JOB_ENABLED=false` → 503,
- * `token.buyback_job_unset`) needs this module.
- *
- * Body is `{ runId, revenueWindow }` only. Caller-typed `tokensBought` /
- * `revenueTotal` / `amount` are 400 — the job sizes from houseFees and the
- * fill from placeIocMarketBuy.
- *
- * Money on the wire is `formatAmount` — never `Amount.toString()`.
- */
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier, ServiceBodyBindMode } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -21,7 +8,6 @@ import { authorizeTokenJobHttp } from './job-hmac.js';
 
 export interface InternalBuybackDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly buybackJobEnabled: boolean;
   readonly runWindow: (input: { runId: string; revenueWindow: { from: Date; to: Date } }) => Promise<{
@@ -30,12 +16,7 @@ export interface InternalBuybackDeps {
     burned: Amount;
     toRewards: Amount;
   }>;
-  /** Defaults to `accept-both` — do not flip compose from here. */
   readonly bodyBind?: ServiceBodyBindMode;
-  /**
-   * Isolated tests need this. Production `index.ts` already called
-   * `retainRawBody` — a second install throws and the process never listens.
-   */
   readonly installRawBody?: boolean;
 }
 

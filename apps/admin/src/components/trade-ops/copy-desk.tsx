@@ -32,13 +32,6 @@ import {
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * Founders vet who may lead copy trading (CB-ops-01, CB-copy-12): the applications queue oldest first, the lead
- * criteria, an approval that needs a second founder before the lead is listed, a rejection whose reason the applicant
- * reads, and suspending a listed lead, every step in the audit. Pooled masters, whitelists, takeovers and levels have
- * their views here with the honest state: none of them is built in svc-trade, and their owner values are not set.
- */
-
 const utc = (iso: string) => iso.replace('T', ' ').slice(0, 19);
 
 type Notice = { outcome: Outcome<unknown>; doneText: string } | null;
@@ -58,11 +51,9 @@ export function CopyDesk({ initial, userId }: { initial: Outcome<LeadDeskRead>; 
   async function load() {
     const n = ++reads.current;
     const out = await tradeOpsAction<LeadDeskRead>('copy', { action: 'read' });
-    // A read overtaken by a newer one is dropped.
     if (n === reads.current) setRead(out);
   }
 
-  /** Send one action; the result is said in words and the room is read again, whatever it was. */
   async function act(key: string, body: Record<string, unknown>, doneText: string): Promise<Outcome<unknown>> {
     setBusy(key);
     const outcome = await tradeOpsAction('copy', body);
@@ -356,7 +347,6 @@ export function CopyDesk({ initial, userId }: { initial: Outcome<LeadDeskRead>; 
   );
 }
 
-/** A rejection or a suspension, with the reason the audit keeps (and, for a rejection, the applicant reads). */
 function ReasonDialog(props: { asking: Reasoned | null; busy: boolean; onClose: () => void; onSend: (reason: string) => Promise<void> }) {
   const [reason, setReason] = useState('');
   const id = useId();

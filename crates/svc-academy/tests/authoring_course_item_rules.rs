@@ -1,13 +1,3 @@
-//! `curriculum/course-item-rules.db.test.ts` (AC-release-access-02) against a real Postgres: `dueFor`, and
-//! prerequisites between a course's assignments and quizzes, saved with who and why, refused as a cycle with nothing
-//! written, refused for an item that records no completion, and enforced on the learner's quiz until the required
-//! assignment is handed in.
-//!
-//! The quiz's learner view is read through its first gate, `release::assert_item_open`. The rows the assessment and
-//! learner slices' calls leave are written as they leave them: the assignment brief (`course_assignments`), the quiz
-//! (`course_quizzes`), the enrolment and the hand-in (`assignment_submissions`). The second describe, "a learner's own
-//! due date", tests `grantExtension` and the assignment hand-in, which are the assessment slice's calls; it is ported
-//! with that slice.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -41,7 +31,6 @@ struct Course {
     lesson: String,
 }
 
-/// A published free course: an assignment (due yesterday), a published quiz and a lesson, with learner L enrolled.
 fn course(db: &TestDb, st: &Store, t: i64) -> Course {
     let c = CourseRecords {
         limits: Limits {
@@ -197,7 +186,6 @@ fn b_requiring_a_saves_with_who_and_why_a_requiring_b_then_refuses_as_a_cycle_an
             .unwrap(),
         "[]",
     );
-    // The same set again writes nothing.
     set(&st, &c.id, &c.quiz, &[&c.work], "TEST again").unwrap();
     assert_eq!(events(&db), ["prerequisites|TEST order"]);
 }
@@ -229,7 +217,6 @@ fn keeps_the_quiz_closed_to_the_learner_until_the_assignment_it_requires_is_hand
     let gate = || sql::client(&st, |cl| release::assert_item_open(cl, &c.quiz, L, now()));
     assert_eq!(code(gate()), "academy.prerequisite_unmet");
     assert!(message(gate()).contains(&c.work));
-    // `assignments().submit(...)`: the hand-in row the assessment slice leaves.
     db.client()
         .execute(
             "INSERT INTO academy.assignment_submissions (item_id, user_id, version, state, text, submitted_at) \
@@ -238,7 +225,6 @@ fn keeps_the_quiz_closed_to_the_learner_until_the_assignment_it_requires_is_hand
         )
         .unwrap();
     gate().unwrap();
-    // Clearing the set is a change of its own.
     let cleared = set(&st, &c.id, &c.quiz, &[], "TEST open").unwrap();
     equals(item(&cleared, &c.quiz).get("prerequisites").unwrap(), "[]");
 }

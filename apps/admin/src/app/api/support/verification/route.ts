@@ -6,15 +6,6 @@ import { isTicketId } from '@/lib/support/model';
 import { CHECK_KIND_WORDS, explainVerificationFailure, readVerificationRequest } from '@/lib/support/verification';
 import { loadVerification, runVerification } from '@/lib/support/verification-server';
 
-/**
- * Balance disclosure gate (RC-support-public-01, J-support-public-20 #2). GET reads the checks on one request; POST records a
- * check (the customer's email or one of their record ids, answered by its owner) or asks for the balance, fills or withdrawal
- * destination behind the gate.
- *
- * Runs as the signed-in founder; svc-support takes the actor from the verified session and the customer off the ticket. A
- * read behind the gate has no success answer today: it refuses for want of checks, or for want of a read.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -56,7 +47,6 @@ export async function POST(request: Request) {
   if (!ask) return Response.json(INVALID, { status: 400, headers: NO_STORE });
 
   const result = await runVerification(session, ask);
-  // The audit line names who asked for what on which ticket, and never the value typed.
   console.warn(
     JSON.stringify({
       audit: ask.action === 'check' ? `admin.support_verification_check_${ask.kind}` : `admin.support_disclosure_${ask.what}`,
@@ -90,7 +80,6 @@ export async function POST(request: Request) {
       { status: 502, headers: NO_STORE },
     );
   }
-  // A refusal keeps svc-support's own status (a mismatch 400, the gate 412, attempts used up 429) so a caller can tell them apart.
   const refusedStatus = (status: number) => ([400, 404, 409, 412, 429].includes(status) ? status : 409);
   const status =
     result.kind === 'forbidden'

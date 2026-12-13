@@ -1,9 +1,3 @@
-/**
- * D26-P1-T4 — trade.options mount vs tracker honest gaps.
- *
- * Settlement law + D7 fixing env pass-through; European options engine Class X.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,9 +8,8 @@ export const OPTIONS_TRACKER_ID = 'trade.options' as const;
 
 const OPTIONS_MOUNTED_DOORS = ['policy'] as const;
 
-export const OPTIONS_DONE_BAR_TEST_FILES = ['options-policy.test.ts', 'options-listing.test.ts', 'options-compose-wiring.test.ts'] as const;
+const OPTIONS_DONE_BAR_TEST_FILES = ['options-policy.test.ts', 'options-listing.test.ts', 'options-compose-wiring.test.ts'] as const;
 
-/** Paper European engine shipped; live settlement still Class X. */
 export const OPTIONS_HONEST_GAPS = ['gap.live_options_settlement'] as const;
 
 function optionsDoorsInRouterSource(): readonly (typeof OPTIONS_MOUNTED_DOORS)[number][] {
@@ -29,7 +22,7 @@ function optionsDoorsInRouterSource(): readonly (typeof OPTIONS_MOUNTED_DOORS)[n
   return OPTIONS_MOUNTED_DOORS.filter((door) => new RegExp(`\\b${door}\\s*:`).test(block));
 }
 
-export function optionsPolicyHonest(): boolean {
+function optionsPolicyHonest(): boolean {
   const p = describeOptionsPolicy();
   return (
     p.inventsLiveSet === false &&
@@ -41,7 +34,7 @@ export function optionsPolicyHonest(): boolean {
   );
 }
 
-export function optionsDoneBarTestsPresent(): boolean {
+function optionsDoneBarTestsPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return OPTIONS_DONE_BAR_TEST_FILES.every((file) => existsSync(join(here, file)));
 }

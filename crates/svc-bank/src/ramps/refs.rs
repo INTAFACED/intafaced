@@ -1,25 +1,18 @@
-//! The shapes of a withdrawal address (`withdraw-destination.ts`) and the keys the fraud and sanctions lists match it
-//! under (`fraud-list.ts`): an EVM address, an IBAN, an IFSC.
-
 use crate::errors::Refusal;
 use crate::partner::refuse;
 
-/// `ANY_NETWORK`: a listing on every network.
 pub const ANY_NETWORK: &str = "*";
 
-/// JavaScript's `trim()`: the whitespace and line terminators ECMAScript names.
 pub fn js_trim(s: &str) -> &str {
     service_kit::money::js_trim(s)
 }
 
-/// `isEvmAddressRef`: `0x` and 40 hex digits, after trimming. The checksum is not read here.
 pub fn is_evm_address_ref(r: &str) -> bool {
     let t = js_trim(r);
     let b = t.as_bytes();
     b.len() == 42 && t.starts_with("0x") && b.iter().skip(2).all(u8::is_ascii_hexdigit)
 }
 
-/// `ref.replace(/\s+/g, '').toUpperCase()`: JavaScript's `\s` is the same set `trim` strips.
 pub fn compact_upper(r: &str) -> String {
     r.chars()
         .filter(|c| !js_trim(c.encode_utf8(&mut [0; 4])).is_empty())
@@ -27,7 +20,6 @@ pub fn compact_upper(r: &str) -> String {
         .collect()
 }
 
-/// `isIbanRef`: country, check digits and BBAN, 15 to 34 characters, mod 97 is 1. Spaces ignored.
 pub fn is_iban_ref(r: &str) -> bool {
     let c = compact_upper(r);
     let b = c.as_bytes();
@@ -53,7 +45,6 @@ pub fn is_iban_ref(r: &str) -> bool {
     remainder == 1
 }
 
-/// `isIfscRef`: four letters, a zero and six letters or digits. Spaces ignored.
 pub fn is_ifsc_ref(r: &str) -> bool {
     let c = compact_upper(r);
     let b = c.as_bytes();
@@ -65,12 +56,10 @@ pub fn is_ifsc_ref(r: &str) -> bool {
             .all(|x| x.is_ascii_uppercase() || x.is_ascii_digit())
 }
 
-/// `isBankDestinationRef`.
 pub fn is_bank_destination_ref(r: &str) -> bool {
     is_iban_ref(r) || is_ifsc_ref(r)
 }
 
-/// `fraudAddressKey`: an EVM address in lower case, anything else exactly as written (trimmed).
 pub fn address_key(r: &str) -> String {
     let t = js_trim(r);
     if is_evm_address_ref(t) {
@@ -80,7 +69,6 @@ pub fn address_key(r: &str) -> String {
     }
 }
 
-/// `fraudNetworkKey`: `*`, or a network id in lower case (`[a-z0-9_-]{1,32}`); anything else refuses.
 pub fn network_key(network: &str) -> Result<String, Refusal> {
     let t = js_trim(network);
     if t == ANY_NETWORK {

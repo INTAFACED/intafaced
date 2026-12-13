@@ -2,11 +2,6 @@ import { fmtPrice, useTicker, type Loadable, type TickerRow } from '../../../dat
 import { alertsCopy } from './alerts-copy';
 import type { AlertMarket } from './use-alerts';
 
-/**
- * The chosen market's price beside the alert's Price box: its last trade and best bid and ask, from the same public
- * ticker the alert is checked against, so a person can tell how near the level they type is. A side the book does not
- * have reads "—", never zero.
- */
 export function MarketQuote({ market }: { market: AlertMarket }) {
   const read = useTicker(market.symbol);
   return <MarketQuoteView read={read} quote={market.quote} tickSize={market.tickSize} />;

@@ -1,6 +1,3 @@
-//! The paper drills' guards, ported from `services/svc-academy/src/paper/market-flag-verify.test.ts` (the flag is not
-//! taken on trust, the real svc-trade client over a fake `fetch`), `ledger-isolation.test.ts` (a paper drill posts
-//! nothing, proven by reading the source) and `paper-trading-compose-pin.test.ts` (the compose stack passes the kill).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -25,8 +22,6 @@ fn message(r: &Refusal) -> String {
     }
 }
 
-// ── market-flag-verify.test.ts: the paper flag is not taken on trust ───────────────────────────────────────────────
-
 mod flag_verify {
     use std::sync::{Arc, Mutex};
 
@@ -45,7 +40,6 @@ mod flag_verify {
     type Answer = Result<HttpResponse, FetchError>;
     type Reply = Box<dyn Fn(&HttpRequest) -> Answer + Send + Sync>;
 
-    /// A fake `fetch`: records every request and answers from `reply`.
     struct FakeFetch {
         seen: Mutex<Vec<HttpRequest>>,
         reply: Reply,
@@ -168,7 +162,6 @@ mod flag_verify {
             code(&refusal(Some(&port), &live_claim())),
             "academy.paper_flag_mismatch"
         );
-        // The exact request: GET, unsigned, the published page size, the listing's own 3 s timer.
         let seen = fetch.seen.lock().unwrap();
         assert_eq!(seen.len(), 2);
         assert_eq!(seen[0].method, "GET");
@@ -280,7 +273,6 @@ mod flag_verify {
         );
         let found = port.lookup("mkt-paper-1", "PAPER/USD").unwrap().unwrap();
         assert_eq!(found.market_id, "mkt-paper-1");
-        // No exact id: the last symbol match stands, as the TypeScript's loop leaves it.
         let by_symbol = port.lookup("mkt-missing", "PAPER/USD").unwrap().unwrap();
         assert_eq!(by_symbol.market_id, "mkt-paper-1");
     }
@@ -295,8 +287,6 @@ mod flag_verify {
             "academy.paper_markets_limit_unset"
         );
     }
-
-    // assertPaperMarketsListLimit matches trade 1..500
 
     #[test]
     fn omit_null_0_501_garbage_refuse_never_invent_50() {
@@ -331,8 +321,6 @@ mod flag_verify {
         }
     }
 
-    // public-door reopen pin: paperDrill must verify before looping
-
     #[test]
     fn paper_drill_and_paper_drill_result_verify_the_flag_before_the_loop() {
         let src = include_str!("../src/programme/paper/mod.rs");
@@ -361,11 +349,9 @@ mod flag_verify {
     #[test]
     fn unset_trade_url_and_markets_limit_do_not_default_to_a_silent_trust_port() {
         let env = include_str!("../src/env.rs");
-        // Declared with no default: a blank URL and an owner-published limit, never `localhost:4004` or 50.
         assert!(env.contains("o.blank_url(\"TRADE_URL\");"));
         assert!(env.contains("o.owner_int(\"ACADEMY_PAPER_MARKETS_LIMIT\", 1, 500);"));
         assert!(!env.contains("localhost:4004"));
-        // The handler takes the port only when one was built, and the process builds it only when TRADE_URL is set.
         let handler = include_str!("../src/programme/paper/mod.rs");
         assert!(handler.contains("port.wired().then_some(port)"));
         let main = include_str!("../src/main.rs");
@@ -377,12 +363,9 @@ mod flag_verify {
     }
 }
 
-// ── ledger-isolation.test.ts: a paper drill posts nothing, proven by reading the source ────────────────────────────
-
 mod ledger_isolation {
     use std::path::Path;
 
-    /// The ledger's write surface, by the names it is reached through in TypeScript and in Rust.
     const FORBIDDEN: [(&str, &str); 16] = [
         (
             "LedgerClient",
@@ -420,7 +403,6 @@ mod ledger_isolation {
         ("AccountRef", "ledger account addressing"),
     ];
 
-    /// Every `.rs` file of the paper module, read from disk: a new file is scanned without anyone listing it.
     fn paper_sources() -> Vec<(String, String)> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/programme/paper");
         let mut out: Vec<(String, String)> = std::fs::read_dir(&dir)
@@ -540,7 +522,6 @@ mod ledger_isolation {
 
     #[test]
     fn the_paper_handlers_hold_no_store_query() {
-        // The Rust handlers stand where the router's paper region did: they never reach the database either.
         let code = code_of(include_str!("../src/programme/paper/mod.rs"));
         for word in ["ctx.store", ".query(", ".execute(", "INSERT", "UPDATE "] {
             assert!(!code.contains(word), "{word}");
@@ -548,12 +529,9 @@ mod ledger_isolation {
     }
 }
 
-// ── paper-trading-compose-pin.test.ts: the compose stack passes the paper kill into svc-academy ────────────────────
-
 mod compose_pin {
     const COMPOSE: &str = include_str!("../../../docker-compose.apps.yml");
 
-    /// `composeServiceBlock(compose, service)` of `@intafaced/config/compose`.
     fn service_block(compose: &str, service: &str) -> String {
         let lines: Vec<&str> = compose.split('\n').collect();
         let header = format!("  {service}:");
@@ -575,7 +553,6 @@ mod compose_pin {
     fn env_rs_still_declares_academy_paper_trading_enabled_as_a_switch_default_on() {
         let env = include_str!("../src/env.rs");
         assert!(env.contains("o.switch(\"ACADEMY_PAPER_TRADING_ENABLED\");"));
-        // A switch is on unless its value says off (`is_none_or`: an absent key is on).
         let at = env.find("fn switch(").unwrap();
         assert!(env[at..at + 400].contains(".is_none_or("));
     }

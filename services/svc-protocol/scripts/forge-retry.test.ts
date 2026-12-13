@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORGE_ATTEMPTS, failedOnDownload, runForgeWithRetry } from './forge-retry.mjs';
 
-/** The exact output of the failing run in intafaced#12232 (job 142865912258). */
 const RESET = [
   'Error: error decoding response body',
   '',

@@ -1,15 +1,3 @@
-//! `PortfolioService` over stand-in ports: the checks of `allocation.test.ts`, `portfolio.router.test.ts`,
-//! `wallet-balances.test.ts`, `balance-breakdown.test.ts`, `balance-entries.test.ts` and the service half of
-//! `value-history.test.ts`, each named after the TypeScript test's words. All figures are TEST data.
-//!
-//! Not ported here, and why:
-//! - "refuses an anonymous caller and a token without bank:read, and reads nothing" (summary and breakdown): the door's
-//!   guard answers before the slice, held for every call by `tests/guard_grid.rs` and `tests/wire_replay.rs`.
-//! - The smuggled-input halves ("no input can name another user", a `userId` or malformed `accountId` or `scope` in
-//!   the input): the door's input check strips or refuses them (`tests/input_parity.rs`); the handler never sees them.
-//! - "times out on a hung svc-trade (either call)": the timeout is the transport's (`HttpRequest.timeout_ms`, 3 s);
-//!   a timed-out fetch is a failed fetch, covered by "refuses on a 5xx ... and a refused connection" in `tickers.rs`.
-
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "a test")]
 
 use std::collections::HashMap;
@@ -39,7 +27,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// One balance row: (owner type, owner id, asset, kind, amount, purpose).
 #[derive(Clone)]
 struct Row(
     &'static str,
@@ -63,8 +50,6 @@ fn with_purpose(mut r: Row, purpose: &'static str) -> Row {
     r
 }
 
-/// A ledger that answers for any owner it has rows for, records who was asked, and lists `registry` as the asset
-/// registry (`None`: the registry read fails).
 struct FakeLedger {
     rows: Vec<Row>,
     asked: Mutex<Vec<(String, String)>>,
@@ -134,7 +119,6 @@ fn named(id: &str, user_id: &str) -> Named {
     }
 }
 
-/// A Space list: like the real one it answers only for the person asked about, unless `leaky`.
 struct FakeSpaces {
     all: Vec<Named>,
     every: Option<Vec<Named>>,
@@ -171,7 +155,6 @@ impl SpaceLister for FakeSpaces {
     }
 }
 
-/// svc-trade's tickers: `None` is a source that fails; the number of reads is kept.
 struct FakeTrade {
     book: Option<PriceBook>,
     calls: Mutex<usize>,
@@ -202,7 +185,6 @@ fn trade(rows: &[(&str, TickerQuote)], extra_listed: &[&str]) -> FakeTrade {
     }
 }
 
-/// Every market at one last price and the same open.
 fn prices(rows: &[(&str, &str)]) -> FakeTrade {
     let q: Vec<(&str, TickerQuote)> = rows
         .iter()
@@ -235,7 +217,6 @@ impl FeeReads for NoFees {
     }
 }
 
-/// History pages by "<ownerType>:<ownerId>", a page of `size`, failing from read `fail_at` on.
 struct FakePages {
     history: HashMap<String, Vec<PageEntry>>,
     size: usize,
@@ -278,8 +259,6 @@ impl HistoryPages for FakePages {
     }
 }
 
-/// svc-ledger's holdings history: main for the person, nothing for the closed Space, savings for any other; or one
-/// failure for every read. Every read is kept.
 struct FakeHistory {
     fail: Option<HistoryError>,
     asked: Mutex<Vec<(String, String, String, i64)>>,
@@ -310,7 +289,6 @@ impl HoldingsHistory for FakeHistory {
     }
 }
 
-/// The daily BTC candles, or a failure.
 struct FakeCloses(bool);
 
 impl CloseSource for FakeCloses {
@@ -329,7 +307,6 @@ impl CloseSource for FakeCloses {
     }
 }
 
-/// 2026-10-19T08:00:00Z.
 const NOW: i64 = 1_792_396_800_000;
 
 struct World {
@@ -397,8 +374,6 @@ fn code(r: &Refusal) -> &str {
     }
 }
 
-// ---- allocation.test.ts ----
-
 fn alloc_rows() -> Vec<Row> {
     vec![
         user(ALICE, "USDT", "available", "1000"),
@@ -413,7 +388,6 @@ fn alloc_rows() -> Vec<Row> {
 }
 
 fn alloc_prices() -> FakeTrade {
-    // DOGE/USDT is listed with no usable price, as the TypeScript's stand-in lists it.
     let q = [
         ("BTC/USDT", quote(Some("60000"), None)),
         ("ETH/USDT", quote(Some("3000"), None)),
@@ -549,7 +523,6 @@ fn leaves_the_classes_out_naming_why_when_the_registry_is_not_connected_or_fails
     assert_eq!(s(&out, "totalValueUsd").as_deref(), Some("52750"));
     let type_sum: Amount = types(&out).iter().map(|(_, v)| amt(v)).sum();
     assert_eq!(type_sum, amt("52750"));
-    // Cash only needs no registry.
     let mut cash = ledger(vec![user(ALICE, "USD", "available", "5")]);
     cash.registry = None;
     let w = world(cash, spaces(vec![]), no_trade());
@@ -631,8 +604,6 @@ fn needs_no_price_source_for_cash_only() {
         r#"[{"class":"stablecoin","valueUsd":"10","share":"1","assets":[{"asset":"USDT","valueUsd":"10","share":"1"}]}]"#
     );
 }
-
-// ---- portfolio.router.test.ts ----
 
 fn summary_rows() -> Vec<Row> {
     vec![
@@ -1048,8 +1019,6 @@ fn refuses_a_space_that_is_not_the_callers_without_reading_it() {
     assert!(!w.ledger.asked().iter().any(|(_, id)| id == "space-bob-1"));
 }
 
-// ---- wallet-balances.test.ts ----
-
 fn wallet_rows() -> Vec<Row> {
     vec![
         user(ALICE, "USDT", "available", "30000"),
@@ -1360,8 +1329,6 @@ fn narrows_to_one_asset_and_keeps_its_locks_apart() {
     );
 }
 
-// ---- balance-breakdown.test.ts ----
-
 #[test]
 fn splits_available_from_every_lock_kind_names_each_claim_and_the_parts_add_up_to_the_total_exactly()
  {
@@ -1500,8 +1467,6 @@ fn answers_a_ledger_failure_as_a_typed_refusal_never_as_an_empty_list() {
     );
     assert_eq!(err.code, "INTERNAL_SERVER_ERROR");
 }
-
-// ---- balance-entries.test.ts ----
 
 fn entry(seq: usize, asset: &str, direction: &str, amount: &str, at: &str) -> PageEntry {
     PageEntry {
@@ -1716,8 +1681,6 @@ fn refuses_a_page_marker_that_is_not_one_to_nine_digits() {
     );
 }
 
-// ---- value-history.test.ts (the service) ----
-
 fn value_world(fail: Option<HistoryError>, closes: FakeCloses) -> World {
     let mut closed = named(CLOSED, ALICE);
     closed.name = "Closed".to_owned();
@@ -1747,7 +1710,6 @@ fn reads_the_callers_main_account_and_own_named_spaces_only_archived_ones_too_fr
         .value_over_time(ALICE, &iso(day(1, 7)), Some(&iso(day(5, 0))))
         .unwrap();
     let from = iso(day(1, 7));
-    // The reads run at once, so they are compared as a set.
     let mut asked = w.history.asked.lock().unwrap().clone();
     asked.sort();
     let mut want = vec![

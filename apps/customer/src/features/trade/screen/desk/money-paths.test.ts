@@ -1,7 +1,3 @@
-/**
- * UI-SPEC 2.6: no money value goes through a JS float in the desk. The same scanner the data layer uses, pointed at
- * the desk folder (chart files are exempt: a canvas needs coordinates, see chart/chart-data.ts).
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

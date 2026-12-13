@@ -4,10 +4,6 @@ import { moneyCopy } from './copy';
 import { setAsideLabel, setAsideLines, setAsideRef, setAsideSum } from './set-aside';
 import { useLockSplits } from './portfolio-source';
 
-/**
- * W-balances-01: every amount of the coin that is set aside, one line per claim as the bank names it (an open order's
- * hold names the order), and the check that available plus set aside is the coin's whole balance.
- */
 export function SetAside({ asset, hidden }: { asset: string; hidden: boolean }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;

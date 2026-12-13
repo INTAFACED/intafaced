@@ -1,19 +1,3 @@
-//! A completion settles certificates and programmes, through the door, as `academy-service.ts` does: after
-//! `markCurriculumComplete`, `staffMarkComplete` (`admin.markCompleteFor`), a watched video (`setVideoProgress`) and an
-//! Undo, the learner slice calls the certificate slice's `settleCertificatesNeeding` and the programme slice's
-//! `settleProgrammesHolding`, in the TypeScript's order, after the completion's own transaction has committed.
-//!
-//! What the TypeScript issues on each path (`academy-service.ts`, held by `curriculum/programmes.db.test.ts` and
-//! `certs/issue-rules.db.test.ts`):
-//! - Complete and staff mark-complete: the certificates needing the item, then the programmes holding its course. With
-//!   an `automatic` rule the last required completion grants the certificate once (`cert:<user>:<cert>`) and publishes
-//!   its XP; a programme whose every course is complete is granted once (`cert:<user>:programme:<slug>`), no XP.
-//! - A watched video: the programmes only. The certificate waits for the learner's next read or the sweep.
-//! - Undo: the certificates only. A delayed certificate's wait is dropped at once; a programme certificate stays.
-//!
-//! Every row and setting here is written through the slices' own calls: the path enrolment (`enrollCertPath`), the
-//! issue rule (`admin.setCertIssueRule`), the programme (`admin.saveProgramme`) and the item's video
-//! (`admin.setItemVideo`). Figures are TEST values, not owner settings.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -33,7 +17,6 @@ const CERT: &str = "foundations-v1";
 const PROGRAMME: &str = "test-foundations";
 const PROGRAMME_CERT: &str = "programme:test-foundations";
 
-/// The steps these tests take through the slices' calls.
 trait Steps {
     fn enrol(&self);
     fn rule(&self, mode: &str, delay: Option<i64>);
@@ -45,7 +28,6 @@ trait Steps {
 }
 
 impl Steps for Run {
-    /// `enrollCertPath`: the learner's free enrolment, which opens the path's items.
     fn enrol(&self) {
         self.learner(
             "enrollCertPath",
@@ -66,7 +48,6 @@ impl Steps for Run {
         self.staff("admin.setCertIssueRule", &Json::Object(input));
     }
 
-    /// `admin.saveProgramme`: one programme holding the Foundations course.
     fn programme(&self) {
         self.staff(
             "admin.saveProgramme",
@@ -89,7 +70,6 @@ impl Steps for Run {
         )
     }
 
-    /// The grants the learner holds: certificate and idempotency key.
     fn grants(&self) -> Vec<(String, String)> {
         let mut c = self.db.client();
         c.query(
@@ -108,13 +88,11 @@ impl Steps for Run {
         ))
     }
 
-    /// `programme({ slug })` as the learner reads it.
     fn standing(&self) -> Json {
         self.read("programme", &Json::obj([("slug", Json::str(PROGRAMME))]))
     }
 }
 
-/// The Foundations items, in the course's order.
 fn items() -> Vec<String> {
     spine::list(Some("foundations"), None)
         .iter()
@@ -160,7 +138,6 @@ fn the_last_complete_issues_the_certificate_and_the_programme_once_and_a_repeat_
     let standing = run.standing();
     assert_eq!(s(get(&standing, "certificate"), "state"), "earned");
     assert_eq!(s(get(&standing, "certificate"), "status"), "valid");
-    // The public check names the programme (`certVerify`, the certificate slice, reading the programme's title).
     let public_id = s(get(&standing, "certificate"), "publicId");
     let checked = community_support::data(&community_support::query_from(
         &run.door,
@@ -174,7 +151,6 @@ fn the_last_complete_issues_the_certificate_and_the_programme_once_and_a_repeat_
     assert_eq!(s(&checked, "title"), "TEST Foundations path");
     assert_eq!(s(&checked, "status"), "valid");
 
-    // Complete again answers the stored completion and settles nothing more.
     run.complete(last);
     assert_eq!(run.grants(), both());
     assert_eq!(run.awards().len(), 1);
@@ -218,7 +194,6 @@ fn a_watched_video_that_finishes_the_course_issues_the_programme_but_not_the_cer
     run.enrol();
     run.rule("automatic", None);
     run.programme();
-    // The one video on the spine, attached to its item (`admin.setItemVideo`), finished last.
     let watched = "foundations-risk-first";
     run.staff(
         "admin.setItemVideo",
@@ -245,7 +220,6 @@ fn a_watched_video_that_finishes_the_course_issues_the_programme_but_not_the_cer
         get(&saved, "completedItems").clone(),
         Json::Array(vec![Json::str(watched)])
     );
-    // `setVideoProgress` settles the programmes only, as the TypeScript does.
     assert_eq!(
         run.grants(),
         [(
@@ -269,7 +243,6 @@ fn an_undo_before_a_delayed_certificate_is_due_drops_its_wait_and_keeps_the_prog
     }
     assert!(run.waits().is_empty());
     let done = run.complete(last);
-    // The delayed certificate waits; the programme is issued by the completion.
     assert_eq!(run.waits(), [CERT]);
     assert_eq!(
         run.grants(),
@@ -289,7 +262,6 @@ fn an_undo_before_a_delayed_certificate_is_due_drops_its_wait_and_keeps_the_prog
     );
     assert!(matches!(get(&undo, "undoneAt"), Json::String(_)));
     assert!(run.waits().is_empty(), "the Undo drops the wait at once");
-    // A programme certificate already issued stays.
     assert_eq!(
         run.grants(),
         [(
@@ -299,7 +271,6 @@ fn an_undo_before_a_delayed_certificate_is_due_drops_its_wait_and_keeps_the_prog
     );
     assert!(run.awards().is_empty());
 
-    // Completing again starts a new wait; the sweep issues it once it is due.
     run.complete(last);
     assert_eq!(run.waits(), [CERT]);
 }

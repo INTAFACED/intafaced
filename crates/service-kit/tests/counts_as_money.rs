@@ -1,15 +1,7 @@
-//! No crate passes a plain count as money into the kit's wide arithmetic (INTAFACED/project-state#3868). A rate in
-//! basis points, 10,000 or a tally made into an `Amount` with `from_scaled` compiles, and reads as money at every line
-//! after it. Counts have their own calls: `mul_ratio` (an amount times a count over a count), `ratio_of` (two amounts
-//! as a count), `cmp_times` (an amount times a count against another) and `mul_div_count` (plain integers).
-
 use std::path::{Path, PathBuf};
 
-/// The kit's calls that take only amounts.
 const AMOUNT_ONLY: [&str; 2] = ["mul_div", "cmp_products"];
 
-/// Each call to an amount-only function in `text` whose arguments make an amount with `from_scaled`, as
-/// (line, call).
 fn counts_as_money(text: &str) -> Vec<(usize, String)> {
     let mut found = Vec::new();
     for name in AMOUNT_ONLY {
@@ -53,7 +45,6 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         if path.is_dir() {
-            // vendor holds third-party crates kept byte for byte; target is build output.
             if name != "vendor" && name != "target" {
                 rust_files(&path, out)?;
             }
@@ -67,7 +58,6 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
 #[test]
 fn no_crate_passes_a_count_as_money() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    // The kit's own file is where `from_scaled` is defined and tested at the unit; this file quotes past mistakes.
     let skip = [
         crates.join("service-kit/src/money.rs"),
         crates.join("service-kit/tests/counts_as_money.rs"),
@@ -96,11 +86,9 @@ fn no_crate_passes_a_count_as_money() {
 
 #[test]
 fn finds_the_counts_that_were_passed_as_money() {
-    // The cashback rate as it stood before #3868.
     let cashback = "    mul_div(\n        captured,\n        Amount::from_scaled(i128::from(rate_bps)),\n        \
                     Amount::from_scaled(10_000),\n        Rounding::Floor,\n    )\n";
     assert_eq!(counts_as_money(cashback), vec![(1, "mul_div".to_owned())]);
-    // The maker-rebate bound's rate.
     let rebate =
         "let x = 1;\nlet ok = cmp_products(amount, Amount::from_scaled(10_000), paid, bps);";
     assert_eq!(

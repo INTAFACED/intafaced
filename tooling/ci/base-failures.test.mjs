@@ -1,5 +1,3 @@
-// The Tests job's rule for failures main already has (base-failures.mjs): what it excuses, what it never excuses, and
-// the Tests job's wiring that keeps main's own runs red on every failing test. Run by tooling/scripts/tooling-tests.mjs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -32,7 +30,6 @@ import { plan } from '../vitest/run-all.mjs';
 
 const BASE = 'b'.repeat(40);
 
-/** One vitest run's report with the given failed tests: [[file, name, reason], ...]. */
 const report = (pkg, failed, extra = {}) => ({
   v: REPORT_VERSION,
   package: pkg,
@@ -45,7 +42,6 @@ const report = (pkg, failed, extra = {}) => ({
   ...extra,
 });
 
-/** A pull request job's record holding one package's failures. */
 const prRecord = (pkg, dir, failed, { script = 'vitest run', reports } = {}) => ({
   v: RECORD_VERSION,
   sha: 'm'.repeat(40),
@@ -57,7 +53,6 @@ const prRecord = (pkg, dir, failed, { script = 'vitest run', reports } = {}) => 
   packages: [explainPackage({ name: pkg, dir, exit: 1, script, reports: reports ?? [{ ...report(pkg, failed), dir }] })],
 });
 
-/** Main's run on BASE, finished, with one Tests job whose record names these failures. */
 function mainWith(failures, { sha = BASE, runOver = {}, jobOver = {}, recordOver = {} } = {}) {
   const run = { id: 77, head_sha: sha, event: 'push', head_branch: 'main', status: 'completed', conclusion: 'failure', ...runOver };
   const job = {
@@ -126,14 +121,12 @@ test('(b) a failure only the pull request has fails, beside one main has', () =>
     v.held.map((h) => h.why),
     ['main did not fail it: only this pull request does'],
   );
-  // and alone, with main green on the base:
   const alone = compare({ pr: prRecord(pkg, dir, [other]), main: mainState(mainWith([])) });
   assert.equal(alone.pass, false);
 });
 
 test('(c) a shared failure in a journey test still fails; a money, sign-in or permission test is read like any other', () => {
   const why = 'AssertionError: expected null not to be null';
-  // a journey test is never excused (Theo's rule keeps every protection for journey tests only, project-state row d76)
   for (const [p, d, f, n] of [
     ['@intafaced/customer', 'apps/customer', 'apps/customer/tests/real-app/j-x.pw.mjs', 'step 1'],
     ['@intafaced/customer', 'apps/customer', 'apps/customer/src/app/x.test.tsx', 'J-agents-11 #6 > holds'],
@@ -142,7 +135,6 @@ test('(c) a shared failure in a journey test still fails; a money, sign-in or pe
     assert.equal(v.pass, false, `${f} › ${n} was excused`);
     assert.match(v.held[0].why, /^never excused: a journey test/, `${f} › ${n}: ${v.held[0].why}`);
   }
-  // a shared failure main already has the same way is excused in money code and sign-in code too
   for (const [p, d, f, n] of [
     ['@intafaced/svc-bank', 'services/svc-bank', 'services/svc-bank/src/x.test.ts', 'statements > lists them'],
     ['@intafaced/auth', 'packages/auth', 'packages/auth/src/x.test.ts', 'the sign-in form > keeps the email'],
@@ -177,10 +169,8 @@ test('(d) an unknown main state excuses nothing', () => {
     assert.equal(v.excused.length, 0, label);
     assert.match(v.held[0].why, /^main's result is unknown/, label);
   }
-  // only a run that is still going is worth waiting for
   assert.equal(mainState(unknowns['a run still going']).waiting, true);
   assert.equal(mainState(unknowns['a cancelled run']).waiting, undefined);
-  // not read at all
   assert.equal(compare({ pr, main: null }).pass, false);
 });
 
@@ -191,7 +181,6 @@ test('(e) the same test id with a different reason fails', () => {
   });
   assert.equal(v.pass, false);
   assert.match(v.held[0].why, /^main failed it for another reason: AssertionError: expected \[Function\]/);
-  // and the same reason on another test of the same file:
   const w = compare({ pr: prRecord(pkg, dir, [[file, `${name} (again)`, reason]]), main: mainState(mainWith([REGISTRY])) });
   assert.equal(w.pass, false);
 });
@@ -220,7 +209,6 @@ test('a package whose red is not read test by test is held, whatever main has', 
     prRecord(pkg, dir, [], { reports: [{ ...r, dir, failed: [{ file, state: 'failed', errors: [], suites: [], tests: [] }] }] }),
   );
   held('a report of another version', prRecord(pkg, dir, [], { reports: [{ ...r, dir, v: REPORT_VERSION + 1 }] }));
-  // turbo's own failures
   const rec = recordOf({
     summary: {
       tasks: [
@@ -248,7 +236,6 @@ test('a package whose red is not read test by test is held, whatever main has', 
     attempt: 1,
   });
   assert.equal(compare({ pr: none, main }).pass, false);
-  // a passing job records nothing to compare
   assert.deepEqual(
     recordOf({
       summary: null,
@@ -272,7 +259,6 @@ test('main is read only when it can change the verdict', () => {
     main: null,
   });
   assert.equal(needsMain(journey.held), false);
-  // a known record of main is final: passed it, failed it for another reason, or changed the package since
   const known = (failures, changed = new Set()) =>
     compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main: { ...mainState(mainWith(failures)), changed } });
   assert.equal(needsMain(known([]).held), false);
@@ -353,7 +339,6 @@ test('the reporter writes failed tests, suites, file errors and unhandled errors
     ],
   );
   assert.equal(errorLine({ name: 'AssertionError', message: '\nexpected 1\nmore' }), 'AssertionError: expected 1');
-  // read back as a package: a file error and a suite error are failures of their own, with ids
   const p = explainPackage({ name: '@intafaced/x', dir: 'packages/x', exit: 1, script: 'vitest run', reports: [{ ...r, unhandled: [] }] });
   assert.equal(p.explained, true);
   assert.deepEqual(
@@ -386,7 +371,6 @@ test('protected tests: a journey test by its folder, file or step id, and nothin
   for (const n of ['the fee is shown', 'a payout', 'the sign-in form', 'roles'])
     assert.equal(at('apps/customer/src/x.test.ts', n), null, n);
 });
-// ── the Tests job's wiring (ci.yml), read as text ───────────────────────────────────────────────────────────────────
 
 const CI = readFileSync(join(process.cwd(), '.github/workflows/ci.yml'), 'utf8');
 const testsJob = CI.slice(CI.indexOf('\n  test-full:\n'), CI.indexOf('\n  look:\n'));
@@ -399,18 +383,14 @@ const step = (name) => {
 
 test("the Tests job: main's own run fails on every failing test; only a pull request's tests are judged by the rule", () => {
   const run = step('Run pnpm test --continue');
-  // The one step that may let a red test pass on: only on a pull request.
   assert.match(run, /\n {8}continue-on-error: \$\{\{ github\.event_name == 'pull_request' \}\}\n/);
   assert.match(run, /pnpm test --continue --concurrency=3 --summarize /);
   assert.match(run, /INTAFACED_TEST_RESULTS: \$\{\{ runner\.temp \}\}\/test-results/);
   const verdict = step('Failures main already has');
   assert.match(verdict, /github\.event_name == 'pull_request' && steps\.test\.outcome == 'failure'/);
   assert.doesNotMatch(verdict, /continue-on-error/);
-  // Nothing else in the job is allowed to swallow a failure on a pull request.
   const swallowing = [...testsJob.matchAll(/continue-on-error: (.+)/g)].map((m) => m[1]);
   assert.deepEqual(swallowing, ["${{ github.event_name == 'pull_request' }}", "${{ github.event_name != 'pull_request' }}"]);
-  // The record keeps main's copy of the rules on a pull request: base-failures.mjs and every file it imports, by name
-  // (a folder named here would make every tooling/ci change run the unit tests: tooling-reach.mjs).
   const record = step("Record this job's test results");
   const archived = /git archive origin\/main ([^|]+)\|/
     .exec(record.replace(/\\\n\s*/g, ' '))[1]
@@ -428,23 +408,16 @@ test("the Tests job: main's own run fails on every failing test; only a pull req
   assert.match(record, /if ! git cat-file -e origin\/main:tooling\/ci\/base-failures\.mjs/);
   assert.match(record, /\n {12}bf="\$RUNNER_TEMP\/main-rules\/\$bf"\n {10}fi\n/, "a pull request runs main's copy, never its own");
   assert.match(record, /continue-on-error: \$\{\{ github\.event_name != 'pull_request' \}\}/);
-  // Main keeps its records, named as the verdict reads them.
   const keep = step("Keep this job's test results");
   assert.match(keep, /github\.event_name == 'push'/);
   assert.match(record, /test-results-\$\{SHARD\/\/\\\/\/-of-\}-\$\{GITHUB_RUN_ATTEMPT\}/);
   assert.equal(artifactName('3/16', 2), 'test-results-3-of-16-2');
-  // A Maven repository is saved only from a job whose tests all passed.
   for (const m of testsJob.matchAll(/- name: Save .*Maven repository\n {8}if: (.+)/g))
     assert.match(m[1], /steps\.test\.outcome == 'success'/);
-  // The job may read main's run (and nothing more).
   assert.match(testsJob, /\n {4}permissions:\n {6}contents: read\n {6}actions: read/);
-  // turbo hands the folder to each vitest run.
   assert.ok(JSON.parse(readFileSync(join(process.cwd(), 'turbo.json'), 'utf8')).globalPassThroughEnv.includes('INTAFACED_TEST_RESULTS'));
 });
 
-// ── the nearest finished record on main, when the base has none ─────────────────────────────────────────────────────
-
-/** A line of main: the base, then `n - 1` commits before it, newest first. */
 const lineOf = (n) => [BASE, ...Array.from({ length: n - 1 }, (_, i) => `${(i + 1).toString(16).padStart(2, '0')}`.repeat(20))];
 const noRun = (sha) => ({ state: mainState({ base: sha, run: null, jobs: [], records: new Map() }), run: null });
 const cancelled = (sha) => {
@@ -459,7 +432,6 @@ const recorded = (sha, failures) => {
   const m = mainWith(failures, { sha, runOver: { id: 45133724681 } });
   return { state: mainState(m), run: m.run };
 };
-/** readAt over a line: `at` maps a commit's place on the line to its answer; every other commit has no run. */
 const reader = (line, at) => {
   const asked = [];
   const readAt = async (sha) => {
@@ -490,7 +462,6 @@ test('(ancestor a) the base has no run and the nearest recorded commit before it
   }).join('\n');
   assert.match(text, new RegExp(`recorded the same way on ${line[3]}, 3 commit\\(s\\) before ${BASE}`));
   assert.match(text, /actions\/runs\/45133724681/);
-  // a record of the base itself still wins over one before it
   const own = await nearestRecord({
     base: BASE,
     line,
@@ -511,9 +482,7 @@ test('(ancestor b) no finished record within the walk excuses nothing, and the w
   assert.equal(v.pass, false);
   assert.equal(v.excused.length, 0);
   assert.match(v.held[0].why, /^main's result is unknown: none of/);
-  // a line not read from the base is no line
   assert.equal((await nearestRecord({ base: BASE, line: line.slice(1), readAt })).known, false);
-  // a base not on main is refused before anything is read
   const git = (args) => {
     if (args[0] === 'merge-base') throw new Error('exit 1');
     return line.join('\n');
@@ -540,7 +509,6 @@ test('(ancestor c) a recorded commit before the base that passed the test, or ma
     v.held.map((h) => h.why),
     ['main did not fail it: only this pull request does'],
   );
-  // the same failure on the record, but a commit of main after it changed the package's folder
   const same = await nearestRecord({ base: BASE, line, readAt: reader(line, { 2: (sha) => recorded(sha, [REGISTRY]) }).readAt });
   const diffOf = (files) => (args) => (args[0] === 'diff' ? files.join('\n') : '');
   same.changed = changedDirs(same.sha, BASE, [dir], diffOf([`${dir}/src/x.ts`]), MANIFESTS);
@@ -608,7 +576,6 @@ test('the wait: never once main has a known record; only while main has none nea
   const going = { sha: BASE, run: { id: 6 }, why: `main's run 6 on ${BASE} is in_progress` };
   let reads = 0;
   let sleeps = 0;
-  // a clock each sleep moves on, so a wrong wait ends at its deadline at once instead of in real minutes
   let now = Date.UTC(2026, 10, 23);
   const realNow = Date.now;
   Date.now = () => now;
@@ -625,28 +592,23 @@ test('the wait: never once main has a known record; only while main has none nea
       ...extra,
     });
   };
-  // a known record that excuses everything: no wait
   const settled = await once(ancestor([REGISTRY], going));
   assert.equal(settled.verdict.pass, true);
   assert.deepEqual([reads, sleeps], [1, 0]);
   assert.deepEqual(settled.record, { sha: 'a'.repeat(40), behind: 2 });
   assert.match(settled.runUrl, /actions\/runs\/5$/);
-  // a known record that passed the test, while the base's own run is still going: red at once, no wait
   const passed = await once(ancestor([], going));
   assert.equal(passed.verdict.pass, false);
   assert.equal(passed.verdict.held[0].why, 'main did not fail it: only this pull request does');
   assert.deepEqual([reads, sleeps], [1, 0]);
-  // a known record that failed it for another reason: red at once
   const other = await once(ancestor([[pkg, dir, file, name, 'TypeError: something else']], going));
   assert.equal(other.verdict.pass, false);
   assert.match(other.verdict.held[0].why, /^main failed it for another reason/);
   assert.deepEqual([reads, sleeps], [1, 0]);
-  // a known record main changed the package after: held, red at once
   const stale = await once(ancestor([REGISTRY], going, new Set([dir])));
   assert.equal(stale.verdict.pass, false);
   assert.match(stale.verdict.held[0].why, /^main changed /);
   assert.deepEqual([reads, sleeps], [1, 0]);
-  // no record near the base while the base's own run is going: wait, and read again when it ends
   const unknown = { state: { known: false, pending: going, why: 'none of … has a finished record' }, run: null };
   const answers = [unknown, unknown, { state: { ...ancestor([REGISTRY], null).state, sha: BASE, behind: 0 }, run: { id: 6 } }];
   let i = 0;
@@ -654,20 +616,17 @@ test('the wait: never once main has a known record; only while main has none nea
   assert.equal(waited.verdict.pass, true);
   assert.deepEqual([reads, sleeps], [3, 2]);
   assert.deepEqual(waited.record, { sha: BASE, behind: 0 });
-  // the base's run ends with main passing the test: red, and the wait ends there
   i = 0;
   answers[2] = { state: { ...ancestor([], null).state, sha: BASE, behind: 0 }, run: { id: 6 } };
   const ended = await once(() => answers[i++]);
   assert.equal(ended.verdict.pass, false);
   assert.deepEqual([reads, sleeps], [3, 2]);
-  // still unknown and still going: waits at most WAIT_MIN (one-minute polls), then red
   const start = now;
   const capped = await once(unknown);
   assert.equal(capped.verdict.pass, false);
   assert.match(capped.verdict.held[0].why, /^main's result is unknown/);
   assert.equal(sleeps, WAIT_MIN, `slept ${sleeps} minute(s)`);
   assert.ok(now - start <= WAIT_MIN * 60_000);
-  // unknown, nothing going: no wait; a read that fails excuses nothing
   const none = await once({ state: { known: false, pending: null, why: 'no run' }, run: null });
   assert.equal(none.verdict.pass, false);
   assert.deepEqual([reads, sleeps], [1, 0]);
@@ -677,7 +636,6 @@ test('the wait: never once main has a known record; only while main has none nea
   assert.equal(broken.verdict.pass, false);
   assert.match(broken.verdict.held[0].why, /GitHub 502/);
   assert.deepEqual([reads, sleeps], [1, 0]);
-  // and past the deadline it stops waiting
   const late = await once(unknown, { waitMin: 0.001, sleep: async () => assert.fail('slept past the deadline') });
   assert.equal(late.verdict.pass, false);
 });

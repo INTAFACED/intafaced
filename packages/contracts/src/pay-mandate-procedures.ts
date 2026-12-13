@@ -3,9 +3,6 @@ import { defineProcedure } from './procedure.js';
 import { amountSchema } from './pay-subscription-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `mandate.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const mandateView = z.object({
@@ -25,9 +22,6 @@ export const mandateView = z.object({
   createdAt: z.string().datetime({ offset: true }),
 });
 
-/**
- * Merchant fleet list (ops truth). Read-only — no charge, no cascade.
- */
 export const PAY_MANDATE_LIST = defineProcedure({
   ...base,
   name: 'pay.mandate.list',
@@ -38,10 +32,6 @@ export const PAY_MANDATE_LIST = defineProcedure({
   input: z.object({
     merchantId: z.string().guid(),
     status: z.enum(['active', 'cancelled', 'expired']).optional(),
-    /**
-     * Page size. Optional so omit reaches `pay.subscription_mandate_list_limit_unset`.
-     * Blank is not 50; pass 50 explicitly.
-     */
     limit: z.number().int().min(1).max(200).optional(),
     cursor: z.string().min(1).max(300).optional(),
     search: z.string().trim().min(1).max(200).optional(),
@@ -55,10 +45,6 @@ export const PAY_MANDATE_LIST = defineProcedure({
   ],
 });
 
-/**
- * Immediate mandate cancel (SPEC §4). Cascades to active subscriptions.
- * Does not reverse settled executions.
- */
 export const PAY_MANDATE_CANCEL = defineProcedure({
   ...base,
   name: 'pay.mandate.cancel',
@@ -89,10 +75,6 @@ export const PAY_MANDATE_GET = defineProcedure({
   ],
 });
 
-/**
- * Store a recurring mandate. Does not charge. Card mandate rail still
- * refuses at fire time (`pay.mandate_rail_absent`); crypto is invoice-and-watch.
- */
 export const PAY_MANDATE_CREATE = defineProcedure({
   ...base,
   name: 'pay.mandate.create',

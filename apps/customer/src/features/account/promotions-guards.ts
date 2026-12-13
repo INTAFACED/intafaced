@@ -39,12 +39,10 @@ function write(owner: string, records: ShareOriginal[]) {
     return false;
   }
 }
-/** Call only under this owner's Web Lock. No capability or private request body is saved. */
 export function saveShare(value: ShareOriginal) {
   const current = readShares(value.owner);
   return !sharesBlocked(current) && write(value.owner, [...current.records, value]);
 }
-/** Only a matching known original. A later current-link call never settles an older unknown. */
 export function finishShare(value: ShareOriginal) {
   const current = readShares(value.owner);
   if (current.failed || !current.records.some((row) => sameShareOriginal(row, value))) return false;
@@ -53,7 +51,6 @@ export function finishShare(value: ShareOriginal) {
     current.records.filter((row) => !sameShareOriginal(row, value)),
   );
 }
-/** Source-verified pre-effect errors only. Neither generic4xx nor later not_found proves an earlier call. */
 export function shareRefused(kind: ShareKind, answer: ApiResult<unknown>) {
   if (answer.ok || answer.messageCopy) return false;
   if (answer.status === 400 && answer.reason === 'error' && answer.code === 'share.invalid') return true;

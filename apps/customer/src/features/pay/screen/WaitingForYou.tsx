@@ -14,19 +14,12 @@ import { localeDate } from '@intafaced/i18n/display';
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; list: ReceivedHold[] };
 
-/**
- * Pay's "Waiting for you" (PP-money-balance-05, J-pay-03 #5): payments from people not in the customer's contacts, held
- * because they chose to accept those first. Each names who sent it, the amount, why it waits and the date it goes back to
- * the sender if not answered. Accept puts it in the balance; Deny sends it back. Both are the bank's answer, read again
- * after; nothing here counts money itself. Shown only when something is waiting, or when the list could not be read.
- */
 export function WaitingForYou() {
   const { api } = useSession();
   const { hideBalances: hidden } = usePreferences();
   const read = useResource(
     async (signal): Promise<ApiResult<Loaded>> => {
       const outcome = await fetchWaitingPayments(api, signal);
-      // A person not yet verified has nothing they can answer here, and Pay already says to verify: nothing to show.
       if (outcome.kind === 'failed' && classifyRefusal(outcome.code) === 'verify') return { ok: true, data: { status: 'ready', list: [] } };
       return { ok: true, data: outcome.kind === 'ok' ? { status: 'ready', list: outcome.data } : { status: 'failed' } };
     },
@@ -74,7 +67,6 @@ export function WaitingForYou() {
             const who = hold.fromHandle ? `@${hold.fromHandle}` : payCopy.t('Someone not in your contacts');
             const amount = hidden ? HIDDEN_MASK : `${fmtAmount(hold.amount)} ${hold.assetId}`;
             const date = localeDate(new Date(hold.releaseAt), { day: 'numeric', month: 'short', year: 'numeric' });
-            // Only a held payment before its date can be answered; every other state says where it stands.
             const expired = Date.parse(hold.releaseAt) <= Date.now();
             const open = hold.state === 'held' && !expired;
             const where =

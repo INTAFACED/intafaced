@@ -1,7 +1,3 @@
-/**
- * One orders-and-fills table and the single-order cancel flow, shared by the blotter, the scaled tab and the iceberg tab.
- * Cancel is one DELETE per order behind a confirm; an uncertain answer is settled by reading that order back.
- */
 import { useState } from 'react';
 import { isTerminalOrder, type Order } from '../../trade-api';
 import { Button, EmptyState, Tag } from '@intafaced/ui/lit';
@@ -26,7 +22,6 @@ const TONE: Record<RowState, 'neutral' | 'accent' | 'warn' | 'error' | 'up'> = {
   rejected: 'error',
 };
 
-/** The order a row is or belongs to: the order's own id, or a fill's order id. */
 function orderIdOf(row: BlotterRow): string {
   return row.orderId ?? '';
 }
@@ -42,7 +37,6 @@ export function BlotterTable({
 }: {
   rows: readonly BlotterRow[];
   label: string;
-  /** Adds the order's id as a column, so each row can be matched to the book (the terminal's views). */
   showOrderId?: boolean;
   status?: 'ready' | 'loading';
   onCancel?: (order: Order) => void;
@@ -109,7 +103,6 @@ export function BlotterTable({
   );
 }
 
-/** Ask, confirm, cancel one order. `dialog` and `notice` are placed by the caller. */
 export function useCancelFlow(onDone: () => void) {
   const { t } = execCopy.useCopy();
   const trade = useTradeApi();

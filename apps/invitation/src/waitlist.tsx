@@ -8,14 +8,6 @@ import heroPhone from './vendored/assets/images/outreach/graphite-fins-phone.web
 import lockupBar from '../public/brand/lockup-topbar.svg';
 import './waitlist.css';
 
-/**
- * The waitlist (RC-campaigns-03, J-campaigns-20 #1-#3), at /waitlist on the invitation site. A visitor joins with an
- * email, gets a place in the queue and a link to share; each friend who joins with the link moves them up (more
- * referrals first, ties by who joined first). An operator releases waves of the top N; a released visitor sees their
- * wave here. The page reads svc-identity's public waitlist doors through Edge; it keeps the visitor's own code in the
- * address (and, where storage works, on this device) and never shows another person's email.
- */
-
 type Standing = {
   position: number;
   referralCode: string;
@@ -31,7 +23,6 @@ type Refusal = { code: string; message: string };
 const CODE_RE = /^[a-fA-F0-9]{12}$/;
 const STORE_KEY = 'intafaced.waitlist.code';
 
-/** Our words for each refusal the doors name. An unnamed failure says so plainly. */
 const REFUSAL_COPY: Record<string, string> = {
   'waitlist.invalid': 'Check the email address and try again.',
   'waitlist.unknown_referrer': 'That invitation code is not on the waitlist. Check the link you were sent, or join without it.',
@@ -45,7 +36,6 @@ const REFUSAL_COPY: Record<string, string> = {
   'flag.referral.queue.drop_pending': 'Invitation codes are not open yet. You can join without one.',
 };
 
-/** The edge client's reasons for a call no service answered; each says what is missing, not "something went wrong". */
 const REASON_COPY: Record<string, string> = {
   unreachable: 'The waitlist could not be reached. Check your connection and try again.',
   not_routed: 'The waitlist is not connected on this site yet.',
@@ -60,10 +50,6 @@ function refusalText(refusal: Refusal): string {
   );
 }
 
-/**
- * One call through the site's edge client. A service refusal names its code last in the message (`... [code]`), so the
- * last bracketed token is the code; a call no service answered keeps the client's own reason.
- */
 async function call<T>(procedure: string, input: unknown, kind: 'query' | 'mutate'): Promise<T> {
   const out = await (kind === 'query' ? query : mutate)('identity', procedure, input);
   if (out.ok) return out.data as T;
@@ -83,17 +69,13 @@ function readStoredCode(): string | null {
 function storeCode(code: string): void {
   try {
     window.localStorage.setItem(STORE_KEY, code);
-  } catch {
-    /* storage unavailable: the address still carries the code */
-  }
+  } catch {}
 }
 
 function forgetCode(): void {
   try {
     window.localStorage.removeItem(STORE_KEY);
-  } catch {
-    /* storage unavailable: nothing to clear */
-  }
+  } catch {}
 }
 
 const dateText = (iso: string) =>
@@ -120,7 +102,6 @@ export function WaitlistPage() {
     } catch (err) {
       setRefusal(err as Refusal);
       if ((err as Refusal).code === 'waitlist.not_found') {
-        // The code is gone: back to the join form, with nothing stale left on screen.
         forgetCode();
         setCode(null);
         setStanding(null);
@@ -130,7 +111,6 @@ export function WaitlistPage() {
     }
   };
 
-  // The code in the address (or on this device) is read once, on arrival; a join reads its own code below.
   useEffect(() => {
     if (code) void load(code);
   }, []);

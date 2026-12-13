@@ -6,15 +6,12 @@ import { OPTIONS_SETTLEMENT_LAW_UNSET } from './options-policy.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
 import type { OptionQuoteSource, OutsideOptionQuote, OutsideQuoteRead } from './options-outside-quotes.js';
 
-export const OPTIONS_CATALOGUE_LIMIT_MAX = 500;
-export const TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET = 'trade.options_catalogue_limit_unset' as const;
-export const TRADE_OPTIONS_CATALOGUE_CURSOR_INVALID = 'trade.options_catalogue_cursor_invalid' as const;
+const OPTIONS_CATALOGUE_LIMIT_MAX = 500;
+const TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET = 'trade.options_catalogue_limit_unset' as const;
+const TRADE_OPTIONS_CATALOGUE_CURSOR_INVALID = 'trade.options_catalogue_cursor_invalid' as const;
 
-/** Quote fields stay null until a feed exists; only a paper contract on a test stack has figures, marked `test`. */
-export const OPTIONS_NO_QUOTE_FEED = 'no_quote_feed' as const;
-/** A quote feed is set, but the outside market lists no contract on these terms. */
+const OPTIONS_NO_QUOTE_FEED = 'no_quote_feed' as const;
 const OPTIONS_NO_OUTSIDE_CONTRACT = 'no_outside_contract' as const;
-/** A quote feed is set, but this contract's quote could not be read just now. */
 const OPTIONS_QUOTE_UNREAD = 'quote_unread' as const;
 export type OptionsRowQuoteReason = typeof OPTIONS_NO_QUOTE_FEED | typeof OPTIONS_NO_OUTSIDE_CONTRACT | typeof OPTIONS_QUOTE_UNREAD;
 
@@ -33,26 +30,16 @@ export interface OptionsCatalogueRow {
   readonly strike: string;
   readonly type: 'call' | 'put';
   readonly style: string;
-  /** Opaque settlement_fixing stamp stored at list time. Not a settlement price. */
   readonly settlement: string;
   readonly bid: string | null;
   readonly ask: string | null;
-  /** Implied volatility a year, as a ratio: "0.58" is 58%. */
   readonly iv: string | null;
   readonly openInterest: string | null;
   readonly volume: string | null;
-  /** The chance a buyer, or a seller, ends in profit at expiry, as a ratio. */
   readonly chanceOfProfit: { readonly buy: string; readonly sell: string } | null;
-  /**
-   * The contract's delta, signed (a put's is below zero), from the same figures as the chance of profit. Greeks of a
-   * listed contract come only through the Greeks adapter; with no feed to feed it, only a TEST figure stands here.
-   */
   readonly delta: string | null;
-  /** True only when the figures above are illustrative TEST values. */
   readonly test: boolean;
-  /** Where the figures above came from when an outside market quoted them: its name, its instrument and when. */
   readonly quoteSource: OutsideOptionQuote['source'] | null;
-  /** Why the figures are missing; null when an outside market quoted them. */
   readonly quoteReason: OptionsRowQuoteReason | null;
 }
 
@@ -60,7 +47,6 @@ export interface OptionsCataloguePage {
   readonly rows: OptionsCatalogueRow[];
   readonly nextCursor: string | null;
   readonly reason: typeof OPTIONS_SETTLEMENT_LAW_UNSET | null;
-  /** `no_quote_feed` while no outside quote source is set; null once one is. */
   readonly quoteReason: typeof OPTIONS_NO_QUOTE_FEED | null;
 }
 
@@ -80,11 +66,10 @@ interface RowFilter {
   readonly underlying: string;
   readonly expiryAt: Date | null;
   readonly cursor: { expiry: string; symbol: string } | null;
-  /** Set: only these paper contracts. */
   readonly paperSymbols: string[] | null;
 }
 
-export function publishedOptionsCatalogueLimit(value: number | undefined | null): number {
+function publishedOptionsCatalogueLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > OPTIONS_CATALOGUE_LIMIT_MAX) {
     throw new DeskError('options catalogue limit is unset — refuse to invent 50', TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET);
   }
@@ -131,7 +116,6 @@ function present(row: MarketRow, testQuotes: OptionTestQuotes, outside: OutsideQ
       iv: q.iv,
       openInterest: q.openInterest,
       volume: q.volume,
-      // The outside market publishes no chance of profit, and none is worked out here.
       chanceOfProfit: null,
       delta: q.delta,
       test: false,
@@ -163,10 +147,6 @@ function present(row: MarketRow, testQuotes: OptionTestQuotes, outside: OutsideQ
   };
 }
 
-/**
- * Listed options from trade.markets. While TRADE_OPTIONS_SETTLEMENT_ASSET_LAW is
- * blank the page names that key and holds only the paper contracts with TEST figures: none, outside a test stack.
- */
 export async function listOptionsCatalogue(
   sql: Sql,
   principal: Principal,
@@ -193,7 +173,6 @@ export async function listOptionsCatalogue(
     limit + 1,
   );
   const listed = rows.slice(0, limit);
-  // An outside market's quote, when a source is set, takes the place of a TEST figure: the real one is shown, never both.
   const reads = outside
     ? await Promise.all(
         listed.map((row) =>

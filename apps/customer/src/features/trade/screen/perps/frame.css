@@ -161,17 +161,6 @@
   padding-inline: 0.8571rem;
   border-radius: 0.2857rem;
 }
-/* A panel head's market search: the redesign's search key, sitting where the head puts it. */
-:where(.rd) .pdm-head .chrome-search {
-  margin-inline-start: 0;
-}
-/* The market search key, 32 square with corners of 4 as the reference's symbol search (issue 14333). */
-:where(.rd) .chrome-search {
-  inline-size: 2.2857rem;
-  block-size: 2.2857rem;
-  border-radius: 0.2857rem;
-}
-
 /* What the desk adds to the redesign's parts. */
 :where(.rd) .topbar-place {
   display: contents;

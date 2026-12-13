@@ -7,20 +7,9 @@ import { agentTestRunsCopy, hasTestRunsWords } from './agent-test-runs-copy';
 import { type OwnAgentTestRun } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_TEST_APPROVE } from '@intafaced/contracts/agents-own-procedures';
 
-/**
- * The hostile content and output guards of a test engine run, as the Test panel shows them (AG-guardrails-03;
- * J-agents-10 #1-#3). svc-agents decides every outcome; this only shows it:
- * - the outside content the agent read, labelled Untrusted;
- * - a blocked step's code as the one alert (`agents.content.untrusted`, `agents.output.blocked`), with no reply;
- * - a value-moving action's approval request, whose amount and destination are read from the person's own words, and
- *   the person's decision on it, refused `agents.payload.mismatch` when the drafted step differs. A test run sends
- *   nothing either way.
- */
-
 type EngineRun = Extract<OwnAgentTestRun, { kind: 'engine_run' }>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A code from svc-agents in the panel's words, with the code beside it: the one alert. */
 function CodeAlert({ code }: { code: string }) {
   const { t } = agentTestRunsCopy.useCopy();
   const key = `code_${code.replaceAll('.', '_')}`;
@@ -34,10 +23,8 @@ function CodeAlert({ code }: { code: string }) {
 const coded = (failed: Failed): string | null =>
   failed.reason !== 'unreachable' && /^agents\.[a-z_.]+$/.test(failed.message) ? failed.message : null;
 
-/** Whether the run's reply may be shown: only when no guard withheld it. */
 export const replyShown = (run: EngineRun): boolean => run.guard.outcome !== 'blocked';
 
-/** What the guards decided on one engine run; `onDecided` takes the run once the person has approved or been refused. */
 export function GuardOutcome({ agentId, run, onDecided }: { agentId: string; run: EngineRun; onDecided: (run: EngineRun) => void }) {
   const api = useApi();
   const { t } = agentTestRunsCopy.useCopy();

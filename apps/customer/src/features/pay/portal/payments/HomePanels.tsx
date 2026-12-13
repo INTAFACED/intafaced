@@ -12,14 +12,9 @@ import type { CheckoutSettings } from './schemas';
 
 type Rail = Resource<Array<{ id: string; mode: 'live' | 'sandbox' | 'absent'; usable: boolean; healthy: boolean }>>;
 
-/** Rails by the names a merchant would use. A rail this page does not know is said as plain words, never as its code. */
 export const railName = (id: string) =>
   id === 'crypto-native' ? c.t('hp_railCrypto') : id === 'card-sandbox' ? c.t('hp_railCard') : plainCode(id.replace(/-/g, '_'));
 
-/**
- * The three panels under the Home overview, in plain words: who the account is, how customers can pay, and the checkout
- * settings. Everything comes from reads that exist; a read that is not available says so instead of guessing.
- */
 export function HomePanels({
   portal,
   merchantId,
@@ -54,7 +49,6 @@ export function HomePanelsView({
   retrySettings,
   feeRate,
 }: {
-  /** The effective fee rate read (a component from the money package), shown in place of the price rule when given. */
   feeRate?: ReactNode;
   merchant: MerchantRecord | null;
   role: MemberRole | null;
@@ -120,15 +114,10 @@ export function HomePanelsView({
   );
 }
 
-/**
- * The account's fee statement (`ui/fee-story.ts`). The fee taken at settlement is the account's own rate, so an account
- * with no rate says exactly that. A price list never stands in for it: it only describes a schedule.
- */
 function FeeText({ merchant }: { merchant: MerchantRecord | null }) {
   return hasAccountFee(merchant) ? <>{feeStory(merchant)}</> : <span className="lt-hint">{feeStory(merchant)}</span>;
 }
 
-/** A short read of the checkout settings, for the Home page. The full page is `/pay/checkout`. */
 function CheckoutSummary({ settings }: { settings: CheckoutSettings }) {
   if (settings.status === 'not_configured')
     return (

@@ -18,7 +18,6 @@ import {
 } from './index.js';
 
 type Env = Record<string, string | undefined>;
-/** Connection URLs are assembled at runtime so no credential-shaped literal sits in the tree (the secret scan flags those). */
 const cred = (scheme: string, user: string, password: string, rest: string) => [scheme, '://', user, ':', password, '@', rest].join('');
 const REAL = 'q8Vx2mZr7LpT4nBw9KcYh3JdFgA6sUeO1iRtXvNzMoE';
 const realProd = (extra: Env = {}): Env => ({
@@ -247,12 +246,10 @@ describe('productionPostureIssues', () => {
   });
 
   it('does not touch a process with no service secret, or any non-production posture', () => {
-    // A process with no shared secret does not speak S2S (svc-edge, svc-notify and apps/admin hold none).
     expect(productionPostureS2sIssues({ APP_ENV: 'prod' })).toEqual([]);
     expect(productionPostureS2sIssues({ APP_ENV: 'prod', INTERNAL_SERVICE_SECRET: '   ' })).toEqual([]);
     expect(() => assertProductionPosture({ APP_ENV: 'prod' })).not.toThrow();
     expect(() => loadEnv(baseEnvSchema, { APP_ENV: 'prod', SERVICE_NAME: 'svc-x' })).not.toThrow();
-    // Dev and test stay on the migration default, whatever the value.
     for (const value of [undefined, 'accept-both', 'garbage']) {
       expect(productionPostureS2sIssues({ APP_ENV: 'dev', INTERNAL_SERVICE_SECRET: REAL, INTERNAL_SERVICE_BODY_BIND: value })).toEqual([]);
       expect(productionPostureS2sIssues({ APP_ENV: 'test', INTERNAL_SERVICE_SECRET: REAL, INTERNAL_SERVICE_BODY_BIND: value })).toEqual([]);

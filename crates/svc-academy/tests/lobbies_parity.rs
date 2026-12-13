@@ -1,7 +1,3 @@
-//! The lobbies' zod parts held to zod's own verdicts, recorded from the TypeScript functions themselves by
-//! `scripts/record-lobbies.mjs`: `parseScene` (verdict, reason, message, output, fingerprint) on a corpus of scenes,
-//! `decideHostSceneWrite` over every pairing of current scene, next scene and fingerprint, and `rankPerksSchema` on a
-//! corpus of perk payloads. Also: the spine summaries the pins read are the catalogue's, in its order.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

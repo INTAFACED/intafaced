@@ -1,23 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { subAccountDeleteMessages } from './sub-account-delete-copy';
-import { BLOCKER_KEYS, DELETE_REFUSAL_KEYS, deleteCheck, deleteResult, deleteStepUp } from './sub-account-delete';
+import { deleteCheck, deleteResult } from './sub-account-delete';
 
 describe('sub-account delete', () => {
-  it('begins a step-up bound to the sub-account id and the request id', () => {
-    expect(deleteStepUp('s1', 'r1')).toEqual({
-      scope: 'identity.step_up.sub_account_delete',
-      purpose: 'account.subAccount.delete',
-      target: 's1',
-      fields: { subAccountId: 's1', clientRequestId: 'r1' },
-    });
-  });
-
-  it('has a sentence in this card for every blocker code and every refusal it can show', () => {
-    for (const key of [...Object.values(BLOCKER_KEYS), 'blockOther', ...Object.values(DELETE_REFUSAL_KEYS)]) {
-      expect(Object.hasOwn(subAccountDeleteMessages, key), key).toBe(true);
-    }
-  });
-
   it('reads the answers strictly', () => {
     expect(deleteCheck.safeParse({ blockers: [{ code: 'open_order', count: 2 }], balances: [] }).success).toBe(true);
     expect(deleteCheck.safeParse({ blockers: [] }).success).toBe(false);

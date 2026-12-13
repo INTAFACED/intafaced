@@ -1,13 +1,3 @@
-//! Part `pay` of slice `bills` against the Rust door on a real Postgres. Ports every bill-pay check of the TypeScript's
-//! `personal-pay/personal-pay.db.test.ts` (its first six tests; the rest of that file is slice `global`'s) and
-//! `personal-pay/bills-retry.test.ts`, each test named after the TypeScript test's words. A router call is a door call;
-//! a call on `BillPayService` (`runDue`) is the Rust function it became, given the dependencies the door gives it.
-//!
-//! The ledger is a stand-in that books `bankTransfer`, refuses too little money, can lose its answer after booking, and
-//! finds a transaction by its key. The bill partner is a stand-in whose rail answers what each test says. Two checks
-//! the TypeScript suite does not reach are added: with the custodial layer off nothing is posted (the launch money
-//! model), and a post whose answer was lost is found by its key on the retry and never posted twice.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -62,21 +52,16 @@ fn t(iso: &str) -> Instant {
     js_date(iso).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins
-
 type Acct = (String, String, String, String);
 
 #[derive(Default)]
 struct BookState {
     balances: BTreeMap<Acct, Amount>,
     journal: Vec<(String, LedgerTx)>,
-    /// The next post books, then its answer is lost.
     lose_next: bool,
     posts: usize,
 }
 
-/// `MemoryLedger`, as far as bill pay reads and posts it.
 #[derive(Clone, Default)]
 struct Book(Arc<Mutex<BookState>>);
 
@@ -98,7 +83,6 @@ fn acct_of(j: &Json) -> Acct {
 }
 
 impl Book {
-    /// `recipes.deposit` of `amount` USDT into the person's main balance.
     fn fund(&self, user: &str, amount: &str) {
         let key = (
             "user".to_owned(),
@@ -112,7 +96,6 @@ impl Book {
         self.balance(&LedgerAccount::user_available(user, "USDT"))
             .unwrap()
     }
-    /// `transfers(ledger)`: the `bankTransfer` posts.
     fn transfers(&self) -> usize {
         self.0.lock().unwrap().journal.len()
     }
@@ -186,7 +169,6 @@ impl Ledger for Book {
             Some(Json::String(a)) => amt(a),
             other => panic!("amount: {other:?}"),
         };
-        // Only a rail boundary may run negative.
         let held = st.balances.get(&from).copied().unwrap_or(Amount::ZERO);
         if from.0 != "treasury" && held < amount {
             return Err(PostFailure::Coded {
@@ -216,7 +198,6 @@ impl Ledger for Book {
     }
 }
 
-/// What the stand-in rail answers, and how many times it was asked.
 #[derive(Clone)]
 enum Answer {
     Taken(&'static str, &'static str),
@@ -313,7 +294,6 @@ impl pay::LookupPort for PowerLookup {
     }
 }
 
-/// `liveBills(submit)`.
 fn live_bills(rail: &Rail) -> pay::Wiring {
     pay::Wiring {
         directory: Some(Box::new(PowerDirectory)),
@@ -322,10 +302,8 @@ fn live_bills(rail: &Rail) -> pay::Wiring {
     }
 }
 
-/// Each approval: its action, its payload hash, and whether it was consumed.
 type Approved = BTreeMap<String, (String, String, bool)>;
 
-/// `approvingIdentity()`: identity's same-person consume, once per approval.
 #[derive(Clone, Default)]
 struct Identity(Arc<Mutex<Approved>>);
 
@@ -411,9 +389,6 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door
-
 struct Bank {
     _db: TestDb,
     store: Store,
@@ -421,12 +396,10 @@ struct Bank {
     ledger: Book,
 }
 
-/// What a test mounts: the bill ports, the step-up gate and the custodial layer.
 struct Mount {
     bills: pay::Wiring,
     step_up: Option<Identity>,
     custody_layer: &'static str,
-    /// The TEST partner bank on the stack (`held` below puts the person's money there).
     partner: bool,
 }
 
@@ -441,7 +414,6 @@ impl Default for Mount {
     }
 }
 
-/// Build one door over `db` sharing `ledger`.
 fn build_door(db: &TestDb, ledger: &Book, m: Mount) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -503,7 +475,6 @@ fn build_door(db: &TestDb, ledger: &Book, m: Mount) -> BankDoor {
     .with_bills(bills)
 }
 
-/// `mount(options)`.
 fn mount(m: Mount) -> Option<Bank> {
     let db = TestDb::new_migrated()?;
     let ledger = Book::default();
@@ -518,15 +489,12 @@ fn mount(m: Mount) -> Option<Bank> {
 }
 
 impl Bank {
-    /// `funded(bank, ledger, userId)`: 100 USDT and the person's main space.
     fn funded(&self, user: &str) -> String {
         self.ledger.fund(user, "100");
         space::with(&self.store, |c| space::ensure_primary(c, user, "USDT"))
             .unwrap()
             .id
     }
-    /// The TEST partner holds the person's money (`custody: 'off'`), its bank rail as `rail` says, and `amount` USDT
-    /// paid in there; the ledger holds none. Answers the person's main space.
     fn held(&self, user: &str, rail: &str, amount: &str) -> String {
         let partner = self.door.partner().partner.as_ref().unwrap();
         let mut st = partner.lock();
@@ -549,7 +517,6 @@ impl Bank {
             .unwrap()
             .id
     }
-    /// The person's main USDT balance, and the partner's outbound payments, as the partner's own book holds them.
     fn at_partner(&self, user: &str) -> (Amount, Amount) {
         let st = self.door.partner().partner.as_ref().unwrap().lock();
         (
@@ -563,7 +530,6 @@ impl Bank {
         rail.clone_into(&mut sw.bank_rail);
         st.board.set(user, sw);
     }
-    /// `bank.bills.runDue(limit, now)`.
     fn run_due(&self, limit: f64, now: Instant) -> pay::RunReport {
         self.door
             .bills_deps(now, |d| pay::run_due(d, limit, now))
@@ -615,7 +581,6 @@ const READ: &[&str] = &["bank:read"];
 const WRITE: &[&str] = &["bank:read", "bank:write"];
 const FOUNDER: &[&str] = &["admin:read"];
 
-/// One answer: its status and body.
 struct Answer2(u16, Json);
 
 impl Answer2 {
@@ -627,11 +592,9 @@ impl Answer2 {
         assert_ne!(self.0, 200, "{}", self.1.compact());
         self.1.get("error").unwrap()
     }
-    /// `error.data.code`, the tRPC code.
     fn trpc(&self) -> String {
         s(self.err().get("data").unwrap(), "code")
     }
-    /// `cause.code`.
     fn cause(&self) -> String {
         let data = self.err().get("data").unwrap();
         data.get("cause")
@@ -685,9 +648,6 @@ fn pay_input(key: &str, amount: &str, space: &str) -> String {
         r#"{{"idempotencyKey":"{key}","billerId":"power-de","reference":"100","amount":"{amount}","fromSpaceId":"{space}"}}"#
     )
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// personal bill pay (`personal-pay.db.test.ts`)
 
 #[test]
 fn refuses_biller_search_lookup_and_pay_while_the_psp_port_is_unset_and_a_retry_does_not_post() {
@@ -857,7 +817,6 @@ fn requires_step_up_when_the_gate_is_on_and_still_posts_nothing_while_the_rail_i
             .compact(),
         "[]"
     );
-    // `billPayStepUp({ actor: USER, ...input, assetId: 'USDT' })`: the amount as sent, never reformatted.
     let approval = identity.approve(
         "bank.step_up.bills.pay",
         &[
@@ -1091,9 +1050,6 @@ fn refuses_an_unaffordable_live_bill_before_the_rail_is_told_and_runs_a_recurrin
     assert_ne!(s(&active, "id"), "null");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Bills at the TEST partner bank (the launch model: the partner holds the money and pays the biller)
-
 fn recur_input(key: &str, biller: &str, amount: &str, space: &str, starts: &str) -> String {
     format!(
         r#"{{"idempotencyKey":"{key}","billerId":"{biller}","reference":"ACC-1","amount":"{amount}","fromSpaceId":"{space}","cadence":"monthly","startsAt":"{starts}"}}"#
@@ -1120,7 +1076,6 @@ fn a_recurring_bill_the_partner_holds_the_money_for_is_one_partner_payment_each_
         (s(&found[0], "id"), s(&found[0], "name")),
         ("test-biller-water".to_owned(), "TEST Water".to_owned())
     );
-    // An id the partner does not list is no biller.
     assert_eq!(
         b.call(
             USER,
@@ -1214,7 +1169,6 @@ fn with_the_partner_rail_off_a_bill_refuses_and_too_little_money_at_the_partner_
         b.call(USER, WRITE, "bills.pay", &input).cause(),
         "bank.bills_insufficient_funds"
     );
-    // The retry reads the failed bill back; the partner is not asked again.
     assert_eq!(
         b.call(USER, WRITE, "bills.pay", &input).cause(),
         "bank.bills_insufficient_funds"
@@ -1226,9 +1180,6 @@ fn with_the_partner_rail_off_a_bill_refuses_and_too_little_money_at_the_partner_
         1
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// `bills-retry.test.ts`
 
 #[test]
 fn retries_the_final_recurring_bill_after_an_unknown_rail_outcome() {
@@ -1256,7 +1207,6 @@ fn retries_the_final_recurring_bill_after_an_unknown_rail_outcome() {
         first.failures,
         [(id.clone(), "bank.bills_outcome_unknown".to_owned())]
     );
-    // The occurrence is not fired: the order stays active and due there.
     assert_eq!(
         b.count("SELECT count(*) FROM bank.bill_recurring_firings"),
         0
@@ -1264,7 +1214,6 @@ fn retries_the_final_recurring_bill_after_an_unknown_rail_outcome() {
     rail.answer(Answer::Taken("bill-ref-9", "paid"));
     let second = b.run_due(10.0, t("2026-11-03T00:00:00Z"));
     assert_eq!(second.settled, 1);
-    // The same key both times: one payment, one post.
     assert_eq!(
         b.count(&format!(
             "SELECT count(*) FROM bank.bill_payments WHERE idempotency_key = 'bill-recur:{id}:0'"
@@ -1280,9 +1229,6 @@ fn retries_the_final_recurring_bill_after_an_unknown_rail_outcome() {
     let Json::Array(rows) = listed else { panic!() };
     assert_eq!(s(&rows[0], "status"), "completed");
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Added: the launch money model and a lost answer
 
 #[test]
 fn with_the_custodial_layer_off_a_bill_posts_nothing_and_stays_open_for_its_retry() {
@@ -1370,8 +1316,6 @@ fn a_rail_whose_answer_is_lost_keeps_the_post_and_the_retry_submits_the_same_pay
     assert_eq!(b.ledger.main(USER), amt("90"));
 }
 
-/// #10267: a page's cursor holds its last bill's time to the millisecond, so an older bill in that same millisecond is
-/// the next page's first row, never skipped.
 #[test]
 fn the_bills_cursor_keeps_older_bills_in_the_same_millisecond() {
     let Some(b) = mount(Mount::default()) else {
@@ -1447,7 +1391,6 @@ fn a_retried_bill_payment_refused_after_an_earlier_submit_is_unknown_and_never_r
         1
     );
 
-    // Retry: rail refuses without confirming nothing was paid -> no reversal, stay submitted, outcome unknown.
     rail.answer(Answer::Refused);
     assert_eq!(
         b.call(USER, WRITE, "bills.pay", &input).cause(),
@@ -1605,7 +1548,6 @@ fn bill_submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_look
         "submit_attempted_at must be recorded before rail.submit runs"
     );
 
-    // Retry gets Refused, lookup confirms NotPaid -> reverses once and fails.
     rail.answer(Answer::Refused);
     assert_eq!(
         b.call(USER, WRITE, "bills.pay", &input).cause(),

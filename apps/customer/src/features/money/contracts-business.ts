@@ -1,4 +1,3 @@
-/** The business bank: members, roles, approvals and recipient lookup. */
 import { z } from 'zod';
 import { decimalSchema as money } from '../../shared/money';
 
@@ -19,7 +18,6 @@ const approvalSchema = z.object({
   ledgerTxId: z.string().nullable(),
   createdAt: z.string(),
 });
-/** A waiting payment as `business.pending` reads it: the people are named by handle where identity can name them. */
 export const pendingApprovalSchema = approvalSchema.extend({
   makerHandle: z.string().nullable(),
   makerHandleReason: z.enum(['handle_unresolved']).nullable(),
@@ -27,13 +25,9 @@ export const pendingApprovalSchema = approvalSchema.extend({
   receiverOwnerHandleReason: z.enum(['handle_unresolved']).nullable(),
   receiverOwnerName: z.string().nullable(),
 });
-/** The team as the business room reads it: members only, without the pending controls the record also carries. */
 export const teamSchema = z.object({
   members: z.array(z.object({ accountId: z.string(), userId: z.string(), role: memberRoleSchema, handle: z.string() })),
 });
 
-/** The caller's own stricter answers for `business.pending` and `business.myRole`: only the three roles this room knows. */
 export const pendingApprovalsSchema = z.array(pendingApprovalSchema);
 export const myRoleSchema = z.object({ role: memberRoleSchema });
-
-/** This area's writes to svc-bank `bank.*`, composed into `bankWrites` in contracts.ts. */

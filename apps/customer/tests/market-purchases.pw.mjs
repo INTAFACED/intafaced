@@ -364,8 +364,6 @@ test('ordinary compiled App keeps Market private without installed example ident
   await page.screenshot({ path: dir + '/ordinary-private.png', fullPage: true });
 });
 
-// These captures come from the actual mounted router/CommerceService/shared
-// formatter using a strict isolated SELECT-only adapter, never a live database.
 for (const [name, expected, granted] of [
   ['grantedAcrossPurchases', 'Access granted by the service', true],
   ['cancelledRemainingPaid', 'Access granted by the service', true],

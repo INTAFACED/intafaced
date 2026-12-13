@@ -30,13 +30,8 @@ import {
   type PqAccountSetting,
 } from './pq-account.js';
 
-/** The day's cap on relayer sends is its own test (relay-cap.router.test.ts); here every send is allowed. */
 const uncapped = async () => undefined;
 
-// The post-quantum account's withdrawal (J-wallet-27 #6) against the real contracts and the real SLH-DSA verifier: money
-// leaves only as the venue's USDC, only to a listed address whose wait is over, only within the day's limit, and only
-// under a post-quantum signature from one of the account's two keys over the address, the amount, this chain, this
-// account, the next nonce and an unexpired deadline. The send is CoreWriter action 6 (spot send) from the account itself.
 const rpcUrl = devRpcUrl();
 const reachable = await devChainReachable(rpcUrl);
 if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but no EVM RPC at ${rpcUrl}`);
@@ -44,7 +39,6 @@ if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but n
 const CORE_WRITER: Address = '0x3333333333333333333333333333333333333333';
 const RAW_ACTION = parseAbiItem('event RawAction(address indexed user, bytes data)');
 const DELAY = 60n;
-/** TEST: 50 USDC a day, in the venue's 8-decimal wei. */
 const DAY_LIMIT = 50n * 10n ** 8n;
 const pqKey = (seedByte: number) => slh_dsa_sha2_128s.keygen(new Uint8Array(48).fill(seedByte));
 const MAIN = pqKey(21);
@@ -73,7 +67,6 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
   let chainId: number;
   let account: Address;
   let sent: unknown[];
-  /** A listed address whose wait is over, and one still waiting. */
   let usable: Address;
   let waiting: Address;
   const relay = async (_url: string, body: unknown) => {
@@ -156,7 +149,6 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
     expect(list.leftToday).toBe('50');
     const signed = await prepare(usable, '20');
     expect(signed).toMatchObject({ to: usable, amount: '20', amountWei: '2000000000', leftToday: '50' });
-    // The digest is what the signing page recomputes before it signs: the account's own, over every field shown.
     expect(signed.digest).toBe(
       keccak256(
         encodeAbiParameters(
@@ -186,8 +178,6 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
     expect(done).toMatchObject({ account, to: usable, amount: '20', nonce: signed.nonce });
     expect(BigInt(done.sentAt)).toBeGreaterThan(0n);
 
-    // What the account asked the venue for, in that transaction: CoreWriter action 6 (spot send) of USDC (token 0),
-    // 20 in 8-decimal wei, to the waited address, logged under the account itself.
     const receipt = await clients.publicClient.getTransactionReceipt({ hash: done.txHash as Hex });
     const logs = await clients.publicClient.getLogs({
       address: CORE_WRITER,
@@ -206,7 +196,6 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
     ]);
     expect(await left()).toBe('30');
 
-    // The same signature again: the nonce is spent, so nothing more moves.
     const count = sent.length;
     await expect(send({ to: usable, amount: '20', deadline: signed.deadline, by: 'backup', signature })).rejects.toThrow(
       /^protocol\.pq_signature:/,
@@ -234,14 +223,12 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
     await expect(
       send({ to: usable, amount: '5', deadline: signed.deadline, by: 'main', signature: sign(signed.digest, STRANGER) }),
     ).rejects.toThrow(/^protocol\.pq_signature:/);
-    // Signed for 5: the relayer cannot make it 6, or send it to another listed address, or have the backup key claim it.
     await expect(send({ to: usable, amount: '6', deadline: signed.deadline, by: 'main', signature: good })).rejects.toThrow(
       /^protocol\.pq_signature:/,
     );
     await expect(send({ to: usable, amount: '5', deadline: signed.deadline, by: 'backup', signature: good })).rejects.toThrow(
       /^protocol\.pq_signature:/,
     );
-    // To an address not listed, and to one still waiting: refused by the account before it reads the signature.
     await expect(send({ to: someAddress(), amount: '5', deadline: signed.deadline, by: 'main', signature: good })).rejects.toThrow(
       /^protocol\.pq_address_not_listed:/,
     );
@@ -251,13 +238,11 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
     expect(sent).toHaveLength(count);
     expect(await left()).toBe(before);
 
-    // Two withdrawals signed while the day had room for both alone: the first goes, the second is over the limit.
     const room = weiOfUsdc(before)!;
     const most = usdcOfWei(room);
     const all = await prepare(usable, most);
     const allSig = sign(all.digest, MAIN);
     const small = await prepare(usable, '1');
-    // `small` names the same nonce as `all`; sending `all` first spends it, so `small` is refused by the limit first.
     await send({ to: usable, amount: most, deadline: all.deadline, by: 'main', signature: allSig });
     expect(await left()).toBe('0');
     const after = sent.length;

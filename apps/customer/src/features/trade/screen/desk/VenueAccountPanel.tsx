@@ -6,7 +6,7 @@ import { displayAmount, formatAmount, parseAmount } from '../../../../shared/mon
 import { usePreferences } from '../../../../shared/preferences';
 import { StepUpConfirm } from '../../../money';
 import { withdrawStepUpCopy } from '../../../money';
-import { useWallet } from '../../../protocol';
+import { depositCoin, useWallet } from '../../../protocol';
 import { WalletAccountLink } from '../../../protocol';
 import { isHiddenPath } from './deps';
 import { useBalance } from '../futures/desk-view';
@@ -24,6 +24,7 @@ import {
 import {
   Known,
   OutcomeLine,
+  ReadProblem,
   TestMark,
   VENUE_POLL_MS,
   useOwner,
@@ -49,22 +50,15 @@ import {
 import { DeskSessionLine } from '../../venue/VenueSession';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** A note's kit classes: plain, or the refusal tone. */
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
 
-/**
- * The supported asset list's row for `asset` and `action` (J-wallet-01 #5): the venue desk's Deposit and Withdraw use the
- * same rows and precision Assets lists, read from svc-bank `assets.list`.
- */
 function useListed(asset: string, action: 'deposit' | 'withdraw', unlisted: number): ListedPlaces | 'loading' {
   const { resource } = useSupportedAssets();
   if (resource.status === 'loading') return 'loading';
-  // Refused as this person's (a bank read a person cleared for trading alone may not make): not a list that is down.
   const rows = resource.status === 'ready' ? resource.data.assets : resource.failure.reason === 'forbidden' ? 'gated' : null;
   return listedPlaces(rows, asset, action, unlisted);
 }
 
-/** Why the list keeps `asset` from `action`, in plain words, or null when it allows it. */
 function ListedRefusal({ listed, asset, action }: { listed: ListedPlaces | 'loading'; asset: string; action: 'deposit' | 'withdraw' }) {
   const { t } = spotVenueCopy.useCopy();
   if (listed === 'loading') return <p className="lt-note">{t('Listed loading')}</p>;
@@ -82,7 +76,6 @@ function ListedRefusal({ listed, asset, action }: { listed: ListedPlaces | 'load
   );
 }
 
-/** The venue's time, as the person's own clock shows it ("9 Nov 2026, 14:03:22"). */
 export function useClock(): (iso: string) => string {
   const { timeZone } = usePreferences();
   return (iso: string) => {
@@ -105,7 +98,6 @@ export function flattenSplit(free: string, lot: string): { sell: string; left: s
   return { sell: formatAmount(sell), left: formatAmount(f - sell) };
 }
 
-/** All of `free` on the venue's lot, or null when less than one lot is free: what Flatten sells. */
 export function flattenable(free: string, lot: string): string | null {
   return flattenSplit(free, lot)?.sell ?? null;
 }
@@ -114,7 +106,6 @@ function aboveZero(amount: string): boolean {
   return parseAmount(amount) > 0n;
 }
 
-/** The person's venue account, the venue's figures only. */
 export function VenueAccountPanel({
   status,
   market,
@@ -129,7 +120,6 @@ export function VenueAccountPanel({
   balances: AsOf<VenueBalance[]> | null;
   onDeposit: () => void;
   onWithdraw: () => void;
-  /** Sell all of the free base asset in one reviewed market sell (J-cex-spot-05 #8), on the lot. */
   onFlatten: (amount: string, left: string) => void;
   withdrawal: ReactNode;
 }) {
@@ -147,7 +137,6 @@ export function VenueAccountPanel({
       </h2>
       <p className="lt-note">{t('Venue account note')}</p>
       <VenueWalletRow />
-      {/* The spot desk's trading session (VenueSpotGate's DeskSessionProvider), beside the wallet that approves it. */}
       <DeskSessionLine />
       {owner && balances
         ? [market.quoteAsset, market.baseAsset].map((asset) => {
@@ -162,7 +151,6 @@ export function VenueAccountPanel({
                   </div>
                   <div>
                     <dt>{t('Free')}</dt>
-                    {/* Only the figure keeps to one line: the asset wraps under it in a narrow column, so the panel never widens the desk. */}
                     <dd data-cell="free">
                       <span>
                         <span className="lt-num">{balance(displayAmount(row?.free ?? '0'))}</span> {asset}
@@ -184,7 +172,6 @@ export function VenueAccountPanel({
                 </dl>
                 {flatten ? (
                   <>
-                    {/* Stacked below the key/value list so the note and button fit the narrow ticket column. */}
                     <p className="lt-note" data-testid="venue-flatten-note">
                       {aboveZero(flatten.left)
                         ? t('Flatten note part', {
@@ -219,7 +206,6 @@ export function VenueAccountPanel({
   );
 }
 
-/** The wallet that owns the venue account: Connect until connected, then its address, Disconnect and the network guard. */
 export function VenueWalletRow() {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -230,7 +216,6 @@ export function VenueWalletRow() {
         <div>
           <p>
             {t('Connected')}:{' '}
-            {/* An address has no spaces: lt-mono wraps anywhere inside the narrow ticket column, unlike lt-num (nowrap). */}
             <span className="lt-mono" data-testid="venue-wallet-address">
               {wallet.address.toLowerCase()}
             </span>{' '}
@@ -273,7 +258,6 @@ export function VenueWalletRow() {
   );
 }
 
-/** Deposit: the person's own wallet transfer to the venue's deposit address; the ledger posts nothing. */
 export function DepositDialog({ route, test, onClose }: { route: DepositRoute | null; test: boolean; onClose: () => void }) {
   const { t } = spotVenueCopy.useCopy();
   const closeLabel = uiCopy.useCopy().t('closeDialog');
@@ -281,7 +265,7 @@ export function DepositDialog({ route, test, onClose }: { route: DepositRoute | 
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState<{ good: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const asset = route?.asset ?? '';
+  const asset = route ? depositCoin(route) : '';
   const listed = useListed(asset, 'deposit', route?.tokenDecimals ?? 0);
   const places = route && listed !== 'loading' && listed.ok ? depositPlaces(route, listed.places) : null;
   const fromList = listed !== 'loading' && listed.ok && listed.from === 'list';
@@ -358,17 +342,14 @@ export function DepositDialog({ route, test, onClose }: { route: DepositRoute | 
   );
 }
 
-/** Withdraw to the connected wallet: the step-up first, then the wallet signs. */
 export function WithdrawDialog({
   owner,
-  asset,
-  test,
+  status,
   onClose,
   onSigned,
 }: {
   owner: string;
-  asset: string;
-  test: boolean;
+  status: VenueUp;
   onClose: () => void;
   onSigned: (nonce: string) => void;
 }) {
@@ -383,8 +364,12 @@ export function WithdrawDialog({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const listed = useListed(asset, 'withdraw', WITHDRAW_UNLISTED_PLACES);
-  const places = listed !== 'loading' && listed.ok ? listed.places : null;
+  const venue = useVenueApi();
+  const summary = useVenueRead((signal) => venue.accountSummary(owner, signal), `withdraw-from:${owner}`, VENUE_POLL_MS);
+  const asset = summary.data?.value.asset ?? null;
+  const coin = asset ? depositCoin({ asset }) : '';
+  const listed = useListed(coin, 'withdraw', WITHDRAW_UNLISTED_PLACES);
+  const places = asset && listed !== 'loading' && listed.ok ? listed.places : null;
   const fromList = listed !== 'loading' && listed.ok && listed.from === 'list';
   const withdrawalKey = keys.withdraw(owner, draft.current);
   let canonical: string | null = null;
@@ -399,12 +384,12 @@ export function WithdrawDialog({
     if (places === null) return;
     const next = withdrawStep(amount, null, places);
     if (next.step === 'refuse' || !canonical)
-      return setProblem(amount.trim() === '' ? t('Withdraw amount bad') : t('Withdraw places bad', { asset, count: String(places) }));
+      return setProblem(amount.trim() === '' ? t('Withdraw amount bad') : t('Withdraw places bad', { asset: coin, count: String(places) }));
     setStepUp(true);
   }
 
-  async function signed(stepUpApprovalId: string | null) {
-    if (places === null) return;
+  async function signed(stepUpApprovalId: string) {
+    if (places === null || asset === null) return;
     const next = withdrawStep(amount, { id: stepUpApprovalId }, places);
     if (next.step !== 'sign' || !canonical) return;
     setStepUp(false);
@@ -426,9 +411,10 @@ export function WithdrawDialog({
     <>
       <Sheet open title={t('Withdraw title')} onClose={onClose} closeLabel={closeLabel}>
         <div className="lt-stack" data-testid="venue-withdraw">
-          <TestMark test={test} />
+          <TestMark test={status.test} />
+          <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
           <Field
-            label={t('Withdraw amount', { asset })}
+            label={t('Withdraw amount', { asset: coin })}
             name="venue-withdraw-amount"
             inputMode="decimal"
             value={amount}
@@ -436,7 +422,6 @@ export function WithdrawDialog({
             onChange={(e) => {
               setAmount(e.target.value);
               setResult(null);
-              // A changed amount is a new withdrawal: a new key, and a new confirmation.
               draft.current = draftId();
             }}
           />
@@ -454,7 +439,7 @@ export function WithdrawDialog({
               </div>
             </dl>
           ) : null}
-          <ListedRefusal listed={listed} asset={asset} action="withdraw" />
+          {asset ? <ListedRefusal listed={listed} asset={coin} action="withdraw" /> : null}
           {problem ? (
             <p className="lt-note lt-note-bad" role="alert">
               {problem}
@@ -467,7 +452,7 @@ export function WithdrawDialog({
           </Button>
         </div>
       </Sheet>
-      {stepUp && canonical ? (
+      {stepUp && canonical && asset ? (
         <Sheet open title={s('title')} onClose={() => setStepUp(false)} closeLabel={closeLabel}>
           <StepUpConfirm
             request={() => ({
@@ -483,7 +468,6 @@ export function WithdrawDialog({
               codeHint: v('Authenticator hint'),
               codeShort: v('Enter six'),
               noFactor: v('No factor'),
-              sendWithout: v('Send without'),
             }}
             disabled={busy}
             onApproved={(id) => void signed(id)}
@@ -494,7 +478,6 @@ export function WithdrawDialog({
   );
 }
 
-/** The venue's withdrawal by its nonce: pending, then done, with its fee or "not known", and the venue's as-of time. */
 export function WithdrawalTracker({ owner, nonce }: { owner: string; nonce: string }) {
   const venue = useVenueApi();
   const tracked = useVenueRead((signal) => venue.withdrawal(owner, nonce, signal), `w:${owner}:${nonce}`, VENUE_POLL_MS);

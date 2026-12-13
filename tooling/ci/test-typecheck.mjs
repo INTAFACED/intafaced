@@ -1,139 +1,17 @@
 #!/usr/bin/env node
-/**
- * TYPE-CHECK THE TESTS — the only code in this repo that had no type gate.
- *
- * ── WHAT WAS ACTUALLY TRUE BEFORE THIS FILE ─────────────────────────────────
- *
- * Thirty-one of the thirty-two workspace tsconfigs carried this line:
- *
- *     "exclude": ["src/**\/*.test.ts", "dist", "node_modules"]
- *
- * and every `typecheck` script was `tsc -p tsconfig.json --noEmit`. So `tsc` was
- * told, in every package but one, not to look at a single test file. Vitest does
- * not close the gap: esbuild strips types without checking them. Between the two
- * there was no step anywhere — local or CI — that ever type-checked a test.
- *
- * The proof that this was not theoretical is one import block in
- * `packages/contracts/src/ops-analytics.test.ts`, which imported
- * `countMetricsUsingSource` twice, thirteen lines apart:
- *
- *     ops-analytics.test.ts(8,3):  error TS2300: Duplicate identifier …
- *     ops-analytics.test.ts(21,3): error TS2300: Duplicate identifier …
- *
- * `pnpm --filter @intafaced/contracts typecheck` exited 0 with that on disk. It
- * reached main because nothing could see it. `svc-academy`'s ladder suite had
- * six more of the same shape.
- *
- * ── WHY TESTS ARE THE WORST PLACE TO HAVE NO TYPE GATE ──────────────────────
- *
- * A test file is where a fixture encodes an assumption about a production type.
- * When the type moves and the fixture does not, the fixture is still a valid
- * JavaScript object, vitest still runs it, and the assertion still passes — it
- * just no longer exercises the thing it names. That is worse than a failing
- * test: it is a green tick over a proof that has quietly stopped applying. Most
- * of the pinned findings below are exactly that — `Property 'service' is missing
- * in type … but required in type 'Context'` is a `Context` fixture that drifted
- * away from `Context`.
- *
- * ── WHY A RATCHET AND NOT A CLEAN SWEEP ─────────────────────────────────────
- *
- * Switching the check on revealed 84 diagnostics across 16 packages. Fourteen of
- * them were the duplicate-identifier class named above, which is fixed in the
- * same change as this file because deleting a symbol imported twice cannot alter
- * behaviour. The remaining 70 are real type drift in fifteen packages —
- * including two with other agents live in them — and each needs a judgement
- * about whether the fixture or the production type is the wrong one. Bundling 70
- * such judgements into the change that installs the mechanism would produce a
- * diff nobody can review, and weakening the config to make it green would
- * install a gate that gates nothing, which is the defect being fixed.
- *
- * So: the mechanism lands enforcing, with today's failures pinned. This is the
- * pattern the repo already uses in `fabricated-money-scan` (deleted 2026-10-13) (12 frozen),
- * `vendor-java-money-scan` (55) and `wallet-rpc-mainnet-scan` (57). A NEW error
- * fails the build. A pinned one that gets FIXED warns, telling you to delete its
- * row; a fix never fails the build (owner decision 2026-10-27), and a pin left
- * above the truth still cannot cover a new error, since counts only allow what
- * they name.
- *
- * ── WHY PINS CARRY NO LINE NUMBER, AND DO CARRY A COUNT ─────────────────────
- *
- * A pin keyed by line number breaks when someone adds an import above it, and a
- * gate that goes red for an unrelated edit gets switched off. So a pin is
- * `file | code | message`, which survives movement within a file.
- *
- * Dropping the line number would let a second identical error hide behind the
- * first, so each pin carries HOW MANY times it appears — the same reason
- * `wallet-rpc-mainnet-scan` freezes its constants by text *and* by count. Five
- * `Expected 2-3 arguments, but got 1` used to pin five call sites in
- * `router.mount.test.ts`; that pin was deleted when those sites passed the
- * instruments stub. A pin is `file | code | message` plus HOW MANY times it
- * appears — the same reason `wallet-rpc-mainnet-scan` freezes its constants by
- * text *and* by count.
- *
- * Absolute paths inside a message (TS6059 and TS7016 quote them) are rewritten
- * to `<repo>` so a pin means the same thing on a laptop and on a CI runner.
- *
- * ── HOW IT IS WIRED ─────────────────────────────────────────────────────────
- *
- * Not as a doctrine gate — this needs `^build` for cross-package types, which is
- * exactly what the turbo `typecheck` task already guarantees. Every package's
- * script is now:
- *
- *     node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs
- *
- * so `pnpm typecheck`, `pnpm verify` and CI all run it, in parallel, cached, with
- * the dependency graph already resolved. `tooling/ci/gates.mjs` lists it under
- * NOT_GATES with this reason.
- *
- * A package with NO `tsconfig.test.json` is not skipped: it must instead prove
- * that its own `tsconfig.json` does not exclude tests (which is how `apps/admin`
- * has always covered its four suites). Deleting a `tsconfig.test.json` to make
- * this quiet therefore fails too.
- *
- * Usage:
- *   node tooling/ci/test-typecheck.mjs           check the package in cwd
- *   node tooling/ci/test-typecheck.mjs --all     check every workspace package
- *   node tooling/ci/test-typecheck.mjs --report  print findings, never exit 1
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 
-// ── The pinned set ──────────────────────────────────────────────────────────
-//
-// 62 diagnostics, hand-frozen at the commit that switched this check on
-// (minus five router.mount stubs fixed when createP2pRouter gained options, and
-// minus three mm/mid-source doubles that turned out to be hiding a money defect —
-// see the note on `services/svc-trade` below).
-// Each row is [howManyTimes, 'file | TScode | message'].
-//
-// THIS LIST MAY ONLY SHRINK. Fix an entry and delete its row in the same commit
-// — the scan fails if a pin stops reproducing, so a stale pin cannot survive.
-// Never add a row to silence a new error.
 const PINNED = {
-  // 5 — packages/contracts
-  'packages/contracts': [
-    [
-      1,
-      "src/contracts.test.ts | TS2741 | Property 'service' is missing in type '{ principal: null; region: string; requestId: string; }' but required in type 'Context'.",
-    ],
-    [
-      1,
-      "src/contracts.test.ts | TS2741 | Property 'service' is missing in type '{ principal: Principal; region: string; requestId: string; }' but required in type 'Context'.",
-    ],
-    [3, "src/raw-body.test.ts | TS2339 | Property 'bytes' does not exist on type 'ServiceRawBody'."],
-  ],
+  'packages/contracts': [[3, "src/raw-body.test.ts | TS2339 | Property 'bytes' does not exist on type 'ServiceRawBody'."]],
 
-  // 1 — packages/db
   'packages/db': [[1, "src/db.test.ts | TS2339 | Property 'dbCredentials' does not exist on type 'Config'."]],
 
-  // 0 — services/svc-dex (its pinned file, src/quote/adapters.test.ts, went with the 90-day purge, project-state#4594)
   'services/svc-dex': [],
 
-  // 0 — services/svc-identity (its pinned file, src/auth/webauthn.test.ts, went with the 90-day purge, project-state#4594)
   'services/svc-identity': [],
 
-  // 3 — services/svc-indexer
   'services/svc-indexer': [
     [
       1,
@@ -145,13 +23,10 @@ const PINNED = {
     ],
   ],
 
-  // 0 — services/svc-notify (Wave 13 L12: spawnSync arity fixed; pin deleted)
   'services/svc-notify': [],
 
-  // 0 — services/svc-p2p (its pinned file, src/reputation.test.ts, went with the 90-day purge, #14711)
   'services/svc-p2p': [],
 
-  // 3 — services/svc-pay (broadcast-store TS2352 pin retired — cast via unknown; rails.test.ts's read-only adapter now has its mode)
   'services/svc-pay': [
     [1, "src/ledger-client.test.ts | TS2552 | Cannot find name 'RequestInfo'. Did you mean 'RequestInit'?"],
     [
@@ -164,7 +39,6 @@ const PINNED = {
     ],
   ],
 
-  // 3 — services/svc-protocol
   'services/svc-protocol': [
     [
       1,
@@ -180,28 +54,10 @@ const PINNED = {
     ],
   ],
 
-  // 1 — services/svc-trade
-  //
-  // Three `mm/mid-source.test.ts` pins are GONE rather than re-pinned, and they
-  // were all one thing: adapter doubles returning `{ bids, asks }` and nothing
-  // else, against a `snapshotBook` whose contract also requires `venueId`,
-  // `symbol`, `sequence`, `sequenced` and `observedAt`.
-  //
-  // Worth a sentence because it was not a cosmetic type complaint. A double that
-  // drops a required field cannot fail when the code under test drops it too, and
-  // the dropped field here was `observedAt` — which is precisely how the
-  // size-blind and age-blind mid in `createVenueMmMidSource` stayed invisible in
-  // this suite while the identical defect was found and fixed twice in
-  // `futures/mark-from-depth.ts` and `futures/mark-from-venue.ts`. The pins were
-  // pointing at the blind spot the whole time.
   'services/svc-trade': [],
 
-  // 14 — services/svc-ws
-  // co-mount StubSource/hub-ctor pins cleared 2026-08-09 (#1342 typecheck-clean rewrite).
   'services/svc-ws': [],
 };
-
-// ── Plumbing ────────────────────────────────────────────────────────────────
 
 const REPORT_ONLY = process.argv.includes('--report');
 
@@ -216,10 +72,8 @@ function repoRoot(from) {
 }
 
 const ROOT = repoRoot(process.cwd());
-// The repo's one type-check command: incremental, one at a time per project (tooling/scripts/tsc.mjs).
 const TSC = join(ROOT, 'tooling', 'scripts', 'tsc.mjs');
 
-/** `packages/contracts` — the key PINNED uses, on any platform. */
 function keyFor(dir) {
   return resolve(dir)
     .slice(ROOT.length + 1)
@@ -227,12 +81,6 @@ function keyFor(dir) {
     .join('/');
 }
 
-/**
- * One tsc diagnostic as `file | code | message`.
- *
- * The line and column are dropped on purpose (see the header), and an absolute
- * path inside the message becomes `<repo>` so the pin is portable.
- */
 function normalise(line) {
   const m = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(line.trim());
   if (!m) return null;
@@ -257,15 +105,8 @@ function run(dir) {
   return { found, unparsed };
 }
 
-/**
- * A package with no `tsconfig.test.json` has to be covering its tests some other
- * way. `apps/admin` does — its own `include` takes `src/**\/*.ts(x)` and its
- * `exclude` names no test glob. Anything else is the hole this file closed
- * reopening itself.
- */
 function coveredWithoutTestConfig(dir) {
   const raw = readFileSync(join(dir, 'tsconfig.json'), 'utf8');
-  // A tsconfig may carry comments; this only needs the exclude globs.
   const excludes = raw.match(/"exclude"\s*:\s*\[([^\]]*)\]/)?.[1] ?? '';
   return !/\.test\.tsx?/.test(excludes) && !/\.spec\.tsx?/.test(excludes);
 }
@@ -336,10 +177,7 @@ function check(dir) {
   return problems;
 }
 
-/** Pins that no longer reproduce: printed as warnings, never a failure. */
 const fixedPins = [];
-
-// ── Run ─────────────────────────────────────────────────────────────────────
 
 const targets = [];
 if (process.argv.includes('--all')) {

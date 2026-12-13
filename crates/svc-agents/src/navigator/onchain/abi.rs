@@ -1,11 +1,4 @@
-//! The few ABI words the Navigator's calls need: the selectors and the event topic (keccak-256 of their signatures, as
-//! viem's `toFunctionSelector` and `toEventSelector` print them), the two calls it builds (held byte for byte to viem's
-//! `encodeFunctionData` by this file's tests) and the answers it reads. No value is ever encoded here: the session
-//! call carries 0.
-
-/// `executeWithSession((address,uint48,uint48,uint128,address[],bytes4[]),address,uint256,bytes)`.
 pub const EXECUTE_WITH_SESSION: &str = "0xbd210fed";
-/// The router's `swapExactIn(address,address,uint256,uint256,address)` (`ROUTER_SWAP_EXACT_IN`).
 pub const SWAP_EXACT_IN: &str = "0x7b32b50e";
 pub const QUOTE_EXACT_IN: &str = "0x12be4fe0";
 pub const GET_SESSION: &str = "0x8c8e13b9";
@@ -16,12 +9,9 @@ pub const TOKEN1: &str = "0xd21220a7";
 pub const SYMBOL: &str = "0x95d89b41";
 pub const NAME: &str = "0x06fdde03";
 pub const DECIMALS: &str = "0x313ce567";
-/// `SessionGranted(address indexed,bytes32,uint48,uint48,uint128,address[],bytes4[])`.
 pub const SESSION_GRANTED: &str =
     "0xaf799c7b981e0459ce6e7dbc52e978c14130be55c2f5c15fce7206e827b8a9ef";
 
-/// `FORBIDDEN_SELECTORS`: transfer, transferFrom, approve, increaseAllowance, permit, setApprovalForAll and both
-/// safeTransferFrom: no session key may hold one.
 pub const FORBIDDEN_SELECTORS: [&str; 8] = [
     "0xa9059cbb",
     "0x23b872dd",
@@ -39,17 +29,14 @@ fn hex_body(h: &str) -> &str {
         .unwrap_or(h)
 }
 
-/// One 32-byte word holding an address (left-padded).
 pub fn address_word(a: &str) -> String {
     format!("{:0>64}", hex_body(a).to_lowercase())
 }
 
-/// One 32-byte word holding an unsigned integer.
 pub fn uint_word(n: u128) -> String {
     format!("{n:064x}")
 }
 
-/// A `bytes4` in its word: right-padded.
 fn bytes4_word(s: &str) -> String {
     format!("{:0<64}", hex_body(s).to_lowercase())
 }
@@ -58,7 +45,6 @@ fn len_word(n: usize) -> String {
     uint_word(n as u128)
 }
 
-/// `swapExactIn(pool, tokenIn, amountIn, minAmountOut, to)`.
 pub fn swap_exact_in(
     pool: &str,
     token_in: &str,
@@ -76,7 +62,6 @@ pub fn swap_exact_in(
     )
 }
 
-/// The granted spec a session call names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spec {
     pub key: String,
@@ -87,11 +72,9 @@ pub struct Spec {
     pub selectors: Vec<String>,
 }
 
-/// `executeWithSession(spec, target, 0, data)`: the spec tuple and the inner call are dynamic, so both go by offset.
 pub fn execute_with_session(spec: &Spec, target: &str, inner: &str) -> String {
     let nt = spec.targets.len();
     let ns = spec.selectors.len();
-    // The tuple: six head words, then each array's length and items.
     let mut tuple = String::new();
     tuple.push_str(&address_word(&spec.key));
     tuple.push_str(&uint_word(u128::from(spec.valid_after)));
@@ -123,7 +106,6 @@ pub fn execute_with_session(spec: &Spec, target: &str, inner: &str) -> String {
     )
 }
 
-/// The 32-byte words of a hex answer.
 pub fn words(data: &str) -> Vec<&str> {
     let body = hex_body(data);
     (0..body.len() / 64)
@@ -131,7 +113,6 @@ pub fn words(data: &str) -> Vec<&str> {
         .collect()
 }
 
-/// A word read as an unsigned integer that fits 128 bits; none when it does not.
 pub fn word_uint(w: &str) -> Option<u128> {
     let (high, low) = w.split_at_checked(32)?;
     if high.bytes().any(|b| b != b'0') {
@@ -140,7 +121,6 @@ pub fn word_uint(w: &str) -> Option<u128> {
     u128::from_str_radix(low, 16).ok()
 }
 
-/// A word read as an address, lower case with its 0x.
 pub fn word_address(w: &str) -> Option<String> {
     w.get(24..).map(|a| format!("0x{a}"))
 }
@@ -156,14 +136,12 @@ fn offset(ws: &[&str], i: usize) -> Option<usize> {
         .map(|o| o / 32)
 }
 
-/// A dynamic array of words at the head word `i`.
 fn array_at<'a>(ws: &[&'a str], i: usize) -> Option<Vec<&'a str>> {
     let at = offset(ws, i)?;
     let n = usize::try_from(word_uint(word_at(ws, at)?)?).ok()?;
     (0..n).map(|k| word_at(ws, at + 1 + k)).collect()
 }
 
-/// A `string` answer (`symbol()`, `name()`).
 pub fn decode_string(data: &str) -> Option<String> {
     let body = hex_body(data);
     let ws = words(data);
@@ -180,7 +158,6 @@ pub fn decode_string(data: &str) -> Option<String> {
     String::from_utf8(bytes?).ok()
 }
 
-/// `SessionGranted`'s data: the hash, the window, the cap, the targets and the selectors (lower case).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Granted {
     pub spec_hash: String,
@@ -221,7 +198,6 @@ mod tests {
         assert_eq!(decode_string("0x00"), None);
     }
 
-    /// Recorded from viem's `encodeFunctionData` (onchain-trade.ts's ABI) on 2026-11-21.
     const VIEM_SWAP: &str = "0x7b32b50e0000000000000000000000001111111111111111111111111111111111111111000000000000000000000000222222222222222222222222222222222222222200000000000000000000000000000000000000000000000000000000000003e800000000000000000000000000000000000000000000000000000000000003e30000000000000000000000003333333333333333333333333333333333333333";
     const VIEM_EXECUTE: &str = "0xbd210fed00000000000000000000000000000000000000000000000000000000000000800000000000000000000000005555555555555555555555555555555555555555000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002200000000000000000000000004444444444444444444444444444444444444444000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000000000000000000000000000000713fb3000000000000000000000000000000000000000000000000000de0b6b3a764000000000000000000000000000000000000000000000000000000000000000000c0000000000000000000000000000000000000000000000000000000000000012000000000000000000000000000000000000000000000000000000000000000020000000000000000000000005555555555555555555555555555555555555555000000000000000000000000666666666666666666666666666666666666666600000000000000000000000000000000000000000000000000000000000000037b32b50e0000000000000000000000000000000000000000000000000000000012be4fe000000000000000000000000000000000000000000000000000000000deadbeef0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a47b32b50e0000000000000000000000001111111111111111111111111111111111111111000000000000000000000000222222222222222222222222222222222222222200000000000000000000000000000000000000000000000000000000000003e800000000000000000000000000000000000000000000000000000000000003e3000000000000000000000000333333333333333333333333333333333333333300000000000000000000000000000000000000000000000000000000";
 

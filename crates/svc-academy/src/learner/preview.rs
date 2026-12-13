@@ -1,12 +1,3 @@
-//! AC-catalogue-03: a course as a new learner sees it, for staff (Preview as new learner) and for a visitor holding a
-//! private link to the course's unlisted page (`curriculum/course-preview.ts`).
-//!
-//! Built from the stored course and outline: each item shows its lock (`enrol` until the reader enrols,
-//! `enrolment_closed` while the course is not published, `not_released` while no lesson revision is published,
-//! `scheduled` while its section has not opened). Reading writes nothing. A private link's key is 32 random bytes shown
-//! once; only its SHA-256 is stored. An unknown, revoked or mismatched link, and a course that is archived or deleted,
-//! give the same `academy.course_not_found`.
-
 use super::sql::Pool;
 use base64::Engine as _;
 use postgres::{GenericClient, Row};
@@ -18,14 +9,12 @@ use super::sql::{self, cell, first, iso, ms, q};
 use crate::errors::{AcademyError, Refusal};
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-/// The states a private link opens in.
 const LINK_OPENS: [&str; 3] = ["draft", "published", "concluded"];
 
 fn course_not_found(message: &str) -> Refusal {
     AcademyError::new(message, "academy.course_not_found").into()
 }
 
-/// `academyPrivateLinkKeySchema`: `^[A-Za-z0-9_-]{43}$`.
 pub fn is_link_key(key: &str) -> bool {
     key.len() == 43
         && key
@@ -33,7 +22,6 @@ pub fn is_link_key(key: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
-/// `keyHash(key)`: SHA-256 of the key's UTF-8, as hex.
 pub fn key_hash(key: &str) -> String {
     Sha256::digest(key.as_bytes())
         .iter()
@@ -41,7 +29,6 @@ pub fn key_hash(key: &str) -> String {
         .collect()
 }
 
-/// `encodeURIComponent`.
 pub fn encode_uri_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -62,7 +49,6 @@ fn link_columns() -> String {
         .replace("revoked_at_ms", &ms("revoked_at"))
 }
 
-/// `linkOf`.
 fn link_of(r: &Row) -> Result<Json, Refusal> {
     let opt = |i: usize| -> Result<Json, Refusal> {
         Ok(cell::<Option<String>>(r, i)?.map_or(Json::Null, Json::String))
@@ -86,13 +72,11 @@ pub struct CoursePreview<'a> {
 }
 
 impl CoursePreview<'_> {
-    /// Preview as new learner. Staff only; writes nothing.
     pub fn preview(&self, course_id: &str, now: i64) -> Result<Json, Refusal> {
         self.view(course_id, None, now)?
             .ok_or_else(|| course_not_found("no course has this id"))
     }
 
-    /// The unlisted page through a private link.
     pub fn by_link(&self, slug: &str, key: &str, now: i64) -> Result<Json, Refusal> {
         if !is_link_key(key) {
             return Err(course_not_found("no course is open at this link"));
@@ -115,7 +99,6 @@ impl CoursePreview<'_> {
         view.ok_or_else(|| course_not_found("no course is open at this link"))
     }
 
-    /// The course's private links, newest first, without their keys.
     pub fn links(&self, course_id: &str) -> Result<Json, Refusal> {
         let exists = sql::on_pool(self.pool, |c| {
             first(
@@ -143,7 +126,6 @@ impl CoursePreview<'_> {
         ))
     }
 
-    /// A new link to the unlisted page. The key comes back once, here.
     pub fn create_link(
         &self,
         course_id: &str,
@@ -196,7 +178,6 @@ impl CoursePreview<'_> {
         ]))
     }
 
-    /// The link stops opening the page. A repeat answers with the link as it was first revoked.
     pub fn revoke_link(
         &self,
         link_id: &str,
@@ -240,7 +221,6 @@ impl CoursePreview<'_> {
         }
     }
 
-    /// The course row and its outline from one snapshot (repeatable read, read only).
     pub fn view(
         &self,
         course_id: &str,
@@ -258,7 +238,6 @@ fn getrandom_fill(bytes: &mut [u8]) -> Result<(), Refusal> {
     })
 }
 
-/// `viewIn(tx, courseId, readerId, now)`.
 pub fn view_in(
     tx: &mut impl GenericClient,
     course_id: &str,
@@ -305,7 +284,6 @@ pub fn view_in(
         ),
         &[&course_id],
     )?;
-    /// A section being built: its id, whether it is open, its head fields and its items.
     type Section = (String, bool, Vec<(String, Json)>, Vec<Json>);
     let mut sections: Vec<Section> = Vec::new();
     for r in &rows {
@@ -313,7 +291,6 @@ pub fn view_in(
         if sections.last().map(|s| &s.0) != Some(&section_id) {
             let release_at: Option<i64> = cell(r, 2)?;
             let after_days: Option<i32> = cell(r, 3)?;
-            // `ruleOf` then `opensAt`.
             let (release, open) = match (release_at, after_days) {
                 (None, None) => (Json::Null, true),
                 (Some(at), _) => {

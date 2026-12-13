@@ -1,7 +1,3 @@
-/**
- * What the customer app's `features/developers/developers-streams.ts` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 
 export const STREAM_ENDPOINTS = ['public', 'private', 'business'] as const;

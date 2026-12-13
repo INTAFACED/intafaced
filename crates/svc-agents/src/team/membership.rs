@@ -1,8 +1,3 @@
-//! A business's team, read from svc-bank over S2S (`POST /internal/agents/team-membership`, `team/membership.ts`). The
-//! person names the business; svc-bank answers its members only when the person is one of them. svc-agents never
-//! stores who is a member: every team call reads it again. A failed read refuses `agents.membership_unavailable`; it is
-//! never an empty team.
-
 use std::sync::Arc;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -12,10 +7,8 @@ use service_kit::schema::js_trim;
 
 use super::{TeamError, team_error};
 
-/// `AGENTS_TEAM_MEMBERSHIP_PATH`.
 pub const TEAM_MEMBERSHIP_PATH: &str = "/internal/agents/team-membership";
 
-/// `AGENTS_TEAM_BUSINESS_ROLES`: the roles a business member holds in svc-bank.
 pub const BUSINESS_ROLES: [&str; 8] = [
     "admin",
     "maker",
@@ -27,19 +20,16 @@ pub const BUSINESS_ROLES: [&str; 8] = [
     "non_signing_admin",
 ];
 
-/// One member (`AgentsTeamMember`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     pub user_id: String,
     pub role: String,
 }
 
-/// `AgentsTeamMembershipResponse`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Membership {
     Team {
         business_id: String,
-        /// The asking person's own role on the business.
         role: String,
         members: Vec<Member>,
     },
@@ -47,7 +37,6 @@ pub enum Membership {
     BusinessClosed,
 }
 
-/// `TeamMembershipPort`. Any failure is the port's to name; `readTeam` makes every other one unavailable.
 pub trait TeamMembership: Send + Sync {
     fn read(&self, user_id: &str, business_id: &str) -> Result<Membership, TeamError>;
 }
@@ -59,7 +48,6 @@ fn unavailable() -> TeamError {
     )
 }
 
-/// zod's `uuid()`: RFC 9562 versions 1 to 8 with the variant bits, or the nil or max id.
 pub fn is_zod_uuid(s: &str) -> bool {
     let b = s.as_bytes();
     if s == "00000000-0000-0000-0000-000000000000"
@@ -107,7 +95,6 @@ fn member_of(v: &Json) -> Option<Member> {
     })
 }
 
-/// `agentsTeamMembershipResponseSchema`, strict: anything else is none.
 pub fn parse_answer(answer: &Json) -> Option<Membership> {
     match answer.get("ok") {
         Some(Json::Bool(false)) if keys_are(answer, &["ok", "reason"]) => {
@@ -142,7 +129,6 @@ pub fn parse_answer(answer: &Json) -> Option<Membership> {
     }
 }
 
-/// `createHttpTeamMembershipPort`: svc-bank's door, signed as svc-agents for svc-bank.
 pub struct TeamMembershipHttp {
     pub url: String,
     pub signer: CallSigner,
@@ -191,7 +177,6 @@ impl TeamMembership for TeamMembershipHttp {
         }
         let answer = json::parse(&res.body).map_err(|_| unavailable())?;
         let parsed = parse_answer(&answer).ok_or_else(unavailable)?;
-        // svc-bank's answer must be about the business asked for; any other is not this team.
         if let Membership::Team { business_id: b, .. } = &parsed
             && *b != business_id.to_lowercase()
         {

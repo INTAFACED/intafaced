@@ -20,15 +20,12 @@ import { spotVenueCopy } from './venue-copy';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 
 const NO_LINES: readonly ChartOrderLine[] = [];
-/** How many book levels a side shows, and how many prints the tape lists. */
 export const BOOK_DEPTH = 10;
 export const TAPE_ROWS = 30;
-/** Candles the chart asks the venue for. */
 export const CANDLE_LIMIT = 240;
 
 export const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
 
-/** The venue's candles as the chart draws them: a silent interval carries the previous close (as today's desk chart). */
 export function venueChartCandles(
   rows: readonly VenueCandle[],
   interval: ChartInterval,
@@ -41,7 +38,6 @@ export function venueChartCandles(
   return forwardFill(ohlcv, { stepMs, nowMs, fromMs: Math.floor(nowMs / stepMs) * stepMs - (limit - 1) * stepMs }).slice(-limit);
 }
 
-/** The spread between the best bid and ask, and in basis points of the bid (to a tenth). */
 export function spreadText(
   bid: string | undefined,
   ask: string | undefined,
@@ -55,14 +51,12 @@ export function spreadText(
   return t('Spread value', { spread: formatAmount(diff), bps: `${tenths / 10n}.${tenths % 10n}` });
 }
 
-/** A column's formatter: the most decimals among `values`, at most the step's, applied to every row. */
 export function columnFormat(values: readonly string[], step: string): (value: string) => string {
   const cap = fractionDigits(step) ?? 0;
   const places = Math.min(cap, Math.max(0, ...values.map((v) => fractionDigits(v) ?? 0)));
   return (value) => displayAmount(value, places);
 }
 
-/** Each level with its depth bar: the running total from the best level over the deeper side's whole, in thousandths. */
 export function withDepth(asks: readonly VenueLevel[], bids: readonly VenueLevel[]) {
   const total = (levels: readonly VenueLevel[]) => levels.reduce((sum, l) => sum + parseAmount(l.amount), 0n);
   const whole = [total(asks), total(bids)].reduce((a, b) => (a > b ? a : b));
@@ -78,10 +72,6 @@ export function withDepth(asks: readonly VenueLevel[], bids: readonly VenueLevel
 }
 type VenueLevel = { price: string; amount: string };
 
-/**
- * The venue market's own ticker, book, chart and tape on the spot desk (J-cex-spot-01 #5): every figure is the venue's,
- * read through svc-trade's user-venue door, with the venue's as-of time. Nothing here comes from our engine.
- */
 export function VenueMarketPanel({
   market,
   test,
@@ -94,20 +84,15 @@ export function VenueMarketPanel({
   market: VenueMarket;
   test: boolean;
   venueName: string;
-  /** Controls on the chart's bar (J-charts-desk-14: the chart's market and Open DOM). */
   chartTools?: ReactNode;
-  /** Buy and Sell on the chart, under it (J-charts-desk-14 #5). */
   chartTrade?: ReactNode;
-  /** Placing and moving orders on the chart itself (J-charts-desk-15), drawn with the chart's host once it is ready. */
   chartOrders?: (host: ChartOrderHost | null) => ReactNode;
-  /** A click on a book level or a print puts its price on the ticket. */
   onPickPrice?: (price: string) => void;
 }) {
   const { t } = spotVenueCopy.useCopy();
   const d = deskCopy.useCopy().t;
   const venue = useVenueApi();
   const { timeZone } = usePreferences();
-  // The venue's time on the person's own clock ("15 Nov 2026, 17:33:51"), as the venue account panel shows it.
   const asOfText = (iso: string) => {
     try {
       const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
@@ -156,8 +141,6 @@ export function VenueMarketPanel({
   const ask = book.data?.value.asks[0];
   const failure = book.failure ?? tape.failure ?? candles.failure;
   const price = (value: string) => displayAmount(value);
-  // An exchange column reads straight down: every row padded to the most decimals any row in view has, never past the
-  // market's tick (prices) or lot (sizes). Padding only: a figure is never rounded (displayAmount).
   const levels = [...(book.data?.value.bids ?? []), ...(book.data?.value.asks ?? []), ...(tape.data?.value ?? [])];
   const onTick = columnFormat(
     levels.map((l) => l.price),
@@ -199,10 +182,8 @@ export function VenueMarketPanel({
         </div>
       </dl>
 
-      {/* The chart with the book and tape beside it, as today's desk sets them. */}
       <div className="xd-market-split">
         <div className="lt-stack">
-          {/* A flex column, as today's desk chart is (ChartPanel): the canvas takes the height the bar and Buy/Sell leave. */}
           <div className="lt-stack" data-testid="venue-chart">
             <div className="lt-row lt-row-between">
               <div className="lt-chips" role="group" aria-label={d('Chart intervals')}>
@@ -234,15 +215,12 @@ export function VenueMarketPanel({
                   fills={[]}
                   timeZone={zoneName(timeZone)}
                   labels={labels}
-                  // Always taken: the chart hands its host over once, when it is drawn, and a wallet that connects after
-                  // that (which is when `chartOrders` arrives) must still find it.
                   onHost={setHost}
                 />
               )}
             </div>
             {chartTrade}
           </div>
-          {/* Below the chart's fixed-height box: the ticket and reviews would otherwise take the chart's own height. */}
           {chartOrders?.(chart !== null && chart.length > 0 ? host : null)}
         </div>
 

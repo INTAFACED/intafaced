@@ -6,10 +6,6 @@ import { requireFounderPage } from '@/lib/founder-page';
 import { requireModulePage } from '@/lib/module-page-guard';
 import { loadReads } from '@/lib/ops-desk/server';
 
-/**
- * One customer's record (`/accounts/:userId`). Only the open tab is read, as the signed-in founder, when the page opens: each
- * service logs who read which account, so a tab nobody opened is not read. A refresh is a new read; nothing is cached.
- */
 export default async function CustomerRecordPage({
   params,
   searchParams,
@@ -24,7 +20,6 @@ export default async function CustomerRecordPage({
   const tab = customerTab(query.tab);
   const requestId = tab === 'developer' ? requestIdQuery(query.requestId) : undefined;
   if (userId === null || tab === null) notFound();
-  // A tab whose area this person may not read is refused whole: no service is asked, so nothing is read or logged for it.
   const denied = !mayReadTab(founder.operator, tab);
   const plan = denied ? { reads: [], unwired: [] } : tabPlan(tab, userId, { requestId });
   const outcomes = await loadReads(founder, plan.reads);

@@ -1,17 +1,3 @@
-/**
- * D26-P1-T4 public door — TWAP product path through mounted Fastify+tRPC.
- *
- * Promise: create → child slices → pause → overdue resume → progress never
- * invents fills. Overdue re-space (ADR 2026-08-08) is visible on the wire
- * (projectedEndsAt + scheduleStretchReason), not engine-unit-only.
- *
- * Break class: createCaller-only stubs that never cross /trpc · progress that
- * fabricates filledQty from the schedule · resume that bursts overdue slices
- * · empty book that still reports a fill.
- *
- * Leverage: createTradeRouter + createEdgeContext (Phase A shell doors) +
- * real TwapEngine (no second scheduler). Path: services/svc-trade/src/algo/**.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -79,11 +65,6 @@ type TwapHarness = {
   engine: TwapEngine;
 };
 
-/**
- * TradeService-shaped façade: real TwapEngine + memory store, controllable
- * clock / liquidity. Children go through placeChild (ordinary order port) —
- * never invent fills on the parent.
- */
 function makeTwapTrade(
   opts: {
     liquidity?: boolean;
@@ -155,7 +136,6 @@ function makeTwapTrade(
       if (!input.symbol || input.symbol !== SYMBOL) {
         throw new TradeError(`market ${input.symbol ?? '(unspecified)'} not found`, 'trade.market_not_found');
       }
-      // Same refuse as TradeService.createTwap — no two-sided mark → no schedule.
       if (!markOk || !liquidity) {
         throw new TradeError(
           `${SYMBOL}: no two-sided mark at creation — refusing algo rather than inventing a feed`,
@@ -186,7 +166,6 @@ function makeTwapTrade(
       await trade.getAlgo(p, parentId);
       return engine.planOf(parentId) ?? [];
     },
-    // The engine's own plan path, as TradeService.previewTwapSizes calls it.
     async previewTwapSizes(
       _p: Principal,
       input: { symbol: string; totalQty: Amount; durationMs: number; sliceIntervalMs: number; randomSeed?: number },
@@ -196,8 +175,6 @@ function makeTwapTrade(
     },
     async algoProgress(p: Principal, parentId: string) {
       const parent = await trade.getAlgo(p, parentId);
-      // Progress is ONLY real fills. This façade has no fill book — never
-      // invent from childrenEmitted / schedule qty.
       return presentAlgoProgress(parent, 0n);
     },
     async pauseAlgo(p: Principal, parentId: string) {
@@ -293,7 +270,6 @@ describe('D26-P1-T4 public doors — TWAP children pause overdue no fake fills',
       expect(parent).not.toHaveProperty(bad);
     }
 
-    // Job host places first child through placeChild port (ordinary order path).
     const tick0 = await harness.trade.tickAlgo(algoId);
     expect(tick0).toMatchObject({ kind: 'placed' });
     expect(harness.placed).toHaveLength(1);
@@ -308,12 +284,10 @@ describe('D26-P1-T4 public doors — TWAP children pause overdue no fake fills',
     expect(paused.statusCode).toBe(200);
     expect(paused.body.result!.data!.status).toBe('paused');
 
-    // Pause blocks further children even if clock advances (job still ticks).
     harness.advance(INTERVAL);
     await harness.trade.tickAlgo(algoId);
     expect(harness.placed).toHaveLength(1);
 
-    // Multi-interval overdue pause — unfixed engine would burst; ADR re-spaces.
     harness.advance(5 * INTERVAL);
     const resumed = await post(app, 'algo.resume', { algoId });
     expect(resumed.statusCode).toBe(200);
@@ -323,7 +297,6 @@ describe('D26-P1-T4 public doors — TWAP children pause overdue no fake fills',
     expect(String(resumedBody.projectedEndsAt)).not.toBe(originalEnd);
     expect(Date.parse(String(resumedBody.projectedEndsAt))).toBeGreaterThan(Date.parse(originalEnd));
 
-    // Burst window: many ticks in sub-interval wall — at most one more place.
     for (let i = 0; i < 20; i++) {
       await harness.trade.tickAlgo(algoId);
       harness.advance(400);
@@ -336,7 +309,6 @@ describe('D26-P1-T4 public doors — TWAP children pause overdue no fake fills',
       expect(gap).toBeGreaterThanOrEqual(INTERVAL);
     }
 
-    // Progress door: children exist, but filledQty stays 0 until real fills sum in.
     const progress = await get(app, 'algo.progress', { algoId });
     expect(progress.statusCode).toBe(200);
     const prog = progress.body.result!.data!;
@@ -497,7 +469,6 @@ describe('D26-P1-T4 public doors — TWAP children pause overdue no fake fills',
     expect(got.body.result!.data!.scheduleStretchReason).toBe('tick_outage');
     expect(got.body.result!.data!.childrenEmitted).toBe(2);
 
-    // Still spaced — immediate re-tick places nothing.
     const before = harness.placed.length;
     await harness.trade.tickAlgo(algoId);
     expect(harness.placed).toHaveLength(before);
@@ -540,7 +511,6 @@ describe('D26-P1-T4 public doors — TWAP children pause overdue no fake fills',
     await app.close();
   });
 
-  // The service path (no parent row, nothing submitted) is bots-verification-twap.test.ts; this is the tRPC door's status.
   it.each(['trade.bots_verification_insufficient', 'trade.bots_verification_level_not_set'] as const)(
     '%s is 403 with its code on the mounted door, as on the REST door',
     async (code) => {

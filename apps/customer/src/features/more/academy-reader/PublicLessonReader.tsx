@@ -1,8 +1,3 @@
-/**
- * The lesson reader for a visitor with no account (J-academy-01), drawn with the kit (intafaced issue 9568): the
- * published lesson from svc-academy's signed-out door, its place, objectives and body, and the related items the service
- * names. Nothing here reads or writes a learner record; the personal parts say they need sign-in.
- */
 import { Text as KitText } from '@intafaced/ui/lit';
 import { ACADEMY_PUBLIC_CURRICULUM_ITEM } from '@intafaced/contracts/academy-public-curriculum-item-procedures';
 import { ACADEMY_PUBLIC_CURRICULUM_RELATED } from '@intafaced/contracts/academy-public-curriculum-related-procedures';
@@ -17,7 +12,6 @@ import { AcademyRefusal } from '../academy-refusal';
 import { Section, Waiting } from '../volt-parts';
 import { LessonBody } from './lesson-body';
 
-/** Sign in and come back to this lesson. */
 function SignIn() {
   const { Copy } = copy.useCopy();
   const here = safeReturnTo(location.pathname + location.search);
@@ -28,7 +22,6 @@ function SignIn() {
   );
 }
 
-/** The published lesson, or why it cannot open. */
 export function PublicLesson({ slug }: { slug: string }) {
   const api = useApi();
   const { t, Copy } = copy.useCopy();
@@ -80,19 +73,22 @@ export function PublicLesson({ slug }: { slug: string }) {
   );
 }
 
-/** Related items only when the service names some: no block, and no filler, when there are none. */
 export function PublicRelated({ slug }: { slug: string }) {
   const api = useApi();
-  const { t } = copy.useCopy();
   const related = useResource(
     (signal) => api.call(ACADEMY_PUBLIC_CURRICULUM_RELATED, { slug, limit: 5 }, { signal }),
     `public-related:${slug}`,
   );
-  if (related.resource.status !== 'ready' || related.resource.data.length === 0) return null;
+  return related.resource.status === 'ready' ? <RelatedItems rows={related.resource.data} /> : null;
+}
+
+export function RelatedItems({ rows }: { rows: readonly { slug: string; title: string }[] }) {
+  const { t } = copy.useCopy();
+  if (rows.length === 0) return null;
   return (
     <Section title={t('publicRelated')}>
       <ul className="lt-stack">
-        {related.resource.data.map((row) => (
+        {rows.map((row) => (
           <li key={row.slug}>
             <a className="lt-link lt-link-alone" href={`/academy/${encodeURIComponent(row.slug)}`} lang="und">
               {row.title}

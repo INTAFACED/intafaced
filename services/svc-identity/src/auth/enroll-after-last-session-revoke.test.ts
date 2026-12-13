@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { newlyEnrolledPasskeyRevokesSession, revokeSessionAfterNewlyEnrolledPasskey } from './enroll-after-last-session-revoke.js';
 
-// The WebAuthn library, watched: revoking after a passkey must never start a ceremony of its own.
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };

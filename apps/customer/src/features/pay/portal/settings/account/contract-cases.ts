@@ -4,7 +4,6 @@ const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const CHILD = 'c1000001-0000-4000-8000-000000000001';
 const write = 'a write: the stand-in answers it, and the Playwright run exercises it';
 
-/** The calls the account pages make, checked against the stand-in with the schemas they parse with in production. */
 export const accountContract: ContractPart = {
   cases: [
     { method: 'profileGet', run: (p) => p.profileGet(MERCHANT) },

@@ -10,7 +10,6 @@ import { SecurityStepUpError, toSecurityStepUpTrpc } from './auth/security-step-
 import { codedRefusal } from './record-refusal.js';
 import { toTrpcError } from './router.js';
 
-/** A key that is not one is 400; a session off a trusted device 403; a device that already holds another key 409. */
 function mapError(err: unknown): never {
   if (err instanceof DeviceKeyError) {
     const code =
@@ -27,10 +26,6 @@ function mapError(err: unknown): never {
   throw toTrpcError(err);
 }
 
-/**
- * Top-level `deviceKey`: the hybrid signing key of the trusted device this session is on. `view` reads it;
- * `add` adds one after a step-up. An API key and a sub-account are refused: they are not the person at a device.
- */
 export function createDeviceKeyRouter(keys: DeviceKeys) {
   return router({
     deviceKey: router({

@@ -1,9 +1,5 @@
 import type { SupportChartsLookup } from '@intafaced/contracts/support-charts-lookup';
 
-/**
- * What the charts panel says about each part of a lookup (J-charts-desk-19 #1). Pure, so the panel and its tests read the
- * same words. A part that was not read says why; it never reads as "none".
- */
 export type PartWords = { readonly state: 'read' | 'empty' | 'unread'; readonly text: string; readonly code: string | null };
 
 const UNREAD_WHY: Record<'plane_dark' | 'unwired', (owner: string) => string> = {
@@ -47,7 +43,6 @@ export function layoutsWords(lookup: SupportChartsLookup): PartWords {
   return { state: 'read', text: `${String(n)} saved layout${n === 1 ? '' : 's'}.`, code: null };
 }
 
-/** The condition an alert watches, in words: "above 50000", "crosses 50000". */
 export function conditionWords(condition: string, target: string): string {
   switch (condition) {
     case 'greater_than':

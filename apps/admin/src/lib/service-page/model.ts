@@ -4,14 +4,6 @@ import type { OpsRead } from '@/lib/console-announcements';
 import { HEALTH_SOURCE_UNWIRED, type HealthRow } from '@/lib/module-health';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * One module's service page (`/health/:module`, OPS-service-health-01) as the console read it. Pure, so the page, the
- * loader and the tests read it the same way.
- *
- * Each panel stands alone: one panel's source failing refuses that panel only (`ops.service_source_unavailable`), and a
- * panel with no source in this build says so with its blocker (`ops.health_source_unwired`) and shows nothing in its place.
- */
-
 export type Panel<T> =
   | { readonly kind: 'read'; readonly data: T }
   | { readonly kind: 'unwired'; readonly blocker: string; readonly code: typeof HEALTH_SOURCE_UNWIRED }
@@ -25,7 +17,6 @@ export type Panel<T> =
 
 const unwired = (blocker: string): Panel<never> => ({ kind: 'unwired', blocker, code: HEALTH_SOURCE_UNWIRED });
 
-/** The panels this build has no source for, each with what is missing. Nothing stands in for them. */
 export const UNWIRED_PANELS = {
   onCall: unwired(
     'There is no on-call rota in this build: the on-call desk (schedules, and who holds the pager now) is not built, so nobody is shown as on call.',
@@ -37,10 +28,8 @@ export const UNWIRED_PANELS = {
   dashboards: unwired('No dashboard is linked to a module yet: the dashboards desk is not built.'),
 } as const;
 
-/** What escalate and declare would need. Both buttons show, disabled, with this reason. */
 export const INCIDENT_ACTIONS_BLOCKER = 'Needs the incident desk, which is not built in this build. Nothing is sent.';
 
-/** One alert rule labelled with this module, and its stored state; a rule not yet evaluated has none. */
 interface ModuleAlert {
   readonly rule: { readonly id: string; readonly name: string };
   readonly status: { readonly state: 'normal' | 'pending' | 'firing'; readonly health: 'ok' | 'error' | 'no_data' } | null;
@@ -63,14 +52,12 @@ function readAlert(raw: unknown): ModuleAlert | null {
   return state && health ? { rule: { id: raw.rule.id, name: raw.rule.name }, status: { state, health } } : null;
 }
 
-/** svc-ops `alertRules.states`, the parts this page shows; any other shape is null (the panel then refuses). */
 export function readModuleAlerts(raw: unknown): ModuleAlerts | null {
   if (!isRecord(raw) || !Array.isArray(raw.items) || !(raw.nextCursor === null || typeof raw.nextCursor === 'string')) return null;
   const items = raw.items.map(readAlert);
   return items.every((i): i is ModuleAlert => i !== null) ? { items, nextCursor: raw.nextCursor } : null;
 }
 
-/** The alert rules a module's page lists: those labelled `module=<id>`, a page of this many at most. */
 export const MODULE_ALERTS_PAGE = 50;
 export const MODULE_ALERT_LABEL = 'module';
 
@@ -87,7 +74,6 @@ export interface ServicePageView {
   readonly asOf: string;
 }
 
-/** An svc-ops read as one panel: read, or refused on its own with svc-ops' reason. */
 export function panelOf<T>(read: OpsRead<T>, what: string): Panel<T> {
   if (read.kind === 'read') return { kind: 'read', data: read.data };
   return {

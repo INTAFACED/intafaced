@@ -1,26 +1,7 @@
-/**
- * The exact figures of the measuring tools. Every price here is decimal arithmetic at the market's tick size; the numbers
- * the canvas needs (channel and pitchfork lines) are computed in `render.ts` from the stored points, never stored.
- *
- * Rules, one per tool:
- * - Fibonacci retracement (points a, b): level price = b + (a - b) * level, so level 0 sits on the second point and level 1
- *   on the first. The default list is 0, 0.236, 0.382, 0.5, 0.618, 0.786, 1 and the person can edit it.
- * - Fibonacci extension (points a, b, c): level price = c + (b - a) * level. Default list 0, 0.618, 1, 1.618, 2.618.
- * - Gann fan (points a, b): rays from a, each with slope = (b - a) per bar times a ratio from GANN_FAN_RATIOS. The 1 ratio
- *   ray passes through b.
- * - Gann box (points a, b): the box between a and b, its diagonal a to b, and the halves of both sides.
- * - Position box (long or short; points entry, stop, target): long needs stop < entry < target, short the reverse. Risk is
- *   |entry - stop|, reward is |target - entry|, ratio is reward / risk to two places. Zero risk and the wrong side refuse.
- * - Measure and info line (points a, b): bars is the difference of bar indices, the price difference is b - a at the tick,
- *   the percentage is (b - a) / a, and the time span is the difference of bar times.
- * - Collinear points (pitchfork) are checked exactly with scaled integers, not floats.
- */
 import { dec, diffAtTick, percentChange, ratioText, roundToTick, sub, times, ratio, type Decimal, type Scaled } from './decimal';
 
 export interface Pt {
-  /** Bar open time, epoch seconds. */
   time: number;
-  /** Decimal price at the market's tick size. */
   price: Decimal;
 }
 
@@ -35,7 +16,6 @@ export interface LevelPrice {
   price: Decimal;
 }
 
-/** Levels from two points, each `b + (a - b) * level`, at the tick. A blank or invalid level refuses the whole list. */
 export function retracementPrices(a: Pt, b: Pt, levels: readonly Decimal[], tick: Decimal): LevelPrice[] | Refusal {
   const pa = dec(a.price);
   const pb = dec(b.price);
@@ -43,7 +23,6 @@ export function retracementPrices(a: Pt, b: Pt, levels: readonly Decimal[], tick
   return levelsFrom(sub(pa, pb), pb, levels, tick, (base, diff, r) => base + times(diff, r));
 }
 
-/** Extension levels from three points, each `c + (b - a) * level`, at the tick. */
 export function extensionPrices(a: Pt, b: Pt, c: Pt, levels: readonly Decimal[], tick: Decimal): LevelPrice[] | Refusal {
   const pa = dec(a.price);
   const pb = dec(b.price);
@@ -72,7 +51,6 @@ function levelsFrom(
   return out;
 }
 
-/** Exact collinearity of three points: (b - a) x (c - a) = 0, with times as whole seconds and prices as scaled decimals. */
 export function collinear(a: Pt, b: Pt, c: Pt): boolean {
   const pa = dec(a.price);
   const pb = dec(b.price);
@@ -94,11 +72,9 @@ export interface PositionFigures {
   reward: Decimal;
   riskPct: Decimal;
   rewardPct: Decimal;
-  /** Reward to risk, two places. */
   ratio: Decimal;
 }
 
-/** Position figures; refuses a stop or target on the wrong side of the entry, and zero risk. */
 export function positionFigures(side: 'long' | 'short', entry: Pt, stop: Pt, target: Pt, tick: Decimal): PositionFigures | Refusal {
   const e = dec(entry.price);
   const s = dec(stop.price);
@@ -137,11 +113,6 @@ export interface MeasureFigures {
   span: string;
 }
 
-/**
- * Measure figures between two points. `indexOf` maps a bar time to its index in the loaded bars, or null when the time has no
- * bar on this interval; such a measure refuses as outside the bars instead of counting clamped bars. The price change keeps
- * its sign: from 100 to 90 is -10 (-10.00%).
- */
 export function measureFigures(a: Pt, b: Pt, tick: Decimal, indexOf: (time: number) => number | null): MeasureFigures | Refusal {
   const diff = diffAtTick(a.price, b.price, tick);
   if (diff === null) return 'bad-price';
@@ -156,7 +127,6 @@ export function measureFigures(a: Pt, b: Pt, tick: Decimal, indexOf: (time: numb
   };
 }
 
-/** A whole-second span as "2d 04h 30m" (days, hours, minutes). */
 function formatSpan(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const d = Math.floor(total / 86_400);
@@ -165,10 +135,6 @@ function formatSpan(seconds: number): string {
   return `${d}d ${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`;
 }
 
-/**
- * Magnet: among the candidate prices (the bar's open, high, low and close), the one nearest the pointer, if it is within
- * `sensitivityPx` pixels of the pointer. `yOf` maps a decimal price to a canvas y. Null means no snap.
- */
 export function magnetSnap(
   candidates: readonly Decimal[],
   pointerY: number,
@@ -189,10 +155,8 @@ export function magnetSnap(
   return best !== null && bestDistance <= sensitivityPx ? best : null;
 }
 
-/** The bar's four prices as decimals, in snap order. */
 export const barPrices = (bar: { o: Decimal; h: Decimal; l: Decimal; c: Decimal }): Decimal[] => [bar.o, bar.h, bar.l, bar.c];
 
-/** Gann fan ray slopes, in price per bar: the base slope from a to b times each ratio. */
 export function gannSlopes(
   a: Pt,
   b: Pt,

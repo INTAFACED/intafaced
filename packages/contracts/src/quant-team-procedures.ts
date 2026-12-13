@@ -3,17 +3,8 @@ import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.
 import { quantPaperListSchema, quantPaperRunSchema } from './quant-algo.js';
 import { QUANT_TEAM_ROLES, quantEditLockSchema, quantSharedListSchema, quantSharedOpenSchema, quantTeamSchema } from './quant-team.js';
 
-/**
- * svc-quant's strategy teams (J-algo-dev-08, AL-team-01), one record per call: the owner's side (`team.get`, `team.set`,
- * `team.remove`, `team.grant`), the edit lock (`team.lock`, `team.unlock`) and the teammate's side (`team.shared`,
- * `team.open`, `team.save`, `team.paperRuns`, `team.stop`, `team.order`). Every strategy and run stays simulated: none
- * moves value. svc-quant mounts each from here (`routes/team.ts`) and the customer app calls each by its record.
- */
-
-/** Served wherever quant's fiat plane is, with or without a principal; the handler resolves the account itself. */
 const ACCESS = { caller: 'jurisdiction', module: 'quant', plane: 'fiat' } as const;
 
-/** The status each refusal leaves with: svc-quant's `toTrpc` (`routes/core.ts`). */
 const STATUS = {
   'quant.studio_not_found': 'NOT_FOUND',
   'quant.version_not_found': 'NOT_FOUND',
@@ -38,15 +29,12 @@ const STATUS = {
 type QuantRefusalCode = keyof typeof STATUS;
 const listed = (codes: readonly QuantRefusalCode[]): Refusals =>
   Object.freeze(Object.fromEntries(codes.map((code): [string, RefusalStatus] => [code, STATUS[code]])));
-/** Every store read refuses by name when no database is wired. */
 const NO_DATABASE = ['quant.database_url_unset', 'quant.database_pool_max_unset'] as const;
-/** Every call but `team.shared` reads one strategy first: the caller's own, or one shared with them; else not found. */
 const refuse = (...more: QuantRefusalCode[]): Refusals => listed(['quant.studio_not_found', ...NO_DATABASE, ...more]);
 
 const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', access: ACCESS } as const;
 
 const strategyId = z.string().min(1).max(128);
-/** An operator or teammate may name the account; otherwise it is the caller's own (`resolveStudioAccount`). */
 const accountField = { accountId: z.string().guid().optional() };
 const MEMBER = '22222222-2222-4222-8222-222222222222';
 
@@ -70,7 +58,6 @@ export const QUANT_TEAM_SET = defineProcedure({
   name: 'quant.team.set',
   kind: 'mutation',
   path: 'team.set',
-  // A new teammate counts against the plan's collaborators per strategy (the quota gate), each limit the owner's.
   refusals: refuse('quant.team_member_invalid', 'quant.quota_profile_unset', 'quant.quota_unset', 'quant.quota_exceeded'),
   input: z.object({
     strategyId,
@@ -108,12 +95,10 @@ export const QUANT_TEAM_GRANT = defineProcedure({
   name: 'quant.team.grant',
   kind: 'mutation',
   path: 'team.grant',
-  // A grant shorter or longer than the screen's bounds refuses as invalid; nothing is granted.
   refusals: refuse('quant.grant_invalid'),
   input: z.object({
     strategyId,
     seconds: z.number().int(),
-    /** The grants the screen read: the key of this grant is `quant.grant:<strategy>:<seq>`, so a retry is the same grant. */
     seq: z.number().int().min(0),
     ...accountField,
   }),
@@ -160,7 +145,6 @@ export const QUANT_TEAM_SAVE = defineProcedure({
   name: 'quant.team.save',
   kind: 'mutation',
   path: 'team.save',
-  // View only is forbidden; another person's live lock is a conflict; a note needs the owner's cap, and stays under it.
   refusals: refuse(
     'quant.permission_denied',
     'quant.idempotency_conflict',
@@ -172,7 +156,6 @@ export const QUANT_TEAM_SAVE = defineProcedure({
   ),
   input: z.object({
     strategyId,
-    /** The version the screen read: the save's key is `quant.team.save:<strategy>:<member>:v<n>`. */
     baseVersion: z.number().int().positive(),
     name: z.string().trim().min(1).max(128),
     releaseNote: z.string().max(2000).optional(),
@@ -192,7 +175,6 @@ export const QUANT_TEAM_LOCK = defineProcedure({
   name: 'quant.team.lock',
   kind: 'mutation',
   path: 'team.lock',
-  // The owner or an edit teammate takes it; view only is forbidden, another person's live lock is a conflict.
   refusals: refuse('quant.permission_denied', 'quant.edit_lock_unset', 'quant.edit_locked'),
   input: z.object({ strategyId, ...accountField }),
   output: quantEditLockSchema,
@@ -239,7 +221,6 @@ export const QUANT_TEAM_ORDER = defineProcedure({
   name: 'quant.team.order',
   kind: 'mutation',
   path: 'team.order',
-  // Never places an order: no live control is forbidden, and with it a paper run takes no manual order.
   refusals: refuse('quant.permission_denied', 'quant.run_not_found', 'quant.paper_manual_order_unsupported'),
   input: z.object({
     strategyId,
@@ -262,9 +243,6 @@ export const QUANT_TEAM_STOP = defineProcedure({
   name: 'quant.team.stop',
   kind: 'mutation',
   path: 'team.stop',
-  // No live control is forbidden. The stopped run is then read as the owner's paper screen reads it: from the venue's
-  // closed candles (unpriced, saying why, while the venue does not answer; a run older than the read reaches refuses by
-  // name) and our published fees, refusing by name when not wired or not answering.
   refusals: refuse('quant.permission_denied', 'quant.run_not_found', 'quant.backtest_history_range', 'quant.cost_unset'),
   input: z.object({ strategyId, runId, ...accountField }),
   output: quantPaperRunSchema,

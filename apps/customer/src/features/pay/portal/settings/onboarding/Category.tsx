@@ -11,10 +11,6 @@ import { Button } from '@intafaced/ui/lit';
 
 export type ChooseCategory = (categoryKey: string, expectedTableVersion: number) => Promise<ApiResult<CategoryView>>;
 
-/**
- * `/pay/compliance`: the categories INTAFACED takes, what each class allows, and the business's own choice
- * (RC-merchant-08). The owner chooses until the business is verified; a team member reads it. svc-pay checks both again.
- */
 export function BusinessCategory({ portal, merchantId, role }: { portal: PortalApi; merchantId: string; role: MemberRole }) {
   const { resource, reload } = useResource((signal) => portal.merchantCategory(merchantId, signal), `portal:category:${merchantId}`);
   return (
@@ -39,7 +35,6 @@ export function BusinessCategoryView({
   choose: ChooseCategory;
 }) {
   const { t } = categoryCopy.useCopy();
-  // Kept here, outside the Gate, so the saved or refused line survives the reload that follows a choice.
   const [outcome, setOutcome] = useState<Outcome>(null);
   return (
     <Section title={t('title')} description={t('body')}>
@@ -100,7 +95,6 @@ export function BusinessCategoryView({
   );
 }
 
-/** One category's class, what the class allows, and (for a high-risk one) its reserve and extra documents. */
 function CategoryFacts({ category }: { category: CategoryTerms }) {
   const { t } = categoryCopy.useCopy();
   return (
@@ -160,7 +154,6 @@ function ChooseForm({
         reload();
       } else {
         setOutcome({ ok: false, text: result.message });
-        // The table or the business changed meanwhile: show it as it now stands.
         if (
           result.code === 'pay.category_policy_changed' ||
           result.code === 'pay.category_not_found' ||

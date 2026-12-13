@@ -9,20 +9,10 @@ import { fetchModeration, postTeamChange } from '@/lib/academy/team-browser';
 import type { ModerationView, TeamDeskReply } from '@/lib/academy/team-model';
 import { AcademyNav, Failed, Outcome } from '@/components/academy-courses-desk';
 
-/** A time the desk read: an ISO string on the wire (the contract types it as a Date once parsed). */
 const when = (d: Date | string) => formatWhen(typeof d === 'string' ? d : d.toISOString());
 
 const ACTION_WORDS = { delete: 'Deleted a post', bulk_delete: "Deleted an author's posts in the course" } as const;
 
-/**
- * MODERATION DESK (AC-rooms-02, J-academy-18).
- *
- * The discussion posts learners reported that still show, oldest report first, with how many reported each and why (who
- * reported is not shown). A moderator deletes a post with a reason, or every post of its author in this course; the post
- * leaves the thread, the action is listed below with who and why, and the author is told in their notification tray. A
- * session that may only read sees the same queue with no delete; svc-academy refuses a change from it either way.
- * Reporting does not promise a takedown.
- */
 export function AcademyModerationDesk({ initial }: { initial: ModerationView | null }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
@@ -41,7 +31,6 @@ export function AcademyModerationDesk({ initial }: { initial: ModerationView | n
     const answer = await postTeamChange('/api/academy-moderation', body);
     setReply(answer);
     setBusy(false);
-    // Whatever the answer, the desk shows what svc-academy holds now.
     await reload();
   };
 

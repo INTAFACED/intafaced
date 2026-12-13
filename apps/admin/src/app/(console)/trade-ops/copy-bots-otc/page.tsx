@@ -5,11 +5,6 @@ import { lookupCustomer, readOpsMetrics, readQuoteDesk } from '@/lib/trade-ops/c
 
 export const dynamic = 'force-dynamic';
 
-/**
- * Copy, bots and OTC (CB-ops-05, CB-ops-04): the module's numbers, one customer's follows, bots and quotes, and the
- * quote desk with its settlement exceptions, from svc-trade's operator reads. Read only. `?customer=<email or account
- * id>` looks a customer up (svc-trade audits it); `?tab=quotes` opens the quote desk. Each read keeps its own state.
- */
 export default async function CopyBotsOtcPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { session, config } = await requireFounderPage();
   const ctx = { session, config };

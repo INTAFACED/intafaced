@@ -1,5 +1,3 @@
-// Agreed seam: actual EmailChannel HTTP -> independent relay SQL -> mailbox HTTP.
-// The mailbox is a loopback fixture, not a live send or recipient-arrival proof.
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -37,8 +35,6 @@ async function upstream(handle?: (res: ServerResponse) => void | Promise<void>) 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/send`;
-  // Production configuration requires HTTPS; only the test transport maps it
-  // to an actual loopback HTTP fixture. Redirect policy/signal/headers survive.
   const fetchImpl: typeof fetch = (_url, init) => fetch(url, init);
   return { messages, authorization, fetchImpl, url };
 }
@@ -108,8 +104,6 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
       const archive = join(dir, 'before-enqueue.dump');
       await run(process.env.PG_DUMP_BIN ?? 'pg_dump', ['--format=custom', '--schema=notify', '--file', archive, '--dbname', first.url]);
       const wire = await upstream();
-      // Each budget outlasts what it wraps (relay < channel < guest < lease), with room for a slow receipt or guest claim
-      // on a busy runner; this case proves restore replay, not deadlines.
       const gateway = await relay(independent, wire.fetchImpl, 5_000);
       const guestBudget = { timeoutMs: 7_000, leaseMs: 12_000 };
       const input = {
@@ -220,8 +214,6 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
         if (scenario === 'lost upstream reply') res.destroy();
         if (scenario === 'unexpected successful status') res.writeHead(200).end('not a confirmed 204');
       });
-      // The budget covers the receipt claim as well as the send. 150 ms let a slow claim on a busy runner spend it all, so the
-      // relay (correctly) never sent and the mailbox saw nothing; 1 s leaves room and still expires for the hanging reply.
       const gateway = await relay(independent, wire.fetchImpl);
       const key = `synthetic-unknown:${randomUUID()}`,
         body = envelope();
@@ -240,8 +232,6 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => real() + extra);
     try {
       const wire = await upstream((res) => {
-        // The reply is already on the wire. The local budget is exhausted before
-        // the handler classifies it, which is the slow-runner shape of the 150ms case.
         extra = 2_000;
         res.writeHead(200).end('not a confirmed 204');
       });
@@ -265,8 +255,6 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
       gateway = await relay(independent, wire.fetchImpl);
     const key = `synthetic-crash:${randomUUID()}`,
       body = envelope();
-    // A terminated process can leave this exact pre-network state. Recreate
-    // its persisted fingerprint and expired claim without a running process.
     expect((await request(gateway.url, key, body)).status).toBe(200);
     const [prior] = await independent.sql`SELECT * FROM notify.mailbox_relay_receipts`;
     await independent.sql`TRUNCATE notify.mailbox_relay_receipts`;
@@ -297,8 +285,6 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
     const redirect = await upstream((res) => {
       res.writeHead(302, { location: destination.url }).end();
     });
-    // Map only the initial HTTPS endpoint. Redirect policy must prevent every
-    // second fetch, regardless of whether the target would be reachable.
     const gateway = await relay(independent, redirect.fetchImpl);
     const key = `synthetic-redirect:${randomUUID()}`;
     expect((await request(gateway.url, key, envelope())).status).toBe(503);

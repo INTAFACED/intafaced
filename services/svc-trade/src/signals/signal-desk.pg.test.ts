@@ -1,8 +1,3 @@
-/**
- * A chart alert delivered twice at once, against the real trade tables. The intent row's id is a hash of its
- * intent key, so both unique keys name the same row; the loser of the insert race must get the row that won, never a
- * 23505 on signal_intents_pkey. Real Postgres via TEST_DATABASE_URL. Every value below is TEST content.
- */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -62,7 +57,6 @@ describe('a redelivered alert arriving twice at once', () => {
     });
     const alert = (alertId: string) => ({ token: TOKEN, alertId, time: NOW.toISOString(), side: 'buy', amount: '1', price: '60000' });
 
-    // One round is a narrow window; 40 rounds of 8 at once lost the race on main every run.
     for (let round = 0; round < 40; round += 1) {
       const alertId = `alert-${round}`;
       const outs = await Promise.allSettled(Array.from({ length: 8 }, () => desk.ingest(HOOK, alert(alertId))));
@@ -78,8 +72,6 @@ describe('a redelivered alert arriving twice at once', () => {
 });
 
 describe('a webhook created many times at once under one request key', () => {
-  // A retried create carries the same request key, so its id (a hash of the person and the key) and its
-  // (user_id, client_request_id) both name one row; every racing call must answer that one webhook.
   const principal = {
     sub: 'u-race',
     userId: 'u-race',
@@ -95,7 +87,6 @@ describe('a webhook created many times at once under one request key', () => {
       now: () => NOW,
       venueMarkets: async () => ['BTC-USDC'],
       liveTier: async () => 'basic',
-      // Every racing call is admitted, as a retried create is, so all of them reach the insert.
       admitStart: async () => ({ ok: true }),
       admitAlert: async () => ({ ok: true }),
       prepareOrder: async () => ({ ok: false, code: 'trade.not_used' }),

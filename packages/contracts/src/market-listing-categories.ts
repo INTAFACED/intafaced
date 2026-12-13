@@ -1,10 +1,3 @@
-/**
- * Marketplace listing categories (RC-more-catalogue-18).
- *
- * A product enum, not an owner env list. Strategy listings stay uncategorised
- * until a later slice. Null on a one-time row means uncategorised.
- */
-
 export const MARKET_LISTING_CATEGORIES = [
   'bots',
   'defi',

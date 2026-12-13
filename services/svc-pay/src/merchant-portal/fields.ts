@@ -2,21 +2,8 @@ import { changeHashesEqual, founderChangeHash } from '@intafaced/contracts/found
 import { cleanMerchantName } from '../merchant-names.js';
 import { PortalError } from './errors.js';
 
-/**
- * Business-profile fields.
- *
- * Sensitive fields (legal name, address, statement descriptor, industry) are
- * applied by the submitting owner or admin only while KYB is `none` or
- * `rejected`. While KYB is `pending` a sensitive edit is refused
- * (`pay.profile_kyb_pending`); immediate fields in that request still apply.
- * Once KYB is approved, sensitive fields wait for INTAFACED compliance. A
- * merchant second approver is an optional extra step after that, default off,
- * and does not apply the identity. Immediate fields apply on submit, including
- * while a sensitive change is waiting, and are still logged.
- */
-
-export const SENSITIVE_KEYS = ['legalName', 'address', 'statementDescriptor', 'industry'] as const;
-export const IMMEDIATE_KEYS = ['displayName', 'website', 'supportEmail', 'supportPhone'] as const;
+const SENSITIVE_KEYS = ['legalName', 'address', 'statementDescriptor', 'industry'] as const;
+const IMMEDIATE_KEYS = ['displayName', 'website', 'supportEmail', 'supportPhone'] as const;
 export type SensitiveKey = (typeof SENSITIVE_KEYS)[number];
 export type ImmediateKey = (typeof IMMEDIATE_KEYS)[number];
 
@@ -103,7 +90,6 @@ function assign<K extends keyof ProfileFields>(patch: ProfilePatch, key: K, valu
   if (value !== undefined) patch[key] = value;
 }
 
-/** Normalize a submit body. Omitted keys are left out. Null clears. Invalid text refuses. */
 export function parseProfilePatch(input: {
   displayName?: string | null;
   legalName?: string | null;
@@ -137,7 +123,6 @@ export function sensitiveKeysOf(sensitive: Partial<Pick<ProfileFields, Sensitive
   return SENSITIVE_KEYS.filter((key) => Object.prototype.hasOwnProperty.call(sensitive, key));
 }
 
-/** The hash compliance must send. Bound to the proposal and the version they were shown. */
 export function profileChangeHash(sensitive: Partial<Pick<ProfileFields, SensitiveKey>>, expectedVersion: string): string {
   return founderChangeHash({ kind: 'merchant_business_profile', proposed: sensitive }, expectedVersion);
 }

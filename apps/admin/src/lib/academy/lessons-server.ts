@@ -36,11 +36,6 @@ import {
   ACADEMY_ADMIN_IMPORT_LESSON,
 } from '@intafaced/contracts/academy-admin-records';
 
-/**
- * The lesson editor as the signed-in founder. svc-academy keeps every lesson revision and records the founder from their
- * own token on every save, revert, publish and duplicate. No money moves and no learner record is written.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:
@@ -77,7 +72,6 @@ function reply(result: FounderCallResult<AcademyLesson | null>, what: string): {
   }
 }
 
-/** What the founder sent, checked as svc-academy checks it, so a form mistake is named before anything is sent. */
 const OPS = {
   save: {
     schema: academySaveLessonInputSchema,
@@ -129,7 +123,6 @@ export const isLessonOp = (op: unknown): op is LessonOp =>
 
 const readSlot = parseWith(academyFeaturedSlotSchema);
 
-/** The lesson fills the Learn hub's featured slot (AC-articles-01), then the editor reads the lesson again. */
 async function featureLesson(ctx: FounderCallContext, body: Record<string, unknown>) {
   const { op: _op, ...input } = body;
   const parsed = academyFeatureLessonInputSchema.safeParse(input);
@@ -139,7 +132,6 @@ async function featureLesson(ctx: FounderCallContext, body: Record<string, unkno
   return reply(await founderRecordRead(ctx, ACADEMY_ADMIN_LESSON, { itemId: parsed.data.itemId }, readLesson), 'featured on the Learn hub');
 }
 
-/** A lesson file: refused by size before it is read, or a report of each bad block with nothing created. */
 async function importLesson(ctx: FounderCallContext, body: Record<string, unknown>) {
   const { op: _op, ...input } = body;
   const parsed = academyImportLessonInputSchema.safeParse(input);

@@ -1,12 +1,3 @@
-//! The video tests (AC-videos-01): `video/entitlement.test.ts`, `video/library.test.ts`, `video/player.test.ts`,
-//! `video/tracks.test.ts` and `video/item-video.db.test.ts` (against a real Postgres).
-//!
-//! `item-video.db.test.ts` builds its service over a TEST spine (`test-video` on the markets path); the crate's spine is
-//! the shipped one, so the spine check is the dispatch's (`spineVideo`, asserted through the door below) and the stores
-//! are called with the TEST slug directly. Watch progress and completions are the learner slice's calls
-//! (`setVideoProgress`, `markCurriculumComplete`, `undoCurriculumComplete`) and a quiz is the assessment slice's
-//! (`setQuiz`); the rows they leave are written here, and what the outline (this slice's `courseOutline`) shows for
-//! them is asserted. Whether a save completes an item, and the playback gate on saving, are those slices' tests.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -45,8 +36,6 @@ fn gate(min_tier: &str, min_stake: &str) -> Gate {
 fn amount(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
-
-// ── video/entitlement.test.ts ───────────────────────────────────────────────────────────────────────────────────────
 
 fn refused(r: Result<(), Refusal>) {
     assert_eq!(code(r), "academy.video_grant_required");
@@ -127,12 +116,9 @@ fn reads_the_stake_only_when_a_published_minimum_above_zero_could_refuse_it() {
     assert!(gate("basic", "10").needs_stake());
     assert!(!gate("none", "0").needs_stake());
     assert!(!gate("none", "0.000").needs_stake());
-    // Unpublished or unparseable: the gate refuses by itself, so the stake source is not asked.
     assert!(!gate("", "").needs_stake());
     assert!(!gate("basic", "lots").needs_stake());
 }
-
-// ── video/library.test.ts ───────────────────────────────────────────────────────────────────────────────────────────
 
 const NOW: &str = "2026-08-23T12:00:00.000Z";
 
@@ -404,8 +390,6 @@ fn an_unset_or_zero_ttl_and_an_unset_or_blank_region_refuse_by_name_and_publishe
     assert!(!s(&eu, "playbackUrl").contains("us-east-1"));
 }
 
-// ── video/player.test.ts ────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn the_shipped_spine_publishes_neither_a_captions_url_nor_a_transcript() {
     let (sg, g, stake) = (s3(), gate("none", "0"), FixedStake(Amount::ZERO));
@@ -518,7 +502,6 @@ fn a_blank_watch_threshold_refuses_including_zero_and_a_fraction() {
         code(video::require_watch_threshold(Some(0))),
         "academy.watch_threshold_unset"
     );
-    // A fraction is not an integer setting: `ACADEMY_VIDEO_WATCH_THRESHOLD_SECONDS=1.5` reads as unset.
     let settings = Settings(Json::Object(vec![(
         "ACADEMY_VIDEO_WATCH_THRESHOLD_SECONDS".to_owned(),
         Json::Number(1.5),
@@ -561,8 +544,6 @@ fn captions_and_transcript_refuse_through_the_door_when_storage_is_unconfigured(
         );
     }
 }
-
-// ── video/tracks.test.ts ────────────────────────────────────────────────────────────────────────────────────────────
 
 fn cue(start_ms: i64, end_ms: i64, text: &str) -> Cue {
     Cue {
@@ -638,8 +619,6 @@ fn parse_srt_reads_numbered_cues_sorted_and_names_the_first_line_that_breaks_the
     assert!(why("1\nno timing\n").contains("line 2: a cue has no timing line"));
     assert!(why("").contains("the file has no cues"));
 }
-
-// ── video/item-video.db.test.ts ─────────────────────────────────────────────────────────────────────────────────────
 
 const STAFF: &str = "44444444-4444-4444-8444-444444444444";
 const EN: &str = "WEBVTT\n\nNOTE TEST captions\n\n1\n00:00.000 --> 00:02.500\nTEST: the first line\n\n00:02.500 --> 00:05.000 align:start\nTEST: the second line\n";
@@ -754,7 +733,6 @@ fn an_item_with_a_video_follows_the_watch_rule_in_the_outline_and_taking_it_off_
         &outline_row(&st, &item, Some(4)),
         r#"{"rule":"watch","ruleMet":true,"completedAt":null}"#,
     );
-    // The learner slice's completion of the watched item shows in the outline.
     db.client()
         .execute(
             "INSERT INTO academy.cert_item_completions (user_id, item_slug, completed_at) VALUES ($1::text::uuid, $2::text, $3::text::timestamptz)",
@@ -762,12 +740,10 @@ fn an_item_with_a_video_follows_the_watch_rule_in_the_outline_and_taking_it_off_
         )
         .unwrap();
     assert_eq!(s(&outline_row(&st, &item, Some(4)), "completedAt"), iso(t));
-    // A blank threshold meets nothing.
     matches(
         &outline_row(&st, &item, None),
         r#"{"rule":"watch","ruleMet":false}"#,
     );
-    // Taking the video off returns the item to the view rule.
     tracks::set_item_video(&st, &item, None, STAFF, "TEST off", t).unwrap();
     matches(
         &outline_row(&st, &item, Some(4)),
@@ -803,7 +779,6 @@ fn an_item_with_a_published_quiz_completes_by_score_even_with_a_video_attached()
     let (_first, item) = markets();
     let t = svc_academy::door::system_now().0;
     tracks::set_item_video(&st, &item, Some("test-video"), STAFF, "TEST video item", t).unwrap();
-    // `setQuiz(...)`: the row the assessment slice leaves.
     db.client()
         .execute(
             "INSERT INTO academy.quizzes (slug, definition, pass_mark, review_mode, reason, set_by, set_at) \
@@ -823,7 +798,6 @@ fn the_dispatch_refuses_a_video_off_the_spine_and_an_item_off_the_curriculum() {
     let Some((db, _st)) = store() else { return };
     let d = door(&db, Settings::empty(), Ports::unwired());
     let h = principal(USER, &["academy:read"], "none");
-    // `itemVideo` checks the slug against the curriculum before any read.
     let answer = query(
         &d,
         &h,

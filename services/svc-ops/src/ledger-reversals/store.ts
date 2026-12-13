@@ -2,12 +2,6 @@ import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import { OPS_REVERSAL_STATES, type OpsReversalState } from '@intafaced/contracts/ops-ledger-reversals';
 
-/**
- * Reversal requests (OPS-ledger-desk-02): the intent row written before anything else, and what the ledger answered. The
- * reversing transaction itself is in the ledger; a row here records what svc-ops asked for, who approved it, and the
- * answer, so a lost reply is sent again under the same key and body and never under a new one.
- */
-
 export interface ReversalRow {
   readonly requestNo: string;
   readonly originalTxId: string;
@@ -29,13 +23,11 @@ export interface ReversalRow {
   readonly settledAt: string | null;
 }
 
-/** The reversal of an original already known: one of ours that posted, or the one the ledger named refusing ours. */
 export interface FirstReversal {
   readonly requestNo: string;
   readonly reversingTxId: string;
 }
 
-/** What may change on a row once written. Every other column is the request as asked and approved. */
 export type ReversalPatch = Partial<
   Pick<
     ReversalRow,
@@ -64,19 +56,13 @@ export type RequestOutcome =
   { readonly kind: 'created' | 'replayed'; readonly row: ReversalRow } | { readonly kind: 'reversed'; readonly first: FirstReversal };
 
 export interface ReversalStore {
-  /**
-   * Under one lock per original: refuses when a reversal of it is known (`reversed`), returns this requester's own open
-   * intent with the same words (`replayed`), or writes a new intent with the next ordinal for the original (`created`).
-   */
   request(input: NewReversal): Promise<RequestOutcome>;
   get(requestNo: string): Promise<ReversalRow | null>;
   list(originalTxId: string, limit: number): Promise<ReversalRow[]>;
-  /** Runs `fn` with the row locked; a returned patch is written before the lock is let go. Null when there is no such row. */
   update<T>(
     requestNo: string,
     fn: (row: ReversalRow, first: FirstReversal | null) => Promise<{ patch?: ReversalPatch; result: T }>,
   ): Promise<{ result: T } | null>;
-  /** Open requests (`posting`, `pending_retry`) last sent before `before`, longest waiting first. */
   due(before: string, limit: number): Promise<string[]>;
 }
 
@@ -90,7 +76,6 @@ const firstOf = (rows: readonly ReversalRow[], originalTxId: string, except?: st
   return null;
 };
 
-/** In memory, for tests: one lock for the whole store. */
 export class MemoryReversalStore implements ReversalStore {
   private readonly rows: ReversalRow[] = [];
   private queue: Promise<unknown> = Promise.resolve();
@@ -181,7 +166,6 @@ export class MemoryReversalStore implements ReversalStore {
 const when = z.union([z.date(), z.string()]).transform((v) => new Date(v).toISOString());
 const bigintText = z.union([z.string(), z.number(), z.bigint()]).transform(String);
 
-/** One stored row, parsed where it is read: a column that changes fails here, not later. */
 const ReversalDb = z
   .object({
     request_no: bigintText,
@@ -260,7 +244,6 @@ export class SqlReversalStore implements ReversalStore {
 
   async request(input: NewReversal): Promise<RequestOutcome> {
     const outcome: RequestOutcome = await this.sql.begin(async (tx): Promise<RequestOutcome> => {
-      // One request at a time per original: the ordinal is the next one, and a known reversal is seen.
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`ops.ledger_reversal:${input.originalTxId}`}))`;
       const first = await firstIn(tx, input.originalTxId, null);
       if (first) return { kind: 'reversed', first };
@@ -308,10 +291,6 @@ export class SqlReversalStore implements ReversalStore {
     );
   }
 
-  /**
-   * The row is locked FOR UPDATE for the whole callback, including the call to identity that spends an approval (bounded by
-   * the approval client's timeout). The ledger call itself runs outside the lock, between two of these.
-   */
   async update<T>(
     requestNo: string,
     fn: (row: ReversalRow, first: FirstReversal | null) => Promise<{ patch?: ReversalPatch; result: T }>,

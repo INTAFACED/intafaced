@@ -2,11 +2,6 @@ import type { DirectDebitsReport, RampMetrics } from '@/lib/bank-service/model';
 import type { ServiceDesk } from '@/lib/bank-service/read';
 import { PartFailed } from '../part-failed';
 
-/**
- * The finance desk's bank service page (J-bank-28 #3 #4): ramp metrics and direct debit mandates, each as the partner
- * reports it. A part with no partner wired says "no data", never zero; a part that failed says why and shows nothing.
- */
-
 const ORDER_WORDS: Record<string, string> = {
   opened: 'Opened, waiting for the payer',
   approved: 'Approved by the payer',

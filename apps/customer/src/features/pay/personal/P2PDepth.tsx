@@ -1,13 +1,11 @@
 import { useNow } from '../../../shared/outside';
 import { PayDetails } from '../volt/parts';
-import { ToggleChips } from '@intafaced/ui/lit';
 import { StatusChip } from '@intafaced/ui/lit/templates';
 import type { Trade } from '../schemas';
 import { p2pDepth } from './p2p-depth-copy';
 import { orderHistoryCopy } from './order-history-copy';
-import { disputeStages, escrowView, timeLeft, type OrderAction, type OrderFilter, type StepId, type StepState } from './p2p-model';
+import { disputeStages, escrowView, timeLeft, type OrderAction, type StepId, type StepState } from './p2p-model';
 
-/** The kit's step mark for a path state: filled when done, ringed when current, hollow otherwise (the words say which). */
 function kitStep(state: StepState): 'done' | 'current' | 'todo' {
   return state === 'done' ? 'done' : state === 'current' ? 'current' : 'todo';
 }
@@ -28,8 +26,6 @@ const STATUS_KEY = {
   disputed: 'statusDisputed',
 } as const satisfies Record<Trade['status'], string>;
 
-/** An order's status in words a person uses, never the machine value. */
-/** An order's state; with the server's readable status (`trades.get`), in the order list's own words. */
 export function TradeStatus({ status, display }: { status: Trade['status']; display?: Trade['displayStatus'] }) {
   const { t } = p2pDepth.useCopy();
   const list = orderHistoryCopy.useCopy();
@@ -41,7 +37,6 @@ export function TradeStatus({ status, display }: { status: Trade['status']; disp
   );
 }
 
-/** The escrow path of one order: where it is, whose turn it is, what can be done now, and the deadline. */
 export function EscrowPath({ trade, userId }: { trade: Trade; userId: string | null }) {
   const { t, languageFor, directionFor } = p2pDepth.useCopy();
   const now = useNow(30_000);
@@ -59,7 +54,6 @@ export function EscrowPath({ trade, userId }: { trade: Trade; userId: string | n
               ? t('closedCancelled')
               : t('stepClosed');
   const stepNow = (id: StepId) => view.steps.find((step) => step.id === id)?.state === 'current';
-  // The step in progress says what is being waited for, not the name of a step that has not happened.
   const labels: Record<StepId, string> = {
     created: t('stepCreated'),
     escrowed: t('stepEscrowed'),
@@ -142,7 +136,6 @@ export function EscrowPath({ trade, userId }: { trade: Trade; userId: string | n
   );
 }
 
-/** Four stages of a dispute from what the service reports. */
 export function DisputeProgress({
   dispute,
 }: {
@@ -178,60 +171,6 @@ export function DisputeProgress({
       </ol>
       {dispute.overdue && dispute.status === 'open' ? <p className="lt-hint">{t('disputeOverdue')}</p> : null}
     </div>
-  );
-}
-
-/** Buy / sell / all and payment method for the offer board. */
-export function OfferTabs({ side, onSide }: { side: '' | 'buy' | 'sell'; onSide: (side: '' | 'buy' | 'sell') => void }) {
-  const { t } = p2pDepth.useCopy();
-  // The taker's wish is the opposite of the maker's side: a person who wants to buy takes offers where the maker sells.
-  const tabs: [string, '' | 'buy' | 'sell'][] = [
-    [t('tabAllOffers'), ''],
-    [t('tabBuy'), 'sell'],
-    [t('tabSell'), 'buy'],
-  ];
-  return (
-    <ToggleChips
-      label={t('tabAllOffers')}
-      options={tabs.map(([label, value]) => ({ value, label }))}
-      value={side}
-      onChange={(next) => next !== null && onSide(next)}
-    />
-  );
-}
-
-export function OrderFilterTabs({
-  value,
-  counts,
-  onChange,
-  note,
-}: {
-  value: OrderFilter;
-  counts: Record<OrderFilter, number>;
-  onChange: (value: OrderFilter) => void;
-  /** What the counts cover, when not only the orders loaded on the page. */
-  note?: string;
-}) {
-  const { t } = p2pDepth.useCopy();
-  const tabs: [string, OrderFilter][] = [
-    [t('ordersAll'), 'all'],
-    [t('ordersActive'), 'active'],
-    [t('ordersDisputed'), 'disputed'],
-    [t('ordersCompleted'), 'completed'],
-    [t('ordersCancelled'), 'cancelled'],
-  ];
-  return (
-    <>
-      <div data-testid="order-filters">
-        <ToggleChips
-          label={t('ordersFilterLabel')}
-          options={tabs.map(([label, key]) => ({ value: key, label: `${label} (${counts[key]})` }))}
-          value={value}
-          onChange={(next) => next !== null && onChange(next)}
-        />
-      </div>
-      <p className="lt-hint">{note ?? t('ordersCountsNote')}</p>
-    </>
   );
 }
 

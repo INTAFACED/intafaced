@@ -2,6 +2,7 @@
 // Stack: fresh
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { founderPagesOf } from './admin.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { keccak256, toHex } from 'viem';
@@ -9,11 +10,11 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { EDGE, ORIGIN, api, bestPrices, fund, journeyState, signOutBrowser, signUpInBrowser, stepState, toUnits, tool } from './stack.mjs';
 import { agePast } from './test-age.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
-import { CHAIN_ID } from './dex.mjs';
+import { CHAIN_ID, TOKEN_USD } from './dex.mjs';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
-import { venueBalance, venueForThisFile } from './venue.mjs';
+import { chainBalance, venueBalance, venueForThisFile } from './venue.mjs';
 import { call, data, openHub, operatorPair, potFunding } from './campaign-desk.mjs';
-import { chainUsd } from './chain-node.mjs';
+import { chainUsd, tokenUsdUnits } from './chain-node.mjs';
 import { rewardFunds, sumDecimal } from './reward-funds.mjs';
 import { testPasskey } from './p2p.mjs';
 import { REQUOTE_WAIT_MS } from './book-wait.mjs';
@@ -95,6 +96,11 @@ const person = (handle) => ({
 async function verifyAs(page, who, level) {
   await signIn(page, who);
   await page.goto('/verification');
+  // The request form is one tap away, in the level's own rung.
+  await page
+    .locator(`[data-testid="verification__rung"][data-level="${level.toLowerCase()}"]`)
+    .getByRole('button', { name: 'Verify to unlock', exact: true })
+    .click();
   await page.getByLabel('Level to request').selectOption({ label: level });
   await page.getByLabel('Country code').fill('DE');
   await page.getByRole('button', { name: 'Review request' }).click();
@@ -149,7 +155,7 @@ async function connectOwnWallet(page, who, privateKey) {
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey });
   await signIn(page, who);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   await page.getByRole('button', { name: 'Connect to my account' }).click();
   await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet' }).click();
@@ -300,7 +306,7 @@ test(`${J} #2 opens it with rewards in each state: owed, on hold and still open,
   stepPicture,
 }) => {
   test.setTimeout(420_000);
-  const { me } = state('me');
+  const { me, wallet } = state('me', 'wallet');
   // The pot's USDC comes from builder fees this file earns on the TEST venue: enough for #2 to #5's rewards.
   const fees = await funds.earnBuilderFees(me, 3);
   await fundPotFromFees(`TEST-${J}-2-${tag}`, fees);
@@ -312,6 +318,10 @@ test(`${J} #2 opens it with rewards in each state: owed, on hold and still open,
   // Past the TEST ceiling: INTAFACED may not owe it, so it is still open and tried again on each pass.
   const open = await liveCampaign(`TEST over the ceiling ${tag}`, { holdSeconds: 0, amount: OVER_CEILING, budget: '200' });
   await completeAll(me, [owed.id, held.id, open.id]);
+  // What the outside records hold for the connected wallet before any reward is owed: the TEST venue's own record of its
+  // account and the TEST chain's own record of the wallet's TEST USD, read straight from each, never through our door.
+  const venueBefore = await venueBalance(wallet, ASSET);
+  const chainBefore = await chainBalance(TOKEN_USD.address, wallet);
   for (const c of [owed, held, open]) await call(me, 'POST', 'tasks.claim', { campaignId: c.id });
   await expect.poll(async () => (await progressOf(me, owed.id)).reward.state, { timeout: 60_000 }).toBe('owed');
   await expect.poll(async () => (await progressOf(me, held.id)).reward.state, { timeout: 60_000 }).toBe('owed');
@@ -364,8 +374,11 @@ test(`${J} #2 opens it with rewards in each state: owed, on hold and still open,
   await expect(total(hub, 'still_open').getByTestId('rewards-total-amount')).toHaveText(`${OVER_CEILING} ${ASSET}`);
   await expect(hub.getByTestId('rewards-total')).toHaveCount(3);
   await expect(hub.getByTestId('rewards-totals')).not.toContainText(/balance|available|spendable/i);
-  // Never added into a balance: the person's ledger balance of the reward asset is what it was before any claim.
+  // Never added into a balance: the person's ledger balance of the reward asset is what it was before any claim, and
+  // neither the venue nor the chain holds an owed reward for the wallet: their own records are what they were.
   expect(await ledgerBalance(me, ASSET)).toEqual(before);
+  expect(await venueBalance(wallet, ASSET)).toEqual(venueBefore);
+  expect(await chainBalance(TOKEN_USD.address, wallet)).toBe(chainBefore);
 
   // Paid: once our builder fees are claimed and moved to our TEST rewards wallet, a reward with no hold is paid to the
   // connected wallet, and its row carries that payment's chain transaction, the same one its record names.
@@ -385,10 +398,13 @@ test(`${J} #2 opens it with rewards in each state: owed, on hold and still open,
   await expect(row(all, held.id)).toHaveAttribute('data-status', 'on_hold');
   await expect(row(all, open.id)).toHaveAttribute('data-status', 'still_open');
   await stepPicture(page);
-  const { wallet } = state('wallet');
   expect(payout.toWallet).toBe(wallet);
   expect((await chainTransfers(payout.chainTx)).filter((t) => t.to === wallet)).toHaveLength(1);
   expect(await ledgerBalance(me, ASSET)).toEqual(before);
+  // Owed and paid reconcile to the exact amount: the chain's own record of the wallet rose by the paid reward alone (the
+  // held and still-open ones are not paid yet), and the venue's record of its account never took any of it.
+  expect(await chainBalance(TOKEN_USD.address, wallet)).toBe(chainBefore + tokenUsdUnits(REWARD));
+  expect(await venueBalance(wallet, ASSET)).toEqual(venueBefore);
 });
 
 /** Paid exactly once: owed once, paid once, one row, and the row's chain transaction is the record's. */

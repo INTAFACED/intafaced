@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// At 1440x900 in the Trade layout, the drawing flyover stays a slim rail along the plot's end edge so the middle of
-// the price plot stays open for drawing while the palette is open.
 test('desk at 1440x900: the drawing flyover sits along the plot edge and leaves the middle open for drawing', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {

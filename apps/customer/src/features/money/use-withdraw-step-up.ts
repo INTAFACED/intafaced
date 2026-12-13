@@ -6,12 +6,6 @@ import { isStepUpCode, mintWithdrawToken, type WithdrawStepUpMethod } from './wi
 import { stepUpRefusalKeys, withdrawStepUpCopy } from './withdraw-step-up-copy';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-/**
- * What a "Confirm it's you" for `trade:withdraw` knows and does, whichever dialog draws it: the code typed, which way is
- * being checked, and the problem to show. The short token goes to `run` for exactly one call, as that call's own bearer,
- * and is dropped: never stored, never put in the session and never shown. A refusal of the action stays in the dialog
- * in the service's words; success calls `onDone`.
- */
 export function useWithdrawStepUp({ run, onDone }: { run: (token: string) => Promise<ApiResult<unknown>>; onDone: () => void }) {
   const { api } = useSession();
   const { t } = withdrawStepUpCopy.useCopy();
@@ -47,7 +41,6 @@ export function useWithdrawStepUp({ run, onDone }: { run: (token: string) => Pro
   }
   function withCode(event: FormEvent) {
     event.preventDefault();
-    // The dialog may sit under a caller's own form; its submit is this dialog's alone.
     event.stopPropagation();
     if (busy) return;
     if (!isStepUpCode(code)) {

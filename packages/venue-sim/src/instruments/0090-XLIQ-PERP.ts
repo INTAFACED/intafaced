@@ -3,9 +3,6 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // J-derivatives-07: a TEST perpetual of its own that the TEST venue liquidates on, so moving its mark to a position's
-    // liquidation price (/test/set-mark) reaches no other journey. Only J-derivatives-07 trades it. Priced by its TEST
-    // oracle, so a fill never moves its mark; it tracks nothing outside the simulator.
     symbol: 'XLIQ-PERP',
     kind: 'perpetual',
     baseAsset: 'XLIQ',

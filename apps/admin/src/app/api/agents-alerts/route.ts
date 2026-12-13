@@ -3,12 +3,6 @@ import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest } f
 import { parseAlertsAction } from '@/lib/agents-alerts/model';
 import { runAlerts } from '@/lib/agents-alerts/server';
 
-/**
- * The agent alert desk (AG-analytics-02, AG-guardrails-02). POST reads the rules and alerts, runs the evaluator, stores a
- * rule, reads the policy baseline, sets this environment's override or checks a rule, as the signed-in founder. One
- * route carries the desk; a refusal keeps the service's code.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' };

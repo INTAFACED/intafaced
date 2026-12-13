@@ -1,7 +1,3 @@
-/**
- * Price-line overlays on the chart: a form that adds one labelled line at a typed price, and the list of lines on this
- * market. A refused price names its reason and adds nothing; a removed line is gone from the chart at once.
- */
 import { useState, type FormEvent } from 'react';
 import { chartsCopy } from './copy';
 import { checkPriceLine, PRICE_LABEL_LIMIT, type PriceLine } from './price-lines';

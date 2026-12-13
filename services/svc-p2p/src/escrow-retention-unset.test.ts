@@ -7,13 +7,6 @@ import { parseOwnerIntegerEnv } from './fee-bps-env.js';
 import { InstrumentError, InstrumentService } from './instrument-service.js';
 import { P2pError, publishedEscrowDeadlineSeconds, publishedInstrumentRetentionDays } from './p2p-service.js';
 
-/**
- * Owner escrow clock and instrument retention are refuse-closed when unset.
- *
- * Compose used to bake `:-120` / `:-90` so env.ts default(120)/default(90)
- * looked published on every clean clone. Blank is unset; never invent hours/days.
- */
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 function p2pComposeBlock(): string {

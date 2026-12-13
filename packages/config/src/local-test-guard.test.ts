@@ -22,7 +22,6 @@ import {
 
 type Env = Record<string, string | undefined>;
 
-/** [label, APP_ENV value, allowed to run stand-ins?] */
 const ENV_MATRIX: ReadonlyArray<readonly [string, string | undefined, boolean]> = [
   ['dev', 'dev', true],
   ['test', 'test', true],
@@ -34,7 +33,6 @@ const ENV_MATRIX: ReadonlyArray<readonly [string, string | undefined, boolean]> 
 
 const withApp = (appEnv: string | undefined, rest: Env): Env => (appEnv === undefined ? { ...rest } : { ...rest, APP_ENV: appEnv });
 
-// Counsel-style list: real codes, no fixture marker. Illustrative only, not a sanctions list.
 const REAL_LIST: Env = { [SANCTIONS_REGIONS_ENV]: 'KP:programme ref,IR:programme ref', [SANCTIONS_SOURCE_ENV]: 'counsel-memo-2026-08-01' };
 
 describe('isExplicitDevOrTest', () => {

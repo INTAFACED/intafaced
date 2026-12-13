@@ -1,12 +1,3 @@
-/**
- * Scheduled host for engine ↔ ledger reconcile (A10).
- *
- * Default OFF. Same job-host pattern as candle / futures / algo jobs.
- * When enabled: builds the trade counterpart view, POSTs matching `/reconcile`,
- * auto-deletes only unfunded pending intents, and **writes nothing on refuse**.
- *
- * Refuse findings are operator alerts — stranded money is named, not "fixed".
- */
 import type { Sql } from 'postgres';
 import type { LedgerClient } from '@intafaced/ledger-client';
 import { createJobHost, type JobHost } from '../futures/job-host.js';
@@ -14,11 +5,8 @@ import type { CounterpartOrder, EngineMarketList, ReconcileReport } from './matc
 import { runEngineLedgerReconcileTick, type EngineLedgerReconcileTickResult } from './engine-ledger-reconcile.js';
 
 export interface EngineLedgerReconcileJobsConfig {
-  /** Master kill — false = host created, no intervals. */
   enabled: boolean;
-  /** Tick interval when enabled. */
   intervalMs: number;
-  /** When true (default), DELETE unfunded pending auto findings. */
   autoDeleteUnfundedPending?: boolean;
 }
 
@@ -39,7 +27,6 @@ export interface EngineLedgerReconcileJobsHandle {
   stop(): void;
 }
 
-/** Assemble the reconcile sweep. Disabled → stopped host, no intervals. */
 export function startEngineLedgerReconcileJobs(deps: EngineLedgerReconcileJobsDeps): EngineLedgerReconcileJobsHandle {
   const host = createJobHost({ onError: deps.onError });
 

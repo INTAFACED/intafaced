@@ -39,7 +39,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   return { url: container.getConnectionUri(), stop: async () => void (await container.stop()) };
 }
 
-// TEST figures, illustrative only. The guard has no defaults of its own.
 const LIMITS = JSON.stringify({ basic: { USDT: { perTx: '10', rolling24h: '15' } } });
 const REQUIRED = { PAY_WITHDRAWAL_LIMITS: 'required', PAY_WITHDRAWAL_LIMITS_BY_TIER: LIMITS };
 const basic: KycTierOf = async () => 'basic';
@@ -70,7 +69,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
     await adminStop();
   }, 30_000);
 
-  /** `null` leaves the override read unwired. */
   const money = (env: Record<string, string>, tierOf?: KycTierOf, overrideOf: LimitOverrideOf | null = noOverride) =>
     new UserMoneyService(sql, payLedgerOver(ledger), rails, {
       operatorCreditRails: ['card-sandbox'],
@@ -196,7 +194,12 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
       if (tier === undefined) return new Response('down', { status: 503 });
       return new Response(JSON.stringify({ userId, status: 'active', kycTier: tier }), { status: 200 });
     }) as typeof fetch;
-    const tierOf = createIdentityKycTierClient({ baseUrl: 'http://identity.test', internalSecret: 'x'.repeat(32), fetchImpl });
+    const tierOf = createIdentityKycTierClient({
+      s2s: undefined,
+      baseUrl: 'http://identity.test',
+      internalSecret: 'x'.repeat(32),
+      fetchImpl,
+    });
     const service = money(REQUIRED, tierOf);
     await fund(service);
     expect((await service.withdraw(request('10', 'wired'))).status).toBe('sent');
@@ -304,6 +307,7 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
       const overrideOf = createIdentityLimitOverrideClient({
         baseUrl: 'http://identity.test',
         internalSecret: 'x'.repeat(32),
+        s2s: undefined,
         fetchImpl,
         now: () => clock,
       });

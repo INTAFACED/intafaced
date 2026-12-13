@@ -1,14 +1,6 @@
-//! The ledger's own checks inside its input schemas, by the names `scripts/record-door.mjs` gives them in
-//! `door/schemas.json`: the account owner's identifier space (`accountRefSchema`'s `superRefine`, from
-//! `@intafaced/ledger-client`'s `isValidOwnerId`), the operator desk's list query (`operator-desk.ts`), an account
-//! metadata delete's revision (`operator-account-metadata.ts`), the asset registry's body (`checkBody` in
-//! `packages/contracts/src/asset-registry.ts`), and a reconciliation control's threshold, account set and lifecycle
-//! move (`packages/contracts/src/ledger-reconciliation.ts`) with svc-pay's signed decimals it reads.
-
 use service_kit::json::Json;
 use service_kit::schema::{Added, Refiner, Value};
 
-/// `UUID_OWNER_ID_PATTERN`: a lowercase canonical UUID.
 pub fn is_uuid_owner_id(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -21,7 +13,6 @@ pub fn is_uuid_owner_id(s: &str) -> bool {
         })
 }
 
-/// `PLATFORM_OWNER_ID_PATTERN`: `^[a-z][a-z0-9_-]*(:[A-Za-z0-9._-]+)*$`.
 pub fn is_platform_owner_id(s: &str) -> bool {
     let mut parts = s.split(':');
     let head = parts.next().unwrap_or("");
@@ -35,10 +26,8 @@ pub fn is_platform_owner_id(s: &str) -> bool {
         })
 }
 
-/// `UUID_OWNER_TYPES`: owners whose id is a person's (or sub-identity's) UUID.
 const UUID_OWNER_TYPES: [&str; 2] = ["user", "subaccount"];
 
-/// `isValidOwnerId(ownerType, ownerId)`.
 pub fn is_valid_owner_id(owner_type: &str, owner_id: &str) -> bool {
     if UUID_OWNER_TYPES.contains(&owner_type) {
         is_uuid_owner_id(owner_id)
@@ -47,7 +36,6 @@ pub fn is_valid_owner_id(owner_type: &str, owner_id: &str) -> bool {
     }
 }
 
-/// `describeOwnerIdSpace(ownerType)`.
 pub fn describe_owner_id_space(owner_type: &str) -> &'static str {
     if UUID_OWNER_TYPES.contains(&owner_type) {
         "a lowercase canonical UUID (identity.users.id / identity.sub_accounts.id)"
@@ -56,11 +44,8 @@ pub fn describe_owner_id_space(owner_type: &str) -> &'static str {
     }
 }
 
-/// `INT8_MAX`: the largest sequence the ledger can hold.
 const INT8_MAX: u64 = 9_223_372_036_854_775_807;
 
-/// `BigInt(text) <= max`, or none where `BigInt` throws: JavaScript's whitespace trimmed, blank is 0, `0x`/`0o`/`0b`
-/// digits, or decimal digits with one optional sign.
 fn js_bigint_at_most(text: &str, max: u64) -> Option<bool> {
     let t = service_kit::schema::js_trim(text);
     if t.is_empty() {
@@ -82,15 +67,11 @@ fn js_bigint_at_most(text: &str, max: u64) -> Option<bool> {
     if negative {
         return Some(true);
     }
-    // Past u128 is past any `max`.
     Some(u128::from_str_radix(digits, radix).is_ok_and(|n| n <= u128::from(max)))
 }
 
-/// `ASSET_DEFAULT_NETWORK_NOT_LISTED`: `parseAssetEdit` finds the issue by this message.
 pub const DEFAULT_NETWORK_NOT_LISTED: &str = "ledger.asset_default_network_not_listed";
 
-/// `checkBody(body, ctx)`: the network ids unique, the default network one of them, the actions unique. It runs only on
-/// a body whose parts parsed (zod skips it after any other issue), so every part here is the type its schema says.
 fn asset_body(v: &Value) -> Vec<Added> {
     let texts = |key: &str, field: Option<&str>| -> Vec<String> {
         v.get(key)
@@ -130,7 +111,6 @@ fn asset_body(v: &Value) -> Vec<Added> {
     issues
 }
 
-/// `/^-0(\.0+)?$/`.
 fn is_negative_zero(s: &str) -> bool {
     match s.strip_prefix("-0") {
         Some("") => true,
@@ -141,13 +121,9 @@ fn is_negative_zero(s: &str) -> bool {
     }
 }
 
-/// `OPS_CONTROL_POLICY_UNSET` and `OPS_CONTROL_STATE_ILLEGAL`, the messages a control's input refuses with.
 const POLICY_UNSET: &str = "ops.control_policy_unset";
 const STATE_ILLEGAL: &str = "ops.control_state_illegal";
 
-/// `queryAccountSetSchema`'s `superRefine`: a rail, or a venue's and partner's reports, name their accounts themselves (no
-/// owner type, no owner id prefix, no kind but `available` beside them; reports name at least one place), and a query
-/// names at least one predicate.
 fn rail_boundary(v: &Value) -> Vec<Added> {
     let set = |k: &str| !matches!(v.get(k), Value::Undefined);
     let mut issues = Vec::new();
@@ -187,8 +163,6 @@ fn rail_boundary(v: &Value) -> Vec<Added> {
     issues
 }
 
-/// `updateReconciliationControlInputSchema`'s `superRefine`: a lifecycle move travels alone with its two approval ids,
-/// and the approval ids ride with nothing else. A path lists every key it names, as the TypeScript passes them.
 fn lifecycle_alone(v: &Value) -> Vec<Added> {
     let present: Vec<&str> = match v {
         Value::Object(o) => o
@@ -237,13 +211,11 @@ fn lifecycle_alone(v: &Value) -> Vec<Added> {
     issues
 }
 
-/// The ledger's refines.
 pub struct LedgerRefines;
 
 impl Refiner for LedgerRefines {
     fn refine(&self, id: &str, v: &Value) -> Result<bool, String> {
         match id {
-            // `!q.from || !q.to || Date.parse(q.from) < Date.parse(q.to)`.
             "from_before_to" => {
                 let (from, to) = (
                     v.get("from").as_str().unwrap_or(""),
@@ -255,21 +227,16 @@ impl Refiner for LedgerRefines {
                 let parse = service_kit::time::js_date;
                 Ok(matches!((parse(from), parse(to)), (Some(a), Some(b)) if a.0 < b.0))
             }
-            // `BigInt(v) <= INT8_MAX`. zod runs it after a failed pattern too, so it sees any string.
             "seq_within_int8" => {
                 let text = v.js_string();
                 js_bigint_at_most(&text, INT8_MAX)
                     .ok_or_else(|| format!("Cannot convert {text} to a BigInt"))
             }
-            // `r >= 1` on an account metadata delete's revision: a key never set has nothing to delete.
             "revision_set" => Ok(v.as_number().is_some_and(|r| r >= 1.0)),
-            // `Object.keys(value.byAsset).length > 0` on a control's threshold: a bound with no asset bounds nothing.
             "threshold_has_assets" => {
                 Ok(matches!(v.get("byAsset"), Value::Object(o) if !o.is_empty()))
             }
-            // `!/^-0(\.0+)?$/.test(v)` on svc-pay's signed decimals: a zero is never negative.
             "not_negative_zero" => Ok(!is_negative_zero(&v.js_string())),
-            // `new Set(rows.map((row) => row.assetId)).size === rows.length` on outside snapshot/statement/report balances.
             "unique_balance_assets" => {
                 let Some(items) = v.as_array() else {
                     return Ok(false);

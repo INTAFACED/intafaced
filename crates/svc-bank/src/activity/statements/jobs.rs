@@ -1,10 +1,3 @@
-//! `statements/statement-jobs.ts`: background exports with a document centre (PF-statements-02, J-portfolio-11 #4, #5).
-//!
-//! `create` checks the request as a direct download would ([`service::plan`]) and writes one job row keyed by what was
-//! asked: the same request from the same person is the same job. The worker claims the oldest queued row, or one whose
-//! claim lapsed because its worker died, renders the file as of the moment it was asked for (`as_of`) and writes it once.
-//! Off until the worker's interval and claim lease are set: asking then refuses `bank.statement_jobs_unset`.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -19,23 +12,16 @@ use crate::db::Store;
 use crate::errors::Refusal;
 use crate::spaces::space::{at, db, pg};
 
-/// `RETRYABLE`: a claim the worker can try again after.
 const RETRYABLE: [&str; 1] = ["bank.statement_unavailable"];
-/// `STATEMENT_JOB_MAX_ATTEMPTS`.
 pub const MAX_ATTEMPTS: i32 = 5;
-/// `STATEMENT_JOBS_LIST_LIMIT`.
 pub const LIST_LIMIT: i64 = 50;
-/// `CLOCK_SKEW_MS`: how far a request's end may be past the bank's clock and still count as ended.
 const CLOCK_SKEW_MS: i64 = 5 * 60 * 1000;
-/// `startStatementJobWorker`'s `batch`: jobs made at most in one tick.
 pub const BATCH: usize = 10;
 
-/// `VIEW_COLUMNS`, with each time as epoch milliseconds.
 const VIEW_COLUMNS: &str = "id::text, user_id, report, format, from_at, to_at, asset_id, space_id, state, attempts, \
      floor(extract(epoch from as_of) * 1000)::int8, filename, content_type, sha256, signature, row_count, error_code, \
      floor(extract(epoch from created_at) * 1000)::int8, floor(extract(epoch from finished_at) * 1000)::int8";
 
-/// One row of `bank.statement_jobs` (`JobRow`), without its body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Job {
     pub id: String,
@@ -46,7 +32,6 @@ pub struct Job {
     pub to: String,
     pub asset_id: Option<String>,
     pub space_id: Option<String>,
-    /// `queued`, `rendering`, `ready` or `failed`.
     pub state: String,
     pub attempts: i32,
     pub as_of: Instant,
@@ -90,7 +75,6 @@ impl Job {
         })
     }
 
-    /// `view`: the job as `jobOutput` sends it.
     pub fn to_json(&self) -> Json {
         let opt = |v: &Option<String>| v.as_ref().map_or(Json::Null, |s| Json::str(s.clone()));
         Json::obj([
@@ -120,16 +104,12 @@ impl Job {
     }
 }
 
-/// `StatementJobsConfig`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Config {
-    /// How long a claim lasts before the job is re-queued. `None`: background exports are off.
     pub lease_ms: Option<i64>,
-    /// TEST only: how long a render waits before it writes.
     pub test_render_hold_ms: Option<i64>,
 }
 
-/// A query the TypeScript sends with plain `sql`: the store's own refusal when it cannot serve.
 fn client<T>(
     store: &Store,
     f: impl FnOnce(&mut postgres::Client) -> Result<T, Refusal>,
@@ -137,8 +117,6 @@ fn client<T>(
     run(store.pool().map_err(db)?, f)
 }
 
-/// A query whose text holds `sql.unsafe(VIEW_COLUMNS)`: a store that cannot serve refuses it naming that call, as the
-/// TypeScript's `sql` does (the fragment is made before the query is sent).
 fn client_unsafe<T>(
     store: &Store,
     f: impl FnOnce(&mut postgres::Client) -> Result<T, Refusal>,
@@ -162,12 +140,10 @@ fn jobs(rows: &[Row]) -> Result<Vec<Job>, Refusal> {
     rows.iter().map(Job::from_row).collect()
 }
 
-/// `instant`: one instant, one spelling.
 fn instant(at: &str) -> String {
     js_date(at).map(Instant::iso).unwrap_or_default()
 }
 
-/// `statementJobKey`: the business key of a request, so asking again finds the same job.
 pub fn job_key(
     report: &str,
     format: &str,
@@ -192,13 +168,10 @@ fn config<'d>(d: &'d Deps<'_>) -> &'d Config {
     &d.w.statements.jobs
 }
 
-/// `enabled`: whether background exports are switched on here.
 pub fn enabled(d: &Deps<'_>) -> bool {
     config(d).lease_ms.is_some()
 }
 
-/// `create`: refused now if the file would be, else the one job for this request (made if new). The range must have
-/// ended, give or take a clock's skew. A request whose earlier job failed is queued again on the same row.
 pub fn create(d: &Deps<'_>, user_id: &str, input: &Request, now: Instant) -> Result<Job, Refusal> {
     if !enabled(d) {
         return Err(bank(
@@ -273,7 +246,6 @@ pub fn create(d: &Deps<'_>, user_id: &str, input: &Request, now: Instant) -> Res
     })
 }
 
-/// `list`: the person's own export jobs, newest first.
 pub fn list(d: &Deps<'_>, user_id: &str) -> Result<Vec<Job>, Refusal> {
     client_unsafe(d.store(), |c| {
         let rows = c
@@ -289,7 +261,6 @@ pub fn list(d: &Deps<'_>, user_id: &str) -> Result<Vec<Job>, Refusal> {
     })
 }
 
-/// `download`: the file of one of the person's own jobs, once it is ready. Another person's job reads as not found.
 pub fn download(d: &Deps<'_>, user_id: &str, id: &str) -> Result<StatementFile, Refusal> {
     let found = client_unsafe(d.store(), |c| {
         let rows = c
@@ -318,7 +289,6 @@ pub fn download(d: &Deps<'_>, user_id: &str, id: &str) -> Result<StatementFile, 
             return None;
         }
         let nonempty = |v: &Option<String>| v.clone().filter(|s| !s.is_empty());
-        // `!row.body`: a buffer, even an empty one, is there; an empty string is not.
         Some((
             body.clone()?,
             nonempty(&job.sha256)?,
@@ -353,8 +323,6 @@ pub fn download(d: &Deps<'_>, user_id: &str, id: &str) -> Result<StatementFile, 
     })
 }
 
-/// `claim`: the oldest job no live worker holds, a queued one whose retry time has come or one whose claim lapsed,
-/// re-queued on the same row and `as_of`. A lapsed claim that has used every attempt is marked failed instead.
 pub fn claim(d: &Deps<'_>) -> Result<Option<Job>, Refusal> {
     let Some(lease) = config(d).lease_ms else {
         return Ok(None);
@@ -390,7 +358,6 @@ pub fn claim(d: &Deps<'_>) -> Result<Option<Job>, Refusal> {
     })
 }
 
-/// `current`: the job as it stands now, when this worker's claim was lost to another.
 fn current(d: &Deps<'_>, id: &str) -> Result<Job, Refusal> {
     client_unsafe(d.store(), |c| {
         let rows = c
@@ -408,7 +375,6 @@ fn current(d: &Deps<'_>, id: &str) -> Result<Job, Refusal> {
     })
 }
 
-/// Sleeps `total` in short steps, stopping early once `stop` is set; whether it slept the whole time.
 fn sleep_unless(stop: &AtomicBool, total: Duration) -> bool {
     let step = Duration::from_millis(10);
     let started = std::time::Instant::now();
@@ -421,8 +387,6 @@ fn sleep_unless(stop: &AtomicBool, total: Duration) -> bool {
     !stop.load(Ordering::SeqCst)
 }
 
-/// `renderNext`: claims and makes one job; `None` when there was nothing to claim. While it renders the claim is renewed
-/// every half lease, so a long render is never taken by a second worker; a worker that dies stops renewing.
 pub fn render_next(d: &Deps<'_>) -> Result<Option<Job>, Refusal> {
     let Some(job) = claim(d)? else {
         return Ok(None);
@@ -435,7 +399,6 @@ pub fn render_next(d: &Deps<'_>) -> Result<Option<Job>, Refusal> {
     std::thread::scope(|s| {
         s.spawn(|| {
             while sleep_unless(&done, every) {
-                // A failed renewal is dropped, as the TypeScript's `.catch(() => undefined)` drops it.
                 let _ = client(store, |c| {
                     c.execute(
                         "UPDATE bank.statement_jobs SET lease_until = now() + ($1::int8 * interval '1 millisecond')
@@ -452,8 +415,6 @@ pub fn render_next(d: &Deps<'_>) -> Result<Option<Job>, Refusal> {
     })
 }
 
-/// `make`: the file of a claimed job, written once, or the job re-queued or failed. Only the claim this worker holds is
-/// changed.
 fn make(d: &Deps<'_>, job: &Job, lease: i64) -> Result<Job, Refusal> {
     let hold = config(d).test_render_hold_ms.unwrap_or(0);
     if hold > 0 {
@@ -539,8 +500,6 @@ fn make(d: &Deps<'_>, job: &Job, lease: i64) -> Result<Job, Refusal> {
     }
 }
 
-/// One tick of `startStatementJobWorker`: makes queued jobs one at a time, at most [`BATCH`]. Off (nothing done) while
-/// background exports are off.
 pub fn tick(d: &Deps<'_>) -> Result<(), Refusal> {
     if !enabled(d) {
         return Ok(());
@@ -553,7 +512,6 @@ pub fn tick(d: &Deps<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `optionalInteger`: unset or blank is `None`; anything else must be ASCII digits within `min..=max`.
 fn optional_integer(
     name: &str,
     raw: Option<&str>,
@@ -577,17 +535,14 @@ fn optional_integer(
     })
 }
 
-/// `parseStatementJobsInterval`.
 pub fn parse_interval(raw: Option<&str>) -> Result<Option<i64>, String> {
     optional_integer("BANK_STATEMENT_JOBS_INTERVAL_MS", raw, 500, 3_600_000)
 }
 
-/// `parseStatementJobsLease`.
 pub fn parse_lease(raw: Option<&str>) -> Result<Option<i64>, String> {
     optional_integer("BANK_STATEMENT_JOBS_LEASE_MS", raw, 1_000, 3_600_000)
 }
 
-/// `parseStatementJobsTestHold`: TEST only, and refused outside an explicit dev or test process.
 pub fn parse_test_hold(
     raw: Option<&str>,
     app_env: Option<&str>,
@@ -611,7 +566,6 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
     use super::*;
 
-    // statement-jobs.db.test.ts: background export settings
     #[test]
     fn stay_off_when_unset_or_blank_and_refuse_boot_when_out_of_range() {
         assert_eq!(parse_interval(None), Ok(None));

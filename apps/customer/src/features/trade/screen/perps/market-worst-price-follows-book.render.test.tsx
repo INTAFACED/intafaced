@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// A Market worst price on the perp desk that the person never typed follows the book: picked from the order type
-// list, after Clear, after the side changes and after a review is closed, it is the best price it meets plus the 50 bps
-// slippage cap up to the moment Review is pressed, and the review sends that. A worst price the person typed stays.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
@@ -17,7 +14,6 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -26,15 +22,14 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   held: { positions: [] as unknown[] },
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
-// The module's own useFreshAsOf and useFreshStep stay: the desk's panels read their clocks through them.
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
@@ -144,7 +139,6 @@ beforeEach(() => {
   held.positions = [];
   preview.mockReset();
   run.mockReset();
-  // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,
@@ -184,7 +178,6 @@ afterEach(() => {
 function render(orders: DeskOrderDefaults = {}) {
   const mounted = (root ??= createRoot(host));
   const frame = (p: DeskParts) => p.ticket;
-  // As /trade/perps draws it (perps/index.tsx): the desk's one ticket.
   act(() =>
     mounted.render(
       <DeskViewProvider value={{ hideBalances: false, orders }}>
@@ -216,7 +209,6 @@ async function press(scope: ParentNode, text: string) {
 }
 
 const priceBox = () => field('Worst price (slippage limit)');
-/** The book moves: the ticket's poll answers with it on the next draw, and the review's fresh read too. */
 function bookAt(bid: string, ask: string) {
   mockState.best = { bid, ask };
   render();
@@ -240,12 +232,9 @@ describe('an untouched Market worst price follows the book', () => {
     render();
     await type('Size (BTC)', '0.01');
     await pickMarket();
-    // 90000 × 1.005 = 90450: the best ask plus the 50 bps cap.
     expect(priceBox().value).toBe('90450');
     bookAt('90990', '91000');
-    // 91000 × 1.005 = 91455.
     expect(priceBox().value).toBe('91455');
-    // The book is held there: the worst price stays with it.
     render();
     expect(priceBox().value).toBe('91455');
     await press(ticket(), 'Review long');
@@ -262,7 +251,6 @@ describe('an untouched Market worst price follows the book', () => {
     await press(ticket(), 'Clear');
     expect(priceBox().value).toBe('90450');
     bookAt('91990', '92000');
-    // 92000 × 1.005 = 92460.
     expect(priceBox().value).toBe('92460');
     await type('Size (BTC)', '0.01');
     await press(ticket(), 'Review long');
@@ -283,11 +271,9 @@ describe('an untouched Market worst price follows the book', () => {
     expect(previewed(1)).toMatchObject({ side: 'buy', type: 'market', price: '92460' });
     await press(review()!, 'Back');
     await press(ticket(), 'Short');
-    // 92000 bid × 0.995 = 91540: the best bid less the cap.
     bookAt('92000', '92010');
     expect(priceBox().value).toBe('91540');
     bookAt('90000', '90010');
-    // 90000 × 0.995 = 89550.
     expect(priceBox().value).toBe('89550');
     await press(ticket(), 'Review short');
     expect(previewed(2)).toMatchObject({ side: 'sell', type: 'market', price: '89550' });
@@ -298,7 +284,6 @@ describe('an untouched Market worst price follows the book', () => {
     await type('Size (BTC)', '0.01');
     await pickMarket();
     expect(priceBox().value).toBe('90450');
-    // The ask rises past the polled worst price before the next poll answers: only the read at the press knows it.
     mockState.best = { bid: '91990', ask: '92000' };
     await press(ticket(), 'Review long');
     expect(ticket().querySelector('[data-code="trade.venue.worst_price_wrong_side"]')).toBeNull();
@@ -322,7 +307,6 @@ describe('an untouched Market worst price follows the book', () => {
   });
 
   it('a size from risk on an untouched Market worst price is worked out at the bound sent, so the loss at the stop stays within the risk', async () => {
-    // A TEST builder fee of 0.5 bps, so the size can be worked out after every fee.
     deskStatus = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } };
     mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
     render();
@@ -343,13 +327,11 @@ describe('an untouched Market worst price follows the book', () => {
     });
     await type('Stop loss (optional)', '89000');
     const atPolled = risked().size!;
-    // The ask rises before the next poll answers: only the read at the press knows the bound is now 92460.
     mockState.best = { bid: '91990', ask: '92000' };
     await press(ticket(), 'Review long');
     expect(ticket().querySelector('[role="alert"]')).toBeNull();
     const asked = preview.mock.calls[0]![1] as { price: string; amount: string };
     expect(asked.price).toBe('92460');
-    // The size the ticket works out once its poll reads that same book: from the bound sent, never the polled one.
     render();
     expect(priceBox().value).toBe('92460');
     const atSent = risked();
@@ -358,8 +340,6 @@ describe('an untouched Market worst price follows the book', () => {
     expect(Number(atSent.loss)).toBeLessThanOrEqual(12);
   });
 
-  // The size worked out at the last poll's bound never refuses a Market order whose worst price follows the
-  // book; only the size at the fresh bound it sends is judged.
   it('a size from risk refused at the polled bound but whole at the fresh one is reviewed at the fresh one, never refused once', async () => {
     deskStatus = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } };
     mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
@@ -380,9 +360,7 @@ describe('an untouched Market worst price follows the book', () => {
       riskField().dispatchEvent(new Event('input', { bubbles: true }));
     });
     await type('Stop loss (optional)', '89000');
-    // At the polled bound, 90450, a loss of 1.2 USDC at a stop of 89000 buys less than one 0.001 lot.
     expect(risked().reason).toBe('below_minimum');
-    // The ask falls before the next poll answers: at the fresh bound, 89947, one lot loses less than 1.2 USDC.
     mockState.best = { bid: '89490', ask: '89500' };
     await press(ticket(), 'Review long');
     expect(ticket().querySelector('[role="alert"]')).toBeNull();

@@ -1,7 +1,6 @@
 import { type LineTotal } from './contracts';
 import { statementExtrasCopy } from './statement-extras-copy';
 
-/** Per coin, the net of a set of lines, as the bank folded them (J-bank-16 #1). The same list under a statement and on Activity. */
 export function LineTotals({ totals, testId }: { totals: readonly LineTotal[]; testId: string }) {
   const { t } = statementExtrasCopy.useCopy();
   return (

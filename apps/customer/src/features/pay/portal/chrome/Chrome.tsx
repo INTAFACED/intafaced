@@ -23,10 +23,8 @@ import { chromeCopy } from './copy';
 import { pageMatches, paymentTarget } from './search';
 import './chrome.css';
 
-/** Help articles and support requests are the app's own (`/support`, svc-support): one place for personal and business questions. */
 const SUPPORT_HREF = '/support';
 
-/** What the business pill says, from the verification status the account already reports. */
 function useBusinessStatus(): { kind: StatusKind; label: string } {
   const { t } = chromeCopy.useCopy();
   const shared = useSharedAccess();
@@ -44,7 +42,6 @@ function useBusinessStatus(): { kind: StatusKind; label: string } {
   }
 }
 
-/** The business name with its status pill. Opens the list of accounts to switch between. */
 function BusinessSwitcher() {
   const { t } = chromeCopy.useCopy();
   const status = useBusinessStatus();
@@ -81,7 +78,6 @@ function BusinessSwitcher() {
   );
 }
 
-/** The portal's pages in their groups, for the phone drawer. One item is current; lime marks only that one. */
 function SideMenu({ here, close }: { here: string; close?: () => void }) {
   const { t } = layoutCopy.useCopy();
   const { t: tc } = chromeCopy.useCopy();
@@ -103,7 +99,6 @@ function SideMenu({ here, close }: { here: string; close?: () => void }) {
   );
 }
 
-/** Phone: the same menu in a drawer from the left, with the way back to personal at the foot. */
 function PhoneMenu({ here }: { here: string }) {
   const { t } = chromeCopy.useCopy();
   const name = useSharedAccess();
@@ -133,10 +128,6 @@ function PhoneMenu({ here }: { here: string }) {
   );
 }
 
-/**
- * Search the business pages, or jump to a payment by pasting its ID. Opens from the button or Ctrl/⌘ K, closes on
- * Escape, and hands keyboard focus back to where it was.
- */
 function PortalSearch() {
   const { t } = chromeCopy.useCopy();
   const { t: tl } = layoutCopy.useCopy();
@@ -229,7 +220,6 @@ function PortalSearch() {
   );
 }
 
-/** The slim top bar inside the merchant area. It replaces the consumer bar: no market search, no Simple/Pro. */
 export function MerchantTopBar({ path, account }: { path: string; account: ReactNode }) {
   const { t } = chromeCopy.useCopy();
   return (

@@ -1,5 +1,3 @@
-// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).
-// Proves the shared-world scan on the real journey files and on planted faults. Run: node --test tooling/scripts/journey-world.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
@@ -13,7 +11,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const REAL = path.join(ROOT, JOURNEY_DIR);
 const SCRIPT = path.join(ROOT, 'tooling/scripts/journey-world.mjs');
 
-/** A journey folder in a temp dir: the real helper modules, and the journey files given (name → source). */
 function plant(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-world-'));
   for (const f of fs.readdirSync(REAL).filter((f) => f.endsWith('.mjs') && !f.endsWith('.pw.mjs')))
@@ -51,7 +48,6 @@ test('planted: the run-1247 leak. J-copy-bots-otc-30 rests a bid and holds the m
   assert.equal(cli.status, 1);
   assert.match(cli.stderr, /J-copy-bots-otc-30\.pw\.mjs: changes book, market but does not declare it/);
   assert.match(cli.stderr, /J-ops-console-08\.pw\.mjs: changes .*market.*restart|J-ops-console-08\.pw\.mjs: changes .*restart.*market/);
-  // Declared as the real files are, the same three pass.
   const fixed = plant({
     'J-copy-bots-otc-30.pw.mjs': real('J-copy-bots-otc-30.pw.mjs'),
     'J-ops-console-08.pw.mjs': real('J-ops-console-08.pw.mjs'),
@@ -73,7 +69,6 @@ test('each shared part is found directly, through a computed subcommand, and thr
   assert.deepEqual([...directWorld("tool('local-test-stack.mjs', 'restart', 'trade')")], ['restart']);
   assert.deepEqual([...directWorld("tool('local-test-stack.mjs', what, 'trade')")].sort(), ['restart', 'stack']);
   assert.deepEqual([...directWorld("tool('local-test-stack.mjs', 'age-addresses')")], ['stack']);
-  // The awaited form is the same call (#7449): a restart, never a stack script run by hand.
   assert.deepEqual([...directWorld("await toolAwaited('local-test-stack.mjs', 'start', '--only', 'ops')")], ['restart']);
   assert.deepEqual([...directWorld("tool('local-test-gates.mjs', 'risk', 'BTC/USDT')")], ['gates']);
   assert.deepEqual([...directWorld("tool('local-test-gates.mjs', 'posting-freeze', 'on')")], ['freeze']);
@@ -82,12 +77,9 @@ test('each shared part is found directly, through a computed subcommand, and thr
   assert.deepEqual([...directWorld('await me.post(`/api/v1/futures/orders/split`, body)')], ['book']);
   assert.deepEqual([...directWorld("await page.getByRole('button', { name: 'Sell BTC' }).click();")], ['book']);
   assert.deepEqual([...directWorld("await confirm.getByRole('button', { name: 'Confirm open long' }).dblclick();")], ['book']);
-  // Sent another way: through an API-key helper, a hand-built request, or a button named by a computed name.
   assert.deepEqual([...directWorld("await call('POST', '/api/v1/bots/grid', body)")], ['book']);
   assert.deepEqual([...directWorld("await withKey(key, { method: 'POST', path: '/api/v1/algo', body })")], ['book']);
   assert.deepEqual([...directWorld("await me.post('/api/v1/orders/batch', [a, b])")], ['book']);
-  // The route after a template prefix or an origin, as `fetch(`${EDGE}/api/v1/orders`, { method: 'POST' })` sends it
-  // (J-developer-03-detail #7 was missed: its file declared none).
   assert.deepEqual(
     [...directWorld("const res = await fetch(`${EDGE}/api/v1/orders`, {\n    method: 'POST',\n    headers,\n    body,\n  });")],
     ['book'],
@@ -96,10 +88,8 @@ test('each shared part is found directly, through a computed subcommand, and thr
   assert.deepEqual([...directWorld('await client.post(`${EDGE}/api/v1/futures/orders`, body)')], ['book']);
   assert.deepEqual([...directWorld("await call('POST', `${EDGE}/api/v1/algo`, body)")], ['book']);
   assert.deepEqual([...directWorld("const name = side === 'buy' ? 'Confirm buy' : 'Confirm sell';")], ['book']);
-  // A computed subcommand counts as every part it could be; a stack script run by hand counts as the stack's tools.
   assert.deepEqual([...directWorld("tool('local-test-gates.mjs', which, 'on')")].sort(), ['freeze', 'gates']);
   assert.deepEqual([...directWorld("tool('local-test-market.mjs', 'ensure')")], ['market']);
-  // Any quote counts: double quotes and a backtick template are as literal as single quotes.
   assert.deepEqual([...directWorld('tool("local-test-market.mjs", "stop")')], ['market']);
   assert.deepEqual([...directWorld("tool(`local-test-market.mjs`, 'move', 'BTC/USDT', '+7%')")], ['market']);
   assert.deepEqual([...directWorld('tool("local-test-market.mjs", "status")')], []);
@@ -109,7 +99,6 @@ test('each shared part is found directly, through a computed subcommand, and thr
     ['stack'],
   );
   assert.deepEqual([...directWorld("import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';")], []);
-  // Seeing a button, reading a book, or acting on one named account is not a change to the shared world.
   assert.deepEqual([...directWorld("await expect(page.getByRole('button', { name: 'Open long' })).toBeVisible();")], []);
   assert.deepEqual([...directWorld("await me.get('/api/v1/orders/open?symbol=BTC%2FUSDT')")], []);
   assert.deepEqual([...directWorld("await fetch(`${EDGE}/api/v1/orders/open`, { headers }); await page.goto('/x');")], []);
@@ -136,7 +125,6 @@ test('a helper passes on what the helpers it calls change, however deep', () => 
       'export function bystander() {',
       '  return 1;',
       '}',
-      // The same name as desk.mjs's openDesk, which places orders: a call by that name counts both.
       'export function openDesk() {',
       '  return 1;',
       '}',

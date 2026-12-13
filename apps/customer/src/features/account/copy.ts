@@ -1,6 +1,5 @@
-import { defineCopy, type CopyCatalog } from '../../shared/i18n';
+import { defineCopy, type CopyCatalog, type CopyMessage } from '../../shared/i18n';
 
-// Authored UI messages only. API values, identifiers, units and user content stay outside this catalog.
 const messages = {
   'view.language.partial': '{language} is selected. Some interface labels use English.',
   'view.language.fallback': '{language} is selected. English is shown where {language} interface translations are not available.',
@@ -141,14 +140,17 @@ const messages = {
   'accountroutes.a.customer.referral.tree.commission.balance.and':
     'Your referral tree, commission balance and promotion-card history aren’t connected. No reward total or payout is guessed from a visit count.',
   'view.preferences.saved.on.this.device': 'Preferences saved on this device.',
-  'view.account.sync.not.saved': 'Not saved to your account. Your choice applies on this device.',
-  'view.view': 'Display',
-  'view.choose.how.the.product.feels.on.this': 'These choices are saved on this device.',
+  'view.account.sync.not.saved': 'Not saved to your account',
+  'view.account.sync.not.saved.words': 'Your choice applies on this device.',
+  'view.view': 'Settings',
+  'view.choose.how.the.product.feels.on.this': 'Each choice is saved as you make it.',
+  'view.saved.to.account': 'Saved to your account',
+  'view.display.currency.sub': 'Home and Money show values in it',
+  'view.zone.device': 'Device',
+  'view.hide.balance.sub': 'Home, Money and Assets',
+  'view.quick.sizes.none': 'None set',
+  'view.notifications': 'Notifications',
   'view.display': 'General',
-  'view.default.view': 'Default view',
-  'view.simple': 'Simple',
-  'view.pro': 'Pro',
-  'view.default.view.hint': 'Simple shows less at a time. Pro shows everything at once. You can switch any time from the top bar.',
   'view.time.zone': 'Time zone',
   'view.charts.and.trading': 'Charts and trading',
   'view.appearance': 'Appearance',
@@ -206,7 +208,7 @@ const messages = {
   'api.records.intro': 'The keys on your account. Secrets are never shown.',
   'api.records.authority': 'Recorded scopes and mode do not confirm current access.',
   'api.records.window': 'Show',
-  'api.records.window.option': '{count} keys',
+  'api.records.window.option': { one: '{count} key', other: '{count} keys' },
   'api.records.read': 'Show keys',
   'api.records.refresh': 'Refresh records',
   'api.records.loading': 'Reading API-key records…',
@@ -411,9 +413,14 @@ const es = {
     'Tu árbol de referidos, tu saldo de comisiones y el historial de tarjetas promocionales no están conectados. No se deduce ningún total de recompensas ni pago a partir del número de visitas.',
   'view.preferences.saved.on.this.device': 'Preferencias guardadas en este dispositivo.',
   'view.display': 'General',
-  'view.view': 'Vista',
-  'view.choose.how.the.product.feels.on.this':
-    'Elige cómo se ve el producto en este dispositivo. La sincronización de preferencias entre dispositivos no está conectada.',
+  'view.view': 'Ajustes',
+  'view.choose.how.the.product.feels.on.this': 'Cada opción se guarda en cuanto la eliges.',
+  'view.saved.to.account': 'Guardado en tu cuenta',
+  'view.display.currency.sub': 'Inicio y Dinero muestran los valores en ella',
+  'view.zone.device': 'Dispositivo',
+  'view.hide.balance.sub': 'Inicio, Dinero y Activos',
+  'view.quick.sizes.none': 'Ninguno',
+  'view.notifications': 'Notificaciones',
   'view.appearance': 'Apariencia',
   'view.theme': 'Tema',
   'view.dark': 'Oscuro',
@@ -426,6 +433,8 @@ const es = {
   'view.published.translations.are.used.where.available.new':
     'Se usan las traducciones escritas disponibles. Los textos sin traducir aparecen en inglés.',
   'view.money': 'Dinero',
+  'view.account.sync.not.saved': 'No se guardó en tu cuenta',
+  'view.account.sync.not.saved.words': 'Tu elección se aplica en este dispositivo.',
   'view.hide.balance.values': 'Ocultar los saldos',
   'view.display.currency': 'Moneda de visualización',
   'view.display.currency.hint':
@@ -470,7 +479,7 @@ const es = {
   'api.records.intro': 'Lee los metadatos de las claves de tu cuenta conectada. No se incluyen secretos.',
   'api.records.authority': 'Los permisos y el modo registrados no confirman el acceso actual.',
   'api.records.window': 'Ventana de lectura',
-  'api.records.window.option': '{count} registros',
+  'api.records.window.option': { one: '{count} registro', other: '{count} registros' },
   'api.records.read': 'Leer registros de claves API',
   'api.records.refresh': 'Actualizar registros',
   'api.records.loading': 'Leyendo registros de claves API…',
@@ -531,7 +540,7 @@ const es = {
   'api.revoke.retry.local': 'Reintentar lectura local',
   'api.revoke.admission.refused':
     'No se pudo admitir la solicitud o verificar su referencia guardada. Vuelve a leer el estado guardado antes de otra revocación.',
-} satisfies Partial<Record<keyof typeof messages, string>>;
+} satisfies Partial<Record<keyof typeof messages, CopyMessage>>;
 
 const fr = {
   'view.daily.start.zoned': 'Fuseau horaire choisi · dérivé',
@@ -676,9 +685,14 @@ const fr = {
     'Ton arbre de parrainage, ton solde de commissions et l’historique des cartes promotionnelles ne sont pas connectés. Aucun total de récompenses ni paiement n’est deviné à partir d’un nombre de visites.',
   'view.preferences.saved.on.this.device': 'Préférences enregistrées sur cet appareil.',
   'view.display': 'Général',
-  'view.view': 'Affichage',
-  'view.choose.how.the.product.feels.on.this':
-    'Choisissez l’affichage du produit sur cet appareil. La synchronisation des préférences du compte n’est pas connectée.',
+  'view.view': 'Paramètres',
+  'view.choose.how.the.product.feels.on.this': 'Chaque choix est enregistré dès que vous le faites.',
+  'view.saved.to.account': 'Enregistré sur votre compte',
+  'view.display.currency.sub': 'Accueil et Argent affichent les valeurs dans cette devise',
+  'view.zone.device': 'Appareil',
+  'view.hide.balance.sub': 'Accueil, Argent et Actifs',
+  'view.quick.sizes.none': 'Aucune',
+  'view.notifications': 'Notifications',
   'view.appearance': 'Apparence',
   'view.theme': 'Thème',
   'view.dark': 'Sombre',
@@ -691,6 +705,8 @@ const fr = {
   'view.published.translations.are.used.where.available.new':
     'Les traductions écrites disponibles sont utilisées. Les textes non traduits restent en anglais.',
   'view.money': 'Argent',
+  'view.account.sync.not.saved': 'Non enregistré sur votre compte',
+  'view.account.sync.not.saved.words': 'Votre choix s’applique sur cet appareil.',
   'view.hide.balance.values': 'Masquer les soldes',
   'view.display.currency': 'Devise d’affichage',
   'view.display.currency.hint':
@@ -735,7 +751,7 @@ const fr = {
   'api.records.intro': 'Consultez les métadonnées des clés de votre compte connecté. Les secrets ne sont pas inclus.',
   'api.records.authority': 'Les portées et le mode enregistrés ne confirment pas l’accès actuel.',
   'api.records.window': 'Fenêtre de lecture',
-  'api.records.window.option': '{count} enregistrements',
+  'api.records.window.option': { one: '{count} enregistrement', other: '{count} enregistrements' },
   'api.records.read': 'Lire les enregistrements de clés API',
   'api.records.refresh': 'Actualiser les enregistrements',
   'api.records.loading': 'Lecture des enregistrements de clés API…',
@@ -797,7 +813,7 @@ const fr = {
   'api.revoke.retry.local': 'Réessayer la lecture locale',
   'api.revoke.admission.refused':
     'La demande n’a pas pu être admise ou sa référence enregistrée n’a pas été vérifiée. Relisez l’état enregistré avant une autre révocation.',
-} satisfies Partial<Record<keyof typeof messages, string>>;
+} satisfies Partial<Record<keyof typeof messages, CopyMessage>>;
 
 export const copy = defineCopy('customer.account', messages, { es, fr });
 export const t: CopyCatalog<typeof messages>['t'] = copy.t;

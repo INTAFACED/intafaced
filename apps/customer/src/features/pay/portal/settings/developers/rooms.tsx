@@ -13,7 +13,6 @@ import { SigningRoom } from './Signing';
 import { WebhooksRoom } from './Webhooks';
 import { LinkButton } from '../../volt/parts';
 
-/** The heading's one action: a link drawn as one of the kit's buttons (the keys and webhooks pages are on the kit). */
 const link = (href: string, label: string) => <LinkButton href={href}>{label}</LinkButton>;
 
 type Words = { title: string; purpose: string; action?: ReactNode };
@@ -31,12 +30,10 @@ const words: Record<string, () => Words> = {
   'developer-docs': () => ({ title: c.t('docsTitle'), purpose: c.t('docsPurpose') }),
 };
 
-/** The signed-in client, built once; a page takes it as a prop so a test can hand it a fake. */
 function Live({ children }: { children: (api: SettingsBApi) => ReactNode }) {
   return <>{children(useSettingsBApi())}</>;
 }
 
-/** A developer page on its Volt template (settings or record-list): it draws its own title row, its index and its sections. */
 const volt = (room: PortalRoom, body: (route: PortalRoute, ctx: { scopes: readonly string[] }) => ReactNode): RoomDef => ({
   header: () => words[room]!(),
   here: '/pay/developer/keys',
@@ -51,8 +48,6 @@ export const developersRooms: RoomTable = {
   'developer-endpoint': volt('developer-endpoint', (route) => <EndpointRoom endpointId={route.param ?? ''} />),
   'developer-deliveries': volt('developer-deliveries', () => <DeliveriesRoom />),
   'developer-sandbox': volt('developer-sandbox', () => <SandboxRoom />),
-  // The guide draws on its own reading template, with its own title, the developer pages as links and the account's
-  // states (DocsRoom.tsx), so it takes neither the frame's heading nor the row above.
   'developer-docs': {
     header: () => words['developer-docs']!(),
     here: '/pay/developer/keys',

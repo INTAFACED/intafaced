@@ -1,8 +1,3 @@
-//! `earn/rate-history.ts` (BK-earn-05): every rate a pool has published, from `bank.earn_rate_changes`, which is
-//! append-only. A pool's rate is written in two places only, each in one transaction with this table: the pool's
-//! create records the opening rate, and [`set_pool_rate`] records an approved change and moves the pool's `apr_bps`
-//! with it. Nothing is filled in for the time before a pool's first record.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::time::Instant;
@@ -13,7 +8,6 @@ use crate::spaces::space::{at, owner_list_limit, pg};
 
 use super::pool_not_found;
 
-/// `RateChange`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RateChange {
     pub rate_bps: i64,
@@ -21,18 +15,15 @@ pub struct RateChange {
     pub reason: Option<String>,
 }
 
-/// `RateHistory`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RateHistory {
     pub pool_id: String,
     pub current_bps: i64,
-    /// Oldest first: the newest `limit` records.
     pub changes: Vec<RateChange>,
     pub earlier: bool,
 }
 
 impl RateHistory {
-    /// `earn.rateHistory`'s answer.
     pub fn json(&self) -> Json {
         Json::obj([
             ("poolId", Json::str(self.pool_id.clone())),
@@ -57,7 +48,6 @@ impl RateHistory {
     }
 }
 
-/// `recordRateChange`: one record, inside the caller's transaction.
 pub fn record(
     c: &mut impl GenericClient,
     pool_id: &str,
@@ -78,7 +68,6 @@ pub fn record(
     Ok(())
 }
 
-/// `assertEarnRateHistoryListLimit`.
 pub fn list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(
         limit,
@@ -87,8 +76,6 @@ pub fn list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `readRateHistory`: one statement, so the pool's current rate and its records come from the same snapshot. `before`
-/// pages back: records that took effect strictly earlier.
 pub fn read(
     c: &mut impl GenericClient,
     pool_id: &str,
@@ -132,12 +119,7 @@ pub fn read(
             reason: r.try_get(3).map_err(|e| pg(&e))?,
         });
     }
-    #[allow(
-        clippy::cast_sign_loss,
-        clippy::cast_possible_truncation,
-        reason = "a page of at most 200"
-    )]
-    let page_len = page as usize;
+    let page_len = usize::try_from(page).unwrap_or(0);
     let earlier = changes.len() > page_len;
     changes.truncate(page_len);
     changes.reverse();
@@ -149,8 +131,6 @@ pub fn read(
     })
 }
 
-/// `rateForDay`: the record in force when the day began; a pool with no record pays its `apr_bps`; a day before the
-/// first record pays the first record's rate.
 pub fn rate_for_day(
     c: &mut impl GenericClient,
     pool_id: &str,
@@ -175,7 +155,6 @@ pub fn rate_for_day(
     Ok(in_force.or(first).unwrap_or(pool_bps))
 }
 
-/// What [`set_pool_rate`] answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RateSet {
     pub pool_id: String,
@@ -184,10 +163,6 @@ pub struct RateSet {
     pub previous_bps: i64,
 }
 
-/// `setPoolRate`: an approved change of a flexible pool's rate. The pool's `apr_bps` and the history record move
-/// together; the record takes effect at the database's clock, strictly after the pool's last record. One approval
-/// writes at most one record: the same approval again answers the record it wrote. `now` is the TypeScript's test
-/// clock; production passes none.
 pub fn set_pool_rate(
     tx: &mut impl GenericClient,
     pool_id: &str,
@@ -256,7 +231,6 @@ pub fn set_pool_rate(
     if previous_bps == rate_bps {
         return Err(rate_unchanged(rate_bps));
     }
-    // The pool row is locked, so no other change of this pool can land between this read and the insert.
     let clock = tx
         .query_one(
             &format!(
@@ -279,8 +253,6 @@ pub fn set_pool_rate(
         .try_get(0)
         .map_err(|e| pg(&e))?;
     if !any {
-        // A pool opened before the table has no record: record the rate it pays now first, so the day this change
-        // lands on still pays it, and the history never claims the new rate held earlier.
         record(tx, pool_id, previous_bps, effective_at, None, None)?;
         effective_at = Instant(effective_at.0 + 1);
     }
@@ -305,7 +277,6 @@ pub fn set_pool_rate(
     })
 }
 
-/// `bank.fixed_pool_rate_locked`.
 pub fn fixed_rate_locked() -> Refusal {
     refuse(
         "bank.fixed_pool_rate_locked",
@@ -313,7 +284,6 @@ pub fn fixed_rate_locked() -> Refusal {
     )
 }
 
-/// `bank.pool_rate_unchanged`.
 pub fn rate_unchanged(rate_bps: i64) -> Refusal {
     refuse(
         "bank.pool_rate_unchanged",

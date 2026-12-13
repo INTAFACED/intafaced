@@ -1,11 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { TravelRuleError } from './errors.js';
 
-/**
- * At-rest encryption for travel-rule messages (AES-256-GCM). The key is the owner's; there is no default. With no key
- * the message path refuses `travel_rule.cipher_unwired` and nothing is stored in clear. The transfer id is bound as
- * additional data, so a ciphertext moved to another transfer does not decrypt.
- */
 const TRAVEL_RULE_KEY_ENV = 'PAY_TRAVEL_RULE_MESSAGE_KEY';
 const TRAVEL_RULE_KEY_ID_ENV = 'PAY_TRAVEL_RULE_MESSAGE_KEY_ID';
 
@@ -44,10 +39,6 @@ export function createMessageCipher(keyId: string, key: Buffer): MessageCipher {
   };
 }
 
-/**
- * Both variables unset: no cipher. A key without an id, an id without a key, or a key that is not base64 for exactly
- * 32 bytes FAILS BOOT: a typo must not quietly turn encryption off.
- */
 export function loadMessageCipher(env: Record<string, string | undefined>): MessageCipher | null {
   const rawKey = env[TRAVEL_RULE_KEY_ENV]?.trim() ?? '';
   const keyId = env[TRAVEL_RULE_KEY_ID_ENV]?.trim() ?? '';

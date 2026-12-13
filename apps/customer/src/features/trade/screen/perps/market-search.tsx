@@ -8,14 +8,6 @@ import { deskMarketsCopy } from './markets-copy';
 import { deskPathOf, searchGroups, type SearchFilter, type SearchHit } from './markets-logic';
 import './markets.css';
 
-/**
- * The market search, from the redesign's symbol search: the search field, the All, Perps and Spot chips, then Recent and
- * Popular (or, once something is typed, every market it matches). Opened from + Add (signed in), pressing a row puts its
- * market on the list on screen and closes; a market already on it is greyed out. Opened from the head's magnifier, a row
- * opens its market and its add key puts it on the list (signed out, rows only open). Escape, a press outside and, with
- * nothing typed, the field's one key close it, adding nothing (the kit's popover). Opened to choose a market for something
- * else (the alert dialog's market, `kind` null), a press on any row, perp or spot, chooses it and nothing opens.
- */
 export function MarketSearch({
   anchor,
   listing,
@@ -29,16 +21,12 @@ export function MarketSearch({
   add,
   close,
 }: {
-  /** What opened it: the popover opens under it, from its start. */
   anchor: React.RefObject<HTMLElement | null>;
   listing: readonly VenueMarket[];
-  /** The desk's market kind: a hit of it opens here, one of the other kind on its own desk. Null: every hit is chosen. */
   kind: DeskKind | null;
   recent: readonly string[];
   venue: string;
-  /** The list an add key puts a market on; null: no add keys. */
   listName: string | null;
-  /** Opened from + Add: a row press adds its market and closes, never opens it. */
   adding: boolean;
   onList: (symbol: string) => boolean;
   pick: (hit: SearchHit) => void;

@@ -3,9 +3,6 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// A room's harness page (a `harness/index.html` that marks its root data-look="lit") draws the room with the app's own
-// sheets: its entry loads app/lit-look-styles, the kit's sheets in the app's order, as main.tsx does. Without them the
-// room draws unstyled and the harness's size and layout checks measure nothing real.
 const root = fileURLToPath(new URL('.', import.meta.url));
 
 function harnessPages(dir: string): string[] {

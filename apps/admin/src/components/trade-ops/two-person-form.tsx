@@ -33,11 +33,6 @@ export function Field(props: {
   );
 }
 
-/**
- * One versioned two-person write (J-cex-spot-20 #8): the fields, a check run here with svc-trade's own rule (a blank is
- * refused by name and nothing is filed), the filed request with its approval id and payload hash, and the write once a
- * second founder has approved exactly that.
- */
 export function TwoPersonForm(props: {
   room: string;
   label: string;
@@ -46,12 +41,10 @@ export function TwoPersonForm(props: {
   confirmTitle: string;
   confirmLabel: string;
   consequence: string;
-  /** The refusal the values would get, or null when they can be filed. */
   check: () => Refusal | null;
   proposeBody: () => Record<string, unknown>;
   applyBody: (approvalId: string) => Record<string, unknown>;
   canApply: boolean;
-  /** Called with the write's outcome once it is written (the room reads its state again). */
   onWritten?: (outcome: Outcome<unknown>) => void;
   children: ReactNode;
 }) {

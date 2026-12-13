@@ -1,8 +1,3 @@
-//! The wire replay. `tests/fixtures/wire-replay.golden/` is what the TypeScript router answered before it was deleted
-//! (through the production Fastify adapter, with every optional dependency left out) to every call with five inputs
-//! (valid, absent, wrong type, empty, an extra key) from five callers (anonymous, `agents:read`, a person who may
-//! execute, an operator reader, and an API key). This sends the same requests, built the same way, to the Rust door, and
-//! every answer must match byte for byte: status and body.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -26,7 +21,6 @@ use svc_agents::gateway::readiness::ReadyInput;
 const SECRET: &str = "an-agents-wire-replay-edge-secret-long-enough";
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 
-/// 2026-11-19T00:00:00Z, the TypeScript replay's fake clock.
 fn now() -> Instant {
     Instant(1_795_046_400_000)
 }
@@ -38,7 +32,6 @@ struct Caller {
     kid: Option<&'static str>,
 }
 
-/// The callers, in the recording's order.
 const CALLERS: [Caller; 5] = [
     Caller {
         name: "anon",
@@ -72,7 +65,6 @@ const CALLERS: [Caller; 5] = [
     },
 ];
 
-/// The replay's `loadCoachGrounding` throws; everything else of the advisors is left out, as the recording's.
 struct ThrowingCurriculum;
 
 impl svc_agents::advisors::grounding::Curriculum for ThrowingCurriculum {
@@ -88,7 +80,6 @@ fn replay_advisors() -> svc_agents::advisors::Advisors {
 }
 
 fn serve() -> AgentsDoor {
-    // The TypeScript replay's process: vitest sets NODE_ENV to `test`; svc-agents' vitest config and the replay the rest.
     let env: BTreeMap<String, String> = [
         ("APP_ENV", "test"),
         ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
@@ -104,7 +95,6 @@ fn serve() -> AgentsDoor {
         env,
         now,
         store: Store::Down("svc-agents: the replay has no database".to_owned()),
-        // The replay's gateway: an empty routing table and no provider registered.
         gateway: GatewaySlice::unwired("fixture-asset"),
         ready: ReadyInput::unwired(),
         metering: svc_agents::metering::Metering::unwired("USDC", 60),
@@ -118,7 +108,6 @@ fn serve() -> AgentsDoor {
     .unwrap()
 }
 
-/// `encodePrincipal` of the replay's principal, signed for DE.
 fn headers(c: &Caller) -> Vec<(String, String)> {
     let Some(scopes) = c.scopes else {
         return Vec::new();
@@ -147,7 +136,6 @@ fn headers(c: &Caller) -> Vec<(String, String)> {
     ]
 }
 
-/// `encodeURIComponent`.
 fn encode_uri_component(s: &str) -> String {
     s.bytes()
         .map(|b| {
@@ -160,7 +148,6 @@ fn encode_uri_component(s: &str) -> String {
         .collect()
 }
 
-/// tRPC's stack trace carries file paths that move with any edit; the replay records it as `<stack>`.
 fn mask_stack(body: &str) -> String {
     let key = "\"stack\":\"";
     let Some(at) = body.find(key) else {
@@ -175,7 +162,6 @@ fn mask_stack(body: &str) -> String {
     format!("{}<stack>{}", &body[..at + key.len()], &after[end..])
 }
 
-/// One request as the TypeScript replay's `hit` sends it.
 fn hit(
     door: &AgentsDoor,
     path: &str,
@@ -267,7 +253,6 @@ fn golden() -> Golden {
     g
 }
 
-/// The five inputs of a call, as the TypeScript replay builds them.
 fn inputs(valid: Option<&Json>) -> [(&'static str, Option<Json>); 5] {
     let extra = match valid {
         Some(Json::Object(o)) => {
@@ -286,7 +271,6 @@ fn inputs(valid: Option<&Json>) -> [(&'static str, Option<Json>); 5] {
     ]
 }
 
-/// Whether the door itself decides this recorded answer: a 401, a zod 400, a guard's or a person check's 403, a 404.
 fn door_decides(call: &door::Call, status: u16, body: &str) -> bool {
     let message = json::parse(body)
         .ok()

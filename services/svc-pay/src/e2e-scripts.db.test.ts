@@ -159,7 +159,6 @@ describe('svc-pay sandbox operator e2e scripts against local fixtures', { timeou
     expect(payoutReq.opts).toEqual({ mfa: true });
     expect(payoutReq.input).not.toHaveProperty('destination');
 
-    // Verify both HMAC and Ed25519 auth headers produced by live-rail-e2e.mjs against the running local router.
     for (const headers of [
       liveScript.signedHeaders(createReq.scopes, {
         ...createReq.opts,

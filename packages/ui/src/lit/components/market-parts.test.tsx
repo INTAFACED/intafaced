@@ -44,13 +44,11 @@ describe('MarketTable as a desk watchlist', () => {
   it('keeps extra figure columns marked and visible with their labels on a phone (#12596)', () => {
     const html = desk();
     expect(html).toMatch(/<td[^>]*data-extra="true"[^>]*data-label="Open interest"[^>]*>.*oi-BTC-USD/);
-    // Core cells (rank, market, mark) stay without data-extra, and plain tables' trend/volume/action do too.
     expect(html).not.toMatch(/data-extra="true"[^>]*data-label="Mark"/);
     const plain = renderToStaticMarkup(
       <MarketTable labels={labels} rows={[btc]} action={() => <a href="/t">Trade</a>} actionLabel="Trade" />,
     );
     expect(plain).not.toContain('data-extra');
-    // Phone rules keep data-extra cells out of display: none and show them labelled below the row's headline.
     const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8');
     const phone = css.slice(css.indexOf('@container room (max-width: 599px) {\n  .lt-market-table .lt-table thead'));
     const marketSection = phone.slice(0, phone.indexOf('\n/* On a phone a row of market tiles'));

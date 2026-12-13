@@ -14,14 +14,6 @@ import { AuthService } from './auth-service.js';
 import { requestIpAls } from './auth-service-ip.js';
 import { stubActionApprovals } from './privileged-dual-control.js';
 
-/**
- * Per-source caps on identity's mail-sending doors.
- *
- * Sign-up, email confirmation, login-code and password-reset/handle-recovery each cap requests per caller address
- * (the IP the edge forwards via `requestIpAls`) across distinct targets, refuse when the owner setting is blank,
- * never leak whether a target exists, and leave the per-target caps unchanged. All numbers here are TEST fixtures.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'a long enough test passphrase 2026';
 const SUBJECT_KEY = 'test-only-flow-subject-key-0123456789abcdef';
@@ -192,7 +184,6 @@ if (!available) {
       await from(callerA, () => anon().auth.loginCodeRequest({ identifier: newAddress() }));
       nowMs += 10_000;
 
-      // Third distinct target from the same caller (and its IPv4-mapped IPv6 spelling) is refused.
       const capped = await from(callerA, () => refusal(anon().auth.loginCodeRequest({ identifier: newAddress() })));
       expect(capped).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.too_many_attempts' });
       expect(capped.retryAfterSeconds).toBe(WINDOW_SECONDS - 20);
@@ -201,7 +192,6 @@ if (!available) {
       expect(mapped).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.too_many_attempts' });
       expect(sent).toHaveLength(2);
 
-      // A different caller is unaffected; its start + resend fill its own cap of 2.
       const started = await from(callerB, () => anon().auth.loginCodeRequest({ identifier: newAddress() }));
       nowMs += 61_000;
       await from(callerB, () => anon().auth.loginCodeResend({ flowId: started.flowId }));
@@ -209,13 +199,11 @@ if (!available) {
       expect(callerBCapped).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.too_many_attempts' });
       expect(sent).toHaveLength(4);
 
-      // After the window passes, caller A can sign up again.
       nowMs = T0 + WINDOW_SECONDS * 1000 + 1_000;
       await expect(from(callerA, () => anon().auth.loginCodeRequest({ identifier: newAddress() }))).resolves.toMatchObject({
         accepted: true,
       });
 
-      // Raw caller IP is never persisted in the source-attempt table (expired row for caller A was pruned on write).
       const attempts = await db.sql`SELECT * FROM mail_source_attempts`;
       expect(attempts).toHaveLength(4);
       expect(JSON.stringify(attempts)).not.toContain(callerA);
@@ -243,7 +231,6 @@ if (!available) {
       });
       expect(sent).toHaveLength(2);
 
-      // Another caller address still gets through for u3.
       await expect(from('198.51.100.21', () => api3.auth.requestEmailConfirmation())).resolves.toEqual({ accepted: true });
       expect(sent).toHaveLength(3);
     });
@@ -254,7 +241,6 @@ if (!available) {
 
       await from('203.0.113.30', () => anon().auth.loginCodeRequest({ identifier: u1.email }));
       nowMs += 10_000;
-      // An unknown target counts toward the caller's cap too, so the cap is not an existence oracle.
       await from('203.0.113.30', () => anon().auth.loginCodeRequest({ identifier: 'nobody-here@example.com' }));
       nowMs += 10_000;
 
@@ -264,10 +250,8 @@ if (!available) {
         code: 'auth.too_many_attempts',
         retryAfterSeconds: WINDOW_SECONDS - 20,
       });
-      // The unknown address is a new one, so it is mailed a sign-up code.
       expect(sent).toHaveLength(2);
 
-      // Another caller fills its cap with one request + one resend.
       const flow = await from('198.51.100.31', () => anon().auth.loginCodeRequest({ identifier: u2.email }));
       nowMs += 61_000;
       await from('198.51.100.31', () => anon().auth.loginCodeResend({ flowId: flow.flowId }));
@@ -295,7 +279,6 @@ if (!available) {
       expect(cappedHandle).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.reset_limit' });
       expect(sent).toHaveLength(2);
 
-      // Another caller is unaffected.
       await expect(from('198.51.100.41', () => anon().auth.requestPasswordReset({ email: u3.email }))).resolves.toEqual({ accepted: true });
       expect(sent).toHaveLength(3);
     });

@@ -1,9 +1,3 @@
-/**
- * The price the desk chart's bars are built from (J-charts-desk-01 #6), as the Charts room offers it: last trade, best
- * bid or mark. Last is the venue's candles; Mark is the venue's published mark history (`/venue/price-history`, the
- * room's own read); Bid has no series anywhere, so it is refused at once. A source the market does not serve (a spot
- * market has no mark) is refused with its reason, and the chart stays on last trade. The pick belongs to one market.
- */
 import { useState } from 'react';
 import { BASIS_UNPUBLISHED, PRICE_BASES, PUBLISHED_BASES, type PriceBasis } from '../../../charts';
 import { useMarkCandles } from '../../../charts';
@@ -12,21 +6,16 @@ import type { Candle } from '../../../../data/types';
 
 export { BASIS_UNPUBLISHED, PRICE_BASES };
 
-/** Why a picked source is not drawn: nobody publishes it, or the venue answered no series for this market. */
 type SourceRefusal = { basis: PriceBasis; why: 'unpublished' | 'unserved' | 'failed' };
 
 export interface DeskPriceSource {
-  /** The source the chart draws now. */
   basis: PriceBasis;
-  /** The mark candles while Mark is drawn; null on last trade or while they are read. */
   bars: readonly Candle[] | null;
-  /** Mark is picked and its candles are still being read. */
   reading: boolean;
   refusal: SourceRefusal | null;
   pick: (basis: PriceBasis) => void;
 }
 
-/** Whether a source has a series any market may serve: Last from the candles, Mark from the venue's mark history. */
 const servable = (basis: PriceBasis): boolean => PUBLISHED_BASES.includes(basis) || basis === 'mark';
 
 export function useDeskPriceSource(symbol: string, interval: ChartInterval, limit: number): DeskPriceSource {

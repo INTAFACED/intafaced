@@ -9,11 +9,6 @@ import { supportRefusal } from './record-refusal.js';
 import { requireSupportOps, type SupportService } from './support-service.js';
 import { userCopy } from './user-copy.js';
 
-/**
- * `contactChannels` is the public read: the help centre shows it to a signed-out visitor, and a blank channel is `null`, not
- * an error. `setContactChannels` is the operator write: a staff lead on a `support:ops` session plus a second-person
- * identity action approval (until `support:admin` exists), with a reason, from the revision the operator read.
- */
 export function contactProcedures(
   book: ContactBook,
   support: Pick<SupportService, 'listStaff'>,

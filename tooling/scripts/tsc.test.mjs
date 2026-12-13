@@ -1,5 +1,3 @@
-// The one type-check command (tsc.mjs): incremental, seeded from this machine's last passing check, one at a time per
-// project in a worktree; and every package's typecheck goes through it (INTAFACED/project-state#3374).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,12 +11,10 @@ import { checkerOf, planOf, threadsOf } from './tsc.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
 const WRAPPER = join(HERE, 'tsc.mjs');
-// What the wrapper runs here: tsrs off CI where installed, tsc in CI. Every test below holds for both.
 const TSRS = checkerOf() === 'tsrs' ? '.tsrs' : '';
 const temps = [];
 after(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true })));
 
-/** A git repo holding one small project at pkg/, committed. */
 function repo() {
   const root = mkdtempSync(join(tmpdir(), 'tsc-wrapper-'));
   temps.push(root);
@@ -100,7 +96,6 @@ test('a seeded new worktree checks from the last passing check, and a planted ty
     assert.notEqual(bad.status, 0, `round ${round}: the planted error fails`);
     assert.match(bad.stdout, /src\/a\.ts\(1,14\): error TS2322/, `round ${round}`);
   }
-  // A type that moves under an unchanged importer is caught there too.
   writeFileSync(join(wt, 'pkg', 'src', 'a.ts'), "export const a: string = 'one';\n");
   const moved = check(join(wt, 'pkg'));
   assert.notEqual(moved.status, 0);
@@ -132,17 +127,11 @@ test('a second check of the same project waits while the first holds it, and a d
   );
 });
 
-/**
- * A git repo holding pkg/ as apps/customer is on 20 Nov 2026 in small: a dependency whose declarations are built into
- * dist/, a file that declares globals and imports it (Chart.tsx), a file that re-exports it (trade-api.ts), and an
- * unchanged file that imports from that one (execution/fixtures.ts).
- */
 function depRepo() {
   const root = repo();
   const pkg = join(root, 'pkg');
   rmSync(join(pkg, 'src'), { recursive: true });
   mkdirSync(join(pkg, 'src'));
-  // isolatedModules as tsconfig.base.json sets it; without it TypeScript reaches the same skip only by thread timing.
   writeFileSync(
     join(pkg, 'tsconfig.json'),
     JSON.stringify({ compilerOptions: { strict: true, target: 'es2022', module: 'nodenext', isolatedModules: true }, include: ['src'] }),
@@ -166,11 +155,9 @@ const build = (pkg) => {
   writeFileSync(join(pkg, 'node_modules', 'dep', 'dist', 'index.d.ts'), 'export interface Order {\n  id: string;\n}\n');
 };
 const unbuild = (pkg) => rmSync(join(pkg, 'node_modules', 'dep', 'dist'), { recursive: true, force: true });
-/** The real compiler, no build-info: what every answer must equal. */
 const real = (cwd) =>
   spawnSync(
     process.execPath,
-    // lib/tsc.js, not bin/tsc: the patched bin/tsc runs the wrapper, which would make the reference the wrapper itself.
     [join(REPO, 'node_modules', ...(TSRS ? ['tsrs', 'bin', 'tsrs'] : ['typescript', 'lib', 'tsc.js'])), '-p', 'tsconfig.json', '--noEmit'],
     {
       cwd,
@@ -229,7 +216,6 @@ test('an error stored by an earlier check is printed only when checking its file
   assert.ok(stored, 'the failing check stored the error of src/use.ts');
   build(pkg);
   sameAsReal(pkg, 'built');
-  // Whatever left a stale answer behind (here: written in by hand), it is never repeated.
   const passing = read();
   const id = passing.fileNames.findIndex((n) => n.endsWith('src/use.ts')) + 1;
   writeFileSync(buildInfo(pkg), JSON.stringify({ ...passing, semanticDiagnosticsPerFile: [[id, stored[1]]] }));
@@ -237,12 +223,10 @@ test('an error stored by an earlier check is printed only when checking its file
   assert.equal(again.status, 0, again.stdout);
 });
 
-/** A script that runs tsc itself rather than the one command. */
 export function bareTsc(script) {
   return /(^|[\s&|;(])(npx |pnpm exec )?tsc(\s|$)/.test(script);
 }
 
-/** A tool's line that spawns tsc itself (its binary, `npx tsc`), not a comment. */
 export function spawnsTsc(line) {
   if (/^\s*(\/\/|\*|\/\*|#)/.test(line)) return false;
   return /typescript['/,\s]+(bin['/,\s]+tsc|lib['/,\s]+tsc)|BIN\(['"]tsc['"]\)|\[\s*['"]tsc['"]|\b(npx|pnpm exec) tsc\b/.test(line);
@@ -284,10 +268,6 @@ test('every package.json script and every tool runs tsc only through tooling/scr
   );
 });
 
-/**
- * The ways a builder reaches a compiler in this worktree: every `node_modules/.bin/tsc` (what `npx tsc`, `pnpm exec tsc`
- * and a package script's bare `tsc` run) and every `node_modules/typescript/bin/tsc`, at the root and in each package.
- */
 function tscEntries(root) {
   const dirs = [root];
   for (const area of ['apps', 'packages', 'services', 'tooling', 'sites', 'sdks', 'plugins'])
@@ -297,11 +277,6 @@ function tscEntries(root) {
     .filter((f) => existsSync(f));
 }
 
-/**
- * The entries that run a compiler without tooling/scripts/tsc.mjs. Each runs `--noEmit -p` on a small project of its own;
- * only the wrapper leaves a build-info in the project's node_modules/.cache/tsc. Entries that run the same file the same
- * way (pnpm writes one .bin/tsc per package, the same text at the same depth) run once.
- */
 async function plainTsc(root) {
   const entries = tscEntries(root);
   const runs = new Map();
@@ -337,7 +312,6 @@ async function plainTsc(root) {
 test('a worktree where an npx tsc would run the compiler without the wrapper is caught (planted fault, row d99)', async () => {
   const root = mkdtempSync(join(tmpdir(), 'tsc-plain-'));
   temps.push(root);
-  // pnpm's own bin before the patch: it runs the compiler itself.
   const real = join(REPO, 'node_modules', 'typescript', 'lib', 'tsc.js');
   for (const at of ['node_modules/.bin', 'apps/x/node_modules/.bin']) {
     mkdirSync(join(root, at), { recursive: true });
@@ -350,9 +324,6 @@ test('a worktree where an npx tsc would run the compiler without the wrapper is 
 });
 
 test('every tsc a builder can reach here runs tooling/scripts/tsc.mjs, whatever install wrote it (row d99)', async () => {
-  // On 22 Nov 2026 the box's earlyoom killed plain `tsc --noEmit -p .` 58 times in 76 minutes, in worktrees whose own
-  // `pnpm install` had rewritten node_modules/.bin/tsc. pnpm applies patches/typescript@<version>.patch on every install
-  // (--ignore-scripts, CI=1 and --filter included), so TypeScript's own bin/tsc runs the wrapper.
   const entries = tscEntries(REPO);
   assert.ok(entries.length > 0, 'no node_modules/.bin/tsc here: run `pnpm install`');
   const plain = await plainTsc(REPO);

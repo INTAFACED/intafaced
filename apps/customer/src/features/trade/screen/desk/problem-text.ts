@@ -4,7 +4,6 @@ import type { DeskMarket } from './market';
 import type { Problem } from './order-math';
 import { placesOf } from './text';
 
-/** A client-side order check failure as words (the rules the market publishes, before anything is sent). */
 export function problemText(problem: Problem, market: DeskMarket, t: ReturnType<typeof deskCopy.useCopy>['t']): string {
   switch (problem.kind) {
     case 'amountEmpty':

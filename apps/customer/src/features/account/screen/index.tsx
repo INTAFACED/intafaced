@@ -4,19 +4,34 @@ import { AccountRoutes } from '../AccountRoutes';
 import { accountScreenCopy } from './copy';
 import { sectionFor, sections } from './sections';
 import { isHiddenPath } from '../../../app/feature-registry';
-import { AccountOverview } from '../overview/AccountOverview';
+const clean = (path: string) => path.split('?')[0]!.replace(/\/+$/, '') || '/';
+const isAccountRoot = (path: string) => ['/uc/account', '/uc', '/account'].includes(clean(path));
+const APP_SYSTEM_PAGES = new Set([
+  '/uc/safe',
+  '/uc/safe/api-keys',
+  '/uc/safe/compromised',
+  '/uc/safe/post-quantum',
+  '/uc/safe/staff-access',
+  '/view',
+  '/uc/trade',
+  '/verification',
+]);
 
-/**
- * Account, Security, Trading permissions, Verification and Display (UI-SPEC 5.13): one docked settings panel with a
- * header bar, the section rail on the left behind a hairline, and the room beside it (on a phone, the sections sit as
- * a wrapped row under the header bar). The rooms draw with the desk's kit parts, straight in the panel (no `.legacy-room`
- * wrapper), and `account.css` lays them out.
- */
 export default function AccountScreen({ path, search }: ScreenProps) {
   const { t } = accountScreenCopy.useCopy();
-  // The account overview (issue 14390, the redesign's S23) is its own page with its own links, not a settings section.
-  if (path.split('?')[0] === '/account/investing') return <AccountOverview />;
   const here = sectionFor(path);
+  if (APP_SYSTEM_PAGES.has(clean(path)))
+    return (
+      <div data-testid="acct" data-section={here}>
+        <AccountRoutes path={`${path}${search}`} />
+      </div>
+    );
+  if (isAccountRoot(path))
+    return (
+      <div data-testid="acct" data-section="account">
+        <AccountRoutes path={`${path}${search}`} />
+      </div>
+    );
   return (
     <div data-testid="acct" className="acct" data-section={here}>
       <nav data-testid="acct-nav" className="acct-nav" aria-label={t('Settings sections')}>

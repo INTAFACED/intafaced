@@ -6,14 +6,6 @@ import { readAttachmentSetRequest } from '@/lib/support/attachments';
 import { explainAttachmentFailure } from '@/lib/support/attachments-refusal';
 import { approveAttachmentApproval, loadAttachments, proposeAttachmentApproval, setAttachments } from '@/lib/support/attachments-server';
 
-/**
- * Support attachment limits (SP-tickets-02). GET reads the five pieces an attach needs and the owner-set limits; POST sets one or more limits.
- *
- * Runs as the signed-in founder: svc-support takes the actor from the verified session and lets only a staff lead write.
- * The page names the revision it read, so a second operator's change is never overwritten unseen. Done is reported only when
- * the record svc-support returns holds a higher revision than the one sent; any other answer is "outcome unknown".
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -77,7 +69,6 @@ export async function POST(request: Request) {
   }
 
   const result = await setAttachments(session, change);
-  // The audit line names who changed which fields. It never carries the values or the reason.
   console.warn(
     JSON.stringify({
       audit: 'admin.support_attachments_set',

@@ -3,16 +3,12 @@ import { defineProcedure } from './procedure.js';
 import { amount, assetId, country, ONRAMP_METHODS, rail } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `addMoney.*`, one record per call: svc-bank mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const onramp = z.object({
   onrampId: z.string(),
   quoteId: z.string(),
   method: z.enum(ONRAMP_METHODS),
-  /** What the person receives, in `assetId`: the quote's receive amount. */
   assetId: assetIdSchema,
   amount: z.string(),
   payAmount: z.string(),
@@ -46,7 +42,6 @@ export const request = z.object({
   deliveryTx: z.string().nullable(),
 });
 
-/** Ask for money to be added. The request id is the business key: the same id and terms is the same request. */
 export const BANK_ADD_MONEY_START = defineProcedure({
   ...base,
   name: 'bank.addMoney.start',
@@ -62,13 +57,11 @@ export const BANK_ADD_MONEY_START = defineProcedure({
       method: z.enum(ONRAMP_METHODS),
       country,
       quoteId: z.string().guid().optional(),
-      /** Buy to wallet (J-dex-protocol-05 #4): the person's own wallet the partner delivers to, not a balance here. */
       walletAddress: z
         .string()
         .trim()
         .regex(/^0x[0-9a-fA-F]{40}$/)
         .optional(),
-      /** That wallet's EIP-191 signature over the request's own message (`walletDeliveryMessage`), proving it is theirs. */
       walletSignature: z
         .string()
         .trim()

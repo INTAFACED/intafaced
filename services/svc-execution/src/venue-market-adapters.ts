@@ -1,10 +1,3 @@
-/**
- * Wire `createVenueMarketDataAdapter` into OMS snapshot / markets / latency /
- * funding / borrow observation maps.
- *
- * Venue ids from EXECUTION_VENUE_IDS. Public market data only — no credentials.
- * Unknown ids skipped (no map entry).
- */
 import { createVenueMarketDataAdapter, PUBLIC_MARKET_DATA_VENUE_IDS } from '@intafaced/venue-adapter';
 import type { MarketDataAdapter } from '@intafaced/venue-contracts';
 import { marketDataAdapterBorrow } from './oms-market-borrow.js';
@@ -18,7 +11,7 @@ import type { OmsLatencyFn } from './oms-latency.js';
 import type { OmsMarketsFn } from './oms-markets.js';
 import type { OmsSnapshotFn } from './oms-snapshot.js';
 import type { ExecutionBorrowMap, ExecutionFundingMap, ExecutionLatencyMap, ExecutionMarketsMap, ExecutionSnapshotMap } from './router.js';
-import { ExecutionVenueUnknownError, parseExecutionVenueIds } from './venue-adapters.js';
+import { ExecutionVenueUnknownError } from './venue-adapters.js';
 
 type ExecutionVenueMarketWire = {
   readonly snapshot: OmsSnapshotFn;
@@ -58,7 +51,7 @@ function marketsBridge(adapter: MarketDataAdapter): OmsMarketsFn {
   };
 }
 
-export function wireMarketAdapter(adapter: MarketDataAdapter): ExecutionVenueMarketWire {
+function wireMarketAdapter(adapter: MarketDataAdapter): ExecutionVenueMarketWire {
   return {
     snapshot: marketDataAdapterSnapshot(adapter),
     markets: marketsBridge(adapter),
@@ -128,7 +121,6 @@ function buildExecutionVenueMarketMaps(
   };
 }
 
-/** EXECUTION_VENUE_IDS first; supplements unwired public MD venue ids (no credentials). */
 export function buildExecutionVenueMarketMapsWithPublicMdSupplement(
   venueIds: readonly string[],
   options: BuildExecutionVenueMarketMapsOptions = {},
@@ -169,5 +161,3 @@ export function buildExecutionVenueMarketMapsWithPublicMdSupplement(
     publicMdSupplementVenueIds,
   };
 }
-
-export { parseExecutionVenueIds };

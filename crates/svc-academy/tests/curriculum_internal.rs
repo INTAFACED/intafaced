@@ -1,8 +1,3 @@
-//! `GET /internal/curriculum`: the ports of `curriculum/internal-curriculum.test.ts`,
-//! `internal-curriculum-procedure.test.ts` and `internal-curriculum-mount.test.ts`. The shared secret bound to the
-//! empty body, the per-service keys in dual and keypair mode, replay, audience, a tampered query, a forged key, a
-//! caller off the record's list, and no fallback from a bad key to the secret. Keys are made from fixed seeds where
-//! the TypeScript generates them; what is judged is the same.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -38,7 +33,6 @@ const UNAUTHENTICATED: &str =
 
 type Headers = Vec<(String, String)>;
 
-/// A caller's key from a fixed seed: its PKCS8 private half (base64url) and its public `x`.
 fn pair(seed: u8) -> (String, String) {
     let key = SigningKey::from_bytes(&[seed; 32]);
     (
@@ -56,7 +50,6 @@ fn entry(svc: &str, x: &str) -> KeyringEntry {
     }
 }
 
-/// `kit()`: keys for svc-agents and svc-trade, and the public keyring the receiver believes.
 struct Kit {
     keys: BTreeMap<&'static str, String>,
     keyring: Vec<KeyringEntry>,
@@ -78,7 +71,6 @@ impl Kit {
         ServiceSigner::new(svc, &format!("{svc}.a"), &self.keys[svc], &self.keyring).unwrap()
     }
 
-    /// `registerInternalCurriculumRoute(app, SECRET, 'require', mode ? { verifier, mode } : undefined)`.
     fn auth(&self, mode: Option<Mode>) -> ServiceAuth {
         ServiceAuth {
             secret: SECRET.to_owned(),
@@ -95,7 +87,6 @@ impl Kit {
     }
 }
 
-/// A signer whose own keyring publishes a stranger's key under svc-agents' kid.
 fn forged() -> ServiceSigner {
     let (private, x) = pair(9);
     ServiceSigner::new(
@@ -113,7 +104,6 @@ fn v3(signer: &ServiceSigner, audience: &str, target: &str) -> Headers {
         .unwrap()
 }
 
-/// `serviceAuthHeaders(service, secret)`: v1, no body digest.
 fn v1(service: &str, secret: &str) -> Headers {
     let ts = support::now_seconds();
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
@@ -153,7 +143,6 @@ fn shared(service: &str, body: &str) -> Headers {
     support::legacy_headers(service, SECRET, body)
 }
 
-/// `ACADEMY_INTERNAL_CURRICULUM.output`, and `coachSpineIsComplete`: every spine row once, slug and title only.
 fn assert_payload(body: &str) {
     let parsed = json::parse(body).unwrap();
     let Json::Object(fields) = &parsed else {
@@ -184,8 +173,6 @@ fn assert_payload(body: &str) {
     assert!(!body.contains("\"body\""));
 }
 
-// ── internal-curriculum.test.ts: the shared secret ──────────────────────────────────────────────────────────────────
-
 #[test]
 fn refuses_unsigned_callers_and_serves_the_spine_with_the_body_bound_secret() {
     let auth = ServiceAuth::from_env(SECRET, "", "off", None, None, None).unwrap();
@@ -201,15 +188,12 @@ fn refuses_unsigned_callers_and_serves_the_spine_with_the_body_bound_secret() {
 fn require_mode_refuses_a_v1_caller_that_did_not_bind_the_empty_body() {
     let auth = ServiceAuth::from_env(SECRET, "require", "off", None, None, None).unwrap();
     assert_eq!(get(&auth, &v1("svc-agents", SECRET)), 401);
-    // Accept-both (the default) takes the same v1 call: the refusal above is the binding's, not the signature's.
     let lax = ServiceAuth::from_env(SECRET, "", "off", None, None, None).unwrap();
     assert_eq!(get(&lax, &v1("svc-agents", SECRET)), 200);
 }
 
 #[test]
 fn the_door_mounts_the_route_and_start_up_refuses_a_malformed_keyring() {
-    // index.ts mounts it: the door answers the path before any tRPC call (`door::handle_as`), from the environment
-    // `main.rs` reads (INTERNAL_SERVICE_SECRET, INTERNAL_SERVICE_BODY_BIND, S2S_AUTH_MODE and the keyring).
     let mut ports = Ports::unwired();
     ports.services = ServiceAuth::from_env(SECRET, "require", "off", None, None, None).unwrap();
     let door = AcademyDoor::new(DoorConfig {
@@ -240,14 +224,11 @@ fn the_door_mounts_the_route_and_start_up_refuses_a_malformed_keyring() {
         (refused.status, refused.body.as_str()),
         (401, UNAUTHENTICATED)
     );
-    // `s2sFromEnv` throws at load on a mode without a keyring, or a keyring it cannot read.
     assert!(ServiceAuth::from_env(SECRET, "", "dual", None, None, None).is_err());
     assert!(ServiceAuth::from_env(SECRET, "", "keypair", Some("not json"), None, None).is_err());
     assert!(ServiceAuth::from_env(SECRET, "", "sometimes", None, None, None).is_err());
     assert_eq!(internal::PATH, "/internal/curriculum");
 }
-
-// ── internal-curriculum.test.ts: per-service keys ───────────────────────────────────────────────────────────────────
 
 #[test]
 fn both_modes_serve_a_call_signed_by_svc_agents_own_key() {
@@ -350,8 +331,6 @@ fn without_a_verifier_the_door_is_the_shared_secret_door_and_refuses_an_off_list
     assert_eq!(get(&auth, &shared("svc-trade", "")), 401);
 }
 
-// ── internal-curriculum-procedure.test.ts ───────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn the_records_accepted_sample_parses_and_each_refusal_is_the_records_one_with_its_status() {
     let auth = ServiceAuth::from_env(SECRET, "", "off", None, None, None).unwrap();
@@ -361,7 +340,6 @@ fn the_records_accepted_sample_parses_and_each_refusal_is_the_records_one_with_i
     let mut seen = Vec::new();
     for headers in [Vec::new(), shared("svc-trade", "")] {
         let (status, body) = get_at(&auth, &headers, internal::PATH);
-        // The record's one refusal: `academy.unauthenticated` → UNAUTHORIZED (401).
         assert_eq!(status, 401);
         let parsed = json::parse(&body).unwrap();
         let Some(Json::String(code)) = parsed.get("code") else {

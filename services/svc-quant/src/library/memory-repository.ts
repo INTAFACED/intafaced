@@ -9,7 +9,6 @@ import type {
   StoredReview,
 } from './repository.js';
 
-/** The in-memory library unit tests use. Production runs on Postgres (library.pg.test.ts). */
 export function createMemoryLibraryRepository(): LibraryRepository {
   const listings: StoredListing[] = [];
   const access: StoredAccess[] = [];

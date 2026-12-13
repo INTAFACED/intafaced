@@ -618,8 +618,6 @@ test('manual refresh rejects a held linked import in the same turn and fresh cur
     retainedRefresh();
     window.__moduleProof.hold = false;
     window.__moduleProof.held.shift()();
-    // Drain the actual Vite preload/module fulfillment chain within the same
-    // event turn; React's scheduled render must still be pending below.
     for (let turn = 0; turn < 32; turn++) await Promise.resolve();
     return {
       createdInSameTurn: window.__chartProof.created - before,

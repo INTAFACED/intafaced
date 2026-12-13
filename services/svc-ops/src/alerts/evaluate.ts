@@ -5,14 +5,12 @@ import { breaches, type SignalReading } from './signals.js';
 export interface InstanceState {
   readonly state: OpsAlertState;
   readonly health: OpsAlertHealth;
-  /** Episode counter: +1 each time the instance opens. Not a clock. */
   readonly epoch: number;
   readonly pendingSince: string | null;
   readonly firingSince: string | null;
   readonly lastEvaluatedAt: string;
   readonly lastValue: string | null;
   readonly lastCode: string | null;
-  /** The rule said "keep last" and this check was unhealthy: the state shown is the previous one. */
   readonly kept: boolean;
 }
 
@@ -26,10 +24,6 @@ export interface StepResult {
   readonly transitions: readonly AlertTransition[];
 }
 
-/**
- * One instance per rule today, so editing a rule's labels or retiring it can never strand an open alert under a key nobody evaluates.
- * Label dimensions would add instances; each would then close with its rule.
- */
 export function instanceOf(ruleId: string): string {
   return createHash('sha256').update(`alert-rule:${ruleId}`).digest('hex');
 }
@@ -51,10 +45,6 @@ const INITIAL = (at: string): InstanceState => ({
   kept: false,
 });
 
-/**
- * One evaluation, pure. normal -> pending (condition holds, waiting out the pending period) -> firing; back to normal when it stops
- * holding. A check that errors or returns no data follows the rule's own handling, which defaults to alerting (fail closed).
- */
 export function step(rule: OpsAlertRule, prev: InstanceState | null, reading: SignalReading, at: string): StepResult {
   const base = prev ?? INITIAL(at);
   const health: OpsAlertHealth = reading.status === 'ok' ? 'ok' : reading.status;
@@ -73,7 +63,6 @@ export function step(rule: OpsAlertRule, prev: InstanceState | null, reading: Si
   else if (handling === 'normal') breached = false;
   else {
     const result = reading.status === 'ok' ? breaches(rule.condition.operator, reading.value, rule.condition.threshold) : null;
-    // A value that cannot be compared is an unreadable check, not a healthy one.
     if (result === null) {
       return step(rule, prev, { status: 'error', code: 'ops.alert_signal_value_invalid' }, at);
     }
@@ -114,10 +103,6 @@ export function step(rule: OpsAlertRule, prev: InstanceState | null, reading: Si
   return { next, changed: prev === null || prev.state !== state || prev.health !== health || prev.kept, transitions };
 }
 
-/**
- * Closes an open instance whose rule was paused or retired: a resolved event for a firing alert, state back to normal. Without this an
- * alert would stay open under a rule that is no longer evaluated. Resuming starts a fresh episode.
- */
 export function close(prev: InstanceState, at: string): StepResult | null {
   if (prev.state === 'normal') return null;
   const next: InstanceState = {

@@ -10,14 +10,10 @@ import {
   checkoutMethodsSavedSchema,
 } from './merchant-checkout-methods.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `merchantCheckoutMethods.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 const RULE_BOUNDS = 'a rule asset is named exactly when a minimum or a maximum is';
 
-/** Every catalogue method once, on and with no bounds: a save the service accepts. */
 const SAMPLE_RULES: readonly CheckoutMethodRule[] = CHECKOUT_METHODS.map((method) => ({
   method,
   enabled: true,

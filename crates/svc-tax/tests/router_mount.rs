@@ -73,8 +73,6 @@ fn the_door_does_not_literal_stamp_custodial_false() {
     assert!(!src.contains("custodial"));
 }
 
-// svc-tax router
-
 #[test]
 fn a_blank_map_export_pack_is_unmapped() {
     precondition(

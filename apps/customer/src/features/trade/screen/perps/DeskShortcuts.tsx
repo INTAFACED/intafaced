@@ -1,12 +1,3 @@
-/**
- * The desk's keyboard shortcuts, in groups: the keys that work today, each where it works, under the switch that turns
- * every desk key off but Ctrl or ⌘ with / (the account's `deskKeys`, also in Settings → Display). A key with a Change
- * button is one the person can change or take away (desk-keys.ts, kept with the account): the next press is the new key,
- * refused when the browser or a fixed desk key keeps it, or another action holds it (named, never swapped). The trading
- * keys and the Settings key are `trading-keys.ts`. Opened from the settings
- * menu and from the top bar's Hotkeys entry; its groups are a rail down its start, the chosen group's keys beside it. The full chart's view keys are `chart-keys.ts`; the drawing keys are the
- * drawing tools' own (`charts/drawings/useDrawings.ts`).
- */
 import { Fragment, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
@@ -28,16 +19,12 @@ import {
 } from './desk-keys';
 import { MODIFIERS } from './modifier-keys';
 
-/** Every word without a value to fill in. */
 type Key = PlainSettingsKey;
 type Tab = 'general' | 'trading' | 'chart';
 
-/** One shortcut: its words, and the ways to press it (each a list of keys pressed together). */
 interface Shortcut {
-  /** Its words; the flatten key's name the market it acts on. */
   what: Key | 'Key flatten';
   ways: readonly (readonly string[])[];
-  /** The action whose key this is, when a person can change it: its key is then the person's own, not `ways`. */
   action?: DeskKeyAction;
 }
 interface Group {
@@ -122,10 +109,6 @@ const TABS: readonly { id: Tab; label: Key }[] = [
   { id: 'chart', label: 'Tab chart' },
 ];
 
-/**
- * `keyMarket`: the market the trading keys act on now (the chart, ladder or asset panel in use, else the desk's).
- * `returnTo`: where focus goes back to when the sheet closes.
- */
 const TAB_IDS = TABS.map((item) => item.id);
 
 export function ShortcutsDialog({
@@ -174,7 +157,6 @@ export function ShortcutsDialog({
         return t('Key refused modified');
     }
   };
-  /** The recording key's own press: it never reaches the desk's keys, the dialog's Esc or the shortcuts' own key. */
   const record1 = (action: DeskKeyAction) => (e: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (e.key === 'Tab') return;
     e.preventDefault();
@@ -300,7 +282,6 @@ export function ShortcutsDialog({
   );
 }
 
-/** Each changeable action's words in the list. */
 const ACTION_ROWS: Record<DeskKeyAction, Key | 'Key flatten'> = {
   buyMarket: 'Key buy market',
   sellMarket: 'Key sell market',
@@ -314,10 +295,6 @@ const ACTION_ROWS: Record<DeskKeyAction, Key | 'Key flatten'> = {
   newLayout: 'Key new layout',
 };
 
-/**
- * One changeable key: its keys drawn as today, the whole of them one key that takes the next press (the row keeps the
- * redesign's one line). While it waits, the key says so; Delete or Backspace takes the action's key away, Esc keeps it.
- */
 function BoundRow({
   action,
   bound,

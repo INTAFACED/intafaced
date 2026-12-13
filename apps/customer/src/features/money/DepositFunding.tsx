@@ -21,17 +21,14 @@ import {
   type DepositNetworkView,
 } from './deposit-reads';
 
-/** The networks custody published for one asset. Empty when the asset is not published at all. */
 function networksFor(catalogue: DepositCatalogue | null, asset: string): readonly DepositNetworkView[] {
   return catalogue?.assets.find((row) => row.assetId === asset)?.networks ?? [];
 }
 
-/** The networks of one asset the owner switched off. */
 function haltedFor(catalogue: DepositCatalogue | null, asset: string): readonly DepositHaltedView[] {
   return catalogue?.halted?.filter((row) => row.assetId === asset) ?? [];
 }
 
-/** The bank refuses its reads to a person who has not finished verification (any code the app reads as "verify first"). */
 const needsVerification = (catalogue: Resource<DepositCatalogue>) =>
   catalogue.status === 'failed' && classifyRefusal(catalogue.failure.code) === 'verify';
 
@@ -43,7 +40,6 @@ type Props = {
   reload: () => void;
 };
 
-/** The network chooser. An asset with several networks shows none chosen until the person picks one. */
 export function DepositNetworkPicker({ asset, catalogue, networkId, onNetwork, reload }: Props) {
   const { t } = depositCopy.useCopy();
   const why = useId();
@@ -102,16 +98,11 @@ export function DepositNetworkPicker({ asset, catalogue, networkId, onNetwork, r
   );
 }
 
-/**
- * The address panel. Nothing is requested until a network is chosen and the loss warning is confirmed, so no address is issued
- * for a pair the person did not pick. The address is the one the bank stores for this person, asset and network.
- */
 export function DepositAddressPanel({ asset, catalogue, networkId }: Omit<Props, 'onNetwork' | 'reload'>) {
   const { t } = depositCopy.useCopy();
   const { api } = useSession();
   const network = catalogue.status === 'ready' ? networksFor(catalogue.data, asset).find((row) => row.id === networkId) : undefined;
   const off = catalogue.status === 'ready' ? haltedFor(catalogue.data, asset).find((row) => row.networkId === networkId) : undefined;
-  // The decimal places the supported asset list gives the asset, as the bank reports them; not shown when it reports none.
   const precision = catalogue.status === 'ready' ? catalogue.data.assets.find((row) => row.assetId === asset)?.precision : undefined;
   return (
     <DepthPanel title={t('addressTitle')}>
@@ -181,7 +172,6 @@ export function DepositAddressPanel({ asset, catalogue, networkId }: Omit<Props,
   );
 }
 
-/** The app's own "verify first" words and link, so this room says what every other room says. */
 function VerifyFirst({ code }: { code: string }) {
   const words = refusalCopy(code);
   return (
@@ -197,7 +187,6 @@ function VerifyFirst({ code }: { code: string }) {
   );
 }
 
-/** What the service published about one network, as written, plus the standard wrong-network line. Empty lists add nothing. */
 function NetworkNotes({ asset, network }: { asset: string; network: DepositNetworkView }) {
   const { t } = depositCopy.useCopy();
   const groups = [
@@ -233,7 +222,6 @@ function IssuedAddress({
   asset: string;
   network: DepositNetworkView;
   issue: () => Promise<{ ok: true; data: DepositAddressView } | { ok: false }>;
-  /** Shown under the address once it is on screen: the person's other addresses for this pair. */
   after?: ReactNode;
 }) {
   const { t } = depositCopy.useCopy();

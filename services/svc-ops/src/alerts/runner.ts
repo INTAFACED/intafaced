@@ -4,7 +4,6 @@ import type { AlertRuleStore } from './rules.js';
 import type { SignalReader } from './signals.js';
 import type { AlertEventName, AlertStateStore } from './state-store.js';
 
-/** The part of the event bus the publisher needs; `@intafaced/events` bus implementations satisfy it. */
 export interface AlertBus {
   publish(name: AlertEventName, payload: never, opts: { idempotencyKey: string }): Promise<unknown>;
 }
@@ -14,7 +13,6 @@ export interface EvaluatorDeps {
   readonly state: AlertStateStore;
   readonly signals: SignalReader;
   readonly now?: () => string;
-  /** When set, a completed cycle appends one pipeline beat. A thrown cycle writes nothing. */
   readonly desk?: Pick<AlertDeskStore, 'recordHeartbeat'>;
 }
 
@@ -24,10 +22,6 @@ export interface TickReport {
   readonly resolved: number;
 }
 
-/**
- * Evaluates every live, unpaused rule whose interval has passed. State, history and the announcing events commit together under
- * a per-instance lock, so a restart re-reads the stored state: no firing alert is lost and none is announced twice.
- */
 export class AlertEvaluator {
   private readonly now: () => string;
   constructor(private readonly deps: EvaluatorDeps) {
@@ -46,7 +40,6 @@ export class AlertEvaluator {
         else resolved += 1;
     };
     for (;;) {
-      // Retired rules are listed too: one that was firing when it was retired is closed here.
       const page = await this.deps.rules.list({ includeRetired: true, limit: 200, ...(cursor ? { after: cursor } : {}) });
       const stored = await this.deps.state.states(page.map((r) => r.id));
       for (const rule of page) {
@@ -60,7 +53,6 @@ export class AlertEvaluator {
           continue;
         }
         const startedAt = Date.parse(this.now());
-        // Cheap pre-check outside the lock, so a rule that is not due costs no signal read; the lock re-checks against the stored state.
         if (!isDue(rule, prev, startedAt)) continue;
         const reading = await this.deps.signals.read(rule.signal);
         const at = this.now();

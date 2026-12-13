@@ -38,7 +38,6 @@ describe('lifecycle and phase', () => {
     const late = TEST_NOW + 31_000;
     expect(phaseOf(TEST_QUOTES.open, late)).toBe('open-late');
     expect(allowedActions('open-late')).toEqual(['check']);
-    // A bound quote is settled whatever the clock says: the hold is already placed.
     expect(phaseOf(TEST_QUOTES.bound, late)).toBe('bound');
   });
 });

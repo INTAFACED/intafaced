@@ -1,16 +1,6 @@
 import type { HaltState, SyncFailure } from './indexer.js';
 import { lastErrorRefusesServing, lastErrorServingReason } from './serving.js';
 
-/**
- * Readiness answer for a projection that may have halted or whose last pass
- * named a reason the book cannot be trusted as live.
- *
- * Extracted so tests can lock the contract without booting Fastify + Postgres:
- * a halted indexer leaves the rotation (503), a chain-door / startHeight lastError
- * does the same, a live one answers ready when the database check passes.
- * `/health` stays separate — liveness is "the process is up"; readiness is
- * "trust this book".
- */
 export type ReadyAnswer =
   | { readonly httpStatus: 200; readonly body: { readonly ready: true } }
   | {

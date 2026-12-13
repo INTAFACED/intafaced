@@ -1,7 +1,6 @@
-import { defineCopy } from '../../../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../../../shared/i18n';
 import { registerRefusals } from '../../refusal';
 
-/** Words only the reports and exports pages use. Plain English: what happened, why, what to do next. */
 const en = {
   reportsTitle: 'Reports',
   reportsPurpose: 'Every report INTAFACED can build from your account’s own records, and when you last made one.',
@@ -16,7 +15,8 @@ const en = {
   colFilters: 'You can filter by',
   colColumns: 'Columns',
   colLastReport: 'Your newest file',
-  columnCount: '{n} columns',
+  columnCount: '{count} columns',
+  columnCountOne: '1 column',
   filterDates: 'dates',
   filterStatus: 'status',
   filterAsset: 'asset',
@@ -47,7 +47,8 @@ const en = {
   assetLabel: 'Asset',
   assetHint: 'Optional. For example USDT. Leave blank for every asset.',
   columnsTitle: 'Columns',
-  allColumns: 'All {n} columns',
+  allColumns: 'All {count} columns',
+  allColumnsOne: 'The 1 column',
   feeLevelHidden: 'Your role gets the fee amount but not the pricing level behind it.',
   errRange: 'The last day must be on or after the first day.',
   errNoColumns: 'Choose at least one column.',
@@ -108,8 +109,7 @@ const en = {
   deleteReview: 'The file is deleted and can no longer be downloaded. The report itself can be requested again.',
 } as const;
 export const reportsCopy = defineCopy('pay.portal.settings.reports', en);
-/** The wording as written, for the copy lint. */
-export const reportsMessages: Record<string, string> = en;
+export const reportsMessages: Record<string, CopyMessage> = en;
 
 registerRefusals({
   'pay.export_ledger_unconfigured': () => 'Balance reports are not set up for this account. Nothing was requested.',

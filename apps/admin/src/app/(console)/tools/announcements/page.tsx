@@ -5,7 +5,6 @@ import { requireFounderPage } from '@/lib/founder-page';
 import { requireModulePage } from '@/lib/module-page-guard';
 import { isoToZonedInput } from '@/lib/time-zone';
 
-/** Announcements (`/tools/announcements`, OPS-admin-access-08). The window is typed in the founder's own time zone. */
 export const dynamic = 'force-dynamic';
 
 const MINUTE = 60_000;
@@ -15,7 +14,6 @@ export default async function AnnouncementsPage() {
   const founder = await requireFounderPage();
   const [view, preferences] = await Promise.all([loadAnnouncements(founder), loadPreferences(founder)]);
   const timeZone = effectiveOf(preferences).timeZone.value;
-  // The form starts at this minute, for an hour; the server picks it so the first paint and the browser agree.
   const start = Math.floor(Date.now() / MINUTE) * MINUTE;
   return (
     <AnnouncementsDesk

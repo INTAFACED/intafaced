@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// The refusals step of the call-records codemod: runs the service's own tests through the newly mounted records and lists,
-// on each record still at `refusals: {}`, every named refusal its handler was seen to send, with the status it was sent
-// with (`PROCEDURE_REFUSALS_SEEN`, procedure-mount.ts). A refusal no test produces is not listed: outside tests an unlisted
-// refusal leaves as it was thrown, so the wire is the same either way, and the list never claims what no test showed.
-//
-//   node tooling/codemod/call-records/refusals.mjs --service svc-bank <record file.ts> ...
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -35,7 +29,6 @@ function main() {
   for (const file of files) {
     let src = readFileSync(file, 'utf8');
     let n = 0;
-    // One record at a time: from its `export const` to the next one.
     const blocks = src.split(/(?=^export const [A-Z0-9_]+ = defineProcedure\()/m);
     src = blocks
       .map((block) => {

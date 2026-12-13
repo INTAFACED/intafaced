@@ -1,10 +1,3 @@
-/**
- * The scopes the signed-in session actually carries. Identity signs them into the access token (`scopes` claim, see
- * `accessClaimsSchema` in packages/auth); the sign-in reply does not repeat them, so this reads that claim.
- *
- * This only decides what to draw (which controls are on). It does not prove anything: the token is not verified here
- * and every procedure checks its own scope on the service. A token that cannot be read gives `null`, which holds nothing.
- */
 export function scopesOfAccessToken(token: string | null | undefined): ReadonlySet<string> | null {
   if (!token) return null;
   const part = token.split('.')[1];

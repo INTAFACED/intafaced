@@ -83,7 +83,6 @@ describe('holdAgentKeyAttempt', () => {
     expect(await holdAgentKeyAttempt({ ...base, fetch: reply(200, { result: { data: { held: 'yes' } } }) })).toEqual({
       kind: 'unavailable',
     });
-    // An agent answer that names any other refusal, or an old approval row, is unreadable: never let through.
     expect(
       await holdAgentKeyAttempt({
         ...base,

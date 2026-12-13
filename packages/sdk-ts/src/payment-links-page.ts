@@ -1,9 +1,3 @@
-/**
- * GET /payment-links page.
- *
- * The wire body is `{ items, nextCursor }`. `nextCursor` is null on the last
- * page. An amount is a decimal string or null. A JSON number is refused.
- */
 import type { PayResponse } from './client.js';
 
 const AMOUNT = /^\d+(\.\d{1,18})?$/;
@@ -71,7 +65,6 @@ function parseLink(value: unknown, index: number): PayPaymentLink {
   };
 }
 
-/** Accept a 200 body that is a page. A bare array is refused. */
 export function parsePaymentLinkPage(body: unknown): PayPaymentLinkPage {
   if (Array.isArray(body) || !isRecord(body) || !Array.isArray(body.items) || !Object.hasOwn(body, 'nextCursor')) {
     throw new Error(PAGE_SHAPE);

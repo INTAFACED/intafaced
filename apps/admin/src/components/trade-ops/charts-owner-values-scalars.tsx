@@ -15,11 +15,6 @@ import {
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { ConfirmAction } from './confirm-action';
 
-/**
- * The five counts. Each row is one write: type the new whole number (blank clears it), then confirm with a reason. The
- * service decides the bounds and refuses an out-of-range count in words. A count that is not set refuses the customer
- * action that needs it, which is why the page says "Not set" plainly rather than showing a default.
- */
 export function ChartScalarsForm({ view, onChanged }: { view: ChartOwnerValuesView; onChanged: (next: ChartOwnerValuesView) => void }) {
   const [draft, setDraft] = useState<Record<ChartScalarKey, string>>(() => typedText(view.scalars.values));
   const [seenView, setSeenView] = useState(view);

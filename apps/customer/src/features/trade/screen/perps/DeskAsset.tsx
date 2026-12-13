@@ -36,17 +36,8 @@ import './scanner.css';
 
 const TABS = ['Summary', 'Volatility', 'Fundamentals', 'Contract', 'Whos trading'] as const;
 type Tab = (typeof TABS)[number];
-/** A spot pair's tabs: it has no contract (funding, leverage), so no Contract tab. */
 const SPOT_TABS: readonly Tab[] = TABS.filter((one) => one !== 'Contract');
 
-/**
- * The market the scanner's panels are on (the redesign's asset panel): its price and change, the venue's best bid and ask
- * under them (the same read as the ticket's), keys that bring the order
- * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, its contract, and who is
- * trading it (WhosTrading.tsx); its Fundamentals are the coin's market cap, supply and description from a public coin-data
- * source the panel names (svc-trade `facts.coin`). The tab `/trade/analytics/:pair` opens (places.ts). On a spot desk the
- * keys read Buy and Sell, and a spot pair has no contract: no Contract tab, no open interest (issue 14329).
- */
 export function DeskAsset({ test, market, toTicket }: { test: boolean; market: VenueMarket; toTicket: ChartLayers['toTicket'] }) {
   const { t } = assetCopy.useCopy();
   const names = marketsCopy.useCopy();
@@ -197,7 +188,6 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
   );
 }
 
-/** A price range as a bar with the price now marked on it, its lowest and highest under it. */
 function Range({
   title,
   range,
@@ -207,7 +197,6 @@ function Range({
 }: {
   title: string;
   range: PriceRange | null;
-  /** Why the range is missing when it is: a read still out or failed is never called a range the venue doesn't publish. */
   missing: Missing;
   price: (value: string) => string;
   year?: boolean;
@@ -241,10 +230,6 @@ function Range({
   );
 }
 
-/**
- * The latest headlines naming the coin, newest first (the redesign's Recent headlines): each its age, its words linking
- * to the article on its own site, and the site. No headline naming it, or no feed read, says so; nothing else fills in.
- */
 function RecentHeadlines({ asset, name }: { asset: string; name: string | null }) {
   const { t } = assetCopy.useCopy();
   const api = useApi();
@@ -297,10 +282,6 @@ function RecentHeadlines({ asset, name }: { asset: string; name: string | null }
   );
 }
 
-/**
- * The coin's option contracts traded in the last 24 hours on the outside options market (the redesign's "Options today"),
- * in the coin. `none`: that market lists no options on it; null: not read (yet, or the source refused), shown as unknown.
- */
 function useOptionsToday(asset: string): string | 'none' | null {
   const api = useApi();
   const { resource } = useResource((signal) => api.call(TRADE_OPTIONS_DAY_VOLUME, { asset }, { signal }), `options-volume:${asset}`);
@@ -308,7 +289,6 @@ function useOptionsToday(asset: string): string | 'none' | null {
   return resource.data.status === 'known' ? resource.data.volume : 'none';
 }
 
-/** A headline's age as the redesign's badge shows it: "48m", "3h", "2d". */
 function ageOf(publishedAt: string, now: string): string {
   const minutes = Math.max(0, Math.floor((Date.parse(now) - Date.parse(publishedAt)) / 60_000));
   if (minutes < 60) return `${minutes}m`;
@@ -316,10 +296,6 @@ function ageOf(publishedAt: string, now: string): string {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
-/**
- * The coin's market cap, supply and description, as the source publishes them, with the source and when it was read.
- * A coin the source doesn't cover, or a source that can't be read, says so: no figure is filled in.
- */
 function Fundamentals({ asset }: { asset: string }) {
   const { t } = assetCopy.useCopy();
   const api = useApi();

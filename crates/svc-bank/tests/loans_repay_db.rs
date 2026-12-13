@@ -1,31 +1,3 @@
-//! Slice `loans` against Postgres: repayment, its overlap with liquidation, lost ledger receipts and their recovery,
-//! and the loan tables' own guards. Each test is named after the TypeScript test's words, from
-//! `services/svc-bank/src/loans/`:
-//!
-//! - `repay-liquidation-one-lock.test.ts`, `repay-lost-ack-no-double-collect.test.ts`,
-//!   `repay-overlapping-once.test.ts`, `repay-public-door.test.ts`, `repay-retry-id.test.ts`,
-//!   `repay-retry-releases-collateral.test.ts`, `lost-receipt-recovery-guards.test.ts`;
-//! - `settled-needs-ledger-tx.test.ts`, `loan-bps-bounds.test.ts`, `loan-floor-blank.test.ts`,
-//!   `loan-interest-zero-principal.test.ts`, `opening-collateral-write-once.test.ts` (raw SQL on the migrated schema;
-//!   a down then up migration runs inside a transaction that rolls back);
-//! - `blank-min-principal.test.ts` (on a real database where the TypeScript recorded the SQL it would have sent).
-//!
-//! A `LoanService` call is the Rust function it became; a router call goes through the door. A TypeScript test that
-//! wraps `ledger.post` is the [`Tap`] here, which wraps the kit's book the same way (fail before it, lose the answer
-//! after it, or park after it). Two calls "in flight together" run on two threads, each with its own pool, as two
-//! replicas would.
-//!
-//! Not ported, because they read TypeScript source text, not behaviour:
-//! - `repay-public-door.test.ts` › "repay loads the loan before recipes.loanRepay" and "public door looks up the loan
-//!   before repay" (string positions in `loan-service.ts` and `router.ts`);
-//! - `repay-retry-id.test.ts` › "repay requires eventId before nextSequence and does not mint" and "public door
-//!   requires eventId so omit is not a second loanRepay" (regexes over the same files);
-//! - the last block of `loan-floor-blank.test.ts` (the line declaring `min_principal` in `db/schema.ts` has no
-//!   `.default(` and no `.notNull(`); the rest of that test is ported.
-//!
-//! Where the Rust types close a case the TypeScript had to test (`blank-min-principal.test.ts` passes `''`, `'   '`
-//! and `null` as a floor; the Rust floor is `Option<Amount>`, so only `None` is expressible, and a numeric column cannot
-//! store `''`), the reachable case is tested and the rest is named in the test.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -64,7 +36,6 @@ fn kit() -> Option<Kit> {
     Kit::new()
 }
 
-/// The refusal a call answered; panics when it succeeded.
 fn err<T>(r: Result<T, Refusal>) -> Refusal {
     match r {
         Ok(_) => panic!("expected a refusal"),
@@ -72,7 +43,6 @@ fn err<T>(r: Result<T, Refusal>) -> Refusal {
     }
 }
 
-/// The refusal's own code: a bank error's code, or a tRPC refusal's `cause.code`.
 fn code(r: &Refusal) -> String {
     match r {
         Refusal::Trpc(t) if t.cause.is_some() => t.cause.clone().unwrap(),
@@ -80,20 +50,14 @@ fn code(r: &Refusal) -> String {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The wrapped `ledger.post`
-
 #[derive(Default)]
 struct TapState {
-    /// Fail the first post of this recipe: (recipe, after it books, message).
     fail: Option<(String, bool, String)>,
-    /// Park after the first booked post of one of these recipes, until released.
     park: Vec<String>,
     parked: bool,
     released: bool,
 }
 
-/// The TypeScript suites' `ledger.post = async (request) => ...` around the kit's book.
 struct Tap {
     book: Book,
     st: Mutex<TapState>,
@@ -108,11 +72,9 @@ impl Tap {
             cv: Condvar::new(),
         }
     }
-    /// Throw `message` on the first post of `recipe`, before it reaches the ledger.
     fn fail_before(&self, recipe: &str, message: &str) {
         self.st.lock().unwrap().fail = Some((recipe.to_owned(), false, message.to_owned()));
     }
-    /// Book the first post of `recipe`, then throw `message`.
     fn lose_after(&self, recipe: &str, message: &str) {
         self.st.lock().unwrap().fail = Some((recipe.to_owned(), true, message.to_owned()));
     }
@@ -173,7 +135,6 @@ impl Ledger for Tap {
     }
 }
 
-/// A venue whose quote waits until released, then answers as the market maker.
 #[derive(Default)]
 struct HeldQuote {
     st: Mutex<(bool, bool)>,
@@ -212,7 +173,6 @@ impl Venue for HeldQuote {
     }
 }
 
-/// The kit's dependencies with another pool, ledger or venue.
 fn deps<'a>(
     k: &'a Kit,
     store: &'a Store,
@@ -234,7 +194,6 @@ fn deps<'a>(
     }
 }
 
-/// Sessions of this database waiting on a lock, other than the asking one.
 fn lock_waits(k: &Kit) -> i64 {
     k.count(
         "SELECT count(*)::int8 FROM pg_stat_activity
@@ -242,11 +201,6 @@ fn lock_waits(k: &Kit) -> i64 {
     )
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Openings
-
-/// `openLoan` of `repay-liquidation-one-lock.test.ts`: a funded reserve, 1 BTC, a market maker with 100000 USDT,
-/// 5000 spare USDT on the borrower, then 1 BTC for 5000 USDT at 10000.
 fn open_for_lock(k: &Kit) -> model::Loan {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -256,7 +210,6 @@ fn open_for_lock(k: &Kit) -> model::Loan {
     k.open(&p.id, "1", "5000").unwrap().loan
 }
 
-/// `seedOpenLoan`: a funded reserve, 1 BTC, 1 BTC for 5000 USDT at 10000, at `now`.
 fn open_at(k: &Kit, now: Instant) -> model::Loan {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -279,8 +232,6 @@ fn open_at(k: &Kit, now: Instant) -> model::Loan {
     .loan
 }
 
-/// `openLoan` of `lost-receipt-recovery-guards.test.ts`: as [`open_at`] at the kit's clock, with a funded market
-/// maker, `collateral` BTC for `principal` USDT, and the product's policy changed by `policy`.
 fn open_for_recovery(
     k: &Kit,
     collateral: &str,
@@ -317,7 +268,6 @@ fn sweep_via(k: &Kit, ledger: &dyn Ledger, at: Instant) -> sweep::Swept {
     sweep::run_risk_sweep(&d, at, Some(500.0)).unwrap()
 }
 
-/// The loan's posts of one recipe (`journal().filter(reason && key includes loanId)`).
 fn posts(k: &Kit, recipe: &str, loan: &str) -> usize {
     k.ledger
         .posts(recipe)
@@ -330,7 +280,6 @@ fn all_posts(k: &Kit, recipe: &str) -> usize {
     k.ledger.posts(recipe).len()
 }
 
-/// `collections(ledger, loanId)`: the loan's repayments and sales.
 fn collections(k: &Kit, loan: &str) -> usize {
     posts(k, "loanRepay", loan) + posts(k, "loanLiquidate", loan)
 }
@@ -345,9 +294,6 @@ fn status_of(k: &Kit, table: &str, id: &str) -> (Option<String>, Option<String>)
 fn collateral(k: &Kit, l: &model::Loan) -> String {
     fmt(k.d(|d| service::collateral_of(d, l)).unwrap())
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// repay-liquidation-one-lock.test.ts › one lock covers repayment and liquidation
 
 #[test]
 fn a_repay_post_and_a_liquidation_sale_overlap_on_one_ledger_post_the_other_waits() {
@@ -406,7 +352,6 @@ fn a_repay_post_and_a_liquidation_sale_overlap_on_one_ledger_post_the_other_wait
             loan.id
         ))
         .unwrap();
-    // The overlapping pair must not collect the same principal twice.
     assert!(
         amt(&repaid) + amt(&sold) <= amt("5000"),
         "{repaid} + {sold}"
@@ -538,9 +483,6 @@ fn a_lost_liquidation_acknowledgement_stays_pending_and_repay_does_not_collect_i
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// repay-lost-ack-no-double-collect.test.ts
-
 #[test]
 fn does_not_collect_the_same_principal_again_under_a_new_event_id() {
     let Some(k) = kit() else { return };
@@ -548,12 +490,10 @@ fn does_not_collect_the_same_principal_again_under_a_new_event_id() {
     k.fund(BORROWER, "BTC", "1");
     let p = k.product();
     let loan = k.open(&p.id, "1", "5000").unwrap().loan;
-    // Spare funds so a second collection would be executable if the service allowed it.
     k.fund(BORROWER, "USDT", "5000");
     let tap = Tap::new(&k.ledger);
     tap.lose_after("loanRepay", "receipt lost after ledger commit");
     assert!(repay_via(&k, &tap, &loan.id, "5000", &uuid()).is_err());
-    // Refusing while the original outcome is reconciled is acceptable; collecting again is not.
     let _ = repay(&k, &loan.id, "5000", &uuid());
     assert_eq!(posts(&k, "loanRepay", &loan.id), 1);
     assert_eq!(
@@ -565,7 +505,6 @@ fn does_not_collect_the_same_principal_again_under_a_new_event_id() {
     );
 }
 
-/// `openLoan` of "unattended recovery after a lost loan acknowledgement".
 fn open_plain(k: &Kit) -> model::Loan {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -649,7 +588,6 @@ fn finishes_a_committed_release_whose_acknowledgement_was_lost_releasing_once() 
 fn still_records_a_definite_ledger_refusal_as_rejected_and_lets_a_new_repayment_through() {
     let Some(k) = kit() else { return };
     let loan = open_plain(&k);
-    // Spend the borrower's drawn USDT so the first repayment is definitely refused.
     let drained = k.ledger.of(&available(BORROWER, "USDT"));
     k.ledger.transfer(
         &available(BORROWER, "USDT"),
@@ -670,14 +608,10 @@ fn still_records_a_definite_ledger_refusal_as_rejected_and_lets_a_new_repayment_
     assert!(ok.closed);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// repay-overlapping-once.test.ts
-
 #[test]
 fn two_overlapping_repayments_with_different_event_ids_do_not_each_pay_the_full_outstanding() {
     let Some(k) = kit() else { return };
     let loan = open_plain(&k);
-    // The draw already put 5000 USDT in hand. Another 5000 means both callers can fund a full repayment.
     k.fund(BORROWER, "USDT", "5000");
     let (event_a, event_b) = (uuid(), uuid());
     let tap = Tap::new(&k.ledger);
@@ -714,8 +648,6 @@ fn two_overlapping_repayments_with_different_event_ids_do_not_each_pay_the_full_
         }
         (a.join().unwrap(), b.join().unwrap())
     });
-    // The TypeScript also counts debt re-reads through a SQL proxy; that tap has no Rust counterpart, and its
-    // disjunction (`debtReads >= 2 || sawLockWait`) is met by the lock wait alone.
     assert!(
         saw_lock_wait.load(Ordering::SeqCst),
         "the second caller never waited on the lock"
@@ -744,12 +676,8 @@ fn two_overlapping_repayments_with_different_event_ids_do_not_each_pay_the_full_
     assert_eq!(all_posts(&k, "loanCollateralRelease"), 1);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// repay-public-door.test.ts
-
 const SCOPES: &[&str] = &["bank:read", "bank:write"];
 
-/// `procedureData`: the answer's data, unwrapped from `json` when it is wrapped.
 fn data(a: &loans_kit::Answer) -> Json {
     let d = a.ok();
     d.get("json").cloned().unwrap_or(d)
@@ -816,9 +744,6 @@ fn with_a_live_loan_posts_loan_repaid_no_invented_rate() {
     assert!(repay_at > draw_at);
     assert_eq!(k.ledger.available(BORROWER, "USDT"), "4000");
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// repay-retry-id.test.ts
 
 #[test]
 fn omit_event_id_refuses_bank_repayment_id_required_and_posts_nothing() {
@@ -916,9 +841,6 @@ fn two_http_posts_with_the_same_event_id_are_one_loan_repaid() {
     assert_eq!(all_posts(&k, "loanRepay"), 1);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// repay-retry-releases-collateral.test.ts
-
 #[test]
 fn releases_collateral_the_first_post_left_locked_and_does_not_post_the_repayment_again() {
     let Some(k) = kit() else { return };
@@ -952,9 +874,6 @@ fn releases_collateral_the_first_post_left_locked_and_does_not_post_the_repaymen
     assert_eq!(collateral(&k, &loan), "0");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// lost-receipt-recovery-guards.test.ts › recovery after a lost loan receipt
-
 #[test]
 fn does_not_release_excess_collateral_from_a_loan_that_still_owes() {
     let Some(k) = kit() else { return };
@@ -965,7 +884,6 @@ fn does_not_release_excess_collateral_from_a_loan_that_still_owes() {
     let d = deps(&k, &k.store, &tap, &k.venue, k.now);
     assert!(service::release_excess(&d, &loan.id, &event, amt("1")).is_err());
 
-    // The market falls: with 2 BTC the loan is healthy, with 1 BTC it would be past the margin-call line.
     k.prices.btc("6000");
     let out = k
         .d(|d| service::recover_repayments(d, Some(100.0)))
@@ -1014,7 +932,6 @@ fn does_not_re_send_a_repayment_that_stopped_being_pending_while_recovery_waited
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        // What a concurrent same-id retry that met a definite refusal leaves behind.
         other
             .execute(
                 "UPDATE bank.loan_repayments SET status = 'rejected', rejection_code = 'ledger.insufficient_funds' \
@@ -1030,7 +947,6 @@ fn does_not_re_send_a_repayment_that_stopped_being_pending_while_recovery_waited
             .unwrap();
         running.join().unwrap()
     });
-    // `await running`: the recovery itself answers.
     out.unwrap();
     assert_eq!(
         status_of(&k, "loan_repayments", &event).0.as_deref(),
@@ -1109,14 +1025,12 @@ fn does_not_strand_a_loan_in_liquidating_when_the_re_drive_of_a_pending_sale_is_
     sweep_via(&k, &tap, k.now);
     assert_eq!(k.status(&loan.id), "liquidating");
 
-    // The buyer is empty, so the re-drive is a definite refusal.
     let mm = k.ledger.of(&market_maker("USDT"));
     let sink = available(MM_FUNDER, "USDT");
     k.ledger.transfer(&market_maker("USDT"), &sink, mm);
     sweep_via(&k, &k.ledger, plus(k.now, MINUTE));
     assert_ne!(k.status(&loan.id), "liquidating");
 
-    // The buyer is funded again: the next sweeps liquidate for real.
     k.ledger.transfer(&sink, &market_maker("USDT"), mm);
     for minutes in [2, 3] {
         sweep_via(&k, &k.ledger, plus(k.now, minutes * MINUTE));
@@ -1125,10 +1039,6 @@ fn does_not_strand_a_loan_in_liquidating_when_the_re_drive_of_a_pending_sale_is_
     assert_eq!(collateral(&k, &loan), "0");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Raw SQL on the migrated schema
-
-/// The SQLSTATE and constraint a statement failed with.
 fn sql_err<T>(r: Result<T, postgres::Error>) -> (SqlState, Option<String>) {
     let Err(e) = r else {
         panic!("expected the statement to be refused")
@@ -1145,7 +1055,6 @@ fn check_violation<T>(r: Result<T, postgres::Error>, constraint: Option<&str>) {
     }
 }
 
-/// Text cells of every row.
 fn texts(rows: &[postgres::Row]) -> Vec<Vec<Option<String>>> {
     rows.iter()
         .map(|r| {
@@ -1155,8 +1064,6 @@ fn texts(rows: &[postgres::Row]) -> Vec<Vec<Option<String>>> {
         })
         .collect()
 }
-
-// settled-needs-ledger-tx.test.ts › settled loan rows require a ledger tx
 
 fn seed_loan(c: &mut postgres::Client) -> String {
     let product: String = c
@@ -1290,13 +1197,10 @@ fn accepts_a_liquidation_whose_shortfall_above_zero_names_the_bad_debt_tx() {
     assert_eq!(r.unwrap(), 1);
 }
 
-// loan-bps-bounds.test.ts › loan product liquidation stop and APR bounds
-
 const BPS_UP: &str = include_str!("../migrations/0022_loan_bps_bounds.sql");
 const BPS_DOWN: &str = include_str!("../migrations/0022_loan_bps_bounds.down.sql");
 const APR_CAP_BPS: i32 = 1_000_000;
 
-/// One product with this APR and liquidation stop: (id, apr, target, margin call).
 fn insert_bps(
     c: &mut impl postgres::GenericClient,
     name: &str,
@@ -1315,7 +1219,6 @@ fn insert_bps(
     Ok((r.get(0), r.get(1), r.get(2), r.get(3)))
 }
 
-/// The insert in a savepoint, rolled back whatever it answered.
 fn in_savepoint<T>(
     tx: &mut postgres::Transaction<'_>,
     f: impl FnOnce(&mut postgres::Transaction<'_>) -> Result<T, postgres::Error>,
@@ -1412,12 +1315,9 @@ fn refuses_a_non_positive_liquidation_stop_and_an_apr_above_1000000_on_a_new_ins
     tx.rollback().unwrap();
 }
 
-// loan-floor-blank.test.ts › loan product min_principal blank floor
-
 const FLOOR_UP: &str = include_str!("../migrations/0021_loan_floor_blank.sql");
 const FLOOR_DOWN: &str = include_str!("../migrations/0021_loan_floor_blank.down.sql");
 
-/// (id, floor as text, blank, is 0, is 12.5, is 100).
 type Floor = (String, Option<String>, bool, bool, bool, bool);
 
 const FLOOR_RETURNING: &str = "RETURNING id::text, min_principal::text, (min_principal IS NULL),
@@ -1544,8 +1444,6 @@ fn stores_an_omitted_floor_as_null_and_keeps_an_explicit_floor_including_0() {
     tx.rollback().unwrap();
 }
 
-// loan-interest-zero-principal.test.ts › loan interest on a zero principal basis
-
 const INTEREST_UP: &str = include_str!("../migrations/0023_loan_interest_zero_principal.sql");
 const INTEREST_DOWN: &str =
     include_str!("../migrations/0023_loan_interest_zero_principal.down.sql");
@@ -1657,9 +1555,6 @@ fn refuses_a_charge_on_no_debt_and_still_stores_a_zero_charge() {
     tx.rollback().unwrap();
 }
 
-// opening-collateral-write-once.test.ts › opening collateral is write-once at insert
-
-/// (status, opening collateral as text, is 10, is 1, is null).
 fn opening(
     tx: &mut postgres::Transaction<'_>,
     loan: &str,
@@ -1796,9 +1691,6 @@ fn keeps_a_pledged_amount_leaves_a_legacy_null_null_and_allows_another_column_to
     tx.rollback().unwrap();
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// blank-min-principal.test.ts › blank loan minPrincipal refuses and is not stored as 0
-
 const PRODUCT_ID: &str = "11111111-1111-4111-8111-111111111111";
 
 fn blank_terms() -> NewProduct {
@@ -1814,7 +1706,6 @@ fn products(k: &Kit) -> i64 {
 
 #[test]
 fn create_product_refuses_a_blank_floor_before_any_insert() {
-    // `undefined` and `null` are the Rust `None`; `''` and `'   '` cannot be built as a floor (`Option<Amount>`).
     let Some(k) = kit() else { return };
     let e = err(space::with(&k.store, |c| {
         model::create_product(c, &blank_terms())
@@ -1883,7 +1774,6 @@ fn assert_loan_params_names_a_blank_floor_and_still_allows_0n() {
 
 #[test]
 fn reading_a_stored_blank_floor_is_a_typed_refusal_not_0() {
-    // A stored `null`; `''` and `'   '` cannot be stored in the numeric column the Rust reads.
     let Some(k) = kit() else { return };
     k.sql(&format!(
         "INSERT INTO bank.loan_products (id, {FLOOR_COLS}, min_principal) VALUES \
@@ -1917,8 +1807,6 @@ fn reading_a_stored_number_keeps_that_number_including_0() {
     );
 }
 
-/// A repayment that settled but whose collateral read then failed leaves the debt at zero, the collateral held and no
-/// release row; recovery still closes the loan and returns the collateral (#10221).
 #[test]
 fn recovery_closes_a_paid_loan_after_the_collateral_read_failed() {
     let Some(k) = kit() else { return };

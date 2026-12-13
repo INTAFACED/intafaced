@@ -33,7 +33,6 @@ const INTENT: OrderIntent = {
   builderFee: null,
 };
 
-/** What the door answers for it: nothing crosses and the rest is cancelled, so both fees are zero; the rate is still ours. */
 const FAR_IOC: VenuePreview = {
   symbol: 'ETH-PERP',
   kind: 'perpetual',

@@ -1,10 +1,5 @@
 'use client';
 
-/**
- * One searchable picker (Base UI Combobox) for currency, country and multi-country answers.
- * Single mode shows the chosen option in the field; multiple mode shows removable chips.
- * Popup styling lives in outreach.css (`.picker-*`) because Base UI portals it outside the page root.
- */
 import { useRef, type RefObject } from 'react';
 import { Combobox } from '@base-ui/react/combobox';
 
@@ -13,7 +8,6 @@ export interface PickerOption {
   label: string;
 }
 export interface PickerGroup {
-  /** Unique key for the group (also its accessible name when `label` is set). */
   value: string;
   label?: string;
   items: PickerOption[];
@@ -85,7 +79,6 @@ interface CommonProps {
   groups: PickerGroup[];
   disabled?: boolean;
   emptyText?: string;
-  /** Which edge of the field the popup lines up with. A field in a narrow right-hand column opens with `end` so the popup grows inwards. */
   align?: 'start' | 'end';
 }
 

@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { Badge, Table, sortRows, type SortState, type TableColumn } from '@intafaced/ui';
 import type { RestrictionHistoryRow } from '@/lib/trade-ops/restrictions';
 
-/** Restriction history of one account, newest first by default; every outcome the service recorded, in words. */
 export function ApprovalsHistory({ rows, label = 'Restriction history' }: { rows: readonly RestrictionHistoryRow[]; label?: string }) {
   const [sort, setSort] = useState<SortState | null>({ columnId: 'at', direction: 'desc' });
   const columns: TableColumn<RestrictionHistoryRow>[] = [

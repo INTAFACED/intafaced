@@ -3,17 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
   const api = {
     query: async () => ({ ok: false, reason: 'unavailable', message: 'TEST off' }),
     mutate: async () => ({ ok: false }),
     canWrite: () => true,
-    // A call by its record reaches this double's query or mutate under the record's module and path.
     call(record: { kind: string; module: string; path: string }, input?: unknown): Promise<unknown> {
       const send = (record.kind === 'query' ? api.query : api.mutate) as (
         module: string,

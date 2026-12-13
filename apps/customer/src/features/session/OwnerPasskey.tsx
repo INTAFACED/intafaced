@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
+import { Key } from '@intafaced/ui/app';
 import { defineCopy } from '../../shared/i18n';
 import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
@@ -15,15 +16,13 @@ const copy = defineCopy('session.owner-passkey', {
   'portal.passkey_failed': 'The passkey did not answer. Nothing was changed.',
 });
 
-/**
- * Beside a form's password field: proves the account is the person's with a passkey instead. `identifier` is for a person
- * who is signed out; it answers the name they typed, or null when the form is not ready and says so itself.
- */
 export function OwnerPasskey({
+  look = 'lit',
   disabled,
   identifier,
   onAnswer,
 }: {
+  look?: 'lit' | 'app';
   disabled: boolean;
   identifier?: () => string | null;
   onAnswer: (passkey: PasskeyAssertion) => void;
@@ -51,9 +50,15 @@ export function OwnerPasskey({
     code === 'portal.passkey_stopped' || code === 'portal.passkey_unavailable' || code === 'portal.passkey_failed' ? code : null;
   return (
     <>
-      <Button tone="secondary" type="button" disabled={disabled || busy} onClick={() => void ask()} lang={languageFor('use')}>
-        {t(busy ? 'waiting' : 'use')}
-      </Button>
+      {look === 'app' ? (
+        <Key variant="grey" disabled={disabled || busy} onClick={() => void ask()} lang={languageFor('use')}>
+          {t(busy ? 'waiting' : 'use')}
+        </Key>
+      ) : (
+        <Button tone="secondary" type="button" disabled={disabled || busy} onClick={() => void ask()} lang={languageFor('use')}>
+          {t(busy ? 'waiting' : 'use')}
+        </Button>
+      )}
       {failure &&
         (worded ? (
           <p role="alert" lang={languageFor(worded)}>

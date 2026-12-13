@@ -1,14 +1,3 @@
-/**
- * Durable deposit address assignment journal.
- *
- * Proves against real Postgres:
- * - New assignments journal (chain_id, payment_id, asset_id, address, derivation_index, derivation_path).
- * - Restarts (including reverse request order) preserve original addresses even after collision resolution.
- * - Concurrent Postgres connections converge for the same payment and never assign one address to two payments.
- * - Process-only collision walks are never guessed from a hash: verified imports require source proof,
- *   unverifiable assignments remain unavailable while reserving their recorded address, and open payment identity
- *   is preserved on watch restore.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,10 +51,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   };
 }
 
-/**
- * Deterministic source whose primary slot (offset 0) deliberately collides for every payment,
- * so collision resolution, restart ordering, and concurrency can be exercised deterministically.
- */
 class CollidingIndexedSource implements DepositAddressSource {
   readonly kind = 'colliding-test';
   supportsChain(chainId: number): boolean {
@@ -88,7 +73,6 @@ class CollidingIndexedSource implements DepositAddressSource {
   }
 }
 
-/** Minimal source with no indexed fallback — must refuse collisions rather than reuse an address. */
 class NonIndexedCollidingSource implements DepositAddressSource {
   readonly kind = 'non-indexed-colliding';
   private readonly fixed = mnemonicToAccount(MNEMONIC, { path: "m/44'/60'/0'/0/99" }).address;
@@ -170,7 +154,6 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
       derivationPath: "m/44'/60'/0'/0/1",
     });
 
-    // Restart requesting B first, then A: both must retain their original journalled addresses.
     const restarted = makeChain(new PostgresDepositAddressStore(sqlB!), source);
     expect(await restarted.acceptanceAddress('pay-collide-b', 'ETH')).toBe(addrB);
     expect(await restarted.acceptanceAddress('pay-collide-a', 'ETH')).toBe(addrA);
@@ -181,14 +164,12 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
     const chainA = makeChain(new PostgresDepositAddressStore(sqlA), source);
     const chainB = makeChain(new PostgresDepositAddressStore(sqlB!), source);
 
-    // Same payment concurrently across two replicas -> exact same address & single row.
     const [sameA, sameB] = await Promise.all([
       chainA.acceptanceAddress('pay-race-same', 'ETH'),
       chainB.acceptanceAddress('pay-race-same', 'ETH'),
     ]);
     expect(sameA).toBe(sameB);
 
-    // Two distinct colliding payments concurrently across two replicas -> two distinct addresses, zero collisions.
     const [otherA, otherB] = await Promise.all([
       chainA.acceptanceAddress('pay-race-1', 'ETH'),
       chainB.acceptanceAddress('pay-race-2', 'ETH'),
@@ -282,14 +263,12 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
     const store = new PostgresDepositAddressStore(sqlA);
     const chain = makeChain(store, source);
 
-    // Simulate a legacy open payment whose recorded address came from an old walk at index 42 (not the hash index).
     const legacyIndex = 42n;
     const legacyPath = "m/44'/60'/0'/0/42" as const;
     const legacyAddress = mnemonicToAccount(MNEMONIC, { path: legacyPath }).address;
     const hashDerivedAddress = source.addressFor('pay-legacy-open', 'ETH');
     expect(legacyAddress.toLowerCase()).not.toBe(hashDerivedAddress.toLowerCase());
 
-    // Restore open watch with recordedAddress (payments.rail_ref): real mismatch marks unavailable without guessing index.
     const log = vi.fn();
     const restored = await restoreOpenDepositWatches(
       chain,
@@ -299,7 +278,6 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
     expect(restored).toBe(1);
     expect(log).not.toHaveBeenCalled();
 
-    // Journal records unavailable with NULL derivation_index / derivation_path and reserves legacyAddress.
     const stored = await store.get(CHAIN_ID, 'pay-legacy-open', 'ETH');
     expect(stored).toEqual({
       status: 'unavailable',
@@ -312,10 +290,8 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
       derivationPath: null,
     });
 
-    // Calling acceptanceAddress refuses instead of guessing from a hash.
     await expect(chain.acceptanceAddress('pay-legacy-open', 'ETH')).rejects.toThrow(DepositAddressUnavailableError);
 
-    // Open payment watch is kept alive: an inbound transfer to legacyAddress is observed!
     const txHash = `0x${'cd'.repeat(32)}` as const;
     Reflect.set(chain, 'public', {
       getBlockNumber: async () => 3n,
@@ -340,7 +316,6 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
     await chain.refresh();
     expect(await chain.inboundTransfer(legacyAddress)).toMatchObject({ assetId: 'ETH', txHash });
 
-    // A new payment colliding with legacyAddress cannot steal it.
     const collidingSource: DepositAddressSource = {
       kind: 'steal-attempt',
       supportsChain: () => true,
@@ -349,7 +324,6 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
     const otherChain = makeChain(new PostgresDepositAddressStore(sqlB!), collidingSource);
     await expect(otherChain.acceptanceAddress('pay-new-other', 'ETH')).rejects.toThrow(DepositAddressCollisionError);
 
-    // Unverified import (wrong index/address) refuses without mutating the unavailable row.
     await expect(
       chain.importVerifiedDepositAddress({
         paymentId: 'pay-legacy-open',
@@ -360,7 +334,6 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
       }),
     ).rejects.toThrow(DepositAddressImportError);
 
-    // Verified import upgrades the unavailable reservation to assigned (origin = 'imported') preserving address.
     const imported = await chain.importVerifiedDepositAddress({
       paymentId: 'pay-legacy-open',
       assetId: 'ETH',
@@ -376,7 +349,6 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
       derivationPath: legacyPath,
     });
 
-    // After verified import, CryptoNativeAdapter.authorize succeeds on the verified original address across restarts.
     const afterImport = makeChain(new PostgresDepositAddressStore(sqlB!), source);
     Reflect.set(afterImport, 'public', {
       getBlockNumber: async () => 5n,
@@ -413,7 +385,6 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
     });
     expect(auth).toMatchObject({ ok: true, status: 'authorized', railRef: legacyAddress });
 
-    // Immutability: assigned row cannot be deleted or modified, and populated downgrade refuses.
     await expect(sqlA`DELETE FROM pay.crypto_deposit_addresses WHERE payment_id = 'pay-legacy-open'`).rejects.toMatchObject({
       code: '23001',
     });

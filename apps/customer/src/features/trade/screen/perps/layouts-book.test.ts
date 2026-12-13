@@ -1,5 +1,3 @@
-// Where the perp desk's layouts are kept: with the account when signed in, on this device signed out. Two accounts and
-// two devices, each device its own storage, the account a record with compare-and-set on its version.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DESK_SPOT_PRESET_IDS,
@@ -47,10 +45,6 @@ const ok = <T>(value: T | string): T => {
   return value;
 };
 
-/**
- * One account's record, as identity keeps it: the contract's shape, a write only on the version it was read at, and, with a
- * `cap`, identity's rule on the contract's count: a list that grows past it is refused.
- */
 function account(value: DeskLayoutsValue | null = null) {
   const held = {
     version: value ? 1 : 0,
@@ -83,7 +77,6 @@ function account(value: DeskLayoutsValue | null = null) {
   return { held, io, names };
 }
 
-/** One browser: its storage, and the desk opened on it by somebody or by nobody. */
 function device() {
   const kept = new Map<string, string>();
   const storage = {
@@ -113,7 +106,6 @@ const change = async (book: LayoutsBook, update: (held: PerpLayouts) => PerpLayo
   book.change(update, book.firstOf(first()));
   await settle();
 };
-/** A layout of the person's own, its order column made wider by `by`. */
 const make = (name: string) => (held: PerpLayouts) => {
   const made = ok(createLayout(held, 'chart-focus', name, MARKETS));
   return withDesk(made, moveBorder(activeLayout(made).desk, '', 17));
@@ -140,7 +132,6 @@ describe("the perp desk's layouts, kept with the account", () => {
     expect(border(two, 'Scalp')).toBe(17);
     expect(two.view()).toMatchObject({ waiting: false, opening: 'SOL-PERP', problem: null });
     expect(named(two, 'Scalp').desk.panels.find((panel) => panel.type === 'chart')!.settings).toEqual({ interval: '1h', range: null });
-    // The other account, on both devices.
     expect(shown(await laptop.open('b', b.io))).toBeNull();
     expect(shown(await desktop.open('b', b.io))).toBeNull();
     expect(b.held.writes).toBe(0);
@@ -149,7 +140,6 @@ describe("the perp desk's layouts, kept with the account", () => {
   it('first sign-in, layouts only on the device: they join the account, one saved by today’s build included, and no second account', async () => {
     const [a, b] = [account(), account()];
     const laptop = device();
-    // As today's build keeps them: under one key, no interval in a chart's settings.
     const today = ok(createLayout(first(), 'trade', 'Scalp', MARKETS));
     laptop.kept.set(LAYOUTS_KEY, JSON.stringify(today));
     expect(shown(await laptop.open(null, null))!.layouts).toEqual(today.layouts);
@@ -157,7 +147,6 @@ describe("the perp desk's layouts, kept with the account", () => {
     expect(names(one)).toEqual([...PRESETS, 'Scalp']);
     expect(a.names()).toEqual([...PRESETS, 'Scalp']);
     expect(shown(await laptop.open('b', b.io))).toBeNull();
-    // Once: opened again, the account has each layout once; signed out, the device still has its own.
     expect(names(await laptop.open('a', a.io))).toEqual([...PRESETS, 'Scalp']);
     expect(shown(await laptop.open(null, null))!.layouts).toEqual(today.layouts);
   });
@@ -189,7 +178,6 @@ describe("the perp desk's layouts, kept with the account", () => {
     await change(one, make('Scalp'));
     await change(one, make('Swing'));
     const two = await device().open('a', a.io);
-    // The first device edits Scalp and deletes Two charts; the second, still on the older list, edits Swing and Two charts.
     await change(one, moveIn('Scalp', 14));
     await change(one, (held) => ok(deleteLayout(held, held.layouts.find((each) => each.name === 'Two charts')!.id)));
     await change(two, (held) => moveIn('Two charts', 15)(moveIn('Swing', 12)(held)));
@@ -302,7 +290,6 @@ describe("the perp desk's layouts, kept with the account", () => {
 
 describe('a table arranged in a layout’s panel', () => {
   const VIEW = { order: ['mark', 'size'], hide: ['margin'], sort: ['side', '-mark'], filter: { side: { has: 'long' } } };
-  /** The Trade layout's positions panel with one table arranged in it. */
   const arrange = (table: string, view: DeskPanelSetting) => (held: PerpLayouts) => {
     const desk = activeLayout(held).desk;
     const panel = desk.panels.find((one) => one.type === 'positions')!;
@@ -341,8 +328,6 @@ describe('a table arranged in a layout’s panel', () => {
 });
 
 type Grids = Record<string, { x: number; y: number; w: number; h: number }>;
-// Trade as accounts kept it before issue 13097 (the order ticket a window high below the last column), and as issue 13097
-// shipped it (the chart over the positions, the ticket over the recent orders), until the redesign's S01 (issue 13830).
 const KEPT_TRADES: [string, Grids][] = [
   [
     'before issue 13097',
@@ -383,10 +368,8 @@ describe.each(KEPT_TRADES)('a Trade the account kept %s', (_when, BEFORE) => {
     const trade = named(book, 'Trade').desk;
     for (const one of trade.panels) expect(one.grid, one.id).toEqual(first().layouts[0]!.desk.panels.find((p) => p.id === one.id)!.grid);
     expect(trade.panels.find((p) => p.id === 'chart')!.grid).toEqual({ x: 6, y: 0, w: 12, h: 24 });
-    // Theirs, arranged since, as they left it.
     expect(named(book, 'Mine').desk).toEqual(theirs.desk);
     expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'orders')!.grid).toMatchObject({ x: 17, y: BEFORE.orders!.y });
-    // Read, not rewritten: the account keeps what it had.
     expect(a.held.writes).toBe(0);
   });
 });
@@ -394,7 +377,6 @@ describe.each(KEPT_TRADES)('a Trade the account kept %s', (_when, BEFORE) => {
 describe("a layout the account keeps that this desk can't draw (#12925)", () => {
   it('is counted, left out of the tabs, and kept with the account through a change', async () => {
     const preset = first().layouts[0]!;
-    // A newer desk's layout: here one panel is a column short, so this desk can't draw it.
     const newer = {
       ...preset.desk,
       panels: preset.desk.panels.map((panel, i) => (i === 0 ? { ...panel, grid: { ...panel.grid, w: panel.grid.w - 1 } } : panel)),
@@ -420,7 +402,6 @@ describe("a layout the account keeps that this desk can't draw (#12925)", () => 
 });
 
 describe("the venue Spot desk's layouts: a list of their own (#12916)", () => {
-  /** The Spot desk's first layouts: its own presets only. */
   const spotFirst = (): PerpLayouts => {
     const all = first();
     return { layouts: all.layouts.filter((one) => DESK_SPOT_PRESET_IDS.some((id) => id === one.desk.preset)), active: all.active };
@@ -451,7 +432,6 @@ describe("the venue Spot desk's layouts: a list of their own (#12916)", () => {
     await change(futures, make('Swing'));
     expect(JSON.stringify(a.held.value!.spot)).toBe(spotList);
     expect(a.names()).toEqual([...PRESETS, 'Scalp', 'Swing']);
-    // Opened again, each desk shows its own list and none of the other's.
     expect(names(await laptop.open('a', a.io, 'spot'))).toEqual([...SPOT_PRESETS, 'Range']);
     expect(names(await laptop.open('a', a.io))).toEqual([...PRESETS, 'Scalp', 'Swing']);
   });
@@ -467,7 +447,6 @@ describe("the venue Spot desk's layouts: a list of their own (#12916)", () => {
     ]);
     expect(shown(await laptop.open(null, null))).toBeNull();
 
-    // Signed in, the device's Spot layouts join the account's Spot list only.
     const spot = await laptop.open('a', a.io, 'spot');
     expect(names(spot)).toEqual([...SPOT_PRESETS, 'Range']);
     expect(a.held.value!.perps).toBeUndefined();
@@ -480,7 +459,6 @@ describe("the venue Spot desk's layouts: a list of their own (#12916)", () => {
     const a = account();
     const laptop = device();
     const spot = await laptop.open('a', a.io, 'spot');
-    // What an identity service from before the Spot list says to a record holding one.
     a.held.refuse = 'identity.preferences_value_invalid';
     await changeSpot(spot, make('Range'));
     expect(spot.view().problem).toEqual({ kind: 'unsaved', code: 'identity.preferences_value_invalid' });

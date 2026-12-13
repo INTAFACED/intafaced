@@ -11,12 +11,8 @@ import {
 import { accountInput, amountString, stepUpApprovalField, receiptFields } from './bank-call-schemas.js';
 import { z } from 'zod';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `businessCards.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/** Every receipt of the business in one ZIP file, base64 on the wire. */
 export const BANK_BUSINESS_CARDS_RECEIPTS_ZIP = defineProcedure({
   ...base,
   name: 'bank.businessCards.receiptsZip',
@@ -47,7 +43,6 @@ export const BANK_BUSINESS_CARDS_OVERVIEW = defineProcedure({
   ],
 });
 
-/** Issues a TEST card to a member of the business with a per-purchase limit. */
 export const BANK_BUSINESS_CARDS_ISSUE_CARD = defineProcedure({
   ...base,
   name: 'bank.businessCards.issueCard',
@@ -78,7 +73,6 @@ export const BANK_BUSINESS_CARDS_ISSUE_CARD = defineProcedure({
   ],
 });
 
-/** A purchase on the TEST card network (the `rail.card` stand-in), by the card's holder. Refused off the TEST stack. */
 export const BANK_BUSINESS_CARDS_TEST_PURCHASE = defineProcedure({
   ...base,
   name: 'bank.businessCards.testPurchase',
@@ -134,7 +128,6 @@ export const BANK_BUSINESS_CARDS_SET_POLICY = defineProcedure({
   ],
 });
 
-/** An approver's yes, never the claimant's: one partner move to the member's own account, sent once. */
 export const BANK_BUSINESS_CARDS_APPROVE_AND_PAY = defineProcedure({
   ...base,
   name: 'bank.businessCards.approveAndPay',

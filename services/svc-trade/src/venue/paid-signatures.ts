@@ -6,13 +6,6 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { z } from 'zod';
 import { UserVenueDoorError } from './user-venue-door.js';
 
-/**
- * The monthly ceiling on signatures at the owner's paid wallet provider, as svc-trade meets it: before the door prepares
- * anything the person's own wallet signs, it asks svc-protocol's service-only `embeddedWallet.spend`, signed as
- * `svc-trade`, which counts the signature when the wallet is the person's at the paid provider and refuses past the
- * person's monthly share or the shared monthly ceiling. Nothing is prepared, stored or sent on a refusal, and an answer
- * that cannot be read refuses too.
- */
 export interface PaidSignatureGate {
   spend(principal: Principal, address: string, key: string): Promise<void>;
 }
@@ -27,16 +20,11 @@ const unavailable = () =>
   );
 
 export interface PaidSignatureGateOptions {
-  readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
+  readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   readonly fetcher?: typeof fetch | undefined;
 }
 
-/** The gate over svc-protocol at `protocolUrl`, authenticated as `svc-trade`. */
-export function createPaidSignatureGate(
-  protocolUrl: string,
-  internalSecret: string,
-  options: PaidSignatureGateOptions = {},
-): PaidSignatureGate {
+export function createPaidSignatureGate(protocolUrl: string, internalSecret: string, options: PaidSignatureGateOptions): PaidSignatureGate {
   const fetcher = options.fetcher ?? fetch;
   const sign = serviceCallSigner({
     service: 'svc-trade',

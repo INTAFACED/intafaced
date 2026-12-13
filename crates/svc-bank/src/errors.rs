@@ -1,29 +1,14 @@
-//! svc-bank's refusals (`services/svc-bank/src/errors.ts`) and how the router's guard answers them (`toTrpcError` in
-//! `router/errors.ts`).
-//!
-//! A `BankError` carries one of the codes `BANK_ERROR_STATUS` declares (`errors_table::CODES`) and an operator's
-//! sentence. The guard answers with the code's tRPC code; the message is the customer's sentence for the codes
-//! `user-copy.ts` lets a caller read (else the operator's), followed by ` (<code>)` for the codes
-//! `publicDoorWireMessage` names, and the code rides as `cause.code`. A refusal the handler already decided passes
-//! through unchanged; anything else is an opaque failure with a fresh reference, its detail only in the log.
-//!
-//! The ledger's, dual control's and the approvals' own errors (`InsufficientFundsError`, `DualControlError`,
-//! `ActionApprovalConsumeError`, `LedgerFrozenRefusal`) map with the slice that first meets them (`PORT.md`).
-
 use service_kit::trpc::TrpcError;
 
 use crate::errors_table::{CODES, Row};
 
-/// One `BankError`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BankError {
     pub row: &'static Row,
-    /// The operator's sentence: what an owner of the row may read, sent unless the code has the customer's copy.
     pub message: String,
 }
 
 impl BankError {
-    /// A `BankError` with a code `errors.ts` declares; `None` for any other, so no code is made up.
     pub fn new(code: &str, message: impl Into<String>) -> Option<BankError> {
         Some(BankError {
             row: CODES.iter().find(|r| r.code == code)?,
@@ -31,7 +16,6 @@ impl BankError {
         })
     }
 
-    /// `publicDoorWireMessage`: the sentence the answer carries.
     pub fn wire_message(&self) -> String {
         let facing = self.row.copy.unwrap_or(&self.message);
         if self.row.suffix {
@@ -42,18 +26,13 @@ impl BankError {
     }
 }
 
-/// What a handler can fail with, as the TypeScript's handlers throw it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
-    /// A domain refusal.
     Bank(BankError),
-    /// A refusal already decided (`throw new TRPCError(...)`).
     Trpc(TrpcError),
-    /// Anything else: logged with a fresh reference, never shown.
     Other(String),
 }
 
-/// `toTrpcError`: the main router's guard. `reference` makes the opaque failure's reference (a fresh uuid each time).
 pub fn to_trpc(r: Refusal, reference: impl FnOnce() -> String) -> TrpcError {
     match r {
         Refusal::Trpc(e) => e,
@@ -66,7 +45,6 @@ pub fn to_trpc(r: Refusal, reference: impl FnOnce() -> String) -> TrpcError {
 }
 
 impl Row {
-    /// The tRPC code, as `TRPCError` names it (a static string the kit's renderer knows).
     pub fn trpc_code(&self) -> &'static str {
         self.trpc
     }

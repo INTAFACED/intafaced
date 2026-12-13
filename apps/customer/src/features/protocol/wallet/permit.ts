@@ -1,9 +1,3 @@
-/**
- * A token allowance by signature (EIP-2612 `permit`), built from what the token itself publishes. The token's signing
- * domain (EIP-5267 `eip712Domain()`), its decimals and the owner's next nonce are read through the person's own wallet
- * (`eth_call`), because the platform publishes no node for this network. Nothing here is invented: a token that does not
- * publish its domain, or publishes one for another chain or contract, is refused before any sheet or wallet prompt.
- */
 import { ADDRESS, type TypedDataDocument } from './eip1193';
 
 export const SELECTOR = {
@@ -65,11 +59,6 @@ function dynString(body: string, offset: bigint): string {
   }
 }
 
-/**
- * Decodes the EIP-5267 answer `(bytes1 fields, string name, string version, uint256 chainId, address verifyingContract,
- * bytes32 salt, uint256[] extensions)`. A permit domain declares exactly name, version, chainId and verifyingContract
- * (fields 0x0f); anything else is refused rather than guessed.
- */
 export function decodeDomain(result: string): PermitDomain {
   const body = words(result);
   const fields = Number.parseInt(word(body, 0).slice(0, 2), 16);
@@ -111,7 +100,6 @@ export function noncesCall(owner: string): string {
 
 const AMOUNT = /^(\d+)(?:\.(\d+))?$/;
 
-/** A decimal string of whole tokens in the token's own base units. More decimals than the token has is refused, never rounded. */
 export function toBaseUnits(amount: string, decimals: number): bigint {
   const match = AMOUNT.exec(amount.trim());
   if (!match) throw new PermitRefused('amount_invalid');
@@ -119,7 +107,6 @@ export function toBaseUnits(amount: string, decimals: number): bigint {
   if (fraction.length > decimals) throw new PermitRefused('amount_precision');
   const units = BigInt(match[1] ?? '0') * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, '0') || '0');
   if (units <= 0n) throw new PermitRefused('amount_invalid');
-  // A permit value is a uint256.
   if (units >= 2n ** 256n) throw new PermitRefused('amount_invalid');
   return units;
 }
@@ -129,7 +116,6 @@ export interface PermitInput {
   token: string;
   spender: string;
   amount: string;
-  /** Minutes from `now` until the signature stops working. */
   expiresInMinutes: string;
 }
 
@@ -142,7 +128,6 @@ export function checkPermitInput(input: PermitInput): PermitRefusal | null {
   return null;
 }
 
-/** The exact EIP-2612 document the wallet signs. The domain is the token's own, checked against the token and the chain. */
 export function buildPermit(
   input: PermitInput,
   read: { domain: PermitDomain; decimals: number; nonce: bigint },

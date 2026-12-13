@@ -1,8 +1,3 @@
-/**
- * refusal.mjs: a 403 or 429 stop line keeps GitHub's own reason. The planted case is #8202 (13 Nov 2026), whose stop
- * line read only "GitHub 403 on GET …/runs?branch=main&per_page=100", so nobody could read the refusal it asked for.
- * Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { budgetSpentUntil, refusalDetail } from './refusal.mjs';

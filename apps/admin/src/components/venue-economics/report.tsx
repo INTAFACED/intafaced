@@ -3,14 +3,6 @@ import type { OpsVenueEconomics } from '@intafaced/contracts';
 import { CATEGORY_LABEL } from '@/lib/venue-economics/model';
 import '../desk.css';
 
-/**
- * The month's report as svc-ops answered it. A line nobody entered says "Not entered", never zero, and while any line is missing
- * the cost sums are labelled partial and there is no net. Fee revenue is the ledger's own figure for the month, per venue and asset,
- * earned and collected apart (only a venue's payment to our builder account is collected); net is
- * shown only when svc-ops worked it out, and otherwise says what it is waiting on. The warehouse read below it is as it stands and
- * is not cut by month.
- */
-
 function FeeRevenue({ fees }: { fees: OpsVenueEconomics['feeRevenue'] }) {
   if (!fees) return null;
   if (fees.status === 'unavailable') {

@@ -8,7 +8,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const SRC = join(here, '..');
 const HELPER = 'payment-service/settlement-status.ts';
 
-/** Every `UPDATE pay.settlements … SET …` in a source text whose SET list writes `status`. */
 function rawSettlementStatusWrites(text: string): string[] {
   const found: string[] = [];
   for (const m of text.matchAll(/UPDATE\s+pay\.settlements\s+SET\s+([\s\S]*?)\bWHERE\b/gi)) {
@@ -46,7 +45,6 @@ describe('SETTLEMENT_MOVES', () => {
 });
 
 describe('moveSettlement', () => {
-  /** A tagged-template stand-in for one settlement row: the UPDATE moves it only from a status in its ANY() list. */
   function fakeRow(status: string) {
     const calls: string[] = [];
     const tx = (strings: TemplateStringsArray, ...values: unknown[]) => {

@@ -1,6 +1,3 @@
-//! How svc-tax is started: the door gets the edge's trust settings from the environment (edge-trust.test.ts's start-up
-//! pin), and the fleet's compose file starts it with the owner's blanks left blank (compose-wiring.test.ts and
-//! history-years-unset.test.ts's compose half). The settings' own parsing is `env.rs`'s tests.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -18,7 +15,6 @@ use svc_tax::service;
 
 const COMPOSE: &str = include_str!("../../../docker-compose.apps.yml");
 const SECRET: &str = "placeholder-edge-principal-secret-32-chars";
-/// An Ed25519 public key in the form the edge publishes (base64url, raw 32 bytes): io-golden.json's edge key.
 const EDGE_KEY: &str = "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg";
 
 fn booted(extra: &[(&str, &str)]) -> svc_tax::wire::Wire {
@@ -45,7 +41,6 @@ fn the_door_trusts_the_edge_key_only_when_the_environment_sets_it() {
     assert!(with_key.trusts_edge_key());
 }
 
-/// The lines under `  svc-tax:` up to the next top-level service.
 fn block(name: &str) -> String {
     let head = format!("  {name}:\n");
     let start = COMPOSE
@@ -85,7 +80,6 @@ fn compose_runs_the_rust_binary_on_4020_with_the_owner_values_blank() {
     ] {
         assert_eq!(count(&b, line), 1, "svc-tax's block holds `{line}` once");
     }
-    // The owner's values pass through blank: never a filled-in map, window, lake or indexer.
     for line in [
         "TAX_JURISDICTION_MAP_JSON: ${TAX_JURISDICTION_MAP_JSON:-}",
         "TAX_HISTORY_YEARS: ${TAX_HISTORY_YEARS:-}",
@@ -106,7 +100,6 @@ fn compose_runs_the_rust_binary_on_4020_with_the_owner_values_blank() {
         !COMPOSE.contains("${TAX_HISTORY_YEARS:-10}"),
         "a window of 10 years is never invented"
     );
-    // It starts after its schema is migrated and the ledger is up, and the edge reaches it.
     assert!(b.contains("svc-tax-migrate:\n        condition: service_completed_successfully"));
     assert!(b.contains("svc-ledger:\n        condition: service_healthy"));
     assert_eq!(count(COMPOSE, "TAX_URL: http://svc-tax:4020"), 1);

@@ -51,10 +51,6 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 export function opsRoutes(core: QuantCore) {
   const { deps, strategies, runs, now, judgement, disclosure, templates, quota, lifecycle, runDeps, quotaReason, team, library } = core;
   return router({
-    /**
-     * Pauses or resumes the lake's capture of one symbol (J-algo-dev-16 #2): one insert-only row with the actor and the
-     * reason, under the caller's key. While paused nothing is captured, so that time reads as a gap.
-     */
     lake: router({
       capture: scopedProcedure('admin:write', { module: 'quant', plane: 'fiat' })
         .input(quantLakeCaptureInputSchema)
@@ -86,10 +82,6 @@ export function opsRoutes(core: QuantCore) {
         }),
     }),
     strategy: router({
-      /**
-       * Support's read of one strategy (J-algo-dev-08): the source only while the owner's time-boxed grant is active,
-       * else metadata only. Every read, granted or not, writes one audit row the owner sees in `team.get`.
-       */
       source: scopedProcedure('admin:read', { module: 'quant', plane: 'fiat' })
         .input(z.object({ strategyId: z.string().min(1).max(128), ownerId: z.string().guid() }))
         .output(quantSupportSourceSchema)
@@ -202,11 +194,6 @@ export function opsRoutes(core: QuantCore) {
         }
       }),
 
-    /**
-     * Library moderation (J-algo-dev-10, AL-library-03). The review queue reads with `admin:read`; hide, unhide, remove
-     * and the disputes write with `admin:write`, each one audit row naming the founder from their own token and the
-     * reason. Operators never see a listing's source. No money moves.
-     */
     library: router({
       queue: mountRecord(
         QUANT_OPS_LIBRARY_QUEUE,
@@ -279,10 +266,6 @@ export function opsRoutes(core: QuantCore) {
     }),
 
     lifecycle: router({
-      /**
-       * The promotion audit (AL-lifecycle-01, J-algo-dev-13 #3): every stored gate decision across accounts, newest
-       * first, with the one stage row an approval wrote, who pressed and the criteria the gate judged by.
-       */
       audit: mountRecord(
         QUANT_OPS_LIFECYCLE_AUDIT,
         async () => {
@@ -298,7 +281,6 @@ export function opsRoutes(core: QuantCore) {
     }),
 
     criteria: router({
-      /** Every owner criterion an operator can set at runtime, with where its value comes from now. */
       get: scopedProcedure('admin:read', { module: 'quant', plane: 'fiat' })
         .output(quantCriteriaSchema)
         .query(async () => {
@@ -323,10 +305,6 @@ export function opsRoutes(core: QuantCore) {
           }
         }),
 
-      /**
-       * Sets one owner criterion, blank for "not set", or with `toBoot` puts it back to its boot value. A reason is required
-       * and kept with the actor in an audit row.
-       */
       set: scopedProcedure('admin:write', { module: 'quant', plane: 'fiat' })
         .input(quantCriteriaSetInputSchema)
         .output(
@@ -361,7 +339,6 @@ export function opsRoutes(core: QuantCore) {
     }),
 
     quota: router({
-      /** Sets one limit of one profile; blank is "not set". A reason is required and kept with the actor. */
       set: mountRecord(
         QUANT_OPS_QUOTA_SET,
         async ({ input, ctx }) => {
@@ -383,7 +360,6 @@ export function opsRoutes(core: QuantCore) {
         quantRefusal,
       ),
 
-      /** Attaches an account to a profile. A reason is required and kept with the actor. */
       assign: mountRecord(
         QUANT_OPS_QUOTA_ASSIGN,
         async ({ input, ctx }) => {
@@ -403,7 +379,6 @@ export function opsRoutes(core: QuantCore) {
         quantRefusal,
       ),
 
-      /** Publishes or withdraws the compute tier on one profile (RC-algo-dev-05). A reason is required and kept with the actor. */
       tier: scopedProcedure('admin:write', { module: 'quant', plane: 'fiat' })
         .input(quantTierSetInputSchema)
         .output(quantTierSetOutputSchema)
@@ -429,7 +404,6 @@ export function opsRoutes(core: QuantCore) {
           }
         }),
 
-      /** Sets one sandbox limit of one profile (J-algo-dev-12); blank is "not set". A reason is required and kept with the actor. */
       sandbox: mountRecord(
         QUANT_OPS_QUOTA_SANDBOX,
         async ({ input, ctx }) => {
@@ -451,7 +425,6 @@ export function opsRoutes(core: QuantCore) {
         quantRefusal,
       ),
 
-      /** One profile's limits and sandbox limits as stored. */
       profile: mountRecord(
         QUANT_OPS_QUOTA_PROFILE,
         async ({ input }) => {
@@ -477,11 +450,6 @@ export function opsRoutes(core: QuantCore) {
     }),
 
     sandbox: router({
-      /**
-       * Runs the escape corpus against the sandbox under one profile's limits (J-algo-dev-12 #5, ENGINE T-14). Each case
-       * goes through the same door as a developer's run; each must end in a typed refusal, and the control run after
-       * them must still run. Nothing is stored and no order reaches anything: the paper book of each case is its own.
-       */
       corpus: mountRecord(
         QUANT_OPS_SANDBOX_CORPUS,
         async ({ input }) =>
@@ -495,7 +463,6 @@ export function opsRoutes(core: QuantCore) {
                   return { ok: true as const, code: null, message: 'ran', logs: ran.logs };
                 } catch (err) {
                   if (err instanceof QuantError) return { ok: false as const, code: err.code as string, message: err.message, logs: [] };
-                  // Anything untyped is a hole in the sandbox, reported as one rather than thrown past the corpus.
                   return { ok: false as const, code: null, message: err instanceof Error ? err.message : 'untyped failure', logs: [] };
                 }
               };
@@ -519,7 +486,6 @@ export function opsRoutes(core: QuantCore) {
     }),
 
     template: router({
-      /** The next version of a starter template. Every number stays blank; the row records who, why and when. */
       publish: scopedProcedure('admin:write', { module: 'quant', plane: 'fiat' })
         .input(quantTemplatePublishInputSchema)
         .output(quantTemplateVersionSchema)
@@ -543,7 +509,6 @@ export function opsRoutes(core: QuantCore) {
           }),
         ),
 
-      /** Withdraws a starter template from the list or restores it. Its versions stay; the row records who, why and when. */
       listing: scopedProcedure('admin:write', { module: 'quant', plane: 'fiat' })
         .input(quantTemplateListingInputSchema)
         .output(quantTemplateListingSchema)

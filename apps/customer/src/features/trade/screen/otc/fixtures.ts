@@ -1,10 +1,5 @@
-/**
- * TEST quotes for the unit tests and the harness: one per stage of a quote's life. Every figure is illustrative and
- * the counterparty says TEST. None of it ever reaches the real walk.
- */
 import type { RfqFill, RfqQuote } from '../rooms/api';
 
-/** A fixed "now" so a countdown in a test or a screenshot never drifts. */
 export const TEST_NOW = Date.parse('2026-10-17T10:00:00.000Z');
 
 const base: RfqQuote = {
@@ -48,7 +43,6 @@ export const TEST_QUOTES = {
     fillPrice: '60120',
   },
   expired: { ...base, quoteId: 'TEST-quote-expired-0004', status: 'expired', lifecycle: 'expired' },
-  /** Sell side, so the "you receive" wording and the reversed spread sign are covered. */
   sell: {
     ...base,
     quoteId: 'TEST-quote-sell-0005',

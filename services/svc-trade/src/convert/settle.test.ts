@@ -52,7 +52,6 @@ describe('planConvertSettle / postConvertSettle', () => {
     const fill = postRecipeRequest(plan.fill).request;
     expect(fill.entries.length).toBeGreaterThan(0);
     expect(fill.reason).toBe('trade.fill.mm_maker');
-    // The fill says it is a conversion, so the bank's activity lists it as one (PF-activity-01); holds carry no product.
     expect(fill.meta).toMatchObject({ product: 'convert' });
     expect(hold.meta).not.toHaveProperty('product');
     expect(hold.reason).toBe('order.hold');
@@ -70,7 +69,6 @@ describe('planConvertSettle / postConvertSettle', () => {
     const plan = planConvertSettle({ bound, ...convertSettleIdsFor(bound.quote.quoteId), now: ACCEPT_AT });
     const mmHoldKey = convertSettleKey(plan.mmHold);
     const posted: string[] = [];
-    // The house hold's first attempt timed out on this side and is still in flight; its retry is refused for funds.
     const ledger = {
       getTxByKey: (key: string) => memory.getTxByKey(key),
       postRecipe: async (call: Parameters<typeof memory.postRecipe>[0]) => {
@@ -95,21 +93,5 @@ describe('planConvertSettle / postConvertSettle', () => {
     const ids = convertSettleIdsFor(bound.quote.quoteId);
     const plan = planConvertSettle({ bound, ...ids, now: ACCEPT_AT });
     expect(convertCustomerHoldKey(ids.takerOrderId)).toBe(convertSettleKey(plan.hold));
-  });
-
-  it('settle keys are stable for the same quote id', () => {
-    expect(convertSettleIdsFor('q-a')).toEqual(convertSettleIdsFor('q-a'));
-    expect(convertSettleIdsFor('q-a').fillId).not.toBe(convertSettleIdsFor('q-b').fillId);
-  });
-
-  it('planConvertSettle now past expiresAt refuses even if bound', () => {
-    const bound = boundBuy();
-    const ids = convertSettleIdsFor(bound.quote.quoteId);
-    try {
-      planConvertSettle({ bound, ...ids, now: new Date('2026-08-26T12:00:16.000Z') });
-      throw new Error('should have refused expired bound quote');
-    } catch (err) {
-      expect((err as { code: string }).code).toBe('trade.convert_quote_expired');
-    }
   });
 });

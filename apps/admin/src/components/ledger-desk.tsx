@@ -23,7 +23,6 @@ type Reading<T> =
   | { readonly kind: 'answer'; readonly value: T; readonly readAt: string }
   | { readonly kind: 'refused'; readonly code: string | null; readonly status: number };
 
-/** One desk read through `/api/ledger-desk/[read]`, as the signed-in founder. Never throws. */
 async function readDesk(read: LedgerDeskRead, query: Record<string, string>): Promise<Reading<LedgerDeskAnswer>> {
   const search = deskSearch(read, query);
   try {
@@ -48,7 +47,6 @@ function Refused({ code, status, testId }: { code: string | null; status: number
   );
 }
 
-/** What a refused desk read means, in words. The lookups' wording where the codes are theirs. */
 function deskRefusal(code: string | null, status: number): string {
   switch (code) {
     case 'ledger.lookup_unrecorded':
@@ -64,12 +62,6 @@ function deskRefusal(code: string | null, status: number): string {
   }
 }
 
-/**
- * The ledger desk's browsing reads (J-ops-console-03 #1, #4, #5, OPS-ledger-desk-01): booked transactions filtered by
- * asset and time with the ledger's own total and a next page, accounts found by address prefix with their volumes and
- * the balance derived from them, and the book's counts. Each read runs as the signed-in founder; svc-ledger records a
- * page of the list or the search under them before it reads. Reads only: nothing here can change a posting.
- */
 export function LedgerDesk({ userId }: { userId: string }) {
   return (
     <section className="adm-control-card" data-testid="ledger-desk" aria-labelledby="ledger-desk-heading">
@@ -91,7 +83,6 @@ function TransactionList() {
   const [to, setTo] = useState('');
   const [view, setView] = useState<Reading<DeskTransactionPage>>({ kind: 'idle' });
   const [pages, setPages] = useState<string[]>([]);
-  // The ledger counts on the first page; later pages keep that total.
   const [total, setTotal] = useState<string | null>(null);
   const filters = { assetId: assetId.trim().toUpperCase(), from: localToIso(from), to: localToIso(to) };
   const query = deskQuery('transactions', filters);

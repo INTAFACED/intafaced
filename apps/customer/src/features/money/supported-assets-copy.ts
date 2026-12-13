@@ -5,8 +5,6 @@ const en = {
   title: 'Supported assets and networks',
   lead: 'Every asset you can deposit, withdraw or trade, the networks it moves on and the smallest amount it can be split into. An asset we no longer support stays here, so your history with it still makes sense.',
   linkLabel: 'Supported assets and networks',
-  toDeposit: 'Deposit',
-  toWithdraw: 'Withdraw',
   colAsset: 'Asset',
   colPrecision: 'Decimal places',
   colNetworks: 'Networks',
@@ -29,6 +27,8 @@ const en = {
   emptyTitle: 'No asset is published',
   emptyBody: 'The founders have not published any asset, so Deposit and Withdraw offer none either.',
   count: 'Assets listed: {count}. Retired: {retired}.',
+  tradedOnly: 'Traded on Markets, not deposited or withdrawn here: {coins}. You fund those trades in {coin}, on the network above.',
+  tradedOnlyNoRoute: 'Traded on Markets, not deposited or withdrawn here: {coins}. The venue publishes no deposit route right now.',
 } as const;
 
 const es = {
@@ -36,8 +36,6 @@ const es = {
   title: 'Activos y redes admitidos',
   lead: 'Cada activo que puedes depositar, retirar u operar, las redes por las que se mueve y en cuántos decimales se puede dividir. Un activo que ya no admitimos sigue aquí, para que tu historial con él siga teniendo sentido.',
   linkLabel: 'Activos y redes admitidos',
-  toDeposit: 'Depositar',
-  toWithdraw: 'Retirar',
   colAsset: 'Activo',
   colPrecision: 'Decimales',
   colNetworks: 'Redes',
@@ -60,6 +58,10 @@ const es = {
   emptyTitle: 'No hay ningún activo publicado',
   emptyBody: 'Los fundadores no han publicado ningún activo, así que Depositar y Retirar tampoco ofrecen ninguno.',
   count: 'Activos en la lista: {count}. Retirados: {retired}.',
+  tradedOnly:
+    'Se operan en Mercados, pero no se depositan ni se retiran aquí: {coins}. Esas operaciones se financian en {coin}, en la red de arriba.',
+  tradedOnlyNoRoute:
+    'Se operan en Mercados, pero no se depositan ni se retiran aquí: {coins}. El venue no publica ahora ninguna ruta de depósito.',
 } satisfies Record<keyof typeof en, string>;
 
 const fr = {
@@ -67,8 +69,6 @@ const fr = {
   title: 'Actifs et réseaux pris en charge',
   lead: 'Chaque actif que vous pouvez déposer, retirer ou échanger, les réseaux sur lesquels il circule et en combien de décimales il se divise. Un actif que nous ne prenons plus en charge reste ici, pour que votre historique avec lui garde son sens.',
   linkLabel: 'Actifs et réseaux pris en charge',
-  toDeposit: 'Dépôt',
-  toWithdraw: 'Retrait',
   colAsset: 'Actif',
   colPrecision: 'Décimales',
   colNetworks: 'Réseaux',
@@ -91,6 +91,9 @@ const fr = {
   emptyTitle: 'Aucun actif n’est publié',
   emptyBody: 'Les fondateurs n’ont publié aucun actif, donc Dépôt et Retrait n’en proposent aucun non plus.',
   count: 'Actifs listés : {count}. Retirés : {retired}.',
+  tradedOnly: 'Échangés sur Marchés, mais ni déposés ni retirés ici : {coins}. Ces ordres se financent en {coin}, sur le réseau ci-dessus.',
+  tradedOnlyNoRoute:
+    'Échangés sur Marchés, mais ni déposés ni retirés ici : {coins}. Le venue ne publie aucune voie de dépôt pour l’instant.',
 } satisfies Record<keyof typeof en, string>;
 
 export const supportedAssetsCopy = defineCopy('customer.bank.supported-assets', en, { es, fr });

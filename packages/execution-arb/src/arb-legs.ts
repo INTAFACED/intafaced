@@ -1,14 +1,5 @@
 import { isNegative, isZero, parseAmount } from '@intafaced/ledger-client';
 
-/**
- * §28 / M22 / M25 — arb legs are non-atomic.
- *
- * Cross-venue buy+sell is two independent submissions. A filled first leg plus
- * a refused or unknown second leg is not a successful arb. Unknown is not a
- * reject (it must not invite a duplicate retry dressed as success).
- */
-
-/** Typed `false` so `if (ARB_LEGS_ATOMIC)` cannot compile a success-on-partial path. */
 export const ARB_LEGS_ATOMIC: false = false;
 
 export const ARB_LEG_OUTCOMES = ['APPLIED', 'REFUSED', 'UNWIRED', 'OUTCOME_UNKNOWN'] as const;
@@ -56,7 +47,6 @@ export type ArbLegResult = {
 };
 
 export type ReduceArbLegGroupInput = {
-  /** Planned size of the group. A truncated observation cannot look like success. */
   readonly expectedLegCount: number;
   readonly legs: readonly ArbLegResult[];
 };
@@ -111,11 +101,6 @@ function sizeRefused(): PlanArbLegsRefusal {
   };
 }
 
-/**
- * Plan buy+sell legs. Planning both does not make submission atomic.
- * Missing inventory is refused — never sized on a bridge completing in-spread.
- * A blank, zero, or non-decimal size is refused. No default size is substituted.
- */
 export function planArbLegs(input: PlanArbLegsInput): PlanArbLegsResult {
   if (input.buyVenueId === input.sellVenueId) {
     return {
@@ -157,14 +142,6 @@ export function planArbLegs(input: PlanArbLegsInput): PlanArbLegsResult {
   };
 }
 
-/**
- * Group outcome for non-atomic arb legs.
- *
- * Success only when every expected leg is APPLIED. Any unknown leg is
- * OUTCOME_UNKNOWN (not success, not a refuse that invites a duplicate). Any
- * refused/unwired leg with no unknown is REFUSED. Partial fill of the group
- * stays visible on the buckets and never flips `ok` to true.
- */
 export function reduceArbLegGroup(input: ReduceArbLegGroupInput): ArbLegGroupResult {
   const expected = input.expectedLegCount;
   const split = buckets(input.legs);
@@ -177,7 +154,6 @@ export function reduceArbLegGroup(input: ReduceArbLegGroupInput): ArbLegGroupRes
     return failure(split, 'REFUSED', 'empty_legs', 'no legs observed — group success not invented');
   }
 
-  // Unknown beats refuse: a transport hole is not a reject, and not a win.
   if (split.unknown.length > 0) {
     return failure(split, 'OUTCOME_UNKNOWN', 'unknown_leg', 'a leg is unresolved — the arb did not succeed; lookup before retry');
   }

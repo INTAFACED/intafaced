@@ -12,12 +12,6 @@ import {
 import { edgeCall, trpcSpec, type TradeCtx } from './edge';
 import { ok, refused, type Outcome } from './outcome';
 
-/**
- * The calls behind the copy, bots and OTC room. Server only: each is a real call to svc-trade (`admin.copyBotsOtc`) or
- * svc-identity (`accountDirectory.search`) through svc-edge with the signed-in founder's own token. Nothing is cached
- * or retried; svc-trade audits every lookup.
- */
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function readOpsMetrics(ctx: TradeCtx): Promise<Outcome<OpsMetrics>> {
@@ -28,7 +22,6 @@ export function readQuoteDesk(ctx: TradeCtx): Promise<Outcome<QuoteDesk>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.copyBotsOtc.quoteDesk', 'query', {}, parseQuoteDesk));
 }
 
-/** An account id as typed, or the one account identity holds for a whole email address. */
 async function resolveCustomer(ctx: TradeCtx, raw: string): Promise<Outcome<string>> {
   const value = raw.trim();
   if (UUID.test(value)) return ok(value.toLowerCase());
@@ -42,7 +35,6 @@ async function resolveCustomer(ctx: TradeCtx, raw: string): Promise<Outcome<stri
     : ok(found.data.id, found.asOf);
 }
 
-/** One customer's follows, bots and quotes. Needs the lookup scope; svc-trade writes the read to its operator audit. */
 export async function lookupCustomer(ctx: TradeCtx, raw: string): Promise<Outcome<CustomerLookup>> {
   const who = await resolveCustomer(ctx, raw);
   if (who.kind !== 'ok') return who;

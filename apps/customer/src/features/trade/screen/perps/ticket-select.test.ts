@@ -2,12 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/**
- * The perp ticket draws its own chevron at the end of a select (ticket.css, the field's ::after) and sets the select's
- * inline padding itself, so the kit's room for its mark is gone: a long value ("Good till cancelled") would run under
- * the chevron. The select's end padding must cover the chevron's inset and width plus the field's own padding, and
- * a value too long for the box ends in an ellipsis.
- */
 const css = readFileSync(join(process.cwd(), 'src/features/trade/screen/perps/ticket.css'), 'utf8');
 
 function rule(selector: string): string {
@@ -16,7 +10,6 @@ function rule(selector: string): string {
   return css.slice(start, css.indexOf('}', start));
 }
 
-/** A length in rem: a plain one, or a calc() that adds rem lengths. */
 function rem(body: string, property: string): number {
   const m = new RegExp(`(?:^|[\\s;{])${property}:\\s*([^;]+);`).exec(body);
   expect(m, `${property} set`).not.toBeNull();

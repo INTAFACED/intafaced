@@ -1,6 +1,3 @@
-//! A course's seat cap, enrolment window and visibility (`curriculum/course-terms.ts` `CourseTermsStore`): one row per
-//! course, each change with who and why; a field not changed keeps its stored value.
-
 use crate::db::Store;
 use service_kit::json::Json;
 use service_kit::schema::{Value, js_trim};
@@ -11,10 +8,8 @@ use super::sql::{self, at, first, get, iso, ms, opt_int};
 use super::{refuse, text};
 use crate::errors::Refusal;
 
-/// `COURSE_VISIBILITIES`.
 pub const VISIBILITIES: [&str; 3] = ["published", "hidden", "unpublished"];
 
-/// `CourseTerms`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Terms {
     pub seat_cap: Option<i64>,
@@ -51,7 +46,6 @@ fn cols() -> String {
     )
 }
 
-/// `CourseTermsStore.read(path)`.
 pub fn read<C: postgres::GenericClient>(c: &mut C, path: &str) -> Result<Terms, Refusal> {
     first(
         c,
@@ -64,7 +58,6 @@ pub fn read<C: postgres::GenericClient>(c: &mut C, path: &str) -> Result<Terms, 
     .map_or_else(|| Ok(Terms::default()), |r| of(&r))
 }
 
-/// `CourseTermsStore.unlisted()`: the courses not published to the catalogue.
 pub fn unlisted<C: postgres::GenericClient>(c: &mut C) -> Result<Vec<String>, Refusal> {
     sql::query(
         c,
@@ -76,7 +69,6 @@ pub fn unlisted<C: postgres::GenericClient>(c: &mut C) -> Result<Vec<String>, Re
     .collect()
 }
 
-/// `courseClosedReason(terms, seatsTaken, now)`.
 pub fn closed_reason(t: &Terms, seats_taken: i64, now: i64) -> Option<&'static str> {
     match t.visibility.as_str() {
         "unpublished" => return Some("unpublished"),
@@ -95,7 +87,6 @@ pub fn closed_reason(t: &Terms, seats_taken: i64, now: i64) -> Option<&'static s
     None
 }
 
-/// What one write changes.
 #[derive(Default)]
 struct Change {
     seat_cap: Option<Option<i64>>,
@@ -103,7 +94,6 @@ struct Change {
     visibility: Option<String>,
 }
 
-/// `write`: the published-course check and the reason, then one upsert that keeps what it does not change.
 fn write(
     pool: &Store,
     input: &Value,
@@ -174,7 +164,6 @@ fn write(
     ]))
 }
 
-/// `setSeatCap`: a whole number above zero, or `null` to take it off.
 pub fn set_seat_cap(
     pool: &Store,
     input: &Value,
@@ -203,7 +192,6 @@ pub fn set_seat_cap(
     )
 }
 
-/// `setWindow`: opens before closes, checked before anything else.
 pub fn set_window(pool: &Store, input: &Value, operator: &str, now: i64) -> Result<Json, Refusal> {
     let date = |k: &str| super::opt_text(input, k).and_then(|s| js_date(s).map(|i| i.0));
     let (opens, closes) = (date("opensAt"), date("closesAt"));
@@ -227,7 +215,6 @@ pub fn set_window(pool: &Store, input: &Value, operator: &str, now: i64) -> Resu
     )
 }
 
-/// `setVisibility`.
 pub fn set_visibility(
     pool: &Store,
     input: &Value,

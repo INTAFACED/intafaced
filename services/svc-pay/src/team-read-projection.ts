@@ -3,10 +3,6 @@ import { safeFailure, type MerchantFailure } from './merchant-failure.js';
 import type { MerchantReadAudience } from './merchant-read-access.js';
 import { seesFullPricing, type MerchantRole } from './merchant-ops/roles.js';
 
-/**
- * Commercial terms on a stored pricing row. Owner, admin, and finance see the
- * row. Viewer and developer see the fee amount and nothing else.
- */
 export function projectPricingSnapshot<T extends { fee: string }>(
   snapshot: T | null,
   audience: MerchantReadAudience,
@@ -16,12 +12,6 @@ export function projectPricingSnapshot<T extends { fee: string }>(
   return { fee: snapshot.fee };
 }
 
-/**
- * The tier ladder for one caller. Owner, admin, and finance get each tier fee
- * as stored, spread included. Every other role, and no role at all, gets the
- * fee without its `spreadBps` key: the same rule the portal's `pricingVisibility`
- * reads (`seesFullPricing`), applied here so the API never sends what the page hides.
- */
 export function projectTierList(list: MerchantTierList, role: MerchantRole | null): MerchantTierList {
   if (list.status !== 'configured' || (role !== null && seesFullPricing(role))) return list;
   return {
@@ -45,11 +35,6 @@ export interface TeamHistoryEvent {
 const AMOUNT = /^\d+(\.\d{1,18})?$/;
 const ASSET = /^[A-Za-z0-9._-]{1,16}$/;
 
-/**
- * Team history. Event name, time, a decimal amount and asset when the payload
- * has them, and a catalog failure. The raw payload stays with the owner: it
- * holds the instrument, rail text, and the routing decision.
- */
 export function projectTeamHistoryEvent(event: {
   id: string;
   event: string;

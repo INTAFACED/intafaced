@@ -3,19 +3,6 @@ import { iso } from './money.js';
 import { decodeCursor, encodeCursor, requireLimit, toPage } from './pagination.js';
 import { assertPermission, type MerchantCaller } from './roles.js';
 
-/**
- * Merchant-scoped KYB view: the CALLER'S merchant only, read-only.
- *
- * It answers "where is my verification" without the operator's side of the
- * story. `kyb.history` (admin:read) stays the operator door.
- *
- * What a merchant never gets here:
- *   - the deciding operator's identity (`actor_id`) - founders are not named;
- *   - the operator's written reason on a decision, because it may contain
- *     internal notes. Only rows the merchant wrote themselves (`actor_scope`
- *     starting `pay:`, e.g. their own submission) keep their reason; on every
- *     other row the transition and its time are shown and `reason` is null.
- */
 export class MerchantKybView {
   constructor(private readonly sql: Sql) {}
 

@@ -12,10 +12,6 @@ const CONDITION_KEY = {
   crossing: 'crossing',
 } as const satisfies Record<AlertCondition, string>;
 
-/**
- * Change an active or stopped alert. Only what the person changed is sent. Added conditions are shown as they are and are not
- * edited here. The panel sends nothing on its own: Save hands the changes to the page, which owns the one-at-a-time gate.
- */
 export function AlertEditPanel({
   alert,
   quote,

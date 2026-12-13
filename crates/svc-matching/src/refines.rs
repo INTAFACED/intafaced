@@ -1,14 +1,7 @@
-//! The checks inside svc-matching's door schemas that are code, not zod parts, by the names `scripts/record-door.mjs`
-//! gives them: the exchange contract's spine identifier (`spineIdSchema`), the market snapshot's allowed actions
-//! (`marketStateSnapshotSchema`), the lifecycle admission proof that binds a submit to its snapshot
-//! (`marketLifecycleAdmissionProofSchema`, `@intafaced/exchange-contract`), and the amend body's one rule
-//! (`amendBodySchema`, `door-inputs.ts`).
-
 use service_kit::json::Json;
 use service_kit::schema::{Added, Outcome, Refiner, Value, js_trim};
 use sha2::{Digest, Sha256};
 
-/// `marketLifecycleStateSchema`'s states that permit no trading action.
 const NO_ACTION_STATES: [&str; 9] = [
     "DRAFT", "REVIEW", "APPROVED", "AUCTION", "REFUSED", "EXPIRED", "SETTLING", "SETTLED",
     "ARCHIVED",
@@ -25,7 +18,6 @@ const POST_ONLY_ACTIONS: [&str; 6] = [
     "QUOTE",
 ];
 
-/// `value.trim() === value && !/[\u0000-\u001f\u007f]/.test(value)`.
 fn spine_id(v: &Value) -> bool {
     let s = v.js_string();
     js_trim(&s) == s && !s.chars().any(|c| c <= '\u{1f}' || c == '\u{7f}')
@@ -43,8 +35,6 @@ fn issue(path: &[&str], message: impl Into<String>) -> (Vec<Json>, String) {
     (path.iter().map(|p| Json::str(*p)).collect(), message.into())
 }
 
-/// `marketStateSnapshotSchema`'s `superRefine`: unique actions, none in a state that permits none, and only the ones
-/// the state allows.
 fn snapshot_actions(v: &Value) -> Vec<(Vec<Json>, String)> {
     let actions = texts(v.get("allowedActions"));
     let state = v.get("state").js_string();
@@ -86,14 +76,11 @@ fn index_i64(i: usize) -> i64 {
     i64::try_from(i).unwrap_or(i64::MAX)
 }
 
-/// `JSON.stringify` of a value (`undefined` for none).
 fn stringify(v: &Value) -> String {
     v.to_json()
         .map_or_else(|| "undefined".to_owned(), |j| j.compact())
 }
 
-/// `marketLifecycleAdmissionProofSchema`'s `superRefine`: the proof binds its action, time, transition and evidence to
-/// the exact snapshot, and its id hashes the snapshot as parsed.
 fn lifecycle_proof(v: &Value) -> Result<Vec<(Vec<Json>, String)>, String> {
     let snapshot = v.get("snapshot");
     let mut out = Vec::new();
@@ -116,7 +103,6 @@ fn lifecycle_proof(v: &Value) -> Result<Vec<(Vec<Json>, String)>, String> {
     if stringify(v.get("evidenceRefs")) != stringify(snapshot.get("evidenceRefs")) {
         out.push(issue(&["evidenceRefs"], "evidenceRefs must match snapshot"));
     }
-    // Hashed only when the snapshot itself parses, as the TypeScript does.
     if let Outcome::Ok(parsed) = crate::door::parse("snapshot", snapshot.clone())? {
         let digest = Sha256::digest(stringify(&parsed).as_bytes());
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
@@ -130,7 +116,6 @@ fn lifecycle_proof(v: &Value) -> Result<Vec<(Vec<Json>, String)>, String> {
     Ok(out)
 }
 
-/// `amendBodySchema`'s `superRefine`: an amend changes something.
 fn amend_changes_something(v: &Value) -> Vec<(Vec<Json>, String)> {
     let unset = |k: &str| matches!(v.get(k), Value::Undefined);
     if unset("qty") && unset("price") && unset("stopPrice") && unset("tif") {
@@ -143,7 +128,6 @@ fn amend_changes_something(v: &Value) -> Vec<(Vec<Json>, String)> {
     }
 }
 
-/// svc-matching's refines.
 pub struct MatchingRefines;
 
 impl Refiner for MatchingRefines {
@@ -161,8 +145,6 @@ impl Refiner for MatchingRefines {
             "amend_changes_something" => amend_changes_something(value),
             other => return Err(format!("no superRefine named {other}")),
         };
-        // Each a path and a message, as `addIssue({ code, path, message })` writes them; an empty path is one it named
-        // none.
         Ok(added
             .into_iter()
             .map(|(path, message)| Added::at(path, message))

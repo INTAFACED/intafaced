@@ -1,17 +1,3 @@
-/**
- * TRADING RESTRICTION READ (J-support-public-20 #7): whether identity refuses a new order for one person now, by the
- * record `IDENTITY_TRADING_RESTRICTION`. It answers the same facts identity's operation decision refuses
- * `trade.account_restricted` on (`operation-identity-decisions.ts`): the account's trading restriction
- * (`trading_restrictions.restricted`, which a support agent's account freeze and the founder controls set) or a staff
- * close with a grace date, which ends trading first. Separately, `selfFrozen` reports an open self-freeze
- * (`account_self_freezes.state = 'frozen'`), so callers refuse `trade.account_frozen_self` instead of telling the
- * customer to contact support. With it, whether the current email is proved, exactly as `/internal/email-proof` answers
- * it (`isEmailConfirmed`), so one read makes the door's per-order checks. svc-trade's user-venue door reads it per
- * order, since it relays the person's own signed venue order and asks no operation decision; it keeps no copy.
- *
- * Only svc-trade may call it: unsigned is 401, any other service 403, a malformed or unknown person 404 (which the caller
- * refuses on, never reads as unrestricted), a failed read 503.
- */
 import type { FastifyInstance } from 'fastify';
 import type { z } from 'zod';
 import type { Sql } from 'postgres';

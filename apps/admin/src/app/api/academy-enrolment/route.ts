@@ -4,14 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeEnrolment, loadEnrolment, loadMail, loadReports } from '@/lib/academy/enrolment-server';
 
-/**
- * Staff enrolment, invitations, course email and learner exports (J-academy-15).
- *
- *   GET ?view=enrolment | mail[&id=<email>] | reports   what the page shows, as svc-academy answers it now
- *   POST { op, ... }   one change: bulkEnrol, staffEnrol, invite, bulkTag, sendMail, requestExport. Addresses and handles
- *                      are resolved through identity's exact lookup; svc-academy refuses a blank reason by name.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

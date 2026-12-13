@@ -109,7 +109,7 @@ test(`${J} #1 moves TEST 20 from the main balance into a space: instant, no fee,
     .locator('main tr, main li, main article')
     .filter({ hasText: 'Moved between your accounts' })
     .filter({ hasText: SPACE });
-  await expect(moves.first()).toContainText('+20 USDT');
+  await expect(moves.first()).toContainText('+20.00');
   await expect(moves).toHaveCount(1);
 });
 

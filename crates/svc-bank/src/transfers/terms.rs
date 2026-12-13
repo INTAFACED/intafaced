@@ -1,12 +1,3 @@
-//! The owner's personal transfer terms (`transfers/transfer-terms.ts`, PP-send-request-07) and what reads them: the
-//! published fee schedule (`PersonalPayService.feeSchedule`, the call `fees.schedule.get`), a send's quote and its check
-//! against the terms (`quote`, `assertWithinTerms`, `spentToday` in `transfers/personal-pay.ts`).
-//!
-//! A send with no terms row for its asset refuses `bank.personal_transfer_terms_unset`: blank is not unlimited. A
-//! published fee above zero refuses every send (`bank.personal_transfer_fee_unwired`): no send has a fee leg yet. The
-//! one writer of a row is compliance with a second person (`ops.publishTransferTerms`, slice `ops-desk`), which calls
-//! [`assert_transfer_terms`], [`publish_fields`] and [`publish`] here.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -19,20 +10,17 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{at, pg, with};
 
-/// `STALE_RESERVATION_MS`: a reservation older than this is released by the person's next send.
 pub const STALE_RESERVATION_MS: i64 = 15 * 60 * 1000;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 pub(crate) const FEE_UNWIRED: &str = "bank.personal_transfer_fee_unwired";
-/// Nothing is published for this asset.
 pub(crate) const TERMS_UNSET: &str = "bank.personal_transfer_terms_unset";
 
 fn amount(s: &str) -> Result<Amount, Refusal> {
     parse_amount(s).map_err(Refusal::Other)
 }
 
-/// `termsUnset`.
 pub fn terms_unset(asset_id: &str) -> Refusal {
     refuse(
         TERMS_UNSET,
@@ -42,13 +30,11 @@ pub fn terms_unset(asset_id: &str) -> Refusal {
     )
 }
 
-/// `utcDayStart`: midnight UTC of the day `now` falls in.
 pub fn utc_day_start(now: Instant) -> Instant {
     let (y, m, d) = civil_from_days(now.0.div_euclid(DAY_MS));
     Instant(days_from_civil(y, m, d) * DAY_MS)
 }
 
-/// `TermsRow`: one asset's published figures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TermsRow {
     pub per_transfer_limit: Amount,
@@ -56,7 +42,6 @@ pub struct TermsRow {
     pub fee: Amount,
 }
 
-/// The terms row for an asset, or none while nothing is published for it.
 pub fn terms_row(c: &mut impl GenericClient, asset_id: &str) -> Result<Option<TermsRow>, Refusal> {
     let rows = c
         .query(
@@ -76,10 +61,6 @@ pub fn terms_row(c: &mut impl GenericClient, asset_id: &str) -> Result<Option<Te
     }))
 }
 
-/// `spentToday`: posted since `start`, plus what is reserved since `reserved_since` (a send passes `start`; a quote
-/// passes the stale cutoff, so it does not count a reservation the next send would release), plus every standing-order
-/// run to another person settled since `start`, or attempted since `start` and still pending (its post may have landed):
-/// a scheduled payment to someone else spends the same daily limit.
 pub fn spent_today(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -115,9 +96,6 @@ pub fn spent_today(
     amount(&spent)
 }
 
-/// `assertWithinTerms`: the terms are published, no fee is due, and the amount is within the person's per-transfer
-/// limit and what is left of today's (a granted limit replaces the published one of its kind). Run inside the send's
-/// transaction. Answers the published fee it checked, which the send records as its own fee.
 pub fn assert_within_terms(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -161,7 +139,6 @@ pub fn assert_within_terms(
     Ok(terms.fee)
 }
 
-/// `TransferQuote`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Quote {
     pub asset_id: String,
@@ -177,8 +154,6 @@ pub struct Quote {
 }
 
 impl Quote {
-    /// `transfers.quote`'s output in its schema's key order. `network_fee`: `None` leaves the key out (no partner reports
-    /// one), `Some(Json::Null)` is a partner fee not known, never 0.
     pub fn json(&self, network_fee: Option<Json>) -> Json {
         let mut f = vec![
             ("assetId".to_owned(), Json::str(self.asset_id.clone())),
@@ -217,8 +192,6 @@ impl Quote {
     }
 }
 
-/// `PersonalPayService.quote`: the person's limits, what they sent today and the fee, before the review step. Refuses
-/// when nothing is published; never fills a zero fee or a default cap.
 pub fn quote(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -250,8 +223,6 @@ pub fn quote(
     })
 }
 
-/// `PersonalPayService.feeSchedule`: every published fee row, by asset. No rows is `published: false`; a published zero
-/// is free, never inferred from blank.
 pub fn fee_schedule(c: &mut impl GenericClient) -> Result<Json, Refusal> {
     let rows = c
         .query(
@@ -287,7 +258,6 @@ pub fn fee_schedule(c: &mut impl GenericClient) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `assertTransferTerms`: refuses figures the send path could not honour, before any approval is spent.
 pub fn assert_transfer_terms(per: Amount, daily: Amount) -> Result<(), Refusal> {
     if per <= Amount::ZERO || daily <= Amount::ZERO {
         return Err(refuse(
@@ -308,7 +278,6 @@ pub fn assert_transfer_terms(per: Amount, daily: Amount) -> Result<(), Refusal> 
     Ok(())
 }
 
-/// `publishTransferTermsFields`: what the approval is bound to, in canonical decimal form and key order.
 pub fn publish_fields(
     asset_id: &str,
     per: Amount,
@@ -323,7 +292,6 @@ pub fn publish_fields(
     ]
 }
 
-/// `PublishedTransferTerms`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Published {
     pub asset_id: String,
@@ -332,7 +300,6 @@ pub struct Published {
 }
 
 impl Published {
-    /// The publish call's output before `approvedBy`, in its schema's key order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         vec![
             ("assetId".to_owned(), Json::str(self.asset_id.clone())),
@@ -350,7 +317,6 @@ impl Published {
     }
 }
 
-/// `publishTransferTerms`: writes the asset's row, replacing any earlier one for that asset only.
 pub fn publish(
     c: &mut impl GenericClient,
     asset_id: &str,
@@ -392,7 +358,6 @@ pub fn publish(
     })
 }
 
-/// The answer of `fees.schedule.get`; `None` for any other path.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     match ctx.call.path {
         "fees.schedule.get" => Some(with(d.store, fee_schedule)),

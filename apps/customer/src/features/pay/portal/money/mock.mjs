@@ -1,31 +1,19 @@
-// TEST DATA ONLY. Nothing here is a real merchant, customer, amount or id.
 import { NOT_MINE, DAY, MERCHANT_ID, TEAM, USER_ID, hex, iso, ok, page, refuse, startOfDay } from '../mock/shared.mjs';
 import { RULE, fromU, toU } from '../mock/world.mjs';
 
-/** Settlements, approvals, pricing and limits. */
 export function createMoneyMock(ctx) {
   const { now, activity, state } = ctx;
-  // The settlements, refunds, destinations and ledger come from the one fixture world (mock/world.mjs), so the money
-  // pages, Home, the payments list and the statement all add up to the same figures.
   const world = ctx.world;
   const settlements = world.settlements;
   const HASH = (c) => `sha256:${c.repeat(64)}`;
   const asDest = ({ railId, kind, destinationMasked }) => ({ railId, destinationKind: kind, destinationMasked });
   const DEST = asDest(world.destinations[0] ?? { railId: 'crypto-native', kind: 'crypto', destinationMasked: '0x7a3f…4421' });
-  /** A US dollar payout goes to the bank account, a USDT payout to the wallet: never a dollar payout to a crypto address. */
   const destFor = (assetId) => (assetId === 'USD' && world.destinations[1] ? asDest(world.destinations[1]) : DEST);
-  // The fee-rate read is the fees page's own answer with the service's per-asset rate added (#4919).
   const settlementNo = (short) => settlements.find((x) => x.short === short);
-  // Every approval is placed on its own settlement's timeline: a request is made after the statement is finalised, and a
-  // payout is sent only after the approval that let it go. [id, settlement, status, maker, checker, created, decided or
-  // null, hash letter, optional expiry]. Times are ms; `after(stl, hours)` is hours after that statement was finalised, `ago(hours)` is before now.
   const finance = TEAM.finance.userId;
   const after = (short, hours) => Date.parse(settlementNo(short).createdAt) + hours * 3600_000;
   const ago = (hours) => now - hours * 3600_000;
   const APPROVAL_LIFE = 48 * 3600_000;
-  // The payout of the oldest settlement predates approvals, so it has none. The one before it was asked for, turned down,
-  // asked for again and then approved: the rejected request and the approved one are on the same settlement.
-  // The failed USD payout was asked for, approved and sent before the bank refused it, in that order after its statement.
   const failedUsd = activity ? settlementNo('bb000005') : null;
   if (failedUsd)
     Object.assign(failedUsd, {
@@ -61,7 +49,6 @@ export function createMoneyMock(ctx) {
     : [];
   state.approvals = approvals;
   const configured = activity;
-  // Sized so the waiting 2,287 approval is over what is left of today while the 1,280 one and the 236 settlement fit.
   const DAILY_PAYOUT_LIMIT = '2000';
   const control = {
     merchantId: MERCHANT_ID,
@@ -103,12 +90,10 @@ export function createMoneyMock(ctx) {
     version: configured ? '4' : '0',
     updatedAt: configured ? iso(now - 12 * DAY) : null,
   };
-  // Intake is counted for the UTC day (it resets at midnight UTC), so it is the same figure Home shows for "today".
   const intake = (from) => world.figures(from).captured.find((row) => row.assetCode === 'USDT')?.amount ?? '0';
   const dayStart = startOfDay(now);
   const dayEnd = dayStart + DAY;
   const left = (limit, used) => fromU(toU(limit) > toU(used) ? toU(limit) - toU(used) : 0n);
-  /** What was sent out today, worked out from the settlements that were paid out today. */
   const paidOutToday = () => {
     const sent = settlements.filter((x) => x.status === 'paid_out' && x.sentAt && Date.parse(x.sentAt) >= dayStart && x.assetId === 'USDT');
     return { amount: fromU(sent.reduce((t, x) => t + toU(x.net), 0n)), destinations: sent.length ? 1 : 0 };
@@ -215,7 +200,6 @@ export function createMoneyMock(ctx) {
   const inWindow = (at, input) => (!input.from || at >= input.from) && (!input.to || at < input.to);
   const refunds = world.refunds;
   const destinations = world.destinations;
-  // The saved destinations as the owner has left them in this session: one may be marked default, and one may be removed.
   const removedDestinations = new Set();
   let defaultDestinationId = null;
   const lastUsed = new Map();
@@ -228,7 +212,6 @@ export function createMoneyMock(ctx) {
             merchantId: MERCHANT_ID,
             railId: state.destination.railId,
             kind: state.destination.kind,
-            // svc-pay's mask: first 6 and last 4 of an address, the last 4 of an account.
             destinationMasked:
               state.destination.kind === 'crypto'
                 ? `${state.destination.ref.slice(0, 6)}…${state.destination.ref.slice(-4)}`
@@ -255,7 +238,6 @@ export function createMoneyMock(ctx) {
         return { ...d, defaultFlag: d.id === defaultDestinationId ? 'default' : 'unset', lastUsedAt: first ? stamp : d.lastUsedAt };
       });
   };
-  /** A request that is waiting or approved and has not run out keeps its destination from being removed. */
   const destinationInFlight = (d) =>
     approvals.some(
       (a) =>
@@ -285,7 +267,6 @@ export function createMoneyMock(ctx) {
       ]
     : []);
   state.limitRequest ??= null;
-  /** The ledger statement: lines from the world's ledger, newest first, with the balances the lines add up to. */
   const statement = (input) => {
     const ambiguous = input.assetId === 'USD';
     const assetId = input.assetId || 'USDT';
@@ -329,7 +310,6 @@ export function createMoneyMock(ctx) {
         reserve: 'not_booked',
         accounts: world.assets.map((asset) => {
           const blind = asset !== assetId || ambiguous;
-          // the ledger figure is the balance at the end of the range; a range that stops early shows the balance then
           const ledgerAt = asset === assetId && end ? stated : held(asset);
           return {
             assetId: asset,
@@ -341,7 +321,6 @@ export function createMoneyMock(ctx) {
     };
   };
   return {
-    /** Returns NOT_MINE for a procedure this part does not own. */
     async handle(procedure, input, route) {
       switch (procedure) {
         case 'settlement.list':
@@ -358,7 +337,6 @@ export function createMoneyMock(ctx) {
         case 'merchantControl.get':
           return ok(route, control);
         case 'merchantControl.reserve':
-          // TEST: the reserve the control profile sets, recorded on the settlements and never withheld.
           return ok(route, {
             merchantId: MERCHANT_ID,
             rule: control.reserve ? { rollingReserveBps: control.reserve.rollingReserveBps, holdDays: control.reserve.holdDays } : null,
@@ -370,7 +348,6 @@ export function createMoneyMock(ctx) {
             readAt: iso(Date.now()),
           });
         case 'merchantControl.topUp.options':
-          // No top-up rail is wired, as on the real service.
           return refuse(route, 412, 'pay.topup_unconfigured');
         case 'merchantControl.usage':
           return ok(route, usageNow());
@@ -379,17 +356,13 @@ export function createMoneyMock(ctx) {
           return q ? ok(route, q) : refuse(route, 412, 'pay.pricing_unconfigured');
         }
         case 'merchantControl.approvals.list':
-          return ok(
-            route,
-            // The service answers each asset's headroom left today beside the page; the stand-in sets no daily limit.
-            {
-              ...page(
-                approvals.filter((a) => !input.status || a.status === input.status),
-                input,
-              ),
-              dailyPayoutRemaining: [],
-            },
-          );
+          return ok(route, {
+            ...page(
+              approvals.filter((a) => !input.status || a.status === input.status),
+              input,
+            ),
+            dailyPayoutRemaining: [],
+          });
         case 'merchantControl.approvals.decide': {
           const a = approvals.find((x) => x.approvalId === input.approvalId);
           if (!a) return refuse(route, 404, 'pay.approval_not_found');
@@ -423,7 +396,6 @@ export function createMoneyMock(ctx) {
           return ok(route, page(rows, input));
         }
         case 'settlement.clearing':
-          // the seeded world's captured payments were all available at capture: nothing waits on the rail
           return ok(route, { held: [] });
         case 'settlement.lines': {
           if (!SETTLEMENT(input.settlementId)) return refuse(route, 404, 'pay.settlement_not_found');
@@ -431,7 +403,6 @@ export function createMoneyMock(ctx) {
             const p = world.paymentById(paymentId);
             return {
               paymentId,
-              // the oldest line of the oldest settlement predates amount recording, so its included amount is not known
               amount: i === 0 && SETTLEMENT(input.settlementId).short === 'bb000001' ? null : p.amount,
               assetId: p.assetId,
               createdAt: p.createdAt,
@@ -443,9 +414,6 @@ export function createMoneyMock(ctx) {
         case 'settlement.lifecycle': {
           const x = SETTLEMENT(input.settlementId);
           if (!x) return refuse(route, 404, 'pay.settlement_not_found');
-          // The timeline is drawn from the settlement's own dates and its approvals, so every settlement tells its own story:
-          // it opens with its oldest payment, is finalised when its statement is posted, is asked for, approved or turned
-          // down in between, and is sent and confirmed only after the approval that let it go.
           const own = approvals.filter((a) => a.settlementId === x.id).sort((p, q) => p.createdAt.localeCompare(q.createdAt));
           const dest =
             x.paidTo ??
@@ -533,14 +501,12 @@ export function createMoneyMock(ctx) {
         case 'merchant.payoutDestinations.list':
           return ok(route, page(destinationRows(), input));
         case 'merchant.payoutDestinations.add': {
-          // Saved unverified (J-merchant-02 #5); a verified one changes only through the confirmation and the hold.
           const onRail = destinationRows().find((d) => d.railId === input.railId);
           if (onRail && onRail.state !== 'unverified') return refuse(route, 409, 'pay.payout_destination_verified_locked');
           state.destination = { kind: input.kind, ref: input.ref, railId: input.railId, verified: false, activatesAt: null };
           return ok(route, { kind: input.kind, ref: input.ref, railId: input.railId, status: 'unverified', activatesAt: null });
         }
         case 'merchant.payoutDestinations.cancelHold': {
-          // Owner only on the service; a held one goes back to unverified, an unverified one is left, an active one refused.
           const d = destinationRows().find((x) => x.id === input.destinationId);
           if (!d) return refuse(route, 404, 'pay.payout_destination_not_found');
           if (d.state === 'active') return refuse(route, 409, 'pay.payout_destination_not_held');
@@ -559,11 +525,10 @@ export function createMoneyMock(ctx) {
           if (!d) return refuse(route, 404, 'pay.payout_destination_not_found');
           if (destinationInFlight(d)) return refuse(route, 409, 'pay.payout_destination_in_flight');
           removedDestinations.add(d.id);
-          if (defaultDestinationId === d.id) defaultDestinationId = null; // another one is never promoted
+          if (defaultDestinationId === d.id) defaultDestinationId = null;
           return ok(route, { removed: true });
         }
         case 'merchantControl.tiers.list': {
-          // The ladder: every tier INTAFACED shows merchants (TEST names and figures), the merchant's own marked by id.
           const usdt = (kind, limit) => ({ kind, assetCode: 'USDT', limit });
           return ok(
             route,
@@ -578,7 +543,6 @@ export function createMoneyMock(ctx) {
                       archetype: 'standard',
                       caps: control.caps,
                       reserve: control.reserve,
-                      // Its own fees are the tier-layer rules the profile resolves; payouts are published as not charged.
                       fees: control.pricing.map(({ assetCode, bands, spreadBps, roundingBeneficiary }) => ({
                         assetCode,
                         bands,
@@ -603,7 +567,6 @@ export function createMoneyMock(ctx) {
                         { kind: 'beneficiaries_per_day', limit: 10 },
                       ],
                       reserve: { rollingReserveBps: 300, holdDays: 5 },
-                      // A tier with no fee and no payout fee of its own: the page reads "Not set" for both.
                       fees: [],
                       payoutFee: null,
                       version: '1',
@@ -679,7 +642,6 @@ export function createMoneyMock(ctx) {
           if (Number(x.net) < 1000) return refuse(route, 412, 'pay.approval_not_required');
           const dest = destinationRows().find((d) => d.railId === input.railId);
           if (!dest) return refuse(route, 412, 'pay.payout_destination_missing');
-          // A request that has run out is expired, as the service does it; asking the same payout again makes a NEW waiting row.
           for (const a of approvals)
             if (a.settlementId === x.id && (a.status === 'pending' || a.status === 'approved') && Date.parse(a.expiresAt) <= Date.now()) {
               a.status = 'expired';
@@ -692,9 +654,7 @@ export function createMoneyMock(ctx) {
               a.railId === dest.railId &&
               a.destinationMasked === dest.destinationMasked,
           );
-          // The same request asked again is the live one, whatever state it is in (as the service does).
           if (live) return ok(route, live);
-          // A request for a different destination makes the earlier ones void.
           for (const a of approvals)
             if (a.settlementId === x.id && (a.status === 'pending' || a.status === 'approved')) {
               a.status = 'voided';
@@ -724,7 +684,6 @@ export function createMoneyMock(ctx) {
           if (x.status !== 'posted' && x.status !== 'failed') return refuse(route, 412, 'pay.settlement_not_payable');
           const dest = destinationRows().find((d) => d.railId === input.railId);
           if (!dest) return refuse(route, 412, 'pay.payout_destination_missing');
-          // Above the approval limit a payout needs an approval that was decided, for this destination, and not used yet.
           if (Number(x.net) >= 1000) {
             const usable = approvals.find(
               (a) =>

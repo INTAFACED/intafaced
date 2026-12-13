@@ -1,11 +1,3 @@
-// Records, from `@intafaced/telemetry`'s `Metrics` (packages/telemetry/src/metrics.ts), what `service_kit::metrics` is
-// held to byte for byte: `tests/fixtures/metrics.golden.json`, each case's observations and the exposition
-// `Metrics.render` wrote for them, and `statusClass` and `methodLabel` over their edges.
-//
-// Run from the repository root:
-//   node --import tsx crates/service-kit/scripts/record-metrics.mjs          writes the file
-//   node --import tsx crates/service-kit/scripts/record-metrics.mjs --check  fails when it is stale
-
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire as requireFrom } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -17,7 +9,6 @@ const { Metrics, statusClass, methodLabel, MODULE_LOCAL } = await import(pathToF
 
 const L = (over = {}) => ({ service: 'svc-ledger', module: MODULE_LOCAL, method: 'GET', status: '2xx', outcome: 'none', ...over });
 
-// A fixed generator, so the long case is the same every run.
 function lcg(seed) {
   let s = seed >>> 0;
   return () => {
@@ -137,7 +128,6 @@ const golden = {
   ].map((m) => [m, methodLabel(m)]),
 };
 
-// Written as the repository's formatter writes JSON, so the commit hook's format check and `--check` agree.
 const text = await prettier.format(JSON.stringify(golden), { ...(await prettier.resolveConfig(OUT)), filepath: OUT });
 if (process.argv.includes('--check')) {
   let current = '';

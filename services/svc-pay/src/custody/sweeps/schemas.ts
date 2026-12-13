@@ -1,8 +1,7 @@
 import { z } from 'zod';
 
-/** Sweeps to treasury (W-custody-ops-05). Amounts are decimal strings; nothing here is a customer balance. */
 export const SWEEP_TRIGGERS = ['immediate', 'amount', 'count', 'schedule'] as const;
-export const SWEEP_STATUSES = ['pending', 'broadcasting', 'unknown', 'failed', 'canceled', 'broadcast'] as const;
+const SWEEP_STATUSES = ['pending', 'broadcasting', 'unknown', 'failed', 'canceled', 'broadcast'] as const;
 
 const id = z.string().trim().min(1).max(64);
 const pair = { networkId: id, assetId: id };
@@ -20,7 +19,6 @@ export const sweepPolicySetInputSchema = z
     reason: z.string().trim().min(1).max(500),
   })
   .strict();
-/** The payload to propose as a custody `config` task with scope `policy`. */
 export const sweepPolicyPayloadViewSchema = z.object({
   kind: z.literal('sweep_policy'),
   networkId: z.string().trim().min(1),
@@ -55,7 +53,6 @@ export const sweepDueViewSchema = z.object({
   assetId: z.string(),
   trigger: z.enum(SWEEP_TRIGGERS),
   due: z.boolean(),
-  /** Credited deposits on this pair with no sweep intent yet. */
   unsweptCount: z.number().int(),
   unsweptAmount: z.string(),
   lastSweepAt: z.string().nullable(),

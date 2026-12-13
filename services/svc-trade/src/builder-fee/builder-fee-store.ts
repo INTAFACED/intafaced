@@ -3,33 +3,18 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import type { UserVenueAccount } from '@intafaced/venue-contracts';
 import { z } from 'zod';
 
-/**
- * The account part of a builder fee's ledger key (OWNER 288 change 1a): the owner, or `<owner>/<subAccount>`. The two
- * sides of one trade can be two of our accounts under one fill id, so the key and the store's row name the account.
- */
 export function builderFeeVenueAccount(account: Pick<UserVenueAccount, 'owner' | 'subAccount'>): string {
   return account.subAccount === null ? account.owner : `${account.owner}/${account.subAccount}`;
 }
 
-/**
- * What became of one fill with a builder fee: posted to the ledger, refused by it, or `not_our_order`: the fill's order is
- * none our door stored before sending, so its builder fee is not ours and is never posted (OWNER 288 change 1b).
- */
 export type LoggedBuilderFeeStatus = 'posted' | 'refused' | 'not_our_order';
 
-/**
- * Which venue fills had our builder fee posted to the ledger, or refused by it, or were not ours (D-venue-07; OWNER 288).
- * `trade.venue_builder_fees` (drizzle/20261109120000_venue_builder_fees.sql, 20261110103326_builder_fee_account_key.sql),
- * one row per venue, account and fill. Never a balance: the ledger's own transaction under
- * `builder-fee:<venueId>:<venueAccount>:<fillId>` is the record of the fee earned, and the recon reads the amount from it.
- */
 export interface LoggedBuilderFee {
   readonly venueId: string;
   readonly fillId: string;
   readonly userId: string;
   readonly account: UserVenueAccount;
   readonly assetId: string;
-  /** The venue's figure for the fee, as it was read. */
   readonly amount: Amount;
   readonly filledAt: Date;
   readonly status: LoggedBuilderFeeStatus;
@@ -37,25 +22,20 @@ export interface LoggedBuilderFee {
   readonly ledgerTxId: string | null;
 }
 
-/** Why a poster run stopped (OWNER 288 change 1c): the venue, and the account and fill it stopped at when it had reached one. */
 export interface BuilderFeeStop {
   readonly venueId: string;
-  /** The account part of the key (`builderFeeVenueAccount`), or null when the run stopped before reaching an account. */
   readonly venueAccount: string | null;
   readonly fillId: string | null;
-  /** The failure's own code (`ledger.idempotency_conflict`, `ledger.frozen`, `venue.venue_down`), or `unknown`. */
   readonly code: string;
   readonly message: string;
 }
 
-/** The poster's runs on one venue: when it last completed one, and its last stop. */
 export interface BuilderFeeRunState {
   readonly lastCompleteAt: Date | null;
   readonly lastStopAt: Date | null;
   readonly lastStop: BuilderFeeStop | null;
 }
 
-/** One of our users' accounts at a venue, with the time to read its fills from. */
 export interface BuilderFeeAccount {
   readonly userId: string;
   readonly account: UserVenueAccount;
@@ -63,29 +43,12 @@ export interface BuilderFeeAccount {
 }
 
 export interface BuilderFeeStore {
-  /**
-   * Our users' accounts on `venueId` that sent an order carrying our builder fee, once per venue account (under the user
-   * who sent its first such order), each with the time to read fills from: a minute before the latest fill already
-   * recorded for it, or its oldest refused fill when that is earlier, so a refused fill is always read and tried again;
-   * else its first such order.
-   */
   accounts(venueId: string): Promise<BuilderFeeAccount[]>;
-  /**
-   * Record a fill's outcome, once per venue, account and fill. A posted fill stays posted; a refused or not-our-order one
-   * is replaced by the next outcome.
-   */
   record(row: LoggedBuilderFee, at: Date): Promise<void>;
-  /** The recorded fills on `venueId` that filled in `[from, to)`, oldest first. */
   inPeriod(venueId: string, from: Date, to: Date): Promise<LoggedBuilderFee[]>;
-  /** A poster run on `venueId` read every account and posted or recorded every fill. */
   markComplete(venueId: string, at: Date): Promise<void>;
-  /** A poster run on `venueId` stopped. */
   markStopped(stop: BuilderFeeStop, at: Date): Promise<void>;
   runState(venueId: string): Promise<BuilderFeeRunState>;
-  /**
-   * J-derivatives-12 #4: the builder fees recorded on one venue account's fills of `userId`'s own orders since `since`,
-   * oldest first, each with the ledger transaction it posted (null until posted). A read for that person only.
-   */
   ofUser(userId: string, account: UserVenueAccount, since: Date): Promise<LoggedBuilderFee[]>;
 }
 
@@ -93,10 +56,8 @@ const NO_RUNS: BuilderFeeRunState = { lastCompleteAt: null, lastStopAt: null, la
 const rowId = (row: Pick<LoggedBuilderFee, 'venueId' | 'account' | 'fillId'>) =>
   `${row.venueId}\u0000${builderFeeVenueAccount(row.account)}\u0000${row.fillId}`;
 
-/** Fills already read are read again for this long, so a fill the venue reports late is not missed; the key keeps it once. */
 export const BUILDER_FEE_READ_OVERLAP_MS = 60_000;
 
-/** A minute before the latest recorded fill, or the oldest refused fill when earlier: a refused fill is read again. */
 function readFrom(latestMs: number, refusedMs: readonly number[]): number {
   return Math.min(latestMs - BUILDER_FEE_READ_OVERLAP_MS, ...refusedMs);
 }
@@ -268,7 +229,6 @@ export class SqlBuilderFeeStore implements BuilderFeeStore {
   }
 }
 
-/** A `trade.venue_builder_fees` row as read, checked where it is read. */
 const FeeRow = z.object({
   venue_id: z.string(),
   fill_id: z.string(),

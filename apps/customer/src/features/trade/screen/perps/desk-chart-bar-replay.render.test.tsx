@@ -1,10 +1,4 @@
 // @vitest-environment happy-dom
-// Bar replay on the desk chart (J-charts-desk-08 #5: "Starts bar replay 100 bars back at 4x → The chart moves
-// forward one bar at a time; the real data is untouched"): from the panel menu the chart is cut a number of bars back and
-// moves forward one bar at a time; the venue's bars are drawn again, unchanged, on exit; a start deeper than the bars held
-// is refused in words; and the chart's order entry is off while past bars are shown. The harness is
-// chart-keeps-candles-while-range-reads.render.test.tsx's (the chart library is a stand-in that draws `pc-host`), copied
-// whole so this file loads on its own with only the chart's public props.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +13,6 @@ import type { VenueMarketsRead } from '../../../charts';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const AS_OF = '2026-12-01T08:00:00.000Z';
-/** 00:00 UTC of AS_OF's day: where the account's day P&L starts. */
 const DAY_START = '2026-12-01T00:00:00.000Z';
 const BTC: VenueMarket = {
   symbol: 'BTC-PERP',
@@ -54,7 +47,6 @@ const candle = (hour: number, open: string, close: string) => ({
   baseVolume: '3',
 });
 
-// The venue publishes no 24h move here: the head shows none.
 vi.mock('../../../../data', async (original) => ({
   ...(await original<typeof import('../../../../data')>()),
   useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: {} } }),
@@ -78,8 +70,6 @@ vi.mock('../../venue/shared-read', async (original) => ({
 }));
 let chartMarketsRead: VenueMarketsRead;
 let ownerReads: Array<{ symbol: string | null; enabled: boolean }>;
-// The chart workbench's own reads (the venue's chart listing, the owner's chart counts) answer nothing here: the panel's
-// menus mount with them unread, as on a slow network.
 vi.mock('../../../charts/screen/venue-charts', async (original) => ({
   ...(await original<typeof import('../../../charts')>()),
   useVenueChartMarkets: () => chartMarketsRead,
@@ -97,7 +87,6 @@ vi.mock('../../../charts/screen/owner-values', async (original) => ({
 }));
 vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-// The person's zone is pinned so the change's span reads the same on every machine.
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
@@ -105,7 +94,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
 const sent = vi.fn();
 vi.mock('../../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../venue/VenueKit')>()),
-  // Any call to the venue at all is recorded: the panel's own keys must send nothing.
   useVenueApi: () =>
     new Proxy(
       {},
@@ -168,10 +156,8 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   ...patch,
 });
 
-// The chart: a stand-in handing the panel a host whose price axis holds its own auto-scale state.
 let axisAutoScale = true;
 const element = document.createElement('div');
-// Any other call on the stand-in answers another stand-in, which reads as 0 where a number is wanted.
 const other = (key: string | symbol) => (key === 'then' ? undefined : key === Symbol.toPrimitive ? () => 0 : anything);
 const anything: unknown = new Proxy(() => anything, { get: (_t, key) => other(key), apply: () => anything });
 const stand = (own: Record<string, unknown>) => new Proxy(own, { get: (t, key) => (key in t ? t[key as string] : other(key)) });
@@ -199,7 +185,6 @@ const fakeHost = {
     priceLines: () => [],
   }),
 };
-/** The candles the chart was last handed, by their close. */
 let drawnCloses: string[] = [];
 vi.mock('../chart/PriceChart', () => ({
   PriceChart: (props: { onHost?: (host: unknown) => void; candles: ReadonlyArray<{ c: string }> }) => {
@@ -219,7 +204,6 @@ vi.mock('../chart/PriceChart', () => ({
 }));
 
 const onAlertAt = vi.fn();
-/** The chart's order entry, handed the chart's host, or null while it may not place from the chart. */
 const chartOrders = vi.fn((_host: unknown) => null);
 const draw = (testId = 'perps-chart') =>
   act(() =>
@@ -272,7 +256,6 @@ describe('bar replay on the perp chart', () => {
     startReplay(total - 1);
     expect(byId('perps-chart-replay-position').textContent).toBe(`Replay: bar 1 of ${total}`);
     expect(drawnCloses).toEqual(venue.slice(0, 1));
-    // Order entry from the chart is off while past bars are shown.
     expect(chartOrders).toHaveBeenLastCalledWith(null);
     press(button('Step'));
     expect(drawnCloses).toEqual(venue.slice(0, 2));

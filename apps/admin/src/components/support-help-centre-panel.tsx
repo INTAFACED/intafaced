@@ -3,15 +3,6 @@ import { formatAsOf, formatWhen } from '@/lib/as-of';
 import type { HelpCentreDeskView } from '@/lib/support/help-centre-server';
 import { Failed } from './support-action-parts';
 
-/**
- * HELP CENTRE SETTINGS — the name, theme and languages the public help centre opens with, and the translations still
- * missing, as svc-support answers them.
- *
- * Nothing is built in: a blank owner value reads "Not set". With no language offered the page says "Languages are not
- * set", readers get no language picker, and no translation gap is counted, because a gap is only measured against an
- * offered language.
- */
-
 const THEME_LABEL: Readonly<Record<NonNullable<SupportHelpCentre['theme']>, string>> = {
   system: 'Follows the reader’s device',
   light: 'Light',

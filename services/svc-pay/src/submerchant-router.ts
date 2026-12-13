@@ -18,21 +18,10 @@ import {
   PAY_SUBMERCHANT_PERMISSION_REVOKE,
 } from '@intafaced/contracts/pay-submerchant-permission-procedures';
 
-/**
- * The narrow slice of `PayService` this router needs: the principal's own
- * merchant. Structural rather than the whole class so the boundary suite can
- * exercise the authorization path without a database behind it.
- */
 export interface ActorMerchantLookup {
   getMerchantByUserId(userId: string): Promise<{ id: string } | null>;
 }
 
-/**
- * Codes a CALLER caused, and how each is rendered. Everything not listed is a
- * server fault and keeps tRPC's default — a refusal a merchant's engineer cannot
- * tell apart from an outage costs them an afternoon (`router.ts` makes the same
- * distinction for rail failures).
- */
 const CALLER_FAULT: Readonly<Record<string, 'FORBIDDEN' | 'BAD_REQUEST' | 'NOT_FOUND' | 'CONFLICT' | 'PRECONDITION_FAILED'>> = {
   'pay.merchant_not_found': 'NOT_FOUND',
   'pay.submerchant_not_onboarded': 'FORBIDDEN',
@@ -49,11 +38,6 @@ const CALLER_FAULT: Readonly<Record<string, 'FORBIDDEN' | 'BAD_REQUEST' | 'NOT_F
   'pay.submerchant_pricing_invalid': 'BAD_REQUEST',
   'pay.submerchant_settling_party_unsupported': 'BAD_REQUEST',
   'pay.submerchant_user_already_merchant': 'CONFLICT',
-  /**
-   * NOT the caller's fault, and deliberately not an INTERNAL_SERVER_ERROR: tRPC
-   * redacts that message, and this one names the corrupted node an operator has
-   * to go and look at.
-   */
   'pay.submerchant_cycle': 'CONFLICT',
   'pay.submerchant_list_limit_unset': 'PRECONDITION_FAILED',
   'pay.submerchant_permission_list_limit_unset': 'PRECONDITION_FAILED',
@@ -82,15 +66,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
     }
   };
 
-  /**
-   * WHICH NODE IS THIS CALLER? — from the token, and only from the token.
-   *
-   * A principal with a pay scope but no merchant row is refused here rather than
-   * further down. It is not an authentication failure (they are who they say)
-   * and not a not-found (nothing was addressed yet) — they simply have no
-   * standing in any tree, and every later check would be comparing against
-   * `undefined`.
-   */
   const actor = async (userId: string | undefined): Promise<string> => {
     if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
     const merchant = await merchants.getMerchantByUserId(userId);
@@ -105,21 +80,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
 
   return router({
     submerchant: router({
-      /**
-       * Onboard a sub-merchant under a node inside the caller's own subtree.
-       *
-       * `userId` IS AN INPUT HERE, and that is the one place in this router it
-       * is. A sub-merchant is a sovereign account that is NOT the caller's —
-       * that is the whole point of a tree — so the account being onboarded has
-       * to be named. What stops it being an escalation is that naming an account
-       * that already has a merchant is refused (`pay.submerchant_user_already_merchant`)
-       * rather than adopting their existing row: onboarding creates a node, it
-       * never captures one.
-       *
-       * `mode` is not an input. A node under a parent is `payfac` by
-       * construction, and letting a caller choose would let them create a
-       * sub-merchant that claims to be a standalone gateway merchant.
-       */
       create: mountRecord(
         PAY_SUBMERCHANT_CREATE,
         ({ ctx, input }) =>
@@ -133,8 +93,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
               pricing: input.pricing,
               settlingParty: input.settlingParty,
               settlementPrefs: input.settlementPrefs,
-              // From the principal, never the body — the journal records who
-              // onboarded this node, not who the request said had.
               actorId: ctx.principal?.userId ?? '',
               actorScope: 'pay:write',
             });
@@ -143,7 +101,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
         payRefusal,
       ),
 
-      /** Direct children of a node the caller can reach. Requires `submerchant`. */
       list: mountRecord(
         PAY_SUBMERCHANT_LIST,
         ({ ctx, input }) =>
@@ -155,7 +112,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
         payRefusal,
       ),
 
-      /** One node's record. Requires `merchant.profile`, not `submerchant`. */
       get: mountRecord(
         PAY_SUBMERCHANT_GET,
         ({ ctx, input }) =>
@@ -167,11 +123,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
         payRefusal,
       ),
 
-      /**
-       * Child summary for `/pay/network/:child`. Same subtree fence as `get`.
-       * Volume and recent payments are present only with `payment`. Grants are
-       * present only with `permission`. A missing area is null.
-       */
       summary: mountRecord(
         PAY_SUBMERCHANT_SUMMARY,
         ({ ctx, input }) =>
@@ -187,15 +138,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
     }),
 
     submerchantPermission: router({
-      /**
-       * Delegate an area the caller already holds to a node between them and the
-       * subject.
-       *
-       * `reason` is required and stored. "Why does this node hold refund
-       * authority over that one" has to be answerable from the database — the
-       * same rule merchant status changes carry, and a stronger one here,
-       * because a permission is what a later incident is reconstructed from.
-       */
       grant: mountRecord(
         PAY_SUBMERCHANT_PERMISSION_GRANT,
         ({ ctx, input }) =>
@@ -216,7 +158,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
         payRefusal,
       ),
 
-      /** Take it back — a new journal row, never an edit. Same authority as `grant`. */
       revoke: mountRecord(
         PAY_SUBMERCHANT_PERMISSION_REVOKE,
         ({ ctx, input }) =>
@@ -237,7 +178,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
         payRefusal,
       ),
 
-      /** The live grants over one node. Implicit authority is not listed — it is not a grant. */
       list: mountRecord(
         PAY_SUBMERCHANT_PERMISSION_LIST,
         ({ ctx, input }) =>
@@ -249,7 +189,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
         payRefusal,
       ),
 
-      /** Grants AND revokes, newest first — the answer to "who could do this, and when". */
       history: mountRecord(
         PAY_SUBMERCHANT_PERMISSION_HISTORY,
         ({ ctx, input }) =>
@@ -261,14 +200,6 @@ export function createSubMerchantRouter(subMerchants: SubMerchantService, mercha
         payRefusal,
       ),
 
-      /**
-       * The area vocabulary, so a console does not hard-code its own copy.
-       *
-       * A second list in a UI is a list that goes stale, and a stale one renders
-       * a checkbox for an area nothing enforces. `pay:read` rather than public:
-       * the areas describe what this platform lets a facilitator delegate, which
-       * is not something an anonymous caller needs.
-       */
       areas: mountRecord(PAY_SUBMERCHANT_PERMISSION_AREAS, () => [...PERMISSION_AREAS], payRefusal),
     }),
   });

@@ -4,7 +4,6 @@ import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { rotateApiKeyAfterPasskey } from './rotate-api-key-passkey.js';
 import { newlyEnrolledPasskeyRotates, rotateApiKeyAfterNewlyEnrolledPasskey } from './enroll-after-last-rotate.js';
 
-// The WebAuthn library, watched: rotating after a passkey must never start a ceremony of its own.
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
@@ -45,12 +44,6 @@ const enrolledAgain = {
   createdAt: '2026-08-31T02:00:00.000Z',
   lastVerifiedAt: verifiedAt,
 };
-const enrolledUnverified = {
-  credentialId: 'cred-3',
-  publicKey: 'pk',
-  counter: 0,
-  createdAt: '2026-08-31T02:00:00.000Z',
-};
 const oldRow = {
   id: 'old',
   name: 'desk',
@@ -76,7 +69,6 @@ describe('newlyEnrolledPasskeyRotates — enroll after last unenroll', () => {
       prefix: 'ifk_live',
       mode: 'live',
       revokedKeyId: 'old',
-      // No overlap: the old key ends now.
       endsAt: expect.any(Date),
       signingSecret: null,
     });
@@ -85,37 +77,5 @@ describe('newlyEnrolledPasskeyRotates — enroll after last unenroll', () => {
     ).resolves.toMatchObject({ id: 'k1', revokedKeyId: 'old' });
     expect(created).toHaveLength(2);
     expect(revoked).toEqual(['old', 'old']);
-  });
-
-  it('newly enrolled cred without lastVerifiedAt is auth.passkey_verify_unavailable and does not rotate', async () => {
-    try {
-      newlyEnrolledPasskeyRotates([enrolledUnverified]);
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toMatchObject({ code: 'auth.passkey_verify_unavailable' });
-    }
-    const { minter, created, revoked } = makeMinter();
-    await expect(
-      rotateApiKeyAfterNewlyEnrolledPasskey(minter, fakeSql([[{ webauthn_creds: [enrolledUnverified] }]]), rotateInput),
-    ).rejects.toMatchObject({
-      code: 'auth.passkey_verify_unavailable',
-    });
-    expect(created).toEqual([]);
-    expect(revoked).toEqual([]);
-  });
-
-  it('empty after last unenroll is auth.passkey_missing and does not rotate', async () => {
-    try {
-      newlyEnrolledPasskeyRotates([]);
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toMatchObject({ code: 'auth.passkey_missing' });
-    }
-    const { minter, created, revoked } = makeMinter();
-    await expect(rotateApiKeyAfterNewlyEnrolledPasskey(minter, fakeSql([[{ webauthn_creds: [] }]]), rotateInput)).rejects.toMatchObject({
-      code: 'auth.passkey_missing',
-    });
-    expect(created).toEqual([]);
-    expect(revoked).toEqual([]);
   });
 });

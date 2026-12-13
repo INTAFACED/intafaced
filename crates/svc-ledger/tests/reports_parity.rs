@@ -1,7 +1,3 @@
-//! The `reports` slice's five doors against the TypeScript's own answers: `fixtures/reports.golden.jsonl` holds what
-//! each handler answered on the wire (`httpError` on what it threw) to inputs `scripts/record-door.mjs` made to reach
-//! each of its branches (each distinct answer with up to three of its inputs), with `Date.now()` held at the recording's `nowMs` and a book with no balances. The Rust door's
-//! input check and `svc_ledger::reports` must answer each byte for byte.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -105,8 +101,6 @@ fn every_report_door_answers_as_the_typescript() {
     );
 }
 
-/// Past `i128` the TypeScript's bigint answers a figure; the port refuses as its own fault rather than answer a
-/// wrapped or saturated one. Two lots at the column's largest amount is the smallest such case.
 #[test]
 fn a_sum_past_i128_is_refused_not_wrapped() {
     let max = "99999999999999999999.999999999999999999";

@@ -6,24 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { LOCAL_TEST_FIXTURE_REFUSE_CODE } from '@intafaced/config';
 import { describe, expect, it } from 'vitest';
 
-/**
- * THE SHIPPED ENTRYPOINT, BOOTED, MUST REFUSE LOCAL-TEST STAND-INS (issue #4611).
- *
- * `assertNoLocalTestFixtures` is unit-tested in packages/config. That proves the
- * function; it does not prove `index.ts` calls it. Delete the call and every
- * config test still passes while an edge on staging/prod boots on a `ZZ` screening
- * list or with fail-closed switched off. So this boots the real module (same
- * approach as metrics.boot.e2e.test.ts) with APP_ENV and the stand-ins varied.
- *
- * Refusal = the child exits non-zero, never listens, and names the stable code.
- * "Starts" = /health answers on the real socket.
- */
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'index.ts');
 
 const ZZ_LIST = 'ZZ:local-test-stand-in';
-// A real list: includes XK (Kosovo), which is real and not "user-assigned".
 const REAL_LIST = 'KP:UN resolution ref,XK:counsel-reviewed ref';
 const REAL_SOURCE = 'counsel-reviewed-2026-10';
 
@@ -40,10 +26,8 @@ async function freePort(): Promise<number> {
 
 type Outcome = { listened: boolean; exitCode: number | null; output: string };
 
-/** Boot the real entrypoint. Resolves when it listens (then kills it) or when it exits. */
 async function boot(extra: Record<string, string | undefined>): Promise<Outcome> {
   const port = await freePort();
-  // Start from a clean env: nothing from the developer's shell or vitest config may leak in.
   const childEnv: Record<string, string> = {
     PATH: process.env.PATH ?? '',
     SERVICE_NAME: 'svc-edge',
@@ -79,9 +63,7 @@ async function boot(extra: Record<string, string | undefined>): Promise<Outcome>
         listened = true;
         break;
       }
-    } catch {
-      // not listening yet
-    }
+    } catch {}
     await new Promise((r) => setTimeout(r, 200));
   }
   if (child.exitCode === null) child.kill();
@@ -118,7 +100,6 @@ describe('svc-edge boot refuses local-test stand-ins outside explicit dev/test',
   });
 
   it('refuses to start with an EMPTY APP_ENV and a ZZ list', async () => {
-    // An empty APP_ENV is rejected by the env schema or the guard; either way it must not listen.
     const out = await boot({ APP_ENV: '', INTAFACED_SANCTIONS_REGIONS: ZZ_LIST, INTAFACED_SANCTIONS_LIST_SOURCE: REAL_SOURCE });
     expect(out.listened).toBe(false);
     expect(out.exitCode).not.toBe(0);

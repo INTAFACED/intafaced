@@ -1,5 +1,3 @@
-// Ordinary compiled App/Login and mounted-contract fixture foundation.
-// Isolated responses do not establish live SQL/scheduler/ledger authority.
 import { test, expect } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -73,8 +71,6 @@ function ownerSpaces(principal = ownerA) {
   ];
 }
 
-// Mirror the mounted formatter's nested data. Named BankError codes belong in
-// cause.code; intafacedCode is for AuthError/JurisdictionError, not BankError.
 function trpcRefusal(status, message, { protocolCode, authCode, domainCode } = {}) {
   const protocol =
     protocolCode ??
@@ -237,8 +233,6 @@ async function standingNetwork(context) {
       read.refusal = readRefusals.unavailable();
       return send(read.refusal);
     } catch (error) {
-      // Native context departure may abort an intentionally held reply. Keep the
-      // raw transport outcome; do not filter pageerrors or turn it into pass.
       state.transportErrors.push({
         path: url.pathname,
         input,
@@ -361,7 +355,7 @@ async function aboveFooter(locator, minimum = 0) {
     .poll(() =>
       locator.evaluate((node, minimum) => {
         const b = node.getBoundingClientRect();
-        const nav = document.querySelector('.mobile-doors');
+        const nav = document.querySelector('.app-tabbar');
         const n = nav?.getBoundingClientRect();
         const edge = nav && getComputedStyle(nav).display !== 'none' && n.height > 0 ? n.top : innerHeight;
         return {
@@ -379,7 +373,7 @@ async function snapshot(page, state, name, locale = 'en') {
   await page.evaluate(() => document.fonts.ready);
   const observation = await page.evaluate(() => {
     const selected = document.getElementById('money-selected-instruction-heading')?.closest('section');
-    const nav = document.querySelector('.mobile-doors'),
+    const nav = document.querySelector('.app-tabbar'),
       n = nav?.getBoundingClientRect();
     const box = (node) => {
       const b = node?.getBoundingClientRect();

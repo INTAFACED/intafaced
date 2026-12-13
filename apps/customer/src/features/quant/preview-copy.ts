@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The Algo dev Preview rooms (AL-order-01, AL-editor-04, AL-tester-01, AL-optimise-01/02; J-algo-dev-15). Every row is
-// TEST sample data and every engine action is refused by the service with the typed Preview refusal.
 const en = {
   label: 'Preview · sample data',
   sampleNote: 'Every row here is TEST sample data. The engines behind these rooms are not built in this build.',

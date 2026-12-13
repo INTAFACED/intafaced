@@ -1,7 +1,3 @@
-/**
- * The notifications feature's entry: another feature imports it only from here
- * (`garden/no-cross-feature-import`); a piece it needs that is not listed is exported here first.
- */
 export {
   ALERT_CONDITIONS,
   type AlertCondition,
@@ -24,3 +20,4 @@ export { isOff } from './screen/use-triggers';
 export { type AlertMarket, useAlertMarkets, useAlerts } from './screen/use-alerts';
 export { type InboxState, useInboxView } from './screen/use-notifications';
 export { useCategoryPrefs } from './screen/use-category-prefs';
+export { SettingsWays } from './screen/SettingsWays';

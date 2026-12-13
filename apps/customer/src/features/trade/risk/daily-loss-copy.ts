@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The daily loss limit (J-derivatives-35): its page in the desk's settings, the desk's line and the review's confirm. Figures, assets
-// and times enter through parameters; nothing here is a number or a sample.
 const en = {
   explain:
     'A rule that makes trading stricter applies at once. One that loosens it (a higher limit, warning instead of stopping, turning it off) waits 24 hours, so a bad day cannot talk you out of it. Closing a position, moving a stop or target and cancelling an order are never held.',

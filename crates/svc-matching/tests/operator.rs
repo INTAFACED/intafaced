@@ -1,22 +1,3 @@
-//! The `operator` slice's doors, proven with the TypeScript's own tests ported test for test (all under
-//! `services/svc-matching/src/`): `operator-desk.router.test.ts`, `operator-desk.edge-public-key.test.ts`, and the
-//! founder door's test in `rulebook-doors.router.test.ts` (its other tests are the `venue` slice's, in
-//! `tests/venue_doors.rs`). Each test is named after the TypeScript `it` it ports, prefixed with its file's topic. Each
-//! request carries an edge-signed principal, as the TypeScript signs it (`signPrincipalHeader`, or
-//! `signPrincipalHeaderEd25519` over `encodeForwardedPrincipal`), and goes to one `MatchingDoor`, as `app.inject`
-//! sends it to one Fastify app.
-//!
-//! Where the port differs from what a TypeScript file tests, and why:
-//!
-//! - `operator-desk.router.test.ts` issues a real bearer JWT to show the door no longer believes one. The door reads
-//!   no `authorization` header at all and holds no JWT secret, so any bearer stands for it here.
-//! - Its compose test pins the service's block in `docker-compose.apps.yml` (no `JWT_ACCESS_SECRET`, the
-//!   `*edge-secret` anchor merged): `boot.rs` holds it.
-//! - `operator-desk.edge-public-key.test.ts`'s boot refusal (a public key with no limits) is `EdgeKey::from_env`'s,
-//!   which `main.rs` calls on `EDGE_PRINCIPAL_PUBLIC_KEY`; it is asserted on that call.
-//!
-//! Beside them, three tests the TypeScript has no file for: the live read names the halted markets and the venue
-//! halt, a refused approval keeps nothing under its key, and the venue brakes ignore a market the body names.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -64,9 +45,6 @@ fn iso(ms: i64) -> String {
     Instant(ms).iso()
 }
 
-// ── the approval and the door ───────────────────────────────────────────
-
-/// `counting(stubApprovalConsumer(CONFIRM, OPERATOR))`, or one that refuses every consume.
 struct Counting {
     inner: Option<Stub>,
     calls: Arc<AtomicUsize>,
@@ -151,9 +129,6 @@ fn mount(o: Options) -> Mounted {
     Mounted { door, calls }
 }
 
-// ── the principal ───────────────────────────────────────────────────────
-
-/// `encodePrincipal(principalOf(scopes, mfa))`, expiring a minute from now; with `iat` when it is forwarded.
 fn principal(scopes: &[&str], mfa: bool, iat: Option<i64>, lifetime_ms: i64) -> String {
     let mut fields = vec![
         ("sub".to_owned(), Json::str(OPERATOR)),
@@ -184,7 +159,6 @@ fn headers_of(raw: String, sig: String) -> Vec<(String, String)> {
     ]
 }
 
-/// `edgeHeaders(scopes, mfa, secret)`: the shared-secret form.
 fn edge_headers(scopes: &[&str], mfa: bool, secret: &str) -> Vec<(String, String)> {
     let raw = principal(scopes, mfa, None, 60_000);
     let sig = edge::sign(&raw, secret, REGION).unwrap();
@@ -199,13 +173,11 @@ fn reader() -> Vec<(String, String)> {
     edge_headers(&["admin:read"], false, EDGE_SECRET)
 }
 
-/// `signPrincipalHeaderEd25519(raw, privateKey, REGION)`.
 fn ed25519_sign(raw: &str, key: &SigningKey) -> String {
     let sig = key.sign(format!("intafaced-principal-v2\n{raw}\nregion={REGION}").as_bytes());
     format!("ed25519:{}", URL_SAFE_NO_PAD.encode(sig.to_bytes()))
 }
 
-/// `encodeForwardedPrincipal(reader(), maxLifetimeSeconds)`, signed with this key.
 fn forwarded(key: &SigningKey, lifetime_ms: i64) -> Vec<(String, String)> {
     let raw = principal(&["admin:read"], false, Some(now() / 1000), lifetime_ms);
     let sig = ed25519_sign(&raw, key);
@@ -219,8 +191,6 @@ fn key_pair(seed: u8) -> (SigningKey, EdgeKey) {
     assert_eq!(key.limits, LIMITS);
     (signing, key)
 }
-
-// ── requests ────────────────────────────────────────────────────────────
 
 fn send(
     m: &Mounted,
@@ -253,7 +223,6 @@ fn in_flight(m: &Mounted, headers: Vec<(String, String)>) -> (u16, Json) {
     send(m, "GET", "/operator/in-flight", headers, None)
 }
 
-/// `haltBody(over)`.
 fn halt_body(over: &[(&str, Json)]) -> Json {
     let mut fields: Vec<(String, Json)> = vec![
         ("marketId".to_owned(), Json::str(MARKET)),
@@ -273,8 +242,6 @@ fn halt_body(over: &[(&str, Json)]) -> Json {
 fn s<'a>(j: &'a Json, k: &str) -> &'a Json {
     j.get(k).unwrap_or(&Json::Null)
 }
-
-// ── operator-desk.router.test.ts ────────────────────────────────────────
 
 #[test]
 fn desk_refuses_when_the_edge_principal_secret_is_unset_and_does_not_publish_a_book_count() {
@@ -392,8 +359,6 @@ fn desk_refuses_a_principal_signed_with_the_wrong_secret_and_does_not_halt() {
     assert!(!m.halted(MARKET));
 }
 
-// ── operator-desk.edge-public-key.test.ts ───────────────────────────────
-
 fn status_with(
     edge_secret: Option<&'static str>,
     edge_key: Option<EdgeKey>,
@@ -459,8 +424,6 @@ fn edge_key_refuses_to_boot_with_a_public_key_and_no_limits() {
     assert!(refused.contains("maxLifetimeSeconds and clockSkewSeconds are required"));
 }
 
-// ── rulebook-doors.router.test.ts ───────────────────────────────────────
-
 #[test]
 fn rulebook_doors_the_founder_operator_door_halts_too() {
     let m = mount(SECRET_ONLY);
@@ -481,12 +444,9 @@ fn rulebook_doors_the_founder_operator_door_halts_too() {
     assert!(m.halted(MARKET));
 }
 
-// ── beside them ─────────────────────────────────────────────────────────
-
 #[test]
 fn the_live_read_names_each_halted_market_and_the_venue_halt_and_the_brakes_release_them() {
     let m = mount(SECRET_ONLY);
-    // `matchingInFlightRead` lists halted markets among the engine's markets: open one so it has a market to list.
     let two = SwitchCmd {
         operator_id: Some(OPERATOR.to_owned()),
         confirm_operator_id: Some(CONFIRM.to_owned()),

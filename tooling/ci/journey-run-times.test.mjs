@@ -1,4 +1,3 @@
-// Proves the journey run read (project-state#4415). Run: node --test tooling/ci/journey-run-times.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { median, readAttempt, verdict } from './journey-run-times.mjs';

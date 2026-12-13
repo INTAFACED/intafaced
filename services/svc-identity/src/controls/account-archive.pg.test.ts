@@ -65,7 +65,6 @@ if (!available) {
     ...input,
     approvalId: await approvedArchive(db.sql, founders, { requesterId: id(by), approverId: approver, ...input }),
   });
-  /** Closes the customer the way a staff close does, at the customer's request (so it would be reopenable). */
   const closeCustomer = async () => {
     const input: AccountClosureInput = {
       requestId: randomUUID(),
@@ -116,11 +115,9 @@ if (!available) {
     it('archives a closed account only with a second person approval, spent once, and the history names both', async () => {
       await closeCustomer();
       expect(await controls.archive(first, archive('1'))).toMatchObject({ code: 'identity.archive_requires_approver' });
-      // Proposed by the other founder: not the actor's own request.
       expect(await controls.archive(first, await approved(second, id(first), archive('1')))).toMatchObject({
         code: 'identity.archive_approval_mismatch',
       });
-      // An approval over another reason code, or an older version, does not bind.
       const other = await approvedArchive(db.sql, founders, {
         requesterId: id(first),
         approverId: id(second),
@@ -141,8 +138,6 @@ if (!available) {
       expect(await row()).toMatchObject({ status: 'closed', version: '2', archive_reason: 'dormant' });
       expect((await row()).archived_at).toBeInstanceOf(Date);
       expect(await approvalStatus(input.approvalId!)).toBe('CONSUMED');
-      // The same request again returns the stored answer, and so does a new run of the same spent approval (an answer
-      // that was lost); anyone else's run on the archived record is refused.
       expect(await controls.archive(first, input)).toEqual(done);
       expect(await controls.archive(first, { ...input, requestId: randomUUID() })).toEqual(done);
       expect(await controls.archive(second, { ...input, requestId: randomUUID() })).toMatchObject({ code: 'identity.account_archived' });
@@ -183,16 +178,13 @@ if (!available) {
         code: 'identity.account_archived',
       });
       expect(await row()).toMatchObject({ status: 'closed', version: '2', archive_reason: 'dormant' });
-      // Closed at the customer's request, but archived: identity no longer calls it reopenable.
       expect(await controls.closureState(first, { userId: target })).toMatchObject({ closedBy: 'customer', reopenable: false });
     });
 
     it('takes the other founder as the approver, never another operator', async () => {
       await closeCustomer();
       const operator = id(await seed());
-      // Identity's approval service refuses an operator's approval of this type outright.
       await expect(approved(first, operator, archive('1'))).rejects.toMatchObject({ code: 'action_approval.founder_only' });
-      // And should one ever be stored (a directory that wrongly called the operator a founder), the archive still refuses it.
       const loose = { isFounder: async () => true };
       const input = {
         ...archive('1'),
@@ -206,7 +198,6 @@ if (!available) {
     it('refuses a founder record, a stale version, and anyone who is not a live founder', async () => {
       target = id(second);
       expect(await controls.archive(first, archive('0'))).toMatchObject({ code: 'identity.archive_founder_forbidden' });
-      // Never lifted by a newer version, so a stale one is not answered as a conflict to try again.
       expect(await controls.archive(first, archive('7'))).toMatchObject({ code: 'identity.archive_founder_forbidden' });
       target = id(customer);
       await closeCustomer();
@@ -249,7 +240,6 @@ if (!available) {
       await db.sql`UPDATE users SET status = 'closed', closed_reason = 'other' WHERE id = ${recent}`;
       await db.sql`UPDATE users SET updated_at = now() - interval '40 days' WHERE id IN (${quiet}, ${recent}, ${open})`;
       await db.sql`UPDATE sessions SET created_at = now() - interval '40 days' WHERE user_id IN (${quiet}, ${open})`;
-      // A customer who closed it themselves this week (which leaves updated_at alone), and a closed founder record.
       const selfClosed = id(await seed());
       await db.sql`UPDATE users SET status = 'closed', updated_at = now() - interval '40 days' WHERE id IN (${selfClosed}, ${id(second)})`;
       await db.sql`UPDATE sessions SET created_at = now() - interval '40 days' WHERE user_id IN (${selfClosed}, ${id(second)})`;
@@ -259,7 +249,6 @@ if (!available) {
       expect(proposals.dormancyDays).toBe(30);
       expect(proposals.proposals.map((p) => p.userId)).toEqual([quiet]);
       await db.sql`UPDATE users SET status = 'active' WHERE id = ${id(second)}`;
-      // Once archived it is no longer proposed.
       expect(await controls.archive(first, await approved(first, id(second), archive('1')))).toMatchObject({ outcome: 'changed' });
       await db.sql`UPDATE users SET updated_at = now() - interval '40 days' WHERE id = ${quiet}`;
       expect((await controls.archiveProposals(first)).proposals).toEqual([]);

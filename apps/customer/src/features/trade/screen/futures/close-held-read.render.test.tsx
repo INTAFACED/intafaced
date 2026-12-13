@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// A close that meets a read the venue's request limit holds waits for it and goes on by itself. The door answers
-// the close's preview 503 with the hold's end (`retryAfterSeconds`: 9), as svc-trade does for the adapter's held
-// `clearinghouseState`; the trader presses Close once, sees the wait, and the review opens once the 9 seconds have passed,
-// with no "refused", no "not sent: info" and no read's internal name shown at any point.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +12,6 @@ import { flatFrame } from './flat-frame.test-util';
 
 const { ASOF, held, rest, bestPrices } = vi.hoisted(() => ({
   ASOF: '2026-12-05T04:34:00Z',
-  /** The account as the venue answered it: set in `beforeAll` from a recorded run. */
   held: { positions: [] as VenuePosition[] },
   rest: vi.fn(),
   bestPrices: vi.fn(),
@@ -25,6 +20,8 @@ const { ASOF, held, rest, bestPrices } = vi.hoisted(() => ({
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
@@ -49,11 +46,9 @@ vi.mock('../../venue/VenueKit', async (original) => {
       reload: vi.fn(),
     }),
     useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    // The app's own venue door over a fake connection: its preview is the real one, waiting through a held read.
     useVenueApi: () => ({ ...venueApi({ rest: rest as ApiClient['rest'] } as ApiClient), bestPrices }),
   };
 });
-// The positions table's last-price column reads the venue's tickers, a read with no part in a close: still loading here.
 vi.mock('../../../../data', async (original) => ({
   ...(await original<typeof import('../../../../data')>()),
   useVenueTickers: () => ({ status: 'loading' }),
@@ -104,7 +99,6 @@ const ETH: VenueMarket = {
   funding: { known: false },
 };
 
-/** What svc-trade answers while the adapter's `clearinghouseState` read is held: 503, nothing sent, the hold's 9 s. */
 const HELD: ApiResult<never> = {
   ok: false,
   reason: 'uncertain',
@@ -132,7 +126,6 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeAll(async () => {
-  // The venue's own answer: J-derivatives-03's account after its fifth action holds an ETH long, the one closed below.
   const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   const long = venue.positions.find((p) => p.side === 'long');
   if (!long) throw new Error('the recording holds no long after its fifth action');
@@ -161,7 +154,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The previews the door was asked for, in order. */
 const previews = () => rest.mock.calls.filter(([path]) => path === '/venue/preview');
 
 function render() {
@@ -178,7 +170,6 @@ function render() {
   return { row, close };
 }
 
-/** Nothing a trader reads says the wait was a refusal, or names the venue's internal read. */
 function expectNoRefusalWords() {
   const text = document.body.textContent ?? '';
   expect(text).not.toMatch(/refused|not sent: info|clearinghouseState|The close was not sent/);
@@ -196,7 +187,6 @@ describe('a close that meets a held account read waits for it and goes on by its
       close.click();
       await vi.advanceTimersByTimeAsync(0);
     });
-    // The wait shows, and Close is off while it lasts: one press is enough.
     const waiting = row.querySelector<HTMLElement>('[data-testid="venue-close-waiting"]');
     expect(waiting?.getAttribute('role')).toBe('status');
     expect(waiting?.textContent).toBe(
@@ -207,7 +197,6 @@ describe('a close that meets a held account read waits for it and goes on by its
     expectNoRefusalWords();
     expect(previews()).toHaveLength(1);
 
-    // Not asked again before the hold ends.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8_999);
     });
@@ -217,7 +206,6 @@ describe('a close that meets a held account read waits for it and goes on by its
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
-    // Asked once more, the same close (one client order key), and the review is open with nothing pressed again.
     expect(previews()).toHaveLength(2);
     const [first, second] = previews().map(([, , opts]) => (opts as { body: { intent: { clientOrderKey: string } } }).body);
     expect(second).toEqual(first);
@@ -239,10 +227,8 @@ describe('a close that meets a held account read waits for it and goes on by its
     });
     expect(row.querySelector('[data-testid="venue-close-waiting"]')).not.toBeNull();
     await act(async () => {
-      // A close waits through holds for at most 15 s (`CLOSE_HOLD_WAIT_MAX_MS`), not the five minutes a ticket's preview may.
       await vi.advanceTimersByTimeAsync(15_000);
     });
-    // Never left waiting on a read it can't get: the review is open from the position's last figures.
     const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
     expect(review).not.toBeNull();
     expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.02');
@@ -251,7 +237,6 @@ describe('a close that meets a held account read waits for it and goes on by its
     expect(review!.querySelector('[data-testid="venue-close-last-figures"]')?.textContent).toBe(
       'The venue’s request limit still holds its reads, so this review is from the last figures, read at the time below, and its fees are not known.',
     );
-    // Marked with the time of the last figures: the positions read's own time.
     expect(review!.querySelector('[data-testid="venue-as-of"]')?.textContent).toBe(
       document.querySelector('[data-testid="venue-positions"] [data-testid="venue-as-of"]')?.textContent,
     );
@@ -259,7 +244,6 @@ describe('a close that meets a held account read waits for it and goes on by its
     expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
     expect(close.disabled).toBe(false);
     expectNoRefusalWords();
-    // Asked no more once the review is open.
     const asked = previews().length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);

@@ -1,7 +1,3 @@
-//! Residency applications, stage 1: apply, withdraw, an operator's accept or reject, and the published cohorts
-//! (`ambassadors/residency.ts`, the residency part of `academy-service.ts`, `learning/customer-store.ts`
-//! `residencyCohorts`). No pay: IFC pay and revenue share are Class M and refuse closed in `ifc_pay`.
-
 use postgres::{Client, Row};
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
@@ -12,14 +8,12 @@ use super::programme::js_len;
 use crate::db::{self, UNIQUE_VIOLATION};
 use crate::errors::{AcademyError, Refusal};
 
-/// `ResidencyApplication`. Times are milliseconds since the epoch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResidencyApplication {
     pub id: String,
     pub user_id: String,
     pub cohort_slug: String,
     pub statement: String,
-    /// `applied`, `accepted`, `rejected` or `withdrawn`.
     pub status: String,
     pub applied_at: i64,
     pub decided_at: Option<i64>,
@@ -36,7 +30,6 @@ fn opt_iso(t: Option<i64>) -> Json {
 }
 
 impl ResidencyApplication {
-    /// `residencyOut`, in its key order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         vec![
             ("id".to_owned(), Json::str(self.id.clone())),
@@ -62,7 +55,6 @@ impl ResidencyApplication {
     }
 }
 
-/// `assertResidencyPageLimit`.
 pub fn assert_residency_page_limit(limit: Option<f64>) -> Result<usize, AcademyError> {
     let refuse = || {
         AcademyError::new(
@@ -74,15 +66,11 @@ pub fn assert_residency_page_limit(limit: Option<f64>) -> Result<usize, AcademyE
     if n < 1.0 {
         return Err(refuse());
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a finite whole number of at least one"
-    )]
-    Ok(if n > 200.0 { 200 } else { n as usize })
+    service_kit::json::whole(n.min(200.0))
+        .and_then(|w| usize::try_from(w).ok())
+        .ok_or_else(refuse)
 }
 
-/// `assertCohortSlug`: trimmed, lower-cased, `/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/`.
 pub fn assert_cohort_slug(slug: &str) -> Result<String, AcademyError> {
     let s = js_trim(slug).to_lowercase();
     let b = s.as_bytes();
@@ -100,7 +88,6 @@ pub fn assert_cohort_slug(slug: &str) -> Result<String, AcademyError> {
     Ok(s)
 }
 
-/// `assertStatement`: trimmed, 20 to 2000 characters.
 pub fn assert_statement(statement: &str) -> Result<String, AcademyError> {
     let t = js_trim(statement);
     if js_len(t) < 20 {
@@ -118,7 +105,6 @@ pub fn assert_statement(statement: &str) -> Result<String, AcademyError> {
     Ok(t.to_owned())
 }
 
-/// `(note ?? '').trim().slice(0, 500) || null`: the first 500 UTF-16 units of the trimmed note, none when blank.
 pub fn decision_note(note: Option<&str>) -> Option<String> {
     let t = js_trim(note.unwrap_or_default());
     let units: Vec<u16> = t.encode_utf16().take(500).collect();
@@ -162,7 +148,6 @@ fn not_pending(status: &str) -> Refusal {
     .into()
 }
 
-/// The slug and statement `applyResidency` checks before its insert.
 pub fn check_application(
     cohort_slug: &str,
     statement: &str,
@@ -173,8 +158,6 @@ pub fn check_application(
     ))
 }
 
-/// `applyResidency` past its checks: one open application per user and cohort (the partial unique index), a second
-/// refused by its unique violation.
 pub fn apply_residency(
     c: &mut Client,
     user_id: &str,
@@ -207,7 +190,6 @@ pub fn apply_residency(
     }
 }
 
-/// `withdrawResidency`: the applicant's own open application only; someone else's reads as not found.
 pub fn withdraw_residency(
     c: &mut Client,
     id: &str,
@@ -254,7 +236,6 @@ pub fn withdraw_residency(
     Err(not_pending(&status))
 }
 
-/// `decideResidency`: an open application only.
 pub fn decide_residency(
     c: &mut Client,
     id: &str,
@@ -306,7 +287,6 @@ pub fn decide_residency(
     ))
 }
 
-/// `myResidencies`: the caller's applications, newest first, at the owner's page size.
 pub fn my_residencies(
     c: &mut Client,
     user_id: &str,
@@ -329,7 +309,6 @@ pub fn my_residencies(
     rows(&found)
 }
 
-/// `listOpenResidencies`: the operator queue, oldest first; a cohort filter is trimmed and lower-cased.
 pub fn list_open_residencies(
     c: &mut Client,
     cohort_slug: Option<&str>,
@@ -368,7 +347,6 @@ pub fn list_open_residencies(
     rows(&found)
 }
 
-/// One open, published cohort (`CohortRow`). Seats left are counted only from a set capacity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cohort {
     pub slug: String,
@@ -380,7 +358,6 @@ pub struct Cohort {
 }
 
 impl Cohort {
-    /// `cohortOut`, in its key order.
     pub fn to_json(&self) -> Json {
         let int = |n: Option<i32>| n.map_or(Json::Null, |v| Json::int(i64::from(v)));
         Json::obj([
@@ -394,7 +371,6 @@ impl Cohort {
     }
 }
 
-/// `residencyCohorts`: open, published cohorts by slug, at the owner's page size.
 pub fn residency_cohorts(c: &mut Client, limit: i64) -> Result<Vec<Cohort>, Refusal> {
     let found = c
         .query(
@@ -439,8 +415,6 @@ pub fn residency_cohorts(c: &mut Client, limit: i64) -> Result<Vec<Cohort>, Refu
 
 #[cfg(test)]
 mod tests {
-    //! The pure checks of `ambassadors/residency.ts`. The desk's behaviour runs against Postgres in
-    //! `tests/programme_ambassadors.rs`; the in-memory desk's helpers in `memory.rs`.
     #![allow(clippy::unwrap_used, reason = "a test")]
 
     use super::*;

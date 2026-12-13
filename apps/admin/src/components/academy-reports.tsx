@@ -8,17 +8,6 @@ import { fetchReports, postReportsChange } from '@/lib/academy/analytics-browser
 import { stateText, type AcademyReportCentreTask, type ReportsDeskReply, type ReportsView } from '@/lib/academy/analytics-model';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
 
-/**
- * REPORTS CENTRE (AC-analytics-02, J-academy-16 #3 to #5).
- *
- * A report is a task svc-academy runs on its report sweep: Request writes it (Requested), the sweep starts it (Running)
- * and, on its next pass, stores its file (Finished) or says why it failed. A requested or running task can be aborted and
- * then never has a file. A finished file is a CSV kept for the owner's retention, shown with the time it was made and its
- * SHA-256, and downloaded byte for byte; past the retention it says Expired. Delete takes a task and its file off the
- * list. Each request carries the founder's next request number, so a retry answers the task it made and never makes a
- * second; only pressing Request again does. Every state is the service's own, read again after each change.
- */
-
 function TaskRow({
   task,
   busy,
@@ -81,7 +70,6 @@ export function AcademyReports({ initial }: { initial: ReportsView | null }) {
     const answer = await postReportsChange(body);
     setReply(answer);
     setBusy(false);
-    // Whatever the answer, the list shows the tasks as svc-academy holds them now.
     await reload();
   };
 

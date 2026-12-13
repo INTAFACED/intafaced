@@ -4,15 +4,6 @@ import { isAccountId } from '@/lib/ledger/account-metadata';
 import { readAccountMetadataAsFounder } from '@/lib/ledger/account-metadata-server';
 import { treasuryUnconfigured } from '@/lib/ledger/reconciliation-server';
 
-/**
- * One ledger account's operator metadata (J-ops-console-03 #6, #7, OPS-ledger-desk-01).
- *
- * GET `?accountId=` answers the keys that hold a value, the deleted keys with their revision, the newest changes with the
- * value before and after, and whether the posting freeze is on. It goes to svc-edge with the signed-in founder's OWN
- * token, so svc-ledger records the read under the person first; it answers while the book is frozen. The writes are
- * `/api/ledger-metadata/set` (one founder) and `/api/ledger-metadata/delete` (two founders).
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

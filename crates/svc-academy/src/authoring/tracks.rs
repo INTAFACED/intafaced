@@ -1,6 +1,3 @@
-//! Videos on curriculum items and their caption tracks (`video/tracks.ts`): the WebVTT and SRT readers, and the item →
-//! video and video → tracks rows. A track is stored as uploaded and read back as cues; nothing invents a cue.
-
 use postgres::GenericClient;
 
 use crate::db::Store;
@@ -14,7 +11,6 @@ use crate::errors::Refusal;
 const MAX_CUES: usize = 5000;
 const MAX_CUE_TEXT: usize = 1000;
 
-/// One cue, in milliseconds (a JavaScript number).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cue {
     pub start_ms: i64,
@@ -32,7 +28,6 @@ impl Cue {
     }
 }
 
-/// One language's track.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Track {
     pub language: String,
@@ -60,7 +55,6 @@ fn invalid<T>(why: &str) -> Result<T, Refusal> {
     )
 }
 
-/// `s.slice(0, n)` in UTF-16 code units.
 fn js_slice(s: &str, n: usize) -> String {
     let units: Vec<u16> = s.encode_utf16().take(n).collect();
     String::from_utf16_lossy(&units)
@@ -78,7 +72,6 @@ fn num(s: &str) -> Option<i64> {
     s.parse().ok()
 }
 
-/// `((h * 60 + m) * 60 + s) * 1000 + ms`; hours past i64 are not a timestamp here (JavaScript would read a float).
 fn stamp_ms(h: i64, m: i64, s: i64, frac: i64) -> Option<i64> {
     h.checked_mul(60)?
         .checked_add(m)?
@@ -88,7 +81,6 @@ fn stamp_ms(h: i64, m: i64, s: i64, frac: i64) -> Option<i64> {
         .checked_add(frac)
 }
 
-/// `[0-5]\d`.
 fn sixty(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 2
@@ -96,7 +88,6 @@ fn sixty(s: &str) -> bool {
         && b.get(1).is_some_and(u8::is_ascii_digit)
 }
 
-/// `^(?:(\d{2,}):)?([0-5]\d):([0-5]\d)\.(\d{3})$`.
 fn vtt_stamp(stamp: &str) -> Option<i64> {
     let (head, frac) = stamp.rsplit_once('.')?;
     if frac.len() != 3 || !digits(frac) {
@@ -114,7 +105,6 @@ fn vtt_stamp(stamp: &str) -> Option<i64> {
     stamp_ms(h.map_or(Some(0), num)?, num(m)?, num(s)?, num(frac)?)
 }
 
-/// `^(\d{2,}):([0-5]\d):([0-5]\d),(\d{3})$`.
 fn srt_stamp(stamp: &str) -> Option<i64> {
     let (head, frac) = stamp.rsplit_once(',')?;
     if frac.len() != 3 || !digits(frac) {
@@ -152,7 +142,6 @@ fn lines_of(text: &str) -> Vec<&str> {
     }
 }
 
-/// `[ \t]+` split's first piece.
 fn first_token(s: &str) -> &str {
     s.split([' ', '\t']).next().unwrap_or("")
 }
@@ -161,12 +150,10 @@ fn sort(cues: &mut [Cue]) {
     cues.sort_by(|a, b| a.start_ms.cmp(&b.start_ms).then(a.end_ms.cmp(&b.end_ms)));
 }
 
-/// `.` in a JavaScript regex: anything but a line terminator.
 fn no_terminator(s: &str) -> bool {
     !s.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
 }
 
-/// `parseVtt`.
 pub fn parse_vtt(vtt: &str) -> Result<Vec<Cue>, Refusal> {
     let lines = lines_of(vtt);
     let head = lines.first().copied().unwrap_or("");
@@ -260,7 +247,6 @@ pub fn parse_vtt(vtt: &str) -> Result<Vec<Cue>, Refusal> {
     Ok(cues)
 }
 
-/// `parseSrt`.
 pub fn parse_srt(srt: &str) -> Result<Vec<Cue>, Refusal> {
     let lines = lines_of(srt);
     let line = |i: usize| lines.get(i).copied().unwrap_or("");
@@ -337,7 +323,6 @@ pub fn parse_srt(srt: &str) -> Result<Vec<Cue>, Refusal> {
     Ok(cues)
 }
 
-/// `VideoTracks.itemVideo`.
 pub fn item_video<C: GenericClient>(c: &mut C, item_slug: &str) -> Result<Option<String>, Refusal> {
     first(
         c,
@@ -348,7 +333,6 @@ pub fn item_video<C: GenericClient>(c: &mut C, item_slug: &str) -> Result<Option
     .transpose()
 }
 
-/// `VideoTracks.itemVideos(itemSlugs)`: item → video for the given items.
 pub fn item_videos<C: GenericClient>(
     c: &mut C,
     item_slugs: &[String],
@@ -366,7 +350,6 @@ pub fn item_videos<C: GenericClient>(
     .collect()
 }
 
-/// `VideoTracks.itemsWithVideo(videoSlug)`: the items a video is attached to, by slug.
 pub fn items_with_video<C: GenericClient>(
     c: &mut C,
     video_slug: &str,
@@ -381,7 +364,6 @@ pub fn items_with_video<C: GenericClient>(
     .collect()
 }
 
-/// `VideoTracks.setItemVideo`.
 pub fn set_item_video(
     pool: &Store,
     item_slug: &str,
@@ -410,7 +392,6 @@ pub fn set_item_video(
     })
 }
 
-/// `VideoTracks.tracks`: in the order staff listed them, read back as cues.
 pub fn tracks(pool: &Store, video_slug: &str) -> Result<Vec<Track>, Refusal> {
     let rows = sql::client(pool, |c| {
         query(
@@ -430,14 +411,12 @@ pub fn tracks(pool: &Store, video_slug: &str) -> Result<Vec<Track>, Refusal> {
         .collect()
 }
 
-/// One track a save sends.
 pub struct TrackIn<'a> {
     pub language: &'a str,
     pub label: &'a str,
     pub vtt: &'a str,
 }
 
-/// `VideoTracks.setTracks`: every file checked before anything is written; `[]` removes them all.
 pub fn set_tracks(
     pool: &Store,
     video_slug: &str,

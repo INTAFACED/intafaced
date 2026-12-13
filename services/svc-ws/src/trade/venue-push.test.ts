@@ -4,13 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TradeHub, type TradeSink } from './hub.js';
 import { VenueTradesPush } from './venue-push.js';
 
-/**
- * A venue market's prints reach svc-ws as svc-trade pushes them, and the trade hub sends each to the market's
- * watchers once, with the venue's trade id, then says the push is live; a refusal or a break says it is unavailable. A
- * small HTTP server stands in for svc-trade's `GET /api/v1/venue/public-trades/stream`, so the stream and its breaks are
- * real sockets; the hub is the real one. Every figure is TEST.
- */
-
 const MARKET = 'BTC-PERP';
 const ENGINE = '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d';
 
@@ -116,17 +109,14 @@ describe('a venue market’s trades, pushed', () => {
     });
     expect(sink.frames[0]!.sequence).toBeLessThan(sink.frames[1]!.sequence as number);
 
-    // A new print, and one told before: only the new one goes out.
     stand.streams[0]!.write(event([print('102', '60001', 'sell'), print('103', '60002')]));
     await expect.poll(() => kinds(sink)).toEqual(['101', '102', 'trades.live', '103']);
 
-    // A second watcher of the market hears the replay, then that the push is live; one stream serves both.
     const late = new RecordingSink();
     const detachLate = hub.attach(MARKET, late)!;
     await expect.poll(() => kinds(late)).toEqual(['101', '102', '103', 'trades.live']);
     expect(stand.paths).toHaveLength(1);
 
-    // The last watcher gone, the stream closes.
     detach();
     detachLate();
     await expect.poll(() => stand.streams[0]!.destroyed || stand.streams[0]!.writableEnded || stand.streams[0]!.closed).toBe(true);
@@ -145,7 +135,6 @@ describe('a venue market’s trades, pushed', () => {
     stand.streams[0]!.write(event([]));
     await expect.poll(() => kinds(sink).at(-1)).toBe('trades.live');
 
-    // The stream breaks: unavailable, then opened again; its first event repeats 201, which is not sent twice.
     stand.first = [print('201', '61000'), print('202', '61001')];
     stand.streams[0]!.destroy();
     await expect.poll(() => stand.streams.length).toBe(2);

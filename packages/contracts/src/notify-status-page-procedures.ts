@@ -11,9 +11,6 @@ import {
   statusSubscriptionUpdateInputSchema,
 } from './status-subscriptions.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-notify `statusPage.*`, one record per call: svc-notify mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 
 export const POSTMORTEMS_LIST_MAX = 200;
@@ -50,7 +47,6 @@ export const definitionOutput = z.object({
   noticeCategories: z.array(noticeCategorySchema).nullable(),
   revision: z.number().int(),
   updatedAt: z.string().nullable(),
-  /** The public site address (no trailing slash) the founder console builds badge snippets on; null when not set. */
   publicOrigin: z.string().nullable(),
 });
 
@@ -118,7 +114,6 @@ export const delivery = z.object({
 
 export const eventRows = z.object({ rows: z.array(delivery.extend({ email: z.string() })), more: z.boolean() });
 
-/** Storage bounds of one founder import, not owner values. */
 export const STATUS_IMPORT_MAX = 500;
 
 export const NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS = defineProcedure({
@@ -313,7 +308,6 @@ export const NOTIFY_STATUS_PAGE_RECORD = defineProcedure({
   ],
 });
 
-/** How each channel leaves this deployment: a channel with no sender is named by its code. */
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHANNELS = defineProcedure({
   ...base,
   name: 'notify.statusPage.subscriptions.channels',
@@ -330,7 +324,6 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHANNELS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Subscribers newest first, in one state or all, with how their deliveries stand. */
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_LIST = defineProcedure({
   ...base,
   name: 'notify.statusPage.subscriptions.list',
@@ -362,7 +355,6 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_LIST = defineProcedure({
   ],
 });
 
-/** The delivery rows of one published notice: one per subscriber and channel; `more` when there are more than shown. */
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_DELIVERIES = defineProcedure({
   ...base,
   name: 'notify.statusPage.subscriptions.deliveries',
@@ -378,10 +370,6 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_DELIVERIES = defineProcedure({
   ],
 });
 
-/**
- * Tries a published notice's pending and failed rows once more, for subscribers still active. Accepted and refused
- * rows are left, and no row is made for anyone the notice did not reach when it was published.
- */
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND = defineProcedure({
   ...base,
   name: 'notify.statusPage.subscriptions.resend',
@@ -397,7 +385,6 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND = defineProcedure({
   ],
 });
 
-/** Founder import: addresses from another list, keyed by address and source; a duplicate makes one record. */
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_IMPORT = defineProcedure({
   ...base,
   name: 'notify.statusPage.subscriptions.import',
@@ -467,7 +454,6 @@ export const NOTIFY_STATUS_PAGE_CONFIGURE = defineProcedure({
   ],
 });
 
-/** What a visitor reads: who wrote it stays with the founders. */
 export const publishedPostmortemOutput = z.object({
   incidentId: z.string(),
   body: z.string(),

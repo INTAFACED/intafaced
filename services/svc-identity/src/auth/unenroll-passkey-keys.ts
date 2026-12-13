@@ -1,8 +1,3 @@
-/**
- * Unenroll a stored passkey and revoke that user's live API keys.
- * Missing cred never revokes keys. Reuses unenrollPasskeyAndRevokeSessions
- * then revokeAllApiKeys. No invented key ids. Those keys cannot place.
- */
 import type { Sql } from 'postgres';
 import { unenrollPasskeyAndRevokeSessions } from './unenroll-passkey-sessions.js';
 import { revokeAllApiKeys } from './revoke-all-api-keys.js';

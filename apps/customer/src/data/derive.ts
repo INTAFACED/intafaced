@@ -1,20 +1,9 @@
-/**
- * Pure derivations (UI-SPEC §4.2): forward-filled candles, 24 h stats, total
- * value, movers. No I/O and no React; every money step is scaled-bigint
- * arithmetic from `decimal.ts`. A value that cannot be known is `null`.
- *
- * These stand in until the backend unlocks land (U1 server 24 h fields, U3
- * server valuation, U4 asset class). Each derived row says `source: 'derived'`.
- * Wherever the server already sends a field, that field wins (`mergeTicker`).
- */
 import { fiat } from '@intafaced/i18n';
 import { dec, decOrNull, maxOf, minOf, ratio, str, sub, sumOf, times, ZERO, type Scaled } from './decimal';
 import type { Candle, Decimal, Holding, MarketRow, PortfolioSummary, Movers, TickerRow, Timeframe } from './types';
 
-/** `[openTimeMs, open, high, low, close, volume]` as the OHLCV endpoint returns it. */
 export type OhlcvRow = readonly [number, string, string, string, string, string];
 
-/** What `/tickers` and `/ticker/{symbol}` send (CCXT shape). U1 fills the nulls and adds `sparkline`. */
 export interface RawTicker {
   symbol: string;
   timestamp: number;
@@ -25,12 +14,10 @@ export interface RawTicker {
   high: string | null;
   low: string | null;
   change: string | null;
-  /** CCXT sends percent (2.5 means 2.5%); we only use it when open/change are missing. */
   percentage: string | null;
   baseVolume: string | null;
   quoteVolume: string | null;
   sparkline?: readonly string[] | null;
-  /** Epoch ms the server's 24 h figures start at. Earlier than now - 24 h is a full day; later is a market younger than that. */
   windowStart?: number | null;
 }
 
@@ -46,7 +33,6 @@ export const TIMEFRAME_MS: Readonly<Record<Timeframe, number>> = {
   '1d': DAY_MS,
 };
 
-/** Above this many orderable markets the client stops deriving 24 h stats (one request per market is too dear). */
 export const DERIVATION_MARKET_CAP = 20;
 
 const bucketStart = (t: number, stepMs: number) => t - (((t % stepMs) + stepMs) % stepMs);
@@ -54,18 +40,10 @@ const bucketStart = (t: number, stepMs: number) => t - (((t % stepMs) + stepMs) 
 export interface ForwardFillOptions {
   stepMs: number;
   nowMs: number;
-  /** Emit candles from the bucket containing this time (earlier real candles only seed the carry). */
   fromMs?: number;
-  /** Safety bound on how many buckets are produced. Default 5000. */
   maxBuckets?: number;
 }
 
-/**
- * The OHLCV endpoint builds candles from fills, so a silent interval has no
- * candle at all. Charts need one per interval: a silent bucket becomes a flat
- * candle at the previous close with volume 0, marked `filled`. The series runs
- * up to the current bucket.
- */
 export function forwardFill(rows: readonly OhlcvRow[], options: ForwardFillOptions): Candle[] {
   const { stepMs, nowMs } = options;
   const maxBuckets = options.maxBuckets ?? 5000;
@@ -108,19 +86,10 @@ export interface Stats24h {
   high24h: Decimal | null;
   low24h: Decimal | null;
   baseVolume24h: Decimal | null;
-  /** Epoch ms. At or before now - 24 h means a full window; later means the market is younger than a day. */
   windowStart: number;
-  /** Closes of the last 24 hourly candles, oldest first. */
   sparkline: Decimal[];
 }
 
-/**
- * 24 h stats from the last 25 hourly candles (UI-SPEC §4.2):
- * `open24h` is the open of the first candle at or after now - 24 h; high, low and
- * base volume come from the candles in that window. A market younger than a day
- * reports its first candle as `windowStart` so the screen can say "since 14:00".
- * Quote volume is not derivable (candles carry none).
- */
 export function derive24h(rows: readonly OhlcvRow[], nowMs: number): Stats24h | null {
   if (rows.length === 0) return null;
   const cutoff = nowMs - DAY_MS;
@@ -146,16 +115,10 @@ export function derive24h(rows: readonly OhlcvRow[], nowMs: number): Stats24h | 
   };
 }
 
-/** Is this server ticker already carrying its own 24 h statistics (U1 landed)? */
 export function serverHas24h(raw: RawTicker): boolean {
   return dec(raw.open) !== null || dec(raw.percentage) !== null || dec(raw.change) !== null;
 }
 
-/**
- * One row for the screens. Server fields win wherever the server sent them;
- * derived stats fill the rest. Change and percent are recomputed from the
- * merged open and `last`, so they never disagree with the numbers beside them.
- */
 export function mergeTicker(raw: RawTicker, stats: Stats24h | null): TickerRow {
   const open = dec(raw.open) !== null ? raw.open : (stats?.open24h ?? null);
   const last = dec(raw.last) !== null ? raw.last : null;
@@ -187,7 +150,6 @@ export function mergeTicker(raw: RawTicker, stats: Stats24h | null): TickerRow {
     changePct24h: pct,
     baseVolume24h: dec(raw.baseVolume) !== null ? raw.baseVolume : (stats?.baseVolume24h ?? null),
     quoteVolume24h: dec(raw.quoteVolume) !== null ? raw.quoteVolume : null,
-    // The server's own window start wins: a market that listed 3 hours ago sends that hour, not a full day.
     windowStart:
       typeof raw.windowStart === 'number'
         ? raw.windowStart
@@ -198,25 +160,15 @@ export function mergeTicker(raw: RawTicker, stats: Stats24h | null): TickerRow {
   };
 }
 
-/** A server sparkline shorter than this draws as a crude zig-zag, so finer candles replace it (critic M2). */
 export const DENSE_SPARKLINE_POINTS = 12;
-/** The finer series that replaces a crude server sparkline: 15 minute candles over the last day. */
 export const FINE_SPARKLINE = { timeframe: '15m', limit: 96 } as const;
 
-/**
- * Closes of the last `count` candles of a series, one per interval (a silent interval carries the previous
- * close, it is not interpolated). Oldest first.
- */
 export function closesOf(rows: readonly OhlcvRow[], stepMs: number, count: number, nowMs: number): Decimal[] {
   return forwardFill(rows, { stepMs, nowMs, fromMs: nowMs - count * stepMs })
     .slice(-count)
     .map((c) => c.c);
 }
 
-/**
- * Sparkline points for a symbol, best first: the server's array when it has enough points to draw a line, the
- * finer candle closes when it does not, then whatever the server sent, then the derived hourly closes.
- */
 export function sparklineFor(raw: RawTicker | undefined, stats: Stats24h | null, fine: readonly Decimal[] | null = null): Decimal[] | null {
   const fromServer = raw?.sparkline?.filter((p) => dec(p) !== null) ?? [];
   if (fromServer.length >= DENSE_SPARKLINE_POINTS) return [...fromServer];
@@ -227,7 +179,6 @@ export function sparklineFor(raw: RawTicker | undefined, stats: Stats24h | null,
 
 const PRICE_QUOTES = ['USDT', 'USDC'] as const;
 
-/** Markets to look at for a coin's USD price, best first: its USDT market, then its USDC market. */
 function priceSymbolsFor(asset: string, markets: readonly MarketRow[]): string[] {
   const base = asset.trim().toUpperCase();
   return PRICE_QUOTES.flatMap((quote) =>
@@ -238,24 +189,17 @@ function priceSymbolsFor(asset: string, markets: readonly MarketRow[]): string[]
   );
 }
 
-/** The market that prices a coin: its USDT market, else its USDC market, else null. */
 export function primarySymbolFor(asset: string, markets: readonly MarketRow[]): string | null {
   return priceSymbolsFor(asset, markets)[0] ?? null;
 }
 
-/** Assets counted as exactly 1 USD (UI-SPEC §1.2). */
 export const PAR_ASSETS: ReadonlySet<string> = new Set(['USDT', 'USDC', 'USD']);
 
-/** `cash` for stablecoins and fiat codes, `crypto` for everything else (until the server sends a class). */
 export function classOf(asset: string): 'cash' | 'crypto' {
   const code = asset.trim().toUpperCase();
   return PAR_ASSETS.has(code) || fiat(code) !== undefined ? 'cash' : 'crypto';
 }
 
-/**
- * Biggest 24 h moves among open markets. One row per coin (its USDT market wins
- * over USDC), gainers strictly above zero, losers strictly below.
- */
 export function computeMovers(tickers: Readonly<Record<string, TickerRow>>, markets: readonly MarketRow[], limit: number): Movers {
   const best = new Map<string, { row: TickerRow; rank: number; pct: Scaled }>();
   for (const market of markets) {
@@ -295,16 +239,6 @@ export interface ValuationInput {
   asOf?: number;
 }
 
-/**
- * Est. total value in USD (UI-SPEC §1.2, §4.2).
- *
- * USDT, USDC and USD count as exactly 1 USD. Any other coin is valued at the
- * last price of its USDT market, else its USDC market; a coin with no such price,
- * and any other fiat code (no FX source exists), is listed in `unpriced` and not
- * counted. "Today" is the sum over held coins of amount x (last - open24h); it is
- * `null` when any counted coin's 24 h open is unknown, never a partial sum.
- * Trades and transfers made today are not counted: it is a price-move figure.
- */
 export function valuePortfolio(input: ValuationInput): PortfolioSummary {
   const asOf = input.asOf ?? input.nowMs;
   const holdings: Holding[] = [];
@@ -334,7 +268,6 @@ export function valuePortfolio(input: ValuationInput): PortfolioSummary {
       continue;
     }
     if (base.class === 'cash') {
-      // Another fiat currency: there is no FX rate to count it in USD.
       holdings.push(base);
       unpriced.push(asset);
       continue;

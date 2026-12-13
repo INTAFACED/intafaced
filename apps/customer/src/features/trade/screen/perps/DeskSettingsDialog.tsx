@@ -24,10 +24,11 @@ import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
 import { withDeskReset } from './desk-reset';
 import { CheckRow, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
 import { DailyLossRule } from '../../risk/DailyLossParts';
+import { LossCooldownRule } from '../../risk/CooldownParts';
+import { TradeLimitRule } from '../../risk/TradeLimitParts';
 import { dailyLossCopy } from '../../risk/daily-loss-copy';
 import { SocialAccountPage, SocialPrivacyPage } from './DeskSocial';
 
-/** The settings dialog the top bar's settings key opens (DeskSettings.tsx), in a file of its own so the desk opens without it. */
 export type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'social-privacy' | 'social-account' | 'reset';
 
 type PageLabel =
@@ -89,7 +90,6 @@ export default function SettingsDialog({
   returnTo: () => HTMLElement | null;
 }) {
   const { t } = perpsSettingsCopy.useCopy();
-  // The page Reset settings was opened from, where its Cancel goes back to.
   const [before, setBefore] = useState<Page>(page === 'reset' ? 'display' : page);
   const choose = (next: Page) => {
     if (next === 'reset' && page !== 'reset') setBefore(page);
@@ -147,17 +147,16 @@ export default function SettingsDialog({
   );
 }
 
-/**
- * Daily loss limit: the venue account's own limit (J-derivatives-35), which warns or stops new opening orders once today's
- * realised loss reaches it and never holds an exit. svc-trade keeps it and judges every opening order against it; the
- * ticket and the Account panel carry its warning.
- */
 function DailyLossPage({ owner }: { owner: string | null }) {
   const { t } = dailyLossCopy.useCopy();
   return (
     <div data-testid="perps-settings-daily-loss">
       {owner ? (
-        <DailyLossRule owner={owner} />
+        <>
+          <DailyLossRule owner={owner} />
+          <LossCooldownRule owner={owner} />
+          <TradeLimitRule owner={owner} />
+        </>
       ) : (
         <p className="lo-disclosure" data-testid="daily-loss-connect">
           {t('connect')}
@@ -168,7 +167,6 @@ function DailyLossPage({ owner }: { owner: string | null }) {
   );
 }
 
-/** Display: the theme (dark only in the beta), accessible colours, privacy mode, the desk's single keys and the sounds, all in the account's view record. */
 function DisplayPage() {
   const { t } = perpsSettingsCopy.useCopy();
   const view = usePreferences();
@@ -233,13 +231,6 @@ function DisplayPage() {
   );
 }
 
-/**
- * Reset settings, for the whole desk: what it puts back and what it keeps, then a confirm. Confirmed, the desk settings go back first
- * (`withDeskReset`: the order defaults, the chart's settings, each chart's indicators and comparisons, the favourite
- * intervals and the keys), then Display; a refused first write stops there, changes nothing and says why. Cancel changes
- * nothing. Either way the dialog goes back to the page Reset was opened from. Kept: the layouts (with each chart's
- * interval) and the drawings, the person's own work, and the daily loss limit, the venue account's own rule.
- */
 function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => void }) {
   const { t } = perpsSettingsCopy.useCopy();
   const [problem, setProblem] = useState<string | null>(null);
@@ -289,14 +280,8 @@ function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => v
 
 const OPTION_TIF_WORDS = { GTC: 'Good till cancelled', IOC: 'Fill now or cancel', FOK: 'Fill all or cancel' } as const;
 const NOT_CHOSEN = '';
-/** Every market kind the venue trades, the desk's own first. */
 const KINDS: readonly DeskMarketKind[] = [...DESK_MARKET_KINDS].sort((a, b) => Number(b === 'perpetual') - Number(a === 'perpetual'));
 
-/**
- * Orders: one block per market kind the venue trades, each with its default time in force and amount type, then options
- * with theirs. The tickets on this desk, the spot desk's and the options room's start from them.
- * Signed out, they are kept on this device.
- */
 function OrdersPage({ record }: { record: DeskSettingsRecord }) {
   const { t } = perpsSettingsCopy.useCopy();
   const tif = futuresVenueCopy.useCopy().t;

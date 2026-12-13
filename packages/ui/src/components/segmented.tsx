@@ -8,7 +8,6 @@ import { cn, controlRadius, focusRing } from './cn.js';
 export interface SegmentedItem {
   value: string;
   label: React.ReactNode;
-  /** Active colours: `up` = green fill (Buy), `down` = red fill (Sell). Default = `raised` thumb. */
   tone?: 'default' | 'up' | 'down';
   'aria-label'?: string;
 }
@@ -17,9 +16,7 @@ export interface SegmentedControlProps {
   items: readonly SegmentedItem[];
   value: string;
   onValueChange: (value: string) => void;
-  /** 28 = mode switch ("Simple | Pro"), 32 = in-card switch, 40 = order form (Buy / Sell). */
   size?: 28 | 32 | 40;
-  /** Accessible name of the group. Required: there is no visible label. */
   'aria-label': string;
   fullWidth?: boolean;
   className?: string;
@@ -29,10 +26,6 @@ const heights = { 28: 'h-7 text-sm', 32: 'h-8 text-sm', 40: 'h-10 text-base' } a
 const thumbTone = { default: 'bg-raised', up: 'bg-up', down: 'bg-down' } as const;
 const textTone = { default: 'data-pressed:text-fg', up: 'data-pressed:text-on-up', down: 'data-pressed:text-on-down' } as const;
 
-/**
- * Segmented control: the redesign's 6 px `field` track, a 4 px thumb that slides 150 ms behind the
- * labels. Equal-width segments; the thumb is plain CSS so it never measures the DOM.
- */
 export function SegmentedControl({ items, value, onValueChange, size = 28, fullWidth = false, className, ...rest }: SegmentedControlProps) {
   const index = Math.max(
     0,

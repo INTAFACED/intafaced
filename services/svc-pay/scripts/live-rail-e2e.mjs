@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * Live-rail e2e against a running svc-pay + anvil + svc-ledger.
- *
- * Proves: staging live posture → merchant create → crypto payment → on-chain
- * deposit → authorize/capture → withdrawal payout with real txHash.
- */
 import { pathToFileURL } from 'node:url';
 import { createPublicClient, createWalletClient, defineChain, http, parseEther } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -93,7 +87,6 @@ async function trpc(procedure, input, scopes, opts) {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) fail(`${procedure} HTTP ${res.status}`, body);
-  // tRPC HTTP: { result: { data: ... } } or { error }
   if (body.error) fail(`${procedure} tRPC error`, body.error);
   return body.result?.data?.json ?? body.result?.data ?? body;
 }
@@ -140,7 +133,6 @@ async function main() {
   }
   ok('on-chain deposit mined', { hash, to: auth.railRef });
 
-  // Poll authorize until authorized (refresh scans new blocks)
   for (let i = 0; i < 20; i++) {
     auth = await trpc('payment.authorize', { paymentId: payment.id }, ['pay:write']);
     if (auth.status === 'authorized' || auth.status === 'captured') break;
@@ -155,12 +147,6 @@ async function main() {
     if (captured.status !== 'captured' && captured.status !== 'settled') fail('capture failed', captured);
   }
 
-  // Fund user via operator credit is disabled for crypto — deposit path for
-  // retail is rail. For withdrawal proof: credit via ledger isn't available
-  // here without admin deposit on a creditable rail. Prove payout on the rail
-  // adapter surface via settlement after we have clearing — settlement.run.
-  // Window defaults to the UTC calendar day named by `window`. Use today so the
-  // just-captured payment is inside the freeze bounds.
   const window = new Date().toISOString().slice(0, 10);
   const settlement = await trpc('settlement.run', { merchantId: merchant.id, window, assetId: 'ETH' }, ['pay:write']);
   ok('settlement.run', settlement);

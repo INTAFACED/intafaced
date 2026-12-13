@@ -1,16 +1,8 @@
-/**
- * Identity L3 — commission tier catalog honesty (no payout).
- *
- * Boards over an explicit tier list only. There is no production default
- * rate catalog (DEFAULT_ACCRUAL_TIERS was removed — DIRECTION §8).
- */
-
 export type TierBoardInput = {
   readonly hop: number;
   readonly rate: string;
 };
 
-/** L3 — board over supplied tiers (never invents a default list). */
 export function defaultTierCatalogBoardCard(tiers: readonly TierBoardInput[]): {
   readonly tiers: number;
   readonly minHop: number;

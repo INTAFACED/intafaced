@@ -1,17 +1,13 @@
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
+import { FreshnessChip } from '@intafaced/ui/lit/templates';
 import { roomCopy } from './copy';
 import { roomRefusal } from './refusals';
 import type { Failure } from './guard';
+import type { Live } from './live';
 import { isVerifyFirst } from '../../../../shared/api';
 import { VerifyFirstNote } from '../../../../shared/verify-first';
 
-/**
- * The Copy and Bots rooms' two notes, drawn only from the Volt kit (intafaced issue 9564): every room here and the
- * recurring buy on a coin page share them, through `./parts` or directly. Same words and roles as before.
- */
-
-/** A refusal in customer words. The raw code is only a small support reference; a service sentence is never shown. */
 export function RefusalNote({ failure, retry }: { failure: Failure; retry?: () => void }) {
   const { t } = roomCopy.useCopy();
   const words = roomRefusal(failure);
@@ -30,7 +26,27 @@ export function RefusalNote({ failure, retry }: { failure: Failure; retry?: () =
   );
 }
 
-/** A plain note; `warn` frames it as a caution. */
+export function Freshness({ live, staleAfterMs }: { live: Pick<Live<unknown>, 'asOf' | 'failure' | 'status'>; staleAfterMs: number }) {
+  const { t } = roomCopy.useCopy();
+  if (live.status === 'loading' || live.asOf === null)
+    return (
+      <FreshnessChip
+        asOf={null}
+        staleAfterMs={staleAfterMs}
+        kind="unknown"
+        reason={live.status === 'loading' ? t('Waiting for the first read') : t('Could not be read')}
+      />
+    );
+  return (
+    <FreshnessChip
+      asOf={live.asOf}
+      staleAfterMs={staleAfterMs}
+      showAsOf
+      reason={live.failure ? t('The last refresh failed; showing the previous read') : undefined}
+    />
+  );
+}
+
 export function InfoNote({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'warn' }) {
   const look = tone === 'warn' ? 'lt-stale' : 'lt-hint';
   return (

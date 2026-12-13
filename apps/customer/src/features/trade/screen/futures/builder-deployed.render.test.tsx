@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// A market a HIP-3 deployer lists (a stock perpetual) is shown as builder-deployed, never a plain "Perpetual", and
-// while the venue publishes no home-market session for it the desk says so and warns that it may trade while its home
-// market is closed. A session the venue reports closed reads closed, never open. The figures below are TEST.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -113,7 +110,6 @@ describe('a builder-deployed market', () => {
       'TEST Venue reports TEST home exchange closed: xyz:XSTK is in the venue’s off-hours mode. The venue’s own rule: TEST rule',
     );
     expect(host.querySelector('[data-testid="venue-reopens"] time')?.getAttribute('datetime')).toBe('2026-12-03T14:30:00.000Z');
-    // In the trader's own clock, never the raw code.
     expect(text('venue-reopens')).toBe(stamp('2026-12-03T14:30:00.000Z', 'device'));
     expect(host.querySelector('[data-testid="venue-session-unknown"]')).toBeNull();
   });

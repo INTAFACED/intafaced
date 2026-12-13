@@ -4,8 +4,6 @@ import { MarketQuoteView } from './MarketQuote';
 import { tradableAlertMarkets } from './use-alerts';
 import type { Loadable, TickerRow } from '../../../data';
 
-// Choosing a market in the price alert form shows its last price and best bid and ask beside the Price box,
-// and the market list holds only markets that can be traded.
 const ticker = (patch: Partial<TickerRow> = {}): TickerRow => ({
   symbol: 'BTC/USDT',
   last: '65010.5',

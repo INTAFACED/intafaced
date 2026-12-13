@@ -17,12 +17,6 @@ import { replaceKey } from './replace-key';
 type Note = { tone: 'good' | 'bad'; text: string } | null;
 const NOTE_CLASS = { good: 'lt-callout lt-callout-good', bad: 'lt-callout lt-callout-bad' } as const;
 
-/**
- * Change the trigger of a stop that has not fired (J-cex-spot-08 #3): its stop price, and a stop-limit's limit price.
- * The amount stays. The service cancels the stop and places a new one with the new trigger (CANCEL_REPLACE), so the
- * replacement is checked with the service, shown, and sent only on the person's confirm, with one order number per
- * replacement so a retry never places a second stop.
- */
 export function StopEdit({
   order,
   market,
@@ -31,7 +25,6 @@ export function StopEdit({
 }: {
   order: Order;
   market: DeskMarket;
-  /** A change was sent (or may have been): refresh the lists. */
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -100,7 +93,6 @@ export function StopEdit({
         stopPrice: checked.stopPrice,
         timeInForce: 'GTC',
         postOnly: false,
-        // The same new trigger is the same number; a different trigger or limit is a different replacement.
         clientOrderId: replaceKey(order.id, `${checked.stopPrice}|${checked.price ?? ''}`, checked.amount),
       });
       if (!draft.success) return setNote({ tone: 'bad', text: t('Edit couldn’t check') });
@@ -163,7 +155,6 @@ export function StopEdit({
         setFinished(true);
         onDone();
       } else {
-        // Refused before anything was sent (the check, or the dialog was closed): the stop is untouched.
         setNote({ tone: 'bad', text: refusalText(failureOf(result, context)) });
         setReview(null);
       }

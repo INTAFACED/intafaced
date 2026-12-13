@@ -1,12 +1,3 @@
-/**
- * J-cex-spot-15 #10 on the launch desk (real PostgreSQL): the venue's public prints and book on a market we list, kept
- * as read, and the files built from them.
- *   - each print is kept once, numbered in reading order; a read that shares none with what was kept names a gap
- *     between the two kept prints either side, and the day's completeness counts it
- *   - the trades, candles and book files hold exactly what was kept, their sha256 is of their bytes, and a rebuild of
- *     an open window keeps the file first published
- *   - an empty book is not captured; a venue file is never corrected; our own book's files stay apart
- */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -75,7 +66,6 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
   });
 
   it('keeps each print once in reading order, names a gap where a read shared none, and builds files of exactly what was kept', async () => {
-    // Read 1, newest first as the venue answers: two prints.
     expect(
       await tape.recordPrints(MARKET, {
         prints: [print('t2', '00:01:30', '43', '0.5', 'sell'), print('t1', '00:01:10', '42')],
@@ -85,7 +75,6 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
       kept: 2,
       broken: false,
     });
-    // Read 2 overlaps (t2 again): one new print, nothing missed.
     expect(
       await tape.recordPrints(MARKET, {
         prints: [print('t3', '00:02:05', '44'), print('t2', '00:01:30', '43', '0.5', 'sell')],
@@ -95,7 +84,6 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
       kept: 1,
       broken: false,
     });
-    // Read 3 shares nothing with what was kept: prints may be missing before t5.
     expect(
       await tape.recordPrints(MARKET, {
         prints: [print('t5', '00:03:20', '41', '2', null), print('t4', '00:03:10', '40')],
@@ -105,7 +93,6 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
       kept: 2,
       broken: true,
     });
-    // Read 4 returns only kept prints: nothing kept, no read counted.
     expect(await tape.recordPrints(MARKET, { prints: [print('t5', '00:03:20', '41', '2', null)], at: at('00:03:30') })).toEqual({
       kept: 0,
       broken: false,
@@ -119,7 +106,6 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
       rowCount: 5,
       firstSequence: 1,
       lastSequence: 5,
-      // Three reads kept prints; one of them shared none with what was kept.
       completenessPct: '66.67',
       gaps: [{ fromSequence: 3, toSequence: 4 }],
       provenance: HISTORY_VENUE_PROVENANCE,
@@ -144,8 +130,6 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
       [`${DAY}T00:03:00.000Z`, '40', '41', '40', '41', '3'],
     ]);
     expect(await files.listDatasets({ symbol: SYMBOL })).toHaveLength(2);
-    // A venue file is the venue's record as read: there is nothing of ours to correct it against.
-    // The file exists, so the refusal names why it is refused, not a missing file.
     const refused: unknown = await files
       .recordCorrection({
         datasetId: trades!.id,
@@ -194,7 +178,6 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
       [1, `${DAY}T00:06:02.000Z`, [['40', '0.5']], [['42', '1']]],
       [2, `${DAY}T00:06:04.000Z`, [['40', '0.5']], []],
     ]);
-    // A day with no prints has no trades or candles file.
     expect(await tape.buildTrades(MARKET, DAY)).toBeNull();
     expect(await tape.buildCandles(MARKET, DAY)).toBeNull();
   });
@@ -228,21 +211,17 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
       trades: async () => [],
       book: async () => ({ bids: [], asks: [] }),
     };
-    // First pass builds trades, candles and book_snapshots for both days (6 files).
     expect(await runVenueHistoryOnce({ history: files, venue: { source, store: tape } }, { prints: false, book: false, build: true })).toBe(
       6,
     );
-    // Second pass with a new snapshot in the open window: 0 rebuilds (open window keeps its first file, closed day is unchanged).
     await tape.captureBook(MARKET, { bids: [level('41', '2')], asks: [level('43', '2')], at: new Date(now.getTime() + 1000) });
     expect(await runVenueHistoryOnce({ history: files, venue: { source, store: tape } }, { prints: false, book: false, build: true })).toBe(
       0,
     );
-    // A new print on the closed day rebuilds trades and candles for that day only (2 files), leaving book_snapshots alone.
     await tape.recordPrints(MARKET, { prints: [print('p2', '02:00:00', '44'), print('p1', '01:00:00', '42')], at: at('02:00:01') });
     expect(await runVenueHistoryOnce({ history: files, venue: { source, store: tape } }, { prints: false, book: false, build: true })).toBe(
       2,
     );
-    // Next pass: 0 rebuilds again.
     expect(await runVenueHistoryOnce({ history: files, venue: { source, store: tape } }, { prints: false, book: false, build: true })).toBe(
       0,
     );

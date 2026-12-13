@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of an own agent's dry run, its live and test run lists, and its Analytics page (AG-spend-04, AG-testing-01). */
 const en = {
   testTitle: 'Test',
   testIntro:
@@ -500,6 +499,5 @@ const fr = {
 export const agentTestRunsCopy = defineCopy('more.agents.test-runs', en, { es, fr });
 
 type WordKey = Extract<keyof typeof en, `money_${string}` | `would_${string}` | `code_${string}`>;
-/** True when the Test panel has words for this key: a tool that moves value, or a refusal code it words. */
 export const hasTestRunsWords = (key: string): key is WordKey =>
   (key.startsWith('money_') || key.startsWith('would_') || key.startsWith('code_')) && Object.hasOwn(en, key);

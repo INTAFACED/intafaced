@@ -1,11 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * Five places in rooms the beta shows, as the beta's build draws them: a link to a room the beta leaves out goes
- * with the words and the bullet or line around it, so nothing points at nothing. The run started in the background
- * (/agents), the Coach's citations (/agents), the compromised checklist's addresses (/uc/safe/compromised), the mule
- * policy's scam report (/help/mule-policy); and the docs index for assistants (/developers/openapi) opens the file
- * itself rather than the app's "No such developer page".
- */
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +14,6 @@ vi.mock('react/jsx-dev-runtime', async (original) =>
   (await import('./fixtures/beta-dropped-words')).markDropped(await original<JsxRuntime>()),
 );
 
-/** The service's answers by procedure path. */
 let answers: Record<string, unknown> = {};
 vi.mock('../../features/session/session', async (original) => {
   const real = await original<Record<string, unknown>>();
@@ -37,10 +29,6 @@ vi.mock('../../features/session/session', async (original) => {
   };
   const session = { api, userId: 'u-test', session: { userId: 'u-test' } };
   return { ...real, useApi: () => api, useSession: () => session };
-});
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -77,7 +65,6 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
       false,
     ]);
     expect(['/agents/runs/r-1', '/uc/withdraw/address', '/bank/safety/scam'].map(betaHidden)).toEqual([true, true, true]);
-    // A lesson (/academy/:slug) is on the beta with Learn, so the Coach's citations keep their links.
     expect(betaHidden('/academy/intro')).toBe(false);
   });
 
@@ -128,7 +115,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
   });
 
   it('/uc/safe/compromised: the addresses item says the address book is not in this beta, with no empty line and no "I reviewed" for a page it cannot open', async () => {
-    const { Compromised } = await import('../../features/account/Compromised');
+    const { CompromisedSheet } = await import('../../features/account/Compromised');
     answers['account.compromised.mine'] = {
       ok: true,
       data: {
@@ -145,7 +132,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
         },
       },
     };
-    const root = await draw(<Compromised />);
+    const root = await draw(<CompromisedSheet />);
     const addresses = host.querySelector('[data-item="addresses"]');
     expect(addresses?.textContent).toContain('Review your withdrawal addresses');
     expect(addresses?.textContent).toContain('not in this beta');
@@ -157,8 +144,8 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
   });
 
   it('/help/mule-policy: the report section offers support alone, with no empty bullet and no words about a scam report it cannot open', async () => {
-    const { MulePolicyRoom } = await import('../../features/public/help/MulePolicyRoom');
-    const root = await draw(<MulePolicyRoom />);
+    const { MulePolicyPart } = await import('../../features/public/help/MulePolicyRoom');
+    const root = await draw(<MulePolicyPart />);
     const report = host.querySelector('[aria-labelledby="mule-report"]');
     expect(report?.textContent).toContain('Tell us through a support request.');
     expect(report?.textContent).not.toMatch(/report the scam/i);
@@ -172,7 +159,6 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
     const root = await draw(<OpenApiPage title="OpenAPI" />);
     const llms = host.querySelector<HTMLAnchorElement>('a[href="/developers/llms.txt"]');
     expect(llms).not.toBeNull();
-    // App.tsx followLink leaves an anchor with a target or a download to the browser.
     expect(Boolean(llms!.target) || llms!.hasAttribute('download')).toBe(true);
     root.unmount();
   });

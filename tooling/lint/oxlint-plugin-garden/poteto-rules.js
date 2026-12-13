@@ -1,11 +1,5 @@
-// Two patterns from poteto's "All Code Is Slop (Except Mine)" (AI Engineer Code Summit, 15 Nov 2026) that a builder
-// copies from the code around it. Each fails only a new copy (tooling/ci/lint-ratchet.mjs); the copies on main are the
-// baseline the garden cleans up later. Her words are on each rule; the replay that armed them is on intafaced PR "garden:
-// two of poteto's patterns".
-
 const TEST_FILE = /(\.(test|spec|testkit|render\.test)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__|e2e|testing)\/)/u;
 
-/** The path below the repo root (`apps/customer/src/...`), or null outside an app. */
 const repoPath = (context) => {
   const file = String(context.filename ?? context.getFilename())
     .split('\\')
@@ -15,12 +9,6 @@ const repoPath = (context) => {
   return file.startsWith('apps/') ? file : null;
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-effect-in-product: "use effect in React ... agents are not good at using it ... our solution has been to just
-// ban it in product code, and it's really only allowed in some places inside of Dune APIs" (talk 05:35-06:00).
-// Our Dune APIs are the customer app's data layer and shared hooks: `src/data/` (sources read with useSyncExternalStore)
-// and `src/shared/` (useResource holds the one loading effect). Rooms, screens and the shell read through them. The admin
-// app's is `src/lib/hooks/` (its useResource); its desks, pages and routes read through it.
 const CUSTOMER = 'apps/customer/src/';
 const ADMIN_APP = 'apps/admin/src/';
 const HOMES = {
@@ -65,20 +53,11 @@ const noEffectInProduct = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-hand-answer-reader: "External data is untyped until parsed ... Derive types from authoritative schemas. When a
-// protocol buffer, OpenAPI spec ... owns a shape, derive from it instead of hand-rolling a parallel type" (pstack
-// skills/principle-type-system-discipline/SKILL.md:12-13). In the admin app a service's answer is read by the `parse`
-// argument of founderCall / edgeCall (src/lib/desk/founder-call.ts). A reader written in that call, or in the same file,
-// that checks the answer field by field without a schema is a hand copy of the shape the service owns.
 const ADMIN = 'apps/admin/src/';
 const CALLS = new Set(['founderCall', 'edgeCall']);
 const PARSE_ARG = 5;
 const isFn = (n) => n && (n.type === 'ArrowFunctionExpression' || n.type === 'FunctionExpression');
 
-/** How a reader reads: `schema` when its body calls `.safeParse(` / `.parse(` / parseWith(...); `hand` when it checks the
- * answer itself (`typeof`, `instanceof`, `Array.isArray`, `Number.isInteger`, an `isX(...)` guard). A wrapper that only
- * hands the answer to another function does neither, and is judged where that function is written. */
 function howItReads(fn) {
   const seen = { schema: false, hand: false };
   const walk = (n) => {

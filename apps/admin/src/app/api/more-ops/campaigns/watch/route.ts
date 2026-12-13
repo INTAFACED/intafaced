@@ -22,22 +22,6 @@ import {
   setAlert,
 } from '@/lib/campaigns-ops/watch-server';
 
-/**
- * The campaign watch desk (J-campaigns-17).
- *
- *   GET                                               every running campaign's KPIs, trend, top campaigns and alerts
- *   GET ?id=<campaign id>                             one campaign: participation, vouchers, redemptions, publications
- *   GET ?export=<job id>                              the export's CSV while its link is valid; after it, a refusal
- *   POST { op: 'alert', kind, enabled }               an alert on or off; on refuses while its threshold is blank
- *   POST { op: 'generate', campaignId, reference, count }  a batch; its plain codes are in this answer only
- *   POST { op: 'import', campaignId, reference, codes }    a CSV's codes, stored as hashes and last four characters
- *   POST { op: 'publish', batchId }                   a batch's codes, claimable by customers
- *   POST { op: 'deactivate', voucherId }              one voucher: its claim and every later use refuse
- *   POST { op: 'export', campaignId, dataset, fields } an export; the same one again returns its job
- *
- * Founder-only. svc-campaigns records the founder from their own token.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -87,7 +71,6 @@ export async function POST(request: Request) {
   const session = await adminBffSession(request);
   if (session instanceof Response) return session;
   try {
-    // An import carries its CSV's codes: at most 20,000 of up to 32 characters each.
     const body = await readAdminJson(request, 1_048_576);
     switch (body.op) {
       case 'alert': {

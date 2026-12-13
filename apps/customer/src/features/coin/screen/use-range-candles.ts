@@ -2,11 +2,6 @@ import { useState } from 'react';
 import { useChartCandles, type Candle, type Loadable } from './deps';
 import { candleLadder, type RangeSpec } from './ranges';
 
-/**
- * Candles for the selected range. When a market is younger than the range, the range's own candles are too few to
- * draw (under two), so the next finer ones are read instead (`candleLadder`) and the choice is kept for that market and
- * range. The caller gets the interval and limit actually in use, so the fitted view follows.
- */
 export function useRangeCandles(
   symbol: string,
   range: RangeSpec,
@@ -20,4 +15,9 @@ export function useRangeCandles(
   const thin = loaded.status === 'ready' && loaded.data.length < 2 && index < ladder.length - 1;
   if (thin) setStep({ key, index: index + 1 });
   return { candles: thin ? { status: 'loading' } : loaded, interval: spec.interval, limit: spec.limit };
+}
+
+export function useDayCandles(symbol: string): Loadable<Candle[]> {
+  const day = candleLadder('1D')[0]!;
+  return useChartCandles(symbol, day.interval, day.limit);
 }

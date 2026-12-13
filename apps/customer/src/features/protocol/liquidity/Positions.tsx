@@ -1,5 +1,3 @@
-// volt-room: /dex/positions
-// volt-room: /dex/positions/:positionId
 import { useMemo, useState, type ReactNode } from 'react';
 import type { LiquidityPosition } from '@intafaced/contracts/protocol-liquidity';
 import { navigate } from '../../../app/location';
@@ -23,17 +21,12 @@ import { NoWalletNote, useLiquiditySigning } from './signing';
 
 const SHARE_DECIMALS = 18;
 
-/** A position's id in its path: `<pool>:<account>`, both addresses. */
 export const positionPath = (pool: string, account: string) => `/dex/positions/${pool.toLowerCase()}:${account.toLowerCase()}`;
 function parsePositionId(id: string): { pool: string; account: string } | null {
   const [pool, account, ...rest] = id.split(':');
   return rest.length === 0 && pool && account && ADDRESS.test(pool) && ADDRESS.test(account) ? { pool, account } : null;
 }
 
-/**
- * The positions list and one position's page on the record-list template, under the parked line: the list in its list
- * region, a position (`record`) as the record's own page.
- */
 function PositionsFrame({
   title,
   description,
@@ -67,7 +60,6 @@ function PositionsFrame({
   );
 }
 
-/** A position id that is not one, from the address bar: answered not found without asking the service, with the way back. */
 export function PositionNotFound() {
   const { language } = usePreferences();
   const { t } = protocolCopy.forLocale(language);
@@ -85,10 +77,6 @@ export function PositionNotFound() {
   );
 }
 
-/**
- * /dex/positions (D-liquidity-01): every factory pool the connected wallet holds shares in, read from the pools at one
- * block. A position is the wallet's own shares in a pool; nothing is kept for it anywhere else.
- */
 export function PositionsList() {
   const { language } = usePreferences();
   const { t } = liquidityCopy.forLocale(language);
@@ -155,12 +143,6 @@ const tokenPair = (p: LiquidityPosition, a0: string, a1: string, t: LiquidityTra
     symbol1: p.token1.name,
   });
 
-/**
- * /dex/positions/:positionId (D-liquidity-01, -02, -04, J-dex-protocol-12 #5, #6, #8): one wallet's shares in one pool,
- * its share of the pool, what the shares are worth now and the fees earned; the impermanent-loss card (held against in
- * the pool, with the difference), or "Entry unknown" for shares that came from another wallet; and, for the connected
- * wallet's own position, Send shares, Collect fees (fees compound, so it says so) and Remove all.
- */
 export function PositionPage({ id }: { id: string }) {
   const { language } = usePreferences();
   const { t } = liquidityCopy.forLocale(language);
@@ -185,7 +167,6 @@ export function PositionPage({ id }: { id: string }) {
     if (!p) return;
     setProblem(null);
     const answer = await liquidity.claimFees(p.pool);
-    // A compounding pool has nothing separate to collect: the service refuses by name and the room says why.
     if (!answer.ok && refusalCode(answer) === 'protocol.fees_compound') setStatus(t('feesCompounded'));
     else setProblem(answer.ok ? t('feesCompounded') : t('refused', { reason: answer.message }));
   };

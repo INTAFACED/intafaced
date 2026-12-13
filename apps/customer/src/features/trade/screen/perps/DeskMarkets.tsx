@@ -1,7 +1,7 @@
 import { useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
-import { Button, ButtonLink, MarketTable, Menu, Pct, Popover, PopoverTrigger, Segmented, type MenuItemSpec } from '@intafaced/ui/lit';
+import { Button, ButtonLink, MarketTable, Menu, Pct, Popover, type MenuItemSpec } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
 import { fmtPct, useDataEnv, useVenueMarketStates, useVenueTickers, venuePrices } from '../../../../data';
@@ -34,7 +34,6 @@ import {
   DESK_ROW_KEYS,
   FAVOURITES_LIST,
   listOfTab,
-  MARKETS_TABS,
   moversOf,
   moversOpening,
   PERPS_LIST,
@@ -46,7 +45,6 @@ import {
   rowsOf,
   type DeskRow,
   tabOf,
-  type MarketsTab,
   type Tickers,
 } from './markets-logic';
 import type { DeskKind } from './layouts';
@@ -55,14 +53,6 @@ import './markets.css';
 type Lists = ReturnType<typeof useWatchlists>;
 
 const NO_TICKERS: Tickers = {};
-const TAB_WORDS = { all: 'All', favourites: 'Favourites', gainers: 'Gainers', losers: 'Losers' } as const satisfies Record<
-  MarketsTab,
-  string
->;
-/**
- * The contract's quotes for `symbols` from the venue's two shared reads; none until the tickers answer. An answer the
- * contract refuses leaves every quote unknown (a dash), never a made-up figure.
- */
 function quotesOf(
   tickers: Parameters<typeof quotesFromVenue>[0] | null,
   states: Parameters<typeof quotesFromVenue>[1],
@@ -75,20 +65,9 @@ function quotesOf(
     return null;
   }
 }
-/** A signed move in the price's own digits ("+12.5"); null when unknown. */
 const signed = (change: string | null) =>
   change === null ? null : change.startsWith('-') ? `−${displayAmount(change.slice(1))}` : `+${displayAmount(change)}`;
 
-/**
- * The perp desk's markets column, ported from the redesign's watchlist panel: the list's name with its switcher (the
- * venue's perpetuals, then the person's own watchlists), numbered rows with sortable headers on the kit's MarketTable (a
- * grid named Markets; the picked market's row tinted), and "+" in the head, before ⋮, and "+ Add" at the foot, each adding a market to the list. A row shows its market's day: the change in
- * money and percent, the mark and the value traded, then the figures the panel scrolls to. On a person's own list a row
- * also moves up or down and comes off the list; the account keeps both, and the panel keeps which list it shows. The search key opens the market search
- * (filter chips All, Perps and Spot; Recent and Popular groups) on the kit's popover under the column's head, drawn over
- * the workspace so a column narrower than it never clips it. A perpetual
- * opens on this desk; a spot pair opens its own desk; a saved symbol the venue doesn't list now says so.
- */
 export function DeskMarkets({
   status,
   listing,
@@ -102,15 +81,11 @@ export function DeskMarkets({
 }: {
   status: VenueUp;
   listing: VenueMarket[];
-  /** The markets of the desk's kind, in the venue's order: its own list. */
   perps: readonly VenueMarket[];
   market: VenueMarket;
   choose: (symbol: string) => void;
-  /** The place for the search key in the panel's row; absent, it sits beside the list's name. */
   keys?: HTMLElement | null;
-  /** The desk's market kind: a row of it opens on this desk, a row of the other kind on its own desk. */
   kind?: DeskKind;
-  /** The list the panel shows, kept with the layout; the venue's markets of the desk's kind when none was picked. */
   list?: string;
   showList: (id: string) => void;
 }) {
@@ -120,7 +95,7 @@ export function DeskMarkets({
   const listId = list === undefined || isVenueList(list) ? builtIn : list;
   const { userId } = useSession();
   const lists = useWatchlists();
-  const [searching, setSearching] = useState<'openFromHead' | 'addFromAddKey' | null>(null);
+  const [searching, setSearching] = useState<boolean>(false);
   const head = useRef<HTMLDivElement>(null);
   const [switching, setSwitching] = useState(false);
   const { id: listMenu, key: listKey } = usePopover(switching, () => setSwitching(false));
@@ -155,8 +130,6 @@ export function DeskMarkets({
     const prices = venuePrices(read);
     return prices.status === 'ready' ? prices.data : NO_TICKERS;
   }, [read]);
-  // The rows' quotes through the desk contract's one adapter: its `markets.quotes` answer from the venue's tickers and
-  // market states (the app's shared reads), moved between reads by the picked market's book and trades on svc-ws.
   const snapshot = useMemo(
     () => quotesOf(read.status === 'ready' ? read.data : null, states.status === 'ready' ? states.data : null, symbols),
     [read, states, symbols],
@@ -276,34 +249,21 @@ export function DeskMarkets({
 
   const onList = (symbol: string) => (addTarget ? hasSymbol(addTarget, symbol) : false);
 
-  const searchKey = (
-    <PopoverTrigger
-      render={<Button tone="bare" className="chrome-search" />}
-      aria-label={t('Search markets')}
-      title={t('Search markets')}
-      data-testid="perps-market-search-open"
-    >
-      <DeskIcon name="search" />
-    </PopoverTrigger>
-  );
-  // The redesign's "+" before ⋮ in the list's head (S01): it opens the search to add a market to the list.
   const headKeys = (
-    <>
-      {searchKey}
-      <Button
-        tone="bare"
-        className="pdm-add"
-        aria-label={t('Add to list', { list: targetName })}
-        title={t('Add')}
-        onClick={() => setSearching('addFromAddKey')}
-        data-testid="perps-watchlist-add"
-      >
-        <Plus aria-hidden="true" />
-      </Button>
-    </>
+    <Button
+      tone="bare"
+      className="pdm-add"
+      aria-label={t('Add to list', { list: targetName })}
+      title={t('Add')}
+      onClick={() => setSearching(true)}
+      data-testid="perps-watchlist-add"
+    >
+      <Plus aria-hidden="true" />
+    </Button>
   );
+  const current = shown?.id ?? (movers || noOwnList ? listId : builtIn);
   return (
-    <Popover open={searching !== null} onOpenChange={(open) => setSearching(open ? (searching ?? 'openFromHead') : null)}>
+    <Popover open={searching} onOpenChange={setSearching}>
       <div className="pdm" data-testid="perps-watchlist">
         <div className="pdm-head" ref={head}>
           <Button
@@ -321,29 +281,23 @@ export function DeskMarkets({
           </Button>
           {keys ? createPortal(headKeys, keys) : headKeys}
         </div>
-        <Segmented<MarketsTab>
-          className="pdm-tabs"
-          label={t('Market tabs')}
-          marks={{ 'data-testid': 'perps-markets-tabs' }}
-          options={MARKETS_TABS.map((value) => ({ value, label: t(TAB_WORDS[value]) }))}
-          value={tab}
-          onChange={(next) => {
-            setSwitching(false);
-            setNotice(null);
-            setListId(listOfTab(next, saved[0]?.id ?? null, builtIn));
-          }}
-        />
         {switching ? (
           <ListMenu
             id={listMenu}
             lists={lists}
             signedIn={userId !== null}
-            current={shown?.id ?? builtIn}
-            builtIn={{ id: builtIn, name: builtInName }}
+            current={current}
+            builtIn={[
+              { id: listOfTab('all', null, builtIn), name: builtInName },
+              { id: listOfTab('gainers', null, builtIn), name: t('Gainers') },
+              { id: listOfTab('losers', null, builtIn), name: t('Losers') },
+            ]}
+            favourites={{ id: listOfTab('favourites', null, builtIn), name: t('Favourites') }}
             currentName={shown?.name ?? null}
             onCreate={createNamed}
             onRename={renameShown}
             onPick={(id) => {
+              setNotice(null);
               setListId(id);
               setSwitching(false);
             }}
@@ -468,12 +422,11 @@ export function DeskMarkets({
             <TestMark test={status.test} />
           </p>
         </div>
-        {/* The redesign's list keeps "+ Add" at its foot too, a 40px row under its rows, beside the head's "+". */}
         <Button
           tone="bare"
           className="pdm-foot-add"
           aria-label={t('Add to list', { list: targetName })}
-          onClick={() => setSearching('addFromAddKey')}
+          onClick={() => setSearching(true)}
           data-testid="perps-watchlist-add-foot"
         >
           <Plus aria-hidden="true" />
@@ -487,17 +440,17 @@ export function DeskMarkets({
             recent={recent}
             venue={venue}
             listName={canAdd ? targetName : null}
-            adding={canAdd && searching === 'addFromAddKey'}
+            adding={canAdd}
             onList={onList}
             pick={(hit) => {
-              setSearching(null);
+              setSearching(false);
               pick(hit.symbol);
             }}
             add={(hit) => {
-              if (searching === 'addFromAddKey') setSearching(null);
+              setSearching(false);
               void add(hit.symbol);
             }}
-            close={() => setSearching(null)}
+            close={() => setSearching(false)}
           />
         ) : null}
       </div>
@@ -505,7 +458,6 @@ export function DeskMarkets({
   );
 }
 
-/** What a person does to a row: on their own list, move it one place up or down or take it off; on any list, its menu. */
 function RowKeys({
   symbol,
   own,
@@ -544,13 +496,13 @@ function RowKeys({
   );
 }
 
-/** The list switcher: the venue's perpetuals, then each saved watchlist; signed out, a way to sign in. */
 function ListMenu({
   id,
   lists,
   signedIn,
   current,
   builtIn,
+  favourites,
   currentName,
   onCreate,
   onRename,
@@ -560,9 +512,8 @@ function ListMenu({
   lists: Lists;
   signedIn: boolean;
   current: string;
-  /** The venue's own list of the desk's kind, first in the menu. */
-  builtIn: { id: string; name: string };
-  /** The person's own list on screen, which can be renamed; null on the venue's perpetuals. */
+  builtIn: readonly { id: string; name: string }[];
+  favourites: { id: string; name: string };
   currentName: string | null;
   onCreate: (name: string) => Promise<boolean>;
   onRename: (name: string) => Promise<boolean>;
@@ -582,7 +533,8 @@ function ListMenu({
     if (await (naming === 'new' ? onCreate : onRename)(name)) setNaming(null);
   };
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
-  const items = [builtIn, ...(lists.status === 'ready' ? lists.value : [])];
+  const own = lists.status === 'ready' ? lists.value : [];
+  const items = [...builtIn, ...(own.length > 0 ? own : [favourites])];
   return (
     <div
       id={id}

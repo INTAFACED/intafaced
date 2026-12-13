@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13015: on a phone, every one of these lies whole in the window, nothing cut.
 test('desk at 390x844: the settings, the shortcuts, the gallery, the layouts and the alerts lie whole in the window, nothing cut', async ({
   page,
 }) => {
@@ -27,7 +26,6 @@ test('desk at 390x844: the settings, the shortcuts, the gallery, the layouts and
   for (const tab of ['general', 'trading', 'chart']) {
     await page.getByTestId(`perps-shortcuts-tab-${tab}`).click();
     expect(await cutIn(shortcuts), tab).toEqual([]);
-    // Each shortcut's keys on its own row, beside its words.
     const rows = await shortcuts
       .locator('.lo-kb-row')
       .evaluateAll((all) =>

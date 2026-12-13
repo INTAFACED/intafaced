@@ -1,11 +1,14 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4). Plain words: no internal terms, none of the banned words.
 export const notifyCopy = defineCopy('notifications', {
   Notifications: 'Notifications',
+  'Page words': 'What happened to your account and your orders.',
+  Inbox: 'Inbox',
   'Notifications, {count} unread': 'Notifications, {count} unread',
   'Mark all as read': 'Mark all as read',
   'See all': 'See all',
+  'See all notifications': 'See all notifications',
+  '{count} new': '{count} new',
   All: 'All',
   Unread: 'Unread',
   TEST: 'TEST',
@@ -16,6 +19,11 @@ export const notifyCopy = defineCopy('notifications', {
   'Caught up body': 'New updates about your orders and account show up here.',
   'Nothing unread body': 'Everything you have been sent has been read.',
   'Load more': 'Load more',
+  '{count} unread': '{count} unread',
+  ' · {count}': ' · {count}',
+  '{count} shown': '{count} shown',
+  'Notifications sections': 'Notifications sections',
+  Preferences: 'Preferences',
   'Inbox not set up title': 'Your notifications can’t be listed.',
   'Inbox not set up body': 'No page size is set for the list. The bell counts what is unread.',
   'Notification settings': 'Notification settings',
@@ -27,7 +35,6 @@ export const notifyCopy = defineCopy('notifications', {
   '{count} min ago': '{count} min ago',
   '{count} h ago': '{count} h ago',
   Yesterday: 'Yesterday',
-  // What each kind of update says
   'Order filled': 'Order filled',
   'Order cancelled': 'Order cancelled',
   'Order rejected': 'Order rejected',
@@ -49,7 +56,6 @@ export const notifyCopy = defineCopy('notifications', {
   '{amount} filled': '{amount} filled',
   'Verification body': 'Your account is verified.',
   'Rank body': 'Open Account to see where you stand.',
-  // Settings
   'Settings intro': 'Choose which updates also reach you outside the app.',
   'Where we reach you': 'Where we reach you',
   Email: 'Email',

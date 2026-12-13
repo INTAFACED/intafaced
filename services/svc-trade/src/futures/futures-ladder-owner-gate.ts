@@ -1,8 +1,3 @@
-/**
- * trade.futures D3 ladder owner policy — refuse-closed when unset.
- *
- * Owner publishes JSON `FuturesLadderPolicy`. Never invents DEFAULT_FUTURES_LADDER_POLICY.
- */
 import { assertLadderPolicyCoherent, type FuturesLadderPolicy } from './maintenance-ladder.js';
 
 const TRADE_FUTURES_LADDER_POLICY_ENV = 'TRADE_FUTURES_LADDER_POLICY' as const;
@@ -44,10 +39,6 @@ function futuresLadderPolicyGate(env: NodeJS.ProcessEnv = process.env): FuturesL
   return { configured: true, policy };
 }
 
-/**
- * The ladder the service runs with: the owner's policy, or undefined when the setting is blank. A value that is set but
- * is not valid JSON or not a coherent policy throws, so a typo stops the boot instead of running with no ladder.
- */
 export function ownerLadderPolicy(raw: string | undefined): FuturesLadderPolicy | undefined {
   const gate = futuresLadderPolicyGate({ [TRADE_FUTURES_LADDER_POLICY_ENV]: raw ?? '' });
   if (gate.configured) return gate.policy;

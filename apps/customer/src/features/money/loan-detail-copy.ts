@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const en = {
   sectionsLabel: 'Loan sections',
@@ -75,7 +75,10 @@ const en = {
   stMonth: 'Month',
   stDownload: 'Download statement',
   stPreparing: 'Preparing the statement…',
-  stDone: 'Downloaded {name}: {count} lines, fingerprint {fingerprint}.',
+  stDone: {
+    one: 'Downloaded {name}: {count} line, fingerprint {fingerprint}.',
+    other: 'Downloaded {name}: {count} lines, fingerprint {fingerprint}.',
+  },
   stTotals: 'Opening debt {openingPrincipal} principal and {openingInterest} interest; closing {closingPrincipal} and {closingInterest}.',
   stProvisional: 'This month is still running, so this statement is provisional.',
   stUnavailable: 'Statements are switched off on this platform, so no file is made.',
@@ -89,7 +92,10 @@ const en = {
   irPaid: 'Interest paid',
   irOwed: 'Interest owed now',
   irDays: 'Days charged',
-  irEarlier: '{count} earlier days are in the total above but not listed here.',
+  irEarlier: {
+    one: '{count} earlier day is in the total above but not listed here.',
+    other: '{count} earlier days are in the total above but not listed here.',
+  },
   irNoDays: 'No day of interest has been charged on this loan.',
   irNoCorrections: 'No corrections on this loan.',
   colRate: 'Rate',
@@ -99,7 +105,10 @@ const en = {
   ckTitle: 'Checked against the ledger',
   ckLead:
     'The bank compares each payout, repayment and collateral pledge or return on this loan with the transaction the ledger booked for it, entry by entry, finds each collateral sale under its own reference, and compares the collateral held with all of those moves. It only reads: nothing is changed by the check.',
-  ckAgrees: 'Agrees: {count} transactions match, and the collateral held is {held}.',
+  ckAgrees: {
+    one: 'Agrees: {count} transaction matches, and the collateral held is {held}.',
+    other: 'Agrees: {count} transactions match, and the collateral held is {held}.',
+  },
   ckDiffers: 'Differs: {count} of the checks do not match the ledger. Contact support and give them this loan’s reference.',
   ckPending: 'A move on this loan is still being confirmed, so the check can’t agree or differ. Check again in a moment.',
   ckWhen: 'Checked at {time}.',
@@ -119,7 +128,7 @@ const en = {
   ckp_other: 'does not match the ledger',
 } as const;
 
-const es: Record<keyof typeof en, string> = {
+const es = {
   sectionsLabel: 'Secciones del préstamo',
   explain:
     'Todo lo que ves aquí lo da el banco para este préstamo: las condiciones que aceptaste al abrirlo, lo que cuesta cancelarlo hoy, una estimación de los intereses futuros (no un plan de pagos), los intereses de cada día con cualquier corrección, la comprobación del propio banco de que las cifras cuadran y el extracto mensual.',
@@ -194,7 +203,10 @@ const es: Record<keyof typeof en, string> = {
   stMonth: 'Mes',
   stDownload: 'Descargar extracto',
   stPreparing: 'Preparando el extracto…',
-  stDone: 'Descargado {name}: {count} líneas, huella {fingerprint}.',
+  stDone: {
+    one: 'Descargado {name}: {count} línea, huella {fingerprint}.',
+    other: 'Descargado {name}: {count} líneas, huella {fingerprint}.',
+  },
   stTotals: 'Deuda inicial {openingPrincipal} de principal y {openingInterest} de intereses; final {closingPrincipal} y {closingInterest}.',
   stProvisional: 'Este mes sigue en curso, así que este extracto es provisional.',
   stUnavailable: 'Los extractos están desactivados en esta plataforma, así que no se genera ningún archivo.',
@@ -208,7 +220,10 @@ const es: Record<keyof typeof en, string> = {
   irPaid: 'Intereses pagados',
   irOwed: 'Intereses que debes ahora',
   irDays: 'Días cobrados',
-  irEarlier: '{count} días anteriores están en el total de arriba, pero no se listan aquí.',
+  irEarlier: {
+    one: '{count} día anterior está en el total de arriba, pero no se lista aquí.',
+    other: '{count} días anteriores están en el total de arriba, pero no se listan aquí.',
+  },
   irNoDays: 'No se ha cobrado ningún día de interés en este préstamo.',
   irNoCorrections: 'Este préstamo no tiene correcciones.',
   colRate: 'Tipo',
@@ -218,7 +233,10 @@ const es: Record<keyof typeof en, string> = {
   ckTitle: 'Comprobado con el libro mayor',
   ckLead:
     'El banco compara cada desembolso, reembolso y aportación o devolución de garantía de este préstamo con la transacción que el libro mayor registró, asiento por asiento, localiza cada venta de garantía por su propia referencia y compara la garantía retenida con todos esos movimientos. Solo lee: la comprobación no cambia nada.',
-  ckAgrees: 'Coincide: {count} transacciones cuadran y la garantía retenida es {held}.',
+  ckAgrees: {
+    one: 'Coincide: {count} transacción cuadra y la garantía retenida es {held}.',
+    other: 'Coincide: {count} transacciones cuadran y la garantía retenida es {held}.',
+  },
   ckDiffers: 'No coincide: {count} comprobaciones no cuadran con el libro mayor. Contacta con soporte y da la referencia de este préstamo.',
   ckPending:
     'Un movimiento de este préstamo sigue confirmándose, así que la comprobación no puede decir si coincide. Vuelve a comprobar en un momento.',
@@ -238,9 +256,9 @@ const es: Record<keyof typeof en, string> = {
   ckp_balance: 'el libro mayor retiene otro importe',
   ckp_other: 'no cuadra con el libro mayor',
   noLoanBody: 'Cada uno de tus préstamos se abre aquí con lo que costaría liquidarlo hoy, los intereses que faltan y su extracto mensual.',
-};
+} satisfies Record<keyof typeof en, CopyMessage>;
 
-const fr: Record<keyof typeof en, string> = {
+const fr = {
   sectionsLabel: 'Sections du prêt',
   explain:
     'Tout ce qui est ici vient de la banque pour ce prêt : les conditions acceptées à l’ouverture, ce que coûte son remboursement aujourd’hui, une estimation des intérêts à venir (pas un échéancier), les intérêts de chaque jour avec toute correction, le contrôle de la banque que les chiffres concordent et le relevé mensuel.',
@@ -315,7 +333,10 @@ const fr: Record<keyof typeof en, string> = {
   stMonth: 'Mois',
   stDownload: 'Télécharger le relevé',
   stPreparing: 'Préparation du relevé…',
-  stDone: '{name} téléchargé : {count} lignes, empreinte {fingerprint}.',
+  stDone: {
+    one: '{name} téléchargé : {count} ligne, empreinte {fingerprint}.',
+    other: '{name} téléchargé : {count} lignes, empreinte {fingerprint}.',
+  },
   stTotals:
     'Dette d’ouverture {openingPrincipal} de principal et {openingInterest} d’intérêts ; clôture {closingPrincipal} et {closingInterest}.',
   stProvisional: 'Ce mois est encore en cours, ce relevé est donc provisoire.',
@@ -330,7 +351,10 @@ const fr: Record<keyof typeof en, string> = {
   irPaid: 'Intérêts payés',
   irOwed: 'Intérêts dus maintenant',
   irDays: 'Jours imputés',
-  irEarlier: '{count} jours antérieurs sont dans le total ci-dessus mais ne sont pas listés ici.',
+  irEarlier: {
+    one: '{count} jour antérieur est dans le total ci-dessus mais n’est pas listé ici.',
+    other: '{count} jours antérieurs sont dans le total ci-dessus mais ne sont pas listés ici.',
+  },
   irNoDays: 'Aucun jour d’intérêts n’a été imputé sur ce prêt.',
   irNoCorrections: 'Aucune correction sur ce prêt.',
   colRate: 'Taux',
@@ -340,7 +364,10 @@ const fr: Record<keyof typeof en, string> = {
   ckTitle: 'Vérifié avec le grand livre',
   ckLead:
     'La banque compare chaque décaissement, remboursement et dépôt ou restitution de garantie de ce prêt avec la transaction que le grand livre a enregistrée, écriture par écriture, retrouve chaque vente de garantie sous sa propre référence, et compare la garantie détenue avec tous ces mouvements. Elle ne fait que lire : la vérification ne change rien.',
-  ckAgrees: 'Concorde : {count} transactions correspondent, et la garantie détenue est de {held}.',
+  ckAgrees: {
+    one: 'Concorde : {count} transaction correspond, et la garantie détenue est de {held}.',
+    other: 'Concorde : {count} transactions correspondent, et la garantie détenue est de {held}.',
+  },
   ckDiffers:
     'Ne concorde pas : {count} vérifications ne correspondent pas au grand livre. Contactez le support en donnant la référence de ce prêt.',
   ckPending:
@@ -362,6 +389,6 @@ const fr: Record<keyof typeof en, string> = {
   ckp_other: 'ne correspond pas au grand livre',
   noLoanBody:
     'Chacun de vos prêts s’ouvre ici avec ce qu’il faudrait pour le rembourser aujourd’hui, les intérêts à venir et son relevé mensuel.',
-};
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const loanDetailCopy = defineCopy('customer.money.loan-detail', en, { es, fr });

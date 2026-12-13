@@ -1,7 +1,3 @@
-/**
- * Customer copy desk read. Codes only. Sentences stay on copy.opsStatus.
- * Mounted and unmounted desks share this shape.
- */
 import { z } from 'zod';
 import { formatAmount } from '@intafaced/ledger-client';
 import type { CopyMinInvestment } from './follow-rules.js';
@@ -33,7 +29,6 @@ export type CopyDeskFacts = {
   readonly fee: CopyFeeShareLaw;
   readonly jurisdiction: CopyJurisdictionLaw;
   readonly placeEnabled: boolean;
-  /** The owner's minimum investment per follow; unpublished refuses every follow. Missing → unpublished. */
   readonly minInvestment?: CopyMinInvestment;
 };
 
@@ -62,7 +57,6 @@ function deskBlockers(feeSharePublished: boolean, jurisdictionPublished: boolean
   return blockers;
 }
 
-/** Customer read. No status line, residual, or residuals object. */
 export function presentCustomerCopyDesk(facts: CopyDeskFacts) {
   const feeSharePublished = facts.mounted && facts.fee.published === true;
   const jurisdictionPublished = facts.mounted && facts.jurisdiction.published === true;
@@ -81,7 +75,6 @@ export function presentCustomerCopyDesk(facts: CopyDeskFacts) {
   };
 }
 
-/** Operator read. Same customer fields, plus the sentences a customer must not print. */
 export function presentCopyOpsStatus(facts: CopyDeskFacts) {
   const fee = facts.mounted ? facts.fee : UNPUBLISHED_COPY_FEE_SHARE_LAW;
   const jurisdiction = facts.mounted ? facts.jurisdiction : UNPUBLISHED_COPY_JURISDICTION_LAW;

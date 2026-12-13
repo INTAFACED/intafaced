@@ -4,17 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeHub, isHubOp, loadHub } from '@/lib/academy/hub-server';
 
-/**
- * The Learn hub desk (AC-articles-01).
- *
- *   GET                                   the featured slot and the topics, up to the owner's list limit
- *   POST { op: 'clear', reason }          nothing is featured
- *   POST { op: 'topic', slug, name }      a topic; an Academy tab's address is refused (academy.slug_reserved)
- *
- * A lesson is featured from its own page (/api/academy-lessons, op 'feature'). Founder-only; svc-academy records the
- * founder from their own token.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

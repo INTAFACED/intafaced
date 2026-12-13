@@ -4,28 +4,8 @@ import { WithdrawalQuoteError } from './errors.js';
 import { amountOutsideRules, readWithdrawalNetworkRules } from '../network-rules/service.js';
 import type { AcceptInput, AdminQuoteView, FeeMode, ListInput, PolicyView, QuoteInput, QuoteView, SetPolicyInput } from './schemas.js';
 
-/**
- * Withdrawal fee quotes (W-withdraw-04). A quote previews one withdrawal: the fee parts, whether the fee is on top of
- * the amount or deducted from it, the net amount and an expiry. It moves nothing and no balance lives here.
- *
- * Where each figure comes from. The network fee is the registry's fee for the network (`fee_estimate_source` and
- * `fee_estimate_amount`); a blank fee refuses `pay.fee_unset`. Only a `fixed` fee is read from the registry: a
- * `chain_estimate` or `venue_quote` source needs an estimator or venue this process does not have, so it refuses
- * `withdrawal_quote.fee_source_unwired` and never invents a figure. The fee mode and the quote lifetime are owner-set
- * and read from the latest policy row; with none, both are blank and a quote refuses `withdrawal_quote.policy_unset`.
- *
- * A stored quote never changes. A retry with the same `quoteRef` and terms returns the stored row; the same ref with
- * other terms is a conflict. `accept` marks a quote used by one client reference, once and before it expires, so the
- * terms a customer accepted are the terms the withdrawal keeps. `withdrawal.create` accepts the quote it names inside its
- * own claim (`send-out/door.ts` `acceptQuoteForSend`, the same one-acceptance rows) and posts its fee with the hold.
- *
- * The amount must fit the owner's rules for the asset on the network (W-withdraw-02, `network-rules/service.ts`): at least the
- * minimum, at most the maximum, a whole number of steps. A pair with no rules refuses `withdrawal_network_rules.unset`, so no
- * quote is ever stored for an amount the network's rules refuse.
- */
 export interface WithdrawalQuoteServiceDeps {
   readonly sql: Sql;
-  /** Injected for tests; production uses the wall clock. */
   readonly now?: () => Date;
 }
 
@@ -115,8 +95,6 @@ export class WithdrawalQuoteService {
 
     const { fee, source, registryVersion } = await this.networkFee(input);
     const rules = await readWithdrawalNetworkRules(this.deps.sql, input.assetId, input.networkId);
-    // J-wallet-05 #1: a network that needs a tag or memo gets no quote, because no send carries one. Every send out of the
-    // platform must accept a quote inside its claim, so this one refusal holds every path that sends, not only the form.
     if (rules.tag === 'required') {
       throw new WithdrawalQuoteError(
         'withdrawal_quote.tag_required',
@@ -147,7 +125,6 @@ export class WithdrawalQuoteService {
               ${policy.feeMode}, ${this.deps.sql.json(components)}, ${formatAmount(fee)}::numeric,
               ${formatAmount(net)}::numeric, ${formatAmount(total)}::numeric, ${source}, ${registryVersion}, ${at}, ${expires})
       ON CONFLICT (user_id, quote_ref) DO NOTHING`;
-    // A concurrent first call with the same ref may have won the insert: read what is stored and compare.
     const row = await this.find(userId, input.quoteRef);
     return this.sameTerms(row!, input, at);
   }
@@ -190,7 +167,6 @@ export class WithdrawalQuoteService {
         `network "${input.networkId}" takes its fee from ${net.fee_estimate_source}, which is not connected here`,
       );
     }
-    // The registry check requires an amount with a fixed source; a missing one is still a blank fee.
     if (net.fee_estimate_amount === null) {
       throw new WithdrawalQuoteError('pay.fee_unset', `the withdrawal fee for network "${input.networkId}" is not set`);
     }
@@ -208,10 +184,6 @@ export class WithdrawalQuoteService {
     return this.view(row, this.now());
   }
 
-  /**
-   * Mark a quote used by one client reference. The same reference again returns the accepted quote (a retry, even
-   * after expiry). Another reference on the same quote, or this reference on another quote, is a conflict.
-   */
   async accept(userId: string, input: AcceptInput): Promise<QuoteView> {
     const at = this.now();
     const row = await this.find(userId, input.quoteRef);
@@ -236,7 +208,6 @@ export class WithdrawalQuoteService {
       VALUES (${row.id}, ${userId}, ${input.clientRef}, ${at})
       ON CONFLICT DO NOTHING
       RETURNING quote_id`;
-    // A concurrent accept won (same quote or same reference): decide from what is stored.
     if (inserted.length === 0) return this.accept(userId, input);
     return this.view({ ...row, accepted_by: input.clientRef }, at);
   }

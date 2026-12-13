@@ -1,30 +1,3 @@
-//! Slice `business`'s customer procedures against the Rust door on a real Postgres. Ports the TypeScript's
-//! `business/business-procedures.db.test.ts` (all of it: the describe "business team, history and dual control"),
-//! each test named after the TypeScript test's words. Every call there goes through the TypeScript router
-//! (`createBankRouter(...).createCaller`), so every call here is a door call (tRPC path `business.*`) as that
-//! person, with the same principal (scopes `bank:read`, `bank:write`, session `SID`).
-//!
-//! The directory is the kit's `People` seeded with the TypeScript's `PEOPLE` (the frozen person is inactive, so never
-//! found); a deposit (`recipes.deposit`) is the kit's `fund_user`; `ledger.balance(userAvailable(...))` is
-//! `Book::available`. Each test has its own migrated database, as the TypeScript truncates the tables before each.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Not ported as written:
-//! - `memoryBusinessDirectory` looks a handle or an email up case-insensitively ("Exact, case-insensitive"); the door
-//!   here is the kit's door with the kit's directory read through `Folded`, which looks up that way itself, and the
-//!   step-up gate on or off.
-//! - "requires a fresh confirmation to remove a teammate when step-up is on": the TypeScript builds one bank and calls it
-//!   once without the step-up gate (to open the account) and once with it. The Rust door's gate is set when it is mounted
-//!   (`BANK_STEP_UP_MONEY_OUT`), so the gated caller is a second door over the same database, ledger and identity
-//!   (`door_for(&b, true)`). The approval is issued by the kit's same-person consume (`FakeIdentity`) for the
-//!   same action type and fields the TypeScript's `approvingIdentity` hashes.
-//! - "stops recipient lookup after the caller budget": the TypeScript mounts `BusinessLookupLimiter({ max: 2 })`; the
-//!   Rust `Lookups` has no constructor but its default (30 a minute per caller, the production budget), and the kit
-//!   mounts the default. So the caller spends the whole budget of 30 misses, and the next lookup is refused with the
-//!   same code and message the TypeScript checks.
-//! - "refuses handle reads when the directory is not connected": the TypeScript mounts no directory; here the kit's
-//!   directory answers every read as unset (`People::fail(Some(DirError::Unset))`), which is what
-//!   `unconfiguredBusinessDirectory` (Rust `NoDirectory`) answers.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -60,7 +33,6 @@ const CHECKER: &str = "44444444-4444-4444-8444-444444444444";
 const PAYEE: &str = "55555555-5555-4555-8555-555555555555";
 const FROZEN: &str = "66666666-6666-4666-8666-666666666666";
 
-/// `PEOPLE`: `(userId, handle, email, active)`.
 const PEOPLE: &[(&str, &str, &str, bool)] = &[
     (ADMIN, "Ada_Admin", "ada@example.com", true),
     (SECOND, "Bea_Admin", "bea@example.com", true),
@@ -70,8 +42,6 @@ const PEOPLE: &[(&str, &str, &str, bool)] = &[
     (FROZEN, "Fro_Zen", "fro@example.com", false),
 ];
 
-/// `memoryBusinessDirectory`: the kit's directory, looked up as the TypeScript's double does ("Exact,
-/// case-insensitive"); the kit's own `People` matches a handle or an email case-sensitively.
 struct Folded(People);
 
 fn same_error(e: &DirError) -> DirError {
@@ -119,7 +89,6 @@ impl Freeze for Open {
     }
 }
 
-/// The kit's door (`business_kit::door_over`) with the case-insensitive directory, and the step-up gate on or off.
 fn door_for(b: &Bank, step_up: bool) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -179,7 +148,6 @@ fn door_for(b: &Bank, step_up: bool) -> BankDoor {
     .with_transfers(w)
 }
 
-/// A bank and the door the test's callers enter through.
 struct Bk {
     b: Bank,
     door: BankDoor,
@@ -192,14 +160,12 @@ impl Deref for Bk {
     }
 }
 
-/// A bank with no directory people yet.
 fn bare() -> Option<Bk> {
     let b = bank()?;
     let door = door_for(&b, false);
     Some(Bk { b, door })
 }
 
-/// A bank with `memoryBusinessDirectory(PEOPLE)`.
 fn seeded() -> Option<Bk> {
     let t = bare()?;
     seed(&t);
@@ -215,7 +181,6 @@ fn seed(b: &Bank) {
     }
 }
 
-/// `caller(bank, user).<path>(input)`.
 fn c(b: &Bk, user: &str, path: &str, input: &str) -> Answer {
     call_door(&b.door, user, WRITE, path, &j(input))
 }
@@ -233,7 +198,6 @@ fn create(b: &Bk) -> String {
     s(&a.ok(), "id")
 }
 
-/// `openTeam()`: the account's id.
 fn open_team(b: &Bk) -> String {
     let id = create(b);
     for (user, role) in [(SECOND, "admin"), (MAKER, "maker"), (CHECKER, "checker")] {
@@ -444,7 +408,6 @@ fn requires_a_fresh_confirmation_for_propose_transfer_approve_and_run_payroll_wh
     let gated = door_for(&b, true);
     let posts_before = b.ledger.keys().len();
 
-    // 1. business.proposeTransfer without step-up refuses bank.step_up_required and posts nothing.
     let client_id = uuid();
     let bare_propose = call_door(
         &gated,
@@ -491,7 +454,6 @@ fn requires_a_fresh_confirmation_for_propose_transfer_approve_and_run_payroll_wh
     let pending_id = s(field(&proposed, "approval"), "id");
     let posts_after_hold = b.ledger.keys().len();
 
-    // 2. business.approve without step-up refuses bank.step_up_required and posts nothing.
     let bare_approve = call_door(
         &gated,
         CHECKER,
@@ -526,7 +488,6 @@ fn requires_a_fresh_confirmation_for_propose_transfer_approve_and_run_payroll_wh
     assert!(!s(&approved, "ledgerTxId").is_empty());
     let posts_after_approve = b.ledger.keys().len();
 
-    // 3. business.runPayroll without step-up refuses bank.step_up_required and posts nothing.
     let payroll_id = uuid();
     let bare_payroll = call_door(
         &gated,
@@ -624,7 +585,6 @@ fn stops_recipient_lookup_after_the_caller_budget() {
             &format!(r#"{{"accountId":"{account}","assetId":"USDT","handle":"{handle}"}}"#),
         )
     };
-    // The budget is the default 30 (see the module's note), where the TypeScript mounts 2.
     for _ in 0..30 {
         ask("nobody_here").ok();
     }
@@ -690,7 +650,6 @@ fn pages_approval_history_by_handle_and_keeps_pending_as_the_waiting_queue() {
         &waiting[0],
         r#"{"makerHandle":"Max_Maker","receiverOwnerHandle":"Pat_Payee","status":"pending"}"#,
     );
-    // The room tells your own waiting payment from a teammate's by these ids (#9792).
     assert_eq!(field(&waiting[0], "makerUserId"), &Json::str(MAKER));
     assert_eq!(field(&waiting[0], "checkerUserId"), &Json::Null);
 
@@ -976,8 +935,6 @@ fn lets_an_administrator_withdraw_a_pending_threshold_so_another_proposal_can_st
     assert_eq!(ids, vec![next_id]);
 }
 
-/// #10267: a history page's cursor holds its last approval's time to the millisecond, so an older approval in that
-/// same millisecond is the next page's first row, never skipped.
 #[test]
 fn the_approvals_cursor_keeps_older_approvals_in_the_same_millisecond() {
     let Some(b) = seeded() else { return };
@@ -1000,7 +957,6 @@ fn the_approvals_cursor_keeps_older_approvals_in_the_same_millisecond() {
         .unwrap();
     let all: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
     assert_eq!(all.len(), 2);
-    // The lower id gets the later time, so the full-precision order and the id order disagree.
     for (id, stamp) in [
         (&all[0], "2026-11-20T12:00:00.123900Z"),
         (&all[1], "2026-11-20T12:00:00.123100Z"),

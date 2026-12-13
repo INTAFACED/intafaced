@@ -3,7 +3,6 @@ import type { ServiceFailure } from './p2p-chat-model';
 
 type ChatT = ReturnType<typeof p2pChatCopy.useCopy>['t'];
 
-/** The plain sentence for a kind of refusal. No service text and no code ever reaches the customer. */
 function failureText(t: ChatT, kind: ServiceFailure): string {
   switch (kind) {
     case 'signIn':
@@ -37,7 +36,6 @@ function failureText(t: ChatT, kind: ServiceFailure): string {
   }
 }
 
-/** A refusal in words, with the way forward when there is one (verification is a page of its own). */
 export function FailureText({ kind }: { kind: ServiceFailure }) {
   const { t } = p2pChatCopy.useCopy();
   return (

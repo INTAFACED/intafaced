@@ -1,6 +1,3 @@
-//! An extreme value from outside fails closed with the typed refusal, never panics the request (INTAFACED/intafaced#10214):
-//! `overflow-checks = true` turns an overflowing `i64` into a panic in release builds too.
-
 use service_kit::s2s::{Mode, SERVICE_HEADER, SERVICE_SIGNATURE_HEADER, SERVICE_TIMESTAMP_HEADER};
 use service_kit::s2s_verify::{BodyBind, Incoming, verify_request};
 use service_kit::time::v8_date_parse;

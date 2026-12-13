@@ -24,10 +24,6 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   };
 }
 
-/**
- * Paper strategy store. No URL means studio writes refuse by name.
- * Pool size is never invented: a URL without DATABASE_POOL_MAX refuses too.
- */
 export function openStrategyRepository(
   env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined },
   quota?: QuotaGate,

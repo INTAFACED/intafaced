@@ -9,14 +9,6 @@ import { fetchCampaignsDesk } from '@/lib/campaigns-ops/builder-browser';
 import { overviewOf, STATE_LABEL, STEP_LABEL, resumeStep, type CampaignsDeskView } from '@/lib/campaigns-ops/builder-model';
 import './desk.css';
 
-/**
- * CAMPAIGNS DESK (CM-campaign-types-01, J-campaigns-16 #1, #2, #10).
- *
- * What svc-campaigns holds, as it answered: the count in each state, the drafts with the step each resumes at, every
- * campaign and the calendar of time frames in the platform time zone. With no campaign every part says so; no figure here
- * is the console's own.
- */
-
 const STATE_TONE: Record<CampaignState, ChipTone> = {
   draft: 'neutral',
   pending_approval: 'warn',
@@ -99,8 +91,6 @@ function AllCampaigns({ rows }: { rows: readonly Campaign[] }) {
             {rows.map((c) => (
               <tr key={c.id} data-testid="campaign-row" data-campaign-id={c.id}>
                 <td>
-                  {/* A full page load: the builder starts from the stored draft, and a client route change would leave the
-                      router's announcement standing as a second alert beside the builder's own. */}
                   <a href={builderHref(c)}>{c.name}</a>
                 </td>
                 <td>{c.type}</td>

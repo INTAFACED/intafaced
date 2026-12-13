@@ -1,16 +1,7 @@
-/**
- * TEST DATA for the founder reads added in #4870. Every value here is made up for tests and local previews: the merchant
- * names say so, the ids are fixed placeholders, and the amounts are round numbers that exercise the display rules (decimal
- * strings beyond float precision, two assets that must never be added together). Nothing in this file is a real balance.
- *
- * Shapes follow `packages/contracts/src/founder-admin.ts`; `founder-read-fixtures.test.ts` parses every fixture with the
- * contract's own schema, so a contract change that this file misses fails a test instead of a page.
- */
-
-export const TEST_MERCHANT = '22222222-2222-4222-8222-222222222222';
+const TEST_MERCHANT = '22222222-2222-4222-8222-222222222222';
 const TEST_OTHER_MERCHANT = '55555555-5555-4555-8555-555555555555';
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-export const BIG = '9007199254740993.000000000000000001';
+const BIG = '9007199254740993.000000000000000001';
 const T = '2026-10-15T10:00:00.000Z';
 const T2 = '2026-10-16T08:30:00.000Z';
 
@@ -351,10 +342,9 @@ const profile = {
   nextCursor: null,
 };
 
-/** TEST DATA: payouts waiting for two founders, as `founderAdmin.approvals.list` returns them (masked destination only). */
-export const APPROVAL_ID = U(300);
-export const APPROVAL_FIRST_FOUNDER = U(104);
-export const approvalsFixture = {
+const APPROVAL_ID = U(300);
+const APPROVAL_FIRST_FOUNDER = U(104);
+const approvalsFixture = {
   approvals: [
     {
       approvalId: APPROVAL_ID,
@@ -396,8 +386,7 @@ export const approvalsFixture = {
   nextCursor: null,
 };
 
-/** TEST DATA: two tiers. The service returns `merchants` per tier, so the page shows a real count. */
-export const tiersFixture = [
+const tiersFixture = [
   {
     id: 'standard_test',
     name: 'TEST DATA Standard',
@@ -432,7 +421,6 @@ export const tiersFixture = [
   },
 ];
 
-/** TEST DATA: open limit-increase asks. The second has caps the service could no longer read. */
 const limitRequestsFixture = {
   requests: [
     {
@@ -460,7 +448,6 @@ const limitRequestsFixture = {
   nextCursor: '402',
 };
 
-/** TEST DATA: control audit rows, newest first. The first has a second approver and a money before/after. */
 const auditFixture = {
   entries: [
     {
@@ -501,7 +488,6 @@ const auditFixture = {
 
 export type SectionFixtureName = keyof typeof rows | 'apiKeys' | 'profile';
 
-/** One section page as the service returns it. `nextCursor` is null unless a test asks for a second page. */
 function sectionFixture(
   section: SectionFixtureName,
   over: { nextCursor?: string | null; items?: unknown[] } = {},
@@ -627,10 +613,6 @@ export const notesFixture = {
 
 type Handler = unknown | ((input: Record<string, unknown>) => unknown);
 
-/**
- * A stand-in for svc-edge that answers the founder reads with the fixtures above. Pass overrides keyed by procedure name; a
- * function receives the parsed `input` and may return a `Response` to simulate an error.
- */
 export function founderReadService(overrides: Record<string, Handler> = {}) {
   const seen: Array<{ procedure: string; input: Record<string, unknown> }> = [];
   const ok = (data: unknown) => Response.json({ result: { data } });

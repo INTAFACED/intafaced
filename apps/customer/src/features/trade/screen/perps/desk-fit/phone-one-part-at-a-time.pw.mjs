@@ -3,9 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 12942: a phone's desk shows one part of its layout at a time, with a bar to switch, the chart first. An order is
-// made ready and its Review reached, and an open order's Cancel reached, without the markets ever passing by; every part
-// is one press away, nothing scrolls sideways, and exactly one Long and Short is in reach on each part.
 for (const [width, height] of [
   [390, 844],
   [360, 780],
@@ -29,13 +26,11 @@ for (const [width, height] of [
           ].filter((q) => [...document.querySelectorAll(q)].some((el) => el.getBoundingClientRect().height > 0)).length,
       );
 
-    // 1. The bar lists the Trade layout's parts in order, the chart shown, the rest not drawn on screen.
     await expect(tabs.getByRole('button')).toHaveText(['Chart', 'Order', 'Positions', 'Markets']);
     await shown('Chart');
     await expect(page.getByTestId('pc-host')).toBeVisible();
     await expect(markets).toBeHidden();
 
-    // 2, 3. Every part is one press away; none scrolls sideways; each has exactly one Long and Short.
     for (const part of ['Order', 'Positions', 'Markets', 'Chart']) {
       await showPart(page, part);
       await shown(part);
@@ -43,7 +38,6 @@ for (const [width, height] of [
       expect(await pairs(), `${part}: one Long and Short`).toBe(1);
     }
 
-    // 4. Long shows the ticket's part; a limit order is filled in and its Review is in reach, the markets never shown.
     await page.getByTestId('perps-chart-long').click();
     await shown('Order');
     const ticket = page.getByTestId('perps-ticket');
@@ -58,7 +52,6 @@ for (const [width, height] of [
     await expect(review).toBeInViewport({ ratio: 1 });
     await expect(markets).toBeHidden();
 
-    // The open orders, and an order's Cancel, are one press away, clear of the foot's Long and Short.
     await showPart(page, 'Positions');
     const blotter = page.getByTestId('perps-blotter');
     await blotter.getByText('Open orders', { exact: true }).click();
@@ -70,13 +63,11 @@ for (const [width, height] of [
     const foot = await page.getByTestId('venue-phone-bar').boundingBox();
     expect(key.y + key.height, JSON.stringify({ key, foot })).toBeLessThanOrEqual(foot.y);
 
-    // 5. The chart draws again after it was put away.
     await showPart(page, 'Chart');
     const plot = await page.getByTestId('pc-host').boundingBox();
     expect(plot.width).toBeGreaterThan(200);
     await expect(page.getByTestId('pc-host').locator('canvas').first()).toBeVisible();
 
-    // 6. A market picked in the markets shows its chart.
     await showPart(page, 'Markets');
     await markets
       .getByRole('button', { name: /^ETH-PERP · / })
@@ -85,7 +76,6 @@ for (const [width, height] of [
     await shown('Chart');
     await expect(page.getByTestId('perps-chart')).toContainText('ETH-PERP');
 
-    // 8. A field being typed in hides the foot's Long and Short, so the keyboard covers nothing of it.
     await showPart(page, 'Positions');
     await expect(page.getByTestId('venue-phone-bar')).toBeVisible();
     await page.getByTestId('perps-blotter').locator('input:visible').first().focus();
@@ -93,7 +83,6 @@ for (const [width, height] of [
     await page.evaluate(() => document.activeElement?.blur());
     await expect(page.getByTestId('venue-phone-bar')).toBeVisible();
 
-    // 7. Turned on its side the desk keeps its parts and the one shown, and nothing scrolls sideways.
     await page.setViewportSize({ width: height, height: width });
     await shown('Positions');
     expect(await sideways()).toBeLessThanOrEqual(0);

@@ -2,12 +2,8 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { salaryCreditView, profileField, ACCOUNT_DETAIL_REQUEST_STATES, detailSet } from './bank-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `salary.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/** The person's salary credits, newest first: received, returned or reversed, each with its split. */
 export const BANK_SALARY_CREDITS = defineProcedure({
   ...base,
   name: 'bank.salary.credits',
@@ -23,7 +19,6 @@ export const BANK_SALARY_CREDITS = defineProcedure({
   ],
 });
 
-/** The details salary is paid to, per owner-listed currency, and the name the partner holds the account in. */
 export const BANK_SALARY_DETAILS = defineProcedure({
   ...base,
   name: 'bank.salary.details',
@@ -53,7 +48,6 @@ export const BANK_SALARY_DETAILS = defineProcedure({
   ],
 });
 
-/** The employer form for one currency, as fields and as the text the person downloads. */
 export const BANK_SALARY_FORM = defineProcedure({
   ...base,
   name: 'bank.salary.form',

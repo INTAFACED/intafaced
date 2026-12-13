@@ -10,7 +10,6 @@ import {
   type TeamRepository,
 } from './repository.js';
 
-/** The in-memory store unit tests use. The race at the plan limit is proven on Postgres (team.pg.test.ts). */
 export function createMemoryTeamRepository(gate?: QuotaGate): TeamRepository {
   const members: StoredCollaborator[] = [];
   const locks = new Map<string, StoredLock>();

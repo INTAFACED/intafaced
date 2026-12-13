@@ -1,10 +1,8 @@
-// The re-trust step's guard (intafaced#6419): never on a stack people reach on a public name, once per state folder.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as retrust from './local-test-retrust.mjs';
 
 const { retrustOldTestAccountsSql } = retrust;
-/** The guard, read off the module so that on the code before it this file loads and fails by its own assert. */
 function retrustDecision(input) {
   assert.equal(typeof retrust.retrustDecision, 'function', 'the re-trust step has a guard for the beta and for restarts');
   return retrust.retrustDecision(input);

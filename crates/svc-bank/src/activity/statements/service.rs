@@ -1,8 +1,3 @@
-//! `statements/statement-service.ts`: a signed file of the person's own posted lines. CSV for any range up to 366 days,
-//! PDF for one UTC calendar month; with a space, only that one of the person's own named spaces (BK-pots-02). Neither
-//! file states a balance. `report` (PF-statements-01): `statement` and `ledger` every posted line, `trades` only trade
-//! lines, conversions and order fees; `balances` refuses `bank.statement_balances_unavailable`.
-
 use base64::Engine as _;
 use service_kit::json::Json;
 use service_kit::time::{Instant, civil_from_days, js_date};
@@ -11,41 +6,31 @@ use super::file::{self, LineTotal};
 use super::{CollectError, Deps, Line, Query, bank};
 use crate::errors::Refusal;
 
-/// The activity kinds a `trades` file reads (`TRADE_KINDS`).
 const TRADE_KINDS: [&str; 3] = ["trade", "convert", "fee"];
-/// `MAX_ROWS`.
 pub const MAX_ROWS: usize = 5_000;
-/// `MAX_SPAN_MS`: 366 days.
 const MAX_SPAN_MS: i64 = 366 * 24 * 60 * 60 * 1000;
 
-/// `isTradeLine`: a trade or conversion line, or a fee the ledger links to one of the person's orders.
 fn is_trade_line(l: &Line) -> bool {
     l.kind == "trade" || l.kind == "convert" || (l.kind == "fee" && l.order_id.is_some())
 }
 
-/// `StatementRequest`: what a person asks a file for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Request {
     pub from: String,
     pub to: String,
     pub asset_id: Option<String>,
     pub space_id: Option<String>,
-    /// `csv` or `pdf`.
     pub format: String,
-    /// `statement`, `ledger`, `trades` or `balances`; `None` is the account statement.
     pub report: Option<String>,
 }
 
-/// `StatementPlan`: a request that passed every check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub from: String,
     pub to: String,
     pub format: String,
-    /// `statement`, `ledger` or `trades`.
     pub report: String,
     pub asset_id: Option<String>,
-    /// The person's own named space: `(id, name, asset)`.
     pub space: Option<PlanSpace>,
 }
 
@@ -56,7 +41,6 @@ pub struct PlanSpace {
     pub asset_id: String,
 }
 
-/// `StatementFile`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatementFile {
     pub format: String,
@@ -66,7 +50,6 @@ pub struct StatementFile {
     pub sha256: String,
     pub signature: String,
     pub row_count: usize,
-    /// Per asset, the net of the file's lines; a background job's stored file is handed back without it.
     pub totals: Option<Vec<LineTotal>>,
     pub generated_at: String,
     pub holder_user_id: String,
@@ -85,7 +68,6 @@ fn count(n: usize) -> Json {
     Json::int(i64::try_from(n).unwrap_or(i64::MAX))
 }
 
-/// `lineTotalOutput`.
 pub fn totals_json(totals: &[LineTotal]) -> Json {
     Json::Array(
         totals
@@ -102,7 +84,6 @@ pub fn totals_json(totals: &[LineTotal]) -> Json {
 }
 
 impl StatementFile {
-    /// `statementOutput`, in its keys' order.
     pub fn to_json(&self) -> Json {
         let mut fields = vec![
             ("format".to_owned(), Json::str(self.format.clone())),
@@ -148,19 +129,16 @@ fn unavailable(message: &str) -> Refusal {
     bank("bank.statement_unavailable", message)
 }
 
-/// `Date.parse` of both ends: `None` when either is no date or the end is before the start.
 fn range_ms(from: &str, to: &str) -> Option<(i64, i64)> {
     let (f, t) = (js_date(from)?.0, js_date(to)?.0);
     (f <= t).then_some((f, t))
 }
 
-/// The UTC year and month of a moment.
 fn utc_month(ms: i64) -> (i64, i64) {
     let (y, m, _) = civil_from_days(ms.div_euclid(86_400_000));
     (y, m)
 }
 
-/// `StatementService.plan`: every refusal a file could meet before a line is read.
 pub fn plan(d: &Deps<'_>, user_id: &str, input: &Request) -> Result<Plan, Refusal> {
     let report = input.report.as_deref().unwrap_or("statement");
     if report == "balances" {
@@ -230,7 +208,6 @@ pub fn plan(d: &Deps<'_>, user_id: &str, input: &Request) -> Result<Plan, Refusa
     })
 }
 
-/// `StatementService.export`: the plan, then the file as of `now`.
 pub fn export(
     d: &Deps<'_>,
     user_id: &str,
@@ -241,8 +218,6 @@ pub fn export(
     render(d, user_id, &p, now)
 }
 
-/// `StatementService.totals` (J-bank-16 #1): per asset, the net of every posted line between two times, read and
-/// folded as a statement is. Past the line cap it refuses `bank.statement_too_large` rather than total part of it.
 pub fn totals(
     d: &Deps<'_>,
     user_id: &str,
@@ -285,8 +260,6 @@ pub fn totals(
     Ok((file::line_totals(&items)?, items.len()))
 }
 
-/// `StatementService.render`: the file for a planned request as of `now`. The same plan and `now` over the same lines
-/// give the same bytes.
 pub fn render(
     d: &Deps<'_>,
     user_id: &str,
@@ -323,8 +296,6 @@ pub fn render(
         }
         Err(CollectError::Failed(r)) => return Err(r),
     };
-    // The cap is checked on what was read, before the trades filter: a filtered count under the cap could still be
-    // missing older lines.
     if items.len() > MAX_ROWS {
         return Err(bank(
             "bank.statement_too_large",
@@ -403,10 +374,6 @@ pub fn render(
 
 #[cfg(test)]
 mod tests {
-    //! `statement.test.ts` and `statement-totals.test.ts`. The TypeScript reads its lines through a real
-    //! `ActivityService` over stand-in ledger pages; here the feed is a stand-in [`Collect`] that answers the lines that
-    //! feed makes of those pages (a manual transfer's debit is money in, its credit money out), within the range, asset,
-    //! kinds and limit asked, as `collect` does.
     #![allow(
         clippy::unwrap_used,
         clippy::expect_used,
@@ -551,7 +518,6 @@ mod tests {
             file::sign_statement(SECRET, &file.body),
             (file.sha256.clone(), file.signature.clone())
         );
-        // `hkdfSync('sha256', SECRET, empty, 'bank.statement.file.v1', 32)`, then HMAC-SHA256 over the bytes.
         let prk = {
             let mut m = Hmac::<Sha256>::new_from_slice(&[0_u8; 32]).unwrap();
             m.update(SECRET.as_bytes());
@@ -782,7 +748,6 @@ mod tests {
         });
     }
 
-    /// `statement-totals.test.ts`'s `LINES`: debit is money in, credit money out.
     fn totals_lines() -> Vec<Line> {
         let day = |n: u32| format!("2026-10-{:02}T00:00:00.000Z", 2 + n);
         vec![

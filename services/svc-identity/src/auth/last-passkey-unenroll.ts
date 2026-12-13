@@ -1,7 +1,3 @@
-/**
- * Unenroll the last remaining passkey. That move revokes its API keys and live sessions.
- * Reuses unenrollOneOfTwo. No invented challenge. No invented session/key ids.
- */
 import type { Sql } from 'postgres';
 import { unenrollOneOfTwo } from './unenroll-one-of-two.js';
 

@@ -1,18 +1,3 @@
-/**
- * P-ads-merchant-18 (J-p2p-04 #3): adding, changing or removing a payment method is confirmed with a fresh passkey or
- * authenticator code, every time.
- *
- * The person proves a factor at identity (`stepUp.begin` / `stepUp.complete`) for one change: scope
- * `p2p.step_up.instruments.change`, fields instrumentId, change (create, update or remove) and detailsDigest (the
- * SHA-256 of the details it saves, `p2pInstrumentDetailsDigest`; empty when it saves none). Identity mints a single-use
- * same-person approval bound to the user and the session that proved it; svc-p2p recomputes the hash from the request
- * itself, consumes the approval once and records it here. So one confirmation approves one account number on one
- * method: unlike a take or a release there is no window, because the saved destination is the thing a stolen session
- * would change. The record lets the same change be resent with the same approval for ten minutes after a lost answer.
- *
- * Fails closed: identity unwired or unreachable (`p2p.step_up_unverifiable`), a spent, foreign, expired or mismatched
- * approval, or no confirmation at all each refuse before anything is stored.
- */
 import type { ActionApproval } from '@intafaced/contracts';
 import { ACTION_APPROVAL_CONSUME_FAILED } from '@intafaced/contracts/action-approval-client';
 import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
@@ -22,12 +7,10 @@ import { ActionApprovalConsumeError, type ActionApprovalConsumer } from './actio
 import { TakeStepUpError, type TakeStepUpCaller } from './take-step-up.js';
 
 export const INSTRUMENT_STEP_UP_SCOPE = 'p2p.step_up.instruments.change' as const;
-/** How long a used confirmation still answers a resend of the very same change after a lost answer: ten minutes. */
-export const INSTRUMENT_STEP_UP_RETRY_SECONDS = 600;
+const INSTRUMENT_STEP_UP_RETRY_SECONDS = 600;
 
 export type InstrumentChange = 'create' | 'update' | 'remove';
 
-/** One change as svc-p2p received it: the details are those the request saves, or undefined when it saves none. */
 export interface InstrumentChangeRequest {
   readonly instrumentId: string;
   readonly change: InstrumentChange;
@@ -36,11 +19,9 @@ export interface InstrumentChangeRequest {
 }
 
 export interface InstrumentStepUp {
-  /** Refuses unless this change carries a valid confirmation of exactly this change and these details. */
   assertConfirmed(caller: TakeStepUpCaller, request: InstrumentChangeRequest): Promise<void>;
 }
 
-/** The hash identity minted the approval over: the person, the method, the kind of change and the details' digest. */
 export function instrumentStepUpPayloadHash(userId: string, instrumentId: string, change: InstrumentChange, detailsDigest: string): string {
   return customerStepUpPayloadHash(INSTRUMENT_STEP_UP_SCOPE, { actor: userId, instrumentId, change, detailsDigest });
 }
@@ -67,7 +48,6 @@ export function createInstrumentStepUp(deps: { readonly sql: Sql; readonly appro
   async function consume(caller: TakeStepUpCaller, sessionId: string, request: InstrumentChangeRequest, approvalId: string) {
     const { instrumentId, change } = request;
     const payloadHash = instrumentStepUpPayloadHash(caller.userId, instrumentId, change, await p2pInstrumentDetailsDigest(request.details));
-    // A resend of this very change with this approval after a lost answer: its row says so, and identity is not asked again.
     const [used] = await sql<UseRow[]>`
       SELECT user_id, session_id, instrument_id::text AS instrument_id, change, payload_hash, expires_at > now() AS live
         FROM p2p.instrument_step_ups WHERE approval_id = ${approvalId}
@@ -96,16 +76,13 @@ export function createInstrumentStepUp(deps: { readonly sql: Sql; readonly appro
         expectedVersion: '1',
         principalUserId: caller.userId,
         principalSessionId: sessionId,
-        // A lost reply between identity's consume and the row below: the same change asks again and identity replays.
         requestId: `p2p:instrument-step-up:${change}:${instrumentId.toLowerCase()}`,
         consumerPrincipalId: caller.userId,
       });
     } catch (err) {
-      // Identity answered and refused (spent, expired, foreign or mismatched): the person confirms again.
       if (err instanceof ActionApprovalConsumeError && err.code === ACTION_APPROVAL_CONSUME_FAILED) {
         return refuseFailed('the confirmation could not be used for this change; confirm it again');
       }
-      // Unwired or no answer: a new confirmation would fail the same way.
       throw new TakeStepUpError(
         'p2p.step_up_unverifiable: the confirmation could not be checked; nothing was changed',
         'p2p.step_up_unverifiable',
@@ -139,7 +116,6 @@ export function createInstrumentStepUp(deps: { readonly sql: Sql; readonly appro
   };
 }
 
-/** No approval consumer and no database: every change refuses, so a missing wire never reads as "no confirmation needed". */
 export function unwiredInstrumentStepUp(): InstrumentStepUp {
   return {
     async assertConfirmed() {

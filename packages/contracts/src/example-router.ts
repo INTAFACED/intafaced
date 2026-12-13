@@ -2,19 +2,6 @@ import { z } from 'zod';
 import { router, scopedProcedure, publicProcedure } from './trpc.js';
 import { BASE_PERKS, getPerksInput, getRankInput, rankPerksSchema, rankStateSchema, principalSummarySchema } from './identity.js';
 
-/**
- * REFERENCE ROUTER (§3 deliverable: "zod-first schema pattern established with
- * one example router").
- *
- * This is the shape svc-identity will implement in Phase 1. It runs today
- * against fixtures so the pattern — input schema, output schema, scope guard,
- * jurisdiction guard — is executable and testable before the service exists.
- *
- * Note what each procedure declares:
- *   .input()  — validated at the boundary, so handlers receive parsed data
- *   .output() — validated on the way out, so a service cannot silently drift
- *               from its published contract
- */
 export const exampleIdentityRouter = router({
   health: publicProcedure.output(z.object({ ok: z.literal(true), service: z.string() })).query(() => ({
     ok: true as const,

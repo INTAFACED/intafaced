@@ -1,5 +1,3 @@
-// volt-room: /launch/mine
-// volt-room: /uc/innovation/myorders
 import { Select, Tag } from '@intafaced/ui/lit';
 import { RecordListTemplate, Tabs } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../session';
@@ -12,7 +10,6 @@ import { SessionRetryNote, SignInNote } from '../sign-in-note';
 import { preservePaperHref } from '../trade-context';
 import { EmptyNote, ScrollTable, Section } from '../volt-parts';
 
-/** The Launch room's sections, each at its own address (MoreRoutes' SECTION_TABS). */
 const SECTIONS = [
   { href: '/launch', key: 'catalogue' },
   { href: '/launch/new', key: 'tabJourney' },
@@ -21,10 +18,6 @@ const SECTIONS = [
   { href: '/launch/mine', key: 'tabParticipation' },
 ] as const;
 
-/**
- * `/launch/mine` and `/uc/innovation/myorders` on the record-list template: the customer's launch participation records
- * and honest blocker state. Private to a signed-in account: signed out shows the shared sign-in panel returning here.
- */
 export function LaunchMineRoom({ paper, orders = false }: { paper: boolean; orders?: boolean }) {
   const { t: scopeT } = launchCopy.useCopy();
   const { Copy, t } = launchDepthCopy.useCopy();

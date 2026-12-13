@@ -3,9 +3,6 @@ import { defineProcedure } from './procedure.js';
 import { decimal, firmRfqAnswer, rfqQuoteAnswer, rfqBoardAnswer } from './trade-call-schemas.js';
 import { orderSideSchema } from './order-enums.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-trade `rfq.*`, one record per call: svc-trade mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const TRADE_RFQ_GET = defineProcedure({
@@ -67,7 +64,6 @@ export const TRADE_RFQ_QUOTE = defineProcedure({
       quoteAsset: z.string().min(1).max(32),
       qty: z.string(),
       makerId: z.string().min(1).max(120).optional(),
-      /** CB-otc-01: the providers this request asks, from `otc.makers.list`; the owner's cap is checked in the desk. */
       makerIds: z.array(z.string().max(120)).max(50).optional(),
     })
     .strict(),

@@ -1,18 +1,3 @@
-/**
- * The token buyback's IOC limit buy (`../buyback-order.ts`), placed for svc-token through `../buyback-door.ts`.
- *
- * The same spine as a customer order (§5.2): the gates, the intent row, the hold, the engine, then the fills and the
- * release on the existing settlement path. What differs is whose money it is: the hold is the rewards engine's own
- * (`buybackOrderHold`), and the engine sees the house STP account `house:buyback`.
- *
- * If this crashes exactly here, whose funds are stranded? Nobody's, and none are a customer's:
- *   · after the row, before the hold: a `pending` row with nothing held, which reconcile deletes after the in-flight
- *     bound;
- *   · after the hold, before the engine: the swept quote sits in the rewards engine's own hold for this order, and
- *     reconcile releases it through `finalize`. Until then a retry under the same run id answers
- *     `trade.buyback_in_flight`; it never resubmits;
- *   · after the engine: fills settle on the submit result or on the fill events, and the IOC remainder is released.
- */
 import { buybackOrderHoldAccount, formatAmount, parseAmount, type Amount, provesPostNotCommitted } from '@intafaced/ledger-client';
 import { orderIdFor } from '../ids.js';
 import { REGULAR_FEE_TIER } from '../fee-schedule.js';
@@ -37,11 +22,8 @@ import type { TradeServiceInternal } from '../trade-service.js';
 
 export interface BuybackIocBuyInput {
   readonly symbol: string;
-  /** Base quantity to buy, on the lot grid. */
   readonly qty: Amount;
-  /** The worst price the buy may pay, on the tick grid. The hold is `ceil(price × qty)`. */
   readonly price: Amount;
-  /** svc-token's run id. The order id derives from it, so a retry finds the first order. */
   readonly clientOrderId: string;
 }
 
@@ -49,9 +31,7 @@ export interface BuybackIocBuyResult {
   readonly orderId: string;
   readonly status: OrderRecord['status'];
   readonly filledQty: Amount;
-  /** Quote reserved from the rewards engine for this order. */
   readonly held: Amount;
-  /** Quote the fills took from the hold. */
   readonly spent: Amount;
 }
 
@@ -85,7 +65,6 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
   }
 
   const orderId = orderIdFor(HOUSE_BUYBACK_USER_UUID, market.id, clientOrderId);
-  // Retry identity first, as on a customer order: a retry must find the original even after a halt.
   const existing = await svc.findOrder(orderId);
   if (existing) {
     if (existing.side !== 'buy' || existing.tif !== 'IOC' || existing.qty !== input.qty || existing.price !== input.price) {
@@ -106,12 +85,8 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
   assertPrice(market, input.price);
   assertNotional(market, input.price, input.qty);
   await svc.refuseRestartedEngineSequence(market);
-  // A blank fee schedule refuses here, before the hold, not at the first fill.
   await svc.assertOwnerFeeSchedulePublished(market, undefined, REGULAR_FEE_TIER);
 
-  // House against house is wash volume. The engine's STP only knows one account at a time, so a resting house
-  // market-maker ask this buy would cross is refused here, before the hold; the fill path refuses one that appears in
-  // between (`settleBuybackFill`).
   let live: Awaited<ReturnType<TradeServiceInternal['matching']['listOrders']>>;
   try {
     live = await svc.matching.listOrders(market.id);
@@ -141,7 +116,6 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     lifecycleProof,
   };
 
-  // ── 2b · THE INTENT ROW, before the hold, so the hold is never the orphan ─
   const inserted = await svc.sql<Array<{ id: string }>>`
     INSERT INTO trade.orders (
       id, user_id, market_id, client_order_id, side, type, price, qty, status, tif,
@@ -155,8 +129,6 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     ON CONFLICT DO NOTHING
     RETURNING id
   `;
-  // No conflict target: the id and (user, market, run id) both name this one row (orderIdFor), and Postgres absorbs a
-  // racing clash only on the key a target names, so a target would let the loser raise 23505 on the other key.
   if (inserted.length === 0) {
     throw new TradeError(`buyback run ${clientOrderId} is being placed by another call`, BUYBACK_IN_FLIGHT);
   }
@@ -169,12 +141,9 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     await svc.ledger.postRecipe(withCallAttribution(holdCall, attribution));
   } catch (err) {
     if (provesPostNotCommitted(err)) {
-      // The only attempt was refused by name, or never connected: nothing committed, so the intent row goes.
       await svc.sql`DELETE FROM trade.orders WHERE id = ${orderId} AND status = 'pending'`;
       throw err;
     }
-    // Unknown: a timeout or pre-key door refusal can land after an earlier attempt booked. Move to `hold_unknown`
-    // so the default hold-unknown sweep resolves `order.hold.buyback:<id>` after the in-flight bound.
     await svc.sql`
       UPDATE trade.orders SET status = ${spotOrderMove('hold_reply_lost', ['pending'])}, updated_at = now()
        WHERE id = ${orderId} AND status = 'pending'
@@ -198,7 +167,6 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
       );
     }
   }
-  // The engine is only asked once the book holds exactly what this row says it holds.
   const heldNow = (await svc.ledger.balance(buybackOrderHoldAccount(hold.assetId, orderId))).amount;
   if (heldNow !== hold.amount) {
     const marked = await svc.sql`
@@ -226,11 +194,6 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
   try {
     settled = await svc.openAndSubmit(market, orderId, request);
   } catch (err) {
-    // The engine matched a house market-maker order that appeared after the pre-check, and settlement refused it. The
-    // engine and this row now disagree; the quote stays in the rewards engine's own hold and the base in the house
-    // maker's, so no customer's funds are touched. The row is marked `recovery_required` and never settled or released
-    // here: reconcile releases the hold only once the engine and `trade.fills` prove nothing else filled, and otherwise
-    // leaves it as a named break.
     if (err instanceof TradeError && err.code === BUYBACK_HOUSE_MAKER) await svc.markRecoveryRequired(orderId, 'RECONCILIATION_REQUIRED');
     throw err;
   }

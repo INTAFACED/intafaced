@@ -1,5 +1,4 @@
 export {
-  CONDITIONAL_KINDS,
   closingSide,
   conditionalHash,
   nextTrail,
@@ -14,4 +13,4 @@ export { conditionalTriggerScheduled, startConditionalOrderJobs } from './job.js
 export type { ConditionalJobsConfig, ConditionalJobsHandle } from './job.js';
 export { createConditionalOrderService } from './service.js';
 export type { ConditionalOrderService, ConditionalOrderView, EntryProtectionView, ProtectionView } from './service.js';
-export { PROTECTION_PATH, registerConditionalOrdersRest } from './rest.js';
+export { registerConditionalOrdersRest } from './rest.js';

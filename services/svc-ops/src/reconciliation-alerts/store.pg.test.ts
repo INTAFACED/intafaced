@@ -75,7 +75,6 @@ function evaluation(
   };
 }
 
-/** A fake ledger door that serves `rows` after the cursor asked, as the real one does. */
 function fakeFeed(rows: ReconciliationEvaluation[], fail: { message: string | null } = { message: null }): EvaluationFeedPort {
   return {
     configured: true,
@@ -116,10 +115,8 @@ if (!pg) {
         const fail = { message: null as string | null };
         const feed = fakeFeed(rows, fail);
 
-        // Before any read the source says so; never an empty list that looks like "nothing failed".
         expect((await a.alerts.list({ after: null, limit: 10 })).source).toEqual({ status: 'never_read' });
 
-        // A failed read names its code, keeps the cursor, and the list shows it.
         fail.message = 'The ledger refused the evaluation read (403).';
         await ingestReconciliationEvaluations(store, feed);
         const down = await a.alerts.list({ after: null, limit: 10 });
@@ -131,12 +128,9 @@ if (!pg) {
         });
         fail.message = null;
 
-        // Timeline ids start at 8, so an alert's entries cross a digit boundary (9, 10, 11): its timeline must read in id
-        // order as numbers, not as text, or the newest entry is no longer last.
         await sql`SELECT setval(pg_get_serial_sequence('ops.reconciliation_alert_timeline', 'id'), 7)`;
         rows.push(evaluation(1, CONTROL, 'FAIL', { USDC: '5', EUR: '7', BTC: '0' }), evaluation(2, PASSING, 'PASS', { USDC: '0' }));
         expect(await ingestReconciliationEvaluations(store, feed)).toBe(2);
-        // Read again from the start: run ids already taken change nothing.
         await sql`UPDATE ops.reconciliation_feed SET cursor_finished_at = NULL, cursor_run_id = NULL`;
         expect(await ingestReconciliationEvaluations(store, feed)).toBe(0);
 
@@ -158,13 +152,11 @@ if (!pg) {
           },
         });
 
-        // Paging walks every alert exactly once.
         const p1 = await a.alerts.list({ after: null, limit: 1 });
         const p2 = await a.alerts.list({ after: p1.next, limit: 1 });
         expect(p2.next).toBeNull();
         expect([...p1.alerts, ...p2.alerts].map((alert) => alert.id).sort()).toEqual(first.alerts.map((alert) => alert.id).sort());
 
-        // A second failure inside the interval counts on the same alert and is not due to notify.
         clock = new Date('2026-10-29T10:01:30.000Z');
         rows.push(evaluation(3, CONTROL, 'FAIL', { USDC: '6' }));
         await ingestReconciliationEvaluations(store, feed);
@@ -176,14 +168,12 @@ if (!pg) {
         ]);
         expect((await a.alerts.list({ after: null, limit: 10 })).alerts).toHaveLength(2);
 
-        // Acknowledge needs a note, and refuses with the alert unchanged.
         await expect(a.alerts.acknowledge({ alertId: usdc.id, note: '   ', idempotencyKey: 'ack-blank-0001' })).rejects.toMatchObject({
           code: 'PRECONDITION_FAILED',
           message: expect.stringContaining('ops.alert_note_required'),
         });
         expect((await a.alerts.get({ alertId: usdc.id })).alert).toEqual(detail.alert);
 
-        // Two founders at once: exactly one wins, the other is refused and the stored owner and note are the winner's.
         const race = await Promise.allSettled([
           a.alerts.acknowledge({ alertId: usdc.id, note: 'A looks', idempotencyKey: 'ack-a-000001' }),
           b.alerts.acknowledge({ alertId: usdc.id, note: 'B looks', idempotencyKey: 'ack-b-000001' }),
@@ -201,7 +191,6 @@ if (!pg) {
         ]).toContainEqual({ by: winner.by, note: winner.note });
         expect(lost[0]!.reason.message).toContain(winner.by);
         expect(detail.alert.state).toBe('acknowledged');
-        // The winner's retry answers the stored result; the key on another action is a conflict.
         const winnerCaller = winner.by === A ? a : b;
         const winnerKey = winner.by === A ? 'ack-a-000001' : 'ack-b-000001';
         expect(
@@ -212,7 +201,6 @@ if (!pg) {
         });
         expect(detail.timeline.filter((entry) => entry.kind === 'acknowledged')).toHaveLength(1);
 
-        // Without a second factor a write is forbidden.
         const noMfa = await caller(router, A, false);
         await expect(
           noMfa.alerts.snooze({ alertId: usdc.id, endsAt: '2026-10-29T12:00:00.000Z', idempotencyKey: 'snz-nomfa-01' }),
@@ -220,7 +208,6 @@ if (!pg) {
           code: 'FORBIDDEN',
         });
 
-        // Acknowledged is not green: the period still counts the alert.
         let periods = await a.alerts.periods({ limit: 10 });
         expect(periods.periods.find((p) => p.controlId === CONTROL)).toMatchObject({
           evaluations: 2,
@@ -237,7 +224,6 @@ if (!pg) {
           lastStatus: 'PASS',
         });
 
-        // A snooze that ends in the past is refused; a valid one mutes the next due notice but still counts.
         await expect(
           a.alerts.snooze({ alertId: usdc.id, endsAt: '2026-10-29T10:00:00.000Z', idempotencyKey: 'snz-past-001' }),
         ).rejects.toMatchObject({
@@ -271,7 +257,6 @@ if (!pg) {
         expect(detail.alert).toMatchObject({ occurrences: 3, notices: { sent: 1 } });
         expect(detail.timeline.at(-1)).toMatchObject({ kind: 'repeated', notice: 'snoozed', runId: runId(4) });
 
-        // Lifting the snooze, then lifting again, changes nothing the second time; the next due failure notifies.
         await a.alerts.unsnooze({ alertId: usdc.id, idempotencyKey: 'unsnz-000001' });
         const again = await a.alerts.unsnooze({ alertId: usdc.id, idempotencyKey: 'unsnz-000002' });
         expect(again.alert.snooze).toBeNull();
@@ -282,7 +267,6 @@ if (!pg) {
         detail = await a.alerts.get({ alertId: usdc.id });
         expect(detail.alert).toMatchObject({ occurrences: 4, notices: { sent: 2, lastSentAt: clock.toISOString() } });
 
-        // A FAIL with no asset evidence (a broken chain) opens an alert with no asset.
         rows.push(evaluation(6, PASSING, 'FAIL', {}));
         await ingestReconciliationEvaluations(store, feed);
         const chain = (await a.alerts.list({ after: null, limit: 10 })).alerts.find((alert) => alert.controlId === PASSING)!;
@@ -290,7 +274,6 @@ if (!pg) {
         periods = await a.alerts.periods({ controlId: PASSING, limit: 10 });
         expect(periods.periods).toEqual([expect.objectContaining({ green: false, open: 1, evaluations: 2 })]);
 
-        // The timeline is append-only; a snooze is never rewritten; an alert keeps its fingerprint.
         await expect(sql`UPDATE ops.reconciliation_alert_timeline SET note = 'x'`).rejects.toThrow(/append-only/);
         await expect(sql`DELETE FROM ops.reconciliation_alert_timeline`).rejects.toThrow(/append-only/);
         await expect(sql`UPDATE ops.reconciliation_alert_snoozes SET reason = 'x'`).rejects.toThrow(/never edited/);
@@ -347,7 +330,6 @@ if (!pg) {
         const rows = [evaluation(1, CONTROL, 'ERROR', {}), evaluation(2, PASSING, 'UNSET', {})];
         expect(await ingestReconciliationEvaluations(store, fakeFeed(rows))).toBe(2);
         const periods = await a.alerts.periods({ limit: 10 });
-        // The ERROR run raises one platform alert (no asset), never a finance one; UNSET raises none.
         expect(periods.periods.map((p) => [p.controlId, p.lastStatus, p.open, p.green]).sort()).toEqual([
           [CONTROL, 'ERROR', 1, false],
           [PASSING, 'UNSET', 0, false],
@@ -355,7 +337,6 @@ if (!pg) {
         const raised = await a.alerts.list({ after: null, limit: 10 });
         expect(raised.alerts.map((x) => [x.controlId, x.cause, x.team, x.assetId])).toEqual([[CONTROL, 'error', 'platform', null]]);
 
-        // A store failure holds the cursor and shows as the source failing, never as a healthy empty list.
         const failing = Object.create(store) as ReconciliationAlertStore;
         failing.ingest = async (evaluation) => {
           if (evaluation.run.id === runId(3)) throw new Error('disk full');
@@ -370,7 +351,6 @@ if (!pg) {
           message: `svc-ops could not store evaluation ${runId(3)}. It reads it again on the next tick.`,
         });
         expect(down.alerts.map((alert) => alert.cause)).toEqual(['error']);
-        // The next healthy tick reads the same run again and opens its alert.
         expect(await ingestReconciliationEvaluations(store, fakeFeed(rows))).toBe(1);
         const up = await a.alerts.list({ after: null, limit: 10 });
         expect(up.source).toMatchObject({ status: 'ok' });
@@ -379,8 +359,6 @@ if (!pg) {
           ['error', null],
         ]);
 
-        // A run whose commit landed behind the cursor (finished before the last one read) is still taken, once, by the
-        // overlap, and the cursor never moves back.
         const cursorBefore = await store.cursor();
         rows.push({ ...evaluation(4, CONTROL, 'FAIL', { EUR: '3' }), finishedAt: '2026-10-29T10:00:02.500000Z' });
         expect(await ingestReconciliationEvaluations(store, fakeFeed(rows))).toBe(1);

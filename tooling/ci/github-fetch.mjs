@@ -1,55 +1,51 @@
-/**
- * The one way a tooling/ci script calls the GitHub API (project-state#3160).
- *
- * `githubFetch(url, init)` has fetch's shape and returns a real Response. With a token (GH_TOKEN or GITHUB_TOKEN set, as
- * every CI job does, or a token in the caller's authorization header) it is plain fetch with the caller's headers. On a
- * person's machine, with none, it reads through the logged-in `gh` CLI (`gh api -i`), which signs in itself: nobody puts
- * a token on a command line to run a script by hand. Method, accept and body pass through; the empty authorization
- * header (`Bearer undefined`, a caller's `githubToken()` with no token) is dropped.
- */
 import { execFile } from 'node:child_process';
-import { afterReset } from './api-budget.mjs';
-import { countCall } from './api-count.mjs';
+import { BUDGET_TITLE, afterReset, budgetLine, isBudgetResponse } from './api-budget.mjs';
+import { countCall, fetchFailure } from './api-count.mjs';
 
 const API = 'https://api.github.com/';
 
-/** True when this process holds a token of its own (CI); false when calls go through `gh`. */
 export const hasToken = () => Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN);
 
-/** The token for a fetch in CI, or undefined on a person's machine (githubFetch then uses `gh`). */
 export const githubToken = () => process.env.GH_TOKEN || process.env.GITHUB_TOKEN || undefined;
 
-/** The token in a request's authorization header, or null when it names none. */
 function tokenOf(headers = {}) {
   const auth = Object.entries(headers).find(([k]) => k.toLowerCase() === 'authorization')?.[1];
   const t = /^(?:Bearer|token)\s+(\S+)$/i.exec(String(auth ?? ''))?.[1];
   return t && t !== 'undefined' && t !== 'null' ? t : null;
 }
 
-/** How long a read waits before each new try of a GitHub server error (5xx): two more tries, then its answer stands. */
 export const SERVER_ERROR_WAITS_MS = [2_000, 6_000];
 
-/**
- * One call. A read (GET or HEAD) that GitHub answers with a server error (5xx: its own 502 Bad Gateway) is asked again
- * after each wait in `waits`, so one passing outage on one of a script's many reads does not turn its check red
- * (project-state#2548: the merge seal on two PRs, 30 Nov). A write is never asked twice: its 5xx may have landed. When
- * GitHub answers that the hourly budget is spent and the step allows a wait (api-budget.mjs resetWait,
- * API_BUDGET_WAIT_MIN), it waits for the reset and asks once more. Either way the last answer is returned as it is, so a
- * caller still fails closed on an outage or a budget that stays, or a reset too far off.
- */
 export async function githubFetch(
-  url,
+  address,
   init = {},
-  { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, waits = SERVER_ERROR_WAITS_MS } = {},
+  { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, waits = SERVER_ERROR_WAITS_MS, timeoutMs } = {},
 ) {
+  if (init.signal) throw new Error('githubFetch: pass timeoutMs, not a signal; one signal runs out during the wait for the reset');
+  const url = String(address).startsWith('/') ? `${API}${String(address).slice(1)}` : address;
+  const ask = () => fetchOnce(url, timeoutMs ? { ...init, signal: AbortSignal.timeout(timeoutMs) } : init);
   const read = ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase());
-  let res = await fetchOnce(url, init);
-  for (let i = 0; read && res.status >= 500 && i < waits.length; i++) {
-    await sleep(waits[i]);
-    res = await fetchOnce(url, init);
-  }
-  return afterReset(res, () => fetchOnce(url, init), { sleep, now });
+  const res = read ? await askRead(ask, address, { sleep, waits }) : await ask();
+  const answer = await afterReset(res, ask, { sleep, now });
+  if (isBudgetResponse(answer)) console.error(`::warning title=${BUDGET_TITLE}::${budgetLine(answer.headers.get('x-ratelimit-reset'))}`);
+  return answer;
 }
+
+async function askRead(ask, address, { sleep, waits }) {
+  for (let i = 0; ; i++) {
+    const last = i >= waits.length;
+    try {
+      const res = await ask();
+      if (res.status < 500 || last) return res;
+    } catch (e) {
+      if (!connectionFailed(e)) throw e;
+      if (last) throw new Error(fetchFailure(address, e), { cause: e.cause });
+    }
+    await sleep(waits[i]);
+  }
+}
+
+const connectionFailed = (e) => e?.name === 'TypeError' && typeof e.cause?.code === 'string';
 
 async function fetchOnce(url, init) {
   const res = await fetchVia(url, init);
@@ -62,12 +58,13 @@ async function fetchVia(url, init) {
   const href = String(url);
   if (!href.startsWith(API)) throw new Error(`githubFetch: ${href} is not a GitHub API address`);
   const method = (init.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && href !== `${API}graphql`)
+    throw new Error(`githubFetch: ${method} ${href.slice(API.length - 1)} needs GH_TOKEN; your own gh sign-in only reads`);
   const args = ['api', '-i', '-X', method, href.slice(API.length)];
   for (const [k, v] of Object.entries(init.headers ?? {})) if (k.toLowerCase() !== 'authorization') args.push('-H', `${k}: ${v}`);
   if (init.body != null) args.push('--input', '-');
   const stdout = await new Promise((resolve, reject) => {
     const child = execFile('gh', args, { encoding: 'buffer', maxBuffer: 1 << 30 }, (err, out) => {
-      // gh exits non-zero on an HTTP error but still prints the response; only a missing response is a failure here.
       if (err && !out?.length) reject(new Error(`githubFetch: could not run gh (${err.message.split('\n')[0]})`));
       else resolve(out);
     });
@@ -77,7 +74,6 @@ async function fetchVia(url, init) {
   return parseIncluded(stdout);
 }
 
-/** `gh api -i` output (status line, headers, a blank line, the body) as a Response. Exported for its test. */
 export function parseIncluded(buf) {
   const crlf = buf.indexOf('\r\n\r\n');
   const lf = buf.indexOf('\n\n');

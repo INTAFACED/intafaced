@@ -13,7 +13,6 @@ function canonicalIp(value: string): string | null {
   return `${high >>> 8}.${high & 255}.${low >>> 8}.${low & 255}`;
 }
 
-/** Only a configured socket peer may supply the edge's overwritten dedicated IP header. */
 export function createClientIpResolver(
   configuration?: string,
 ): (peer: string | undefined, clientIp: string | string[] | undefined) => string {
@@ -41,7 +40,6 @@ export function createClientIpResolver(
   return (peer, forwarded) => {
     const peerIp = typeof peer === 'string' ? canonicalIp(peer) : null;
     if (!peerIp) throw new OutreachError('ops.crm.client_ip_unavailable');
-    // BlockList matches IPv4-mapped IPv6 peers against their IPv4 subnet too.
     const family = isIP(peer!);
     const isTrusted = trusted.check(peer!, family === 4 ? 'ipv4' : 'ipv6');
     if (!isTrusted || forwarded === undefined) return peerIp;
@@ -52,10 +50,6 @@ export function createClientIpResolver(
   };
 }
 
-/**
- * Public intake is reached only through the edge (`/api/ops`), so with intake configured and no trusted edge CIDR every
- * caller's abuse key is the edge's own address and one caller's 31 requests a minute refuse everyone.
- */
 export function assertIntakeProxyTrusted(outreachConfiguration: string | undefined, trustedProxyCidrs: string | undefined): void {
   if (outreachConfiguration?.trim() && !trustedProxyCidrs?.trim()) {
     throw new OutreachError('ops.crm.trusted_proxy_unconfigured');

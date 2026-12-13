@@ -1,10 +1,3 @@
-/**
- * quant.backtest surface refuse — API-facing honesty entry (D32).
- *
- * Wraps gateQuantSurfaceRender with stable refuse messages for HTTP/tRPC consumers.
- * Never partial-renders with invented framing.
- */
-
 import { gateQuantSurfaceRender, type QuantSurfaceRenderInput } from './quant-honesty-mount.js';
 import type { QuantHonestyRefuseReason } from './quant-honesty-policy.js';
 
@@ -24,7 +17,6 @@ const REFUSE_MESSAGES: Record<QuantHonestyRefuseReason, string> = {
   mismatched_pnl_label_weight: 'Live vs backtest P&L labels must have equal visual weight',
 };
 
-/** Consumer entry — allow render or return typed refuse with message. */
 export function refuseQuantSurfaceRender(input: QuantSurfaceRenderInput): QuantSurfaceAllow | QuantSurfaceRefuse {
   const gate = gateQuantSurfaceRender(input);
   if (gate.ok) return { ok: true };

@@ -1,16 +1,3 @@
-/**
- * Operator doors for risk agreements, margin terms and derivatives eligibility (D-account-07).
- *
- *   admin.agreements.get / .publish       the owner's versioned text per jurisdiction (four-eyes, append-only)
- *   admin.agreements.list / .export       the compliance view of acceptances (admin:read; the export is audited)
- *   admin.eligibilityRules.get / .set     the owner's suitability questions, pass mark and minimum verification tier
- *
- * A published version is never edited: a change is a new version, and acceptances stay linked to the version and the
- * jurisdiction text id the user saw. Every write is four-eyes (`approvalId` names a second operator's approval, bound
- * to the action, the target and the exact payload, and consumed once), idempotent on `clientRequestId`, and writes a
- * `trade.operator_audit` row. The content is the owner's: this file carries no agreement wording, no question and no
- * threshold, and a blank part refuses. No ledger posting happens here and no ledger write recipe is imported.
- */
 import type { Queryable } from '@intafaced/db';
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -74,7 +61,6 @@ export type AgreementPublication =
 export interface AgreementAdminView {
   readonly kind: AgreementKind;
   readonly current: (AgreementPublication & { reason: null }) | null;
-  /** Full text of the current version, for the operator's review. */
   readonly currentTexts: readonly (AgreementTextView & { readonly body: string })[];
   readonly history: readonly { readonly version: number; readonly publishedAt: string; readonly regions: readonly string[] }[];
   readonly reason: 'no_agreement_published' | null;
@@ -129,7 +115,6 @@ function sha256(text: string): string {
   return `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
 }
 
-/** Owner text, normalised and checked. A blank title or body is the owner leaving the jurisdiction blank: refused. */
 function normalizeTexts(kind: AgreementKind, version: number, texts: readonly AgreementTextInput[]) {
   if (!Array.isArray(texts) || texts.length < 1 || texts.length > MAX_TEXTS) {
     throw new TradeOpsError('agreement_text_blank', `texts needs 1 to ${MAX_TEXTS} jurisdiction texts`);
@@ -203,10 +188,6 @@ export class AgreementsAdmin {
     };
   }
 
-  /**
-   * Publish the next version of an agreement. `expectedVersion` is the version the operator last saw ('0' when
-   * nothing is published): a stale value refuses `agreement_stale`. An existing version is never touched.
-   */
   async agreementPublish(
     principal: Principal,
     input: {
@@ -226,7 +207,6 @@ export class AgreementsAdmin {
     const current = await this.currentVersion(this.deps.sql, kind);
     const next = current + 1;
     const texts = normalizeTexts(kind, next, input.texts);
-    // The fingerprint names the texts without the version they will land on, so a retry after the write finds it.
     const fingerprint = payloadHash({
       kind: 'agreement_publish',
       agreement: kind,
@@ -319,7 +299,6 @@ export class AgreementsAdmin {
     return { rows, nextCursor };
   }
 
-  /** CSV of the same filter. Capped by `TRADE_OPERATOR_EXPORT_CAP`; a blank cap refuses. The export is audited. */
   async export(
     principal: Principal,
     input: {
@@ -484,7 +463,6 @@ export class AgreementsAdmin {
             objectId: 'derivatives_eligibility_rules',
             approverId: consumed.approverId,
             reason,
-            // The scoring key stays out of the audit feed: only the count, the mark, the tier and a content hash.
             detail: {
               version: next,
               questionCount: input.questions.length,

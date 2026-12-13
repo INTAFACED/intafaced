@@ -1,11 +1,3 @@
-//! What the address book asks of svc-identity, each signed as svc-bank for svc-identity:
-//!
-//! - [`ApprovalMail`] (`address-approval.ts`, `createIdentityApprovalMail`): `POST /internal/mail`, purpose
-//!   `withdraw-address-approval`, 5 s. Identity holds the customer's address; its acceptance means queued, not delivered.
-//! - [`TrustedDevices`] (`trusted-devices.ts`): `GET /internal/trusted-devices/:userId/:deviceId`, 3 s.
-//!
-//! With no `IDENTITY_URL` each refuses ([`NoIdentity`]): no link is shown as sent and no device is taken as trusted.
-
 use service_kit::http::{Fetch, FetchError, HttpRequest, TIMED_OUT};
 use service_kit::json::{self, Json};
 use service_kit::s2s::CallSigner;
@@ -15,7 +7,6 @@ use crate::partner::refuse;
 
 use super::store::is_guid;
 
-/// `ServiceMailRequest`, in the order `requestApprovalMail` writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailRequest {
     pub key: String,
@@ -26,7 +17,6 @@ pub struct MailRequest {
 }
 
 impl MailRequest {
-    /// `JSON.stringify(request)`.
     pub fn body(&self) -> String {
         Json::obj([
             ("key", Json::str(self.key.clone())),
@@ -40,30 +30,23 @@ impl MailRequest {
     }
 }
 
-/// `ApprovalMailPort`: the mail's id, or a refusal the customer can be told about.
 pub trait ApprovalMail: Send + Sync {
     fn send(&self, request: &MailRequest) -> Result<String, Refusal>;
 }
 
-/// `TrustedDeviceState`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceState {
     pub live: bool,
-    /// `sign-up`, `sign-in` or `approval`.
     pub trusted_by: Option<String>,
-    /// `on` or `off`.
     pub new_device_check: String,
 }
 
-/// `deviceMayApprove`: live, proved (made on sign-up, or approved by a mailed code or a proved device), and the owner's
-/// new-device check on now.
 pub fn device_may_approve(s: &DeviceState) -> bool {
     s.live
         && s.new_device_check == "on"
         && matches!(s.trusted_by.as_deref(), Some("sign-up" | "approval"))
 }
 
-/// `TrustedDevicePort`.
 pub trait TrustedDevices: Send + Sync {
     fn read(&self, user_id: &str, device_id: &str) -> Result<DeviceState, Refusal>;
 }
@@ -82,7 +65,6 @@ fn device_unavailable(why: &str) -> Refusal {
     )
 }
 
-/// No `IDENTITY_URL`: every mail and every device read refuses.
 pub struct NoIdentity;
 
 impl ApprovalMail for NoIdentity {
@@ -100,7 +82,6 @@ impl TrustedDevices for NoIdentity {
     }
 }
 
-/// svc-identity over HTTP, signed as svc-bank.
 pub struct IdentityHttp {
     base: String,
     signer: CallSigner,
@@ -117,7 +98,6 @@ impl IdentityHttp {
     }
 }
 
-/// `err.name` of what `fetch` threw: the timeout's `TimeoutError`, else undici's `TypeError`.
 fn thrown_name(e: &FetchError) -> &'static str {
     if e.message == TIMED_OUT {
         "TimeoutError"
@@ -126,7 +106,6 @@ fn thrown_name(e: &FetchError) -> &'static str {
     }
 }
 
-/// `encodeURIComponent`.
 fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -139,7 +118,6 @@ fn encode(s: &str) -> String {
     out
 }
 
-/// `IDENTITY_REFUSALS`: identity's refusals in the bank's words.
 fn identity_refusal(code: &str) -> Option<Refusal> {
     let (bank, message) = match code {
         "identity.email_unproved" => (
@@ -201,7 +179,6 @@ impl ApprovalMail for IdentityHttp {
                 res.status
             )));
         }
-        // `serviceMailAcceptedSchema`: exactly `{ accepted: true, mailId }`.
         let accepted = match &answer {
             Json::Object(fields) => {
                 fields.iter().all(|(k, _)| k == "accepted" || k == "mailId")
@@ -257,7 +234,6 @@ impl TrustedDevices for IdentityHttp {
     }
 }
 
-/// `trustedDeviceStateSchema` (strict).
 fn device_state(body: &Json) -> Option<DeviceState> {
     let Json::Object(fields) = body else {
         return None;

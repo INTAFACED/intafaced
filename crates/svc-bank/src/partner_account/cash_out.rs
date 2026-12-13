@@ -1,17 +1,3 @@
-//! `cashOut.quote/start/requests/receipt`, the banking partner's job doors `/internal/jobs/payout-sim/*` and
-//! `/internal/jobs/redrive-cash-outs`, and the recovery job `bank.recovery.redrive_cash_outs` (`cash-out/`).
-//!
-//! The customer enters an amount and picks a linked account. The entry checks come first: an amount above zero, no
-//! more than the available balance (the ledger's, or the partner's when it holds the person's money), and an account
-//! of theirs still linked. The quote then says what stands in the way, first reason first: the account unverified, its
-//! cooling-off blank or running, or no partner that pays out this asset (`bank.fiat_ramp_socket`). Asking is kept
-//! whatever the answer: refused with its reason (nothing held or posted), or `processing`, the amount taken into this
-//! request's own hold (`withdraw.hold:cash-out:<id>`, or for a partner-held request one partner move under
-//! `bank.cash-out:<id>`) and the partner asked to pay. The partner answers once, by its signed job door: paid (the hold
-//! settled once), failed or cancelled (given back once), or returned (what came back credited once). Every step is keyed
-//! by the request, so a retry or the re-drive job posts nothing twice. One request is driven at a time under its session
-//! lock (`bank.cash-out`).
-
 pub mod ledger;
 pub mod payout_sim;
 pub mod receipt;
@@ -44,19 +30,12 @@ use payout_sim::Partner;
 use security_lock::{Identity, SecurityLock, Unconfigured, assert_holds_open};
 use session_lock::{Gate, with_lock};
 
-/// What this part holds, built once from the environment (`composeCashOutArea` with `index.ts`'s options).
 pub struct Wiring {
-    /// `cashOutPartnerFor(BANK_PAYOUT_PARTNER, ...)`: the TEST stand-in, or none (every cash-out kept refused).
     pub partner: Option<Partner>,
-    /// `root.receiptSecret` (`INTERNAL_SERVICE_SECRET`): blank, no receipt is made.
     pub receipt_secret: Option<String>,
-    /// The owner's security lock, asked of svc-identity; with no `IDENTITY_URL` every ask refuses.
     pub security_lock: Box<dyn SecurityLock>,
-    /// Live KYC capability gates (`kyc.gates.read`, I-kyc-compliance-07). Always wired in `from_env`; `None` only in tests.
     pub kyc_gates: Option<Box<dyn crate::kyc_gates::KycGates>>,
-    /// svc-ledger's reads and the cash-out's four recipes (`ledger`).
     pub ledger: Box<dyn Ledger>,
-    /// The session lock's slots (`DATABASE_POOL_MAX`).
     pub gate: Gate,
 }
 
@@ -135,10 +114,8 @@ impl Wiring {
 }
 
 const LOCK: &str = "bank.cash-out";
-/// `CASH_OUT_RECEIPT_INFO`.
 const RECEIPT_INFO: &str = "bank.cash-out.receipt.v1";
 
-/// `cashOutWithdrawalId`, the partner-move keys, and the stand-in's paid record key.
 pub fn withdrawal_id(id: &str) -> String {
     format!("cash-out:{id}")
 }
@@ -155,7 +132,6 @@ fn paid_key(id: &str) -> String {
     format!("{}:paid", withdrawal_id(id))
 }
 
-/// One stored request (`RequestRow`), its times in epoch milliseconds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Req {
     pub id: String,
@@ -267,8 +243,6 @@ fn is_code(r: &Refusal, code: &str) -> bool {
     matches!(r, Refusal::Bank(e) if e.row.code == code)
 }
 
-/// `moved`: update one request still in `from`, returning it as it now is; anything else is a conflict. `set`'s own
-/// parameters start at `$3`.
 fn moved(
     d: &Deps<'_>,
     id: &str,
@@ -296,7 +270,6 @@ fn amount_of(text: &str) -> Result<Amount, Refusal> {
     parse_amount(text).map_err(Refusal::Other)
 }
 
-/// Whether the amount was taken: the partner's move for a partner-held request, else the ledger hold.
 fn is_taken(r: &Req) -> bool {
     if r.custodian.is_none() {
         r.hold_ledger_tx_id.is_some()
@@ -318,7 +291,6 @@ fn withdrawal(r: &Req) -> Result<Withdrawal, Refusal> {
     })
 }
 
-/// `bookedHold`: as stamped, else as the ledger booked it under the request's key, else none.
 fn booked_hold(d: &Deps<'_>, r: &Req) -> Result<Option<String>, Refusal> {
     if let Some(h) = &r.hold_ledger_tx_id {
         return Ok(Some(h.clone()));
@@ -338,7 +310,6 @@ fn partner_gone() -> Refusal {
     )
 }
 
-/// `heldBank`: the partner bank that holds a partner-held request's money; not answering refuses, nothing changed.
 fn held_bank<'a>(custody: &'a Custody<'a>, r: &Req) -> Result<Held<'a>, Refusal> {
     match custody.bank_for(&r.user_id) {
         Some(bank) if Some(bank.label()) == r.custodian.as_deref() => Ok(bank),
@@ -352,7 +323,6 @@ fn partner_takes(w: &Wiring, r: &Req) -> bool {
         .is_some_and(|p| Some(p.rail.as_str()) == r.payout_rail.as_deref())
 }
 
-/// The owner's self-freeze, asked once per drive, before either step.
 fn not_self_frozen(w: &Wiring, user_id: &str, checked: &mut bool) -> Result<(), Refusal> {
     if *checked {
         return Ok(());
@@ -365,8 +335,6 @@ fn not_self_frozen(w: &Wiring, user_id: &str, checked: &mut bool) -> Result<(), 
     Ok(())
 }
 
-/// `drive`: take a `processing` request as far as it goes here: its hold, then the partner's acceptance. Refused and
-/// answered requests come back unchanged.
 fn drive(d: &Deps<'_>, row: Req) -> Result<Req, Refusal> {
     if row.status != "processing" || (is_taken(&row) && row.payout_ref.is_some()) {
         return Ok(row);
@@ -398,7 +366,6 @@ fn drive(d: &Deps<'_>, row: Req) -> Result<Req, Refusal> {
             );
             let move_id = match made {
                 Ok(m) => m.id,
-                // The partner balance moved since the quote: kept refused, nothing taken.
                 Err(e) if is_code(&e, "bank.partner_insufficient_funds") => {
                     return moved(d, &now.id, "processing", DRIVE_REFUSED, &[]);
                 }
@@ -413,8 +380,6 @@ fn drive(d: &Deps<'_>, row: Req) -> Result<Req, Refusal> {
             ) {
                 Ok(r) => now = r,
                 Err(err) => {
-                    // The lock's connection dropped and another driver recorded the request refused before this move
-                    // was made. A refused request took nothing: give it back.
                     let after = if is_code(&err, "bank.ramp_conflict") {
                         row_of(d, &now.id)?
                     } else {
@@ -429,7 +394,6 @@ fn drive(d: &Deps<'_>, row: Req) -> Result<Req, Refusal> {
         }
         if now.custodian.is_none() && now.hold_ledger_tx_id.is_none() {
             if let Some(booked) = booked_hold(d, &now)? {
-                // Held before, and the answer was lost: stamp that hold, never post another.
                 now = moved(
                     d,
                     &now.id,
@@ -438,7 +402,6 @@ fn drive(d: &Deps<'_>, row: Req) -> Result<Req, Refusal> {
                     &[&booked],
                 )?;
             } else if !partner_takes(w, &now) {
-                // No partner here pays it: nothing is held. It stays processing for a hold that may yet land.
                 return Ok(now);
             }
         }
@@ -448,7 +411,6 @@ fn drive(d: &Deps<'_>, row: Req) -> Result<Req, Refusal> {
                 Ok(hold) => {
                     now = moved(d, &now.id, "processing", "hold_ledger_tx_id = $3", &[&hold])?
                 }
-                // The balance moved since the quote: kept refused, nothing held.
                 Err(PostError::InsufficientFunds) => {
                     return moved(d, &now.id, "processing", DRIVE_REFUSED, &[]);
                 }
@@ -457,7 +419,6 @@ fn drive(d: &Deps<'_>, row: Req) -> Result<Req, Refusal> {
         }
         if now.payout_ref.is_none() {
             let Some(partner) = w.partner.as_ref().filter(|_| partner_takes(w, &now)) else {
-                // The partner that priced it is gone after the hold: the hold waits, visible, for its answer.
                 return Ok(now);
             };
             not_self_frozen(w, &now.user_id, &mut frozen_checked)?;
@@ -468,15 +429,12 @@ fn drive(d: &Deps<'_>, row: Req) -> Result<Req, Refusal> {
     })
 }
 
-/// `giveBackRefused`: a partner-held request recorded refused whose order key still has a move goes back to the main
-/// balance once, under the back key. With no move under the key, or already given back, it comes back unchanged.
 fn give_back_refused(d: &Deps<'_>, custody: &Custody<'_>, row: Req) -> Result<Req, Refusal> {
     if row.status != "refused" || row.custodian.is_none() || row.partner_back_move_id.is_some() {
         return Ok(row);
     }
     let bank = held_bank(custody, &row)?;
     if bank.move_by_key(&move_key(&row.id)).is_none() {
-        // Nothing to give back now: stamped, so the sweep asks again only while a stray move could still land.
         if row.drive_refused_at.is_none() {
             return Ok(row);
         }
@@ -514,7 +472,6 @@ fn give_back_refused(d: &Deps<'_>, custody: &Custody<'_>, row: Req) -> Result<Re
     .ok_or_else(|| conflict("The cash-out changed while it was being given back"))
 }
 
-/// The amount above zero and the asset as a ledger symbol (`entry`).
 fn entry(asset_id: &str, amount: &str) -> Result<(String, Amount), Refusal> {
     let asset = js_trim(asset_id).to_uppercase();
     let b = asset.as_bytes();
@@ -543,7 +500,6 @@ fn entry(asset_id: &str, amount: &str) -> Result<(String, Amount), Refusal> {
     Ok((asset, a))
 }
 
-/// `CashOutQuoteView`.
 #[derive(Debug, Clone)]
 pub struct Quote {
     pub asset_id: String,
@@ -584,7 +540,6 @@ impl Quote {
     }
 }
 
-/// `quote`: the entry checks, then the account, then what stands in the way. Reads only.
 pub fn quote(
     d: &Deps<'_>,
     user_id: &str,
@@ -639,7 +594,6 @@ pub fn quote(
     })
 }
 
-/// `same`: the stored request, if it is this customer's and was asked on the same terms. Anything else is a conflict.
 fn same(
     row: Req,
     user_id: &str,
@@ -657,7 +611,6 @@ fn same(
     Ok(row)
 }
 
-/// `start`: kept refused with its reason, or held and handed to the partner.
 pub fn start(
     d: &Deps<'_>,
     user_id: &str,
@@ -674,7 +627,6 @@ pub fn start(
     }
     let q = quote(d, user_id, &asset, &format_amount(amount), &linked)?;
     let taken = q.blocker.is_none() && w.partner.is_some();
-    // While the owner's security lock holds, or `transfer_fiat` is not active, no cash-out starts: asked before anything is written.
     if taken {
         assert_holds_open(&w.security_lock.read(user_id)?, "a cash-out")?;
         crate::kyc_gates::assert_capability_active(
@@ -731,7 +683,6 @@ pub fn start(
     drive(d, same(row, user_id, &asset, amount, &linked)?)
 }
 
-/// `list`: the customer's own requests, newest first.
 pub fn list(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Vec<Req>, Refusal> {
     rows(
         d,
@@ -751,7 +702,6 @@ fn decimal_or_null(v: Option<&str>) -> Json {
         .map_or(Json::Null, |a| Json::str(format_amount(a)))
 }
 
-/// `view` (`CashOutRequestView`).
 pub fn view(r: &Req) -> Json {
     let amount = parse_amount(&r.amount).unwrap_or(Amount::ZERO);
     let remains = match r.status.as_str() {
@@ -797,7 +747,6 @@ pub fn view(r: &Req) -> Json {
     ])
 }
 
-/// `verifyAccount`: only the partner's signed call reaches this; with no partner it refuses `rail.bank`.
 pub fn verify_account(d: &Deps<'_>, account_id: &str) -> Result<AccountView, Refusal> {
     if wiring(d).partner.is_none() {
         return Err(refuse(
@@ -808,7 +757,6 @@ pub fn verify_account(d: &Deps<'_>, account_id: &str) -> Result<AccountView, Ref
     linked_accounts::verify(d, account_id)
 }
 
-/// `answer`: one partner answer on one request, under the request's lock.
 fn answer_for(
     d: &Deps<'_>,
     id: &str,
@@ -818,7 +766,6 @@ fn answer_for(
     with_lock(d.store, &w.gate, LOCK, id, || {
         let row = row_of(d, id)?
             .ok_or_else(|| refuse("bank.cash_out_not_found", "No cash-out with this id"))?;
-        // Only the partner that took it answers for it: with none here, or another one, nothing moves.
         let Some(partner) = w.partner.as_ref().filter(|_| partner_takes(w, &row)) else {
             return Err(refuse(
                 "rail.bank",
@@ -829,7 +776,6 @@ fn answer_for(
     })
 }
 
-/// `onRail`: a TEST stand-in's own record of a movement on its rail; one the rail already contradicts is a conflict.
 fn on_rail(partner: &Partner, m: &Movement) -> Result<(), Refusal> {
     let Some(records) = &partner.records else {
         return Ok(());
@@ -843,7 +789,6 @@ fn on_rail(partner: &Partner, m: &Movement) -> Result<(), Refusal> {
     })
 }
 
-/// `complete`: the partner paid it; the hold settles to the partner's rail, once.
 pub fn complete(d: &Deps<'_>, id: &str) -> Result<Req, Refusal> {
     answer_for(d, id, |partner, row| {
         if row.status == "completed" {
@@ -861,7 +806,6 @@ pub fn complete(d: &Deps<'_>, id: &str) -> Result<Req, Refusal> {
                 row.status
             )));
         }
-        // Partner-held: the amount already left the partner balance once; paid closes it, and the ledger posts nothing.
         if row.custodian.is_some() {
             return moved(
                 d,
@@ -871,7 +815,6 @@ pub fn complete(d: &Deps<'_>, id: &str) -> Result<Req, Refusal> {
                 &[],
             );
         }
-        // A TEST stand-in records what it paid in its own words first: if the post then fails, the rail shows the gap.
         on_rail(
             partner,
             &Movement {
@@ -896,7 +839,6 @@ pub fn complete(d: &Deps<'_>, id: &str) -> Result<Req, Refusal> {
     })
 }
 
-/// An `InsufficientFundsError` the TypeScript does not catch here: thrown on, as the guard would see it.
 fn post_failure(e: PostError) -> Refusal {
     match e {
         PostError::InsufficientFunds => Refusal::Other("insufficient funds".to_owned()),
@@ -904,7 +846,6 @@ fn post_failure(e: PostError) -> Refusal {
     }
 }
 
-/// `fail` and `cancel` (`unpaid`): the amount comes back once, with the partner's reason.
 pub fn unpaid(d: &Deps<'_>, id: &str, status: &str, reason: &str) -> Result<Req, Refusal> {
     let at = if status == "failed" {
         "failed_at = now()"
@@ -922,8 +863,6 @@ pub fn unpaid(d: &Deps<'_>, id: &str, status: &str, reason: &str) -> Result<Req,
             )));
         }
         if row.custodian.is_some() {
-            // Partner-held: what the partner took under the order key comes back once, under its own key. Asked of the
-            // partner, not the row, so a move whose answer was lost is given back too.
             let custody = d.partner.custody(d.store);
             let bank = held_bank(&custody, &row)?;
             let took = match &row.partner_move_id {
@@ -956,7 +895,6 @@ pub fn unpaid(d: &Deps<'_>, id: &str, status: &str, reason: &str) -> Result<Req,
                 &[&status, &reason, &took, &back],
             );
         }
-        // A TEST stand-in that already recorded this payout as paid cannot also say it failed: the settle is retried.
         if let Some(records) = &partner.records
             && records
                 .has(&paid_key(&row.id))
@@ -966,7 +904,6 @@ pub fn unpaid(d: &Deps<'_>, id: &str, status: &str, reason: &str) -> Result<Req,
                 "The payout stand-in already recorded this cash-out as paid; say paid again",
             ));
         }
-        // The ledger, not the row, says whether it was held: a hold it booked whose answer was lost is given back too.
         let reversed = match booked_hold(d, &row)? {
             Some(_) => Some(
                 wiring(d)
@@ -986,8 +923,6 @@ pub fn unpaid(d: &Deps<'_>, id: &str, status: &str, reason: &str) -> Result<Req,
     })
 }
 
-/// `returned`: the receiving bank sent a paid-out amount back, in full or in part; credited once. The same return
-/// again answers the same.
 pub fn returned(
     d: &Deps<'_>,
     id: &str,
@@ -1023,7 +958,6 @@ pub fn returned(
                 row.status
             )));
         };
-        // The partner states what came back in the asset that left, at its own rate back.
         if js_trim(asset_id).to_uppercase() != row.asset_id {
             return Err(refuse(
                 "bank.ramp_invalid_asset",
@@ -1092,7 +1026,6 @@ pub fn returned(
     })
 }
 
-/// One re-drive outcome: the request, `completed` or `failed`, and why it failed.
 pub type Outcome = (String, &'static str, Option<String>);
 
 fn code_of(e: &Refusal) -> String {
@@ -1102,8 +1035,6 @@ fn code_of(e: &Refusal) -> String {
     }
 }
 
-/// `redrive(limit)`: requests left `processing` before their hold or the partner's acceptance, oldest first, driven
-/// on; then partner-held requests a drive refused whose order key has a move nobody gave back, given back once.
 pub fn redrive(d: &Deps<'_>, limit: i64) -> Result<Vec<Outcome>, Refusal> {
     let left = rows(
         d,
@@ -1125,7 +1056,6 @@ pub fn redrive(d: &Deps<'_>, limit: i64) -> Result<Vec<Outcome>, Refusal> {
                 out.push((id, "failed", Some("bank.cash_out_partner_gone".to_owned())));
             }
             Ok(_) => out.push((id, "completed", None)),
-            // One that cannot be driven now does not stop the others: it is picked up on the next pass.
             Err(e) => out.push((id, "failed", Some(code_of(&e)))),
         }
     }
@@ -1159,7 +1089,6 @@ pub fn redrive(d: &Deps<'_>, limit: i64) -> Result<Vec<Outcome>, Refusal> {
     Ok(out)
 }
 
-/// `receipt`: the signed receipt of a cash-out that was paid. The same cash-out in the same state gives the same bytes.
 pub fn receipt(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Json, Refusal> {
     let not_found = || refuse("bank.cash_out_not_found", "No cash-out with this id");
     let row = row_of(d, id)?
@@ -1274,7 +1203,6 @@ fn text(v: &Value, key: &str) -> String {
     v.get(key).as_str().unwrap_or_default().to_owned()
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -1300,11 +1228,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         )
         .map(|r| view(&r)),
         "cashOut.requests" => {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "the schema holds limit to an integer in 1..=50"
-            )]
-            let limit = i.get("limit").as_number().unwrap_or(1.0) as i64;
+            let limit = i.get("limit").as_whole().unwrap_or(1);
             list(d, user, limit).map(|rs| Json::Array(rs.iter().map(view).collect()))
         }
         "cashOut.receipt" => receipt(d, user, &text(i, "requestId")),
@@ -1312,7 +1236,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
-/// zod's `z.string().uuid()` (any version, or the nil and max uuids).
 fn zod_uuid(s: &str) -> bool {
     let b = s.as_bytes();
     if s == "00000000-0000-0000-0000-000000000000" || s == "ffffffff-ffff-ffff-ffff-ffffffffffff" {
@@ -1334,12 +1257,10 @@ fn decimal(s: &str) -> bool {
         && frac.is_none_or(|f| (1..=18).contains(&f.len()) && f.bytes().all(|c| c.is_ascii_digit()))
 }
 
-/// A job body held to its zod schema (`job-bodies.ts`): a strict object with these keys, each passing its check.
 type Check = fn(&Value) -> bool;
 
 fn body_of<'a>(body: &'a Value, keys: &[(&str, Check)]) -> Option<&'a Value> {
     static EMPTY: Value = Value::Object(Vec::new());
-    // `req.body ?? {}`.
     let body = match body {
         Value::Undefined | Value::Null => &EMPTY,
         b => b,
@@ -1372,7 +1293,6 @@ fn job_answer(out: Result<Json, Refusal>) -> Response {
     }
 }
 
-/// A thrown error that is no `BankError`: Fastify's own 500.
 fn internal(message: &str) -> Response {
     Response {
         status: 500,
@@ -1396,8 +1316,6 @@ fn redrive_counts(outcomes: &[Outcome]) -> Json {
     ])
 }
 
-/// The answer of one of this part's job doors past its signature (`jobDoor` in `index.ts`): the body's 400, then the
-/// work, a `BankError` as 400.
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     fn failure(v: &Value) -> bool {
         v.as_str()
@@ -1461,18 +1379,13 @@ pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
             returned(d, &id, &text(b, "amount"), &text(b, "assetId"), &reason).map(|r| view(&r))
         }
         _ => {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "held to an integer in 1..=1000 above"
-            )]
-            let n = b.get("limit").as_number().unwrap_or(1.0) as i64;
+            let n = b.get("limit").as_whole().unwrap_or(1);
             redrive(d, n).map(|o| redrive_counts(&o))
         }
     };
     Some(job_answer(out))
 }
 
-/// The recovery job `bank.recovery.redrive_cash_outs`: one pass of `redrive` over the timer's batch, each row's outcome.
 pub fn recovery(d: &Deps<'_>, batch: u32) -> Result<Vec<String>, String> {
     redrive(d, i64::from(batch))
         .map(|o| {

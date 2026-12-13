@@ -1,12 +1,9 @@
+import { supportKbParagraphs } from '@intafaced/contracts/support-kb-library';
 import { publishedCopy, publishedLanguageFor } from '../../shared/copy';
 import type { UiLocale } from '../../shared/i18n';
 
 type KbTextSource = { titleKey: string; bodyKey: string; title?: string; body?: string; language?: string };
 
-/**
- * The words a reader sees for one answer. One typed in the desk carries its own text in its own language; a
- * catalogue-keyed one is looked up in the reader's language, falling back as the catalogue does.
- */
 export function kbArticleText(article: KbTextSource, locale?: UiLocale) {
   if (article.title && article.body)
     return { title: article.title, body: article.body, titleLanguage: article.language, bodyLanguage: article.language, stored: true };
@@ -18,3 +15,30 @@ export function kbArticleText(article: KbTextSource, locale?: UiLocale) {
     stored: false,
   };
 }
+
+export type KbBlock =
+  | { kind: 'text' | 'heading'; text: string }
+  | { kind: 'steps'; steps: string[] }
+  | { kind: 'facts'; facts: { label: string; value: string }[] }
+  | { kind: 'note'; name: string; sub: string };
+
+const STEP = /^\d+\.\s+(?=\S)/;
+const FACT = /^-\s+([^:]+):\s+(\S.*)$/;
+
+export function kbBlocks({ body, stored }: { body: string; stored: boolean }): KbBlock[] {
+  if (!stored) return body.split(/(?<=[.!?])\s+/).map((text) => ({ kind: 'text', text }));
+  return supportKbParagraphs(body).map((text): KbBlock => {
+    const lines = text.split('\n').map((line) => line.trim());
+    if (lines.length === 1 && text.startsWith('## ')) return { kind: 'heading', text: text.slice(3).trim() };
+    if (text.startsWith('! ')) return { kind: 'note', name: lines[0]!.slice(2).trim(), sub: lines.slice(1).join(' ') };
+    if (lines.every((line) => STEP.test(line))) return { kind: 'steps', steps: lines.map((line) => line.replace(STEP, '')) };
+    const facts = lines.map((line) => FACT.exec(line));
+    if (facts.every((fact) => fact !== null)) return { kind: 'facts', facts: facts.map((f) => ({ label: f[1]!.trim(), value: f[2]! })) };
+    return { kind: 'text', text };
+  });
+}
+
+export const kbPlainText = (body: string) => body.replace(/^(?:## |! |- )/gm, '');
+
+const WORDS_A_MINUTE = 200;
+export const kbMinutes = (body: string) => Math.max(1, Math.round(kbPlainText(body).split(/\s+/).filter(Boolean).length / WORDS_A_MINUTE));

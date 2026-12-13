@@ -3,12 +3,8 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `cards.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/** The merchant categories a person can block, as the issuer names them on an authorisation. */
 export const CARD_CATEGORIES = [
   'gambling',
   'cash_like',
@@ -22,7 +18,6 @@ export const CARD_CATEGORIES = [
 
 export const CARD_CONTROL_KINDS = ['category', 'merchant', 'country'] as const;
 
-/** `cards.controls.*`: the card's live controls, the categories it can block, and its lock history (J-bank-14 #1). */
 export const cardControlsOutput = z.object({
   categories: z.array(z.enum(CARD_CATEGORIES)),
   controls: z.array(z.object({ id: z.string(), kind: z.enum(CARD_CONTROL_KINDS), value: z.string(), createdAt: z.string() })),
@@ -36,30 +31,6 @@ export const cardControlsOutput = z.object({
   ),
 });
 
-/**
- * CARDS (§8.1) — the LEDGER half only.
- *
- * ── WHAT IS DELIBERATELY NOT HERE
- *
- * There is no user-callable `authorize`, `capture` or `reverse`. Those three
- * are the ISSUER speaking, not the user, and they are in `ops` behind
- * `admin:treasury` for the same reason the risk sweep is: a user who can
- * decide their own authorisation is a user who can approve a purchase the
- * ledger would have declined, and a user who can trigger a capture can choose
- * when their own money leaves.
- *
- * On a live rail they do not become user procedures either. They become a
- * signed webhook endpoint owned by the issuer integration — which is
- * `socket.live-issuer`, a card-scheme sponsor and an issuing BIN, and is a
- * contract rather than code.
- *
- * ── EVERY SURFACE SAYS WHAT IT IS
- *
- * `simulated` is on the card output and it is not optional. A screen rendering
- * a card from this router cannot accidentally present it as a real one, and a
- * deployment with no issuer at all cannot get this far: it refuses with
- * `bank.no_card_issuer` before a row is written.
- */
 export const shippingAddressInput = z.object({
   name: z.string().trim().min(1).max(120),
   line1: z.string().trim().min(1).max(200),
@@ -73,7 +44,6 @@ export const shippingAddressInput = z.object({
     .regex(/^[A-Za-z]{2}$/),
 });
 
-/** Optional on the wire so a missing approval is `bank.step_up_required`, not a Zod error. */
 export const stepUpApprovalField = z.string().min(1).max(128).optional();
 
 export const deliveryOutput = z.object({
@@ -115,24 +85,11 @@ export const deliveryOutput = z.object({
 
 export const cardOutput = z.object({
   id: z.string(),
-  /** Which balance the card draws on. Every posting against it is in this asset. */
   assetId: assetIdSchema,
-  /**
-   * What merchants charge this card in (§18).
-   *
-   * Equal to `assetId` means no conversion happens and no rate is consulted.
-   * Different means every authorisation is quoted at the authorisation moment
-   * — and refuses by name where no rate can be got, which on a fiat settlement
-   * asset is every time, because this platform has no FX source.
-   */
   settlementAssetId: z.string(),
-  /** The programme id, which is also the ledger rail label. */
   issuer: z.string(),
-  /** TRUE MEANS THERE IS NO CARD. Never omitted, never defaulted. */
   simulated: z.boolean(),
-  /** Four digits. Not a card number and not part of one. */
   panTail: z.string(),
-  /** `inactive`: issued but not activated yet (BK-cissue-04); it declines every authorisation until it is. */
   status: z.enum(['active', 'inactive', 'frozen', 'closed']),
   cashbackBps: z.number().int(),
   perAuthorizationLimit: amountString,
@@ -155,7 +112,6 @@ export const cardOutput = z.object({
       country: z.string(),
     })
     .nullable(),
-  /** Single-use (1) or n-use: captured payments before it closes itself. NULL is no limit. */
   usesAllowed: z.number().int().nullable(),
   designId: z.string().nullable(),
   deliverySpeed: z.string().nullable(),
@@ -165,23 +121,6 @@ export const cardOutput = z.object({
 
 export const CARD_TIERS = ['none', 'standard', 'metal', 'obsidian'] as const;
 
-/**
- * THE CARD PARTNER'S UNKNOWNS (CUSTODY-DELTA §1.3 and §4, row "TEST partner card"), and they are the partner's.
- *
- * INTAFACED holds no customer money: the card and its money sit with Phantom's partner, who is not named yet.
- * Four things only that partner can answer, so each is a fact the issuer adapter REPORTS, never one this service decides:
- *
- *   · `custodyMode`: does the partner hold the person's crypto to spend it (`partner_holds`), or does the card pull from the
- *     person's own wallet (`wallet_pull`)? J-bank-29 runs in both modes.
- *   · `spendFrom`: the assets the partner can spend from. Any other asset reads "not offered by the partner" (J-bank-29 #2).
- *   · `lossLiability`: who bears a lost chargeback or a card fraud loss, under the partner's terms (J-bank-15, J-bank-27 #4).
- *   · `reserve` and `funder`: any reserve or pre-funding the partner requires of the programme, and who funds the
- *     programme (J-bank-26 #6).
- *
- * `null` is "not known", and it stays "not known" on every surface. It is never read as the partner bearing the loss, never
- * as a reserve of zero and never as an empty asset list: an unknown is not an answer (CUSTODY-DELTA §1.3, "Unknown, never
- * zero").
- */
 export const CARD_CUSTODY_MODES = ['partner_holds', 'wallet_pull'] as const;
 
 export const decimalOrNull = z
@@ -189,7 +128,6 @@ export const decimalOrNull = z
   .regex(/^\d+(\.\d{1,18})?$/)
   .nullable();
 
-/** The two kinds of account a card never pays from (J-bank-29 #2 and its Money line), whatever the order says. */
 export const NOT_USED_FOR_CARDS = ['trading', 'agent'] as const;
 
 export const payFromOutput = z.object({
@@ -211,7 +149,6 @@ export const payFromOutput = z.object({
 
 export const DELIVERY_SPEEDS = ['standard', 'express', 'signed'] as const;
 
-/** One 3D Secure challenge as the person sees it (J-bank-14 #5). */
 export const threeDSChallengeOutput = z.object({
   id: z.string(),
   cardId: z.string(),
@@ -220,17 +157,14 @@ export const threeDSChallengeOutput = z.object({
   merchant: z.string().nullable(),
   merchantCountry: z.string().nullable(),
   state: z.enum(['open', 'approved', 'locked']),
-  /** Null while the owner has not set the count (answering refuses `bank.card_3ds_try_limit_unset`). */
   triesLeft: z.number().int().nullable(),
   authorizationId: z.string().nullable(),
-  /** The completed authorisation's own decision: an approved code can still meet a declined purchase. */
   decision: z.enum(['approved', 'declined']).nullable(),
   declineCode: z.string().nullable(),
   createdAt: z.string(),
   testCode: z.string().nullable(),
 });
 
-/** One card fraud report (J-bank-14 #7). */
 export const fraudReportOutput = z.object({
   id: z.string(),
   cardId: z.string(),
@@ -239,10 +173,6 @@ export const fraudReportOutput = z.object({
   createdAt: z.string(),
 });
 
-/**
- * The card partner's figures for one cardholder and asset, as it reports them (`cards/partner-card-holds.ts`).
- * `test` is true on the TEST partner card. Each null is "not known", never 0.
- */
 export const partnerFiguresOutput = z
   .object({
     test: z.boolean(),
@@ -253,7 +183,6 @@ export const partnerFiguresOutput = z
   })
   .strict();
 
-/** One partner-held hold as the card partner reports it now. */
 export const partnerHoldReportOutput = z
   .object({
     test: z.boolean(),
@@ -266,9 +195,7 @@ export const partnerHoldReportOutput = z
     refunded: z.string(),
     open: z.string(),
     expiresAt: z.string().nullable(),
-    /** The asset the partner holds it in, when it says. */
     assetId: assetIdSchema.optional(),
-    /** A hold by a pay-from order (J-bank-29): the merchant's amount, the partner's rate and the rate's time. */
     conversion: z
       .object({ settlementAssetId: z.string(), settlementAmount: z.string(), rate: z.string(), rateAsOf: z.string() })
       .strict()
@@ -276,7 +203,6 @@ export const partnerHoldReportOutput = z
   })
   .strict();
 
-/** What this deployment's card programme is — including that it is not one. */
 export const BANK_CARDS_PROGRAMME = defineProcedure({
   ...base,
   name: 'bank.cards.programme',
@@ -334,13 +260,6 @@ export const BANK_CARDS_CONTROLS_LIFT = defineProcedure({
   ],
 });
 
-/**
- * Every decision taken on this card, approvals and declines alike.
- *
- * The declines are the point. "Why was I declined at the till" is the
- * question a card generates, and a history that only listed successful
- * purchases could not answer it.
- */
 export const BANK_CARDS_AUTHORIZATIONS = defineProcedure({
   ...base,
   name: 'bank.cards.authorizations',
@@ -350,40 +269,23 @@ export const BANK_CARDS_AUTHORIZATIONS = defineProcedure({
   refusals: {},
   input: z.object({
     cardId: z.string().guid(),
-    /**
-     * Page size. Optional so omit reaches `bank.card_authorizations_list_limit_unset`
-     * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
-     */
     limit: z.number().int().min(1).max(200).optional(),
   }),
   output: z.array(
     z.object({
       id: z.string(),
       authorizationRef: z.string(),
-      /** WHAT MOVED, in the card's funding asset. */
       amount: amountString,
       merchantCategory: z.string().nullable(),
-      /** The merchant and its country as the issuer named them; null when it named none. */
       merchant: z.string().nullable(),
       merchantCountry: z.string().nullable(),
       channel: z.enum(['card-present', 'online', 'contactless', 'atm', 'foreign']),
-      /** The issuer flagged it as a merchant charging the card on file on an agreed schedule (J-bank-14 #6). */
       recurring: z.boolean(),
       decision: z.enum(['approved', 'declined']),
       declineCode: z.string().nullable(),
       status: z.string(),
-      /**
-       * THE MERCHANT'S REFUND of this payment (J-bank-14 #6), as recorded: the partner gives it back to the partner
-       * balance on a partner-held capture, and our ledger posts nothing. Null when there is none.
-       */
       refund: z.object({ amount: amountString, status: z.enum(['pending', 'settled', 'rejected']), at: z.string() }).nullable(),
-      /** Whose book held it: `ledger`, or `partner` (the card partner held it; our ledger posted nothing). */
       heldBy: z.enum(['ledger', 'partner']),
-      /**
-       * A payment taken by the person's pay-from order (J-bank-29 #3 to #7): the order the partner walked, and, once it
-       * held, the asset it held from (`amount` is then in that asset; the rate and its time are `conversion`, as the
-       * partner reported them), with what it captured and returned of the hold. Null on a payment in the card's own asset.
-       */
       payFrom: z
         .object({
           order: z.array(z.string()),
@@ -393,22 +295,11 @@ export const BANK_CARDS_AUTHORIZATIONS = defineProcedure({
         })
         .nullable(),
       decidedAt: z.string(),
-      /**
-       * WHAT THE MERCHANT CHARGED, and the rate it converted at (§18).
-       *
-       * NULL where the card is charged in the asset it draws on — nothing
-       * was converted, and rendering a rate of 1 would invent a
-       * conversion that did not happen. Where it is present, the statement
-       * can show the user the price they agreed at the till alongside the
-       * units that actually left their balance, which is the pair a
-       * converted spend is unreadable without.
-       */
       conversion: z
         .object({
           settlementAssetId: z.string(),
           settlementAmount: amountString,
           rate: amountString,
-          /** How the rate was derived — `MarkQuality` from the loan book. */
           rateQuality: z.string(),
           rateAsOf: z.string(),
         })
@@ -421,10 +312,6 @@ export const BANK_CARDS_AUTHORIZATIONS = defineProcedure({
   ],
 });
 
-/**
- * THE CARD'S RECURRING PAYMENTS, one row per merchant (J-bank-14 #6; BK-cpay-02): the approved payments the issuer
- * flagged as a merchant charging the card on file, grouped by merchant, newest first. Reads only.
- */
 export const BANK_CARDS_RECURRING = defineProcedure({
   ...base,
   name: 'bank.cards.recurring',
@@ -449,7 +336,6 @@ export const BANK_CARDS_RECURRING = defineProcedure({
   ],
 });
 
-/** Captured payments a single-use or n-use card has used. */
 export const BANK_CARDS_USES = defineProcedure({
   ...base,
   name: 'bank.cards.uses',
@@ -465,7 +351,6 @@ export const BANK_CARDS_USES = defineProcedure({
   ],
 });
 
-/** Change the delivery address before print (`ship-update:<cardId>:<requestId>`); refused once produced. */
 export const BANK_CARDS_UPDATE_SHIPPING = defineProcedure({
   ...base,
   name: 'bank.cards.updateShipping',
@@ -493,7 +378,6 @@ export const BANK_CARDS_UPDATE_SHIPPING = defineProcedure({
   ],
 });
 
-/** A physical card's delivery: design, speed, the estimate, state, tracking, the address and its history. */
 export const BANK_CARDS_DELIVERY = defineProcedure({
   ...base,
   name: 'bank.cards.delivery',
@@ -509,10 +393,6 @@ export const BANK_CARDS_DELIVERY = defineProcedure({
   ],
 });
 
-/**
- * Activate a card that arrived (BK-cissue-04). Always behind a fresh step-up: with the owner's step-up rule off this
- * refuses `bank.step_up_unavailable`, as revealing card details does, and the card stays inactive.
- */
 export const BANK_CARDS_ACTIVATE = defineProcedure({
   ...base,
   name: 'bank.cards.activate',
@@ -528,10 +408,6 @@ export const BANK_CARDS_ACTIVATE = defineProcedure({
   ],
 });
 
-/**
- * Close this card and issue another with the same asset, ceilings and channels.
- * `replacementId` is the idempotency key.
- */
 export const BANK_CARDS_REPLACE = defineProcedure({
   ...base,
   name: 'bank.cards.replace',
@@ -554,10 +430,6 @@ export const BANK_CARDS_REPLACE = defineProcedure({
   ],
 });
 
-/**
- * Cashback by rank card tier (RC-bank-02, J-bank-13 #7): the caller's tier and its rate, every tier's rate, the asset
- * it is paid in, and what their card spend was paid (each payment a reward record with its ledger transaction).
- */
 export const BANK_CARDS_CASHBACK = defineProcedure({
   ...base,
   name: 'bank.cards.cashback',
@@ -574,7 +446,6 @@ export const BANK_CARDS_CASHBACK = defineProcedure({
     paid: amountString,
     unpaid: amountString,
     refused: amountString,
-    /** Owed by INTAFACED on partner-held spend and paid to the person's own wallet; never spendable here. */
     toWallet: amountString,
     payments: z.array(
       z.object({
@@ -594,13 +465,6 @@ export const BANK_CARDS_CASHBACK = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Pay from (J-bank-29 #1 and #2; BK-ccrypto-01): the owner's spendable assets and any other the person's cards draw on,
- * each offered, "not offered by the partner" or "not known", from the card partner's own list; how the partner spends
- * (it holds the crypto, or the card pulls from the person's own wallet); for each offered asset the partner's balance
- * and the rate with its time, or null ("not known"); the saved order; and the account kinds a card never pays from. No
- * owner list refuses `bank.card_spend_assets_unset`. Reads only.
- */
 export const BANK_CARDS_PAY_FROM = defineProcedure({
   ...base,
   name: 'bank.cards.payFrom',
@@ -613,11 +477,6 @@ export const BANK_CARDS_PAY_FROM = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Save the pay-from order (J-bank-29 #2): each asset once, each one the owner lists and the partner can spend from. No
- * owner list refuses `bank.card_spend_assets_unset`; another asset refuses `bank.card_pay_from_not_offered`. Saving the
- * same order again changes nothing. Moves no value.
- */
 export const BANK_CARDS_SET_PAY_FROM_ORDER = defineProcedure({
   ...base,
   name: 'bank.cards.setPayFromOrder',
@@ -640,7 +499,6 @@ export const BANK_CARDS_SET_PAY_FROM_ORDER = defineProcedure({
   ],
 });
 
-/** The product list for a country: eligibility with its reason, the count limits, the terms, designs and speeds. */
 export const BANK_CARDS_CATALOGUE = defineProcedure({
   ...base,
   name: 'bank.cards.catalogue',
@@ -678,7 +536,6 @@ export const BANK_CARDS_CATALOGUE = defineProcedure({
   ],
 });
 
-/** Accept the cardholder terms shown (`consent:<userId>:<version>`); accepting again returns the first acceptance. */
 export const BANK_CARDS_ACCEPT_TERMS = defineProcedure({
   ...base,
   name: 'bank.cards.acceptTerms',
@@ -694,11 +551,6 @@ export const BANK_CARDS_ACCEPT_TERMS = defineProcedure({
   ],
 });
 
-/**
- * Order a card: virtual (optionally single-use or n-use) or physical with a design, a delivery speed and an address.
- * `cardId` is the request, so a retry is the same card. Step-up, when the owner's rule is on, binds every term of the
- * order (`bank.step_up.cards.order`).
- */
 export const BANK_CARDS_ORDER = defineProcedure({
   ...base,
   name: 'bank.cards.order',
@@ -764,7 +616,6 @@ export const BANK_CARDS_THREE_DS_ANSWER = defineProcedure({
   input: z.object({
     cardId: z.string().guid(),
     challengeId: z.string().guid(),
-    /** Omitted only to finish an approved challenge whose authorisation was never written. */
     code: z
       .string()
       .regex(/^\d{4,8}$/)
@@ -810,7 +661,6 @@ export const BANK_CARDS_FRAUD_REPORT = defineProcedure({
   ],
 });
 
-/** Which of card details, PIN and phone wallets the issuer offers, and whether they are TEST (J-bank-14 #3, #4). */
 export const BANK_CARDS_SECRETS_OFFERED = defineProcedure({
   ...base,
   name: 'bank.cards.secretsOffered',
@@ -823,11 +673,6 @@ export const BANK_CARDS_SECRETS_OFFERED = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * PAN, expiry and CVV from a live issuer. Step-up every time. Not stored.
- * card-sim refuses `bank.card_pan_issuer_unset` before step-up. With step-up
- * not `required`, the call refuses `bank.step_up_unavailable` and the issuer is not called.
- */
 export const BANK_CARDS_REVEAL = defineProcedure({
   ...base,
   name: 'bank.cards.reveal',
@@ -881,7 +726,6 @@ export const BANK_CARDS_PIN_SET = defineProcedure({
   ],
 });
 
-/** The phone wallets this card was added to: `added`, `paused` while the card is frozen, or `closed` (J-bank-14 #4). */
 export const BANK_CARDS_WALLET_TOKENS = defineProcedure({
   ...base,
   name: 'bank.cards.walletTokens',
@@ -907,10 +751,6 @@ export const BANK_CARDS_WALLET_TOKENS = defineProcedure({
   ],
 });
 
-/**
- * Opaque push-provisioning payload, and one wallet token row per card and wallet (J-bank-14 #4). Refuses until
- * socket.live-issuer can produce one, except on the TEST partner adapter with `secrets: "test"`, whose payload says TEST.
- */
 export const BANK_CARDS_WALLET_PROVISION = defineProcedure({
   ...base,
   name: 'bank.cards.walletProvision',
@@ -948,10 +788,6 @@ export const BANK_CARDS_LIST = defineProcedure({
   refusals: {},
   input: z
     .object({
-      /**
-       * Page size. Optional so omit reaches `bank.cards_list_limit_unset`
-       * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
-       */
       limit: z.number().int().min(1).max(200).optional(),
     })
     .optional(),
@@ -988,10 +824,6 @@ export const BANK_CARDS_PARTNER_HELD = defineProcedure({
   ],
 });
 
-/**
- * Freeze, unfreeze or close. The gesture a user reaches for first when
- * something is wrong, so it is user surface and not an operator ticket.
- */
 export const BANK_CARDS_SET_STATUS = defineProcedure({
   ...base,
   name: 'bank.cards.setStatus',

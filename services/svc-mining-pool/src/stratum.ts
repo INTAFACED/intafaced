@@ -21,12 +21,6 @@ export function parseRequest(input: string): StratumRequest {
   return { id: v.id, method: v.method, params: v.params };
 }
 
-/**
- * A share is accepted only when `source` knows the job id.
- * No source is `mining.job_source_unconfigured`. A source that does not know
- * the id is `job_not_found`. Nothing here credits a payout.
- * Caller shareHash and target are not the difficulty check.
- */
 export function acceptShare(share: Share, source: JobSource | null = null): ShareResult {
   if (source === null) return { accepted: false, reason: 'mining.job_source_unconfigured' };
   if (!share.minerId || !share.worker || !share.jobId) return { accepted: false, reason: 'job_not_found' };

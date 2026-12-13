@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * KIT CEILINGS: each customer room file's count of the kit-look findings, frozen, and only ever lowered (intafaced issue 9326).
- *
- * The rules are garden/no-restyled-kit-part, garden/no-raw-control and garden/no-raw-type-class
- * (tooling/lint/oxlint-plugin-garden/kit-look-rules.js). Their counts per file of apps/customer/src live in
- * apps/customer/kit-ceilings.json. kit-ceilings.test.mjs fails when a file's count passes its ceiling (a file with no entry
- * has a ceiling of zero), and when the change raises a ceiling or adds a file that main's copy does not hold (main's copy
- * where this change forked from it). A ceiling above its file's count is stale and passes on every PR, so no batch into main
- * edits this shared file; `node tooling/design/volt-prune.mjs`, run in its own PR, lowers it (`lowered`). A file git sees as
- * renamed or moved since main (`git diff -M`) is the same file: its new path inherits its old path's ceiling, so a move that
- * keeps or lowers its count passes. The lint ratchet separately fails a change whose touched files gain a finding.
- *
- * Usage:
- *   node tooling/lint/kit-ceilings.mjs            print each rule's total and what is over its ceiling; exit 1 if any
- * Never raise a ceiling or add a file to pass: replace the raw control or class with the kit's part.
- */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,7 +10,6 @@ export const CEILINGS = 'apps/customer/kit-ceilings.json';
 const RULES = ['garden/no-restyled-kit-part', 'garden/no-raw-control', 'garden/no-raw-type-class'];
 const SCOPE = 'apps/customer/src';
 
-/** { <rule>: { <file>: count } } from oxlint's JSON diagnostics, files sorted. */
 function countsOf(diagnostics, rules = RULES) {
   const out = Object.fromEntries(rules.map((r) => [r, {}]));
   for (const d of diagnostics) {
@@ -39,7 +22,6 @@ function countsOf(diagnostics, rules = RULES) {
   return out;
 }
 
-/** Today's counts over the customer app, linted with the root config. */
 export function countTree(cwd = ROOT, paths = [SCOPE]) {
   const run = spawnSync(join(ROOT, 'node_modules', '.bin', 'oxlint'), ['-c', CONFIG, '--format', 'json', ...paths], {
     cwd,
@@ -55,10 +37,6 @@ export function countTree(cwd = ROOT, paths = [SCOPE]) {
   return countsOf(diagnostics);
 }
 
-/**
- * { <new path>: <old path> } for each file under the customer app that git reports renamed or moved between `ref`'s merge
- * base with HEAD and the working tree (committed and staged moves alike; stage a plain `mv` with `git add` first).
- */
 export function renamesSince(ref, cwd = ROOT) {
   const out = {};
   if (!ref) return out;
@@ -75,15 +53,8 @@ export function renamesSince(ref, cwd = ROOT) {
   return out;
 }
 
-/** A file's entry in `table`, or, for a renamed file with no entry of its own, its old path's. */
 const inherited = (table, file, renames) => table[file] ?? (renames[file] !== undefined ? table[renames[file]] : undefined);
 
-/**
- * What breaks the ceilings: [{ kind: 'over'|'raised', rule, file, count, ceiling, was }].
- * `over`: a count above its ceiling (no entry is a ceiling of 0). `raised`: a ceiling above main's (`base`), or a file
- * main's copy does not hold. `base` null skips the raised check. A ceiling above its count (stale) passes. `renames`
- * ({ <new path>: <old path> }, from renamesSince) lets a moved file's ceiling be judged against main's for its old path.
- */
 export function judge(counts, ceilings, base = null, renames = {}) {
   const out = [];
   for (const rule of RULES) {
@@ -110,10 +81,6 @@ const FIX = {
 };
 export const describe = (p) => `${p.kind}: ${FIX[p.kind](p)}`;
 
-/**
- * The ceilings written from today's counts, refusing any that would rise above `ceilings`. A renamed file (`renames`) is
- * held to its old path's ceiling when it has none of its own, so its entry moves to the new path; a gone file's entry drops.
- */
 export function lowered(counts, ceilings, renames = {}) {
   const moved = Object.fromEntries(
     RULES.map((r) => {
@@ -130,7 +97,6 @@ export function lowered(counts, ceilings, renames = {}) {
   return Object.fromEntries(RULES.map((r) => [r, counts[r] ?? {}]));
 }
 
-/** The commit this change forked from `ref` at (`git merge-base`), or `ref` itself when the history is too shallow to say. */
 export function forkPoint(ref, cwd = ROOT) {
   if (!ref) return ref;
   const base = spawnSync('git', ['merge-base', ref, 'HEAD'], { cwd, encoding: 'utf8' });

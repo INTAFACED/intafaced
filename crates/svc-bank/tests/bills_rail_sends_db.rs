@@ -1,16 +1,3 @@
-//! Part `rail_sends` of slice `bills` against the Rust door on a real Postgres. Ports every check of the TypeScript's
-//! `rail-sends/rail-sends.db.test.ts` (the only TypeScript suite that reaches `railSends.*`: `rg -l railSends
-//! services/svc-bank/src --glob '*.test.ts'`), each test named after the TypeScript test's words and driven through the
-//! door as the TypeScript drives the mounted router: each rail's own form, the step-up scope, the intent kept refused
-//! with `rail.bank` and nothing held or posted, the recipient book, its cooling-off and its scam warning. Nothing of
-//! that suite is left out.
-//!
-//! The ledger is a stand-in, as the TypeScript's `MemoryLedger` is: it holds the TEST deposit of 50 USDT for Ada and
-//! answers balances; a post to it is counted, so "nothing moved" is the count staying zero and the balance staying 50.
-//! The TypeScript builds its services for each call, with the window (`payeeCoolingHours`) the test last set; here the
-//! door is built again whenever a test sets the window. One test more than the TypeScript's: a ledger that cannot answer
-//! the balance refuses a check and a send opaquely and keeps nothing (the failure branch of the one money read).
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -51,23 +38,16 @@ const BOB: &str = "22222222-2222-4222-8222-222222222222";
 const STEPPED: [&str; 3] = ["bank:read", "bank:write", "trade:withdraw"];
 const PLAIN: [&str; 2] = ["bank:read", "bank:write"];
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins
-
-/// Balances by (owner, asset, kind).
 type Balances = BTreeMap<(String, String, String), Amount>;
 
-/// The TypeScript's `MemoryLedger` as far as this part reads it: balances, and a count of posts (there must be none).
 #[derive(Clone, Default)]
 struct Book {
     balances: Arc<Mutex<Balances>>,
     posts: Arc<AtomicUsize>,
-    /// The ledger cannot answer a balance read.
     down: Arc<AtomicBool>,
 }
 
 impl Book {
-    /// `recipes.deposit` into the person's main USDT.
     fn fund(&self, user: &str, amount: &str) {
         *self
             .balances
@@ -117,14 +97,10 @@ impl Ledger for Book {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The bank
-
 struct Bank {
     db: TestDb,
     store: Store,
     ledger: Book,
-    /// `cooling`: the owner's window the next door is built with.
     door: RefCell<BankDoor>,
     space: String,
 }
@@ -137,7 +113,6 @@ fn door_for(store: Store, ledger: &Book, cooling: &str) -> BankDoor {
     let mut spaces = SpacesWiring::none();
     spaces.ledger = Box::new(ledger.clone());
     let mut bills = bills::Wiring::none();
-    // `{ payeeCoolingHours: cooling ?? '' }`.
     bills.rail_sends.cooling_hours = Some(cooling.to_owned());
     BankDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
@@ -156,7 +131,6 @@ fn door_for(store: Store, ledger: &Book, cooling: &str) -> BankDoor {
     .with_bills(bills)
 }
 
-/// `beforeEach`: a fresh database, Ada's TEST deposit of 50 USDT, her main space, and a window of 24 hours.
 fn bank() -> Option<Bank> {
     let db = TestDb::new_migrated()?;
     let store = db.store();
@@ -182,11 +156,9 @@ impl Bank {
     fn sql(&self, q: &str) {
         self.db.client().batch_execute(q).unwrap();
     }
-    /// `cooling = value`: the services built from now on read this window.
     fn cooling(&self, value: &str) {
         *self.door.borrow_mut() = door_for(self.db.store(), &self.ledger, value);
     }
-    /// `nothingMoved`: no post, and Ada's 50 USDT where it was.
     fn nothing_moved(&self) {
         assert_eq!(self.ledger.posts.load(Ordering::SeqCst), 0);
         let held = self
@@ -198,7 +170,6 @@ impl Bank {
             .copied();
         assert_eq!(held, Some(parse_amount("50").unwrap()));
     }
-    /// `back(payeeId, hours)`: the recipient was saved `hours` ago.
     fn back(&self, payee_id: &str, hours: i64) {
         self.db
             .client()
@@ -212,7 +183,6 @@ impl Bank {
     fn intents(&self) -> i64 {
         self.count("SELECT count(*) FROM bank.rail_send_intents")
     }
-    /// `as(userId, scopes).railSends.<call>(input)`.
     fn call(&self, user: &str, scopes: &[&str], call: &str, input: &Json) -> (u16, Json) {
         let path = format!("railSends.{call}");
         let input = input.compact();
@@ -234,8 +204,6 @@ impl Bank {
             ),
         }
     }
-    /// `send(over, userId, scopes)`: `{ requestId, fromSpaceId, amount: '20', rail: 'ach', recipient: ACH, ...over }`,
-    /// a `None` in `over` leaving that key out.
     fn send(&self, over: &[(&str, Option<Json>)], user: &str, scopes: &[&str]) -> (u16, Json) {
         let base = [
             ("requestId", Json::str(random_uuid().unwrap())),
@@ -265,7 +233,6 @@ impl Bank {
     fn ada(&self, over: &[(&str, Option<Json>)]) -> (u16, Json) {
         self.send(over, ADA, &STEPPED)
     }
-    /// `add(over, userId, scopes)`: Bea in Berlin over SEPA, unless `over` says otherwise.
     fn add(&self, over: &[(&str, Json)], user: &str, scopes: &[&str]) -> (u16, Json) {
         let mut fields = vec![
             ("nickname".to_owned(), Json::str("Bea in Berlin")),
@@ -361,7 +328,6 @@ fn data(a: &(u16, Json)) -> Json {
     a.1.get("result").unwrap().get("data").unwrap().clone()
 }
 
-/// `errorOf`: the tRPC code and the bank's code.
 fn refused(a: &(u16, Json)) -> (String, Option<String>) {
     assert_ne!(a.0, 200, "expected a refusal: {}", a.1.compact());
     let d = a.1.get("error").unwrap().get("data").unwrap();
@@ -414,7 +380,6 @@ fn with(base: &[(&str, &str)], over: &[(&str, &str)]) -> Json {
     obj(&fields)
 }
 
-// TEST recipients: a routing number with a valid check digit, the IBAN registry's German example.
 const ACH: [(&str, &str); 4] = [
     ("holderName", "Ada TEST"),
     ("routingNumber", "021000021"),
@@ -445,9 +410,6 @@ fn sepa_de(over: &[(&str, &str)]) -> Json {
 fn some(j: Json) -> Option<Json> {
     Some(j)
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// send to a bank account over a bank rail (J-bank-04 #1)
 
 #[test]
 fn lists_the_five_rails_each_with_its_own_form_and_no_partner_on_any_of_them() {
@@ -523,7 +485,6 @@ fn keeps_the_send_refused_with_rail_bank_masked_nothing_held_or_posted_the_same_
     ] {
         assert_eq!(s(&first, k), v, "{k}");
     }
-    // Spacing, case and key order do not change the ask.
     let reordered = obj(&[
         ("accountType", "checking"),
         ("accountNumber", "0001 2345 6789"),
@@ -606,7 +567,6 @@ fn refuses_each_rails_malformed_fields_by_name_and_keeps_nothing() {
     let Some(b) = bank() else { return };
     let bad: Vec<(&str, Json)> = vec![
         ("ach", ach(&[("routingNumber", "021000022")])),
-        // A check digit that adds up, but no Federal Reserve prefix, or nothing at all.
         ("ach", ach(&[("routingNumber", "500000005")])),
         ("ach", ach(&[("routingNumber", "000000000")])),
         ("ach", ach(&[("accountNumber", "12")])),
@@ -647,7 +607,6 @@ fn refuses_each_rails_malformed_fields_by_name_and_keeps_nothing() {
         );
     }
     assert_eq!(b.intents(), 0);
-    // The optional BIC and a phone alias pass when well formed.
     let with_bic = data(&b.ada(&[
         ("rail", some(Json::str("sepa"))),
         ("recipient", some(sepa(&[("bic", "cobadeffxxx")]))),
@@ -730,7 +689,6 @@ fn someone_elses_space_an_unknown_one_or_an_archived_one_is_refused_the_same_id_
         ])),
         "bank.rail_send_conflict"
     );
-    // The space is checked first: someone else's space is not found, whatever the id.
     assert_eq!(
         bank_code(&b.send(&[rid()], BOB, &STEPPED)),
         "bank.space_not_found"
@@ -759,8 +717,6 @@ fn someone_elses_space_an_unknown_one_or_an_archived_one_is_refused_the_same_id_
     b.nothing_moved();
 }
 
-/// Not in the TypeScript suite: the one money read is the space's balance, and a ledger that cannot answer it refuses
-/// a check and a send with the guard's opaque failure, keeping nothing.
 #[test]
 fn a_ledger_that_cannot_answer_the_balance_refuses_opaquely_and_keeps_nothing() {
     let Some(b) = bank() else { return };
@@ -785,9 +741,6 @@ fn a_ledger_that_cannot_answer_the_balance_refuses_opaquely_and_keeps_nothing() 
     b.nothing_moved();
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// the recipient book (J-bank-04 #2)
-
 #[test]
 fn takes_each_countrys_own_rails_checks_the_form_as_a_send_does_and_lists_the_countries() {
     let Some(b) = bank() else { return };
@@ -808,10 +761,10 @@ fn takes_each_countrys_own_rails_checks_the_form_as_a_send_does_and_lists_the_co
     assert_eq!(rails_of("DE").as_deref(), Some(r#"["sepa","proxy"]"#));
     assert_eq!(rails_of("GB"), None);
     let overs: Vec<Vec<(&str, Json)>> = vec![
-        vec![("country", Json::str("US"))], // SEPA is not a US form
-        vec![("country", Json::str("FR"))], // a German IBAN is not an account in France
+        vec![("country", Json::str("US"))],
+        vec![("country", Json::str("FR"))],
         vec![("country", Json::str("GB"))],
-        vec![("rail", Json::str("ach")), ("recipient", ach(&[]))], // ACH is not a German form
+        vec![("rail", Json::str("ach")), ("recipient", ach(&[]))],
         vec![(
             "recipient",
             sepa_de(&[("iban", "DE89 3704 0044 0532 0130 01")]),
@@ -825,7 +778,6 @@ fn takes_each_countrys_own_rails_checks_the_form_as_a_send_does_and_lists_the_co
         );
     }
     assert_eq!(refused(&b.add(&[], ADA, &PLAIN)).0, "FORBIDDEN");
-    // The check before the code answers the same, keeping nothing.
     let ask = |country: &str| {
         Json::obj([
             ("nickname", Json::str("Bea in Berlin")),
@@ -852,7 +804,6 @@ fn takes_each_countrys_own_rails_checks_the_form_as_a_send_does_and_lists_the_co
     assert_eq!(s(&us, "country"), "US");
     assert_eq!(s(&us, "rail"), "ach");
     assert_eq!(s(&us, "recipient"), "Ada TEST · …6789");
-    // The same US account over another rail is the same destination, inside the same window.
     let as_wire = obj(&[
         ("holderName", "Ada TEST"),
         ("routingNumber", "021000021"),
@@ -888,7 +839,6 @@ fn a_new_recipient_shows_cannot_check_with_rail_bank_and_the_end_of_its_window_t
     let ends = js_date(&s(cooling, "endsAt")).unwrap();
     let added = js_date(&s(&first, "addedAt")).unwrap();
     assert_eq!(ends.0 - added.0, 24 * 3_600_000);
-    // Spacing and a new nickname or holder name do not make a second recipient, nor restart the window.
     let again = b.added(&[
         ("nickname", Json::str("Bea")),
         (
@@ -928,7 +878,6 @@ fn a_send_to_it_refuses_inside_the_window_with_the_end_time_and_goes_on_to_rail_
         )),
         "bank.payee_cooling_active"
     );
-    // Typing the same account in by hand is the same destination, with the same window.
     assert_eq!(
         bank_code(&b.ada(&[
             ("rail", some(Json::str("sepa"))),
@@ -953,7 +902,6 @@ fn a_send_to_it_refuses_inside_the_window_with_the_end_time_and_goes_on_to_rail_
     assert_eq!(s(&kept, "rail"), "sepa");
     assert_eq!(s(&kept, "recipient"), "Bea TEST · …3000");
     assert_eq!(s(&kept, "refusalCode"), "rail.bank");
-    // A send already kept is answered as kept, even once the window is no longer published.
     b.cooling("");
     assert_eq!(data(&b.ada(&with_id)), kept);
     b.nothing_moved();
@@ -980,7 +928,6 @@ fn a_blank_window_refuses_every_send_to_a_saved_recipient_by_name_zero_is_no_wai
         refused(&b.ada(&Bank::to_payee(&payee_id))),
         pair("PRECONDITION_FAILED", "bank.payee_cooling_unset")
     );
-    // A window no date can hold is not a published window either.
     b.cooling("99999999999");
     assert_eq!(s(&first_cooling(&b), "state"), "unset");
     b.cooling("soon");
@@ -1057,7 +1004,6 @@ fn the_first_time_payee_scam_warning_reads_unread_until_read_once_per_recipient_
     let warning = read.get("scamWarning").unwrap().clone();
     assert_eq!(s(&warning, "state"), "read");
     assert!(js_date(&s(&warning, "readAt")).is_some());
-    // Reading again changes nothing: the first read's time stands.
     assert_eq!(
         data(&read_as(ADA, &s(&bea, "payeeId")))
             .get("scamWarning")
@@ -1068,7 +1014,6 @@ fn the_first_time_payee_scam_warning_reads_unread_until_read_once_per_recipient_
         panic!("payees")
     };
     assert_eq!(rows[0].get("scamWarning").unwrap(), &warning);
-    // Another recipient is a first-time payee of its own.
     let us = b.added(&[
         ("nickname", Json::str("Ada at home")),
         ("country", Json::str("US")),
@@ -1077,14 +1022,12 @@ fn the_first_time_payee_scam_warning_reads_unread_until_read_once_per_recipient_
     ]);
     assert_eq!(s(us.get("scamWarning").unwrap(), "state"), "unread");
     let us_id = s(&us, "payeeId");
-    // Someone else's recipient is not found, and theirs stays unread.
     assert_eq!(bank_code(&read_as(BOB, &us_id)), "bank.payee_not_found");
     let Json::Array(rows) = b.payees(ADA, 10) else {
         panic!("payees")
     };
     let mine = rows.iter().find(|p| s(p, "payeeId") == us_id).unwrap();
     assert_eq!(s(mine.get("scamWarning").unwrap(), "state"), "unread");
-    // A removed recipient cannot be read either.
     data(&b.call(
         ADA,
         &STEPPED,

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// The futures ticket's pre-trade checklist (J-derivatives-34 #4 #5). English source only.
 export const checklistCopy = defineCopy('trade.futures.venue.checklist', {
   'Checklist settings': 'Checklist settings',
   'Checklist title': 'Pre-trade checklist',

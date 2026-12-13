@@ -3,10 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../session/session', async (original) => {
   const real = await original<typeof import('../../session')>();
   return { ...real, useSession: () => ({ ...real.useSession(), mode: 'Personal', userId: 'u1' }) };
@@ -15,7 +11,6 @@ vi.mock('../../session/session', async (original) => {
 import { SessionProvider } from '../../session';
 import AlertsPage from './AlertsPage';
 
-// The listing as the service sends it: one market that trades, and ones that do not.
 const listed = (id: string, base: string, patch: Record<string, unknown> = {}) => ({
   id,
   symbol: `${base}/USDT`,

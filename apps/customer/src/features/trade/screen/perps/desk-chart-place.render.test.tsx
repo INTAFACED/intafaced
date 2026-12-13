@@ -1,14 +1,9 @@
 // @vitest-environment happy-dom
-// Issue 13043: `/charts/:symbol` is to open the desk's Chart focus layout on that market. The desk's address for it is
-// `?open=chart` (`chartFocusHref`): it shows the person's Chart focus layout on the address's market, from the address
-// alone, and makes one from the preset when the person has none left.
 import { host, root, render, perps, pick, press, setRoot } from './testing/desk-render.test-util';
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import PerpsScreen from './';
 
-// The address `chartFocusHref('ETH-PERP', 'perpetual')` makes (places.ts), written out so this test also loads on the code
-// before `?open=chart` existed.
 const CHART_FOCUS = '/trade/futures?symbol=ETH-PERP&open=chart';
 
 describe('?open=chart opens the Chart focus layout on the market (#13043)', () => {
@@ -44,7 +39,6 @@ describe('?open=chart opens the Chart focus layout on the market (#13043)', () =
     expect(shown()).toBe('Chart focus');
     expect(interval()).toContain('5m');
     unmount();
-    // The address `chartFocusHref('ETH-PERP', 'perpetual', '1m')` makes, as Leave replay in the journal links to it.
     history.replaceState(null, '', `${CHART_FOCUS}&interval=1m`);
     render(atAddress());
     expect(shown()).toBe('Chart focus');
@@ -63,7 +57,6 @@ describe('?open=chart opens the Chart focus layout on the market (#13043)', () =
     expect(note()?.getAttribute('role')).toBe('status');
     expect(note()?.textContent).toBe('This chart doesn’t offer the 3d interval Pick one of the intervals above. The chart stays at 5m.');
     unmount();
-    // An interval the feed serves, or none named: nothing refused.
     for (const path of [`${CHART_FOCUS}&interval=1h`, CHART_FOCUS]) {
       history.replaceState(null, '', path);
       render(atAddress());

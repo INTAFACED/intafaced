@@ -1,33 +1,49 @@
 import { Suspense, useMemo, useState } from 'react';
-import { Button, Tag } from '@intafaced/ui/lit';
-import { FlowTemplate, type Refusal, type RoomState } from '@intafaced/ui/lit/templates';
-import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
+import { Col, Grid, Icon, Mark, Panel, PFoot, PLine, Row, Rows, Sheet, Skel, StatusWord, type IconName } from '@intafaced/ui/app';
+import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { ProtocolPqAccount, ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
+import { num } from '../../../data';
 import { leaveTo } from '../../../app/location';
 import type { ApiResult } from '../../../shared/api';
 import { lazyRoom } from '../../../shared/lazy-room';
-import { useResource } from '../../../shared/resource';
+import { useResource, type Resource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { createEmbeddedWalletApi } from '../embedded-wallet/embedded-wallet-api';
 import { clientRefusal } from '../embedded-wallet/use-embedded-wallet';
 import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { embeddedWalletClient } from '../embedded-wallet/provider-client';
 import { createPostQuantumApi } from './post-quantum-api';
-import { postQuantumCopy } from './post-quantum-copy';
+import { postQuantumCopy, waitText } from './post-quantum-copy';
+import { PqActivity } from './PqActivity';
+import { signedBack } from './pq-approval';
+import { readEvmTrip } from './pq-evm-trip';
+import { readTrip } from './pq-trading-key';
+import { readWithdrawTrip } from './pq-withdraw-trip';
 import { PqAddresses } from './PqAddresses';
 import { PqMoneyIn } from './PqMoneyIn';
 import { PqPasskeys } from './PqPasskeys';
-import { keysBack, POST_QUANTUM_PATH, signingLink } from './signing-link';
+import { PressKey, RefusalPanel, RefusalWords, Unread } from './pq-parts';
+import { keysBack, POST_QUANTUM_PATH, signingHost, signingLink } from './signing-link';
 
-// The trading panel reads the venue through the trade feature, which the route table must not load with this room.
 const PqTrading = lazyRoom(() => import('./PqTrading').then((m) => ({ default: m.PqTrading })));
 const PqWithdraw = lazyRoom(() => import('./PqWithdraw').then((m) => ({ default: m.PqWithdraw })));
 const PqEvmSide = lazyRoom(() => import('./PqEvmSide').then((m) => ({ default: m.PqEvmSide })));
 
 const VISIT_KEY = 'intafaced.post-quantum-visit';
+
+type SheetName = 'move-in' | 'withdraw' | 'evm' | 'trading' | 'add-address' | 'about';
+type Limits = { resource: Resource<ProtocolPqWithdrawalAddresses | null>; reload: () => void };
+
+function sheetBack(hash: string): SheetName | null {
+  const back = (trip: { visit: string } | null) => trip !== null && signedBack(hash, trip.visit) !== null;
+  if (back(readWithdrawTrip())) return 'withdraw';
+  if (back(readEvmTrip())) return 'evm';
+  if (back(readTrip())) return 'trading';
+  return null;
+}
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
 
-/** A service refusal in the room's own words. */
 function refusalOf(failure: Pick<Failed, 'code' | 'reason'>, t: T): Refusal {
   const said = (title: string, body: string): Refusal => ({ variant: 'refused', title, body, reference: failure.code ?? failure.reason });
   switch (failure.code) {
@@ -47,25 +63,6 @@ function refusalOf(failure: Pick<Failed, 'code' | 'reason'>, t: T): Refusal {
   }
 }
 
-/** Security's way in to the room. */
-export function PostQuantumLink() {
-  const { t } = postQuantumCopy.useCopy();
-  return (
-    <section aria-label={t('link')}>
-      <a className="lt-link" href={POST_QUANTUM_PATH}>
-        {t('link')}
-      </a>
-      <p className="lt-hint">{t('about2')}</p>
-    </section>
-  );
-}
-
-/**
- * /uc/safe/post-quantum (J-wallet-27 #1 to #8): what the account does, turning it on, its passkeys and removing one, moving
- * money into it, trading from it, its waited withdrawal addresses, and withdrawing to them. The passkeys and their post-quantum
- * keys are made on the separate signing page; it comes back with two public keys, the person's own wallet approves them, and
- * the chain says the account is theirs.
- */
 export function PostQuantumRoom() {
   const { t } = postQuantumCopy.useCopy();
   const walletCopy = embeddedWalletCopy.useCopy();
@@ -80,10 +77,20 @@ export function PostQuantumRoom() {
   const [made, setMade] = useState<ProtocolPqAccount | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
-  /** Counts the withdrawals the venue reported, so the balance is read again after each. */
   const [moved, setMoved] = useState(0);
+  const [sheet, setSheet] = useState<SheetName | null>(() => sheetBack(window.location.hash));
+  const movedOnce = () => setMoved((n) => n + 1);
+  const open = (name: SheetName) => {
+    setRefusal(null);
+    setSheet(name);
+  };
   const read = status.resource.status === 'ready' ? status.resource.data : null;
   const account = made ?? read?.account ?? null;
+  const owner = account?.address.toLowerCase() ?? null;
+  const limits = useResource(
+    (signal) => (owner ? pq.withdrawalAddresses(signal) : Promise.resolve({ ok: true as const, data: null })),
+    `pq-limits:${owner ?? 'off'}:${moved}`,
+  );
 
   async function start() {
     setRefusal(null);
@@ -121,101 +128,273 @@ export function PostQuantumRoom() {
     setBusy(false);
   }
 
-  const state: RoomState = !userId
+  const stop: Refusal | null = !userId
     ? {
-        kind: 'refused',
-        refusal: {
-          variant: 'refused',
-          title: t('signedOutTitle'),
-          body: t('signedOutBody'),
-          action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(POST_QUANTUM_PATH)}` },
-        },
+        variant: 'refused',
+        title: t('signedOutTitle'),
+        body: t('signedOutBody'),
+        action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(POST_QUANTUM_PATH)}` },
       }
-    : status.resource.status === 'loading'
-      ? { kind: 'loading' }
-      : status.resource.status === 'failed'
-        ? {
-            kind: 'refused',
-            refusal: {
-              variant: 'unreachable',
-              title: t('readTitle'),
-              body: t('readBody'),
-              reference: status.resource.failure.code,
-              action: { label: t('tryAgain'), href: POST_QUANTUM_PATH, onPress: status.reload },
-            },
-          }
-        : { kind: 'ready', ...(refusal ? { partial: { missing: refusal } } : {}) };
+    : status.resource.status === 'failed'
+      ? {
+          variant: 'unreachable',
+          title: t('readTitle'),
+          body: t('readBody'),
+          reference: status.resource.failure.code,
+          action: { label: t('tryAgain'), href: POST_QUANTUM_PATH, onPress: status.reload },
+        }
+      : null;
+  const ready = stop === null && status.resource.status === 'ready';
+  const part = (
+    <Panel label={t('title')}>
+      <Skel rows={2} label={t('reading')} />
+    </Panel>
+  );
+  const word = (
+    <span data-pq-status={account ? 'on' : 'off'}>
+      <StatusWord tone={account ? 'done' : 'plain'}>
+        {t('status')}: {account ? t('on') : t('off')}
+      </StatusWord>
+    </span>
+  );
+  const about: [IconName, string][] = [
+    ['trade', t('about1')],
+    ['finger', t('about2')],
+    ...(account ? [] : ([['lock', t('about3')]] satisfies [IconName, string][])),
+    ['shield', t('about4')],
+  ];
+  const aboutRows = (
+    <ul className="app-rows" data-pq-about>
+      {about.map(([icon, words]) => (
+        <li key={icon}>
+          <Row lead={<Icon name={icon} small />} name={words} />
+        </li>
+      ))}
+    </ul>
+  );
+  const whose = (
+    <>
+      <h3 className="app-head">{t('summaryTitle')}</h3>
+      {account ? aboutRows : null}
+      <PLine>{t('summaryOwn')}</PLine>
+      <PLine>{t('summaryKeys')}</PLine>
+      <PLine>{t('summaryBackup')}</PLine>
+    </>
+  );
+  const close = () => setSheet(null);
+  const inSheet = refusal && sheet !== null ? <RefusalWords refusal={refusal} /> : null;
+  const aboutSheet =
+    sheet === 'about' ? (
+      <Sheet title={t('summaryTitle')} onClose={close} test={false}>
+        <PLine>{t('summaryOwn')}</PLine>
+        <PLine>{t('summaryKeys')}</PLine>
+        <PLine>{t('summaryBackup')}</PLine>
+      </Sheet>
+    ) : null;
 
   return (
-    <FlowTemplate
-      title={t('title')}
-      description={t('description')}
-      roomAction={
-        <a className="lt-link" href="/uc/safe">
-          {t('back')}
-        </a>
-      }
-      state={state}
-      step={
-        <section data-panel="post-quantum">
-          <p data-pq-status={account ? 'on' : 'off'}>
-            {t('status')}: <Tag tone="neutral">{account ? t('on') : t('off')}</Tag>
-          </p>
-          <ul data-pq-about>
-            <li>{t('about1')}</li>
-            <li>{t('about2')}</li>
-            {account ? null : <li>{t('about3')}</li>}
-            <li>{t('about4')}</li>
-          </ul>
-          {account ? (
-            <>
-              <h2>{t('accountTitle')}</h2>
-              <dl className="lt-kv">
-                <div>
-                  <dt>{t('address')}</dt>
-                  <dd data-pq-address>{account.address}</dd>
-                </div>
-              </dl>
-              <p>{t('test')}</p>
-              {userId ? <PqPasskeys api={api} userId={userId} account={account} onAccount={setMade} onRefusal={setRefusal} /> : null}
-              {userId ? <PqMoneyIn api={api} userId={userId} account={account} moved={moved} onRefusal={setRefusal} /> : null}
-              {userId ? (
-                <Suspense fallback={null}>
-                  <PqTrading api={api} userId={userId} account={account} onRefusal={setRefusal} />
-                </Suspense>
-              ) : null}
-              {userId ? <PqAddresses api={api} userId={userId} account={account} onRefusal={setRefusal} /> : null}
-              {userId ? (
-                <Suspense fallback={null}>
-                  <PqWithdraw api={api} userId={userId} account={account} onRefusal={setRefusal} onMoved={() => setMoved((n) => n + 1)} />
-                </Suspense>
-              ) : null}
-              {userId ? (
-                <Suspense fallback={null}>
-                  <PqEvmSide api={api} userId={userId} account={account} onRefusal={setRefusal} onMoved={() => setMoved((n) => n + 1)} />
-                </Suspense>
-              ) : null}
-            </>
-          ) : keys ? (
-            <p role="status">{t('ready')}</p>
+    <div data-room="post-quantum" data-system="app" className="app-shell app-scope">
+      <div data-panel={ready ? 'post-quantum' : undefined}>
+        <Grid>
+          <header className="app-c12 app-pagehead">
+            <h1 className="app-title">{t('title')}</h1>
+            <p className="app-label app-t2">{t('description')}</p>
+          </header>
+          {stop ? <RefusalPanel refusal={stop} /> : null}
+          {ready && refusal && sheet === null ? <RefusalPanel refusal={refusal} /> : null}
+          {stop === null && !ready ? (
+            <Col span={12}>
+              <Panel label={t('title')}>
+                <Skel rows={4} label={t('reading')} />
+              </Panel>
+            </Col>
           ) : null}
-        </section>
-      }
-      actions={
-        account ? null : (
-          <Button tone="primary" aria-busy={busy || undefined} disabled={busy} onClick={() => void once(keys ? finish : start)}>
-            {keys ? (busy ? t('finishing') : t('finish')) : t('turnOn')}
-          </Button>
-        )
-      }
-      summary={
-        <div>
-          <h2>{t('summaryTitle')}</h2>
-          <p>{t('summaryOwn')}</p>
-          <p>{t('summaryKeys')}</p>
-          <p>{t('summaryBackup')}</p>
-        </div>
-      }
-    />
+          {ready && userId && account ? (
+            <>
+              <Col span={7} stack="col">
+                <PqMoneyIn
+                  api={api}
+                  userId={userId}
+                  account={account}
+                  moved={moved}
+                  word={word}
+                  limits={limits.resource.status === 'ready' ? limits.resource.data : null}
+                  sheetRefusal={inSheet}
+                  moving={sheet === 'move-in'}
+                  onMoveIn={() => open('move-in')}
+                  onClose={close}
+                  onWithdraw={() => open('withdraw')}
+                  onRefusal={setRefusal}
+                  onMoved={movedOnce}
+                />
+                <PqActivity api={api} userId={userId} account={account} moved={moved} />
+              </Col>
+              <Col span={5} stack="col">
+                <PqPasskeys
+                  api={api}
+                  userId={userId}
+                  account={account}
+                  details={whose}
+                  sheetRefusal={inSheet}
+                  onAccount={setMade}
+                  onRefusal={setRefusal}
+                />
+                <PqAddresses
+                  api={api}
+                  userId={userId}
+                  account={account}
+                  list={limits}
+                  sheetRefusal={inSheet}
+                  adding={sheet === 'add-address'}
+                  onAdd={() => open('add-address')}
+                  onClose={close}
+                  onChanged={movedOnce}
+                  onRefusal={setRefusal}
+                />
+                <PqRules limits={limits} />
+              </Col>
+              {sheet === 'withdraw' ? (
+                <Suspense fallback={part}>
+                  <PqWithdraw
+                    api={api}
+                    userId={userId}
+                    account={account}
+                    sheetRefusal={inSheet}
+                    onClose={close}
+                    onEvm={() => open('evm')}
+                    onTrading={() => open('trading')}
+                    onRefusal={setRefusal}
+                    onMoved={movedOnce}
+                  />
+                </Suspense>
+              ) : null}
+              {sheet === 'evm' ? (
+                <Suspense fallback={part}>
+                  <PqEvmSide
+                    api={api}
+                    userId={userId}
+                    account={account}
+                    sheetRefusal={inSheet}
+                    onClose={close}
+                    onRefusal={setRefusal}
+                    onMoved={movedOnce}
+                  />
+                </Suspense>
+              ) : null}
+              {sheet === 'trading' ? (
+                <Suspense fallback={part}>
+                  <PqTrading api={api} userId={userId} account={account} sheetRefusal={inSheet} onClose={close} onRefusal={setRefusal} />
+                </Suspense>
+              ) : null}
+              {aboutSheet}
+            </>
+          ) : null}
+          {ready && !account ? (
+            <>
+              <Col span={7} stack="col">
+                <Panel title={t('title')} action={word}>
+                  {aboutRows}
+                  <PFoot col>
+                    {keys ? (
+                      <p role="status" className="app-label">
+                        {t('ready')}
+                      </p>
+                    ) : null}
+                    <PressKey lime off={busy} busy={busy} onPress={() => void once(keys ? finish : start)}>
+                      {keys ? (busy ? t('finishing') : t('finish')) : t('turnOn')}
+                    </PressKey>
+                    {keys ? null : <span className="app-label">{t('opensSigning', { host: signingHost(window.location.origin) })}</span>}
+                  </PFoot>
+                </Panel>
+                <Panel title={t('coversTitle')}>
+                  <Rows>
+                    {(
+                      [
+                        ['shield', 'coversOut', 'coversOutSub'],
+                        ['eye', 'coversNot', 'coversNotSub'],
+                        ['finger', 'coversSigns', 'coversSignsSub'],
+                        ['key', 'coversOld', 'coversOldSub'],
+                      ] as const
+                    ).map(([icon, name, sub]) => (
+                      <li key={name}>
+                        <Row lead={<Icon name={icon} small />} name={t(name)} sub={t(sub)} />
+                      </li>
+                    ))}
+                  </Rows>
+                </Panel>
+              </Col>
+              <Col span={5} stack="col">
+                <Panel title={t('yourPasskeys')}>
+                  <Rows>
+                    {(
+                      [
+                        ['main', 'thisDevice'],
+                        ['backup', 'backupDevice'],
+                      ] as const
+                    ).map(([which, sub]) => (
+                      <li key={which}>
+                        <Row
+                          lead={<Icon name="finger" small />}
+                          name={t(which)}
+                          sub={t(sub)}
+                          value={<StatusWord tone="plain">{t('notAdded')}</StatusWord>}
+                          label={t(which)}
+                          onPress={() => open('about')}
+                        />
+                      </li>
+                    ))}
+                  </Rows>
+                  <PLine top>{t('passkeysAbout')}</PLine>
+                </Panel>
+                <Panel title={t('howTitle')}>
+                  <Rows>
+                    {([1, 2, 3] as const).map((n) => (
+                      <li key={n}>
+                        <Row lead={<Mark n={n} />} name={t(`how${n}`)} sub={t(`how${n}Sub`)} />
+                      </li>
+                    ))}
+                  </Rows>
+                </Panel>
+              </Col>
+              {aboutSheet}
+            </>
+          ) : null}
+        </Grid>
+      </div>
+    </div>
+  );
+}
+
+function PqRules({ limits }: { limits: Limits }) {
+  const { t } = postQuantumCopy.useCopy();
+  const read = limits.resource.status === 'ready' ? limits.resource.data : null;
+  return (
+    <div data-pq-rules>
+      <Panel title={t('rulesTitle')}>
+        {limits.resource.status === 'failed' ? <Unread name={t('limitUnread')} onRetry={limits.reload} /> : null}
+        {limits.resource.status === 'loading' ? <Skel rows={2} label={t('reading')} /> : null}
+        {read ? (
+          <Rows>
+            <li>
+              <Row size="one" lead={<Icon name="wallet" small />} name={t('ruleWaited')} />
+            </li>
+            <li>
+              <Row size="one" lead={<Icon name="clock" small />} name={t('ruleWait', { wait: waitText(read.delaySeconds, t) })} />
+            </li>
+            <li>
+              <Row
+                size="one"
+                lead={<Icon name="withdraw" small />}
+                name={t('ruleDay', { limit: num.cents(read.dayLimit) })}
+                value={<span data-pq-rule-left>{t('ruleLeft', { left: num.cents(read.leftToday) })}</span>}
+              />
+            </li>
+            <li>
+              <Row size="one" lead={<Icon name="finger" small />} name={t('ruleSigned')} />
+            </li>
+          </Rows>
+        ) : null}
+      </Panel>
+    </div>
   );
 }

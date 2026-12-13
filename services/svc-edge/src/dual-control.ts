@@ -1,9 +1,3 @@
-/**
- * Operator kill-switch mutate dual-control. Missing/same confirm refuses.
- * Matching halt and ledger freeze already require two distinct operators;
- * one-operator kill at this door is the same lie as one-operator halt.
- * Confirmer is a named identity on the body — the edge does not invent a second caller.
- */
 const MISSING_OPERATOR = 'missing_operator' as const;
 
 export class DualControlError extends Error {

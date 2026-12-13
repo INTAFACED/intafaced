@@ -9,7 +9,6 @@ const catalogs = JSON.parse(readFileSync(process.env.TOKEN_GOVERNANCE_CATALOGS, 
 const text = (key, locale = 'en') => catalogs[locale][key];
 const actor = '11111111-1111-4111-8111-111111111111',
   anotherActor = '99999999-9999-4999-8999-999999999999';
-// Stored proposal ids are text business keys, not uuids (MC-token-01).
 const first = `gov:proposal:ifc:${actor}:1`,
   second = `gov:proposal:ifc:${anotherActor}:1`;
 const voteId = '31111111-1111-4111-8111-111111111111';
@@ -92,7 +91,6 @@ async function network(context, page, baseURL) {
     future.on('pageerror', (error) => calls.newTabErrors.push(error.message));
   });
   context.on('request', (request) => calls.requests.push({ method: request.method(), url: request.url() }));
-  // Every vote is signed: a TEST browser wallet signs the service's vote message.
   await installTestWallet(page, { chainId: 1 });
   await context.routeWebSocket('**', (socket) => socket.close());
   await context.route('**/api/**', async (route) => {
@@ -253,7 +251,14 @@ async function open(page) {
   await expect(selected(page).getByRole('button', { name: text('reviewFor'), exact: true })).toBeEnabled();
 }
 async function remount(page) {
-  await page.locator('.door-nav a[href="/more"]:visible, .mobile-doors a[href="/more"]:visible').click();
+  await page
+    .locator('main')
+    .first()
+    .evaluate((main) => {
+      const link = main.appendChild(document.createElement('a'));
+      link.href = '/more';
+      link.click();
+    });
   await page.locator('.more-room-link[href="/token"]').click();
   await expect(page).toHaveURL(/\/token$/);
 }

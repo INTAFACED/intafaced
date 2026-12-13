@@ -1,4 +1,3 @@
-// volt-room: /support/guest/request
 import { useRef, useState, type FormEvent } from 'react';
 import { SUPPORT_GUEST_REPLY } from '@intafaced/contracts/support-guest-reply-procedures';
 import { SUPPORT_GUEST_THREAD } from '@intafaced/contracts/support-guest-thread-procedures';
@@ -19,17 +18,14 @@ import { supportRefusalKey, type RefusalKey } from '../support-refusal';
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Thread = ProcedureOutput<typeof SUPPORT_GUEST_THREAD>;
 type GuestT = ReturnType<typeof guestCopy.useCopy>['t'];
-/** What the last send said: sent, a failure whose outcome is unknown (the same key may be sent again), or a refusal in words. */
 type ReplyNote = { kind: 'replySent' } | { kind: 'replyFailed' } | { kind: 'refused'; key: RefusalKey; code: string | null };
 
-/** The reply's own refusals that read differently from the desk's other actions. */
 const REPLY_REFUSALS: Readonly<Record<string, RefusalKey>> = {
   'support.comment.terminal': 'refuseReplyClosed',
   'support.idempotency_conflict': 'refuseReplyChanged',
 };
 const LINK_DEAD = new Set(['support.guest_link_invalid', 'support.guest_link_expired']);
 
-/** Whose turn a request is, as the desk says it, with a tag's tone: waiting on you reads accent, solved reads up. */
 const STATUS_KEY = { awaiting_reply: 'customerAwaiting', open: 'customerOpen', solved: 'customerSolved' } as const;
 const STATUS_TONE = { awaiting_reply: 'accent', open: 'neutral', solved: 'up' } as const;
 
@@ -39,7 +35,6 @@ function RequestStatus({ row }: { row: Thread['ticket'] }) {
   return <Tag tone={STATUS_TONE[shown]}>{copy.t(STATUS_KEY[shown])}</Tag>;
 }
 
-/** The plain sentence for a refusal of the guest path; every code is also shown as it is. */
 function GuestRefusal({ refusal, t, onRetry }: { refusal: Refusal; t: GuestT; onRetry: () => void }) {
   const off = serviceOffCopy.useCopy();
   const words = guestRefusalWords(refusal, 'readFailed');
@@ -70,15 +65,10 @@ function GuestRefusal({ refusal, t, onRetry }: { refusal: Refusal; t: GuestT; on
   );
 }
 
-/**
- * /support/guest/request (SP-tickets-01), on the reading template: a guest's own request, opened by the emailed link,
- * with its thread and a reply box. A dead or missing link says so and points back at the form.
- */
 export function GuestRequestRoom() {
   const copy = deskCopy.useCopy();
   const { t } = guestCopy.useCopy();
   const { api } = useDataEnv();
-  // Kept for this tab only, so a reload still opens the request while the address bar holds no token.
   const [access] = useState(() => keptToken('access', 'support-guest-access'));
   const [thread, setThread] = useState<Thread | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -121,21 +111,17 @@ export function GuestRequestRoom() {
       return;
     }
     const refused = refusalCode(answer);
-    // A link that died while the page was open says so the way opening it would.
     if (refused && LINK_DEAD.has(refused)) {
       setRefusal(answer);
       return;
     }
-    // Only an outcome the app could not confirm keeps "Try again": the same key is sent again, so it can never double.
     const key = supportRefusalKey(answer, REPLY_REFUSALS);
     if (!key) {
       setNote({ kind: 'replyFailed' });
       return;
     }
-    // A refusal wrote nothing, so the next send is a new reply with its own key.
     replyKey.current = `guest-reply:${crypto.randomUUID()}`;
     setNote({ kind: 'refused', key, code: refused });
-    // A request closed while the page was open is read again, so the reply box gives way to the closed note.
     if (key === 'refuseReplyClosed') read.reload();
   }
 

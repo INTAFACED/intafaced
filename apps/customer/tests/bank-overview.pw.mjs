@@ -57,8 +57,6 @@ const pause = () => {
   return { promise, release };
 };
 
-// Existing mounted Money/Bank schemas, isolated HTTP replies in the ordinary App.
-// This suite authorizes no financial method and supplies no production sample mode.
 async function network(context) {
   const state = {
     reads: [],
@@ -203,7 +201,6 @@ test('four widths promote supported quantities and useful tasks while keeping al
     await expect(primary).toContainText('Primary · included in your account balances');
     await expect(named).toContainText('Named space · balance shown separately');
     await expect(named).toContainText('1,250 USDT');
-    // Named1250 and primary7500 must not be added again to the actual total8000.
     await expect(quantity(page, 'USDT')).toHaveText(/^8,000(?: USDT)?$/);
     for (const [width, height] of [
       [1440, 976],
@@ -222,7 +219,7 @@ test('four widths promote supported quantities and useful tasks while keeping al
         const tasks = [...document.querySelectorAll('main :is(a.button, a.lt-button)')].filter((node) =>
           ['/bank/spaces', '/bank/transfers', '/uc/withdraw'].includes(node.getAttribute('href')),
         );
-        const nav = document.querySelector('.mobile-doors');
+        const nav = document.querySelector('.app-tabbar');
         const navTop = nav?.getClientRects().length ? nav.getBoundingClientRect().top : innerHeight;
         return {
           width: innerWidth,
@@ -280,7 +277,7 @@ test('four widths promote supported quantities and useful tasks while keeping al
             )
               return null;
             const box = node.getBoundingClientRect(),
-              nav = document.querySelector('.mobile-doors');
+              nav = document.querySelector('.app-tabbar');
             return {
               href: node.getAttribute('href'),
               top: box.top,
@@ -519,7 +516,7 @@ test('unknown and unreadable originals stay before content byte-exact through re
         await expect(banner).toBeVisible();
         const geometry = await banner.evaluate((element) => {
           const b = element.getBoundingClientRect(),
-            nav = document.querySelector('.mobile-doors');
+            nav = document.querySelector('.app-tabbar');
           return { top: b.top, bottom: b.bottom, navTop: nav?.getClientRects().length ? nav.getBoundingClientRect().top : innerHeight };
         });
         expect(geometry.top).toBeGreaterThanOrEqual(0);

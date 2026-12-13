@@ -1,12 +1,3 @@
-//! The wallet's order session (`auth/`), carried from `services/svc-dex/src/auth/order-session.test.ts` (D-limit-dca-01,
-//! SIG-1..SIG-3): the challenge shows the scope, the session end and the cap before anything is signed; a REAL EIP-712
-//! wallet signature (tests/wallet, a fixed key) issues a session once and its nonce is spent on disk, so a replay is
-//! refused even after a restart; another wallet's signature spends nothing; refresh is single use and never outlives the
-//! end the wallet signed; logout and logoutAll revoke; blank owner settings refuse by name and write nothing.
-//!
-//! The TypeScript reads a token's wallet through `principal(accessToken)`, which no route calls; the Rust port has no
-//! such method. Here a token is read through `logout`/`logoutAll`, which read the access token first and refuse
-//! `dex.auth.unauthenticated` exactly where `principal` does.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -28,7 +19,6 @@ use crate::wallet::{address_of, sign_typed};
 
 const KEY: &str = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
 const OTHER: &str = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a";
-/// viem's `privateKeyToAccount(KEY).address`.
 const WALLET: &str = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
 const TOKEN_A: &str = "0x00000000000000000000000000000000000a11ce";
 const CHAIN: i64 = 84_532;
@@ -47,7 +37,6 @@ fn setting() -> Setting {
 }
 
 thread_local! {
-    /// The store's clock (`() => at.now.getTime()`); each test runs on its own thread.
     static NOW: Cell<i64> = const { Cell::new(0) };
 }
 
@@ -79,7 +68,6 @@ fn fresh_dir() -> PathBuf {
     dir
 }
 
-/// `sessions(setting)`: a fresh store directory, the clock at 2026-11-07T08:00:00Z.
 fn sessions(setting: Setting) -> (Sessions, PathBuf) {
     set_now(ms("2026-11-07T08:00:00Z"));
     let dir = fresh_dir();
@@ -109,7 +97,6 @@ fn sign(c: &Json, key: &str) -> String {
     sign_typed(key, c.get("typedData").unwrap())
 }
 
-/// A challenge, signed by the wallet and verified: the issued session.
 fn open(svc: &Sessions) -> Json {
     let c = challenge(svc);
     svc.verify(&text(&c, "challenge"), &sign(&c, KEY), at())
@@ -160,7 +147,6 @@ fn verifies_the_wallet_signature_once_and_the_same_signed_challenge_again_is_rep
         code(svc.verify(&text(&c, "challenge"), &signature, at())),
         "dex.auth.challenge_replayed"
     );
-    // The issued access token speaks for the wallet.
     let out = svc.logout(&text(&session, "accessToken"), at()).unwrap();
     assert_eq!(
         out.compact(),
@@ -194,7 +180,6 @@ fn refuses_a_signature_from_another_wallet_and_spends_nothing() {
         code(svc.verify(&text(&c, "challenge"), &sign(&c, OTHER), at())),
         "dex.auth.signature_not_owner"
     );
-    // The owner can still use the challenge: a wrong signature did not burn it.
     let s = svc
         .verify(&text(&c, "challenge"), &sign(&c, KEY), at())
         .unwrap();

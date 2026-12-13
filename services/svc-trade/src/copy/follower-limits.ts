@@ -1,15 +1,12 @@
-/**
- * PTX-M26-R02 — follower allocation / instrument / loss caps.
- *
- * Leader (or platform) settings are recommendations only. Bind takes the
- * tighter number and the instrument intersection. A missing follower limit
- * refuses rather than inheriting the leader's. Leader values never raise
- * a follower cap.
- */
-
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import { CopyError } from './errors.js';
-import { parseOptionalConcurrent, parseOptionalDrawdown, parseOptionalSlippageBps } from './follow-limits-extra.js';
+import {
+  parseOptionalConcurrent,
+  parseOptionalDrawdown,
+  parseOptionalSlippageBps,
+  parsePositiveLimit,
+  presentLimit,
+} from './follow-limits-extra.js';
 import type { CopyEnvelope } from './follows.js';
 
 export type CopyLeaderLimitSettings = {
@@ -39,31 +36,12 @@ export type BoundCopyFollowerLimits = {
   readonly maxDrawdown: Amount | null;
 };
 
-function present(raw: string | null | undefined): string | undefined {
-  if (raw === undefined || raw === null) return undefined;
-  const trimmed = String(raw).trim();
-  return trimmed ? trimmed : undefined;
-}
-
-function parsePositiveCap(raw: string, axis: 'allocation' | 'loss', owner: 'follower' | 'leader'): Amount {
-  let amount: Amount;
-  try {
-    amount = parseAmount(raw);
-  } catch {
-    throw new CopyError(`${owner} ${axis} limit must be a valid decimal amount`, 'trade.copy_envelope_invalid');
-  }
-  if (amount <= 0n) {
-    throw new CopyError(`${owner} ${axis} limit must be strictly positive`, 'trade.copy_envelope_invalid');
-  }
-  return amount;
-}
-
 function requireFollowerAllocation(raw: string | null | undefined): Amount {
-  const presentRaw = present(raw);
+  const presentRaw = presentLimit(raw);
   if (!presentRaw) {
     throw new CopyError('Follower allocation limit is required — refuse rather than inherit a leader cap', 'trade.copy_limit_missing');
   }
-  return parsePositiveCap(presentRaw, 'allocation', 'follower');
+  return parsePositiveLimit(presentRaw, 'allocation', 'follower');
 }
 
 function requireFollowerInstruments(raw: readonly string[] | null | undefined): readonly string[] {
@@ -75,9 +53,9 @@ function requireFollowerInstruments(raw: readonly string[] | null | undefined): 
 }
 
 function parseOptionalLeaderCap(raw: string | null | undefined, axis: 'allocation' | 'loss'): Amount | undefined {
-  const presentRaw = present(raw);
+  const presentRaw = presentLimit(raw);
   if (!presentRaw) return undefined;
-  return parsePositiveCap(presentRaw, axis, 'leader');
+  return parsePositiveLimit(presentRaw, axis, 'leader');
 }
 
 function parseOptionalLeaderInstruments(raw: readonly string[] | null | undefined): readonly string[] | undefined {
@@ -85,12 +63,14 @@ function parseOptionalLeaderInstruments(raw: readonly string[] | null | undefine
   return raw.map((m) => m.trim()).filter(Boolean);
 }
 
-/**
- * Compose independent follower caps with optional leader recommendations.
- * Missing follower allocation/instruments always refuse. Follower maxLoss,
- * slippage, concurrency and drawdown refuse when that axis is in play
- * (follower or leader supplied it). A leader value can only tighten.
- */
+function tighterLimit<T extends number | bigint>(leader: T | undefined, follower: T | undefined, axis: string): T | null {
+  if (follower === undefined && leader === undefined) return null;
+  if (follower === undefined) {
+    throw new CopyError(`Follower ${axis} limit is required — refuse rather than inherit a leader cap`, 'trade.copy_limit_missing');
+  }
+  return leader !== undefined && leader < follower ? leader : follower;
+}
+
 export function bindCopyFollowerLimits(input: {
   follower: CopyFollowerLimitInput;
   leader?: CopyLeaderLimitSettings | null;
@@ -103,20 +83,17 @@ export function bindCopyFollowerLimits(input: {
   const leaderInstruments = leader ? parseOptionalLeaderInstruments(leader.permittedInstruments) : undefined;
   const leaderLoss = leader ? parseOptionalLeaderCap(leader.maxLoss, 'loss') : undefined;
 
-  const followerLossRaw = present(input.follower.maxLoss);
+  const followerLossRaw = presentLimit(input.follower.maxLoss);
   const lossAxisRequired = followerLossRaw !== undefined || leaderLoss !== undefined;
   let maxLoss: Amount | null = null;
   if (lossAxisRequired) {
     if (!followerLossRaw) {
       throw new CopyError('Follower loss limit is required — refuse rather than inherit a leader cap', 'trade.copy_limit_missing');
     }
-    maxLoss = parsePositiveCap(followerLossRaw, 'loss', 'follower');
+    maxLoss = parsePositiveLimit(followerLossRaw, 'loss', 'follower');
   }
 
-  let allocation = maxAllocation;
-  if (leaderAllocation !== undefined && leaderAllocation < allocation) {
-    allocation = leaderAllocation;
-  }
+  const allocation = leaderAllocation !== undefined && leaderAllocation < maxAllocation ? leaderAllocation : maxAllocation;
 
   let instruments = permittedInstruments;
   if (leaderInstruments !== undefined) {
@@ -134,38 +111,21 @@ export function bindCopyFollowerLimits(input: {
     maxLoss = leaderLoss;
   }
 
-  const leaderSlippage = leader ? parseOptionalSlippageBps(leader.maxSlippageBps, 'leader') : undefined;
-  const followerSlippage = parseOptionalSlippageBps(input.follower.maxSlippageBps, 'follower');
-  let maxSlippageBps: number | null = null;
-  if (followerSlippage !== undefined || leaderSlippage !== undefined) {
-    if (followerSlippage === undefined) {
-      throw new CopyError('Follower slippage limit is required — refuse rather than inherit a leader cap', 'trade.copy_limit_missing');
-    }
-    maxSlippageBps = followerSlippage;
-    if (leaderSlippage !== undefined && leaderSlippage < maxSlippageBps) maxSlippageBps = leaderSlippage;
-  }
-
-  const leaderConcurrent = leader ? parseOptionalConcurrent(leader.maxConcurrent, 'leader') : undefined;
-  const followerConcurrent = parseOptionalConcurrent(input.follower.maxConcurrent, 'follower');
-  let maxConcurrent: number | null = null;
-  if (followerConcurrent !== undefined || leaderConcurrent !== undefined) {
-    if (followerConcurrent === undefined) {
-      throw new CopyError('Follower concurrency limit is required — refuse rather than inherit a leader cap', 'trade.copy_limit_missing');
-    }
-    maxConcurrent = followerConcurrent;
-    if (leaderConcurrent !== undefined && leaderConcurrent < maxConcurrent) maxConcurrent = leaderConcurrent;
-  }
-
-  const leaderDrawdown = leader ? parseOptionalDrawdown(leader.maxDrawdown, 'leader') : undefined;
-  const followerDrawdown = parseOptionalDrawdown(input.follower.maxDrawdown, 'follower');
-  let maxDrawdown: Amount | null = null;
-  if (followerDrawdown !== undefined || leaderDrawdown !== undefined) {
-    if (followerDrawdown === undefined) {
-      throw new CopyError('Follower drawdown limit is required — refuse rather than inherit a leader cap', 'trade.copy_limit_missing');
-    }
-    maxDrawdown = followerDrawdown;
-    if (leaderDrawdown !== undefined && leaderDrawdown < maxDrawdown) maxDrawdown = leaderDrawdown;
-  }
+  const maxSlippageBps = tighterLimit(
+    leader ? parseOptionalSlippageBps(leader.maxSlippageBps, 'leader') : undefined,
+    parseOptionalSlippageBps(input.follower.maxSlippageBps, 'follower'),
+    'slippage',
+  );
+  const maxConcurrent = tighterLimit(
+    leader ? parseOptionalConcurrent(leader.maxConcurrent, 'leader') : undefined,
+    parseOptionalConcurrent(input.follower.maxConcurrent, 'follower'),
+    'concurrency',
+  );
+  const maxDrawdown = tighterLimit(
+    leader ? parseOptionalDrawdown(leader.maxDrawdown, 'leader') : undefined,
+    parseOptionalDrawdown(input.follower.maxDrawdown, 'follower'),
+    'drawdown',
+  );
 
   return {
     maxAllocation: allocation,

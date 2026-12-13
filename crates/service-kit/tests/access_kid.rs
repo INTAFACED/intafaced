@@ -1,6 +1,3 @@
-//! `require_scope` treats only a non-empty `kid` as an API key, as `isApiKeyPrincipal` in
-//! `packages/auth/src/guards.ts` does (#10215).
-
 use service_kit::access::require_scope;
 use service_kit::edge::{Principal, sign, verify};
 use service_kit::time::Instant;

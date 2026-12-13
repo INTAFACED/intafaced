@@ -10,7 +10,6 @@ const nav = vi.hoisted(() => ({
 }));
 vi.mock('next/navigation', () => nav);
 
-// Every id a page asks the guard for, in order; the guard itself is the real one.
 const guarded = vi.hoisted(() => ({ ids: [] as string[] }));
 vi.mock('./module-page-guard', async (actual) => {
   const real = await actual<typeof import('./module-page-guard')>();
@@ -21,7 +20,6 @@ vi.mock('./module-page-guard', async (actual) => {
     },
   };
 });
-// A page that reached the founder check (or any read after it) ran past the guard.
 const founder = vi.hoisted(() => ({
   requireFounderPage: vi.fn(async () => {
     throw new Error('FOUNDER_CHECK_REACHED');

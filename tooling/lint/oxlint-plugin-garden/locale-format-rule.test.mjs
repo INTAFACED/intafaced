@@ -1,6 +1,3 @@
-// garden/no-bare-locale-format (#9327): a bare toLocaleString(), toLocaleDateString(), toLocaleTimeString() or a hand-made
-// Intl.NumberFormat / DateTimeFormat / RelativeTimeFormat in the customer app or the UI kit fires and names the fix in
-// packages/i18n; packages/i18n itself, services, tests and the kit's gallery stay quiet. On this checkout none is left.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

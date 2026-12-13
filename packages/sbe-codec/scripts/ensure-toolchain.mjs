@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-/**
- * Isolated JDK 21 + Maven 3.9.11 for Real Logic SBE 1.39.0. Not a global install.
- */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, rmSync } from 'node:fs';
@@ -50,8 +47,6 @@ function hashFile(path, alg) {
 function download(url, dest, alg, expected) {
   mkdirSync(dirname(dest), { recursive: true });
   if (existsSync(dest) && hashFile(dest, alg) === expected) return;
-  // Download aside and rename, so a second process never reads (or appends to) a half-written archive.
-  // Bounded: each attempt gets DOWNLOAD_MAX_SECONDS, retries start only inside the first 120 s.
   const part = `${dest}.${process.pid}.part`;
   try {
     execFileSync(
@@ -81,10 +76,6 @@ function download(url, dest, alg, expected) {
   }
 }
 
-/**
- * Unpack a tarball into `target` aside, then rename it into place. Two processes that both found the tool
- * missing each unpack their own copy; the loser sees the winner's directory and throws its copy away.
- */
 function unpackOnce(tarball, target, isReady) {
   if (isReady()) return;
   const staging = `${target}.extract-${process.pid}`;
@@ -97,16 +88,12 @@ function unpackOnce(tarball, target, isReady) {
       renameSync(staging, target);
       return;
     } catch (err) {
-      if (isReady()) return; // another process finished it first; keep theirs
+      if (isReady()) return;
       if (!existsSync(target)) throw err;
     }
-    // Something not ready is in the way: a partial tree from an older run. Move it aside (never delete in place, never
-    // rename away a finished tree: the readiness check just above says it is not one), then put ours in.
     try {
       renameSync(target, `${target}.stale-${process.pid}`);
-    } catch {
-      /* another process moved it first */
-    }
+    } catch {}
     try {
       renameSync(staging, target);
     } catch (err) {
@@ -126,10 +113,6 @@ export function ensureToolchain() {
 
   const jdkTar = join(TOOLS, 'jdk.tgz');
   const jdkRoot = join(TOOLS, 'jdk');
-  // Where the Temurin tarball puts `bin/java`: under its own top-level directory, so `jdk/bin/java` never
-  // exists. Checking that path made EVERY call delete and re-extract the JDK, under any JVM another process
-  // was running from it (#4710). Extract only when no JDK is there, aside, then rename, so nobody sees a
-  // half-written tree.
   const macHome = join(jdkRoot, 'jdk-21.0.12.1+1', 'Contents', 'Home');
   const linuxHome = join(jdkRoot, 'jdk-21.0.12.1+1');
   const hasJdk = () => existsSync(join(macHome, 'bin', 'java')) || existsSync(join(linuxHome, 'bin', 'java'));

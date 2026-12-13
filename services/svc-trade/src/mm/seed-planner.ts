@@ -1,52 +1,24 @@
-/**
- * Market-maker seed planner (trade.mm-bot residual).
- *
- * PURE: external mid + params → list of limit quote intents.
- * Does NOT invent mid, does NOT post orders, does NOT touch ledger.
- * A seeder job supplies mid (from external oracle or explicit config) and
- * posts via trade money path with house market-maker funding.
- *
- * House account id for matching STP is caller's concern (ledger: house/market-maker).
- */
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 
 const SCALE = 10n ** 18n;
 
 export interface SeedLevelIntent {
   side: 'buy' | 'sell';
-  /** Limit price as decimal string. */
   price: string;
-  /** Order size as decimal string. */
   qty: string;
-  /** Level index 1..n from best. */
   level: number;
 }
 
 export interface SeedPlanInput {
-  /**
-   * External mid price — decimal string. Never invent.
-   * Null/empty/non-positive → plan refuses.
-   */
   midPrice: string | null | undefined;
-  /**
-   * Half-spread from mid for first level, in bps (e.g. 5 = 0.05%).
-   * Null/unset/non-integer → `trade.mm_seed_bps_unset` (never invent 10).
-   */
   halfSpreadBps: number | null | undefined;
-  /**
-   * Extra bps between successive levels.
-   * Null/unset/non-integer → `trade.mm_seed_bps_unset` (never invent 10).
-   */
   stepBps: number | null | undefined;
-  /** Number of levels per side (buy and sell each get this many). */
   levels: number;
-  /** Size per level (decimal string). */
   qtyPerLevel: string;
 }
 
 export type SeedPlan = { ok: true; mid: Amount; intents: SeedLevelIntent[] } | { ok: false; reason: string };
 
-/** Named refuse when ops have not published seed half-spread or step. */
 const MM_SEED_BPS_UNSET = 'trade.mm_seed_bps_unset' as const;
 
 function formatScaled(v: bigint): string {
@@ -67,19 +39,12 @@ function parsePositiveDecimal(s: string): Amount | null {
   }
 }
 
-/** Apply bps offset: price * (1 + sign*bps/10000). */
 function priceAtBps(mid: Amount, bps: number, side: 'buy' | 'sell'): Amount {
-  // buy below mid → negative offset; sell above → positive
   const signed = side === 'buy' ? -bps : bps;
-  // mid * (10000 + signed) / 10000
   const num = mid * BigInt(10_000 + signed);
   return num / 10_000n;
 }
 
-/**
- * Build two-sided seed intents from an external mid.
- * Refuses when mid missing or params invalid — empty books stay empty (honest).
- */
 export function planSeedQuotes(input: SeedPlanInput): SeedPlan {
   if (input.midPrice == null || String(input.midPrice).trim() === '') {
     return { ok: false, reason: 'missing_mid' };

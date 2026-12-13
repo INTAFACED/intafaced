@@ -9,30 +9,8 @@ import { assertPermission, type MerchantCaller } from '../merchant-ops/roles.js'
 import { decodeImageUpload } from './image-bytes.js';
 import type { ProductImageRule } from './image-rules.js';
 
-/**
- * The product catalogue (M-catalogue-01, J-merchant-03 steps 1 and 2; archive and delete, M-adv-payments-core-20, step 4;
- * the test catalogue, M-adv-payments-core-21, step 6).
- *
- * Scoped to the caller's own business, resolved from the signed principal (`resolveMerchantCaller`): another
- * business's product or image answers exactly as one that does not exist. Every role reads (`products.read`); the
- * owner, an admin or a developer adds (`products.manage`), from an interactive session only, since an API key or a
- * session without a second factor holds no writes. A business keeps a live and a test catalogue (`mode`): a list or a
- * create names one, live when left out, and a product reads, archives and deletes by its id in either.
- *
- * A create is keyed by the client's request id: the same id with the same details answers with the product it made,
- * the same id with other details is refused. An archived product leaves the lists and pickers that offer products
- * (`status` filter, `prices.choices`) and still reads by id, so old documents resolve; it can be unarchived. A product is
- * deleted only while it has no price, so nothing that ever named one of its prices loses it, and its image goes with it
- * when no other product shows that image. Nothing here moves money; prices are in `prices.ts`.
- */
-
 type Mode = MerchantProduct['mode'];
 
-/**
- * Writes that make products in one catalogue from many lines at once (an import, a copy) take turns per business and
- * catalogue, so two of them never both see an id free and race for it. The key keeps the name imports took it by
- * first, so a pod still running the import alone takes the same lock during a deploy.
- */
 export const lockCatalog = (tx: TransactionSql, merchantId: string, mode: Mode) =>
   tx`SELECT pg_advisory_xact_lock(hashtext(${`catalog-import:${merchantId}:${mode}`}))`;
 
@@ -90,10 +68,8 @@ export function assertWriter(caller: MerchantCaller): void {
   if (!caller.interactive) throw new MerchantOpsError('pay.catalog_interactive_only', 'forbidden');
 }
 
-/** What a create asked for, so a replay can tell the same request from a reused id. */
 export function requestHash(input: ProductCreateInput): string {
   const canonical = {
-    // Named only for a test product, so every live create keeps the key it always had.
     ...(input.mode === 'test' ? { mode: 'test' } : {}),
     productKey: input.productKey ?? null,
     name: input.name,
@@ -106,7 +82,6 @@ export function requestHash(input: ProductCreateInput): string {
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
 
-/** `prod_` and 16 base32 characters: what svc-pay names a product the business did not name. */
 export function generatedKey(): string {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
   return `prod_${[...randomBytes(16)].map((b) => alphabet[b % 32]).join('')}`;
@@ -118,7 +93,6 @@ export const isUnique = (err: unknown, constraint: string): boolean =>
   (err as { code?: string }).code === '23505' &&
   (err as { constraint_name?: string }).constraint_name === constraint;
 
-/** Row ids are uuids; anything else in an address or a cursor names no row, so it never reaches a `::uuid` cast. */
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class ProductCatalog {
@@ -127,7 +101,6 @@ export class ProductCatalog {
     private readonly imageRule: ProductImageRule,
   ) {}
 
-  /** The owner's image rule as the portal shows it before an upload. */
   imageRules(caller: MerchantCaller): ProductImageRules {
     assertPermission(caller, 'products.read');
     return { maxBytes: this.imageRule.maxBytes, types: [...PRODUCT_IMAGE_TYPES] };
@@ -198,18 +171,15 @@ export class ProductCatalog {
       return { product: view(rows[0]!), replayed: false };
     } catch (err) {
       if (isUnique(err, 'catalog_products_request_once')) {
-        // The same request won a race with this one: answer as its replay.
         const raced = await this.replay(caller, input.requestId, hash);
         if (raced) return { product: raced, replayed: true };
       }
       if (isUnique(err, 'catalog_products_key_once')) throw new MerchantOpsError('pay.product_id_taken', 'conflict');
-      // Its image was deleted with another product between the check above and this insert.
       if ((err as { code?: string }).code === '23503') throw imageNotFound();
       throw err;
     }
   }
 
-  /** Archive or unarchive a product. Setting the status it already has answers with the product unchanged. */
   async setStatus(caller: MerchantCaller, productId: string, status: 'active' | 'archived'): Promise<MerchantProduct> {
     assertWriter(caller);
     if (!UUID.test(productId)) throw productNotFound();
@@ -221,11 +191,6 @@ export class ProductCatalog {
     return rows[0] ? view(rows[0]) : this.get(caller, productId);
   }
 
-  /**
-   * Delete a product that has no price. One with a price, archived or not, is refused (`pay.product_has_prices`): a
-   * price may be named by a subscription or a document, so the product is archived instead. Its image is deleted with
-   * it unless another product shows the same image.
-   */
   async delete(caller: MerchantCaller, productId: string): Promise<{ productId: string; deleted: true }> {
     assertWriter(caller);
     if (!UUID.test(productId)) throw productNotFound();
@@ -235,17 +200,13 @@ export class ProductCatalog {
          WHERE id = ${productId}::uuid AND merchant_id = ${caller.merchantId}
          FOR UPDATE`;
       if (!row) throw productNotFound();
-      // Prices take the product's lock to be made, so none can appear between this check and the delete.
       const [priced] = await tx`SELECT 1 FROM pay.catalog_prices WHERE product_id = ${productId}::uuid LIMIT 1`;
       if (priced) throw new MerchantOpsError('pay.product_has_prices', 'precondition');
       await tx`DELETE FROM pay.catalog_products WHERE id = ${productId}::uuid`;
-      // The create that made it stays known, so a retry of it is told the product was deleted, not made again.
       await tx`
         INSERT INTO pay.catalog_product_tombstones (merchant_id, request_id, request_hash, product_id, deleted_by)
         VALUES (${caller.merchantId}, ${row.request_id}::uuid, ${row.request_hash}, ${row.id}::uuid, ${caller.userId})`;
       if (row.image_id) {
-        // A product being made with the same image at this moment keeps it: the image's delete gives way (in a
-        // savepoint, so the product's delete still commits) rather than failing the whole request.
         await tx
           .savepoint(
             (sp) => sp`
@@ -273,11 +234,6 @@ export class ProductCatalog {
     return view(rows[0]);
   }
 
-  /**
-   * Keep one product image. Refused while the owner has published no size, when the file is over it, and when its
-   * bytes are not one of the allowed types or not the type the browser named. The same request id with the same file
-   * answers with the image it kept.
-   */
   async uploadImage(caller: MerchantCaller, input: { requestId: string; contentType: string; dataBase64: string }) {
     assertWriter(caller);
     const maxBytes = this.imageRule.maxBytes;

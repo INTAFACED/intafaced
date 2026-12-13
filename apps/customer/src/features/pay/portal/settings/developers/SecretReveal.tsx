@@ -2,10 +2,6 @@ import { Button } from '@intafaced/ui/lit';
 import { developersCopy as c } from './copy';
 import { CopyReference } from '../../volt/parts';
 
-/**
- * A secret the service shows exactly once. It lives only in the page's memory: Hide removes it, and so does leaving
- * the page. It is never written to the address, to storage or to a log.
- */
 export function SecretReveal({ title, secret, what, onHide }: { title: string; secret: string; what: string; onHide: () => void }) {
   const { t } = c.useCopy();
   return (

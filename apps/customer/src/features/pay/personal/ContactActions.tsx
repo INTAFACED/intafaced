@@ -21,10 +21,6 @@ const newKeyPart = (): string =>
 export type ContactsView =
   { status: 'loading' } | { status: 'failed'; kind: ServiceFailure } | { status: 'ready'; following: boolean; blocking: boolean };
 
-/**
- * Follow and block as the service holds them. Every disabled button names its reason in the line under it, and the
- * buttons reflect only what `contacts.list` or the last change returned.
- */
 function ContactButtons({
   view,
   self,
@@ -41,7 +37,6 @@ function ContactButtons({
   busy: ContactChange | null;
   saved: ContactChange | null;
   failure: ServiceFailure | null;
-  /** The unfollow that came before a block went through, but the block did not. */
   partial?: boolean;
   onChange: (change: ContactChange) => void;
   onAskBlock: () => void;
@@ -125,7 +120,6 @@ function ContactButtons({
   );
 }
 
-/** What blocking does, in the words of the confirmation. */
 function BlockConfirmBody({
   busy,
   failure,
@@ -161,7 +155,6 @@ function BlockConfirmBody({
   );
 }
 
-/** Follow / unfollow and block / unblock one member, read from and written to svc-p2p. */
 export function ContactActions({ pay, peerId }: { pay: PersonalPayApi; peerId: string }) {
   const { t } = p2pChatCopy.useCopy();
   const list = useResource((signal) => pay.contacts(signal), `pay:contacts:${pay.viewer}`);
@@ -201,7 +194,6 @@ export function ContactActions({ pay, peerId }: { pay: PersonalPayApi; peerId: s
         if (outcome.contacts) setLists(outcome.contacts);
         setPartial(outcome.contacts !== undefined);
         setFailure(outcome.kind);
-        // After a lost reply the real state is unknown: read it again rather than leave the old buttons standing.
         if (outcome.kind === 'unconfirmed') {
           setLists(null);
           list.reload();
@@ -234,13 +226,7 @@ export function ContactActions({ pay, peerId }: { pay: PersonalPayApi; peerId: s
         }}
       />
       {confirming ? (
-        <Sheet
-          open
-          title={t('blockTitle')}
-          // The sheet closes itself on Escape, so a close is always taken: a block still being sent lands its answer
-          // beside the buttons, never in a sheet that is gone.
-          onClose={() => setConfirming(false)}
-        >
+        <Sheet open title={t('blockTitle')} onClose={() => setConfirming(false)}>
           <BlockConfirmBody
             busy={busy === 'block'}
             failure={failure}

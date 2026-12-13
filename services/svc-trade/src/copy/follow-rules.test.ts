@@ -1,8 +1,3 @@
-/**
- * The follower's own copy rules (CB-copy-05, CB-copy-06; J-copy-bots-otc-02 #1 to #3): sizing mode and its lock, smart
- * sync's sizing, the owner's minimum investment, the most per contract and the most per owner day. Every refusal is
- * checked to write nothing; no rule posts to the ledger.
- */
 import type { Principal } from '@intafaced/auth';
 import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
@@ -31,7 +26,6 @@ function principal(): Principal {
   } as Principal;
 }
 
-/** Leader fills by id: `<market>:<side>:<qty>:<notional>[:<tag>]`, e.g. `BTC/USDT:buy:0.001:30`. */
 const fills: LookupLeaderFillPort = async (fillId) => {
   const [market, side, qty, notional] = fillId.split(':');
   return {
@@ -62,7 +56,6 @@ async function setup(opts: { minInvestment?: string; ownerDay?: string; leaderUs
     ownerDay: parseCopyOwnerDay(opts.ownerDay ?? '0'),
     store,
     lookupLeaderFill: fills,
-    // One copied BTC buy open, so a leader's sell has something to close.
     copiedPositions: async () => [
       {
         orderId: 'o-1',
@@ -95,7 +88,6 @@ const start = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/** A mirror request for a leader fill; the service reads market, side, qty and notional from the fill itself. */
 function mirror(followId: string, fillId: string) {
   const [marketId, side, qty, notional] = fillId.split(':');
   return { followId, fillId, marketId: marketId!, side: side as 'buy' | 'sell', qty: qty!, notional: notional! };
@@ -120,13 +112,11 @@ describe('sizing mode (CB-copy-05)', () => {
     const ctx = await setup({ leaderUsdt: '3000' });
     const follow = await ctx.copy.startFollow(principal(), start({ sizingMode: 'smart_sync', fixedOrderSize: undefined }));
     expect(follow).toMatchObject({ sizingMode: 'smart_sync', smartSync: { followerTotal: '300' }, fixedOrderSize: null });
-    // The leader's balance reading sizes the copy but is never shown to the follower.
     expect(JSON.stringify(follow)).not.toContain('leaderEquity');
     expect((await ctx.store.getFollow(follow.followId))?.envelope.smartSync).toEqual({
       followerTotal: parseAmount('300'),
       leaderEquity: parseAmount('3000'),
     });
-    // The leader buys 0.01 BTC for 300 USDT: a tenth of that is 0.001 BTC for 30 USDT.
     const plan = await ctx.copy.planMirrorForFollow(principal(), mirror(follow.followId, 'BTC/USDT:buy:0.01:300'));
     expect(plan).toMatchObject({ qty: '0.001', notional: '30' });
   });
@@ -149,7 +139,6 @@ describe('sizing mode (CB-copy-05)', () => {
       code: 'trade.copy_mode_locked',
     });
     expect((await ctx.store.getFollow(follow.followId))?.envelope.sizingMode).toBe('fixed_amount');
-    // Sending the same mode is no change and is accepted.
     await expect(ctx.copy.amendFollow(principal(), { followId: follow.followId, sizingMode: 'fixed_amount' })).resolves.toMatchObject({
       sizingMode: 'fixed_amount',
     });
@@ -171,7 +160,6 @@ describe('sizing mode (CB-copy-05)', () => {
     await expect(ctx.copy.startFollow(principal(), start({ clientRequestId: 'rules-start-0004' }))).rejects.toMatchObject({
       code: 'trade.copy_already_following',
     });
-    // Stop (close-only, as the screen's Stop does): the follow stays listed and can never copy a new trade again.
     await ctx.copy.resume(principal(), { followId: first.followId });
     await ctx.copy.stop(principal(), { followId: first.followId, closeOnly: true });
     const second = await ctx.copy.startFollow(
@@ -187,7 +175,6 @@ describe('sizing mode (CB-copy-05)', () => {
         [second.followId, 'ACTIVE'],
       ].sort(),
     );
-    // The new follow holds the leader again; leaving it (detach) frees the leader for a third.
     await expect(ctx.copy.startFollow(principal(), start({ clientRequestId: 'rules-start-0006' }))).rejects.toMatchObject({
       code: 'trade.copy_already_following',
     });
@@ -236,7 +223,6 @@ describe('most per contract and most per day (CB-copy-06)', () => {
       marketId: 'ETH/USDT',
       notional: '20',
     });
-    // The refused copy claimed nothing.
     expect(await ctx.store.getMirroredFill(follow.followId, 'BTC/USDT:buy:0.002:40')).toBeNull();
     expect(await ctx.store.sumCopiedBuys(follow.followId, { marketId: 'BTC/USDT' })).toBe(parseAmount('20'));
   });
@@ -256,7 +242,6 @@ describe('most per contract and most per day (CB-copy-06)', () => {
   });
 
   it('refuses past the daily cap and resumes at the next owner day', async () => {
-    // Owner day at UTC+8: it starts at 16:00 UTC.
     const ctx = await setup({ ownerDay: '480' });
     const follow = await ctx.copy.startFollow(principal(), start());
     await ctx.copy.amendFollow(principal(), { followId: follow.followId, maxPerDay: '40' });

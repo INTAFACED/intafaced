@@ -1,10 +1,6 @@
 import type { OpsCapitalBufferState, OpsCapitalReserve, LedgerOwnFundsAccount } from '@intafaced/contracts/ops-capital';
 import { formatWhen } from '@/lib/as-of';
 
-/**
- * The capital monitor's words (J-ops-console-24 #1). Pure, so the page and its tests share one source. Each typed code
- * svc-ops answers has one sentence; a state is never shown as "ok" unless svc-ops judged it ok against a set minimum.
- */
 export const CAPITAL_REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'ops.capital.threshold_unset':
     'No minimum buffer is set for this asset, so it is not monitored. A founder sets one below, with a second founder’s approval.',
@@ -25,7 +21,6 @@ export const STATE_WORDS: Readonly<Record<OpsCapitalBufferState, string>> = {
   unknown: 'Unknown',
 };
 
-/** A partner reserve in words: "not known" is never a zero, and none is the partner's own answer. */
 export function reserveWords(reserve: OpsCapitalReserve): string {
   switch (reserve.status) {
     case 'not_known':
@@ -37,7 +32,6 @@ export function reserveWords(reserve: OpsCapitalReserve): string {
   }
 }
 
-/** Which ledger account a figure comes from, as an operator reads it. */
 export function accountName(a: Pick<LedgerOwnFundsAccount, 'ownerType' | 'ownerId' | 'kind' | 'purpose'>): string {
   const base = `${a.ownerType} ${a.ownerId}`;
   const kind = a.kind === 'available' ? '' : ` (${a.kind}${a.purpose ? ` ${a.purpose}` : ''})`;

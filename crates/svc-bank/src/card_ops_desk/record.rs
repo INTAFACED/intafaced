@@ -1,12 +1,3 @@
-//! LOCAL TEST: the TEST card partner's own book on loopback (`cards/test-card-partner-record.ts`, mounted in
-//! `index.ts`), as `partner::record` is the TEST partner bank's: what a journey compares the app's dispute credit,
-//! balance, loss liability, holds and funding with (J-bank-26 #5 #6, J-bank-27 #3 #4). Read from the simulator's own
-//! book (its credits and funding instructions) and the TEST partner card's holds, never through the card calls.
-//!
-//! `GET /test-card-partner/venue`, `POST /test-card-partner/{balances,credits,terms,holds,funding}` with
-//! `{ account: { venueId, owner } }`. Mounted only when the issuer is the simulator (not in a live posture, which keeps
-//! no record), and a caller off loopback is refused. The simulator keeps its book in this process only.
-
 use service_kit::json::Json;
 use service_kit::money::format_amount;
 use service_kit::schema::Value;
@@ -19,11 +10,8 @@ use crate::door::BankDoor;
 use crate::errors::Refusal;
 use crate::partner::record::on_loopback;
 
-/// `TEST_CARD_PARTNER_RECORD_BASE`.
 pub const BASE: &str = "/test-card-partner";
-/// `TEST_CARD_PARTNER_RECORD_ID`.
 pub const RECORD_ID: &str = "test-card-partner";
-/// The routes `index.ts` mounts, with their methods (`TEST_CARD_PARTNER_RECORD_PATHS`).
 pub const ROUTES: [(&str, &str); 6] = [
     ("GET", "/venue"),
     ("POST", "/balances"),
@@ -33,14 +21,11 @@ pub const ROUTES: [(&str, &str); 6] = [
     ("POST", "/funding"),
 ];
 
-/// The partner card's held and captured figures for one cardholder and asset (`PartnerCardHolds`' `figures` and
-/// `captured`); `None` is "not known".
 pub trait RecordHolds {
     fn held(&self, user_id: &str, asset_id: &str) -> Result<Option<String>, Refusal>;
     fn captured(&self, user_id: &str, asset_id: &str) -> Result<Option<String>, Refusal>;
 }
 
-/// The TEST partner card's own book, as the stack runs it.
 pub struct BookHolds<'a>(pub crate::cards::reads::TestCardHolds<'a>);
 
 impl RecordHolds for BookHolds<'_> {
@@ -48,7 +33,6 @@ impl RecordHolds for BookHolds<'_> {
         Ok(self.0.figures(user_id, asset_id)?.held)
     }
 
-    /// `captured`: what the partner has captured for this cardholder in this asset, or `None` when it keeps no book.
     fn captured(&self, user_id: &str, asset_id: &str) -> Result<Option<String>, Refusal> {
         let funds = self.0.funds();
         let mut book = self
@@ -87,7 +71,6 @@ fn opt(v: Option<&String>) -> Json {
     v.cloned().map_or(Json::Null, Json::str)
 }
 
-/// `terms` of the TEST card partner's book: each null when it reports nothing.
 fn terms_json(t: &PartnerTerms) -> Json {
     Json::obj([
         (
@@ -154,8 +137,6 @@ fn terms_json(t: &PartnerTerms) -> Json {
     ])
 }
 
-/// `answerTestCardPartnerRecord`: one request below the base, as `[status, body]`. `None` from an issuer that keeps no
-/// record (no issuer, or the simulator in a live posture). A holds read that fails is the handler's throw.
 pub fn answer(
     issuer: &Issuer,
     holds: Option<&dyn RecordHolds>,
@@ -219,7 +200,6 @@ pub fn answer(
                 })
                 .collect(),
         )),
-        // Its terms as it reports them, whatever cardholder is named.
         "/terms" => test(terms_json(partner)),
         "/funding" => test(Json::Array(
             book.funding
@@ -237,7 +217,6 @@ pub fn answer(
                 .collect(),
         )),
         "/holds" => {
-            // The simulator's book is released before the holds are read: they keep their own.
             drop(book);
             let mut value = Vec::new();
             for (asset, _) in balances.iter().flatten() {
@@ -261,8 +240,6 @@ pub fn answer(
             }
             test(Json::Array(value))
         }
-        // What the partner reports the cardholder can spend, in the venue read's row shape: an asset it reports
-        // nothing for is left out, never 0.
         _ => test(Json::Array(
             balances
                 .iter()
@@ -280,9 +257,6 @@ pub fn answer(
     }))
 }
 
-/// The door for one request, when it is for a mounted route: loopback only. (The TypeScript also sends
-/// `cache-control: no-store`; the kit's answer carries no headers, and nothing reads them on loopback.) Fastify answers
-/// a method a route is not mounted for with its own 404, so only the mounted method reaches `answer`.
 pub fn door(door: &BankDoor, req: &Request<'_>, peer: &str) -> Option<Response> {
     let issuer = &door.cards().issuer;
     issuer.sim_partner()?;
@@ -291,7 +265,6 @@ pub fn door(door: &BankDoor, req: &Request<'_>, peer: &str) -> Option<Response> 
     if !ROUTES.iter().any(|(m, p)| *m == req.method && *p == below) {
         return None;
     }
-    // Fastify reads the body before the handler, so a body it refuses is refused before the loopback check.
     let body = match crate::door::rest::read_body(req) {
         Ok(Value::Undefined) => Value::Null,
         Ok(b) => b,
@@ -318,7 +291,6 @@ pub fn door(door: &BankDoor, req: &Request<'_>, peer: &str) -> Option<Response> 
             status,
             body: out.compact(),
         },
-        // A throw in the handler is Fastify's 500.
         Err(e) => {
             let message = match e {
                 Refusal::Bank(b) => b.message,

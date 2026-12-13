@@ -1,9 +1,3 @@
-/**
- * The post-quantum exposure scan (#12995), against TLS servers this test starts on loopback: one that refuses the hybrid
- * group is recorded as refusing it, one that offers it as accepting, an untrusted path as not read; and the readers of
- * certificates, WebAuthn options and docs facts. No outside host is reached.
- * Run: node --test tooling/pq-index/scan.test.mjs   (needs the openssl command, to make the test certificate)
- */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import tls from 'node:tls';
@@ -12,7 +6,6 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// Loaded, not imported: before #12995 there was no scan, and each test below then fails by its own assertion saying so.
 const scan = await import('./scan.mjs').catch(() => null);
 function need() {
   assert.ok(scan, 'tooling/pq-index/scan.mjs is missing: there is no post-quantum exposure scan of venues (#12995)');
@@ -58,7 +51,6 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** A TLS server on loopback offering only `groups`; resolves the options scanHost needs to reach it. */
 async function server(groups) {
   const srv = tls.createServer({ key, cert, ecdhCurve: groups }, (s) => s.end());
   servers.push(srv);
@@ -141,7 +133,6 @@ test('a venue read over TLS is scored on what was read: a classical certificate 
 
 test('the certificate reader names an ML-DSA signature as post-quantum', () => {
   const { certSignatureAlgorithm } = need();
-  // SEQUENCE { SEQUENCE {} (tbs), SEQUENCE { OID 2.16.840.1.101.3.4.3.18 }, BIT STRING {} }
   const oid = [0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12];
   const der = Buffer.from([0x30, 2 + 2 + oid.length + 2, 0x30, 0x00, 0x30, oid.length, ...oid, 0x03, 0x00]);
   assert.deepEqual(certSignatureAlgorithm(der), { oid: '2.16.840.1.101.3.4.3.18', name: 'ML-DSA-65', postQuantum: true });

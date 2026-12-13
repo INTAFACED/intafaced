@@ -213,7 +213,7 @@ async function invoke(page, slot = '__savedP2P') {
 async function capture(page, name) {
   const facts = await page.locator('#main').evaluate((main) => {
     const button = [...main.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Release escrow');
-    const footer = document.querySelector('.mobile-doors');
+    const footer = document.querySelector('.app-tabbar');
     return {
       viewport: { width: innerWidth, height: innerHeight },
       scrollY,
@@ -647,7 +647,6 @@ test('a known original reply with failed device cleanup recovers locally without
     await expect(page.locator('.p2p-order-core')).toContainText('released');
     expect(await page.evaluate((key) => localStorage.getItem(key), originalKey)).toBeNull();
     expect(state.writes).toHaveLength(1);
-    // One ordinary fresh GET after successful local cleanup; no proof GET or replay.
     await expect.poll(() => state.reads.filter((r) => r.procedure === 'trades.get').length).toBe(reads + 1);
   });
 });

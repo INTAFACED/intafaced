@@ -7,17 +7,6 @@ import { KybError } from './kyb-service.js';
 import { decrypt, encrypt, type KybDocumentService } from './kyb-documents.js';
 import type { KybMalwareScanner } from './kyb-malware-scan.js';
 
-/**
- * INFORMATION REQUESTS (J-merchant-02 step 4, M-adv-org-access-07).
- *
- * A compliance reviewer asks a business for something more, with a due date; the business answers once, with a note, a
- * file, or both; a reviewer closes the request with a note the business reads. A file is scanned before anything is
- * kept: infected is refused and recorded without its bytes, and without a scanner a file answer refuses
- * `pay.kyb_scan_unconfigured`. Kept files are encrypted with the business-document key (`PAY_KYB_DOC_KEY`) and come
- * back out only to a compliance reviewer, each read recorded. The size cap and accepted types are the owner's document
- * upload rules. Every step is an append-only event in `pay.kyb_request_events`.
- */
-
 interface RequestRow {
   id: string;
   merchant_id: string;
@@ -72,12 +61,10 @@ function toRequest(row: RequestRow): KybInformationRequest {
   });
 }
 
-/** Binds a kept file to its request and contents: moved to another request or changed, it fails to open. */
 function aad(requestId: string, sha256: string): Buffer {
   return Buffer.from(`kyb-request-answer:${requestId}:${sha256}`);
 }
 
-/** Canonical base64 only: a lenient decode would keep different bytes than the business sent. */
 function decodeFile(bytesBase64: string): Buffer {
   const trimmed = bytesBase64.trim();
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(trimmed)) {
@@ -96,7 +83,6 @@ export class KybInformationRequestService {
     private readonly scanner: KybMalwareScanner | null,
   ) {}
 
-  /** The merchant that owns a request, or null when there is no such request. */
   async merchantOf(requestId: string): Promise<string | null> {
     const [row] = await this.sql<Array<{ merchant_id: string }>>`
       SELECT merchant_id FROM pay.kyb_information_requests WHERE id = ${requestId}
@@ -104,7 +90,6 @@ export class KybInformationRequestService {
     return row?.merchant_id ?? null;
   }
 
-  /** One merchant's requests, newest first, with the upload rules and whether a scanner is connected. */
   async list(merchantId: string): Promise<KybRequestsView> {
     const [merchant] = await this.sql<Array<{ id: string }>>`SELECT id FROM pay.merchants WHERE id = ${merchantId}`;
     if (!merchant) throw new KybError(`No merchant ${merchantId}`, 'pay.merchant_not_found');
@@ -122,10 +107,6 @@ export class KybInformationRequestService {
     };
   }
 
-  /**
-   * A reviewer asks the merchant for more. The same `requestKey` with the same words and due date returns the same
-   * request; with anything else it is `pay.kyb_request_key_conflict`. The due date must be in the future.
-   */
   async create(input: {
     merchantId: string;
     requestKey: string;
@@ -149,8 +130,6 @@ export class KybInformationRequestService {
           if (existing.merchant_id !== input.merchantId || existing.text !== text || existing.due_at.getTime() !== dueAt.getTime()) {
             throw new KybError('That request key was used for another request', 'pay.kyb_request_key_conflict');
           }
-          // A retry of a request still open is the same request. Once it is answered or closed, the same words and due
-          // date are not a new request, and returning the old one would look to the reviewer as if a new one went out.
           if (existing.state !== 'open') {
             throw new KybError('The same request was already sent and is no longer open', 'pay.kyb_request_asked_before');
           }
@@ -174,12 +153,6 @@ export class KybInformationRequestService {
     );
   }
 
-  /**
-   * The business answers an open request once. A file is checked against the upload rules and scanned before anything
-   * is kept; an infected file is refused (`pay.kyb_answer_file_infected`) and recorded without its bytes. The same
-   * answer again returns the request unchanged; any other answer to an answered request is
-   * `pay.kyb_request_already_answered`, and a closed request is `pay.kyb_request_closed`.
-   */
   async answer(input: {
     requestId: string;
     note: string | null;
@@ -188,7 +161,6 @@ export class KybInformationRequestService {
   }): Promise<KybInformationRequest> {
     const note = input.note?.trim() || null;
     if (!note && !input.file) throw new KybError('An answer needs a note or a file', 'pay.kyb_answer_empty');
-    // The request's state decides first: a closed or answered request refuses (or replays) whatever the file checks say.
     const [request] = await this.sql<
       Array<{ state: string }>
     >`SELECT state FROM pay.kyb_information_requests WHERE id = ${input.requestId}`;
@@ -215,7 +187,6 @@ export class KybInformationRequestService {
         }
         file = { contentType, bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
       } else {
-        // Only to recognise a retry of the answer already kept; nothing of this file is stored.
         const bytes = decodeFile(input.file.bytesBase64);
         file = { contentType, bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
       }
@@ -228,7 +199,6 @@ export class KybInformationRequestService {
         throw new KybError('The malware scanner did not answer', 'pay.kyb_scan_failed');
       }
       if (verdict !== 'clean') {
-        // Recorded on its own: the refusal stays in the history although nothing of the file is kept.
         await this.sql`
           INSERT INTO pay.kyb_request_events (request_id, kind, actor_id, actor_scope, detail)
           VALUES (${input.requestId}, 'file_refused', ${input.actorId}, 'pay:onboard', ${this.sql.json({ sha256: file.sha256, verdict })})
@@ -254,7 +224,6 @@ export class KybInformationRequestService {
           if (locked.state === 'closed') throw new KybError('The request is closed', 'pay.kyb_request_closed');
           throw new KybError('The request is already answered', 'pay.kyb_request_already_answered');
         }
-        // A state never moves back to open, so a file reaching here was checked and scanned above.
         if (file && !open) throw new KybError('The file was not checked against an open request', 'pay.kyb_answer_unchecked');
         const sealed = file ? encrypt(this.docKey!, file.bytes, aad(input.requestId, file.sha256)) : null;
         await tx`
@@ -276,7 +245,6 @@ export class KybInformationRequestService {
     );
   }
 
-  /** A reviewer closes an open or answered request with a note the business reads. The same note again changes nothing. */
   async close(input: { requestId: string; note: string; actorId: string }): Promise<KybInformationRequest> {
     const note = input.note.trim();
     return transaction(
@@ -305,7 +273,6 @@ export class KybInformationRequestService {
     );
   }
 
-  /** The bytes of an answer's file for a compliance reviewer, checked against the stored digest. The read is recorded first. */
   async file(input: { requestId: string; actorId: string }): Promise<KybRequestFileBytes> {
     if (!this.docKey) throw new KybError('The document encryption key is not set', 'pay.kyb_doc_key_unset');
     const [kept] = await this.sql<

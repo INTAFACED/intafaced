@@ -1,12 +1,3 @@
-/**
- * The alert trigger log: one row each time an alert fired, with the mark that fired it.
- *
- * Retention is an owner setting (`NOTIFY_ALERT_TRIGGER_LOG_DAYS`). Blank means no log is written and the read refuses
- * `notify.alert_trigger_log_retention_unset`; the alert still fires, because the log is a record of a delivery, not the delivery.
- * A fire is keyed by the alert id and its number (`seq`: 1 for a one-shot alert, the fire count plus one for a repeating one), so
- * recording is idempotent: a sweep that retries after a crash writes the same fire once.
- */
-
 import type { Sql } from 'postgres';
 import type { AlertCondition, PriceAlert } from './types.js';
 
@@ -14,25 +5,19 @@ export const NOTIFY_ALERT_TRIGGER_LOG_RETENTION_UNSET = 'notify.alert_trigger_lo
 
 export type AlertTrigger = {
   readonly alertId: string;
-  /** Which fire of the alert this is, from 1. */
   readonly seq: number;
   readonly userId: string;
   readonly marketId: string;
-  /** What the alert asked for when it fired, so a later edit does not rewrite history. */
   readonly condition: AlertCondition;
   readonly targetPrice: string;
-  /** Decimal string: the mark that fired it. */
   readonly markPrice: string;
   readonly firedAt: Date;
   readonly notificationId: string | null;
 };
 
 export interface AlertTriggerLog {
-  /** Record a fire once. A second record of the same alert and number is ignored. */
   record(trigger: AlertTrigger): Promise<void>;
-  /** The person's triggers, newest first, optionally for one alert, none older than `since`. */
   list(userId: string, opts: { alertId?: string; since: Date; limit: number }): Promise<readonly AlertTrigger[]>;
-  /** Drop every row older than `before`. Returns how many. */
   prune(before: Date): Promise<number>;
 }
 
@@ -99,7 +84,6 @@ const mapTrigger = (r: TriggerRow): AlertTrigger => ({
   notificationId: r.notification_id,
 });
 
-/** Postgres engine. Migration `0022_notify_alert_frequency.sql` (it replaced `alert_triggers`, keyed by alert id alone). */
 export class PostgresAlertTriggerLog implements AlertTriggerLog {
   constructor(private readonly sql: Sql) {}
 

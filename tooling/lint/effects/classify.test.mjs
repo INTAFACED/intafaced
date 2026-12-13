@@ -1,5 +1,3 @@
-// The effects classifier: it reads an effect's callback past nested brackets and sorts it by what it does, and keeps the
-// desk's paths apart for the redesign.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DESK, KINDS, MOVES, bodyOf, classify, kindOf } from './classify.mjs';

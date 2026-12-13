@@ -15,10 +15,6 @@ vi.mock('@/lib/founder-session', () => ({
   }),
 }));
 
-/**
- * BFF gate + not-wired contract for /api/operator-tools.
- */
-
 const ORIGINAL = { ...process.env };
 const AUTH_HEADERS = {};
 const FOUNDER_COOKIE = '__Host-intafaced-admin=sealed-test-session';

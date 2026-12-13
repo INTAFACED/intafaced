@@ -8,7 +8,6 @@ import type { AccountControlResult } from '@intafaced/contracts';
 import { ReadProblem } from './blocker-panel';
 import { ApprovalsHistory } from './approvals-history';
 
-/** Panel (a): what the service says about one account right now, and its restriction history. Each half has its own state. */
 export function ApprovalsAccount(props: {
   userId: string;
   state: Outcome<{ readonly state: AccountControlState | null }>;

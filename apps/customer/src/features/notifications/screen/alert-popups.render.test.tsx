@@ -55,7 +55,6 @@ it('a fired alert pops up with its text and the alert tone, once across two open
       createdAt: new Date().toISOString(),
     },
   ];
-  // Two tabs, each with its own scheduler, as two browser tabs have.
   const tabs = [tab(), tab()];
   for (const { root } of tabs) {
     env.current = { userId: 'u1', api: {}, poller: createPoller() };

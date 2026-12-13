@@ -1,5 +1,3 @@
-// volt-room: /bank/business/bills
-// volt-room: /bank/business/bill
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
 import { Button, DateInput } from '@intafaced/ui/lit';
@@ -36,17 +34,6 @@ import {
 } from '@intafaced/contracts/bank-business-bills-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
 
-/**
- * A business pays its suppliers' bills (J-bank-20; BK-bill-01 to BK-bill-03), on the flow template.
- *
- * `/bank/business/bills`: in Business mode, the business picked in the account menu: its bill inbox (by approval status,
- * then due date), the upload, pre-approved vendors and Bill Pay limits. `/bank/business/bill?id=`: one bill: the review of
- * what it says, a possible duplicate, its approvals, paying or scheduling it with a split, and each payment's answer.
- *
- * The business's money is the partner bank's. Paying a bill is one instruction to the partner, sent once; a split is the
- * business's own record beside it; nothing is posted to INTAFACED's own books. Every check is the bank's: this page shows
- * what the bank reports and the refusals it gives, by name.
- */
 const copy = defineCopy('money.business-bills', {
   title: 'Bills',
   description: 'Your suppliers’ bills: the inbox, approvals and payments',
@@ -195,7 +182,6 @@ function signedOutState(t: T, path: string): RoomState {
   };
 }
 
-/** One read of the bank; while a reload of the same read is on its way the last answer stays on screen. */
 function useBank<S>(
   procedure: AppProcedure,
   input: unknown,
@@ -220,7 +206,6 @@ function useBank<S>(
   return read;
 }
 
-/** A change through the bank: the refusal it gives is kept to show, and every read reloads after it. */
 function useChange(after: () => void) {
   const { api } = useSession();
   const [busy, setBusy] = useState(false);
@@ -264,7 +249,6 @@ function paymentStatus(p: BusinessBillPayment, label: string, t: T): string {
   return t(`pay_${p.status}`);
 }
 
-/** The business picked in the account menu, its partner figure, and the room's state. */
 function useBusiness(path: string, t: T) {
   const { userId, profiles } = useSession();
   const business = profiles.business;
@@ -298,7 +282,6 @@ async function base64Of(file: File): Promise<string> {
   return btoa(raw);
 }
 
-/** `/bank/business/bills`. */
 export function BusinessBillsRoom() {
   const { t } = copy.useCopy();
   const { accountId, o, state, reloadTop } = useBusiness('/bank/business/bills', t);
@@ -496,7 +479,6 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
   );
 }
 
-/** `/bank/business/bill?id=`. */
 export function BusinessBillRoom({ search }: { search: string }) {
   const { t } = copy.useCopy();
   const id = new URLSearchParams(search).get('id');

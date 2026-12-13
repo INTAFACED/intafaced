@@ -1,14 +1,3 @@
-/**
- * Unit card — operatorDeliveries refuses unpublished page size (never invent 50)
- *
- * 1. Promise: omit / NaN / 0 throws notify.operator_deliveries_limit_unset.
- *    Owner-explicit 50 still pages. Zod still caps 1..200.
- * 2. Break: `limit ?? 50` / `operatorDeliveryOutcomes(limit = 50)` publishes
- *    a 50-row ops page nobody asked for.
- * 3. Done bar: unset throws NotifyOperatorDeliveriesLimitUnsetError; 50 is allowed
- * 4. Class N
- * 5. Paths: services/svc-notify/src/notify-service.ts, router.ts
- */
 import { describe, expect, it } from 'vitest';
 import {
   NotifyOperatorDeliveriesLimitUnsetError,

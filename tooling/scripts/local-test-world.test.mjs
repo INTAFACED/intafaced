@@ -1,6 +1,3 @@
-// Proves, without starting or touching anything: the test-world script refuses outside the local
-// test stack, and its planning functions (welcome credits, founder pick, friend replies) are
-// idempotent and skip the right accounts. Run: node tooling/scripts/local-test-world.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
@@ -135,7 +132,7 @@ import {
 } from './local-test-world.mjs';
 import { LOCAL_TEST_DEVICE_KEY } from './local-test-device.mjs';
 
-delete process.env.LOCAL_STACK_STATE; // the checks below assume the default state folder unless they pass an env
+delete process.env.LOCAL_STACK_STATE;
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), 'local-test-world.mjs');
 const run = (home, args) => spawnSync(process.execPath, [script, ...args], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
@@ -145,7 +142,6 @@ const state = join(home, '.intafaced', 'local-test-stack');
 const marker = (extra = {}) => JSON.stringify({ kind: 'intafaced-local-test-stack', ports: { edge: 14500, ledger: 14501 }, ...extra });
 const refuses = (fn, re) => assert.throws(fn, (e) => e instanceof GuardError && re.test(e.message));
 try {
-  // Guard: no marker, bad marker, foreign host, foreign port, non-http.
   const here = (urls) => () => assertLocalTarget({ home, urls });
   refuses(here(['http://127.0.0.1:14500']), /marker .* not found/);
   mkdirSync(state, { recursive: true });
@@ -163,7 +159,6 @@ try {
   writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), marker({ database: { host: 'db.prod.example' } }));
   refuses(here(['http://127.0.0.1:14500']), /database host/);
 
-  // Guard through the real CLI: refuses (exit 1) with no marker, before any network or database use.
   const empty = mkdtempSync(join(tmpdir(), 'local-test-world-empty-'));
   for (const cmd of ['watch', 'seed', 'status']) {
     const r = run(empty, [cmd]);
@@ -172,14 +167,12 @@ try {
   }
   rmSync(empty, { recursive: true, force: true });
 
-  // Skipped accounts.
   assert.equal(isSkippedAccount('test-market-maker'), true);
   assert.equal(isSkippedAccount('test_market_maker'), true);
   assert.equal(isSkippedAccount('test_taker'), true);
   assert.equal(isSkippedAccount('Luffy'), false);
   assert.equal(isSkippedAccount('test_friend'), false);
 
-  // Welcome plan: only ledger assets, skips the maker, idempotent once done.
   const users = [
     { id: '11111111-1111-4111-8111-111111111111', handle: 'Luffy', email: 'l@example.com', createdAt: '2026-10-13 17:23:43' },
     {
@@ -195,7 +188,7 @@ try {
       createdAt: '2026-10-13 18:00:00',
     },
   ];
-  const ledgerAssets = ['USDT', 'BTC', 'USD']; // ETH not in the ledger -> not credited
+  const ledgerAssets = ['USDT', 'BTC', 'USD'];
   const first = pendingWelcomes({ users, ledgerAssets, done: new Set() });
   assert.deepEqual(
     first.map((w) => `${w.handle}:${w.asset}:${w.amount}`),
@@ -205,17 +198,15 @@ try {
   assert.equal(welcomeRef('u', 'BTC'), 'welcome-u-BTC');
   assert.ok(first.every((w) => !w.handle.startsWith('test_market_maker')));
   const done = new Set(first.map((w) => doneKey(w.userId, w.asset)));
-  assert.deepEqual(pendingWelcomes({ users, ledgerAssets, done }), []); // idempotent
+  assert.deepEqual(pendingWelcomes({ users, ledgerAssets, done }), []);
   const withEth = pendingWelcomes({ users: [users[0]], ledgerAssets: [...ledgerAssets, 'ETH'], done });
   assert.deepEqual(
     withEth.map((w) => w.asset),
     ['ETH'],
-  ); // a newly listed asset is picked up once
+  );
   assert.deepEqual(Object.keys(WELCOME_AMOUNTS), ['USDT', 'BTC', 'ETH']);
-  // Refs fit local:fund's --ref rule (letters, digits, dashes; 4-64 chars).
   for (const w of first) assert.match(w.ref, /^[A-Za-z0-9-]{4,64}$/);
 
-  // Founder = newest non-test user, never a test account.
   assert.equal(pickFounder(users).handle, 'Luffy');
   assert.equal(pickFounder([users[1], users[2]]), null);
   const newer = { id: '44444444-4444-4444-8444-444444444444', handle: 'Anna', email: 'a@example.com', createdAt: '2026-10-14 09:00:00' };
@@ -223,7 +214,6 @@ try {
   assert.match(seedTransferId(users[0].id, 2), /^world-seed-11111111-2$/);
   assert.ok(seedTransferId(users[0].id, 1).length >= 8 && seedTransferId(users[0].id, 1).length <= 64);
 
-  // Friend replies: only past the cursor, never to self, never twice.
   const friendId = users[2].id;
   const incoming = [
     { seq: 10, txId: 'aaaaaaaa-0000-4000-8000-000000000001', fromUserId: users[0].id, asset: 'USDT', amount: '5' },
@@ -244,8 +234,6 @@ try {
     [],
   );
 
-  // The two stand-in operators (local-test-gates.mjs) get no welcome funds and are never picked as the founder.
-  // The local test founder pair is also not a customer.
   assert.equal(isSkippedAccount('local_test_operator_a'), true);
   assert.equal(isSkippedAccount('local_test_operator_b'), true);
   assert.equal(isSkippedAccount('local_test_operators_real_person'), false);
@@ -261,18 +249,15 @@ try {
   );
   assert.deepEqual(pendingWelcomes({ users: [{ id: 'o', handle: 'local_test_operator_b' }], ledgerAssets: ['USDT'], done: new Set() }), []);
 
-  // ── populate: state folder selection ────────────────────────────────────────
   assert.equal(stackStateDir('/h', {}), '/h/.intafaced/local-test-stack');
   assert.equal(stackStateDir('/h', { LOCAL_STACK_STATE: '/x/s3' }), '/x/s3');
   assert.throws(() => stackStateDir('/h', { LOCAL_STACK_STATE: 'relative/dir' }), GuardError);
-  assert.throws(() => stackStateDir('/h', { LOCAL_STACK_STATE: '  ' }), GuardError); // a typo never falls back to the default
-  // The guard reads the selected folder's marker, not the default one.
+  assert.throws(() => stackStateDir('/h', { LOCAL_STACK_STATE: '  ' }), GuardError);
   const other = mkdtempSync(join(tmpdir(), 'local-test-world-other-'));
   writeFileSync(join(other, 'LOCAL-TEST-STACK.json'), marker());
   assert.ok(assertLocalTarget({ home: '/nowhere', urls: ['http://127.0.0.1:14500'], env: { LOCAL_STACK_STATE: other } }).marker);
   assert.throws(() => assertLocalTarget({ home: '/nowhere', urls: ['http://127.0.0.1:14500'], env: {} }), GuardError);
   rmSync(other, { recursive: true, force: true });
-  // Funding runs from the checkout that started a non-default stack, else from this one.
   const fb = '/this/local-test-stack.mjs';
   assert.equal(pickStackScript({ marker: { repo: '/r' }, env: {}, fallback: fb, exists: () => true }), fb);
   assert.equal(
@@ -282,7 +267,6 @@ try {
   assert.equal(pickStackScript({ marker: { repo: '/r' }, env: { LOCAL_STACK_STATE: '/x' }, fallback: fb, exists: () => false }), fb);
   assert.equal(pickStackScript({ marker: { repo: 'rel' }, env: { LOCAL_STACK_STATE: '/x' }, fallback: fb, exists: () => true }), fb);
 
-  // ── populate: the CLI refuses outside the local stack, before any network use ──
   const emptyP = mkdtempSync(join(tmpdir(), 'local-test-world-empty-p-'));
   for (const args of [['populate'], ['populate', '--dry-run'], ['populate', '--verify']]) {
     const r = run(emptyP, args);
@@ -292,14 +276,12 @@ try {
   assert.equal(run(emptyP, ['populate', '--bogus']).status, 2);
   assert.equal(run(emptyP, ['populate', '--only', 'nope']).status, 2);
   rmSync(emptyP, { recursive: true, force: true });
-  // With a valid marker, --dry-run prints the plan and changes nothing.
   writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), marker({ ports: { edge: 14500, ledger: 14501, identity: 14502, bank: 14509 } }));
   const dry = run(home, ['populate', '--dry-run']);
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /dry run, nothing is changed/);
   assert.match(dry.stdout, /Savings \(test\)/);
 
-  // ── populate: login note parsing never needs the password in output ──
   assert.deepEqual(parseLoginFile('LOCAL TEST ONLY\nEmail: a@local-test.invalid\nPassword: s3cr3t-Value\nEnter email and password'), {
     email: 'a@local-test.invalid',
     password: 's3cr3t-Value',
@@ -308,7 +290,6 @@ try {
   assert.equal(parseLoginFile('Password: x\n'), null);
   assert.equal(parseLoginFile(''), null);
 
-  // ── populate: stable business keys ──
   const u1 = populateUuid('earn-a');
   assert.match(u1, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(populateUuid('earn-a'), u1);
@@ -317,15 +298,14 @@ try {
   for (const t of POPULATE_TRANSFERS) {
     const id = populateTransferId('xfer', uid, t.n);
     assert.ok(id.startsWith(POPULATE_PREFIX) && id.length >= 8 && id.length <= 64, id);
-    assert.equal(id, populateTransferId('xfer', uid, t.n)); // a rerun sends the same key
+    assert.equal(id, populateTransferId('xfer', uid, t.n));
   }
   assert.notEqual(populateTransferId('in', uid, 1), populateTransferId('out', uid, 1));
   assert.equal(new Set(POPULATE_TRANSFERS.map((t) => populateTransferId('xfer', uid, t.n))).size, POPULATE_TRANSFERS.length);
 
-  // ── populate: spaces and internal transfers ──
-  assert.ok(POPULATE_SPACES.every((s) => s.name.endsWith('(test)'))); // every name says it is test data
+  assert.ok(POPULATE_SPACES.every((s) => s.name.endsWith('(test)')));
   assert.equal(planSpaces([]).length, POPULATE_SPACES.length);
-  assert.equal(planSpaces(POPULATE_SPACES.map((s) => ({ name: s.name }))).length, 0); // idempotent
+  assert.equal(planSpaces(POPULATE_SPACES.map((s) => ({ name: s.name }))).length, 0);
   assert.deepEqual(
     planSpaces([{ name: 'Savings (test)' }]).map((s) => s.key),
     ['travel', 'rainy', 'btc'],
@@ -343,22 +323,20 @@ try {
   assert.deepEqual(
     tp.skipped.map((t) => t.n),
     [4],
-  ); // the "rainy" space does not exist yet
+  );
   assert.match(tp.skipped[0].reason, /rainy/);
   assert.equal(planInternalTransfers({ userId: uid, spaces: [] }).plan.length, 0);
-  assert.ok(POPULATE_FRIEND_TO_USER.every((t) => /^\d+(\.\d+)?$/.test(t.amount))); // amounts are decimal strings
+  assert.ok(POPULATE_FRIEND_TO_USER.every((t) => /^\d+(\.\d+)?$/.test(t.amount)));
 
-  // ── populate: decimal math has no floats ──
   assert.equal(toScaled('64739.78', 8), 6473978000000n);
   assert.equal(fromScaled(6473978000000n, 8), '64739.78');
   assert.equal(fromScaled(toScaled('0.00042', 18), 18), '0.00042');
-  assert.equal(shiftPrice('64739.78', 500, 0), '67976'); // +5%, floored to whole units
+  assert.equal(shiftPrice('64739.78', 500, 0), '67976');
   assert.equal(shiftPrice('64739.78', -500, 0), '61502');
   assert.equal(shiftPrice('64739.78', -1000, 2), '58265.8');
   assert.throws(() => toScaled('1e5', 8));
   assert.throws(() => toScaled('abc', 8));
 
-  // ── populate: alerts ──
   const marks = { 'BTC/USDT': { marketId: 'm-btc', last: '64739.78' }, 'ETH/USDT': { marketId: 'm-eth', last: '2600.5' } };
   const al = planAlerts({ marks, existing: [], wanted: POPULATE_ALERTS });
   assert.deepEqual(
@@ -366,17 +344,15 @@ try {
     ['BTC/USDT:above:67976', 'BTC/USDT:below:61502', 'ETH/USDT:above:2730'],
   );
   const al2 = planAlerts({ marks, existing: [{ marketId: 'm-btc', direction: 'above', targetPrice: '67976' }], wanted: POPULATE_ALERTS });
-  assert.equal(al2.length, 2); // idempotent: the existing one is not planned again
-  assert.deepEqual(planAlerts({ marks: {}, existing: [], wanted: POPULATE_ALERTS }), []); // no price, no invented alert
+  assert.equal(al2.length, 2);
+  assert.deepEqual(planAlerts({ marks: {}, existing: [], wanted: POPULATE_ALERTS }), []);
 
-  // ── populate: academy progress is partial and never the whole path ──
   const req = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
   assert.deepEqual(planAcademyProgress({ requiredItemSlugs: req }), ['a', 'b', 'c', 'd']);
-  assert.deepEqual(planAcademyProgress({ requiredItemSlugs: ['a', 'b'], take: 9 }), ['a']); // always leaves one undone
+  assert.deepEqual(planAcademyProgress({ requiredItemSlugs: ['a', 'b'], take: 9 }), ['a']);
   assert.deepEqual(planAcademyProgress({ requiredItemSlugs: [] }), []);
   assert.ok(ACADEMY_PATHS.every((x) => ['foundations', 'markets', 'builder', 'sovereign'].includes(x)));
 
-  // ── populate: resting order sits under the market and respects precision and minimums ──
   const ord = planRestingBuy({
     last: '64739.78',
     bpsBelow: 1000,
@@ -401,7 +377,6 @@ try {
     }),
   );
 
-  // ── populate: summaries and arguments ──
   const sum = summarizeResults([
     { room: 'bank', item: 'a', status: 'created' },
     { room: 'bank', item: 'b', status: 'refused' },
@@ -420,7 +395,6 @@ try {
   assert.equal(VERIFY_READS.find((r) => r.proc === 'notify.list').count({ items: [1, 2] }), 2);
   assert.equal(VERIFY_READS.find((r) => r.proc === 'mine').count(null), 0);
 
-  // ── populate: merchant portal, through the product doors, never a minted scope ──
   const userId = '11111111-1111-4111-8111-111111111111';
   const inviteeId = '22222222-2222-4222-8222-222222222222';
   assert.equal(publishedStarterFeeBps({}), null);
@@ -496,12 +470,10 @@ try {
   assert.deepEqual(filled.actions, []);
   assert.equal(merchantInvoiceId(userId, 1), merchantInvoiceId(userId, 1));
 
-  // ── populate: settlement, payout request and dispute read first and never repeat ──
   assert.equal(utcDayLabel('2026-10-17T23:59:59.000Z'), '2026-10-17');
   assert.equal(utcDayLabel('2026-10-18T01:00:00+08:00'), '2026-10-17');
   assert.equal(utcDayLabel('nope'), null);
   const seedPay = (n, status, createdAt, capturedAmount = '1') => ({ id: merchantPaymentId(userId, n), status, createdAt, capturedAmount });
-  // Only the spec payments that reach captured count; a failed or refunded one never opens a window.
   assert.deepEqual(
     merchantSettlementWindows(userId, [
       seedPay(3, 'captured', '2026-10-17T10:00:00Z'),
@@ -551,7 +523,6 @@ try {
   );
   assert.equal(MERCHANT_PAYOUT_FALLBACK_RAIL, 'crypto-native');
 
-  // Refund: 3.00 of the 18.00 payment 10, once. A recorded refund of that size is EXISTS on the rerun.
   assert.equal(MERCHANT_REFUND.amount, '3.00');
   assert.equal(MERCHANT_REFUND.n, 10);
   const rfPay = (status, refundedAmount = '0') => ({ id: merchantPaymentId(userId, 10), status, refundedAmount });
@@ -561,7 +532,6 @@ try {
   assert.equal(rfFirst.refundId, merchantRefundId(userId, 10), 'the retry key is fixed, so a rerun cannot book a second refund');
   assert.notEqual(rfFirst.refundId, merchantRefundId(userId, 5), 'not the id of the fully refunded seed payment');
   assert.equal(planMerchantRefund({ userId, payments: [rfPay('captured')] }).kind, 'refund');
-  // A refund the rail refused is reversed and its id is spent: only the next attempt gets a new, stable id.
   assert.equal(merchantRefundAttemptId(userId, 10, 1), merchantRefundId(userId, 10));
   assert.equal(merchantRefundAttemptId(userId, 10, 2), `${merchantRefundId(userId, 10)}-r2`);
   assert.equal(planMerchantRefund({ userId, payments: [rfPay('settled')], attempt: 2 }).refundId, merchantRefundAttemptId(userId, 10, 2));
@@ -569,7 +539,6 @@ try {
   assert.equal(planMerchantRefund({ userId, payments: [rfPay('created')] }).kind, 'skip');
   assert.equal(planMerchantRefund({ userId, payments: [] }).kind, 'skip');
 
-  // Saved destination: a well-formed 0x + 40 hex ref on the crypto rail; any saved row on that rail is EXISTS.
   assert.equal(MERCHANT_PAYOUT_DESTINATION.railId, MERCHANT_PAYOUT_FALLBACK_RAIL);
   assert.equal(MERCHANT_PAYOUT_DESTINATION.kind, 'crypto');
   assert.match(MERCHANT_PAYOUT_DESTINATION.ref, /^0x[0-9a-f]{40}$/);
@@ -579,7 +548,6 @@ try {
     planPayoutDestination({ destinations: [{ railId: 'crypto-native', kind: 'crypto', destinationMasked: '0x..' }] }).kind,
     'exists',
   );
-  // J-merchant-02 #5: only an active destination is ready; a held one is waited out, an unverified one is left alone.
   const onRail = (state, activatesAt = null) => [
     { railId: 'crypto-native', kind: 'crypto', destinationMasked: '0x..', state, activatesAt },
   ];
@@ -591,8 +559,6 @@ try {
   });
   assert.equal(planPayoutDestination({ destinations: onRail('unverified') }).kind, 'unverified');
 
-  // Payout stage: request, then the second person decides, then the owner sends; a sent payout is never redone.
-  // Only the settlement of the payout window is paid; an older posted window (held down by the dispute) is left alone.
   const stSettled = [dsPosted];
   const stWin = { window: '2026-10-17' };
   assert.equal(MERCHANT_PAYOUT_PAYMENT_N, 9);
@@ -611,7 +577,6 @@ try {
   assert.equal(stage([stPending]), 'decide');
   assert.equal(stage([{ ...stPending, checkerUserId: 'u2' }]), 'founders');
   assert.equal(stage([{ ...stPending, status: 'approved' }]), 'send');
-  // An approval the payout already consumed (admitted, then refused by a later guard) resumes the send; it never files a new request.
   assert.equal(stage([{ ...stPending, status: 'consumed' }]), 'send');
   assert.equal(
     stage([
@@ -624,7 +589,6 @@ try {
   assert.equal(stage([{ ...stPending, status: 'expired' }]), 'request');
   assert.equal(stage([{ ...stPending, settlementId: 'other' }]), 'request');
 
-  // The second person: invited, then accepted, then only a role that can approve payouts decides. Roles are never changed.
   assert.equal(MERCHANT_CHECKER_ROLE, 'finance');
   assert.equal(planPayoutChecker({ members: [], checkerUserId: 'op-b' }).kind, 'invite');
   assert.equal(
@@ -644,7 +608,6 @@ try {
     'unavailable',
   );
 
-  // LOCAL TEST tiers: agreed values, defined by id and name, assigned once; only populate's own tier is ever defined again.
   assert.deepEqual(
     MERCHANT_TIERS.map((t) => [t.tier.id, t.tier.name, t.assign]),
     [
@@ -666,8 +629,6 @@ try {
     [tier2.approvalThresholds[0].amount, tier2.founderThresholds[0].amount, tier2.caps[0].limit, tier2.caps[1].limit],
     ['100', '5000', '5000', 5000],
   );
-  // Merchant controls are required on the stack: both tiers cap one payment, a day and a month in USDT, and the assigned
-  // one carries a TEST fee, or the TEST DATA payments are refused.
   for (const t of [tier1, tier2])
     assert.deepEqual(
       t.caps.filter((c) => /intake|per_payment/.test(c.kind)).map((c) => [c.kind, c.assetCode]),
@@ -677,7 +638,6 @@ try {
         ['monthly_intake', 'USDT'],
       ],
     );
-  // Amounts compare as scaled integers (two decimals), never as JS numbers.
   const cents = (v) => {
     const [whole, frac = ''] = String(v).split('.');
     return BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
@@ -688,7 +648,6 @@ try {
     'every TEST DATA payment fits one payment',
   );
   assert.equal(MERCHANT_TIER_PRICING_RULE.assetCode, 'USDT');
-  // The fee layer's key is a business key over the tier, the version and the rules: a changed TEST rule is a new change.
   const rules = [MERCHANT_TIER_PRICING_RULE];
   assert.equal(tierPricingLayerRequestId(tier1.id, '0', rules), tierPricingLayerRequestId(tier1.id, '0', rules));
   assert.notEqual(tierPricingLayerRequestId(tier1.id, '0', rules), tierPricingLayerRequestId(tier1.id, '1', rules));
@@ -760,7 +719,6 @@ try {
     archetypeId: 'standard',
   });
 
-  // Refusals keep the service's words and name the cause for the step-up codes.
   assert.match(describeMoneyRefusal('A fresh confirmation is required. Confirm again. [FORBIDDEN]'), /^auth\.step_up_required/);
   assert.match(describeMoneyRefusal('This confirmation timed out. Confirm again. [FORBIDDEN]'), /^auth\.step_up_expired/);
   assert.match(describeMoneyRefusal('Your role on this merchant does not allow payout.send [FORBIDDEN]'), /^pay\.role_not_allowed/);
@@ -818,8 +776,6 @@ try {
     'skip',
   );
   assert.equal(planMerchantDispute({ userId, merchantId: dsMId, payments: [], existing: null }).kind, 'skip');
-  // The approval binding matches svc-pay fraudOpenDisputeFields + payActionPayloadHash (approval-bindings.ts, #5010):
-  // reason (trimmed) and the disputed flag are bound, in this key order.
   assert.equal(OPEN_DISPUTE_ACTION, 'pay.fraud_open_dispute');
   const boundDispute = { ...disputeFields, reasonCode: MERCHANT_DISPUTE.reasonCode, markPaymentDisputed: true };
   assert.deepEqual(Object.keys(openDisputeApprovalFields(boundDispute)), [
@@ -841,7 +797,6 @@ try {
     disputeHash,
     'trimmed like svc-pay',
   );
-  // Pinned vector: computed once from svc-pay's field order, so a key-order or encoding drift fails here.
   assert.equal(
     openDisputePayloadHash({
       disputeId: 'd-1',
@@ -858,7 +813,6 @@ try {
   assert.match(dsDsql, /action_type = 'pay\.fraud_open_dispute'/);
   assert.match(dsDsql, /status IN \('PENDING', 'APPROVED'\)/);
   assert.throws(() => openDisputeApprovalSql("x' OR 1=1 --"), /not sha256/);
-  // Pair approval: no proposal without two distinct approvers; an open dsRow is dsReused, never filed twice.
   const dsPairA = { userId: 'op-a' };
   const dsPairB = { userId: 'op-b' };
   const dsBase = { actionType: OPEN_DISPUTE_ACTION, payloadHash: disputeHash, policyVersion: 'v1', missing: 'no pair' };
@@ -887,7 +841,6 @@ try {
     true,
   );
 
-  // ── live KYB: hash field set matches svc-pay, and an open proposal is not filed again ──
   const identityHash = `sha256:${'ab'.repeat(32)}`;
   const merchantId = '33333333-3333-4333-8333-333333333333';
   const fields = kybDecideApprovalFields({ merchantId, decision: 'approved', identityHash });
@@ -1042,8 +995,6 @@ try {
   assert.equal(planEmailConfirm({ emailVerified: false, outboxText: '', email: 'owner@example.com' }).token, null);
   assert.equal(localEmailOutboxPath({ LOCAL_STACK_STATE: '/tmp/stack-state' }, '/tmp/home'), '/tmp/stack-state/email-outbox.log');
 
-  // ── Owner second factor: login with TOTP, outbox link, enrolment store ───
-  // Every scripted sign-in presents the stack's one TEST browser key (local-test-device.mjs), as the journeys' browser does.
   const deviceKey = LOCAL_TEST_DEVICE_KEY;
   assert.deepEqual(loginRequestBody({ email: 'o@x.invalid', password: 'pw' }), { identifier: 'o@x.invalid', password: 'pw', deviceKey });
   assert.deepEqual(loginRequestBody({ email: 'o@x.invalid', password: 'pw' }, ''), {
@@ -1057,7 +1008,6 @@ try {
     deviceKey,
     totpCode: '123456',
   });
-  // The exact line identity's local-outbox mail writes for an email-confirm (localMailLine).
   const realLine = `LOCAL-TEST purpose=email-confirm email=owner@example.com expires=2026-10-18T00:10:00.000Z link=confirmEmail?token=${encodeURIComponent('Zx-_9+/=')}\n`;
   assert.equal(readLatestEmailConfirmToken(realLine, 'OWNER@example.com'), 'Zx-_9+/=');
   assert.equal(readLatestEmailConfirmToken(realLine + realLine.replace('Zx-_9', 'newer'), 'owner@example.com'), 'newer+/=');
@@ -1099,7 +1049,6 @@ try {
       assert.match(saved.label, /LOCAL TEST/);
       assert.equal(saved.secret, 'PENDINGSECRET0000');
       assert.equal(saved.pendingSecret, undefined);
-      // step 100 is spent: the next login code must come from a later step.
       const code = await mk().nextCode();
       assert.equal(code, 'PENDINGSECRET0000:code');
       assert.equal(JSON.parse(readFileSync(file, 'utf8')).lastStep, 101);
@@ -1109,7 +1058,6 @@ try {
     }
   }
   {
-    // F1: the clock moves across a 30 s boundary while the code is being made; code and step must agree.
     let clock = 50 * 30_000 + 29_900;
     const out = await freshTotpCode({
       secret: 'S',
@@ -1226,8 +1174,6 @@ try {
     }
   }
 
-  // Operator pair: the signed-in subject must be the operator the pair names before any elevated token is used, and
-  // signing in writes no second credentials file.
   {
     const d = mkdtempSync(join(tmpdir(), 'world-op-pair-'));
     try {
@@ -1283,8 +1229,6 @@ try {
     }
   }
 
-  // open-dispute (journey tests): the dispute id is the payment's business key, the reason is labelled LOCAL-TEST and
-  // fits svc-pay's 64 characters, the amount is the payment's own captured amount, and a second run opens nothing.
   {
     const pay = '0a1b2c3d-0000-4000-8000-00000000000a';
     const merchantId = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -1320,11 +1264,6 @@ try {
   rmSync(home, { recursive: true, force: true });
 }
 
-// ── The merchant setup, driven on a scripted stack ──────────────────────────────────────────────────────────────────────
-// Each test below calls the populate code with stand-ins for what it reaches outside itself (ctx.deps: the Edge, the
-// gates module, psql, the outbox, the clock) and asserts the requests it sends, in which order, with which bearer, and
-// what it records and writes.
-
 const jwtOf = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
 const claimsOf = (token) => {
   try {
@@ -1350,11 +1289,6 @@ const MAIN_LOGIN = { email: 'main@local-test.invalid', password: 'pw-main-test' 
 const CONFIRM_TOKEN = 'CONFIRM+token/1';
 const KYB_IDENTITY_HASH = `sha256:${'ab'.repeat(32)}`;
 
-/**
- * A scripted LOCAL TEST stack: one state, one router that answers every door the merchant setup uses, and the gates and
- * psql stand-ins. `calls` holds every request in order: { src: 'edge' | 'gates-edge' | 'gates' | 'psql', door, input, bearer }.
- * `over[door]` answers a door for one scenario (return undefined to fall through to the default answer).
- */
 function scriptedWorld({ kyb = 'stub', operators = true, founders = null, over = {}, state: seed = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'world-merchant-'));
   const p = stackPaths(dir, { LOCAL_STACK_STATE: join(dir, 'state') });
@@ -1627,7 +1561,6 @@ const indexes = (w, door) => w.calls.map((c, i) => (c.door === door ? i : -1)).f
 const lastIndex = (w, door) => Math.max(-1, ...indexes(w, door));
 const FORBIDDEN_WORDS = ['pnpm local:founder', 'grant law unpublished', 'bps (published)', '.env.founder-secrets.local'];
 
-/** Records every fs call of the given names while fn runs: [name, firstArg]. */
 async function watchFs(names, fn) {
   const fsMod = (await import('node:fs')).default;
   const real = Object.fromEntries(names.map((n) => [n, fsMod[n]]));
@@ -1674,21 +1607,18 @@ test('populate merchant: a new owner is confirmed, enrolled and verified, then s
     const records = last.results;
     assert.equal(records.filter((r) => r.status === 'error').length, 0, JSON.stringify(records));
 
-    // The main test account signs in with its password only, and nothing of the merchant runs on it.
     const logins = ownerSends(w, 'identity auth.login');
     assert.equal(logins[0].input.identifier, MAIN_LOGIN.email);
     assert.equal('totpCode' in logins[0].input, false, 'the main test account signs in with a password only');
     for (const c of w.calls.filter((c) => c.src === 'edge' && c.bearer))
       assert.notEqual(claimsOf(c.bearer)?.sub, W.main, `${c.door} never runs on the main test account`);
 
-    // The owner is its own LOCAL TEST account; its credentials are on disk before it is registered.
     const register = ownerSends(w, 'identity auth.register');
     assert.equal(register.length, 1);
     assert.equal(register[0].input.handle, MERCHANT_OWNER.handle);
     assert.equal(w.st.fileAtRegister?.account?.password, register[0].input.password, 'credentials are written before the register call');
     assert.equal(w.st.fileAtRegister.account.email, MERCHANT_OWNER.email);
 
-    // Email: asked for and confirmed through identity's own doors, with the link from the outbox; no SQL writes anything.
     const confirm = ownerSends(w, 'identity auth.confirmEmail');
     assert.deepEqual(
       confirm.map((c) => c.input),
@@ -1702,7 +1632,6 @@ test('populate merchant: a new owner is confirmed, enrolled and verified, then s
       false,
     );
 
-    // Second factor: enrolled, written down before it is confirmed, kept in merchant-owner.json (mode 600), never deleted.
     assert.ok(w.at('identity totp.enrol') < w.at('identity totp.confirm'));
     assert.equal(w.st.fileAtConfirm.pendingSecret, OWNER_TOTP_SECRET, 'the secret is written down before it is confirmed');
     const held = JSON.parse(readFileSync(w.p.merchantOwner, 'utf8'));
@@ -1722,7 +1651,6 @@ test('populate merchant: a new owner is confirmed, enrolled and verified, then s
     const printed = [...out, ...records.map((r) => JSON.stringify(r)), readFileSync(w.p.log, 'utf8')].join('\n');
     assert.equal(printed.includes(OWNER_TOTP_SECRET), false, 'the TOTP secret is never printed, logged or recorded');
 
-    // Verification: the owner files its own request, and only that request is approved.
     const kyc = ownerSends(w, 'identity kyc.submit');
     assert.equal(kyc.length, 1);
     assert.equal(claimsOf(kyc[0].bearer).sub, W.owner);
@@ -1732,7 +1660,6 @@ test('populate merchant: a new owner is confirmed, enrolled and verified, then s
       [[W.owner]],
     );
 
-    // Signed in again (with a fresh TOTP code) after the email, the factor and the verification, before any pay door.
     const firstPay = w.calls.findIndex((c) => c.door.startsWith('pay '));
     const resign = w.calls.findIndex((c, i) => i > lastIndex(w, 'approvePending') && c.door === 'identity auth.login');
     assert.ok(resign > w.at('identity auth.confirmEmail'), 'confirm email, then sign in again');
@@ -1741,7 +1668,6 @@ test('populate merchant: a new owner is confirmed, enrolled and verified, then s
     assert.equal(typeof w.calls[resign].input.totpCode, 'string', 'the owner signs in with its second factor');
     assert.equal(claimsOf(w.calls[firstPay].bearer).mfa, true);
 
-    // Onboarding: create (the published starter fee), submit, decide, sign in again; only then the pay:read reads.
     const create = ownerSends(w, 'pay merchant.create');
     assert.equal(create.length, 1);
     assert.equal(create[0].input.pricing.feeBps, 150);
@@ -1754,7 +1680,6 @@ test('populate merchant: a new owner is confirmed, enrolled and verified, then s
     const afterKyb = w.calls.findIndex((c, i) => i > w.at('pay merchant.decideKybStub') && c.door === 'identity auth.login');
     assert.ok(afterKyb > 0 && afterKyb < rail, 'signs in again after KYB approval, before the reads');
 
-    // The tier is read before any payment; the money block runs once the catalogue is in place.
     assert.ok(w.at('pay merchantControl.tiers.list') < w.at('pay payment.create'), 'tiers are in place before the first payment');
     assert.ok(w.at('pay merchantOps.team.invite') > 0);
     assert.deepEqual(
@@ -1764,7 +1689,6 @@ test('populate merchant: a new owner is confirmed, enrolled and verified, then s
     assert.ok(w.at('pay fraud.getDispute') > lastIndex(w, 'pay merchantOps.team.invite'), 'the money block runs after the catalogue');
     assert.ok(w.at('pay merchantControl.approvals.list') > lastIndex(w, 'pay payment.create'));
 
-    // No path to a founder secrets file, and no stale instruction in anything it says.
     assert.equal(
       fsSeen.some(([, f]) => f.includes('.env.founder-secrets')),
       false,
@@ -1822,7 +1746,6 @@ test('populate merchant: live-only KYB is decided by the stack pair, then the ow
           false,
         );
       }
-      // admin:compliance is minted once for the first decider's own session, and used only for the binding and the decide.
       const compliance = w.minted.filter((m) => m.scopes.includes('admin:compliance'));
       assert.equal(compliance.length, 1);
       assert.equal(compliance[0].userId, ids[0]);
@@ -1830,7 +1753,6 @@ test('populate merchant: live-only KYB is decided by the stack pair, then the ow
       const bearerOf = (door) => kybCalls.filter((c) => c.door === door).map((c) => claimsOf(c.bearer)?.scopes ?? c.bearer);
       assert.deepEqual(bearerOf('pay kyb.decisionBinding'), [['admin:compliance']]);
       assert.deepEqual(bearerOf('pay merchant.decideKyb'), [['admin:compliance']]);
-      // The binding read, an open-approval read, one proposes, the other approves, then the decide consumes it.
       const order = kybCalls.map((c) => c.door).filter((d) => !d.endsWith('auth.login'));
       assert.deepEqual(order, [
         'pay kyb.decisionBinding',
@@ -1890,8 +1812,6 @@ test('populate merchant: with no KYB pair it stops before any proposal, and no m
     delete process.env.PAY_MERCHANT_STARTER_FEE_BPS;
     w.cleanup();
   }
-  // KYB still pending when the catalogue runs (the first decide was refused, the second finds no pair): the catalogue's
-  // money actions are skipped and the money block does not run.
   let stubCalls = 0;
   const later = scriptedWorld({
     kyb: 'live',
@@ -1982,7 +1902,6 @@ test("the owner's second factor is written down before it is confirmed, never pr
     const realLog = console.log;
     console.log = (...a) => printed.push(a.join(' '));
     try {
-      // Fresh: enrol, write down, confirm, adopt.
       let atConfirm = null;
       const a = scripted({
         'identity totp.enrol': () => okRes({ secret: OWNER_TOTP_SECRET, recoveryCodes: ['RC'] }),
@@ -1998,19 +1917,16 @@ test("the owner's second factor is written down before it is confirmed, never pr
       assert.equal(typeof atConfirm.pendingStep, 'number', 'the confirm step is written down before it is used');
       assert.equal(factor().secret, OWNER_TOTP_SECRET);
 
-      // Held: nothing is called again.
       const b = scripted({});
       assert.deepEqual(await ensureOwnerSecondFactor({ ...ctx, user: b.user, factor: factor() }), { ok: true, changed: false });
       assert.deepEqual(b.sent, []);
 
-      // Held, but the session has no second factor (stack reset): refused, nothing reset.
       const c = scripted({});
       c.user.token = jwtOf({ mfa: false });
       assert.equal((await ensureOwnerSecondFactor({ ...ctx, user: c.user, factor: factor() })).ok, false);
       assert.deepEqual(c.sent, []);
       assert.match(records.at(-1)[3], /populate never deletes it/);
 
-      // A factor whose secret populate does not hold: REFUSED, never a reset.
       const otherFile = join(dir, 'other.json');
       const d = scripted({ 'identity totp.enrol': () => noRes('Two-factor is already enrolled', 'CONFLICT', 409) });
       const fresh = new OwnerFactor({ file: otherFile, totp: () => '1' });
@@ -2018,14 +1934,12 @@ test("the owner's second factor is written down before it is confirmed, never pr
       assert.deepEqual(d.sent, ['identity totp.enrol'], 'nothing after the refusal');
       assert.match(records.at(-1)[3], /nothing was reset/);
 
-      // A pending secret from a crashed run is confirmed first, without a new enrolment.
       writeFileSync(otherFile, JSON.stringify({ pendingSecret: 'PENDINGSECRET234567', pendingRecoveryCodes: [] }));
       const e = scripted({ 'identity totp.confirm': (input) => (input.secret === 'PENDINGSECRET234567' ? okRes({}) : noRes('no')) });
       const resumed = new OwnerFactor({ file: otherFile, totp: () => '1', now: () => clock });
       assert.deepEqual(await ensureOwnerSecondFactor({ ...ctx, user: e.user, factor: resumed }), { ok: true, changed: true });
       assert.deepEqual(e.sent, ['identity totp.confirm']);
 
-      // No store: refused before any door.
       const f = scripted({});
       assert.equal((await ensureOwnerSecondFactor({ ...ctx, user: f.user, factor: null })).ok, false);
       assert.deepEqual(f.sent, []);
@@ -2081,7 +1995,6 @@ test("the owner's login adopts a pending secret once, and the factor file is wri
     assert.equal(saved.pendingSecret, undefined);
     assert.equal(saved.lastStep, 100);
     assert.equal(statSync(file).mode & 0o777, 0o600);
-    // Atomic: a tmp file is opened, synced and renamed onto the file; the file itself is never written in place or deleted.
     const names = seen.map(([n]) => n);
     const tmpOpen = seen.findIndex(([n, f]) => n === 'openSync' && f.startsWith(`${file}.tmp-`));
     assert.ok(tmpOpen >= 0);
@@ -2104,7 +2017,6 @@ test("the owner's login adopts a pending secret once, and the factor file is wri
   }
 });
 
-/** A money-block world: the seed's captured payments exist and settle; every door is answered by `scriptedWorld`. */
 function moneyWorld({ settled = false, refunded = false, dispute = null, over = {}, founders = null } = {}) {
   const day = '2026-11-21T10:00:00.000Z';
   const window = utcDayLabel(day);
@@ -2192,7 +2104,6 @@ test('the merchant money block reads before it writes, and refund and payout go 
       ],
       JSON.stringify(w.records),
     );
-    // 1. settlement: read, run the missing window, read again; 2. step-up money; 3. dispute: read, then the pair.
     const first = (d) => w.at(d);
     assert.ok(first('pay settlement.list') < first('pay settlement.run'), 'settlement is read before it is run');
     assert.deepEqual(
@@ -2213,7 +2124,6 @@ test('the merchant money block reads before it writes, and refund and payout go 
     assert.ok(first('pay settlement.payout') < first('pay fraud.getDispute'), 'dispute comes after settlement and payout');
     const disputeSignIn = w.calls.findIndex((c, i) => i > first('pay fraud.getDispute') && c.door === 'operatorSessions');
     assert.ok(disputeSignIn > first('pay fraud.getDispute'), 'a dispute is read before the approvers sign in');
-    // Bearers: refund and send on the owner's step-up, the request on the teammate's, the decide on the owner's own session.
     const bearers = (door) => w.calls.filter((c) => c.door === door).map((c) => c.bearer);
     assert.deepEqual(bearers('pay payment.refund'), [w.OWNER_STEPUP], "payment.refund carries the owner's step-up token");
     assert.deepEqual(bearers('pay settlement.payout'), [w.OWNER_STEPUP], "settlement.payout carries the owner's step-up token");
@@ -2224,7 +2134,6 @@ test('the merchant money block reads before it writes, and refund and payout go 
       [],
       'no pay:write stand-in for an active teammate',
     );
-    // Dispute: two TEST operators, admin:treasury for the first one's own session, propose, approve, open with the treasury token.
     const treasury = w.minted.filter((m) => m.scopes.includes('admin:treasury'));
     assert.equal(treasury.length, 1);
     assert.equal(treasury[0].userId, W.opA);
@@ -2242,7 +2151,6 @@ test('the merchant money block reads before it writes, and refund and payout go 
     const { approvalId: _a, operationId: _o, ...bound } = disputeDoors[2].input;
     assert.equal(disputeDoors[0].input.payloadHash, openDisputePayloadHash(bound), 'the approved fields are the ones sent');
     assert.ok(w.psqlCalls.some((q) => /^\s*SELECT/.test(q.sql) && q.sql.includes(disputeDoors[0].input.payloadHash)));
-    // Every refund and payout of the whole block carries a step-up token.
     for (const c of w.calls.filter((x) => x.door === 'pay payment.refund' || x.door === 'pay settlement.payout'))
       assert.equal(c.bearer, w.OWNER_STEPUP);
   } finally {
@@ -2267,7 +2175,6 @@ test('the merchant money block leaves what exists: a settled window, a made refu
   } finally {
     w.cleanup();
   }
-  // A refused read is recorded in the service's words and nothing is opened.
   const r = moneyWorld({ over: { 'pay fraud.getDispute': () => noRes('pay is down', 'INTERNAL_SERVER_ERROR', 500) } });
   try {
     await populateMerchantMoneyBlock(r.ctx, W.merchant);
@@ -2277,7 +2184,6 @@ test('the merchant money block leaves what exists: a settled window, a made refu
   } finally {
     r.cleanup();
   }
-  // A founder vault that holds the founders' real accounts is never used: the TEST operators open the dispute.
   const real = ['local_nitro', 'local_test_founder_a', 'local_test_founder_b'].map((handle, n) => ({
     handle,
     userId: `u-${n}`,
@@ -2343,7 +2249,6 @@ test('the payout checker approves only the teammate request for this settlement,
       w.cleanup();
     }
   }
-  // The held step-up token is reused only while it has 30 s or more; nearer expiry a new one is minted with a fresh code.
   for (const [left, minted] of [
     [60_000, 0],
     [10_000, 1],
@@ -2430,7 +2335,6 @@ test('the payout teammate is invited by the owner and accepts once with a pay:wr
   } finally {
     w.cleanup();
   }
-  // A teammate on a role that cannot approve is reported, and populate changes no role.
   const r = scriptedWorld({
     over: { 'pay merchantOps.team.list': () => okRes({ items: [{ userId: W.opB, memberId: 'm', status: 'active', role: 'viewer' }] }) },
   });
@@ -2589,7 +2493,6 @@ test('populate merchant: on the card sandbox only the seed refund goes without a
       'pay fraud.openDispute': (input) => okRes({ disputeId: input.disputeId, status: 'open' }),
     },
   });
-  // The owner already exists with its factor (a rerun): signs in with its TOTP and goes straight to the catalogue.
   const factor = new OwnerFactor({ file: w.p.merchantOwner, totp: () => '1' });
   factor.setAccount({ handle: MERCHANT_OWNER.handle, email: MERCHANT_OWNER.email, password: 'pw-owner', userId: W.owner });
   factor.savePending(OWNER_TOTP_SECRET, []);
@@ -2636,10 +2539,7 @@ test('populate merchant: on the card sandbox only the seed refund goes without a
   }
 });
 
-// A missing door is found before a TOTP step is spent; the step-up token is only ever a one-request bearer, and no log
-// line, record or file carries it.
 test('The step-up token is only ever a one-request bearer', async () => {
-  // A missing procedure is found before a TOTP step is spent, and the answer is kept for the run.
   for (const probe of [
     { status: 404, json: null, text: 'Not Found' },
     { status: 400, json: { error: { message: 'No procedure found on path "auth.stepUpPay"', data: { code: 'NOT_FOUND' } } }, text: '' },
@@ -2659,8 +2559,6 @@ test('The step-up token is only ever a one-request bearer', async () => {
     assert.equal(await ensurePayStepUp(ctx, 'm-1'), r, 'the failed answer is kept for the run');
   }
 
-  // The flow: a saved destination, one refund, the teammate's request, the owner's approval, the send. A scripted
-  // stack answers each door and records the bearer it was sent with; every log line, record and file write is kept.
   const OWNER_TOKEN = 'owner.STEPUP-TOKEN-OWNER.sig';
   const MATE_TOKEN = 'mate.STEPUP-TOKEN-MATE.sig';
   const ownerId = '0a1b2c3d-1111-4000-8000-000000000001';
@@ -2772,7 +2670,6 @@ test('The step-up token is only ever a one-request bearer', async () => {
     assert.ok(doors.indexOf('pay merchantControl.approvals.list') < doors.indexOf('pay merchantControl.approvals.request'));
     assert.ok(doors.indexOf('pay merchantControl.approvals.request') < doors.indexOf('pay merchantControl.approvals.decide'));
     assert.ok(doors.indexOf('pay merchantControl.approvals.decide') < doors.indexOf('pay settlement.payout'));
-    // Bearers only: neither token is in a log line, a record or anything written to a file.
     const carried = [
       ...logs,
       ...records.map((r) => JSON.stringify(r)),

@@ -8,14 +8,6 @@ import type { SupportRatingSummaryView } from '@/lib/support/types';
 import { formatWhen } from '@/lib/as-of';
 import { Failed } from './support-action-parts';
 
-/**
- * CUSTOMER RATINGS — read-only, staff only.
- *
- * Covers the requests that are resolved or closed now and last changed inside the window you pick. The window is
- * stated on the card; the service has no default. With no ratings it says zero responses and shows no average or
- * percentage. A rating is a record of the request, never a score without real responses.
- */
-
 interface RatingsSummaryViewProps {
   readonly days: WindowDays;
   readonly onDays: (days: WindowDays) => void;
@@ -71,7 +63,6 @@ function RatingsSummaryView({ days, onDays, view, loading }: RatingsSummaryViewP
   );
 }
 
-/** Reads the window on mount and whenever the pick changes. The window is stamped at the moment of the read. */
 export function RatingsSummary() {
   const [days, setDays] = useState<WindowDays>(30);
   const [view, setView] = useState<SupportRatingSummaryView | null>(null);

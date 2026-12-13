@@ -1,10 +1,3 @@
-//! What a person's own agent may do with its tools (`services/svc-agents/src/own/guardrails.ts`, the gates;
-//! AG-guardrails-01, -02): consent for the tool's class, the owner's baseline narrowed by this environment's override,
-//! then the person's standing rule for the tool. Rules only narrow. Nothing here moves value.
-//!
-//! The approval requests a gate's "ask" stores are in the same TypeScript file and are ported with the calls that
-//! hold and decide them.
-
 use service_kit::json::{self, Json};
 use service_kit::pg::Pool;
 use service_kit::schema::js_trim;
@@ -15,17 +8,14 @@ use super::{OwnError, OwnRefusal};
 use crate::db;
 use crate::runtime::ms;
 
-/// `OWN_AGENT_RULE_CHOICES`: strictest first.
 pub const RULE_CHOICES: [&str; 4] = [
     "hand_off",
     "ask_before",
     "act_on_request",
     "act_without_asking",
 ];
-/// `OWN_AGENT_DATA_CLASSES`.
 pub const DATA_CLASSES: [&str; 4] = ["own_data", "market_data", "draft_write", "live_write"];
 
-/// A choice's place in [`RULE_CHOICES`]: the higher, the looser.
 pub fn looseness(choice: &str) -> usize {
     RULE_CHOICES
         .iter()
@@ -33,12 +23,10 @@ pub fn looseness(choice: &str) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-/// `stricter`: the stricter of two standing choices.
 pub fn stricter<'a>(a: &'a str, b: &'a str) -> &'a str {
     if looseness(a) <= looseness(b) { a } else { b }
 }
 
-/// The owner's baseline: per class, the loosest choice allowed. A class missing from it is blank.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PolicyBaseline(pub Vec<(&'static str, &'static str)>);
 
@@ -51,7 +39,6 @@ impl PolicyBaseline {
     }
 }
 
-/// `parsePolicyBaseline(AGENTS_POLICY_BASELINE)`: unset is blank everywhere; a malformed value stops the boot.
 pub fn parse_policy_baseline(value: Option<&str>) -> Result<PolicyBaseline, String> {
     let text = js_trim(value.unwrap_or(""));
     if text.is_empty() {
@@ -82,7 +69,6 @@ pub fn parse_policy_baseline(value: Option<&str>) -> Result<PolicyBaseline, Stri
     Ok(PolicyBaseline(out))
 }
 
-/// `classOf`: a tool the agent carries, with its class; one it does not carry refuses as not declared.
 pub fn class_of(agent_tools: &[String], tool: &str) -> Result<&'static str, OwnRefusal> {
     own_tools()
         .into_iter()
@@ -92,7 +78,6 @@ pub fn class_of(agent_tools: &[String], tool: &str) -> Result<&'static str, OwnR
         .ok_or_else(|| OwnRefusal::with("agents.tool_not_declared", [("tool", tool.to_owned())]))
 }
 
-/// `checkRule`: the built-in law first, then the baseline.
 pub fn check_rule(
     baseline: &PolicyBaseline,
     agent_tools: &[String],
@@ -127,7 +112,6 @@ pub fn check_rule(
     Ok(())
 }
 
-/// `effectiveRequirement`: the baseline, narrowed by this environment's override (`agent_policy_overrides`).
 pub fn effective_requirement(
     pool: &Pool,
     baseline: &PolicyBaseline,
@@ -149,7 +133,6 @@ pub fn effective_requirement(
     }))
 }
 
-/// What a tool call of the person's own agent comes to, before it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Gate {
     Run {
@@ -169,7 +152,6 @@ impl Gate {
     }
 }
 
-/// `gateToolCall`: consent, then baseline, then the person's rule.
 pub fn gate_tool_call(
     pool: &Pool,
     baseline: &PolicyBaseline,
@@ -210,7 +192,6 @@ pub fn gate_tool_call(
     Ok(Gate::Run { data_class })
 }
 
-/// `OwnRuleView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub id: String,
@@ -247,7 +228,6 @@ fn rule_key(agent_id: &str, tool: &str) -> String {
     format!("agents:rule:{agent_id}:own:{tool}")
 }
 
-/// `OwnRuleStore.save`: the same rule again is the same row; a new choice replaces the old one.
 pub fn save_rule(
     pool: &Pool,
     owner_id: &str,
@@ -279,7 +259,6 @@ pub fn save_rule(
     rule_of(&row)
 }
 
-/// `OwnRuleStore.list`: in the order they were made.
 pub fn list_rules(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Vec<Rule>, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -294,7 +273,6 @@ pub fn list_rules(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Vec<Rul
     rows.iter().map(rule_of).collect()
 }
 
-/// `OwnRuleStore.forTool`.
 pub fn rule_for_tool(
     pool: &Pool,
     owner_id: &str,
@@ -313,7 +291,6 @@ pub fn rule_for_tool(
     rows.first().map(rule_of).transpose()
 }
 
-/// `OwnConsentStore.granted`.
 pub fn consent_granted(
     pool: &Pool,
     owner_id: &str,

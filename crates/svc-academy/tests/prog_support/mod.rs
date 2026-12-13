@@ -1,6 +1,3 @@
-//! What the programme slice's Postgres tests share: a fresh migrated database per test on the server
-//! `TEST_DATABASE_URL_ACADEMY` or `TEST_DATABASE_URL` names (its admin database's name ends in `_test`), and the door
-//! over it, called as the app calls it. Without a URL a test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -53,7 +50,6 @@ fn assert_test_database(c: &mut Client) {
     );
 }
 
-/// One migrated database, dropped with the value.
 pub struct TestDb {
     admin: String,
     name: String,
@@ -63,7 +59,6 @@ pub struct TestDb {
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 impl TestDb {
-    /// A fresh database with every built-in migration applied; `None` (skip) when no server is named.
     pub fn new() -> Option<TestDb> {
         let admin = admin_url()?;
         let mut a = Client::connect(&admin, NoTls).expect("the admin database answers");
@@ -104,7 +99,6 @@ impl TestDb {
         Pool::new(&self.url, max)
     }
 
-    /// The door over this database, with `ports` and the environment `settings` (as `env.ts` would hand them).
     pub fn door(&self, ports: Ports, settings: Settings) -> AcademyDoor {
         door_over(Store::Pool(self.pool(4)), ports, settings)
     }
@@ -121,12 +115,10 @@ impl Drop for TestDb {
     }
 }
 
-/// The system clock, as the running service uses.
 fn system_now() -> Instant {
     svc_academy::door::system_now()
 }
 
-/// The door over any store.
 pub fn door_over(store: Store, ports: Ports, settings: Settings) -> AcademyDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -143,7 +135,6 @@ pub fn door_over(store: Store, ports: Ports, settings: Settings) -> AcademyDoor 
     .unwrap()
 }
 
-/// Settings from `(key, value)` pairs, as `env.ts` parsed them.
 pub fn settings(pairs: &[(&str, Json)]) -> Settings {
     Settings(Json::Object(
         pairs
@@ -153,7 +144,6 @@ pub fn settings(pairs: &[(&str, Json)]) -> Settings {
     ))
 }
 
-/// The edge's signed principal headers for `user` holding `scopes`, with two-factor when `mfa`.
 pub fn principal(user: &str, scopes: &[&str], mfa: bool) -> Vec<(String, String)> {
     let region = ("x-intafaced-region".to_owned(), "DE".to_owned());
     let raw = Json::obj([
@@ -177,7 +167,6 @@ pub fn principal(user: &str, scopes: &[&str], mfa: bool) -> Vec<(String, String)
     ]
 }
 
-/// An operator holding every scope the programme calls need, past two-factor.
 pub fn operator() -> Vec<(String, String)> {
     principal(
         OPERATOR,
@@ -198,7 +187,6 @@ fn encode_uri_component(s: &str) -> String {
     out
 }
 
-/// One call through the door: its status and parsed body. A query goes as GET `?input=`, a mutation as POST.
 pub fn call(
     door: &AcademyDoor,
     headers: &[(String, String)],
@@ -230,7 +218,6 @@ pub fn call(
     (res.status, parsed)
 }
 
-/// The success body's `result.data`, or a panic naming the answer.
 pub fn data(answer: &(u16, Json)) -> &Json {
     assert_eq!(answer.0, 200, "{}", answer.1.compact());
     answer
@@ -240,7 +227,6 @@ pub fn data(answer: &(u16, Json)) -> &Json {
         .unwrap_or_else(|| panic!("{}", answer.1.compact()))
 }
 
-/// A refusal's `cause.code` (the Academy code), when it carries one.
 pub fn cause(answer: &(u16, Json)) -> Option<String> {
     let d = answer.1.get("error")?.get("data")?;
     match d.get("cause")?.get("code")? {
@@ -249,7 +235,6 @@ pub fn cause(answer: &(u16, Json)) -> Option<String> {
     }
 }
 
-/// A refusal's message.
 pub fn message(answer: &(u16, Json)) -> String {
     match answer.1.get("error").and_then(|e| e.get("message")) {
         Some(Json::String(s)) => s.clone(),

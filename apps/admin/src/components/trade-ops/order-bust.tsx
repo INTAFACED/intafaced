@@ -10,12 +10,6 @@ import { OutcomeNotice } from './outcome-notice';
 const REASON_MIN = 12;
 const REASON_MAX = 500;
 
-/**
- * A trade bust (J-cex-spot-18 #4). This operator proposes it with a reason; a second operator approves exactly that
- * request in Freezes & approvals; then it is carried out here. svc-trade reverses a fill only through a ledger-client
- * recipe, and none exists yet, so today it answers with its own typed blocker (trade_bust_recipe_missing) and nothing
- * moves. The answer is shown as it came.
- */
 export function OrderBust({ orderId, fillCount }: { orderId: string; fillCount: number }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);

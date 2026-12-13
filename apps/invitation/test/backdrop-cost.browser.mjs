@@ -1,21 +1,3 @@
-// Cost probe for the living backdrop, measured in the real built app (apps/invitation/dist) and, optionally, the lab.
-//   node apps/invitation/test/backdrop-cost.browser.mjs              built app only (serves dist itself)
-//   node apps/invitation/test/backdrop-cost.browser.mjs <labUrl>     built app, then the lab page too
-// The lab URL must mount <LivingBackdrop/> and read ?variant=ribbons|photo, ?dim=1, ?entrance=0|1.
-// App rows: welcome = undimmed, step = after Begin (dimmed, the state people spend their time in),
-// photo = ?bg=photo, reduced = prefers-reduced-motion emulation.
-// Step rows wait 7.5 s first: each field's glow travels once for 6 s on arrival at a step (a transient, not steady state). The first-visit entrance has finished before measuring.
-// Readiness is detected from the component's own `data-ready="1"` attribute.
-//
-// For each profile it measures steady state (BACKDROP_SECONDS, default 10 s) and prints one table:
-//   draws/s   : WebGL drawArrays calls on the backdrop canvas (the ribbons' actual shader frames)
-//   other gl/s: WebGL draws from anything else on the page (the hero button's small shader)
-//   raf/s     : requestAnimationFrame callbacks in the page (what the main thread is asked to produce)
-//   frames/s  : compositor DrawFrame events from a CDP trace (what actually reaches the screen)
-//   main %    : Performance.getMetrics TaskDuration delta / wall time (renderer main thread busy)
-//   gpu cpu % : CPU time of the browser's GPU process / wall time (SystemInfo.getProcessInfo)
-//   Profiles: phone = 390x844, 4x CPU throttle; desktop = 1440x900, no throttle.
-//   Headless GPU is whatever the host provides, so absolute GPU numbers are indicative, not a device lab.
 import { createRequire } from 'node:module';
 import { findChromiumExecutable } from '../../../tooling/uiproof/playwright-browsers.mjs';
 import { resolve, dirname } from 'node:path';
@@ -54,10 +36,9 @@ const scenarios = [
     : []),
 ];
 
-const only = process.env.BACKDROP_ONLY; // e.g. BACKDROP_ONLY=ribbons runs only the ribbons rows
+const only = process.env.BACKDROP_ONLY;
 if (only) for (let i = scenarios.length - 1; i >= 0; i--) if (!scenarios[i].name.includes(only)) scenarios.splice(i, 1);
 
-// The built app, served from dist; any API call fails fast (this probe never sends anything).
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), '../dist');
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
@@ -130,7 +111,7 @@ for (const profile of profiles) {
     const url = sc.target === 'app' ? appBase + sc.q : labBase + (labBase.includes('?') ? '&' : '?') + sc.q;
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForSelector('[data-backdrop][data-ready="1"]', { timeout: 120000, state: 'attached' });
-    if (sc.target === 'app' && !sc.reduced) await page.waitForTimeout(4000); // let the first-visit entrance finish
+    if (sc.target === 'app' && !sc.reduced) await page.waitForTimeout(4000);
     if (sc.step) {
       await page.getByRole('button', { name: 'Begin', exact: true }).click();
       await page.getByLabel('Your name', { exact: true }).waitFor();

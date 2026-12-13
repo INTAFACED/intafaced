@@ -1,8 +1,3 @@
-/**
- * Bind / refuse an API key IP allowlist without rewriting auth-service.ts.
- * Exchange still goes through AuthService; this wraps it so a non-listed IP
- * cannot mint a JWT. Empty list stays open. Missing IP fails closed.
- */
 import type { Queryable } from '@intafaced/db';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Sql } from 'postgres';
@@ -34,7 +29,6 @@ export async function bindApiKeyIpAllowlist(
     if (!ip) throw new ApiKeyIpError('Invalid IP in allowlist', 'auth.ip_invalid');
     next.push(ip);
   }
-  // SET lists only ip_allowlist. Signing and its secret stay as they are.
   const rows = await sql<
     Array<{ id: string; ip_allowlist: string[]; require_signature: boolean | null; require_non_empty_ip_allowlist: boolean | null }>
   >`
@@ -53,7 +47,6 @@ export async function bindApiKeyIpAllowlist(
   };
 }
 
-/** Wrap exchange so a bound key cannot mint a JWT from a foreign / missing IP. */
 export function installApiKeyIpExchange(auth: AuthService, sql: Sql): void {
   const orig = auth.exchangeApiKey.bind(auth);
   auth.exchangeApiKey = async (key: string, requestOrigin?: string | null) => {
@@ -63,7 +56,6 @@ export function installApiKeyIpExchange(auth: AuthService, sql: Sql): void {
     `;
     const row = rows[0];
     if (row && !apiKeyIpAllowed(row.ip_allowlist ?? [], requestIpAls.getStore())) {
-      // Existing router maps domain_not_allowed → UNAUTHORIZED (same shape as origin refuse).
       throw new AuthError('API key is not allowed from this IP', 'auth.domain_not_allowed');
     }
     return orig(key, requestOrigin);

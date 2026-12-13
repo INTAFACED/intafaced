@@ -10,10 +10,6 @@ import { IDENTITY_AUTH_CHALLENGE } from '@intafaced/contracts/identity-auth-proc
 
 export const dynamic = 'force-dynamic';
 
-/**
- * Identity's sign-in challenge (I-signin-sessions-30) for the founder's own browser to solve, when `/api/session`
- * answered `auth.challenge_required`. This server only passes it through; it never solves one.
- */
 export async function POST(request: Request) {
   try {
     const config = adminSessionConfig();

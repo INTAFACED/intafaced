@@ -6,13 +6,8 @@ import { useDeskApi } from './data';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 
-/** A note's classes by its tone. */
 const NOTE = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
-/**
- * Cancel every open order in the market on screen. One DELETE per confirm; a doubtful answer is never retried: the person
- * is sent to Open orders, which stays the record. Other markets' orders are untouched.
- */
 export function CancelAll({ symbol, orders, onDone }: { symbol: string; orders: readonly Order[]; onDone: () => void }) {
   const { t } = deskCopy.useCopy();
   const env = useDataEnv();
@@ -34,14 +29,12 @@ export function CancelAll({ symbol, orders, onDone }: { symbol: string; orders: 
     const result = await api.cancelAll(symbol);
     if (result.ok) {
       const done = result.data.filter((order) => order.symbol === symbol && isTerminalOrder(order)).length;
-      // The service cancels one by one: if fewer came back than were open, say so rather than "all".
       setNote(
         done >= expected
           ? { tone: 'good', text: t('Cancel all done', { count: done }) }
           : { tone: 'bad', text: t('Cancel all partial', { count: done, left: expected - done }) },
       );
     } else {
-      // Some orders may already be cancelled when a later one fails, so a refusal never says "nothing was cancelled".
       setNote({ tone: 'bad', text: t('Cancel all uncertain') });
     }
     setFinished(true);

@@ -1,10 +1,3 @@
-/**
- * The help library (SP-kb-01): categories, the sections under them, and articles typed in the desk.
- *
- * Browser safe: nothing here imports Node. A category or section is created by support staff and is never seeded: an
- * empty library is an empty list. An article is filed under one section. Its title and body are plain text, shown as
- * text (a tag in the body is characters, never markup); paragraphs are separated by a blank line.
- */
 import { z } from 'zod';
 import { SUPPORT_KB_BODY_MAX, SUPPORT_KB_LIBRARY_ID_MAX, SUPPORT_KB_TITLE_MAX } from './support.js';
 
@@ -28,7 +21,6 @@ export const SUPPORT_KB_LIBRARY_NAME_MAX = 120;
 export const SUPPORT_KB_LIBRARY_POSITION_MAX = 10_000;
 export const SUPPORT_KB_LIBRARY_REASON_MAX = 500;
 
-/** A library id: lower-case letters, digits and hyphens, chosen by the author so a link stays stable. */
 export const supportKbLibraryIdSchema = z
   .string()
   .min(1)
@@ -38,7 +30,6 @@ export const supportKbLibraryIdSchema = z
 const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const BODY_CONTROL = /[\p{Cf}\u2028\u2029]|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
 
-/** Why a title cannot be stored, or `null`. */
 export function supportKbTitleProblem(value: string): string | null {
   const text = value.trim();
   if (text === '') return SUPPORT_KB_TITLE_BLANK;
@@ -46,21 +37,18 @@ export function supportKbTitleProblem(value: string): string | null {
   return null;
 }
 
-/** Why a body cannot be stored, or `null`. Line breaks and tabs are text; other control characters are not. */
 export function supportKbBodyProblem(value: string): string | null {
   const text = value.trim();
   if (text === '' || text.length > SUPPORT_KB_BODY_MAX || BODY_CONTROL.test(text)) return SUPPORT_KB_BODY_INVALID;
   return null;
 }
 
-/** Why a category or section name cannot be stored, or `null`. */
 export function supportKbLibraryNameProblem(value: string): string | null {
   const text = value.trim();
   if (text === '' || text.length > SUPPORT_KB_LIBRARY_NAME_MAX || CONTROL.test(text)) return SUPPORT_KB_LIBRARY_INVALID;
   return null;
 }
 
-/** The paragraphs of a stored body, as the reader sees them. */
 export function supportKbParagraphs(body: string): string[] {
   return body
     .split(/\n\s*\n/)
@@ -78,7 +66,6 @@ export const supportKbSectionSchema = z
     categoryId: z.string().min(1),
     name: z.string().min(1),
     position: z.number().int().min(0),
-    /** Published articles in this section the reader may see. Measured, never a guess. */
     articleCount: z.number().int().min(0),
   })
   .strict();
@@ -94,11 +81,9 @@ export const supportKbCategorySchema = z
   .strict();
 export type SupportKbCategory = z.infer<typeof supportKbCategorySchema>;
 
-/** What a reader browses: the open categories in order, each with its open sections. Empty until staff create one. */
 export const supportKbLibrarySchema = z.object({ categories: z.array(supportKbCategorySchema) }).strict();
 export type SupportKbLibrary = z.infer<typeof supportKbLibrarySchema>;
 
-/** Create or change a category. `retired` takes it (and its sections) off the reader's list; nothing is deleted. */
 export const supportKbSaveCategoryInputSchema = z
   .object({ id: supportKbLibraryIdSchema, name, position, retired: z.boolean().optional(), reason })
   .strict();
@@ -109,11 +94,6 @@ export const supportKbSaveSectionInputSchema = z
   .strict();
 export type SupportKbSaveSectionInput = z.infer<typeof supportKbSaveSectionInputSchema>;
 
-/**
- * Publish an article typed in the desk. `baseRevision` 0 creates it; otherwise it is the revision the author read, and
- * a stale one refuses `support.kb_revision_stale`. A replay of the publish that made the current revision (same
- * text, section, language and tags from the same `baseRevision`) returns that revision instead of refusing.
- */
 export const supportKbPublishTextInputSchema = z
   .object({
     id: supportKbLibraryIdSchema,
@@ -130,7 +110,6 @@ export const supportKbPublishTextInputSchema = z
   .strict();
 export type SupportKbPublishTextInput = z.infer<typeof supportKbPublishTextInputSchema>;
 
-/** A reader's page of one section: published articles in it the reader may see, ordered by title. */
 export const supportKbSectionReadInputSchema = z
   .object({ sectionId: z.string().min(1).max(SUPPORT_KB_LIBRARY_ID_MAX), limit: z.number().int().positive().max(500).optional() })
   .strict();

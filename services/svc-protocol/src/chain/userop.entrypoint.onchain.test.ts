@@ -1,7 +1,3 @@
-/**
- * S-A11 — TypeScript getUserOperationHash vs ERC-4337 v0.7 Solidity.
- * Skips without anvil; CI with REQUIRE_EVM_CHAIN=1 must run this.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { loadArtifact } from './artifacts.js';

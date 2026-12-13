@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The positions panel's tabs hold still under the pointer: the chosen one is larger, so a hover that shrank it moved it
-// out from under the pointer and back, every frame, and no tab could be pressed.
 test('desk at 1440x900: each tab of the positions panel holds still under the pointer and can be pressed', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {

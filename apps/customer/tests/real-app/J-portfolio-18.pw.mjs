@@ -41,13 +41,22 @@ const SYMBOL = 'XJRL-PERP';
 const JOURNAL = '/trade/journal';
 const DESK = `/trade/futures?symbol=${SYMBOL}`;
 const STOP = '95';
+const FILLS_PAGE = 3;
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
 test.afterAll(async () => {
   await testVenue('/test/history-kept', { symbol: SYMBOL, fillsFrom: null, candlesFrom: null });
+  const { walletKey } = run.read();
+  if (walletKey) await pageFills(privateKeyToAccount(walletKey).address, null);
 });
+/** The TEST venue answers this account's fills `size` at a time (TEST switch), or all in one answer (null). */
+async function pageFills(owner, size) {
+  const { status, body } = await testVenue('/test/account-switches', { owner: owner.toLowerCase(), fillsPage: size });
+  expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
+  expect(body.fillsPage).toBe(size);
+}
 
 const SCALE = toUnits('1');
 const sum = (xs) => xs.reduce((t, x) => t + x, 0n);
@@ -669,4 +678,68 @@ test(`${J} #7 opens a trade after the venue stops returning its fills and candle
   await expect(source).toContainText('The venue no longer returns this trade’s fills and candles.');
   await expect(source).toHaveAttribute('data-stored-at', s.storedAt);
   await stepPicture();
+});
+
+test(`${J} #8 opens Journal with more closed fills than one venue page returns and a trade closed by a single fill: every closed trade exactly once, none missing or doubled, the single-fill trade as one round trip`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const s = state();
+  if (!s.trades.D) throw new Error(`${J} #6 left no closed D, so this step has none`);
+  // The venue returns the market's whole history again, and E is opened by one fill and closed by a single fill.
+  expect((await testVenue('/test/history-kept', { symbol: SYMBOL, fillsFrom: null, candlesFrom: null })).status).toBe(200);
+  const session = await api(s.account);
+  await nextMinute();
+  await ladder('100');
+  const e1 = await door(session, s.key, order(s.tag, 'e1', 'buy', '0.1', '100.1'));
+  await ladder('101');
+  const e2 = await door(session, s.key, order(s.tag, 'e2', 'sell', '0.1', '100.9', { reduceOnly: true }));
+  await ladder('100');
+  const { fills } = await venueNow(s.owner, s.since);
+  const one = (id) => {
+    const mine = fills.filter((f) => f.venueClientOrderId === id);
+    expect(mine, 'one fill on the venue').toHaveLength(1);
+    return mine[0];
+  };
+  const E = expected(one(e1).fillId, 'long', [[one(e1), '0.1']], [[one(e2), '0.1']], '0.1');
+  withNet(E, fundingOn(E, await fundingSince(s.owner, s.since)));
+  // The venue now answers this account's fills three at a time, oldest first from the asked time, as Hyperliquid
+  // pages userFillsByTime: the account's fills span several pages, so the journal reads across page edges.
+  expect(fills.length).toBeGreaterThan(2 * FILLS_PAGE);
+  await pageFills(s.owner, FILLS_PAGE);
+  const firstPage = await venueRecord(s.owner, '/fills', { since: s.since });
+  expect([firstPage.value.length, firstPage.more]).toEqual([FILLS_PAGE, true]);
+
+  await openJournal(page, s);
+  const trades = [E, s.trades.D, s.trades.CS, s.trades.CL, s.trades.A, s.trades.B];
+  const rows = page.getByTestId('journal-row');
+  await expect(rows).toHaveCount(trades.length, { timeout: 30_000 });
+  const shown = await rows.evaluateAll((list) => list.map((r) => r.getAttribute('data-trade')));
+  expect(new Set(shown).size).toBe(shown.length);
+  expect(new Set(shown)).toEqual(new Set(trades.map((t) => t.id)));
+  expect(shown[0]).toBe(E.id);
+  await checkRow(page, E);
+  // Every fill the venue returns sits in exactly one trade; the one fill that turned C short, in both of its halves.
+  const inTrades = [];
+  for (const t of trades) {
+    const detail = await openTrade(page, t);
+    const ids = await detail.getByTestId('journal-fill').evaluateAll((list) => list.map((r) => r.getAttribute('data-fill')));
+    expect(ids).toEqual(t.fills.map((f) => f.fillId));
+    inTrades.push(...ids);
+  }
+  const flip = s.trades.CS.fills[0].fillId;
+  expect([...inTrades].sort()).toEqual([...fills.map((f) => f.fillId), flip].sort());
+  // The single-fill trade: one round trip from its one opening fill to its one closing fill.
+  const detail = await openTrade(page, E);
+  await checkFills(detail, E);
+  expect(E.fills.map((f) => f.opening)).toEqual([true, false]);
+  // They see the whole list: every closed trade once, the single-fill trade among them as one row. Six rows outgrow the
+  // Closed trades panel at 1440x900, so the person's screen here is a larger one.
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await openJournal(page, s, { fresh: false });
+  await expect(rows).toHaveCount(trades.length, { timeout: 30_000 });
+  for (const t of trades) await expect(rowOf(page, t)).toBeInViewport();
+  await stepPicture();
+  await pageFills(s.owner, null);
 });

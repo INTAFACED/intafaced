@@ -1,6 +1,3 @@
-// garden/no-raw-ledger-post on planted files: a post handed straight to the ledger fires, on every receiver a service
-// names it by (`ledger`, `this.ledger`, `deps.ledger?.`, `svc.ledgerClient`), and the message names the postRecipe door;
-// an HTTP client's `.post(`, the ledger's own code and a test file stay quiet. The count command reads the same findings.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +12,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden/no-raw-ledger-post';
 
-/** oxlint's JSON diagnostics over planted files, linted with the root config. */
 function lint(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-raw-ledger-post-'));
@@ -42,7 +38,6 @@ const PAYOUT = 'services/svc-campaigns/src/new-payout.ts';
 
 test('a post handed to the ledger fires on every receiver and names the postRecipe door', skip, () => {
   const diagnostics = lint({
-    // The past mistake, as services/svc-trade/src/copy/venue-fee-share.ts wrote it in commit 32cae3d8e6, plus the other receivers.
     [SHARE]: [
       "import { recipes } from '@intafaced/ledger-client';",
       'export async function share(deps: { ledger: { post(r: unknown): Promise<{ id: string }> } }, input: never) {',

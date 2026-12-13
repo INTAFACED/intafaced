@@ -8,7 +8,7 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { SESSION_SCOPES, verifyAccessToken } from '@intafaced/auth';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
-import { ATTEMPT_POLICY } from './attempt-lockout.js';
+import { ATTEMPT_POLICY, type Reservation } from './attempt-lockout.js';
 import { RankService } from '../rank/rank-service.js';
 import { totp } from './totp.js';
 import { indexOfVerifiedRecoveryCode } from './passwords.js';
@@ -20,15 +20,7 @@ import { revokeApiKeyAfterRecoveryCode } from './redeem-recovery-revoke-key.js';
 import { revokeAllApiKeysAfterRecoveryCode } from './redeem-recovery-revoke-keys.js';
 import { revokeOtherSessionsAfterRecoveryCode } from './redeem-recovery-revoke-sessions.js';
 
-/**
- * Every recovery-code redemption path against real Postgres (own isolated schema).
- *
- * What these hold: a code is spent exactly once even when many redeems race for
- * it; every redemption is counted against the account's `mfa` attempt budget
- * BEFORE the code is read (so a locked account never even looks at a correct
- * code); a success clears the budget; a failed action hands the code back; the
- * session must be the caller's own; and the two routed procedures work end to end.
- */
+const TEST_MFA = {} as Reservation<'mfa'>;
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
@@ -79,7 +71,6 @@ if (!available) {
   await rank.seedTiers();
 
   let counter = 0;
-  /** A user with TOTP enrolled (so it holds 10 recovery codes) and one live session. */
   const account = async () => {
     const handle = `rr${process.pid}x${++counter}`;
     const session = await auth.register({ handle, email: `${handle}@example.com`, password: PASSWORD });
@@ -129,7 +120,7 @@ if (!available) {
       }
       expect(await keyCount(a.userId)).toBe(1);
       expect(await hashesOf(a.userId)).toHaveLength(9);
-      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
+      expect(await indexOfVerifiedRecoveryCode(TEST_MFA, await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
     });
 
     it('four parallel session redeems with one code succeed once', async () => {
@@ -187,7 +178,7 @@ if (!available) {
       }
       await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.too_many_attempts' });
       expect(await keyCount(a.userId)).toBe(0);
-      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBeGreaterThanOrEqual(0);
+      expect(await indexOfVerifiedRecoveryCode(TEST_MFA, await hashesOf(a.userId), a.codes[0]!)).toBeGreaterThanOrEqual(0);
     });
 
     it('shares the budget with login step-up: wrong step-up codes lock the recovery modules', async () => {
@@ -273,13 +264,10 @@ if (!available) {
           grantorScopes: GRANTOR,
         }),
       ).rejects.toThrow('mint down');
-      // Because the code removal and downstream mutation share one transaction, rollback restores the code.
-      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBeGreaterThanOrEqual(0);
-      // Once the downstream mutation commits, the code is spent and cannot be reused.
+      expect(await indexOfVerifiedRecoveryCode(TEST_MFA, await hashesOf(a.userId), a.codes[0]!)).toBeGreaterThanOrEqual(0);
       await expect(mint(a, a.codes[0]!)).resolves.toMatchObject({ prefix: expect.any(String) });
-      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
+      expect(await indexOfVerifiedRecoveryCode(TEST_MFA, await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
       await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.recovery_invalid' });
-      // Codes retired by something else (all recovery codes cleared) stay gone.
       await db.sql`UPDATE users SET recovery_code_hashes = '[]'::jsonb WHERE id = ${a.userId}`;
       await expect(mint(a, a.codes[1]!)).rejects.toMatchObject({ code: 'auth.recovery_spent' });
       expect(await hashesOf(a.userId)).toEqual([]);

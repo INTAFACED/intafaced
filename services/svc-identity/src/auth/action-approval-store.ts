@@ -1,7 +1,3 @@
-/**
- * Durable action-bound approval rows. Identity owns issue/verify;
- * the target service consumes. No balances.
- */
 import type { Queryable } from '@intafaced/db';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -23,37 +19,21 @@ export type StoredApproval = {
   readonly expiresAt: Date;
   readonly approvedAt: Date | null;
   readonly consumedAt: Date | null;
-  /** Set when a consume names its caller. Null on rows consumed before provenance existed. */
   readonly consumedByService?: string | null;
   readonly consumedByPrincipal?: string | null;
   readonly consumedRequestId?: string | null;
-  /** Absent means `four_eyes`. */
   readonly kind?: ActionApprovalKind;
-  /** Session a `same_person` row is bound to. Null/absent for four-eyes rows. */
   readonly sessionId?: string | null;
-  /**
-   * Policy-governed rows only (OPS-change-control-01 CR-1): distinct approvers other than the requester needed before the
-   * row is APPROVED, and the version of the owner policy row it was proposed under. Null/absent on every other row, which
-   * keeps the fixed one-approver rule.
-   */
   readonly approvalsRequired?: number | null;
   readonly policyHash?: string | null;
-  /** Distinct non-requester approvals recorded so far. 0 on rows that are not governed. */
   readonly approvalsGiven?: number;
 };
 
-/** One recorded approval of a governed row. */
 export type ApprovalVote = { readonly approverId: string; readonly approvedAt: Date };
 
-/**
- * Outcome of one approver's vote on a governed row. `recorded` carries the row after the vote: still PENDING below the
- * required count, APPROVED at it. `already_approved` is this approver a second time; `not_pending` covers a missing,
- * decided, expired, ungoverned row or the requester voting.
- */
 export type VoteResult =
   { readonly kind: 'recorded'; readonly row: StoredApproval } | { readonly kind: 'already_approved' } | { readonly kind: 'not_pending' };
 
-/** What a consume asks the CAS to match, beyond the row's own fields. */
 export type ConsumeCas = {
   readonly approvalId: string;
   readonly operationId: string;
@@ -61,15 +41,9 @@ export type ConsumeCas = {
   readonly targetService: string;
   readonly targetId: string;
   readonly expectedVersion: string;
-  /**
-   * Same-person consume: the caller's principal. A `same_person` row is
-   * consumed only when both match the row, atomically in the CAS; a
-   * `four_eyes` row only when both are absent.
-   */
   readonly principalUserId?: string | null;
   readonly principalSessionId?: string | null;
   readonly now: Date;
-  /** Provenance. Absent request id leaves the three columns null (one-shot consume). */
   readonly requestId?: string | null;
   readonly consumedByService?: string | null;
   readonly consumedByPrincipal?: string | null;
@@ -78,20 +52,11 @@ export type ConsumeCas = {
 export interface ActionApprovalStore {
   insert(row: StoredApproval): Promise<StoredApproval>;
   get(approvalId: string): Promise<StoredApproval | null>;
-  /** Newest first. The caller's own rows, any status. */
   listByRequester(requesterId: string, limit: number): Promise<StoredApproval[]>;
-  /** Newest first. PENDING rows somebody else filed. Audience filtering is the service's job. */
   listPendingExcept(requesterId: string, limit: number): Promise<StoredApproval[]>;
   casExpire(approvalId: string, now: Date): Promise<StoredApproval | null>;
-  /** The fixed one-approver rule. Never approves a governed row (it has `approvalsRequired`). */
   casApprove(approvalId: string, approverId: string, now: Date): Promise<StoredApproval | null>;
-  /**
-   * One approver's vote on a governed row, atomically: the row is locked, the vote recorded once per person, the distinct
-   * non-requester votes counted, and the row turned APPROVED (approver = the person whose vote reached the count) when
-   * the count reaches `approvalsRequired`. Concurrent votes are serialised on the row, so the count is exact.
-   */
   casVote(approvalId: string, approverId: string, now: Date): Promise<VoteResult>;
-  /** Recorded votes of one row, oldest first. Empty for a row that is not governed. */
   listVotes(approvalId: string): Promise<ApprovalVote[]>;
   casReject(approvalId: string, actorId: string, now: Date): Promise<StoredApproval | null>;
   casRevoke(approvalId: string, actorId: string, now: Date): Promise<StoredApproval | null>;
@@ -122,7 +87,6 @@ export function toActionApproval(row: StoredApproval): ActionApproval {
   };
 }
 
-/** Consume provenance for a reader who is allowed to see it. Omitted when the row has none. */
 export function approvalProvenance(row: StoredApproval): {
   consumedAt?: string;
   consumedByRequestId?: string;
@@ -253,7 +217,6 @@ export class MemoryActionApprovalStore implements ActionApprovalStore {
   }
 }
 
-/** Same rule as the SQL CAS: a same_person row needs the exact principal, a four_eyes row needs none. */
 function principalMatches(row: StoredApproval, input: ConsumeCas): boolean {
   if (row.kind === 'same_person') {
     return (
@@ -401,7 +364,6 @@ export class SqlActionApprovalStore implements ActionApprovalStore {
 
   async casVote(approvalId: string, approverId: string, now: Date): Promise<VoteResult> {
     return this.sql.begin(async (tx): Promise<VoteResult> => {
-      // The row lock serialises every vote on this request, so two approvers at once are counted exactly.
       const locked = await tx<DbRow[]>`
         SELECT ${tx.unsafe(SELECT_COLS)} FROM action_approvals WHERE approval_id = ${approvalId} FOR UPDATE
       `;
@@ -484,7 +446,6 @@ export class SqlActionApprovalStore implements ActionApprovalStore {
   }
 }
 
-/** Lock the row in the caller's transaction before deciding whether it may be consumed. */
 export async function sqlGetApprovalForUpdate(sql: Queryable, approvalId: string): Promise<StoredApproval | null> {
   const rows = await sql<DbRow[]>`
     SELECT ${sql.unsafe(SELECT_COLS)} FROM action_approvals WHERE approval_id = ${approvalId} LIMIT 1 FOR UPDATE
@@ -492,7 +453,6 @@ export async function sqlGetApprovalForUpdate(sql: Queryable, approvalId: string
   return rows[0] ? fromDb(rows[0]) : null;
 }
 
-/** Consume on the given connection, so a caller can use the same transaction as its own write. */
 export async function sqlCasConsume(sql: Queryable, input: ConsumeCas): Promise<StoredApproval | null> {
   const principalUserId = input.principalUserId ?? null;
   const principalSessionId = input.principalSessionId ?? null;

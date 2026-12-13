@@ -1,11 +1,3 @@
-/**
- * An order whose `order.hold` post is unanswered leaves a `hold_unknown` row.
- * When the sweep or a same-key retry finds the hold booked (or re-posts an
- * absent hold inside the in-flight bound), recovery must submit the exact
- * matching-engine request the customer placed — trailing stop `trail`/`mark`,
- * GTD/GTT `expireAt`, iceberg `displayQty`, and all-or-none `aon` — never a
- * plain live limit with those terms dropped.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -280,7 +272,6 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     await expect(placeWithExtras(svc, input)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
     expect(matching.submitted).toHaveLength(0);
 
-    // Server mark moves before the caller retries with the same key; recovery must keep the admitted mark.
     currentMark = amt('62000');
     const recovered = await placeWithExtras(svc, input);
 
@@ -370,7 +361,6 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
       displayQty: '2',
     });
 
-    // Absent hold inside in-flight bound: same-key retry re-posts order.hold and then submits with iceberg terms intact.
     matching.submitted.length = 0;
     let attempts = 0;
     const absentClient = holdLedger(inner, {
@@ -485,7 +475,6 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     `;
     expect(stuck?.kind).toBe('object');
 
-    // Simulate a pre-migration row whose stored engine_request is absent.
     await sql`UPDATE trade.orders SET engine_request = NULL WHERE id = ${stuck!.id}`;
     const swept = await svc.sweepHoldUnknown();
 
@@ -497,7 +486,6 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     expect(await avail(ALICE, 'BTC')).toBe('3');
     expect(postsWithReason('order.hold.released')).toHaveLength(1);
 
-    // Absent hold inside the bound with engine_request IS NULL: same-key retry refuses before posting a fresh hold.
     let attempts = 0;
     const absentClient = holdLedger(inner, {
       onHoldPost: async (book) => {
@@ -555,7 +543,6 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
       }),
     ).rejects.toMatchObject({ code: 'trade.hold_unknown' });
 
-    // Retrying the same key as a plain limit (dropping trail) must refuse, not submit.
     await expect(
       svc.placeOrder(principalFor(ALICE), {
         marketId: btcusdt.id,
@@ -568,7 +555,6 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     ).rejects.toMatchObject({ code: 'trade.client_order_id_conflict' });
     expect(matching.submitted).toHaveLength(0);
 
-    // Retrying the same key with a different trail distance must also refuse.
     await expect(
       placeWithExtras(svc, {
         marketId: btcusdt.id,
@@ -628,7 +614,6 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     `;
     await sql`UPDATE trade.orders SET engine_request = NULL WHERE id = ${stuck!.id}`;
 
-    // First sweep fails during orderHoldRelease: row must stay hold_unknown (never stranded as open).
     const first = await svc.sweepHoldUnknown();
     expect(first.booked).toEqual([]);
     expect(first.stillUnknown).toEqual([stuck!.id]);
@@ -637,7 +622,6 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     expect(await heldFor(ALICE, 'BTC', stuck!.id)).toBe('1');
     expect(matching.submitted).toHaveLength(0);
 
-    // Next recovery (same-key retry) completes the idempotent release and rejects the order.
     const retried = await placeWithExtras(svc, input);
     expect(retried.status).toBe('rejected');
     expect(await heldFor(ALICE, 'BTC', stuck!.id)).toBe('0');

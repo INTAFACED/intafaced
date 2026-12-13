@@ -5,7 +5,6 @@ import { readFollowAccounting } from '@/lib/trade-ops/copy-settlements-calls';
 
 export const dynamic = 'force-dynamic';
 
-/** One follow's position accounting for finance (CB-copy-pro-share-01, J-copy-bots-otc-11 #4): its fee shares and copied positions. */
 export default async function FollowAccountingPage({ params }: { params: Promise<{ followId: string }> }) {
   const { session, config } = await requireFounderPage();
   const { followId } = await params;

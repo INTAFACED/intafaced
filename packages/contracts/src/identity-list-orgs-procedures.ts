@@ -1,14 +1,10 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const orgRoleSchema = z.enum(['admin', 'trader', 'auditor', 'risk-manager']);
 
-/** I-account-lifecycle-05: the caller's organisations. */
 export const IDENTITY_LIST_ORGS = defineProcedure({
   ...base,
   name: 'identity.listOrgs',
@@ -23,7 +19,6 @@ export const IDENTITY_LIST_ORGS = defineProcedure({
 
 const SAMPLE_UUID = '22222222-2222-4222-8222-222222222222';
 
-/** Pending organisation seat invitations offered to the caller; a seat takes effect only once accepted. */
 export const IDENTITY_LIST_ORG_INVITES = defineProcedure({
   ...base,
   name: 'identity.listOrgInvites',
@@ -46,7 +41,6 @@ export const IDENTITY_LIST_ORG_INVITES = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Accept a pending organisation seat invitation offered to the caller. */
 export const IDENTITY_ACCEPT_ORG_INVITE = defineProcedure({
   ...base,
   name: 'identity.acceptOrgInvite',
@@ -73,7 +67,6 @@ export const IDENTITY_ACCEPT_ORG_INVITE = defineProcedure({
   ],
 });
 
-/** Decline the caller's own pending organisation seat invitation, or (for an org admin) cancel another user's pending invitation. */
 export const IDENTITY_DECLINE_ORG_INVITE = defineProcedure({
   ...base,
   name: 'identity.declineOrgInvite',

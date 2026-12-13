@@ -1,8 +1,3 @@
-//! The caps a person sets for one of their own agents (`own/limits.ts`, AG-spend-01): per call, per session and per
-//! month, all three or none. Only the owner reads or writes them; another person's agent reads as not found. A cap is
-//! a ceiling on holds, not a balance: nothing here moves value. The holds read them through
-//! `crate::runtime::holds::read_own_caps`.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
@@ -13,7 +8,6 @@ use super::super::store::is_uuid;
 use super::super::{OwnError, OwnRefusal};
 use crate::db::{self, StoreError};
 
-/// One row: the agent's own cap, and the person's caps for it (each none until set).
 struct Row {
     agent_cap: Option<String>,
     per_call: Option<String>,
@@ -22,7 +16,6 @@ struct Row {
     period: Option<String>,
 }
 
-/// `parseLimit`: blank refuses as unset; anything else that is not a decimal amount at or above zero is invalid.
 fn parse_limit(value: Option<&str>) -> Result<Amount, OwnRefusal> {
     let text = js_trim(value.unwrap_or(""));
     if text.is_empty() {
@@ -65,16 +58,13 @@ fn read_row(
     }))
 }
 
-/// `OwnLimitsView`, with the owner's values the route adds: the overage grace (null when blank) and the fee asset.
 pub struct LimitsView {
-    /// `(perCall, perSession, perPeriod)`, the period always `month`.
     limits: Option<(Amount, Amount, Amount)>,
     agent_cap: Option<Amount>,
     effective_per_session: Option<Amount>,
 }
 
 impl LimitsView {
-    /// `ownAgentLimitsSchema`, in its order.
     pub fn to_json(&self, overage_grace: Option<Amount>, asset_id: &str) -> Json {
         let money = |a: Option<Amount>| a.map_or(Json::Null, |a| Json::str(format_amount(a)));
         Json::obj([
@@ -121,7 +111,6 @@ fn view(row: &Row) -> Result<LimitsView, StoreError> {
     })
 }
 
-/// `OwnLimitsStore.get`.
 pub fn get(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<LimitsView, OwnError> {
     let row = db::with_client(pool, |c| read_row(c, owner_id, agent_id))?;
     let Some(row) = row else {
@@ -130,9 +119,6 @@ pub fn get(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<LimitsView, Ow
     Ok(view(&row)?)
 }
 
-/// `OwnLimitsStore.set`: all three caps at once, or none. A per-call or per-session value above the agent's own cap is
-/// refused rather than lowered, as is a per-call value above the per-session one; an agent with no cap of its own takes
-/// no limits until it has one.
 pub fn set(
     pool: &Pool,
     owner_id: &str,

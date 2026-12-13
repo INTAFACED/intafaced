@@ -13,11 +13,6 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 
-// J-cex-spot-07 at the door: the dead-man switch is the venue's own scheduled cancel. The door arms it only with a
-// timeout the owner published (or 0, which removes it), timed from now, refuses an unpublished one and a blank list
-// before anything is prepared, says "not offered" where the venue has none, and a retry of the same key is the same
-// stored action with the same time. Against the TEST venue simulator over loopback HTTP. Every figure is TEST.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c7';
 const principal = {
@@ -83,7 +78,6 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
   };
 
   beforeAll(async () => {
-    // The venue's own clock follows the test's, so the time the door signs is ahead of the venue's now.
     venue = await startTestVenueServer({
       host: '127.0.0.1',
       port: 0,
@@ -134,14 +128,12 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     const actionKey = `schedule-cancel:${owner}:arm-restart`;
     const first = door(PUBLISHED);
     const prepared = await first.prepare(principal, { owner, signer, intent: arm(60), actionKey });
-    // Signed and stored, its answer not in yet: not known.
     await store.signOnce(USER, actionKey, await sign(prepared.prepared), new Date(clock.now));
     expect((await door(PUBLISHED).signedScheduledCancels(principal, account())).unanswered).toBe(true);
     await first.submit(principal, actionKey, await sign(prepared.prepared));
     const record = await door(PUBLISHED).signedScheduledCancels(principal, account());
     expect(record.unanswered).toBe(false);
     expect(record.accepted.at(-1)).toEqual({ preparedAt: expect.any(Date), cancelsAt: new Date(clock.now + 60_000) });
-    // Another person's record of the same wallet is not theirs.
     const other = {
       ...principal,
       userId: '11111111-1111-4111-8111-1111111111c8',

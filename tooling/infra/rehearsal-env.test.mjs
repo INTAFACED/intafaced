@@ -1,8 +1,3 @@
-/**
- * The stack rehearsal's settings (#9166): every dev-only secret and every published database password is replaced,
- * production posture is set, and each rotated role gets one ALTER ROLE. Against the real .env.example and compose file,
- * so a new dev-only secret or a new database password cannot be missed.
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

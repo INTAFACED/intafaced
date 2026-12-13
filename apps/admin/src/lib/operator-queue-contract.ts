@@ -13,7 +13,6 @@ export interface KycQueueRow {
   readonly reviewedAt: null;
   readonly expiresAt: string | null;
   readonly createdAt: string;
-  /** True when the account has an undecided sanctions screening match (`trading_checks.outcome = 'held'`). */
   readonly screeningHeld: boolean;
 }
 

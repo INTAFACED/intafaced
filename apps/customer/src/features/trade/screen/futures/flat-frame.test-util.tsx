@@ -3,8 +3,6 @@ import { futuresVenueCopy } from './venue-copy';
 import type { DeskFrame } from './VenueFuturesDesk';
 import { preloadDeskParts } from './DeskContracts';
 
-// The desk's panel parts that load when drawn (DeskContracts, desk-reads) are loaded before any test draws the desk, so
-// a test sees them as a browser does once they have arrived; this frame has no Suspense of its own.
 await preloadDeskParts();
 
 export const flatFrame: DeskFrame = (parts) => (

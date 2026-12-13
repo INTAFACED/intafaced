@@ -1,8 +1,3 @@
-/**
- * `@intafaced/ui/lit/templates`: the eight templates every customer room is built from, the room frame, the legal
- * slot registry and the data shapes they take. Customer app only. CSS: `@intafaced/ui/lit/templates.css` after
- * `@intafaced/ui/lit/lit.css`.
- */
 export * from './templates.js';
 export { NOT_CONNECTED_CODES, ServiceOffNotice, type NotConnectedCode, type ServiceOffNoticeProps } from './service-off.js';
 export {

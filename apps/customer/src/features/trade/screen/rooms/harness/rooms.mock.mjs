@@ -1,9 +1,3 @@
-// Test harness only: answers every call the Options, Execution and Quote desk rooms make, so no service is contacted.
-// Every figure comes from the rooms' own fixtures.ts (all TEST). The only numbers made up here are the TEST Greeks, the
-// TEST wallet balances and the TEST last price, which no fixture file carries; they are marked TEST below.
-//
-// Wire shapes: tRPC answers are { result: { data } }; a refusal is HTTP 412 with
-// { error: { message, code: -32012, data: { code: 'PRECONDITION_FAILED', httpStatus: 412, cause: { code } } } }.
 import { Exchange, scaled, plain, tickers } from '../../desk/desk.fixtures.mjs';
 import { testChain, testPolicyPaper, testPolicyLive } from '../../options/fixtures.ts';
 import {
@@ -19,15 +13,11 @@ import {
 import { TEST_NOW as OTC_NOW, TEST_QUOTES, TEST_FILL } from '../../otc/fixtures.ts';
 
 export { EXEC_NOW, OTC_NOW, TEST_QUOTES };
-/** The fake signed-in user the harness page commits (main.tsx). */
 export const USER_ID = '00000000-0000-4000-8000-000000000001';
 
 const SCALE = 10n ** 18n;
 const mul = (a, b) => (a * b) / SCALE;
 
-// TEST Greeks (no fixture carries them). One answer per right, plainly illustrative.
-// 'ok' answers carry only unsigned numbers;
-// 'signed' answers carry the negative put delta and theta a real pricing library sends.
 const TEST_GREEKS = {
   ok: {
     call: { npv: '1250.5', delta: '0.52', gamma: '0.0001', vega: '85.3', theta: '12.4' },
@@ -38,11 +28,9 @@ const TEST_GREEKS = {
     put: { npv: '1180.25', delta: '-0.48', gamma: '0.0001', vega: '85.3', theta: '-11.9' },
   },
 };
-// TEST wallet and TEST last price for the Execution room (the fixtures hold no balance or ticker).
 const TEST_BALANCES = { USDT: { free: '5000', used: '0', total: '5000' }, BTC: { free: '0.25', used: '0', total: '0.25' } };
 const TEST_LAST = '60000';
 
-/** A real spot listing in the exact JSON the exchange sends, built from the Execution TEST market. */
 function wireSpot(m) {
   return {
     id: m.symbol,
@@ -87,19 +75,16 @@ function wireSpot(m) {
 }
 
 const trpcOk = (data) => ({ status: 200, json: { result: { data } } });
-/** A typed refusal exactly as the trade service sends it. */
 const trpcRefusal = (code, message = 'Refused') => ({
   status: 412,
   json: { error: { message, code: -32012, data: { code: 'PRECONDITION_FAILED', httpStatus: 412, cause: { code } } } },
 });
 
-/** Preview for an option order: premium is price x size x contract size, the fee is the contract's own taker rate. */
 function optionPreview(draft, market) {
   const price = scaled(draft.price);
   const amount = scaled(draft.amount);
   const size = scaled(market.contractSize ?? '1');
   const premium = mul(mul(price, amount), size);
-  // The service holds nothing for a paper order (svc-trade order-preview-rest.ts: holdAmount is 0 for paper markets).
   const hold = market.paper ? 0n : draft.side === 'buy' ? premium : mul(mul(scaled(market.strike), amount), size);
   return {
     symbol: draft.symbol,
@@ -120,20 +105,13 @@ function optionPreview(draft, market) {
   };
 }
 
-/**
- * Install the mock on a page. `room` is options | execution | otc.
- *   options.policy   'paper' (default) | 'live'
- *   exec.policy      'on' (default) | 'off'
- *   exec.parents     TEST parents known to the service, by id (running / partial / halted)
- * Returns the live state so a scenario can steer it: `mock.state.greeks = 'refused'`, `mock.state.abortOnce.set('rfq.accept', { landed: false })`.
- */
 export async function installMock(page, { room, now, optionsPolicy = 'paper', schedulerOn = true, emptyChain = false } = {}) {
   const exchange = new Exchange();
   const calls = [];
   const errors = [];
   const state = {
-    greeks: 'ok', // 'ok' | 'signed' | 'refused'
-    abortOnce: new Map(), // trpc procedure -> { landed }: the answer is lost; `landed` says whether the service acted first
+    greeks: 'ok',
+    abortOnce: new Map(),
     quotes: new Map(Object.values(TEST_QUOTES).map((q) => [q.quoteId, { ...q }])),
     algos: new Map(TEST_PARENTS.map((p) => [p.parent.id, { parent: { ...p.parent }, progress: { ...p.progress } }])),
     optionsPolicy,
@@ -148,7 +126,6 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
     exchange.closed = [{ ...TEST_ORDERS.scaledClosed }];
   }
 
-  // The mock runs in Node, so orders it creates are stamped with the page's fixed clock, not the machine's.
   const commit = exchange.commit.bind(exchange);
   exchange.commit = (draft) => {
     const known = new Set([...exchange.open, ...exchange.closed]);
@@ -191,7 +168,6 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
     if (path === 'orders/batch' && method === 'POST') {
       const results = body.orders.map((order, index) => {
         const fixture = TEST_BATCH[index] ?? TEST_BATCH[0];
-        // A refused order never reaches the book; a placed one does, and so does the "unknown" one (its answer was lost).
         if (fixture.status === 'refused') return { index, clientOrderId: order.clientOrderId, status: 'refused', error: fixture.error };
         const placed = exchange.commit({ ...order, price: order.price });
         return fixture.status === 'unknown'
@@ -288,7 +264,6 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
     calls.push({ kind: 'trpc', method: request.method(), name: proc, body: input });
     const handler = handlers[proc];
     if (!handler) return send(route, { status: 404, json: { error: { message: `not mocked: ${proc}` } } });
-    // The answer never arrives: the browser cannot know the outcome. The service may or may not have acted first.
     if (request.method() === 'POST' && state.abortOnce.has(proc)) {
       const { landed } = state.abortOnce.get(proc);
       state.abortOnce.delete(proc);

@@ -1,17 +1,3 @@
-//! The job doors and svc-ops' two reads, as `index.ts` mounts them on its Fastify app beside `/trpc`.
-//!
-//! Every one is a `POST`, its body read by Fastify's parsers (`rest::read_body`), then signed as a service
-//! (`requireService`: `requireInternalJobHmac`, the body always bound, and svc-edge never a job caller), else 401
-//! `bank.unauthenticated` before anything else, so the difference between 401 and a job's own switch tells an unsigned
-//! caller nothing.
-//!
-//! - The `/internal/jobs/*` routes ([`JOB_DOORS`]): past the signature each is its slice's (its switch's 503, its body's
-//!   400 `bank.validation_failed`, its work, and a `BankError` as 400, [`job_refuse`]). Until that slice is ported it
-//!   answers "not ported" (500).
-//! - `POST /internal/restore/watermark` (slice `store`): svc-ops alone (any other signed service is 403
-//!   `bank.caller_forbidden`), the bank's row-count watermark (`restore_watermark`).
-//! - `POST /internal/capital/partner-reserves`: svc-ops alone, then the `card-ops` slice's.
-
 use service_kit::json::Json;
 use service_kit::s2s_verify::BodyBind;
 use service_kit::schema::Value;
@@ -22,7 +8,6 @@ use super::{BankDoor, Slice};
 use crate::errors::BankError;
 use crate::restore_watermark::{self, BANK_SCHEMA};
 
-/// One `/internal/jobs/*` route and the slice that owns its work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JobDoor {
     pub path: &'static str,
@@ -33,7 +18,6 @@ const fn job(path: &'static str, slice: Slice) -> JobDoor {
     JobDoor { path, slice }
 }
 
-/// Every job route `index.ts` registers, in its order.
 pub const JOB_DOORS: [JobDoor; 27] = [
     job("/internal/jobs/run-due-transfers", Slice::Transfers),
     job("/internal/jobs/accrue-interest", Slice::Earn),
@@ -64,11 +48,9 @@ pub const JOB_DOORS: [JobDoor; 27] = [
     job("/internal/jobs/run-due-direct-debits", Slice::Bills),
 ];
 
-/// svc-ops' reads, signed like the job doors.
 pub const RESTORE_WATERMARK: &str = "/internal/restore/watermark";
 pub const PARTNER_RESERVES: &str = "/internal/capital/partner-reserves";
 
-/// `sendBankJobRefuse`: a `BankError` from a job's work is 400 with its own message and code.
 pub fn job_refuse(e: &BankError) -> Response {
     reply(400, &e.message, e.row.code)
 }
@@ -77,7 +59,6 @@ fn unauthenticated() -> Response {
     reply(401, "service credentials required", "bank.unauthenticated")
 }
 
-/// A job door whose slice's work is not ported.
 pub fn not_ported(slice: Slice) -> Response {
     Response {
         status: 500,
@@ -94,7 +75,6 @@ pub fn not_ported(slice: Slice) -> Response {
 
 const RUN_DUE_TRANSFERS: &str = "/internal/jobs/run-due-transfers";
 
-/// A thrown error that is no `BankError`: Fastify's 500 with its message.
 pub(crate) fn thrown(message: &str) -> Response {
     Response {
         status: 500,
@@ -107,8 +87,6 @@ pub(crate) fn thrown(message: &str) -> Response {
     }
 }
 
-/// `POST /internal/jobs/run-due-transfers`: past the signature, 503 `bank.transfers_disabled` when standing orders are
-/// off (so the difference between 401 and 503 tells an unsigned caller nothing), else one pass of the owner's batch.
 fn run_due_transfers(door: &BankDoor) -> Response {
     let w = &door.transfers;
     if !w.settings.scheduled_transfers {
@@ -118,8 +96,9 @@ fn run_due_transfers(door: &BankDoor) -> Response {
             "bank.transfers_disabled",
         );
     }
-    #[allow(clippy::cast_precision_loss, reason = "a batch size of at most 10000")]
-    let limit = w.settings.batch_size.map(|b| b as f64);
+    let limit = w.settings.batch_size.map(|b| {
+        f64::from(i32::try_from(b.clamp(i64::from(i32::MIN), i64::from(i32::MAX))).unwrap_or(0))
+    });
     match door.transfers_deps(|d| {
         crate::transfers::schedules::run_due(
             d,
@@ -140,8 +119,6 @@ fn run_due_transfers(door: &BankDoor) -> Response {
 const ACCRUE_INTEREST: &str = "/internal/jobs/accrue-interest";
 const RESUME_PENDING_EARN: &str = "/internal/jobs/resume-pending-earn";
 
-/// A job's work failed as Fastify answers a throw: a `BankError` with its code (Fastify's 500 carries an error's
-/// `code`), anything else with its message alone.
 pub(crate) fn thrown_refusal(r: crate::errors::Refusal) -> Response {
     match r {
         crate::errors::Refusal::Bank(e) => {
@@ -152,11 +129,8 @@ pub(crate) fn thrown_refusal(r: crate::errors::Refusal) -> Response {
     }
 }
 
-/// `POST /internal/jobs/accrue-interest`: past the signature, 503 `bank.interest_accrual_disabled` when the owner
-/// turned accrual off, else today's accrual for every pool (`accrueAll`), its rows without `paid`.
 fn accrue_interest(door: &BankDoor) -> Response {
     if !door.earn.interest_accrual {
-        // Same code string as ops.accrueInterest: alerts key on one name.
         return reply(
             503,
             "interest accrual is disabled",
@@ -173,13 +147,10 @@ fn accrue_interest(door: &BankDoor) -> Response {
     }
 }
 
-/// `bodyLimit`: the body's `limit` when it is a number, else none.
 pub(crate) fn body_limit(body: &Value) -> Option<f64> {
     body.get("limit").as_number()
 }
 
-/// `POST /internal/jobs/resume-pending-earn`: the body's batch (blank refuses, never 100), then one pass; a `BankError`
-/// is `sendBankJobRefuse`'s 400.
 fn resume_pending_earn(door: &BankDoor, body: &Value) -> Response {
     let now = door.now();
     match door.earn_deps(now, |d| {
@@ -201,8 +172,6 @@ fn resume_pending_earn(door: &BankDoor, body: &Value) -> Response {
 
 const CARD_SHIPMENT: &str = "/internal/jobs/card-sim/shipment";
 
-/// `POST /internal/jobs/card-sim/shipment`: the stand-in printer's word (`cardShipmentJobBody`, strict), then
-/// `recordShipment`; a body not in shape is 400 `bank.validation_failed`, a `BankError` `sendBankJobRefuse`'s 400.
 fn card_shipment(door: &BankDoor, body: &Value) -> Response {
     let Some(shipment) = crate::cards::orders::shipment_body(body) else {
         return reply(400, "body not in shape", "bank.validation_failed");
@@ -231,7 +200,6 @@ pub(crate) fn ok(body: &Json) -> Response {
     }
 }
 
-/// A job's work that `sendBankJobRefuse` wraps: a `BankError` is its 400, anything else Fastify's 500.
 pub(crate) fn job_failed(r: crate::errors::Refusal) -> Response {
     match r {
         crate::errors::Refusal::Bank(e) => job_refuse(&e),
@@ -239,7 +207,6 @@ pub(crate) fn job_failed(r: crate::errors::Refusal) -> Response {
     }
 }
 
-/// The loans slice's four job doors (`index.ts`), past the signature.
 fn loan_job(door: &BankDoor, path: &str, body: &Value) -> Response {
     let now = door.now();
     let w = &door.loans.settings;
@@ -252,7 +219,6 @@ fn loan_job(door: &BankDoor, path: &str, body: &Value) -> Response {
                     "bank.loan_accrual_disabled",
                 );
             }
-            // Every row without `charged`.
             match door.loans_deps(now, |d| {
                 crate::loans::service::accrue_all(d, now, body_limit(body))
             }) {
@@ -300,14 +266,12 @@ fn loan_job(door: &BankDoor, path: &str, body: &Value) -> Response {
         }
         RUN_RISK_SWEEP => {
             if !w.risk_sweep_enabled {
-                // Same code string as ops.runRiskSweep: alerts key on one name.
                 return reply(
                     503,
                     "the loan risk sweep is disabled",
                     "bank.loan_risk_sweep_disabled",
                 );
             }
-            // Not wrapped: a throw is Fastify's own 500.
             match door.loans_deps(now, |d| {
                 crate::loans::sweep::run_risk_sweep(d, now, w.sweep_batch)
             }) {
@@ -339,13 +303,11 @@ fn loan_job(door: &BankDoor, path: &str, body: &Value) -> Response {
     }
 }
 
-/// `requireService`: the signing service, when it may call a job door (`jobCaller`: never svc-edge).
 fn job_caller(door: &BankDoor, req: &Request<'_>) -> Option<String> {
     door.service(req, BodyBind::Require)
         .filter(|s| s != "svc-edge")
 }
 
-/// The job door or svc-ops read a request is for, answered; `None` when it is for none of them.
 pub fn answer(door: &BankDoor, req: &Request<'_>) -> Option<Response> {
     if req.method != "POST" {
         return None;
@@ -429,7 +391,6 @@ pub fn answer(door: &BankDoor, req: &Request<'_>) -> Option<Response> {
                 status: 200,
                 body: read.compact(),
             },
-            // A thrown read is Fastify's 500: its message the database's, and its SQLSTATE when the server sent one.
             Err(e) => match e.code.as_deref() {
                 Some(code) => fastify_error(500, code, "Internal Server Error", &e.message),
                 None => Response {

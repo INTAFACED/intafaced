@@ -1,8 +1,3 @@
-/**
- * The agent alert desk (`/more-ops/agents/alerts`, AG-analytics-02, AG-guardrails-02): what the operator picks and what
- * the desk's one API route accepts. Shared by the page and the route; holds no data.
- */
-
 export const MEASURES = ['refusal_rate', 'failure_rate', 'cost'] as const;
 export type Measure = (typeof MEASURES)[number];
 export const MEASURE_WORD: Record<Measure, string> = {
@@ -20,7 +15,6 @@ export const CLASS_WORD: Record<DataClass, string> = {
   live_write: 'Live-write tools',
 };
 
-/** Strictest first, as svc-agents orders them. */
 export const CHOICES = ['hand_off', 'ask_before', 'act_on_request', 'act_without_asking'] as const;
 export type Choice = (typeof CHOICES)[number];
 export const CHOICE_WORD: Record<Choice, string> = {
@@ -30,7 +24,6 @@ export const CHOICE_WORD: Record<Choice, string> = {
   act_without_asking: 'Act without asking',
 };
 
-/** A measure's value with its unit: rates are percent, cost is in the fee asset. */
 export function valueWords(measure: Measure, value: string): string {
   return measure === 'cost' ? `${value} (fee asset)` : `${value}%`;
 }
@@ -54,10 +47,6 @@ export type AlertsAction =
 const text = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.trim() !== '' && value.length <= max ? value.trim() : null;
 
-/**
- * The route's body, checked field by field. A blank threshold is passed on as absent, so svc-agents refuses it by its
- * own code and nothing is stored.
- */
 export function parseAlertsAction(body: unknown): AlertsAction | null {
   if (!body || typeof body !== 'object') return null;
   const b = body as Record<string, unknown>;

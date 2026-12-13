@@ -1,10 +1,3 @@
-/**
- * LOCAL TEST video store: a stand-in for the S3-compatible object store svc-academy signs playback URLs for
- * (AC-videos-01). It serves a fixed set of TEST objects, and only when a request carries a valid, unexpired AWS
- * Signature V4 query signed with the stack's TEST key, so the stack exercises the same signed, short-lived URLs a real
- * store would. It also takes signed PUTs of course media under `courses/` (AC-videos-02), kept in the stack's state
- * folder. No listing, no other bucket. Never part of a real environment.
- */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -17,10 +10,6 @@ export const VIDEO_STORE_BUCKET = 'local-test-academy';
 export const VIDEO_STORE_ACCESS_KEY = 'local-test-academy-dev-only';
 export const VIDEO_STORE_REGION = 'local-test';
 
-/**
- * Object key → TEST file. The key is the one the academy spine names for its video (an owner constant); the bytes
- * are a generated 12-second TEST pattern in WebM, served with its real content type.
- */
 const VIDEO_STORE_OBJECTS = {
   'foundations/risk-first.mp4': { file: path.join(FIXTURES, 'academy-test-video.webm'), type: 'video/webm' },
 };
@@ -42,7 +31,6 @@ function amzDateMs(amzDate) {
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : NaN;
 }
 
-/** Why a presigned GET is refused, or null when its signature is ours and it has not expired. */
 function presignRefusal({ method, rawPath, query, host, secretKey, now = Date.now() }) {
   const signature = query.get('X-Amz-Signature') ?? '';
   const amzDate = query.get('X-Amz-Date') ?? '';
@@ -69,7 +57,6 @@ function presignRefusal({ method, rawPath, query, host, secretKey, now = Date.no
   return given.length === expected.length && timingSafeEqual(given, expected) ? null : 'bad signature';
 }
 
-/** `bytes=a-b` within `size`, or null for a whole-file read; 'invalid' when it cannot be satisfied. */
 function byteRange(header, size) {
   if (!header) return null;
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
@@ -81,7 +68,6 @@ function byteRange(header, size) {
   return start > end ? 'invalid' : { start, end };
 }
 
-/** Uploaded course media: only under this prefix, and at most this many bytes per object. */
 const UPLOAD_PREFIX = 'courses/';
 const UPLOAD_MAX_BYTES = 64 * 1024 * 1024;
 

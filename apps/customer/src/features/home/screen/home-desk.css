@@ -1,5 +1,5 @@
 /*
- * Simple Home's one layout, "Desk": the trading desk's grammar. Each part is
+ * Home's one layout, "Desk": the trading desk's grammar. Each part is
  * a flat panel with a hairline edge, tight padding and tight gaps; the total is a compact account panel with its four
  * keys in an even 2×2 grid. On a computer three docked columns: the account panel at the start, the centre (the
  * markets, then the open positions and orders and the recent activity) in the middle, the rail's panels at the end, so
@@ -63,10 +63,15 @@
 .hm .lt-page-grid.hm-desk .hm-spendable [data-spendable] > [data-part-name] {
   color: var(--lit-text-2);
 }
-.hm .lt-page-grid.hm-desk .hm-spendable [data-spendable] > :is([data-part-amount], [data-part-name] + .lt-hint) {
+.hm .lt-page-grid.hm-desk .hm-spendable [data-spendable] > [data-part-amount] {
   justify-self: end;
   font-family: var(--lit-font-mono);
   font-variant-numeric: tabular-nums;
+}
+/* A part that is reading or could not be read says so in words, on its own line under its name: in the amount's
+   column it took the row's width and drew the name under it (issue 15025). */
+.hm .lt-page-grid.hm-desk .hm-spendable [data-spendable] > [data-part-name] + .lt-hint {
+  grid-column: 1 / -1;
 }
 .hm .lt-page-grid.hm-desk .hm-spendable [data-spendable] > [data-part-source] {
   grid-column: 1 / -1;

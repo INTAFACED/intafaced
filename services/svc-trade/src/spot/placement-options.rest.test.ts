@@ -6,8 +6,6 @@ import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private
 import { fakeMarket } from '../public-rest.js';
 import type { PlaceOrderInput } from './trade-service.js';
 
-/** The create door refuses a spent deadline, an unsupported self-trade mode and a tag before any order or hold. */
-
 const SECRET = 'a-trade-placement-options-edge-secret-long-xxxx';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const market = fakeMarket({ id: 'm-btc', symbol: 'BTC/USDT' });
@@ -21,8 +19,6 @@ function signed(): Record<string, string> {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    // The edge checks the principal's expiry against the wall clock, not the route's injected `now`, so a
-    // fixed date here stops authenticating once the real time passes it.
     expiresAt: new Date(Date.now() + 60_000),
   } as Principal;
   const raw = encodePrincipal(p);
@@ -121,7 +117,6 @@ describe('the create door and the options spot does not act on', () => {
       payload: { ...BASE, clientOrderId: 'f-2', feeCurrency: 'btc' },
     });
     expect(same.statusCode, same.body).toBe(201);
-    // The service decides the token (its terms, the stake); the asset received is the default and is not carried.
     expect(placed.map((p) => [p.clientOrderId, p.feeCurrency])).toEqual([
       ['f-1', 'IFC'],
       ['f-2', undefined],

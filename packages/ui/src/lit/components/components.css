@@ -616,14 +616,19 @@
 .lit-switch::before {
   content: '';
   position: absolute;
-  inset-inline: 0;
-  inset-block: 3px;
-  border-radius: 999px;
-  background: var(--if-line-stronger);
+  /* A room on touch sets --switch-press to the finger's size: the track's box grows to it, unseen, and fills only the pill. */
+  --switch-reach-inline: max(0px, (var(--switch-press, 0px) - 32px) / 2);
+  --switch-reach-block: max(0px, (var(--switch-press, 0px) - 18px) / 2);
+  inset-inline: calc(0px - var(--switch-reach-inline));
+  inset-block: calc(3px - var(--switch-reach-block));
+  padding-inline: var(--switch-reach-inline);
+  padding-block: var(--switch-reach-block);
+  border-radius: calc(9px + var(--switch-reach-inline)) / calc(9px + var(--switch-reach-block));
+  background: var(--if-line-stronger) content-box;
   transition: background-color var(--lit-t-quick) var(--lit-ease);
 }
 .lit-switch:hover:not(:disabled)::before {
-  background: var(--lit-control-rim);
+  background-color: var(--lit-control-rim);
 }
 .lit-switch::after {
   content: '';
@@ -639,10 +644,10 @@
   transition: transform var(--if-dur-200) var(--if-ease-medium);
 }
 .lit-switch[aria-checked='true']::before {
-  background: var(--lit-text-1);
+  background-color: var(--lit-text-1);
 }
 .lit-switch[aria-checked='true']:hover:not(:disabled)::before {
-  background: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-page));
+  background-color: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-page));
 }
 .lit-switch[aria-checked='true']::after {
   transform: translateX(14px);
@@ -843,10 +848,14 @@
   white-space: nowrap;
 }
 .lit-switch.lt-menu-switch {
+  --switch-press: 0px;
   flex: none;
   inline-size: 1.75rem;
   block-size: 1rem;
   cursor: inherit;
+}
+.lit-switch.lt-menu-switch::before {
+  border-radius: 999px;
 }
 .lit-switch.lt-menu-switch::after {
   inset-block-start: 0.1875rem;
@@ -1650,6 +1659,26 @@ button.lt-menu-item:focus-visible {
   gap: 0.5rem;
   padding-inline: 1rem;
   pointer-events: none;
+}
+/* While a modal sheet or dialog is open the region is a popover inside it (toast.tsx), drawn over it: it keeps the place
+   and the clear box above, not the browser's centred, bordered popover box. */
+.lit-toasts[popover] {
+  inset-block-end: auto;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  padding-block: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  overflow: visible;
+}
+/* Drawn over a sheet, a toast lets presses through to the sheet's own keys beneath it; only its close key takes them. */
+.lit-toasts[popover] .lit-toast {
+  pointer-events: none;
+}
+.lit-toasts[popover] .lit-toast [data-part='close'] {
+  pointer-events: auto;
 }
 .lit-toast {
   display: flex;
@@ -3257,8 +3286,14 @@ button.lt-book-last-price {
     column-gap: 0.75rem;
     padding-block: 0.75rem;
   }
-  .lt-table[data-phone='line'] tr[data-row] :is(td, th)::before {
+  .lt-table[data-phone='line'] tr[data-row] :is(td, th)[data-phone]::before {
     content: none;
+  }
+  /* A figure with no place on the line (a perpetual's funding, its open interest) reads under it across the row with its
+     column's name beside it: the headers are hidden here, so a bare figure would say nothing of what it is. */
+  .lt-table[data-phone='line'] tr[data-row] td:not([data-phone]) {
+    grid-column: 1 / -1;
+    justify-content: space-between;
   }
   .lt-table[data-phone='line'] tr[data-row] :is(td, th) {
     min-block-size: 0;

@@ -9,17 +9,6 @@ import { STAKE_TIERS } from './economics/staking.js';
 import { TokenService } from './token-service.js';
 import { tokenLedgerOver } from './ledger-client.js';
 
-/**
- * L1251. Yield weight is the ledger pot, not the stake table.
- *
- * planYieldWindow used to pass token.stakes.amount into distributeYield.
- * stakeOf and closeProposal already refuse token.stake_ledger_mismatch when
- * that amount disagrees with tokenStakeAccount. A drifted active row must
- * refuse the same way, and must not be written into yield_payouts. A row
- * that matches the pot still takes the share distributeYield already computes.
- * The fee figure is the existing yield fixture. No new rate.
- */
-
 const USER_A = '11111111-1111-4111-8111-111111111111';
 const USER_B = '22222222-2222-4222-8222-222222222222';
 const PAYER = '99999999-9999-4999-8999-999999999999';

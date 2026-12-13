@@ -1,11 +1,5 @@
 import { SpanStatusCode, trace, type Span } from '@opentelemetry/api';
 
-/**
- * Tracing (§14 DoD).
- *
- * `intafaced.money_path=false` — this service holds no balances and posts no
- * ledger transactions. House fills would use `@intafaced/ledger-client` later.
- */
 const tracer = trace.getTracer('svc-execution');
 
 export async function withExecutionSpan<T>(name: string, tenantId: string, fn: (span: Span) => Promise<T>): Promise<T> {

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { ROOT } from './stack.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
+import { DAY, utcMinuteOf } from './clock.mjs';
 import { TEST_VENUE, TEST_VENUE_B, testVenueAt, testVenueInfoAt, venueForThisFile } from './venue.mjs';
 
 // J-ops-console-28, "Our builder fees keep coming in because our builder address stays in the venue's required mode", in
@@ -195,6 +196,60 @@ test(`${J} #3 with the account switched back to standard mode (TEST venue simula
   // Still one alert for the episode: clearing opened nothing new.
   const open = page.locator(`[data-testid="builder-account-alerts"] tr[data-venue="${a.id}"][data-state="open"]`);
   await expect(open).toHaveCount(0);
+  await founder?.context().close();
+  founder = undefined;
+});
+
+test(`${J} #4 opens the builder address's recovery: how it is recovered if the founder's passkey is lost and when that was last tested, from the console's record; with none recorded, "No recovery recorded: a lost passkey loses the fees" as a warning, never "ok"`, async ({
+  browser,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  const page = await openView(browser);
+  // The founder opens the recovery from the builder account.
+  await page.getByTestId('builder-account-recovery-link').click();
+  await expect(page).toHaveURL(/\/trade-ops\/builder-account\/recovery$/);
+  const shown = page.getByTestId('builder-recovery');
+  await expect(shown).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('builder-recovery-address')).toHaveText(BUILDER);
+
+  // The builder address is the whole stack's: a recovery an earlier run recorded is withdrawn first, through the console.
+  if ((await shown.getAttribute('data-state')) === 'recorded') {
+    await page.getByTestId('builder-recovery-withdraw').click();
+    await expect(page.locator('[data-outcome="ok"]')).toBeVisible();
+  }
+
+  // None recorded: the warning, never "ok", and it stays after a fresh read of the console's record.
+  for (let read = 0; read < 2; read += 1) {
+    if (read === 1) await page.reload();
+    const none = page.getByTestId('builder-recovery');
+    await expect(none).toHaveAttribute('data-state', 'none');
+    await expect(none).toHaveAttribute('role', 'alert');
+    await expect(none).toHaveText('No recovery recorded: a lost passkey loses the fees');
+    await expect(none).toHaveClass(/text-warn/);
+    await expect(none).not.toContainText(/\bok\b/i);
+    await expect(page.getByTestId('builder-recovery-withdraw')).toHaveCount(0);
+  }
+
+  // The founder records how the address is recovered and when that was last tested.
+  const method = `TEST: restore the builder address from its sealed recovery phrase held offline (run ${Date.now()})`;
+  const testedMinute = utcMinuteOf(Date.now() - 3 * DAY);
+  const tested = new Date(`${testedMinute}:00Z`);
+  const form = page.getByTestId('builder-recovery-form');
+  await form.locator('textarea[name="method"]').fill(method);
+  await form.locator('input[name="lastTestedAt"]').fill(testedMinute);
+  await form.getByRole('button', { name: 'Record', exact: true }).click();
+  await expect(page.locator('[data-outcome="ok"]')).toBeVisible();
+
+  // Read back from the console's record, not the form: a fresh page load.
+  await page.reload();
+  const rec = page.getByTestId('builder-recovery');
+  await expect(rec).toHaveAttribute('data-state', 'recorded');
+  await expect(rec.locator('[data-field="method"]')).toHaveText(method);
+  await expect(rec.locator('[data-field="last-tested"]')).toHaveText(`${tested.toISOString().slice(0, 19).replace('T', ' ')} UTC`);
+  await expect(rec.locator('[data-field="last-tested"]')).toHaveAttribute('data-at', tested.toISOString());
+  await expect(page.getByText('No recovery recorded', { exact: false })).toHaveCount(0);
+  await stepPicture(page);
   await founder?.context().close();
   founder = undefined;
 });

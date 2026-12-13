@@ -6,14 +6,6 @@ import { formatAsOf } from '@/lib/as-of';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { rateOf, routeRequestId, routeSay } from '@/lib/agents-routes/model';
 
-/**
- * The model routing table (J-agents-20; AG-usage-02, RC-agents-05), as svc-agents serves it: each task with its
- * provider and model alias, which come from configuration and nowhere else, its output ceiling and its rates per
- * million tokens, or "not set". A founder asks for a change of a route's ceiling or rates; it stays pending until a
- * second founder confirms it, and then the table changes once with an audit row naming both. svc-agents holds those
- * rules, not this page. A rate change takes effect from the next usage window, which the row says.
- */
-
 interface Change {
   readonly id: string;
   readonly task: string;
@@ -38,7 +30,6 @@ interface Route {
   readonly outputPerMillion: string | null;
   readonly nextRate: { inputPerMillion: string | null; outputPerMillion: string | null; from: string } | null;
   readonly assetId: string;
-  /** The adapter the route's provider id is wired to in this deployment: what new runs use. */
   readonly engine: 'sandbox' | 'live' | 'unknown';
   readonly pending: Change | null;
   readonly lastChange: Change | null;
@@ -105,7 +96,6 @@ function ChangeSheet({ route, onDone, onCancel }: { route: Route; onDone: (messa
   const [output, setOutput] = useState(route.outputPerMillion ?? '');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // One request id per sheet: a retried press of the same change lands on the same row.
   const requestId = useRef(routeRequestId());
   const titleId = `route-sheet-${route.task.replace(/[^A-Za-z0-9]/g, '-')}`;
 

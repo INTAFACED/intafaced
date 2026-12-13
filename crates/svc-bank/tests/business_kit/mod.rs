@@ -1,9 +1,3 @@
-//! What the business database suites share: a stand-in for svc-ledger that books the recipes slice `business` posts
-//! (`bankTransfer`, `businessApprovalHold`, `businessApprovalSettle`, `businessApprovalRelease`, `businessPayroll`) as
-//! the TypeScript's `MemoryLedger` does (one key books once, the same key with another body refuses
-//! `ledger.idempotency_conflict`, no person's or space's account below zero), svc-identity's directory, reads and
-//! same-person consume, and the door wired with them. A test calls the slice's functions with the door's own
-//! dependencies (`Bank::deps`), as the TypeScript calls `bank.business.*`, or enters through the door (`call`).
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -52,10 +46,6 @@ pub fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The ledger stand-in
-
-/// `(ownerType, ownerId, assetId, kind, purpose)`, purpose blank for none.
 pub type Acct = (String, String, String, String, String);
 
 pub fn acct(a: &LedgerAccount) -> Acct {
@@ -98,7 +88,6 @@ fn amount_of(j: &Json) -> Amount {
     }
 }
 
-/// `businessApprovalHoldFor`.
 fn hold_of(from: &Acct, approval_id: &str) -> Acct {
     (
         from.0.clone(),
@@ -109,8 +98,6 @@ fn hold_of(from: &Acct, approval_id: &str) -> Acct {
     )
 }
 
-/// The recipe's legs: `(credited, debited, amount)` pairs, in the recipe's order. A recipe's own refusal is
-/// `ledger.invalid_entry`.
 fn legs(recipe: &str, input: &Json) -> Result<Vec<(Acct, Acct, Amount)>, String> {
     let from = || acct_of(input.get("from").unwrap());
     let approval = || match input.get("approvalId") {
@@ -185,17 +172,13 @@ fn legs(recipe: &str, input: &Json) -> Result<Vec<(Acct, Acct, Amount)>, String>
     }
 }
 
-/// A hook on each post: its number (from 1), the recipe, its key, and whether it is already booked. An error is the
-/// ledger's answer.
 pub type Hook = Arc<dyn Fn(u32, &str, &str, bool) -> Result<(), PostFailure> + Send + Sync>;
 
 #[derive(Default)]
 pub struct BookState {
     pub balances: BTreeMap<Acct, Amount>,
-    /// `(key, recipe, body, tx)`.
     pub journal: Vec<(String, String, String, LedgerTx)>,
     pub calls: u32,
-    /// `ledgerThatHidesEntries`: `post` and `getTxByKey` answer no entries; `getTx` still shows them.
     pub hide_entries: bool,
 }
 
@@ -216,14 +199,12 @@ fn rail(asset: &str) -> Acct {
 }
 
 impl Book {
-    /// `recipes.deposit`: `amount` into an account, from the rail.
     pub fn fund(&self, a: &LedgerAccount, amount: &str) {
         let mut st = self.st.lock().unwrap();
         let to = acct(a);
         *st.balances.entry(rail(&to.2)).or_default() -= amt(amount);
         *st.balances.entry(to).or_default() += amt(amount);
     }
-    /// `fund(userId, assetId, value)`.
     pub fn fund_user(&self, user: &str, asset: &str, amount: &str) {
         self.fund(&LedgerAccount::user_available(user, asset), amount);
     }
@@ -238,11 +219,9 @@ impl Book {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// `availableOf(userId, assetId)`.
     pub fn available(&self, user: &str, asset: &str) -> String {
         self.balance_of(&LedgerAccount::user_available(user, asset))
     }
-    /// The approval's hold, on the debit account's owner.
     pub fn held(&self, from: &LedgerAccount, approval_id: &str) -> String {
         let h = hold_of(&acct(from), approval_id);
         format_amount(
@@ -255,7 +234,6 @@ impl Book {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// The keys booked, in order.
     pub fn keys(&self) -> Vec<String> {
         self.st
             .lock()
@@ -265,7 +243,6 @@ impl Book {
             .map(|j| j.0.clone())
             .collect()
     }
-    /// The recipes booked, in order.
     pub fn recipes(&self) -> Vec<String> {
         self.st
             .lock()
@@ -275,7 +252,6 @@ impl Book {
             .map(|j| j.1.clone())
             .collect()
     }
-    /// Posts asked of the ledger, booked or not.
     pub fn calls(&self) -> u32 {
         self.st.lock().unwrap().calls
     }
@@ -285,7 +261,6 @@ impl Book {
     pub fn hide_entries(&self) {
         self.st.lock().unwrap().hide_entries = true;
     }
-    /// `ledger.reconcile()`: every transaction balances and every asset's accounts sum to zero.
     pub fn reconciles(&self) -> bool {
         let st = self.st.lock().unwrap();
         let mut by_asset: BTreeMap<&str, Amount> = BTreeMap::new();
@@ -416,7 +391,6 @@ impl Ledger for Book {
                         amount: *amount,
                     });
                 }
-                // A payroll's one credit of the whole, as the recipe writes it.
                 if recipe == "businessPayroll" {
                     let total: Amount = legs.iter().map(|l| l.2).sum();
                     entries.retain(|e| e.direction == "debit");
@@ -463,21 +437,16 @@ pub fn away() -> PostFailure {
     PostFailure::Unknown("ledger away".to_owned())
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// svc-identity: the business directory, the person reads, the same-person consume
-
 #[derive(Default)]
 pub struct DirState {
     pub handles: BTreeMap<String, String>,
     pub emails: BTreeMap<String, String>,
     pub names: BTreeMap<String, String>,
-    /// Ids that are not active (frozen or closed): never found.
     pub inactive: Vec<String>,
     pub failure: Option<DirError>,
     pub asked: Vec<Vec<String>>,
 }
 
-/// `memoryBusinessDirectory`.
 #[derive(Clone, Default)]
 pub struct People(pub Arc<Mutex<DirState>>);
 
@@ -525,7 +494,6 @@ impl Directory for People {
         if let Some(e) = &s.failure {
             return Err(dir_err(e));
         }
-        // `memoryBusinessDirectory`: exact, case-insensitive.
         let id = match q {
             Lookup::Handle(h) => s
                 .handles
@@ -554,7 +522,6 @@ impl Directory for People {
     }
 }
 
-/// svc-identity's reads, shared between the test and the door.
 #[derive(Clone, Default)]
 pub struct Identity(pub Arc<MemoryIdentity>);
 
@@ -594,12 +561,10 @@ pub struct ApprovalsState {
     pub calls: usize,
 }
 
-/// `FakeIdentity`: identity's same-person consume. CAS once; user, session, hash and expiry.
 #[derive(Clone, Default)]
 pub struct FakeIdentity(pub Arc<Mutex<ApprovalsState>>);
 
 impl FakeIdentity {
-    /// An approval for this binding, issued to `user` on `SID` for five minutes.
     pub fn approve(&self, user: &str, b: &Binding) -> String {
         let mut s = self.0.lock().unwrap();
         let id = format!("approval-{}", s.rows.len() + 1);
@@ -688,16 +653,9 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The bank
-
-/// How the bank is mounted.
 pub struct Mount {
-    /// `LEDGER_CUSTODY_LAYER`: `on` by default, so business money posts, as on the TypeScript's memory ledger.
     pub custody_layer: &'static str,
-    /// `BANK_STEP_UP_MONEY_OUT=required`.
     pub step_up: bool,
-    /// `BANK_TEST_PARTNER=test`: the TEST partner bank holds the money of whoever turns its custody off.
     pub test_partner: bool,
 }
 
@@ -720,7 +678,6 @@ pub struct Bank {
     pub approvals: FakeIdentity,
 }
 
-/// A migrated database and a bank over it; none without `TEST_DATABASE_URL` (the test skips).
 pub fn bank() -> Option<Bank> {
     bank_with(Mount::default())
 }
@@ -730,7 +687,6 @@ pub fn bank_with(m: Mount) -> Option<Bank> {
     Some(mount(db, m))
 }
 
-/// A bank over an existing database: a second instance over the same tables.
 pub fn mount(db: TestDb, m: Mount) -> Bank {
     let ledger = Book::default();
     let people = People::default();
@@ -747,7 +703,6 @@ pub fn mount(db: TestDb, m: Mount) -> Bank {
     }
 }
 
-/// A door over these stand-ins (a second door sharing a ledger and a database).
 pub fn door_over(
     db: &TestDb,
     ledger: &Book,
@@ -817,7 +772,6 @@ pub fn door_over(
 }
 
 impl Bank {
-    /// `f` given the slice's dependencies, as a call through the door has them.
     pub fn deps<T>(&self, f: impl FnOnce(&Deps<'_>) -> T) -> T {
         self.door.transfers_deps(f)
     }
@@ -827,13 +781,11 @@ impl Bank {
     pub fn count(&self, sql: &str) -> i64 {
         self.db.count(sql)
     }
-    /// `spaces.ensurePrimary(user, asset)`: the space's id.
     pub fn primary(&self, user: &str, asset: &str) -> String {
         with(self.door.store(), |c| space::ensure_primary(c, user, asset))
             .unwrap()
             .id
     }
-    /// `spaces.create({ userId, assetId, name })`: the space's id.
     pub fn pot(&self, user: &str, asset: &str, name: &str) -> String {
         let a = call(
             self,
@@ -844,24 +796,18 @@ impl Bank {
         );
         s(&a.ok(), "id")
     }
-    /// The space's ledger account.
     pub fn account(&self, space_id: &str) -> LedgerAccount {
         with(self.door.store(), |c| space::get(c, space_id))
             .unwrap()
             .ledger_account()
     }
-    /// `spaces.balanceOf(space)`.
     pub fn balance(&self, space_id: &str) -> String {
         self.ledger.balance_of(&self.account(space_id))
     }
-    /// Funds a space's own account.
     pub fn fund_space(&self, space_id: &str, amount: &str) {
         self.ledger.fund(&self.account(space_id), amount);
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Calls through the door
 
 pub fn person(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     let raw = Json::obj([
@@ -909,7 +855,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), `ok`, or `none` for a refusal with no code.
     pub fn code(&self) -> String {
         let cause = self
             .1
@@ -923,7 +868,6 @@ impl Answer {
             _ => "none".to_owned(),
         }
     }
-    /// The tRPC code (`error.data.code`): `FORBIDDEN`, `BAD_REQUEST`, ...
     pub fn trpc(&self) -> String {
         match self
             .1
@@ -941,7 +885,6 @@ impl Answer {
             _ => String::new(),
         }
     }
-    /// `rejects.toMatchObject({ cause: { code } })`.
     pub fn refused(&self, code: &str) {
         assert_eq!(self.code(), code, "{}", self.1.compact());
     }
@@ -950,7 +893,6 @@ impl Answer {
     }
 }
 
-/// A call as the person, through the door.
 pub fn call(b: &Bank, user: &str, scopes: &[&str], path: &str, input: &Json) -> Answer {
     call_door(&b.door, user, scopes, path, input)
 }
@@ -959,7 +901,6 @@ pub fn call_door(d: &BankDoor, user: &str, scopes: &[&str], path: &str, input: &
     send(d, path, input, person(user, scopes))
 }
 
-/// A call signed as `service` (the legacy HMAC), with no person.
 pub fn call_as_service(b: &Bank, service: &str, path: &str, input: &Json) -> Answer {
     let body = input.compact();
     let headers = s2s::legacy_headers(service, INTERNAL, &body, system_seconds()).unwrap();
@@ -991,7 +932,6 @@ fn send(d: &BankDoor, path: &str, input: &Json, mut headers: Vec<(String, String
     Answer(res.status, json::parse(&res.body).unwrap_or(Json::Null))
 }
 
-/// A REST door, signed as `service` (or unsigned): the status and the body.
 pub fn rest(b: &Bank, service: Option<&str>, url: &str, body: &str) -> (u16, Json) {
     let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
     if let Some(s) = service {
@@ -1018,7 +958,6 @@ pub fn s(v: &Json, key: &str) -> String {
     }
 }
 
-/// `toMatchObject`: every field `expected` names, with the same value (objects recursively, arrays item by item).
 pub fn subset(actual: &Json, expected: &Json) -> bool {
     match (actual, expected) {
         (Json::Object(_), Json::Object(want)) => want
@@ -1039,7 +978,6 @@ pub fn has(actual: &Json, expected: &str) {
     );
 }
 
-/// A fresh v4 uuid (`randomUUID()` for an id the test does not name).
 pub fn uuid() -> String {
     service_kit::approvals::random_uuid().unwrap()
 }

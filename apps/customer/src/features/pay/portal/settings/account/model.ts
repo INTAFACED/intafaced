@@ -4,13 +4,8 @@ import { SENSITIVE_KEYS } from './schemas';
 
 const ROLE_RANK: Record<MemberRole, number> = { owner: 0, admin: 1, finance: 2, developer: 3, viewer: 4 };
 
-/** What a person is called in a list: the label the team gave them, else a plain word. A raw user id is never the label. */
 export const memberName = (member: Pick<Member, 'label'>, fallback: string): string => member.label?.trim() || fallback;
 
-/**
- * The owner first, always; everyone else by role (admin down to viewer), then by name. The order is the same on
- * every visit, so a row does not jump when a page is added.
- */
 export function pinOwner(members: readonly Member[], fallbackName: string): Member[] {
   const owners = members.filter((m) => m.role === 'owner');
   const others = members
@@ -26,16 +21,13 @@ export function pinOwner(members: readonly Member[], fallbackName: string): Memb
 
 export const memberKey = (m: Pick<Member, 'memberId' | 'userId'>) => m.memberId ?? `owner:${m.userId}`;
 
-/** The network pages belong to platform accounts only. The menu hides them for everyone else, and the pages say so if opened by address. */
 export const isPlatformAccount = (mode: string | null | undefined): boolean => mode === 'payfac';
 
-/** Basis points as a percent without float drift: 150 -> "1.50%". */
 export function bpsPercent(bps: number): string {
   const whole = Math.trunc(bps / 100);
   return `${whole}.${String(bps % 100).padStart(2, '0')}%`;
 }
 
-/** The fee a person types ("1.5") as whole basis points, or null if it is not a plain percent between 0 and 100. */
 export function parsePercentToBps(text: string): number | null {
   const m = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(text.trim());
   if (!m) return null;
@@ -81,7 +73,6 @@ const clean = (v: string) => v.trim();
 const orNull = (v: string) => (clean(v) === '' ? null : clean(v));
 const ADDRESS_FIELDS = ['line1', 'line2', 'city', 'region', 'postalCode', 'country'] as const;
 
-/** The address typed in the form, or null when every address box is empty. */
 function formAddress(form: ProfileForm): Address | null {
   if (ADDRESS_FIELDS.every((k) => clean(form[k]) === '')) return null;
   return {
@@ -97,7 +88,6 @@ function formAddress(form: ProfileForm): Address | null {
 const sameAddress = (a: Address | null, b: Address | null) =>
   a === b || (a !== null && b !== null && ADDRESS_FIELDS.every((k) => (a[k] ?? null) === (b[k] ?? null)));
 
-/** Only what changed, in the shape the service takes. An empty box clears the field (null); an untouched one is left out. */
 export function profilePatch(profile: BusinessProfile, form: ProfileForm): Partial<ProfileFields> {
   const patch: Partial<ProfileFields> = {};
   const text = ['displayName', 'legalName', 'website', 'supportEmail', 'supportPhone', 'statementDescriptor', 'industry'] as const;
@@ -107,7 +97,6 @@ export function profilePatch(profile: BusinessProfile, form: ProfileForm): Parti
   return patch;
 }
 
-/** Which of the changed fields INTAFACED reviews before they take effect. */
 export const sensitiveChanges = (patch: Partial<ProfileFields>): SensitiveKey[] => SENSITIVE_KEYS.filter((k) => k in patch);
 
 export function validateProfile(form: ProfileForm): ProfileErrors {
@@ -134,14 +123,11 @@ export function validateProfile(form: ProfileForm): ProfileErrors {
   return errors;
 }
 
-/** A change still waiting on someone: INTAFACED review, or a second approver on this team. */
 export const isWaiting = (status: string) => status === 'pending' || status === 'pending_review';
 
-/** What a sub-merchant is called: its own display or legal name when the summary gave one, else "Sub-merchant" plus the start of its id. */
 export const nodeName = (node: { id: string; displayName?: string | null; legalName?: string | null }, word: string): string =>
   node.displayName?.trim() || node.legalName?.trim() || `${word} ${node.id.slice(0, 8)}`;
 
-/** "payment.refund" -> "Payment refund". The service owns the list of areas; this only makes one readable. */
 export function areaWords(area: string): string {
   const words = area.replace(/[_.]+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);

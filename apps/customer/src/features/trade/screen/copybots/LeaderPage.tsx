@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { navigate } from '../../../../app/location';
 import { useApi, useSession } from '../../../session';
@@ -6,8 +6,8 @@ import { displayAmount } from '../../../../shared/money';
 import { createRoomApi, type LeaderProfile, type LeaderRow, type LeaderTrade } from './api';
 import { roomCopy } from './copy';
 import { bpsText } from './desk';
-import { daysSince, MODE_WORD, roomLeft } from './LeaderDirectory';
-import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type TableColumn } from './kit';
+import { daysSince, MODE_WORD, roomLeft, usePages } from './LeaderDirectory';
+import { Badge, EmptyState, KeyValue, liveRows, Page, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, RefusalNote } from './parts';
 import { localeDateTime } from '@intafaced/i18n/display';
@@ -19,7 +19,6 @@ const METRIC_WORD: Record<LeaderProfile['metrics'][number]['key'], string> = {
   sharpeRatio: 'Sharpe ratio',
 };
 
-/** A signed percent to two places, rounded half up, for display only: "-10.004" is "−10.00%". */
 function percentText(value: string): string {
   const negative = value.startsWith('-');
   const [whole = '0', fraction = ''] = value.replace('-', '').split('.');
@@ -29,14 +28,13 @@ function percentText(value: string): string {
   return `${negative && cents > 0n ? '−' : ''}${text}%`;
 }
 
-/** A listed leader's own page: the facts the platform published, what each figure means, and the leader's real trades. */
 export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollow: (leader: LeaderRow) => void }) {
   const { t } = roomCopy.useCopy();
   const transport = useApi();
   const { session } = useSession();
   const api = useMemo(() => createRoomApi(transport), [transport]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [previous, setPrevious] = useState<(string | null)[]>([]);
+  const pages = usePages();
+  const { cursor } = pages;
   const profile = useLive((signal) => api.leaderProfile(leaderRef, signal), `copy-leader:${leaderRef}`, 60_000);
   const trades = useLive(
     (signal) => api.leaderTrades(leaderRef, cursor, signal),
@@ -165,36 +163,20 @@ export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollo
 
       <PageSection title={t('Trades')} headingLevel={2} actions={<Freshness live={trades} staleAfterMs={120_000} />}>
         <Table
+          {...liveRows(trades)}
           label={t('Leader trades')}
           columns={tradeColumns}
           rows={trades.data?.trades ?? []}
           getRowId={(r) => r.tradeId}
-          status={trades.status === 'loading' ? 'loading' : trades.status === 'error' ? 'error' : 'ready'}
           refreshing={trades.refreshing && trades.data !== null}
-          onRetry={trades.reload}
           scroll
-          errorState={trades.failure ? <RefusalNote failure={trades.failure} retry={trades.reload} /> : undefined}
           emptyState={<EmptyState title={t('No trades on record')} reason={t('This leader has not traded on a live spot market.')} />}
         />
         <span className="cb-meta">
-          <Button
-            size="sm"
-            disabled={previous.length === 0}
-            onClick={() => {
-              setCursor(previous[previous.length - 1] ?? null);
-              setPrevious((p) => p.slice(0, -1));
-            }}
-          >
+          <Button size="sm" disabled={pages.first} onClick={pages.back}>
             {t('Newer')}
           </Button>
-          <Button
-            size="sm"
-            disabled={!trades.data?.nextCursor}
-            onClick={() => {
-              setPrevious((p) => [...p, cursor]);
-              setCursor(trades.data?.nextCursor ?? null);
-            }}
-          >
+          <Button size="sm" disabled={!trades.data?.nextCursor} onClick={() => pages.forward(trades.data?.nextCursor ?? null)}>
             {t('Older')}
           </Button>
         </span>

@@ -4,10 +4,6 @@ import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../../t
 
 useDemoNode();
 
-// Issue 13346: on a phone the desk shows one part at a time (issue 12942) and the Connect TEST Wallet key sits in the
-// order ticket, on the Order part. The look gate and `pnpm shots` connect with connectDemoWallet alone, which found no
-// key on the Chart part and returned, so the phone's shot of the desk drew no wallet. It connects there too, and puts
-// the desk back on the part it landed on.
 test("desk at 390x844: the demo world's connect reaches the Order part, connects, and lands back on Chart", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepareDemoPage(page, {

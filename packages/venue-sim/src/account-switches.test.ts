@@ -8,9 +8,6 @@ import type { TestVenueTypedData } from './signing.js';
 import { TEST_VENUE_MARKETS, answerTestVenue } from './http-server.js';
 import { seedTestVenue } from './index.js';
 
-// `/test/account-switches` (J-developer-05): a TEST switch on one owner's account only, so one journey can take the venue
-// away from its own person, lose its answer or hold its submit, and every other account is untouched.
-
 const key = (name: string) => privateKeyToAccount(keccak256(toHex(`intafaced TEST wallet switches ${name}`)));
 
 async function call(sim: TestVenueSimulator, path: string, body: unknown) {
@@ -55,7 +52,6 @@ describe('the TEST venue per-account switches', () => {
     const order = await signedOrder(mine, 1);
     const lost = await call(sim, '/submit', order);
     expect(lost.out).toEqual({ definite: false, reason: 'timeout' });
-    // The venue applied it: the same bytes again answer the venue's first answer, and there is one order.
     const again = await call(sim, '/submit', order);
     expect(again.out).toMatchObject({ definite: true, accepted: true });
     expect(((await call(sim, '/open-orders', { account: acct(mine) })).out.value as unknown[]).length).toBe(1);
@@ -104,7 +100,6 @@ describe('the TEST venue per-account switches', () => {
   });
 
   it('refuseClose refuses a reduce-only order on that market only, definitely and in its words, applying nothing', async () => {
-    // A venue of its own, its TEST ladder seeded before anything trades on it.
     const sim = new TestVenueSimulator({ clock: () => new Date(Date.UTC(2026, 10, 10, 3)), markets: TEST_VENUE_MARKETS });
     sim.deposit(acct(mine), 'USDC', parseAmount('1000'), 'seed:mine');
     await seedTestVenue(sim);
@@ -128,14 +123,12 @@ describe('the TEST venue per-account switches', () => {
         '/prepare',
         JSON.stringify(encodeVenueWire({ account: acct(mine), signer, intent })),
       );
-      // Refused at prepare (the venue's own rule): nothing to sign, and its answer is the refusal.
       if (status !== 200) return { status, out: decodeVenueWire<Record<string, unknown>>(raw) };
       const prepared = decodeVenueWire<PreparedVenueAction & { typedData: TestVenueTypedData }>(raw);
       const t = prepared.typedData;
       const signature = await mine.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
       return call(sim, '/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: signer.address } });
     };
-    // A TEST long of 0.001 BTC-PERP at the TEST ladder's asks, for the closes to reduce.
     expect((await send({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' })).out).toMatchObject({
       accepted: true,
     });
@@ -163,7 +156,6 @@ describe('the TEST venue per-account switches', () => {
       refusal: { code: 'venue_rejected', detail: 'TEST close refused (TEST switch)' },
     });
     expect(((await call(sim, '/open-orders', { account: acct(mine) })).out.value as unknown[]).length).toBe(before);
-    // Not reduce-only: the switch leaves it alone (the venue answers it as it would anyway).
     expect((await send(close('BTC-PERP', 2, false))).out).not.toMatchObject({ refusal: { detail: 'TEST close refused (TEST switch)' } });
     await call(sim, '/test/account-switches', { owner: mine.address, refuseClose: null });
     expect((await send(close('BTC-PERP', 3))).out).not.toMatchObject({ refusal: { detail: 'TEST close refused (TEST switch)' } });
@@ -190,7 +182,6 @@ describe('the TEST venue per-account switches', () => {
       return r;
     });
 
-    // Other owners' reads and this owner's non-held reads still answer immediately while /positions and /open-orders wait.
     expect((await call(localSim, '/positions', { account: otherAcct })).status).toBe(200);
     expect((await call(localSim, '/open-orders', { account: otherAcct })).status).toBe(200);
     expect((await call(localSim, '/balances', { account: myAcct })).status).toBe(200);
@@ -201,7 +192,6 @@ describe('the TEST venue per-account switches', () => {
       heldReads: { positions: 1, openOrders: 1 },
     });
 
-    // Advance the venue clock before release so the released reads prove their asOf is stamped at release, not arrival.
     now += 4_250;
     const releasedAt = new Date(now);
     const released = await call(localSim, '/test/account-switches', { owner: mine.address, holdAccountReads: false });

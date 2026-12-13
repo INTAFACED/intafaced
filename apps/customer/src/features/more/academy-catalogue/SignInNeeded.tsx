@@ -2,7 +2,6 @@ import { academyLmsCopy as copy } from '../academy-lms-copy';
 import { AcademySignIn } from '../academy-kit-parts';
 import { EmptyNote, Section } from '../volt-parts';
 
-/** A section a visitor with no account cannot use yet: its heading, why, and Sign in back to this page. */
 export function SignInNeeded({
   title,
   reason,

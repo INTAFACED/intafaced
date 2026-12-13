@@ -5,7 +5,6 @@ import { lifecycleLook, recordStatusLook } from '@/lib/trade-ops/markets-model';
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import type { LifecycleRow, MarketRecordStatus } from '@/lib/trade-ops/reads';
 
-/** The lifecycle state as a word plus a shape, or the honest reason it could not be read. Never blank, never a guess. */
 export function LifecycleBadge({ lifecycle }: { lifecycle: Outcome<LifecycleRow> | null }) {
   if (lifecycle?.kind === 'ok') {
     const look = lifecycleLook(lifecycle.data.state);

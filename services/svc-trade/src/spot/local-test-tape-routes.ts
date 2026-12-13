@@ -7,19 +7,13 @@ import { LocalTestTapeError, localTestTapeRetimeSchema, retimeLocalTestTape } fr
 
 export const LOCAL_TEST_TAPE_RETIME_PATH = '/internal/local-test/tape-retime' as const;
 
-/**
- * Registered by index.ts only when `localTestTapeRetimeEnabled` said yes (explicit dev/test and the flag on).
- * Body-bound service auth, always: a replayed or edited body is refused.
- */
 export function registerLocalTestTapeRoutes(
   app: FastifyInstance,
   deps: {
     readonly internalSecret: string;
-    /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
     readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
     readonly sql: Sql;
     readonly now?: () => Date;
-    /** Isolated tests install retention. Production index already called `retainRawBody`. */
     readonly installRawBody?: boolean;
   },
 ): void {

@@ -4,10 +4,6 @@ import type { ApiResult } from '../../../shared/api';
 import { useWithdrawStepUp } from '../use-withdraw-step-up';
 import { withdrawStepUpCopy } from '../withdraw-step-up-copy';
 
-/**
- * "Confirm it's you" for anything that needs `trade:withdraw`, drawn from the kit: the same words, controls and names
- * as `WithdrawStepUp`, and the same `useWithdrawStepUp`, so the token goes to `run` for exactly one call and is dropped.
- */
 export function StepUpSheet({
   why,
   run,

@@ -1,17 +1,3 @@
-/**
- * RECORD THE TEST ORDER — writes `recordings/order-btc-perp.json`, the answers `hl-recorded` plays back
- * (src/recorded-order.ts). Never mainnet; every figure is TEST.
- *
- *   APP_ENV=test pnpm --filter @intafaced/venue-hyperliquid record:order
- *
- * Each read the order needs before it is sent (the listing, the book, the TEST account's state) goes to the live test
- * network and is kept as the venue answered it (`source: testnet`). The order's own answer, its status and its fill
- * need a funded test account, which the TEST key here never is: they are written to the venue's documented shape
- * (`source: documented-shape`), the fill at the best ask the captured book showed. The spot listing is cut to the
- * pairs whose tokens have the lowest indexes, keeping each entry whole: the adapter reads a spot pair's and a token's
- * own `index` field, never its position, so the kept pairs read the same. Each token's `tokenId`, which the adapter never
- * reads, is left out.
- */
 import fs from 'node:fs';
 import { HL_TESTNET_API_URL } from '../src/signing.js';
 import { HyperliquidTestnetUserVenue } from '../src/venue.js';
@@ -20,7 +6,6 @@ import { recordingFetch, type HlRecordedCall, type HlRecording } from '../src/re
 import { RECORDED_ORDER_INTENT, RECORDED_ORDER_NOW_MS, runRecordedOrder } from '../src/recorded-order.js';
 
 const OUT = new URL('../recordings/order-btc-perp.json', import.meta.url);
-/** The spot pairs kept from the live listing. */
 const SPOT_PAIRS_KEPT = 8;
 const OID = 31_000_001;
 const TID = 41_000_001;
@@ -31,7 +16,6 @@ const recorded = recordingFetch(live, calls);
 let bestAsk: string | null = null;
 let cloid: string | null = null;
 
-/** The order's answers no unfunded TEST account can capture, in the venue's documented shape. */
 function written(path: '/info' | '/exchange', request: Record<string, Json>): Json | undefined {
   if (path === '/exchange') {
     const action = request.action as { type: string; orders: { c: string }[] };
@@ -62,7 +46,6 @@ function written(path: '/info' | '/exchange', request: Record<string, Json>): Js
     };
   }
   if (request.type === 'userFillsByTime') {
-    // Taker fee at the venue's base perp rate (0.045%) on 0.001 × the ask: TEST.
     const fee = ((Number(bestAsk) * 0.001 * 0.00045 * 1e6) / 1e6).toFixed(6);
     return [
       {
@@ -108,7 +91,6 @@ function trimSpot(answer: unknown): unknown {
   const spot = answer as { tokens: { index: number; tokenId?: string }[]; universe: { tokens: number[]; index: number }[] };
   const universe = [...spot.universe].sort((x, y) => x.index - y.index).slice(0, SPOT_PAIRS_KEPT);
   const keep = new Set(universe.flatMap((p) => p.tokens));
-  // Each token's `tokenId` is dropped: the adapter never reads it, and a 32-hex id reads to a secret scanner as a key.
   const tokens = spot.tokens.filter((t) => keep.has(t.index)).map(({ tokenId: _tokenId, ...t }) => t);
   return { ...spot, universe, tokens };
 }
@@ -119,7 +101,6 @@ const venue = new HyperliquidTestnetUserVenue({
   fetch: fetchImpl,
   clock: () => new Date(RECORDED_ORDER_NOW_MS),
 });
-// The book first, so the written fill is at the price the live book showed.
 await venue.book(RECORDED_ORDER_INTENT.symbol, 5);
 const run = await runRecordedOrder(venue);
 if (!run.outcome.definite || !run.outcome.accepted)

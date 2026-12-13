@@ -1,7 +1,3 @@
-//! The desk's two reads of a person's cards: one authorisation for compliance (`ops/authorization-detail.ts`,
-//! `CardService.authorizationById`) and one customer's cards for the console's record (`ops/customer-cards.ts`,
-//! `CardService.cardsPage`). Each writes one structured audit line before it reads; nothing is inserted.
-
 use std::io::Write as _;
 
 use postgres::GenericClient;
@@ -16,7 +12,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{pg, with};
 
-/// `AUTHORIZATION_FIELDS_NOT_ON_CARD_SIM`: what a live issuer would send that the simulator does not, named, never blank.
 pub const NOT_ON_CARD_SIM: [&str; 7] = [
     "merchantName",
     "merchantCountry",
@@ -27,7 +22,6 @@ pub const NOT_ON_CARD_SIM: [&str; 7] = [
     "type",
 ];
 
-/// `NOT_AVAILABLE_ON_CARD_SIM`.
 pub const NOT_AVAILABLE: &str = "not available on card-sim";
 
 fn line(fields: &[(&str, &str)]) -> std::io::Result<()> {
@@ -40,8 +34,6 @@ fn line(fields: &[(&str, &str)]) -> std::io::Result<()> {
     writeln!(std::io::stdout(), "{}", line.compact())
 }
 
-/// `writeAuthorizationReadAudit`: one line with the actor and the id. It is not caught in the TypeScript, so a sink
-/// that throws is the guard's opaque failure.
 pub fn authorization_audit(actor: &str, id: &str) -> Result<(), Refusal> {
     line(&[
         ("event", "bank.ops.authorization_read"),
@@ -51,7 +43,6 @@ pub fn authorization_audit(actor: &str, id: &str) -> Result<(), Refusal> {
     .map_err(|e| Refusal::Other(e.to_string()))
 }
 
-/// `writeCustomerCardsAudit`: a line that cannot be written refuses the read.
 pub fn customer_cards_audit(actor: &str, owner: &str) -> Result<(), Refusal> {
     line(&[
         ("event", "bank.ops.customer_cards_read"),
@@ -66,7 +57,6 @@ pub fn customer_cards_audit(actor: &str, owner: &str) -> Result<(), Refusal> {
     })
 }
 
-/// `/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i`.
 fn is_uuid(id: &str) -> bool {
     let parts: Vec<&str> = id.split('-').collect();
     parts.len() == 5
@@ -87,8 +77,6 @@ fn decimal(s: &str) -> Result<String, Refusal> {
     parse_amount(s).map(format_amount).map_err(Refusal::Other)
 }
 
-/// `authorizationById` and the procedure's shape: the stored decision, its hold and both legs of its conversion, with
-/// the fields the simulator does not have named. `None` when there is none.
 pub fn authorization_by_id(c: &mut impl GenericClient, id: &str) -> Result<Option<Json>, Refusal> {
     let sql = format!(
         "SELECT a.id::text, a.card_id::text, k.user_id::text, k.asset_id, a.authorization_ref, a.amount::text, \
@@ -111,7 +99,6 @@ pub fn authorization_by_id(c: &mut impl GenericClient, id: &str) -> Result<Optio
     let opt = |v: Option<String>| v.map_or(Json::Null, Json::str);
     let decided: i64 = r.try_get(12).map_err(|e| pg(&e))?;
     let rate_as_of: Option<i64> = r.try_get(19).map_err(|e| pg(&e))?;
-    // The conversion: every column present together, or none (`toConversion`).
     let conversion = match (o(13)?, o(14)?, o(15)?, o(16)?, o(17)?, o(18)?, rate_as_of) {
         (Some(sa), Some(samt), Some(fa), Some(famt), Some(rate), Some(q), Some(at)) => Json::obj([
             ("settlementAssetId", Json::str(sa)),
@@ -128,7 +115,6 @@ pub fn authorization_by_id(c: &mut impl GenericClient, id: &str) -> Result<Optio
         ("id", Json::str(g(0)?)),
         ("cardId", Json::str(g(1)?)),
         ("userId", Json::str(g(2)?)),
-        // `amount` is in the card's funding asset, `bank.cards.asset_id`.
         ("assetId", Json::str(g(3)?)),
         ("authorizationRef", Json::str(g(4)?)),
         ("amount", Json::str(decimal(&g(5)?)?)),
@@ -157,7 +143,6 @@ pub fn authorization_by_id(c: &mut impl GenericClient, id: &str) -> Result<Optio
     ])))
 }
 
-/// `ops.authorizationGet`: the audit line, then the read; an unknown and a malformed id are the same not-found.
 pub fn authorization_get(d: &Deps<'_>, actor: &str, id: &str) -> Result<Json, Refusal> {
     authorization_audit(actor, id)?;
     if !is_uuid(id) {
@@ -166,7 +151,6 @@ pub fn authorization_get(d: &Deps<'_>, actor: &str, id: &str) -> Result<Json, Re
     with(d.store(), |c| authorization_by_id(c, id))?.ok_or_else(not_found)
 }
 
-/// `customerCardOutput`: the owner's view of a card without its shipping address.
 pub fn customer_card(card: &Card) -> Json {
     match card.view() {
         Json::Object(fields) => Json::Object(
@@ -179,8 +163,6 @@ pub fn customer_card(card: &Card) -> Json {
     }
 }
 
-/// `ops.customerCards`: the page size is checked once, before the audit line; the line is written before any card is
-/// read, and a line that cannot be written reads nothing.
 pub fn customer_cards(
     d: &Deps<'_>,
     actor: &str,

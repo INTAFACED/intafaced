@@ -17,14 +17,6 @@ import type { StepName, StepReply } from '@/lib/approval-types';
 import { describePacketStatus, roleFor, shortId, stepGate } from '@/lib/desk/desk-model';
 import './desk.css';
 
-/**
- * WORK ON A TWO-FOUNDER REQUEST.
- *
- * Paste the request packet the first founder sent (or the one this console just made), read what it will do in plain
- * words, type the phrase, and approve, reject, withdraw or run it. Identity decides who may do what and spends the
- * approval once; this screen only makes the step unmistakable and shows what each service answered.
- */
-
 const OK_TEXT: Record<Exclude<StepName, 'execute'>, string> = {
   propose: 'Request made. Nothing has run. It waits for a different founder to approve it.',
   approve: 'Approved. The request can now be run. Nothing has run yet.',
@@ -32,7 +24,6 @@ const OK_TEXT: Record<Exclude<StepName, 'execute'>, string> = {
   revoke: 'Withdrawn. This request can no longer be used.',
 };
 
-/** What a closed document leaves on the page: words only, its contents dropped from the reply. */
 const DOCUMENT_CLOSED_REPLY: StepReply = {
   ok: true,
   step: 'execute',
@@ -105,9 +96,7 @@ interface WorkbenchViewProps {
   readonly onPacketText: (value: string) => void;
   readonly onConfirm: (value: string) => void;
   readonly onStep: (step: Exclude<StepName, 'propose'>) => void;
-  /** Drops an opened document from the reply, so its contents leave the page. */
   readonly onCloseDocument?: () => void;
-  /** Set when running the request needs the runner's own fresh authenticator code; says why. */
   readonly stepUpNote?: string | null;
   readonly stepUpCode?: string;
   readonly onStepUpCode?: (value: string) => void;
@@ -121,13 +110,11 @@ const STEP_LABEL: Record<Exclude<StepName, 'propose'>, string> = {
 };
 
 function ApprovalWorkbenchView(props: WorkbenchViewProps) {
-  // A page can hold more than one desk, so each workbench's ids are its own.
   const uid = useId();
   const { reading, userId, confirm, busy, reply, blockedReason, now } = props;
   const packet: ApprovalPacket | null = reading.ok ? reading.packet : null;
   const phrase = packet ? confirmPhrase(packet.request) : null;
   const role = packet ? roleFor(packet, userId) : 'unknown';
-  // Only the founder who asked runs it (the approver never runs their own approval), so only they see the code field.
   const askStepUp = Boolean(props.stepUpNote && packet && needsStepUp(packet.request) && role === 'requester');
   const partialCode = askStepUp && (props.stepUpCode ?? '').length > 0 && (props.stepUpCode ?? '').length < 6;
   const gates = packet
@@ -256,11 +243,8 @@ export interface WorkbenchProps {
   readonly onPacketText: (value: string) => void;
   readonly userId: string;
   readonly blockedReason: string | null;
-  /** Called after any step that reached the service, so the desk re-reads the real state. */
   readonly onChanged: () => void;
-  /** The newest reply from the request form, so it shows in the same place. */
   readonly externalReply?: StepReply | null;
-  /** Set when running needs the runner's fresh authenticator code (a same-person step-up); says why. */
   readonly stepUpNote?: string | null;
 }
 
@@ -296,7 +280,6 @@ export function ApprovalWorkbench({
         ...(step === 'execute' ? { operationId: packet.operationId } : {}),
         ...(step === 'execute' && stepUpNote && needsStepUp(packet.request) && /^\d{6}$/.test(stepUpCode) ? { stepUpCode } : {}),
       });
-      // A code is spent once, whatever the reply.
       if (step === 'execute') setStepUpCode('');
       setReply(result);
       if (result.ok && (step === 'reject' || step === 'revoke')) setConfirm('');

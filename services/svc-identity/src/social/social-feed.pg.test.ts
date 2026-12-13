@@ -1,8 +1,3 @@
-/**
- * The desk's Social feed against Postgres (intafaced issue 14557), through the `social` router as the app calls it: a person
- * who has not joined is refused; a joined person posts and reads everyone joined, newest first; the same post sent again is
- * one post; a private profile shows no name; an API key is refused.
- */
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

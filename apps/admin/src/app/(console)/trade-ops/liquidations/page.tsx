@@ -6,11 +6,6 @@ import { readInsuranceHistory, readLiquidations } from '@/lib/trade-ops/desk-rea
 import { oldestAsOf } from '@/lib/trade-ops/markets-model';
 import { readMarkets } from '@/lib/trade-ops/reads';
 
-/**
- * Liquidations: rungs, parked positions, nearest to liquidation, ADL pairs, what winners are owed and the insurance
- * fund, from svc-trade's operator reads. Read only: this room never starts, retries or overrides a liquidation.
- * `?market=<id>` narrows the desk to one futures market. Each read keeps its own state.
- */
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

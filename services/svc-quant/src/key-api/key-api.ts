@@ -11,15 +11,6 @@ import {
   QuantError,
 } from '../errors.js';
 
-/**
- * The strategy API (J-algo-dev-14; DEFINITIVE_BUILD section 29, Code SDK): what an API key may call on svc-quant.
- *
- * A signed-in session reaches every procedure, as the screens do. A key (a principal with `kid`) reaches only the
- * procedures named here, each under its scope: list and read projects, backtests and reports with `quant:read`; start a
- * backtest with `quant:run`. Every other procedure answers a key `quant.key_no_such_endpoint`, so a key can't deploy,
- * edit, share or publish a strategy: those stay on the screen, where the person and their wallet act. Stopping a live
- * strategy by key is the trade door's `/api/v1/quant/live-runs/:id/stop` under `trade:write`, the screen's own route.
- */
 type Principal = NonNullable<Context['principal']>;
 type KeyScope = 'quant:read' | 'quant:run';
 
@@ -32,17 +23,10 @@ const QUANT_KEY_API: Readonly<Record<string, KeyScope>> = {
   'backtest.start': 'quant:run',
 };
 
-/** The published reference a refusal points at. A fixed path: it names no account. */
-export const QUANT_KEY_API_DOCS = '/developers/quant' as const;
+const QUANT_KEY_API_DOCS = '/developers/quant' as const;
 
-/** 1 to 128 printable ASCII characters, as the trade door takes an `Idempotency-Key`. */
 const KEY_SHAPE = /^[\x21-\x7e]{1,128}$/;
 
-/**
- * Refuses a key's call before any procedure runs: a procedure outside the strategy API is not found, and one inside it
- * needs its scope. A session, a service caller or a signed-out caller passes untouched; each procedure still checks
- * its own caller. Throws the refusal; returns nothing.
- */
 export function refuseKeyCall(principal: Principal | null, paths: readonly string[]): void {
   if (!principal?.kid) return;
   for (const path of paths) {
@@ -54,7 +38,6 @@ export function refuseKeyCall(principal: Principal | null, paths: readonly strin
         cause: new QuantError(QUANT_KEY_NO_SUCH_ENDPOINT, `${path} — no such endpoint for an API key`),
       });
     }
-    // A quant scope grants only itself: `quant:run` never implies `quant:read` (packages/auth scopes.ts).
     if (!principal.scopes.includes(scope)) {
       throw new TRPCError({
         code: 'FORBIDDEN',
@@ -65,10 +48,8 @@ export function refuseKeyCall(principal: Principal | null, paths: readonly strin
   }
 }
 
-/** svc-quant's context: Edge's, plus the `Idempotency-Key` header the caller sent, if any. */
 export type QuantContext = Context & { readonly idempotencyKeyHeader?: string | null };
 
-/** The `Idempotency-Key` header of a request, as one string or null. */
 export function idempotencyKeyHeaderOf(headers: Record<string, string | string[] | undefined>): string | null {
   const raw = headers['idempotency-key'];
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -76,10 +57,6 @@ export function idempotencyKeyHeaderOf(headers: Record<string, string | string[]
 }
 
 export interface KeyIdempotencyRepository {
-  /**
-   * Stores `requestHash` under (account, key) unless a row is there already, and returns the hash that is stored: the
-   * new one, or the one an earlier request stored.
-   */
   claim(input: { readonly accountId: string; readonly key: string; readonly requestHash: string; readonly at: Date }): Promise<string>;
 }
 
@@ -94,7 +71,7 @@ export function createMemoryKeyIdempotencyRepository(): KeyIdempotencyRepository
   };
 }
 
-export function createPostgresKeyIdempotencyRepository(sql: Sql): KeyIdempotencyRepository {
+function createPostgresKeyIdempotencyRepository(sql: Sql): KeyIdempotencyRepository {
   return {
     async claim({ accountId, key, requestHash, at }) {
       await sql`
@@ -109,8 +86,7 @@ export function createPostgresKeyIdempotencyRepository(sql: Sql): KeyIdempotency
   };
 }
 
-/** A store that refuses by name: svc-quant has no database. */
-export function refusingKeyIdempotencyRepository(): KeyIdempotencyRepository {
+function refusingKeyIdempotencyRepository(): KeyIdempotencyRepository {
   return {
     async claim() {
       throw new QuantError(QUANT_DATABASE_URL_UNSET, 'DATABASE_URL is unset');
@@ -118,7 +94,6 @@ export function refusingKeyIdempotencyRepository(): KeyIdempotencyRepository {
   };
 }
 
-/** JSON with object keys sorted, so the same request hashes the same whatever order its fields came in. */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') {
@@ -130,13 +105,6 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/**
- * A key's backtest start under its `Idempotency-Key`. A key must send one; the first request stores the key with a hash
- * of what it asked for. The same key again with the same request goes on (and reads back the one stored run, whose key
- * the service derives from the same inputs); the same key with a different request refuses
- * `quant.idempotency_key_reused` and runs nothing. A session needs no header: the screen's Run is idempotent by its
- * inputs alone.
- */
 export async function claimKeyIdempotency(
   ctx: QuantContext,
   accountId: string,
@@ -162,7 +130,6 @@ export async function claimKeyIdempotency(
   }
 }
 
-/** The store on svc-quant's own database. No URL or no pool size: every key's backtest start refuses by name. */
 export function openKeyIdempotencyRepository(
   env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined },
   connect: (url: string, max: number) => Sql,

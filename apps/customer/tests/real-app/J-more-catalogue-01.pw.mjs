@@ -131,12 +131,13 @@ test(`${J} #1 /more lists the six rooms with their real state, none hidden, each
     expect(id, 'a section id has no spaces').toMatch(/^\S+$/);
     expect(found, `${id} names an element on the page`).toBe(true);
   }
-  // No registry status but hidden drops a tile (none is hidden today): all 38 are drawn, Your trading's twelve (Data downloads sits under Developers, issue 14349), Spaces,
-  // Help, Notifications, Learn and the account overview among them.
+  // No registry status but hidden drops a tile (none is hidden today): all 38 are drawn (Learn is a part of Help, issue 15059), Your trading's thirteen with Repeat buy (Data downloads sits under Developers, issue 14349), Spaces,
+  // Help, Notifications and the account overview among them.
   await expect(page.locator('a[data-tile]')).toHaveCount(38);
   for (const tile of [
     'markets',
     'spot',
+    'repeat-buy',
     'futures',
     'spaces',
     'activity',
@@ -145,7 +146,6 @@ test(`${J} #1 /more lists the six rooms with their real state, none hidden, each
     'positions',
     'help',
     'notifications',
-    'learn',
     'overview',
   ])
     await expect(page.locator(`a[data-tile="${tile}"]`), tile).toBeVisible();

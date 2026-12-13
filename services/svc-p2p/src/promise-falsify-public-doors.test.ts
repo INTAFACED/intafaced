@@ -1,28 +1,3 @@
-/**
- * Unit card (D26-P2-01f):
- * Promise: escrow / dispute / fee integrity hold through mounted Fastify+tRPC
- *   public doors (edge-signed createEdgeContext) — not unit-only
- *   assertReleasePostable / bare P2pService.createCaller theater.
- * Break: trades.take could invent feeBps=0 on the wire; dust+fee could lock
- *   then strand release forever; cancel could skim a fee; disputes.resolve
- *   could run from an API key / empty moderation / party session; disputed
- *   escrow could auto-refund on a timer; a stranger could confirmReceived.
- * Done bar:
- *   · trades.take wire schema has no feeBps; dust take with feeBps>0 refuses
- *     p2p.release_unpostable before any lock over /trpc.
- *   · confirmReceived splits house fee via ledger recipes; cancel refunds
- *     full (no fee); stranger confirm/cancel never reaches settle.
- *   · disputes.resolve refuses unconfigured / non-moderator / kid API key
- *     before resolveDispute; open discloses escalated_and_held.
- *   · GET /internal/escrow-integrity requires service auth; ok after paths.
- * Class: N (honesty) / M surface (no invent fees, no machine ruling). Leverage:
- *   createP2pRouter + MemoryLedger + existing escrow recipes (Phase A shell).
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `p2p.*` SQL stays on `p2p`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,7 +26,6 @@ import { snapshotOf, type ReputationCounters } from './reputation.js';
 import { confirmedReleaseStepUp, confirmedTakeStepUp, metTakeGate } from './take-gate-fixture.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-// Attributed local fixture for downstream doors; never a production screening declaration.
 beforeEach(() => {
   vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'none');
   vi.stubEnv('INTAFACED_SANCTIONS_LIST_SOURCE', 'test-fixture:p2p-public-doors');
@@ -96,13 +70,11 @@ const migrations = [
   '20261024125300_p2p_trade_reminders.sql',
   '20261024133500_p2p_trade_mismatches.sql',
   '20261024141500_p2p_rail_exceptions.sql',
-  // The sold-out close (P-ads-merchant-06) clears `pause_reason` on every decision.
   '20261025003000_p2p_method_removal_pauses.sql',
   '20261025020000_p2p_method_rules.sql',
   '20261030125739_p2p_ad_lifecycle.sql',
   '20261030135324_p2p_private_ads.sql',
   '20261030194000_p2p_presence_console.sql',
-  // P-trade-orders-15: an ad's own release window, copied onto the order at take.
   '20261106120000_p2p_ad_release_window.sql',
   '20261118060000_p2p_contract_escrow.sql',
   '20261130150000_p2p_ad_taker_requirements.sql',
@@ -248,8 +220,6 @@ async function mountStub(
     } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
   });
 
-  // Same reputation door index.ts mounts — freeze must be on this payload,
-  // not only on tRPC, or other modules keep reading badges as if vouched.
   app.get<{ Params: { userId: string } }>('/internal/reputation/:userId', async (req, reply) => {
     if (p2pInternalServiceOf(req, INTERNAL_SECRET) === null) {
       return reply.code(401).send({ error: 'service credentials required', code: 'p2p.unauthenticated' });
@@ -283,10 +253,6 @@ async function get(
   return { statusCode: res.statusCode, body: res.json() };
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// Closed selectors — fee invent / dispute machine ruling refuse on the wire.
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('D26-P2-01f refuse-closed defaults (no invent)', () => {
   it('trades.take input schema has no feeBps — wire cannot invent a zero fee', async () => {
     let takeArgs: unknown;
@@ -311,7 +277,6 @@ describe('D26-P2-01f refuse-closed defaults (no invent)', () => {
       signedHeaders(principal({ sub: BUYER, userId: BUYER })),
     );
 
-    // Zod strips unknown keys by default — the service must never see feeBps.
     expect(statusCode).toBe(404);
     expect(body.error!.message).toMatch(/probe|not found/i);
     expect(takeArgs).toEqual({
@@ -749,10 +714,6 @@ describe('p2p.merchants public doors — operator freeze against reputation snap
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// Money paths — real Postgres + MemoryLedger through the same Fastify doors.
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('D26-P2-01f public doors money', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -835,7 +796,6 @@ describe('D26-P2-01f public doors money', () => {
       } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
     });
 
-    // Same integrity door index.ts mounts — prove auth + drift check over HTTP.
     app.get('/internal/escrow-integrity', async (req, reply) => {
       if (p2pInternalServiceOf(req, INTERNAL_SECRET) === null) {
         return reply.code(401).send({ error: 'service credentials required', code: 'p2p.unauthenticated' });
@@ -849,9 +809,6 @@ describe('D26-P2-01f public doors money', () => {
   }
 
   async function createSellOfferViaDoor(total = '500'): Promise<string> {
-    // Live HTTP offers.create is refuse-closed until OWNER KMS. Money-path
-    // doors under test (take / confirm / cancel / resolve) seed the offer
-    // through the service engine, not the live create door.
     const offer = await p2p.createOffer({
       makerId: SELLER,
       side: 'sell',
@@ -899,9 +856,6 @@ describe('D26-P2-01f public doors money', () => {
       await fund(SELLER, '1000');
       await mountMoney(30);
 
-      // Offer created at service layer so min can be one scaled unit; the public
-      // door under test is trades.take. Pricing may refuse first (zero fiat);
-      // either way no escrow locks and integrity stays clean.
       const offer = await p2p.createOffer({
         makerId: SELLER,
         side: 'sell',
@@ -977,7 +931,6 @@ describe('D26-P2-01f public doors money', () => {
       const offerId = await createSellOfferViaDoor();
       const trade = await takeViaDoor(offerId, '100');
 
-      // From escrowed, either party may cancel; buyer path proves no fee skim.
       const { statusCode, body } = await post(
         app,
         'trades.cancel',

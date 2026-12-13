@@ -1,7 +1,3 @@
-/**
- * `profile.get` and `profile.update`, and `profile.antiPhishing.get`/`set`. Customer sessions only.
- * An API key or a sub-account is refused. A body `userId` is ignored.
- */
 import { z } from 'zod';
 import { protectedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
 import { userCopy } from '../user-copy.js';
@@ -22,7 +18,6 @@ const updateInput = z
     locale: z.string().max(35).optional(),
     region: z.string().max(16).optional(),
     ifVersion: z.number().int().min(0).max(1_000_000_000),
-    /** Accepted and ignored. The session user is the only account this door writes. */
     userId: z.string().max(80).optional(),
   })
   .strict();
@@ -83,7 +78,6 @@ export function createProfileRouter(profile: ProfileService | undefined, antiPhi
   });
 
   return router({
-    /** The signed-in user's own profile. Region is visible and not editable. */
     get: mountRecord(
       IDENTITY_PROFILE_GET,
       async ({ ctx }) => {
@@ -97,10 +91,6 @@ export function createProfileRouter(profile: ProfileService | undefined, antiPhi
       codedRefusal,
     ),
 
-    /**
-     * Change display name and locale. `ifVersion` must be the version from
-     * `profile.get`. A stale version returns the current row and writes nothing.
-     */
     update: protectedProcedure
       .input(updateInput)
       .output(profileOutput)
@@ -121,7 +111,6 @@ export function createProfileRouter(profile: ProfileService | undefined, antiPhi
       }),
 
     antiPhishing: router({
-      /** The caller's own code, or null. A live session only; this answer carries nothing else. */
       get: mountRecord(
         IDENTITY_PROFILE_ANTI_PHISHING_GET,
         async ({ ctx }) => {
@@ -134,7 +123,6 @@ export function createProfileRouter(profile: ProfileService | undefined, antiPhi
         codedRefusal,
       ),
 
-      /** Set the code, or clear it with ''. Needs the step-up `identity.step_up.anti_phishing_set` over this code and request id. */
       set: mountRecord(
         IDENTITY_PROFILE_ANTI_PHISHING_SET,
         async ({ ctx, input }) => {

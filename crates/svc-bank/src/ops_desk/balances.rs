@@ -1,14 +1,3 @@
-//! A customer's balances for the finance-treasury desk (`ops/customer-balances.ts`; PF-balances-01): the same split and
-//! the same entries the customer reads (`portfolio-service.ts`: `balanceBreakdown(userId, 'all')` and `balanceEntries`),
-//! asked for the customer the desk names. Ledger reads only; nothing is written and there is no export.
-//!
-//! Every read first writes one line naming the operator and the customer; a line that cannot be written refuses the read
-//! (`bank.ops_audit_unavailable`). The entries' list is the asset's whole history, bounded, checked against the live
-//! balance before any page of it is shown: a sum that differs refuses `portfolio.entries_do_not_sum` and names the gap.
-//!
-//! Where the Rust stops: the customer's own calls on these reads are slice `activity`'s. The entries' fee, which the
-//! customer's page reads, is not on the desk's page (its output schema strips it), so it is not read here.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::Json;
@@ -21,16 +10,12 @@ use crate::partner::refuse;
 use crate::spaces::ports::{HistoryEntry, HistoryRequest, Ledger, LedgerBalance};
 use crate::spaces::space::{Money, Space, named_spaces};
 
-/// `LOCK_KIND_LIST`, in `ACCOUNT_KINDS`' order.
 const LOCK_KINDS: [&str; 4] = ["hold", "escrow", "stake", "collateral"];
-/// Entries read per ledger page, and the most pages read for one balance before it is called too long to prove.
 const ENTRY_PAGE: i64 = 200;
 const ENTRY_MAX_PAGES: usize = 50;
-/// `BALANCE_ENTRIES_DEFAULT_LIMIT`, `BALANCE_ENTRIES_MAX_LIMIT`.
 const DEFAULT_LIMIT: i64 = 50;
 const MAX_LIMIT: i64 = 200;
 
-/// `writeCustomerBalancesAudit`: the line is written before any figure is read, or the read refuses.
 pub fn audit(actor: &str, owner: &str, what: &str) -> Result<(), Refusal> {
     write_audit(Json::obj([
         ("level", Json::str("info")),
@@ -42,7 +27,6 @@ pub fn audit(actor: &str, owner: &str, what: &str) -> Result<(), Refusal> {
     ]))
 }
 
-/// `writeCustomerPartnerBalancesAudit` (J-derivatives-26 #8): the same rule for the partner-held read.
 pub fn partner_audit(actor: &str, owner: &str) -> Result<(), Refusal> {
     write_audit(Json::obj([
         ("level", Json::str("info")),
@@ -66,13 +50,8 @@ fn write_audit(line: Json) -> Result<(), Refusal> {
     })
 }
 
-/// The owner list's cap (`OWNER_LIST_CAP`): the desk reads one page, the most the owner can ask for.
 const PARTNER_SPACES_PAGE: i64 = 200;
 
-/// `customerPartnerBalances` (J-derivatives-26 #8, `SpaceService.partnerHeldFigures`): the person's spaces with the figure
-/// the partner holding their money reports, each built by `space::held_figure` as the person's own `spaces.list` builds
-/// it. No partner holds their money: `heldByPartner: false` and no spaces; no ledger figure is read. Writes nothing (no
-/// `ensure_held_primaries`), so a main balance whose label row the owner has not read into being yet is not listed.
 pub fn partner_held(
     store: &crate::db::Store,
     money: &Money<'_>,
@@ -109,12 +88,10 @@ pub fn partner_held(
     ]))
 }
 
-/// A ledger read that failed: `LedgerError`, which the guard answers opaquely.
 fn ledger_failed(e: String) -> Refusal {
     Refusal::Other(e)
 }
 
-/// `namedOf`: the person's named spaces (live, and archived ones that still hold value).
 fn named_of(
     store: &crate::db::Store,
     money: &Money<'_>,
@@ -126,13 +103,10 @@ fn named_of(
         .collect())
 }
 
-/// JavaScript's string order (UTF-16 code units).
 fn js_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// `balanceBreakdown(userId, 'all')` flattened (`flattenBreakdown`): per asset, the total, the spendable and each lock
-/// kind as its own exact column (`0` when there is none).
 pub fn breakdown(
     store: &crate::db::Store,
     ledger: &dyn Ledger,
@@ -172,7 +146,6 @@ pub fn breakdown(
                     .entry(service_kit::money::js_trim(&r.purpose).to_owned())
                     .or_insert(Amount::ZERO) += r.amount;
             }
-            // A kind shows only when one of its claims is not zero; its amount is every claim's.
             if by_purpose.values().any(|a| *a != Amount::ZERO) {
                 locked.insert(kind, of_kind.iter().map(|r| r.amount).sum());
             }
@@ -204,7 +177,6 @@ pub fn breakdown(
     ]))
 }
 
-/// `ActivityUnavailableError` as `activityFailure` answers it.
 fn history_unavailable() -> Refusal {
     Refusal::Trpc(TrpcError::plain(
         "SERVICE_UNAVAILABLE",
@@ -212,7 +184,6 @@ fn history_unavailable() -> Refusal {
     ))
 }
 
-/// `ActivityLookupBoundedError` as `activityFailure` answers it.
 fn lookup_bounded() -> Refusal {
     Refusal::Trpc(TrpcError::caused(
         "PRECONDITION_FAILED",
@@ -221,15 +192,12 @@ fn lookup_bounded() -> Refusal {
     ))
 }
 
-/// One entry with the account it posted to.
 struct Entry {
     e: HistoryEntry,
     account_id: String,
     posted_ms: i64,
 }
 
-/// `balanceEntries(userId, { assetId, cursor, limit })`: every entry behind the asset's spendable balance on the main
-/// account and each named space, newest first, checked against the live balance, and the page the cursor names.
 pub fn entries(
     store: &crate::db::Store,
     ledger: &dyn Ledger,
@@ -287,7 +255,6 @@ pub fn entries(
                 .map_err(|_| history_unavailable())?;
             for e in got.entries {
                 if e.asset_id.to_uppercase() == asset {
-                    // `new Date(postedAt).toISOString()` throws on a date it cannot read.
                     let posted_ms = js_date(&e.posted_at)
                         .ok_or_else(|| Refusal::Other(format!("{} is no date", e.posted_at)))?
                         .0;
@@ -325,7 +292,6 @@ pub fn entries(
             ),
         ));
     }
-    // Newest first: by time, then by book position when the ledger sends one, then by transaction id.
     let pos = |x: &Entry| {
         x.e.entry_id
             .as_deref()

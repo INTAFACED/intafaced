@@ -27,7 +27,6 @@ export interface VenueCalcInput {
   entryPrice: string;
   exitPrice?: string;
   leverage: string;
-  /** Cross margin: what the account's cross positions can lose before the venue liquidates them; absent for isolated. */
   crossAvailable?: string;
 }
 
@@ -37,7 +36,6 @@ export interface VenueCalcResult {
   tier: { index: number; maxLeverageBps: number; maintenanceRate: string } | null;
   maintenanceRate: string | null;
   maintenanceMargin: string | null;
-  /** True where the venue takes the maintenance requirement on the position's value at the mark, not at its entry. */
   maintenanceAtMark: boolean;
   liquidationPrice: string | null;
   pnl: string | null;
@@ -47,13 +45,6 @@ export interface VenueCalcResult {
   leverageWarning: { kind: 'tier'; tier: number; maxLeverage: string } | { kind: 'market'; maxLeverage: string } | null;
 }
 
-/**
- * Pure exact-bigint margin, liquidation price and P&L calculator for a venue perpetual (J-derivatives-02 #1), driven
- * solely by the venue's published market figures (`marginTiers`, `maintenanceMarginRate`, `maxLeverageBps`,
- * `takerFeeBps`) and our published builder fee (never invented rates). On a venue whose tiers carry a deduction the
- * liquidation price is the order review's own, the opening fee taken from what backs the position (`position-liquidation.ts`); on the others it matches
- * `TestVenueSimulator`'s isolated margin and liquidation formulas unit-for-unit.
- */
 export function calculateVenueMargin(
   market: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'takerFeeBps'> &
     Partial<Pick<VenueMarket, 'tickSize'>>,
@@ -78,7 +69,6 @@ export function calculateVenueMargin(
   const marginPerUnit = divCeil(entry, leverage);
   const initialMargin = mulCeil(marginPerUnit, size);
 
-  // Maintenance rate: from the venue's published tier table, else its single published maintenance rate, else unknown.
   const tiers = market.marginTiers?.known && market.marginTiers.value.length > 0 ? market.marginTiers.value : null;
   let tier: VenueCalcResult['tier'] = null;
   let maintenanceRate: bigint | null = null;
@@ -113,14 +103,12 @@ export function calculateVenueMargin(
     liquidationPrice = liquidationPriceOf({ tiers: deducted, size: input.side === 'long' ? size : -size, cash, step });
   } else if (maintenanceRate !== null) {
     maintenanceMargin = mulFloor(notional, maintenanceRate);
-    // Exact simulator formula: cushion = floor((margin - maintenance) / size), long = max(0, entry - cushion), short = entry + cushion.
     const diff = initialMargin - maintenanceMargin;
     const cushion = diff >= 0n ? divFloor(diff, size) : -divCeil(-diff, size);
     const rawLiq = input.side === 'long' ? entry - cushion : entry + cushion;
     liquidationPrice = rawLiq > 0n ? rawLiq : 0n;
   }
 
-  // Leverage cap warning from the venue's published tier cap or market cap.
   let leverageWarning: VenueCalcResult['leverageWarning'] = null;
   if (tier && leverage > parseAmount(String(tier.maxLeverageBps / 10_000))) {
     leverageWarning = { kind: 'tier', tier: tier.index, maxLeverage: String(tier.maxLeverageBps / 10_000) };
@@ -128,7 +116,6 @@ export function calculateVenueMargin(
     leverageWarning = { kind: 'market', maxLeverage: String(market.maxLeverageBps / 10_000) };
   }
 
-  // P&L and ROE when exit price is entered.
   let pnl: bigint | null = null;
   let roePercent: bigint | null = null;
   let estimatedFees: bigint | null = null;

@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { tokenAmountSchema as amountString } from './token-governance.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-token `mintEpoch.*`, one record per call: svc-token mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-token', module: 'token', transport: 'trpc' } as const;
 
 export const TOKEN_MINT_EPOCH = defineProcedure({

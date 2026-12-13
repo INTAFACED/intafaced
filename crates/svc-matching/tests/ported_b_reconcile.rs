@@ -1,8 +1,3 @@
-//! Ported from the TypeScript service's \`money-spine-tip-reprove.test.ts\` (D26-P2-12, the tip re-prove of the matching
-//! money doors): reconcile stays read-only after a real fill and cancel stream through the door, and a funded
-//! counterpart view the engine never saw refuses without inventing a market or repairing anything. Each test drives the
-//! real door over a real engine (\`MatchingDoor::decide\`), signed as svc-trade over the exact body, as
-//! \`tests/door_auth.rs\` does; the TypeScript's \`MemoryJournal\` is the Rust \`MemoryJournal\`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -26,17 +21,14 @@ use svc_matching::journal::replay::MemorySnapshotSink;
 const SECRET: &str = "matching-money-spine-tip-reprove-secret-32c";
 const MARKET: &str = "BTC-USDT";
 
-/// The door's clock is the real one, so the signed headers are fresh.
 fn now_ms() -> i64 {
     system_seconds() * 1000
 }
 
-/// \`fixedClock()\`: 2026-08-12, the stamp every record carries.
 fn engine_clock() -> i64 {
     1_786_492_800_000
 }
 
-/// \`buildEngine()\` mounted with \`registerRoutes(app, engine, SECRET, { bodyBind: 'require' })\`.
 fn mount() -> MatchingDoor {
     let engine = MatchingEngine::new(EngineParts {
         journal: Box::new(MemoryJournal::new()),
@@ -99,7 +91,6 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// \`lifecycleProof()\`: \`createMarketLifecycleAdmissionProof(snapshot, 'PLACE')\`.
 fn lifecycle_proof() -> Json {
     let at = "2026-08-24T16:00:00.000Z";
     let snapshot = Json::obj([
@@ -135,7 +126,6 @@ fn lifecycle_proof() -> Json {
     ])
 }
 
-/// \`limitBody(orderId, accountId, side, qty, price)\`.
 fn limit_body(order_id: &str, account_id: &str, side: &str, qty: &str, price: &str) -> String {
     Json::obj([
         ("orderId", Json::str(order_id)),
@@ -170,7 +160,6 @@ fn cancel(door: &MatchingDoor, order_id: &str) -> Answer {
     )
 }
 
-/// One counterpart row: \`{ orderId, marketId, state: 'open', remaining, funded: true, detail? }\`.
 fn open_row(order_id: &str, market_id: &str, remaining: &str, detail: Option<&str>) -> Json {
     let mut row = vec![
         ("orderId".to_owned(), Json::str(order_id)),
@@ -243,7 +232,6 @@ fn fill_and_cancel_through_the_door_then_reconcile_clean_leaves_the_book_untouch
     assert_eq!(clean.body.get("agreed"), Some(&Json::int(2)));
     assert_eq!(clean.body.get("refusals"), Some(&Json::int(0)));
     assert_eq!(door.engine().serialize(), before);
-    // Read-only: reconcile journals nothing either.
     assert_eq!(door.engine().journal().len(), records_before);
 }
 
@@ -290,8 +278,6 @@ fn after_cancel_through_the_door_a_still_funded_counterpart_open_refuses_as_miss
     assert_eq!(placed.status, 200, "{}", placed.body.compact());
     let cancelled = cancel(&door, order_id);
     assert_eq!(cancelled.status, 200, "{}", cancelled.body.compact());
-    // Cancel empties the book but keeps the traded market id: reconcile must still refuse a funded open that is no
-    // longer live, without inventing a second market or resurrecting the order.
     let before = door.engine().serialize();
     let state = json::parse(&before).unwrap();
     let Json::Array(books) = &state else {

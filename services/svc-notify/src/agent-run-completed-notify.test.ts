@@ -1,8 +1,3 @@
-/**
- * J-agents-06 #2: a background run of an agent session that finished puts one notice in the person's inbox, linking to
- * the run's page with its result, once per run however often svc-agents sends it. The channel the person asked for is
- * tried, and with no vendor for it the inbox row is still written. It never carries the run's reply.
- */
 import { MemoryEventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';
 import { renderInboxCopy } from './channels/render.js';

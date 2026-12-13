@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only; other languages fall back to English. The help article on deposits and withdrawals: the
-// venue's own terms as it publishes them now, each "not published" when it gives none. No figure here is ours or made up.
 export const moneyTermsCopy = defineCopy('help-money-terms', {
   title: 'What the venue publishes now',
   lead: 'You move USDC between your own wallet and your own venue account. INTAFACED holds none of it and moves none of it, so every figure below is the venue’s.',
@@ -14,7 +12,10 @@ export const moneyTermsCopy = defineCopy('help-money-terms', {
   depositFee: 'Fee',
   depositFeeLine: 'The network fee your wallet shows before you send. The venue publishes no deposit fee, and INTAFACED takes none.',
   depositTime: 'Time',
-  confirmations: 'Credited once the network confirms it {count} times',
+  confirmations: {
+    one: 'Credited once the network confirms it {count} time',
+    other: 'Credited once the network confirms it {count} times',
+  },
   withdrawFee: 'The venue’s fee',
   networkFee: 'Network fee',
   withdrawTime: 'Time',

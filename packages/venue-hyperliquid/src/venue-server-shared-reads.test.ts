@@ -3,7 +3,6 @@ import type { FetchLike } from './core.js';
 import { startHyperliquidVenueServer } from './http-server.js';
 
 describe('the venue server shares reads whenever its answers are live', () => {
-  /** A server whose venue reads go to `fetch`, counted by type, and a person's open orders read twice through its door. */
   async function openOrdersTwice(live: boolean | undefined) {
     const calls: string[] = [];
     const fetch: FetchLike = async (_url, init) => {

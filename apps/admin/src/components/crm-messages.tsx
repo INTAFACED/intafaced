@@ -17,7 +17,6 @@ export const statusText: Record<Message['status'], string> = {
   failed: 'Sending failed',
   unresolved: 'Unclear whether it was sent. It will not be resent automatically',
 };
-/** A sent or queued message as a founder reads it. The text is founder-only and null once it is no longer stored. */
 export function MessageItem({ message, owners }: { message: Message; owners: FounderOwner[] }) {
   return (
     <li>
@@ -50,17 +49,13 @@ export function CrmMessages({
 }: {
   csrf: string;
   opportunity: CrmOpportunity;
-  /** The revision the console's form is based on (see crm-base-revision); defaults to the record's own. */
   expectedRevision?: number;
-  /** The form is based on an older version, so queueing will be refused: the button stays neutral. */
   staleDraft?: boolean;
   originalRecipient: { name: string; email: string };
   owners: FounderOwner[];
   onSaved: () => Promise<boolean>;
   onDraftChange: (dirty: boolean) => void;
-  /** Text kept from before the session ended, put back when the form opens. The confirmation tick is never restored. */
   initialDraft?: { kind: string; staffText: string; reason: string };
-  /** Reports the typed fields, so the workspace can keep them if the session ends. */
   onDraftValues?: (values: { kind: string; staffText: string; reason: string }) => void;
 }) {
   const [page, setPage] = useState<Page | null>(null),

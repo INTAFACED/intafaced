@@ -1,11 +1,14 @@
-# The svc-dex shadow (project-state#4572): the TypeScript svc-dex and its Rust port (crates/svc-dex) on a quiet runner,
-# each request sent to both by a native client (tooling/bench/shadow/drive-rs), which times each call and counts the
-# answers that differ, beside the floors no rewrite can go under: a native loopback server, the Node loopback server and
-# the disk's fsync. Both read the same native fake upstream. Users see nothing of it; it gates nothing.
+# The svc-dex bench (project-state#4572): the Rust svc-dex (crates/svc-dex) on a quiet runner, each request timed by a
+# native client (tooling/bench/shadow/drive-rs), beside the floors no rewrite can go under: a native loopback server, the
+# Node loopback server and the disk's fsync. It reads a native fake upstream. The TypeScript service it was measured
+# against is deleted (project-state#4690); its last p99, 9.7-10.7 ms on this bench, is on #4572. It gates nothing: CI's
+# Rust p99 job (tooling/ci/rust-p99.mjs) holds svc-dex under its ceiling with the same mix and client.
 name: Dex shadow
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1' # main's weekly reading, against which project-state's scorer reads the Rust p99 ceiling (project-state#4696)
   push:
     branches: ['fix/ps-4572-*']
     paths:
@@ -33,15 +36,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
-      - name: Install and build both svc-dex services and the native client
+      - name: Install, build the request set's packages, svc-dex and the native client
         # The runner's rustup installs the toolchain rust-toolchain.toml pins.
         run: |
           pnpm install --frozen-lockfile
-          pnpm exec turbo run build --filter=@intafaced/svc-dex...
+          pnpm exec turbo run build --filter=@intafaced/svc-indexer...
           rustup toolchain install
           cargo build --release --locked -p svc-dex
           cargo build --release --manifest-path tooling/bench/shadow/drive-rs/Cargo.toml
@@ -56,10 +59,8 @@ jobs:
           PORT=45999 node $S/floor-server.mjs &
           $DRIVE --serve-floor 45997 &
           for round in 1 2 3; do
-            # Each round both services start on their own empty order files and get the same new orders.
-            TS_DIR="$RUNNER_TEMP/ts-$round" RS_DIR="$RUNNER_TEMP/rs-$round"; mkdir -p "$TS_DIR" "$RS_DIR"
-            DEX_ORDER_STORE_DIR="$TS_DIR" HTTP_HOST=127.0.0.1 HTTP_PORT=45473 node services/svc-dex/dist/index.js > "ts-$round.log" 2>&1 &
-            TS=$!
+            # Each round the service starts on its own empty order files and gets new orders.
+            RS_DIR="$RUNNER_TEMP/rs-$round"; mkdir -p "$RS_DIR"
             DEX_ORDER_STORE_DIR="$RS_DIR" HTTP_HOST=127.0.0.1 HTTP_PORT=45474 target/release/svc-dex > "rs-$round.log" 2>&1 &
             RS=$!
             node $S/dex-requests.mjs --n 18000 --run "$GITHUB_RUN_ID$round" > mix.jsonl
@@ -67,14 +68,11 @@ jobs:
             echo "== round $round"; uptime
             $DRIVE --requests floor.jsonl --target 127.0.0.1:45997 | grep ALL | sed 's/^/native-floor /'
             $DRIVE --requests floor.jsonl --target 127.0.0.1:45999 | grep ALL | sed 's/^/node-floor /'
-            $DRIVE --requests mix.jsonl --target 127.0.0.1:45473 --target 127.0.0.1:45474 --warmup 900 --diffs "diffs-$round.txt"
-            echo "memory peak (VmHWM): TypeScript $(grep VmHWM /proc/$TS/status | tr -s ' ' | cut -f2) Rust $(grep VmHWM /proc/$RS/status | tr -s ' ' | cut -f2)"
-            # SIGTERM: the Rust book folds its journal into dex.orders.json, which must then be the TypeScript's, byte for byte.
-            kill "$TS" "$RS"; wait "$TS" "$RS" 2>/dev/null || true
-            if cmp -s "$TS_DIR/dex.orders.json" "$RS_DIR/dex.orders.json"; then echo "order files identical"; else echo "order files DIFFER"; fi
-            ls -la "$TS_DIR" "$RS_DIR"
-            head -c 4000 "diffs-$round.txt"
+            $DRIVE --requests mix.jsonl --target 127.0.0.1:45474 --warmup 900
+            echo "memory peak (VmHWM): Rust $(grep VmHWM /proc/$RS/status | tr -s ' ' | cut -f2)"
+            kill "$RS"; wait "$RS" 2>/dev/null || true
+            ls -la "$RS_DIR"
           done
           for size in 1000 100000 1000000; do $DRIVE --fsync-floor "$RUNNER_TEMP" --n 1000 --size $size; done
           $DRIVE --journal-floor "$RUNNER_TEMP" --n 1000 --size 1000
-          tail -n 3 ts-1.log rs-1.log
+          tail -n 3 rs-1.log

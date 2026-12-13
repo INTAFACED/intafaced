@@ -11,10 +11,6 @@ import { RegionNote } from './notes';
 
 type TierRow = RiskTiers['tiers'][number];
 
-/**
- * The owner's maintenance tiers for the chosen contract (D-margin-03). While the ladder is unset the read refuses
- * `trade.ladder_unset` and this says "Tiers not published": opens refuse on the same code, so nothing here is a default.
- */
 export function TiersTab({ tiers, quote }: { tiers: Loadable<RiskTiers>; quote: string }) {
   const { t } = riskCopy.useCopy();
   const tabs = tabsCopy.useCopy();

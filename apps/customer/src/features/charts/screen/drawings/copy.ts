@@ -1,9 +1,6 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC section 4.4); other languages fall back to English. Curly apostrophes on purpose.
-// Copy names no vendor. Labels drawn on the canvas use the same catalogue (`render.ts` takes `t`).
 const messages = {
-  // Toolbar groups and tools
   'Drawing tools': 'Drawing tools',
   'Group cursors': 'Cursors',
   'Group lines': 'Lines',
@@ -43,7 +40,6 @@ const messages = {
   'Pick a tool': 'Pick a tool',
   'Tool active': 'Tool: {tool}',
 
-  // Hints while a drawing is placed
   'Hint first point': 'Click the first point on the chart.',
   'Hint first point or drag': 'Drag on the chart to draw, or click the first point.',
   'Hint next point': 'Click the next point ({done} of {needed}). Escape cancels.',
@@ -51,7 +47,6 @@ const messages = {
   'Hint select': 'Click a drawing to select it. Delete removes it. Ctrl+Z undoes.',
   'Hint eraser': 'Click a drawing to erase it. Ctrl+Z brings it back.',
 
-  // Actions
   Undo: 'Undo',
   Redo: 'Redo',
   'Delete selected': 'Delete',
@@ -96,14 +91,12 @@ const messages = {
   'Save levels': 'Save levels',
   'Drawing name': '{kind} {n}',
   'Points label': 'Bar time and price',
-  'Row details': '{count} points',
+  'Row details': { one: '{count} point', other: '{count} points' },
 
-  // Save state
   'Not saved on this device': 'Not saved on this device. The drawings stay on screen until you save again.',
   'Try saving again': 'Try saving again',
   'Saved on this device': 'Saved on this device',
 
-  // Refusals (typed, each says what to do)
   'Refused cap-unset': 'No drawing limit is set for this workbench, so new drawings are refused.',
   'Refused cap-loading': 'The drawing limit is still loading, so new drawings are refused until it arrives.',
   'Refused cap-unavailable': 'The drawing limit could not be read, so new drawings are refused.',
@@ -127,8 +120,7 @@ const messages = {
   'Refused bad-size': 'Pick one of the text sizes offered.',
   'Refused group': 'Check at least one drawing to group.',
 
-  // Canvas labels
-  'Measure bars {count}': '{count} bars',
+  'Measure bars {count}': { one: '{count} bar', other: '{count} bars' },
   'Measure change {diff} {pct}': 'Change {diff} ({pct}%)',
   'Measure price {diff}': 'Price {diff}',
   'Measure span {span}': 'Time {span}',
@@ -144,13 +136,12 @@ const messages = {
   'Figure risk': 'Risk {value} ({pct}%)',
   'Figure reward': 'Reward {value} ({pct}%)',
   'Figure ratio': 'Reward to risk {value}',
-  'Figure bars': '{count} bars',
+  'Figure bars': { one: '{count} bar', other: '{count} bars' },
   'Figure diff': 'Price difference {value}',
   'Figure pct': 'Change {value}%',
   'Figure span': 'Time span {value}',
   'Figure gann': 'Ratio {ratio}: {slope} per bar',
 
-  // Kinds, for the tree
   'Kind horizontal': 'Horizontal line',
   'Kind ray': 'Ray',
   'Kind vertical': 'Vertical line',

@@ -1,10 +1,3 @@
-/**
- * Review of help-article drafts by a second operator, and article templates (SP-kb-02, SP-kb-01).
- *
- * One review per draft version. Its state only moves forward: in review → approved → published, or in review → sent
- * back. The approver is never the draft's author (refused here and by the table's check). Every move writes one trail
- * row; repeating a move already made (a lost reply retried) answers the stored review and writes nothing.
- */
 import type { Sql, TransactionSql } from 'postgres';
 import type { SupportKbReviewAction, SupportKbTemplate, SupportKbTemplateSaveInput } from '@intafaced/contracts';
 
@@ -48,10 +41,8 @@ export interface KbReviewBook {
   submit(input: { articleId: string; revision: number; authorId: string; by: string; at: string }): Promise<KbReviewResult>;
   approve(input: { articleId: string; revision: number; by: string; at: string }): Promise<KbReviewResult>;
   sendBack(input: { articleId: string; revision: number; by: string; reason: string; at: string }): Promise<KbReviewResult>;
-  /** Mark an approved review published, naming the live version it made. */
   published(input: { articleId: string; revision: number; by: string; publishedRevision: number; at: string }): Promise<KbReviewResult>;
   listTemplates(): Promise<SupportKbTemplate[]>;
-  /** Every change to one template, oldest first, with who made it and why. */
   templateLog(id: string): Promise<KbTemplateLogRow[]>;
   getTemplate(id: string): Promise<SupportKbTemplate | null>;
   saveTemplate(
@@ -59,14 +50,12 @@ export interface KbReviewBook {
   ): Promise<{ status: 'ok'; template: SupportKbTemplate } | { status: 'refuse'; reason: 'template_stale' }>;
 }
 
-/** The move a review may make from where it is: the result, or why not. A move already made is a replay. */
 function move(
   review: KbReview | null,
   action: SupportKbReviewAction,
   by: string,
 ): { kind: 'apply' } | { kind: 'replay' } | { kind: 'refuse'; reason: KbReviewRefusal } {
   if (action === 'submit') {
-    // A draft sent back is not submitted again unchanged: the author saves a new draft, which has its own review.
     if (!review) return { kind: 'apply' };
     return review.state === 'in_review' && review.submittedBy === by ? { kind: 'replay' } : { kind: 'refuse', reason: 'already_reviewed' };
   }
@@ -270,7 +259,6 @@ export class SqlKbReviewBook implements KbReviewBook {
     }));
   }
 
-  /** Lock the review row, decide the move, write the new state and one trail row in one transaction. */
   private async act(
     articleId: string,
     revision: number,
@@ -298,7 +286,6 @@ export class SqlKbReviewBook implements KbReviewBook {
         return { status: 'ok', review: reviewFromPg(row), changed: true };
       });
     } catch (err) {
-      // Two first submits racing for one draft: the loser's insert hits the key. It reads as already in review.
       if ((err as { code?: string }).code === '23505') return { status: 'refuse', reason: 'already_reviewed' };
       throw err;
     }

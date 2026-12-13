@@ -26,7 +26,6 @@ const t = portalCopy.t;
 const c = w3cCopy.t;
 const e = extensionCopy.t;
 
-/** `/pay/subscriptions` and `/pay/subscriptions/:subscriptionId` on the record-list template (`./SubscriptionList`). */
 const subscriptions: RoomDef = {
   header: (route) => ({
     title: e(route.room === 'subscription' ? 'subscriptionTitle' : 'subscriptionsTitle'),
@@ -69,7 +68,6 @@ const invoices: RoomDef = {
       <InvoicesRoom portal={portal} />
     ),
 };
-/** `/pay/links` and `/pay/links/:linkId` on the record-list template (`./LinkList`), which draws their heading. */
 const links: RoomDef = {
   header: (route) =>
     route.room === 'links'

@@ -1,11 +1,4 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * trade.copy product mount — tRPC surface (wave 10 L02 Done bar).
- *
- * Promise: follow / kill / unfollow reachable; blank §8 rates refuse-closed.
- * Context is built the same way index.ts builds it (edge-signed principal),
- * not a hand-written literal.
- */
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -371,7 +364,6 @@ describe('trade.copy product mount', () => {
   });
 
   it('settleFeeShare refuses blank §8 rates — never invents leader_share_bps', async () => {
-    // Jurisdiction published so follow could exist; fee-share still blank.
     const copy = makeCopy({ fee: { published: false }, jur: publishedJur });
     const follow = await copy.follow(principal(), {
       leaderId: LEADER,

@@ -7,11 +7,6 @@ import { Card, FailureState, PageHead, StateBlock } from './ui';
 
 const HERE = '/merchants/categories';
 
-/**
- * Business categories (RC-merchant-08): which businesses INTAFACED takes, and on what terms. The table is versioned;
- * every edit is made by one founder and approved by another. While it is empty no business can pick a category or go
- * live.
- */
 export function CategoriesView({
   policy,
   history,

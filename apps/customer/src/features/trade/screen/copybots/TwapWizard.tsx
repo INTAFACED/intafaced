@@ -10,12 +10,11 @@ import { ratioPercent } from './desk';
 import { displayAmount } from '../../../../shared/money';
 import type { AlgoPolicy, RoomApi } from './api';
 import { roomCopy } from './copy';
-import type { WriteGuard } from './guard';
-import { KeyValue } from './kit';
+import { newRequestKey, type WriteGuard } from './guard';
+import { KeyValue, StepButtons, useSteps } from './kit';
 import { InfoNote, RefusalNote, SelectField } from './parts';
 import { formatClock, minutesToMs, planSlices, MAX_DURATION_MS } from './plan';
 
-type Step = 1 | 2 | 3;
 export type BotKind = 'twap' | 'vwap' | 'pov';
 export type CreatedAlgo = ProcedureOutput<typeof TRADE_ALGO_CREATE_TWAP>;
 
@@ -25,8 +24,6 @@ const PRESETS = [
   { value: '60', label: '1 h' },
   { value: '240', label: '4 h' },
 ] as const;
-
-const newAlgoId = () => `bot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 export function TwapWizard({
   open,
@@ -46,12 +43,11 @@ export function TwapWizard({
   guard: WriteGuard;
   policy: AlgoPolicy | null;
   markets: Listing[];
-  /** What the customer can use of an asset, or null while it is unknown. */
   available: (asset: string) => string | null;
   onCreated: (algo: CreatedAlgo) => void;
 }) {
   const { t } = roomCopy.useCopy();
-  const [step, setStep] = useState<Step>(1);
+  const { step, show, back, next, restart } = useSteps();
   const [symbol, setSymbol] = useState('');
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [qty, setQty] = useState('');
@@ -59,11 +55,9 @@ export function TwapWizard({
   const [interval, setInterval_] = useState('5');
   const [limit, setLimit] = useState('');
   const [participation, setParticipation] = useState('1000');
-  const [touched, setTouched] = useState(false);
-  const [algoId, setAlgoId] = useState(newAlgoId);
+  const [algoId, setAlgoId] = useState(() => newRequestKey('bot'));
 
   const market = markets.find((m) => m.symbol === symbol) ?? null;
-  // An open wizard starts on BTC/USDT (else the first market), and moves there again if its market leaves the list.
   if (open && !market && markets[0]) setSymbol((markets.find((m) => m.symbol === 'BTC/USDT') ?? markets[0]).symbol);
 
   const ticker = useTicker(symbol || 'BTC/USDT', { intervalMs: 15_000 });
@@ -113,22 +107,12 @@ export function TwapWizard({
         ? ''
         : t('Enter 1 to 10000'),
   };
-  const ok1 = !problems.market;
-  const ok2 = !problems.qty && !problems.plan && !problems.limit && !problems.participation;
-  const show = (m: string) => (touched ? m : '');
+  const valid = [!problems.market, !problems.qty && !problems.plan && !problems.limit && !problems.participation];
 
   const reset = () => {
-    setStep(1);
-    setTouched(false);
-    setAlgoId(newAlgoId());
+    restart();
+    setAlgoId(newRequestKey('bot'));
     guard.setFailure(null);
-  };
-  const next = () => {
-    setTouched(true);
-    if ((step === 1 && ok1) || (step === 2 && ok2)) {
-      setTouched(false);
-      setStep((step + 1) as Step);
-    }
   };
   const start = () => {
     if (!market || durationMs === null || intervalMs === null || !plan || !plan.ok || guard.busy || guard.locked) return;
@@ -342,22 +326,18 @@ export function TwapWizard({
           </div>
         ) : null}
 
-        <div className="lt-toolbar">
-          {step > 1 ? (
-            <Button onClick={() => setStep((step - 1) as Step)} disabled={guard.busy}>
-              {t('Back')}
-            </Button>
-          ) : null}
-          {step < 3 ? (
-            <Button tone="primary" onClick={next}>
-              {t('Next')}
-            </Button>
-          ) : (
+        <StepButtons
+          step={step}
+          last={3}
+          busy={guard.busy}
+          onBack={back}
+          onNext={() => next(valid)}
+          finish={
             <Button tone="primary" onClick={start} busy={guard.busy} disabled={guard.locked || !guard.signedIn}>
               {t('Start bot')}
             </Button>
-          )}
-        </div>
+          }
+        />
       </div>
     </Dialog>
   );

@@ -8,13 +8,8 @@ import { assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
 import { PostgresAddressRiskStore } from './risk.pg.js';
 import { readAddressRisk, submitReport } from './risk.js';
 
-/** `protocol.address_labels` and `protocol.address_reports` (20261107073648) on a real test database. Deletes only this file's rows. */
-// CI provides the database; this test runs unconditionally and fails where none answers.
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
-// The address read also says whether the token is blocked or permissioned (trust desk and blocklist tables). A refused
-// duplicate is counted on the open report (duplicates_refused, the compliance queue's migration), so this file applies it
-// itself: a run of this file without compliance.pg.test.ts has no such column.
 const migrations = [
   '20261107073648_protocol_address_risk.sql',
   '20261112090000_protocol_compliance_queue.sql',
@@ -57,7 +52,6 @@ describe('address risk store (Postgres)', () => {
     const receipt = await submitReport(store, input);
     expect(receipt.address).toBe(SUSPECT);
     await expect(submitReport(store, input)).rejects.toMatchObject({ code: 'protocol.reports.duplicate' });
-    // Two at once still leave one row.
     await Promise.allSettled([submitReport(store, input), submitReport(store, input)]);
     expect((await readAddressRisk(store, { chainId: CHAIN_ID, address: SUSPECT, screeningLoaded: false })).openReports).toBe(1);
   });

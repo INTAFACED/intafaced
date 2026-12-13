@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The order history and one order's page. English source; curly apostrophes on purpose. Numbers enter as parameters.
 const messages = {
   eyebrow: 'Trade',
   historyTitle: 'Order history',

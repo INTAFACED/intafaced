@@ -6,7 +6,6 @@ import { READ_ONLY_TEXT, type ChartOwnerValuesView } from '@/lib/trade-ops/chart
 import { ChartScalarsForm } from './charts-owner-values-scalars';
 import { ChartDataClassPanel } from './charts-owner-values-data-class';
 
-/** The charts settings room: the owner counts and the data class per market, read from svc-trade and changed through the desk. */
 export function ChartOwnerValuesPanel({ initial }: { initial: ChartOwnerValuesView }) {
   const [view, setView] = useState(initial);
   return (

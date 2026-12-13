@@ -1,22 +1,11 @@
-//! The edge trust boundary (`packages/contracts/src/edge.ts`): the principal the edge forwards is believed only when its
-//! HMAC over the exact header bytes and the region verifies, it parses as a principal, and it has not expired.
-//!
-//! Two forms: the HMAC over the shared secret, and, when `EDGE_PRINCIPAL_PUBLIC_KEY` is set, the edge's Ed25519
-//! signature (`ed25519:`), which also needs an issue time and both lifetime limits (`edgeTrustFromEnv`,
-//! `createEdgeContext`). Without the public key an `ed25519:` principal is refused, as the TypeScript refuses it.
-
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
 use crate::json::{self, Json};
 use crate::time::{self, Instant};
 
-/// `MIN_SECRET_LENGTH`: shorter is guessable offline.
 pub const MIN_SECRET_LENGTH: usize = 32;
 
-/// The verified caller, with the fields a service's guards read: who, what they may do (`scopes`), their verification
-/// `tier`, whether the session passed two-factor (`mfa`), the API key it was minted for (`kid`), and the sub-account
-/// it acts for (`sub_account`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Principal {
     pub user_id: String,
@@ -25,15 +14,11 @@ pub struct Principal {
     pub mfa: bool,
     pub kid: Option<String>,
     pub sub_account: Option<String>,
-    /// `sid`: the session the principal was minted for (a step-up approval is bound to it).
     pub sid: String,
-    /// `fam`: the sign-in (session family) the access token names, the same across refreshes; none when it names none.
     pub fam: Option<String>,
-    /// `dev`: the trusted device the access token names; none when it names none.
     pub dev: Option<String>,
 }
 
-/// `signPrincipalHeader`: HMAC-SHA256 over `<raw>\nregion=<region>`, lower-case hex.
 pub fn sign(raw: &str, secret: &str, region: &str) -> Result<String, String> {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).map_err(|e| e.to_string())?;
     mac.update(format!("{raw}\nregion={region}").as_bytes());
@@ -66,7 +51,6 @@ fn nibble(c: u8) -> Option<u8> {
     }
 }
 
-/// `signatureMatches`: same length as the expected hex, lower-case hex only, compared in constant time.
 fn signature_matches(raw: &str, signature: &str, secret: &str, region: &str) -> bool {
     let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else {
         return false;
@@ -81,7 +65,6 @@ fn signature_matches(raw: &str, signature: &str, secret: &str, region: &str) -> 
     mac.verify_slice(&given).is_ok()
 }
 
-/// zod's `z.string().guid()`: 8-4-4-4-12 hex digits, any case.
 fn is_guid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -94,7 +77,6 @@ fn is_guid(s: &str) -> bool {
         })
 }
 
-/// `STAFF_AREAS` x `STAFF_VERBS` (`packages/auth/src/staff-permissions.ts`): the `<area>:<verb>` a principal may carry.
 const STAFF_AREAS: [&str; 11] = [
     "staff",
     "accounts",
@@ -130,8 +112,6 @@ fn strings(v: &Json) -> Option<Vec<&str>> {
     }
 }
 
-/// `principalHeaderSchema.safeParse`: the access claims, `userId`, `expiresAt` and an optional `iat`. Unknown keys are
-/// ignored; a present key of the wrong shape (null included) refuses the whole principal.
 fn parse_principal(v: &Json) -> Option<(Principal, Instant, Option<i64>)> {
     let Json::Object(_) = v else { return None };
     let guid = |key: &str, required: bool| match v.get(key) {
@@ -231,14 +211,12 @@ fn parse_principal(v: &Json) -> Option<(Principal, Instant, Option<i64>)> {
     ))
 }
 
-/// `EdgePrincipalLimits`: positive whole seconds, both required with the public key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub max_lifetime_seconds: i64,
     pub clock_skew_seconds: i64,
 }
 
-/// The edge's public key and the limits its principals are held to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EdgeKey {
     pub public_key: [u8; 32],
@@ -246,8 +224,6 @@ pub struct EdgeKey {
 }
 
 impl EdgeKey {
-    /// `createEdgeContext`'s boot checks for the asymmetric form: a raw 32-byte key, base64url, and both limits
-    /// (`edgeTrustFromEnv` leaves them out unless both are set). The error is `EdgeTrustError`'s message.
     pub fn from_env(
         service: &str,
         public_key: &str,
@@ -279,7 +255,6 @@ impl EdgeKey {
     }
 }
 
-/// `ed25519Matches`: 86 base64url characters after the prefix, verified over `intafaced-principal-v2\n<raw>\nregion=<r>`.
 fn ed25519_matches(raw: &str, signature: &str, key: &[u8; 32], region: &str) -> bool {
     use base64::Engine as _;
     let Some(body) = signature.strip_prefix("ed25519:") else {
@@ -308,7 +283,6 @@ fn ed25519_matches(raw: &str, signature: &str, key: &[u8; 32], region: &str) -> 
     .is_ok()
 }
 
-/// `verifyForwardedPrincipal` with an HMAC secret: the principal, or none (the caller is then anonymous).
 pub fn verify(
     raw: Option<&str>,
     signature: Option<&str>,
@@ -319,7 +293,6 @@ pub fn verify(
     verify_with(raw, signature, secret, None, now, region)
 }
 
-/// `verifyForwardedPrincipal` with the shared secret and, when set, the edge's public key.
 pub fn verify_with(
     raw: Option<&str>,
     signature: Option<&str>,
@@ -332,10 +305,8 @@ pub fn verify_with(
     verify_reason(raw, Some(signature), Some(secret), edge_key, now, region).ok()
 }
 
-/// Why `verifyForwardedPrincipal` believed no principal: its `rejected`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rejected {
-    /// No principal was sent (`rejected: null`).
     Absent,
     BadSignature,
     Malformed,
@@ -343,7 +314,6 @@ pub enum Rejected {
 }
 
 impl Rejected {
-    /// The TypeScript's word for it; none for a principal never sent.
     pub fn word(self) -> Option<&'static str> {
         match self {
             Rejected::Absent => None,
@@ -354,8 +324,6 @@ impl Rejected {
     }
 }
 
-/// `verifyForwardedPrincipal(raw, signature, { hmacSecret, publicKey, limits }, now, region)`: the principal, or why
-/// it was refused. With no shared secret the HMAC form is refused; with no public key the `ed25519:` form is.
 pub fn verify_reason(
     raw: Option<&str>,
     signature: Option<&str>,
@@ -383,8 +351,6 @@ pub fn verify_reason(
         return Err(Rejected::Expired);
     }
     if let (true, Some(key)) = (asymmetric, edge_key) {
-        // Short-lived by construction: iat is required, not in the future past the skew, and the expiry at most the
-        // configured lifetime after it.
         let iat_ms = iat
             .and_then(|i| i.checked_mul(1000))
             .ok_or(Rejected::Malformed)?;

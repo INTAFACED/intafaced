@@ -24,7 +24,6 @@ export function Read<T>({
   resource: Resource<T>;
   retry: () => void;
   empty?: string;
-  /** With `empty`: the room's first state (what it is for and one action) in place of the bare line. */
   first?: Omit<FirstStateProps, 'title'>;
   children: (data: T) => ReactNode;
 }) {

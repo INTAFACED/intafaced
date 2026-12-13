@@ -1,18 +1,3 @@
-//! The engine's calls, proven with the TypeScript's own tests ported test for test: `engine/mass-cancel.test.ts`,
-//! `engine/close-position.test.ts`, `engine/l3-queue.test.ts`, `engine/post-only-market.test.ts`,
-//! `engine/reduce-only-market.test.ts`, `engine/core-tif.test.ts` and `reconcile.test.ts` (all under
-//! `services/svc-matching/src/`). Each test is named after the TypeScript `it` it ports, prefixed with its file's topic.
-//!
-//! A market mode (post-only, reduce-only, halt) is switched by a venue door that is not ported here, so a test puts a
-//! market in a mode the way the Rust engine reads it: the record the TypeScript door journals is appended to a copy of
-//! the engine's journal and the engine recovers from it. The doors' own answers (approvals, operators) are the venue
-//! slice's and are not ported.
-//!
-//! Not ported: `core-tif.test.ts`, "overlapping submits with one clientOrderId do not both rest". The TypeScript claim
-//! guards submits that interleave at an `await`; the Rust engine's `submit` takes `&mut self`, so two submits never
-//! overlap. What the test still asks, that the second use of an id refuses and a sibling id or no id rests, is held by
-//! `core_tif::client_order_id_reuse_on_same_account_after_cancel_refuses_different_account_may_reuse` and
-//! `core_tif::missing_client_order_id_still_accepts`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -45,7 +30,6 @@ use svc_matching::journal::replay::MemorySnapshotSink;
 
 const MARKET: &str = "BTC/USDT";
 const OTHER: &str = "ETH/USDT";
-/// 2026-08-25T16:00:00.000Z, the clock the TypeScript gives its engines when it gives one.
 const AT: &str = "2026-08-25T16:00:00.000Z";
 const EXPIRE: &str = "2026-08-25T12:00:00.000Z";
 
@@ -53,7 +37,6 @@ fn at_ms() -> i64 {
     1_787_673_600_000
 }
 
-/// 2026-08-25T11:00:00.000Z (`BEFORE` in core-tif).
 fn before_ms() -> i64 {
     1_787_655_600_000
 }
@@ -66,10 +49,6 @@ fn f(x: Amount) -> String {
     format_amount(x)
 }
 
-// ── engines ─────────────────────────────────────────────────────────────
-
-/// `new MatchingEngine({ journal, bus, snapshotEvery: 0, clock?, enabled? })`. Without a clock the TypeScript stamps
-/// records with the wall clock and has no expiry clock; here the stamp is fixed and GTD/GTT refuse, as there.
 fn engine_on(journal: MemoryJournal, clock: Option<fn() -> i64>, enabled: bool) -> MatchingEngine {
     MatchingEngine::new(EngineParts {
         journal: Box::new(journal),
@@ -91,7 +70,6 @@ fn build_clock(clock: fn() -> i64) -> MatchingEngine {
     engine_on(MemoryJournal::new(), Some(clock), true)
 }
 
-/// The engine's journal, copied record for record.
 fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
     for r in engine.journal().read().unwrap() {
@@ -100,14 +78,12 @@ fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     journal
 }
 
-/// A fresh engine on the same journal, recovered (`new MatchingEngine({ journal, ... }).recover()`).
 fn reboot(engine: &MatchingEngine) -> MatchingEngine {
     let mut next = engine_on(copy_journal(engine), None, true);
     next.recover().unwrap();
     next
 }
 
-/// The venue door's mode switch: its journal record, read back by a recovering engine.
 fn switch(engine: &MatchingEngine, kind: &str, market: &str) -> MatchingEngine {
     let mut journal = copy_journal(engine);
     journal
@@ -146,8 +122,6 @@ fn state(engine: &MatchingEngine) -> Json {
     book(engine).to_state()
 }
 
-// ── orders ──────────────────────────────────────────────────────────────
-
 fn limit(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     EngineOrder::new(
         id,
@@ -185,8 +159,6 @@ fn amend(order_id: &str, expected_version: u64) -> EngineAmend {
     }
 }
 
-// ── JSON reads ──────────────────────────────────────────────────────────
-
 fn arr<'a>(j: &'a Json, k: &str) -> &'a [Json] {
     match j.get(k) {
         Some(Json::Array(v)) => v,
@@ -205,7 +177,6 @@ fn has(j: &Json, k: &str) -> bool {
     j.get(k).is_some()
 }
 
-/// `liveIds(book)`: every rest's and stop's id, sorted.
 fn live_ids(book: &OrderBook) -> Vec<String> {
     let s = book.to_state();
     let mut ids = Vec::new();
@@ -232,7 +203,6 @@ fn strs(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|s| (*s).to_owned()).collect()
 }
 
-/// The desk's row in `toState().positions`, if any.
 fn position_of(s: &Json, account: &str) -> Option<String> {
     match s.get("positions") {
         Some(Json::Array(rows)) => rows
@@ -242,8 +212,6 @@ fn position_of(s: &Json, account: &str) -> Option<String> {
         _ => None,
     }
 }
-
-// ═══ mass-cancel.test.ts ════════════════════════════════════════════════
 
 mod mass_cancel {
     use super::*;
@@ -462,7 +430,6 @@ mod mass_cancel {
             ),
             strs(&[BID])
         );
-        // `null` and a missing side are one input here: `None`.
         assert_eq!(
             owned_order_ids(
                 "desk",
@@ -474,7 +441,6 @@ mod mass_cancel {
             ),
             strs(&[ASK, BID])
         );
-        // `{}` and `{ sessionId: null }` are one input here: `None`.
         assert_eq!(read_session_id(None), None);
         assert_eq!(read_session_id(Some("")), None);
         assert_eq!(read_session_id(Some("  ")), None);
@@ -523,7 +489,6 @@ mod mass_cancel {
 
     #[test]
     fn missing_or_null_side_still_cancels_both() {
-        // A missing side and `null` are one input here (`None`); both books of the TypeScript run it.
         for _ in 0..2 {
             let mut b = OrderBook::new(MARKET);
             submit(&mut b, &limit(ASK, "desk", Side::Sell, "1", "101"));
@@ -612,8 +577,6 @@ mod mass_cancel {
         assert_eq!(live_ids(book(&restored)), strs(&[ASK]));
     }
 }
-
-// ═══ close-position.test.ts ═════════════════════════════════════════════
 
 mod close_position {
     use super::*;
@@ -755,12 +718,9 @@ mod close_position {
         assert_eq!(book(&recovered).net_position("desk"), Amount::ZERO);
     }
 
-    /// `flattenCloseOrder` is not its own function in Rust: `close_position` builds the order inline and journals it
-    /// before the book sees it, so the order it chose is read back from that journal record.
     #[test]
     fn flatten_chooses_side_and_qty_from_the_signed_net_no_mark() {
         let mut engine = build();
-        // openLong: desk buys 2 from mm at 100.
         engine
             .submit(MARKET, &limit(LIQ, "mm", Side::Sell, "2", "100"), None)
             .unwrap();
@@ -790,8 +750,6 @@ mod close_position {
     }
 }
 
-// ═══ l3-queue.test.ts ═══════════════════════════════════════════════════
-
 mod l3_queue {
     use super::*;
 
@@ -815,7 +773,6 @@ mod l3_queue {
             .unwrap();
     }
 
-    /// What `GET /markets/:marketId/depth/l3?limit=50` answers, past the caller check.
     fn l3_door(engine: &mut MatchingEngine, market: &str) -> Json {
         let route = ROUTES
             .iter()
@@ -856,7 +813,6 @@ mod l3_queue {
         assert_eq!(f(orders[1].1), "2");
         assert!(orders[0].2 < orders[1].2);
 
-        // The `level` label and the rows' shape are the answer's: read them there.
         let answer = l3_door(&mut engine, MARKET);
         assert_eq!(text(&answer, "level"), "L3");
         let rows = arr(&arr(&answer, "asks")[0], "orders");
@@ -874,8 +830,6 @@ mod l3_queue {
         assert!(l3.sequence >= l3.asks[0].1[1].2);
     }
 
-    /// `l2Depth` (the `level: 'L2'` read) is a helper the liquidity slice calls, not ported; and the book's depth is a
-    /// tuple here, so it has no `level` to carry (held by the type). The rest is ported.
     #[test]
     fn book_depth_l2_is_aggregated_size_and_is_not_labeled_l3() {
         let mut engine = build();
@@ -928,8 +882,6 @@ mod l3_queue {
         ));
     }
 
-    /// The engine's read; the door answers an unknown market 404 before it reads the queue, so the `level` label of an
-    /// empty queue is the engine wrapper's and not checked here.
     #[test]
     fn missing_market_is_empty_l3_not_a_fake_book() {
         let engine = build();
@@ -948,8 +900,6 @@ mod l3_queue {
         assert!(engine.markets().is_empty());
     }
 }
-
-// ═══ post-only-market.test.ts ═══════════════════════════════════════════
 
 mod post_only {
     use super::*;
@@ -1256,8 +1206,6 @@ mod post_only {
         assert!(result.accepted);
     }
 }
-
-// ═══ reduce-only-market.test.ts ═════════════════════════════════════════
 
 mod reduce_only_market {
     use super::*;
@@ -1573,8 +1521,6 @@ mod reduce_only_market {
         assert!(result.accepted);
     }
 }
-
-// ═══ core-tif.test.ts ═══════════════════════════════════════════════════
 
 mod core_tif {
     use super::*;
@@ -1940,7 +1886,6 @@ mod core_tif {
         assert_eq!(live_ids(&engine), strs(&[RETRY_OK]));
     }
 
-    /// `flattenCloseOrder` is inline in `close_position`: its TIF is read back from the journalled order.
     #[test]
     fn close_position_flatten_still_works_ioc_not_a_gtc_map() {
         let mut engine = build();
@@ -1979,12 +1924,9 @@ mod core_tif {
     }
 }
 
-// ═══ reconcile.test.ts ══════════════════════════════════════════════════
-
 mod reconcile_calls {
     use super::*;
 
-    /// `idFactory`: a readable label to a stable uuid, in first-use order.
     #[derive(Default)]
     struct Ids(HashMap<String, String>);
 
@@ -2017,8 +1959,6 @@ mod reconcile_calls {
         let r = engine.submit(market, o, None).unwrap();
         assert!(r.accepted, "{:?}", r.rejected);
     }
-
-    // ── restingOrders — the non-destructive read ──
 
     #[test]
     fn resting_orders_reports_a_resting_order_with_its_id_account_and_remaining_and_does_not_remove_it()
@@ -2151,8 +2091,6 @@ mod reconcile_calls {
         assert_eq!(rebooted.resting_order_count(), 2);
     }
 
-    // ── reconcile — a clean pair is silent ──
-
     #[test]
     fn reconcile_reports_ok_with_no_findings_when_both_sides_agree() {
         let mut ids = Ids::default();
@@ -2217,8 +2155,6 @@ mod reconcile_calls {
         assert!(report.findings.is_empty());
     }
 
-    // ── ledger has a hold the engine does not ──
-
     #[test]
     fn reconcile_stranded_refuses_and_names_the_order_and_both_states() {
         let mut ids = Ids::default();
@@ -2259,8 +2195,6 @@ mod reconcile_calls {
         assert!(report.findings.iter().all(|f| f.verdict != "auto"));
     }
 
-    // ── journal has an order the counterpart does not ──
-
     #[test]
     fn reconcile_refuses_rather_than_cancelling_a_book_it_cannot_see_all_of() {
         let mut ids = Ids::default();
@@ -2286,8 +2220,6 @@ mod reconcile_calls {
                 .contains("incomplete counterpart view")
         );
     }
-
-    // ── both have it but disagree ──
 
     #[test]
     fn reconcile_refuses_on_a_quantity_disagreement_naming_both_quantities() {
@@ -2468,8 +2400,6 @@ mod reconcile_calls {
         assert_eq!(report.findings[0].verdict, "refuse");
     }
 
-    // ── the one case that is safe to automate ──
-
     #[test]
     fn reconcile_marks_an_unfunded_intent_row_the_engine_never_saw_as_auto_and_does_not_count_it_as_a_refusal()
      {
@@ -2509,8 +2439,6 @@ mod reconcile_calls {
         assert!(!funded.ok);
     }
 
-    // ── the counterpart contradicts itself ──
-
     #[test]
     fn reconcile_refuses_a_duplicated_order_id_instead_of_silently_judging_it_twice() {
         let mut ids = Ids::default();
@@ -2543,8 +2471,6 @@ mod reconcile_calls {
         assert!(report.findings[0].counterpart.contains("remaining=5"));
         assert_eq!(report.agreed, 0);
     }
-
-    // ── report shape ──
 
     #[test]
     fn reconcile_sorts_findings_by_order_id_so_two_runs_read_the_same() {
@@ -2620,10 +2546,6 @@ mod reconcile_calls {
         );
     }
 
-    // ── EngineLiveOrder carries amounts as strings ──
-
-    /// The amounts are `Amount` (an integer) in memory, so a float cannot reach them (held by the type); on the wire
-    /// (`to_json`) they are strings, which is what the TypeScript's `typeof` checks.
     #[test]
     fn engine_live_order_has_no_numeric_price_or_quantity() {
         let mut ids = Ids::default();

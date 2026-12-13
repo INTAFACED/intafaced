@@ -13,22 +13,6 @@ import { transaction, type Queryable } from '@intafaced/db';
 import { writeAudit } from './audit.js';
 import { ControlError } from './errors.js';
 
-/**
- * LIMIT-INCREASE REQUESTS.
- *
- * A merchant records the caps they want and why. The row is the ask. It is not
- * applied to `control_merchant_profiles`, and the money path never reads this
- * table. One pending row per merchant: a repeat returns that row and does not
- * rewrite its caps. The merchant may withdraw it once. A founder may close it
- * once. Confirming a cap change or a tier change for that merchant closes the
- * pending ask in the same transaction. That close writes the row and an audit
- * of the caps as stored. It does not parse them again: an ask whose caps no
- * longer match the cap schema must not block the change. A read or a withdraw
- * of that row returns `{ raw, capsReadable: false }` and does not throw, so one
- * bad row cannot hide the others. Founders still change caps through the
- * dual-control flow.
- */
-
 interface PendingRow {
   request_id: string;
   seq: string | number;
@@ -48,10 +32,6 @@ interface TerminalRow extends PendingRow {
 
 const readableCaps = payCapSchema.array().min(1).max(32);
 
-/**
- * One view of stored caps. A parse failure is the row, flagged, not an error:
- * list, open, already-open and withdraw all use this.
- */
 function viewStoredCaps(raw: JsonValue): MerchantLimitRequest['caps'] {
   const caps = readableCaps.safeParse(raw);
   return caps.success ? caps.data : { raw, capsReadable: false };
@@ -240,10 +220,6 @@ function asWithdrawn(row: MerchantLimitTerminal): MerchantLimitWithdrawResult {
   return { ...row, status: 'withdrawn' };
 }
 
-/**
- * A close result. Caps are whatever was stored. A parse failure is not a
- * refusal: the row is already closed, and the caller still gets the JSON.
- */
 function toClosed(row: TerminalRow): FounderLimitRequestCloseResult {
   if (row.status !== 'closed' || !row.closed_at || !row.closed_by || !row.close_reason) {
     throw new ControlError('pay.control_invalid', 'stored limit request is unreadable');
@@ -263,7 +239,6 @@ function toClosed(row: TerminalRow): FounderLimitRequestCloseResult {
   };
 }
 
-/** The merchant takes their own pending ask back. A repeat of the same withdrawn row returns it. */
 export async function withdrawLimitRequest(
   sql: Sql,
   principal: Principal,
@@ -293,7 +268,6 @@ export async function withdrawLimitRequest(
   );
 }
 
-/** A founder closes one ask without changing caps. A repeat of the same closed row returns it. */
 export async function closeLimitRequest(
   sql: Sql,
   founderUserId: string,
@@ -319,12 +293,6 @@ export async function closeLimitRequest(
   );
 }
 
-/**
- * Called from a confirm transaction after the profile write. No pending ask is
- * a no-op. The reason is a fixed token, not a business magnitude. The stored
- * caps are copied into the audit as JSON and are not parsed: a failure to read
- * them must not roll back the change that closed the ask.
- */
 async function closePending(
   tx: Queryable,
   merchantId: string,
@@ -349,7 +317,6 @@ async function closePending(
   });
 }
 
-/** Auto-close inside a confirmed `set_caps`. */
 export async function closePendingForCapChange(
   tx: Queryable,
   merchantId: string,
@@ -359,7 +326,6 @@ export async function closePendingForCapChange(
   await closePending(tx, merchantId, founderUserId, 'cap_change_confirmed', { capChangeRequestId });
 }
 
-/** Auto-close inside a confirmed `set_tier`. */
 export async function closePendingForTierChange(
   tx: Queryable,
   merchantId: string,

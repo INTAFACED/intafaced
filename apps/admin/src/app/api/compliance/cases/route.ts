@@ -6,12 +6,6 @@ import { founderRecordRead } from '@/lib/desk/founder-call';
 import { refusalWords } from '@/lib/compliance-cases/model';
 import { OPS_COMPLIANCE_INBOXES_SET_FAVOURITE, OPS_COMPLIANCE_INBOXES_DEFINE } from '@intafaced/contracts/ops-compliance-procedures';
 
-/**
- * Case room writes as the signed-in founder: favourite an inbox and define a queue (svc-ops `compliance.inboxes.*`). The service
- * decides membership and the second factor; this route only carries the call and says what came back. A reply that never arrived
- * is reported as unknown, never as failed, and is never sent again on its own.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

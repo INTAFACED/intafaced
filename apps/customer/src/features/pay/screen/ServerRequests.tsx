@@ -28,7 +28,6 @@ const EXPIRY_DAYS = [1, 7, 30] as const;
 const who = (handle: string | null, userId: string) => handle ?? userId;
 const failureWhy = (result: { message: string; code?: string }) => result.code ?? result.message;
 
-/** Plain words for the bank's typed refusals on requests; anything else is named as the bank answered it. */
 const REFUSAL_WORDS = {
   'bank.personal_request_remind_capped': 'refusedCapped',
   'bank.personal_request_unavailable': 'refusedUnavailable',
@@ -45,19 +44,16 @@ function useRefusal() {
   };
 }
 
-/** An ask stays open to the end of a whole UTC day, `days` days from today, so the same ask made again today closes at the same moment. */
-export function askExpiry(now: Date, days: number): string {
+function askExpiry(now: Date, days: number): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days + 1) - 1000).toISOString();
 }
 
-/** `ask:<payer>:<16 hex of SHA-256 over coin, amount, note and closing time>`: at most 57 characters. */
-export async function askKey(payerUserId: string, asset: string, amount: string, note: string | null, expiresAt: string): Promise<string> {
+async function askKey(payerUserId: string, asset: string, amount: string, note: string | null, expiresAt: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode([asset, amount, note ?? '', expiresAt].join('\n')));
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
   return `ask:${payerUserId}:${hex.slice(0, 16)}`;
 }
 
-/** Ask a person by handle (PP-send-request-12): a review first, then one request on a business key. No money moves. */
 export function AskAPerson({ assets, onSent }: { assets: string[]; onSent: () => void }) {
   const { api, userId } = useSession();
   const requests = useMemo(() => createRequestsApi(api), [api]);
@@ -95,8 +91,6 @@ export function AskAPerson({ assets, onSent }: { assets: string[]; onSent: () =>
     if (found.kind !== 'found') return setProblem(t('askLookupFailed'));
     if (found.self || found.userId === userId) return setProblem(t('askSelf'));
     const expiresAt = askExpiry(new Date(), days);
-    // The business key of this ask is what it asks: the same person, coin, amount, note and closing day. A lost reply, a
-    // second press or the same ask reviewed again after a reload is the same request, never a second one.
     const key = await askKey(found.userId, chosen, valid, cleanNote(note), expiresAt);
     setReview({ payerUserId: found.userId, handle: found.handle, asset: chosen, amount: valid, note: cleanNote(note), expiresAt, key });
   }
@@ -240,7 +234,6 @@ export function AskAPerson({ assets, onSent }: { assets: string[]; onSent: () =>
   );
 }
 
-/** A request's status in words; the kit's chip carries the mark. Nothing moved on a request that closed unpaid, so it is drawn neutral. */
 function RequestStatus({ status }: { status: ServerRequest['status'] }) {
   const { t } = requestsCopy.useCopy();
   return (
@@ -254,7 +247,6 @@ function RequestStatus({ status }: { status: ServerRequest['status'] }) {
   );
 }
 
-/** The person's requests from the bank: asked of them, and asked by them, each with its status. */
 export function RequestLists({ revision }: { revision: number }) {
   const { api } = useSession();
   const requests = useMemo(() => createRequestsApi(api), [api]);
@@ -325,7 +317,6 @@ export function RequestLists({ revision }: { revision: number }) {
 
 type Load = { kind: 'loading' } | { kind: 'missing' } | { kind: 'error' } | { kind: 'ok'; request: ServerRequest };
 
-/** One request kept by the bank (/pay/request/:requestId): the payer pays, declines or reports; the asker reminds or cancels. */
 export function ServerRequestRoom({ id, onMissing }: { id: string; onMissing?: () => void }) {
   const { api, userId } = useSession();
   const requests = useMemo(() => createRequestsApi(api), [api]);
@@ -476,7 +467,6 @@ export function ServerRequestRoom({ id, onMissing }: { id: string; onMissing?: (
     setProblem(null);
     const result = await requests.remind(request.requestId, remindKey.current);
     setBusy(false);
-    // A definite answer ends this reminder; a lost reply keeps its key, so trying again is the same reminder.
     if (result.ok || result.code !== undefined) remindKey.current = null;
     if (result.ok) {
       setReminders(result.data.reminder);

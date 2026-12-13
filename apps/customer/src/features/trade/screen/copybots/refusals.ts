@@ -1,6 +1,3 @@
-// Customer words for every refusal the Copy and Bots rooms can meet. A screen shows these, never the service's own
-// sentence (those carry internal desk-law wording). Codes not listed here fall to the shared table in data/refusals.ts.
-// The raw code is only offered as a small "Ref" line for support.
 import { LEAD_ORDER_REFUSALS } from '../../lead-mode';
 import { isVerifyFirst, type ApiResult } from '../../../../shared/api';
 import { refusalCopy } from '../../../../data';
@@ -8,8 +5,16 @@ import type { RefusalCopy } from '../../../../data';
 
 type Words = { title: string; body: string };
 
+const AUTO_COPY_OFF: Words = {
+  title: 'Automatic copying is switched off',
+  body: 'Copied orders aren’t placed for you. Your limits and permission are kept.',
+};
+const FLATTEN_OFF: Words = {
+  title: 'Closing copied positions isn’t available',
+  body: 'Nothing was closed and you are still following. Close positions yourself on the spot desk.',
+};
+
 const COPY: Readonly<Record<string, Words>> = {
-  // A listed lead's lead trades (J-copy-bots-otc-04 #5 to #7): the same words the order ticket shows.
   ...LEAD_ORDER_REFUSALS,
   'trade.copy_jurisdiction_blank': {
     title: 'Copy trading isn’t open for your country',
@@ -66,14 +71,8 @@ const COPY: Readonly<Record<string, Words>> = {
     body: 'A settlement reconcile needs a time window. Nothing was read.',
   },
   'trade.copy_leader_fill_not_found': { title: 'That leader trade wasn’t found', body: 'It may be too old, or it isn’t one you can copy.' },
-  'trade.copy_auto_mirror_place_socket': {
-    title: 'Automatic copying is switched off',
-    body: 'Copied orders aren’t placed for you. Your limits and permission are kept.',
-  },
-  'trade.copy_place_disabled': {
-    title: 'Automatic copying is switched off',
-    body: 'Copied orders aren’t placed for you. Your limits and permission are kept.',
-  },
+  'trade.copy_auto_mirror_place_socket': AUTO_COPY_OFF,
+  'trade.copy_place_disabled': AUTO_COPY_OFF,
   'trade.copy_paper_live_forbidden': {
     title: 'Paper and live can’t be mixed',
     body: 'A paper leader can’t be copied with live money, or the other way round.',
@@ -89,10 +88,7 @@ const COPY: Readonly<Record<string, Words>> = {
   'trade.copy_detached': { title: 'You have left this leader', body: 'Your positions are yours to manage.' },
   'trade.copy_leader_resume_forbidden': { title: 'Only you can resume this', body: 'A leader can’t restart your copying.' },
   'trade.copy_state_invalid': { title: 'That isn’t possible in this state', body: 'Refresh the list and check the follow’s state.' },
-  'trade.copy_flatten_refused': {
-    title: 'Closing copied positions isn’t available',
-    body: 'Nothing was closed and you are still following. Close positions yourself on the spot desk.',
-  },
+  'trade.copy_flatten_refused': FLATTEN_OFF,
   'trade.copy_flatten_drift': {
     title: 'Your positions changed while closing',
     body: 'Nothing was closed. Refresh the follow and check your positions.',
@@ -102,10 +98,7 @@ const COPY: Readonly<Record<string, Words>> = {
     body: 'Part of your copied positions was closed and the rest is still open. Refresh the follow, then close what remains yourself on the spot desk.',
   },
   'trade.copy_request_key_invalid': { title: 'This request can’t be sent', body: 'Refresh the page and try again. Nothing was closed.' },
-  'trade.copy_flatten_unavailable': {
-    title: 'Closing copied positions isn’t available',
-    body: 'Nothing was closed and you are still following. Close positions yourself on the spot desk.',
-  },
+  'trade.copy_flatten_unavailable': FLATTEN_OFF,
   'trade.copy_leaders_limit_unset': {
     title: 'Say how many leaders to show',
     body: 'A page size is required. Nothing was listed.',
@@ -392,7 +385,6 @@ const BOTS: Readonly<Record<string, Words>> = {
   'trade.algo_principal_unavailable': { title: 'The schedule can’t act for you right now', body: 'Nothing was changed. Try again later.' },
 };
 
-/** Spot grid bot (svc-trade grid). A field the person left out or set out of range is named in the title. */
 const GRID: Readonly<Record<string, Words>> = {
   'trade.bots_paused_by_platform': {
     title: 'Paused by the platform',
@@ -604,7 +596,6 @@ const GRID: Readonly<Record<string, Words>> = {
     title: 'Earning on idle funds isn’t connected',
     body: 'A grid earns on its idle funds only through the bank’s earn service, which isn’t connected here. Nothing was moved.',
   },
-  // The recurring buy (J-copy-bots-otc-16). The editor adds which row or what total, from what the person typed.
   'trade.recurring_weights_not_100': {
     title: 'The weights must add up to 100%',
     body: 'Change the weights so they total exactly 100%. Nothing was saved.',
@@ -665,7 +656,6 @@ const GRID: Readonly<Record<string, Words>> = {
   },
 };
 
-/** Signal publishing (svc-market `signals.*`, J-copy-bots-otc-22). */
 const SIGNALS: Readonly<Record<string, Words>> = {
   'market.provider_criteria_not_set': {
     title: 'Signal provider criteria are not set',
@@ -713,7 +703,6 @@ const SIGNALS: Readonly<Record<string, Words>> = {
 };
 
 export function roomRefusal(failure: Extract<ApiResult<unknown>, { ok: false }>): RefusalCopy & { code: string | null } {
-  // A refusal for want of verification carries no code to show: its words and link are the app's one ask to verify.
   if (isVerifyFirst(failure)) return { ...refusalCopy('denied.kyc_required'), code: null };
   const code = failure.code ?? null;
   const words = code ? (COPY[code] ?? BOTS[code] ?? GRID[code] ?? DEVICE[code] ?? SIGNALS[code]) : undefined;

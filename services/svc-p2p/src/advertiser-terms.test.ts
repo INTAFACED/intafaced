@@ -14,12 +14,6 @@ import { P2pError, P2pService } from './p2p-service.js';
 import { createP2pRouter } from './router.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-ads-merchant-01 / J-p2p-03 #2, #4, #6: a new ad needs the published advertiser terms accepted, a sell ad's total
- * may not exceed the maker's free balance, nothing is reserved at post, and a retry with the same key answers the
- * same ad even after the balance or the terms moved.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -109,7 +103,6 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
     );
   }
 
-  // Each ad names its own id, and its key is that id, as the form sends them.
   let adNumber = 0;
   const adId = () => `a0000000-0000-4000-8000-${String(++adNumber).padStart(12, '0')}`;
   const sellAd = (extra: Record<string, unknown> = {}, offerId = adId()) => ({
@@ -142,16 +135,13 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
 
     const accepted = await c.merchants.acceptAdvertiserTerms({ version: VERSION });
     expect(accepted.version).toBe(VERSION);
-    // Accepting again keeps the first acceptance.
     expect(await c.merchants.acceptAdvertiserTerms({ version: VERSION })).toEqual(accepted);
     expect(await c.merchants.advertiserTerms()).toEqual(accepted);
 
     const posted = await c.offers.create(ad);
     expect(posted).toMatchObject({ status: 'active', makerId: MAKER, totalAmount: '100', remainingAmount: '100' });
-    // The same submit again (a double tap, or a retry after a lost reply) answers the same ad.
     expect((await c.offers.create(ad)).id).toBe(posted.id);
     expect(await offers()).toHaveLength(1);
-    // Nothing is reserved at post: the ledger saw only the TEST funding.
     expect(ledger.journal()).toHaveLength(1);
     expect((await ledger.balance(userAvailable(MAKER, ASSET))).amount).toBe(parseAmount('100'));
     expect(ledger.reconcile()).toEqual({ ok: true });
@@ -159,15 +149,12 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
 
   it('accepting is the person’s own act, and one person’s acceptance covers no one else', async () => {
     const p2p = service();
-    // An API key cannot accept for the person.
     await expect(caller(p2p, { kid: 'key-1' }).merchants.acceptAdvertiserTerms({ version: VERSION })).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
     await expect(caller(p2p).merchants.advertiserTerms()).resolves.toEqual({ version: VERSION, acceptedAt: null });
     await caller(p2p).merchants.acceptAdvertiserTerms({ version: VERSION });
-    // The service gate holds for every post, whatever door it came through: no version sent is still checked.
     await expect(p2p.createOffer(serviceAd())).resolves.toMatchObject({ status: 'active' });
-    // Acceptance is per person: another account has not accepted.
     await expect(caller(p2p, { userId: OTHER }).merchants.advertiserTerms()).resolves.toEqual({ version: VERSION, acceptedAt: null });
     await expect(p2p.createOffer({ ...serviceAd(), makerId: OTHER, side: 'buy' })).rejects.toMatchObject({
       code: 'p2p.terms_not_accepted',
@@ -186,7 +173,6 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
       cause: expect.objectContaining({ code: 'p2p.terms_version_stale' }),
     });
     expect(await offers()).toHaveLength(0);
-    // A new published version asks everyone to accept again.
     const next = caller(service('TEST-v2'));
     expect(await next.merchants.advertiserTerms()).toEqual({ version: 'TEST-v2', acceptedAt: null });
     await expect(next.offers.create(sellAd())).rejects.toMatchObject({
@@ -203,7 +189,6 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
         cause: expect.objectContaining({ code: 'p2p.config_unset', message: expect.stringContaining('P2P_ADVERTISER_TERMS_VERSION') }),
       });
     await expect(c.offers.create(sellAd())).rejects.toMatchObject({ cause: expect.objectContaining({ code: 'p2p.config_unset' }) });
-    // A service built without the terms (tests elsewhere) refuses the doors the same way rather than claiming none.
     const bare = caller(new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 }));
     await expect(bare.merchants.advertiserTerms()).rejects.toMatchObject({ cause: expect.objectContaining({ code: 'p2p.config_unset' }) });
     expect(await offers()).toHaveLength(0);
@@ -220,11 +205,8 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
     expect(await offers()).toHaveLength(0);
 
     await expect(c.offers.create(sellAd({ totalAmount: '100' }))).resolves.toMatchObject({ status: 'active' });
-    // A second sell ad may promise the same free balance: nothing is reserved at post, the escrow locks per order.
     await expect(c.offers.create(sellAd({ totalAmount: '100' }))).resolves.toMatchObject({ status: 'active' });
-    // A buy ad's maker pays fiat; their coin balance is not what it offers.
     await expect(c.offers.create(sellAd({ side: 'buy', totalAmount: '5000', maxAmount: '50' }))).resolves.toMatchObject({ side: 'buy' });
-    // Another account's balance is never read: its free balance is its own.
     expect(await caller(p2p, { userId: OTHER }).offers.sellBalance({ asset: ASSET })).toEqual({ asset: ASSET, available: '0' });
     expect(ledger.journal()).toHaveLength(1);
   });
@@ -234,12 +216,10 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
     await c.merchants.acceptAdvertiserTerms({ version: VERSION });
     const ad = sellAd({ advertiserTermsVersion: VERSION });
     const posted = await c.offers.create(ad);
-    // The maker's coins leave (a withdrawal elsewhere): a new post of that size is now refused.
     await ledger.post(
       recipes.escrowLock({ tradeId: crypto.randomUUID(), sellerId: MAKER, buyerId: OTHER, assetId: ASSET, amount: parseAmount('60') }),
     );
     await expect(c.offers.create(sellAd())).rejects.toMatchObject({ cause: expect.objectContaining({ code: 'p2p.insufficient_balance' }) });
-    // The lost reply's retry still answers the ad it posted, under a newer terms version too.
     expect((await c.offers.create(ad)).id).toBe(posted.id);
     expect((await caller(service('TEST-v2')).offers.create(ad)).id).toBe(posted.id);
     expect(await offers()).toHaveLength(1);
@@ -260,14 +240,12 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
       sellBalanceAtPost: true,
     });
     expect((await terms.createOffer({ ...serviceAd(), offerId, totalAmt: parseAmount('100') })).id).toBe(posted.id);
-    // Another maker naming that id is not a retry: it is checked, and refused.
     await expect(terms.createOffer({ ...serviceAd(), makerId: OTHER, side: 'buy', offerId })).rejects.toMatchObject({
       code: 'p2p.terms_not_accepted',
     });
   });
 
   it('a free balance is read signed in only, never with an API key', async () => {
-    // A key outside the merchant programme is turned away at the door; a programme member's key by this door's own check.
     await expect(caller(service(), { kid: 'key-1' }).offers.sellBalance({ asset: ASSET })).rejects.toMatchObject({
       code: expect.stringMatching(/^(FORBIDDEN|PRECONDITION_FAILED)$/),
     });

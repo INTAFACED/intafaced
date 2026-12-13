@@ -11,17 +11,6 @@ import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { TokenService } from './token-service.js';
 import { tokenLedgerOver } from './ledger-client.js';
 
-/**
- * L351. An insert that omits `token.stakes.status` must not be yield-eligible.
- *
- * The funded row is opened through `stake` (ledger post, then active). The
- * second insert omits status. Yield pays only the funded row. Re-applying the
- * ups after that funded row exists must not rewrite it to pending.
- *
- * PG-hard: no `describe.skip`. `TEST_DATABASE_URL` is the admin URL for a
- * per-run database. Docker down and no URL is a failed suite.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -32,7 +21,6 @@ const migrations = readdirSync(drizzleDir)
 const FUNDED = '11111111-1111-4111-8111-111111111111';
 const OMITTED = '44444444-4444-4444-8444-444444444444';
 const FUNDED_STAKE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-/** Decimal string. The omitted row is not a ledger principal. */
 const STAKE_AMOUNT = '1000';
 const YIELD_AMOUNT = '100';
 
@@ -109,9 +97,6 @@ describe('L351 omitted stake status', () => {
     });
     expect(opened.status).toBe('active');
 
-    // 0000 is CREATE TABLE IF NOT EXISTS. A book that already applied it will
-    // not pick up a new default from that file. Re-applying the ups here is
-    // the later migration, and it must leave this active row active.
     for (const migration of migrations) {
       await sql.unsafe(migration);
     }

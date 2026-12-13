@@ -1,8 +1,3 @@
-/**
- * The charts module's owner values, as the service publishes them (`GET /api/v1/charts/owner-values`, svc-trade). Each
- * value is the owner's to set on the founder page (`/trade-ops/charts/settings`); a blank one is `null`, and every
- * control that needs it refuses with the typed reason below. The front end never holds one of these numbers itself.
- */
 import { useMemo } from 'react';
 import { z } from 'zod';
 import { useDataEnv, useSource } from '../../../data/hooks';
@@ -11,7 +6,6 @@ import type { Loadable } from '../../../data/types';
 import { chartOwnerValuesSchema } from '@intafaced/contracts/customer-screens-charts-owner-values';
 export type ChartOwnerValues = z.infer<typeof chartOwnerValuesSchema>;
 
-/** The refusal a control shows when the owner value it needs is blank. */
 export const OWNER_VALUE_UNSET = 'trade.chart.owner_value_unset' as const;
 
 const OWNER_VALUES_POLL_MS = 60_000;
@@ -38,10 +32,6 @@ export function useChartOwnerValues(symbol: string, enabled = true): Loadable<Ch
   );
 }
 
-/**
- * The owner's counts alone, for a market our engine does not list (a venue market: J-charts-desk-14's venue DOM), so no
- * data class is asked for and an unknown symbol is never sent.
- */
 export function useChartOwnerCounts(enabled = true): Loadable<ChartOwnerValues> {
   const env = useDataEnv();
   return useSource(
@@ -62,7 +52,6 @@ export function useChartOwnerCounts(enabled = true): Loadable<ChartOwnerValues> 
   );
 }
 
-/** One value from a read, or why it cannot be used: still loading, the read failed, or the owner has not set it. */
 export function ownerValue<K extends keyof ChartOwnerValues>(
   read: Loadable<ChartOwnerValues>,
   key: K,

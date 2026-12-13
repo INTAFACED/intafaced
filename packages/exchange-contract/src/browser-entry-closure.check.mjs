@@ -1,7 +1,3 @@
-/**
- * Exchange-contract closure and schedule identity.
- * Requires this package's dist and @intafaced/contracts dist (a declared dependency).
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';

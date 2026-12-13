@@ -4,11 +4,6 @@ import { bankCall } from './bank';
 import { claimsOf, identityCall, type Issued } from './identity';
 import { fund, ledgerAvailable, newCustomer } from './stack';
 
-/**
- * The wallet view of the pro trader's account. The bank splits what the ledger holds by lock kind; an open order is a hold,
- * and the split must agree with the desk and the ledger: available plus locks equals the ledger total, and cancelling the
- * order moves the hold back to available.
- */
 type Breakdown = {
   assets: Array<{
     assetId: string;

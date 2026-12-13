@@ -1,7 +1,3 @@
-/**
- * What the customer app's `features/pay/portal/payments/billing-schemas.ts` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 import { id } from './customer-pay-schemas.js';
 import { amount } from './pay-merchant-ops-procedures.js';

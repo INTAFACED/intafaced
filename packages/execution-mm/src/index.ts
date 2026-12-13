@@ -1,8 +1,3 @@
-/**
- * @intafaced/execution-mm — §28 external-only MM half (D26-P1-X5) + house-tenant
- * Q1 pin (D26-P0-01). Thin path on `@intafaced/venue-adapter` SOR cost model.
- * Internal matching-book targets refuse with an honest reason. No invented preference.
- */
 export {
   pinHouseTenantTarget,
   refuseHouseTenantInternalBook,

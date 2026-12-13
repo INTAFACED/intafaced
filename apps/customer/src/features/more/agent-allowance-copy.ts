@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of an own agent's Allowance page: its allowance, the order it asks to place, and the revoke (J-agents-08 #3 to #7). */
 const en = {
   title: 'Allowance',
   intro:

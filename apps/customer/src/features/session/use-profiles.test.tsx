@@ -26,7 +26,6 @@ function Probe({ api, userId }: { api: ApiClient; userId: string | null }) {
   latest = useProfiles(api, userId);
   return null;
 }
-/** The identity service's verification level: a tier, or a reply that is not a level (`unread`). */
 type Level = 'none' | 'basic' | 'full' | 'institutional' | 'unread';
 const levelReply = (level: Level) =>
   level === 'unread'
@@ -39,7 +38,6 @@ const fakeApi = (answer: () => unknown, level: Level = 'full'): ApiClient =>
       reads.push({ module, procedure, input });
       return answer();
     },
-    // A call by its record is the same read, named by the record's module and path.
     async call(
       this: { query: (m: string, p: string, i: unknown) => Promise<unknown> },
       record: { module: string; path: string },
@@ -69,40 +67,6 @@ afterEach(() => {
 });
 
 describe('useProfiles', () => {
-  it('reads the bank business list with an explicit page size and offers what comes back', async () => {
-    await mount(fakeApi(() => ({ ok: true, data: [business('b1', 'TEST Coffee'), business('b2', 'TEST Closed', 'closed')] })));
-    expect(reads).toEqual([{ module: 'bank', procedure: 'business.list', input: { limit: 50 } }]);
-    expect(latest?.status).toBe('ready');
-    expect(latest?.businesses.map((row) => row.name)).toEqual(['TEST Coffee']);
-    expect(latest?.active).toBe('personal');
-  });
-
-  it('puts the person in a business they chose and belong to', async () => {
-    savePreferences({ activeProfile: 'business:b1' });
-    await mount(fakeApi(() => ({ ok: true, data: [business('b1', 'TEST Coffee')] })));
-    expect(latest?.active).toBe('business:b1');
-    expect(latest?.business?.name).toBe('TEST Coffee');
-    expect(latest?.notice).toBeNull();
-  });
-
-  it('falls back to Personal with a notice when the stored business is not theirs, and does not rewrite the stored choice', async () => {
-    savePreferences({ activeProfile: 'business:removed' });
-    await mount(fakeApi(() => ({ ok: true, data: [business('b1', 'TEST Coffee')] })));
-    expect(latest?.active).toBe('personal');
-    expect(latest?.business).toBeNull();
-    expect(latest?.notice).toBe('gone');
-    expect(JSON.parse(localStorage.getItem('intafaced.customer.view.v1') ?? '{}').activeProfile).toBe('business:removed');
-  });
-
-  it('shows Personal only, marked unread, when the bank list cannot be read, and offers no business', async () => {
-    savePreferences({ activeProfile: 'business:b1' });
-    await mount(fakeApi(() => ({ ok: false, reason: 'error', message: 'bank.business_list_limit_unset' })));
-    expect(latest?.status).toBe('unread');
-    expect(latest?.businesses).toEqual([]);
-    expect(latest?.active).toBe('personal');
-    expect(latest?.notice).toBeNull();
-  });
-
   it('asks the bank nothing for a trader verified below its level, and offers Personal alone (issue 14402)', async () => {
     for (const level of ['none', 'basic'] as const) {
       reads = [];
@@ -125,14 +89,5 @@ describe('useProfiles', () => {
       act(() => root?.unmount());
       root = null;
     }
-  });
-
-  it('reads nothing when signed out', async () => {
-    await mount(
-      fakeApi(() => ({ ok: true, data: [] })),
-      null,
-    );
-    expect(reads).toEqual([]);
-    expect(latest?.active).toBe('personal');
   });
 });

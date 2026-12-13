@@ -175,7 +175,7 @@ test('Earn puts owned principal first and suppresses known locked or unknown mat
     await expect(review).toBeFocused();
     const r = await review.evaluate((el) => {
       const box = el.getBoundingClientRect(),
-        nav = document.querySelector('.mobile-doors')?.getBoundingClientRect();
+        nav = document.querySelector('.app-tabbar')?.getBoundingClientRect();
       return {
         hit: el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)),
         bottom: box.bottom,

@@ -1,11 +1,3 @@
-//! The import bar (`curriculum/lesson-substance.ts` and `import-pipeline.ts`): named refusals for an empty, blank or
-//! length-padded body, a body without sections, steps or objectives, a workbook that paints a live quote; the record
-//! validator a curriculum import clears; and the inventory and stage status the curriculum calls report over the spine.
-//!
-//! The TypeScript's regular expressions are matched by hand here, each as JavaScript matches it: `\s` is JavaScript's
-//! whitespace, `\b` and `\w` are ASCII, `/i` folds ASCII only, `/m` lines end at `\n`, `\r`, U+2028 and U+2029, and a
-//! length is UTF-16 code units.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use service_kit::json::Json;
@@ -14,7 +6,6 @@ use service_kit::schema::js_trim;
 
 use super::spine::{self, MIN_BODY_CHARS, PATHS, js_space};
 
-/// `CURRICULUM_IMPORT_REFUSE`.
 pub const EMPTY: &str = "academy.curriculum_empty";
 pub const WHITESPACE: &str = "academy.curriculum_whitespace";
 pub const PADDED_JUNK: &str = "academy.curriculum_padded_junk";
@@ -27,17 +18,13 @@ const MIN_STEPS: usize = 2;
 const MIN_OBJECTIVES: usize = 2;
 const MIN_OBJECTIVE_CHARS: usize = 20;
 const MIN_UNIQUE_WORDS: usize = 90;
-/// `MIN_UNIQUE_RATIO` = 0.28, compared as 28 / 100.
 const MIN_UNIQUE_RATIO: (usize, usize) = (28, 100);
 const PAD_LINE_REPEATS: usize = 4;
 
-/// `CURRICULUM_TITLE_PLAYBOOKS`, `CURRICULUM_TITLE_WORKBOOKS`.
 pub const TITLE_PLAYBOOKS: usize = 20;
 pub const TITLE_WORKBOOKS: usize = 3;
-/// `CURRICULUM_CONTENT_SOURCE`.
 pub const CONTENT_SOURCE: &str = "platform-native-expansion";
 
-/// One issue: `LessonSubstanceIssue` and `ImportValidationIssue`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
     pub field: String,
@@ -53,17 +40,14 @@ fn issue(field: &str, code: &str, message: impl Into<String>) -> Issue {
     }
 }
 
-/// `/m`'s line terminators.
 fn line_terminator(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// `\w`.
 fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-/// `classifyEmptyBody`: length 0 is empty, only whitespace is whitespace.
 pub fn classify_empty(body: &str) -> Option<&'static str> {
     if body.is_empty() {
         Some(EMPTY)
@@ -74,14 +58,12 @@ pub fn classify_empty(body: &str) -> Option<&'static str> {
     }
 }
 
-/// `countMarkdownSections`: `/^## .+$/gm`.
 pub fn count_sections(body: &str) -> usize {
     body.split(line_terminator)
         .filter(|line| line.starts_with("## ") && line.len() > 3)
         .count()
 }
 
-/// `^\s*(?:\d+\.|[-*])\s+\S` on one line.
 fn list_line(line: &str) -> bool {
     let rest = line.trim_start_matches(js_space);
     let after_marker = if let Some(r) = rest.strip_prefix(['-', '*']) {
@@ -97,7 +79,6 @@ fn list_line(line: &str) -> bool {
     spaced.len() < after_marker.len() && spaced.chars().next().is_some_and(|c| !js_space(c))
 }
 
-/// `^\*\*[^*]{3,}\*\*` on a trimmed line.
 fn bold_lead(line: &str) -> bool {
     let Some(rest) = line.strip_prefix("**") else {
         return false;
@@ -107,7 +88,6 @@ fn bold_lead(line: &str) -> bool {
     js_length(inner) >= 3 && after.starts_with("**")
 }
 
-/// `^## (?:Drill|Step|Checklist)\b` with `/gim`, on one line.
 fn named_head(line: &str) -> bool {
     let Some(rest) = line.strip_prefix("## ") else {
         return false;
@@ -122,7 +102,6 @@ fn named_head(line: &str) -> bool {
     })
 }
 
-/// `countInstructionalSteps`: list items, bold lead-ins and `## Drill|Step|Checklist` headings.
 pub fn count_steps(body: &str) -> usize {
     let list = body.split('\n').filter(|l| list_line(l)).count();
     let bold = body.split('\n').filter(|l| bold_lead(js_trim(l))).count();
@@ -133,7 +112,6 @@ pub fn count_steps(body: &str) -> usize {
     list + bold + heads
 }
 
-/// `normalizeObjectives`: the strings of a list, trimmed, at least 20 characters.
 pub fn normalize_objectives(raw: Option<&Json>) -> Vec<String> {
     let Some(Json::Array(items)) = raw else {
         return Vec::new();
@@ -149,7 +127,6 @@ pub fn normalize_objectives(raw: Option<&Json>) -> Vec<String> {
         .collect()
 }
 
-/// How many `#` open a heading of `#{2,3}\s+`, and what follows the whitespace.
 fn heading(line: &str) -> Option<&str> {
     let hashes = line.len() - line.trim_start_matches('#').len();
     if !(2..=3).contains(&hashes) {
@@ -160,7 +137,6 @@ fn heading(line: &str) -> Option<&str> {
     (rest.len() < after.len()).then_some(rest)
 }
 
-/// `/^#{2,3}\s+(learning\s+)?objectives\b/i`.
 fn objectives_heading(line: &str) -> bool {
     let Some(rest) = heading(line) else {
         return false;
@@ -183,7 +159,6 @@ fn objectives_heading(line: &str) -> bool {
     }
 }
 
-/// `parseObjectivesFromBody`: the bullets under `## Objectives` or `## Learning objectives`, up to the next heading.
 pub fn objectives_from_body(body: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut in_block = false;
@@ -201,7 +176,6 @@ pub fn objectives_from_body(body: &str) -> Vec<String> {
         if !in_block {
             continue;
         }
-        // `/^(?:[-*]|\d+\.)\s+(.+\S)/`, then trimmed.
         let after_marker = if let Some(r) = trimmed.strip_prefix(['-', '*']) {
             r
         } else {
@@ -227,7 +201,6 @@ pub fn objectives_from_body(body: &str) -> Vec<String> {
     out
 }
 
-/// `isLengthPaddedJunk`.
 fn padded_junk(body: &str) -> bool {
     let trimmed = js_trim(body);
     let lower = trimmed.to_lowercase();
@@ -239,7 +212,6 @@ fn padded_junk(body: &str) -> bool {
     if unique.len() < MIN_UNIQUE_WORDS {
         return true;
     }
-    // `unique.size / words.length < 0.28`, in whole numbers.
     if unique.len().saturating_mul(MIN_UNIQUE_RATIO.1)
         < words.len().saturating_mul(MIN_UNIQUE_RATIO.0)
     {
@@ -259,7 +231,6 @@ fn padded_junk(body: &str) -> bool {
     max_rep >= PAD_LINE_REPEATS
 }
 
-/// `lessonSubstanceChecklist(body, { objectives })`.
 pub fn checklist(body: &str, objectives: Option<&Json>) -> Vec<Issue> {
     match classify_empty(body) {
         Some(EMPTY) => {
@@ -321,28 +292,17 @@ pub fn checklist(body: &str, objectives: Option<&Json>) -> Vec<Issue> {
     issues
 }
 
-/// One step of a hand-matched pattern.
 enum Tok<'a> {
-    /// `\b`.
     Boundary,
-    /// A literal, folded as `/i` folds it.
     Lit(&'a str),
-    /// One of several literals.
     Either(&'a [&'a str]),
-    /// `\s*` (0) or `\s+` (1).
     Spaces(usize),
-    /// ` *`: literal spaces.
     Blanks,
-    /// One of these characters.
     OneOf(&'a [char]),
-    /// An optional character.
     Opt(char),
-    /// `\d+`.
     Digits,
 }
 
-/// Whether `pattern` matches `text` anywhere (`RegExp.prototype.test` with `/i`). Each step is greedy and the steps
-/// meet on disjoint characters, so no backtracking is needed.
 fn search(text: &str, pattern: &[Tok<'_>]) -> bool {
     let chars: Vec<char> = text.chars().collect();
     let at = |i: usize| chars.get(i).copied();
@@ -417,7 +377,6 @@ fn search(text: &str, pattern: &[Tok<'_>]) -> bool {
     })
 }
 
-/// `workbookLiveQuoteChecklist`: a workbook never paints a live quote.
 pub fn workbook_live_quote(kind: &str, title: &str, summary: &str, body: &str) -> Vec<Issue> {
     use Tok::{Boundary, Digits, Either, Lit, OneOf, Opt, Spaces};
     if kind != "workbook" {
@@ -463,8 +422,6 @@ pub fn workbook_live_quote(kind: &str, title: &str, summary: &str, body: &str) -
     issues
 }
 
-/// `brandChecklist`: no outbound link, no placeholder residue, a real summary, a markdown body over the depth floor
-/// with real substance, and for a workbook no painted quote.
 pub fn brand_checklist(
     kind: Option<&str>,
     title: &str,
@@ -527,7 +484,6 @@ pub fn brand_checklist(
     issues
 }
 
-/// `SLUG_RE`: `^[a-z0-9]+(?:-[a-z0-9]+)*$`.
 fn slug_shape(slug: &str) -> bool {
     !slug.is_empty()
         && slug.split('-').all(|part| {
@@ -538,14 +494,12 @@ fn slug_shape(slug: &str) -> bool {
         })
 }
 
-/// `ImportValidationResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Validation {
     pub ok: bool,
     pub issues: Vec<Issue>,
 }
 
-/// `validateImportRecord(raw)`.
 pub fn validate_record(raw: &Json) -> Validation {
     let fields: &[(String, Json)] = match raw {
         Json::Object(f) => f,
@@ -621,7 +575,6 @@ pub fn validate_record(raw: &Json) -> Validation {
     }
 }
 
-/// `validateImportBatch(raw)`: ok, accepted, and each record's result.
 pub fn validate_batch(raw: &Json) -> (bool, usize, Vec<Validation>) {
     let Json::Array(records) = raw else {
         return (
@@ -638,13 +591,11 @@ pub fn validate_batch(raw: &Json) -> (bool, usize, Vec<Validation>) {
     (results.iter().all(|r| r.ok), accepted, results)
 }
 
-/// `summarizeImportBatch`: total, accepted, rejected, ok.
 pub fn summarize_batch(batch: &(bool, usize, Vec<Validation>)) -> (usize, usize, usize, bool) {
     let total = batch.2.len();
     (total, batch.1, total.saturating_sub(batch.1), batch.0)
 }
 
-/// `curriculumInventory`: the spine's counts against the title promise.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inventory {
     pub total: usize,
@@ -660,7 +611,6 @@ impl Inventory {
         self.residual_playbooks == 0 && self.residual_workbooks == 0
     }
 
-    /// `curriculumInventoryOut`.
     pub fn json(&self) -> Json {
         let n = |v: usize| Json::int(i64::try_from(v).unwrap_or(i64::MAX));
         Json::obj([
@@ -702,7 +652,6 @@ pub fn inventory() -> Inventory {
     }
 }
 
-/// `curriculumSubstanceReport().theaterSlugs`: every spine item whose body and objectives fail the import bar, sorted.
 pub fn theater_slugs() -> Vec<String> {
     let mut failing: Vec<String> = spine::list(None, None)
         .into_iter()
@@ -721,7 +670,6 @@ pub fn theater_slugs() -> Vec<String> {
     failing
 }
 
-/// `curriculumImportStageStatus` as `curriculumImportStatusOut` writes it.
 pub fn import_stage_status() -> Json {
     let inv = inventory();
     let deep_links = super::links::deep_links_verified();

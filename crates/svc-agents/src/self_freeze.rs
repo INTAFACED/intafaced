@@ -1,9 +1,3 @@
-//! The owner's own freeze as svc-agents reads it (`own/self-freeze.ts`, J-wallet-13): asked before every agent action
-//! and every change that gives an agent more, from svc-identity's `GET /internal/self-freeze/:userId`, signed as
-//! svc-agents. Nothing is kept: each gate asks again. An unread freeze counts as frozen.
-//!
-//! The `selfFreezeApplied` consumer (the revokes one freeze makes) is the `own-sharing` slice's: `own::freeze_applied`.
-
 use std::sync::Arc;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -11,35 +5,28 @@ use service_kit::json::{self, Json};
 use service_kit::s2s::CallSigner;
 use service_kit::trpc::TrpcError;
 
-/// `OWNER_FROZEN_SELF`.
 pub const OWNER_FROZEN_SELF: &str = "agents.identity.owner_frozen_self";
-/// `OWNER_FREEZE_UNREAD`.
 pub const OWNER_FREEZE_UNREAD: &str = "agents.identity.owner_freeze_unread";
 
-/// `SelfFreezeReading`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reading {
     Open,
     Frozen { since: Option<String> },
 }
 
-/// `SelfFreezeUnavailable`: identity could not be asked, refused, or answered outside its contract.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unavailable(pub String);
 
-/// `OwnSelfFreezeRead`.
 pub trait SelfFreezeRead: Send + Sync {
     fn read(&self, user_id: &str) -> Result<Reading, Unavailable>;
 }
 
-/// `createIdentitySelfFreezeRead`: one signed GET per read, three seconds at most.
 pub struct IdentitySelfFreezeRead {
     base_url: String,
     signer: CallSigner,
     fetch: Arc<dyn Fetch>,
 }
 
-/// `FETCH_MS`.
 const FETCH_MS: u64 = 3_000;
 
 impl IdentitySelfFreezeRead {
@@ -56,7 +43,6 @@ impl IdentitySelfFreezeRead {
     }
 }
 
-/// `encodeURIComponent`.
 fn encode_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -69,7 +55,6 @@ fn encode_component(s: &str) -> String {
     out
 }
 
-/// `selfFreezeStateSchema` (strict): `userId`, `frozen`, `since` and nothing else.
 fn parse_state(body: &str, user_id: &str) -> Option<Reading> {
     let Ok(Json::Object(fields)) = json::parse(body) else {
         return None;
@@ -99,7 +84,6 @@ fn parse_state(body: &str, user_id: &str) -> Option<Reading> {
     })
 }
 
-/// zod's `datetime({ offset: true })`: `YYYY-MM-DDTHH:MM[:SS[.fff…]]` then `Z` or `±HH[:]MM`/`±HH`.
 fn is_offset_datetime(s: &str) -> bool {
     let b = s.as_bytes();
     let digits =
@@ -182,8 +166,6 @@ impl SelfFreezeRead for IdentitySelfFreezeRead {
     }
 }
 
-/// `selfFreezeGate`: FORBIDDEN with the code as its message while the person's own freeze is on, and when it cannot be
-/// read (no reader wired, identity down, an answer off-contract).
 pub fn gate(user_id: &str, freeze: Option<&dyn SelfFreezeRead>) -> Result<(), TrpcError> {
     let refuse = |code: &str| TrpcError::caused("FORBIDDEN", code, code);
     let Some(freeze) = freeze else {
@@ -223,7 +205,6 @@ mod tests {
                 since: Some("2026-11-20T10:00:00.000Z".to_owned())
             })
         );
-        // Another person's answer, an extra key, a bad time or no answer at all is off-contract.
         let other = "42424242-4242-4242-8242-424242424242";
         assert_eq!(
             parse_state(

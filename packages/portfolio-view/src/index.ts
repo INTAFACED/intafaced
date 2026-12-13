@@ -1,9 +1,3 @@
-/**
- * @intafaced/portfolio-view — §25:723 custodial holdings + indexer composite.
- *
- * Reads ledger balances. Does not post. Does not invent chain positions.
- * Missing indexer is named `indexer.portfolio_positions_unwired`, never $0.
- */
 export {
   CHAIN_ACCOUNT_RE,
   INDEXER_ABSENT,

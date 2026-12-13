@@ -5,15 +5,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-/**
- * L1230 — market.purchases payee and asset snapshot.
- *
- * Admin URL is the maintenance database. Each run creates its own database
- * (never intafaced_test) and applies the svc-market ups, including 0006 when
- * that file is present. The assertions are the snapshot predicates, so this
- * file fails on 0002's unbound columns and passes once 0006 is applied.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL?.trim();
 if (!ADMIN_URL) throw new Error('Market native migration tests require an isolated TEST_DATABASE_URL');
 const here = dirname(fileURLToPath(import.meta.url));

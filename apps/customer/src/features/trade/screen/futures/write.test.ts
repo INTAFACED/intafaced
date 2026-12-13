@@ -96,7 +96,6 @@ function order(over: Partial<FuturesOrder> = {}): FuturesOrder {
   };
 }
 
-/** A fake service: every write is a counted spy, answers are queued per call. */
 function fakeApi() {
   const api = {
     placeOrder: vi.fn<(input: PlaceOrderInput) => Promise<ApiResult<FuturesOrder>>>(),
@@ -171,7 +170,7 @@ describe('runIntent: orders through the book', () => {
     api.placeOrder.mockResolvedValue(ok(order({ status: 'open', filledQty: '0' })));
     const intent: Intent = { op: 'open', input: { ...openInput, side: 'short', type: 'limit', price: '99.5' } };
     const outcome = await runIntent(typed, USER, intent);
-    expect(outcome.kind).toBe('done'); // a resting order is a placed order, not a refusal
+    expect(outcome.kind).toBe('done');
     expect(api.placeOrder.mock.calls[0]![0]).toMatchObject({ side: 'sell', type: 'limit', price: '99.5' });
   });
 
@@ -368,7 +367,7 @@ describe('checkPending: open', () => {
     api.orders.mockResolvedValue(ok([order({ clientOrderId: 'someone-else' })]));
     const outcome = await checkPending(typed, USER, pendingFor('open-abc'));
     expect(outcome).toEqual({ kind: 'uncertain', id: 'open-abc', notFound: true });
-    expect(api.placeOrder).toHaveBeenCalledTimes(1); // only the original attempt
+    expect(api.placeOrder).toHaveBeenCalledTimes(1);
     expect(readPending(USER).state).toBe('pending');
     expect(loadIntent(USER, 'open-abc')).toEqual(openIntent);
   });
@@ -439,7 +438,7 @@ describe('checkPending: close', () => {
     api.position.mockResolvedValue(ok(position({ status: 'closed' })));
     const outcome = await checkPending(typed, USER, pendingFor('close:pos-1'));
     expect(outcome).toMatchObject({ kind: 'done', position: { status: 'closed' } });
-    expect(api.placeOrder).toHaveBeenCalledTimes(1); // only the original attempt
+    expect(api.placeOrder).toHaveBeenCalledTimes(1);
     expect(readPending(USER)).toEqual({ state: 'none' });
     expect(loadIntent(USER, 'close:pos-1')).toBeNull();
   });
@@ -503,7 +502,7 @@ describe('checkPending: margin and leverage replays', () => {
     expect((api[method].mock.calls[1]![0] as { clientAdjustmentId: string }).clientAdjustmentId).toBe(
       (intent as { input: { clientAdjustmentId: string } }).input.clientAdjustmentId,
     );
-    expect(api.position).not.toHaveBeenCalled(); // no read first: the request id makes the replay safe
+    expect(api.position).not.toHaveBeenCalled();
     expect(api.positions).not.toHaveBeenCalled();
     expect(readPending(USER)).toEqual({ state: 'none' });
     expect(loadIntent(USER, intentId(intent))).toBeNull();
@@ -591,12 +590,10 @@ describe('a split open (D-orders-06): above the max-order, placed as children ke
     const { api, typed } = fakeApi();
     api.placeSplit.mockResolvedValueOnce(failure('uncertain', undefined, 504));
     await runIntent(typed, USER, splitIntent);
-    // Another key that shares the prefix is not a child.
     api.ordersOn.mockResolvedValueOnce(ok([order({ clientOrderId: 'open-abc:x:1' }), order({ clientOrderId: 'open-abcd:1:0a1b2c3d' })]));
     expect(await checkPending(typed, USER, pendingFor('open-abc'))).toEqual({ kind: 'uncertain', id: 'open-abc', notFound: true });
     expect(api.ordersOn).toHaveBeenLastCalledWith('BTC/USDT:USDT');
 
-    // Some of the size found: still nothing sent, the children found are named.
     api.ordersOn.mockResolvedValueOnce(ok([child(1)]));
     expect(await checkPending(typed, USER, pendingFor('open-abc'))).toMatchObject({
       kind: 'uncertain',
@@ -605,7 +602,6 @@ describe('a split open (D-orders-06): above the max-order, placed as children ke
     });
     expect(api.placeSplit).toHaveBeenCalledTimes(1);
 
-    // The whole size found, in key order: done, nothing sent, the note cleared.
     api.ordersOn.mockResolvedValueOnce(ok([child(2), child(1)]));
     const outcome = await checkPending(typed, USER, pendingFor('open-abc'));
     expect(outcome).toMatchObject({ kind: 'done', orders: [{ orderId: 'ord-1' }, { orderId: 'ord-2' }] });

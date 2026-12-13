@@ -33,7 +33,6 @@ describe('hybrid keys made in this browser', () => {
     const text = hybridSignedText(HYBRID_ALG, 'hello');
     expect(await p256Verifies(made.publicKey.p256, signature.p256, text)).toBe(true);
     expect(ml_dsa65.verify(fromBase64url(signature.mldsa), new TextEncoder().encode(text), fromBase64url(made.publicKey.mldsa))).toBe(true);
-    // Neither half answers for the bare message: both are bound to the algorithm id.
     expect(await p256Verifies(made.publicKey.p256, signature.p256, 'hello')).toBe(false);
     expect(ml_dsa65.verify(fromBase64url(signature.mldsa), new TextEncoder().encode('hello'), fromBase64url(made.publicKey.mldsa))).toBe(
       false,

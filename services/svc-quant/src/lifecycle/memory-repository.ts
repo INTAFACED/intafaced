@@ -4,7 +4,6 @@ interface Stored extends RecordPromotion {
   readonly at: string;
 }
 
-/** The in-memory lifecycle store, for tests. */
 export function createMemoryLifecycleRepository(now: () => Date = () => new Date()): LifecycleRepository {
   const criteria = new Map<string, OwnerCriterionRow>();
   const audit = new Map<string, OwnerCriterionRow>();

@@ -1,14 +1,3 @@
-/**
- * Which rail results may feed auto-trip.
- *
- * Only the rail being unhealthy counts: it is down, it timed out, it returned
- * a server error, or it refused the platform's own credentials. A destination
- * or customer result (a declined card, a bad address, not enough at the
- * destination) is ordinary traffic and must not halt payouts.
- *
- * An adapter throw is not a code. Callers count that separately. This function
- * never moves money.
- */
 const CUSTOMER_CODES = new Set([
   'card.declined',
   'card.expired',
@@ -32,8 +21,6 @@ export function isRailHealthFailureCode(code: string | null | undefined): boolea
   if (normalized.includes('address')) return false;
   if (normalized.includes('insufficient')) return false;
   if (normalized.includes('destination')) return false;
-  // Chain payment results (underpaid, wrong asset, confirmations) describe the
-  // transfer, not a rail that has stopped answering.
   if (normalized.startsWith('chain.')) return false;
   if (
     normalized === 'rail.down' ||

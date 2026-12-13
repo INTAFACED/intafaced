@@ -14,12 +14,6 @@ type Sorter = z.infer<typeof sorterListSchema>['sorters'][number];
 const RUNS_SHOWN = 5;
 const fieldName = (spaceId: string) => `share-${spaceId}`;
 
-/**
- * The income sorter on the Spaces page (BK-pots-03, J-bank-07 #4): each payment from another person split across the
- * person's own spaces by percentage, once. The bank's terms, each live sorter with its shares and recent sorts, and a
- * door to set one up per currency. Every amount is the bank's answer; the page only turns typed percents into basis
- * points.
- */
 export function IncomeSorter({ spaces, open }: { spaces: Space[]; open: (spec: ActionSpec) => void }) {
   const { t } = sorterCopy.useCopy();
   const read = useBankRecord(BANK_SORTER_LIST, undefined);
@@ -116,9 +110,7 @@ export function IncomeSorter({ spaces, open }: { spaces: Space[]; open: (spec: A
 function SorterCard({ sorter, nameOf, stop }: { sorter: Sorter; nameOf: (spaceId: string) => string; stop: () => void }) {
   const { t } = sorterCopy.useCopy();
   const runs = useBankRecord(BANK_SORTER_RUNS, { sorterId: sorter.id, limit: RUNS_SHOWN });
-  // A share into a space archived since stays in the account, so it counts toward what stays.
   const total = sorter.legs.filter((leg) => !leg.archived).reduce((sum, leg) => sum + leg.shareBp, 0);
-  // The bank names every target, archived ones too; the page's own list of spaces holds only live ones.
   const spaceName = (spaceId: string) => sorter.legs.find((leg) => leg.spaceId === spaceId)?.spaceName || nameOf(spaceId);
   const status = (value: 'pending' | 'settled' | 'rejected') => t(value);
   return (

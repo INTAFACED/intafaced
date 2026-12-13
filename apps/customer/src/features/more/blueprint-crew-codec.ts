@@ -7,9 +7,6 @@ const timestamp = z
   .refine((value) => Number.isFinite(new Date(value).getTime()));
 const integerCount = /^-?\d+$/;
 
-/** This caller's check over the owner export (`BLUEPRINT_EXPORT`'s reply), before dropping profile, card and history.
- * The service reads these records sequentially: exportedAt is not an as-of proof.
- */
 export function crewExportOwnedBy(owner: string) {
   return (record: BlueprintExport): boolean => {
     if (!timestamp.safeParse(record.exportedAt).success || (record.membership && !timestamp.safeParse(record.membership.joinedAt).success))
@@ -41,7 +38,6 @@ export function crewExportOwnedBy(owner: string) {
 }
 export type CrewEnvelope = BlueprintExport;
 
-/** Only pass the envelope validated for this request’s captured owner. */
 export function crewProjection(record: CrewEnvelope) {
   const common = { exportedAt: record.exportedAt, profileAvailable: record.blueprint !== null };
   if (!record.crew || !record.membership) return { ...common, status: 'unplaced' as const };

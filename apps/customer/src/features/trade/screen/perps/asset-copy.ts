@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The scanner's asset panel: one market's price, ranges, volume, swings, fundamentals and contract. */
 export const assetCopy = defineCopy('trade.perps.asset', {
   Long: 'Long',
   Short: 'Short',

@@ -19,7 +19,6 @@ interface Props {
   readonly updatedBy: string | null;
 }
 
-/** The reasons a hide or delist may name, where the list in force comes from, and a box to replace it. Every edit is logged by svc-ops. */
 export function ReasonCodeList({ source, codes, updatedAt, updatedBy }: Props) {
   const router = useRouter();
   const [text, setText] = useState(codes.join('\n'));

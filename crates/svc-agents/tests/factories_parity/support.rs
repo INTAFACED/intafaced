@@ -1,5 +1,3 @@
-//! The support desk's port double: the real HTTP desk port over a fetch serving the case's recorded reply.
-
 use service_kit::json::Json;
 use service_kit::s2s::CallSigner;
 use svc_agents::factories::Factories;

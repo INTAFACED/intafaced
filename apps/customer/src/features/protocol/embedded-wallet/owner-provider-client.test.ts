@@ -3,11 +3,6 @@ import { hashMessage, hashTypedData, recoverMessageAddress, recoverTypedDataAddr
 import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
 import { OWNER_PROVIDER_API, joinSignature, ownerProviderClient, stampChallenge, type WalletAssertion } from './provider-client';
 
-/**
- * J-wallet-22 #8: a wallet at the owner's provider signs the venue's challenge (EIP-191) and the trading
- * session's approval (EIP-712) at the provider, after the person's passkey answers a challenge that commits to the
- * exact request. The fake provider below signs with a real secp256k1 key the way the provider answers (r, s, v hex).
- */
 const KEY = generatePrivateKey();
 const ACCOUNT = privateKeyToAccount(KEY);
 const WALLET = { address: ACCOUNT.address, providerWalletId: 'sub-org-1/wallet-1' };
@@ -37,7 +32,6 @@ interface Sent {
   body: string;
 }
 
-/** A provider that signs the payload it was sent with `key`, answering `status` and the activity's `activityStatus`. */
 function provider(opts: { key?: `0x${string}`; status?: number; activityStatus?: string } = {}) {
   const sent: Sent[] = [];
   const fetch = async (url: string, init: { headers: Record<string, string>; body: string }) => {
@@ -86,7 +80,6 @@ describe('the owner’s provider signs after the person’s passkey', () => {
         hashFunction: 'HASH_FUNCTION_NO_OP',
       },
     });
-    // The passkey answered a challenge made from this exact body, and that assertion is the request's stamp.
     expect(k.challenges).toEqual([[await stampChallenge(req!.body), []]]);
     expect(JSON.parse(req!.headers['X-Stamp-WebAuthn']!)).toEqual({
       authenticatorData: 'AA',
@@ -107,7 +100,6 @@ describe('the owner’s provider signs after the person’s passkey', () => {
   });
 
   it('the challenge is the UTF-8 hex SHA-256 of the body, as the provider checks it', async () => {
-    // sha256("abc") = ba7816bf...; the challenge is those 64 hex characters as bytes, base64url.
     const expected = Buffer.from('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'utf8').toString('base64url');
     expect(await stampChallenge('abc')).toBe(expected);
   });
@@ -134,10 +126,8 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     const cases: Array<[Parameters<typeof provider>[0], string]> = [
       [{ status: 500 }, 'down'],
       [{ status: 401 }, 'refused'],
-      // A provider over its signing quota answers 429: its own limit, not the person's passkey.
       [{ status: 429 }, 'busy'],
       [{ activityStatus: 'ACTIVITY_STATUS_FAILED' }, 'refused'],
-      // A signature from any other key never passes as the wallet's.
       [{ key: generatePrivateKey() }, 'refused'],
     ];
     for (const [opts, failure] of cases) {
@@ -157,7 +147,6 @@ describe('the owner’s provider signs after the person’s passkey', () => {
       failure: 'down',
     });
 
-    // No wallet, or another wallet's id: refused before the passkey is asked.
     const k = passkey();
     expect(await ownerProviderClient({ assert: k.assert, fetch: provider().fetch }).signMessage('sub-org-1/wallet-1', 'm')).toEqual({
       ok: false,

@@ -20,7 +20,6 @@ const CHANNEL = { in_app: 'channelInbox', email: 'channelEmail', push: 'channelP
 
 type CellKind = 'locked' | 'notConnected' | 'platformOff' | 'free';
 
-/** Why a cell cannot be changed, in the order the person should read it: the platform first, then the rule that fixes it on. */
 export function cellKind(row: CategoryPrefRow): CellKind {
   if (row.notConnected) return 'notConnected';
   if (!row.configured) return 'platformOff';
@@ -28,10 +27,6 @@ export function cellKind(row: CategoryPrefRow): CellKind {
   return 'free';
 }
 
-/**
- * Notification preferences by category and channel (`/notifications?view=settings`). Every cell is a real switch the service
- * stores; a cell that cannot be changed says why beside the switch (fixed on, channel not connected, not set up).
- */
 export function CategoryGrid() {
   const copy = centreCopy.useCopy();
   const base = useId();
@@ -57,7 +52,6 @@ export function CategoryGrid() {
   );
 }
 
-/** The grid itself: one switch per category and channel, each with its reason when it cannot be changed. */
 export function CategoryTable({
   rows,
   onSet,

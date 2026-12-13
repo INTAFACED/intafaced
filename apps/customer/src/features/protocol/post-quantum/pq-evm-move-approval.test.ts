@@ -10,8 +10,6 @@ import {
 } from './pq-evm-move-approval';
 import { withdrawApprovalOf } from './pq-withdraw-approval';
 
-// J-wallet-27 #9: the room asks the signing page to approve one move to the account's HyperEVM side by address only; the
-// page shows how much moves, and signs the bytes it works out itself from those fields, the account's own encoding.
 const VISIT = 'cd'.repeat(16);
 const MOVE: PqEvmMoveApproval = {
   account: '0x00000000000000000000000000000000000c0de1',

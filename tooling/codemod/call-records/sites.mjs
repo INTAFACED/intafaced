@@ -1,5 +1,3 @@
-// Every app call that names its service and call by strings: the shapes `garden/no-call-by-name` counts
-// (tooling/lint/oxlint-plugin-garden/call-by-name-rule.js), each with what a rewrite needs, or the reason it can't be.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { bindingOf, cachedFiles, calleeName, forget, keyedEntry, keyOf, literal, load, touching, walk } from './ast.mjs';
@@ -11,7 +9,6 @@ import { wrapperOut } from './wrapper.mjs';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__|__fixtures__)\/)/u;
 const NAMED_AT = { query: [0, 1], mutate: [0, 1], founderCall: [1, 2], founderEdgeCall: [1, 2], payCall: [1], useBankRead: [0] };
-/** The record form each wrapper's home declares beside it. */
 const FORM_OF = { founderEdgeCall: 'founderEdgeRecordCall', payCall: 'payRecordCall', useBankRead: 'useBankRecord' };
 const CALL_NAME = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/u;
 const isString = (n) => (n?.type === 'Literal' && typeof n.value === 'string') || n?.type === 'TemplateLiteral';
@@ -31,9 +28,6 @@ export function findSites(repo) {
   const out = [];
   const files = appFiles(repo);
   const wrappers = new Set();
-  // A file is parsed whole, with a parent for every node, and holding all ~3,500 app files' parses at once took the run
-  // to 3.9 GB (project-state#3674). So a file parsed here is forgotten once the scan is past it, unless a site found so
-  // far holds one of its nodes (every file loaded while scanning a file that gave a site), or it was parsed before.
   const before = cachedFiles();
   const held = new Set();
   for (const file of files) {
@@ -42,7 +36,6 @@ export function findSites(repo) {
     if (out.length > found) for (const f of used) held.add(f);
     else for (const f of used) if (!held.has(f) && !before.has(f)) forget(f);
   }
-  // A spec's `procedure: '<call>'` that its wrapper moves is that wrapper's site, not a second one of its own.
   const claimed = new Set(out.filter((s) => s.shape === 'wrapper').map((s) => s.node));
   return out.filter((s) => s.shape === 'wrapper' || !claimed.has(s.node));
 
@@ -51,7 +44,6 @@ export function findSites(repo) {
     const line = (n) => p.src.slice(0, n.start).split('\n').length;
     walk(p.program, (n) => {
       if (n.type === 'CallExpression') {
-        // A portal tool called bare, by name: its record form is beside it (tool-forms.mjs).
         const tool = toolSite(p, n);
         if (tool) {
           out.push({ file, line: line(n), node: n, ...tool });
@@ -83,7 +75,6 @@ export function findSites(repo) {
           else if (!isSchemaParse(a[5])) site.reader = true;
           else if (a[6] && /sendEmptyInput/.test(p.src.slice(a[6].start, a[6].end))) site.problem = 'founderCall with sendEmptyInput';
         } else if (name === 'founderEdgeCall' || name === 'payCall' || name === 'useBankRead') {
-          // Each has its record form beside it, which the codemod calls from where the site imports the wrapper.
           const at = {
             founderEdgeCall: { module: 1, path: 2, method: 3 },
             payCall: { module: 5, path: 1, method: 2 },
@@ -96,7 +87,6 @@ export function findSites(repo) {
             kind: method === 'GET' ? 'query' : method === 'POST' ? 'mutation' : undefined,
           });
           const b = n.callee.type === 'Identifier' ? bindingOf(p, n.callee, name) : undefined;
-          // Imported by name, or declared in this file, whose record form is declared beside it (no import to add).
           if (b?.kind === 'import') site.wrapperFrom = b.from;
           else if (b?.kind !== 'function' || !p.src.includes(`function ${FORM_OF[name]}`)) site.problem = `${name} not imported by name`;
           if (!site.problem && !site.kind) site.problem = `${name} with a method that is not a literal`;
@@ -113,11 +103,9 @@ export function findSites(repo) {
             problem:
               "sends the call its table entry names: it moves with the table once the table sits in this file, read as `const spec = TABLE[key]; founderCall(ctx, '<service>', spec.procedure, ...)`",
           });
-        // A call named by its wrapper's parameter or spec: a site per caller's string, or the wrapper named with why (wrapper.mjs).
         const w = !site.problem && site.module && !site.path ? wrapperOut(p, site, files, wrappers) : undefined;
         if (Array.isArray(w)) out.push(...w);
         else if (w) out.push({ ...site, problem: `call name passed through a wrapper: ${w.why}` });
-        // A service or call not named by a string: one site per value the code lists, or the call named with why (fan.mjs).
         else if (!site.problem && (!site.module || !site.path)) out.push(...fanOut(p, site));
         else out.push(site);
       }
@@ -149,28 +137,15 @@ export function findSites(repo) {
   }
 }
 
-/** `parseWith(schema)` or `schema.safeParse`-shaped: the call's answer as the service sends it, nothing of its own. */
 function isSchemaParse(n) {
   return n?.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'parseWith' && n.arguments.length === 1;
 }
 
-/**
- * The schema `useBankRead(path, ...)` parses its answer with: `bankReads[path]`, followed from the file `useBankRead` is
- * imported from, through `bankReads`' import and the spreads it is composed of. `{ p, node }`, or undefined.
- */
 function bankReadSchema(p, useBankRead, path) {
   return keyedEntry(p, useBankRead, 'bankReads', path);
 }
 
-/**
- * A catalog entry that names its record by a spread the file defines: an ops-desk read (`{ module: 'bank', procedure:
- * 'health' }` beside `readOf`, always a query) or an operator tool (`{ edgeModule: 'bank', procedure: 'ops.x', kind:
- * 'mutation' }` beside `toolOf`). The entry becomes `...readOf(RECORD)` or `...toolOf(RECORD)` where `procedure` was, and
- * the keys the record now gives are dropped.
- */
 const SPREADS = [
-  // A desk read in a file that has `ReadSpec` but not `readOf` imports `readOf` from its one home, a file outside the ops
-  // desk's server-only entry, so a spec a client component also reads (admin's account search) never pulls server code in.
   { helper: 'readOf', moduleKey: 'module', kindKey: undefined, typeName: 'ReadSpec', home: '@/lib/desk-read' },
   { helper: 'toolOf', moduleKey: 'edgeModule', kindKey: 'kind' },
 ];
@@ -183,7 +158,6 @@ function deskRead(p, n) {
     const moduleProp = prop(moduleKey);
     const kindProp = kindKey ? prop(kindKey) : undefined;
     if (!moduleProp || (kindKey && !kindProp)) continue;
-    // `bindingOf` names an unbound name `global`.
     const bound = bindingOf(p, n, helper).kind !== 'global';
     const type = typeName ? bindingOf(p, n, typeName) : undefined;
     const helperFrom = !bound && type?.kind === 'import' ? (home ?? type.from) : undefined;
@@ -205,20 +179,12 @@ function deskRead(p, n) {
   return undefined;
 }
 
-/** The keys every bank write spec has beside its call (`ActionSpec`, apps/customer/src/features/money/components.tsx). */
 const SPEC_KEYS = ['title', 'notes', 'input'];
-/**
- * A bank write dialog's spec, `{ title, procedure: 'sorter.create', notes, input }` in a file that names `ActionSpec`: it
- * names its record (`record: RECORD`) and the dialog sends it by that record (`sendWrite`, features/money/write-flow.ts).
- * Its answer schema is the hand one the dialog held it to, `bankWrites[path]` (`schema`), so a check there is not lost.
- */
 function writeSpec(p, n) {
   const obj = p.parents.get(n);
   if (obj?.type !== 'ObjectExpression' || bindingOf(p, n, 'ActionSpec').kind === 'global') return undefined;
   const keys = new Set(obj.properties.map((pr) => (pr.type === 'Property' ? keyOf(pr) : undefined)));
   if (!SPEC_KEYS.every((k) => keys.has(k))) return undefined;
-  // A `procedure:` picked by a `? :` (`approve ? 'business.approve' : 'business.reject'`) is one site per call, written
-  // as one `record: approve ? A : B` once every call has its record (fan.mjs's `fanIn`).
   const path = literal(n.value);
   const set = path ? { values: [{ value: path }] } : n.value.type === 'ConditionalExpression' ? valuesOf(p, n.value) : undefined;
   if (!set?.values) return undefined;
@@ -233,7 +199,6 @@ function writeSpec(p, n) {
   });
 }
 
-/** The ops-desk reads in one parsed file. */
 export function deskReadSite(p) {
   const out = [];
   walk(p.program, (n) => {
@@ -243,7 +208,6 @@ export function deskReadSite(p) {
   return out;
 }
 
-/** The table an entry sits in: `const OPS = { op: { procedure: 'x.y', ... } }` (with or without `as const`), by name. */
 function tableOf(p, entry) {
   const prop = p.parents.get(entry);
   const table = prop?.type === 'Property' ? p.parents.get(prop) : undefined;
@@ -253,13 +217,8 @@ function tableOf(p, entry) {
   return up?.type === 'VariableDeclarator' && up.id.type === 'Identifier' ? { table, name: up.id.name } : undefined;
 }
 
-/**
- * How many uses of the table could read an entry's `procedure` other than `sent` (the founderCall arguments): each
- * use must read a named key (`OPS[op].schema`, `spec.what`), or be a type query (`keyof typeof OPS`).
- */
 function tableLeaks(p, tableName, sent) {
   let leaks = 0;
-  // One entry, as `OPS[op]`, `OPS.hide` or a name bound to either: only a named key other than `procedure` reads it safely.
   const entryUse = (node) => {
     const up = p.parents.get(node);
     if (up?.type === 'MemberExpression' && up.object === node && !up.computed)
@@ -280,7 +239,6 @@ function tableLeaks(p, tableName, sent) {
     const up = p.parents.get(r);
     if (up?.type === 'VariableDeclarator' && up.id === r) return;
     if (up?.type === 'TSTypeQuery') return;
-    // Its keys only: `Object.hasOwn(OPS, op)`, `Object.keys(OPS)`, `op in OPS`.
     if (up?.type === 'BinaryExpression' && up.operator === 'in' && up.right === r) return;
     const callee =
       up?.type === 'CallExpression' && up.callee.type === 'MemberExpression' ? p.src.slice(up.callee.start, up.callee.end) : '';
@@ -291,7 +249,6 @@ function tableLeaks(p, tableName, sent) {
   return leaks;
 }
 
-/** `TABLE[op]` itself, or a name bound to it (`const spec = TABLE[op]`). */
 function readsTable(p, node, tableName) {
   if (node.type === 'Identifier') {
     const b = bindingOf(p, node, node.name);
@@ -300,12 +257,6 @@ function readsTable(p, node, tableName) {
   return node?.type === 'MemberExpression' && node.object.type === 'Identifier' && node.object.name === tableName;
 }
 
-/**
- * A table entry (`OPS = { save: { procedure: 'admin.saveLesson', ... } }`) that one or more calls in its file send as
- * `founderCall(ctx, 'academy', spec.procedure, 'POST', input, read)`, where `spec` is `OPS[op]`. The entry names its
- * record (`record: RECORD`) and those calls send it (`founderRecordRead(ctx, spec.record, input, read)`), the whole
- * table or none of it.
- */
 function opsEntry(p, n) {
   if (!literal(n.value)) return undefined;
   const entry = p.parents.get(n);
@@ -341,7 +292,6 @@ function opsEntry(p, n) {
   return site;
 }
 
-/** The table entries in one parsed file that its own `founderCall(..., spec.procedure, ...)` sends. */
 export function opsEntrySites(p) {
   const out = [];
   walk(p.program, (n) => {

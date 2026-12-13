@@ -4,9 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The redesign's chart controls, in a real browser: auto-scale shows on, off after a drag on the price axis and
-// on again from a press; a candle colour picked in Chart settings is kept after a reload; Shift with an arrow moves the
-// focus between panels and does nothing while the person types in a field; a narrow chart shows one Range menu.
 async function openChartDesk(page, { width, height }) {
   await page.setViewportSize({ width, height });
   await prepareDemoPage(page, {
@@ -27,7 +24,6 @@ test('desk at 1440x900: auto-scale reads on, off after a drag on the price axis,
   await expect(plot.locator('canvas').first()).toBeAttached();
   const autoscale = chart.getByTestId('perps-chart-autoscale');
   await expect(autoscale).toHaveAttribute('aria-pressed', 'true');
-  // A drag down the price axis, at the plot's end edge, as a person stretches the scale.
   const box = await plot.boundingBox();
   const x = box.x + box.width - 20;
   const y = box.y + box.height * 0.4;
@@ -52,7 +48,6 @@ test('desk at 1440x900: a candle colour picked in Chart settings is kept after a
   const square = page.getByTestId('perps-settings-colour-body-up');
   await expect(square).toHaveAttribute('data-colour', 'up');
   await square.click();
-  // Down's colour is refused for up.
   await expect(page.getByTestId('perps-settings-colour-down')).toBeDisabled();
   await page.getByTestId('perps-settings-colour-cyan').click();
   await expect(square).toHaveAttribute('data-colour', 'cyan');
@@ -72,7 +67,6 @@ test('desk at 1440x900: Shift with an arrow moves the focus to another panel, an
   expect(first).not.toBeNull();
   await page.keyboard.press('Shift+ArrowDown');
   await expect.poll(panelOfFocus).not.toBe(first);
-  // Typing in a field on the desk (the first one shown in a panel): the keys stay with the field.
   const size = page.locator('[data-panel] input:visible').first();
   await size.focus();
   const typingIn = await panelOfFocus();

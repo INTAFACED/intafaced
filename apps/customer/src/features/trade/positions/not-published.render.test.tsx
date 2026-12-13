@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// A venue that publishes no insurance fund, auto-deleveraging rules, deleveragings, public alerts, liquidations or
-// sub-accounts answers `trade.venue.not_offered`. The positions room reads each as "not published by this venue", never as
-// a read that failed, and never shows the venue's own code name (insuranceFund, adlRules, liquidationAlerts).
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

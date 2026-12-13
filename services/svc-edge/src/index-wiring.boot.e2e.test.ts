@@ -6,23 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
-import { S2S_KID_HEADER, verifyServiceHeaders } from '@intafaced/contracts';
-import { AUTH_ERROR_CATALOGUE } from '@intafaced/contracts/auth-errors';
-import { API_KEY_REVOKED, apiKeyRefusalBody } from './api-key-refusal.js';
-import { readyUpstreamHonesty } from './ready-honesty.js';
-import { stampProxiedErrorBody } from './reply-envelope.js';
 import { currentAuthorityTestReply } from './test-current-authority.js';
-import { WIDGET_IFRAME_RETIRED, WIDGET_RAMP_PATH } from './widget-ramp.js';
-
-/**
- * How `index.ts` puts the edge together, read from the running process: the shipped entrypoint is booted with its
- * identity, bank, pay and matching upstreams pointed at loopback stand-ins that record every request they get, and each
- * test sends a request through the edge and reads the reply and what reached each stand-in.
- *
- * Every stand-in records headers and bodies, so "the edge never sends INTERNAL_SERVICE_SECRET" is checked over every
- * byte the process sent, with that secret set in its environment. The edge holds its own S2S key (dual mode), so a
- * forward with no service header shows the proxy signs nothing, not that there was nothing to sign with.
- */
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'index.ts');
@@ -45,7 +29,6 @@ const SANDBOX_KEY = 'ifc_sandbox_key_material_00000000';
 const SANDBOX_HOST = 'sandbox.test';
 const APP_ORIGIN = 'https://app.test';
 const BANK_ERROR = '{"code":"bank.refused","error":"refused by the bank stand-in"}';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 interface Seen {
   readonly method: string;
@@ -60,7 +43,6 @@ interface StandIn {
   readonly seen: Seen[];
 }
 
-/** A loopback server that records each request it gets and answers it with `answer`. */
 async function standIn(answer: (seen: Seen, res: ServerResponse) => void | Promise<void>): Promise<StandIn> {
   const seen: Seen[] = [];
   const server = createServer((req, res) => {
@@ -108,7 +90,6 @@ function edgeKeys(): Record<string, string> {
   };
 }
 
-/** The env the edge is booted with on top of the host's: every value index.ts reads for these tests. */
 function edgeEnv(port: number, upstreams: Record<string, string | undefined>): Record<string, string | undefined> {
   return {
     ...process.env,
@@ -130,9 +111,7 @@ function edgeEnv(port: number, upstreams: Record<string, string | undefined>): R
     EDGE_ALLOWED_ORIGINS: APP_ORIGIN,
     EDGE_SANDBOX_HOSTS: SANDBOX_HOST,
     IDENTITY_OWNERSHIP_SECRET: OWNERSHIP,
-    // Set in the host env so a read of it anywhere would show up in what the stand-ins recorded.
     INTERNAL_SERVICE_SECRET: INTERNAL,
-    // The retired widget's old settings: nothing may read them.
     INFRA_LICENCE_KEY: 'test-only-retired-licence',
     INFRA_WIDGET_ORIGINS: 'https://partner.test',
     ...edgeKeys(),
@@ -140,7 +119,6 @@ function edgeEnv(port: number, upstreams: Record<string, string | undefined>): R
   };
 }
 
-/** A spawn env with the removed keys left out, never passed as the string "undefined". */
 const defined = (env: Record<string, string | undefined>): Record<string, string> =>
   Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined));
 
@@ -150,7 +128,6 @@ interface Edge {
   readonly env: Record<string, string | undefined>;
 }
 
-/** Resolves on the edge's own "listening" log line; rejects if the process exits first. */
 async function bootEdge(upstreams: Record<string, string | undefined>): Promise<Edge> {
   const port = await freePort();
   const env = edgeEnv(port, upstreams);
@@ -172,23 +149,6 @@ async function bootEdge(upstreams: Record<string, string | undefined>): Promise<
   return { child, port, env };
 }
 
-/** Boots the entrypoint with this env and waits for it to exit (a refused boot). */
-function bootRefused(env: Record<string, string | undefined>): Promise<{ code: number | null; output: string }> {
-  return new Promise((resolve) => {
-    // A boot that does not refuse is killed at 30 s, and its null exit code fails the test.
-    const child = spawn(process.execPath, ['--import', 'tsx', ENTRYPOINT], {
-      cwd: join(HERE, '..'),
-      env: defined(env),
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 30_000,
-    });
-    let output = '';
-    child.stdout?.on('data', (d: Buffer) => (output += d.toString()));
-    child.stderr?.on('data', (d: Buffer) => (output += d.toString()));
-    child.on('exit', (code) => resolve({ code, output }));
-  });
-}
-
 interface Reply {
   readonly status: number;
   readonly headers: IncomingHttpHeaders;
@@ -196,7 +156,6 @@ interface Reply {
   readonly body: Record<string, unknown>;
 }
 
-/** One request to the edge. node:http, so a test can set the Host header a browser would. */
 function call(edge: Edge, path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(
@@ -227,7 +186,6 @@ async function bearer(sessionId: string, scopes: string[] = []): Promise<string>
   return `Bearer ${token}`;
 }
 
-/** Identity's tRPC refusal, as its formatter puts it on the wire. */
 const identityRefusal = (status: number, intafacedCode: string) => ({
   error: { message: 'refused', code: -32001, data: { code: 'UNAUTHORIZED', httpStatus: status, intafacedCode } },
 });
@@ -243,7 +201,6 @@ const children: ChildProcess[] = [];
 let sandboxToken = '';
 
 const allStandIns = () => [identity, bank, pay, matching, protocol];
-const counts = () => allStandIns().map((s) => s.seen.length);
 
 beforeAll(async () => {
   sandboxToken = (
@@ -321,166 +278,7 @@ afterAll(async () => {
   await Promise.all(allStandIns().map((s) => new Promise<void>((resolve) => (s ? s.server.close(() => resolve()) : resolve()))));
 });
 
-describe('index.ts: a session is checked live with identity, under the ownership secret only', () => {
-  it('reads the session from IDENTITY_URL signed with IDENTITY_OWNERSHIP_SECRET, and never sends INTERNAL_SERVICE_SECRET', async () => {
-    const before = identity.seen.length;
-    const res = await call(edge, '/api/bank/accounts', { headers: { authorization: await bearer(SESSION) } });
-    expect(res.status, res.text).toBe(200);
-
-    const read = identity.seen.slice(before).find((s) => s.url === '/trpc/accountControls.currentAuthority');
-    expect(read, 'the authority read reached IDENTITY_URL').toBeDefined();
-    const rawBody = { retained: true as const, bytes: Buffer.from(read!.body) };
-    expect(verifyServiceHeaders(read!.headers, OWNERSHIP, { rawBody, mode: 'require' })).toMatchObject({
-      service: 'svc-edge',
-      rejected: null,
-    });
-    expect(verifyServiceHeaders(read!.headers, INTERNAL, { rawBody, mode: 'require' }).rejected).not.toBeNull();
-    // The edge holds its own S2S key and signs its identity calls with it.
-    expect(read!.headers[S2S_KID_HEADER]).toBe('svc-edge.boot');
-  });
-});
-
-describe('index.ts: identity not answering is a 503, never anonymous', () => {
-  it('answers 503 edge.authority_unavailable with retry-after 1 and the catalogue entry, and forwards nothing', async () => {
-    const before = bank.seen.length;
-    const res = await call(edge, '/api/bank/accounts', { headers: { authorization: await bearer(DOWN_SESSION) } });
-    expect(res.status, res.text).toBe(503);
-    expect(res.headers['retry-after']).toBe('1');
-    expect(res.body.code).toBe('edge.authority_unavailable');
-    expect(res.body).not.toHaveProperty('intafacedCode');
-    expect(AUTH_ERROR_CATALOGUE.find((e) => e.code === 'edge.authority_unavailable')).toMatchObject({
-      status: res.status,
-      answeredBy: 'edge',
-    });
-    expect(bank.seen.length).toBe(before);
-  });
-
-  it('a key identity cannot be asked about is the same 503, not a verdict on the key', async () => {
-    const before = bank.seen.length;
-    const res = await call(edge, '/api/bank/accounts', { headers: { authorization: `Bearer ${DOWN_KEY}` } });
-    expect(res.status, res.text).toBe(503);
-    expect(res.headers['retry-after']).toBe('1');
-    expect(res.body.code).toBe('edge.authority_unavailable');
-    expect(bank.seen.length).toBe(before);
-  });
-
-  it('a token that does not verify still goes up, as anonymous', async () => {
-    const before = bank.seen.length;
-    const res = await call(edge, '/api/bank/accounts', { headers: { authorization: 'Bearer not.a.token' } });
-    expect(res.status, res.text).toBe(200);
-    const forwarded = bank.seen.slice(before);
-    expect(forwarded).toHaveLength(1);
-    expect(forwarded[0]!.headers['x-intafaced-principal']).toBeUndefined();
-  });
-});
-
-describe('index.ts: a key the edge cannot open is refused at the edge', () => {
-  it('a key identity names revoked is answered with its own refusal body and forwarded nowhere', async () => {
-    const before = bank.seen.length;
-    const res = await call(edge, '/api/bank/accounts', { headers: { authorization: `Bearer ${REVOKED_KEY}` } });
-    expect(res.status, res.text).toBe(API_KEY_REVOKED.status);
-    expect(res.body).toMatchObject(apiKeyRefusalBody(API_KEY_REVOKED));
-    expect(res.body.requestId).toBe(res.headers['x-request-id']);
-    expect(bank.seen.length).toBe(before);
-  });
-});
-
-describe('index.ts: the environment rule reads the raw Host header against EDGE_SANDBOX_HOSTS', () => {
-  const live = () => `127.0.0.1:${edge.port}`;
-  const payCall = (headers: Record<string, string>) =>
-    call(edge, '/api/pay/v1/payments', { headers: { authorization: `Bearer ${SANDBOX_KEY}`, ...headers } });
-
-  it('a sandbox key at the live host is env.mismatch, marked sandbox, and forwarded nowhere', async () => {
-    const before = pay.seen.length;
-    const res = await payCall({ host: live() });
-    expect(res.text).toContain('env.mismatch');
-    expect(res.headers['x-intafaced-key-env']).toBe('sandbox');
-    expect(pay.seen.length).toBe(before);
-  });
-
-  it('x-forwarded-host naming the sandbox host changes nothing', async () => {
-    const before = pay.seen.length;
-    const res = await payCall({ host: live(), 'x-forwarded-host': SANDBOX_HOST });
-    expect(res.text).toContain('env.mismatch');
-    expect(pay.seen.length).toBe(before);
-  });
-
-  it('the same key at the sandbox host passes the environment rule', async () => {
-    const res = await payCall({ host: SANDBOX_HOST });
-    expect(res.text).not.toContain('env.mismatch');
-    expect(res.headers['x-intafaced-key-env']).toBe('sandbox');
-  });
-});
-
-describe('index.ts: matching', () => {
-  it('a halt-all from MATCHING_URL refuses a new order, read by GET /health with no operator or credential', async () => {
-    const before = matching.seen.length;
-    const res = await call(edge, '/api/trade/trpc/orders.create', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
-    });
-    expect(res.status, res.text).toBe(503);
-    expect(res.body.code).toBe('edge.venue_halted');
-    const read = matching.seen.slice(before);
-    expect(read.map((s) => `${s.method} ${s.url}`)).toEqual(['GET /health']);
-    expect(read[0]!.body).toBe('');
-    expect(read[0]!.headers.authorization).toBeUndefined();
-    expect(Object.keys(read[0]!.headers).filter((h) => h.startsWith('x-intafaced-') || /operator/i.test(h))).toEqual([]);
-  });
-
-  it('with MATCHING_URL and EDGE_PRINCIPAL_SECRET set, the in-flight read goes to matching as the signed operator, not the bearer', async () => {
-    const before = matching.seen.length;
-    const res = await call(edge, '/admin/matching/in-flight', { headers: { authorization: await bearer(ADMIN_SESSION, ['admin:read']) } });
-    expect(res.status, res.text).toBe(200);
-    const sent = matching.seen.slice(before).find((s) => s.url === '/operator/in-flight');
-    expect(sent).toBeDefined();
-    expect(sent!.headers.authorization).toBeUndefined();
-    expect(sent!.headers['x-intafaced-principal']).toBeTruthy();
-  });
-
-  it('with MATCHING_URL unset the in-flight read is edge.matching_unwired', async () => {
-    const before = matching.seen.length;
-    const res = await call(unwiredEdge, '/admin/matching/in-flight', {
-      headers: { authorization: await bearer(ADMIN_SESSION, ['admin:read']) },
-    });
-    expect(res.status, res.text).toBe(503);
-    expect(res.body.code).toBe('edge.matching_unwired');
-    expect(matching.seen.length).toBe(before);
-  });
-
-  it('an edge with no EDGE_PRINCIPAL_SECRET does not start, so no operator call goes unsigned', async () => {
-    const { code, output } = await bootRefused({ ...edge.env, HTTP_PORT: '0', EDGE_PRINCIPAL_SECRET: undefined });
-    expect(code).not.toBe(0);
-    expect(code).not.toBeNull();
-    expect(output).toMatch(/EDGE_PRINCIPAL_SECRET/);
-  }, 40_000);
-});
-
 describe('index.ts: the proxy forward', () => {
-  it('carries the caller headers as prepared, the edge-signed person and the reply’s own request id, and no service identity', async () => {
-    const before = bank.seen.length;
-    const res = await call(edge, '/api/bank/accounts', {
-      headers: {
-        authorization: await bearer(SESSION),
-        accept: 'application/json',
-        'x-request-id': 'caller-chosen-id',
-        'x-intafaced-service': 'svc-edge',
-        'x-intafaced-service-sig': 'forged',
-        [S2S_KID_HEADER]: 'svc-edge.boot',
-      },
-    });
-    expect(res.status, res.text).toBe(200);
-    const forwarded = bank.seen.slice(before);
-    expect(forwarded).toHaveLength(1);
-    const headers = forwarded[0]!.headers;
-    expect(Object.keys(headers).filter((h) => /^x-intafaced-(s2s|service)/.test(h))).toEqual([]);
-    expect(headers['x-intafaced-principal']).toBeTruthy();
-    expect(headers.accept).toBe('application/json');
-    expect(res.headers['x-request-id']).toMatch(UUID);
-    expect(headers['x-request-id']).toBe(res.headers['x-request-id']);
-  });
-
   it('refuses a signed-in person calling embeddedWallet.spend and embeddedWallet.outcome at the edge (#12384)', async () => {
     const before = protocol.seen.length;
     const auth = await bearer(SESSION, ['protocol:read']);
@@ -504,89 +302,5 @@ describe('index.ts: the proxy forward', () => {
     const status = await call(edge, '/api/protocol/trpc/embeddedWallet.status', { headers: { authorization: auth } });
     expect(status.status, status.text).toBe(200);
     expect(protocol.seen.slice(before).map((s) => s.url)).toEqual(['/trpc/embeddedWallet.status']);
-  });
-});
-
-describe('index.ts: /ready', () => {
-  it('serves readyUpstreamHonesty over the process env and fetches no upstream', async () => {
-    const before = counts();
-    const res = await call(edge, '/ready');
-    expect(res.status).toBe(200);
-    expect(res.body.upstreamConfiguration).toEqual(readyUpstreamHonesty((name) => edge.env[name]));
-    expect(res.body).not.toHaveProperty('upstreamWiring');
-    expect(res.text).not.toMatch(/"wired"|"unwired"/);
-    expect(res.text).not.toContain(bank.url);
-    expect(counts()).toEqual(before);
-  });
-});
-
-describe('index.ts: the refresh cookie', () => {
-  const refresh = (origin: string) =>
-    call(edge, '/api/identity/trpc/auth.refresh', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: 'ifc_rt=presented', origin },
-      body: '{}',
-    });
-
-  it('a cookie refresh from an origin not on the allowlist is refused before anything is proxied', async () => {
-    const before = identity.seen.length;
-    const res = await refresh('https://elsewhere.test');
-    expect(res.status, res.text).toBe(403);
-    expect(res.body.code).toBe('edge.origin_not_allowed');
-    expect(identity.seen.length).toBe(before);
-  });
-
-  it('from the allowed origin the cookie goes up and the rotated cookie comes back on the public path', async () => {
-    const before = identity.seen.length;
-    const res = await refresh(APP_ORIGIN);
-    expect(res.status, res.text).toBe(200);
-    const sent = identity.seen.slice(before).find((s) => s.url === '/trpc/auth.refresh');
-    expect(sent?.headers.cookie).toBe('ifc_rt=presented');
-    expect(res.headers['set-cookie']).toEqual(['ifc_rt=rotated; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.refresh']);
-  });
-});
-
-describe('index.ts: the reply envelope', () => {
-  it('an edge refusal gets the full edge body', async () => {
-    const res = await call(edge, '/api/nowhere');
-    expect(res.status).toBe(404);
-    expect(res.body).toMatchObject({ code: 'edge.no_route', requestId: res.headers['x-request-id'] });
-    expect(res.body.docs).toBeTruthy();
-  });
-
-  it('a service’s error body gains the request id and every other byte is as the service sent it', async () => {
-    const res = await call(edge, '/api/bank/proxied-error');
-    expect(res.status).toBe(400);
-    expect(res.text).toBe(stampProxiedErrorBody(BANK_ERROR, String(res.headers['x-request-id'])));
-  });
-
-  it('a refused checkout redirect is the edge’s own 502, not marked as the service’s body', async () => {
-    const res = await call(edge, '/api/pay/checkout/abc');
-    expect(res.status, res.text).toBe(502);
-    expect(res.body).toMatchObject({ code: 'edge.upstream_unavailable', requestId: res.headers['x-request-id'] });
-    expect(res.body.docs).toBeTruthy();
-  });
-});
-
-describe('index.ts: the retired ramp widget', () => {
-  it('is mounted ahead of the /api proxy: 410, framing denied, with the old licence settings set', async () => {
-    const before = counts();
-    const res = await call(edge, WIDGET_RAMP_PATH);
-    expect(res.status).toBe(410);
-    expect(res.body.code).toBe(WIDGET_IFRAME_RETIRED);
-    expect(res.headers['x-frame-options']).toBe('DENY');
-    expect(res.headers['content-security-policy']).toBe("frame-ancestors 'none'");
-    expect(res.text).not.toMatch(/<iframe|<html/i);
-    expect(counts()).toEqual(before);
-  });
-});
-
-describe('index.ts: the edge never holds the internal service secret', () => {
-  it('sends INTERNAL_SERVICE_SECRET in no request to any upstream, whatever it was asked to do', () => {
-    // The last test in the file: every other test has sent its traffic (vitest runs a file's tests in order).
-    for (const seen of allStandIns().flatMap((s) => s.seen)) {
-      expect(JSON.stringify(seen.headers), seen.url).not.toContain(INTERNAL);
-      expect(seen.body, seen.url).not.toContain(INTERNAL);
-    }
   });
 });

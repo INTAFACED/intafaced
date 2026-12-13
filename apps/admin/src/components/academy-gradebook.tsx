@@ -8,24 +8,9 @@ import { fetchGradebook, postGradebookChange } from '@/lib/academy/gradebook-bro
 import type { AcademyCourseGradebook, AcademyGradeReport, GradebookDeskReply, GradebookView } from '@/lib/academy/gradebook-model';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
 
-/**
- * GRADEBOOK (AC-assignments-04, first part).
- *
- * The grading policy groups the course's assignments and quizzes into types, each with a decimal weight (all weights add
- * up to exactly 1, or svc-academy refuses and names the sum) and how many of its lowest scores to drop. The table shows
- * each enrolled learner's score per item as a fraction (0.65 is 65 percent), "not attempted" or "pending" where there is
- * none (never a zero), each type's average after the lowest are dropped, and the weighted total of the types they have a
- * score in. Every figure comes from svc-academy, cut at 18 places, never rounded here. A grade report is a stored
- * snapshot of the table with the time it was made and its SHA-256; downloading one serves that snapshot. The late policy
- * (ENGINE GR-5) is staff's own: grace hours, then a share of the points off for each started day late; a late cell shows
- * its score with the entered grade beside it. Blank values are refused, never filled in. Grading scales and periods are
- * later parts.
- */
-
 type Item = AcademyCourseGradebook['items'][number];
 type DraftType = { name: string; weight: string; dropLowest: string; itemIds: string[] };
 
-/** The stored policy as the form holds it; an item no longer gradable (removed, or now a survey) has no box, so it is left out. */
 const draftOf = (book: AcademyCourseGradebook): DraftType[] => {
   const gradable = new Set(book.items.map((i) => i.itemId));
   return book.policy
@@ -58,7 +43,6 @@ function PolicyForm({
         e.preventDefault();
         onSave({
           revision: book.policy?.revision ?? 0,
-          // A blank drop count is never read as 0: it is sent blank and the console refuses the request as incomplete.
           types: types.map((t) => ({
             name: t.name,
             weight: t.weight.trim(),
@@ -144,7 +128,6 @@ function PolicyForm({
   );
 }
 
-/** The late policy as staff enter it. Blank values are sent blank, so the console refuses them rather than guessing. */
 function LatePolicyForm({
   book,
   busy,
@@ -248,7 +231,6 @@ function Table({ book }: { book: AcademyCourseGradebook }) {
   );
 }
 
-/** The stored reports. A new one takes the next number, so a retried click answers the report it made. */
 function Reports({
   courseId,
   reports,
@@ -323,7 +305,6 @@ export function AcademyGradebook({ courseId, initial }: { courseId: string; init
     const answer = await postGradebookChange({ op, courseId, ...body });
     setReply(answer);
     setBusy(false);
-    // Whatever the answer, the page shows the gradebook as svc-academy holds it now; a refused form keeps what was typed.
     await reload();
   };
 

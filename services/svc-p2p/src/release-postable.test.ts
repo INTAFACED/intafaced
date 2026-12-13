@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assertReleasePostable, P2pError } from './p2p-service.js';
 
-/**
- * Dust + fee → permanently unpostable release (decide-then-post trap).
- *
- * The ledger refuses a release when the buyer leg is ≤ 0 after ceil fee.
- * Writing resolution=released first would leave the pot late forever.
- */
 describe('assertReleasePostable', () => {
   it('accepts a normal amount with a non-zero fee', () => {
     expect(() => assertReleasePostable(100n, 30)).not.toThrow();
@@ -26,7 +20,6 @@ describe('assertReleasePostable', () => {
   });
 
   it('refuses when the fee equals the amount under high bps', () => {
-    // 10000 bps is already invalid_fee; 9999 on amount 1 still ceils fee to 1.
     expect(() => assertReleasePostable(1n, 9999)).toThrow(expect.objectContaining({ code: 'p2p.release_unpostable' }));
   });
 

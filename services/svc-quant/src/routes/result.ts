@@ -19,13 +19,10 @@ import { publicResultOf } from '../report/document.js';
 import { z } from 'zod';
 import { quantRefusal, toTrpc, accountField, type QuantCore } from './core.js';
 
-/** `quant.result.share.*`; all but `embed` are mounted from their records (`@intafaced/contracts/quant-result-share-procedures`). */
-
 export function resultRoutes(core: QuantCore) {
   const { runs, shares, embedOrigins, shareNow, accountOf, requireShareLimits, requireSeq, sharePath, embedOf, ownedBar } = core;
   return router({
     share: router({
-      /** How many links this run has, and whether one is active. The screen sends that count as `seq` on create. */
       get: mountRecord(
         QUANT_RESULT_SHARE_GET,
         async ({ input, ctx }) => {
@@ -43,11 +40,6 @@ export function resultRoutes(core: QuantCore) {
         quantRefusal,
       ),
 
-      /**
-       * One active link per run, under `result.share:<runId>:<seq>`. The token is returned only by the call that
-       * stores the link. A lost reply is answered by revoking and creating the next seq, never by a second token
-       * for the same key.
-       */
       create: mountRecord(
         QUANT_RESULT_SHARE_CREATE,
         async ({ input, ctx }) => {
@@ -91,10 +83,6 @@ export function resultRoutes(core: QuantCore) {
         quantRefusal,
       ),
 
-      /**
-       * The embed snippet for a token the caller already holds. A blank origin list refuses only this call.
-       * The link stays. The token is not issued again.
-       */
       embed: publicJurisdictionProcedure('quant', 'fiat')
         .input(z.object({ runId: z.string().min(1), token: z.unknown().optional(), ...accountField }))
         .output(quantShareEmbedSchema)
@@ -119,7 +107,6 @@ export function resultRoutes(core: QuantCore) {
           }
         }),
 
-      /** Signed-out read of a share link. Jurisdiction is quant/fiat, with no session. A revoked token and an unknown token answer the same not-found. */
       public: mountRecord(
         QUANT_RESULT_SHARE_PUBLIC,
         async ({ input }) => {

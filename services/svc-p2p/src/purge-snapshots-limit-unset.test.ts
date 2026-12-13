@@ -4,13 +4,6 @@ import { InstrumentService, assertPurgeExpiredSnapshotsLimit } from './instrumen
 import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/**
- * purgeExpiredSnapshots batch size is refuse-closed when unset.
- *
- * purgeExpiredSnapshots used `limit = 500`, so omit invented a 500-row purge batch.
- * Blank must refuse. Owner may pass 500 explicitly.
- */
-
 describe('purgeExpiredSnapshots limit unset refuse', () => {
   it('assertPurgeExpiredSnapshotsLimit refuses blank / NaN / 0 — never invents 500', () => {
     expect(() => assertPurgeExpiredSnapshotsLimit(undefined)).toThrow(InstrumentError);

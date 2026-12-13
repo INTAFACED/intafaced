@@ -15,12 +15,6 @@ import {
 } from './hub.js';
 import { DepthL3UnavailableError, DepthNoBookError, DepthSourceError, type DepthSource, type NativeL3Queue } from './source.js';
 
-/**
- * Native L3 fan-out. Polls matching `GET /markets/:id/depth/l3` only.
- * Never reads L2 `snapshot()` / never copies [price, size] tuples.
- * Frames name `transport: poll` — this is not an engine push feed.
- */
-
 export type NativeL3Sink = DepthSink;
 
 export type NativeL3Probe = 'ok' | 'unavailable' | 'nobook' | 'engine' | 'unknown';
@@ -36,12 +30,7 @@ export interface NativeL3UnavailableFrame {
   readonly marketId: string;
 }
 
-/**
- * A successful queue with nothing resting. Engine and L3 are up.
- * Not `depth.l3_unavailable`, not `depth.engine_unavailable`, and not a
- * snapshot — a snapshot with empty bids and asks would be a live zero book.
- */
-export const DEPTH_L3_NO_RESTING = 'depth.l3_no_resting' as const;
+const DEPTH_L3_NO_RESTING = 'depth.l3_no_resting' as const;
 
 export interface NativeL3NoRestingFrame {
   readonly type: 'status';
@@ -49,27 +38,24 @@ export interface NativeL3NoRestingFrame {
   readonly marketId: string;
 }
 
-export function nativeL3Frame(queue: NativeL3Queue): string {
+function nativeL3Frame(queue: NativeL3Queue): string {
   const frame: NativeL3Frame = { ...queue, type: 'snapshot', transport: DEPTH_TRANSPORT_POLL };
   return JSON.stringify(frame);
 }
 
-export function nativeL3UnavailableFrame(marketId: string): string {
+function nativeL3UnavailableFrame(marketId: string): string {
   const frame: NativeL3UnavailableFrame = { type: 'status', code: DEPTH_L3_UNAVAILABLE, marketId };
   return JSON.stringify(frame);
 }
 
-export function nativeL3NoRestingFrame(marketId: string): string {
+function nativeL3NoRestingFrame(marketId: string): string {
   const frame: NativeL3NoRestingFrame = { type: 'status', code: DEPTH_L3_NO_RESTING, marketId };
   return JSON.stringify(frame);
 }
 
 export interface NativeL3HubOptions {
-  /** Owner-published L3 price-level window. Unset = unpublished; attach refuses. Never invent 20/50. */
   readonly depthLimit: number | undefined;
-  /** Owner-published lag buffer bound. Unset = unpublished; attach refuses. Never invent 1048576. */
   readonly highWaterBytes: number | undefined;
-  /** Owner-published lag ticks. Unset = unpublished; attach refuses. Never invent 20. */
   readonly maxLagTicks: number | undefined;
   readonly maxConnections: number | undefined;
   readonly ensureKnownMarket: (marketId: string) => Promise<boolean>;
@@ -79,10 +65,8 @@ interface Subscription {
   readonly marketId: string;
   readonly sink: NativeL3Sink;
   lagTicks: number;
-  /** A high-water drop. An identical queue still has to try this client. */
   lagging: boolean;
   closed: boolean;
-  /** Set once #open is past the cache check, so a later arrival does not refetch an absent book. */
   opened: boolean;
   deliveredResting: boolean;
   pendingEmpty: boolean;
@@ -98,7 +82,6 @@ export class NativeL3Hub {
   readonly #last = new Map<string, string>();
   readonly #l3Down = new Set<string>();
   readonly #engineDown = new Set<string>();
-  /** Identity of the currently watched visit; deleted as soon as its last seat leaves. */
   readonly #visits = new Map<string, object>();
 
   constructor(source: DepthSource, options: NativeL3HubOptions, log: HubLogger = NO_LOG) {
@@ -128,16 +111,9 @@ export class NativeL3Hub {
     };
   }
 
-  /**
-   * Upgrade-time classification. `unavailable` must 409 before a socket so L2
-   * is never attached. `unknown` still upgrades (typed close, same as L2).
-   */
   async probe(marketId: string): Promise<NativeL3Probe> {
     if (typeof this.#source.l3Queue !== 'function') return 'unavailable';
     try {
-      // A registry throw is not "unknown" and not a missing L3 hitch. L2
-      // catches that throw and closes 1013. Rejecting this classification
-      // skips the upgrade, so the socket never gets that close.
       if (!(await this.#options.ensureKnownMarket(marketId))) return 'unknown';
     } catch (err) {
       this.#log.warn({ marketId, err: String(err) }, 'ws: native L3 probe failed');
@@ -239,12 +215,7 @@ export class NativeL3Hub {
     const recovering = this.#engineDown.delete(windowed.marketId);
     this.#l3Down.delete(windowed.marketId);
     const frame = nativeL3Frame(windowed);
-    // No live subscriber. Leave #last unset so the next #open refetches l3Queue.
     if (!this.#hasLive(windowed.marketId)) return;
-    // markEngineUnavailable keeps #last. An unchanged queue still has to
-    // replace the down frame the live subscriber is holding.
-    // #last is written before #fanout. A high-water drop is not delivery:
-    // an identical queue still reaches a client who missed that frame.
     const unchanged = !recovering && this.#last.get(windowed.marketId) === frame;
     if (unchanged && !this.#hasLagging(windowed.marketId)) return;
     this.#last.set(windowed.marketId, frame);
@@ -286,23 +257,9 @@ export class NativeL3Hub {
         const visit = this.#visits.get(marketId);
         try {
           const queue = await this.#source.l3Queue!(marketId, limit);
-          // Resolved and rejected polls share the visit identity captured before
-          // the await. #forgetIdle drops the visit token when the last watcher leaves.
-          // Ingesting this queue would fan a captured book out to someone
-          // still inside ensureKnownMarket — #open would then keep that #last
-          // frame and skip l3Queue — or noteNoBook / replace the snapshot a
-          // newer subscriber already refetched. A market that stayed watched
-          // keeps the visit identity, so a current empty queue still reaches ingest.
           if (this.#visits.get(marketId) !== visit) return;
           this.ingest(queue);
         } catch (err) {
-          // The last watcher can leave during this await. #forgetIdle drops
-          // the visit token when it drops the market. A newer subscriber can
-          // already be in the set — attach runs before #open reads the flags —
-          // so an empty-set check is not enough. Applying this rejection would
-          // mark them down or wipe the book they just refetched. A market that
-          // stayed watched keeps its visit identity, and that live subscriber
-          // still hears the rejection.
           if (this.#visits.get(marketId) !== visit) return;
           if (!this.#hasLive(marketId)) return;
           if (err instanceof DepthL3UnavailableError) this.markL3Unavailable(marketId);
@@ -337,11 +294,6 @@ export class NativeL3Hub {
         sub.opened = true;
         return;
       }
-      // No cached frame. A subscriber who already entered #open is the authority
-      // for this visit: #last stays unset when the book is absent, and a refetch
-      // would paint a queue ingest already cleared. Nobody has entered yet when
-      // two subscribers attach in one turn on an idle market — the first refetches
-      // and fan-out delivers that frame to the other.
       if (this.#hasOpen(sub.marketId)) {
         sub.opened = true;
         return;
@@ -392,20 +344,10 @@ export class NativeL3Hub {
     const visit = this.#visits.get(marketId);
     try {
       const queue = await this.#source.l3Queue(marketId, limit);
-      // Same visit identity rule as tick(). This await is the opener's refetch.
-      // A resolved queue must not ingest, noteNoBook, or replace a newer
-      // snapshot after #forgetIdle. A market that stayed watched keeps the
-      // visit identity and still hears a current empty book.
       if (this.#visits.get(marketId) !== visit) return;
       if (!this.#hasLive(marketId)) return;
       this.ingest(queue);
     } catch (err) {
-      // Same visit identity rule as tick(). This await is the opener's refetch,
-      // not a later poll. #forgetIdle drops the visit token when that watcher
-      // leaves. attach() has already added the next subscriber, so #hasLive is
-      // true and is not enough: applying this rejection marks them down, or
-      // noteNoBook wipes the queue they already refetched. A market that stayed
-      // watched keeps its visit identity, and that live subscriber still hears it.
       if (this.#visits.get(marketId) !== visit) return;
       if (!this.#hasLive(marketId)) return;
       if (err instanceof DepthL3UnavailableError) this.markL3Unavailable(marketId);
@@ -460,9 +402,7 @@ export class NativeL3Hub {
     this.#subscriptions.delete(sub);
     try {
       sub.sink.close(code, reason);
-    } catch {
-      /* already gone */
-    }
+    } catch {}
     this.#forgetIdle(sub.marketId);
   }
 }

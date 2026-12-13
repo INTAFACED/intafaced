@@ -3,13 +3,17 @@ import { partial } from '@intafaced/service-kit/testing';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type AsOf, type UserVenue, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
+import {
+  withdrawalAssetOf,
+  VenueRefusalError,
+  type AsOf,
+  type UserVenue,
+  type UserVenueAccount,
+  type VenueIntent,
+} from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
 import { VenueBalanceWatch, type VenueBalanceChange } from './balance-watch.js';
-
-// J-cex-spot-15 #9 at the watch: one event per change in the venue balance, each with its source and the venue's own new
-// total, read from the TEST venue simulator itself; a reading published twice carries the same ids. Every figure is TEST.
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c9';
@@ -32,8 +36,6 @@ async function world(opts: { refuseArrivals?: boolean } = {}) {
   const published: { userId: string; change: VenueBalanceChange }[] = [];
   const store = new InMemoryBalanceWatchStore();
   let users = [USER];
-  // The venue the watch reads: the simulator, counting its fills, arrivals and markets reads; `refuseArrivals` answers
-  // arrivals as Hyperliquid's test network does (`not_offered`).
   const reads = { fills: 0, arrivals: 0, markets: 0 };
   const venue = new Proxy(sim, {
     get(target, key) {
@@ -66,7 +68,8 @@ async function world(opts: { refuseArrivals?: boolean } = {}) {
     now: () => new Date(now),
   });
   const total = async (asset: string) => formatAmount((await sim.balances(account)).value.find((b) => b.asset === asset)?.total ?? 0n);
-  return { sim, account, run, watch, published, store, total, reads, setUsers: (u: string[]) => (users = u) };
+  const later = () => void (now += 60 * 60_000);
+  return { sim, account, run, watch, published, store, total, reads, later, setUsers: (u: string[]) => (users = u) };
 }
 
 describe('the venue balance watch (J-cex-spot-15 #9)', () => {
@@ -90,9 +93,24 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     ]);
     expect(w.published.at(-1)!.change.total).toBe(await w.total('USDC'));
     expect(w.published.every((p) => p.userId === USER)).toBe(true);
-    // Nothing changed since: the next reading publishes nothing.
     await w.watch.tick();
     expect(w.published).toHaveLength(2);
+  });
+
+  // Catches: a credit already in the first totals, which the venue only later lists, published as new money.
+  it('publishes only the new credit when the venue starts listing an old one', async () => {
+    const w = await world();
+    w.sim.deposit(w.account, 'USDC', a('25'), '84532:0xaa:0');
+    const listed = w.sim.arrivals.bind(w.sim);
+    w.sim.arrivals = async (account) => ({ ...(await listed(account)), value: [] });
+    w.later();
+    await w.watch.tick();
+    w.sim.arrivals = listed;
+    w.sim.deposit(w.account, 'USDC', a('5'), '84532:0xbb:0');
+    await w.watch.tick();
+    expect(w.published.map((p) => [p.change.source, p.change.sourceId, p.change.change, p.change.total])).toEqual([
+      ['deposit', '84532:0xbb:0', '5', '30'],
+    ]);
   });
 
   it('names a spot fill as a trade on each asset it moved, ending on the venue totals', async () => {
@@ -129,8 +147,13 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     const w = await world();
     w.sim.deposit(w.account, 'USDC', a('1000'), '84532:0xaa:0');
     await w.watch.tick();
-    // A withdrawal is read by its nonce only: the watch sees the total fall with no record of it.
-    await w.run({ kind: 'withdraw', asset: 'USDC', amount: a('100'), destination: w.account.owner, withdrawalKey: 'balance-watch:w1' });
+    await w.run({
+      kind: 'withdraw',
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount: a('100'),
+      destination: w.account.owner,
+      withdrawalKey: 'balance-watch:w1',
+    });
     await w.watch.tick();
     expect(w.published).toHaveLength(1);
     expect(w.published[0]!.change).toMatchObject({ source: 'other', sourceId: null, total: await w.total('USDC') });
@@ -219,16 +242,13 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
       now: clock,
     });
 
-    // First 429 stops after the first account instead of hammering the remaining two, and backs off for 30 s.
     expect(await watch.tick()).toMatchObject({ read: 1, failed: 1 });
     expect(balanceCalls).toBe(1);
 
-    // 15 s later: still backed off, makes 0 reads.
     now += 15_000;
     expect(await watch.tick()).toMatchObject({ read: 0, failed: 0 });
     expect(balanceCalls).toBe(1);
 
-    // 30 s after first 429: retries once, gets a second 429 -> backs off 60 s.
     now += 15_000;
     expect(await watch.tick()).toMatchObject({ read: 1, failed: 1 });
     expect(balanceCalls).toBe(2);
@@ -237,7 +257,6 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     expect(await watch.tick()).toMatchObject({ read: 0, failed: 0 });
     expect(balanceCalls).toBe(2);
 
-    // 60 s after second 429: succeeds for all 3 accounts and resets backoff.
     now += 30_000;
     should429 = false;
     expect(await watch.tick()).toMatchObject({ read: 3, failed: 0 });
@@ -250,7 +269,6 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     const VENUE_ID = 'hyperliquid-testnet';
     const owner = '0x00000000000000000000000000000000000000c1';
     const account: UserVenueAccount = { venueId: VENUE_ID, owner, subAccount: null };
-    // The refusal `readOnce` (packages/venue-hyperliquid/src/core.ts) gives a read it held back without sending it.
     const budgetRefused = (what: string) =>
       new VenueRefusalError({
         venueId: VENUE_ID,
@@ -287,24 +305,20 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     const cursor = await store.read(account);
     expect(cursor?.totals.get('USDC')).toBe(a('100'));
 
-    // The balance read refused: no reading this round, nothing published, the cursor untouched.
     total = a('125');
     refuse = 'balances';
     expect(await watch.tick()).toMatchObject({ read: 1, failed: 1, published: 0 });
     expect(published).toEqual([]);
     expect(await store.read(account)).toEqual(cursor);
 
-    // A held read names the rate limit, so the watch holds its reads too (30 s, then 60 s) rather than keep asking.
     expect(await watch.tick()).toMatchObject({ read: 0 });
     now += 30_000;
 
-    // The totals moved but the records' read refused: the change is not published as `other` from a part reading.
     refuse = 'fills';
     expect(await watch.tick()).toMatchObject({ read: 1, failed: 1, published: 0 });
     expect(published).toEqual([]);
     expect(await store.read(account)).toEqual(cursor);
 
-    // The next round reads again and publishes the change once, from the venue's own totals.
     now += 60_000;
     refuse = null;
     expect(await watch.tick()).toMatchObject({ read: 1, failed: 0, published: 1 });

@@ -1,10 +1,3 @@
-/**
- * P-ads-merchant-21: one good/bad review per party on a released trade.
- *
- * The business key is (trade, author). A second leave returns the first row
- * and does not overwrite it. A hide writes the audit in the same transaction.
- * No money moves here.
- */
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
 
@@ -102,11 +95,11 @@ function missingTrade(tradeId: string): ReviewError {
   return new ReviewError(`Trade ${tradeId} not found`, 'p2p.trade_not_found');
 }
 
-export function encodeReviewCursor(row: { createdAtExact: string; id: string }): string {
+function encodeReviewCursor(row: { createdAtExact: string; id: string }): string {
   return Buffer.from(`${row.createdAtExact}\n${row.id}`, 'utf8').toString('base64url');
 }
 
-export function decodeReviewCursor(cursor: string): { createdAtExact: string; id: string } {
+function decodeReviewCursor(cursor: string): { createdAtExact: string; id: string } {
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');
@@ -190,7 +183,6 @@ export async function editReview(
     if (!current) {
       throw new ReviewError('p2p.review_not_eligible: no review to edit', 'p2p.review_not_eligible');
     }
-    // A reply answers the words it was written under, and a moderator's hide is a decision on them: neither is rewritten.
     if (current.reply !== null) {
       throw new ReviewError('p2p.review_not_eligible: the review has a reply, so it stays as replied to', 'p2p.review_not_eligible');
     }
@@ -315,10 +307,6 @@ export async function listReviews(
   return { reviews: page.map(toReview), nextCursor };
 }
 
-/**
- * One trade's two reviews as one of its parties sees them: the one they wrote (hidden or not, it is theirs) and the one
- * written about them (null while hidden). Anyone else gets the same not-found as a missing trade.
- */
 export async function tradeReviews(
   sql: Sql,
   input: { tradeId: string; viewerId: string },
@@ -334,7 +322,6 @@ export async function tradeReviews(
   return { mine: mine ? toReview(mine) : null, theirs: theirs ? toReview(theirs) : null };
 }
 
-/** Visible reviews about this person. Null when there are none — not 0 and 0. */
 export async function reviewRatingOf(sql: Sql, subjectId: string): Promise<ReviewRatingCounts | null> {
   const rows = await sql<Array<{ good: number; bad: number }>>`
     SELECT count(*) FILTER (WHERE rating = 'good')::int AS good,

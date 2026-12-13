@@ -7,17 +7,11 @@ import { displayAmount } from '../../../../shared/money';
 import { deskMarketsCopy } from './markets-copy';
 import { dailyFigures } from './markets-logic';
 
-/** How often a watchlist row on screen reads its daily candles. */
 const DAILY_MS = 300_000;
 const WEEKS_52 = 365;
 
-/** A figure's value as it is shown: compact, for a traded or open value. */
 export const shownValue = (value: string | null) => fmtAmount(value, { places: 2, compact: true });
 
-/**
- * A watchlist figure the venue serves one market at a time. It is read only while its cell is on screen, so a long list
- * reads its visible rows alone, and only once the column is scrolled to. Unread or unpublished, it shows as missing.
- */
 function Seen({ children }: { children: ReactNode }) {
   const cell = useRef<HTMLSpanElement>(null);
   const [seen, setSeen] = useState(false);

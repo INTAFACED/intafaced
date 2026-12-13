@@ -1,16 +1,3 @@
-//! The recovery jobs' timer (`services/svc-bank/src/recovery-jobs.ts`, `startBankRecoveryJobs`): re-drives rows whose
-//! ledger answer was lost, every `BANK_RECOVERY_JOBS_INTERVAL_MS` with `BANK_RECOVERY_JOBS_BATCH_LIMIT` rows a job. A
-//! blank interval or batch leaves it off, with a warning.
-//!
-//! One session advisory lock (`pg_try_advisory_lock(hashtext('bank.recovery.jobs'), hashtext('singleton'))`) covers
-//! the whole pass, so two replicas never run it together: the one that does not get it skips the pass. The lock is
-//! held on its own one-connection pool (`db::open_lock`), never a slot of the request pool the job bodies borrow from.
-//! Each job runs in [`JOBS`]' order; a failed one is logged and the rest of the pass still runs. A pass with a failure
-//! backs off: the next is `interval × 2^failures` away (at most six doublings, never past an hour); a clean pass resets
-//! it.
-//!
-//! Each job comes with its slice ([`JOBS`]); the binary hands the timer the ones that are ported (`main.rs`).
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -20,14 +7,11 @@ use crate::db::StoreError;
 use crate::door::Slice;
 use crate::env::BankEnv;
 
-/// `RECOVERY_LOCK_NAMESPACE` and `RECOVERY_LOCK_KEY`.
 pub const LOCK_NAMESPACE: &str = "bank.recovery.jobs";
 pub const LOCK_KEY: &str = "singleton";
 
-/// `RECOVERY_INTERVAL_MAX_MS`: the longest a back-off waits.
 pub const INTERVAL_MAX: Duration = Duration::from_millis(3_600_000);
 
-/// Every recovery job, in the pass's order, with the slice that owns its work.
 pub const JOBS: [(&str, Slice); 7] = [
     ("bank.recovery.resume_pending_loans", Slice::Loans),
     ("bank.recovery.recover_loan_repayments", Slice::Loans),
@@ -38,7 +22,6 @@ pub const JOBS: [(&str, Slice); 7] = [
     ("bank.recovery.deliver_bank_api_webhooks", Slice::BankApi),
 ];
 
-/// `RecoveryCounts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RecoveryCounts {
     pub scanned: usize,
@@ -46,7 +29,6 @@ pub struct RecoveryCounts {
     pub still_unknown: usize,
 }
 
-/// `recoveryCounts(rows)`: a row whose outcome is `failed` stayed unresolved; any other outcome finished.
 pub fn recovery_counts<S: AsRef<str>>(outcomes: &[S]) -> RecoveryCounts {
     let still_unknown = outcomes.iter().filter(|o| o.as_ref() == "failed").count();
     RecoveryCounts {
@@ -56,7 +38,6 @@ pub fn recovery_counts<S: AsRef<str>>(outcomes: &[S]) -> RecoveryCounts {
     }
 }
 
-/// `recoveryBackoffMs(intervalMs, consecutiveFailures)`.
 pub fn backoff(interval: Duration, failures: u32) -> Duration {
     if failures == 0 {
         return interval;
@@ -66,15 +47,12 @@ pub fn backoff(interval: Duration, failures: u32) -> Duration {
         .min(INTERVAL_MAX)
 }
 
-/// The timer's settings, or the warning `startBankRecoveryJobs` gives when one is blank.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Config {
     pub interval: Duration,
     pub batch: u32,
 }
 
-/// `BANK_RECOVERY_JOBS_INTERVAL_MS` and `BANK_RECOVERY_JOBS_BATCH_LIMIT`, as `env.ts` read them (unset is the
-/// default, blank is `null`).
 pub fn config(env: &BankEnv) -> Result<Config, &'static str> {
     let Some(interval) = env
         .int("BANK_RECOVERY_JOBS_INTERVAL_MS")
@@ -98,24 +76,18 @@ pub fn config(env: &BankEnv) -> Result<Config, &'static str> {
     })
 }
 
-/// One job's work: given the batch, each row's outcome (`completed`, `open`, `failed`, ...), or why it failed.
 pub type Job<'a> = Box<dyn Fn(u32) -> Result<Vec<String>, String> + Sync + 'a>;
 
-/// What the timer tells its log.
 pub trait Hooks: Sync {
     fn result(&self, job: &str, counts: RecoveryCounts);
     fn error(&self, job: &str, err: &str);
     fn skip(&self, message: &str);
 }
 
-/// Whoever holds the pass's lock.
 pub trait Lock: Sync {
-    /// Runs `body` while holding the lock; `Ok(false)` when another session holds it, without running `body`.
     fn try_with(&self, body: &mut dyn FnMut()) -> Result<bool, String>;
 }
 
-/// The session advisory lock on the timer's own connection (`trySessionAdvisoryLock`): unlocked on the same
-/// connection after the body, whatever it did.
 pub struct AdvisoryLock(pub Pool);
 
 impl Lock for AdvisoryLock {
@@ -143,12 +115,9 @@ impl Lock for AdvisoryLock {
     }
 }
 
-/// A pass that failed: a job failed or the lock could not be asked. The next pass backs off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PassFailed;
 
-/// One pass: under the lock, each job in order. `Err` when a job failed or the lock could not be asked, which backs
-/// the next pass off.
 pub fn pass(
     lock: &dyn Lock,
     jobs: &[(&str, Job<'_>)],
@@ -181,7 +150,6 @@ pub fn pass(
     }
 }
 
-/// The timer: a pass every interval (backed off after a failed one) until `stop` is set. None runs at boot.
 pub fn run(
     config: Config,
     stop: &AtomicBool,

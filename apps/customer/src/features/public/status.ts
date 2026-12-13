@@ -14,7 +14,6 @@ import { publishedPostmortemSchema, statusLifecycleSchema } from '@intafaced/con
 
 export type MaintenanceWindow = StatusFeed['maintenance'][number];
 
-/** The published maintenance windows from the public status feed. A window with no start or end keeps that time unset. */
 export function maintenanceFetcher(api: ApiClient): Fetcher<MaintenanceWindow[]> {
   return async (signal): Promise<ApiResult<MaintenanceWindow[]>> => {
     const result = await readStatusFeed(api, signal);
@@ -22,14 +21,11 @@ export function maintenanceFetcher(api: ApiClient): Fetcher<MaintenanceWindow[]>
   };
 }
 
-/** One market's trading mode as the service reports it. `state` is null when the service reported none: never assumed open. */
 export interface MarketMode {
   symbol: string;
   state: string | null;
   reasonCode: string | null;
-  /** When the service observed that mode (the lifecycle read's own time), or null when it reported none. */
   observedAt: string | null;
-  /** A maintenance window scheduled or under way for the market (J-cex-spot-14 #5), or null. */
   maintenance?: MaintenanceWindowSoon | null;
 }
 
@@ -38,7 +34,6 @@ const statusListingSchema = marketSchema.pick({ symbol: true, spot: true, paper:
   upcomingMaintenance: upcomingMaintenanceSchema,
 });
 
-/** The public markets read, kept to the fields /status shows. Spot, real (not paper) markets only. */
 export function marketModesFetcher(api: ApiClient): Fetcher<MarketMode[]> {
   return async (signal): Promise<ApiResult<MarketMode[]>> => {
     const result = await api.rest('/markets', z.array(statusListingSchema), { query: { limit: 500 }, signal });
@@ -58,7 +53,6 @@ export function marketModesFetcher(api: ApiClient): Fetcher<MarketMode[]> {
   };
 }
 
-/** The venue's modes while its read answers, today's read where the door is off, and the venue read's own state otherwise. */
 export function modesFrom(venue: Loadable<VenueMarketStates>, own: Loadable<MarketMode[]>): Loadable<MarketMode[]> {
   if (venueDoorOff(venue)) return own;
   if (venue.status !== 'ready') return venue as Loadable<MarketMode[]>;
@@ -76,10 +70,6 @@ export function modesFrom(venue: Loadable<VenueMarketStates>, own: Loadable<Mark
   };
 }
 
-/**
- * The as-of time of the modes table: the oldest time the service observed a listed mode, so no row is shown fresher
- * than it is; null when none was.
- */
 export function modesAsOf(rows: readonly MarketMode[]): string | null {
   let oldest: string | null = null;
   for (const row of rows) {
@@ -104,35 +94,24 @@ const KNOWN: ReadonlySet<string> = new Set<ModeKey>([
   'REFUSED',
 ]);
 
-/** The mode we have words for, or null (no state reported, or a state this page does not describe). */
 export function knownMode(state: string | null): ModeKey | null {
   return state !== null && KNOWN.has(state) ? (state as ModeKey) : null;
 }
 
 export type StatusPage = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_READ>;
 
-/** The founders' status page: defined components, their states, the uptime strip and incidents. Signed-out. */
 export function statusPageFetcher(api: ApiClient): Fetcher<StatusPage> {
   return (signal) => api.call(NOTIFY_STATUS_PAGE_READ, undefined, { signal });
 }
 
 export type PublishedPostmortem = z.infer<typeof publishedPostmortemSchema>;
 
-/** The most svc-notify answers in one read (POSTMORTEMS_LIST_MAX). */
 const POSTMORTEMS_READ_MAX = 200;
 
-/**
- * Postmortems a second founder approved and one published, newest first, by incident. Signed-out; no author. The newest
- * 200: more than the incidents of the 90 days /status lists are likely to carry.
- */
 export function statusPostmortemsFetcher(api: ApiClient): Fetcher<PublishedPostmortem[]> {
   return (signal) => api.call(NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED, { limit: POSTMORTEMS_READ_MAX }, { signal });
 }
 
-/**
- * Finds a nonce whose sha256 over `token:nonce` starts with the challenge's zero bits. Runs in the browser with the
- * platform's own hash; nothing third-party sees the visitor. Yields to the page every few hundred tries.
- */
 export async function solveStatusChallenge(challenge: StatusChallenge, signal?: AbortSignal): Promise<string> {
   const encoder = new TextEncoder();
   for (let n = 0; ; n += 1) {

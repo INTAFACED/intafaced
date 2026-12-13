@@ -1,10 +1,6 @@
 import Link from 'next/link';
 import { FEED_STATE_LABEL, feedHref, utcSecond, type FeedRow } from '@/lib/trade-ops/feeds-model';
 
-/**
- * Each market's candle stream: state, age and last tick time (J-charts-desk-18 #1). Server rendered, read only. A value
- * the service did not send is "—"; a market with no tick says so and has no age.
- */
 export function FeedsTable({ rows, link = true }: { rows: readonly FeedRow[]; link?: boolean }) {
   return (
     <table className="w-full text-sm" aria-label="Candle streams">
@@ -47,7 +43,6 @@ export function FeedsTable({ rows, link = true }: { rows: readonly FeedRow[]; li
   );
 }
 
-/** One line on what the states are judged against, so a reader never guesses the threshold. */
 export function BoundaryNote({ staleAgeSeconds, delayedAgeSeconds }: { staleAgeSeconds: number | null; delayedAgeSeconds: number | null }) {
   const delayed =
     delayedAgeSeconds === null

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** Copy for the wallet room's Session keys section (D-portfolio-wallet-02). It never names a vendor or claims an audit. */
 const en = {
   title: 'Session keys',
   note: 'A session key lets an app or a device act for your smart account within a scope you choose: which contracts and functions, how much native currency it may spend in total, and until when.',

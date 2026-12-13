@@ -3,11 +3,6 @@ import { ageView } from './control-model';
 import { buildCsv } from '@/lib/csv';
 import { formatAmount } from '@/lib/money';
 
-/**
- * The founder approvals queue: payouts that the merchant's own team approved and that now wait for two
- * founders. Filtering, sorting and the KPI strip are pure so they are tested without a page.
- */
-
 const APPROVAL_SORTS = ['oldest', 'newest', 'expiry'] as const;
 export type ApprovalSort = (typeof APPROVAL_SORTS)[number];
 
@@ -15,7 +10,6 @@ export interface ApprovalQuery {
   readonly q: string;
   readonly asset: string;
   readonly sort: ApprovalSort;
-  /** Only requests whose own validity window is nearly used up or already over. */
   readonly urgent: boolean;
 }
 
@@ -81,7 +75,6 @@ export function approvalKpis(rows: readonly PayoutApproval[], now: Date, current
   };
 }
 
-/** True when the signed-in founder asked for, or approved, this payout. They cannot sign it; a different founder must. */
 export function tookPart(a: PayoutApproval, currentUserId: string | undefined): boolean {
   const me = currentUserId?.toLowerCase();
   return !!me && (a.makerUserId.toLowerCase() === me || a.checkerUserId?.toLowerCase() === me);

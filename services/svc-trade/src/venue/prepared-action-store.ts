@@ -11,31 +11,18 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 
-/**
- * One prepared venue action per business key (user-venue.ts `prepare`): stored before the wallet is asked, with the
- * signature once it is given, so a second prepare of the key returns this action and a re-submit re-sends these bytes.
- * `trade.user_venue_actions` (drizzle/20261108192135_user_venue_actions.sql). Nothing here is a balance.
- */
 export interface StoredVenueAction {
   readonly userId: string;
   readonly businessKey: string;
-  /** When the row was stored: the order a list of orders pages in (with the key as the tie-break). */
   readonly createdAt: Date;
   readonly prepared: PreparedVenueAction;
   readonly signature: VenueSignature | null;
   readonly lastOutcome: VenueSubmitOutcome | null;
-  /**
-   * Our builder fee on each order of the action before any discount (its rank's or a coupon's), by the order's
-   * `clientOrderKey`, as it stood when the action was prepared. A retry of the key compares this, not a discount read
-   * again, to tell "our builder fee changed" from a rank that moved or could not be read. Read by `find`;
-   * `null` on a row stored before it was kept, and on the lists.
-   */
   readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
 }
 
 export interface PreparedActionStore {
   find(userId: string, businessKey: string): Promise<StoredVenueAction | null>;
-  /** Store `prepared` under the key unless one is there; returns the row that is stored (the first one wins). */
   insertOnce(
     userId: string,
     businessKey: string,
@@ -43,104 +30,42 @@ export interface PreparedActionStore {
     at: Date,
     builderFeeBases?: Readonly<Record<string, Amount>> | null,
   ): Promise<StoredVenueAction>;
-  /** Record the first signature; a later call keeps the first. Returns the stored row. */
   signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date): Promise<StoredVenueAction>;
-  /**
-   * Record the venue's latest answer, except that a definite outcome is never replaced by a not-definite one, and a definite
-   * accept is never replaced at all. Returns the
-   * outcome now stored (the earlier definite one when it was kept).
-   */
   recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at: Date): Promise<VenueSubmitOutcome>;
-  /** Every action of this person whose business key starts with `prefix` (the session keys of one venue account, say). Unordered. */
   listByPrefix(userId: string, prefix: string): Promise<readonly StoredVenueAction[]>;
-  /** Every `approve_agent` this person ever prepared for `agentAddress`, under any key, on any venue account. */
   agentApprovals(userId: string, agentAddress: string): Promise<readonly StoredVenueAction[]>;
-  /**
-   * Claim the right to send this key's action now, until `until`. False while another request holds an unexpired claim:
-   * that request is the one sending (DV-auth-03 `idempotency.in_progress`). A claim that ran out (a crashed request) is
-   * taken over.
-   */
   claimSend(userId: string, businessKey: string, at: Date, until: Date): Promise<boolean>;
-  /** Give the claim back once the venue answered (or the send failed), so the next retry runs at once. */
   releaseSend(userId: string, businessKey: string): Promise<void>;
-  /**
-   * The signed order actions of one venue account, oldest first, strictly after `after` (created time, then key), at
-   * most `limit` of them.
-   */
   listSignedOrders(
     userId: string,
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
   ): Promise<StoredVenueAction[]>;
-  /**
-   * The orders our door sent (signed place_order actions), signed at or before `until`, newest first, at most `limit`:
-   * what the operator's routing view reads the venues' fills by (J-derivatives-28 #6). Our record of what we routed, never a fill.
-   */
   routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]>;
-  /**
-   * The orders we routed on `venueId` with our builder fee attached, among `venueClientOrderIds`: each venue client order
-   * id with the fee rate it carried (scaled decimal bps). Only an order signed and accepted by the venue through our door
-   * counts; a prepared order never sent is not routed. Where two share an id, the first prepared wins. The routed-volume
-   * recon reads it (J-derivatives-17 #4).
-   */
   builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]): Promise<ReadonlyMap<string, Amount>>;
-  /**
-   * Among `venueClientOrderIds`, the ones of orders our door stored for this venue account with our builder fee attached
-   * and signed for sending (OWNER 288 change 1b). A fill of any other order carries a builder fee that is not ours. Unlike
-   * `builderFeeOrders`, an order whose submit answer was lost still counts: the venue's fill of it is the answer.
-   */
   sentBuilderFeeOrders(
     venueId: string,
     account: { readonly owner: string; readonly subAccount: string | null },
     venueClientOrderIds: readonly string[],
   ): Promise<ReadonlySet<string>>;
 
-  /**
-   * The venue accounts on `venueId` whose OWNER wallet signed an action this person prepared: the door checked that each
-   * stored signature recovers to its signer, so the person controls that wallet (J-cex-spot-01 #11). An agent's
-   * signature, and an action never signed, name no account. Sorted by owner, then sub-account (main account first).
-   */
   ownerSignedAccounts(userId: string, venueId: string): Promise<OwnerSignedAccount[]>;
 
-  /**
-   * Every person's accounts on this venue that their own wallet signed for, as `ownerSignedAccounts` reads one person's:
-   * the accounts the venue balance watch reads (J-cex-spot-15 #9). Sorted by person, then owner, then sub-account.
-   */
   ownerSignedAccountsAll(venueId: string): Promise<(OwnerSignedAccount & { readonly userId: string })[]>;
 
-  /**
-   * The signed action of this person that placed the order under `venueClientOrderId` (a `place_order`, an order of a
-   * `place_orders`, or a `replace_order`'s replacement), or null when none of theirs did: the operator's read of a
-   * customer's routed order finds the customer's own venue account through it (J-cex-spot-18 #1). Another person's order
-   * under the same id is never theirs. Where two of theirs share an id, the first prepared wins.
-   */
   placedOrder(userId: string, venueClientOrderId: string): Promise<StoredVenueAction | null>;
 
-  /**
-   * The trader's own labels on signed orders placed through this door on `account`, keyed by lowercase venue client
-   * order id (J-derivatives-04 #2), and the type each was placed as. Another person's on the same wallet are
-   * never returned.
-   */
   orderLabels(
     userId: string,
     account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
   ): Promise<OwnOrderNotes>;
 
-  /**
-   * Signed cap-relevant actions (`place_order`, `amend_order`, `update_leverage`) stored for `userId` on `account`
-   * whose venue answer is not yet definite (`lastOutcome?.definite !== true`). Read before an agent key signs so a
-   * process restart never drops an unsettled signed order or leverage change from the cap check.
-   */
   unsettledAgentCapActions(
     userId: string,
     account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
   ): Promise<readonly StoredVenueAction[]>;
 
-  /**
-   * The signed scheduled cancels (`schedule_cancel`) this person stored on `account`, oldest first, with the venue's
-   * answers: the record of the schedule for a venue that publishes no read of it.
-   */
   signedScheduledCancels(
     userId: string,
     account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
@@ -152,7 +77,6 @@ export interface OwnerSignedAccount {
   readonly subAccount: string | null;
 }
 
-/** The fields of a stored action that say which account its signer owns: all `signedAccountsOf` reads. */
 interface SignedAccountFields {
   readonly userId: string;
   readonly venueId: string;
@@ -173,7 +97,6 @@ const accountFieldsOf = (row: StoredVenueAction): SignedAccountFields => ({
   signedBy: row.signature?.signedBy ?? null,
 });
 
-/** `signedAccountsOf` for every person the rows name, sorted by person. */
 function everyonesSignedAccounts(
   rows: readonly SignedAccountFields[],
   venueId: string,
@@ -182,7 +105,6 @@ function everyonesSignedAccounts(
   return users.flatMap((userId) => signedAccountsOf(rows, userId, venueId).map((a) => ({ userId, ...a })));
 }
 
-/** One account per owner and sub-account, sorted, from the stored actions that name it. */
 function signedAccountsOf(rows: Iterable<SignedAccountFields>, userId: string, venueId: string): OwnerSignedAccount[] {
   const seen = new Map<string, OwnerSignedAccount>();
   for (const row of rows) {
@@ -202,19 +124,12 @@ export interface RoutedOrder {
   readonly venueClientOrderId: string;
 }
 
-/** One order a stored action sent: its venue client id, our builder fee rate on it (or null), and whether the venue took it. */
 interface SentOrder {
   readonly venueClientOrderId: string;
   readonly feeBps: Amount | null;
   readonly accepted: boolean;
 }
 
-/**
- * The orders a stored action places: the one order of a `place_order` or a `replace_order`'s replacement, or each order of a `place_orders` (orders signed
- * together, J-derivatives-03 #9), each under its own client id and accepted as the venue answered that order. Any other
- * action places none. The builder-fee poster, the recon and the routing view read orders through this, so an order sent
- * together with another is ours exactly as one sent alone.
- */
 export function ordersOf({ prepared, lastOutcome }: Pick<StoredVenueAction, 'prepared' | 'lastOutcome'>): readonly SentOrder[] {
   const took = !!lastOutcome?.definite && lastOutcome.accepted;
   if (prepared.intent.kind === 'place_order') {
@@ -228,7 +143,6 @@ export function ordersOf({ prepared, lastOutcome }: Pick<StoredVenueAction, 'pre
     ];
   }
   if (prepared.intent.kind === 'replace_order') {
-    // A cancel-and-replace places its replacement (the second answer) under the replacement's own client id.
     const placed = took && lastOutcome?.definite && lastOutcome.accepted ? lastOutcome.legs?.[1] : undefined;
     const order = prepared.intent.order;
     return [
@@ -250,13 +164,11 @@ export function ordersOf({ prepared, lastOutcome }: Pick<StoredVenueAction, 'pre
 
 const labelOf = (raw: string | null | undefined) => (typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null);
 
-/** The person's own notes on their orders, by lower-case venue client order id: labels and the type each was placed as. */
 export interface OwnOrderNotes {
   readonly labels: ReadonlyMap<string, string>;
   readonly types: ReadonlyMap<string, VenueOrderType>;
 }
 
-/** Client id, label and type of each order one signed action on `account` placed. */
 function notesFromRow(
   row: StoredVenueAction,
   account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
@@ -286,7 +198,6 @@ function notesFromRow(
   }));
 }
 
-/** The notes of `rows`, oldest first: where two share a client id, the first prepared wins. */
 function notesFromRows(
   rows: readonly StoredVenueAction[],
   account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
@@ -301,7 +212,6 @@ function notesFromRows(
   return { labels, types };
 }
 
-/** Each accepted order of a signed action with our builder fee, by client id, with the fee rate it carried. */
 function builderFeeRates(row: StoredVenueAction): readonly [string, Amount][] {
   if (!row.signature) return [];
   return ordersOf(row)
@@ -309,17 +219,13 @@ function builderFeeRates(row: StoredVenueAction): readonly [string, Amount][] {
     .map((o) => [o.venueClientOrderId, o.feeBps!] as [string, Amount]);
 }
 
-/** Whether a signed action placed the order under `venueClientOrderId`. */
 const placesOrder = (row: StoredVenueAction, venueClientOrderId: string) =>
   !!row.signature && ordersOf(row).some((o) => o.venueClientOrderId === venueClientOrderId);
-/** The venue took this row's order under the client id. */
 const tookOrder = (row: StoredVenueAction, venueClientOrderId: string) =>
   ordersOf(row).some((o) => o.venueClientOrderId === venueClientOrderId && o.accepted);
 
-/** One venue address, whatever its letter case: a hex address names the same account in upper or lower case. */
 const sameAddress = (a: string | null, b: string | null) => (a === null || b === null ? a === b : a.toLowerCase() === b.toLowerCase());
 
-/** The client ids of the orders this door stored for `account` with our builder fee attached and signed for sending. */
 function sentWithOurFee(row: StoredVenueAction, venueId: string, account: { owner: string; subAccount: string | null }): string[] {
   const p = row.prepared;
   if (
@@ -339,7 +245,6 @@ const afterCursor = (row: StoredVenueAction, after: { createdAt: Date; businessK
   row.createdAt.getTime() > after.createdAt.getTime() ||
   (row.createdAt.getTime() === after.createdAt.getTime() && row.businessKey > after.businessKey);
 
-/** The JSON form both stores keep, so a stored action decodes to the exact action the venue prepared. */
 function wire<T>(value: T): T {
   return decodeVenueWire<T>(JSON.parse(JSON.stringify(encodeVenueWire(value))));
 }
@@ -415,7 +320,6 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
-    // A definite answer is never replaced by a not-definite one, and a definite accept by nothing: the order is live.
     if (row.lastOutcome?.definite && (!outcome.definite || row.lastOutcome.accepted)) return row.lastOutcome;
     const next = { ...row, lastOutcome: wire(outcome) };
     this.rows.set(id, next);
@@ -481,8 +385,6 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     const rows = [...this.rows.values()]
       .filter((r) => r.userId === userId && placesOrder(r, id))
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
-    // A close retried under its own client id after the venue refused it (J-derivatives-33 #5) is one order: the send the
-    // venue took, else the first.
     return rows.find((r) => tookOrder(r, id)) ?? rows[0] ?? null;
   }
 
@@ -569,7 +471,6 @@ function fromRow(row: Row): StoredVenueAction {
   };
 }
 
-/** The stored map of decimal strings back to amounts; anything else is a row this code did not write. */
 function builderFeeBasesOf(value: unknown): Readonly<Record<string, Amount>> {
   const parsed = z.record(z.string(), z.string()).parse(value);
   return Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, parseAmount(v)]));
@@ -686,7 +587,6 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   }
 
   async listByPrefix(userId: string, prefix: string) {
-    // starts_with, not LIKE: a key may hold `_` or `%`, which LIKE would read as wildcards.
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND starts_with(business_key, ${prefix})
@@ -735,7 +635,6 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async placedOrder(userId: string, venueClientOrderId: string) {
     const id = venueClientOrderId.toLowerCase();
-    // Orders signed together carry no one client id of their own: each of their orders is matched in ordersOf.
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND signature IS NOT NULL
@@ -755,7 +654,6 @@ export class SqlPreparedActionStore implements PreparedActionStore {
           OR kind IN ('place_orders', 'replace_order'))
       ORDER BY created_at, user_id, business_key`;
     const wanted = new Set(venueClientOrderIds);
-    // Orders signed together carry no one client id of their own: each of their orders is matched in ordersOf.
     for (const row of rows.map(fromRow))
       for (const [id, rate] of builderFeeRates(row)) if (wanted.has(id) && !out.has(id)) out.set(id, rate);
     return out;

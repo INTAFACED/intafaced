@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The asset panel's Who's trading tab (intafaced issue 13327): it names the window its figures cover, reads again for the
-// window pressed, and a refused read says so with no figure drawn, never a zero.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +7,6 @@ import { WhosTrading } from './WhosTrading';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// Each window's read as the data layer answers it, and the windows asked for, in order.
 const reads = vi.hoisted(() => ({ byWindow: {} as Record<string, unknown>, asked: [] as string[] }));
 vi.mock('../../market-analytics/market-analytics-read', async (original) => ({
   ...(await original<typeof import('../../market-analytics/market-analytics-read')>()),

@@ -1,6 +1,3 @@
-//! `service_kit::metrics` against `@intafaced/telemetry`'s `Metrics`: for each recorded case, the same observations give
-//! the same exposition byte for byte, and `statusClass` and `methodLabel` give the same labels.
-//! `scripts/record-metrics.mjs` records `tests/fixtures/metrics.golden.json` from the TypeScript.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -36,7 +33,6 @@ fn list<'a>(v: &'a Json, key: &str) -> &'a [Json] {
     }
 }
 
-/// `Number(s)` for what the recorder wrote with `String(n)`.
 fn seconds(s: &str) -> f64 {
     match s {
         "NaN" => f64::NAN,

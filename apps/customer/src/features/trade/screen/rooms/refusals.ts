@@ -1,8 +1,3 @@
-/**
- * Plain words for the typed refusals these rooms meet (UI-SPEC 4.3). The customer reads a title and one sentence that
- * names the real reason; the service code sits underneath as small support text. No promises of later availability, no service names.
- * Codes this file does not know fall through to the shared `refusalCopy`, so a new code never shows raw JSON.
- */
 import { classifyRefusal } from '../../../../data';
 import { refusalCopy, refusalSupportCode } from './ui';
 import { needsVerification } from '../../../../shared/api';
@@ -11,7 +6,6 @@ export interface Words {
   title: string;
   body: string;
   code?: string;
-  /** A refusal for want of identity verification: drawn as the app's one ask to verify (`VerifyFirstNote`), with no code. */
   verify?: true;
 }
 
@@ -172,10 +166,6 @@ const KNOWN: Readonly<Record<string, { title: string; body: string }>> = {
   },
 };
 
-/**
- * Refusals whose sentence from the desk names the owner's number (the desk minimum, CB-otc-07; the provider cap,
- * CB-otc-01) or the provider or request it is about (CB-otc-02), so the customer sees what they hit. The service sentence is kept and the next step follows it.
- */
 const NAMES_ITS_LIMIT: Readonly<Record<string, { title: string; fallback: string; after: string }>> = {
   'trade.rfq_below_minimum': {
     title: 'Below the desk minimum',
@@ -222,15 +212,12 @@ export interface RefusalInput {
 
 export function roomWords(input: RefusalInput): Words {
   const code = input.code?.trim();
-  // A write that may have gone through is never described as refused or unchanged, whatever code came with it. The code
-  // stays only as a reference for support.
   if (input.reason === 'uncertain')
     return {
       title: "We couldn't confirm that",
       body: 'The connection dropped before an answer arrived. Check status before trying again.',
       ...(code ? { code: refusalSupportCode(code) } : {}),
     };
-  // Never the gate's tier, module, region or code: the app's one sentence and the way to Verification.
   if (needsVerification(code, input.message))
     return { title: 'Verify your identity first', body: 'Verify your identity to use this.', verify: true };
   if (code) {
@@ -245,8 +232,6 @@ export function roomWords(input: RefusalInput): Words {
       };
     if (code.startsWith('trade.greeks_')) return { ...KNOWN['trade.greeks_native_unlinked']!, code: refusalSupportCode(code) };
     const shared = refusalCopy(code);
-    // A trade.* code nobody here has words for keeps the service's own sentence, so the real blocker is never replaced by a generic line.
-    // Other families (auth, scope, internal) keep the shared words, so no service wording leaks.
     const message = input.message?.trim();
     if (message && code.startsWith('trade.') && classifyRefusal(code) === 'unknown')
       return { title: shared.title, body: message, code: refusalSupportCode(code) };

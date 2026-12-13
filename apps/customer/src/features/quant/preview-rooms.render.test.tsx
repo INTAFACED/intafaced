@@ -3,9 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// A Preview room is public, so it renders while the boot refresh is still restoring the sign-in. An engine action sent
-// then carries no token and is refused 401 instead of the typed Preview refusal, so every
-// engine button waits for the restore.
 const session = vi.hoisted(() => ({ restoring: true, calls: [] as unknown[] }));
 vi.mock('../session/session', () => ({
   useSession: () => ({ restoring: session.restoring }),
@@ -20,7 +17,6 @@ vi.mock('../session/session', () => ({
       input?: unknown,
       opts?: unknown,
     ) {
-      // tooling/codemod/call-records: a call by its record reaches this double's own mutate, as the client sends it; it has no other.
       if (record.kind !== 'mutation') throw new TypeError('this API double has no query');
       return Reflect.apply(this.mutate, this, [record.module, record.path, input, record.output, opts]);
     },
@@ -62,7 +58,6 @@ describe('Preview rooms while the sign-in is restoring', () => {
     it(`${id}: every engine button is disabled and sends nothing until the restore answers`, async () => {
       session.restoring = true;
       act(() => root.render(<Room paper={false} />));
-      // The optimiser's Stop, Resume and Export sit in the walk-forward section, which opens locally.
       if (id === 'optimise') act(() => button('Walk-forward').click());
       for (const name of engineButtons[id]!) {
         const b = button(name);

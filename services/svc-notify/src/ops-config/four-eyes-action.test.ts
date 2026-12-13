@@ -6,17 +6,11 @@ import { ChannelSettings, MemoryChannelSettingsStore } from './channel-settings.
 import { ContactPolicy, MemoryContactPolicyStore, type ContactPolicyInput } from './contact-policy.js';
 import { MemoryTemplateStore, MessageTemplates } from './templates.js';
 
-/** The refusal code a call ends with, or 'applied' when it went through. */
 const outcome = (p: Promise<unknown>): Promise<string> =>
   p.then(
     () => 'applied',
     (err: { code?: string }) => err.code ?? String(err),
   );
-
-/**
- * An owner-side configuration change spends only an approval for a configuration change. An approval for
- * another action (a notice or postmortem publish) with the same target, version and hash changes nothing.
- */
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
 const SECOND = '22222222-2222-4222-8222-222222222222';

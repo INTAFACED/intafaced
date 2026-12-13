@@ -7,16 +7,13 @@ import type { DataEnv } from './queries';
 import { combine, constantSource, newestAsOf, type Source } from './source';
 import type { Decimal, Loadable } from './types';
 
-/** A market's last day as the venue drew it: its hourly closes, oldest first, and the day's highest and lowest price. */
 export interface VenueDay {
   closes: Decimal[];
   high: Decimal | null;
   low: Decimal | null;
 }
 
-/** A day's hourly candles, the same public read the desk's chart makes (`GET /api/v1/venue/chart-candles`). */
 const DAY = { interval: '1h', limit: 24 } as const;
-/** Hourly candles change slowly: read again each minute, as the desk's chart does. */
 const INTERVAL_MS = 60_000;
 
 function dayOf(read: VenueChartCandlesRead): VenueDay | null {
@@ -31,10 +28,6 @@ function dayOf(read: VenueChartCandlesRead): VenueDay | null {
   return { closes: rows.map((row) => row.closePrice), high, low };
 }
 
-/**
- * Each venue market's last day from the venue's own hourly candles (a perpetual's, which our own engine does not list):
- * the line Markets draws and its 24h high and low. A market the venue has no candles for is left out, never drawn flat.
- */
 export function venueDaysSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, VenueDay>> {
   const wanted = [...new Set(symbols)];
   if (wanted.length === 0) return constantSource<Record<string, VenueDay>>({ status: 'empty' });
@@ -60,7 +53,6 @@ export function useVenueDays(symbols: readonly string[]): Loadable<Record<string
   return useSource(useMemo(() => venueDaysSource(env, key ? key.split('\n') : []), [env, key]));
 }
 
-/** A market's last year: the venue's own daily candles, oldest first, today's still open at the end. */
 const YEAR = { interval: '1d', limit: 365 } as const;
 
 function venueYearSource(env: DataEnv, symbol: string): Source<VenueCandle[]> {
@@ -73,7 +65,6 @@ function venueYearSource(env: DataEnv, symbol: string): Source<VenueCandle[]> {
   });
 }
 
-/** A venue market's daily candles over the last year, or as far back as the venue lists it. */
 export function useVenueYear(symbol: string): Loadable<VenueCandle[]> {
   const env = useDataEnv();
   return useSource(useMemo(() => venueYearSource(env, symbol), [env, symbol]));

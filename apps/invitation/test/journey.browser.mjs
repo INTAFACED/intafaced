@@ -4,7 +4,6 @@ import {
   outreachAddInterestsInputSchema,
   outreachContinuationInputSchema as outreachResumeInputSchema,
 } from '../../../packages/contracts/dist/index.js';
-// Local browser proof. All service replies are fixtures; this never submits a live enquiry.
 import { chromium, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -45,7 +44,6 @@ const server = createServer(async (request, response) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-// The amount rule itself, as a table: what is accepted (and what it becomes) and what is never normalised.
 for (const [typed, plain] of [
   ['150000', '150000'],
   ['150000.50', '150000.50'],
@@ -83,13 +81,11 @@ for (const typed of [
 ])
   assert.deepEqual(parseAmount(typed), { kind: 'invalid', plain: '' }, `invalid amount ${JSON.stringify(typed)}`);
 assert.equal(parseAmount('').kind, 'empty');
-// Dots as thousands ("150.000" is 150,000 in Indonesian and 150 as a decimal) are ambiguous: asked about, never guessed.
 for (const typed of ['150.000', '1.500.000', '150.000,50', '2.000', '1.000,50', ' 150.000 ', '999.999', '1.500.000.000'])
   assert.deepEqual(parseAmount(typed), { kind: 'ambiguous', plain: '' }, `ambiguous amount ${JSON.stringify(typed)}`);
 for (const typed of ['150.5', '0.75', '150,000', '150000', '1234.567', '0.500', '150.00', '1.5', '150 000', '12.34.567', '1.0000'])
   assert.equal(amountAmbiguity(typed), null, `not ambiguous: ${JSON.stringify(typed)}`);
 assert.equal(storedAmount('150.000'), '150.000', 'an ambiguous amount stays exactly as typed until it is answered');
-// What the prompt says. Words only up to three comma groups; the decimal reading only when a single dot group can be one.
 assert.deepEqual(amountAmbiguity('150.000'), {
   yes: '150000',
   yesText: '150,000',
@@ -109,8 +105,6 @@ assert.deepEqual(
   { yes: '150000.50', text: '150,000.50', words: null },
   'a comma-decimal reading is shown with its decimals and is not spelled out',
 );
-// Mixed separators: a grouped number, then "." and exactly three digits, is the same 1000x question ("1,500.000" is
-// 1,500 or 1,500,000). Never stored as either until the visitor says which.
 for (const typed of ['1,500.000', '1 500.000', '150,000.000', '1,234,567.890', '1,500.500', ' 1,500.000 ', '1\u00a0500.000'])
   assert.deepEqual(parseAmount(typed), { kind: 'ambiguous', plain: '' }, `ambiguous mixed amount ${JSON.stringify(typed)}`);
 for (const [typed, plain] of [
@@ -266,8 +260,6 @@ async function chooseInterest(page, name) {
 function control(page, label, options) {
   return page.getByLabel(label, options).and(page.locator('input, select, textarea'));
 }
-// Every single choice is a radio card in a radiogroup named after the question: the heading above it (aria-labelledby),
-// so a screen reader hears the question once, in the words that are on screen. The contract's own labels stay on the wire.
 const PARTICIPATION = 'Are you considering investing or making an introduction?';
 const HEADED = {
   [PARTICIPATION]: 'How would you like to take part?',
@@ -295,14 +287,12 @@ const TIMING = {
   later: 'Later',
   undecided: 'I’m not sure yet',
 };
-// Single-choice questions with more than three options are answer cards (radiogroup > radio).
 async function choose(page, group, label) {
   await page
     .getByRole('radiogroup', { name: groupName(group), exact: true })
     .getByRole('radio', { name: label, exact: true })
     .check();
 }
-// Currency and country are searchable pickers (Base UI combobox): type, then pick the option.
 async function pick(page, label, text, option = text) {
   const box = page.getByRole('combobox', { name: label, exact: true });
   await box.click();
@@ -342,12 +332,9 @@ async function review(page, timing = 'later', message = '') {
   await page.getByRole('button', { name: 'Review your answers' }).click();
   await expect(page.getByRole('heading', { name: 'Before you send.', exact: true })).toBeVisible();
 }
-// A returning visitor's one click on the welcome button reopens the saved enquiry directly.
 async function reopen(page, label = 'Continue your enquiry') {
   await page.getByRole('button', { name: label, exact: true }).click();
 }
-// The entrance animations sit on the welcome content's children, not on .welcome-content itself. Returns every one
-// that still animates (empty when still), and fails loudly if the elements it is meant to inspect are not there.
 const WELCOME_ANIMATED = [
   '.welcome-logo',
   '.h1-line',
@@ -403,7 +390,6 @@ try {
       reducedMotion: width === 320 ? 'reduce' : 'no-preference',
       ...(width === 1280 ? { recordVideo: { dir: proof, size: { width: 1280, height: 850 } } } : {}),
     });
-    // A heavily loaded machine can need longer; OUTREACH_PROOF_TIMEOUT raises it without changing the proof.
     context.setDefaultTimeout(Number(process.env.OUTREACH_PROOF_TIMEOUT) || 10000);
     let page = await context.newPage();
     const errors = [];
@@ -416,7 +402,6 @@ try {
     await page.screenshot({ path: `${proof}/invest-welcome-${width}.png`, fullPage: true });
     await geometry(page);
     if (width === 320) {
-      // Positive control: the motion check can fail. Put a running animation on a child and it must be reported.
       const control = await page.addStyleTag({
         content: '.outreach-page .h1-line{animation:control-spin 4s linear infinite !important}@keyframes control-spin{to{opacity:.99}}',
       });
@@ -470,7 +455,6 @@ try {
     await expect(page.getByRole('radio', { name: 'I make investment decisions', exact: true })).toBeChecked();
     await continueGroup(page);
     await radioIn(page, 'Amount preference', 'Share an indicative amount');
-    // Digits with comma or space grouping and one decimal point are accepted and shown with separators.
     for (const [typed, shown] of [
       ['150,000', '150,000'],
       ['150 000', '150,000'],
@@ -542,7 +526,6 @@ try {
     await radioIn(page, 'Volume period', 'Monthly');
     await review(page, 'as_available');
     if (width > 680) {
-      // Eight review rows on a laptop: the main action is still on screen without scrolling.
       const send = await page.getByRole('button', { name: 'Send enquiry', exact: true }).boundingBox();
       assert.ok(
         send.y >= 0 && send.y + send.height <= 850,
@@ -666,8 +649,6 @@ try {
     await context.close();
     console.log(`introducer ${width}px: truthful amount skip, final write, append interests and device expiry passed`);
   }
-  // A lost pre-write response must not turn interest navigation into a new
-  // intent, erase unsent input, or silently issue an answer/extension retry.
   for (const [width, mode] of [
     [1280, 'answer'],
     [390, 'extension'],
@@ -732,15 +713,12 @@ try {
     console.log(`disclosure ${width}px ${mode}: explicit unknown-state recovery, retained inputs and same-intent retry passed`);
   }
 
-  // Contact screen 1: the email rule is the contract's, screen 1 promises nothing, and every message is ours: the
-  // browser's own validation bubble (in the browser's language) never opens.
   for (const width of [1280, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 850 } });
     const api = await fixtures(context);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    // reportValidity() is what opens the bubble. Count every call, and keep the real one so a call would still be visible.
     await page.addInitScript(() => {
       window.__reportValidityCalls = 0;
       for (const type of [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, HTMLFormElement]) {
@@ -757,9 +735,7 @@ try {
     assert.ok(!/By continuing|ask INTAFACED/.test(await body()), 'screen 1 makes no promise');
     assert.match(await body(), /How we handle your details:/);
     await expect(page.getByRole('button', { name: 'Privacy & contact' })).toBeVisible();
-    // A2: forms are noValidate, so the browser never validates on submit.
     assert.equal(await page.locator('form:not([novalidate])').count(), 0, 'every form is noValidate');
-    // A11: an empty field is not flagged until the first Continue; the first invalid field only is flagged then.
     await control(page, 'Your name').focus();
     await control(page, 'Email', { exact: false }).focus();
     await control(page, 'Email', { exact: false }).blur();
@@ -770,7 +746,6 @@ try {
     await expect(page.locator('#outreach-email-error'), 'only the first invalid field is marked').toHaveCount(0);
     await control(page, 'Your name').fill('Local proof visitor');
     await expect(page.locator('#outreach-name-error')).toHaveCount(0);
-    // A11: a malformed value is flagged as soon as the field is left, with our words.
     await control(page, 'Email', { exact: false }).fill('investor@gmail');
     await control(page, 'Email', { exact: false }).blur();
     await expect(page.locator('#outreach-email-error')).toContainText('full email address');
@@ -779,13 +754,11 @@ try {
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Let’s start with you.', exact: true })).toBeVisible();
       await expect(control(page, 'Email', { exact: false })).toBeFocused();
-      // The message is ours for every kind of problem (missing, wrong shape, no dot in the domain), never the browser's.
       await expect(page.locator('#outreach-email-error')).toHaveText('Enter a full email address, for example you@example.com.');
       assert.equal(await control(page, 'Email', { exact: false }).inputValue(), typed, 'the typed email is left as typed');
     }
     assert.equal(await page.evaluate(() => window.__reportValidityCalls), 0, 'reportValidity (the browser bubble) is never called');
     assert.equal(api.captureRequests.length, 0, 'nothing is sent from screen 1');
-    // Correcting it clears the message and lets the visitor on.
     await control(page, 'Email', { exact: false }).fill('investor@gmail.com');
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'A little more, if you like.', exact: true })).toBeFocused();
@@ -794,11 +767,9 @@ try {
       /By continuing, you ask INTAFACED to review and reply to your enquiry\./,
       'the promise sits on screen 2, where data is sent',
     );
-    // A15: the optional fields are not labelled "(optional)" (the page already says so); the notes sit inside the checkboxes.
     assert.ok(!/\(optional\)/i.test(await body()), 'no "(optional)" suffixes on screen 2');
     await expect(page.getByRole('checkbox', { name: 'Send me INTAFACED news and updates.' })).toBeVisible();
     assert.equal(api.captureRequests.length, 0, 'screen 2 has not been submitted yet');
-    // If the details are refused as invalid after all, the visitor lands back on the email field with the error shown.
     await page.evaluate(() => {
       const trim = String.prototype.trim;
       window.__restoreTrim = () => (String.prototype.trim = trim);
@@ -824,8 +795,6 @@ try {
     );
   }
 
-  // The amount step: only digits (one decimal point) or three-digit grouping with a comma or a space are accepted.
-  // Anything else stays as typed, shows an inline error, blocks Continue, and is never sent.
   for (const width of [1280, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 850 } });
     const api = await fixtures(context);
@@ -856,7 +825,6 @@ try {
       await expect(amount).toHaveValue(typed);
     }
     assert.equal(api.answerRequests.length, 0, 'an invalid amount is never sent');
-    // Back and forward must not launder it: the remounted field still carries the error and still blocks.
     for (const typed of ['1.5.', ' ']) {
       await amount.fill(typed);
       await page.getByRole('button', { name: 'Back', exact: false }).click();
@@ -868,7 +836,6 @@ try {
       await expect(amountHeading, `Continue still blocked after Back and forward for ${JSON.stringify(typed)}`).toBeVisible();
       await expect(page.locator('#amount-error')).toHaveText(AMOUNT_ERROR);
     }
-    // Dots as thousands ("150.000", "1.500.000", "150.000,50") could be a decimal, so the visitor is ASKED, never guessed at.
     const ask = page.locator('.amount-ask');
     await amount.fill('');
     await amount.pressSequentially('1.500.000', { delay: 90 });
@@ -895,7 +862,6 @@ try {
     await amount.fill('2.000');
     await amount.blur();
     await expect(ask).toContainText('Did you mean 2,000 (two thousand)?');
-    // A grouped number with a dot and three digits ("1,500.000") is the same question: 1,500,000 or 1,500. Neither is stored silently.
     for (const typed of ['1,500.000', '1 500.000']) {
       await amount.fill(typed);
       await amount.blur();
@@ -926,7 +892,6 @@ try {
       await expect(ask, `no question for ${plain}`).toHaveCount(0);
       await expect(page.locator('#amount-help')).toHaveText('An estimate is fine. Use a comma or space for thousands.');
     }
-    // "150.000" with Continue blocked until answered; "No, I meant 150" is remembered; nothing is sent.
     await amount.fill('150.000');
     await amount.blur();
     await expect(ask).toContainText('Did you mean 150,000 (one hundred and fifty thousand)?');
@@ -959,7 +924,6 @@ try {
     await reopen(page);
     await expect(amountHeading, 'a reload returns to the step with the answer kept').toBeVisible();
     await expect(amount).toHaveValue('150,000');
-    // Correcting it unblocks the step. Spaces between groups of three are normalised in what is sent.
     await amount.fill('150 000');
     await amount.blur();
     await expect(amount).toHaveValue('150,000');
@@ -981,8 +945,6 @@ try {
     );
   }
 
-  // An unanswered ambiguous amount must never trap the visitor on an EARLIER step. Only the amount step stops for it; going
-  // back and pressing Continue lands on the amount step, where the question is asked again. Also after a reload.
   for (const reload of [false, true]) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const api = await fixtures(context);
@@ -1007,7 +969,6 @@ try {
     await amount.fill('150.000');
     await amount.blur();
     await expect(ask).toContainText('Did you mean 150,000');
-    // S3: the question's buttons are fully above the sticky action bar once it appears (it scrolls itself into view).
     await expect
       .poll(
         async () => {
@@ -1032,7 +993,6 @@ try {
     await expect(ask, 'the question is shown again on the amount step').toContainText('Did you mean 150,000');
     await expect(page.locator('#amount-ask-text')).not.toBeFocused();
     assert.equal(api.answerRequests.length, 0, 'nothing is sent while the amount is unresolved');
-    // On the amount step Continue is blocked, focus goes to the question, and still nothing is sent.
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(amountHeading).toBeVisible();
     await expect(ask).toContainText('Choose one to continue.');
@@ -1048,8 +1008,7 @@ try {
     );
   }
 
-  // Design QA 2026-10-13: question steps, answer cards, errors that clear, progress, the confirmation, the privacy panel, a returning visitor.
-  const LONG_EMAIL = 'a-very-long-investor-name.surname-and-more@example-company.com'; // 62 characters
+  const LONG_EMAIL = 'a-very-long-investor-name.surname-and-more@example-company.com';
   assert.ok(LONG_EMAIL.length >= 60);
   for (const [width, height] of [
     [1280, 800],
@@ -1073,10 +1032,8 @@ try {
         `"${name}" is on screen without scrolling at ${width}x${height} (bottom ${box.y + box.height})`,
       );
     };
-    // A10 + A17: the main button is on screen on contact 2, and the two tick boxes are cards like the answers.
     await inView('Save details & continue');
     assert.equal(await page.locator('.check-card').count(), 2, 'contact checkboxes are cards');
-    // A17 (design QA): control borders are #636d65 (read with the pointer away, since hover lightens them).
     await page.mouse.move(0, 0);
     await expect
       .poll(() =>
@@ -1091,7 +1048,6 @@ try {
     await expect(page.locator('#intake-heading')).toBeFocused();
     const progress = page.getByRole('progressbar');
 
-    // A5 + A4 + A18: one question per step, answered with cards; the error clears with the choice; progress counts this step.
     assert.equal(await page.locator('[aria-pressed]').count(), 0, 'no toggle well: single choices are radio cards');
     assert.equal(
       await page
@@ -1112,7 +1068,6 @@ try {
     await expect(stepError, 'the message goes as soon as a choice is made').toHaveCount(0);
     await continueGroup(page);
     await expect(progress).toHaveAttribute('aria-valuenow', '2');
-    // A10: five cards, and the main button is still on screen.
     assert.equal(
       await page
         .getByRole('radiogroup', { name: 'Which best describes you or the organisation you represent?' })
@@ -1126,7 +1081,6 @@ try {
     await choose(page, 'What is your role in the decision?', 'I make investment decisions');
     await continueGroup(page);
     await expect(progress).toHaveAttribute('aria-valuenow', '4');
-    // Amount step: the status choice is cards too; the fields share one material, height and label style.
     await radioIn(page, 'Amount preference', 'Share an indicative amount');
     const amountBox = page.locator('#amount').locator('xpath=ancestor::*[@data-slot="halo-input-shell"]');
     const currencyBox = page.locator('.picker-shell');
@@ -1155,7 +1109,6 @@ try {
     assert.equal(mAmount.border, 'rgb(99, 109, 101)');
     assert.equal(mPicker.border, 'rgb(99, 109, 101)');
     assert.equal(mAmount.bg, mPicker.bg, 'one surface for field and picker');
-    // A7: one focus ring (2px, 4px away), the same on the field and the picker.
     await control(page, 'Amount', { exact: true }).focus();
     const ring = (selector) =>
       page.locator(selector).evaluate((el) => ({
@@ -1168,7 +1121,6 @@ try {
     const ringPicker = await ring('.picker-shell');
     assert.deepEqual(ringField, { width: '2px', offset: '4px', style: 'solid' });
     assert.deepEqual(ringPicker, ringField, 'the picker has the same ring as the field');
-    // A8: the currency reads "USD · US Dollar", and its popup stays inside the column (it opens aligned to the right edge).
     await pick(page, 'Currency', 'IDR', 'Indonesian Rupiah');
     await expect(page.getByRole('combobox', { name: 'Currency', exact: true })).toHaveValue('IDR · Indonesian Rupiah');
     await page.getByRole('combobox', { name: 'Currency', exact: true }).click();
@@ -1184,7 +1136,6 @@ try {
     await continueGroup(page);
     await choose(page, 'When would you consider taking part?', TIMING.later);
     await continueGroup(page);
-    // A17: the message box is tall enough to invite a sentence.
     const messageBox = await page.locator('[data-slot="halo-input-shell"]:has(textarea)').boundingBox();
     assert.ok(messageBox.height >= 120, `message box is at least 120px tall (${messageBox.height})`);
     await control(page, 'What would you like us to know?', { exact: false }).fill('Design QA.');
@@ -1192,7 +1143,6 @@ try {
     await expect(page.getByRole('heading', { name: 'Before you send.', exact: true })).toBeVisible();
     await expect(progress).toHaveAttribute('aria-valuenow', '7');
     await expect(progress).toHaveAttribute('aria-valuemax', '7');
-    // A16: the review rows reuse the step headings; the answers are 15px / 500.
     await expect(page.locator('.outreach-review dt').first()).toHaveText('How would you like to take part?');
     assert.deepEqual(
       await page
@@ -1204,7 +1154,6 @@ try {
     await inView('Send enquiry');
     await page.getByRole('button', { name: 'Send enquiry', exact: true }).click();
 
-    // A15 + A3: the confirmation says "received", has the mark above the heading, and a long address wraps inside the phone.
     await expect(page.getByRole('heading', { name: RECEIVED, exact: true })).toBeVisible();
     await expect(page.locator('.outreach-complete')).toContainText(
       'We review every enquiry personally before arranging a call. We’ll reply to ' + LONG_EMAIL + '.',
@@ -1224,7 +1173,6 @@ try {
     await expect(page.locator('.outreach-complete li')).toContainText('Received');
     await expect(page.locator('.received-status svg')).toHaveCount(1);
     await geometry(page);
-    // A13 + A15: the disclosure line, the privacy panel aligned to the column, a readable date, a quiet destructive action.
     const details = await openDeviceDetails(page);
     await expect(details.locator('.device-status')).toContainText('Kept in this tab only.');
     assert.equal(
@@ -1265,8 +1213,6 @@ try {
     );
     await page.getByRole('button', { name: 'Return to your enquiry' }).click();
 
-    // A12: a returning visitor after sending sees "View your enquiry", and one click opens it.
-    // The "sent" marker holds a SHA-256 digest of the receipt id, never the id itself.
     const sentMarker = await page.evaluate(
       () => sessionStorage.getItem('intafaced.outreach.sent.v1') || localStorage.getItem('intafaced.outreach.sent.v1'),
     );
@@ -1288,7 +1234,6 @@ try {
     );
   }
 
-  // A12: mid-flow, the first button reopens directly (not two clicks). A9/A10: the action bar is sticky only when the window is tall enough.
   {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     await fixtures(context);
@@ -1308,7 +1253,7 @@ try {
     assert.equal(await page.getByRole('button', { name: 'Reopen saved enquiry' }).count(), 0, 'one click, not two');
     const position = () => page.locator('.outreach-form-panel .outreach-actions').evaluate((el) => getComputedStyle(el).position);
     assert.equal(await position(), 'sticky', 'sticky on a laptop-height window');
-    await page.setViewportSize({ width: 720, height: 450 }); // what 1440x900 becomes at 200% zoom
+    await page.setViewportSize({ width: 720, height: 450 });
     assert.equal(await position(), 'static', 'not sticky when the window is short (200% zoom): it would cover the fields');
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await position(), 'sticky', 'sticky on a phone');
@@ -1316,7 +1261,6 @@ try {
     console.log('returning visitor: one click reopens a saved enquiry; the action bar is sticky only in tall windows');
   }
 
-  // A1: a saved enquiry found LATE (a slow storage check) changes the hero label with a crossfade and leaves the entrance running.
   {
     const context = await browser.newContext({ viewport: { width: 1280, height: 850 } });
     await fixtures(context);
@@ -1327,7 +1271,7 @@ try {
     await radioIn(first, PARTICIPATION, 'I can introduce an investor');
     await continueGroup(first);
     await first.close();
-    const page = await context.newPage(); // a new tab has no sessionStorage: only the (held) IndexedDB check can know about the draft
+    const page = await context.newPage();
     await page.addInitScript(() => {
       window.__released = false;
       window.__labelOut = 0;
@@ -1381,8 +1325,6 @@ try {
     console.log('late-found draft: the entrance keeps playing and the hero label crossfades to "Continue your enquiry"');
   }
 
-  // A1 lives in storage.browser.mjs (a slow storage check must not cancel the entrance). A5: the volume period is a compact three-card row,
-  // and the tick-box questions are cards with a square indicator.
   {
     const context = await browser.newContext({ viewport: { width: 1280, height: 850 } });
     await fixtures(context);
@@ -1434,7 +1376,6 @@ try {
     console.log('merchant steps: display headings and helpers, tick-box cards, compact volume period, inline errors passed');
   }
 
-  // The status line is announced once, after typing settles, never on every keystroke.
   {
     const context = await browser.newContext({ viewport: { width: 1280, height: 850 } });
     await fixtures(context);
@@ -1464,7 +1405,7 @@ try {
       window.__visible = count('.draft-status');
     });
     await message.click();
-    await message.pressSequentially('hello world', { delay: 45 }); // 11 characters
+    await message.pressSequentially('hello world', { delay: 45 });
     const during = await page.evaluate(() => ({ live: window.__live.n, visible: window.__visible.n }));
     assert.equal(during.live, 0, `the live region stays quiet while typing (${during.live} changes)`);
     assert.ok(during.visible >= 2, `the visible text does follow the typing (${during.visible} changes), so this check is not vacuous`);
@@ -1477,7 +1418,6 @@ try {
     console.log('status line: 0 live-region changes while typing 11 characters, at most 1 once settled');
   }
 
-  // Recovery consent boundaries: refresh works by default; a closed tab does not persist without opt-in.
   const tabContext = await browser.newContext({ viewport: { width: 390, height: 850 } });
   await fixtures(tabContext);
   let tabPage = await tabContext.newPage();

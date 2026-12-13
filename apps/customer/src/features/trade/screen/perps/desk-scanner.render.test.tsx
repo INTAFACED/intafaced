@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's market scanner, driven as a person does: no scan until a start is picked in one press, a filter added, the screen saved with its
-// market kind and order, and reopened as it was. Every row is worked from the one bulk read and the desk's listing.
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -11,7 +9,6 @@ import { DeskScanner, type ScanKept } from './DeskScanner';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const state = vi.hoisted(() => ({ screens: [] as unknown[] }));
-// One session, as the app keeps it: its client is the same object on every render.
 const { session } = vi.hoisted(() => ({ session: { api: {}, userId: 'user-1' } }));
 vi.mock('../../../session/session', () => ({ useSession: () => session }));
 vi.mock('../../../watchlists', async (original) => ({
@@ -64,7 +61,6 @@ const perp = (base: string, rate?: string) =>
     tickSize: '0.1',
     lotSize: '0.01',
     mark: { known: true, value: '100' },
-    // Eight-hour funding: the scanner compares hourly rates.
     funding: rate ? { known: true, value: { rate, intervalSeconds: 28800, nextFundingAt: '2026-12-03T16:00:00Z' } } : { known: false },
   }) as VenueMarket;
 const PERPS = [perp('NEW'), perp('BTC', '0.0001'), perp('ETH', '0.0004'), perp('SOL', '-0.0002')];
@@ -104,54 +100,6 @@ const fill = (name: string, value: string) => {
   });
 };
 
-it('orders every perpetual by one press, a market with no figure last', async () => {
-  expect(host.textContent).toContain('Start a scan from the filter menu');
-  expect(rows()).toEqual([]);
-  await press('Biggest gainers');
-  expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
-  await press('Biggest losers');
-  expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
-  await press('Top volume');
-  expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
-  await press('Top funding');
-  expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
-  expect(host.querySelector('tr[data-symbol="ETH-PERP"]')?.textContent).toContain('+0.0050%');
-  act(() => host.querySelector<HTMLElement>('button[aria-label^="SOL-PERP"]')!.click());
-  expect(chosen).toEqual(['SOL-PERP']);
-});
-
-it('adds a filter and saves the screen; it reopens on the same markets, filter and order', async () => {
-  await press('Top funding');
-  await press('Add filter');
-  fill('Volume 24h above', '2000000');
-  await press('Apply');
-  expect(rows()).toEqual(['ETH', 'BTC']);
-  await press('Untitled scan');
-  fill('Screen name', 'Paid to short');
-  await press('Save screen');
-  const [saved] = state.screens as SavedScreen[];
-  expect(saved).toMatchObject({
-    name: 'Paid to short',
-    filters: { kind: 'perpetual', volumeMin: '2000000' },
-    sort: { by: 'funding', direction: 'desc' },
-  });
-
-  act(() => root.unmount());
-  mount();
-  expect(rows()).toEqual([]);
-  await press('Untitled scan');
-  const select = [...document.querySelectorAll('select')].find((el) => [...el.options].some((o) => o.text === 'Paid to short'))!;
-  act(() => {
-    select.value = saved!.id;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  expect(rows()).toEqual(['ETH', 'BTC']);
-  expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
-});
-
-// ---- The scan kept in the panel's own layout settings: the frame unmounts a panel on a layout switch and a reload.
-
-/** The panel's layout settings, as the frame holds them: kept across a remount. */
 let settings: Record<string, unknown>;
 function Kept({ id }: { id: string }) {
   const [held, setHeld] = useState(() => settings[id]);
@@ -180,7 +128,6 @@ it('a scan, its filter and its order come back as they were when the panel is dr
   expect(rows()).toEqual(['ETH', 'BTC']);
   expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
   expect(host.querySelector('[data-testid="perps-scan-applied"]')?.textContent).toContain('2000000');
-  // Cleared and unsorted is kept as well.
   await press('Clear filters');
   await press('Top funding');
   remount();

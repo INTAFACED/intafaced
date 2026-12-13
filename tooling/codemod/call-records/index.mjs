@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-// The call-records codemod: moves an app's calls to a service from "by name" (`api.query('bank', 'deposits.list', input,
-// schema)`) to the call's written record (`api.call(BANK_DEPOSITS_LIST, input)`), and writes the record from the
-// service's own router: its guard, input and answer schemas, moved into @intafaced/contracts, and the router mounting it
-// (`mountRecord`). What it can't move safely it leaves untouched and names. See run.mjs for the whole run.
-//
-//   node tooling/codemod/call-records/index.mjs --module bank [--paths deposits.,global.] [--service svc-bank]
-//        [--file bank-deposit-procedures] [--callers-only] [--write]
-//
-// --callers-only, for a service whose Rust port is in flight: the records are written from its router as it stands and its
-// callers move to them, but the service and its crate are never touched (the router keeps its own schemas and mounts).
-//
-// Safe to rerun: a call already made through its record is no site, and a record already written is reused.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -44,8 +32,6 @@ import { checkedTool, toolCall, toolChecked, toolFormsIn, toolInput, toolItem, t
 
 const REPO = resolve(new URL('../../..', import.meta.url).pathname);
 const CONTRACTS = join(REPO, 'packages/contracts/src');
-// A file the codemod wrote says so in its first doc comment; a file an earlier run marked with a line comment is read by
-// the same words.
 const MARK_WORDS = 'Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.';
 const MARK = `/** ${MARK_WORDS} */`;
 
@@ -85,11 +71,6 @@ function args(argv) {
   return out;
 }
 
-/**
- * The refusal readers a service declares (`const x: RefusalOf = ...`). A procedure takes the one in its own file, else an
- * exported one (an `errors` or `refusal` file first). The reader only names what a handler throws (strict test runs and
- * the refusal coverage); outside tests a refusal leaves as it was thrown, so the choice never changes the wire.
- */
 function refusalReaders(serviceDir) {
   const out = [];
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src'], {
@@ -103,12 +84,10 @@ function refusalReaders(serviceDir) {
     const src = readFileSync(join(serviceDir, f), 'utf8');
     for (const m of src.matchAll(/^(export )?const (\w+): RefusalOf\b/gm))
       out.push({ name: m[2], file: join(serviceDir, f), exported: Boolean(m[1]) });
-    // The parts a router hands its mount (`const p2pParts: ServiceParts = { refusalOf, checks }`), in its own scope.
     for (const m of src.matchAll(/^ *const (\w+): ServiceParts\b/gm)) out.push({ name: m[1], file: join(serviceDir, f), parts: true });
   }
   return out;
 }
-/** A record naming its service's own check (`check:`) is mounted with the parts that hand it over, in its router's file. */
 function readerFor(readers, file, guard = undefined) {
   if (guard?.founder) return founderPartsFor(file, guard, readerFor(readers, file));
   if (/\bcheck: '/.test(guard?.text ?? '')) return partsFor(readers, file, guard, () => readerFor(readers, file));
@@ -127,7 +106,6 @@ const relImport = (fromFile, toFile) => {
 };
 const contractsSpec = (file) => `@intafaced/contracts/${basename(file).replace(/\.ts$/, '')}`;
 
-/** Per file: edits, and the imports to add (`spec -> Set(names)`). */
 export class Changes {
   constructor() {
     this.files = new Map();
@@ -161,22 +139,15 @@ function plan(opts) {
       hand.push({ site: s, why: s.problem });
       continue;
     }
-    // A soft read (RECORD_FORMS) has no sign-in form: founderEdgeRecordRead takes no browser.
     if (s.shape === 'founderEdgeCall' && s.node.arguments[6] && softlyParsed(load(s.file), s.node)) {
       hand.push({ site: s, why: 'a sign-in call whose answer is read with .safeParse(): founderEdgeRecordRead takes no browser' });
       continue;
     }
     const arg = schemaArgOf(s);
-    // A portal list's item schema is one row of the answer: what it checks is lost with it all the same.
     const checked = arg ?? (toolShape(s) ? toolChecked(s) : undefined);
     const checks = s.schema ? answerChecks(s.schema.p, s.schema.node) : checked ? answerChecks(load(s.file), checked) : [];
-    // A customer query or mutate whose schema only checks the answer (no transform) keeps that schema: the call goes to its
-    // record through `callAs`, which holds the answer to it and returns what it parses (apps/customer/src/shared/api.ts).
     if (checks.length && checkedCall(s, arg, checks)) s.checked = text(load(s.file), arg);
-    // A call whose callers' types disagreed with its record on an earlier round (run.mjs, `--keep-file`) keeps the schema
-    // it parsed with, so the screens hold the very type they held before; only where it can't is it left by name.
     else if (opts.keep?.[s.path] && checkedCall(s, arg, checks)) s.checked = text(load(s.file), arg);
-    // A portal tool's caller keeps its checking schema the same way, in the tool's checked form (tool-forms.mjs).
     else if (checks.length && checked && checkedToolCall(s, checks)) s.checked = text(load(s.file), checked);
     else if (checks.length) {
       hand.push({
@@ -202,7 +173,6 @@ function plan(opts) {
     }
     const proc = procs.get(path);
     if (!proc) {
-      // A path the reader found but could not take as one procedure is named with its own reason.
       const own = unread.find((u) => u.path === path);
       for (const s of list)
         hand.push({
@@ -231,7 +201,6 @@ function plan(opts) {
     }
     const chain = chainOf(proc);
     if (!chain.output) {
-      // No answer schema in the router: the record takes its callers' own, or the reason it can't names the caller.
       const taken = answerFromCallers(REPO, list, { schemaOf: schemaArgOf, checksOf: answerChecks, itemOf: listItemOf });
       const at = chain.problems.findIndex((x) => x.startsWith('no .output()'));
       if (taken.output) {
@@ -243,8 +212,6 @@ function plan(opts) {
     }
     let reader = door ? undefined : readerFor(readers, proc.p.file, chain.guard);
     if (door) {
-      // The door is the wire: its kind and access stand for the router's, which only checks them against it; a guard
-      // the router writes its own way is the door's access all the same.
       const row = door.calls.get(path);
       chain.problems = chain.problems.filter((x) => !/^guard |^scopedProcedure /.test(x));
       if (!row) chain.problems.push(`${opts.door} serves no call ${path}`);
@@ -271,7 +238,6 @@ function plan(opts) {
     }
     const name = recordName(opts.module, path);
     if (exportsIndex.has(name) && door && recordOfPath(exportsIndex.get(name), name, path)) {
-      // A door call with its record already written: the callers move to it.
       existing.push({
         path,
         name,
@@ -285,7 +251,6 @@ function plan(opts) {
       for (const s of list) hand.push({ site: s, why: `contracts already exports ${name}` });
       continue;
     }
-    // A call that takes no input is sent none: `{}` or `undefined` from the caller is the same request today.
     const badInput = chain.input ? [] : list.filter((s) => !kindMismatch.includes(s) && !noInput(s));
     for (const s of badInput) hand.push({ site: s, why: `${path} takes no input, but the caller sends one` });
     const answer = chain.outputPage ? undefined : [chain.outputP ?? proc.p, chain.output];
@@ -300,11 +265,6 @@ function plan(opts) {
   return { serviceDir, procs, unread, sites, records, existing, hand };
 }
 
-/**
- * A caller whose schema names fewer fields than the answer (`answer`: [parsed file, the record's or router's output])
- * reads only those today: zod drops the rest. Through its record it would get the whole answer, so it keeps its schema
- * (`callAs`, which returns what the schema parses), or stays by name with the fields it drops named. The sites left to move.
- */
 export function keepNarrowing(list, answer, hand) {
   if (!answer) return list;
   return list.filter((s) => {
@@ -322,14 +282,12 @@ export function keepNarrowing(list, answer, hand) {
   });
 }
 
-/** The kind a record already written in contracts `file` declares: `query` or `mutation`. */
 function recordKind(file, name) {
   const src = readFileSync(file, 'utf8');
   const at = src.indexOf(`export const ${name} = defineProcedure(`);
   return at < 0 ? undefined : /kind: '(query|mutation)'/.exec(src.slice(at, src.indexOf('\n});', at)))?.[1];
 }
 
-/** Whether `name` in contracts `file` is the record of `path`: its `defineProcedure({ … path: '<path>' … })`. */
 function recordOfPath(file, name, path) {
   const src = readFileSync(file, 'utf8');
   const at = src.indexOf(`export const ${name} = defineProcedure(`);
@@ -338,7 +296,6 @@ function recordOfPath(file, name, path) {
   return src.slice(at, end).includes(`path: '${path}',`);
 }
 
-/** The input argument of a site, and whether it is no input at all (`undefined`, `{}`, or absent). */
 const INPUT_AT = { founderCall: 4, founderEdgeCall: 4, payCall: 3, useBankRead: 1, payQuery: 1, payMutate: 1 };
 const inputArg = (s) =>
   s.fan?.input ??
@@ -347,27 +304,19 @@ const inputArg = (s) =>
     : s.shape === 'ops-entry'
       ? s.dispatchers[0].arguments[4]
       : s.shape === 'write-spec'
-        ? undefined // the spec's `input` builds it from the form; the record's input type holds it at the typecheck
+        ? undefined
         : toolShape(s)
           ? toolInput(s)
           : s.node.arguments[INPUT_AT[s.shape] ?? 2]);
 function noInput(s) {
-  // A wrapper sends the input it sent before: its record only names the call.
   if (s.shape === 'wrapper') return true;
   const a = inputArg(s);
   return !a || (a.type === 'Identifier' && a.name === 'undefined') || (a.type === 'ObjectExpression' && a.properties.length === 0);
 }
 
-/**
- * The record file a path lands in: its first segment's (`depth` 1), or once a helper name it needs is taken there, its
- * sub-area's (`depth` 2: `own.schedules.list` to `<module>-own-schedules-procedures.ts`). A call with no sub-area
- * (`loans.open`) takes its area's second file (`<module>-loans-2-procedures.ts`), so the calls that read one router's
- * helper land together beside it.
- */
 function recordFile(opts, path, depth = 1) {
   if (opts.file && depth === 1) return join(CONTRACTS, `${opts.file.replace(/\.ts$/, '')}.ts`);
   const segs = path.split('.');
-  // A call with no sub-area left at this depth overflows into its area's numbered file: `loans-2`, then `loans-3`.
   const seg =
     depth > 1 && segs.length <= depth ? `${kebab(segs[0])}-${depth - segs.length + 2}` : segs.slice(0, depth).map(kebab).join('-');
   const primary = join(CONTRACTS, `${opts.module}-${seg}-procedures.ts`);
@@ -375,18 +324,10 @@ function recordFile(opts, path, depth = 1) {
   return join(CONTRACTS, `${opts.module}-${seg}-records.ts`);
 }
 
-/**
- * A record's file: its area's, or, once a helper name it needs is taken there, its own sub-area's (`fileDepth` 2), and
- * once taken there too, the next one (`fileDepth` 3): svc-bank's loans writes need a third `amountString`.
- */
 const fileOf = (opts, r) => recordFile(opts, r.path, r.fileDepth ?? 1);
 const MAX_FILE_DEPTH = 3;
 const deeper = (r) => (r.fileDepth ?? 1) < MAX_FILE_DEPTH;
 
-/**
- * What each top-level name of a file (its text) is bound to: `{ decl: true }` for a declaration, `{ from, imported }`
- * for an import. A record file or the shared file can take a helper or an import only under a name it leaves free.
- */
 function bindingsOf(src) {
   const out = new Map();
   const { program } = parseSync('bindings.ts', src);
@@ -404,11 +345,6 @@ function bindingsOf(src) {
   return out;
 }
 
-/**
- * The first name `file` (as `src`, or `undefined` while it has no text) already binds otherwise than this group needs:
- * a declaration it would add under a name taken there, or an import under a name the file declares or imports from
- * elsewhere. An import from the file itself is the file's own declaration, never a clash.
- */
 function takenIn(file, src, decls, imports) {
   if (src === undefined) return undefined;
   const have = bindingsOf(src);
@@ -422,17 +358,12 @@ function takenIn(file, src, decls, imports) {
   return undefined;
 }
 
-/** The contracts files a contracts file's text imports (`./x.js`), as paths. */
 function importsOf(src) {
   const out = new Set();
   for (const m of (src ?? '').matchAll(/^import\b[^;]*?from '\.\/([\w-]+)\.js';/gms)) out.add(join(CONTRACTS, `${m[1]}.ts`));
   return out;
 }
 
-/**
- * Whether contracts file `from` reaches `to` through its imports (`textOf` reads a file as this run has written it) and
- * the `[importer, imported]` edges a group is about to add.
- */
 function reaches(from, to, textOf, added = []) {
   const seen = new Set();
   const next = [from];
@@ -447,7 +378,6 @@ function reaches(from, to, textOf, added = []) {
 }
 
 function build(opts, planned) {
-  // The router is read, never edited: mid-port (callers only), or a door's, read from the commit before its deletion.
   const routerKept = Boolean(opts.callersOnly || opts.door);
   const changes = new Changes();
   const created = new Map();
@@ -468,7 +398,6 @@ function build(opts, planned) {
     ]);
     const closure = closureOf(REPO, roots);
     if (closure.problems.length) {
-      // One bad record must not hold the rest: retry record by record and keep those whose closure is clean.
       const good = [];
       for (const r of recs) {
         const c = closureOf(
@@ -484,14 +413,6 @@ function build(opts, planned) {
         return build(opts, { ...planned, records: planned.records.filter((r) => good.includes(r) || fileOf(opts, r) !== file) });
       }
     }
-    // Two different declarations under one name (svc-bank's routers each keep their own `amountString`, some with a
-    // message, some without; svc-pay's registries and deposit freezes each their own `networkIdSchema`) cannot land in
-    // one file. Keep the records whose helpers agree; the rest go to their own sub-area's file in this same run
-    // (`founderAdmin.depositFreezes.*` to pay-founder-admin-deposit-freezes-procedures.ts), where the name is free. A
-    // record that still clashes goes one file deeper (`loans-3`), and past the last stays by name, named.
-    // Mid-port, and for a door (its router read from the commit before its deletion), the router is never edited, so two
-    // of its files declaring one helper the same way (svc-agents' `idInput` in own/routes.ts and own/automation-routes.ts)
-    // give contracts one copy; elsewhere each declaration is its file's.
     const keyOfMoved = (m) =>
       !m.q
         ? `inline#${m.name}`
@@ -538,8 +459,6 @@ function build(opts, planned) {
           }),
       });
     }
-    // Each moved declaration lands once: in the service's shared schema file, or, when its name is taken there by
-    // another declaration, with all of this file's new ones in the record file itself.
     const shared = join(CONTRACTS, `${opts.module}-call-schemas.ts`);
     if (!schemaNames.has(shared))
       schemaNames.set(
@@ -552,8 +471,6 @@ function build(opts, planned) {
       );
     const taken = schemaNames.get(shared);
     const keyOf = keyOfMoved;
-    // Mid-port or for a door, an earlier run already copied the router's helper into the shared file: the router still
-    // declares it, so the same text there is that copy. The record imports it; declaring it again beside it would clash.
     if (routerKept)
       for (const m of closure.moved) {
         const k = keyOf(m);
@@ -561,8 +478,6 @@ function build(opts, planned) {
         movedTo.set(k, shared);
         taken.set(m.name, k);
       }
-    // A helper the record file already declares as written (an earlier run put svc-pay's `userIdSchema` there) is that
-    // copy: the record reads it where it stands, and its old home imports it from there.
     const reused = [];
     for (const m of closure.moved) {
       const k = keyOf(m);
@@ -573,12 +488,9 @@ function build(opts, planned) {
     const fresh = [...new Map(closure.moved.filter((m) => !movedTo.has(keyOf(m))).map((m) => [keyOf(m), m])).values()];
     const clash =
       fresh.some((m) => taken.has(m.name) && taken.get(m.name) !== keyOf(m)) ||
-      // A helper this group reads from a record file, under a name the shared file already gives another helper.
       closure.moved.some(
         (m) => !fresh.includes(m) && movedTo.get(keyOf(m)) !== shared && taken.has(m.name) && taken.get(m.name) !== keyOf(m),
       );
-    // Every name the group adds to a file must be free there, or bound there to the same thing: svc-pay's mandateView
-    // reads pay-subscription-procedures' `amountSchema`, which the shared file can't import beside its own.
     const textOf = (f) => created.get(f) ?? (existsSync(f) ? readFileSync(f, 'utf8') : undefined);
     const specOf = (f) => `./${basename(f).replace(/\.ts$/, '.js')}`;
     const fromContracts = [...closure.fromContracts].map(([local, c]) => ({ local, spec: specOf(c.file), imported: c.imported }));
@@ -595,8 +507,6 @@ function build(opts, planned) {
         takenIn(file, textOf(file), [], [...fromContracts, ...fromHomes(shared)]));
     const fileTaken = sharedTaken && takenIn(file, textOf(file), names, [...fromContracts, ...fromHomes(file)]);
     if (fileTaken) {
-      // Neither file has the name free: the group goes one file deeper, or, past the last, stays by name.
-      // Only the records that need the name move: the rest of the group stays in its file.
       for (const m of reused) movedTo.delete(keyOf(m));
       const needs = recs.filter((r) => {
         const c = closureOf(
@@ -620,9 +530,6 @@ function build(opts, planned) {
           }),
       });
     }
-    // Each import the group adds between two contracts files. One back to a file that already reaches the importer is a
-    // cycle, and a schema read at the top of either file is then read before it is declared (svc-bank's shared file
-    // importing `signed` from bank-ops-procedures, which imports `figures` from it).
     const edgesFor = (target) => {
       const homeOf = (m) => (fresh.includes(m) ? target : (movedTo.get(keyOf(m)) ?? target));
       return [
@@ -637,9 +544,6 @@ function build(opts, planned) {
       ].filter(([a, b]) => a !== b && !importsOf(textOf(a)).has(b));
     };
     const cycleIn = (edges) => edges.find(([a, b]) => reaches(b, a, textOf, edges));
-    // A group whose new helpers would close a cycle through the shared file (svc-pay's deposit-freeze inputs read the
-    // `userIdSchema` an earlier run left in pay-founder-admin-procedures) keeps them beside its records instead, when
-    // their names are free there; only a cycle that way too leaves the group by name, named.
     let target = sharedTaken ? file : shared;
     let cycle = cycleIn(edgesFor(target));
     if (cycle && target === shared && !takenIn(file, textOf(file), names, [...fromContracts, ...fromHomes(file)])) {
@@ -657,15 +561,12 @@ function build(opts, planned) {
       movedTo.set(keyOf(m), target);
       if (target === shared) taken.set(m.name, keyOf(m));
     }
-    // A type is imported as one (`import { type X }`): contracts builds with verbatimModuleSyntax, which refuses a bare one.
     const placed = closure.moved.map((m) => ({
       name: m.binding?.kind === 'type' ? `type ${m.name}` : m.name,
       file: movedTo.get(keyOf(m)),
     }));
     created.set(file, writeRecords(opts, file, recs, { ...closure, moved: target === file ? fresh : [] }, placed, created.get(file)));
     if (target === shared && fresh.length) {
-      // A helper this group sends to the shared file may read one an earlier group kept beside its own record (a name
-      // clash put it there): the shared file imports it from that record file.
       const fromRecords = new Map();
       for (const m of closure.moved) {
         const home = movedTo.get(keyOf(m));
@@ -673,10 +574,8 @@ function build(opts, planned) {
       }
       created.set(shared, writeSchemas(opts, shared, { ...closure, moved: fresh, fromRecords }, created.get(shared)));
     }
-    // Moved declarations: their old home imports them from contracts.
     for (const m of [...fresh, ...reused]) {
       if (m.inline || !m.q) continue;
-      // Mid-port or for a door, the service's own declaration stays where it is: contracts gets a copy.
       if (routerKept && serviceFiles([m.q.file]).length) continue;
       const b = m.binding;
       const stmt = b.statement;
@@ -686,16 +585,12 @@ function build(opts, planned) {
       }
       changes.edit(m.q.file, statementStart(m.q, stmt), statementEnd(m.q, stmt), '');
       changes.imp(m.q.file, contractsSpec(movedTo.get(keyOf(m))), b.kind === 'type' ? `type ${m.name}` : m.name);
-      // Re-exported only for a file that imports it from here; anyone else reads it from contracts.
       if (b.exported && importersOf(m.q.file, m.name).length > 0)
         changes.of(m.q.file).exports.add(b.kind === 'type' ? `type ${m.name}` : m.name);
     }
-    // The router: each procedure is mounted from its record.
     for (const r of recs) {
       const { p, node } = r.proc;
       const { reader } = r;
-      // A door serves its records itself (its records test holds it to them), and a service mid-port keeps its router as
-      // it is (callers only): only the callers move.
       if (opts.door || opts.callersOnly) {
         for (const s of r.sites) rewriteSite(changes, s, r.name, contractsSpec(file), !r.chain.input);
         done.push(r);
@@ -719,10 +614,6 @@ function build(opts, planned) {
   return { changes, created, problems, done };
 }
 
-/**
- * A table whose every entry moved: its calls send the entry's record (`founderRecordRead`, the page's own reader kept).
- * A table with an entry that stays keeps every entry as it was, each named, since one call sends them all.
- */
 function tables(changes, planned, done) {
   for (const [file, f] of changes.files) {
     for (const [table, { site, moved }] of f.tables ?? []) {
@@ -751,38 +642,27 @@ function tables(changes, planned, done) {
         changes.edit(file, d.start, d.end, `founderRecordRead(${rest.join(', ')})`);
       }
       changes.imp(file, site.founderCallFrom, 'founderRecordRead');
-      // The calls the table sent by name are sent by record now.
       planned.hand = planned.hand.filter((h) => !site.dispatchers.some((d) => d.start === h.site.node.start && h.site.file === file));
     }
   }
 }
 
-/** A portal list caller's row schema (its answer is a page of it), or undefined. */
 export const listItemOf = (s) => (toolShape(s) ? toolItem(s) : undefined);
-/** A record's answer as written: its schema, or for a portal list, the page of the row schema its callers parsed. */
 const outputText = (r, schema) => (r.chain.outputPage ? pageOf(schema) : schema);
-/** The page a list answers with, as the portal's tool parsed it (`page` in apps/customer/src/features/pay/portal/schemas.ts). */
 export const pageOf = (item) => `z.object({ items: z.array(${item}), nextCursor: z.string().nullable() })`;
 
-/** The schema a caller parses the answer with, or undefined. */
 export function schemaArgOf(s) {
-  // A wrapper keeps its own schema, read through `callAs`.
   if (s.shape === 'desk-read' || s.shape === 'ops-entry' || s.shape === 'write-spec' || s.shape === 'wrapper') return undefined;
   const a = s.node.arguments;
   if (s.shape === 'founderCall') return s.reader ? undefined : a[5]?.arguments?.[0];
   if (s.shape === 'payCall') return s.reader ? undefined : a[4]?.arguments?.[0];
   if (BUSINESS_FORMS[s.shape]) return a[2];
   if (toolShape(s)) return toolSchema(s);
-  // useBankRead's schema is `bankReads[path]` in its own file (`s.schema`); founderEdgeCall parses nothing.
   if (s.shape === 'useBankRead' || s.shape === 'founderEdgeCall') return undefined;
   return a[3];
 }
 
-/** Each wrapper's record form, and what it keeps of the call after its record and input. */
 const RECORD_FORMS = {
-  // A founder call whose answer is read with `.safeParse()` decides what an unreadable answer means (a staff check reads it
-  // as "not staff"): `founderEdgeRecordRead` hands it `undefined` for an answer its record refuses, where
-  // `founderEdgeRecordCall` would throw a 502.
   founderEdgeCall: (s, a) => ({
     fn: softlyParsed(load(s.file), s.node) ? 'founderEdgeRecordRead' : 'founderEdgeRecordCall',
     head: [a[0]],
@@ -792,18 +672,12 @@ const RECORD_FORMS = {
   useBankRead: (s, a) => ({ fn: 'useBankRecord', head: [], tail: a.slice(2) }),
 };
 
-// zod methods that check or change an answer beyond its shape: a record's `output` copies the router's shape, so a caller's
-// own check would be lost with its schema. Such a call stays as it is, for its check to move to `accept` by hand.
 const ANSWER_CHECKS = new Set(['refine', 'superRefine', 'transform', 'pipe', 'check', 'preprocess', 'catch', 'overwrite']);
 
-/** The checks a caller's schema makes on the answer: `name (file:line)`, following the app's own consts and imports. */
-/** A check that changes the answer, not only refuses one: the caller's schema can't stand as an `accept`. */
 const CHANGES_ANSWER = /^\.(transform|pipe|preprocess|catch|overwrite)\(\)/;
 const CUSTOMER_SRC = '/apps/customer/src/';
-/** The customer app's API client file, in the same checkout as `file`. */
 const customerApi = (file) => `${file.slice(0, file.indexOf(CUSTOMER_SRC))}${CUSTOMER_SRC}shared/api.ts`;
 
-/** Whether a site with answer checks moves through `callAs`: a customer `query`/`mutate` whose schema only refuses. */
 export function checkedCall(s, arg, checks) {
   return (
     (s.shape === 'query' || s.shape === 'mutate') &&
@@ -813,10 +687,6 @@ export function checkedCall(s, arg, checks) {
   );
 }
 
-/**
- * Whether a portal tool site with answer checks moves to its tool's checked form: only zod checks it writes itself
- * (`.refine()`); a schema built by its own function, or one that changes the answer, stays for its own move.
- */
 export const checkedToolCall = (s, checks) => checkedTool(s) && checks.every((c) => /^\.(refine|superRefine|check)\(\)/.test(c));
 
 export function answerChecks(p, node, seen = new Set()) {
@@ -849,10 +719,6 @@ export function answerChecks(p, node, seen = new Set()) {
       }
     });
   };
-  // A schema built by the caller's own function (`verificationStatus(userId, limit)`) checks against what it captures:
-  // whatever its body says, its answer check is the caller's, so the call stays for that check to move to accept. A
-  // builder imported from contracts (`payPageSchema(row)`) is the one the routers use, not the caller's: its arguments are
-  // read like any schema.
   let top = node;
   while (top?.type === 'TSAsExpression' || top?.type === 'TSSatisfiesExpression' || top?.type === 'ParenthesizedExpression')
     top = top.expression;
@@ -866,14 +732,12 @@ export function answerChecks(p, node, seen = new Set()) {
   return [...new Set(found)];
 }
 
-/** The record call that replaces one caller: `recv.call(RECORD, input, opts)` or `founderRecordCall/Read(...)`. */
 export function callText(changes, s, name, takesNone) {
   const p = load(s.file);
   const n = s.node;
   const a = n.arguments;
   const input = takesNone ? 'undefined' : text(p, inputArg(s));
   if ((s.shape === 'query' || s.shape === 'mutate') && s.checked) {
-    // The customer app imports its own files with no extension.
     changes.imp(s.file, relImport(s.file, customerApi(s.file)).replace(/\.js$/, ''), 'callAs');
     const rest = [input, s.checked, ...(a[4] ? [text(p, a[4])] : [])];
     return `callAs(${text(p, n.callee.object)}, ${name}, ${rest.join(', ')})`;
@@ -893,19 +757,15 @@ export function callText(changes, s, name, takesNone) {
     if (s.wrapperFrom) changes.imp(s.file, s.wrapperFrom, fn);
     return `${fn}(${[...head.map((x) => text(p, x)), name, input, ...tail.map((x) => text(p, x))].join(', ')})`;
   }
-  // A page's own reader stays, reading the record's parsed answer into its view (`founderRecordRead`).
   const fn = s.reader ? 'founderRecordRead' : 'founderRecordCall';
   const rest = [text(p, a[0]), name, input, ...(s.reader ? [text(p, a[5])] : []), ...(a[6] ? [text(p, a[6])] : [])];
   changes.imp(s.file, s.founderCallFrom, fn);
   return `${fn}(${rest.join(', ')})`;
 }
 
-/** One caller, rewritten to its record. */
 export function rewriteSite(changes, s, name, spec, takesNone) {
   const n = s.node;
-  // The hand schema the caller parsed with: its types now come from the record (`retype`).
   const schemaArg = schemaArgOf(s);
-  // A checked call keeps its schema as the caller wrote it (`callAs`), so it is not retyped from the record.
   if (schemaArg?.type === 'Identifier' && !s.checked) {
     const f = changes.of(s.file);
     f.schemas ??= new Map();
@@ -913,12 +773,9 @@ export function rewriteSite(changes, s, name, spec, takesNone) {
     f.schemas.get(schemaArg.name).add(name);
   }
   if (s.shape === 'desk-read') {
-    // `module: 'x', ... procedure: 'y'` becomes `...readOf(RECORD)` where `procedure` was (`toolOf` for an operator tool,
-    // its `edgeModule` and `kind` dropped too); the record names them.
     const props = s.obj.properties;
     for (const d of s.drop) {
       const i = props.indexOf(d);
-      // To the next key; the last key goes from the end of the one before it, so no comma is left behind.
       if (props[i + 1]) changes.edit(s.file, d.start, props[i + 1].start, '');
       else changes.edit(s.file, props[i - 1].end, d.end, '');
     }
@@ -928,7 +785,6 @@ export function rewriteSite(changes, s, name, spec, takesNone) {
     return;
   }
   if (s.shape === 'ops-entry') {
-    // The entry names its record; its table's calls are sent by record once every entry of the table has moved (`tables`).
     const edit = { start: n.start, end: n.end, text: `record: ${name}` };
     changes.of(s.file).edits.push(edit);
     changes.imp(s.file, spec, name);
@@ -939,22 +795,17 @@ export function rewriteSite(changes, s, name, spec, takesNone) {
     return;
   }
   if (s.shape === 'write-spec') {
-    // `procedure: 'x.y'` becomes `record: RECORD`: the dialog sends a spec by its record (features/money/write-flow.ts).
-    // One picked by a `? :` becomes `record: t ? A : B` once each value has its record (`fanIn`).
     if (s.fan) return fanBranch(changes, s, name, spec, takesNone);
     changes.edit(s.file, n.start, n.end, `record: ${name}`);
     changes.imp(s.file, spec, name);
     return;
   }
-  // One caller of a wrapper that takes its call name: written once every caller has its record (`wrapperIn`).
   if (s.wrapper) return wrapperBranch(changes, s, name, spec);
-  // One value of a call named by a `? :` or a closed set: written once every value has its record (`fanIn`).
   if (s.fan) return fanBranch(changes, s, name, spec, takesNone);
   changes.edit(s.file, n.start, n.end, callText(changes, s, name, takesNone));
   changes.imp(s.file, spec, name);
 }
 
-/** The record file's text: its header and imports, the moved declarations, then one `defineProcedure` per call. */
 function writeRecords(opts, file, recs, closure, placed, pending) {
   const fresh = pending === undefined && !existsSync(file);
   const svc = opts.service;
@@ -1018,20 +869,18 @@ function writeRecords(opts, file, recs, closure, placed, pending) {
   }
   let body = lines.join('\n');
   if (!fresh) {
-    // Appending to a file the codemod wrote before: the new imports go on top, merged with what it has.
     const old = pending ?? readFileSync(file, 'utf8');
     body = `${mergeImports(old, imports)}\n${body}`;
   }
   return body;
 }
 
-/** The service's shared schema file: every declaration a record reads that lived in the service, moved here once. */
 export function writeSchemas(opts, file, closure, pending) {
   const fresh = pending === undefined && !existsSync(file);
   const imports = new Map([['zod', new Set(['z'])]]);
   const self = `./${basename(file).replace(/\.ts$/, '.js')}`;
   const imp = (spec, name) => {
-    if (spec === self) return; // a declaration already in this file is read where it stands, never imported from itself
+    if (spec === self) return;
     if (!imports.has(spec)) imports.set(spec, new Set());
     imports.get(spec).add(name);
   };
@@ -1053,10 +902,6 @@ export function writeSchemas(opts, file, closure, pending) {
   return `${mergeImports(pending ?? readFileSync(file, 'utf8'), imports)}\n${decls}`;
 }
 
-/**
- * `.prefault(v)`, which the record's export refuses, as the `.default` it means: zod hands a default back unparsed, so the
- * default is the schema's own parse of `v`, and an absent input gets the same value it gets today.
- */
 function exactInput(p, node, lines, path) {
   const src = text(p, node);
   const outer =
@@ -1078,7 +923,6 @@ function exactInput(p, node, lines, path) {
 
 function mergeImports(old, imports) {
   let out = old;
-  // A name the file already imports (from anywhere, as a value or a type) is not imported twice.
   const have = new Set(
     [...old.matchAll(/^import (?:type )?\{([^}]*)\} from/gm)].flatMap((m) =>
       m[1].split(',').map((x) =>
@@ -1123,13 +967,10 @@ function mergeImports(old, imports) {
   return out;
 }
 
-/** Writes every change, adds the imports, drops the imports nothing reads any more, and formats what it touched. */
 function write(result) {
   const touched = [];
-  // What each changed file imports before its calls move: a namespace member it read (`s.schema`) goes with the call.
   const imported = new Map([...result.changes.files.keys()].filter((f) => !f.startsWith(CONTRACTS)).map((f) => [f, importedFrom(f)]));
   for (const [file, body] of result.created) {
-    // What it appends starts each `assetId` from `assetIdSchema`; what the file already held stays as it was.
     writeFileSync(file, brandAssetIds(body, existsSync(file) ? unbranded(readFileSync(file, 'utf8')).length : 0));
     touched.push(file);
   }
@@ -1143,7 +984,6 @@ function write(result) {
     touched.push(file);
   }
   for (const [file, ch] of result.changes.files) if (ch.schemas) retype(file, ch.schemas);
-  // Each prune can leave the other something unread (a schema gone frees the list it enumerated), so both run until neither does.
   for (const file of touched) {
     if (file.startsWith(CONTRACTS)) continue;
     for (let was = ''; was !== readFileSync(file, 'utf8');) {
@@ -1152,18 +992,15 @@ function write(result) {
       pruneBuilders(file);
     }
   }
-  // A schema a moved caller imported from another file of its app may now have no importer: that file is pruned too.
   const sources = new Set();
   for (const file of touched) {
     if (file.startsWith(CONTRACTS)) continue;
     const before = imported.get(file) ?? importedFrom(file);
     pruneImports(file);
     const after = importedFrom(file);
-    // A touched file too: it was pruned before this caller stopped reading it.
     for (const [name, src] of before) if (!after.has(name) && src) sources.add(src);
   }
   for (const file of touched) if (file.startsWith(CONTRACTS)) pruneImports(file);
-  // A re-export kept at plan time for an importer whose read then moved to contracts serves no one, once that import is gone.
   for (const [file, ch] of result.changes.files) if (ch.exports.size) pruneReExports(file, ch.exports, (name) => importersOf(file, name));
   for (const src of sources) {
     const was = readFileSync(src, 'utf8');
@@ -1180,15 +1017,9 @@ function write(result) {
   return touched;
 }
 
-/**
- * The other files that import `name` from `file`, the files a re-export of it must keep serving. A relative or `@/`
- * import counts only when it resolves to `file` (two apps' `schemas.ts` are not one); a package import by its module name.
- */
 function importersOf(file, name) {
   const stem = basename(file).replace(/\.tsx?$/, '');
   try {
-    // Only code files are read (a README that names it is no importer), and a failure is thrown, never read as "no
-    // importer": a swallowed parse error once deleted schemas still read.
     return execFileSync('git', ['grep', '-l', '-w', name, '--', 'apps', 'packages', 'services'], {
       cwd: REPO,
       encoding: 'utf8',
@@ -1199,16 +1030,11 @@ function importersOf(file, name) {
         (f) => /\.(c|m)?[jt]sx?$/.test(f) && !f.endsWith('.d.ts') && join(REPO, f) !== file && importsFile(join(REPO, f), file, stem, name),
       );
   } catch (e) {
-    // git grep exits 1 when nothing matches: that alone is "no importer".
     if (e.status === 1 && !e.stdout) return [];
     throw e;
   }
 }
 
-/**
- * True when `from` imports `name` from `file`: by name, as a member it reads through `import * as ns`, or by
- * `export { name } from`. A relative or `@/` module counts when it resolves to `file`; a package one by its last segment `stem`.
- */
 export function importsFile(from, file, stem, name) {
   const app = from.match(/^(.*\/apps\/[^/]+)\//)?.[1];
   const isFile = (spec) =>
@@ -1221,8 +1047,6 @@ export function importsFile(from, file, stem, name) {
   try {
     return importsBy(load(from), isFile, name);
   } finally {
-    // Read once and let go: a common name is in thousands of files, and keeping each parse took the run past 2.5 GB
-    // (project-state#3674). Nothing holds this parse's nodes; a later load parses the file again.
     forget(from);
   }
 }
@@ -1255,19 +1079,12 @@ function importsBy(p, isFile, name) {
   return false;
 }
 
-/**
- * A caller's hand schema, once no call parses with it: each type read from it (`z.infer<typeof s>`, `z.output<...>`)
- * becomes the record's (`ProcedureOutput<typeof RECORD>`), and a re-export of it no other file imports is dropped, so
- * the copy is left with no reader and the dead-code step deletes it. A schema two records parsed with stays.
- */
 function retype(file, schemas) {
   forget(file);
   const p = load(file);
   const edits = [];
   let used = false;
   const importers = (name) => importersOf(file, name);
-  // A schema the file still reads as a value (another call, a parse, a field of another schema) still says what its type
-  // is: only one read by nothing but its moved call becomes that call's answer.
   const valueReads = (name) => {
     let n = 0;
     walk(p.program, (node, parent) => {
@@ -1300,7 +1117,6 @@ function retype(file, schemas) {
       return false;
     });
   }
-  // `export { schema }` / `export { schema as x }` that nothing else imports.
   const retyped = new Set([...schemas].filter(([schema, recs]) => recs.size === 1 && !kept.has(schema)).map(([schema]) => schema));
   for (const stmt of p.program.body) {
     if (stmt.type !== 'ExportNamedDeclaration' || stmt.declaration || stmt.source) continue;
@@ -1319,11 +1135,6 @@ function retype(file, schemas) {
   forget(file);
 }
 
-/**
- * A schema value with nothing to run but zod: a name, a member of one, a literal, an object, array or function of such,
- * and calls on `z` or on a top-level const that is itself such a schema (`z.object({...})`, `ref.nullable()`).
- * Removing one nobody reads changes nothing.
- */
 function pureSchema(n, schemas = new Set(['z'])) {
   const pure = (x) => pureSchema(x, schemas);
   if (!n) return true;
@@ -1360,12 +1171,6 @@ function pureSchema(n, schemas = new Set(['z'])) {
   }
 }
 
-/**
- * Removes the file's own top-level schema consts no one reads any more: a call that moved to its record no longer
- * passes the answer schema it was handed, and the const that held it is left behind. Only a single declaration whose
- * value is a pure schema goes, and again while removing one leaves another unread; an exported one no other file
- * imports loses its `export` while its own file still reads it.
- */
 export function pruneSchemas(file) {
   for (;;) {
     forget(file);
@@ -1377,8 +1182,6 @@ export function pruneSchemas(file) {
         ? stmt.declarations[0]
         : undefined;
     };
-    // The file's own schema consts, to a fixpoint: a const built on another (`ref.nullable()`) is one too, and so is one
-    // built on a schema it imports by a schema's name (`decimalSchema.nullable()`): reading a binding runs nothing.
     const schemas = new Set(['z']);
     for (const top of p.program.body)
       if (top.type === 'ImportDeclaration')
@@ -1394,12 +1197,10 @@ export function pruneSchemas(file) {
       }
     }
     for (const top of p.program.body) {
-      // An exported one counts only once no other file imports it: its importers were the calls that moved.
       const exported = top.type === 'ExportNamedDeclaration' && top.declaration;
       const stmt = exported ? top.declaration : top;
       if (stmt.type !== 'VariableDeclaration' || stmt.kind !== 'const' || stmt.declarations.length !== 1) continue;
       const d = stmt.declarations[0];
-      // A zod call or an alias of a name, never a function or a literal: those may be an entry a framework reads.
       const kind = d.init?.type;
       if (d.id.type !== 'Identifier' || !/^(CallExpression|Identifier|MemberExpression)$/.test(kind ?? '') || !pureSchema(d.init, schemas))
         continue;
@@ -1413,14 +1214,8 @@ export function pruneSchemas(file) {
   }
 }
 
-/** A literal, or one read `as const`. */
 const plain = (n) => n?.type === 'Literal' || (n?.type === 'TSAsExpression' && n.expression.type === 'Literal');
 
-/**
- * The consts only the moved calls read: a router's procedure builder (`scopedProcedure('admin:read', guards)`), the
- * literal guard object it took, or a caller's literal list a removed schema enumerated (`['a', 'b'] as const`). A name
- * read anywhere else in the file, or exported, stays.
- */
 export function pruneBuilders(file) {
   for (;;) {
     forget(file);
@@ -1447,7 +1242,6 @@ export function pruneBuilders(file) {
   }
 }
 
-/** Each name a file imports from a file of its own app (`./x`, `@/x`), with that file. */
 export function importedFrom(file) {
   forget(file);
   const p = load(file);
@@ -1460,7 +1254,6 @@ export function importedFrom(file) {
       spec.startsWith('@/') && app ? resolveRelative(join(app, 'src', 'x.ts'), `./${spec.slice(2)}`) : resolveRelative(file, spec);
     for (const sp of stmt.specifiers ?? []) {
       out.set(sp.local.name, src);
-      // `import * as s`: each member read (`s.disputeSchema`) is an import of its own, so a schema whose last reader moved is seen.
       if (sp.type === 'ImportNamespaceSpecifier')
         walk(p.program, (n) => {
           if (n.type === 'MemberExpression' && !n.computed && n.object.type === 'Identifier' && n.object.name === sp.local.name)
@@ -1471,10 +1264,6 @@ export function importedFrom(file) {
   return out;
 }
 
-/**
- * Drops from a file's `export { ... }` each of `names` (as written: `x` or `type x`) that `importers(name)` says no
- * other file imports any more; the statement goes when it keeps none.
- */
 export function pruneReExports(file, names, importers) {
   forget(file);
   const p = load(file);
@@ -1495,7 +1284,6 @@ export function pruneReExports(file, names, importers) {
   forget(file);
 }
 
-/** Removes named import specifiers a file no longer reads (only those: a side-effect import stays). */
 export function pruneImports(file) {
   forget(file);
   const p = load(file);
@@ -1521,11 +1309,6 @@ export function pruneImports(file) {
   }
 }
 
-/**
- * A service the door now serves in Rust: its TypeScript router, read from the commit before it was deleted, gives each
- * record's schemas (the door's inputs were generated from them, and its answers are replayed against them), written back
- * for this run only and deleted after it.
- */
 function withRouterFrom(opts, fn) {
   if (!opts.fromRev) return fn();
   const dir = join(REPO, 'services', opts.service);
@@ -1538,21 +1321,11 @@ function withRouterFrom(opts, fn) {
   }
 }
 
-/**
- * A service whose Rust port is in flight: its crate is on the tree beside its TypeScript service (the port's switch deletes
- * the TypeScript). Rewriting its TypeScript router now makes the port's next slice port a moving target, and one PR edit
- * both (J-agents-01 had to). Refused by name, before anything is read or written; null when the codemod may run. A
- * service the door already serves (`--from-rev`, its TypeScript gone) is not in flight.
- */
 export function portInFlight(service, root = REPO) {
   if (!existsSync(join(root, 'crates', service)) || !existsSync(join(root, 'services', service))) return null;
   return `${service}'s Rust port is in flight (crates/${service} is beside services/${service}): the codemod does not rewrite its TypeScript router while it is. Move only its callers with --callers-only, or leave its calls by name; once its switch deletes services/${service}, run this with --door and --from-rev, as for svc-academy.`;
 }
 
-/**
- * Whether this run may go, as `{ code, why }` when it may not: a service mid-port runs only with --callers-only, and
- * --callers-only only for a service mid-port (anything else takes the whole run, router and all).
- */
 export function portRefusal(opts, root = REPO) {
   const inFlight = portInFlight(opts.service, root);
   if (inFlight && !opts.callersOnly) return { code: 3, why: inFlight };
@@ -1561,12 +1334,10 @@ export function portRefusal(opts, root = REPO) {
   return null;
 }
 
-/** The files of `files` inside a service or its crate (`services/svc-*`, `crates/svc-*`), which a callers-only run never touches. */
 export function serviceFiles(files, root = REPO) {
   return files.filter((f) => /^(services|crates)\/svc-[^/]+\//.test(relative(root, resolve(root, f))));
 }
 
-/** A callers-only run that would touch a service or its crate stops, naming the files. */
 export function holdCallersOnly(files, root = REPO) {
   const bad = serviceFiles(files, root);
   if (bad.length)
@@ -1588,16 +1359,13 @@ function main() {
 function report(opts) {
   const planned = plan(opts);
   const result = build(opts, planned);
-  // The router read from history is not written back: only contracts and the callers change.
   if (opts.fromRev) for (const f of result.changes.files.keys()) if (f.startsWith(planned.serviceDir)) result.changes.files.delete(f);
   const summary = {
     service: opts.service,
-    // A call named by a `? :` or a closed set is one site per value, and one call.
     sites: new Set(planned.sites.map((s) => s.node)).size,
     records: result.done.map((r) => r.name),
     existing: planned.existing.map((e) => e.name),
     rewritten: new Set([...result.done, ...planned.existing].flatMap((r) => r.sites.map((s) => s.node))).size,
-    // Each moved call's path and the files its callers are in (run.mjs leaves a path whose caller then fails the typecheck).
     moved: [...result.done, ...planned.existing].map((r) => ({
       path: r.path,
       record: r.name,

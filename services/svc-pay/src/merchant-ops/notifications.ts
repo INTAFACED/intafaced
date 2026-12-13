@@ -15,16 +15,9 @@ export interface NewNotification {
   readonly body?: string;
   readonly subjectType?: string;
   readonly subjectId?: string;
-  /** Same key = same notification; a retried producer adds nothing. */
   readonly dedupeKey?: string;
 }
 
-/**
- * The producer door for other streams (W1 approvals, W5 halts, ...). Records the
- * notice on the business's feed, idempotent on `dedupeKey`; whether a person sees
- * it is that person's own preference, applied when they read (`NotificationService`).
- * Returns the new id, or null when it was a repeat.
- */
 export async function recordMerchantNotification(sql: Queryable, n: NewNotification): Promise<string | null> {
   const rows = await sql<Array<{ id: string }>>`
     INSERT INTO pay.merchant_notifications (merchant_id, kind, title, body, subject_type, subject_id, dedupe_key)
@@ -37,7 +30,6 @@ export async function recordMerchantNotification(sql: Queryable, n: NewNotificat
 export class NotificationService {
   constructor(private readonly sql: Sql) {}
 
-  /** The caller's own view of the feed: a notice whose kind the caller turned off is left out. */
   private shown(caller: MerchantCaller) {
     return this.sql`NOT EXISTS (
       SELECT 1 FROM pay.merchant_notification_preferences p
@@ -100,7 +92,6 @@ export class NotificationService {
     return { unread: rows[0]!.n };
   }
 
-  /** Mark specific notifications read. An id that is not this merchant's refuses exactly like one that does not exist. */
   async markRead(caller: MerchantCaller, ids: string[]) {
     assertPermission(caller, 'notifications.read');
     const unique = [...new Set(ids)];
@@ -123,7 +114,6 @@ export class NotificationService {
     return { marked: updated.length };
   }
 
-  /** Every kind, with the caller's own choice or the on-by-default. */
   async preferences(caller: MerchantCaller) {
     assertPermission(caller, 'notifications.read');
     const rows = await this.sql<Array<{ kind: string; in_app: boolean; threshold: string | null; updated_by: string; updated_at: Date }>>`
@@ -147,7 +137,6 @@ export class NotificationService {
     if (input.threshold != null && input.kind !== 'limit_threshold')
       throw new MerchantOpsError('pay.notification_threshold_unsupported', 'bad_request');
     const threshold = input.threshold ?? null;
-    // The current choice and its history row commit together, so the history never misses a change.
     await this.sql.begin(async (tx) => {
       await tx`
         INSERT INTO pay.merchant_notification_preferences (merchant_id, user_id, kind, in_app, threshold, updated_by)
@@ -161,12 +150,10 @@ export class NotificationService {
     return (await this.preferences(caller)).find((p) => p.kind === input.kind)!;
   }
 
-  /** Every change to the caller's own preferences, newest first: what was set and when. Changes before migration 0130 are not recorded. */
   async preferenceHistory(caller: MerchantCaller, input: { limit?: number | undefined; cursor?: string }) {
     assertPermission(caller, 'notifications.read');
     const limit = requireLimit(input.limit);
     const after = decodeCursor(input.cursor);
-    // A key past bigint would fail inside Postgres; refuse it here by name like any other forged cursor.
     if (after && !(/^[0-9]{1,19}$/.test(after.key) && BigInt(after.key) <= 9223372036854775807n))
       throw new MerchantOpsError('pay.cursor_invalid', 'bad_request');
     const sql = this.sql;

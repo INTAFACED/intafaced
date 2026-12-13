@@ -4,17 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { z } from 'zod';
 
-/**
- * Migration runner for the `identity` schema.
- *
- * Runs as the schema's OWNER, which holds no database-level CREATE, so a
- * migration that strays outside `identity` fails here rather than in prod (§2).
- *
- * Schema-scoped `pg_advisory_xact_lock` serializes tracking-table bootstrap
- * and every per-file up/down decision across concurrent processes. Each file's
- * DDL and tracking row write (including first-run bootstrap) commit or roll
- * back together in one transaction.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const defaultMigrationsDir = join(here, '..', 'drizzle');
 const LOCK_KEY = 'identity.__migrations';

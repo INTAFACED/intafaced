@@ -1,7 +1,3 @@
-//! The operator's loan book (`ops/loan-book.ts`): counts, principal per asset, and bands at the thresholds stored on
-//! each loan at open, not the live product row. A loan whose asset has no usable mark is `unpriced`, never healthy.
-//! It reads; it never seizes.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::Json;
@@ -15,7 +11,6 @@ use super::service::{accepted_marks, backlog, collateral_of, ltv_bps};
 use crate::errors::Refusal;
 use crate::spaces::space::{pg, with};
 
-/// `bandAtOpeningThresholds`: the cut `planLiquidation` uses, without the grace demotion; a boundary is the higher band.
 pub fn band(ltv: i64, margin_call: i64, liquidation: i64) -> &'static str {
     if ltv < margin_call {
         "healthy"
@@ -34,7 +29,6 @@ struct Row {
     liquidation: Option<i64>,
 }
 
-/// `readLoanBook`.
 pub fn read(d: &Deps<'_>, now: Instant) -> Result<Json, Refusal> {
     let rows = with(d.store, |c| {
         c.query(
@@ -66,7 +60,6 @@ pub fn read(d: &Deps<'_>, now: Instant) -> Result<Json, Refusal> {
     for r in &open {
         loans.push(with(d.store, |c| loan(c, &r.id))?);
     }
-    // Marks per quote asset, each asked once with every asset its loans name (insertion order, as a JS Set keeps it).
     let mut quotes: Vec<(String, Vec<String>)> = Vec::new();
     for l in &loans {
         if !quotes.iter().any(|(q, _)| *q == l.quote_asset_id) {

@@ -1,0 +1,37 @@
+import { VenueRefusalError, type AsOf, type UserVenueFill } from './user-venue.js';
+
+export interface UserVenueFillsPage extends AsOf<readonly UserVenueFill[]> {
+  readonly more?: boolean;
+}
+
+export async function readFillPages(
+  venueId: string,
+  page: (since: Date) => Promise<UserVenueFillsPage>,
+  since: Date,
+): Promise<AsOf<readonly UserVenueFill[]>> {
+  const seen = new Map<string, UserVenueFill>();
+  let from = since;
+  let first: UserVenueFillsPage | null = null;
+  for (;;) {
+    const answer = await page(from);
+    first ??= answer;
+    let last = from.getTime();
+    let added = 0;
+    for (const f of answer.value) {
+      last = Math.max(last, f.filledAt.getTime());
+      if (seen.has(f.fillId)) continue;
+      seen.set(f.fillId, f);
+      added += 1;
+    }
+    if (answer.more !== true) break;
+    if (added === 0 || last === from.getTime())
+      throw new VenueRefusalError({
+        venueId,
+        code: 'venue_rejected',
+        detail: `a full page of fills at ${from.toISOString()}: cannot page past them`,
+      });
+    from = new Date(last);
+  }
+  const value = [...seen.values()].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
+  return { venueId: first.venueId, asOf: first.asOf, value, ...(first.reportedAt !== undefined ? { reportedAt: first.reportedAt } : {}) };
+}

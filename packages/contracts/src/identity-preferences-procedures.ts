@@ -12,9 +12,6 @@ import { favoritesPreferenceSchema } from './favorites-preferences.js';
 import { socialSettingsPreferenceSchema } from './social-settings-preferences.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `preferences.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const TRADE_VIEWS_NAMESPACE = 'trade.views' as const;
@@ -147,7 +144,7 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
     desk_sorts_holds: { at: 'output|11.value.sorts', says: 'too many tables' },
   },
   samples: [
-    { verdict: 'accept', input: { namespace: 'USDC' } },
+    { verdict: 'accept', input: { namespace: 'trade.desk.layouts' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

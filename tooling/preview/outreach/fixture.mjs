@@ -1,12 +1,3 @@
-/**
- * In-memory stand-in for svc-ops outreach, identity founder login and account
- * controls, for the local click-through preview only.
- *
- * One store feeds both sides: an enquiry sent from the public questionnaire
- * appears in the founder CRM. Every reply is parsed with the shared contract
- * schemas, so the preview refuses to show a shape the real services could not
- * send. Nothing here is persisted, emailed or deployed; all people are test data.
- */
 import { createHash, randomUUID } from 'node:crypto';
 
 const DAY = 86_400_000;
@@ -22,32 +13,24 @@ export class FixtureError extends Error {
   }
 }
 
-/**
- * `notifyConfigured` mirrors svc-ops' notification link (notifyUrl plus a secret
- * of 32+ characters, notification-client.ts). It is a configuration dependency,
- * not email. Launch has it configured, so that is the default here: erasure
- * then completes the way production does (one pending submission notification
- * is cleared per advance, records are removed on the last). Pass false to see
- * the unconfigured path, where erasure stays pending_notify.
- */
 export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfigured = true } = {}) {
   const iso = (offset = 0) => new Date(clock() + offset).toISOString();
-  const contacts = new Map(); // id -> { record, revision }
-  const aliases = new Map(); // merged contact id -> canonical id
-  const submissions = new Map(); // id -> { record, token, expiresAt, initialContact, firstCompletedAt, deliveries }
+  const contacts = new Map();
+  const aliases = new Map();
+  const submissions = new Map();
   const opportunities = new Map();
-  const organisations = new Map(); // id -> crmOrganisation
-  const activities = new Map(); // opportunity id -> []
-  const tasks = []; // crmWorkflowTask
+  const organisations = new Map();
+  const activities = new Map();
+  const tasks = [];
   const messages = [];
   const audits = [];
   const campaigns = new Map();
   const mappings = new Map();
-  const reviews = new Map(); // canonical contact id -> retention review
-  const erasures = new Map(); // intent id -> status
-  const erasureScopes = new Map(); // intent id -> { contactIds, submissionIds, opportunityIds, organisationIds }
-  const replies = new Map(); // `${scope}:${requestId}` -> { input, data }
-  const controls = new Map(); // `${area}:${userId}` -> { version, restricted, history }
+  const reviews = new Map();
+  const erasures = new Map();
+  const erasureScopes = new Map();
+  const replies = new Map();
+  const controls = new Map();
 
   const canonical = (contactId) => aliases.get(contactId) ?? contactId;
   const contact = (contactId) => contacts.get(contactId)?.record;
@@ -169,7 +152,6 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
       continuationExpiresAt: saved.expiresAt,
     });
 
-  // Public questionnaire API, mirroring svc-ops crm.ts capture/resume/answer/addInterests.
   const publicApi = {
     capture(raw) {
       const input = c.outreachCaptureInputSchema.parse(raw);
@@ -177,7 +159,6 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
         const at = iso();
         const contactId = randomUUID();
         const submissionId = randomUUID();
-        // Like svc-ops crm.ts capture: a named organisation becomes a record linked to the contact.
         const organisationId = input.contact.organisationName ? randomUUID() : null;
         if (organisationId)
           organisations.set(
@@ -276,12 +257,8 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
     },
   };
 
-  // Newest first; reversing insertion order first keeps same-millisecond seeds newest first too.
   const visible = () => [...opportunities.values()].reverse().sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  // Like svc-ops listOpportunities: the search is literal, case-insensitive, on name or email.
   const hit = (who, query) => who.name.toLowerCase().includes(query) || who.email.toLowerCase().includes(query);
-  // The contacts merged into this one, oldest merge first (svc-ops orders by alias created_at).
-  // A contact in any erasure intent (pending or complete) is never found or named through an alias, like the svc-ops NOT EXISTS clause.
   const inErasureIntent = (contactId) => [...erasureScopes.values()].some((scope) => scope.contactIds.includes(contactId));
   const mergedAway = (canonicalContactId) =>
     [...aliases]
@@ -295,11 +272,9 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
       (!input.audience || row.audience === input.audience) &&
       (!input.stage || row.stage === input.stage) &&
       (!input.ownerUserId || row.ownerUserId === input.ownerUserId) &&
-      // A merged-away contact's name or email finds the enquiry that now sits under the surviving contact.
       (!query || hit(who, query) || mergedAway(row.contactId).some((old) => hit(old, query)))
     );
   };
-  // Only when the visible contact does not match itself: the old name the search came through, so the row can say "also: ...".
   const aliasMatch = (row, query) => {
     if (!query || hit(contact(row.contactId), query.toLowerCase())) return null;
     const old = mergedAway(row.contactId).find((value) => hit(value, query.toLowerCase()));
@@ -328,14 +303,12 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
     return controls.get(key);
   }
 
-  // svc-ops privacy.ts assertContactWritable: a contact in an erasure intent takes no further privacy action.
   function assertContactWritable(contactId) {
     for (const [intentId, scope] of erasureScopes)
       if (scope.contactIds.includes(contactId))
         throw new FixtureError(erasures.get(intentId).status === 'complete' ? 'ops.crm.contact_erased' : 'ops.crm.erasure_pending', 409);
   }
 
-  // svc-ops crm_apply_erasure: runs once every submission notification is cleared.
   function applyErasure(scope) {
     for (const id of scope.opportunityIds) {
       opportunities.delete(id);
@@ -352,7 +325,6 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
     reviews.delete(scope.contactIds[0]);
   }
 
-  // svc-ops task(): cancel the pending next-action task, then open one for the opportunity's current next action and owner.
   function replaceNextActionTask(opportunity, replace) {
     for (const row of tasks)
       if (row.task.opportunityId === opportunity.id && row.kind === 'next_action' && row.task.status === 'pending') {
@@ -380,13 +352,11 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
     }
   }
 
-  // Founder procedures, keyed by the edge path after /api/<module>/trpc/.
   const founderApi = {
     'auth.login': () => ({
       userId: NITRO,
       accessToken: 'test-founder-access-token',
       refreshToken: 'test-founder-refresh-token',
-      // The console refuses sessions longer than four hours.
       expiresAt: iso(4 * 3_600_000 - 60_000),
     }),
     'auth.logout': () => ({ signedOut: true }),
@@ -477,12 +447,10 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
         const next = bump(input.opportunityId, input.expectedRevision);
         activity(next.id, { kind: 'operator', userId: NITRO }, 'assigned', null, input.ownerUserId);
         const reassigned = saveOpportunity({ ...next, ownerUserId: input.ownerUserId });
-        // Like svc-ops assign: the pending next-action task is replaced by one owned by the new owner.
         replaceNextActionTask(reassigned, { requestId: input.requestId, reason: 'Founder reassigned the opportunity' });
         return reassigned;
       });
     },
-    // Like svc-ops updateNextAction: only the next action changes. No stage, no reason; the pending task is replaced.
     'outreach.updateNextAction': (raw) => {
       const input = c.crmNextActionInputSchema.parse(raw);
       return remember(NITRO, input.requestId, input, () => {
@@ -673,13 +641,11 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
       const input = c.crmQueueMessageInputSchema.parse(raw);
       return remember(NITRO, input.requestId, input, () => {
         const opportunity = bump(input.opportunityId, input.expectedRevision);
-        // Mail is not configured in the preview, so a queued message honestly stays unconfigured.
         const message = c.crmMessageSchema.parse({
           id: randomUUID(),
           opportunityId: opportunity.id,
           submissionId: opportunity.submissionId,
           kind: input.kind,
-          // Founder-only, like svc-ops: served by outreach.listMessages and the queue receipt, never by a public route.
           staffText: input.staffText,
           actorUserId: NITRO,
           status: 'unconfigured',
@@ -878,8 +844,6 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
         if (preview.snapshot !== input.snapshot || preview.canonicalRevision !== input.expectedCanonicalRevision)
           throw new FixtureError('ops.crm.erasure_snapshot_changed', 409);
         const ids = cluster(input.canonicalContactId);
-        // Like svc-ops createIntent: the request is recorded and records stay in place
-        // until every submission's notification erasure is cleared (see privacyAdvance).
         const scope = {
           contactIds: ids,
           submissionIds: preview.submissionIds,
@@ -911,13 +875,11 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
       return remember(NITRO, input.requestId, input, () => {
         const current = erasures.get(input.intentId);
         if (current.revision !== input.expectedRevision) throw new FixtureError('ops.crm.revision_conflict', 409);
-        // svc-ops advanceIntent: without the notification link the intent stays pending_notify.
         if (!notifyConfigured) {
           const stuck = c.crmErasureStatusSchema.parse({ ...current, revision: current.revision + 1, code: UNCONFIGURED });
           erasures.set(stuck.intentId, stuck);
           return stuck;
         }
-        // One submission notification is cleared per advance; the last one applies the erasure.
         const pendingSubmissionCount = Math.max(0, current.pendingSubmissionCount - 1);
         const done = pendingSubmissionCount === 0;
         const next = c.crmErasureStatusSchema.parse({
@@ -947,10 +909,6 @@ export function createOutreachFixture(c, clock = () => Date.now(), { notifyConfi
   return { publicApi, founderApi, contacts, opportunities, submissions };
 }
 
-/**
- * Seeds the CRM through the same public calls a visitor makes, so every row has
- * a real submission behind it. Names and emails are visibly test data.
- */
 export function seedTestEnquiries(fixture) {
   const { publicApi, founderApi } = fixture;
   const token = () => randomUUID().replaceAll('-', '').padEnd(42, 'A').slice(0, 42) + 'A';
@@ -1055,6 +1013,5 @@ export function seedTestEnquiries(fixture) {
     },
   ]);
   stage(partner, 'closed', { closedDisposition: 'declined', closingEvidenceRef: 'test-data-note', nextAction: null });
-  // Same email as Test Investor A, so the duplicate-merge screen has one real case.
   enquire({ name: 'Test Investor A', email: 'test.investor.a@example.invalid', interests: ['trader'] }, []);
 }

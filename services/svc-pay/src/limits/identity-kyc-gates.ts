@@ -4,18 +4,10 @@ import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedu
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { IdentityReadOptions } from './identity-get.js';
 
-/** The customer's live KYC capabilities from svc-identity (`kyc.gates.read`). Omitted until wired. */
 export type KycGatesOf = (userId: string) => Promise<KycGatesOutput>;
 
 const DEFAULT_TIMEOUT_MS = 2_000;
 
-/**
- * Reads the customer's live KYC capabilities per withdrawal from svc-identity's `kyc.gates.read`
- * (`IDENTITY_KYC_GATES_READ`), service-authenticated like every other internal read. Nothing is cached or copied.
- *
- * Every failure THROWS (transport, timeout, non-2xx, off-contract body, or body for another user); the guard
- * composer maps any throw to `pay.guard_unavailable`, failing closed.
- */
 export function createIdentityKycGatesClient(options: IdentityReadOptions): KycGatesOf {
   if (!options.internalSecret.trim()) throw new Error('identity KYC gates client needs the internal service secret');
   const fetchImpl = options.fetchImpl ?? fetch;

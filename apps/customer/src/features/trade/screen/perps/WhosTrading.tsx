@@ -8,11 +8,6 @@ import { useDeskPlace, useScrolledTo } from './places';
 
 const utc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
-/**
- * The market details panel's Who's trading tab, market analytics on the desk (J-cex-spot-14 #9): in a named window, what takers bought and sold of this market, the difference between them,
- * how many trades each side started and the price range, computed by svc-trade from the venue's public trade tape on
- * each read. A window always named; a refusal in its own words, never a figure made up.
- */
 export function WhosTrading({ market }: { market: VenueMarket }) {
   const { t } = marketAnalyticsCopy.useCopy();
   const words = assetCopy.useCopy().t;

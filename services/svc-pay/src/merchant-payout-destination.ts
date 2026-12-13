@@ -2,31 +2,7 @@ import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import { assertPayoutDestinationKind, DestinationKindError } from './payout-destination.js';
 
-/**
- * Persisted merchant payout destination — the ref a later `payoutSettlement`
- * must already have BEFORE `withdrawHold`.
- *
- * Shape + kind go through `assertPayoutDestinationKind` (IBAN / IFSC / EVM).
- * This file does not live-wire `bank-payout` (that adapter stays `mode: absent`)
- * and does not invent a PSP.
- *
- * A destination is in one of three states (J-merchant-02 #5):
- * - `unverified`: saved by the owner (`merchant.payoutDestinations.add`) or by a
- *   payout before D-142. `require` refuses it (`pay.payout_destination_unverified`).
- * - `held`: verified with a fresh step-up, waiting out the hold. Stored FAIL
- *   CLOSED as `verified = false` with `verified_at` and `activates_at` set
- *   (`verified_at + PAY_DESTINATION_HOLD_SECONDS`), so code that reads only
- *   `verified` (an older build, a rollback) never pays it. `require` refuses
- *   it (`pay.payout_destination_held`) until then.
- * - `active`: `verified = true`. A held row is flipped to `verified = true`
- *   lazily, under its row lock, once `activates_at` has passed (on require,
- *   read, the change transaction and the list), the way a pending change is
- *   promoted. `seedVerified` (test and recovery seam) writes it active at once.
- * Unverified is `verified = false AND activates_at IS NULL`.
- * Settlement payout never calls a writer.
- */
-
-export const PAY_PAYOUT_DESTINATION_MISSING = 'pay.payout_destination_missing' as const;
+const PAY_PAYOUT_DESTINATION_MISSING = 'pay.payout_destination_missing' as const;
 
 export class PayoutDestinationMissingError extends Error {
   readonly code = PAY_PAYOUT_DESTINATION_MISSING;
@@ -36,10 +12,9 @@ export class PayoutDestinationMissingError extends Error {
   }
 }
 
-export const PAY_PAYOUT_DESTINATION_UNVERIFIED = 'pay.payout_destination_unverified' as const;
-export const PAY_PAYOUT_DESTINATION_HELD = 'pay.payout_destination_held' as const;
+const PAY_PAYOUT_DESTINATION_UNVERIFIED = 'pay.payout_destination_unverified' as const;
+const PAY_PAYOUT_DESTINATION_HELD = 'pay.payout_destination_held' as const;
 
-/** The rail's destination is saved but not verified with a step-up. Nothing is paid to it. */
 export class PayoutDestinationUnverifiedError extends Error {
   readonly code = PAY_PAYOUT_DESTINATION_UNVERIFIED;
   constructor(merchantId: string, railId: string) {
@@ -48,7 +23,6 @@ export class PayoutDestinationUnverifiedError extends Error {
   }
 }
 
-/** The rail's destination is verified and still inside its hold. Nothing is paid to it before `activatesAt`. */
 export class PayoutDestinationHeldError extends Error {
   readonly code = PAY_PAYOUT_DESTINATION_HELD;
   constructor(
@@ -61,9 +35,8 @@ export class PayoutDestinationHeldError extends Error {
   }
 }
 
-export const PAY_PAYOUT_DESTINATION_IN_FLIGHT = 'pay.payout_destination_in_flight' as const;
+const PAY_PAYOUT_DESTINATION_IN_FLIGHT = 'pay.payout_destination_in_flight' as const;
 
-/** An unverified row is not replaced while a payout that still names it has not finished (the same rule as remove). */
 export class PayoutDestinationInFlightError extends Error {
   readonly code = PAY_PAYOUT_DESTINATION_IN_FLIGHT;
   constructor(merchantId: string, railId: string) {
@@ -72,9 +45,8 @@ export class PayoutDestinationInFlightError extends Error {
   }
 }
 
-export const PAY_PAYOUT_DESTINATION_CONFLICT = 'pay.payout_destination_conflict' as const;
+const PAY_PAYOUT_DESTINATION_CONFLICT = 'pay.payout_destination_conflict' as const;
 
-/** Two first saves on one rail raced; the row the other one wrote stands, and this one is refused. */
 export class PayoutDestinationConflictError extends Error {
   readonly code = PAY_PAYOUT_DESTINATION_CONFLICT;
   constructor(merchantId: string, railId: string) {
@@ -83,7 +55,6 @@ export class PayoutDestinationConflictError extends Error {
   }
 }
 
-/** A unique violation (two first inserts on one merchant and rail) becomes the typed conflict. */
 async function insertOnce(merchantId: string, railId: string, insert: () => Promise<unknown>): Promise<void> {
   try {
     await insert();
@@ -93,10 +64,9 @@ async function insertOnce(merchantId: string, railId: string, insert: () => Prom
   }
 }
 
-export const PAY_PAYOUT_DESTINATION_NOT_FOUND = 'pay.payout_destination_not_found' as const;
-export const PAY_PAYOUT_DESTINATION_NOT_HELD = 'pay.payout_destination_not_held' as const;
+const PAY_PAYOUT_DESTINATION_NOT_FOUND = 'pay.payout_destination_not_found' as const;
+const PAY_PAYOUT_DESTINATION_NOT_HELD = 'pay.payout_destination_not_held' as const;
 
-/** No destination with this id for this merchant. The same answer as a foreign id. */
 export class PayoutDestinationNotFoundError extends Error {
   readonly code = PAY_PAYOUT_DESTINATION_NOT_FOUND;
   constructor() {
@@ -105,7 +75,6 @@ export class PayoutDestinationNotFoundError extends Error {
   }
 }
 
-/** Cancel is for a hold only: an active destination (with or without a pending change) has none to cancel. */
 export class PayoutDestinationNotHeldError extends Error {
   readonly code = PAY_PAYOUT_DESTINATION_NOT_HELD;
   constructor(merchantId: string, railId: string) {
@@ -114,14 +83,12 @@ export class PayoutDestinationNotHeldError extends Error {
   }
 }
 
-/** What cancelling a hold did: `changed` is false when the destination was already unverified. */
 export type DestinationHoldCancel = { readonly changed: boolean; readonly railId: string; readonly kind: string; readonly ref: string };
 
 export type PayoutDestination = { kind: string; ref: string };
 
 export type DestinationLifecycle = 'unverified' | 'held' | 'active';
 
-/** Unverified, held until `activatesAt`, or active. `activatesAt` is null for a row with no hold to wait out. */
 export function destinationLifecycle(
   row: { verified: boolean; activatesAt: Date | null },
   now: Date,
@@ -131,7 +98,6 @@ export function destinationLifecycle(
   return { state: 'active', activatesAt: null };
 }
 
-/** The state of a stored row from its columns: held is `verified = false` with `activates_at` set (fail closed). */
 export function lifecycleOfColumns(
   row: { verified: boolean; activates_at: Date | null },
   now: Date,
@@ -139,7 +105,6 @@ export function lifecycleOfColumns(
   return destinationLifecycle({ verified: row.verified || row.activates_at !== null, activatesAt: row.activates_at }, now);
 }
 
-/** The payable destination, or the typed refusal for a missing, unverified or held one. */
 function payable(merchantId: string, railId: string, row: DestinationState | null, now: Date): PayoutDestination {
   if (!row) throw new PayoutDestinationMissingError(merchantId, railId);
   const life = destinationLifecycle(row, now);
@@ -153,41 +118,22 @@ export type DestinationPending = { kind: string; ref: string; activatesAt: Date 
 export type DestinationState = {
   kind: string;
   ref: string;
-  /** Verified with a step-up: held (while `activatesAt` is ahead) or active. False only for an unverified row. */
   verified: boolean;
-  /** When a verified row becomes payable. Null: no hold to wait out. Meaningless while unverified. */
   activatesAt: Date | null;
   pending: DestinationPending | null;
 };
 
 export interface DestinationWriter {
-  /** Save the rail's first destination, unverified. Only when the rail has no row. */
   insertUnverified(input: { kind: string; ref: string }): Promise<void>;
-  /**
-   * Replace an unverified row's kind and ref. Never touches a verified row. Refused
-   * (`PayoutDestinationInFlightError`) while a payout still names the old ref, as remove is. The default mark is
-   * cleared: it was the owner's choice of the old address, not of this one.
-   */
   replaceUnverified(input: { kind: string; ref: string }): Promise<void>;
-  /** A new row, verified and held until `activatesAt` (stored `verified = false`, fail closed). */
   insertVerified(input: { kind: string; ref: string; verifiedAt: Date; activatesAt: Date }): Promise<void>;
-  /**
-   * Verify an unverified or held row (with the kind and ref the step-up covered); it is held, again, until
-   * `activatesAt`. Never touches an active row.
-   */
   verifyExisting(input: { kind: string; ref: string; verifiedAt: Date; activatesAt: Date }): Promise<void>;
   stagePending(input: { kind: string; ref: string; activatesAt: Date }): Promise<void>;
 }
 
 export type MerchantPayoutDestinations = {
-  /** Unverified row. Not payable. Not the merchant change procedure. */
   persist(input: { merchantId: string; railId: string; kind: string; ref: string; connection?: Sql }): Promise<PayoutDestination>;
-  /** Payable row for tests and for a payout that must already have a verified dest. */
   seedVerified(input: { merchantId: string; railId: string; kind: string; ref: string; connection?: Sql }): Promise<PayoutDestination>;
-  /**
-   * Active verified destination, promoting a pending change whose hold has passed.
-   * Missing, unverified and held each refuse with their own typed error.
-   */
   require(input: { merchantId: string; railId: string; connection?: Sql }): Promise<PayoutDestination>;
   read(input: { merchantId: string; railId: string; connection?: Sql }): Promise<DestinationState | null>;
   transaction(
@@ -195,16 +141,9 @@ export type MerchantPayoutDestinations = {
     railId: string,
     fn: (row: DestinationState | null, write: DestinationWriter) => Promise<void>,
   ): Promise<void>;
-  /**
-   * Move a held destination back to unverified (`activates_at` and `verified_at` cleared) under its row lock. An
-   * unverified one is left as it is (`changed: false`). An active one, including one whose hold has just passed or
-   * one with a pending change, refuses `PayoutDestinationNotHeldError`. A missing or foreign id refuses
-   * `PayoutDestinationNotFoundError`. Memory ids are `<merchantId>:<railId>`.
-   */
   cancelHold(input: { merchantId: string; destinationId: string }): Promise<DestinationHoldCancel>;
 };
 
-/** Assert kind+shape. Does not register or enable any rail. */
 export function assertPersistableDestination(railId: string, destination: { kind: string; ref: string }): PayoutDestination {
   try {
     assertPayoutDestinationKind(railId, destination);
@@ -238,17 +177,12 @@ function emptyBook(): MerchantPayoutDestinations {
   };
 }
 
-/**
- * Router-test default: assert on persist, never invent a stored ref.
- * A later payout without a dest refuses closed.
- */
 export function assertOnlyPayoutDestinations(): MerchantPayoutDestinations {
   return emptyBook();
 }
 
 type MemoryRow = DestinationState;
 
-/** In-memory store for tests. `require` refuses until a verified row exists. */
 export function memoryPayoutDestinations(clock: () => Date = () => new Date()): MerchantPayoutDestinations {
   const rows = new Map<string, MemoryRow>();
   const key = (merchantId: string, railId: string) => `${merchantId}:${railId}`;
@@ -343,7 +277,6 @@ function toState(row: DestinationSqlRow, now: Date): DestinationState {
   if (row.verified && pending && pending.activatesAt.getTime() <= now.getTime()) {
     return { kind: pending.kind, ref: pending.ref, verified: true, activatesAt: null, pending: null };
   }
-  // Held is stored `verified = false` with `activates_at` set; it is verified all the same.
   return { kind: row.kind, ref: row.ref, verified: row.verified || row.activates_at !== null, activatesAt: row.activates_at, pending };
 }
 
@@ -533,12 +466,10 @@ export class MerchantPayoutDestinationStore implements MerchantPayoutDestination
          FOR UPDATE
       `;
       if (!row) throw new PayoutDestinationNotFoundError();
-      // A verified row is active whatever its activates_at says (a replica with a clock ahead may have promoted it).
       if (row.verified) throw new PayoutDestinationNotHeldError(input.merchantId, row.rail_id);
       const out = { railId: row.rail_id, kind: row.kind, ref: row.ref };
       const life = lifecycleOfColumns(row, this.clock());
       if (life.state === 'unverified') return { ...out, changed: false };
-      // Active (or a hold that has just passed, which the next read promotes): nothing to cancel; nothing written.
       if (life.state === 'active') throw new PayoutDestinationNotHeldError(input.merchantId, row.rail_id);
       const updated = await tx`
         UPDATE pay.merchant_payout_destinations
@@ -550,7 +481,6 @@ export class MerchantPayoutDestinationStore implements MerchantPayoutDestination
            AND verified = false
            AND activates_at IS NOT NULL
       `;
-      // Under the row lock nothing else can change it; a miss means it is no longer held.
       if (updated.count !== 1) throw new PayoutDestinationNotHeldError(input.merchantId, row.rail_id);
       return { ...out, changed: true };
     });
@@ -588,7 +518,6 @@ export class MerchantPayoutDestinationStore implements MerchantPayoutDestination
          AND pending_activates_at IS NOT NULL
          AND pending_activates_at <= ${now}
     `;
-    // A held row whose hold has passed becomes active: only now is `verified` true.
     await sql`
       UPDATE pay.merchant_payout_destinations
          SET verified = true,
@@ -602,10 +531,6 @@ export class MerchantPayoutDestinationStore implements MerchantPayoutDestination
   }
 }
 
-/**
- * Promote every held destination of one merchant whose hold has passed (`verified` becomes true), so the list and the
- * remove guard read the stored truth. The UPDATE takes each row's lock.
- */
 export async function promoteDueHeldDestinations(sql: Sql, merchantId: string, now: Date): Promise<void> {
   await sql`
     UPDATE pay.merchant_payout_destinations

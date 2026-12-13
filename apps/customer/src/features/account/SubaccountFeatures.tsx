@@ -14,11 +14,6 @@ import {
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * Balances by asset and trading-feature switches for one live sub-account (W-security-accounts-06). Balances come from the money
- * services and are not valued; an unreadable service is said so, never shown as empty. Switching a feature records a choice and
- * moves no money.
- */
 export function SubaccountFeatures({ subAccountId }: { subAccountId: string }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();

@@ -1,24 +1,15 @@
-//! Who may post what, as the door decides before the book is read: the recipe gate (`recipe-gate.ts`: a body is
-//! posted only when its module, reason and legs are a registry recipe's) and the caller binding (`caller-binding.ts`:
-//! a proven caller posts only the recipes `caller-allowlist.ts` grants it, in the grant's module). The catalog and the
-//! allowlist are recorded from the TypeScript (`recorded.rs`); the three shapes whose module or reason the caller
-//! chooses are matched here, as `recipe-gate.ts` matches them.
-
 use crate::errors::{self, Failure};
 use crate::posting::recorded::{ALLOWLIST, CATALOG, KEY_REQUIRED, Repeat};
 use crate::posting::rules::{AccountRef, Direction, Entry, PostRequest};
 
-/// `RECIPE_REQUIRED_CODE`.
 pub const RECIPE_REQUIRED: &str = "ledger.recipe_required";
 
-/// `purposeHead`: the purpose up to its first `:` (the raw purpose, untrimmed, as the TypeScript reads it).
 fn purpose_head(purpose: Option<&str>) -> &str {
     purpose
         .filter(|p| !p.is_empty())
         .map_or("", |p| p.split(':').next().unwrap_or(""))
 }
 
-/// `accountRole`: what part of a platform owner's id names its role.
 fn account_role(a: &AccountRef) -> String {
     if a.owner_type == "user" || a.owner_type == "subaccount" {
         return String::new();
@@ -43,7 +34,6 @@ fn account_role(a: &AccountRef) -> String {
     )
 }
 
-/// `legSignature`.
 fn leg_signature(e: &Entry) -> String {
     format!(
         "{}|{}|{}|{}|{}",
@@ -70,7 +60,6 @@ fn two(r: &PostRequest) -> Option<(&Entry, &Entry)> {
     }
 }
 
-/// `matchesFeeCharge`: a person's available credited, house fees debited; module and reason are the caller's.
 fn matches_fee_charge(r: &PostRequest) -> bool {
     two(r).is_some_and(|(a, b)| {
         a.direction == Direction::Credit
@@ -81,7 +70,6 @@ fn matches_fee_charge(r: &PostRequest) -> bool {
     })
 }
 
-/// `matchesFeeSweep`: `token.fee.swept` from any fee pot to the rewards engine.
 fn matches_fee_sweep(r: &PostRequest) -> bool {
     r.module == "token"
         && r.reason == "token.fee.swept"
@@ -93,7 +81,6 @@ fn matches_fee_sweep(r: &PostRequest) -> bool {
         })
 }
 
-/// `matchesRewardPay`: the rewards engine to a person's available, module `token`; the reason is the caller's.
 fn matches_reward_pay(r: &PostRequest) -> bool {
     r.module == "token"
         && two(r).is_some_and(|(a, b)| {
@@ -105,7 +92,6 @@ fn matches_reward_pay(r: &PostRequest) -> bool {
         })
 }
 
-/// `matchesRepeat`.
 fn matches_repeat(rules: &[Repeat], sigs: &[String]) -> bool {
     rules.iter().any(|rule| {
         sigs.len() >= rule.prefix.len() + rule.min_tail
@@ -118,7 +104,6 @@ fn matches_repeat(rules: &[Repeat], sigs: &[String]) -> bool {
     })
 }
 
-/// `catalogRecipe`.
 fn catalog_recipe(r: &PostRequest) -> Option<&'static str> {
     let key = format!("{}::{}", r.module, r.reason);
     let row = CATALOG.iter().find(|row| row.key == key)?;
@@ -133,7 +118,6 @@ fn catalog_recipe(r: &PostRequest) -> Option<&'static str> {
     None
 }
 
-/// `recipeCandidates`: every recipe this body matches, the caller-chosen shapes first.
 pub fn recipe_candidates(r: &PostRequest) -> Vec<&'static str> {
     let mut found = Vec::new();
     if matches_fee_charge(r) {
@@ -153,7 +137,6 @@ pub fn recipe_candidates(r: &PostRequest) -> Vec<&'static str> {
     found
 }
 
-/// `assertKnownRecipePost`.
 pub fn assert_known_recipe(r: &PostRequest) -> Result<(), Failure> {
     if recipe_candidates(r).is_empty() {
         return Err(Failure::ledger(
@@ -167,7 +150,6 @@ pub fn assert_known_recipe(r: &PostRequest) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `grantFor(service, recipe)`: the module the grant requires.
 pub fn grant_for(service: &str, recipe: &str) -> Option<&'static str> {
     ALLOWLIST
         .iter()
@@ -185,14 +167,12 @@ fn modules_for(service: &str) -> Vec<&'static str> {
         .map_or_else(Vec::new, |(_, g)| g.iter().map(|(_, m)| *m).collect())
 }
 
-/// `PostCaller`: the owner of the key that verified, or the name claimed under the shared secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Caller {
     Bound(String),
     Legacy(Option<String>),
 }
 
-/// `BindingViolation['reason']`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
     Unbound,
@@ -210,7 +190,6 @@ impl Why {
     }
 }
 
-/// `BindingViolation`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Violation {
     pub code: &'static str,
@@ -220,7 +199,6 @@ pub struct Violation {
     pub recipe: Option<&'static str>,
 }
 
-/// `judgeCallerPost`: the recipe the caller may post this body as, or the first refusal.
 pub fn judge(caller: &Caller, r: &PostRequest) -> Result<Option<&'static str>, Violation> {
     let service = match caller {
         Caller::Bound(s) => Some(s.as_str()),
@@ -285,7 +263,6 @@ pub fn judge(caller: &Caller, r: &PostRequest) -> Result<Option<&'static str>, V
     }))
 }
 
-/// `violationMessage`.
 fn violation_message(v: &Violation) -> String {
     let service = v.service.as_deref().unwrap_or("null");
     if v.code == errors::CALLER_UNBOUND {
@@ -302,10 +279,6 @@ fn violation_message(v: &Violation) -> String {
     )
 }
 
-/// `applyCallerBinding`: every violation it observes, in order, then the refusal if there is one. A shared-secret post
-/// is counted unbound and still posts, except a key-required recipe once keys are configured; a proven key outside its
-/// allowlist is refused. With `claimed_names_bind` (production posture) a name claimed under the shared secret outside
-/// its allowlist is refused too.
 pub fn apply_binding(
     caller: &Caller,
     r: &PostRequest,

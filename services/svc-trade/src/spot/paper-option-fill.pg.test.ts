@@ -1,12 +1,3 @@
-/**
- * A paper option order fills against its contract's own quote (PG-hard, never skipped).
- *
- * A trader on the desk's Options layout could place and cancel a paper option order, but it never filled: a paper
- * order was recorded with no hold and any fill was refused, so nobody could ever hold a paper option. A buy priced at or
- * above the contract's ask now fills at the ask at once; one below it rests. Nothing is posted to the ledger either way.
- * The figures are TEST fixtures, never product law. The paper options book's full behaviour is in
- * paper-options.money.test.ts; this file reaches it only through `placeOrder`.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,7 +62,6 @@ describe('a paper option order on the desk (PG-hard)', () => {
   beforeEach(async () => {
     await db.sql`TRUNCATE trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     ledger = new MemoryLedger();
-    // The start-up options as index.ts passes them: the contract's TEST quote and a TEST paper starting amount.
     const options = {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,

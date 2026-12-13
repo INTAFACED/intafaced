@@ -9,12 +9,6 @@ import {
 } from '@intafaced/contracts/agents-ops-log-procedures';
 import { IDENTITY_ACCOUNT_DIRECTORY_SEARCH } from '@intafaced/contracts/identity-account-directory-procedures';
 
-/**
- * The agent action log desk's hops, always as the signed-in founder through svc-edge: identity resolves a handle to its
- * account (its own audited search), then svc-agents reads the log, its export or one transcript, writing its own audit
- * row for each read. Nothing is cached or kept here.
- */
-
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -38,7 +32,6 @@ function parseSearchPage(raw: unknown): SearchPage | null {
   return isString(next) || next === null ? { rows, nextCursor: next } : null;
 }
 
-/** Identity pages a handle prefix oldest first; the exact handle is looked for on at most this many pages. */
 const MAX_PAGES = 5;
 
 export type Resolved =
@@ -60,7 +53,6 @@ export async function resolveCustomer(ctx: FounderCallContext, ref: CustomerRefe
     cursor = result.data.nextCursor;
     if (!cursor) return { kind: 'refused', code: 'admin.agents_log_customer_not_found', status: 404 };
   }
-  // More accounts start with this handle than the desk pages through: the account id finds the one meant.
   return { kind: 'refused', code: 'admin.agents_log_handle_too_common', status: 409 };
 }
 
@@ -79,7 +71,6 @@ export function refusalOf(result: Exclude<FounderCallResult<unknown>, { kind: 'o
   }
 }
 
-/** The owner's reason list, read for the form. A blank list is the service's own refusal code. */
 export async function readReasons(
   ctx: FounderCallContext,
 ): Promise<{ kind: 'ok'; reasons: string[] } | { kind: 'refused'; code: string; status: number }> {
@@ -138,7 +129,6 @@ const parseTranscript = (raw: unknown): Json | null =>
 export type AgentsLogAnswer =
   { readonly kind: 'ok'; readonly data: unknown } | { readonly kind: 'refused'; readonly code: string; readonly status: number };
 
-/** One desk action as the founder: the customer reference is resolved first, except for a transcript, which names its action. */
 export async function runAgentsLog(ctx: FounderCallContext, action: AgentsLogAction): Promise<AgentsLogAnswer> {
   if (action.action === 'transcript') {
     const result = await founderRecordRead(

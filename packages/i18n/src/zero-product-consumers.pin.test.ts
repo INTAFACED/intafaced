@@ -3,41 +3,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-/**
- * Honesty pin for infra.i18n.
- *
- * §9 wants every surface keyed. That is not "the catalog exists". Allowlisted
- * consumers are the surfaces that actually resolve keys:
- *
- *   · `svc-notify` — out-of-app channel copy (not a product screen)
- *   · `svc-pay` — payer-visible hosted checkout copy (not a product SPA)
- *   · `svc-ws` — close/error reason keys on the socket path (not a keyed UI)
- *   · `apps/admin` — operator console status / kill-switch / banner copy
- *   · `apps/customer` — the React customer app, which keys its screens through
- *     the catalog (`src/shared/i18n.tsx`, `copy.ts`, `locale.ts`; #4490)
- *   · `svc-p2p` — offer/instrument refuse copy (wire codes, not a keyed UI)
- *   · `svc-bank` — ramp/card wire refusals (dotted key when catalog misses)
- *   · `svc-market` — listing / vendor / commerce refuse copy
- *   · `svc-academy` — curriculum / cert / lobby refuse copy
- *   · `svc-identity` — auth / KYC / rank refuse copy
- *   · `svc-token` — stake / mint / distribute refuse copy
- *   · `svc-ledger` — posting / freeze / recipe refuse copy
- *   · `svc-matching` — operator/public refuse copy on the HTTP inject door
- *   · `svc-edge` — public/proxy refuse copy on the internet door
- *   · `svc-support` — public/ops refuse + KB door copy
- *   · `svc-indexer` — public/read-model refuse + halt door copy (this slice)
- *
- * Other product apps and services must not depend on the package until they
- * key screens in the same PR. Do not loosen the scan to stay green. Do not
- * treat this allowlist as infra.i18n done — 100+ languages is still catalogs,
- * not this slice.
- */
-
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const I18N = '@intafaced/i18n';
 const IMPORT_RE = /['"]@intafaced\/i18n(?:\/[^'"]*)?['"]/;
 
-/** Product UI + product services. Allowlisted dirs already resolve catalog keys. */
 const PRODUCT_ROOTS = ['apps', 'services'] as const;
 const ALLOWED_APP_DIRS = new Set(['admin', 'customer']);
 const ALLOWED_SERVICE_DIRS = new Set([
@@ -95,9 +64,7 @@ function productWorkspaces(): { name: string; dir: string }[] {
       const dir = join(parent, name);
       try {
         if (statSync(join(dir, 'package.json')).isFile()) rows.push({ name: `${root}/${name}`, dir });
-      } catch {
-        /* not a workspace */
-      }
+      } catch {}
     }
   }
   return rows;

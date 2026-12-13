@@ -30,7 +30,6 @@ import { idempotencyConflict } from '../studio/keys.js';
 import { z } from 'zod';
 import { quantRefusal, toTrpc, type QuantCore } from './core.js';
 
-/** `quant.team.*`, mounted from its records (`@intafaced/contracts/quant-team-procedures`). */
 export function teamRoutes(core: QuantCore) {
   const {
     strategies,
@@ -63,7 +62,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** Adds a teammate or changes their permission. A new one counts against the plan's collaborators per strategy. */
     set: mountRecord(
       QUANT_TEAM_SET,
       async ({ input, ctx }) => {
@@ -93,7 +91,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** Removes a teammate: their next request is not found. A run already going is left as it is. */
     remove: mountRecord(
       QUANT_TEAM_REMOVE,
       async ({ input, ctx }) => {
@@ -109,7 +106,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** A time-boxed grant for support to read the source, under `quant.grant:<strategy>:<seq>` (seq: grants the screen read). */
     grant: mountRecord(
       QUANT_TEAM_GRANT,
       async ({ input, ctx }) => {
@@ -137,7 +133,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** The strategies shared with the caller, and the caller's own account id, which an owner adds them by. */
     shared: mountRecord(
       QUANT_TEAM_SHARED,
       async ({ input, ctx }) => {
@@ -165,7 +160,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** A shared strategy as the teammate reads it. Not shared with the caller (or removed) is not found. */
     open: mountRecord(
       QUANT_TEAM_OPEN,
       async ({ input, ctx }) => {
@@ -180,11 +174,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * A teammate's save: a new version of the owner's strategy with the name and note given, under
-     * `quant.team.save:<strategy>:<member>:v<base>`. View only refuses `quant.permission_denied`; another person's live
-     * lock refuses `quant.edit_locked`; saving takes or renews the caller's lock.
-     */
     save: mountRecord(
       QUANT_TEAM_SAVE,
       async ({ input, ctx }) => {
@@ -216,7 +205,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** Takes or renews the edit lock: the owner or an edit teammate. Another person's live lock refuses `quant.edit_locked`. */
     lock: mountRecord(
       QUANT_TEAM_LOCK,
       async ({ input, ctx }) => {
@@ -231,7 +219,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** Lets the caller's own edit lock go. Not holding it changes nothing. */
     unlock: mountRecord(
       QUANT_TEAM_UNLOCK,
       async ({ input, ctx }) => {
@@ -247,7 +234,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** The owner's paper runs of a shared strategy, newest first, as the teammate sees them. */
     paperRuns: mountRecord(
       QUANT_TEAM_PAPER_RUNS,
       async ({ input, ctx }) => {
@@ -275,11 +261,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * A teammate's manual order to the owner's paper run of a shared strategy: without live control it refuses
-     * `quant.permission_denied`, and nothing is sent. With live control it refuses `quant.paper_manual_order_unsupported`:
-     * a paper run trades only by its own rules, so no manual order is ever placed on one. Not shared is not found.
-     */
     order: mountRecord(
       QUANT_TEAM_ORDER,
       async ({ input, ctx }) => {
@@ -305,7 +286,6 @@ export function teamRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** Stops the owner's paper run of a shared strategy: only with live control, else `quant.permission_denied`. */
     stop: mountRecord(
       QUANT_TEAM_STOP,
       async ({ input, ctx }) => {

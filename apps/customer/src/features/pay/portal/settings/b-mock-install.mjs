@@ -1,10 +1,5 @@
-// TEST DATA ONLY. Puts the developers, reports and analytics stand-in in front of the shared portal stand-in.
 import { NOT_MINE, mockContext, createSettingsBMock } from './b-mock.mjs';
 
-/**
- * Registers one handler for the pay and identity services that answers only the procedures these pages call and
- * passes every other request on to whatever was installed before it (Playwright runs the newest route first).
- */
 export async function installSettingsBMock(page, { scenario = 'active', role = 'owner', now = Date.now() } = {}) {
   const ctx = mockContext(scenario, now, { role });
   const mock = createSettingsBMock(ctx);

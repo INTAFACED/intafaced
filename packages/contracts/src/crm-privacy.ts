@@ -46,7 +46,6 @@ export const crmErasureStatusSchema = z
     canonicalContactId: outputId,
     revision,
     status: z.enum(['pending_notify', 'complete']),
-    /** Legacy manual intents remain founder-attributed; automation never impersonates a founder. */
     actorKind: z.enum(['founder', 'system']).default('founder'),
     requestedBy: outputId.nullable(),
     requestedAt: timestamp,
@@ -113,11 +112,9 @@ export const crmRetentionReviewSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['expiresAt'], message: 'Active review must expire within 30 days' });
   });
 
-/** Private founder/MFA operations; no email lookup or public deletion authority. */
 export interface CrmPrivacyContract {
   privacyPreview(context: Context, input: z.infer<typeof crmErasurePreviewInputSchema>): Promise<z.infer<typeof crmErasurePreviewSchema>>;
   privacyBegin(context: Context, input: z.infer<typeof crmErasureBeginInputSchema>): Promise<z.infer<typeof crmErasureStatusSchema>>;
-  /** One bounded remote erasure per call. Identical retries drive the same durable intent and return its current status. */
   privacyAdvance(context: Context, input: z.infer<typeof crmErasureAdvanceInputSchema>): Promise<z.infer<typeof crmErasureStatusSchema>>;
   privacyStatus(context: Context, input: z.infer<typeof crmErasureStatusInputSchema>): Promise<z.infer<typeof crmErasureStatusSchema>>;
   privacyRetentionStatus(context: Context): Promise<z.infer<typeof crmRetentionStatusSchema>>;

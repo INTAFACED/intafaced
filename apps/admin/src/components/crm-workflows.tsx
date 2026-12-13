@@ -40,10 +40,8 @@ const KIND_LABELS: Record<string, string> = {
   call_invitation: 'Call invitation',
   information_request: 'Information request',
 };
-/** Plain label for a task or message kind: "call_invitation" becomes "Call invitation". */
 export const kindLabel = (kind: string) => KIND_LABELS[kind] ?? label(kind);
 const pluralise = (count: number, one: string, many: string) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
-/** "13 Oct 2026" from the shared en-GB formatter, without the time. */
 const dayOnly = (value: string) => date(value).split(',')[0] ?? date(value);
 function groupedAmount(value: string): string {
   const [whole = '0', fraction] = value.split('.');
@@ -51,7 +49,6 @@ function groupedAmount(value: string): string {
   return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
-/** Everything a founder needs to recognise an enquiry at a glance. */
 export type EnquiryBrief = {
   id: string;
   contactId: string;
@@ -104,10 +101,6 @@ function briefFromDetail({ opportunity, contact, organisation, submission }: Enq
     amount: amountOf(opportunity),
   };
 }
-/**
- * The tasks and duplicates responses carry ids only, so names, organisations, audiences and stages come from the
- * enquiry list (newest 200). An id outside that window is fetched from its own enquiry record instead.
- */
 const NO_BRIEFS: EnquiryBrief[] = [];
 function useEnquiryIndex() {
   const { resource } = useResource(
@@ -141,21 +134,15 @@ function useTaskBriefs(opportunityIds: string[]) {
 }
 
 type TaskItem = Result<'listTasks'>['items'][number];
-/** Overdue pending tasks first, then the rest by due date, soonest first. Finished tasks go last. */
 export function sortTasks<T extends { task: { status: string; dueAt: string } }>(items: T[], now = Date.now()): T[] {
   const rank = (item: T) => (item.task.status !== 'pending' ? 2 : Date.parse(item.task.dueAt) < now ? 0 : 1);
   return [...items].sort((a, b) => rank(a) - rank(b) || Date.parse(a.task.dueAt) - Date.parse(b.task.dueAt));
 }
-/**
- * "2 days overdue", "Overdue today" or "Due in 3 days"; null for tasks that are no longer pending. The words come from
- * lib/crm-due, the same wording the enquiry list and the open enquiry use.
- */
 export function dueText(task: { status: string; dueAt: string }, now = Date.now()): { text: string; overdue: boolean } | null {
   if (task.status !== 'pending') return null;
   const due = describeDue(task.dueAt, now);
   return due.overdue ? { text: due.overdue, overdue: true } : { text: due.when, overdue: false };
 }
-/** Inline hint under a date field; a past date is still allowed. */
 export function PastDateWarning({ value, now = Date.now() }: { value: string; now?: number }) {
   if (!value || Number.isNaN(Date.parse(value)) || Date.parse(value) >= now) return null;
   return (
@@ -164,13 +151,8 @@ export function PastDateWarning({ value, now = Date.now() }: { value: string; no
     </small>
   );
 }
-/**
- * Close Tools and Reports on Escape or an outside click, so an opened menu never lingers over the page. The workspace calls it
- * once, so it works in every view (the Reports menu is only on some of them, Tools is on all).
- */
 const openMenus = () =>
   Array.from(document.querySelectorAll<HTMLDetailsElement>('details.adm-crm-report-details[open], details.adm-crm-tools-menu[open]'));
-// mousedown closes on an outside press; click also closes after choosing an item inside, once that item has acted.
 function closeMenusOnPointer(event: MouseEvent) {
   const target = event.target instanceof Node ? event.target : null;
   for (const menu of openMenus()) {
@@ -191,12 +173,6 @@ export function useDismissableMenus() {
   useEventListener<MouseEvent>(doc, 'mousedown', closeMenusOnPointer);
   useEventListener<MouseEvent>(doc, 'click', closeMenusOnPointer);
 }
-/**
- * `version` refetches when it changes. The previous value stays on screen until the new one arrives. If a refetch of the same
- * request fails, the value also stays and `staleError` carries the reason quietly (no alert, nothing wiped); a first load, or a
- * request whose inputs changed, still fails loudly through `error`. An input equal to `AT_FETCH_TIME` is replaced by the current
- * time on every fetch, so "overdue" is measured when the data is read, not when the view opened.
- */
 function useRead<K extends keyof CrmWorkflowsContract>(view: K, input: Record<string, unknown>, version = 0) {
   const [value, setValue] = useState<Result<K> | null>(null),
     [error, setError] = useState(''),
@@ -234,16 +210,13 @@ function useRead<K extends keyof CrmWorkflowsContract>(view: K, input: Record<st
     } finally {
       if (current === generation.current) setLoading(false);
     }
-    // `input` is read through a ref and is covered by `url`; `view` is part of it too.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url]);
+  }, [url, view]);
   useResource((signal) => {
     signal.addEventListener('abort', () => generation.current++);
     return refresh();
   }, `${url}:${version}`);
   return { value, error, staleError, loading, refresh };
 }
-/** Shown beside figures that stayed on screen after a failed reload. */
 export function StaleNote({ error }: { error: string }) {
   if (!error) return null;
   return (
@@ -269,7 +242,6 @@ function Message({ error, notice, stale }: { error?: string; notice?: string; st
     </>
   );
 }
-/** First and next page. Nothing is shown while the list fits on one page. */
 function Pager({
   next,
   current,
@@ -277,7 +249,6 @@ function Pager({
   setCursor,
 }: {
   next?: string | null;
-  /** The cursor of the page on screen; undefined on the first page. */
   current?: string;
   loading: boolean;
   setCursor: (value: string | undefined) => void;
@@ -304,13 +275,9 @@ export function CrmMetrics({
 }: {
   filters: Record<string, unknown>;
   onTasks: () => void;
-  /** Change this number to refetch the totals in place (no remount, no "Loading totals…" flash). */
   version?: number;
-  /** Open Follow-ups already filtered to overdue (see CrmTasks `initialOverdue`). Falls back to `onTasks`. */
   onOverdue?: () => void;
-  /** Show only enquiries whose questions are unfinished. The count stays plain text until this is provided. */
   onIncomplete?: () => void;
-  /** Show enquiries with a recorded call invitation. The count stays plain text until this is provided. */
   onInvitations?: () => void;
 }) {
   const { value, error, staleError, loading } = useRead('metrics', filters, version);
@@ -372,7 +339,6 @@ export function CrmMetrics({
                       <small>{help}</small>
                     </>
                   );
-                  // The Overdue figure is itself the way to the queue, so there is no separate button for it.
                   return name === 'Overdue' ? (
                     <button type="button" className="adm-metric adm-metric--link" key={String(name)} onClick={overdueGo}>
                       {inner}
@@ -470,18 +436,14 @@ export function CrmTasks({
 }: {
   owners: FounderOwner[];
   onOpen: (id: string) => void;
-  /** Start with "Overdue only" ticked. Key this component on the value so changing it re-applies. */
   initialOverdue?: boolean;
-  /** Change this number to refetch the list in place (the workspace bumps it on every refresh and save). */
   version?: number;
-  /** The totals strip has Audience, Stage or Owner filters on, so its overdue count can be smaller than this list. */
   filtersActive?: boolean;
 }) {
   const [owner, setOwner] = useState(''),
     [status, setStatus] = useState('pending'),
     [overdue, setOverdue] = useState(initialOverdue),
     [cursor, setCursor] = useState<string>();
-  // "Overdue" is measured at the moment of each fetch, so a task that falls due while this view stays open appears on the next refresh.
   const { value, error, staleError, loading } = useRead(
     'listTasks',
     {
@@ -579,9 +541,7 @@ export function CrmEnquiryTasks({
 }: {
   csrf: string;
   opportunity: CrmOpportunity;
-  /** The revision the console's form is based on (see crm-base-revision); defaults to the record's own. */
   expectedRevision?: number;
-  /** The form is based on an older version, so these saves will be refused: the buttons stay neutral. */
   staleDraft?: boolean;
   owners: FounderOwner[];
   onSaved: () => Promise<boolean>;
@@ -944,7 +904,6 @@ function CrmAudit({ subjectType, subjectId, owners }: { subjectType: string; sub
 export function CrmCampaigns({ csrf, owners, version = 0 }: { csrf: string; owners: FounderOwner[]; version?: number }) {
   const [cursor, setCursor] = useState<string>(),
     [mappingCursor, setMappingCursor] = useState<string>();
-  // The page's Refresh button bumps `version`, which reloads both lists.
   const campaigns = useRead('listCampaigns', { limit: 50, cursor }, version),
     mappings = useRead('listSourceMappings', { limit: 50, cursor: mappingCursor }, version);
   const [campaignId, setCampaignId] = useState(() => crypto.randomUUID()),
@@ -1235,7 +1194,6 @@ export function CrmCampaigns({ csrf, owners, version = 0 }: { csrf: string; owne
   );
 }
 type DuplicateItem = Result<'listDuplicates'>['items'][number];
-/** Candidates that share an email address belong together; each group is one merge decision. */
 export function groupDuplicates<T extends { contact: { email: string } }>(items: T[]): T[][] {
   const groups = new Map<string, T[]>();
   for (const item of items) {
@@ -1244,14 +1202,12 @@ export function groupDuplicates<T extends { contact: { email: string } }>(items:
   }
   return [...groups.values()];
 }
-/** One line describing a record the way a founder recognises it: "received 13 Oct 2026, Investor, New". */
 function recordSummary(contact: { createdAt: string; interests: readonly string[] }, briefs: EnquiryBrief[]): string {
   const first = briefs[0];
   return first
     ? `received ${dayOnly(first.receivedAt)}, ${label(first.audience)}, ${label(first.stage)}`
     : `received ${dayOnly(contact.createdAt)}${contact.interests.length ? `, ${contact.interests.map(label).join(' / ')}` : ''}`;
 }
-/** Plain-English consequence shown before the merge button. Undo is not offered by the backend, so it says so. */
 export function mergeSummary(
   keep: DuplicateItem['contact'],
   keepBriefs: EnquiryBrief[],
@@ -1332,10 +1288,6 @@ export function MergeCard({
     </button>
   );
 }
-/**
- * The card the founder clicks is the contact that is KEPT (`target`, the canonical record the enquiries move to). With exactly two
- * records the other one is folded in (`source`); with more, the founder picks which to fold in, one merge at a time.
- */
 export function chooseKeep(
   group: Array<{ contact: { id: string } }>,
   clicked: { contact: { id: string } },
@@ -1343,7 +1295,6 @@ export function chooseKeep(
   const others = group.filter((other) => other.contact.id !== clicked.contact.id);
   return { target: clicked.contact.id, source: others.length === 1 ? (others[0]?.contact.id ?? '') : '' };
 }
-/** The merge request body, named as the contract names it (`crmMergeInputSchema`). */
 export function mergeInput(source: string, target: string, sourceRevision: number, targetRevision: number, reason: string) {
   return {
     sourceContactId: source,
@@ -1363,7 +1314,6 @@ export function CrmDuplicates({
   csrf: string;
   owners: FounderOwner[];
   onChanged: () => Promise<void>;
-  /** The page's Refresh button bumps this to reload the candidates. */
   version?: number;
 }) {
   const [cursor, setCursor] = useState<string>(),
@@ -1539,7 +1489,6 @@ export function CrmDuplicates({
     </section>
   );
 }
-/** One CSV cell: quoted when needed, and neutralised so a spreadsheet never runs it as a formula. */
 export function csvCell(value: unknown): string {
   let text = value === null || value === undefined ? '' : String(value);
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
@@ -1563,7 +1512,6 @@ const CSV_COLUMNS = [
   'source_hint',
   'answers_json',
 ] as const;
-/** The same rows as the JSON download, flattened: one line per original submission. Answers stay as JSON in the last column. */
 export function submissionsToCsv(page: Pick<Result<'exportSubmissions'>, 'items'>): string {
   const lines = page.items.map(({ submission, initialContact, firstCompletedAt, canonicalContact, attribution }) =>
     [

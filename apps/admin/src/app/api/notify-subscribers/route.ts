@@ -5,18 +5,6 @@ import { moduleDisabledResponse } from '@/lib/modules';
 import { IMPORT_MAX, IMPORT_SOURCE_PATTERN, SUBSCRIBER_STATES, type SubscriberState } from '@/lib/notify/subscribers-model';
 import { importSubscribers, loadSubscriberDesk, resendNotice, setSafeguards } from '@/lib/notify/subscribers-server';
 
-/**
- * The subscriber desk.
- *
- *   GET ?state=<unconfirmed|active|unsubscribed>&notice=<id>   channels, subscribers, published notices, safeguards,
- *                                                              and the delivery rows of the chosen notice
- *   POST { op: 'resend', noticeId }                           run that notice's fan-out again (no row is doubled)
- *   POST { op: 'import', source, emails }                     add addresses from another list, keyed by address
- *   POST { op: 'safeguards', challengeBits, subscribeRatePerHour, expectedRevision, reason }
- *
- * Founder-only. svc-notify records the founder from their own token. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

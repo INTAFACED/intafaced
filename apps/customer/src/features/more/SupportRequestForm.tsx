@@ -14,11 +14,6 @@ import { deskCopy } from './support-desk-copy';
 
 export type FormAnswers = Record<string, SupportFieldValue>;
 
-/**
- * The answers to send: only fields the form shows for these answers, without empty text, and without a dependent choice
- * its parent no longer allows (picking another parent value clears it). A shown box is always sent, unticked as `false`,
- * so a question shown only while a box is unticked can appear.
- */
 export function formAnswers(form: SupportForm, fields: readonly SupportField[], raw: FormAnswers): FormAnswers {
   const byId = new Map(fields.map((field) => [field.id, field]));
   const out: FormAnswers = {};
@@ -37,15 +32,10 @@ export function formAnswers(form: SupportForm, fields: readonly SupportField[], 
   return out;
 }
 
-/** Whether these answers can be sent: the same rule the support service applies. */
 export function formReady(form: SupportForm, fields: readonly SupportField[], raw: FormAnswers): boolean {
   return supportFormValuesProblem(form, fields, formAnswers(form, fields, raw)) === null;
 }
 
-/**
- * The request type picker and the questions of the picked type (SP-tickets-03). With no request type defined by the
- * desk, the picker offers only a general request and says so; nothing is invented.
- */
 export function RequestTypeFields({
   catalogue,
   unread,
@@ -55,7 +45,6 @@ export function RequestTypeFields({
   onAnswers,
 }: {
   catalogue: SupportRequestForms | null;
-  /** True only when reading the request types failed; while they load, the picker offers a general request quietly. */
   unread: boolean;
   formId: string;
   onFormId: (id: string) => void;
@@ -67,8 +56,6 @@ export function RequestTypeFields({
   const form = forms.find((row) => row.id === formId) ?? null;
   const shown = form && catalogue ? formAnswers(form, catalogue.fields, answers) : {};
   const fieldsById = new Map((catalogue?.fields ?? []).map((field) => [field.id, field]));
-  // A changed answer drops the answers it no longer allows (a hidden field, a child its parent now refuses), so they do
-  // not come back picked when the parent changes back. The field being typed in keeps its raw text.
   const set = (fieldId: string, value: SupportFieldValue) => {
     const next = { ...answers, [fieldId]: value };
     if (!form || !catalogue) return onAnswers(next);

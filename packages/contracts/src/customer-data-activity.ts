@@ -1,7 +1,3 @@
-/**
- * What the customer app's `data/activity.ts` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 
 export const ACTIVITY_KINDS = [
@@ -10,17 +6,14 @@ export const ACTIVITY_KINDS = [
   'transfer_in',
   'transfer_out',
   'trade',
-  // A Convert's fill (svc-bank `convert`). An older server files it under `trade`.
   'convert',
   'fee',
   'payment',
   'withdrawal',
   'space_move',
-  // Savings in and out of Earn, staking, and rewards paid (svc-bank `bank.activity.list`).
   'earn',
   'staking',
   'reward',
-  // Order holds (and amends) and releases. An older server files them under `other`.
   'order_hold',
   'order_release',
   'other',
@@ -53,7 +46,6 @@ export const itemSchema = z
       .literal(true)
       .nullish()
       .transform((value) => (value === true ? (true as const) : undefined)),
-    // The bank names the payment's own note `note`; it is a different thing from the customer's private note.
     note: z
       .string()
       .nullish()

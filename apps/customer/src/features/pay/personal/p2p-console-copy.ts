@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// P-ads-merchant-08 (J-p2p-05 #4): the merchant console. Presence and operating hours, the to-do list of orders that
-// wait on someone, and bulk actions on ads.
 const en = {
   presenceTitle: 'When your ads are on the board',
   presenceOnline: 'Online',

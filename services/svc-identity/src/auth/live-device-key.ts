@@ -1,4 +1,3 @@
-/** The live signing key of a session's trusted device, read by every confirmation that key must sign. */
 import { z } from 'zod';
 import type { Queryable } from '@intafaced/db';
 import { HYBRID_ALGS, hybridPublicKeySchema, type HybridAlg, type HybridPublicKey } from '@intafaced/contracts/device-signature';
@@ -9,10 +8,6 @@ const LiveKeyRow = z.object({ id: z.string(), alg: z.enum(HYBRID_ALGS), public_k
 
 export type LiveDeviceKey = { readonly id: string; readonly alg: HybridAlg; readonly publicKey: HybridPublicKey };
 
-/**
- * The live signing key of the live trusted device this session is signed in on, or null. A session that is not on a
- * trusted device, a removed or lapsed device, and a revoked key all read as no key.
- */
 export async function liveDeviceKeyOfSession(
   q: Queryable,
   input: { userId: string; sessionId: string; now: Date },
@@ -30,10 +25,6 @@ export async function liveDeviceKeyOfSession(
   return row ? { id: row.id, alg: row.alg, publicKey: row.public_key } : null;
 }
 
-/**
- * Whether an approval names this key. A key id is a uuid, so its case carries nothing: every confirmation this key
- * signs judges an upper-case spelling the same.
- */
 export function namesDeviceKey(key: LiveDeviceKey, keyId: string): boolean {
   return keyId.toLowerCase() === key.id.toLowerCase();
 }

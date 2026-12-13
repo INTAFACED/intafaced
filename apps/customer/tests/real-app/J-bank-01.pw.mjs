@@ -193,7 +193,8 @@ test(`${J} #1 opens /bank and sees its own Overview with the Bank rooms`, async 
   await expect(page.locator('main [data-testid="money-space-row"]').filter({ hasText: 'Main' }).first()).toContainText('100 USDT');
   // An address the bank does not have is an honest unavailable page, not a blank one.
   await page.goto('/bank/no-such-room');
-  await expect(page.getByText('This address is not available')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not found', exact: true })).toBeVisible();
+  await expect(page.getByText('Nothing lives at this address.', { exact: true })).toBeVisible();
 });
 
 test(`${J} #2 reads the account panel: the published TEST terms, and with the owner's terms blank "terms not published" with its code and no fee-free claim`, async ({
@@ -461,7 +462,7 @@ test(`${J} #5 moves TEST 20 from the main balance into the space, and a locked s
   // The move is in the history, on the space it went to.
   await page.goto('/money/activity');
   const move = page.locator('main tr, main li, main article').filter({ hasText: 'Moved between your accounts' }).filter({ hasText: SPACE });
-  await expect(move.first()).toContainText('+20 USDT');
+  await expect(move.first()).toContainText('+20.00');
 
   // A space locked until next year cannot be a source; the app says so and sends nothing.
   const locked = named(after, 'Space 2 TEST');

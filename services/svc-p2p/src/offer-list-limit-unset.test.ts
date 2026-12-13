@@ -4,13 +4,6 @@ import { P2pError, P2pService, assertOfferListLimit } from './p2p-service.js';
 import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/**
- * offers.list page size is refuse-closed when unset.
- *
- * listOffers used `filter.limit ?? 50`, so omit invented a 50-row public board.
- * Blank must refuse. Owner/client may pass 50 explicitly.
- */
-
 describe('offers.list limit unset refuse', () => {
   it('assertOfferListLimit refuses blank / NaN / 0 — never invents 50', () => {
     expect(() => assertOfferListLimit(undefined)).toThrow(P2pError);

@@ -1,5 +1,3 @@
-//! What the curriculum tests share: a fresh, migrated Postgres database per test (as `db_pg.rs` makes one), and the
-//! service-call headers a caller sends.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -14,14 +12,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use postgres::{Client, NoTls};
 use service_kit::pg::Pool;
 
-/// The migrated template each test's database is copied from.
 #[path = "../../../service-kit/tests/support/pg_template.rs"]
 pub mod pg_template;
 
-/// The database bootstrap's part (tooling/infra/postgres-init): the extensions and the schema.
 const BOOTSTRAP: &str = "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"academy\"";
 
-/// This process's migrated template (`pg_template::template`: `svc-academy migrate` once), made once.
 fn template(admin: &str) -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
@@ -62,7 +57,6 @@ fn assert_test_database(c: &mut Client) {
     );
 }
 
-/// A database of its own, migrated by the `svc-academy migrate` binary, dropped when the test ends.
 pub struct TestDb {
     admin: String,
     name: String,
@@ -72,7 +66,6 @@ pub struct TestDb {
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 impl TestDb {
-    /// None without a test database URL (and `REQUIRE_POSTGRES` unset).
     pub fn migrated() -> Option<TestDb> {
         let admin = admin_url()?;
         let mut a = Client::connect(&admin, NoTls).expect("the admin database answers");
@@ -105,7 +98,6 @@ impl TestDb {
         Pool::new(&self.url, 4)
     }
 
-    /// The first column of every row, as text.
     pub fn texts(&self, sql: &str) -> Vec<String> {
         self.client()
             .query(sql, &[])
@@ -127,25 +119,20 @@ impl Drop for TestDb {
     }
 }
 
-/// The process clock in seconds.
 pub fn now_seconds() -> i64 {
     service_kit::s2s::system_seconds()
 }
 
-/// `serviceAuthHeadersForBody(service, secret, body)` now.
 pub fn legacy_headers(service: &str, secret: &str, body: &str) -> Vec<(String, String)> {
     service_kit::s2s::legacy_headers(service, secret, body, now_seconds()).unwrap()
 }
 
-/// A course staff made, as the authoring calls leave it (`CourseRecords.create`, `saveOutline`, `setState`): one row per
-/// course, one section, the items in order. Those calls are another slice's; the assessment tests start from their rows.
 pub struct SeededCourse {
     pub id: String,
     pub section: String,
     pub items: Vec<String>,
 }
 
-/// `create` then `saveOutline` (one section of `items`, each `(kind, title)`) then `setState(state)` at `at` (ISO).
 pub fn seed_course(
     c: &mut Client,
     slug: &str,
@@ -186,7 +173,6 @@ pub fn seed_course(
     SeededCourse { id, section, items }
 }
 
-/// `CourseLearners.enrol` of a free course: one open enrolment row.
 pub fn enrol(c: &mut Client, course: &str, user: &str, at: &str) {
     c.execute(
         "INSERT INTO academy.course_enrolments (course_id, user_id, track, enrolled_at) \
@@ -196,7 +182,6 @@ pub fn enrol(c: &mut Client, course: &str, user: &str, at: &str) {
     .unwrap();
 }
 
-/// A refusal's code, or a panic naming what came back.
 pub fn code_of<T: std::fmt::Debug>(r: Result<T, svc_academy::errors::Refusal>) -> String {
     match r {
         Err(svc_academy::errors::Refusal::Academy(e)) => e.code,
@@ -205,12 +190,10 @@ pub fn code_of<T: std::fmt::Debug>(r: Result<T, svc_academy::errors::Refusal>) -
     }
 }
 
-/// JSON text as `JSON.parse` reads it.
 pub fn jp(text: &str) -> service_kit::json::Json {
     service_kit::json::parse(text).unwrap()
 }
 
-/// `value.a.b.0.c`: a path of keys and array indexes; `null` when anything on the way is missing.
 pub fn at(value: &service_kit::json::Json, path: &str) -> service_kit::json::Json {
     use service_kit::json::Json;
     let mut here = value;
@@ -227,7 +210,6 @@ pub fn at(value: &service_kit::json::Json, path: &str) -> service_kit::json::Jso
     here.clone()
 }
 
-/// `{ ...base, ...over }` of two objects, as JSON text in and out of `over`.
 pub fn merged(base: &service_kit::json::Json, over: &str) -> service_kit::json::Json {
     use service_kit::json::Json;
     let (Json::Object(mut fields), Json::Object(extra)) = (base.clone(), jp(over)) else {
@@ -242,8 +224,6 @@ pub fn merged(base: &service_kit::json::Json, over: &str) -> service_kit::json::
     Json::Object(fields)
 }
 
-/// An object store in memory, standing in for the TypeScript tests' `put` and `get` functions: every put is recorded,
-/// answered with `status`, and read back by its address without the signature.
 #[derive(Default)]
 pub struct MemoryObjects {
     pub status: std::sync::Mutex<u16>,
@@ -305,7 +285,6 @@ impl svc_academy::assessment::storage::ObjectBytes for MemoryObjects {
     }
 }
 
-/// The TypeScript tests' `STORAGE`.
 pub fn test_storage() -> svc_academy::assessment::storage::StorageConfig {
     svc_academy::assessment::storage::StorageConfig {
         endpoint: "http://store.test".to_owned(),
@@ -317,14 +296,12 @@ pub fn test_storage() -> svc_academy::assessment::storage::StorageConfig {
     }
 }
 
-/// `Buffer.from(bytes).toString('base64')`.
 pub fn base64(bytes: &[u8]) -> String {
     use base64::Engine as _;
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
 impl MemoryObjects {
-    /// `store.clear()`: every object is gone.
     pub fn clear(&self) {
         self.stored.lock().unwrap().clear();
     }

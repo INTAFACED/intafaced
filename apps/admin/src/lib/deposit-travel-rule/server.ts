@@ -6,10 +6,6 @@ import {
   PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
-/**
- * svc-pay's inbound travel rule on deposits (`founderAdmin.depositTravelRule.*`), written as the signed-in founder. svc-pay checks
- * the caller is a live founder, records which one, and refuses a release of an undeclared deposit. This console adds no authority.
- */
 export async function actOnTravelRule(ctx: FounderCallContext, request: TravelRuleRequest): Promise<ExecuteReply> {
   const input = { depositId: request.depositId, reason: request.reason };
   if (request.action === 'wait') {

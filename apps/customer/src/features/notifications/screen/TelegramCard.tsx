@@ -9,11 +9,6 @@ import { useTelegram } from './telegram-source';
 type Issued = { command: string; expiresAt: string };
 type Note = 'unlinkedDone' | 'failed';
 
-/**
- * Telegram on the preferences page (J-charts-desk-21 #1, #6): whether it is set up on the platform, linked (with the
- * chat's handle) or not, the one-time code to send to the bot, and Unlink. The bot only reads: nothing sent in the chat
- * can trade, cancel or move money.
- */
 export function TelegramCard() {
   const copy = telegramCopy.useCopy();
   const id = useId();
@@ -30,7 +25,6 @@ export function TelegramCard() {
     try {
       setNote(await act());
     } catch {
-      // A call that throws (the network, not a refusal) is still a failure the person is told about.
       setNote('failed');
     } finally {
       setBusy(false);
@@ -42,7 +36,6 @@ export function TelegramCard() {
   if (status.status !== 'ready') return <LoadFailed title={copy.t('loadFailed')} retryLabel={copy.t('tryAgain')} onRetry={refresh} />;
   const s = status.data;
   const linked = s.state === 'linked';
-  // A code once linked is spent: the page stops showing it.
   const code = s.state === 'unlinked' ? issued : null;
 
   return (

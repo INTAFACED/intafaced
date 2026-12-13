@@ -1,6 +1,3 @@
-// volt-room: /pay/developer
-// volt-room: /pay/developer/keys
-// volt-room: portal:developer-keys
 import { useState } from 'react';
 import { DateTime } from '../../ui/DateTime';
 import { useUrlParam } from '../../hooks';
@@ -60,7 +57,6 @@ function KeysView({
   reload: () => void;
   api: SettingsBApi;
   scopes: readonly string[];
-  /** The business has been approved, so the note must not say live keys are waiting for that approval. */
   approved?: boolean;
 }) {
   const { t } = c.useCopy();
@@ -109,7 +105,9 @@ function KeysView({
               return (
                 <>
                   <p className="lt-hint" role="status">
-                    {mine.length >= 200 ? t('newestKeys', { n: rows.length }) : t('keysCount', { shown: rows.length, total: mine.length })}
+                    {mine.length >= 200
+                      ? t(rows.length === 1 ? 'newestKeysOne' : 'newestKeys', { count: rows.length })
+                      : t('keysCount', { shown: rows.length, total: mine.length })}
                   </p>
                   {rows.length === 0 ? (
                     <Empty
@@ -183,7 +181,6 @@ type T = ReturnType<typeof c.useCopy>['t'];
 const ipsLine = (k: ApiKey, t: T): string =>
   k.ipAllowlist.length === 0 ? t('protIpsNone') : k.ipAllowlist.length === 1 ? t('protIpsOne') : t('protIps', { n: k.ipAllowlist.length });
 
-/** The saved signing and allowed-address state of one key, as shown on its row. */
 function KeyProtection({ apiKey }: { apiKey: ApiKey }) {
   const { t } = c.useCopy();
   if (apiKey.revoked) return <span className="lt-hint">{t('protRevoked')}</span>;
@@ -287,7 +284,6 @@ function CreateKey({
   );
 }
 
-/** `/pay/developer/keys` on the settings template. */
 export function KeysRoom({ scopes }: { scopes: readonly string[] }) {
   const { t } = c.useCopy();
   return (

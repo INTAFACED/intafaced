@@ -1,10 +1,3 @@
-//! The own-builder slice's drafts, assistant and rules through the door, on a real Postgres (`TEST_DATABASE_URL_AGENTS`
-//! or `TEST_DATABASE_URL`, a server whose admin database name ends in `_test`), each test in its own throwaway database
-//! migrated by the crate's own runner. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported case for case from `services/svc-agents/src/own/store.test.ts` (every case), the "drafting with the
-//! assistant" block of `own/identity.test.ts`, and the "standing rules" case of `own/guardrails.test.ts` (its session
-//! is not opened here: `own.session.open` is the own-runs slice's, and the case's point is the rule itself).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -93,7 +86,6 @@ fn own_with(f: impl FnOnce(&mut Own)) -> Own {
     own
 }
 
-/// `callerFor(userId, scopes, { kid })`: a signed principal.
 fn caller(user: &str, scopes: &[&str], kid: Option<&str>) -> Vec<(String, String)> {
     let mut fields = vec![
         ("sub", Json::str(user)),
@@ -175,7 +167,6 @@ fn mutate(
     (res.status, json::parse(&res.body).unwrap())
 }
 
-/// The person's request with a service's signature on it too (`{ ...ctx, service }`).
 fn with_service(
     mut headers: Vec<(String, String)>,
     path: &str,
@@ -205,7 +196,6 @@ fn data(answer: &(u16, Json)) -> Json {
         .unwrap()
 }
 
-/// `rejects.toMatchObject({ code, message })`.
 fn refused(answer: &(u16, Json)) -> (String, String) {
     assert_ne!(answer.0, 200, "not refused: {}", answer.1.compact());
     let e = answer.1.get("error").unwrap();
@@ -362,7 +352,6 @@ fn creates_a_draft_from_the_service_starter_with_its_tools_and_no_cap_a_retried_
         ))
     };
     let before = windows();
-    // Another person's metered session writing usage meanwhile: not this person's value, so it must not move the count.
     db.client()
         .batch_execute(
             "WITH s AS (INSERT INTO agents.agent_sessions (user_id, agent_id, guardrail, guardrail_version)
@@ -393,7 +382,6 @@ fn creates_a_draft_from_the_service_starter_with_its_tools_and_no_cap_a_retried_
         ids(&data(&list(&d, &me, 10))),
         vec![s(&second, "id"), s(&first, "id")]
     );
-    // Building an agent moves no value.
     assert_eq!(windows(), before);
 }
 
@@ -579,7 +567,6 @@ fn keeps_at_most_the_limit_of_agents_per_person_the_next_create_refuses_a_retrie
     let db = db_or_skip!();
     let d = Arc::new(door(&db, Own::unwired()));
     let me = person(USER);
-    // All at once, as the TypeScript's Promise.all: the person's lock keeps the count from being raced past.
     let created: Vec<String> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..OWN_AGENTS_MAX)
             .map(|n| {
@@ -608,7 +595,6 @@ fn keeps_at_most_the_limit_of_agents_per_person_the_next_create_refuses_a_retrie
         ids(&data(&list(&d, &me, 200))).len(),
         usize::try_from(OWN_AGENTS_MAX).unwrap()
     );
-    // The limit is per person: someone else still builds.
     assert_eq!(
         s(
             &data(&create(&d, &person(OTHER), "blank", "picker:other")),
@@ -627,8 +613,6 @@ fn refuses_a_template_it_does_not_offer() {
         "agents.own.template_unknown"
     );
 }
-
-// ── identity.test.ts, "drafting with the assistant" ─────────────────────────
 
 fn drafting(model: Option<&str>) -> Own {
     own_with(|o| o.assistant_model = model.map(str::to_owned))
@@ -748,7 +732,6 @@ fn a_draft_is_saved_only_once_accepted_through_the_validator_once_per_accept_key
         accepted
     );
     assert_eq!(ids(&data(&list(&d, &me, 200))).len(), 1);
-    // An accept carrying a tool the validator refuses saves nothing.
     let mut more = strings(&draft, "tools");
     more.push("ledger.transfer".to_owned());
     assert_eq!(
@@ -761,8 +744,6 @@ fn a_draft_is_saved_only_once_accepted_through_the_validator_once_per_accept_key
     );
     assert_eq!(ids(&data(&list(&d, &me, 200))).len(), 1);
 }
-
-// ── guardrails.test.ts, "standing rules (J-agents-05 #1)" ───────────────────
 
 #[test]
 fn saves_ask_before_for_the_comment_tool_refuses_acting_without_asking_on_it_and_loosening_the_baseline_storing_neither()
@@ -808,7 +789,6 @@ fn saves_ask_before_for_the_comment_tool_refuses_acting_without_asking_on_it_and
         (s(&saved, "tool"), s(&saved, "choice")),
         ("support.ticket.comment".to_owned(), "ask_before".to_owned())
     );
-    // The same rule again is the same row.
     assert_eq!(data(&rule("support.ticket.comment", "ask_before")), saved);
     assert_eq!(
         refused(&rule("support.ticket.comment", "act_without_asking")).1,

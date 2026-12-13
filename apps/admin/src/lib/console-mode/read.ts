@@ -8,16 +8,8 @@ export interface ConsoleModeRead {
   readonly view: ConsoleModeView;
 }
 
-/**
- * How long the console waits for svc-ops' answer. The read sits in front of every page (the banner) and every write (the
- * hold), so a hung svc-ops costs each of them this much at most, and then the mode reads as not known.
- */
 const CONSOLE_MODE_READ_TIMEOUT_MS = 2_000;
 
-/**
- * svc-ops `consoleMode.get` as the signed-in founder (`admin:read`): the one reader of the mode, used by the banner, the
- * desk and the write hold, so they cannot disagree about the same moment. Never throws; a failure is `unknown`, never "off".
- */
 export async function loadConsoleMode(ctx: FounderCallContext): Promise<ConsoleModeRead> {
   const result = await founderRecordRead(ctx, OPS_CONSOLE_MODE_GET, undefined, readConsoleMode, {
     timeoutMs: CONSOLE_MODE_READ_TIMEOUT_MS,

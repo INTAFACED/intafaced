@@ -1,6 +1,3 @@
-// Illustrative data for the screen tests (Home, Money, the boot frame, the look pictures) only. Not real balances or prices: the numbers are invented but
-// consistent, so the test can check the hero against the sum of its parts. These are WIRE shapes: the
-// exact JSON the exchange REST API sends, so the real data layer (apps/customer/src/data) parses them.
 const HOUR = 3_600_000;
 
 const wireMarket = (base, quote, tickSize, lotSize = '0.0001') => ({
@@ -53,7 +50,6 @@ export const markets = [
   wireMarket('DOGE', 'USDT', '0.00001'),
 ];
 
-// symbol -> [last, open 24 h ago]
 const prices = {
   'BTC-USDT': ['67812.40', '66000.00'],
   'ETH-USDT': ['3200.10', '3150.00'],
@@ -77,7 +73,6 @@ const sparkline = {
   'DOGE-USDT': series(6, false),
 };
 
-/** /tickers. `withOpen: false` leaves the 24 h fields empty, so the data layer derives them from hourly candles. `windowStart` is the server's own 24 h window start (epoch ms), as the live ticker sends it. */
 export const tickers = ({ withOpen = true, windowStart = undefined } = {}) => {
   const now = Date.now();
   return Object.fromEntries(
@@ -110,14 +105,12 @@ export const tickers = ({ withOpen = true, windowStart = undefined } = {}) => {
   );
 };
 
-/** /ohlcv/<symbol>: hourly candles starting `hours` hours ago, closing at the symbol's last price. */
 export const hourlyCandles = (symbol, hours = 30) => {
   const [last, open] = prices[symbol] ?? ['1', '1'];
   const start = Math.floor((Date.now() - hours * HOUR) / HOUR) * HOUR;
   return Array.from({ length: hours + 1 }, (_, i) => [start + i * HOUR, open, last, open, i === hours ? last : open, '1']);
 };
 
-/** /account/balance */
 export const balances = (extra = {}) => {
   const now = Date.now();
   const entry = (total) => ({ free: total, used: '0', total });
@@ -129,9 +122,6 @@ export const balances = (extra = {}) => {
 };
 export const emptyBalances = () => ({ ...balances(), balances: {} });
 
-// What the screen should show for the balances above (cents, no floats):
-//   BTC 0.1 x 67812.40 = 6781.24, ETH 0.5 x 3200.10 = 1600.05, USDT 4100.00, total 12481.29.
-//   Today = 0.1 x (67812.40 - 66000.00) + 0.5 x (3200.10 - 3150.00) = 181.24 + 25.05 = 206.29, on a prior 12275.00 (+1.68%).
 export const holdings = [
   { asset: 'USDT', usdValue: '4100.00' },
   { asset: 'BTC', usdValue: '6781.24' },
@@ -140,13 +130,9 @@ export const holdings = [
 
 export const trpc = (data) => ({ result: { data } });
 
-/** identity kyc.status */
 export const kycAnswer = (tier = 'basic', records = []) => ({ tier, records });
-/** identity webauthn.list */
 export const passkeyList = (count = 1) =>
   Array.from({ length: count }, (_, index) => ({ credentialId: `cred${index}`, createdAt: '2026-10-13T11:00:00Z' }));
-/** notify notify.alerts */
-/** notify alerts: one active price alert, every field svc-notify's record sends, and the evaluation that comes with the list. */
 const priceAlertRow = (over = {}) => ({
   id: '00000000-0000-4000-8000-0000000000b1',
   userId: '00000000-0000-4000-8000-000000000001',
@@ -173,7 +159,6 @@ const priceAlertRow = (over = {}) => ({
   ...over,
 });
 export const alertList = (items = [priceAlertRow()]) => ({ items, evaluation: { markSource: 'live', canFire: true, code: null } });
-/** bank activity.list: newest first */
 export const activityRow = (kind, direction, amount, asset = 'USDT', at = '2026-10-13T11:29:44Z') => ({
   id: `${kind}-${direction}-${amount}-${at}`,
   kind,

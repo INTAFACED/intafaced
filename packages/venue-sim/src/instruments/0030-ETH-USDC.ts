@@ -18,7 +18,6 @@ const instrument: TestInstrument = {
     status: 'trading',
     maxOrderQty: parseAmount('500'),
     maxOrderNotional: parseAmount('2000000'),
-    // TEST: the same spot builder-fee cap as BTC-USDC.
     builderFeeCapBps: { known: true, value: parseAmount('100') },
     ...TEST_SPOT_RULES,
   },

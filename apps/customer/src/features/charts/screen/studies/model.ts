@@ -1,9 +1,3 @@
-/**
- * The person's studies on one workbench, as they are kept on this device. A study instance is a kind, its inputs as the
- * person typed them (strings, so a blank stays blank), a colour token and the intervals it is hidden on. Visibility is per
- * interval: a study hidden on 1h still shows on every other interval. The store also remembers the last settings of a
- * removed study, so it can be added back the way it was.
- */
 import type { ChartInterval } from '../../../trade';
 import { isChartInterval } from '../workbench';
 import { PALETTE, STUDIES, STUDY_COLOURS, studyDef, weightKey, type PaletteToken, type StudyKind } from './catalogue';
@@ -14,7 +8,6 @@ export interface StudyInstance {
   kind: StudyKind;
   inputs: Record<string, string>;
   color: PaletteToken;
-  /** The intervals this study is hidden on. Every other interval shows it. */
   hiddenOn: ChartInterval[];
 }
 
@@ -26,17 +19,10 @@ interface Remembered {
 export interface StudyStore {
   studies: StudyInstance[];
   remembered: Partial<Record<StudyKind, Remembered>>;
-  /** The legend shows the values of the last bar without a pointer over the chart. */
   legendAlways: boolean;
-  /** How the indicator panes are laid out. Absent in a store saved before panes could be arranged: the defaults stand. */
   panes?: PaneLayout;
 }
 
-/**
- * The indicator panes' arrangement, by study id. Their order is the studies' own order. A study on the main pane draws
- * over the price on a scale of its own; a collapsed pane keeps a thin strip; a pane's size is its height against the
- * others (1 is the default); one pane may be maximised, which shrinks every other pane until it is restored.
- */
 export interface PaneLayout {
   onMain: string[];
   collapsed: string[];
@@ -46,15 +32,10 @@ export interface PaneLayout {
 
 export const NO_PANES: PaneLayout = { onMain: [], collapsed: [], sizes: {}, maximised: null };
 
-/** The smallest and largest size a pane may be given, against the default 1. */
 export const PANE_SIZE_MIN = 0.25;
 export const PANE_SIZE_MAX = 4;
 const clampSize = (size: number): number => Math.min(PANE_SIZE_MAX, Math.max(PANE_SIZE_MIN, size));
 
-/**
- * The layout a store holds, read defensively: a layout that does not have the shape falls back to the defaults (the
- * studies themselves are kept), and every size is held within the bounds.
- */
 export function panesOf(store: StudyStore): PaneLayout {
   const layout = store.panes;
   if (!isPaneLayout(layout)) return NO_PANES;
@@ -74,21 +55,15 @@ export const toggleCollapsed = (store: StudyStore, id: string): StudyStore =>
   setPanes(store, { collapsed: toggled(panesOf(store).collapsed, id) });
 export const toggleMaximised = (store: StudyStore, id: string): StudyStore =>
   setPanes(store, { maximised: panesOf(store).maximised === id ? null : id });
-/** Scales a pane's size by a factor, within the bounds. */
 export const resizePane = (store: StudyStore, id: string, by: number): StudyStore => {
   const layout = panesOf(store);
   return setPanes(store, { sizes: { ...layout.sizes, [id]: clampSize((layout.sizes[id] ?? 1) * by) } });
 };
-/** Sizes read back from the chart after the person dragged a pane border. */
 export const setPaneSizes = (store: StudyStore, sizes: Record<string, number>): StudyStore =>
   setPanes(store, {
     sizes: { ...panesOf(store).sizes, ...Object.fromEntries(Object.entries(sizes).map(([id, size]) => [id, clampSize(size)])) },
   });
 
-/**
- * Moves a pane one place up or down among the panes drawn (`order`, the ids that have a pane of their own, top to
- * bottom), by swapping the two studies in the list. Nothing moves past the first or last pane.
- */
 export function movePane(store: StudyStore, id: string, by: -1 | 1, order: readonly string[]): StudyStore {
   const at = order.indexOf(id);
   const other = order[at + by];
@@ -102,7 +77,6 @@ export function movePane(store: StudyStore, id: string, by: -1 | 1, order: reado
 
 export const EMPTY_STORE: StudyStore = { studies: [], remembered: {}, legendAlways: false };
 
-/** A workbench nobody has studied yet: Volume is on, as the desk's first chart always had it. Removing it is kept like any change. */
 export const FRESH_STORE: StudyStore = {
   studies: [{ id: 'volume-1', kind: 'volume', inputs: {}, color: 'ma-1', hiddenOn: [] }],
   remembered: {},
@@ -114,7 +88,6 @@ export const defaultInputs = (kind: StudyKind): Record<string, string> =>
 
 export const shownOn = (study: StudyInstance, interval: ChartInterval): boolean => !study.hiddenOn.includes(interval);
 
-/** A new id for a kind: the kind and the next free number (`sma-2`). Ids are local to the workbench. */
 function nextId(studies: readonly StudyInstance[], kind: StudyKind): string {
   const taken = new Set(studies.map((s) => s.id));
   let n = 1;
@@ -122,17 +95,12 @@ function nextId(studies: readonly StudyInstance[], kind: StudyKind): string {
   return `${kind}-${n}`;
 }
 
-/** The colour fewest of the studies have, the first of them in turn; the one wanted when no study has it. */
 function freeColour(studies: readonly StudyInstance[], wanted?: PaletteToken): PaletteToken {
   const uses = (token: PaletteToken) => studies.filter((s) => s.color === token).length;
   if (wanted && uses(wanted) === 0) return wanted;
   return STUDY_COLOURS.reduce((best, token) => (uses(token) < uses(best) ? token : best));
 }
 
-/**
- * Adds a study with the defaults shown in its fields, or with the settings it was last removed with, in a colour no other
- * study has while there is one.
- */
 export function addStudy(store: StudyStore, kind: StudyKind): StudyStore {
   const last = store.remembered[kind];
   const study: StudyInstance = {
@@ -145,7 +113,6 @@ export function addStudy(store: StudyStore, kind: StudyKind): StudyStore {
   return { ...store, studies: [...store.studies, study] };
 }
 
-/** Removes a study and remembers its settings for when it is added again. */
 export function removeStudy(store: StudyStore, id: string): StudyStore {
   const gone = store.studies.find((s) => s.id === id);
   if (!gone) return store;
@@ -198,7 +165,6 @@ const isPaneLayout = (value: unknown): value is PaneLayout =>
   Object.values(value.sizes).every((v) => typeof v === 'number' && Number.isFinite(v)) &&
   (value.maximised === null || typeof value.maximised === 'string');
 
-/** A stored store that does not match the shape is ignored (the empty store stands), with no error. */
 export const isStudyStore = (value: unknown): value is StudyStore =>
   isRecord(value) &&
   Array.isArray(value.studies) &&
@@ -212,10 +178,6 @@ const hasOldKey = (inputs: Record<string, string>): boolean => Object.keys(input
 const renamed = (inputs: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(inputs).map(([key, value]) => [key.replace(OLD_WEIGHT, (_, id: string) => weightKey(id)), value]));
 
-/**
- * A store kept on this device before the rating's weights were renamed (`w.sma20` to `wSma20`), with its inputs under
- * today's names, so the account accepts it and the rating reads its weights. A store with no old name is returned as is.
- */
 export function currentKeys(store: StudyStore): StudyStore {
   const old = store.studies.some((s) => hasOldKey(s.inputs)) || Object.values(store.remembered).some((r) => r && hasOldKey(r.inputs));
   if (!old) return store;

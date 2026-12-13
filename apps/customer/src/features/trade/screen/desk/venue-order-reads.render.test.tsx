@@ -4,10 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueOrder } from '../../venue-api';
 
-// The spot desk reads an order it cancelled back from the venue by client id. Read just after the cancel, the venue's
-// read side can still say open; the desk then lists it Open, with Cancel, though the venue has cancelled it. So an order
-// cancelled here is read again until the venue says it is done, and not again after that.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x14fde369f88559d681f88c467a2866abf52cbee7';

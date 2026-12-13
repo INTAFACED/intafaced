@@ -56,7 +56,6 @@ const report = (results) => ({
 
 test('a test that passed in a run read keeps the ordinary limits, though its step key names another that fails', () => {
   const baseline = { steps: ['J-m-07#2', 'J-m-07#9'].map((step) => ({ step, state: 'unbuilt' })) };
-  // As in J-merchant-07: two tests share #2, and only one is built.
   const r1 = report({ 'J-m-07 #2 reads funds': 'expected', 'J-m-07 #2 a speed': 'unexpected', 'J-m-07 #9 x': 'unexpected' });
   const r2 = report({ 'J-m-07 #9 x': 'flaky', 'J-other-01 #1 y': 'expected' });
   assert.deepEqual([...passedTitles(r1)], ['J-m-07 #2 reads funds']);

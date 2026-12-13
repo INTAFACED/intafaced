@@ -1,10 +1,3 @@
-/**
- * Operator funding desk (D-instruments-01): funding parameters, index sources and the computed/refused periods.
- *
- * Reads are `admin:read`. Writes are `admin:write` and carry a reason, a four-eyes `approvalId`, a `clientRequestId`
- * (a repeat returns the first answer) and an `expectedVersion` (a stale one is refused). Every version is an
- * append-only row; a blank field stays blank and the computer refuses on it. No money moves here.
- */
 import type { Queryable } from '@intafaced/db';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -56,9 +49,7 @@ function uniqueViolation(error: unknown): boolean {
 }
 
 export type FundingParamsView = FundingParamsVersion & {
-  /** Blank numbers the formula needs. The computer refuses the period while this is non-empty. */
   readonly missing: readonly string[];
-  /** Blank numbers the scheduled job needs to place a period window. */
   readonly missingWindow: readonly string[];
 };
 
@@ -74,7 +65,6 @@ function sourcesView(v: IndexSourcesVersion): IndexSourcesView {
   return { ...v, missing: missingIndexParams(v.config.params) };
 }
 
-/** The shared write path: replay, version check, approval, insert, audit. */
 async function versionedSet<R>(
   deps: FundingDeskDeps,
   principal: Principal,
@@ -82,7 +72,6 @@ async function versionedSet<R>(
     kind: 'funding_params' | 'index_sources';
     actionType: string;
     market: string;
-    /** Canonical, validated change; it is what the approval is bound to. */
     change: unknown;
     expectedVersion: string;
     reason: string;
@@ -150,7 +139,6 @@ async function versionedSet<R>(
       );
     });
   } catch (error) {
-    // Two writers read the same version: the unique (market, version) key let one in.
     if (uniqueViolation(error)) {
       throw new TradeOpsError(spec.staleCode, `expectedVersion ${spec.expectedVersion} is stale; another write landed first`);
     }
@@ -191,9 +179,6 @@ export class FundingDesk {
   ): Promise<FundingParamsView> {
     requireOperatorWrite(principal);
     const params = validateFundingParams(input.params);
-    // A new period grid must have a boundary at the latest published period end, or start after it. Otherwise the
-    // next window overlaps a settled period (charged twice) or reuses its id (time skipped). The computer refuses
-    // such a window too (`trade.funding_window_overlaps`); this stops the write that would cause it.
     const latestEnd = await sqlFundingRatePeriodStore(this.deps.sql).latestPublishedEnd(input.market);
     if (latestEnd && params.periodSeconds != null && params.periodAnchor != null) {
       const anchorMs = Date.parse(params.periodAnchor);
@@ -282,10 +267,6 @@ export class FundingDesk {
     });
   }
 
-  /**
-   * Recent computed, paused and refused periods, newest first, each with its stored inputs and the samples in its
-   * window (oldest first, at most `sampleLimit`). Both limits are required: this read does not invent a page size.
-   */
   async periods(
     principal: Principal,
     input: { market?: string | null; limit: number; sampleLimit: number },
@@ -323,7 +304,6 @@ export class FundingDesk {
           sampledAt: r.sampledAt.toISOString(),
           mark: r.mark == null ? null : formatAmount(r.mark),
           index: r.index == null ? null : formatAmount(r.index),
-          // A gap has no premium: null, never zero.
           premium: r.mark != null && r.index != null && r.index > 0n ? formatAmount(premiumOf({ mark: r.mark, index: r.index })) : null,
           gapReason: r.gapReason,
         }));

@@ -1,30 +1,14 @@
 import type { Sql, TransactionSql } from 'postgres';
+import { z } from 'zod';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-
-/**
- * The agent accounts' own records (J-agents-21; agent-account.ts): `trade.user_venue_agent_accounts` and
- * `trade.user_venue_agent_moves` (drizzle/20261109120000_user_venue_agent_accounts.sql).
- *
- * Nothing here is a balance: the venue is the record of what the sub-account holds. What is kept is the person's cap and
- * the moves they asked for, so the cap can be held to their moves in less their moves out before the wallet is asked to
- * sign another move in. A move is written here, under the account's row lock, before it is prepared, and it counts as
- * moved in until the venue's record says it was refused; so two moves asked at once can't both fit in the same room.
- */
 
 export type AgentAccountStatus = 'opening' | 'open' | 'closed' | 'abandoned';
 export type AgentMoveDirection = 'into_sub_account' | 'out_of_sub_account';
 export type AgentMoveState = 'pending' | 'done' | 'refused';
 
-/**
- * The caps the person sets on their agent account beside its funding cap (J-agents-21 #16), each under the owner's
- * ceiling for it. `null` is not set: then only the owner's own bounds hold. Limits, never money.
- */
 export interface AgentAccountLimits {
-  /** The largest notional (amount × price, as signed) of one assistant order, in the account's asset. */
   readonly maxOrderNotional: Amount | null;
-  /** The highest leverage an assistant's perpetual may open at, in whole times. */
   readonly maxLeverage: number | null;
-  /** The most the account may lose in one UTC day, in the account's asset. */
   readonly maxDailyLoss: Amount | null;
 }
 
@@ -34,19 +18,13 @@ export interface AgentAccountRecord {
   readonly userId: string;
   readonly accountId: string;
   readonly venueId: string;
-  /** The person's wallet, lowercase: the venue account the sub-account sits under. */
   readonly owner: string;
-  /** The venue's id for the sub-account, once the venue opened it. */
   readonly subAccount: string | null;
-  /** The sub-account's name on the venue (unique per owner), so an open that was not answered can be read back. */
   readonly name: string;
   readonly asset: string;
   readonly cap: Amount;
-  /** The person's own per-order, leverage and daily-loss caps (#16). */
   readonly limits: AgentAccountLimits;
-  /** The address of the venue agent key INTAFACED holds for this account (agent-key.ts). */
   readonly agentAddress: string;
-  /** The first funding the person confirmed with the account; its move id is the account id. */
   readonly fundAmount: Amount;
   readonly status: AgentAccountStatus;
   readonly createdAt: Date;
@@ -64,7 +42,6 @@ export interface AgentMoveRecord {
   readonly createdAt: Date;
 }
 
-/** The person's moves in, less their moves out, as the cap counts them: a move in counts until it is refused. */
 export function netFunding(moves: readonly AgentMoveRecord[]): { readonly movedIn: Amount; readonly movedOut: Amount } {
   let movedIn = ZERO;
   let movedOut = ZERO;
@@ -80,32 +57,19 @@ export type AccountPatch = Partial<Pick<AgentAccountRecord, 'subAccount' | 'stat
 export interface AgentAccountStore {
   find(userId: string, accountId: string): Promise<AgentAccountRecord | null>;
   list(userId: string): Promise<readonly AgentAccountRecord[]>;
-  /** Store the account and its first move (move id = account id) unless the account is there; returns what is stored. */
-  insertOnce(account: AgentAccountRecord, firstMove: AgentMoveRecord): Promise<AgentAccountRecord>;
+  insertOnce(account: AgentAccountRecord, firstMove: AgentMoveRecord, leftover?: AgentAccountRecord | null): Promise<AgentAccountRecord>;
   update(userId: string, accountId: string, patch: AccountPatch): Promise<AgentAccountRecord>;
   moves(userId: string, accountId: string): Promise<readonly AgentMoveRecord[]>;
-  /** A move by its id, on any of the person's accounts (move ids are unique per person), or `null`. */
   findMove(userId: string, moveId: string): Promise<AgentMoveRecord | null>;
-  /**
-   * Under the account's row lock (the same lock `reserveMove` takes): run `decide` on the account and its moves and write
-   * the patch it returns, if any. No move can be reserved while it runs, so a close or a cap change is judged on the moves
-   * that are there when it writes.
-   */
   lockedUpdate(
     userId: string,
     accountId: string,
     decide: (account: AgentAccountRecord, moves: readonly AgentMoveRecord[]) => Promise<AccountPatch | null>,
   ): Promise<AgentAccountRecord>;
-  /**
-   * Under the account's row lock: return the move if its id is stored, else run `check` on the account and its moves
-   * (it throws to refuse) and store the move. The lock is held from the read to the write, so the room `check` judged is
-   * the room the move takes.
-   */
   reserveMove(
     move: AgentMoveRecord,
     check: (account: AgentAccountRecord, moves: readonly AgentMoveRecord[]) => void,
   ): Promise<{ readonly move: AgentMoveRecord; readonly created: boolean }>;
-  /** A pending move becomes done or refused, once; a settled move never changes. */
   settleMove(userId: string, moveId: string, state: 'done' | 'refused'): Promise<void>;
 }
 
@@ -126,14 +90,24 @@ export class InMemoryAgentAccountStore implements AgentAccountStore {
     return [...this.accounts.values()].filter((a) => a.userId === userId).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   }
 
-  async insertOnce(account: AgentAccountRecord, firstMove: AgentMoveRecord) {
-    const id = this.id(account.userId, account.accountId);
-    const existing = this.accounts.get(id);
-    if (existing) return existing;
-    if (this.moveRows.has(this.id(firstMove.userId, firstMove.moveId))) throw new Error(`move ${firstMove.moveId} is already stored`);
-    this.accounts.set(id, account);
-    this.moveRows.set(this.id(firstMove.userId, firstMove.moveId), firstMove);
-    return account;
+  insertOnce(account: AgentAccountRecord, firstMove: AgentMoveRecord, leftover: AgentAccountRecord | null = null) {
+    const run = this.lock.then(async () => {
+      const id = this.id(account.userId, account.accountId);
+      const existing = this.accounts.get(id);
+      if (existing) return existing;
+      if (this.moveRows.has(this.id(firstMove.userId, firstMove.moveId))) throw new Error(`move ${firstMove.moveId} is already stored`);
+      let stored = account;
+      const left = leftover ? this.accounts.get(this.id(leftover.userId, leftover.accountId)) : undefined;
+      if (left && left.status === 'abandoned' && left.subAccount !== null && left.subAccount === leftover?.subAccount) {
+        this.accounts.set(this.id(left.userId, left.accountId), { ...left, subAccount: null });
+        stored = { ...account, subAccount: left.subAccount, name: left.name };
+      }
+      this.accounts.set(id, stored);
+      this.moveRows.set(this.id(firstMove.userId, firstMove.moveId), firstMove);
+      return stored;
+    });
+    this.lock = run.catch(() => undefined);
+    return run;
   }
 
   async update(userId: string, accountId: string, patch: AccountPatch) {
@@ -257,6 +231,8 @@ const ACCOUNT_COLUMNS =
   'user_id, account_id, venue_id, owner, sub_account, name, asset, cap, max_order_notional, max_leverage, max_daily_loss, agent_address, fund_amount, status, created_at, opened_at, closed_at';
 const MOVE_COLUMNS = 'user_id, account_id, move_id, direction, amount, state, created_at';
 
+const TakenRow = z.object({ sub_account: z.string(), name: z.string() });
+
 export class SqlAgentAccountStore implements AgentAccountStore {
   constructor(private readonly sql: Sql) {}
 
@@ -274,27 +250,50 @@ export class SqlAgentAccountStore implements AgentAccountStore {
     return rows.map(accountOf);
   }
 
-  /**
-   * No conflict target: agent_address is made from (user_id, account_id), so both unique keys name the same row, and a
-   * racing twin of this open must land on the row that won whichever key Postgres checks first. An address held
-   * by another account stores nothing, and the read below says so.
-   */
-  async insertOnce(a: AgentAccountRecord, m: AgentMoveRecord) {
-    await this.sql.begin(async (tx) => {
-      const inserted = await tx<{ account_id: string }[]>`
+  async insertOnce(account: AgentAccountRecord, m: AgentMoveRecord, leftover: AgentAccountRecord | null = null) {
+    const beaten = new Error('the account was stored by another call first');
+    await this.sql
+      .begin(async (tx) => {
+        let a = account;
+        let took = false;
+        const already = await tx`
+        SELECT 1 FROM trade.user_venue_agent_accounts WHERE user_id = ${a.userId} AND account_id = ${a.accountId}`;
+        if (leftover && leftover.subAccount !== null && already.length === 0) {
+          const taken = TakenRow.array().parse(
+            await tx`
+          WITH old AS (
+            SELECT sub_account, name FROM trade.user_venue_agent_accounts
+            WHERE user_id = ${leftover.userId} AND account_id = ${leftover.accountId}
+              AND status = 'abandoned' AND sub_account = ${leftover.subAccount}
+            FOR UPDATE
+          )
+          UPDATE trade.user_venue_agent_accounts t SET sub_account = NULL FROM old
+          WHERE t.user_id = ${leftover.userId} AND t.account_id = ${leftover.accountId}
+          RETURNING old.sub_account, old.name`,
+          );
+          if (taken[0]) {
+            a = { ...a, subAccount: taken[0].sub_account, name: taken[0].name };
+            took = true;
+          }
+        }
+        const inserted = await tx<{ account_id: string }[]>`
         INSERT INTO trade.user_venue_agent_accounts
           (user_id, account_id, venue_id, owner, sub_account, name, asset, cap, agent_address, fund_amount, status, created_at)
         VALUES (${a.userId}, ${a.accountId}, ${a.venueId}, ${a.owner}, ${a.subAccount}, ${a.name}, ${a.asset},
           ${formatAmount(a.cap)}, ${a.agentAddress}, ${formatAmount(a.fundAmount)}, ${a.status}, ${a.createdAt})
         ON CONFLICT DO NOTHING
         RETURNING account_id`;
-      if (inserted.length === 0) return;
-      await tx`
+        if (inserted.length === 0 && took) throw beaten;
+        if (inserted.length === 0) return;
+        await tx`
         INSERT INTO trade.user_venue_agent_moves (user_id, account_id, move_id, direction, amount, state, created_at)
         VALUES (${m.userId}, ${m.accountId}, ${m.moveId}, ${m.direction}, ${formatAmount(m.amount)}, ${m.state}, ${m.createdAt})`;
-    });
-    const stored = await this.find(a.userId, a.accountId);
-    if (!stored) throw new Error(`the agent account ${a.accountId} was not stored`);
+      })
+      .catch((error: unknown) => {
+        if (error !== beaten) throw error;
+      });
+    const stored = await this.find(account.userId, account.accountId);
+    if (!stored) throw new Error(`the agent account ${account.accountId} was not stored`);
     return stored;
   }
 
@@ -305,7 +304,6 @@ export class SqlAgentAccountStore implements AgentAccountStore {
     return row;
   }
 
-  /** Only the patched columns are written, so two updates of different fields never undo each other. */
   private async write(sql: Sql | TransactionSql, userId: string, accountId: string, patch: AccountPatch) {
     const columns: Record<string, unknown> = {};
     if ('subAccount' in patch) columns.sub_account = patch.subAccount;

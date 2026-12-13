@@ -7,9 +7,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { changed, inForce, LOOSENING_WAIT_MS } from './daily-loss-limit.js';
 
-// trade.user_venue_daily_loss_limits (daily-loss-limit.ts): the terms in force and a waiting loosening round-trip
-// exactly, one row per person and venue account, and the table refuses half-set terms.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)

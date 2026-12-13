@@ -3,15 +3,8 @@ import type { Sql } from 'postgres';
 import type { WithdrawalLimit, WithdrawalLimits } from './config.js';
 import { listLimits } from './change-store.js';
 
-/**
- * Where the guard finds the owner-set figure for a KYC tier and asset. A missing
- * figure is `undefined`, which the guard refuses; it is never read as zero or
- * unlimited.
- */
 export interface LimitSource {
-  /** `q` is the connection to read on. The guard passes its own transaction, so it never waits for a second pool connection. */
   get(tier: string, assetId: string, q: Sql): Promise<WithdrawalLimit | undefined>;
-  /** Every figure the owner has set, by tier and asset. A tier or asset with no figure is simply absent. */
   list(q: Sql): Promise<PublishedLimit[]>;
 }
 
@@ -20,7 +13,6 @@ export interface PublishedLimit extends WithdrawalLimit {
   readonly assetId: string;
 }
 
-/** The figures a founder set through `founderAdmin.limits.change` (table `pay.withdrawal_limits`). */
 export function createSqlLimitSource(): LimitSource {
   return {
     async get(tier, assetId, q) {
@@ -37,11 +29,9 @@ export function createSqlLimitSource(): LimitSource {
   };
 }
 
-/** A fixed, already-parsed set of figures. Tests and the retired environment source use this. */
 export function staticLimitSource(limits: WithdrawalLimits): LimitSource {
   return {
     get: async (tier, assetId, _q) => limits.byTier.get(tier)?.get(assetId),
-    // Sorted by tier, then asset, like the table's own list.
     list: async (_q) =>
       [...limits.byTier]
         .flatMap(([tier, assets]) => [...assets].map(([assetId, limit]) => ({ tier, assetId, ...limit })))

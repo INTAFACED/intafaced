@@ -18,7 +18,6 @@ const REVOKER: Address = '0x9999999999999999999999999999999999999999';
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const USER_SALT = `0x${'11'.repeat(32)}` as Hex;
 const TX = `0x${'ab'.repeat(32)}` as Hex;
-/** Above 2^53 so a number would lose the wei. The bus keeps the decimal string. */
 const SPEND_LIMIT_WEI = 2n ** 80n;
 
 interface SessionLog {
@@ -121,9 +120,6 @@ describe('session logs publish only for a registered factory account', () => {
     expect(errors).toEqual([]);
     const created = bus.emitted('protocolSessionKeyCreated');
     const cancelled = bus.emitted('protocolSessionKeyCancelled');
-    // UNDEPLOYED is registered (claimed) but recordDeployment has not run yet:
-    // a grant in the deploy transaction must still be published. FOREIGN has no
-    // registry row and is dropped.
     expect(created.map((event) => event.payload.account)).toEqual([toChecksum(UNDEPLOYED), toChecksum(DEPLOYED)]);
     expect(cancelled.map((event) => event.payload.account)).toEqual([toChecksum(UNDEPLOYED), toChecksum(DEPLOYED)]);
     expect(created.map((event) => event.payload.account)).not.toContain(toChecksum(FOREIGN));

@@ -1,6 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { FileField, SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
+import { ChooseField, Fail, FileField, Key, Panel, TextAreaField } from '@intafaced/ui/app';
 import { useResource, type Resource } from '../../shared/resource';
 import { useApi, useSession } from '../session';
 import { KitDetails, type KitAction } from './volt-action';
@@ -34,18 +33,12 @@ const REASON_KEY = {
   attachClosed: 'attachClosed',
 } as const satisfies Partial<Record<ActionReason, 'closeAlreadyClosed' | 'rateNotYet' | 'attachClosed'>>;
 type State = ReturnType<typeof requestActionStates>[keyof ReturnType<typeof requestActionStates>];
-/** The line beside a control: what it does when it works, why it is off when it is not. */
 function line(state: State, help: 'closeHelp' | 'rateHelp' | 'attachHelp'): string {
   if (state.available) return deskCopy.t(help);
   const key = REASON_KEY[state.reason as keyof typeof REASON_KEY];
   return key ? deskCopy.t(key) : deskCopy.t(help);
 }
 
-/**
- * Close, rate and attach, each wired to the support service. Every send goes through the shared review step (so it cannot
- * be sent twice) and carries its own request id, so a repeat of the same send is answered with the first result instead of
- * doing it again. A control that does not apply to this status stays on the page, switched off, with the reason beside it.
- */
 export function SupportRequestActions({ ticket, action, onChanged }: { ticket: Ticket; action: KitAction; onChanged: () => void }) {
   const copy = deskCopy.useCopy();
   const api = useApi(),
@@ -56,36 +49,37 @@ export function SupportRequestActions({ ticket, action, onChanged }: { ticket: T
   const states = requestActionStates(ticket.status, rated);
   const base = useId();
   return (
-    <div className="lt-stack">
-      <h3>{copy.t('actionsHeading')}</h3>
-      {showRatePrompt(ticket.status, rating.resource.status === 'ready', rated) ? (
-        <>
-          <p data-testid="support-solved-thanks">{copy.t('solvedThanks')}</p>
-          <p data-testid="support-rate-ask">{copy.t('rateAsk')}</p>
-        </>
-      ) : null}
-      <ul className="lt-stack">
-        <li className="lt-stack">
-          <CloseControl ticket={ticket} action={action} state={states.close} describedBy={`${base}-close`} onChanged={onChanged} />
-        </li>
-        <li className="lt-stack">
-          <RateControl
-            ticket={ticket}
-            action={action}
-            state={states.rate}
-            describedBy={`${base}-rate`}
-            rating={rating}
-            onChanged={() => {
-              rating.reload();
-              onChanged();
-            }}
-          />
-        </li>
-        <li className="lt-stack">
-          <AttachControl ticket={ticket} action={action} state={states.attach} describedBy={`${base}-attach`} />
-        </li>
-      </ul>
-    </div>
+    <Panel title={copy.t('actionsHeading')}>
+      <div className="app-panel__body">
+        {showRatePrompt(ticket.status, rating.resource.status === 'ready', rated) ? (
+          <>
+            <p data-testid="support-solved-thanks">{copy.t('solvedThanks')}</p>
+            <p data-testid="support-rate-ask">{copy.t('rateAsk')}</p>
+          </>
+        ) : null}
+        <ul className="app-reqacts">
+          <li>
+            <CloseControl ticket={ticket} action={action} state={states.close} describedBy={`${base}-close`} onChanged={onChanged} />
+          </li>
+          <li>
+            <RateControl
+              ticket={ticket}
+              action={action}
+              state={states.rate}
+              describedBy={`${base}-rate`}
+              rating={rating}
+              onChanged={() => {
+                rating.reload();
+                onChanged();
+              }}
+            />
+          </li>
+          <li>
+            <AttachControl ticket={ticket} action={action} state={states.attach} describedBy={`${base}-attach`} />
+          </li>
+        </ul>
+      </div>
+    </Panel>
   );
 }
 
@@ -98,7 +92,7 @@ type ControlProps = {
 
 function Reason({ id, children }: { id: string; children: string }) {
   return (
-    <small id={id} className="lt-hint">
+    <small id={id} className="app-field__hint">
       {children}
     </small>
   );
@@ -111,12 +105,13 @@ function CloseControl({ ticket, action, state, describedBy, onChanged }: Control
   const id = ticket.id;
   return (
     <>
-      <Button
-        tone="secondary"
-        disabled={!state.available || action.disabled}
+      <Key
+        variant="grey"
+        disabled={!state.available}
+        aria-disabled={action.disabled || undefined}
         aria-describedby={describedBy}
         onClick={() => {
-          // One id per decision to close: the service answers a repeat of this id with the first result.
+          if (action.disabled) return;
           const clientRequestId = `close:${crypto.randomUUID()}`;
           action.stage({
             title: () => deskCopy.t('closeTitle'),
@@ -137,7 +132,7 @@ function CloseControl({ ticket, action, state, describedBy, onChanged }: Control
         }}
       >
         {copy.t('closeLabel')}
-      </Button>
+      </Key>
       <Reason id={describedBy}>{line(state, 'closeHelp')}</Reason>
     </>
   );
@@ -157,7 +152,6 @@ function RateControl({
   const id = ticket.id;
   const [score, setScore] = useState('5'),
     [note, setNote] = useState('');
-  const noteId = useId();
   const existing = rating.resource.status === 'ready' ? rating.resource.data : null;
   if (existing)
     return (
@@ -165,33 +159,34 @@ function RateControl({
         <p role="status" id={describedBy}>
           {copy.t('rateDone', { score: existing.score })}
         </p>
-        <p className="lt-hint">{copy.t('rateDoneNext')}</p>
+        <p className="app-field__hint">{copy.t('rateDoneNext')}</p>
       </>
     );
   return (
-    <div className="lt-stack">
+    <div className="app-fields">
       <>
-        <SelectField
+        <ChooseField
           label={copy.t('rateScoreLabel')}
           value={score}
           onChange={setScore}
           options={RATING_SCORES.map((value) => ({ value: String(value), label: copy.t(SCORE_KEY[value]) }))}
         />
         <TextAreaField
-          id={noteId}
           label={copy.t('rateNoteLabel')}
           lang="und"
           value={note}
-          onChange={setNote}
+          onChange={(event) => setNote(event.target.value)}
           maxLength={RATING_NOTE_MAX}
           rows={3}
           hint={copy.t('rateNoteHint')}
         />
-        <Button
-          tone="secondary"
-          disabled={!state.available || action.disabled}
+        <Key
+          variant="grey"
+          disabled={!state.available}
+          aria-disabled={action.disabled || undefined}
           aria-describedby={describedBy}
           onClick={() => {
+            if (action.disabled) return;
             const clientRequestId = `rate:${crypto.randomUUID()}`;
             const sent = { score: Number(score), note: note.trim() };
             action.stage({
@@ -217,14 +212,13 @@ function RateControl({
           }}
         >
           {copy.t('reviewRate')}
-        </Button>
+        </Key>
         <Reason id={describedBy}>{line(state, 'rateHelp')}</Reason>
       </>
     </div>
   );
 }
 
-/** A page of the files on one request. A page size has to be asked for; this is only how many rows the list reads. */
 const FILES_PAGE = 100;
 type FileRows = Extract<Awaited<ReturnType<typeof readTicketFiles>>, { ok: true }>['data'];
 
@@ -238,8 +232,6 @@ function AttachControl({ ticket, action, state, describedBy }: ControlProps) {
       'attachNoFile' | 'attachEmpty' | 'attachUnreadable' | 'refuseAttachLarge' | 'refuseAttachType' | 'attachDownloadFailed' | null
     >(null),
     [busyFile, setBusyFile] = useState<string | null>(null);
-  // While an attach is in flight, the list is read from the service again every half second: the service records the
-  // file as being checked before it scans it, so the person sees it being checked, then checked or not accepted.
   const [live, setLive] = useState<Resource<FileRows> | null>(null);
   const limits = useResource((signal) => readAttachLimits(api, signal), `support-attach-limits:${userId}`);
   const files = useResource((signal) => readTicketFiles(api, id, userId, FILES_PAGE, signal), `support-files:${userId}:${id}`);
@@ -253,11 +245,13 @@ function AttachControl({ ticket, action, state, describedBy }: ControlProps) {
         disabled={!state.available || action.disabled || off}
         onChange={() => setProblem(null)}
       />
-      <Button
-        tone="secondary"
-        disabled={!state.available || action.disabled || off}
+      <Key
+        variant="grey"
+        disabled={!state.available || off}
+        aria-disabled={action.disabled || undefined}
         aria-describedby={describedBy}
         onClick={async () => {
+          if (action.disabled) return;
           const file = input.current?.files?.[0];
           if (!file) return setProblem('attachNoFile');
           const read = await readAttachment(file);
@@ -265,7 +259,6 @@ function AttachControl({ ticket, action, state, describedBy }: ControlProps) {
             return setProblem(
               read.reason === 'empty' ? 'attachEmpty' : read.reason === 'tooLarge' ? 'refuseAttachLarge' : 'attachUnreadable',
             );
-          // The service's own limits, already read: spare the person a send the service will refuse.
           const refused = precheckFile(view, read);
           if (refused) return setProblem(refused as 'refuseAttachLarge' | 'refuseAttachType');
           setProblem(null);
@@ -307,28 +300,24 @@ function AttachControl({ ticket, action, state, describedBy }: ControlProps) {
         }}
       >
         {copy.t('reviewAttach')}
-      </Button>
+      </Key>
       <Reason id={describedBy}>{line(state, 'attachHelp')}</Reason>
       {limits.resource.status === 'ready' && view ? (
-        <p className="lt-hint" data-testid="attach-limits">
+        <p className="app-field__hint" data-testid="attach-limits">
           {view.kind === 'ready' ? copy.t('attachLimitsLine', limitsValues(view)) : copy.t('attachLimitsOff')}
         </p>
       ) : limits.resource.status === 'failed' ? (
-        <p className="lt-hint" data-testid="attach-limits">
+        <p className="app-field__hint" data-testid="attach-limits">
           {copy.t('attachLimitsUnread')}
         </p>
       ) : null}
-      {problem && (
-        <p className="lt-refusal" role="alert">
-          {copy.t(problem)}
-        </p>
-      )}
-      <div className="lt-stack">
-        <small>{copy.t('attachFilesHeading')}</small>
+      {problem && <Fail name={copy.t(problem)} />}
+      <div className="app-reqfiles">
+        <small className="app-field__hint">{copy.t('attachFilesHeading')}</small>
         <KitRead resource={live ?? files.resource} retry={files.reload}>
           {(rows) =>
             rows.length === 0 ? (
-              <p className="lt-hint">{copy.t('attachNoFiles')}</p>
+              <p className="app-field__hint">{copy.t('attachNoFiles')}</p>
             ) : (
               <ul data-testid="attach-files">
                 {rows.map((row) => (
@@ -344,10 +333,11 @@ function AttachControl({ ticket, action, state, describedBy }: ControlProps) {
                     {canDownload(row.scanState) && (
                       <>
                         {' '}
-                        <Button
-                          tone="quiet"
-                          disabled={busyFile !== null}
+                        <Key
+                          variant="quiet"
+                          aria-disabled={busyFile !== null || undefined}
                           onClick={async () => {
+                            if (busyFile !== null) return;
                             setBusyFile(row.id);
                             setProblem(null);
                             const got = await downloadFile(api, row.id);
@@ -356,7 +346,7 @@ function AttachControl({ ticket, action, state, describedBy }: ControlProps) {
                           }}
                         >
                           {copy.t('attachDownload')}
-                        </Button>
+                        </Key>
                       </>
                     )}
                   </li>
@@ -365,9 +355,9 @@ function AttachControl({ ticket, action, state, describedBy }: ControlProps) {
             )
           }
         </KitRead>
-        <Button tone="quiet" onClick={files.reload}>
+        <Key variant="quiet" onClick={files.reload}>
           {copy.t('refresh')}
-        </Button>
+        </Key>
       </div>
     </>
   );

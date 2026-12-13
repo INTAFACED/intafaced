@@ -1,14 +1,3 @@
-/**
- * Turns one study instance and the chart's bars (plus any higher-timeframe bars or public trades it reads) into the series
- * to draw, the legend facts and the typed refusals. Pure: no React, no I/O.
- *
- * Rules every study follows:
- * - A blank input is a refusal (`enterPeriod`), never a default number.
- * - A value the bars cannot give is `null` and is drawn as a gap, never as zero.
- * - A study that needs more bars, volume, trades or a published series says which, in a typed reason. Nothing is invented.
- * - Each value is rounded to the market's tick (price studies) or the lot (volume), or to two decimals for an oscillator
- *   (a percentage point), before it is shown or drawn; the drawn value is the shown value.
- */
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { chartValue } from '../../../../shared/chart-value';
 import { fractionDigits } from '../../../../data/decimal';
@@ -49,7 +38,6 @@ import {
 import type { StudyInstance } from './model';
 import type { FundingFeed } from './data';
 
-/** Why a study shows no value, or what it could not read. The words are the copy's; the codes are the contract. */
 type Reason =
   | 'enterPeriod'
   | 'enterValue'
@@ -79,18 +67,14 @@ export interface Refusal {
 }
 
 interface SeriesPoint {
-  /** Epoch seconds, the library's unit. */
   time: number;
-  /** The drawn value (the shown text read back as a number), or null for a gap. */
   value: number | null;
-  /** The value as shown: rounded and fixed to the decimals of its tick or lot. Null for a gap. */
   text: string | null;
   tone: 'up' | 'down' | null;
 }
 
 export interface SeriesOut {
   key: string;
-  /** The label in the legend and the data window. */
   name: string;
   pane: 'overlay' | 'sub';
   style: 'line' | 'histogram';
@@ -107,7 +91,6 @@ interface TableRow {
   label: string;
   buy: string;
   sell: string;
-  /** The row's total as a share of the busiest row, 0 to 100. */
   share: number;
   poc: boolean;
 }
@@ -119,7 +102,6 @@ export type StudyResult =
       status: 'ready';
       series: SeriesOut[];
       facts: Fact[];
-      /** Parts of a ready study that are absent, with the reason (a line that needs more bars, a series not read). */
       notes: Array<{ label: string } & Refusal>;
       table: TableRow[] | null;
     };
@@ -130,19 +112,13 @@ export interface StudyContext {
   bars: readonly Candle[];
   tickSize: string | null;
   lotSize: string | null;
-  /** The higher-timeframe bars read for each higher-timeframe study, by study id. Undefined until requested. */
   higher: Record<string, Loadable<Candle[]> | undefined>;
-  /** The public trades, when a study reads them. Undefined until requested. */
   tape: Loadable<Print[]> | undefined;
-  /** The venue's funding on the market's base asset, when the funding study reads it. Undefined until requested. */
   funding?: Loadable<FundingFeed> | undefined;
-  /** Percent mode: the chart's price scale is a percent change, so a study on the price scale cannot be drawn with it. */
   percent?: boolean;
-  /** Bar replay: the epoch ms where the last drawn bar closes. Trades at or after it have not happened yet and are not read. */
   replayEnd?: number;
 }
 
-/** The oscillators (RSI, Stochastic, the rating's score) are percentage points: two decimals, whatever the tick. */
 const PERCENT_DIGITS = 2;
 const MAX_PERIOD = 1000;
 const PRICE_WORD = /^\d+(\.\d+)?$/;
@@ -154,7 +130,6 @@ export const readPeriod = (text: string | undefined): number | null => {
   return n >= 1 && n <= MAX_PERIOD ? n : null;
 };
 
-/** A multiplier such as 2 or 2.5: a positive decimal. */
 export const readValue = (text: string | undefined): number | null => {
   const t = (text ?? '').trim();
   if (!PRICE_WORD.test(t)) return null;
@@ -162,7 +137,6 @@ export const readValue = (text: string | undefined): number | null => {
   return n > 0 ? n : null;
 };
 
-/** A rating weight: a decimal of zero or more. Blank or anything else is no weight. */
 const readWeight = (text: string | undefined): number | null => {
   const t = (text ?? '').trim();
   return PRICE_WORD.test(t) ? Number(t) : null;
@@ -189,7 +163,6 @@ const ready = (
 
 type Feed<T> = { ok: true; data: T } | { ok: false; result: StudyResult };
 
-/** A loaded feed read as data, or the result to show while it loads or after it failed. */
 function feedOf<T>(loadable: Loadable<T> | undefined, emptyReason: Reason): Feed<T> {
   if (loadable === undefined || loadable.status === 'loading') return { ok: false, result: { status: 'loading' } };
   if (loadable.status === 'error') return { ok: false, result: refuse('feedError') };
@@ -205,22 +178,17 @@ interface TrackOptions {
   pane: 'overlay' | 'sub';
   style?: 'line' | 'histogram';
   color: PaletteToken;
-  /** Decimals of the tick (price) or the lot (volume) or PERCENT_DIGITS. */
   digits: number;
   stepSec: number;
-  /** Bars the values are drawn ahead (positive) or back (negative). The Ichimoku spans and lagging line use this. */
   shift?: number;
-  /** Colour a histogram bar by its sign ('sign') or by its candle's direction ('candle'). */
   tone?: 'sign' | 'candle';
 }
 
-/** One series: `values[i]` is drawn at bar i's time plus `shift` bars. A gap (null) is drawn as a gap. */
 function track(bars: readonly Candle[], values: readonly Maybe[], o: TrackOptions): SeriesOut {
   const shift = o.shift ?? 0;
   const points: SeriesPoint[] = [];
   bars.forEach((bar, i) => {
     if (i + shift < 0) return;
-    // A value that is not a finite number is a gap, never drawn as NaN.
     const raw = values[i] ?? null;
     const finite = raw !== null && Number.isFinite(raw) ? raw : null;
     const text = finite === null ? null : formatAt(finite, o.digits);
@@ -241,22 +209,13 @@ function track(bars: readonly Candle[], values: readonly Maybe[], o: TrackOption
 const signalWord = (value: RatingSignal['value']): string =>
   value === null ? 'No value' : value === 1 ? 'Buy' : value === -1 ? 'Sell' : 'Neutral';
 
-/** The prints a replay can see: those before the end of the last drawn bar. Every print when the chart is not replaying. */
 const visiblePrints = (prints: readonly Print[], replayEnd: number | undefined): readonly Print[] =>
   replayEnd === undefined ? prints : prints.filter((p) => p.t < replayEnd);
 
-/** Refusals of the funding read that mean the series is not published for this market, said by name. */
 const FUNDING_NOT_PUBLISHED = new Set(['trade.venue.not_offered', 'trade.venue.unknown_market', 'trade.user_venue_off']);
 
-/** Decimals of a decimal string's fraction. */
 const fractionOf = (text: string): number => (text.split('.')[1] ?? '').length;
 
-/**
- * The venue's funding rate on the market's base asset (J-charts-desk-04 #6), in its own pane, in percent per interval.
- * At each bar the rate drawn is the newest one the venue had settled by that bar's close, so no bar reads a later rate;
- * a bar before the first settled rate is a gap. Not published (no listed perpetual on the asset, or a venue that
- * publishes no funding history): the typed refusal naming the series, and nothing is drawn.
- */
 function fundingStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
   if (ctx.bars.length === 0) return refuse('noBars');
   const loadable = ctx.funding;
@@ -270,7 +229,6 @@ function fundingStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
   const { rows, perpetual, intervalSeconds, test } = feed.data;
   if (rows.length === 0) return refuse('notServed', { series: 'Funding rate', symbol: ctx.symbol });
   const stepMs = TIMEFRAME_MS[ctx.interval];
-  // Percent is the rate times 100: two fewer decimals than the rate carries, and never fewer than two.
   const digits = Math.max(2, Math.max(...rows.map((r) => fractionOf(r.rate))) - 2);
   const closedBy = ctx.replayEnd ?? Number.POSITIVE_INFINITY;
   const values: Maybe[] = ctx.bars.map((bar) => {
@@ -297,11 +255,6 @@ function fundingStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
   return ready([track(ctx.bars, values, { key: study.id, name, pane: 'sub', color: study.color, digits, stepSec: stepMs / 1000 })], facts);
 }
 
-/**
- * The result of one study on the loaded bars. Order of checks: no bars, then the study's own inputs, then the feeds it
- * reads, then the bars' sufficiency for each value. In percent mode a study with a line on the price scale is refused:
- * its prices would be drawn raw on a percent scale. Studies in their own panes keep drawing.
- */
 export function computeStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
   const result = computeOn(study, ctx);
   if (ctx.percent && result.status === 'ready' && result.series.some((s) => s.pane === 'overlay')) return refuse('percentOverlay');
@@ -311,18 +264,14 @@ export function computeStudy(study: StudyInstance, ctx: StudyContext): StudyResu
 function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
   const { bars, interval } = ctx;
   const i = study.inputs;
-  // Open interest and on-chain series: no venue or source we read publishes their history, so each is refused by name.
   if (study.kind === 'open-interest' || study.kind === 'on-chain') {
     return refuse('notServed', { series: study.kind === 'open-interest' ? 'Open interest' : 'On-chain series', symbol: ctx.symbol });
   }
   if (study.kind === 'funding') return fundingStudy(study, ctx);
-  // A tape study on a market with no bars says what it reads once the tape has answered: with no public trades there is no
-  // tape to build from (a failed or refused read says so too). While the tape loads it says no bars, as every study does.
   if (bars.length === 0 && (study.kind === 'volume-delta' || study.kind === 'volume-profile')) {
     const feed = feedOf(ctx.tape, 'noTape');
     if (!feed.ok && feed.result.status !== 'loading') return feed.result;
   }
-  // Volume is the sum of the market's trades: with no bars there were no trades, so the market has no volume, said as such.
   if (bars.length === 0 && study.kind === 'volume') return refuse('noVolume');
   if (bars.length === 0) return refuse('noBars');
   const stepMs = TIMEFRAME_MS[interval];
@@ -403,7 +352,6 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       const delta = volumeDelta(bars, prints, stepMs);
       const values = delta.map((d) => (d === null ? null : d.delta));
       if (values.every((v) => v === null)) return refuse('tapeWindow', { count: String(prints.length) });
-      // The bars the trades cover: every bar from the tape's first whole bucket on, with or without a print in it.
       const coveredFrom = tapeCoveredFrom(prints, stepMs);
       const covered = coveredFrom === null ? 0 : bars.filter((b) => b.t >= coveredFrom).length;
       return ready(
@@ -604,7 +552,6 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
         { name: 'No value', text: String(counts.missing) },
       );
       const notes: Array<{ label: string } & Refusal> = [];
-      // A blank weight is asked for; weights that are all zero are a different fact, and say so.
       const weightList = RATING_SIGNALS.map((s) => weights[s.id] ?? null);
       if (weightList.some((w) => w === null)) notes.push({ label: 'Rating', reason: 'weightsBlank', params: {} });
       else if (score === null && weightList.every((w) => w === 0)) notes.push({ label: 'Rating', reason: 'weightsZero', params: {} });
@@ -625,7 +572,6 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       if (!feed.ok) return feed.result;
       if (feed.data.length < p) return refuse('needsBars', { count: String(p), interval: htf });
       const values = higherTimeframeSma(bars, feed.data, p, src, stepMs, htfStep);
-      // Only the higher bars closed by the end of the last bar are read (no look-ahead), so the count is those.
       const closedBy = bars.length > 0 ? bars[bars.length - 1]!.t + stepMs : 0;
       const read = feed.data.filter((h) => h.t + htfStep <= closedBy).length;
       return ready(

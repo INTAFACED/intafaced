@@ -1,79 +1,20 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { useMounted } from '../../shared/outside';
-import { type MfaResetView } from '@intafaced/contracts/identity';
+import { useRef } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
-import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { OwnerPasskey, useSession } from '../session';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { mfaResetCopy } from './mfa-reset-copy';
+import { formValue, TO_SUPPORT, useMfaReset, worded } from './use-mfa-reset';
 import { IDENTITY_MFA_RESET_CONFIRM, IDENTITY_MFA_RESET_START } from '@intafaced/contracts/identity-mfa-reset-procedures';
 
-type View = MfaResetView;
-type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-
-const WORDED = [
-  'identity.mfa_reset_unconfigured',
-  'identity.mfa_reset_no_proved_address',
-  'identity.mfa_reset_not_enrolled',
-  'identity.security_locked',
-  'auth.invalid_credentials',
-  'auth.code_invalid',
-  'auth.code_expired',
-  'auth.too_many_attempts',
-  'auth.codes_unwired',
-  'vendor.email',
-] as const;
-type Worded = (typeof WORDED)[number];
-const worded = (code: string | undefined): code is Worded => (WORDED as readonly string[]).includes(code ?? '');
-/** Refusals that only Support can answer: the page points there. */
-const TO_SUPPORT = new Set<string>([
-  'identity.mfa_reset_unconfigured',
-  'identity.mfa_reset_no_proved_address',
-  'identity.security_locked',
-  'auth.codes_unwired',
-  'vendor.email',
-]);
-
-/**
- * "I lost my authenticator" on /login (I-signin-sessions-12, J-identity-05 #2): the locked-out reset. The password or a passkey
- * again, then the mailed code, then the waiting time with who was told. A blank waiting setting refuses and points to Support.
- * Nothing typed here is kept in state after it is sent, in storage or in logs.
- */
 export function MfaReset({ identifier, onBack }: { identifier: string; onBack: () => void }) {
   const { t, languageFor } = mfaResetCopy.useCopy();
   const { api } = useSession();
   const { timeZone } = usePreferences();
   const when = (iso: string) => stamp(iso, timeZone);
-  const [view, setView] = useState<View | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const mounted = useMounted();
+  const { view, busy, refusal, run, send, again } = useMfaReset();
   const start = useRef<HTMLFormElement | null>(null);
-
-  async function send(event: FormEvent<HTMLFormElement>, read: (form: HTMLFormElement) => () => Promise<ApiResult<View>>) {
-    event.preventDefault();
-    if (busy) return;
-    const form = event.currentTarget;
-    const ask = read(form);
-    form.querySelectorAll<HTMLInputElement>('input[type=password], input[name=mfaResetCode]').forEach((field) => (field.value = ''));
-    await run(ask);
-  }
-  async function run(ask: () => Promise<ApiResult<View>>) {
-    if (busy) return;
-    setBusy(true);
-    setRefusal(null);
-    const answer = await ask();
-    if (!mounted.current) return;
-    setBusy(false);
-    if (answer.ok) setView(answer.data);
-    else setRefusal(answer);
-  }
-  const value = (form: HTMLFormElement, name: string) => {
-    const field = form.elements.namedItem(name);
-    return field instanceof HTMLInputElement ? field.value.trim() : '';
-  };
 
   const code = refusal?.code;
   return (
@@ -97,7 +38,7 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
           className="lt-stack"
           onSubmit={(event) =>
             void send(event, (form) => {
-              const input = { resetId: view.resetId, code: value(form, 'mfaResetCode') };
+              const input = { resetId: view.resetId, code: formValue(form, 'mfaResetCode') };
               return () => api.call(IDENTITY_MFA_RESET_CONFIRM, input);
             })
           }
@@ -110,14 +51,7 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('confirming') : t('confirm')}
             </Button>
-            <Button
-              tone="quiet"
-              disabled={busy}
-              onClick={() => {
-                setRefusal(null);
-                setView(null);
-              }}
-            >
+            <Button tone="quiet" disabled={busy} onClick={again}>
               {t('newCode')}
             </Button>
           </div>
@@ -128,7 +62,7 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
           className="lt-stack"
           onSubmit={(event) =>
             void send(event, (form) => {
-              const input = { identifier: value(form, 'mfaResetIdentifier'), password: value(form, 'mfaResetPassword') };
+              const input = { identifier: formValue(form, 'mfaResetIdentifier'), password: formValue(form, 'mfaResetPassword') };
               return () => api.call(IDENTITY_MFA_RESET_START, input);
             })
           }
@@ -154,7 +88,7 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
                 return field instanceof HTMLInputElement && field.reportValidity() ? field.value.trim() : null;
               }}
               onAnswer={(passkey) => {
-                const name = start.current ? value(start.current, 'mfaResetIdentifier') : '';
+                const name = start.current ? formValue(start.current, 'mfaResetIdentifier') : '';
                 void run(() => api.call(IDENTITY_MFA_RESET_START, { identifier: name, passkey }));
               }}
             />

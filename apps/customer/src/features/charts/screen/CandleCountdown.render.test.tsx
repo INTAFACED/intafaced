@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The countdown under the price label, or in its place with the label off: its own setting, placed by the chart's own paint,
-// and redrawn each second without a call to the chart.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,11 +66,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const draw = (patch: Partial<ChartLook>) =>
+const draw = (patch: Partial<ChartLook>, pinned = false) =>
   act(() =>
     root.render(
       <ChartLookContext.Provider value={{ ...DEFAULT_CHART_LOOK, ...patch }}>
-        <CandleCountdown host={chartHost} bars={[BAR]} interval="5m" offsetMs={0} />
+        <CandleCountdown host={chartHost} bars={[BAR]} interval="5m" offsetMs={0} pinned={pinned} />
       </ChartLookContext.Provider>,
     ),
   );
@@ -115,6 +113,19 @@ describe('the countdown under the price label', () => {
     scaleWidth = 0;
     paint();
     expect(shown()!.hidden).toBe(true);
+  });
+
+  // Catches: the countdown gone, or drawn outside the plot, once zoom or a drag takes the newest price out of view; types don't see a place, and no other case pins it.
+  it('pinned, stays under the latest price’s label at the scale’s edge with that price out of view (#15306)', () => {
+    labelled = false;
+    y = 320;
+    draw({ countdown: true }, true);
+    expect(shown()!.hidden).toBe(false);
+    expect(shown()!.style.insetBlockStart).toBe('283.01px');
+    y = -40;
+    paint();
+    expect(shown()!.hidden).toBe(false);
+    expect(shown()!.style.insetBlockStart).toBe('17px');
   });
 
   it('keeps its place under the price label with an order’s price there too, which the chart’s stack moves below it', () => {

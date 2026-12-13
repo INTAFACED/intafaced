@@ -1,10 +1,3 @@
-/**
- * UNAUTHORIZED (no identity) ≠ FORBIDDEN (known, not allowed) on the mounted
- * wire. Blank HMAC is missing identity, not a scope miss.
- *
- * Doors: public kyc.submit, order-like subAccounts.assertOwned + rank perks
- * S2S (trade place/accept), admin kyc.approve.
- */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -56,7 +49,6 @@ function signedHeaders(scopes: string[]): Record<string, string> {
   };
 }
 
-/** Principal bytes present, HMAC absent — must not look like a scope miss. */
 function blankHmacHeaders(scopes: string[]): Record<string, string> {
   return {
     'x-intafaced-principal': encodePrincipal(principal(scopes)),

@@ -1,6 +1,3 @@
-//! The svc-dex process: reads its environment, opens the order book and the session store beside it, starts the keeper
-//! when its interval is published, and serves `/health`, `/ready` and `/trpc` until SIGTERM or SIGINT.
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -74,7 +71,6 @@ fn serve(
         internal_book_priced: None,
     };
 
-    // The directory holds orders, attempts and the session store, not a balance. Blank: a stable temp path.
     let dir = env.order_store_dir.as_ref().map_or_else(
         || std::env::temp_dir().join("intafaced-svc-dex-orders"),
         PathBuf::from,
@@ -129,7 +125,6 @@ fn serve(
         sessions,
     };
 
-    // Blank interval starts no loop. The ports never broadcast.
     let keeper_log = log.clone();
     let stop_keeper = keeper::start(
         Arc::clone(&trigger),
@@ -180,7 +175,6 @@ fn serve(
     }
     server::serve(&server, &app, log, telemetry, &stop);
     stop_keeper.store(true, Ordering::Relaxed);
-    // The order file is the TypeScript's own format again once the journal is folded in.
     let closed = trigger
         .book
         .lock()

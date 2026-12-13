@@ -1,15 +1,3 @@
-// The customer app's rooms keep the kit's look (intafaced issue 9326). Three rules, judged in apps/customer/src outside tests:
-//   - garden/no-restyled-kit-part: a part imported from `@intafaced/ui` (or its subpaths) gets only layout from a room. A
-//     `className` that carries colour, type, radius or shadow, or a `style` that sets one, restyles it: pick the part's
-//     `variant`, `tone` or `size`, and a new look becomes a variant in packages/ui.
-//   - garden/no-raw-control: a raw `<button>`, `<input>`, `<select>` or `<textarea>` in a room; use the kit's control
-//     (Button, Input, Field, Select, Checkbox, Switch, ChoiceGroup...).
-//   - garden/no-raw-type-class: a raw type utility in a room (`text-sm`, `text-[13px]`, `font-medium`, `leading-5`,
-//     `tracking-wide`); use the kit's type roles (`<Text variant="body">`, packages/ui/src/components/text.tsx).
-// Main still holds findings of all three: each room file's count is frozen in apps/customer/kit-ceilings.json and may only
-// fall (tooling/lint/kit-ceilings.mjs; its test fails when a count passes its ceiling or a ceiling rises, and
-// tooling/design/volt-prune.mjs lowers a stale one), and the lint ratchet fails a change whose touched files gain one.
-
 const ROOM = /\/apps\/customer\/src\//u;
 const TEST_FILE = /(?:^|\/)(?:tests?|testing|__tests__|fixtures)\/|\.(?:test|spec|pw|render\.test)\.[cm]?[jt]sx?$/u;
 const KIT = /^@intafaced\/ui(?:\/|$)/u;
@@ -24,7 +12,6 @@ const inRoom = (context) => {
   return ROOM.test(file) && !TEST_FILE.test(file);
 };
 
-/** A class token with its variant prefixes (`hover:`, `md:`, `!`, `-`) taken off. */
 const bare = (token) => token.split(':').pop().replace(/^!/u, '').replace(/^-/u, '');
 
 const TEXT_LAYOUT = /^text-(?:left|right|center|start|end|justify|wrap|nowrap|balance|pretty|ellipsis|clip)$/u;
@@ -39,7 +26,6 @@ const BORDER_LAYOUT =
   /^(?:border-[xytrblse]|(?:border(?:-[xytrblse])?|outline|ring|divide-[xy])-(?:0|1|2|4|8|solid|dashed|dotted|double|none|hidden|offset-\d+|x|y|x-\d+|y-\d+|reverse))$/u;
 const RADIUS_SHADOW = /^(?:rounded(?:-\S+)?|shadow(?:-\S+)?|drop-shadow(?:-\S+)?)$/u;
 
-/** Why a class token restyles a kit part, or null when it is layout. */
 function lookOf(token) {
   const t = bare(token);
   if (!t) return null;
@@ -50,7 +36,6 @@ function lookOf(token) {
   return null;
 }
 
-/** A raw type utility (`text-sm`, `text-[13px]`, `font-medium`, `leading-5`, `tracking-wide`), or false. */
 const isTypeClass = (token) => {
   const t = bare(token);
   return (
@@ -62,7 +47,6 @@ const isTypeClass = (token) => {
 const STYLE_LOOK =
   /^(?:color|background|backgroundColor|backgroundImage|font|fontSize|fontWeight|fontFamily|lineHeight|letterSpacing|borderRadius|boxShadow|borderColor|outlineColor|fill|stroke|textShadow)$/u;
 
-/** Every string a class expression can hold: literals, template parts and the arguments of cn()/clsx() calls. */
 function stringsIn(node, out = []) {
   if (!node) return out;
   switch (node.type) {
@@ -101,7 +85,6 @@ function stringsIn(node, out = []) {
 
 const tokensOf = (text) => text.split(/\s+/u).filter(Boolean);
 
-/** The local names of what this file imports from the kit. */
 function kitNames(program) {
   const names = new Set();
   for (const s of program.body) {
@@ -111,7 +94,6 @@ function kitNames(program) {
   return names;
 }
 
-/** The identifier a JSX name starts from: `Button`, or `Dialog` in `Dialog.Content`. */
 function rootName(name) {
   let n = name;
   while (n?.type === 'JSXMemberExpression') n = n.object;

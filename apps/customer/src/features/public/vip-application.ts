@@ -1,13 +1,7 @@
-/**
- * The signed-in person's VIP applications (`/api/v1/vip/applications`, svc-trade, SP-fees-vip-04): the owner's rules
- * for the proof file (accepted types and largest size, or none: applications are not open) and the person's own
- * applications, metadata only. Sending one reads the file here and sends its bytes; the service checks everything.
- */
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Fetcher } from '../../data/poll';
 import { applicationSchema, vipApplicationReplySchema, vipApplicationsSchema } from '@intafaced/contracts/customer-public-vip-application';
-export { vipApplicationsSchema } from '@intafaced/contracts/customer-public-vip-application';
 
 export type VipApplications = z.infer<typeof vipApplicationsSchema>;
 export type VipApplication = z.infer<typeof applicationSchema>;
@@ -19,19 +13,13 @@ export const vipApplicationsFetcher =
   (signal) =>
     api.rest(VIP_APPLICATIONS, vipApplicationsSchema, { signal });
 
-/** Bytes as canonical base64, in slices so a large file never overflows the argument list. */
-export function toBase64(bytes: Uint8Array): string {
+function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
 }
 
-/**
- * The request id of a send: from the file's bytes, its name, the note and the person's newest application before it
- * ("none" for a first). Sending the same thing again after a lost answer is the same request and answers the
- * application it made; applying again after a decision is a new one.
- */
-export async function vipRequestId(bytes: Uint8Array, fileName: string, note: string, after: string): Promise<string> {
+async function vipRequestId(bytes: Uint8Array, fileName: string, note: string, after: string): Promise<string> {
   const noteBytes = new TextEncoder().encode(`\n${fileName.trim()}\n${note.trim()}\n${after}`);
   const joined = new Uint8Array(bytes.length + noteBytes.length);
   joined.set(bytes);
@@ -40,7 +28,6 @@ export async function vipRequestId(bytes: Uint8Array, fileName: string, note: st
   return `proof-${Array.from(digest.subarray(0, 20), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** The type a browser names a file by; one it cannot name is sent as unknown, and the service refuses it by name. */
 const fileType = (file: { type: string }): string => file.type.trim() || 'application/octet-stream';
 
 export async function sendVipApplication(
@@ -61,10 +48,8 @@ export async function sendVipApplication(
 
 const TYPE_NAMES: Readonly<Record<string, string>> = { 'application/pdf': 'PDF', 'image/png': 'PNG', 'image/jpeg': 'JPEG' };
 
-/** A proof type as a person reads it: "PDF" for application/pdf; a type with no short name stays as sent. */
 export const typeName = (type: string): string => TYPE_NAMES[type] ?? type;
 
-/** A byte count as a person reads it, in binary units, never rounded up past the limit it states. */
 export function sizeName(bytes: number): string {
   const units: Array<[number, string]> = [
     [1024 * 1024, 'MB'],

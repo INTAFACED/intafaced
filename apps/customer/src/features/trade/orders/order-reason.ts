@@ -1,4 +1,3 @@
-/** Why an order ended, as the service recorded it, in the words the order page uses. */
 const REASONS = {
   requested: 'reasonRequested',
   self_trade_prevention: 'reasonSelfTrade',
@@ -15,10 +14,6 @@ const REASONS = {
 
 export type ReasonKey = (typeof REASONS)[keyof typeof REASONS];
 
-/**
- * The reason line of an ended order: a known engine reason in words, any other recorded code as a refusal code (shown
- * through the shared refusal words), or `not-recorded` when the service kept none. A filled or open order has no line.
- */
 export function orderReason(order: {
   status: string;
   rejectCode?: string | null;

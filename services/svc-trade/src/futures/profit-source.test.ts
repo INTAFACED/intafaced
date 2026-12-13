@@ -1,10 +1,3 @@
-/**
- * The payout bound — the MECHANISM, not the account choice.
- *
- * These tests prove three things: an unnamed source refuses to boot, a named
- * source that the profit recipe does not draw from refuses to boot, and a
- * payout larger than the named balance refuses instead of overdrawing.
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, futuresLossSink, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
 import {
@@ -17,10 +10,6 @@ import {
   recipeProfitFundingAccount,
 } from './profit-source.js';
 
-/**
- * The spelling of the account `futuresRealizeProfit` actually draws from,
- * derived rather than typed, so this suite cannot drift from the recipe either.
- */
 const RECIPE_SPELLING = formatAccountRef(recipeProfitFundingAccount('USDT'));
 
 describe('parseAccountRef', () => {
@@ -81,7 +70,6 @@ describe('recipeProfitFundingAccount', () => {
 });
 
 describe('profitSourceFromConfig — refuse to boot rather than default', () => {
-  /** THE ADR: which account funds profit is an OWNER decision, so there is no default. */
   it('throws when unset, and says whose decision it is', () => {
     for (const unset of [undefined, '', '   ']) {
       expect(() => profitSourceFromConfig(unset)).toThrow(ProfitSourceConfigError);
@@ -100,11 +88,6 @@ describe('profitSourceFromConfig — refuse to boot rather than default', () => 
     expect(() => profitSourceFromConfig('not-an-account')).toThrow(ProfitSourceConfigError);
   });
 
-  /**
-   * Bounding one account while debiting another is not a bound — it reads like
-   * a control and is not one. Naming a different pot needs a ledger recipe
-   * change, which is an owner carve-out (DIRECTION §3).
-   */
   it('throws when the named account is not the one the profit recipe draws from', () => {
     try {
       profitSourceFromConfig('house:insurance-fund:available');
@@ -130,9 +113,6 @@ describe('checkProfitBound', () => {
   async function fundedLedger(amount: string) {
     const ledger = new MemoryLedger();
     if (amount !== '0') {
-      // Route value in through real recipes so the clearing pot's balance is a
-      // posted fact, not a fixture. Losers pay into futuresLossSink (the clearing
-      // pot) with a realised loss; winners are paid from it.
       const positionId = `loser-${amount}`;
       await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt(amount), rail: 'test', railRef: `seed-${amount}` }));
       await ledger.post(recipes.futuresMarginLock({ positionId, userId: USER, assetId: 'USDT', amount: amt(amount) }));
@@ -179,7 +159,6 @@ describe('checkProfitBound', () => {
 
   it('checks the balance of the SOURCE account, not the user being paid', async () => {
     const ledger = new MemoryLedger();
-    // The user is rich; the profit source is empty. The bound is the source.
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'rich' }));
     expect((await ledger.balance(userAvailable(USER, 'USDT'))).amount).toBe(amt('1000'));
 
@@ -193,20 +172,6 @@ describe('checkProfitBound', () => {
   });
 });
 
-/**
- * ABSENCE AND ERROR ARE DIFFERENT ANSWERS.
- *
- * `profitSourceFromConfig` treats "nobody decided" and "somebody decided wrong"
- * identically — both throw — and `index.ts` called it at module scope. Since
- * `.env.example` ships the variable commented out and compose passes
- * `${TRADE_FUTURES_PROFIT_SOURCE:-}`, that made the ABSENT case a crash-loop of
- * the whole of svc-trade: spot, ticker, orderbook, balances, fees, positions
- * and the websocket feeds, over a futures payout pot.
- *
- * The optional constructor splits the two, and the split is narrow on purpose:
- * only ABSENCE becomes `null`. Everything the owner actually wrote is validated
- * exactly as strictly as before.
- */
 describe('optionalProfitSourceFromConfig', () => {
   it('returns null when nobody has named an account', () => {
     expect(optionalProfitSourceFromConfig(undefined)).toBeNull();
@@ -220,12 +185,6 @@ describe('optionalProfitSourceFromConfig', () => {
     expect(() => optionalProfitSourceFromConfig('wizard:fees:trade:available')).toThrow(/not a ledger owner type/);
   });
 
-  /**
-   * The one that matters most. A typo that names a REAL but WRONG account would
-   * bound one pot while the recipe debits another, which is worse than no bound
-   * at all because it reads like a control. Quietly disabling futures over it
-   * would hide the mistake; exiting names it.
-   */
   it('still throws on an account the profit recipe does not draw from', () => {
     expect(() => optionalProfitSourceFromConfig('house:insurance-fund:available')).toThrow(/Bounding one account while debiting another/);
   });

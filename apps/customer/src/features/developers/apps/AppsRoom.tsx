@@ -184,7 +184,6 @@ function RegisterForm({ onDone, t }: { onDone: (shown: Shown) => void; t: T }) {
   );
 }
 
-/** /developers/apps: the developer's own OAuth apps, the registration form, and the one-time client secret. */
 export function AppsRoom() {
   const { t } = appsCopy.useCopy();
   const { api, userId } = useSession();
@@ -193,8 +192,6 @@ export function AppsRoom() {
     (signal) => (userId ? readApps(api, signal) : Promise.resolve({ ok: true as const, data: { apps: [] as OAuthApp[] } })),
     `oauth-apps:${userId ?? 'out'}`,
   );
-  // The owner's lifetimes are one platform setting, read once for the room. A blank one is the room's blocker: apps can
-  // be registered, but none can sign a person in until both are set.
   const lifetimes = useResource((signal) => readLifetimes(api, signal), 'oauth-lifetimes');
   const unset =
     lifetimes.resource.status === 'ready' &&

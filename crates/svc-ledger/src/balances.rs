@@ -1,15 +1,3 @@
-//! The `balances` slice: the reads `s2s-http.ts` serves on `balance`, `balances`, `portfolio`, `txByKey` and `txById`,
-//! over `PostgresLedger`'s `balance`, `balances`, `getTxByKey` and `getTx` (`ledger/postgres-ledger.ts`). None of them
-//! writes: an account nobody has touched reads as zero without a row being made, and a key or id nobody booked answers
-//! `found: false`.
-//!
-//! A booked transaction is answered only when its immutable claim (`ledger_posted_keys`) still matches it: key, hash
-//! and meta. Anything else is `ledger.posted_claim_mismatch`, a 500, never the row as it now reads.
-//!
-//! `portfolio` joins the owner's book to the indexer's chain positions for a 0x account (`@intafaced/portfolio-view`):
-//! the chain half is present only when `INDEXER_URL` is a usable http(s) URL, the account is given and the indexer's
-//! reply has the record's shape (`INDEXER_POSITIONS`). Anything else is named absent, never a zero.
-
 use postgres::GenericClient;
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
@@ -20,33 +8,24 @@ use crate::db::{Store, with_client};
 use crate::errors::{self, Failure};
 use crate::posting::rules;
 
-/// `LedgerError('Posted transaction differs from its immutable idempotency claim', ...)`.
 pub const POSTED_CLAIM_MISMATCH: &str = "ledger.posted_claim_mismatch";
-/// `PORTFOLIO_INDEXER_UNWIRED`: the chain half the platform cannot read.
 pub const PORTFOLIO_INDEXER_UNWIRED: &str = "indexer.portfolio_positions_unwired";
-/// `resolveIndexerHalf`'s default `timeoutMs`.
 pub const INDEXER_TIMEOUT_MS: u64 = 3_000;
 
-/// What the slice's doors reach past their input check: the book, and the indexer for `portfolio`.
 pub struct Reads<'a> {
     pub store: &'a Store,
-    /// `process.env.INDEXER_URL`, as the process started with it.
     pub indexer_url: Option<&'a str>,
     pub fetch: &'a dyn Fetch,
 }
 
-/// A driver or SQL error is not a `LedgerError`: `httpError`'s last line, `Ledger request failed`.
 fn fault<E>(_: E) -> Failure {
     Failure::Fault
 }
 
-/// `parseStoredAmount(value, field)`: a numeric column read as its text. A value that does not parse is `MoneyError`,
-/// a plain error.
 fn stored(text: &str) -> Result<Amount, Failure> {
     parse_amount(text).map_err(|_| Failure::Fault)
 }
 
-/// The field `key` of the parsed input, when it is a string.
 fn text<'v>(input: &'v Value, key: &str) -> Option<&'v str> {
     match input {
         Value::Object(fields) => fields
@@ -64,7 +43,6 @@ fn required<'v>(input: &'v Value, key: &str) -> Result<&'v str, Failure> {
     text(input, key).ok_or(Failure::Fault)
 }
 
-/// One account the owner holds (`Balance`), as `balances` reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Holding {
     pub account_id: String,
@@ -74,7 +52,6 @@ pub struct Holding {
     pub amount: Amount,
 }
 
-/// `PostgresLedger.balance(ref)`: the account's id and balance, or `''` and zero for one never touched.
 pub fn balance(
     c: &mut impl GenericClient,
     owner_type: &str,
@@ -104,7 +81,6 @@ pub fn balance(
     }
 }
 
-/// `PostgresLedger.balances(ownerType, ownerId)`: every account the owner has, by asset, kind and purpose.
 pub fn balances(
     c: &mut impl GenericClient,
     owner_type: &str,
@@ -135,10 +111,8 @@ pub fn balances(
         .collect()
 }
 
-/// One booked entry (`PostedEntry`), as `hydrate` reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// `ledger_entries.id` as text.
     pub id: String,
     pub account_id: String,
     pub asset_id: String,
@@ -147,7 +121,6 @@ pub struct Entry {
     pub balance_after: Amount,
 }
 
-/// One booked transaction (`LedgerTx`), the fields the doors answer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tx {
     pub id: String,
@@ -156,13 +129,11 @@ pub struct Tx {
     pub reason: String,
     pub meta: Json,
     pub hash: String,
-    /// `postedAt.toISOString()`.
     pub posted_at: String,
     pub previous_hash: Option<String>,
     pub entries: Vec<Entry>,
 }
 
-/// The transaction's columns and whether its claim still matches it (`ClaimRow`).
 const TX_COLUMNS: &str = "t.id::text, t.idempotency_key, t.module, t.reason, t.hash,
        to_char(t.posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), t.previous_hash,
        (k.idempotency_key IS NOT DISTINCT FROM t.idempotency_key
@@ -170,7 +141,6 @@ const TX_COLUMNS: &str = "t.id::text, t.idempotency_key, t.module, t.reason, t.h
         AND k.posted_meta IS NOT DISTINCT FROM t.meta) AS claim_matches,
        t.meta::text";
 
-/// `assertPostedClaim(rows)`, then `hydrate`: exactly one row whose claim matches, with its entries in id order.
 fn claimed(c: &mut impl GenericClient, rows: &[postgres::Row]) -> Result<Option<Tx>, Failure> {
     let Some(row) = rows.first() else {
         return Ok(None);
@@ -199,7 +169,6 @@ fn claimed(c: &mut impl GenericClient, rows: &[postgres::Row]) -> Result<Option<
         .map(|e| {
             let get =
                 |i: usize| -> Result<String, Failure> { e.try_get::<_, String>(i).map_err(fault) };
-            // `hydrate` parses `balance_after` too; a malformed one fails the read.
             Ok(Entry {
                 id: get(5)?,
                 balance_after: stored(&get(4)?)?,
@@ -223,7 +192,6 @@ fn claimed(c: &mut impl GenericClient, rows: &[postgres::Row]) -> Result<Option<
     }))
 }
 
-/// `PostgresLedger.getTx(txId)`.
 pub fn tx_by_id(c: &mut impl GenericClient, tx_id: &str) -> Result<Option<Tx>, Failure> {
     let rows = c
         .query(
@@ -238,8 +206,6 @@ pub fn tx_by_id(c: &mut impl GenericClient, tx_id: &str) -> Result<Option<Tx>, F
     claimed(c, &rows)
 }
 
-/// `PostgresLedger.getTxByKey(key)`: the key's claim or its journal row, read in one statement so a concurrent commit
-/// cannot fall between two probes.
 pub fn tx_by_key(c: &mut impl GenericClient, key: &str) -> Result<Option<Tx>, Failure> {
     let rows = c
         .query(
@@ -269,7 +235,6 @@ fn holding_json(h: &Holding) -> Json {
     ])
 }
 
-/// `indexerUrlOf(raw)`: trimmed, http or https, trailing slashes cut; anything else is unwired.
 pub fn indexer_url_of(raw: Option<&str>) -> Option<String> {
     let trimmed = js_trim(raw?);
     if trimmed.is_empty() {
@@ -282,7 +247,6 @@ pub fn indexer_url_of(raw: Option<&str>) -> Option<String> {
     Some(trimmed.trim_end_matches('/').to_owned())
 }
 
-/// `encodeURIComponent`.
 fn encode_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -295,7 +259,6 @@ fn encode_component(s: &str) -> String {
     out
 }
 
-/// `unwrapTrpcData(body)`: tRPC's `result.data`, and its `json` when the transformer wrapped it.
 fn unwrap_trpc_data(body: &Json) -> &Json {
     let Json::Object(_) = body else {
         return body;
@@ -313,7 +276,6 @@ fn unwrap_trpc_data(body: &Json) -> &Json {
     }
 }
 
-/// `isDecimalString`: a string `parseAmount` accepts.
 fn decimal(v: Option<&Json>) -> Option<&str> {
     match v {
         Some(Json::String(s)) if parse_amount(s).is_ok() => Some(s),
@@ -321,14 +283,11 @@ fn decimal(v: Option<&Json>) -> Option<&str> {
     }
 }
 
-/// `z.number().int()`: a finite whole number within the safe range.
 fn whole(v: Option<&Json>) -> bool {
     const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
     matches!(v, Some(Json::Number(n)) if n.is_finite() && n.fract() == 0.0 && n.abs() <= MAX_SAFE)
 }
 
-/// `trpcRecordReply(INDEXER_POSITIONS, body)`, then `positionsFromWire`: each position as `{ market, size, entryPrice }`,
-/// or `None` when any part is not the record's shape.
 fn positions(body: &Json) -> Option<Vec<Json>> {
     let Json::Array(rows) = unwrap_trpc_data(body) else {
         return None;
@@ -340,7 +299,6 @@ fn positions(body: &Json) -> Option<Vec<Json>> {
                 Some(Json::String(s)) => Some(s.as_str()),
                 _ => None,
             };
-            // The record's output: every field of `positionSchema` is there and of its type.
             let (market, _account, size, entry_price, _block_hash) = (
                 s("market")?,
                 s("account")?,
@@ -351,7 +309,6 @@ fn positions(body: &Json) -> Option<Vec<Json>> {
             if !whole(row.get("blockHeight")) {
                 return None;
             }
-            // `positionsFromWire`: a market of 1 to 64 characters and decimal sizes and prices.
             let len = market.encode_utf16().count();
             if len == 0 || len > 64 {
                 return None;
@@ -374,7 +331,6 @@ fn indexer_absent() -> Json {
     ])
 }
 
-/// `resolveIndexerHalf({ url, chainAccount, fetch })`.
 pub fn indexer_half(url: Option<&str>, chain_account: Option<&str>, fetch: &dyn Fetch) -> Json {
     let (Some(url), Some(account)) = (indexer_url_of(url), chain_account) else {
         return indexer_absent();
@@ -446,7 +402,6 @@ fn not_found() -> Json {
     Json::obj([("found", Json::Bool(false))])
 }
 
-/// The answer of door `door` (`balance`, `balances`, `portfolio`, `txByKey` or `txById`) to its parsed input.
 pub fn answer(reads: &Reads<'_>, door: &str, input: &Value) -> Result<Json, Failure> {
     let pool = reads.store.pool().map_err(fault)?;
     let read = |f: &mut dyn FnMut(&mut postgres::Client) -> Result<Json, Failure>| {
@@ -466,7 +421,6 @@ pub fn answer(reads: &Reads<'_>, door: &str, input: &Value) -> Result<Json, Fail
                 required(input, "assetId")?,
                 required(input, "kind")?,
             );
-            // Purpose is account identity: the canonical trim, never the request's padding.
             let purpose = js_trim(text(input, "purpose").unwrap_or(""));
             read(&mut |c| {
                 let (id, amount) = balance(c, owner_type, owner_id, asset_id, kind, purpose)?;
@@ -494,7 +448,6 @@ pub fn answer(reads: &Reads<'_>, door: &str, input: &Value) -> Result<Json, Fail
         "portfolio" => {
             let (owner_type, owner_id) =
                 (required(input, "ownerType")?, required(input, "ownerId")?);
-            // The book first: a failed read is a 500 before the indexer is asked anything.
             let held = read(&mut |c| {
                 Ok(Json::Array(
                     balances(c, owner_type, owner_id)?
@@ -523,7 +476,6 @@ pub fn answer(reads: &Reads<'_>, door: &str, input: &Value) -> Result<Json, Fail
     }
 }
 
-/// The door's answer: 200 and the read, or the failure as `httpError` answers it.
 pub fn respond(reads: &Reads<'_>, door: &str, input: &Value) -> (u16, Json) {
     match answer(reads, door, input) {
         Ok(body) => (200, body),

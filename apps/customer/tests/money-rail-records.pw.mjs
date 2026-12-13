@@ -170,8 +170,8 @@ async function capture(page, state, name) {
     width: innerWidth,
     scrollWidth: document.documentElement.scrollWidth,
     scrollY,
-    footerTop: document.querySelector('.mobile-doors')?.getClientRects().length
-      ? document.querySelector('.mobile-doors').getBoundingClientRect().top
+    footerTop: document.querySelector('.app-tabbar')?.getClientRects().length
+      ? document.querySelector('.app-tabbar').getBoundingClientRect().top
       : innerHeight,
     selected: n.querySelector('.money-selected-ramp')?.getBoundingClientRect().toJSON(),
     facts: n.querySelector('.money-ramp-facts')?.getBoundingClientRect().toJSON(),

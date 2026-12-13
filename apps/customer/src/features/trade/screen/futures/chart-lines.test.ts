@@ -1,5 +1,3 @@
-// The perp desk chart's lines from the venue account under the chart look: open orders by kind, the position's
-// lines while open positions show, and the open P&L as an amount or a percent of the entry value.
 import { describe, expect, it } from 'vitest';
 import type { ProtectionView } from '@intafaced/contracts/trade-venue-door';
 import type { VenueOrder, VenuePosition } from '../../venue-api';

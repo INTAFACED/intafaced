@@ -2,8 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import { fetchMe } from '../../data/identity';
 import type { ApiResult } from '../../shared/api';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Failure } from './kit-parts';
+import { Button, Failure, Field } from './security-parts';
 import { verifyEmailCopy } from './verify-email-copy';
 import { IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION, IDENTITY_AUTH_CONFIRM_EMAIL_CODE } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs } from '../../shared/api';
@@ -15,7 +14,6 @@ import { RefusalReference } from '../../shared/refusal-reference';
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Status = 'unknown' | 'verified' | 'unverified';
 
-/** The refusals this banner words itself; anything else falls back to the shared failure card. */
 const WORDED = new Set([
   'auth.email_confirm_rate_limited',
   'auth.email_confirm_resend_too_soon',
@@ -27,13 +25,6 @@ const WORDED = new Set([
   'vendor.email',
 ]);
 
-/**
- * The "verify your email" banner on Account (I-kyc-compliance-18, J-identity-01 #7). It shows only when the service says
- * the address is unproved, sends the mail (`auth.requestEmailConfirmation`) and takes the six-digit code from it
- * (`auth.confirmEmailCode`); the mail's link does the same, and "check again" reads the answer after a link was used.
- * An early resend is refused with the seconds left; with no mail transport the notice names it. A server that does not
- * report confirmation shows nothing rather than a guess.
- */
 export function VerifyEmail() {
   const { t } = verifyEmailCopy.useCopy();
   const { api, userId } = useSession();
@@ -155,10 +146,8 @@ export function VerifyEmail() {
       ) : (
         refusal && <Failure result={refusal} />
       )}
-      {/* The code field stays, so a code mailed before a reload or a later visit can still be typed; it goes only when
-          no mail can be sent at all. */}
       {code !== 'vendor.email' && code !== 'auth.email_confirm_unwired' && (
-        <form className="lt-toolbar" onSubmit={(event) => void enter(event)}>
+        <form className="app-safe__acts" onSubmit={(event) => void enter(event)}>
           <Field
             label={t('code')}
             name="code"

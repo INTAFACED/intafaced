@@ -4,8 +4,6 @@ import { hitAtMiddle, openOptionChain } from '../testing/options-world.test-util
 
 useDemoNode();
 
-// S17: on a phone the option ticket keeps its own foot. The perpetual's Long/Short bar is not drawn over Review
-// order or Cancel, so a tap on Review order reviews the paper option and never opens the perpetual ticket.
 test('desk at 390x844: a tap on the option ticket Review order reviews the option, not the perpetual Short (#14649)', async ({ page }) => {
   const chain = await openOptionChain(page, 390, 844);
   const contract = chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]');

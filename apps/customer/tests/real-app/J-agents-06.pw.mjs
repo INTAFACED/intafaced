@@ -70,10 +70,13 @@ test(`${J} starts: a verified TEST account with a metered Navigator session open
 
 test(`${J} #1 starts a run as a background run and leaves the screen: a run id and a status; the run goes on without the page`, async ({
   page,
+  stepPicture,
 }) => {
   // Email is chosen: the stack has no mail vendor, so #2 sees its notice and the inbox row still appears.
   await startInBackground(page, 'shortRun', 'TEST: list the markets', { notice: 'By email too' });
   await expect(workspace(page).getByTestId('run-status')).toHaveText(/Queued|Running/);
+  // Picture before leaving: the workspace with the background run's id and its status.
+  await stepPicture(page);
   await page.goto('/home');
   // Away from the page, the run still moves on: with no page of it open, svc-agents takes its step and completes it.
   await expect.poll(async () => (await ownRun('shortRun')).state, { timeout: 30_000 }).toBe('completed');
@@ -87,6 +90,7 @@ test(`${J} #1 starts a run as a background run and leaves the screen: a run id a
 
 test(`${J} #2 receives the finish notice: an inbox row and a run page with the result; with email chosen and no mail vendor the notice shows its vendor text`, async ({
   page,
+  stepPicture,
 }) => {
   await signIn(page, agents.account());
   // The notice is written once the run has finished; the inbox is opened afresh until its row is there.
@@ -109,6 +113,8 @@ test(`${J} #2 receives the finish notice: an inbox row and a run page with the r
   expect(stored.reply).toBe(stored.steps.at(-1).reply);
   await expect(runPage(page).getByRole('region', { name: 'Reply' }).getByRole('paragraph')).toHaveText(stored.reply);
   await expect(runPage(page).getByRole('note').filter({ hasText: 'vendor.email' })).toBeVisible();
+  // Picture: the run page the notice opened, with its result and the email notice naming its unset vendor.
+  await stepPicture(page);
   // svc-notify's own record: exactly one notice for this run, and the email asked for was refused for its unset vendor.
   const notifyRead = async (procedure, input) => {
     const res = await (await api(agents.account())).get(`/api/notify/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`);
@@ -125,7 +131,7 @@ test(`${J} #2 receives the finish notice: an inbox row and a run page with the r
   ]);
 });
 
-test(`${J} #3 pauses a running run: no further step starts and a new request gets the paused code`, async ({ page }) => {
+test(`${J} #3 pauses a running run: no further step starts and a new request gets the paused code`, async ({ page, stepPicture }) => {
   // Long enough to still be going while #3 to #5 pause, resume and stop it.
   await startInBackground(page, 'longRun', 'TEST: check every market one by one and summarise each', { steps: '60' });
   await openRun(page, 'longRun');
@@ -153,9 +159,11 @@ test(`${J} #3 pauses a running run: no further step starts and a new request get
   expect((await ownRun('longRun')).steps.map(({ n }) => n)).toEqual(paused.steps.map(({ n }) => n));
   await expect(runPage(page).getByRole('alert')).toContainText('The run is paused; resume it first');
   await expect(runPage(page).getByRole('alert').getByTestId('refusal-reference')).toHaveText('Reference · agents.run.paused');
+  // Picture: the run paused, its steps unchanged, and the new request refused with the paused code.
+  await stepPicture(page);
 });
 
-test(`${J} #4 resumes it: it continues from the stored state`, async ({ page }) => {
+test(`${J} #4 resumes it: it continues from the stored state`, async ({ page, stepPicture }) => {
   await openRun(page, 'longRun');
   const before = await ownRun('longRun');
   const shown = await stepRows(page);
@@ -172,10 +180,13 @@ test(`${J} #4 resumes it: it continues from the stored state`, async ({ page }) 
   expect(after.steps.slice(0, before.steps.length)).toEqual(before.steps);
   await expect.poll(async () => (await stepRows(page)).length).toBeGreaterThan(shown.length);
   expect((await stepRows(page)).slice(0, shown.length)).toEqual(shown);
+  // Picture: the run running again, resumed from the stored state, the new steps numbered on from the kept ones.
+  await stepPicture(page);
 });
 
 test(`${J} #5 stops a run while a tool call is in flight: the call finishes and is stored, nothing more runs, completed actions are not undone`, async ({
   page,
+  stepPicture,
 }) => {
   await openRun(page, 'longRun');
   await expect(tableIn(runPage(page), 'Steps').getByRole('row').last()).toContainText('Call in progress');
@@ -194,10 +205,12 @@ test(`${J} #5 stops a run while a tool call is in flight: the call finishes and 
   expect(stopped.steps.filter((step) => step.state === 'in_flight')).toEqual([]);
   await page.waitForTimeout(5_000);
   expect((await ownRun('longRun')).steps).toEqual(stopped.steps);
+  // Picture: the run stopped, its last call finished after stop and stored, and the note that completed actions stand.
+  await stepPicture(page);
   agents.run.write({ stopResult: stopped.stop, stoppedSteps: stopped.steps.length });
 });
 
-test(`${J} #6 presses Stop again: the first result is returned`, async ({ page }) => {
+test(`${J} #6 presses Stop again: the first result is returned`, async ({ page, stepPicture }) => {
   const { stopResult, stoppedSteps } = agents.run.read();
   if (!stopResult) throw new Error(`${J} #5 kept no stop result, so there is nothing to compare the second stop with`);
   const door = await api(agents.account());
@@ -221,9 +234,11 @@ test(`${J} #6 presses Stop again: the first result is returned`, async ({ page }
   expect(again.stop).toEqual(stopResult);
   expect(again.steps).toHaveLength(stoppedSteps);
   expect(await door.balances()).toEqual(balancesBefore);
+  // Picture: the second Stop answered with the first stop's result, said to be a repeat.
+  await stepPicture(page);
 });
 
-test(`${J} #7 tries to stop another person's run id: not found`, async ({ browser }) => {
+test(`${J} #7 tries to stop another person's run id: not found`, async ({ browser, stepPicture }) => {
   test.setTimeout(240_000);
   const { shortRun, longRun } = agents.run.read();
   if (!shortRun || !longRun) throw new Error(`${J} #1 started no background run, so there is no run of this person's to try`);
@@ -236,6 +251,8 @@ test(`${J} #7 tries to stop another person's run id: not found`, async ({ browse
     await stranger.goto(`/agents/runs/${shortRun}`);
     await expect(stranger.getByRole('main').getByRole('heading', { name: 'Run not found' })).toBeVisible(UNBUILT);
     await expect(stranger.getByRole('main').getByRole('button', { name: 'Stop' })).toHaveCount(0);
+    // Picture: the other person's browser on this person's run id, which reads as not found with no Stop.
+    await stepPicture(stranger);
     // A stop sent straight to the service for the person's run is refused as not found, as is a read of it.
     const theirs = await api(who);
     const stop = await theirs.post('/api/agents/trpc/run.background.stop', { runId: longRun });

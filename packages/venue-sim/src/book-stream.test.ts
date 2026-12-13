@@ -4,13 +4,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedTestVenue, startTestVenueServer } from './http-server.js';
 import type { TestVenueSimulator } from './simulator.js';
 
-/**
- * The TEST venue pushes a market's book as it moves (`GET /book-stream`), so nothing reads its book on a timer: the
- * first event is the book now, and each later one the book `/book` answers just after it changed. A ladder move is one
- * change to the venue's book, sent once; a pull of one side, made of signed cancels, is sent cancel by cancel. A venue that goes down while watched says so as an `event: refusal` and keeps
- * the stream. Every figure is TEST.
- */
-
 let server: http.Server;
 let url: string;
 let sim: TestVenueSimulator;
@@ -29,7 +22,6 @@ interface Event {
   readonly data: string;
 }
 
-/** Opens the stream; `events` fills as they land, split on blank lines, keepalive comments left out. */
 async function open(path: string) {
   const abort = new AbortController();
   const res = await fetch(`${url}${path}`, { signal: abort.signal });
@@ -102,7 +94,6 @@ describe('the TEST venue pushes its book as it moves', () => {
     await s.next(had + 1);
     expect(s.events.slice(had).map((e) => JSON.stringify((JSON.parse(e.data) as Book).value))).toEqual([now]);
 
-    // A pull of the bid side is five signed cancels, each its own change: the bids leave one by one, sequence rising.
     const before = s.events.length;
     await post('/test/pull-ladder', { symbol: 'BTC-PERP', side: 'bid' });
     await s.next(before + 5);

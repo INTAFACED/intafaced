@@ -28,32 +28,8 @@ import {
 } from './server-agent-keys.js';
 import { isInteractive, type UserVenueDoor } from './user-venue-door.js';
 
-/**
- * AUTO TOP-UP OF AN ISOLATED POSITION'S MARGIN ON THE PERSON'S OWN VENUE ACCOUNT (J-derivatives-06 #4; D-margin-04).
- *
- * Money (J-derivatives-06 "Money"): INTAFACED holds and moves nothing, and the ledger posts nothing. The venue holds the
- * position and its margin. The person's wallet approves, on the venue, an agent key INTAFACED derives for their auto
- * top-up (the agent permission: it may sign margin changes and orders, never a withdrawal), and sets the permission's own
- * cap, the most all its top-ups may add together. For each isolated position they set the margin level that starts a
- * top-up, the amount each adds and a cap. Our engine reads the position's margin with its unrealised result, as the venue
- * reports them: each time it falls to the level from above (a crossing), it adds the set amount once, one
- * `update_isolated_margin` the agent key signs, under `margin:<owner>:<symbol>:auto:<sequence>`. A crossing whose amount
- * would pass the position's cap, or the permission's own cap, sends nothing and says which cap stopped it.
- *
- * Crash points (whose funds are stranded? none, ever): the top-up row is written `sending`, under its sequence and key,
- * in the same transaction that consumes the crossing, before anything is prepared or signed. A worker that stops at any
- * later point leaves that row `sending`, and the next pass sends the same key again: the door returns the same prepared
- * bytes, a definite answer already stored is never sent again, and the venue applies one signed change once. An answer
- * that is lost (a timeout, or a re-send the venue answers only "duplicate nonce") is settled from the venue's own record
- * of the change by its signed nonce (`marginChange`), before any key is checked, so a renewed agent key or a venue that
- * never answers again cannot leave it `sending` while the venue applied it. The margin
- * only ever moves between the person's own free balance and their own position on their own venue account.
- */
-
 const AUTO_TOP_UP_AGENT_NAME = 'auto-top-up';
-/** The auto top-up agent permission's business key on one venue account. */
 const autoTopUpAgentKey = (owner: string, agentAddress: string) => serverAgentApprovalKey('auto-top-up', owner, agentAddress);
-/** The business key of one top-up: the account, the market and the top-up's sequence, never a random id. */
 export const autoTopUpChangeKey = (owner: string, symbol: string, sequence: number) =>
   `margin:${owner.toLowerCase()}:${symbol.toLowerCase()}:auto:${sequence}`;
 
@@ -86,9 +62,7 @@ export interface AutoTopUpDeps {
   readonly door: UserVenueDoor;
   readonly store: AutoTopUpStore;
   readonly keys?: ServerAgentKeyStore;
-  /** `TRADE_AGENT_KEY_SEED`: the owner's secret the auto top-up key derives from. Blank refuses every auto top-up. */
   readonly keySeed: string;
-  /** The person's own account freeze (J-wallet-13), read before each top-up is sent. Null, or a read that fails, sends nothing. */
   readonly freeze: AccountFreezeRead | null;
   readonly now: () => Date;
 }
@@ -123,7 +97,6 @@ const log = (msg: string, fields: Record<string, unknown>) =>
   process.stderr.write(`${JSON.stringify({ level: 'warn', msg, ...fields })}\n`);
 
 export class VenueAutoTopUp {
-  /** Settings this process is driving now, so two passes never act on one position at once in this process. */
   private readonly driving = new Set<string>();
   private readonly keys: ServerAgentKeys;
 
@@ -144,7 +117,6 @@ export class VenueAutoTopUp {
     }
   }
 
-  /** The venue agent key INTAFACED holds for one person's auto top-up on one venue account and generation. Derived, never stored. */
   agentKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
     this.requireSeed();
     return this.keys.derive({ kind: 'auto-top-up', userId, owner, generation });
@@ -167,10 +139,6 @@ export class VenueAutoTopUp {
     return this.view(principal, { venue, account, asset, mode: 'ifConnected' }, symbol);
   }
 
-  /**
-   * Turn auto top-up on for the position, or change its terms. The first time on the venue account the permission's own
-   * cap is set too, and the view carries the permission for the wallet to sign. Nothing is sent to the venue here.
-   */
   async set(principal: Principal, input: AutoTopUpSetInput): Promise<AutoTopUpView> {
     const { account, venue, asset } = await this.read(input.owner, input.symbol);
     if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
@@ -241,7 +209,6 @@ export class VenueAutoTopUp {
     return this.view(principal, { venue, account, asset }, input.symbol);
   }
 
-  /** The wallet's signature of an auto top-up agent action (approve, renewal or revoke), sent once under its key. */
   async submitPermission(
     principal: Principal,
     input: { owner: string; symbol: string; actionKey: string; signature: { digest: string; signature: string; signedBy: string } },
@@ -302,11 +269,6 @@ export class VenueAutoTopUp {
     return this.view(principal, { venue, account, asset }, symbol);
   }
 
-  /**
-   * Account freeze (self, support or staff): turns off every auto top-up setting of the user, settles any unsigned
-   * `sending` top-up as refused so nothing resumes on lift, stops our server-side signing of the auto top-up key at once,
-   * and prepares `revoke_agent` for the wallet.
-   */
   async applySelfFreeze(userId: string): Promise<void> {
     const at = this.deps.now();
     const settings = await this.deps.store.listForUser(userId);
@@ -336,11 +298,6 @@ export class VenueAutoTopUp {
     }
   }
 
-  /**
-   * One pass: every setting that is on, once. A top-up left `sending` by a worker that stopped is sent again under its
-   * own key first. Then the position's margin with its result is read from the venue: above the level arms the setting;
-   * at or below it, an armed setting's crossing is claimed against both caps and its one top-up sent.
-   */
   async tick(): Promise<{ readonly sent: number }> {
     let sent = 0;
     for (const s of await this.deps.store.enabled()) {
@@ -360,7 +317,6 @@ export class VenueAutoTopUp {
   private async pass(s: AutoTopUpSetting): Promise<number> {
     const pending = (await this.deps.store.adds(s.id)).filter((a) => a.state === 'sending');
     for (const a of pending) await this.send(a);
-    // A replayed top-up moved the margin: the next pass reads it again before judging a new crossing.
     if (pending.length > 0) return 0;
     const permission = await this.deps.store.permission(s.userId, s.venueId, s.owner);
     if (!permission) return 0;
@@ -376,8 +332,6 @@ export class VenueAutoTopUp {
       return 0;
     }
     if (!s.armed) return 0;
-    // The agent key signs nothing the venue does not list approved, nothing whose server key was stopped, and nothing for
-    // a frozen account: the crossing stays unclaimed.
     const keyStatus = await this.keys.statusOnVenue({ userId: s.userId, kind: 'auto-top-up', venue, account });
     if (!keyStatus.approved || !keyStatus.active) return 0;
     if (permission.agentAddress !== keyStatus.active.agentAddress) {
@@ -401,7 +355,6 @@ export class VenueAutoTopUp {
     return 1;
   }
 
-  /** One top-up: prepared (or the stored one read back), signed by the auto top-up key, and sent once. */
   private async send(row: AutoTopUpAdd): Promise<void> {
     this.requireSeed();
     const settle = async (state: 'added' | 'refused', refusal: string | null) => {
@@ -492,18 +445,11 @@ export class VenueAutoTopUp {
     }
     if (!outcome.definite) {
       if (await this.appliedAtVenue(row, p.nonce)) return settle('added', null);
-      return; // left sending: read back under the same key on the next pass
+      return;
     }
     return settle(outcome.accepted ? 'added' : 'refused', outcome.accepted ? null : outcome.refusal.detail);
   }
 
-  /**
-   * Whether the venue applied this top-up's signed change, read by its nonce from the venue's own record. False on a
-   * confirmed miss, and false when the record cannot be read: a venue that reads none (it leaves the read out, or refuses
-   * it `not_offered`) or one that is down now. Then the stored bytes are still re-sent under the same key, and until an
-   * answer settles it the top-up stays `sending` and the view says so. A change on record that is not this top-up is
-   * never taken as it.
-   */
   private async appliedAtVenue(row: AutoTopUpAdd, nonce: string): Promise<boolean> {
     const venue = await this.deps.door.venue();
     if (venue.venue.id !== row.venueId || !venue.marginChange) return false;
@@ -612,7 +558,6 @@ export class VenueAutoTopUp {
     };
   }
 
-  /** Approval (initial or renewal) when auto top-up is enabled, or revoke once all uses stopped while still listed on venue. */
   private async next(
     principal: Principal,
     at: { venue: UserVenue; account: UserVenueAccount; hasEnabled: boolean; mode: NextMode },

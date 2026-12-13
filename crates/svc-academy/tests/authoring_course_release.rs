@@ -1,12 +1,3 @@
-//! `curriculum/course-release.db.test.ts` (AC-release-access-01) against a real Postgres: pacing set with who and why
-//! and locked once a learner enrols, a section released days after enrolment or at an instant, cleared, and refused
-//! for another course's section; and `opensAt`.
-//!
-//! What a learner meets is read here through `release::assert_item_open`, the gate the quiz's learner view
-//! (`CourseQuizzes.learnerView`, the assessment slice's) runs first. The rows the other slices' calls leave are written
-//! as they leave them: the quiz saved and published (`course_quizzes`), the enrolment (`course_enrolments`) and a begun
-//! attempt (`course_quiz_attempts`). The learner preview's section and lock fields (`CoursePreview.view`) belong to the
-//! learner slice and are not asserted here; the same instants are asserted on the rule (`Rule::opens_at`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -48,7 +39,6 @@ struct Course {
     quiz: String,
 }
 
-/// A published free course: an opening section with a link, and a second section with a link and a published quiz.
 fn course(db: &TestDb, st: &Store, t: i64) -> Course {
     let c = courses();
     let created = c
@@ -74,7 +64,6 @@ fn course(db: &TestDb, st: &Store, t: i64) -> Course {
         )
         .unwrap();
     let quiz = s(&detail, "outline.1.items.1.id");
-    // `quizzes().save(...)` then `setState(published)`: the row the assessment slice leaves.
     db.client()
         .execute(
             "INSERT INTO academy.course_quizzes (item_id, revision, state, questions, pass_mark, attempt_limit, review_mode, saved_by, saved_at, published_at, kind) \
@@ -108,7 +97,6 @@ fn enrol(db: &TestDb, course_id: &str, user: &str, t: i64) {
         .unwrap();
 }
 
-/// The gate a learner's quiz view runs first.
 fn quiz_open(st: &Store, item: &str, user: &str, t: i64) -> Result<(), Refusal> {
     sql::client(st, |c| release::assert_item_open(c, item, user, t))
 }
@@ -142,8 +130,6 @@ fn section(
     )
 }
 
-// ── pacing (AC-release-access-01) ───────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn pacing_is_unset_at_first_set_with_who_and_why_before_anyone_enrols_and_refuses_a_change_once_a_learner_has()
  {
@@ -165,7 +151,6 @@ fn pacing_is_unset_at_first_set_with_who_and_why_before_anyone_enrols_and_refuse
         code(pacing(&st, &c.id, "instructor_paced", "TEST late", t)),
         "academy.pacing_locked"
     );
-    // The same pacing again answers as stored.
     matches(
         &pacing(&st, &c.id, "self_paced", "TEST", t).unwrap(),
         r#"{"pacing":"self_paced"}"#,
@@ -191,8 +176,6 @@ fn pacing_refuses_a_course_that_does_not_exist() {
     );
 }
 
-// ── a section released after enrolment (AC-release-access-01) ───────────────────────────────────────────────────────
-
 #[test]
 fn stays_scheduled_for_7_days_after_enrolling_and_its_quiz_refuses_until_then() {
     let Some((db, st)) = store() else { return };
@@ -214,7 +197,6 @@ fn stays_scheduled_for_7_days_after_enrolling_and_its_quiz_refuses_until_then() 
         ),
     );
     equals(at_path(&view, "sections.0.rule"), "null");
-    // Not enrolled: no instant to count from.
     assert_eq!(Rule::AfterEnrolment(7).opens_at(None), None);
     assert_eq!(
         code(quiz_open(&st, &c.quiz, L, t)),
@@ -231,7 +213,6 @@ fn stays_scheduled_for_7_days_after_enrolling_and_its_quiz_refuses_until_then() 
         code(quiz_open(&st, &c.quiz, L, t)),
         "academy.not_released_yet"
     );
-    // Day 8: open.
     quiz_open(&st, &c.quiz, L, enrolled_at + 8 * DAY).unwrap();
 }
 
@@ -259,7 +240,6 @@ fn keeps_work_a_learner_already_began_readable_when_staff_move_the_section_later
     let t = now();
     let c = course(&db, &st, t);
     enrol(&db, &c.id, L, t);
-    // `quizzes().start(...)`: the attempt row the assessment slice leaves.
     db.client()
         .execute(
             "INSERT INTO academy.course_quiz_attempts (item_id, user_id, number, started_at, quiz, state) \
@@ -277,7 +257,6 @@ fn keeps_work_a_learner_already_began_readable_when_staff_move_the_section_later
     )
     .unwrap();
     quiz_open(&st, &c.quiz, L, t).unwrap();
-    // Another learner who has not begun is refused.
     let other = "88888888-8888-4888-8888-888888888888";
     enrol(&db, &c.id, other, t);
     assert_eq!(
@@ -285,8 +264,6 @@ fn keeps_work_a_learner_already_began_readable_when_staff_move_the_section_later
         "academy.not_released_yet"
     );
 }
-
-// ── a section released at an instant (AC-release-access-01) ─────────────────────────────────────────────────────────
 
 #[test]
 fn shows_the_same_instant_to_every_reader_opens_when_it_passes_and_clearing_the_rule_opens_it_at_once()
@@ -305,7 +282,6 @@ fn shows_the_same_instant_to_every_reader_opens_when_it_passes_and_clearing_the_
         t,
     )
     .unwrap();
-    // A repeat in another spelling of the same instant writes nothing.
     let again = section(
         &st,
         &c.id,
@@ -355,8 +331,6 @@ fn refuses_a_section_of_another_course() {
         "academy.outline_item_unknown"
     );
 }
-
-// ── opensAt ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn counts_whole_days_from_enrolment_and_has_no_instant_without_one() {

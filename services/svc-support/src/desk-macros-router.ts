@@ -16,11 +16,6 @@ import { mapError } from './router.js';
 import { supportRefusal } from './record-refusal.js';
 import { userCopy } from './user-copy.js';
 
-/**
- * Macros and signatures (SP-desk-02). Every procedure is the desk's (`support:ops`). `macros` and `macroApply` are any
- * agent's; `macroSave` is a lead's and consumes a second-person identity action approval (until `support:admin` exists).
- * `signature` and `signatureSet` read and write the caller's own signature only.
- */
 export function macroProcedures(
   macros: DeskMacros,
   support: Pick<SupportService, 'listStaff'>,
@@ -58,7 +53,6 @@ export function macroProcedures(
         }
       }),
 
-    /** The macro filled from this request. Writes nothing; the agent sends the reply themselves. */
     macroApply: mountRecord(
       SUPPORT_DESK_MACRO_APPLY,
       async ({ ctx, input }) => {
@@ -107,14 +101,12 @@ const HTTP: Record<string, TRPCError['code']> = {
   'support.macro_placeholder_blank': 'BAD_REQUEST',
 };
 
-/** A macro refusal in its wire form: its own code in the message and the cause, as the desk's other refusals are. Anything else is left as it is. */
 function macroRefusal(err: unknown): unknown {
   return err instanceof MacroError
     ? new TRPCError({ code: HTTP[err.code] ?? 'BAD_REQUEST', message: userCopy(err.code), cause: err })
     : err;
 }
 
-/** For a door not mounted from a record: a macro refusal as above, every other refusal as the desk's are. */
 function mapMacro(err: unknown): never {
   const refusal = macroRefusal(err);
   if (refusal !== err) throw refusal;

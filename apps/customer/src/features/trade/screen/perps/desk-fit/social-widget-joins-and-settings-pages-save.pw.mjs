@@ -3,11 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 14388: the Social widget (S19), added from the panel gallery, and the settings dialog's Social pages (S20, S31),
-// pressed in a browser. The account's Social settings (`social.settings`) are answered in memory, as the desk's are, and so
-// is the feed (`social.feed`, `social.post`, issue 14557): what is posted is read back into the feed.
-
-/** svc-identity's feed, kept in memory: a post is answered as the service answers it and read back newest first. */
 async function routeSocialFeed(page) {
   const posts = [];
   await page.route(/\/api\/identity\/trpc\/social\.(feed|post)(\?|$)/, (route) => {
@@ -46,7 +41,6 @@ test('desk at 1440x900: Social is added from the gallery, joins, and the setting
   await expect(widget.getByTestId('social-feed-empty')).toBeVisible();
   await shot('social-joined');
 
-  // Joined, the panel has a box to post in; a post is read back into the feed as an article.
   await widget.getByRole('textbox', { name: 'Write a post' }).fill('Hello from the desk');
   await widget.getByRole('button', { name: 'Post', exact: true }).click();
   await expect(widget.getByRole('article')).toHaveCount(1);
@@ -73,7 +67,6 @@ test('desk at 1440x900: Social is added from the gallery, joins, and the setting
   await page.keyboard.press('Escape');
   await expect(widget.getByTestId('social-empty-state')).toBeVisible();
 
-  // Read back: Privacy, opened again, shows the private profile the account keeps.
   await page.keyboard.press(',');
   await settings.getByRole('button', { name: 'Privacy', exact: true }).click();
   await expect(settings.getByRole('switch', { name: 'Private profile' })).toHaveAttribute('aria-checked', 'true');

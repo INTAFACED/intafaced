@@ -1,4 +1,3 @@
-// volt-room: /dex/pools/new
 import { useId, useMemo, useState } from 'react';
 import { POOL_FEE_CAP_BPS, type LiquidityPoolExists } from '@intafaced/contracts/protocol-liquidity';
 import { Button, Field } from '@intafaced/ui/lit';
@@ -22,13 +21,6 @@ import { NoWalletNote, useLiquiditySigning } from './signing';
 
 const CUSTOM = 'custom';
 
-/**
- * /dex/pools/new (D-liquidity-03, J-dex-protocol-12 #2, #3): two tokens, a fee tier from the owner's published list or a
- * custom fee up to the pool contract's 10% cap, and the first deposit, which sets the starting price. A pair that already
- * has a pool at the chosen fee says so and offers Add liquidity instead. The person's wallet signs the exact approvals and
- * the one create-and-seed call. With no factory or node on the network the form keeps its layout and shows the crypto
- * network notice; with no tier list, only the custom entry.
- */
 export function NewPool() {
   const { language } = usePreferences();
   const { t } = liquidityCopy.forLocale(language);
@@ -70,7 +62,6 @@ export function NewPool() {
   const unitsB = b ? toUnits(amountB, b.decimals) : null;
   const usableFee = feeBps !== null && feeProblem === null && feeBps <= POOL_FEE_CAP_BPS ? feeBps : null;
 
-  // Whether the pair already has a pool at this fee, read whenever the pair or the fee changes.
   const existsKey = a && b && a.address !== b.address && usableFee !== null ? `${a.address}:${b.address}:${usableFee}` : null;
   const exists = useResource(
     (signal) =>

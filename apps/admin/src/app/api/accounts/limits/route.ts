@@ -14,15 +14,6 @@ import {
   IDENTITY_ACCOUNT_CONTROLS_LIMITS,
 } from '@intafaced/contracts/identity-account-controls-procedures';
 
-/**
- * A customer's limit overrides (J-ops-console-04 #12).
- *
- * GET reads identity's overrides with the owner policy (`?id=`) or the override history (`?id=&history=true&limit=`). POST
- * runs one step of a two-founder raise above the owner ceiling: the first founder proposes at identity, the other founder
- * approves the same account, rail, asset, figures, end time, reason and override version, and identity spends the
- * approval once. A change at or under the ceiling, and ending an override, go to `/api/accounts/limits/override`.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {

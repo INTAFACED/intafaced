@@ -1,4 +1,3 @@
-//! The programme tests' support works: a migrated database answers through the door.
 #![allow(clippy::unwrap_used, reason = "a test")]
 
 use crate::prog_support as support;

@@ -1,8 +1,3 @@
-/**
- * The Copy and Bots rooms' replies (svc-trade `copy.*`, `algo.*`, `bots.grid.*`, `signals.webhooks.*`; svc-quant
- * `studio.list`), as the customer app reads them. Only fields the screen shows are kept, and no
- * service sentence is ever kept (`residual` and `statusLine` are deliberately left out). Browser-safe: zod only.
- */
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 import { signedAmountSchema, unsignedAmountSchema } from './wire-amount.js';
@@ -13,7 +8,6 @@ export const copyDeskSchema = z.object({
   jurisdictionPublished: z.boolean(),
   leaderShareBps: z.string().nullable(),
   autoMirrorPlace: z.object({ published: z.boolean() }).optional(),
-  /** The owner's minimum investment per follow; null when unpublished (every follow refuses). */
   minInvestment: z.string().nullable().optional(),
 });
 
@@ -24,7 +18,6 @@ export const copyAckSchema = z.object({
   disposition: z.string(),
 });
 
-/** A chart alert webhook (svc-trade `signals.webhooks.*`): one venue market and account. `token` is in the create reply only, once. */
 export const signalWebhookSchema = z.object({
   webhookId: z.string(),
   symbol: z.string(),
@@ -36,7 +29,6 @@ export const signalWebhookSchema = z.object({
   token: z.string().nullable().optional(),
 });
 
-/** The scopes the platform has paused now (svc-trade `copy.platformPauses`, CB-ops-03). */
 export const platformPausesSchema = z.object({
   leads: z.array(z.string()),
   botTypes: z.array(z.string()),
@@ -48,7 +40,6 @@ export const algoPolicySchema = z.object({
   immatureKinds: z.array(z.string()),
 });
 
-/** One of the person's bots, as the service lists it (newest first). The list is the service's, so it is the same in every browser. */
 export const botListRowSchema = z.object({
   id: z.string(),
   kind: z.string(),
@@ -77,7 +68,6 @@ export const studioStrategySchema = z.object({
 const held = <T extends z.ZodTypeAny>(value: T) => z.object({ value: value.nullable(), reason: z.string().nullable() });
 export const LEADER_MODES = ['spot', 'futures', 'bot', 'signal'] as const;
 
-/** One listed leader, as the operator published it. No user id is ever in it. */
 export const leaderRowSchema = z.object({
   leaderRef: z.string(),
   displayName: z.string(),
@@ -126,7 +116,6 @@ export const leaderTradeSchema = z.object({
 
 export const leaderTradesSchema = z.object({ trades: z.array(leaderTradeSchema), nextCursor: z.string().nullable() });
 
-/** One order the copy placed for this person, read from their own order book. */
 export const copyPositionSchema = z.object({
   orderId: z.string(),
   market: z.string(),
@@ -136,7 +125,6 @@ export const copyPositionSchema = z.object({
   price: unsignedAmountSchema,
   status: z.string(),
   placedAt: z.string(),
-  /** On a follow that copies on the venue: who placed it, and its fills with their fees, as the venue reports them. */
   venue: z
     .object({
       venueName: z.string(),
@@ -158,7 +146,6 @@ export const copyPositionSchema = z.object({
     .optional(),
 });
 
-/** A spot grid bot as the service reports it (trade.bots.grid). Every amount is the service's decimal string. */
 export const gridBotSchema = z.object({
   botId: z.string(),
   clientRequestId: z.string(),
@@ -196,7 +183,6 @@ export const gridBotSchema = z.object({
       pairProfit: signedAmountSchema.nullable(),
     }),
   ),
-  /** The grid's price and RSI exits (CB-bots-03): only a grid on our own book has them. */
   exits: gridExitsSchema.optional(),
   gridProfit: signedAmountSchema,
   closedPairs: z.number(),
@@ -206,15 +192,11 @@ export const gridBotSchema = z.object({
     z.object({ state: z.literal('set'), percent: signedAmountSchema }),
   ]),
   createdAt: z.string(),
-  /** A grid on the person's own venue account (svc-trade venue-grid.ts): the venue and the agent permission it trades under. */
   venue: venueGridSchema.shape.venue.optional(),
-  /** The grid agent permission the wallet is asked to sign, while the bot is signing. */
   next: venueGridSchema.shape.next.optional(),
-  /** The fees the venue charged on the bot's fills, by asset: its own and our builder fee. */
   fees: venueGridSchema.shape.fees.optional(),
 });
 
-/** A grid profit withdrawal receipt: the stored withdrawal row (trade.bots.grid.withdrawProfit, CB-bots-05). */
 export const gridWithdrawalSchema = z.object({
   withdrawalId: z.string(),
   botId: z.string(),
@@ -231,7 +213,6 @@ export const gridWithdrawalSchema = z.object({
   appliedAt: z.string(),
 });
 
-/** A quote top-up as it was applied (trade.bots.grid.topUp, CB-bots-04). */
 export const gridTopUpSchema = z.object({
   topUpId: z.string(),
   botId: z.string(),
@@ -251,7 +232,6 @@ export const gridSetupSchema = z.object({
 
 export const gridPresetsSchema = z.object({ source: z.null(), presets: z.array(z.never()) });
 
-/** One copied buy and what of it is still open (CB-copy-09/10). Amounts are in the market's base asset. */
 export const copiedPositionSchema = z.object({
   positionId: z.string(),
   market: z.string(),
@@ -260,11 +240,9 @@ export const copiedPositionSchema = z.object({
   closing: unsignedAmountSchema,
   status: z.enum(['buying', 'open', 'closing', 'closed']),
   placedAt: z.string(),
-  /** On a follow that copies on the venue: every figure is the venue's own, read at `asOf`. */
   reportedBy: z.object({ venue: z.string(), test: z.boolean(), asOf: z.string() }).optional(),
 });
 
-/** One market's copied position by average entry (J-copy-bots-otc-06 #2). A spot position has no funding: null. */
 export const copiedMarketSchema = z.object({
   market: z.string(),
   fills: z.number().int().nullable(),
@@ -274,7 +252,6 @@ export const copiedMarketSchema = z.object({
   funding: unsignedAmountSchema.nullable(),
 });
 
-/** A lead's own earnings: fee-share rows only, and the profit-share sentence (J-copy-bots-otc-06 #3). */
 export const leadEarningsSchema = z.object({
   profitShare: z.string(),
   leaderShareBps: z.string().nullable(),
@@ -288,16 +265,13 @@ export const leadEarningsSchema = z.object({
       appliedShareBps: z.number().int(),
       amount: unsignedAmountSchema,
       at: z.string(),
-      /** The venue's own id for the fill our fee was earned on (a copy on the venue); null on the TEST book. */
       venueFillId: z.string().nullable(),
-      /** The ledger key the share is recorded under, owed by INTAFACED to the lead. */
       ledgerKey: z.string(),
       owedBy: z.literal('intafaced'),
     }),
   ),
 });
 
-/** A lead's level: null while the owner's thresholds are blank; the maximum ratio is never set (J-copy-bots-otc-06 #5). */
 export const leadLevelSchema = z.object({
   leaderRef: z.string().nullable(),
   listingState: z.string().nullable(),
@@ -306,7 +280,6 @@ export const leadLevelSchema = z.object({
   maxRatio: z.string().nullable(),
 });
 
-/** The caller's lead account once approved (CB-copy-18): null until then. */
 export const myLeadSchema = z
   .object({
     leaderRef: z.string(),
@@ -317,7 +290,6 @@ export const myLeadSchema = z
   })
   .nullable();
 
-/** The new-trader missions (CB-copy-12): each with what counts, as the service read it. */
 export const leadMissionsSchema = z.object({
   missions: z.array(z.object({ id: z.enum(['apply', 'fund', 'listed']), done: z.boolean(), detail: z.string() })),
   done: z.number().int().nonnegative(),
@@ -335,14 +307,12 @@ export const leadTradeSchema = z.object({
   at: z.string(),
 });
 
-/** The lead's own lead trades (CB-copy-15): the counts are the service's, never the page's rows. */
 export const leadTradesSchema = z.object({
   ongoing: z.array(leadTradeSchema),
   history: z.array(leadTradeSchema),
   counts: z.object({ ongoing: z.number().int().nonnegative(), history: z.number().int().nonnegative() }),
 });
 
-/** One copier of the lead: the follow's short id, its state and start. No follower's name, balance or profit. */
 export const leadCopiersSchema = z.array(
   z.object({ followRef: z.string(), status: z.enum(['Active', 'Paused', 'Stopping', 'Close only', 'Stopped']), since: z.string() }),
 );
@@ -354,35 +324,24 @@ export const copyClosePositionSchema = z.object({
   duplicate: z.boolean(),
 });
 
-/** A leader fill this follow did not copy (CB-copy-11). The reason is an id; the screen says it in words. */
 export const copySkipSchema = z.object({ leaderFillId: z.string(), reason: z.string(), at: z.string() });
 
-/** copy.followPositions: the orders the copy placed for this person. */
 export const followPositionsSchema = z.object({ positions: z.array(copyPositionSchema) });
 
-/** copy.copiedPositions: the copied buys and each market's position by average entry. */
 export const copiedPositionsSchema = z.object({ positions: z.array(copiedPositionSchema), markets: z.array(copiedMarketSchema) });
 
-/** copy.skipLog: the leader fills this follow did not copy. */
 export const copySkipLogSchema = z.object({ items: z.array(copySkipSchema) });
 
-/** bots.grid.topUpFree: the quote asset free to top a grid bot up with. */
 export const gridTopUpFreeSchema = z.object({ asset: z.string(), free: unsignedAmountSchema });
 
-/** studio.list (svc-quant): the person's strategies. */
 export const studioListSchema = z.object({ strategies: z.array(studioStrategySchema) });
 
-/**
- * copy.checkVenueFollow (svc-trade copy-service.ts): a venue follow checked with nothing written, or the follow its key made.
- * The follow's own schema is the caller's, passed in.
- */
 export const venueFollowCheckSchemaOf = <F extends z.ZodTypeAny>(follow: F) =>
   z.union([
     z.object({ followId: z.string(), follow }),
     z.object({ followId: z.string(), follow: z.null(), quoteAsset: z.string(), maxAggregateExposure: unsignedAmountSchema }),
   ]);
 
-/** `copy.myLeadApplication` (null: none yet) and `copy.applyToLead`: the person's own application to lead (J-copy-bots-otc-04). */
 export const leadApplicationSchema = z.object({
   applicationId: z.string(),
   state: z.enum(['submitted', 'under_review', 'approved', 'disapproved']),
@@ -393,7 +352,6 @@ export const leadApplicationSchema = z.object({
 });
 
 const leadDecimal = z.string().regex(/^\d+(\.\d+)?$/);
-/** `copy.leadEligibility`: what applying to lead is measured by (J-copy-bots-otc-04 #1). */
 export const leadEligibilitySchema = z.object({
   following: z.object({ leaderRef: z.string().nullable(), displayName: z.string() }).nullable(),
   threshold: leadDecimal.nullable(),

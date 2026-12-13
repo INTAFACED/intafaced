@@ -1,7 +1,3 @@
-/**
- * J-agents-02 #6: an own agent whose spend this month reaches the alert its owner set puts one notice in the owner's
- * inbox, with the month's spend and the alert in words, once per agent and month however often svc-agents sends it.
- */
 import { en } from '@intafaced/i18n';
 import { MemoryEventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';

@@ -1,11 +1,8 @@
 'use client';
 
 /*
- * Structure adapted from shadcn/ui (Base UI flavour) `switch.tsx`.
  * Source: https://github.com/shadcn-ui/ui/blob/30a58d4498f270af1c1e981a7d78a15cf5740841/apps/v4/registry/bases/base/ui/switch.tsx
- * Commit: 30a58d4498f270af1c1e981a7d78a15cf5740841 · Licence: MIT · Copied: 2026-10-13
- * Changed: cn-* placeholder classes replaced with INTAFACED token classes (UI-SPEC 2); the redesign's 32 x 18 track and 12 px
- *   thumb, `line-strong` off and the key fill on, drawn inside a 32 x 24 box so the target stays 24 px tall (WCAG 2.5.8).
+ * Licence: MIT
  */
 import * as React from 'react';
 import { Switch as SwitchPrimitive } from '@base-ui/react/switch';

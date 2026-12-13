@@ -2,7 +2,8 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GATEWAY_MAIL_TRANSPORT, MailTransportRefused, gatewayMailContent } from './gateway-mail.js';
-import { openIdentityMail } from './local-mail.js';
+import { localMailLine, openIdentityMail } from './local-mail.js';
+import type { MailPurpose } from './password-reset.js';
 
 type Seen = { method: string; auth: string | undefined; type: string | undefined; body: Record<string, string> };
 
@@ -12,7 +13,6 @@ afterEach(async () => {
   server = undefined;
 });
 
-/** A fake mail gateway on loopback: records each request and answers `status`. */
 async function fakeGateway(status: number): Promise<{ url: string; seen: Seen[] }> {
   const seen: Seen[] = [];
   server = createServer((req: IncomingMessage, res) => {
@@ -121,6 +121,60 @@ describe('http-gateway mail transport', () => {
         { app: new URL('https://app.example.com'), console: undefined },
       ),
     ).toThrow(MailTransportRefused);
+  });
+});
+
+describe("J-identity-03 #7 a mailed link opens only on INTAFACED's own address", () => {
+  const links = { app: new URL('https://app.example.com/beta'), console: new URL('https://console.example.com') };
+  const hostile = [
+    '//preview.example.net/x',
+    'https://preview.example.net/',
+    '@preview.example.net',
+    '\\\\preview.example.net',
+    '../../..',
+    '#x?y',
+  ];
+  const linked = [
+    'password-reset',
+    'email-confirm',
+    'email-change',
+    'support-recovery',
+    'withdraw-address-approval',
+    'support-chat-email',
+  ] as const;
+
+  it('J-identity-03 #7 every link, freeze link included, opens on the set address whatever the code inside it, never on the host of a request', () => {
+    for (const purpose of [...linked, 'staff-invite' as const, 'password-changed' as const]) {
+      for (const code of hostile) {
+        const { text } = gatewayMailContent(
+          { email: 'p@example.com', code, expiresAt: new Date(), purpose, freezeToken: code, detail: code },
+          links,
+        );
+        const urls = [...text.matchAll(/^(.+?): (https?:\/\/\S+)$/gm)].map((m) => ({ label: m[1], url: new URL(m[2]!) }));
+        expect(urls.length, `${purpose} carries a link`).toBeGreaterThan(0);
+        for (const { label, url } of urls) {
+          const base = purpose === 'staff-invite' && label === 'Open' ? links.console : links.app;
+          expect(url.origin, `${purpose} with ${code}`).toBe(base.origin);
+          expect(url.pathname.startsWith(base.pathname.replace(/\/?$/, '/')), `${purpose} with ${code}: ${url.href}`).toBe(true);
+          expect(url.username + url.password).toBe('');
+        }
+      }
+    }
+  });
+
+  it('J-identity-03 #7 a mail with an unknown target is refused: no reset link is made and nothing is sent', async () => {
+    expect(() =>
+      gatewayMailContent({ email: 'p@example.com', code: 'tok', expiresAt: new Date(), purpose: 'wallet-sweep' as MailPurpose }, links),
+    ).toThrow('auth.mail_purpose_unknown');
+    expect(() =>
+      localMailLine({ email: 'p@example.com', code: 'tok', expiresAt: new Date(), purpose: 'wallet-sweep' as MailPurpose }),
+    ).toThrow('auth.mail_purpose_unknown');
+    const gw = await fakeGateway(202);
+    const mail = openIdentityMail({ appEnv: 'test', transport: GATEWAY_MAIL_TRANSPORT, outboxPath: undefined, gateway: settings(gw.url) });
+    await expect(
+      mail!.send({ email: 'p@example.com', code: 'tok', expiresAt: new Date(), purpose: 'wallet-sweep' as MailPurpose }),
+    ).rejects.toThrow('auth.mail_purpose_unknown');
+    expect(gw.seen).toHaveLength(0);
   });
 });
 

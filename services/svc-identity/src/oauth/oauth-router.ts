@@ -3,13 +3,11 @@ import { IDENTITY_OAUTH_PROCEDURES, oauthRefusalStatus } from '@intafaced/contra
 import { mountRecords, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { OAuthError, type OAuthService } from './oauth.js';
 
-/** An `OAuthError` leaves with its `oauth.*` code as the message and itself as the cause, which carries the code to the client. */
 const oauthRefusal: RefusalOf = (error) =>
   error instanceof OAuthError
     ? { code: error.code, error: new TRPCError({ code: oauthRefusalStatus(error.code), message: error.code, cause: error }) }
     : undefined;
 
-/** `oauth.*`, mounted from its records (`@intafaced/contracts/identity-oauth-procedures`), which name each guard. */
 export function createOAuthRouter(service: OAuthService) {
   return mountRecords(
     IDENTITY_OAUTH_PROCEDURES,

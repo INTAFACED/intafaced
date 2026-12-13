@@ -1,4 +1,3 @@
-/** Browser hops for the announcement desk and the preferences page. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { explainRefusal } from '@/lib/refusal-copy';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { Preferences } from '@intafaced/contracts/ops-console-preferences';
@@ -49,10 +48,6 @@ const unknown = (body: string): ConsoleChangeReply => ({
   changed: 'unknown',
 });
 
-/**
- * One change through a console route. A dropped connection is an unknown outcome: the page reads again, never repeats the
- * change with a new key.
- */
 export async function postConsoleChange(
   path: '/api/console-announcements' | '/api/console-preferences' | '/api/service-records' | '/api/incidents',
   body: Record<string, unknown>,
@@ -83,7 +78,6 @@ export async function postConsoleChange(
         code: typeof answer.code === 'string' ? answer.code : null,
         changed: answer.changed === 'unknown' ? 'unknown' : 'no',
       };
-    // Maintenance mode holds the write at the gate (`{ code: 'ops.console_read_only' }`, 423): a definite "not sent".
     if (res.status === 423 && isRecord(answer) && typeof answer.code === 'string')
       return { ok: false, ...explainRefusal(answer.code, 423, false) };
     return unknown('The console answered in a shape it does not understand.');

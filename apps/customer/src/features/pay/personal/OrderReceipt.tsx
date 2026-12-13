@@ -10,7 +10,6 @@ import { csvCell, downloadText } from '../portal/csv';
 import { historyRefusal } from './OrderHistory';
 import { orderHistoryCopy } from './order-history-copy';
 
-/** Basis points as a percent, in exact decimal text: 25 → "0.25". */
 function bpsPercent(bps: number): string {
   const whole = Math.trunc(bps / 100);
   const part = String(bps % 100)
@@ -19,10 +18,6 @@ function bpsPercent(bps: number): string {
   return part ? `${whole}.${part}` : String(whole);
 }
 
-/**
- * The receipt of one order. Only a completed order has one; each "Get receipt" spends one download of the owner's
- * daily and per-order quotas, so it is asked for on purpose and never on page load.
- */
 export function OrderReceipt({ pay, trade }: { pay: PersonalPayApi; trade: Trade }) {
   const { t, requestedLocale } = orderHistoryCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -64,7 +59,6 @@ function ReceiptView({ data }: { data: Receipt }) {
   const { t } = orderHistoryCopy.useCopy();
   const r = data.receipt;
   const at = (value: string | null) => (value ? <PayTime value={value} /> : '—');
-  // One list for the screen and the file: [label, what the file holds, what the screen shows].
   const fields: [string, string, ReactNode][] = [
     [t('receiptOrder'), r.tradeId, <span lang="zxx">{r.tradeId}</span>],
     [t('receiptOffer'), r.offerId, <span lang="zxx">{r.offerId}</span>],

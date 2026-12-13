@@ -27,15 +27,6 @@ import {
 } from '@/lib/support/attachments-browser';
 import { ConfirmStep, Failed } from './support-action-parts';
 
-/**
- * SUPPORT ATTACHMENTS — the five pieces a ticket attachment needs and the three limits the owner sets.
- *
- * Nothing is built in: a piece that is not set reads "Not set" with the key that is missing, and until every piece is set a
- * customer's attach is refused naming that key. Saving names the revision this page read, so a change by someone else is
- * refused instead of overwritten, and the page reads again after every answer. Only a staff lead can save; others read.
- * The file store and the scanner are deployment settings: shown here, never edited here.
- */
-
 interface AttachmentsForm {
   readonly drafts: AttachmentDrafts;
   readonly reason: string;
@@ -276,7 +267,6 @@ export function AttachmentsPanel({ initial }: { initial: AttachmentsDeskView | n
     if (mine === seq.current) {
       setView(next);
       const c = readLimits(next);
-      // The form follows what is stored, so after a stale answer the operator edits the newer values, not a guess.
       if (c) setDrafts(attachmentDraftsFrom(c));
       setLoading(false);
     }
@@ -349,7 +339,6 @@ export function AttachmentsPanel({ initial }: { initial: AttachmentsDeskView | n
         setOperationId('');
         setApprovalStatus(null);
       }
-      // Whatever the answer, read again: after "outcome not known" the page must show what is true.
       await load();
     } finally {
       lock.current = false;

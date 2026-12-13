@@ -2,7 +2,6 @@
 
 import { KeyValue } from '@intafaced/ui';
 
-/** Halt and delist side by side, in plain words, so nobody ends a market when they meant to pause it. */
 export function HaltVsDelist() {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

@@ -1,10 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for the wallet portfolio, its profit and loss, the token page and the address tracker
- * (D-portfolio-wallet-04, RC-dex-protocol-17, J-dex-protocol-06). English only for now. Every figure is read from the
- * chain; nothing here is a balance INTAFACED holds.
- */
 const en = {
   portfolioTitle: 'Portfolio',
   portfolioNote:
@@ -43,7 +38,10 @@ const en = {
   entryLabel: 'Entry price',
   entryOne: '{price}, the price at its arrival block (block {block})',
   entryMany: '{price}, the average of the prices at each arrival block ({count} arrivals, blocks {first} to {last})',
-  entryUnpriced: '{count} arrivals had no price at their block and are not in it.',
+  entryUnpriced: {
+    one: '{count} arrival had no price at its block and is not in it.',
+    other: '{count} arrivals had no price at their block and are not in it.',
+  },
   entryNone: 'Not known: no amount of it arrived while the pools gave it a price.',
   positionsTitle: 'Positions',
   positionsLabel: 'Positions',
@@ -102,7 +100,7 @@ const en = {
   dirIn: 'In',
   dirOut: 'Out',
   poolTrade: 'pool trade',
-  historyNewest: 'The newest {shown} of {count} transfers.',
+  historyNewest: { one: 'The newest {shown} of {count} transfer.', other: 'The newest {shown} of {count} transfers.' },
   watchlistLabel: 'Watchlist',
   watchlistEmpty: 'No address is on the watchlist yet. Track one to keep it here, in this browser only.',
   watchlistRemove: 'Remove {address}',

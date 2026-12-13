@@ -7,50 +7,14 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_GRANTED_AREAS, MAX_SUBMERCHANT_DEPTH, PERMISSION_AREAS, SubMerchantError, SubMerchantService } from './submerchants.js';
 
-/**
- * THE SUB-MERCHANT TREE, AND THE FENCE AROUND IT (§6.1 PayFac mode).
- *
- * ══ THE TEST THAT MATTERS ════════════════════════════════════════════════════
- *
- * A PARENT CANNOT READ A SIBLING SUBTREE. Everything else in this file exists to
- * defend that sentence and the three others like it: a node cannot read upward,
- * two unrelated trees cannot see each other, and no grant anybody can make
- * widens any of it. If the fence breaks, one payfac's merchant book becomes
- * readable by another payfac's sub-merchant — which is the whole risk of putting
- * many merchants in one tree in the first place.
- *
- * POSTGRES IS REAL, and it has to be. The ancestor walk is a recursive CTE, the
- * append-only guarantee is a TRIGGER, the non-blank reason is a CHECK, and
- * "one merchant per account" is a UNIQUE INDEX. An in-memory fake would have
- * none of the four and would pass against a schema nobody deploys.
- *
- * NO MONEY APPEARS ANYWHERE IN THIS FILE, and that is not an omission. This
- * slice moves no value: there is no ledger client, no amount, and no balance.
- * `feeBps` is a rate in basis points, an integer, and it is never arithmetic on
- * a sum here.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `pay.*` SQL stays on `pay`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- * The admin URL is `TEST_DATABASE_URL`, not `TEST_DATABASE_URL_PAY`: creating a
- * database needs CREATEDB, which the per-service roles deliberately lack.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Every forward migration, in order — what production applies. */
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
   .map((f) => readFileSync(join(drizzle, f), 'utf8'));
 
-/**
- * The rejection, typed. `.catch((e) => e as X)` widens the result, so a call
- * that WRONGLY RESOLVES reads as `undefined` on the next line instead of failing
- * where the mistake is. This fails at the call that did not throw.
- */
 async function rejection<E>(promise: Promise<unknown>, kind: abstract new (...args: never[]) => E): Promise<E> {
   try {
     await promise;
@@ -124,7 +88,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
 
   const account = () => `acct-${(seq += 1)}-${Math.random().toString(36).slice(2)}`;
 
-  /** A top-level merchant — a tree of one, exactly what every merchant was before. */
   async function root(): Promise<{ merchantId: string; userId: string }> {
     const userId = account();
     const [row] = await sql<Array<{ id: string }>>`
@@ -136,7 +99,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
     return { merchantId: row.id, userId };
   }
 
-  /** Onboard a child, as `actor`. */
   async function child(actorMerchantId: string, parentMerchantId: string, actorId = 'operator-user') {
     return trees.createSubMerchant({
       actorMerchantId,
@@ -148,8 +110,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
     });
   }
 
-  // ══ THE FENCE ═════════════════════════════════════════════════════════════
-
   describe('the subtree fence — what no permission can widen', () => {
     it('REFUSES A SIBLING SUBTREE — a parent cannot read the tree next to its own', async () => {
       const platform = await root();
@@ -157,8 +117,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       const right = await child(platform.merchantId, platform.merchantId);
       const rightChild = await child(platform.merchantId, right.id);
 
-      // `left` and `right` are peers under one payfac. Neither is above the
-      // other, so neither may read the other — nor anything beneath it.
       const peer = await rejection(trees.getSubMerchant(left.id, right.id), SubMerchantError);
       expect(peer.code).toBe('pay.merchant_not_found');
 
@@ -187,8 +145,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
     });
 
     it('gives the SAME refusal for a merchant that does not exist as for one out of scope', async () => {
-      // Otherwise the refusal is an oracle: a caller could probe uuids and learn
-      // which ones are merchants somewhere else on the platform.
       const one = await root();
       const two = await root();
 
@@ -198,7 +154,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       const ghost = '00000000-0000-4000-8000-000000000000';
       const absent = await rejection(trees.getSubMerchant(one.merchantId, ghost), SubMerchantError);
       expect(absent.code).toBe('pay.merchant_not_found');
-      // Same words too (only the id the caller asked about differs).
       expect(outOfScope.message.replace(two.merchantId, '<id>')).toBe(absent.message.replace(ghost, '<id>'));
     });
 
@@ -211,8 +166,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
     });
   });
 
-  // ══ ONBOARDING ════════════════════════════════════════════════════════════
-
   describe('onboarding a sub-merchant', () => {
     it('hangs the new node under its parent and leaves it a sovereign account of its own', async () => {
       const platform = await root();
@@ -221,8 +174,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       expect(sub.parentMerchantId).toBe(platform.merchantId);
       expect(sub.userId).not.toBe(platform.userId);
       expect(sub.mode).toBe('payfac');
-      // `pending`, not `active` — a node nobody has approved must not be able to
-      // take money, and `payment-service.ts` gates on exactly this column.
       expect(sub.status).toBe('pending');
       expect(sub.settlingParty).toBe('self');
       expect(sub.depth).toBe(1);
@@ -282,7 +233,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       );
       expect(err.code).toBe('pay.submerchant_user_already_merchant');
 
-      // And the merchant it tried to adopt is untouched — still its own root.
       const [row] = await sql<Array<{ parent_merchant_id: string | null }>>`
         SELECT parent_merchant_id FROM pay.merchants WHERE id = ${other.merchantId}
       `;
@@ -324,7 +274,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       );
       expect(err.code).toBe('pay.submerchant_settling_party_unsupported');
 
-      // Nothing was written. A refused onboarding must not leave a node behind.
       const rows = await sql<Array<{ count: string }>>`SELECT count(*)::text AS count FROM pay.merchants`;
       expect(at(rows, 0, 'count').count).toBe('1');
     });
@@ -346,11 +295,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       const platform = await root();
       const sub = await child(platform.merchantId, platform.merchantId);
 
-      // A cycle this service cannot create: `parent_merchant_id` is set once, at
-      // insert, to a node that already exists. It can still arrive from a
-      // restore or a hand-run UPDATE, and an authorization check that hangs on
-      // one is an authorization check that gets bypassed.
-      // Deliberate legacy-corruption fixture inside this suite's unique DB.
       await sql.begin(async (tx) => {
         await tx`ALTER TABLE pay.merchants DISABLE TRIGGER merchants_parent_no_cycle_trg`;
         await tx`UPDATE pay.merchants SET parent_merchant_id = ${sub.id} WHERE id = ${platform.merchantId}`;
@@ -369,20 +313,16 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
     });
   });
 
-  // ══ WHAT AUTHORITY EXISTS AT ONBOARDING, AND WHAT DOES NOT ════════════════
-
   describe('the conservative default', () => {
     it('grants an intermediate node VISIBILITY over what it onboarded, and nothing that touches money', async () => {
       const platform = await root();
       const mid = await child(platform.merchantId, platform.merchantId);
       const leaf = await child(mid.id, mid.id);
 
-      // What it got: exactly `DEFAULT_GRANTED_AREAS`.
       for (const area of DEFAULT_GRANTED_AREAS) {
         expect(await trees.holds(mid.id, leaf.id, area)).toBe(true);
       }
 
-      // What it did NOT get: every value-shaped area, held by nobody.
       for (const area of ['payment', 'payment.refund', 'settlement', 'settlement.payout', 'permission'] as const) {
         expect(await trees.holds(mid.id, leaf.id, area)).toBe(false);
       }
@@ -400,8 +340,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
         expect(await trees.holds(platform.merchantId, leaf.id, area)).toBe(true);
       }
 
-      // And it is NOT a grant — nothing was written naming the root, because a
-      // grant an operator cannot revoke must not appear in a list of grants.
       const rootRows = await sql<Array<{ count: string }>>`
         SELECT count(*)::text AS count FROM pay.merchant_permission_events WHERE grantee_merchant_id = ${platform.merchantId}
       `;
@@ -414,7 +352,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       const leaf = await child(mid.id, mid.id);
       const deep = await child(mid.id, leaf.id);
 
-      // `mid` did not onboard `deep` directly; it is still liable for it.
       expect(await trees.holds(mid.id, deep.id, 'submerchant')).toBe(true);
       expect(await trees.holds(leaf.id, deep.id, 'submerchant')).toBe(true);
     });
@@ -456,8 +393,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
     });
   });
 
-  // ══ DELEGATION ════════════════════════════════════════════════════════════
-
   describe('granting and revoking', () => {
     it('delegates DOWN the path, and the grantee can then act', async () => {
       const platform = await root();
@@ -487,8 +422,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
       const leaf = await child(mid.id, mid.id);
       const deep = await child(mid.id, leaf.id);
 
-      // `mid` holds only the default areas over `deep`. It must not be able to
-      // hand `leaf` an authority it never had itself.
       const err = await rejection(
         trees.grantPermission({
           actorMerchantId: mid.id,
@@ -523,9 +456,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
         SubMerchantError,
       );
       expect(err.code).toBe('pay.submerchant_grant_lateral');
-      // And afterwards `left` still cannot so much as ASK about `right`: the
-      // fence refuses before the permission question is reached, which is
-      // stronger than the permission answering `false`.
       expect((await rejection(trees.holds(left.id, right.id, 'payment'), SubMerchantError)).code).toBe('pay.merchant_not_found');
     });
 
@@ -659,8 +589,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
     });
   });
 
-  // ══ THE JOURNAL ═══════════════════════════════════════════════════════════
-
   describe('the permission journal', () => {
     it('answers WHO delegated WHAT, to WHOM, WHEN and WHY — from the database', async () => {
       const platform = await root();
@@ -742,8 +670,6 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
     });
   });
 
-  // ══ LISTING ═══════════════════════════════════════════════════════════════
-
   describe('listing a node’s children', () => {
     it('returns direct children only, and never the whole subtree', async () => {
       const platform = await root();
@@ -776,9 +702,7 @@ describe('svc-pay sub-merchant trees PG-hard', () => {
         actorScope: 'pay:write',
       });
 
-      // `mid` can still read `leaf`'s record — `merchant.profile` survives.
       expect((await trees.getSubMerchant(mid.id, leaf.id)).id).toBe(leaf.id);
-      // But it can no longer enumerate or extend beneath it.
       expect((await rejection(trees.listSubMerchants(mid.id, leaf.id, 100), SubMerchantError)).code).toBe(
         'pay.submerchant_permission_denied',
       );

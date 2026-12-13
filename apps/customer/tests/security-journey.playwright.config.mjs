@@ -1,6 +1,4 @@
 import { defineConfig } from '@playwright/test';
-// No raw DOM snapshot, trace, video or request-body artifact can contain an authenticator secret.
-// Tests retain masked captures and redacted text/boolean observations for meaningful failures.
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 export default defineConfig({
   testDir: '.',

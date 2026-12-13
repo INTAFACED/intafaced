@@ -1,13 +1,3 @@
-// Records the posts the engine's Postgres tests book (`tests/engine_pg.rs`, `tests/engine_doors_pg.rs`), built by the same
-// `@intafaced/ledger-client` recipes with the same arguments the TypeScript tests gave them, into
-// `tests/fixtures/engine-posts.golden.json`: each post as the wire carries it (amounts as decimal strings), and each
-// account a test reads back. The Rust suites read the same legs the TypeScript tests posted.
-//
-// It reads only `packages/ledger-client`, so it keeps running after `services/svc-ledger` is gone. From the repository
-// root:
-//   node --import tsx crates/svc-ledger/scripts/record-engine-posts.mjs          writes the file
-//   node --import tsx crates/svc-ledger/scripts/record-engine-posts.mjs --check  fails when the file is stale
-
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +7,6 @@ const OUT = fileURLToPath(new URL('../tests/fixtures/engine-posts.golden.json', 
 const lc = await import(`${ROOT}packages/ledger-client/src/index.ts`);
 const { recipes, parseAmount: amt, formatAmount, userAvailable } = lc;
 
-/** `wirePost` of the TypeScript door tests: the request with each amount a decimal string. */
 const wire = (r) => ({
   ...r,
   entries: r.entries.map((e) => ({ account: e.account, direction: e.direction, amount: formatAmount(e.amount) })),
@@ -34,7 +23,6 @@ const account = (name, ref) => {
   accounts[name] = ref;
 };
 
-// ── ledger/postgres-ledger.test.ts ('svc-ledger — database-level guarantees') ─────────────────────────────────────
 {
   const USER = '99999999-9999-4999-8999-999999999999';
   const deposit = (amount, railRef, assetId = 'USDT') =>
@@ -60,7 +48,6 @@ const account = (name, ref) => {
   account('pl.eth', userAvailable(USER, 'ETH'));
 }
 
-// ── ledger/bank-transfer-reversal.pg.test.ts ─────────────────────────────────────────────────────────────────────
 {
   const SENDER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const RECIPIENT = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -92,7 +79,6 @@ const account = (name, ref) => {
   account('btr.to', to);
 }
 
-// ── ledger/futures-order-margin.pg.test.ts ───────────────────────────────────────────────────────────────────────
 {
   const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const hold = (orderId, amount) => recipes.futuresOrderMarginHold({ orderId, userId: USER, assetId: 'USDT', amount: amt(amount) });
@@ -131,7 +117,6 @@ const account = (name, ref) => {
   account('fom.position.2', lc.positionCollateralAccount(USER, 'USDT', 'pos-om-2'));
 }
 
-// ── ledger/merchant-proceeds.pg.test.ts ──────────────────────────────────────────────────────────────────────────
 {
   const MERCHANT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const OWNER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -170,7 +155,6 @@ const account = (name, ref) => {
   account('mp.proceeds', lc.merchantProceeds(MERCHANT, 'USDT'));
 }
 
-// ── ledger/pay-received-hold.pg.test.ts ──────────────────────────────────────────────────────────────────────────
 {
   const RECIPIENT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const PAYER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -202,7 +186,6 @@ const account = (name, ref) => {
   account('prh.held.h2', lc.payReceivedHoldAccount(RECIPIENT, 'USDT', 'h2'));
 }
 
-// ── ledger/staff-hold.pg.test.ts ─────────────────────────────────────────────────────────────────────────────────
 {
   const customer = (userId, holds) => {
     const c = `sh.${userId.slice(0, 1)}`;
@@ -265,7 +248,6 @@ const account = (name, ref) => {
   ]);
 }
 
-// ── ledger/tx-hash-bind.test.ts ──────────────────────────────────────────────────────────────────────────────────
 {
   const USER = '99999999-9999-4999-8999-999999999999';
   const deposit = (amount, railRef) => recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt(amount), rail: 'test', railRef });
@@ -278,7 +260,6 @@ const account = (name, ref) => {
   account('thb.usdt', userAvailable(USER, 'USDT'));
 }
 
-// ── money-spine-tip-reprove.test.ts ──────────────────────────────────────────────────────────────────────────────
 {
   const MAKER = '11111111-1111-4111-8111-111111111111';
   const TAKER = '22222222-2222-4222-8222-222222222222';
@@ -319,7 +300,6 @@ const account = (name, ref) => {
   account('spine.maker.held', lc.orderHoldAccount(MAKER, 'BTC', 'maker-spine-1'));
 }
 
-// ── promise-falsify-public-doors.test.ts (the door flows) ────────────────────────────────────────────────────────
 {
   const USER = '11111111-1111-4111-8111-111111111111';
   const deposit = (assetId, amount, railRef) => recipes.deposit({ userId: USER, assetId, amount: amt(amount), rail: 'test', railRef });
@@ -358,7 +338,6 @@ const account = (name, ref) => {
   account('pf.reserve', lc.loanReserve('USDT'));
 }
 
-// Formatted as the repository's `format:check` reads it.
 const PRETTIER = fileURLToPath(new URL('../../../node_modules/.bin/prettier', import.meta.url));
 const text = execFileSync(PRETTIER, ['--stdin-filepath', OUT], {
   input: JSON.stringify({ posts, accounts }),

@@ -4,8 +4,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The personal banking rooms render in `.bank-room`, on the kit's roles, never in the old wrapper (`.legacy-room`), which
-// the look gate lists as off the kit. Business banking is a kit room of its own (`.desk-room`), never a bank room.
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
   const api = {
@@ -15,7 +13,6 @@ vi.mock('../features/session/session', async (original) => {
     rest: () => new Promise(() => undefined),
     canWrite: () => false,
   };
-  // One session object for every render: a fresh one each time would change what the rooms' reads key on.
   const session = {
     session: { userId: '11111111-1111-4111-8111-111111111111' },
     userId: '11111111-1111-4111-8111-111111111111',
@@ -57,7 +54,6 @@ afterEach(() => {
 async function open(path: string, drawn: string) {
   history.replaceState(null, '', path);
   await act(async () => root.render(<App />));
-  // The room's code is large: its first load in a cold test run takes a while.
   await vi.waitFor(() => expect(host.querySelector(`main ${drawn}`), host.querySelector('main')?.outerHTML.slice(0, 400)).not.toBeNull(), {
     timeout: 60_000,
   });

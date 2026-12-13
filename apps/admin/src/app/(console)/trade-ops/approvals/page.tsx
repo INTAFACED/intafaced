@@ -11,10 +11,6 @@ import { DeskPage } from '@/components/trade-ops/desk-page';
 
 export const dynamic = 'force-dynamic';
 
-/**
- * Freezes & approvals: look up one account's trading restriction and history, ask for a change, and get a second
- * person to approve it. The account is chosen with ?user=<uuid>, so the result is read fresh on the server.
- */
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ user?: string | string[] }> }) {
   const { session, config } = await requireFounderPage();
   const ctx = { session, config };

@@ -11,7 +11,6 @@ const DESKS = [
   { href: '/changes/policy', label: 'Approval policy' },
 ] as const;
 
-/** The identity desks share one entry in the console bar; this row moves between them. */
 export function IdentityOpsNav() {
   const pathname = usePathname();
   return (

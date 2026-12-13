@@ -1,10 +1,3 @@
-/**
- * connect.data-lake retention maintenance — operator job entry (D30).
- *
- * Wraps purgeExpiredLakeTicks for scheduled/cron invocation. Refuse-closed when
- * owner env incomplete — never silent no-op pretending retention ran.
- */
-
 import type { PersistenceSqlClient } from './postgres-persistence-sink.js';
 import { retentionPersistenceGate } from './retention-policy.js';
 import { purgeExpiredLakeTicks, type LakeRetentionPurgeResult } from './retention-purge.js';
@@ -24,7 +17,6 @@ export function describeRetentionMaintenance(env: NodeJS.ProcessEnv = process.en
   };
 }
 
-/** Operator/cron entry — DELETE expired lake_ticks or refuse with reason. */
 export async function runConnectDataLakeRetentionMaintenance(
   client: PersistenceSqlClient,
   env: NodeJS.ProcessEnv = process.env,

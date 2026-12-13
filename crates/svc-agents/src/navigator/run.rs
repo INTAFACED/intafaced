@@ -1,7 +1,3 @@
-//! `navigator/session-run.ts`: the metered `navigator.answer` run. Each ask goes through the runtime's `act`, so the
-//! session's guardrail decides and writes the row; a refused or empty ask is reported unanswered, never filled in.
-//! The run calls no engine, so it opens no usage window and settles to zero, and says so.
-
 use service_kit::json::Json;
 use service_kit::money::format_amount;
 use service_kit::time::Instant;
@@ -19,10 +15,8 @@ use super::tools::{
     TIER_CLOSED, TierGate, UNAVAILABLE, declared_tools, invoke_data_tool, tier_gate,
 };
 
-/// `NAVIGATOR_AGENT_ID`.
 pub const NAVIGATOR_AGENT_ID: &str = "navigator";
 
-/// `NavigatorAsk`: a tool asked for, with the fixtures the caller supplied for it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ask {
     pub tool: String,
@@ -31,7 +25,6 @@ pub struct Ask {
     pub session: Option<SessionFixture>,
 }
 
-/// What one run is given.
 pub struct RunInput<'a> {
     pub user_id: &'a str,
     pub plane: Plane,
@@ -72,8 +65,6 @@ fn refuse(reason: &str, key: &str, unanswered: Vec<Json>, metering: Json) -> Jso
     ])
 }
 
-/// `settleAndClose`: every open window settled, then the session closed. Once settlement confirms, a close
-/// failure preserves the known original settlement with `sessionClosed: false` rather than discarding it.
 fn settle_and_close(x: &Rt<'_>, session_id: &str, fee: &str) -> Result<Json, RunError> {
     let results = settle::settle_session(x.m, x.pool, session_id, x.now)?;
     let closed = runtime::close_session(x, session_id).is_ok_and(|s| s.status == "closed");
@@ -112,22 +103,18 @@ fn trim(s: &str) -> &str {
     service_kit::schema::js_trim(s)
 }
 
-/// What the metered run is opened on, once the free refusals have passed: the store is not read before then.
 pub struct Wiring<'a> {
     pub store: &'a Store,
     pub rt: &'a Runtime,
     pub gateway: &'a Gateway,
     pub m: &'a Metering,
     pub now: Instant,
-    /// The router's `feeAssetId`: the asset the run's metering names.
     pub fee_asset_id: &'a str,
 }
 
-/// `runNavigatorAnswerSession`, as `navigator.runSession` answers it.
 pub fn run_session(w: &Wiring<'_>, input: &RunInput<'_>) -> Result<Json, RunError> {
     let nav = &w.rt.navigator;
     let fee = w.fee_asset_id;
-    // Free refusals, before a session exists.
     if input.plane == Plane::Dark {
         return Ok(refuse(
             "trade_plane_dark",
@@ -197,7 +184,6 @@ pub fn run_session(w: &Wiring<'_>, input: &RunInput<'_>) -> Result<Json, RunErro
         }
     }
 
-    // The metered run.
     let x = &Rt {
         rt: w.rt,
         pool: w.store.pool()?,
@@ -210,7 +196,6 @@ pub fn run_session(w: &Wiring<'_>, input: &RunInput<'_>) -> Result<Json, RunErro
     let (findings, gaps) = match asked {
         Ok(v) => v,
         Err(e) => {
-            // The original error is the one worth answering; a failed settle on top of it does not replace it.
             let _ = settle_and_close(x, &session.id, fee);
             return Err(e);
         }
@@ -234,7 +219,6 @@ pub fn run_session(w: &Wiring<'_>, input: &RunInput<'_>) -> Result<Json, RunErro
     ]))
 }
 
-/// Each ask through `act`: a guardrail refusal is an unanswered ask; any other failure ends the run.
 fn run_asks(
     x: &Rt<'_>,
     nav: &Navigator,
@@ -269,7 +253,6 @@ fn run_asks(
             }
         }
         if input.plane == Plane::Live && tool == "identity.session.read" {
-            // A live miss never falls back to the caller's fixture.
             let asked_for = fixture
                 .as_ref()
                 .map_or("", |f| f.session_id.as_str())

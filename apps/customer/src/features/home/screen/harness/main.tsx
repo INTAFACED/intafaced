@@ -1,6 +1,3 @@
-// Test harness only. Mounts the Home screen with the real theme and providers but without the app shell,
-// signed in as a labelled fake user. Every API call is answered by the Playwright test (no service is contacted).
-// The app's global sheets load too, so a class-name clash with old screens (e.g. .home-hero) shows up here.
 import '../../../../shared/styles.css';
 import '../../../../app/public-styles';
 import '../../../../app/redesign.css';
@@ -14,7 +11,6 @@ import { usePreferences } from '../../../../shared/preferences';
 import { useHarnessSignIn } from '../../../../shared/harness-sign-in';
 import Home from '../index';
 
-// Fake sign-in for the test only: a made-up user id and token, never a real credential.
 function SignedIn({ children }: { children: ReactNode }) {
   const { session, commit } = useSession();
   useHarnessSignIn(commit);

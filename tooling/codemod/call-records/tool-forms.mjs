@@ -1,22 +1,3 @@
-// The portal's calls made through its shared tools, which name only the call: each package's client takes the tools apart
-// in its parameter and calls them bare (apps/customer/src/features/pay/portal/api-tools.ts, settings/b-client.ts):
-//   export const catalogApi = ({ query, mutate, list }: PortalTools) => ({
-//     product: (id) => query('merchantCatalog.products.get', { productId: id }, productSchema),
-//   });
-// Each tool has its record form beside it, and each caller moves to it on its own, so one caller left keeps only itself:
-//   query('x.y', input, schema, signal?)            -> queryRecord(RECORD, input, signal?)
-//   mutate('x.y', input, schema, opts?)             -> mutateRecord(RECORD, input, opts?)
-//   list('x.y', itemSchema, input, signal?)         -> listRecord(RECORD, input, signal?)
-// A portal caller whose schema checks the answer beyond its shape (`.refine((row) => row.merchantId === merchantId)`), and
-// does not change it, keeps that schema in the checked form, which reads the record's answer through it:
-//   query('x.y', input, schema, signal?)            -> queryRecordAs(RECORD, input, schema, signal?)
-//   list('x.y', itemSchema, input, signal?)         -> listRecordAs(RECORD, input, itemSchema, signal?)
-//   identityQuery / identityMutate (svc-identity)   -> identityQueryRecord / identityMutateRecord
-// The parameter takes the record form apart too, and drops a by-name tool once no call of it is left in that function
-// (`toolFormsIn`). A tool reached any other way (`tools.query(...)`, a rest element, a tool renamed) is not this shape.
-// A helper imported by name moves the same way, to its record form imported beside it:
-//   validatedMutation(pay, 'x.y', input, inputSchema, answerSchema, scope, operation)
-//     -> validatedRecordMutation(pay, RECORD, input, inputSchema, scope, operation)
 import { bindingOf, resolveRelative, walk } from './ast.mjs';
 
 const isString = (n) => (n?.type === 'Literal' && typeof n.value === 'string') || n?.type === 'TemplateLiteral';
@@ -25,16 +6,13 @@ const literal = (n) => (n?.type === 'Literal' ? n.value : n?.quasis?.length === 
 const PAY = {
   query: { form: 'queryRecord', module: 'pay', kind: 'query', path: 0, input: 1, schema: 2, args: [3, 4] },
   mutate: { form: 'mutateRecord', module: 'pay', kind: 'mutation', path: 0, input: 1, schema: 2, args: [3, 4] },
-  // The item schema is one row of the page the call answers: it checks the answer, but the record's answer is the page.
   list: { form: 'listRecord', module: 'pay', kind: 'query', path: 0, input: 2, item: 1, args: [3, 4] },
 };
-/** The portal's own tools add a checked form for `query` and `list` (api-tools.ts); the settings tools have none. */
 const PORTAL = {
   ...PAY,
   query: { ...PAY.query, checkedForm: 'queryRecordAs' },
   list: { ...PAY.list, checkedForm: 'listRecordAs' },
 };
-/** Each tools type, the file that declares it, and the tools it hands out by name. */
 const TOOLS = {
   PortalTools: { home: /\/apps\/customer\/src\/features\/pay\/portal\/api-tools\.ts$/, tools: PORTAL },
   SettingsBTools: {
@@ -46,7 +24,6 @@ const TOOLS = {
     },
   },
 };
-/** Each helper imported by name, the file that declares it, and where its call name, input and answer schema are. */
 const IMPORTED = {
   validatedMutation: {
     home: /\/apps\/customer\/src\/features\/pay\/BusinessPay\.tsx$/,
@@ -60,18 +37,12 @@ const IMPORTED = {
   },
 };
 const BUSINESS_HOME = /\/apps\/customer\/src\/features\/pay\/pay-api\.ts$/;
-/**
- * Whether `name`, declared in `file`, is a by-name tool with its record form beside it: a portal tool, or the Business
- * API's `query`/`mutate` (pay-business.mjs). Its callers move one by one; the tool goes when none is left.
- */
 export function hasRecordForm(file, name) {
   if (BUSINESS_HOME.test(file)) return name === 'query' || name === 'mutate';
   return Object.values(TOOLS).some((t) => t.home.test(file) && Object.hasOwn(t.tools, name));
 }
-/** Every by-name tool's shape, as a site's `shape`: `tool:<name>`. */
 export const toolShape = (s) => (typeof s.shape === 'string' && s.shape.startsWith('tool:') ? s.tool : undefined);
 
-/** The tools type `ann` names, imported from its home (or declared there): its entry in TOOLS. */
 function toolsType(p, ann) {
   const t = ann?.typeAnnotation;
   if (t?.type !== 'TSTypeReference' || t.typeName.type !== 'Identifier' || !Object.hasOwn(TOOLS, t.typeName.name)) return undefined;
@@ -87,7 +58,6 @@ function toolsType(p, ann) {
   return entry.home.test(file) ? entry : undefined;
 }
 
-/** The function and parameter pattern a bare `name(...)` at `call` takes `name` from, or undefined. */
 function patternOf(p, call, name) {
   for (let n = p.parents.get(call); n; n = p.parents.get(n)) {
     if (!/Function/.test(n.type)) continue;
@@ -96,13 +66,11 @@ function patternOf(p, call, name) {
       const prop = param.properties.find((x) => x.type === 'Property' && !x.computed && x.key.name === name);
       if (prop) return { fn: n, pattern: param, prop };
     }
-    // A closer function's own parameter or variable of the same name would shadow it: only a plain parameter list is read.
     if (n.params.some((x) => x.type === 'Identifier' && x.name === name)) return undefined;
   }
   return undefined;
 }
 
-/** Where a helper imported by name comes from: `{ from }` (the import's own specifier, '' in its home), or undefined. */
 function importedFrom(p, name, home) {
   if (home.test(p.file)) return bindingOf(p, p.program, name).kind === 'function' ? { from: '' } : undefined;
   for (const st of p.program.body) {
@@ -116,7 +84,6 @@ function importedFrom(p, name, home) {
   return undefined;
 }
 
-/** The tool-form site a bare call is, or undefined: `{ shape, module, path, kind, tool }`, with `problem` if it can't move. */
 export function toolSite(p, n) {
   if (n.callee?.type !== 'Identifier') return undefined;
   const name = n.callee.name;
@@ -145,22 +112,13 @@ export function toolSite(p, n) {
   return site;
 }
 
-/** The input argument of a tool-form site. */
 export const toolInput = (s) => s.node.arguments[s.tool.input];
-/** The schema the caller parsed the answer with (undefined for `list`, whose item schema is one row, not the answer). */
 export const toolSchema = (s) => (s.tool.schema === undefined ? undefined : s.node.arguments[s.tool.schema]);
-/** A `list` caller's row schema, its answer a page of it (undefined for every other tool). */
 export const toolItem = (s) => (s.tool.item === undefined ? undefined : s.node.arguments[s.tool.item]);
-/** The schema whose checks a record would drop: the answer's, or a list's item. */
 export const toolChecked = (s) => s.node.arguments[s.tool.schema ?? s.tool.item];
 
-/** Whether a tool site whose schema checks the answer can keep that check in its tool's checked form. */
 export const checkedTool = (s) => Boolean(toolShape(s) && s.tool.checkedForm);
 
-/**
- * One caller, rewritten to its record form (its checked form when `s.checked` holds the schema it keeps); the parameter
- * is rewritten once every caller is (`toolFormsIn`).
- */
 export function toolCall(changes, s, name, input) {
   const a = s.node.arguments;
   const { path, schema, item } = s.tool;
@@ -182,7 +140,6 @@ export function toolCall(changes, s, name, input) {
   return { fn: form, args };
 }
 
-/** How many bare calls of `name` the function `fn` makes. */
 function callsOf(fn, name) {
   let n = 0;
   walk(fn.body, (m) => {
@@ -191,10 +148,6 @@ function callsOf(fn, name) {
   return n;
 }
 
-/**
- * Each parameter some caller moved in: the record forms its moved callers use are taken apart beside the tools it had,
- * and a by-name tool none of its function's code names any more is dropped.
- */
 export function toolFormsIn(changes) {
   for (const [file, f] of changes.files) {
     for (const { s, moved, forms } of f.toolPatterns?.values() ?? []) {

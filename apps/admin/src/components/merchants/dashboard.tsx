@@ -21,7 +21,6 @@ const STEP_LABEL: Record<string, string> = {
   'kyb.rejected': 'KYB rejected',
 };
 
-/** Assets seen in the daily reads, biggest total volume first. */
 export function dashboardAssets(days: readonly { result: PayCallResult<Global> }[]): string[] {
   const rows: AssetAmount[] = [];
   for (const d of days) if (d.result.kind === 'ok') rows.push(...d.result.data.volume);
@@ -32,7 +31,6 @@ export function dashboardAssets(days: readonly { result: PayCallResult<Global> }
 export function chartPoints(days: DashboardData['days'], assetCode: string, field: 'volume' | 'revenue'): BarPoint[] {
   return days.map(({ day, result }) => {
     if (result.kind !== 'ok') return { day, value: null };
-    // A day with no row for this asset had no activity in it. That is a real zero, because the read itself succeeded.
     return { day, value: amountFor(result.data[field], assetCode) ?? '0' };
   });
 }

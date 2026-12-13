@@ -1,8 +1,3 @@
-//! The card moves' calls (`router/ops.router.ts`: `ops.cardAuthorize`, `ops.cardThreeDSChallenge`, `ops.cardCapture`,
-//! `ops.cardReverse`, `ops.cardResumeSettlement`, `ops.fundCashbackPot`; `partner/test-partner.router.ts`:
-//! `testPartner.cardRefund`). Each `ops.*` call consumes the second founder's approval, bound to its action and fields,
-//! before it moves anything; the output names the approver.
-
 use service_kit::json::Json;
 use service_kit::money::{format_amount, parse_amount};
 use service_kit::schema::Value;
@@ -45,7 +40,6 @@ fn figures(f: Option<Figures>) -> Json {
     f.as_ref().map_or(Json::Null, Figures::json)
 }
 
-/// `cardAuthorize`'s output.
 fn authorized(a: &Auth, confirm: String) -> Json {
     let conversion = a.conversion.as_ref().map_or(Json::Null, |c| {
         Json::obj([
@@ -72,8 +66,6 @@ fn authorized(a: &Auth, confirm: String) -> Json {
     ])
 }
 
-/// The router's `roundUp` object: `positionId` for a pool; a space with its ledger transaction, or with the partner's
-/// move and no ledger key at all.
 fn round_up(r: &crate::automations::auto_invest::service::RoundUpOutcome) -> Json {
     use crate::automations::auto_invest::service::RoundUpOutcome as R;
     let mut f = vec![
@@ -307,7 +299,6 @@ fn fund_cashback_pot(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `testPartner.cardRefund`, past the TEST partner's switch: the card is the caller's own, then the refund.
 pub fn card_refund(m: &Moves<'_>, user_id: &str, input: &Value) -> Result<Json, Refusal> {
     let card = crate::cards::read_card(m.d, text(input, "cardId"))?;
     crate::transfers::schedules::assert_self(user_id, &card.user_id)?;
@@ -325,7 +316,6 @@ pub fn card_refund(m: &Moves<'_>, user_id: &str, input: &Value) -> Result<Json, 
     ]))
 }
 
-/// The slice's `ops.*` calls; `None` for a call that is not a card move.
 pub fn answer(m: &Moves<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
     Some(match ctx.call.path {

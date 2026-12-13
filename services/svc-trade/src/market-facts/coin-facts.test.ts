@@ -5,7 +5,6 @@ import { coinFactsReader, coinGeckoFacts } from './coin-facts.js';
 import { FactsError, plainDecimal } from './outside-json.js';
 import type { OutsideFetch } from './outside-json.js';
 
-/** CoinGecko's own answers, recorded on 6 Dec 2026 (trimmed to five coins). */
 const MARKETS = readFileSync(new URL('./fixtures/coingecko-markets-2026-12-06.json', import.meta.url), 'utf8');
 const BITCOIN = readFileSync(new URL('./fixtures/coingecko-bitcoin-2026-12-06.json', import.meta.url), 'utf8');
 

@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// The desk's widget keys (the redesign's S08): Shift with an arrow moves the focus to the next or previous panel
-// in reading order, round from the last to the first. It presses nothing, does nothing with Alt, Ctrl or ⌘ held, and
-// nothing while the person types in a field. The focus lands on the panel itself, never a control in it: a field kept
-// every later press, and a menu key opened its menu on the next (issue 13363).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { panelKey } from './frame/frame-keys';
 import { savePreferences } from '../../../../shared/preferences';
@@ -37,7 +33,6 @@ describe('Shift with an arrow moves between panels', () => {
     key(el('chart-key'), { key: 'ArrowDown', shiftKey: true });
     expect(document.activeElement).toBe(section('ticket'));
     key(section('ticket'), { key: 'ArrowRight', shiftKey: true });
-    // A panel drawn without its labelled section takes the focus on its place.
     expect(document.activeElement).toBe(panel('empty'));
     key(panel('empty'), { key: 'ArrowDown', shiftKey: true });
     expect(document.activeElement).toBe(section('chart'));

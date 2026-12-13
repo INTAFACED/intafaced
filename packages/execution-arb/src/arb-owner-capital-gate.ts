@@ -1,8 +1,3 @@
-/**
- * execution.arbitrage owner capital / freshness magnitudes — refuse-closed when unset.
- *
- * Owner publishes max quote age (ms) for arb scans. Never invents a freshness window.
- */
 export const EXECUTION_ARB_MAX_QUOTE_AGE_MS_ENV = 'EXECUTION_ARB_MAX_QUOTE_AGE_MS' as const;
 
 export type ArbCapitalRefuseReason = 'capital_unset' | 'capital_invalid';

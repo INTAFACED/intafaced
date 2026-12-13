@@ -4,9 +4,6 @@ import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { deviceApprovalSchema, deviceSigningStateSchema } from './device-signature.js';
 
-/** Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends. */
-/** svc-identity `stepUp.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const amountField = z.string().regex(/^\d+(\.\d{1,18})?$/);
@@ -44,10 +41,6 @@ export const ceremonyOutput = z.object({
       userVerification: z.literal('required'),
     })
     .nullable(),
-  /**
-   * Whether this step-up must also be signed by this device's hybrid key, and with which key; with the payload
-   * hash the device signs. Absent from a service that predates it, which reads as not required.
-   */
   device: deviceSigningStateSchema.optional(),
   payloadHash: z
     .string()
@@ -75,10 +68,8 @@ export const completeInput = z
       .string()
       .regex(/^\d{6}$/)
       .optional(),
-    /** Only for the authenticator's own replace and turn-off: the person who lost the app proves with a recovery code. */
     recoveryCode: z.string().trim().min(6).max(64).optional(),
     webauthn: webauthnShape.optional(),
-    /** This device's hybrid signature over `deviceApprovalMessage`, when `begin` said it is required. Not a factor. */
     deviceApproval: deviceApprovalSchema.optional(),
   })
   .strict()
@@ -95,12 +86,6 @@ export const approvalOutput = z.object({
   target: z.string().nullable(),
 });
 
-/**
- * Start a confirmation for one payment. Returns a passkey challenge when
- * the account has a passkey, and `totp: true` when a six-digit code will
- * be accepted. Recovery codes are not a method. The result is not an
- * approval and not an access token.
- */
 export const IDENTITY_STEP_UP_BEGIN = defineProcedure({
   ...base,
   name: 'identity.stepUp.begin',
@@ -116,11 +101,6 @@ export const IDENTITY_STEP_UP_BEGIN = defineProcedure({
   ],
 });
 
-/**
- * Prove the fresh factor and mint `stepUpApprovalId`. Bound to this user,
- * this session, this scope, and the amount and target from begin. The
- * consuming service spends it once. No access token is returned.
- */
 export const IDENTITY_STEP_UP_COMPLETE = defineProcedure({
   ...base,
   name: 'identity.stepUp.complete',

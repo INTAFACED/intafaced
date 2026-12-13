@@ -11,14 +11,9 @@ import { studioCopy } from './studio-copy';
 export { STRATEGY_PAGE } from './strategy-pages';
 
 const page = quantStrategyListOutputSchema.extend({ strategies: z.array(quantStrategyHeadSchema) });
-/** `studio.list` by its record; a row must still read as a head with its rules (amounts as decimals) to be shown. */
 const headPage: StrategyPageRead<QuantStrategyHead> = (api, input, signal) =>
   api.call(QUANT_STUDIO_LIST, input, { signal, accept: parsesAs(page) });
 
-/**
- * The account's saved strategies, one page at a time, newest version of each. The Algo dev home and Studio both show
- * it, so paging, refusals and the empty state are written once.
- */
 export function StrategyTable({
   label,
   reloadKey,
@@ -26,7 +21,6 @@ export function StrategyTable({
   action,
 }: {
   label: string;
-  /** Changes when the list must read again, for example after a save. */
   reloadKey: string;
   empty: ReactNode;
   action?: (strategy: QuantStrategyHead) => ReactNode;

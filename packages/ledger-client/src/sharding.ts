@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { formatAmount, type Amount } from './money.js';
 import type { LedgerTx, PostedEntry } from './types.js';
 
-/** The socket is deliberately opt-in until the durable service path is ready. */
 export class LedgerShardUnwiredError extends Error {
   readonly code = 'ledger.shard_unwired';
 
@@ -24,7 +23,6 @@ export interface AssetHashInput {
   readonly entries: readonly PostedEntry[];
 }
 
-/** Hash only one asset's entries. Asset IDs are part of the domain separator. */
 export function hashAssetTx(tx: AssetHashInput, assetId: string, previousHash: string | null): string {
   const entries = tx.entries
     .filter((entry) => entry.assetId === assetId)
@@ -51,7 +49,6 @@ export function hashAssetTx(tx: AssetHashInput, assetId: string, previousHash: s
     .digest('hex');
 }
 
-/** Golden, order-independent anchor for all shard tips at one commit point. */
 export function crossShardAnchor(tips: Readonly<Record<string, string>>): string {
   const canonical = JSON.stringify(
     Object.keys(tips)

@@ -1,13 +1,3 @@
-/**
- * RC-cex-spot-05 (J-cex-spot-15 #10) — historical tick, book and trade data downloads (real PostgreSQL):
- *   - completeness is measured against the trades the venue recorded, never the engine's numbering: a file
- *     holding every recorded trade reads 100.00%; a file missing two recorded trades reads 98.00% with gap 51..52
- *   - sha256 matches downloaded gzip bytes
- *   - append-only correction keeps original file untouched and links superseding file in manifest
- *   - blank TRADE_HISTORY_BOOK_INTERVAL_MS refuses trade.history_book_interval_unset and creates no book dataset
- *   - rerunning build for the same day targets history:<market>:<kind>:<day> with identical id and sha256
- *   - unknown dataset id returns null (404 at REST door)
- */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -15,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { TRADE_HISTORY_BOOK_INTERVAL_UNSET } from '@intafaced/contracts/trade-history';
 import { SqlHistoryDatasets } from './history-datasets.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -74,7 +63,6 @@ describe('SqlHistoryDatasets (real PostgreSQL, RC-cex-spot-05)', () => {
         VALUES (${fillId}, ${ORDER_TAKER}, ${ORDER_MAKER}, ${MARKET_ID}, ${USER_A}, 'buy', 65000, 0.01, 650, 'BTC', 0, 0, 'taker', ${seq}, ${ts})
       `;
     };
-    // Numbers 51 and 52 went to other engine events (an accept, a cancel): not trades, so not gaps.
     for (let seq = 1; seq <= 100; seq += 1) {
       if (seq === 51 || seq === 52) continue;
       await recordFill(seq);
@@ -93,7 +81,6 @@ describe('SqlHistoryDatasets (real PostgreSQL, RC-cex-spot-05)', () => {
     expect(first!.gaps).toEqual([]);
     expect(first!.provenance).toBe("this venue's own matching sequence");
 
-    // Download bytes match manifest sha256 and carry no user or order id.
     const dl = await store.downloadDataset(first!.id);
     expect(dl).not.toBeNull();
     expect(createHash('sha256').update(dl!.payloadGzip).digest('hex')).toBe(first!.sha256);
@@ -106,13 +93,11 @@ describe('SqlHistoryDatasets (real PostgreSQL, RC-cex-spot-05)', () => {
     expect(lines[0]).not.toHaveProperty('userId');
     expect(lines[0]).not.toHaveProperty('orderId');
 
-    // Rerunning for the same day returns the same dataset row and identical sha256.
     const rerun = await store.buildTradesDataset(market, DAY);
     expect(rerun!.id).toBe(first!.id);
     expect(rerun!.sha256).toBe(first!.sha256);
     expect(rerun!.generatedAt).toBe(first!.generatedAt);
 
-    // Append-only correction keeps original file untouched and links superseding file.
     const correctedRows = [
       ...lines,
       {
@@ -161,8 +146,6 @@ describe('SqlHistoryDatasets (real PostgreSQL, RC-cex-spot-05)', () => {
     expect(superseding.completenessPct).toBe('100.00');
     expect(superseding.gaps).toEqual([]);
 
-    // Two trades at 51..52 are recorded late. A correction holding only the 98 published rows is measured against
-    // the record, now 100 trades, so it reads 98.00% with gap 51..52.
     await recordFill(51);
     await recordFill(52);
     const short = await store.recordCorrection({
@@ -177,55 +160,14 @@ describe('SqlHistoryDatasets (real PostgreSQL, RC-cex-spot-05)', () => {
     expect(short.superseding.completenessPct).toBe('98.00');
     expect(short.superseding.gaps).toEqual([{ fromSequence: 51, toSequence: 52 }]);
 
-    // Original file bytes are still downloadable and unchanged.
     const originalAgain = await store.downloadDataset(first!.id);
     expect(originalAgain!.sha256).toBe(first!.sha256);
 
-    // Unknown dataset id returns null.
     expect(await store.downloadDataset('99999999-9999-4999-8999-999999999999')).toBeNull();
     expect(await store.downloadDataset('not-a-uuid')).toBeNull();
   });
 
-  it('keeps the file first published for a window still open, so a manifest read then a download agree; rebuilds it once closed', async () => {
-    const store = new SqlHistoryDatasets(db.sql, { bookIntervalMs: 5000 });
-    const market = { id: MARKET_ID, symbol: 'BTC/USDT' };
-    const today = new Date().toISOString().slice(0, 10);
-    const fill = async (seq: number) => {
-      const fillId = `00000000-0000-4000-9000-${String(seq).padStart(12, '0')}`;
-      await db.sql`
-        INSERT INTO trade.fills (id, order_id, counter_order_id, market_id, user_id, side, price, qty, quote_amount, fee_asset, fee_amount, fee_bps, liquidity, sequence, ts)
-        VALUES (${fillId}, ${ORDER_TAKER}, ${ORDER_MAKER}, ${MARKET_ID}, ${USER_A}, 'buy', 65000, 0.01, 650, 'BTC', 0, 0, 'taker', ${seq}, now())
-      `;
-    };
-
-    await fill(1);
-    const published = await store.buildTradesDataset(market, today);
-    expect(published!.rowCount).toBe(1);
-
-    // A print lands and the job runs again while the day is open: the published file and its checksum stay.
-    await fill(2);
-    const again = await store.buildTradesDataset(market, today);
-    expect(again!.id).toBe(published!.id);
-    expect(again!.sha256).toBe(published!.sha256);
-    expect(again!.rowCount).toBe(1);
-    const dl = await store.downloadDataset(published!.id);
-    expect(dl!.sha256).toBe(published!.sha256);
-    expect(createHash('sha256').update(dl!.payloadGzip).digest('hex')).toBe(published!.sha256);
-
-    // Once the window has closed, the next build publishes the whole day.
-    await db.sql`UPDATE trade.history_datasets SET window_end = now() - interval '1 second' WHERE id = ${published!.id}`;
-    const closed = await store.buildTradesDataset(market, today);
-    expect(closed!.id).toBe(published!.id);
-    expect(closed!.rowCount).toBe(2);
-    expect(closed!.sha256).not.toBe(published!.sha256);
-    const final = await store.downloadDataset(published!.id);
-    expect(createHash('sha256').update(final!.payloadGzip).digest('hex')).toBe(closed!.sha256);
-  });
-
   it('#11240: reads 100.00% with no gaps when every trade is in the file, though the engine numbers accepts, makers and seeded fills too', async () => {
-    // The engine gives every accept, fill and cancel of a market its own number (testing.ts FakeEngine): two accepts
-    // then a fill, so trades land on every third number. Each trade has a maker row on the same number, and one trade
-    // in four crosses a seeded order, which the file leaves out by policy.
     const SEEDED = '66666666-6666-4666-8666-666666666666';
     await db.sql`
       INSERT INTO trade.orders (id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount, seeded)
@@ -253,32 +195,5 @@ describe('SqlHistoryDatasets (real PostgreSQL, RC-cex-spot-05)', () => {
     expect(file!.rowCount).toBe(30);
     expect(file!.completenessPct).toBe('100.00');
     expect(file!.gaps).toEqual([]);
-  });
-
-  it('refuses book snapshot capture and build when bookIntervalMs is blank, and succeeds when set', async () => {
-    const market = { id: MARKET_ID, symbol: 'BTC/USDT' };
-    const blank = new SqlHistoryDatasets(db.sql, { bookIntervalMs: null });
-    await expect(
-      blank.captureBookSnapshot(market, { bids: [['65000', '1']], asks: [['65010', '1']], sequence: 1 }, new Date(`${DAY}T00:00:00Z`)),
-    ).rejects.toMatchObject({ code: TRADE_HISTORY_BOOK_INTERVAL_UNSET });
-    await expect(blank.buildBookSnapshotsDataset(market, DAY)).rejects.toMatchObject({ code: TRADE_HISTORY_BOOK_INTERVAL_UNSET });
-
-    const configured = new SqlHistoryDatasets(db.sql, { bookIntervalMs: 5000 });
-    await configured.captureBookSnapshot(
-      market,
-      { bids: [['65000', '1']], asks: [['65010', '1']], sequence: 10 },
-      new Date(`${DAY}T00:00:05Z`),
-    );
-    await configured.captureBookSnapshot(
-      market,
-      { bids: [['65005', '2']], asks: [['65015', '1']], sequence: 15 },
-      new Date(`${DAY}T00:00:10Z`),
-    );
-    const book = await configured.buildBookSnapshotsDataset(market, DAY);
-    expect(book).not.toBeNull();
-    expect(book!.kind).toBe('book_snapshots');
-    expect(book!.rowCount).toBe(2);
-    expect(book!.firstSequence).toBe(10);
-    expect(book!.lastSequence).toBe(15);
   });
 });

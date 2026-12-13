@@ -98,7 +98,6 @@ const UNPRICED: Omit<TickerRow, 'symbol'> = {
   windowStart: null,
   source: 'server',
 };
-/** The venue's 24 h figures on each perpetual, at the mark the desk's listing carries (read more often than they are). */
 const priced = (perps: readonly VenueMarket[], read: Readonly<Record<string, TickerRow>>): Record<string, TickerRow> =>
   Object.fromEntries(
     perps.map((m) => {
@@ -107,12 +106,6 @@ const priced = (perps: readonly VenueMarket[], read: Readonly<Record<string, Tic
     }),
   );
 
-/**
- * What a scanner panel keeps in its own layout settings, so a layout switch or a reload draws the scan as it was left: its
- * filters, its order, its columns, the change column's timeframe, table or charts, and the saved screen open. Each panel
- * keeps its own; a value that does not read counts as absent, and a scan kept before columns, timeframe and view were
- * kept opens on the desk's own.
- */
 const scanKeptSchema = savedScreenSchema
   .pick({ filters: true })
   .extend({
@@ -129,19 +122,15 @@ const keptScan = (value: unknown): ScanKept | null => {
   return read.success ? read.data : null;
 };
 
-/** What the scan is over: its markets, their prices and (perpetuals) funding, and whether each read answered. */
 interface Universe {
   markets: readonly ListedMarket[];
   tickers: Readonly<Record<string, TickerRow>> | undefined;
   funding: Readonly<Record<string, string | null>> | undefined;
-  /** The markets' own read: a spot scan reads the market catalogue; the perpetuals are the desk's listing. */
   marketsRead: 'loading' | 'ready' | 'empty' | 'failed';
   pricesRead: 'loading' | 'ready' | 'failed';
-  /** Whose book the markets are on, which names whose candles a 1 h, 4 h or 1 d change reads. */
   source: 'own' | 'venue';
 }
 
-/** The venue's perpetuals as the desk lists them, priced from the venue's one read of every market. */
 function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
   const read = useVenueTickers();
   return useMemo(() => {
@@ -157,7 +146,6 @@ function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
   }, [read, perps]);
 }
 
-/** The spot markets that take an order now, from the one market catalogue the screener reads (intafaced issue 13383). */
 function useSpotUniverse(): Universe {
   const { markets, tickers, source } = useScreenMarkets('spot');
   return useMemo(
@@ -174,7 +162,6 @@ function useSpotUniverse(): Universe {
   );
 }
 
-/** The spot scan's reads: only while the scan is over spot markets, so a perpetual scan reads nothing of spot. */
 function SpotScan(props: Omit<ScanResultsProps, 'universe'>) {
   return <ScanResults {...props} universe={useSpotUniverse()} />;
 }
@@ -195,25 +182,17 @@ interface ScanResultsProps {
   columns: readonly ScreenColumn[];
   tf: ScreenTimeframe;
   view: ScanView;
-  /** The list the screen is over, or null for every market; `listGone` when that list is no longer on the account. */
   universeList: readonly string[] | null;
   listGone: boolean;
-  /** The saved screen open, which names the exported file. */
   screenName: string | null;
   selected: string;
   pick: (symbol: string) => void;
-  /** The applied filters' line, with its Clear key. */
   applied: ReactNode;
   status: VenueUp;
 }
 
-/** A row's change over the scan's timeframe, as a ratio, or null when there is none to show. */
 const ratioOf = (cell: Cell) => (cell.state === 'value' ? cell.ratio : null);
 
-/**
- * The scan's results: the screener's rules (features/trade/screener) over one universe, ordered, counted, drawn as the
- * desk's table with the person's columns or as one small chart per market, and exported as a file of the rows shown.
- */
 function ScanResults({
   universe,
   kind,
@@ -238,8 +217,6 @@ function ScanResults({
   }, [universe, filters, listGone, universeList, sort, kind]);
   const symbols = screened.rows.map((row) => row.market.symbol);
   const changeOf = useTimeframeChanges(symbols, tf, universe.tickers, universe.source);
-  // A market's small chart: our own book's sparkline, or the venue's own day of hourly candles for a venue market (a
-  // perpetual, or a spot market while the venue door is on), which our own book has none of.
   const fromVenue = kind === 'perpetual' || universe.source === 'venue';
   const sparks = useSparklines(view === 'chart' && !fromVenue ? symbols : []);
   const days = useVenueDays(view === 'chart' && fromVenue ? symbols : []);
@@ -426,15 +403,6 @@ function ScanResults({
   );
 }
 
-/**
- * The desk's market scanner, and the one place a person screens markets: the screener's own rules and saved screens
- * (features/trade/screener) over the venue's perpetuals or the spot markets that take an order, drawn as the redesign's
- * scan. It starts with no scan: one press orders the perpetuals by the biggest gain or loss, the highest volume or the
- * highest funding (a second press clears it); the filter form picks the markets' kind, every market or one watchlist, a
- * quote and bounds; the columns, the change column's timeframe (1 h, 4 h, 1 d or 24 h on spot) and a table or one chart a
- * market are the person's pick, and the rows export as a file. A screen is saved to the account with all of it. A
- * perpetual picked sets the market of the panel's link group; a spot market opens the spot desk on it.
- */
 export function DeskScanner({
   status,
   perps,
@@ -448,11 +416,8 @@ export function DeskScanner({
   perps: readonly VenueMarket[];
   market: VenueMarket;
   choose: (symbol: string) => void;
-  /** Where the panel's row takes the filter key; absent, the filter opens from the scan alone. */
   keys?: HTMLElement | null;
-  /** The scan this panel kept in its layout settings (`keptScan` reads it); absent, the panel starts with no scan. */
   kept?: unknown;
-  /** Keeps the scan in the panel's layout settings, on every change to it. */
   keep?: (scan: ScanKept) => void;
 }) {
   const { t } = scannerCopy.useCopy();
@@ -470,7 +435,6 @@ export function DeskScanner({
   const kind = kindOf(filters);
   const tf = kind === 'spot' ? pickedTf : '24h';
   const saves = useScreenSaves(
-    // A screen keeps only the columns its kind offers: a spot screen has no funding, a perpetual one no high or low.
     () => ({
       filters,
       columns: columnsFor(kind).filter((column) => columns.includes(column)),
@@ -721,10 +685,6 @@ export function DeskScanner({
   );
 }
 
-/**
- * The quote a screen keeps, for the kind the form has picked: the perpetuals' quotes from the desk's listing, the spot
- * markets' from the catalogue the spot scan reads (only while spot is picked, so a perpetual scan reads nothing of spot).
- */
 function QuoteField({
   kind,
   value,

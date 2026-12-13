@@ -17,7 +17,7 @@ import { actionHash, l1TypedData, type L1TypedData } from './signing.js';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, PERP_COLLATERAL_ASSET, type FetchLike } from './venue.js';
 
 /**
- * Adding margin to, or taking it out of, an isolated position on the venue (J-derivatives-06 #2 #3):
+ * External: Adding margin to, or taking it out of, an isolated position on the venue (J-derivatives-06 #2 #3):
  * Hyperliquid's `updateIsolatedMargin` (exchange endpoint, "Update isolated margin": `asset`, `isBuy`, `ntli` "with 6
  * decimals, e.g. 1000000 for 1 usd"; the Python SDK sends `isBuy: True` and the signed `float_to_usd_int(amount)`), and
  * the read of how much may be taken out (margining page: `max(initial_margin_required, 0.1 * total_position_value)`).
@@ -26,7 +26,6 @@ import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, PERP_COLLATERAL_ASSET
 const a = parseAmount;
 const NOW = Date.UTC(2026, 11, 4, 0, 0, 0);
 
-/** TEST keys derived from a label, so every run signs the same bytes. Never a real key. */
 const testKey = (label: string) => privateKeyToAccount(keccak256(toHex(`intafaced TEST hl wallet ${label}`)));
 const ownerKey = testKey('owner');
 const agentKey = testKey('agent');
@@ -50,7 +49,6 @@ interface Position {
   liquidationPx: string | null;
 }
 
-/** An isolated ETH long: 0.5 at a 2000 mark, 150 of margin at 10x. */
 const ETH_LONG: Position = {
   coin: 'ETH',
   szi: '0.5',
@@ -68,7 +66,6 @@ function fakeVenue(positions: Position[] = [ETH_LONG]) {
     withdrawable: '500',
     exchangeBodies: [] as string[],
     exchange: [] as Answer[],
-    /** What the venue holds after it applies a change: the screen's read-back sees it. */
     onApplied: null as null | (() => void),
   };
   const info: Record<string, () => unknown> = {
@@ -148,7 +145,6 @@ describe('isolatedMargin: the position and how much may be taken out, read from 
       side: 'long',
       size: a('0.5'),
       margin: a('150'),
-      // 1000 / 10x = 100 against 10% of 1000 = 100.
       minimumMargin: a('100'),
       removable: a('50'),
       free: a('500'),
@@ -161,10 +157,8 @@ describe('isolatedMargin: the position and how much may be taken out, read from 
 
   it('at high leverage the 10% floor binds; at low leverage the initial margin does, and nothing may be taken out below it', async () => {
     const high = fakeVenue([{ ...ETH_LONG, leverage: { type: 'isolated', value: 20 } }]);
-    // 1000 / 20x = 50, but 10% of 1000 = 100.
     expect((await high.venue.isolatedMargin(account, 'ETH-PERP')).value).toMatchObject({ minimumMargin: a('100'), removable: a('50') });
     const low = fakeVenue([{ ...ETH_LONG, leverage: { type: 'isolated', value: 5 } }]);
-    // 1000 / 5x = 200, above the 150 the position holds: nothing may be taken out, never a negative.
     expect((await low.venue.isolatedMargin(account, 'ETH-PERP')).value).toMatchObject({ minimumMargin: a('200'), removable: a('0') });
   });
 
@@ -206,7 +200,6 @@ describe('the signed updateIsolatedMargin matches the venue documented shape', (
       expect(outcome).toEqual({ definite: true, accepted: true, venueRef: null, order: null, asOf: new Date(NOW) });
       expect(fake.exchangeBodies).toHaveLength(1);
       const sent = JSON.parse(fake.exchangeBodies[0]!) as { action: unknown; nonce: number; vaultAddress: unknown };
-      // Keys in the documented order: the venue hashes the msgpack of the action as sent.
       expect(JSON.stringify(sent.action)).toBe(JSON.stringify(expected));
       expect(sent.nonce).toBe(Number(prepared.nonce));
       expect(sent.vaultAddress).toBeNull();
@@ -239,7 +232,6 @@ describe('the signed updateIsolatedMargin matches the venue documented shape', (
         typedData: l1TypedData(actionHash(action as never, null, BigInt(nonce))),
       });
     await expect(check({ type: 'updateIsolatedMargin', asset: 1, isBuy: true, ntli: -1_000_000 })).resolves.toBeUndefined();
-    // Our own hash of a misordered action agrees with itself; the library's rebuild in the documented order does not.
     await expect(check({ type: 'updateIsolatedMargin', isBuy: true, asset: 1, ntli: -1_000_000 })).rejects.toBeInstanceOf(
       SigningCrossCheckError,
     );
@@ -247,7 +239,6 @@ describe('the signed updateIsolatedMargin matches the venue documented shape', (
       SigningCrossCheckError,
     );
     await expect(check({ type: 'updateIsolatedMargin', asset: 1, ntli: 1_000_000 })).rejects.toBeInstanceOf(SigningCrossCheckError);
-    // An amount sent as a string hashes as a string: the venue reads an integer, so the library's rebuild refuses it.
     await expect(check({ type: 'updateIsolatedMargin', asset: 1, isBuy: true, ntli: '1000000' })).rejects.toBeInstanceOf(
       SigningCrossCheckError,
     );

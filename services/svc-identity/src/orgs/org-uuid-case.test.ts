@@ -6,7 +6,6 @@ const ORG = '11111111-1111-4111-8111-111111111111';
 const ADMIN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const TARGET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
-/** Simulates Postgres `uuid` columns: case-insensitive WHERE equality, canonical lowercase SELECT values. */
 function makePgUuidOrgSql(initialMembers: Array<{ org_id: string; user_id: string; role: string }>) {
   const users = new Set([ADMIN, TARGET]);
   const members = initialMembers.map((m) => ({
@@ -59,7 +58,6 @@ function makePgUuidOrgSql(initialMembers: Array<{ org_id: string; user_id: strin
     throw new Error(`unexpected query: ${q}`);
   };
 
-  // One stand-in for both the connection and its transaction handle.
   const fake: unknown = Object.assign(exec, {
     begin: async (_isolation: string, fn: (tx: Sql) => Promise<unknown>) => fn(sql),
   });

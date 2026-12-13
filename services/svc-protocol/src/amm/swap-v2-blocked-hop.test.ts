@@ -4,7 +4,6 @@ import { TOKEN_BLOCKED } from '@intafaced/contracts/protocol-address-risk';
 import { requireRoutable } from '../address-risk/trust-desk.js';
 import { bestPath, type SwapV2Deps } from './swap-v2.js';
 
-// The blocklist gate (D-launch-listing-02) covers every token a returned path names, not only its two ends.
 const ROUTER: Address = '0x1111111111111111111111111111111111111111';
 const PERMIT: Address = '0x2222222222222222222222222222222222222222';
 const WETH: Address = '0x3333333333333333333333333333333333333333';

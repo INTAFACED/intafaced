@@ -5,10 +5,6 @@ import { auditRowsFromApprovalLog } from '@/lib/trade-ops/audit-rows';
 import { AuditTable } from './audit-table';
 import { useApprovalLog } from './approvals-log';
 
-/**
- * The approvals this browser tab proposed, approved, rejected or revoked. Identity cannot list approvals, so this
- * is NOT a service record: it starts empty, ends when the tab closes, and does not show other operators' actions.
- */
 export function AuditApprovals() {
   const log = useApprovalLog();
   return (

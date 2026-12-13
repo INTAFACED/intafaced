@@ -7,10 +7,6 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 export function tierRoutes(core: QuantCore) {
   const { quota, accountOf } = core;
   return router({
-    /**
-     * The published compute tiers (RC-algo-dev-05): each tier's data freshness, priority class and the limits of its
-     * profile, blank values null ("not set"), and the profile that applies to the caller. None published: an empty list.
-     */
     list: mountRecord(
       QUANT_TIER_LIST,
       async ({ input, ctx }) => {

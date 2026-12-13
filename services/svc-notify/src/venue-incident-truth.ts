@@ -1,14 +1,3 @@
-/**
- * Customer-truth for matching halt / venue incident on notify.
- *
- * `ok: true` on the process probe is liveness, not "all markets are fine".
- * `allFine` is the venue claim — false on halt-all, one-market halt, missing
- * halt source, or incident-silence without an explicit all-clear.
- *
- * All-clear never overrides a halt or an unavailable source (do not invent
- * recovered). Incident-silence never auto-unmutes matching-open as success.
- */
-
 import { z } from 'zod';
 import type { MatchingVenueLoad } from './matching-venue-incident.js';
 import { VENUE_INCIDENT_CODES, venueIncidentOutput } from '@intafaced/contracts/notify-call-schemas';
@@ -38,12 +27,6 @@ function truth(
   return { ...partial, incidentSilence: flags.incidentSilence, allClear: flags.allClear };
 }
 
-/**
- * Present matching + silence flags as the customer-visible venue claim.
- *
- * Halt / unavailable always win over all-clear. Silence without all-clear
- * blocks `allFine` even when matching looks open.
- */
 export function presentVenueIncident(input: PresentVenueIncidentInput): VenueIncidentTruth {
   const flags = { incidentSilence: input.incidentSilence, allClear: input.allClear };
   const load = input.load;
@@ -86,7 +69,6 @@ export function presentVenueIncident(input: PresentVenueIncidentInput): VenueInc
     return truth({ allFine: true, matching: 'open', code: null }, flags);
   }
 
-  // unwired — do not invent halt or all-clear
   if (input.allClear) {
     return truth({ allFine: false, matching: 'unwired', code: 'notify.incident_all_clear_refused' }, flags);
   }

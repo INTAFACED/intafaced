@@ -5,9 +5,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// An order review open on the desk: the layout keys, Option or Alt with an arrow, a number or N, leave the layout where it
-// is, so the review stays a whole modal dialog over the desk and Escape still closes it (issue 13354). The two layouts the
-// keys would move between put the Order panel in different columns, so a switch would move the review's panel under it.
 test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps the layout, the review modal and whole, and Escape closes it', async ({
   page,
 }) => {
@@ -17,14 +14,12 @@ test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps t
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
-  // The wallet signs each order, so Review is open without a trading session.
   await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
     const r = route.request();
     const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
     if (!answer) return route.fallback();
     return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
   });
-  // The demo world has no answer for the review's preview: a TEST one, figures known, for the review to draw.
   await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
     const { intent } = route.request().postDataJSON();
     const status = demoAnswer('http://demo/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW });
@@ -52,10 +47,8 @@ test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps t
   const layouts = page.getByTestId('perps-layouts');
   const shown = () => layouts.locator('[aria-current="true"]').textContent();
   const ticket = page.getByTestId('perps-ticket');
-  /** The Order panel's column: its left edge, rounded to the pixel. */
   const column = async () => Math.round((await ticket.boundingBox()).x);
 
-  // Trade, which Alt+1 and Alt+← reach from Chart focus, holds the Order panel in another column than Chart focus does.
   await layouts.getByRole('button', { name: 'Trade', exact: true }).click();
   const onTrade = await column();
   await layouts.getByRole('button', { name: 'Chart focus', exact: true }).click();
@@ -68,7 +61,6 @@ test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps t
   await expect(review).toHaveCount(1);
   await expect(review.getByRole('button', { name: 'Open long' })).toBeVisible();
 
-  /** The review is one modal dialog, drawn whole inside the window. */
   const whole = async (after) => {
     await expect(page.locator('dialog:modal'), `${after}: the review stays modal`).toHaveCount(1);
     const box = await review.boundingBox();
@@ -87,7 +79,6 @@ test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps t
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog:modal')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open long' })).toHaveCount(0);
-  // With the review closed, the layout keys switch again.
   await page.keyboard.press('Alt+Digit1');
   expect(await shown()).toBe('Trade');
 });

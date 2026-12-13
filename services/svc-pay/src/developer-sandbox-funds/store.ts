@@ -8,14 +8,6 @@ import {
 } from '@intafaced/contracts/developer-sandboxes';
 import type { SandboxFundSettings } from './settings.js';
 
-/**
- * The developer sandbox store (DV-sandbox-02): TEST balances in svc-pay's `pay.sandbox_*` tables.
- *
- * Not money, by construction. This file and everything it imports never touch the ledger: no ledger-client, no
- * posting, no read of a real balance (isolation.test.ts holds that). Figures are decimal strings and the arithmetic is
- * Postgres numeric; nothing passes through a JS number. Rows are keyed by the person and the sandbox id, so one
- * account's presses reach only its own rows, and pay never reads identity's tables to learn whose a sandbox is.
- */
 export class SandboxFundError extends Error {
   constructor(
     message: string,
@@ -43,7 +35,6 @@ export class SandboxStore {
     return this.read(this.sql, who);
   }
 
-  /** One press of Fund: adds the owner's TEST amount once per request id. */
   async fund(who: Who, requestId: string): Promise<SandboxChange> {
     const amount = this.settings.fundAmount;
     if (amount === null) {
@@ -59,7 +50,6 @@ export class SandboxStore {
     });
   }
 
-  /** One press of Reset: every balance of the sandbox back to zero, within the owner's resets per day. */
   async reset(who: Who, requestId: string): Promise<SandboxChange> {
     const cap = this.settings.resetsPerDay;
     if (cap === null) {
@@ -76,13 +66,8 @@ export class SandboxStore {
     });
   }
 
-  /**
-   * One change under its business request id, serialised per person. Request ids are the caller's own (unique per
-   * person). One already used for the same sandbox and kind answers the current balance (replayed) and changes nothing; one used for anything else is a conflict.
-   */
   private async change(who: Who, requestId: string, kind: 'fund' | 'reset', apply: (tx: Tx) => Promise<string>): Promise<SandboxChange> {
     return (await this.sql.begin(async (tx) => {
-      // Per person, as request ids are: two presses of one id, on any of the person's sandboxes, never race.
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`pay.sandbox:${who.userId}`}, 0))`;
       const seen = await tx<Array<{ sandbox_id: string; kind: string }>>`
         SELECT sandbox_id, kind FROM pay.sandbox_events WHERE user_id = ${who.userId} AND request_id = ${requestId}`;

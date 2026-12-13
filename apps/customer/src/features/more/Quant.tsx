@@ -53,12 +53,9 @@ import {
 } from '../quant';
 import './quant-analysis.css';
 import { runSchema } from '@intafaced/contracts/customer-more-quant';
-/** A service sometimes answers with its own refusal code; customers read the plain sentence for it instead. */
 const RAW_CODE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
 type SandboxLanguage = (typeof QUANT_SANDBOX_LANGUAGES)[number];
-/** Each sandbox language by its own name, as its makers write it. */
 const LANGUAGE_NAME: Record<SandboxLanguage, string> = { javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python' };
-/** A result table that carries its own name, so the fills and positions read as named tables. */
 function NamedTable({ headers, label, children }: { headers: readonly ReactNode[]; label: string; children: ReactNode }) {
   return (
     <div className="table-scroll" tabIndex={0}>
@@ -77,7 +74,6 @@ function NamedTable({ headers, label, children }: { headers: readonly ReactNode[
     </div>
   );
 }
-/** The plain-English name of a cost model; an unknown model from the service is shown as received. */
 function modelLabel(t: (key: (typeof MODEL_COPY)[keyof typeof MODEL_COPY]) => string, kind: string) {
   return kind in MODEL_COPY ? t(MODEL_COPY[kind as keyof typeof MODEL_COPY]) : kind;
 }
@@ -116,7 +112,6 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
     });
   const { Copy, t, languageFor, directionFor } = analysisCopy.useCopy();
   const draft = useRef<HTMLDivElement>(null);
-  // Backtest still picks from the named draft kept on this device; it does not read the account library.
   const [studioDraft] = useState(() => (mode === 'backtest' ? readDraft(userId ?? null) : null));
   const strategyNames = draftStrategyNames(studioDraft);
   const [lastAttempt, setLastAttempt] = useState<{ request: HistoricalRequest; view: object; result: ApiResult<unknown> } | null>(null);
@@ -167,7 +162,6 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
     modules: null,
     risk: { maxDrawdown: '', maxNotional: '', kill: '' },
   });
-  /** Unsaved rules are never replaced on one press: the first press warns, a second press of the same control goes on. */
   const confirmReplace = (control: string): boolean => {
     const current = fingerprint(rules);
     if (current === blankRules || current === link.saved || replacing === control) {
@@ -177,7 +171,6 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
     setReplacing(control);
     return false;
   };
-  /** Fill the form with saved rules (or a blank draft) and remember which strategy it is. */
   const load = (
     next: { name: string; cash: string; blocks: typeof blocks; modules: QuantSignalRules | null; risk: typeof rules.risk } | null,
     nextLink: StudioLink,
@@ -186,7 +179,6 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
     const filled = {
       name: draft.name,
       cash: draft.cash,
-      // A strategy of signal rules has no blocks; the form still keeps one blank block row for switching back.
       blocks: draft.blocks.length ? draft.blocks.map((b) => ({ ...b })) : emptyDraft().blocks,
       modules: draft.modules ? structuredClone(draft.modules) : null,
       drawdown: draft.risk.maxDrawdown,
@@ -203,12 +195,9 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
     setLink(nextLink);
     keepStudio(filled, nextLink);
   };
-  // "Open in Studio" from a strategy's page: /quant/studio?open=<id> loads that strategy's newest version into the form,
-  // as the library's Open does, then drops the parameter so a reload keeps whatever is edited since.
   const [opening, setOpening] = useState(() =>
     mode === 'studio' ? new URLSearchParams(globalThis.location?.search ?? '').get('open') : null,
   );
-  // The form waits for the strategy, so nothing typed before it arrives is overwritten; a failed read says so.
   const [openFailure, setOpenFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   useResource(
     (signal) =>
@@ -270,7 +259,6 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                       QUANT_SANDBOX_RUN,
                       { language, source, cash, environment: 'paper', presentedAs: 'paper', idempotencyKey },
                       {
-                        // The simulation result must match the reviewed language and environment.
                         accept: (data) =>
                           parsesAs(runSchema)(data) &&
                           data.language === language &&
@@ -280,7 +268,6 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                       },
                     );
                     if (res.ok && action.isCurrent()) setResult(res.data);
-                    // A plan limit that refused the start, or that ended the run, is named in the plan's words (J-algo-dev-12).
                     const limit = res.ok ? null : sandboxLimitRefusalOf(res);
                     if (!res.ok && limit) {
                       return presentActionFailure(res, (locale) => {
@@ -543,7 +530,6 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
           <StudioTemplates
             onUse={(template) => {
               if (!confirmReplace(`template:${template.id}`)) return false;
-              // A new draft: the template's choices with every number blank, and no cash or risk filled in for you.
               load(
                 {
                   name: template.name,
@@ -686,14 +672,12 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                       ),
                       run: async (canDispatch) => {
                         if (!canDispatch()) return authoredRefusal('aborted', { key: 'beforeDispatch' });
-                        // The historical result must match the reviewed strategy, windows and declared verdict.
                         const response = await api.call(QUANT_BACKTEST_RUN, request, {
                           accept: (data) => {
                             const read = historicalResultSchema.safeParse(data);
                             return read.success && matchesHistoricalRequest(read.data, request);
                           },
                         });
-                        // Accepted above, so the reply reads as this room's historical result.
                         const read = response.ok ? { ...response, data: historicalResultSchema.parse(response.data) } : response;
                         if (action.isCurrent()) {
                           setLastAttempt({ request, view, result: read });

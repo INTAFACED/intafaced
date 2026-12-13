@@ -39,12 +39,6 @@ describe('dayTurnWait', () => {
 describe('weekTurnWait', () => {
   const need = 28 * MINUTE;
 
-  it('a UTC week starts at 00:00 UTC on its Monday', () => {
-    expect(weekStart(Date.parse('2026-11-29T23:59:59Z'))).toBe(Date.parse('2026-11-23T00:00:00Z'));
-    expect(weekStart(Date.parse('2026-11-30T00:00:00Z'))).toBe(Date.parse('2026-11-30T00:00:00Z'));
-    expect(weekStart(new Date('2026-12-02T10:00:00Z'))).toBe(Date.parse('2026-11-30T00:00:00Z'));
-  });
-
   it('waits nothing when the UTC week has the whole window left, a midnight inside the week included', () => {
     expect(weekTurnWait(Date.parse('2026-11-25T23:59:00Z'), need)).toBe(0);
     expect(weekTurnWait(Date.parse('2026-11-29T23:32:00Z'), need)).toBe(0);

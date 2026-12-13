@@ -1,5 +1,3 @@
-// TEST DATA ONLY. Nothing here is a real requirement, document, person or id. The types, documents, roles, questions and
-// upload rules below stand in for what INTAFACED publishes; they are not a published list.
 import { createHash } from 'node:crypto';
 import { NOT_MINE, DAY, MERCHANT_ID, hex, iso, ok, refuse } from '../../mock/shared.mjs';
 
@@ -31,7 +29,6 @@ const requiredFor = (type) => [
   ...(type.questionnaireKeys.length ? ['questionnaires'] : []),
 ];
 
-/** The business application's stand-in (`kyb.entityTypes.*`, `kyb.application.*`, `kyb.documents.*`), answering like svc-pay. */
 export function createApplicationMock(ctx) {
   const { scenario, now, state } = ctx;
   const typeOf = (name) => TEST_ENTITY_TYPES.find((t) => t.entityType === name);
@@ -46,7 +43,6 @@ export function createApplicationMock(ctx) {
     submittedAt: null,
     startedAt,
   });
-  // A verified business sent its application long ago; a new one has none.
   if (state.kybApplication === undefined) {
     state.kybApplication =
       scenario === 'quiet' || scenario === 'new'
@@ -91,7 +87,6 @@ export function createApplicationMock(ctx) {
     return app;
   };
   return {
-    /** Returns NOT_MINE for a procedure this part does not own. */
     async handle(procedure, input, route) {
       switch (procedure) {
         case 'kyb.entityTypes.read':
@@ -151,7 +146,6 @@ export function createApplicationMock(ctx) {
         }
         case 'kyb.requests.list': {
           if (input.merchantId !== MERCHANT_ID) return refuse(route, 404, 'pay.merchant_not_found');
-          // INTAFACED has asked for nothing in the stand-in, and no malware scanner is connected.
           return ok(route, {
             merchantId: MERCHANT_ID,
             requests: [],
@@ -161,11 +155,9 @@ export function createApplicationMock(ctx) {
         }
         case 'merchant.category.get': {
           if (input.merchantId !== MERCHANT_ID) return refuse(route, 404, 'pay.merchant_not_found');
-          // INTAFACED has published no business categories in the stand-in: no rule set.
           return ok(route, { merchantId: MERCHANT_ID, policy: { tableVersion: 0, categories: [] }, chosen: null, locked: false });
         }
         case 'merchant.category.choose':
-          // Nothing to choose from while no rule is set, the same refusal svc-pay gives.
           return refuse(route, 412, 'pay.business_category_policy_unset');
         case 'kyb.documents.checklist': {
           const app = state.kybApplication;

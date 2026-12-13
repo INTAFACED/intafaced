@@ -1,7 +1,3 @@
-// A Rust service crate is one something serves (#12187). A crate with a binary (`src/main.rs`) is built into its own
-// image by `crates/<crate>/Dockerfile`, and the compose stack runs that image. A port that stopped before its switch
-// (svc-blueprint's, which every Rust CI run still compiled while nothing ran it) is deleted, not kept: a service moves
-// to Rust only when its own numbers show a gain, and then it is served.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

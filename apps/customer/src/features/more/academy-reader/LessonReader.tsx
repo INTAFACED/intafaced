@@ -1,9 +1,3 @@
-/**
- * The signed-in lesson reader drawn with the kit (intafaced issue 9568): the lesson in the learner's language with its
- * place in the path, video, objectives, body, key terms, quiz, completion review and coach; the learning path beside it;
- * and the original completion left behind. The reads are the hub's (../academy-learning-state.ts); only the drawing is
- * the kit's.
- */
 import type { ReactNode } from 'react';
 import { Button, Text as KitText } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';
@@ -27,8 +21,8 @@ import { KitLimit, KitRead, Section } from '../volt-parts';
 import type { ActionControls } from '../common';
 import { LessonBody } from './lesson-body';
 import { LessonVideo } from './LessonVideo';
+import { Stamp } from '../../../shared/Stamp';
 
-/** What the completion review shows: what it records, the lesson, and the certificate it counts for. */
 function ReviewContent({ lesson, certId }: { lesson: AcademyLocalizedItem; certId: string }) {
   const { Copy } = copy.useCopy();
   return (
@@ -46,7 +40,6 @@ function ReviewContent({ lesson, certId }: { lesson: AcademyLocalizedItem; certI
   );
 }
 
-/** A completion sent earlier whose outcome was never read back: what it was, and the way back to it. */
 function OriginalCompletion({ pending }: { pending: NonNullable<LearningState['pending']> }) {
   const { t, Copy } = copy.useCopy();
   return (
@@ -78,7 +71,6 @@ function OriginalCompletion({ pending }: { pending: NonNullable<LearningState['p
   );
 }
 
-/** The lesson itself, or why it cannot open. */
 export function LessonArticle({
   state,
   certId,
@@ -96,7 +88,6 @@ export function LessonArticle({
   return (
     <Section title={copyText('academy.learning.item')} data-testid="academy-lesson" className="lt-stack">
       {pending && <OriginalCompletion pending={pending} />}
-      {/* A lesson held by its course start or window is refused in words; the outline beside it says when it opens. */}
       {reader.resource.status === 'failed' && academyCodeOf(reader.resource.failure) === 'academy.prerequisite_unmet' ? (
         <LockedItemNotice
           missing={missingItems(reader.resource.failure.message)}
@@ -166,7 +157,7 @@ export function LessonArticle({
                         [
                           t('recordedAt'),
                           <time dateTime={receipt.data.completedAt} lang="zxx">
-                            {receipt.data.completedAt}
+                            <Stamp at={receipt.data.completedAt} />
                           </time>,
                         ],
                         [t('originalLesson'), <span lang="und">{lesson.title}</span>],
@@ -206,7 +197,6 @@ export function LessonArticle({
   );
 }
 
-/** The learning path beside the lesson: the certificate chosen, its progress, and each lesson it needs. */
 export function LearningPath({
   state,
   slug,
@@ -317,10 +307,6 @@ export function LearningPath({
   );
 }
 
-/**
- * The outline, the lesson and the path one under another, for the hub's Learning tab when an old `?slug=` address names a
- * lesson there: the same reader as /academy/:slug, inside the hub's own frame and action.
- */
 export function LessonReaderStack({
   slug,
   initialPath,

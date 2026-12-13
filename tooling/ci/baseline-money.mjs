@@ -1,19 +1,4 @@
 #!/usr/bin/env node
-/**
- * The journeys baseline's money flags, held to the money rule at this commit (project-state#3690).
- *
- * `docs/runbooks/journey-baseline.json` stores a `money` flag per step; the money rule (`moneyRule` in
- * journey-verdict.mjs) computes it from journeys.json, slices.json and the package manifests. A change to those
- * inputs can flip steps to money without touching the baseline: on 22 Nov #9539 gave apps/admin a dev dependency on
- * the ledger client, 33 entries went stale on main, and the merge seal then stopped every PR whose run reached one.
- * The journeys run only sees the steps it runs, so this reads every entry, on every PR, with no run: an entry whose
- * flag differs from the rule, or a `regression` entry whose step is money (the verdict's "a money step may be in the
- * baseline only as unbuilt"), fails here, on the PR that caused it.
- *
- * Usage:
- *   node tooling/ci/baseline-money.mjs           check; exit 1 naming each entry
- *   node tooling/ci/baseline-money.mjs --write   set each stale flag to the rule's value (a state is never changed)
- */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BASELINE_PATH, manifestsAt, moneyRule } from './journey-verdict.mjs';
@@ -21,8 +6,6 @@ import { BASELINE_PATH, manifestsAt, moneyRule } from './journey-verdict.mjs';
 const WRITE = 'node tooling/ci/baseline-money.mjs --write';
 const INPUTS = ['docs/roadmap/journeys.json', 'docs/roadmap/slices.json', BASELINE_PATH];
 
-/** The baseline's entries the money rule disagrees with: `stale` (flag, rule) and `money regression` steps. A step the
- *  rule doesn't know counts as money, as the verdict counts it. */
 export function moneyProblems(baseline, money) {
   const stale = [];
   const regression = [];
@@ -34,7 +17,6 @@ export function moneyProblems(baseline, money) {
   return { stale, regression };
 }
 
-/** The baseline's text with each stale entry's `"money"` set to the rule's value, every other byte kept. */
 export function withRuleFlags(text, stale) {
   let out = text;
   for (const { step, rule } of stale) {
@@ -49,7 +31,6 @@ export function withRuleFlags(text, stale) {
   return out;
 }
 
-/** The report for a checkout at `root`: { ok, lines }. Missing inputs or an empty baseline refuse. */
 export function check(root) {
   const missing = INPUTS.filter((f) => !existsSync(join(root, f)));
   if (missing.length) return { ok: false, lines: [`BASELINE MONEY FAILED: cannot read ${missing.join(', ')}, so no flag was checked.`] };

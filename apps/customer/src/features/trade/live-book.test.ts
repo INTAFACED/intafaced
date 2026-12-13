@@ -106,7 +106,6 @@ describe('useLiveBook', () => {
     });
     expect(latest).toEqual({ status: 'refused', code: 'unknown_market' });
 
-    // Switching symbols never renders the previous symbol's state and reconnects cleanly.
     rendered = [];
     await act(async () => root!.render(createElement(Probe, { symbol: 'BTC-PERP' })));
     expect(rendered.every((r) => r.state.status === 'loading')).toBe(true);
@@ -122,7 +121,6 @@ describe('useLiveBook', () => {
     });
     expect(latest.status).toBe('ready');
 
-    // Socket close marks error immediately and reconnects after BOOK_RECONNECT_MS.
     await act(async () => sockets[1]!.onclose?.({}));
     expect(latest.status).toBe('error');
     await act(async () => vi.advanceTimersByTime(BOOK_RECONNECT_MS));

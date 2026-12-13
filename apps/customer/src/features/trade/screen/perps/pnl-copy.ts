@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** English source only. The perp desk's P&L layout: the account's value and P&L over time, and its closed trades. */
 export const pnlCopy = defineCopy('trade.perps.pnl', {
   Value: 'Account value',
   Pnl: 'P&L',

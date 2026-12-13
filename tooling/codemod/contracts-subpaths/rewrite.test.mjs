@@ -1,4 +1,3 @@
-// node --test tooling/codemod/contracts-subpaths/rewrite.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rewrite } from './rewrite.mjs';

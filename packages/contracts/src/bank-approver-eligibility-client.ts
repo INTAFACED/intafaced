@@ -1,4 +1,5 @@
-import { serviceAuthHeadersForBody } from './service-auth.js';
+import { serviceCallSigner, type ServiceAuthMode } from './service-auth-http.js';
+import type { ServiceSigner } from './service-keys.js';
 import {
   bankApproverEligibilityInputSchema,
   bankApproverEligibilitySchema,
@@ -8,14 +9,10 @@ import {
 
 const UNAVAILABLE: BankApproverEligibilityResult = { state: 'unavailable', code: 'bank.approver_eligibility_unavailable' };
 
-/**
- * svc-pay's client for svc-bank's `business.approverEligibility`. One bounded request, signed over its body with the shared
- * service secret. A missing or malformed URL, a secret under 32 characters, a non-2xx reply, a reply that does not parse, a
- * timeout and a thrown fetch all answer `unavailable`: the approver is never assumed eligible.
- */
 export function createBankApproverEligibilityClient(options: {
   bankUrl?: string;
   secret?: string;
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetcher?: typeof fetch;
   timeoutMs?: number;
 }): BankApproverEligibilityPort {
@@ -24,12 +21,13 @@ export function createBankApproverEligibilityClient(options: {
     const url = new URL(options.bankUrl ?? '');
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/business.approverEligibility`;
-  } catch {
-    /* Missing or invalid transport cannot approve anything. */
-  }
+  } catch {}
+  const secret = options.secret ?? '';
+  const keyed = options.s2s?.mode === 'keypair';
+  const sign = serviceCallSigner({ service: 'svc-pay', audience: 'svc-bank', legacySecret: secret, s2s: options.s2s });
   return {
     async check(raw) {
-      if (endpoint === null || !options.secret || options.secret.length < 32) return UNAVAILABLE;
+      if (endpoint === null || (!keyed && secret.length < 32)) return UNAVAILABLE;
       const parsed = bankApproverEligibilityInputSchema.safeParse(raw);
       if (!parsed.success) return UNAVAILABLE;
       const body = JSON.stringify(parsed.data);
@@ -43,7 +41,7 @@ export function createBankApproverEligibilityClient(options: {
           headers: {
             'content-type': 'application/json',
             'cache-control': 'no-store',
-            ...serviceAuthHeadersForBody('svc-pay', options.secret, body),
+            ...sign(body, { method: 'POST', url: new URL(endpoint), contentType: 'application/json' }),
           },
           body,
         });

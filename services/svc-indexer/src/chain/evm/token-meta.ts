@@ -4,43 +4,21 @@ import { classifyChainError } from './availability.js';
 import { storableReason } from './revert-reason.js';
 import type { ChainToken } from '../source.js';
 
-/**
- * D-explorer-03. What a token contract says about itself: `symbol()`, `name()`, `decimals()`, read once per contract at
- * the block where the indexer first sees it emit an ERC-20 Transfer.
- *
- * The node's answer decides: a call that fails inside the EVM (a revert, no such function, an invalid opcode, out of
- * gas) is the contract not answering, stored as null, never a guessed symbol. Each call carries its own gas cap, so a
- * contract cannot make it slow. A node that is busy, limited, missing the state or not reachable refuses the block, so
- * it is read again.
- */
-
 const SELECTOR = { symbol: '0x95d89b41', name: '0x06fdde03', decimals: '0x313ce567' } as const;
 
-/** Longest symbol and name kept, in characters (code points). The contract chooses them, so they are cleaned and capped. */
 const NAME_MAX_CHARS = 64;
 
-/** Cached answers kept per process before the cache starts again; a contract is only re-read, never lost. */
 const CACHE_MAX = 10_000;
 
-/** Gas each call may burn. A view returning a short string needs a few thousand; a contract that loops runs out fast. */
 export const TOKEN_CALL_GAS = 200_000n;
 
-/** New contracts read for one block. Past this, a block that creates thousands of emitters is not read on ingest. */
 export const TOKEN_READS_PER_BLOCK = 64;
 
-/** Contracts read at once, so one block never fires an unbounded burst of calls at the node. */
 const TOKEN_READ_CONCURRENCY = 8;
 
-/** The EVM ran the call and it failed: the contract's own behaviour, the same on every read at this height. */
 const EXECUTION_FAILED =
   /execution reverted|\brevert|invalid opcode|out of gas|gas required exceeds|stack (?:underflow|overflow)|invalid jump|write protection|EVM error|opcode|static call|precompile|code size|insufficient funds for gas/i;
 
-/**
- * The call failed inside the EVM: the contract has no such function, refused it, hit an invalid opcode or ran out of
- * gas, which is its answer. Only a JSON-RPC error answer (code 3, or a numeric code whose words name an execution
- * failure) counts. A busy, limited or lagging node is not the contract's answer, so it throws and the block is read
- * again rather than storing a lasting null.
- */
 export function isCallFailedInEvm(err: unknown): boolean {
   let current = err;
   for (let depth = 0; current !== undefined && current !== null && depth < 12; depth += 1) {
@@ -59,7 +37,6 @@ function cleaned(text: string, max: number): string | null {
   return chars.length <= max ? clean : null;
 }
 
-/** An ABI `string`, or the older `bytes32` some tokens return. Anything else is no answer. */
 function decodeTokenText(data: string, max: number): string | null {
   if (!/^0x([0-9a-fA-F]{2})*$/.test(data) || data.length <= 2) return null;
   try {
@@ -75,7 +52,6 @@ function decodeTokenText(data: string, max: number): string | null {
   }
 }
 
-/** `uint8` decimals. A value over 255 is not a `uint8` answer. */
 function decodeTokenDecimals(data: string): number | null {
   if (!/^0x[0-9a-fA-F]{64}$/.test(data)) return null;
   const value = BigInt(data);
@@ -90,7 +66,6 @@ export class TokenMetaReader {
     private readonly rpcUrl: string,
   ) {}
 
-  /** Every one of `addresses`, read at `height` unless already read, a few at a time. Order follows `addresses`. */
   async read(addresses: readonly string[], height: number): Promise<ChainToken[]> {
     const out: ChainToken[] = new Array(addresses.length);
     let next = 0;

@@ -1,87 +1,32 @@
 import { type Amount, sub } from '@intafaced/ledger-client';
 import { allInEffectivePrice, costRefuseToRouteReason, scoreSorCost, type SorCostTerms, type VenueKind } from '@intafaced/venue-adapter';
 
-/**
- * §28 ARBITRAGE — EXTERNAL-ONLY SCANNER (D26-P1-X4).
- *
- * Law §28:772 + D26-P0-01 (house desk fairness ADR):
- *   · Rides the ONE ranking / cost rule from `execution.sor` (`scoreSorCost` /
- *     all-in effective price). An arb leg gets no preference of its own.
- *   · v1 is EXTERNAL-ONLY — internal house venue legs are refused, not sized.
- *   · Inventory-based execution: both sides must be pre-positioned. A DEX↔CEX
- *     (or any) opportunity that needs a bridge completing inside the spread is
- *     refused as bridge fantasy — never sized on transfer latency hope.
- *   · Never invents fees, spreads, impact, mids, or transfer. Missing cost
- *     terms → refuse (weight 0 / incomplete_cost). Unscored latency → weight 0.
- *   · Missing, non-positive, or stale quotes are skipped — a spread is never
- *     synthesised from one live leg plus a guessed mid, default bps, or a house book.
- *
- * Leverage: `@intafaced/venue-adapter` cost-model (D26-P1-X3 / #1673). This
- * package is a thin scanner path — not a second money book or SOR.
- */
-
-/**
- * Pin: there is no default cross-exchange spread.
- *
- * Typed `null` so a later `quoted + DEFAULT_SPREAD_BPS` cannot compile without
- * changing this export. Equal quotes refuse as `no_edge` — they are never
- * filled with a house bps (including the SOR 5 bps internal tie-break).
- */
 export const CROSS_EXCHANGE_DEFAULT_SPREAD_BPS: null = null;
 
-/**
- * Pin: there is no default mid. A missing or non-positive quote is refused,
- * not filled from the other venue or from averaging two sides of a book.
- */
 export const CROSS_EXCHANGE_DEFAULT_MID: null = null;
 
-/**
- * Pin: house books get no ranking thumb. Typed `null` so a later
- * `edge + HOUSE_ARB_PREFERENCE_BPS` cannot compile without changing this export.
- */
 export const HOUSE_ARB_PREFERENCE_BPS: null = null;
 
 const INTERNAL_KINDS: ReadonlySet<VenueKind> = new Set(['internal']);
 
-/** Venue kinds that are not house-internal (P0-01 external-only door). */
 export function isExternalVenueKind(kind: VenueKind): boolean {
   return !INTERNAL_KINDS.has(kind);
 }
 
-/**
- * Cross-rail pairs that cannot close on a bridge fantasy: any leg that is
- * DEX/AMM against a CEX (or OTC) without pre-positioned inventory both sides.
- */
 export function isCrossRailPair(a: VenueKind, b: VenueKind): boolean {
   const dexLike = (k: VenueKind) => k === 'external-dex' || k === 'amm';
   const cexLike = (k: VenueKind) => k === 'external-cex' || k === 'otc';
   return (dexLike(a) && cexLike(b)) || (cexLike(a) && dexLike(b));
 }
 
-/** One side of a contemplated cross-venue spot arb. Caller-supplied — no mid invent. */
 export interface ArbVenueQuote {
   readonly venueId: string;
   readonly kind: VenueKind;
-  /**
-   * Average fill price for `amount` on this venue (walked book or firm quote).
-   * `null` = missing — refuse; never substitute `CROSS_EXCHANGE_DEFAULT_MID`.
-   * Non-positive (0n / negative) is the same refuse — a zero mid is not a live quote.
-   */
   readonly price: Amount | null;
-  /** Size available at `price`. */
   readonly amount: Amount;
-  /**
-   * Observation time of this quote (ms), not read time. `null` = missing —
-   * refuse rather than treat as live.
-   */
   readonly asOfMs: number | null;
 }
 
-/**
- * Pre-positioned inventory declaration. Missing / false on either leg of a
- * cross-rail (DEX↔CEX) pair → refuse. Same-rail CEX↔CEX still requires both
- * venues marked true so we never size on an implied transfer completing in-spread.
- */
 export interface ArbInventory {
   readonly prePositionedByVenue: Readonly<Record<string, boolean>>;
 }
@@ -114,16 +59,9 @@ export interface ArbOpportunity {
   readonly sellVenueId: string;
   readonly buyKind: VenueKind;
   readonly sellKind: VenueKind;
-  /** Size of the contemplated round-trip (min of both quotes). */
   readonly amount: Amount;
-  /** All-in buy effective (fee + impact + transfer). */
   readonly buyAllIn: Amount;
-  /** All-in sell effective (fee + impact + transfer). */
   readonly sellAllIn: Amount;
-  /**
-   * Gross edge per unit after all-in costs: sellAllIn − buyAllIn.
-   * Positive only — non-positive pairs are refused as `no_edge`, not emitted.
-   */
   readonly edgePerUnit: Amount;
   readonly buyCostBps: number;
   readonly sellCostBps: number;
@@ -133,22 +71,11 @@ export type ArbScanItem = ArbOpportunity | ArbRefusal;
 
 export interface ScanExternalArbInput {
   readonly symbol: string;
-  /**
-   * Contemplated size. `<= 0n` refuses `insufficient_size` — no other
-   * minimum is invented. Each venue must quote at least this amount or
-   * that pair refuses `insufficient_size` (we do not invent depth).
-   */
   readonly amount: Amount;
   readonly quotes: readonly ArbVenueQuote[];
-  /** §28 complete cost model — required; omit a venue → refuse that leg. */
   readonly costTermsByVenue: Readonly<Record<string, SorCostTerms>>;
   readonly inventory: ArbInventory;
-  /** Caller clock — never `Date.now()` inside the scanner. */
   readonly nowMs: number;
-  /**
-   * Owner freshness window. `null` / non-integer / negative → every quote is
-   * stale (we do not invent a max-age).
-   */
   readonly maxQuoteAgeMs: number | null;
 }
 
@@ -190,10 +117,6 @@ function skipRefusal(venueId: string, reason: ArbRefuseReason, detail: string): 
   return { ok: false, buyVenueId: venueId, sellVenueId: venueId, reason, detail };
 }
 
-/**
- * House books are skipped before pairing — they are not a buy or sell leg.
- * P0-01: internal house MM/arb stays blocked.
- */
 export function isHouseBookKind(kind: VenueKind): boolean {
   return INTERNAL_KINDS.has(kind);
 }
@@ -255,14 +178,6 @@ function quoteUsable(
   return { ok: true, price: quote.price };
 }
 
-/**
- * Scan external-only cross-exchange spot arb pairs.
- *
- * Pure: quotes, cost terms, and inventory are caller-supplied. Returns every
- * pair evaluation (opportunity or refuse) so the terminal / OMS can show why
- * a pair was not sized. House books and missing/stale/non-positive quotes
- * are skipped before pairing so they cannot invent a spread.
- */
 export function scanExternalCrossExchangeArb(input: ScanExternalArbInput): ScanExternalArbResult {
   const opportunities: ArbOpportunity[] = [];
   const refused: ArbRefusal[] = [];
@@ -392,8 +307,6 @@ export function scanExternalCrossExchangeArb(input: ScanExternalArbInput): ScanE
       if (defaultMidPin !== null) {
         throw new Error('cross-exchange default mid is forbidden — do not invent');
       }
-      // Pin: never substitute CROSS_EXCHANGE_DEFAULT_SPREAD_BPS (null) for a
-      // missing raw quote spread. Equal or inverted quotes refuse as no_edge.
       const inventedSpreadBps: number | null = CROSS_EXCHANGE_DEFAULT_SPREAD_BPS;
       if (inventedSpreadBps !== null) {
         throw new Error('cross-exchange default spread is forbidden — do not invent');
@@ -442,7 +355,6 @@ export function scanExternalCrossExchangeArb(input: ScanExternalArbInput): ScanE
     }
   }
 
-  // Stable order: largest edge first (honest ranking, no house thumb).
   opportunities.sort((a, b) => (a.edgePerUnit === b.edgePerUnit ? 0 : a.edgePerUnit > b.edgePerUnit ? -1 : 1));
 
   return { symbol: input.symbol, opportunities, refused };

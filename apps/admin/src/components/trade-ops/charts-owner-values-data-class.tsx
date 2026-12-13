@@ -18,12 +18,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import { ConfirmAction } from './confirm-action';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * The data class of one market: real time, delayed or end of day. A change needs a second founder: file the request,
- * a different founder approves it in the Approvals room, then apply it with the approval id. The page shows the payload
- * hash the approver confirms; the service refuses an approval bound to other values, and a stale version.
- */
-
 const NOT_SET = 'not_set';
 type Choice = typeof NOT_SET | ChartDataClass;
 const CHOICES: readonly Choice[] = [NOT_SET, ...CHART_DATA_CLASSES];

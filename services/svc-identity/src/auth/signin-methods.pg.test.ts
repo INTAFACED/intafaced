@@ -17,11 +17,6 @@ import { SecurityStepUpError, type SecurityStepUp } from './security-step-up.js'
 import { listSigninMethods, startWalletChallenge, WALLET_CHALLENGE_TTL_MS } from './signin-methods.js';
 import { unenrollPasskey } from './unenroll-passkey.js';
 
-/**
- * Link and unlink sign-in methods (I-account-lifecycle-07, J-identity-04 #7): a wallet proved by its signature, a phone
- * refused while texted codes have no provider, the last way in kept. Every key and number here is a TEST fixture.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
 const tokenConfig = {
@@ -67,7 +62,6 @@ if (!available) {
     25,
   );
 
-  /** The stand-in step-up: no approval asks for one; each approval answers once and must bind the method. */
   const stepUps: Array<{ scope: string; fields: Record<string, string> }> = [];
   const stepUp = {
     async require(_principal: unknown, scope: string, fields: Record<string, string>, approvalId?: string | null) {
@@ -101,7 +95,6 @@ if (!available) {
     return { userId: session.userId, handle, email, api: callerFor(session.userId) };
   }
 
-  /** Link a TEST wallet: challenge, signature, then the change with an approval. */
   async function linkWallet(who: Awaited<ReturnType<typeof person>>, key = generatePrivateKey()) {
     const wallet = privateKeyToAccount(key);
     const challenge = await who.api.walletLinkChallenge({ address: wallet.address, chainId: 1 });
@@ -157,7 +150,6 @@ if (!available) {
         'identity.wallet_signature_invalid',
       );
       expect(stepUps).toEqual([]);
-      // The right signature on the same challenge no longer answers: each challenge takes one signature.
       const right = { ...wrong, signature: await wallet.signMessage({ message: challenge.message }) };
       expect(await codeOf(who.api.linkSigninMethod({ method, clientRequestId: 'r-1', stepUpApprovalId: 'ok', wallet: right }))).toBe(
         'identity.wallet_challenge_invalid',
@@ -199,7 +191,6 @@ if (!available) {
       expect(await codeOf(who.api.linkSigninMethod({ method, clientRequestId: 'r', wallet: lateAnswer }))).toBe(
         'identity.wallet_challenge_invalid',
       );
-      // The approval names one wallet: an answer from a different one is refused.
       const right = await fresh();
       expect(
         await codeOf(who.api.linkSigninMethod({ method: `wallet_siwe:0x${'1'.repeat(40)}`, clientRequestId: 'r', wallet: right })),
@@ -257,7 +248,6 @@ if (!available) {
         expect(texts[0]!.phone).toBe(PHONE);
         expect(texts[0]!.code).toMatch(/^\d{6}$/);
         const code = texts[0]!.code;
-        // A right code alone asks for the step-up and links nothing.
         expect(await codeOf(api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE, code }))).toBe(
           'identity.step_up_required',
         );
@@ -265,18 +255,15 @@ if (!available) {
         const linked = await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE, code, stepUpApprovalId: 'ok' });
         expect(linked.phone).toBe(PHONE);
         expect(stepUps).toEqual([{ scope: 'identity.step_up.link_method', fields: { method: 'sms_code', clientRequestId: 'r' } }]);
-        // The code is spent: the same one again is refused.
         expect(
           await codeOf(api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE, code, stepUpApprovalId: 'ok' })),
         ).toBe('identity.method_already_linked');
-        // The number names the account at sign-in, typed with spaces too; a wrong password and an unknown number read the same.
         const session = await auth.login({ identifier: '+44 7700 900123', password: PASSWORD });
         expect(session.userId).toBe(who.userId);
         const refusal = async (identifier: string, password: string) =>
           ((await auth.login({ identifier, password }).catch((e: unknown) => e)) as { code?: string }).code;
         expect(await refusal(PHONE, `${PASSWORD}-wrong`)).toBe('auth.invalid_credentials');
         expect(await refusal('+447700900999', PASSWORD)).toBe('auth.invalid_credentials');
-        // It is a name, not a way in: it never counts toward the last way in, and removing it leaves the password.
         const removed = await api.unlinkSigninMethod({ method: 'sms_code', clientRequestId: 'u', stepUpApprovalId: 'ok' });
         expect(removed).toMatchObject({ phone: null, password: true });
         expect(await refusal(PHONE, PASSWORD)).toBe('auth.invalid_credentials');
@@ -304,8 +291,6 @@ if (!available) {
             api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE, code: right, stepUpApprovalId: 'ok' }),
           ),
         ).toBe('identity.phone_code_invalid');
-        // A new code too soon is refused with the seconds left; after the wait a new one is texted and the old one no
-        // longer works.
         later(12_000);
         const early = (await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE }).catch((e: unknown) => e)) as {
           cause?: unknown;
@@ -342,7 +327,6 @@ if (!available) {
           cause?: unknown;
         };
         expect(held.cause).toMatchObject({ code: 'identity.phone_code_too_soon' });
-        // The oldest was texted 5 × 31 s ago, so the hour frees a code 3600 − 155 s from now.
         expect(retryAfterSecondsOf(held.cause)).toBe(3600 - 155);
         expect(texts).toHaveLength(5);
       });
@@ -404,9 +388,7 @@ if (!available) {
       const started = await as(who.userId).linkProviderStart({ provider: 'fake' });
       const state = new globalThis.URL(started.authorizationUrl).searchParams.get('state')!;
       const back = { provider: 'fake', state, code: 'subject-1', clientRequestId: 'p-1' };
-      // No confirmation yet: refused, and the state stays usable.
       expect(await codeOf(as(who.userId).linkProviderComplete(back))).toBe('identity.step_up_required');
-      // Another account cannot finish this account's link.
       const restarted = await as(who.userId).linkProviderStart({ provider: 'fake' });
       const another = new globalThis.URL(restarted.authorizationUrl).searchParams.get('state')!;
       expect(await codeOf(as(other.userId).linkProviderComplete({ ...back, state: another, stepUpApprovalId: 'ok' }))).toBe(
@@ -450,7 +432,6 @@ if (!available) {
         'identity.last_signin_method',
       );
       expect(stepUps.map((s) => s.fields.method)).toEqual(['email_code', 'password']);
-      // The old password no longer signs in, and no mailed code is sent.
       await expect(auth.login({ identifier: who.email, password: PASSWORD })).rejects.toMatchObject({ code: 'auth.invalid_credentials' });
     });
 
@@ -480,7 +461,6 @@ if (!available) {
       expect(await codeOf(who.api.linkSigninMethod({ method: 'password', clientRequestId: 'p2', password: next }))).toBe(
         'identity.method_already_linked',
       );
-      // Removing the password and setting one again are each a password change for the inbox; refusals queue nothing.
       expect(await db.sql`SELECT change FROM security_factor_events WHERE user_id = ${who.userId} ORDER BY created_at`).toEqual([
         { change: 'password_changed' },
         { change: 'password_changed' },
@@ -499,7 +479,6 @@ if (!available) {
         signature: await wallet.signMessage({ message: c.message }),
       });
       expect(session.userId).toBe(who.userId);
-      // Spent: the same answer does not sign in twice.
       await expect(
         auth.loginWithWallet({ flowId: c.flowId, message: c.message, signature: await wallet.signMessage({ message: c.message }) }),
       ).rejects.toMatchObject({ code: 'identity.wallet_challenge_invalid' });

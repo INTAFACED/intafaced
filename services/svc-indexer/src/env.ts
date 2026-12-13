@@ -1,42 +1,11 @@
 import { z } from 'zod';
 import { edgeEnvSchema, loadEnv, serviceEnvSchema } from '@intafaced/config';
 
-/**
- * Environment for svc-indexer.
- *
- * Note what this service does NOT need, and must never acquire:
- *
- *   · no signing key of any kind. A read model originates no transaction, so
- *     there is nothing here for a key to authorise (§16.10)
- *   · no ledger connection, and no `LEDGER_URL`. This plane posts nothing —
- *     `custody-scan` asserts it, and `sovereignty.test.ts` asserts it again
- *   · no write credentials against any other service's schema (§2)
- *
- * If a future change adds a private key or a ledger URL to this file, that
- * change is either wrong or belongs in svc-bridge, which is custodial by design
- * (§17.3).
- *
- * `EDGE_PRINCIPAL_SECRET` is here because this service self-mounts `/trpc`.
- * Every read procedure is permissionless,
- * so the secret authorises nothing — but the mount recipe is the mount recipe,
- * and a service that cannot tell an edge-vouched principal from a caller-typed
- * one should not be the service that decides it does not need to.
- */
 const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
   z.object({
     SERVICE_NAME: z.string().default('svc-indexer'),
-    // 4013: every port from 4000 to 4012 is taken by another service in
-    // docker-compose.apps.yml, and a default that collides is a default that
-    // works on a laptop and fails in the fleet.
     HTTP_PORT: z.coerce.number().int().default(4013),
 
-    /**
-     * The chain being projected. Matches `PROTOCOL_CHAIN_ID` in svc-protocol.
-     *
-     * No default. 31337 is Anvil; echoing it when the operator never set a
-     * chain id makes a fixture look live. Blank/unset refuse boot. Fixture ABI
-     * ≠ live CLOB is #3955 — this is the id half of the same line.
-     */
     INDEXER_CHAIN_ID: z.preprocess(
       (value) => {
         if (value === undefined || value === null) return undefined;
@@ -58,14 +27,6 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
         .positive(),
     ),
 
-    /**
-     * EVM JSON-RPC endpoint. No default.
-     *
-     * Compose used to interpolate `:-http://evm:8545` while this schema
-     * defaulted empty (`NullChainSource`) — a blank host looked live.
-     * Blank/unset refuse boot. Owner may set `http://evm:8545` (or any RPC)
-     * explicitly. This mill does not invent an endpoint.
-     */
     INDEXER_RPC_URL: z.preprocess(
       (value) => {
         if (value === undefined || value === null) return undefined;
@@ -82,16 +43,8 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
         .min(1),
     ),
 
-    /**
-     * The venue contract whose logs are this read model's only input.
-     *
-     * No default. Non-prod used to fall through to the disposable Anvil
-     * fixture `0x0116686E2291dbd5e317F47faDBFb43B599786Ef` — fixture CLOB
-     * dressed as venue. Blank/unset refuse boot. Owner may set that address
-     * (or any 20-byte hex) explicitly. `EvmChainSource` still refuses an
-     * operator-set zero address (`indexer.venue_unset`) because eth_getLogs
-     * against `0x0` returns `[]` forever.
-     */
+    /** The venue contract whose logs are this read model's only input.
+     * NO DEFAULT indexer.venue_unset */
     INDEXER_VENUE_ADDRESS: z.preprocess(
       (value) => {
         if (value === undefined || value === null) return undefined;
@@ -108,19 +61,6 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
         .regex(/^0x[0-9a-fA-F]{40}$/, 'must be a 20-byte hex address'),
     ),
 
-    /**
-     * First height to index — in practice the venue's deployment block.
-     *
-     * Not cosmetic. Starting from 0 on a chain that has been running a while
-     * means thousands of `eth_getBlockByNumber` + `eth_getLogs` round trips over
-     * blocks that provably cannot hold a venue log, because the contract did not
-     * exist yet. The projection would still be correct; it would just take hours
-     * to say anything.
-     *
-     * No default. A git-default of 0 publishes genesis as that deployment block
-     * when the operator never named one. Blank/unset refuse boot. An
-     * operator-set 0 is genesis (anvil) — this mill does not invent a height.
-     */
     INDEXER_START_HEIGHT: z.preprocess(
       (value) => {
         if (value === undefined || value === null) return undefined;
@@ -142,20 +82,6 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
         .min(0),
     ),
 
-    /**
-     * How deep a reorg this projection can repair.
-     *
-     * This is NOT the correctness mechanism — see `projection/store.ts`. Blocks
-     * are projected as soon as they are seen and unwound if they are orphaned,
-     * so a shallow depth never makes the read model wrong, only more expensive
-     * to repair. What this number really controls is how much version history
-     * `prune()` retains, and therefore the deepest reorg that can be repaired
-     * without a full re-index.
-     *
-     * No default. A git-default of 64 silently published a prune bound the
-     * operator never named. Blank/unset refuse boot. An operator-set 64 is
-     * that depth — this mill does not invent one.
-     */
     INDEXER_FINALITY_DEPTH: z.preprocess(
       (value) => {
         if (value === undefined || value === null) return undefined;
@@ -178,44 +104,18 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
         .max(10_000),
     ),
 
-    /** Poll cadence for the ingest loop, in ms. */
     INDEXER_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(600_000).default(2_000),
 
-    /**
-     * Blocks pulled per sync pass. Bounds how long one pass holds the loop.
-     *
-     * No default. A git-default of 200 publishes a blocks-per-pass bound the
-     * operator never named. Blank/unset refuse boot. An operator-set 200 is
-     * that size — this mill does not invent one.
-     */
-    /**
-     * D-explorer-01: owner-published explorer list window (1..200). Raw here on
-     * purpose: blank/unset does NOT refuse boot; `indexer.explorer.blocks.list`
-     * refuses `indexer.explorer_list_limit_unset` (same pattern as trpc-windows).
-     * No default — never an invented page size.
-     */
+    /** D-explorer-01: owner-published explorer list window (1..200). Raw here on purpose: blank/unset does NOT refuse boot; `indexer.explorer.blocks.list` refuses `indexer.explorer_list_limit_unset` (same pattern as trpc-windows). */
     INDEXER_EXPLORER_LIST_LIMIT: z.string().optional(),
 
-    /**
-     * D-explorer-02: seconds a mempool hash may stay unseen before it is dropped.
-     * NO DEFAULT. Blank / unset does not refuse boot. A hash we already saw
-     * pending, which the node no longer has, refuses indexer.tx_drop_window_unset
-     * rather than inventing a window. Never invent a duration.
-     */
+    /** D-explorer-02: seconds a mempool hash may stay unseen before it is dropped.
+     * NO DEFAULT indexer.tx_drop_window_unset */
     INDEXER_TX_DROP_WINDOW_SECONDS: z.string().optional(),
 
-    /**
-     * D-explorer-02: the other networks a transaction hash is looked up on, live, as JSON
-     * [{"chainId":<id>,"rpcUrl":"http…"}]. Blank is none: the search answers for the followed network
-     * alone. Parsed at boot (`explorer/search-networks.ts`); a malformed list refuses to start.
-     */
     INDEXER_SEARCH_NETWORKS: z.string().optional(),
 
-    /**
-     * D-explorer-05: the pool factory whose pools the explorer lists (a 20-byte hex address). Any contract can emit
-     * a pool's events, so only this factory's PoolCreated logs make a pool. NO DEFAULT: blank or unset does not refuse
-     * boot; every pools read refuses indexer.pool_factory_unset. A malformed value refuses to start (`index.ts`).
-     */
+    /** D-explorer-05: the pool factory whose pools the explorer lists (a 20-byte hex address). Any contract can emit a pool's events, so only this factory's PoolCreated logs make a pool. NO DEFAULT: blank or unset does not refuse boot; every pools read refuses indexer.pool_factory_unset. A malformed value refuses to start (`index.ts`). */
     INDEXER_POOL_FACTORY_ADDRESS: z.string().optional(),
 
     INDEXER_BATCH_SIZE: z.preprocess(
@@ -240,15 +140,6 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
         .max(10_000),
     ),
 
-    /**
-     * Kill-switch mirror for the `indexer.ingest` flag (§14 admin controls).
-     *
-     * OFF stops the projection advancing. It does not stop anyone reading the
-     * chain — every fact in this database is public and available from any node
-     * — so what an operator gets here is a pause on OUR ingestion, never a gate
-     * on a user's access. A kill-switch that could do more than that would mean
-     * this service was load-bearing for someone's funds, and it is not.
-     */
     INDEXER_INGEST_ENABLED: z
       .union([z.boolean(), z.string()])
       .default(true)

@@ -1,4 +1,3 @@
-/** Browser hop for the strategy library desk (J-algo-dev-10). Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { isRecord } from '@intafaced/contracts/guards';
 import { quantModerationEntrySchema, quantModerationQueueSchema } from '@intafaced/contracts/quant-library';
@@ -6,7 +5,6 @@ import type { LibraryDeskReply, LibraryDeskView } from './model';
 
 const ENDPOINT = '/api/more-ops/library';
 
-/** The desk's read, checked field by field: the queue against its contract, a failed part by its own fields. */
 function readView(raw: unknown): LibraryDeskView | null {
   if (!isRecord(raw) || typeof raw.asOf !== 'string' || !isRecord(raw.queue)) return null;
   const q = raw.queue;
@@ -40,7 +38,6 @@ const unknown = (body: string): LibraryDeskReply => ({
   changed: 'unknown',
 });
 
-/** One action. A dropped connection is an unknown outcome: the desk reads again and never repeats it with a new key. */
 export async function postLibraryAction(body: Record<string, unknown>): Promise<LibraryDeskReply> {
   let headers: Record<string, string>;
   try {

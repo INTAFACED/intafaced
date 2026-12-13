@@ -29,7 +29,6 @@ const KIND: Record<CustodyTxErrorCode, TRPCError['code']> = {
   'confirmation.not_approved': 'PRECONDITION_FAILED',
 };
 
-/** One typed refusal per rule. `code` reaches the client in the message and as `error.data.cause.code`. */
 export class CustodyTxError extends Error {
   constructor(
     readonly code: CustodyTxErrorCode,

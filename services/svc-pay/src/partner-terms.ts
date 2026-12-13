@@ -4,16 +4,6 @@ import type { RailAdapter } from './rails/rail-adapter.js';
 import { MetricsError } from './metrics/errors.js';
 import { testAcquirerSwitchesAllowed } from './rails/posture.js';
 
-/**
- * `merchantMetrics.partnerTerms`: the acquiring partner's own terms for one business, as the partner has given them
- * (CUSTODY-DELTA §1.3 "Unknown, never zero"; OWNER 226). The answer is the adapter's, copied to the wire and never
- * filled in: a term the partner has not given stays `{ known: false }`, which the rooms show as "not known".
- *
- * The acquiring partner is the registered rail that reports partner terms. Today that is only the labelled TEST
- * acquirer (`card-sandbox`), which production refuses at boot (`rails/posture.ts`); its terms are refused in staging and
- * prod even where an operator lets the rail boot (`testAcquirerSwitchesAllowed`). With none registered the read
- * refuses `pay.partner_terms_unavailable`, never "not known": "not known" is a partner's silence, and there is no partner.
- */
 export function readPartnerTerms(
   rails: readonly RailAdapter[],
   merchantId: string,
@@ -21,7 +11,6 @@ export function readPartnerTerms(
   now: Date = new Date(),
 ): MerchantPartnerTerms {
   const acquirer = rails.find((r) => typeof r.partnerTerms === 'function');
-  // The TEST acquirer is the only partner, and its terms are refused outside dev and test, override or not.
   if (!acquirer?.partnerTerms || acquirer.mode !== 'sandbox' || !testAcquirerSwitchesAllowed(env)) {
     throw new MetricsError('pay.partner_terms_unavailable', 'pay.partner_terms_unavailable');
   }

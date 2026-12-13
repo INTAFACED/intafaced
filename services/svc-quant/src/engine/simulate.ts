@@ -13,34 +13,22 @@ export type RejectReason = (typeof QUANT_BACKTEST_REJECT_REASONS)[number];
 export type Assumption = (typeof QUANT_BACKTEST_ASSUMPTIONS)[number];
 
 export interface SimulationInput {
-  /** Checked by `compileSignalRules` first: every number is set and in range. */
   readonly rules: QuantSignalRules;
-  /** Closed bars inside the window, oldest first. A missing interval is simply absent. */
   readonly bars: readonly Bar[];
-  /** One bar interval in milliseconds: a delay is counted in intervals, so a gap counts as the time it lasted. */
   readonly spanMs: number;
   readonly cash: Amount;
   readonly feeBps: number;
-  /** Basis points against the order; may carry decimals. */
   readonly slippageBps: Amount;
-  /** Whole bar intervals between the signal bar's close and its fill, counted on the clock, not on the bars that traded. */
   readonly delayBars: number;
-  /** A margin account (ENGINE RK-5); absent, a cash account that never spends more than it holds. */
   readonly account?: MarginAccount | null;
-  /** The risk screen's equity-stop floor and its policy (AL-risk-01); absent, no floor. */
   readonly equityStop?: EquityStop | null;
 }
 
-/** An equity floor in the run's cash unit, and what happens below it. */
 export interface EquityStop {
   readonly floor: Amount;
   readonly policy: QuantEquityStopPolicy;
 }
 
-/**
- * Leverage; our margin-call warning as a margin level (equity over the margin used, in percent); and the venue's
- * maintenance rate, a fraction of the position's value at which the venue closes it. All checked before the run.
- */
 export interface MarginAccount {
   readonly leverage: Amount;
   readonly marginCallPercent: Amount;
@@ -85,7 +73,6 @@ export interface SimulationResult {
 
 const BPS = parseAmount('10000');
 
-/** A fee in basis points of a non-negative amount, rounded up so a fee is never under-charged. */
 function bpsOf(amount: Amount, bps: number): Amount {
   return (amount * BigInt(bps) + 9_999n) / 10_000n;
 }
@@ -94,25 +81,13 @@ function abs(value: Amount): Amount {
   return value < 0n ? -value : value;
 }
 const HUNDRED = parseAmount('100');
-/** Four decimal places in the scaled unit, so a margin level reads like every other percent on the result. */
 const PERCENT_CUT = parseAmount('0.0001');
 
 interface Pending {
   readonly side: 'buy' | 'sell';
-  /** The earliest bar open it may fill at. */
   readonly dueMs: number;
 }
 
-/**
- * The bar loop (ENGINE BT-2), long only on spot (RK-5: no short without a published rule). For each bar, in order:
- * an order due by its open fills at the open; a held position's stop loss and take profit are matched against the bar
- * (BT-5: a gap through a level fills at the open, and when one bar reaches both the stop is taken first); the strategy
- * reads the averages up to this close and queues an order on a cross, due at the open `1 + delay` intervals later; the
- * position is marked and one equity point recorded. A missing interval has no bar, so nothing ever fills inside it:
- * an order waits for the next bar that exists (BT-3). The averages run over the bars that traded; a gap is skipped,
- * never filled forward. An order that cannot fill is listed with its reason. Deterministic: no clock, no randomness,
- * exact decimals.
- */
 export function simulateSignalRules(input: SimulationInput): SimulationResult {
   const { rules, bars } = input;
   const closes = bars.map((bar) => bar.close);
@@ -127,7 +102,6 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
   let qty = 0n;
   let entry: Amount | null = null;
   let pending: Pending | null = null;
-  // Gross is the same trades at the bars' own prices, before fees and slippage.
   let grossCash = input.cash;
   let fees = 0n;
   let slippage = 0n;
@@ -137,38 +111,29 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
   const equity: { ts: string; equity: string; marginLevelPercent?: string | null }[] = [];
   const account = input.account ?? null;
   const marginEvents: MarginEvent[] = [];
-  // The margin the open position took at entry, and whether this position has had its margin call.
   let used = 0n;
   let called = false;
   if (account) applied.add('margin_level_at_bar_low');
   const equityStop = input.equityStop ?? null;
   const riskEvents: QuantRiskEvent[] = [];
   if (equityStop) applied.add('equity_stop_at_bar_low');
-  // Once equity falls below the floor the strategy is reduce-only for the rest of the run: no entry fills again.
   let reduceOnly = false;
 
-  /** Equity over the margin used, in percent, four places cut toward zero; null with no position. */
   function levelAt(price: Amount): Amount | null {
     if (!account || qty === 0n || used === 0n) return null;
     const exact = div(mul(add(cash, mul(qty, price, 'half-up')), HUNDRED, 'floor'), used, 'floor');
     return (exact / PERCENT_CUT) * PERCENT_CUT;
   }
 
-  /** The price at which the margin level falls to `percent`: equity there is that share of the margin used. */
   function priceAtLevel(percent: Amount): Amount {
     return div(sub(mul(used, div(percent, HUNDRED, 'floor'), 'ceil'), cash), qty, 'ceil');
   }
 
-  /**
-   * The price at which the venue closes the position: equity there (cash plus the position's value) is its maintenance
-   * share of the position's value, `cash + qty·p = rate·qty·p`. With no borrowing (cash not below zero) it never closes.
-   */
   function priceAtMaintenance(rate: Amount): Amount {
     if (cash >= 0n) return 0n;
     return div(-cash, mul(qty, sub(parseAmount('1'), rate), 'floor'), 'floor');
   }
 
-  /** What an order's notional takes from the account: all of it on cash, one leverage-th of it on margin. */
   function marginFor(notional: Amount): Amount {
     return account ? div(notional, account.leverage, 'ceil') : notional;
   }
@@ -177,8 +142,6 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
     const value = parseAmount(rules.sizing.value);
     if (rules.sizing.kind === 'quantity') return value;
     const budget = rules.sizing.kind === 'cash' ? value : mul(cash, div(value, HUNDRED, 'floor'), 'floor');
-    // The budget pays the order's margin (all of it on a cash account, one leverage-th on margin) and its fee, so the
-    // whole order stays inside the budget; rounding can leave it one unit over.
     const perUnit = add(marginFor(price), bpsOf(price, input.feeBps));
     const size = div(budget, perUnit, 'floor');
     const cost = (q: Amount) => {
@@ -207,7 +170,6 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
       return;
     }
     if (side === 'buy') {
-      // On margin the rest of the notional is borrowed: cash goes below zero by it and equity carries the position.
       cash = sub(cash, add(notional, fee));
       used = margin;
       called = false;
@@ -237,15 +199,11 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
 
   for (let i = 0; i < bars.length; i += 1) {
     const bar = bars[i]!;
-    // `fill` never touches `pending`, so reading it through a typed local is exact.
     const atOpen = pending as Pending | null;
     if (atOpen && bar.openTimeMs >= atOpen.dueMs) {
       fill(i, atOpen.side, 'signal', bar.open, true);
       pending = null;
     }
-    // Margin, against the bar's low (the worst it reached): our margin call is recorded once per position, and the
-    // venue's close takes the whole position at the price where equity fell to its maintenance level, or at the open when
-    // the bar gapped past it. Our warning sits above the venue's close, so in one bar it is recorded first.
     let stoppedOut = false;
     if (account && qty > 0n) {
       const callAt = priceAtLevel(account.marginCallPercent);
@@ -262,17 +220,12 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
       }
       if (bar.low <= stopAt) {
         if (stopLoss !== null || takeProfit !== null) applied.add('venue_close_before_exits');
-        // The event carries the bar price that reached the level; the sell fills there less slippage, like any order.
         fill(i, 'sell', 'venue_close', event('venue_close', stopAt), true);
         stoppedOut = true;
-        // The position is closed, so a sell the strategy queued for it has nothing left to sell: it is dropped and the
-        // strategy may enter again on this bar's close.
         if ((pending as Pending | null)?.side === 'sell') pending = null;
-        // A bar that gaps through the venue's close can close below the margin posted; the run says so.
         if (cash < 0n) applied.add('loss_beyond_margin');
       }
     }
-    // Exits on a held position. An entry at this bar's open is held for the rest of the bar.
     if (!stoppedOut && qty > 0n && entry !== null) {
       const stop = stopLoss === null ? null : sub(entry, mul(entry, stopLoss, 'half-up'));
       const target = takeProfit === null ? null : add(entry, mul(entry, takeProfit, 'half-up'));
@@ -285,12 +238,8 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
         applied.add('take_profit_without_slippage');
         fill(i, 'sell', 'take_profit', bar.open >= target ? bar.open : target, false);
       }
-      // As after the venue's close: the position is closed, so a sell the strategy queued for it is dropped.
       if ((stopHit || targetHit) && pending?.side === 'sell') pending = null;
     }
-    // The equity stop, against the bar's low (the worst equity reached): recorded once. A queued entry is dropped; under
-    // close-out one sell closes the position at the price where equity reached the floor, or at the open when it opened
-    // below it.
     if (equityStop && !reduceOnly) {
       const atLow = add(cash, mul(qty, bar.low, 'half-up'));
       if (atLow < equityStop.floor) {
@@ -310,7 +259,6 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
         }
       }
     }
-    // The strategy, on this close: a cross of the fast average over the slow one.
     const f: Amount | null = fast[i] ?? null;
     const s: Amount | null = slow[i] ?? null;
     const pf: Amount | null = i > 0 ? (fast[i - 1] ?? null) : null;

@@ -141,6 +141,10 @@ const SECTIONS = [
 test(`${J} #1 the Academy desk has catalogue, certificates, programmes, ambassadors and grants as separate routes with real reads`, async ({
   browser,
 }) => {
+  // A sign-in and six console pages, each check waiting up to 15 s: alone it takes about 11 s, but on a shard whose
+  // running TEST market keeps the stack busy (its orders taking 2 to 15 s) the walk passes the 90 s default. The steps
+  // after it in this file give themselves the same room.
+  test.setTimeout(240_000);
   const page = await console_(browser);
   await page.goto('/academy-ops');
   const nav = page.getByRole('navigation', { name: 'Sections' });
@@ -156,17 +160,19 @@ test(`${J} #1 the Academy desk has catalogue, certificates, programmes, ambassad
     const [answered, total] = (await chip.innerText()).match(/\d+/g).map(Number);
     expect(answered, `${s.href}: ${await chip.innerText()}`).toBe(total);
     await expect(page.getByTestId(`read-${s.read}`)).toBeVisible();
+    if (s.href === '/academy-ops/catalogue') {
+      // The catalogue counts the courses staff created, by state, as svc-academy reports them.
+      const courses = page.getByTestId('read-academy.courses');
+      await expect(courses.getByText('Drafts', { exact: true })).toBeVisible();
+      await expect(courses.getByText('Published', { exact: true })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Courses', exact: true }).first()).toHaveAttribute(
+        'href',
+        '/academy-ops/catalogue/courses',
+      );
+    }
+    // Grants: rows from svc-academy, or its own empty sentence; never a "not available" line.
+    if (s.href === '/academy-ops/grants') await expect(page.getByText('Not available:')).toHaveCount(0);
   }
-
-  // The catalogue counts the courses staff created, by state, as svc-academy reports them.
-  await page.goto('/academy-ops/catalogue');
-  const courses = page.getByTestId('read-academy.courses');
-  await expect(courses.getByText('Drafts', { exact: true })).toBeVisible();
-  await expect(courses.getByText('Published', { exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Courses', exact: true }).first()).toHaveAttribute('href', '/academy-ops/catalogue/courses');
-  // Grants: rows from svc-academy, or its own empty sentence; never a "not available" line.
-  await page.goto('/academy-ops/grants');
-  await expect(page.getByText('Not available:')).toHaveCount(0);
   await page.context().close();
 });
 

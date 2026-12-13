@@ -9,12 +9,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import { ConfirmAction } from './confirm-action';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * The matching controls, in the order the law requires: operator A files a two-person approval (propose), a different
- * operator approves it in Freezes & approvals with the payload hash, then A runs the control with the approval id. A
- * PENDING approval is shown as pending and run is refused before anything is sent. Every refusal is the service's own.
- */
-
 const COPY: Record<MatchingActionName, { consequence: (target: string) => string; tone?: 'danger' }> = {
   halt: { consequence: (t) => `Stops new orders on ${t}. Resting orders stay on the book and customers can still cancel them.` },
   resume: { consequence: (t) => `Reopens ${t} for new orders. A restart of the matching engine never reopens a market on its own.` },
@@ -42,7 +36,6 @@ export function MatchingControls({
   symbol = null,
 }: {
   actions: readonly MatchingActionName[];
-  /** The svc-trade market id svc-matching knows the market by. Null for venue-wide controls. */
   marketId?: string | null;
   symbol?: string | null;
 }) {

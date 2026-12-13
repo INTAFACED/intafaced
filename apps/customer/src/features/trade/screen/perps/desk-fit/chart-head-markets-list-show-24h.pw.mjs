@@ -4,7 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The new desk at the two computer sizes the beta is used at: one day's change, open orders' keys, a small scanner, the minimum.
 const DESK_SIZES = [
   [1710, 985],
   [1440, 900],
@@ -54,7 +53,6 @@ for (const [width, height] of DESK_SIZES) {
     ]) {
       const at = await key.boundingBox();
       expect(across(at, box), `${await key.textContent()} at ${JSON.stringify(at)} inside ${JSON.stringify(box)}`).toBe(true);
-      // Nothing is drawn over the key: a press lands on it.
       const top = await key.evaluate((el) => {
         const r = el.getBoundingClientRect();
         return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
@@ -79,7 +77,6 @@ for (const [width, height] of DESK_SIZES) {
       const empty = el.querySelector('.scan-empty');
       return { title: box(el.querySelector('.scan-title')), parts: [...empty.children].map(box) };
     });
-    // Each part of the empty state starts below the title, never risen under it.
     for (const part of parts) expect(part.top, JSON.stringify({ title, part })).toBeGreaterThanOrEqual(title.bottom - 0.5);
   });
 
@@ -90,7 +87,6 @@ for (const [width, height] of DESK_SIZES) {
     await deskReady(page);
     if (width === 1440) await page.getByTestId('venue-book-tape-toggle').click();
     const ask = page.getByTestId('perps-book-row').filter({ hasText: '58,878' }).first();
-    // 58,878 rests past the five levels the book opens at: Zoom out shows the ten the desk reads.
     await page.getByTestId('perps-book-zoom-out').click();
     const size = page.getByTestId('perps-book-size');
     await expect(size.locator('input')).toHaveValue('0.00018');
@@ -101,7 +97,6 @@ for (const [width, height] of DESK_SIZES) {
       .getByRole('dialog', { name: /Order ticket/ })
       .or(page.getByTestId('perps-ticket'))
       .first();
-    // 0.00016 BTC at 58,878 is 9.42048 USDC; the venue's smallest order is 10 USDC, 17 lots here.
     const under = 'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.';
     await expect(ticket.getByRole('alert').filter({ hasText: under })).toHaveText(`${under} Nothing was sent.`);
     await expect(page.getByRole('dialog', { name: /Review/ })).toHaveCount(0);

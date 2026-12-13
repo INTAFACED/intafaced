@@ -1,13 +1,3 @@
-/**
- * Stale absent-read race against `POST_IN_FLIGHT_BOUND_SECONDS`.
- *
- * When a hold-key or hold-balance read observes absent while the row is still
- * inside `POST_IN_FLIGHT_BOUND_SECONDS`, the earlier hold post can book right
- * after that read. Even if the row crosses the bound before the delete/cancel
- * write runs, the write must compare `updated_at` against a cutoff taken BEFORE
- * the ledger read — never `now()` at write time — so a booked hold is never
- * stranded without an order row or left unreturned on a cancelled/ended row.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -1,4 +1,3 @@
-// volt-room: /quant/shared/:strategyId
 import { type QuantSharedOpen } from '@intafaced/contracts/quant-team';
 import {
   QUANT_TEAM_OPEN,
@@ -23,10 +22,6 @@ import { ReadingTemplate, SelectField, TextAreaField } from '@intafaced/ui/lit/t
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const utcText = (iso: string) => iso.slice(0, 19).replace('T', ' ');
 
-/**
- * /quant/shared/:strategyId on the reading template: one strategy shared with the caller (J-algo-dev-08), its source, the
- * edit lock, a save under their permission, and the owner's paper runs.
- */
 export function SharedStrategy({ strategyId, paper }: { strategyId: string; paper: boolean }) {
   const api = useApi();
   const { t } = teamCopy.useCopy();
@@ -220,10 +215,6 @@ function OwnerRuns({ strategyId }: { strategyId: string }) {
   );
 }
 
-/**
- * A manual order to one of the owner's running paper runs. Without live control it is refused as permission denied; with
- * it, refused by name, since a paper run trades only by its own rules. Nothing is ever sent.
- */
 function SharedManualOrder({ strategyId, runIds }: { strategyId: string; runIds: string[] }) {
   const api = useApi();
   const { t } = teamCopy.useCopy();

@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Profit lock, in the venue account room (J-wallet-26). English source; other languages fall back to English. No service
-// sentence is shown: each refusal is named here by its code.
 const en = {
   title: 'Profit lock',
   intro:

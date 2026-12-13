@@ -4,16 +4,12 @@ import { Select } from '@intafaced/ui/lit';
 import type { RailRequirements } from './contracts';
 import { railSendCopy } from './rail-send-copy';
 
-/** One rail's recipient form as svc-bank publishes it (`bank.railSends.requirements`), shared by sending and the book. */
-
 export type Rail = RailRequirements['rails'][number];
-// The keys a rail, field or choice name maps to: words with no placeholder.
 export type Key = Exclude<
   Parameters<ReturnType<typeof railSendCopy.useCopy>['t']>[0],
   'noPartner' | 'reference' | 'coolingActive' | 'bookMore'
 >;
 
-/** The filled fields of a rail's form; a choice field starts on its first choice, as its select shows. */
 export function filled(rail: Rail | null, values: Record<string, string>): Record<string, string> {
   if (!rail) return {};
   return Object.fromEntries(

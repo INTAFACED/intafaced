@@ -1,12 +1,3 @@
-/**
- * S-E3 — Protocol Plane card-issuer adapter.
- *
- * Builds calldata for `ICardPull` / `CardPull`. Never holds an issuer key,
- * mnemonic, or PAN. Amounts are bigint (scaled), never `number`.
- *
- * The custodial `CardIssuerAdapter` in svc-bank is a different port. Live
- * credentials stay `socket.live-issuer` (Nitro).
- */
 import { encodeFunctionData, type Hex } from 'viem';
 import { loadArtifact } from '../chain/artifacts.js';
 

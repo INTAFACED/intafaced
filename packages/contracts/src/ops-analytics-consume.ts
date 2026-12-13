@@ -1,10 +1,3 @@
-/**
- * Analytics L3 — pure consumer gate for cube points (Slice C light).
- *
- * Admin/BI may only accept points that pass assertMetricPoint.
- * Never invent series when the cube is empty.
- */
-
 import { assertMetricPoint } from './ops-analytics.js';
 import type { CubePoint } from './ops-analytics-cube.js';
 
@@ -24,10 +17,6 @@ export type ConsumeEmpty = {
 
 export type ConsumeResult = ConsumeOk | ConsumeRefuse | ConsumeEmpty;
 
-/**
- * Accept a cube series for a surface. Empty → empty (not invent zeros).
- * Any invalid money number → refuse whole batch (fail closed).
- */
 export function consumeCubePoints(points: readonly CubePoint[]): ConsumeResult {
   if (points.length === 0) return { status: 'empty' };
   const out: CubePoint[] = [];
@@ -41,11 +30,6 @@ export function consumeCubePoints(points: readonly CubePoint[]): ConsumeResult {
   return { status: 'ok', points: out };
 }
 
-/**
- * L3: filter points to an allowlist of metric ids, then consume.
- * Missing metrics after filter → empty (not invent zeros for absent series).
- * Unknown metrics still refuse via assertMetricPoint inside consume.
- */
 export function consumeCubePointsForMetrics(
   points: readonly CubePoint[],
   metricIds: ReadonlySet<string> | readonly string[],
@@ -56,9 +40,6 @@ export function consumeCubePointsForMetrics(
   return consumeCubePoints(filtered);
 }
 
-/**
- * L3 — operator board summary of a consume result (never invents points).
- */
 export type ConsumeSummary = {
   readonly status: ConsumeResult['status'];
   readonly pointCount: number;

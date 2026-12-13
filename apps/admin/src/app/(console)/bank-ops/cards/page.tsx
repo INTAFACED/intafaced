@@ -4,7 +4,6 @@ import { CardProgrammeDesk } from '@/components/card-programme/desk';
 import { readDesk, searchCardholders } from '@/lib/card-programme/read';
 import '@/components/desk.css';
 
-/** The card programme (J-bank-26): checklist, configuration, rules, 3DS, cardholders, the decision log, report, staff, bulk issue. */
 export const dynamic = 'force-dynamic';
 
 export default async function CardProgrammePage({

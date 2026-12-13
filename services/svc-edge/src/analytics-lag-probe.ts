@@ -1,12 +1,3 @@
-/**
- * Production caller for ANALYTICS_REPLICA_LAG_SQL.
- *
- * One-shot readonly connection per replica URL. No pool, no writes, no ledger
- * tables. Connect/query failure → probe returns null (unknown), never invents 0.
- *
- * Kill: ANALYTICS_REPLICA_PROBE=off. Tests inject `connect`.
- */
-
 import postgres from 'postgres';
 import type { WarehouseLagProbe } from '@intafaced/contracts';
 import { createSqlWarehouseLagProbe } from '@intafaced/contracts/ops-analytics-warehouse';
@@ -39,9 +30,6 @@ export function warehouseLagProbeEnabled(env: Record<string, string | undefined>
   return env.ANALYTICS_REPLICA_PROBE !== 'off';
 }
 
-/**
- * Production probe. `connect` is injectable so unit tests never open sockets.
- */
 export function createEdgeWarehouseLagProbe(connect: WarehouseLagConnect = defaultConnect): WarehouseLagProbe {
   return createSqlWarehouseLagProbe(async ({ url, sql }) => {
     const client = connect(url);

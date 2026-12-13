@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * The tester compose stack's founder step (`local-tester-founders.mjs enrol`, the seed service's first step,
- * docker-compose.apps.yml `seed`): what `pnpm local:stack` does for its founder pair (ensureLocalTestFounders), on a
- * compose stack. It enrols local_test_founder_a and local_test_founder_b through the stack's own edge, waits until
- * identity runs with their two user ids (local-tester-identity.mjs starts it again when the vault changes), then confirms
- * each founder's email address from the stack's LOCAL TEST outbox, as their owner would.
- *
- *   LOCAL_TEST=1 APP_ENV=test LOCAL_STACK_STATE=<dir> node tooling/scripts/local-tester-founders.mjs enrol [--state <dir>]
- *
- * WHAT IT REFUSES. Anything but the compose marker in the state folder (a `pnpm local:stack` stack enrols its own pair),
- * a stack whose database does not hold that marker's stack id (assertActiveLocalStack), and every guard of the founder
- * seed itself (assertLocalTestFounderTarget). The vault stays in the state folder, mode 600; no secret is printed.
- */
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,7 +17,6 @@ import { LOCAL_TEST_DEVICE_KEY } from './local-test-device.mjs';
 
 const readVault = (vaultPath) => JSON.parse(fs.readFileSync(vaultPath, 'utf8'));
 
-/** Waits until identity's pin stamp says it runs with what `ready(stamp)` asks; refuses by name after `ms`. */
 async function waitForIdentity(stateDir, ready, what, { ms = 180_000, sleep = (t) => new Promise((r) => setTimeout(r, t)) } = {}) {
   const until = Date.now() + ms;
   while (!ready(readFounderPinStamp(stateDir))) {

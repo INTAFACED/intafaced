@@ -3,16 +3,6 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import { lockActiveLivePrice } from './catalog/price-lock.js';
 import { PayError } from './payment-service/internal.js';
 
-/**
- * The catalogue price a new payment link sells (M-catalogue-03, J-merchant-04 step 2).
- *
- * The price must be the business's own, active, on an active live product, and a one-time fixed price: a link takes one
- * payment of one amount, so a monthly price or one the customer chooses would be a label that lies. What the link charges
- * is the price's amount and asset. An amount or asset the caller sent too must be the price's.
- *
- * Read inside the caller's transaction, which `lockActiveLivePrice` holds the product and price in until it ends, so a link
- * is never made on a price or product archived under it.
- */
 export async function linkPrice(
   tx: Queryable,
   merchantId: string,

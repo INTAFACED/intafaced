@@ -1,11 +1,5 @@
 import { SpanStatusCode, trace, type Span } from '@opentelemetry/api';
 
-/**
- * Tracing (§14 DoD).
- *
- * `intafaced.money_path=false` is explicit — this service holds no balances and
- * posts no ledger transactions. Spans cover ticket/KB ops only.
- */
 const tracer = trace.getTracer('svc-support');
 
 export interface SupportSpanAttributes {

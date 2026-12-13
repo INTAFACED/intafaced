@@ -6,8 +6,6 @@ import { RemindSeller, SellerReminder } from './p2p-remind';
 import type { PersonalPayApi } from './pay-api';
 import type { Trade, TradeReminders } from './schemas';
 
-/** J-p2p-02 #2 (P-trade-orders-15): the buyer reminds the seller after the wait; the seller sees the reminder. */
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;

@@ -15,12 +15,10 @@ const KIND: Record<CustodyPolicyErrorCode, TRPCError['code']> = {
   'custody_policy.unset': 'PRECONDITION_FAILED',
 };
 
-/** One typed refusal per rule. `code` reaches the client as `error.data.cause.code`. */
 export class CustodyPolicyError extends Error {
   constructor(
     readonly code: CustodyPolicyErrorCode,
     message: string,
-    /** Per-rule problems when a draft does not validate. */
     readonly problems?: readonly { readonly ruleId: string | null; readonly problem: string }[],
   ) {
     super(message);

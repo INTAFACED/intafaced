@@ -11,10 +11,6 @@ import {
   type SurfacesSetting,
 } from './surfaces.js';
 
-/**
- * One shared state for the whole page: the setting row and the root read the same value, and a change
- * in another tab (the `storage` event) or in the system reaches both.
- */
 type Listener = () => void;
 const listeners = new Set<Listener>();
 let setting: SurfacesSetting | null = null;
@@ -74,16 +70,12 @@ function setShared(next: SurfacesSetting): void {
 }
 
 export interface SolidSurfaces {
-  /** What the person chose on this device. */
   readonly setting: SurfacesSetting;
-  /** What the screen shows: solid when chosen or when the system asks for it. */
   readonly mode: SurfacesMode;
-  /** True when a system setting holds it solid, so the switch can say why it can't turn off. */
   readonly heldBySystem: boolean;
   readonly setSetting: (setting: SurfacesSetting) => void;
 }
 
-/** The Solid surfaces switch for a settings row. Any number of rows share one state. */
 export function useSolidSurfaces(): SolidSurfaces {
   const state = useSyncExternalStore(subscribe, snapshot, () => 'auto|free');
   const [current, hold] = state.split('|') as [SurfacesSetting, 'held' | 'free'];
@@ -92,10 +84,6 @@ export function useSolidSurfaces(): SolidSurfaces {
   return { setting: current, mode: resolveSurfaces(current, heldBySystem), heldBySystem, setSetting };
 }
 
-/**
- * Keeps `data-surfaces` on the document root in step with the shared setting and the system. Mount it
- * once, where the look is switched on; unmounting takes the attribute off.
- */
 export function useSolidSurfacesRoot(): void {
   const { setting: current } = useSolidSurfaces();
   useEffect(() => {

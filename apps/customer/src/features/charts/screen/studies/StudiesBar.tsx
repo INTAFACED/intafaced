@@ -1,11 +1,3 @@
-/**
- * The studies bar of the chart workbench: the Indicators dialog, a chip per study (its settings), the legend with the
- * values under the pointer (or the last bar, when the legend is always shown), the data window, and the draw onto the
- * chart's host. The studies are the person's own, kept per workbench on this device.
- *
- * It needs the chart's host (`ChartHost`, from the workbench chart) and the bars the chart draws. It draws nothing until
- * the host is ready, and every value it shows comes from `computeStudy`.
- */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useChartMoves } from '../../../../shared/chart-moves';
 import { useWhenSet } from '../../../../shared/outside';
@@ -52,32 +44,18 @@ import { PaneLabels, type PaneLabel } from './PaneLabels';
 import './studies.css';
 
 export interface StudiesBarProps {
-  /** The chart's host. Null until the workbench chart is ready; the studies draw once it is. */
   host: ChartHost | null;
   market: DeskMarket;
   interval: ChartInterval;
-  /** The bars the chart draws: the polled history with the live bar laid over it. Null while they load. */
   bars: readonly Candle[] | null;
-  /** The workbench the studies belong to (`?w=`). Default `main`. */
   workbench?: string;
-  /** Percent mode: a study with a line on the price scale is refused, since its prices would not match the scale. */
   percent?: boolean;
-  /** A bar replay is cut: trades after the last drawn bar have not happened yet and are not read. */
   replaying?: boolean;
-  /** The chart's sync group, when it has one. */
   group?: StudyGroupLink;
-  /** The object tree's indicator slot (the main chart only): every study is listed there with its actions. */
   treeSlot?: HTMLElement | null;
-  /** Kept with the account instead of on this device (the perp desk): the studies as it holds them, and a change to them. */
   account?: AccountStudies;
-  /** How this chart reads the studies kept on this device (a function that never changes); absent, as they are kept. */
   read?: (store: StudyStore) => StudyStore;
-  /** The indicators this chart does not offer (`ChartFeatureset.studiesLeftOut`): not in the dialog, and a kept one draws nothing. */
   leftOut?: readonly StudyKind[];
-  /**
-   * The perp desk's Indicators menu: its own rows in place of the bar's keys; the values and panes show while managing.
-   * Each row's `note` is why its study draws nothing (a refusal, or not offered here), so the reason shows without managing.
-   */
   menu?: {
     managing: boolean;
     rows: (studies: ReadonlyArray<{ id: string; name: string; note: string | null; open: () => void }>, add: () => void) => ReactNode;
@@ -86,24 +64,18 @@ export interface StudiesBarProps {
 
 export interface AccountStudies {
   store: StudyStore;
-  /** The same function on every render. */
   change: (update: (now: StudyStore) => StudyStore) => void;
 }
 
 export interface StudyGroupLink {
   size: number;
-  /** The group's latest study command; its nonce is new for each request. */
   command: GroupCommand | null;
-  /** The nonce this chart has applied, or counts as applied. Read when this chart's effect runs. */
   appliedNonce: () => number;
-  /** Records the nonce this chart has applied, so the command is applied once. */
   onApplied: (nonce: number) => void;
-  /** Asks the grid to add a study to every chart of the group. */
   onApplyToGroup: (kind: StudyKind) => void;
 }
 
 interface FeedState {
-  /** The market and interval these feeds were read for. A feed for another key is not shown: it is loading. */
   key: string;
   higher: Record<string, Loadable<Candle[]>>;
   tape?: Loadable<Print[]>;
@@ -163,8 +135,6 @@ function reasonText(r: Refusal, t: Words['t'], word: Words['word']): string {
   }
 }
 
-/** The short label of a study on its chip: its name in notation and its period inputs (`RSI 14`). */
-/** The numeric inputs of a study, as shown after its name (20, 14 26 9, ...). */
 function studyValues(study: StudyInstance): string {
   const def = studyDef(study.kind);
   return def.inputs
@@ -181,13 +151,11 @@ function chipText(study: StudyInstance, word: Words['word']): string {
 
 const timeText = (seconds: number): string => `${new Date(seconds * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
-/** The value of a series at one time, as shown. Null when the series has no point there. */
 function valueAt(series: SeriesOut, time: number): string | null {
   const point = series.points.find((p) => p.time === time);
   return point?.text ?? null;
 }
 
-/** Feeds the higher-timeframe bars of one study up to the bar: the desk's own candles at that interval. */
 function HigherFeed({
   id,
   feedKey,
@@ -202,12 +170,10 @@ function HigherFeed({
   onData: (key: string, id: string, data: Loadable<Candle[]>) => void;
 }) {
   const data = useChartCandles(symbol, interval);
-  // The bar keys each feed by its feed key and study, so every new answer is told under them.
   useWhenSet(data, (answer) => onData(feedKey, id, answer));
   return null;
 }
 
-/** Feeds the public tape while a study reads it. */
 function TapeFeed({
   feedKey,
   symbol,
@@ -222,7 +188,6 @@ function TapeFeed({
   return null;
 }
 
-/** Feeds the venue's funding on the market's base asset while the funding study reads it (J-charts-desk-04 #6). */
 function FundingFeedReader({
   feedKey,
   base,
@@ -248,7 +213,6 @@ function StudyRow({
   result: StudyResult | null;
   cursor: number | null;
   words: Words;
-  /** The pane's own controls, for a study drawn in a pane of its own (or moved to the main pane). */
   controls?: ReactNode;
 }) {
   const { t, word } = words;
@@ -356,11 +320,8 @@ export function StudiesBar({
   );
   const setStore = account?.change ?? changeDevice;
   const [adding, setAdding] = useState(false);
-  // A group command is applied once per chart. The grid keeps the nonce each chart has applied, so a chart whose studies
-  // bar mounts after the command fired still applies it, and a remount does not add it again.
   const owed = group ? pendingCommand(group.command, group.appliedNonce()) : null;
   useWhenSet(owed?.nonce ?? null, () => {
-    // Read again when applied: the grid's count of what this chart applied is the one that holds.
     const pending = group ? pendingCommand(group.command, group.appliedNonce()) : null;
     if (!group || !pending) return;
     group.onApplied(pending.nonce);
@@ -369,7 +330,6 @@ export function StudiesBar({
   const [editing, setEditing] = useState<string | null>(null);
   const [showWindow, setShowWindow] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
-  // The feeds are read for one market and interval: after a switch they are loading until they match it.
   const feedKey = `${market.symbol}|${interval}`;
   const [feedState, setFeedState] = useState<FeedState>({ key: feedKey, higher: NO_HIGHER });
   const feeds: FeedState | null = feedState.key === feedKey ? feedState : null;
@@ -420,7 +380,6 @@ export function StudiesBar({
       tape: needsTape ? feeds?.tape : undefined,
       funding: needsFunding ? feeds?.funding : undefined,
       percent,
-      // In a replay the last drawn bar is the newest bar there is: the trades after its close have not happened.
       replayEnd: replaying && bars.length > 0 ? bars[bars.length - 1]!.t + TIMEFRAME_MS[interval] : undefined,
     };
     return shown.map((study) => ({ study, result: computeStudy(study, ctx) }));
@@ -430,13 +389,11 @@ export function StudiesBar({
   const layout = panesOf(store);
   const onSizes = useCallback((sizes: Record<string, number>) => setStore((now) => setPaneSizes(now, sizes)), [setStore]);
   useStudyDraw(host, drawn, market.tickSize, layout, onSizes);
-  // The studies that draw in a pane under the price, top to bottom, and those moved onto the main pane.
   const subIds = (results ?? [])
     .filter((r) => r.result.status === 'ready' && r.result.series.some((x) => x.pane === 'sub'))
     .map((r) => r.study.id);
   const paneOrder = subIds.filter((id) => !layout.onMain.includes(id));
 
-  // The pointer's bar. With the legend always shown and no pointer, the last bar is read.
   useChartMoves([host?.chart ?? null], {
     onCrosshair: (_chart, param) => setHover(typeof param.time === 'number' ? param.time : null),
   });
@@ -463,7 +420,6 @@ export function StudiesBar({
     return result?.status === 'refused' ? reasonText(result, t, word) : null;
   };
   const nameOf = (s: StudyInstance) => [word(studyDef(s.kind).name), studyValues(s)].filter((v) => v !== '').join(' ');
-  // Flips this interval in the study as it is now in the store, so a quick second click or a dialog change is not lost.
   const toggleHere = (id: string) =>
     setStore((now) => {
       const s = now.studies.find((x) => x.id === id);
@@ -494,9 +450,7 @@ export function StudiesBar({
     const at = paneOrder.indexOf(s.id);
     const collapsed = layout.collapsed.includes(s.id);
     const maximised = layout.maximised === s.id;
-    // Another pane is maximised: this one is a strip until it is restored, so its own size controls wait.
     const other = layout.maximised !== null && layout.maximised !== s.id && paneOrder.includes(layout.maximised);
-    // The order is read from the store as it is when the click lands, so two quick moves both count.
     const orderIn = (now: StudyStore) =>
       now.studies.map((x) => x.id).filter((id) => subIds.includes(id) && !panesOf(now).onMain.includes(id));
     const button = (label: string, onClick: () => void, disabled = false) => (
@@ -643,7 +597,6 @@ export function StudiesBar({
     <section className="st" aria-label={t('Studies on this chart')} data-testid="studies">
       {treeSlot &&
         createPortal(
-          // Inside the object tree, so it takes the tree's row styles (drawings.css).
           <div className="st-tree" data-testid="tree-indicators">
             <h3 className="dw-tree-title" id={`st-tree-${workbench}`}>
               {t('Indicators on this chart')}

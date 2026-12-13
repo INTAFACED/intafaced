@@ -1,7 +1,3 @@
-//! The book's durable form (#11465): every field the book holds, the layer rows the TypeScript kept outside its
-//! `toState` included, so a book restored from a snapshot is the book that wrote it. Each struct is taken apart field by
-//! field: a field added to one fails to build here until the snapshot writes it.
-
 use std::collections::{HashMap, HashSet};
 
 use service_kit::json::Json;
@@ -222,7 +218,6 @@ fn stop_of(d: D<'_>) -> Result<StopOrder, StateError> {
 }
 
 impl OrderBook {
-    /// The whole book as a durable snapshot holds it.
     pub fn to_durable(&self) -> Json {
         let OrderBook {
             market_id,
@@ -319,7 +314,6 @@ impl OrderBook {
         )
     }
 
-    /// The book [`to_durable`](Self::to_durable) wrote.
     pub fn from_durable(state: &Json) -> Result<OrderBook, StateError> {
         let d = D(state);
         let last_move = match d.at("lastMove")?.0 {

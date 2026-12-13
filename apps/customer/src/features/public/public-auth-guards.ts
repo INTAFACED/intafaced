@@ -51,9 +51,6 @@ export function validAuthSession(value: Session): boolean {
   const time = Date.parse(value.expiresAt);
   return Number.isFinite(time) && time > Date.now() && value.accessToken.trim().length > 0;
 }
-/** Codes below occur before account/session issuance in these exact procedures.
- * A refused passkey verification can consume its challenge: no assertion is kept or reused.
- * Unclassified/generic4xx and post-effect failures remain original unknowns. */
 export function knownAuthRefusal(kind: AuthKind, answer: ApiResult<unknown>): boolean {
   if (answer.ok) return false;
   if (answer.reason === 'aborted' && ['beforeDispatch', 'accountChanged'].includes(answer.messageCopy?.key ?? '')) return true;
@@ -66,11 +63,8 @@ export function knownAuthRefusal(kind: AuthKind, answer: ApiResult<unknown>): bo
       'auth.mfa_required': 401,
       'auth.mfa_invalid': 401,
       'auth.not_found': 404,
-      // The per-account pause after too many wrong passwords (svc-identity attempt-lockout): nothing was signed in.
       'auth.too_many_attempts': 429,
-      // Every factor passed on a browser the account has not trusted yet: nothing was signed in; approval comes next.
       'auth.device_authorisation_required': 403,
-      // The self-hosted sign-in challenge (I-signin-sessions-30): asked for, failed, or not set by the owner.
       'auth.challenge_required': 403,
       'auth.challenge_invalid': 403,
       'auth.challenge_expired': 403,
@@ -78,7 +72,6 @@ export function knownAuthRefusal(kind: AuthKind, answer: ApiResult<unknown>): bo
       'identity.challenge_unconfigured': 412,
     },
     passkey: { 'auth.invalid_credentials': 401, 'auth.account_frozen': 403, 'auth.webauthn_not_enrolled': 403 },
-    // A wallet's signature (I-account-lifecycle-07): an unlinked wallet, a spent challenge or a refused signature signs nothing in.
     wallet: {
       'auth.invalid_credentials': 401,
       'auth.account_frozen': 403,
@@ -90,7 +83,6 @@ export function knownAuthRefusal(kind: AuthKind, answer: ApiResult<unknown>): bo
       'identity.wallet_signature_invalid': 400,
       'identity.wallet_kind_unsupported': 400,
     },
-    // The passkey after the password (I-signin-sessions-10): a refused or timed-out step signs nothing in.
     secondStep: {
       'auth.webauthn_invalid': 401,
       'auth.second_step_expired': 401,

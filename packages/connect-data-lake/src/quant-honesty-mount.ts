@@ -1,10 +1,3 @@
-/**
- * quant.backtest mount honesty — composite gate entry (D31).
- *
- * Surfaces call one gate before rendering quant/copy/backtest UI. Refuses when
- * any ADR D-S-18 rule fails — never partial render with invented framing.
- */
-
 import {
   describeQuantHonestyPolicy,
   gateBacktestRender,
@@ -22,7 +15,6 @@ export type QuantSurfaceRenderInput = {
   readonly compare: LiveVsBacktestCompareInput;
 };
 
-/** Single mount entry — all three gates must pass before render. */
 export function gateQuantSurfaceRender(input: QuantSurfaceRenderInput): BacktestRenderGate {
   const backtest = gateBacktestRender(input.backtest);
   if (!backtest.ok) return backtest;

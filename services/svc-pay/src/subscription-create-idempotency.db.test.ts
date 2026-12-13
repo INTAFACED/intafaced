@@ -9,15 +9,6 @@ import { PayError } from './payment-service.js';
 import { SubscriptionService } from './subscriptions/subscription-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 
-/**
- * subscription.create duplicate protection.
- *
- * Two creates for one mandate must leave one open subscription. The partial
- * unique index is the database backstop. An Idempotency-Key replays the
- * original subscription when the body matches, and refuses when it does not.
- * A cancelled or completed subscription no longer occupies the mandate.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrationFiles = readdirSync(drizzle)

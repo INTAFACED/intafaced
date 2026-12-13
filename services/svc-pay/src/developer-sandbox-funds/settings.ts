@@ -1,12 +1,3 @@
-/**
- * The owner's two sandbox settings (DV-sandbox-02). Both are TEST magnitudes for a store that holds no money, and both
- * stay blank until set: a blank fund amount refuses Fund, a blank cap refuses Reset. Nothing here has a default.
- *
- *   PAY_SANDBOX_FUND_AMOUNT       the TEST USDT one press of Fund adds, a positive decimal (at most 6 places)
- *   PAY_SANDBOX_RESETS_PER_DAY    how many times a sandbox's balances may be reset in one UTC day, a positive integer
- *
- * A value that is set but malformed stops the service at boot rather than reading as blank.
- */
 export interface SandboxFundSettings {
   readonly fundAmount: string | null;
   readonly resetsPerDay: number | null;

@@ -6,9 +6,6 @@ import type { UserVenueAccount } from '@intafaced/venue-contracts';
 import { TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS } from './http-server.js';
 
-// A read writes nothing: J-derivatives-25 #1 compares the room's trading rows with the venue's own `/balances` for an
-// empty account, so reading the account summary must leave that record as it was, whichever reads first.
-
 describe('the TEST venue account summary', () => {
   it('reads an empty account without giving it a balance row', async () => {
     const sim = new TestVenueSimulator({ clock: () => new Date(Date.UTC(2026, 10, 24, 3)), markets: TEST_VENUE_MARKETS });

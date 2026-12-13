@@ -6,7 +6,6 @@ import test from 'node:test';
 import { ACCOUNT_CALL_MSG, STUCK_AFTER_MS, parseCallLine, testerView, viewText } from './beta-testers.mjs';
 import * as testers from './beta-testers.mjs';
 
-/** The incremental reader and its compaction (#12397), looked up so a file without them fails its tests, not its load. */
 const readCallsSince = (...a) => {
   assert.equal(typeof testers.readCallsSince, 'function', 'beta-testers.mjs reads edge.log from its last offset');
   return testers.readCallsSince(...a);
@@ -43,7 +42,7 @@ const walk = [
   call(1, 'POST', '/api/protocol/trpc/embeddedWallet.create', 200),
   call(3, 'GET', '/api/v1/venue/session', 200),
   call(4, 'POST', '/api/v1/venue/prepare', 200),
-  call(4, 'POST', '/api/v1/venue/submit', 200), // the builder-fee approval: not an order
+  call(4, 'POST', '/api/v1/venue/submit', 200),
   call(5, 'POST', '/api/v1/venue/preview', 422, { code: 'trade.venue.rejected', refusal: REFUSAL }),
   call(6, 'POST', '/api/v1/venue/preview', 422, { code: 'trade.venue.rejected', refusal: REFUSAL }),
   call(6, 'GET', '/api/v1/venue/deposits', 422, { code: 'trade.venue.rejected', refusal: 'a polled read' }),
@@ -122,7 +121,7 @@ test('readCallsSince reads only the account call lines from an edge log', () => 
       'not json',
       ...walk.map((l) => JSON.stringify(l)),
       JSON.stringify({ ...walk[0], accountId: outsider.id }),
-    ].join('\n') + '\n', // a log's lines each end in a newline; a half-written last one waits for the next pass
+    ].join('\n') + '\n',
   );
   const { calls, read } = readCallsSince({ file, accountIds: new Set([walker.id]) });
   assert.equal(read, walk.length + 1);
@@ -141,7 +140,6 @@ test('a second pass reads only the lines written since the first, and carries wh
   const first = readCallsSince({ file, accountIds: ids });
   assert.equal(first.read, 3);
   assert.equal(first.cursor.offset, fs.statSync(file).size);
-  // A half-written line is left for the next pass.
   fs.appendFileSync(
     file,
     `${walk
@@ -173,7 +171,6 @@ test('after the log is rotated, the pass reads the rest of the old copy and the 
   fs.writeFileSync(file, walk.slice(0, 2).map(line).join(''));
   const first = readCallsSince({ file, accountIds: ids });
   fs.appendFileSync(file, line(walk[2]));
-  // Copied aside and emptied, as rotateLogs does, then more written.
   fs.copyFileSync(file, `${file}.1`);
   fs.truncateSync(file, 0);
   fs.appendFileSync(file, walk.slice(3).map(line).join(''));

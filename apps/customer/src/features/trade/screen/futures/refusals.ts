@@ -1,16 +1,9 @@
-/**
- * Plain words for the typed refusals the futures service sends (services/svc-trade/src/futures, VERIFIED 2026-10-17).
- * Each message names the real reason in money words, never an internal term. The service code stays as small
- * support text under the message. A code this table does not know falls back to the shared refusal words.
- */
 import { refusalCopy } from '../../../../data/refusals';
 
 export interface FuturesRefusal {
   title: string;
   body: string;
-  /** The raw service code, for the small support line. */
   code: string | null;
-  /** True when the same request may be sent again. False for "this is never offered" and for rules the trader must change first. */
   retryable: boolean;
 }
 
@@ -606,7 +599,6 @@ function readable(status: number | undefined, reason: string | undefined): Words
   return null;
 }
 
-/** Words for a failed `api.rest` result. */
 export function futuresRefusal(failure: { code?: string; message?: string; status?: number; reason?: string }): FuturesRefusal {
   const code = failure.code ?? null;
   const known = code ? WORDS[code] : undefined;
@@ -617,7 +609,6 @@ export function futuresRefusal(failure: { code?: string; message?: string; statu
   return { title: shared.title, body: shared.body, code, retryable: true };
 }
 
-/** Words for a margin class the venue does not take, naming that venue when the service names it (J-derivatives-02 #4). */
 export function collateralRefusal(venue: string | undefined): FuturesRefusal {
   const known = futuresRefusal({ code: 'trade.unsupported_collateral_class' });
   if (!venue) return known;
@@ -627,7 +618,6 @@ export function collateralRefusal(venue: string | undefined): FuturesRefusal {
   };
 }
 
-/** Codes that mean "the whole futures plane is not accepting this", so the room shows one plane-level block. */
 export function isPlaneOff(code: string | null | undefined): boolean {
   return code === 'trade.futures_disabled';
 }

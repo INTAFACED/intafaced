@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-/** A sheet as the browser reads it: comments, and the look-drift-allow notes in them, set aside. */
 const sheet = (path: string) => readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 describe("person-to-person trading draws from the desk's kit (#13330)", () => {
@@ -24,7 +23,6 @@ describe("person-to-person trading draws from the desk's kit (#13330)", () => {
     expect(existsSync('src/features/pay/p2p-offer.css')).toBe(false);
   });
 
-  // The forms' and list's classes are held by the render record (render-record/p2p.html, uc__order.html).
   it("the board's filters and the order export are one toolbar row; offers are dense rows on a hairline", () => {
     const rooms = sheet('src/features/pay/pay-rooms.css');
     expect(rooms).toMatch(/\.pay-p2p \.p2p-toolbar\s*\{\s*align-items: flex-end;/);

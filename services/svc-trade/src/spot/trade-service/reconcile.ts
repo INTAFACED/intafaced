@@ -1,9 +1,3 @@
-/**
- * Reconciling one order against the engine and the ledger.
- *
- * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../buyback-order.js';
 import { withMoneySpan } from '../../tracing.js';
@@ -14,47 +8,12 @@ import { fillsProveNoFill } from './internal.js';
 import { isCloseWait } from './fill-booking.js';
 import { dbNowText } from './holds.js';
 
-/**
- * CX-9 — open ↔ hold ↔ engine reconcile (Plan P1-5).
- *
- * Operator / recovery entry for a **single** suspect order. Not a cancel-all.
- *
- * | Case | Detection | Action |
- * | --- | --- | --- |
- * | orphan pending | `pending` + hold 0 + older than the in-flight bound | delete row (never held) |
- * | pending in flight | `pending` + hold 0 + inside the bound | no action (a hold may still commit) |
- * | open+hold, engine live | `open` + hold > 0 + list hit | cancel then release remainder once |
- * | open+hold, engine miss, proven empty fills | list miss + `trade.fills` empty + `filled_qty` 0 | first sighting: record it, hold stays; a sighting the owner's floor old with no listing since: cancel remainder |
- * | open+hold, engine miss, unknown fills | list miss + fills do not prove no fill | **fail closed** — named break, hold stays |
- * | open+engine no hold | `open` + hold 0 | **fail closed** — do not invent hold; cancel free book risk if live |
- *
- * Liveness is **list first** (`GET` engine orders). Cancel is repair, not probe
- * (W6/W7 residual: cancel-as-probe emptied the book to ask if it was live).
- * Fail closed means: never mint a hold from this path; never mark filled without fills;
- * never auto-release on funded engine-miss when `trade.fills` cannot prove no fill, and never on the first look at a
- * miss: an order the engine filled in full leaves the book at once and its fill reaches `trade.fills` later (#8560), so
- * the release waits for a miss first sighted the owner's floor ago (`finalize`'s `engineMissSighted`).
- */
 export interface ReconcileOptions {
-  /**
-   * The operator sweep's mode: an order the engine lists as live is left exactly as it is (no cancel, no release).
-   * Only an order the book no longer has is repaired, and then only when `trade.fills` prove it never filled.
-   */
   readonly leaveLive?: boolean;
-  /**
-   * The owner's floor (TRADE_OPERATOR_SWEEP_MIN_AGE_SECONDS): an engine miss is released only once it was first
-   * sighted at least this long ago with no listing since. Absent or null, an engine miss is never released here.
-   */
   readonly engineMissFloorSeconds?: number | null;
-  /** Who records a first sighting (`trade.operator_sweep_sightings.sweep_request_id`). */
   readonly sightedBy?: string;
 }
 
-/**
- * Release an order the engine's book does not list, only on `finalize`'s engine-miss evidence: the first look records
- * the sighting and keeps the hold; a later look, the owner's floor after it with no listing in between, releases if
- * trade.fills still show no fill. Returns why the hold stays, or null when it was released.
- */
 async function releaseEngineMiss(
   svc: TradeServiceInternal,
   orderId: string,
@@ -65,9 +24,6 @@ async function releaseEngineMiss(
   if (floor === null || lookedAt === null) {
     return 'trade.engine_miss_unproven: TRADE_OPERATOR_SWEEP_MIN_AGE_SECONDS is not set, and an engine miss is released only after a sighting that old; hold retained';
   }
-  // The sighting is when this look began, not when it ended: a submit that rests the order after the list but before
-  // this insert changes the row after the look, and `finalize` then refuses the sighting (#2658). A sighting older
-  // than the row's last change is replaced by this one, so the wait starts again from a look the row has not moved since.
   await svc.sql`
     INSERT INTO trade.operator_sweep_sightings (order_id, first_seen_at, sweep_request_id)
     VALUES (${orderId}, ${lookedAt}, ${opts.sightedBy ?? 'reconcile'})
@@ -115,8 +71,6 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
     const holdBal = (await svc.ledger.balance(holdAccountOf(order))).amount;
     const holdBefore = formatAmount(holdBal);
 
-    // Same age floor as the scheduled reconcile. Inside it, a hold post can
-    // still commit after this balance read; deleting the row would strand it.
     if (order.status === 'pending' && holdBal === 0n) {
       const removed = readStartedAt
         ? await svc.sql<{ id: string }[]>`
@@ -161,12 +115,9 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
       };
     }
 
-    // When this look began, read before the list, so a sighting it records is never later than the miss it saw.
     const lookedAt = opts.engineMissFloorSeconds == null ? null : ((await svc.sql<Array<{ at: Date }>>`SELECT now() AS at`)[0]?.at ?? null);
-    // Non-destructive liveness: list before any cancel.
     const listed = await svc.matching.listOrders(order.marketId, orderId);
     const engineLive = listed.orders.some((o) => settlementOrderId(o.orderId) === orderId);
-    // Listed: whatever miss was sighted before was not continuous, so a later miss starts its wait from zero.
     if (engineLive) await svc.sql`DELETE FROM trade.operator_sweep_sightings WHERE order_id = ${orderId}`;
     if (opts.leaveLive && engineLive) {
       return {
@@ -179,9 +130,6 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
       };
     }
 
-    // Recovery is a lookup, not a blind resubmit. A live engine order stays
-    // unresolved and encumbered. List miss still consults trade.fills before
-    // any release — unknown fills are a named break, not a refund.
     if (order.status === 'recovery_required') {
       if (holdBal === 0n) {
         if (engineLive && !(await svc.matching.cancel(order.marketId, orderId)).cancelled) {
@@ -249,8 +197,6 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
       };
     }
 
-    // Spec: open+engine no hold. We treat any open/pending with zero hold as
-    // fail-closed: never invent a hold. Cancel only if list says live (free book risk).
     if (holdBal === 0n) {
       if (engineLive && !(await svc.matching.cancel(order.marketId, orderId)).cancelled) {
         return {
@@ -263,7 +209,6 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
             'open/pending with zero hold while engine list had the order, but its cancel took nothing off the book; row left unfinalized, NO hold invented',
         };
       }
-      // Terminalize without release (remainder already 0). Do not invent money.
       await svc.finalize(orderId, 'cancelled', undefined, { noEngineFill: 'no_hold' });
       return {
         orderId,
@@ -277,12 +222,7 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
       };
     }
 
-    // Engine miss + hold is three shapes (never live / already gone / lost
-    // fill). Order row + hold cannot tell them apart. `trade.fills` is the
-    // only local proof of no fill. No fills table row and filled_qty 0 is
-    // the existing cancel path. Anything else is unknown: refuse, no refund.
     if (engineLive) {
-      // An OCO rests as its legs, never under the parent id: pull each leg, and release only if every pull held.
       const legs = listed.orders.map((o) => o.orderId).filter((id) => ocoLegParent(id) === orderId);
       if (legs.length > 0) {
         for (const leg of legs) {
@@ -311,9 +251,6 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
         }
         await svc.finalize(orderId, 'cancelled', undefined, { noEngineFill: 'oco_legs_settled' });
       } else {
-        // The engine may have matched part of this order a moment ago with that fill not written yet (#8560). Its
-        // own remainder says how much it executed; `finalize` refuses until the fills show that much, and the hold
-        // stays. A cancel that took nothing off the book (it filled, or moved) is not a release either.
         const pulled = await svc.matching.cancel(order.marketId, orderId);
         if (!pulled.cancelled || !pulled.cancellation) {
           return {

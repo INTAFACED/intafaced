@@ -1,12 +1,6 @@
 import { BLOCKERS } from '@/lib/trade-ops/blockers';
 import { MATCHING_OPERATIONS, type MatchingHealth, type MatchingOperation, type OperationReading } from '@/lib/trade-ops/matching-edge';
 
-/**
- * The engine's figures on the Venue / matching tile (J-cex-spot-20 #1), each as the engine gave it through svc-edge. A figure
- * the answer did not carry, and a latency the engine has not timed since it started, shows the typed blocker
- * `matching_metrics_unread` and no number, never a zero.
- */
-
 const UNREAD = BLOCKERS.matching_metrics_unread;
 const LABEL: Record<MatchingOperation, string> = {
   submit: 'Single-order submit latency',
@@ -45,13 +39,10 @@ function Latency({ op, reading, startedAt }: { op: MatchingOperation; reading: O
   );
 }
 
-/** Submit latency per engine market, named by its symbol where the catalogue has it. */
 function MarketLatency({ h, symbols }: { h: MatchingHealth; symbols: ReadonlyMap<string, string> }) {
   if (h.submitByMarket === null) {
     return <Unread metric="latency-submit-markets" label="Submit latency by market" why="the engine's answer did not carry it" />;
   }
-  // Every catalogue market, plus any market the engine has that the catalogue read did not return. A market the engine
-  // has timed no submit for since it started (or has no book for) is not read: the typed blocker, never 0 ms.
   const byMarket = h.submitByMarket;
   const ids = new Set<string>([...symbols.keys(), ...Object.keys(byMarket)]);
   const rows = [...ids]

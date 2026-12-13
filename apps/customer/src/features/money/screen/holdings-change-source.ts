@@ -5,13 +5,8 @@ import { constantSource } from '../../../data/source';
 import { VALUE_DOWN } from './pnl-source';
 import { BANK_PORTFOLIO_HOLDINGS_CHANGE } from '@intafaced/contracts/bank-portfolio-procedures';
 
-/**
- * `bank.portfolio.holdingsChange` (J-portfolio-06 #3): what rose and fell in amount over a range, per coin, from the same
- * replay as the value over time. The range runs from `hours` ago to now.
- */
 export type { BankHoldingsChange };
 
-/** The ranges offered: hours back from now, and the copy key of each. */
 export const CHANGE_RANGES = [
   { key: '24h', hours: 24, label: 'Change 24h' },
   { key: '7d', hours: 24 * 7, label: 'Change 7d' },
@@ -21,7 +16,6 @@ export type ChangeRangeKey = (typeof CHANGE_RANGES)[number]['key'];
 
 const CHANGE_INTERVAL = 60_000;
 
-/** The range `hours` back from now, read again on every poll so "7 days ago" stays 7 days while the page is open. */
 export function useHoldingsChange(hours: number): Loadable<BankHoldingsChange> {
   const env = useDataEnv();
   return useSource(

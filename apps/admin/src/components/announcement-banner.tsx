@@ -24,11 +24,6 @@ function Action({ action }: { action: Announcement['action'] }) {
   return null;
 }
 
-/**
- * The announcement banner on every console page (OPS-admin-access-08): the one published announcement whose window is open
- * now, in its kind's tone, with its link or dialog and when it ends in the founder's own time zone. None showing, or none
- * readable: nothing (the desk says why it could not be read; the banner never guesses).
- */
 export function AnnouncementBanner({ view, timeZone }: { view: ActiveAnnouncementView; timeZone: string }) {
   if (view.kind !== 'read' || !view.data.active) return null;
   const a = view.data.active;

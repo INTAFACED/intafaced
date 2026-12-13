@@ -12,19 +12,6 @@ import { maskCustomerEmail } from './invoices.js';
 import { decodeCursor, encodeCursor, requireLimit, toPage, type Page } from './pagination.js';
 import { assertPermission, roleHasPermission, type MerchantCaller, type MerchantRole } from './roles.js';
 
-/**
- * SAVED VIEWS AND ROLE-GATED PAYMENT DETAILS (M-adv-payments-core-01).
- *
- * A view is one person's (private) or the team's (shared) filters and columns for the payments list. Every query starts
- * from the caller's own merchant, resolved from the principal, so another business's view id reads as one that does not
- * exist, and so does a teammate's private view. Only the owner or an admin makes, changes or removes a shared view.
- *
- * The payer's email on a payment is the one on the invoice that payment paid (`pay.merchant_invoices.payment_id`); no
- * new payer contact is stored. The list shows it masked to every role. `unmask` gives one clear value to a role holding
- * `payments.unmask`, from an interactive session, with a reason, and writes one audit row first: if the write fails no
- * value is returned. The audit row never holds the clear value.
- */
-
 const SHARED_EDITORS = new Set<MerchantRole>(['owner', 'admin']);
 
 interface ViewRow {
@@ -40,7 +27,6 @@ interface ViewRow {
   cursor_ts: string;
 }
 
-/** Filters in one key order, so two equal sets compare equal. */
 function canonicalFilters(filters: PaymentViewFilters): PaymentViewFilters {
   const out: Record<string, string> = {};
   for (const key of ['status', 'search', 'assetId', 'date'] as const) {
@@ -52,7 +38,6 @@ function canonicalFilters(filters: PaymentViewFilters): PaymentViewFilters {
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Columns in the order the list draws them, so the same set saved in another order is the same view. */
 const canonicalColumns = (columns: readonly PaymentViewColumn[]): PaymentViewColumn[] =>
   PAYMENT_VIEW_COLUMNS.filter((c) => columns.includes(c));
 
@@ -91,7 +76,6 @@ export class PaymentViews {
       to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_ts`;
   }
 
-  /** The caller's own views and the team's shared ones, newest first. */
   async list(caller: MerchantCaller, input: { limit?: number | undefined; cursor?: string | undefined }): Promise<Page<PaymentView>> {
     assertPermission(caller, 'payments.read');
     const limit = requireLimit(input.limit);
@@ -111,7 +95,6 @@ export class PaymentViews {
     );
   }
 
-  /** Idempotent on (person, name): the same view again answers the saved one; a different one under that name refuses. */
   async create(
     caller: MerchantCaller,
     input: { name: string; visibility: 'private' | 'shared'; filters: PaymentViewFilters; columns: PaymentViewColumn[] },
@@ -182,7 +165,6 @@ export class PaymentViews {
     return { deleted: true };
   }
 
-  /** A view the caller can see, and may change: a teammate's private view reads as missing, a shared one as forbidden. */
   private async editable(caller: MerchantCaller, viewId: string): Promise<ViewRow> {
     assertPermission(caller, 'payments.read');
     requireInteractive(caller, 'pay.payment_view_interactive_only');
@@ -197,13 +179,11 @@ export class PaymentViews {
   }
 }
 
-/** The last four characters, the rest hidden. Short references hide whole. */
 export function maskRailRef(ref: string | null): string | null {
   if (ref === null) return null;
   return ref.length > 8 ? `***${ref.slice(-4)}` : '***';
 }
 
-/** Whether a reader sees the rail reference as it is. Roles that cannot unmask read it masked (viewer, developer). */
 export function seesClearRailRef(role: MerchantRole): boolean {
   return roleHasPermission(role, 'payments.unmask');
 }
@@ -222,7 +202,6 @@ interface UnmaskRow {
 export class PaymentPrivacy {
   constructor(private readonly sql: Sql) {}
 
-  /** The masked payer email for each payment that paid an invoice of this merchant with one. */
   async maskedEmails(merchantId: string, paymentIds: readonly string[]): Promise<Map<string, string>> {
     if (paymentIds.length === 0) return new Map();
     const rows = await this.sql<Array<{ payment_id: string; customer_email: string }>>`
@@ -231,7 +210,6 @@ export class PaymentPrivacy {
     return new Map(rows.map((r) => [r.payment_id, maskCustomerEmail(r.customer_email) ?? '***']));
   }
 
-  /** One clear value, after its audit row is written. */
   async unmask(
     caller: MerchantCaller,
     input: { paymentId: string; field: PaymentMaskedField; reason: string },
@@ -245,7 +223,6 @@ export class PaymentPrivacy {
         SELECT id::text FROM pay.payments WHERE id = ${input.paymentId}::uuid AND merchant_id = ${caller.merchantId}`;
       const payment = payments[0];
       if (!payment) throw new MerchantOpsError('pay.payment_not_found', 'not_found');
-      // The one field there is today: the email on the invoice this payment paid.
       const emails = await tx<Array<{ customer_email: string | null }>>`
         SELECT customer_email FROM pay.merchant_invoices
          WHERE merchant_id = ${caller.merchantId} AND payment_id = ${payment.id}::uuid`;
@@ -258,7 +235,6 @@ export class PaymentPrivacy {
     });
   }
 
-  /** The audit of clear values shown, newest first. The owner and admins read it. */
   async reads(caller: MerchantCaller, input: { paymentId?: string | undefined; limit?: number | undefined; cursor?: string | undefined }) {
     assertPermission(caller, 'team.manage');
     const limit = requireLimit(input.limit);

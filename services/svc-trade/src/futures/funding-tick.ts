@@ -1,16 +1,3 @@
-/**
- * Funding settlement tick (trade.futures residual).
- *
- * JOB SHAPE (not a wall-clock cron): one callable tick that:
- *  1. asks an external FundingRateSource for the period rate (never invents)
- *  2. loads open positions for the market
- *  3. plans legs via planFundingSettlement (rate frozen per periodId on first sight)
- *  4. posts ledger recipes + records period settled (idempotent)
- *
- * Out of scope: rate oracle, 8h scheduler host, mark price, insurance.
- * Wire a real rate source + setInterval/cron in ops when ready — this file
- * only proves the tick cannot invent money.
- */
 import type { Amount } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { POST_IN_FLIGHT_BOUND_SECONDS, formatAmount, parseAmount, refusedWith } from '@intafaced/ledger-client';
@@ -22,10 +9,6 @@ import {
 } from './funding-settlement.js';
 import { assertFundingRateWithinBound } from './funding-rate-bound.js';
 
-/**
- * Wire shape stored in `funding_period_membership.member_snapshots`.
- * Amounts are decimal strings — never JSON numbers (18 dp).
- */
 export interface FundingMemberSnapshot {
   readonly positionId: string;
   readonly userId: string;
@@ -33,7 +16,6 @@ export interface FundingMemberSnapshot {
   readonly size: string;
   readonly entryPrice: string;
   readonly marginAsset: string;
-  /** Payer's available collateral pot at freeze time (decimal string; absent on pre-cap rows). */
   readonly margin?: string;
 }
 
@@ -61,37 +43,20 @@ export function positionsFromFundingSnapshots(snaps: readonly FundingMemberSnaps
   }));
 }
 
-/** External period rate. Null / refuse → tick skips; never synthesize a rate. */
 export interface FundingRateQuote {
-  /** Absolute period rate as decimal string (e.g. "0.0001"). */
   rate: string;
-  /** Unique period id, e.g. marketId + ISO period start. */
   periodId: string;
   marketId: string;
 }
 
 export interface FundingRateSource {
-  /**
-   * Return the rate for this market/period window, or null if no rate is
-   * available (oracle down, market not funding-enabled, period already unknown).
-   * Implementations MUST NOT invent a placeholder rate.
-   */
   quote(input: { marketId: string; at: Date }): Promise<FundingRateQuote | null>;
 }
 
 export interface FundingPositionLoader {
-  /** Open futures positions for one market (any user). */
   listOpenForMarket(marketId: string): Promise<readonly FundingOpenPosition[]>;
 }
 
-/**
- * Period ledger — prevents double-settling the same periodId.
- *
- * ADR done bar §5: skips are **recorded** and distinguishable from zero-rate
- * periods. Zero-rate / one-sided books use `markSettled` with `legCount: 0`
- * (period blocked). Oracle-down / empty book use `recordSkip` (audit only —
- * does not block a later settle when a rate appears).
- */
 export type FundingSkipReason = 'no_rate' | 'no_positions';
 
 export type FundingShortfallReason = 'margin_capped' | 'ledger_insufficient_funds';
@@ -121,74 +86,26 @@ export interface UnsettledFundingPeriod {
   readonly rate: string | null;
   readonly frozenAt: Date;
   readonly lastAttemptAt: Date | null;
-  /** True for a pre-0020 ids-only row that has no snapshots and cannot be re-planned safely. */
   readonly unrecoverable?: boolean;
-  /** Position ids stored on an unrecoverable pre-0020 membership row, surfaced for operator alerting. */
   readonly unrecoverableMemberIds?: readonly string[];
 }
 
 export interface FundingPeriodStore {
   isSettled(periodId: string): Promise<boolean>;
   markSettled(periodId: string, meta: { legCount: number; totalPosted: number }): Promise<void>;
-  /**
-   * Freeze period membership + size/notional on first plan for `periodId`.
-   *
-   * First call stores the candidate **snapshots** (id, side, size, entry, user,
-   * margin asset) as the only plan inputs for this period. Later calls return
-   * that frozen set and ignore new candidates and live size changes.
-   *
-   * Required: without id freeze, a mid-gap opener mints a new ledger key (C14).
-   * Without size freeze, a partial close re-plans different amounts under the
-   * same keys — ledger first-wins vs margin re-net (W6/W7 residual).
-   */
   freezeMembership(periodId: string, candidates: readonly FundingOpenPosition[]): Promise<readonly FundingOpenPosition[]>;
-  /**
-   * Freeze the period RATE on first sight of `periodId`; ALWAYS return the first
-   * stored rate, ignoring `rate` on every later call (decimal string, never number).
-   *
-   * Required for the same reason as membership: leg recipe keys are
-   * (period, payer, payee) but their amounts depend on the rate. A replay that
-   * re-asks the oracle after it republished the period (or after a restart lost
-   * its rate book) re-posts leg 1 under the same key with a different amount —
-   * the ledger either keeps r1 while later legs book r2, or refuses the reused
-   * key and the period can never settle.
-   */
   freezeRate(periodId: string, rate: string): Promise<string>;
-  /** The rate already frozen for this period, or null when none has been. Read only; never freezes. */
   peekRate(periodId: string): Promise<string | null>;
-  /**
-   * Record a skip that is NOT a settled zero-leg period.
-   * Optional on older stores — tick still returns skipped; production wires it.
-   */
   recordSkip?(periodId: string, meta: { marketId: string; reason: FundingSkipReason }): Promise<void>;
-  /** Latest skip for a period, if any. Distinguishes skip audit from settled_no_legs. */
   lastSkip?(periodId: string): Promise<{ reason: FundingSkipReason; marketId: string } | null>;
-  /** Settled leg_count when period is settled; null if not settled. */
   settledLegCount?(periodId: string): Promise<number | null>;
-  /** Frozen periods for this market not yet recorded in `funding_periods`, oldest first. */
   listUnsettledForMarket?(marketId: string): Promise<readonly UnsettledFundingPeriod[]>;
-  /** Durable timestamps for a frozen period, used to bound replays after an unknown ledger outcome. */
   getAttemptState?(periodId: string): Promise<{ frozenAt: Date; lastAttemptAt: Date | null } | null>;
-  /** Record the wall-clock time of a posting attempt (initial or after an unknown outcome). */
   markAttempted?(periodId: string, at: Date): Promise<void>;
-  /** Durably record funding shortfalls (margin-capped or ledger-refused) before marking the period settled. */
   recordShortfalls?(shortfalls: readonly FundingShortfallRecord[]): Promise<void>;
-  /** Read recorded funding shortfalls for one period. */
   listShortfalls?(periodId: string): Promise<readonly FundingShortfallRecord[]>;
 }
 
-/**
- * After ledger posts, move the position row with the money.
- *
- * Payers: margin_current -= paid, funding_paid += paid.
- * Payees: funding_paid -= received (receipt goes to available, not re-margin).
- *
- * `periodId` is not decoration. This runs between an idempotent ledger post and
- * the settle marker that stops the tick re-running, so a restart in that gap
- * replays it — and a decrement replayed is a trader's margin charged twice for
- * one funding period. The implementation must be idempotent on
- * (position, period), which is why it is given the period. See 0014.
- */
 export interface FundingMarginApplier {
   applyFundingNets(nets: readonly { positionId: string; paid: Amount }[], periodId: string): Promise<void>;
 }
@@ -197,39 +114,9 @@ export interface FundingTickDeps {
   rates: FundingRateSource;
   positions: FundingPositionLoader;
   periods: FundingPeriodStore;
-  /** The ledger's `postRecipe` door: the tick names `futuresFundingPay` and its inputs, and the ledger builds the post. */
   ledger: RecipePoster;
-  /**
-   * REQUIRED, and the requirement is the fix.
-   *
-   * This was `margins?`, with `if (deps.margins)` at the call site. #1047 made
-   * the applier idempotent on `(position, period)` and closed the double-debit —
-   * but only for a wire that passes one. A wire that omits it skipped the step
-   * entirely and silently: `margin_current` never moved with funding, so close
-   * and liquidation read open-time margin and over-release collateral. That is
-   * the Tier-1 defect #1034 existed to close, reachable again through an
-   * omission the compiler was happy with and nothing logged at boot.
-   *
-   * A runtime throw was the other option and is worse: it fails at the first
-   * funding tick, which may be hours after the deploy that caused it, on a
-   * market that then stops settling. Required in the type fails at build.
-   *
-   * What the type still cannot state: the applier must be IDEMPOTENT on
-   * (position, period), because this call sits between an idempotent ledger post
-   * and the settle marker written after it. `sqlFundingMarginApplier` gets that
-   * from 0014's claim table; a hand-rolled applier that decrements twice is
-   * still a double-debit, so the interface says so above and the memory helper
-   * below models it.
-   */
   margins: FundingMarginApplier;
-  /**
-   * Absolute max |period rate| (TRADE_FUTURES_FUNDING_MAX_ABS_RATE).
-   * REQUIRED on the deps object (may be null = unconfigured).
-   * Null refuses settlement before any ledger post — unpublished bound is not
-   * a silent free pass. No product default invented here (owner residual D2).
-   */
   maxAbsRate: string | null;
-  /** Optional clock for tests. */
   now?: () => Date;
 }
 
@@ -244,9 +131,7 @@ export type FundingTickResult =
       status: 'skipped';
       reason: 'no_rate' | 'already_settled' | 'no_positions' | 'no_legs';
       periodId?: string;
-      /** Shortfalls durably recorded during this tick (including recovered periods). Absent when none. */
       shortfalls?: readonly FundingShortfallRecord[];
-      /** Unrecoverable frozen periods settled as zero to unwedge the market, surfaced for operator alerting. */
       unrecoverablePeriods?: readonly UnrecoverableFundingPeriod[];
     }
   | {
@@ -256,19 +141,11 @@ export type FundingTickResult =
       rate: string;
       legCount: number;
       summary: string;
-      /** Legs the ledger refused for insufficient funds (payer pot below leg amount). Absent when none refused. */
       refusedLegs?: readonly FundingRefusedLeg[];
-      /** All durably recorded shortfalls (margin-capped and ledger-refused) from this tick. Absent when none. */
       shortfalls?: readonly FundingShortfallRecord[];
-      /** Unrecoverable frozen periods settled as zero to unwedge the market, surfaced for operator alerting. */
       unrecoverablePeriods?: readonly UnrecoverableFundingPeriod[];
     };
 
-/**
- * Run one funding settlement tick for a market.
- * Idempotent on periodId via FundingPeriodStore + ledger recipe keys.
- * Recovers any previously frozen unsettled periods for the market before handling the current quote.
- */
 export async function runFundingTick(deps: FundingTickDeps, marketId: string): Promise<FundingTickResult> {
   const at = (deps.now ?? (() => new Date()))();
   const quote = await deps.rates.quote({ marketId, at });
@@ -469,15 +346,6 @@ async function settleFrozenPeriod(
   };
 }
 
-/**
- * Post each planned leg to the ledger.
- *
- * When `allowRefusalSkip` holds (first attempt under this period's keys, or a replay past
- * `POST_IN_FLIGHT_BOUND_SECONDS` since the last unknown outcome), a definite single-attempt
- * `ledger.insufficient_funds` refusal is recorded and skipped instead of throwing part-way,
- * so booked legs still get their margin updates and the period settles cleanly. Retried refusals,
- * replays inside the in-flight bound, and any other error rethrow so the period stays unsettled.
- */
 async function postLegs(
   ledger: RecipePoster,
   legs: readonly FundingLeg[],
@@ -500,7 +368,6 @@ async function postLegs(
   return { posted, refused };
 }
 
-/** Net paid per position: positive = paid out of collateral, negative = received to available. */
 function netFundingPaid(legs: readonly FundingLeg[]): { positionId: string; paid: Amount }[] {
   const byId = new Map<string, Amount>();
   for (const leg of legs) {
@@ -510,11 +377,6 @@ function netFundingPaid(legs: readonly FundingLeg[]): { positionId: string; paid
   return [...byId.entries()].map(([positionId, paid]) => ({ positionId, paid }));
 }
 
-/**
- * D26-P1-T1f done bar: funding is a zero-sum transfer between longs and shorts.
- * Sum of per-position nets MUST be 0 — otherwise the tick would mint or burn
- * collateral. Called on the real tick path before margin apply.
- */
 function assertFundingNetsZero(nets: readonly { positionId: string; paid: Amount }[]): void {
   let sum = 0n;
   for (const n of nets) sum += n.paid;
@@ -523,21 +385,6 @@ function assertFundingNetsZero(nets: readonly { positionId: string; paid: Amount
   }
 }
 
-/** In-memory period store for unit tests and single-process dev. */
-/**
- * In-memory margin applier, with the production idempotency rule modelled.
- *
- * Exists because `margins` is now required, and the honest way to satisfy a
- * required money dependency in a test is a working one, not `{ async
- * applyFundingNets() {} }`. A no-op stub would let a test pass while asserting
- * the opposite of production: it is exactly the shape of the `if (deps.margins)`
- * skip this change removes.
- *
- * Claims `(positionId, periodId)` before applying, the same key and the same
- * order as 0014's claim table, so a replay is a no-op here for the same reason it
- * is a no-op against Postgres. `paidByPosition` lets a test read the effect
- * without a database.
- */
 export function memoryFundingMarginApplier(): FundingMarginApplier & {
   paidByPosition(positionId: string): Amount;
   applied(): ReadonlyArray<{ positionId: string; periodId: string }>;

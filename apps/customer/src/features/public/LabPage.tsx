@@ -1,14 +1,7 @@
-// volt-room: /lab
-// volt-room: /lab/detail/:id
 import { ReadingTemplate, ServiceOffNotice } from '@intafaced/ui/lit/templates';
 import { serviceOffCopy } from '../../shared/service-off';
 import { labCopy } from './lab-copy';
 
-/**
- * /lab and /lab/detail/:id: the Lab's own screen (SP-pages-01), on the reading template. What the Lab holds is an owner
- * decision that has not been recorded, and there is no store of entries, so the page names that reason and lists nothing.
- * It is not the Campaigns room.
- */
 export function LabPage({ detail = false }: { detail?: boolean }) {
   const copy = labCopy.useCopy();
   const off = serviceOffCopy.useCopy();

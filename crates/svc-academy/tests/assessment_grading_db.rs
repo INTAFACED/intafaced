@@ -1,7 +1,3 @@
-//! Grading hand-ins, the grader lease and the bulk grade file, against a real Postgres: the port of
-//! `curriculum/grading.db.test.ts` (AC-assignments-02), assertion for assertion. The course, its outline and the
-//! enrolments are another slice's calls; they are written here as the rows those calls leave. `courseGrades` is the
-//! learner slice's call, so its test stays with that slice.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -124,7 +120,6 @@ impl Open {
     }
 }
 
-/// A free course with text-only assignments (each brief saved), published, with L, M, N and X enrolled.
 fn open_assignment(titles: &[&str]) -> Option<Open> {
     let db = TestDb::migrated()?;
     let mut c = db.client();
@@ -342,7 +337,6 @@ fn a_retry_answers_as_stored_an_override_needs_a_reason_and_a_stale_n_refuses() 
         code_of(grade(&o, &id, G { score: "9", ..g() })),
         "academy.revision_stale"
     );
-    // The same n with another comment is a different grade, not a retry: refused, and the stored one stands.
     assert_eq!(
         code_of(grade(
             &o,
@@ -419,7 +413,6 @@ fn marking_feedback_read_is_recorded_once_and_changes_no_grade() {
         at(&first, "readAt"),
         s(&service_kit::time::Instant(later(5)).iso())
     );
-    // A change of grade after the read is unread again; a read sent for the old event leaves it so.
     grade(
         &o,
         &id,
@@ -441,7 +434,6 @@ fn marking_feedback_read_is_recorded_once_and_changes_no_grade() {
         ),
         (Json::int(2), s("9"), Json::Null)
     );
-    // A brief saved later with other points leaves a grade out of the points it was given against.
     assignments::save(&o.store, item, 1, &brief("5"), A, later(11)).unwrap();
     let third = at(&o.learner_view(L).unwrap(), "grade");
     assert_eq!(
@@ -464,7 +456,6 @@ fn a_bulk_file_grades_good_rows_lists_the_bad_ones_and_the_same_file_again_chang
     let rows = o.rows();
     let two = text(&at(&rows[1], "submissionId"));
     let three = text(&at(&rows[2], "submissionId"));
-    // Learner 2 already has a grade, so changing it needs a reason; B holds Learner 3.
     grade(&o, &two, g()).unwrap();
     grading::open(&o.store, LEASE, &item, &three, B, now()).unwrap();
     let csv = [
@@ -523,7 +514,6 @@ fn a_bulk_file_grades_good_rows_lists_the_bad_ones_and_the_same_file_again_chang
         (s("7.5"), s("Good, clear sizing."))
     );
 
-    // The same file again grades nothing twice and changes nothing while B still holds Learner 3.
     let again = bulk(&csv, later(5));
     assert_eq!(
         (at(&again, "repeated"), at(&again, "changed")),
@@ -543,7 +533,6 @@ fn a_bulk_file_grades_good_rows_lists_the_bad_ones_and_the_same_file_again_chang
             .get(0)
     };
     assert_eq!(events(), 2);
-    // Once B's hold has run out, the same file applies the row refused for it, and only that row.
     let cleared = bulk(&csv, later(16));
     assert_eq!(
         (at(&cleared, "repeated"), at(&cleared, "changed")),
@@ -564,7 +553,6 @@ fn a_bulk_file_grades_good_rows_lists_the_bad_ones_and_the_same_file_again_chang
     assert_eq!(events(), 3);
     assert_eq!(at(&bulk(&csv, later(20)), "changed"), Json::int(0));
 
-    // A fixed file with a reason is a new file: Learner 2's grade changes and keeps its first event.
     let fixed = bulk(
         "learner,score,comment,reason\n2,9,,Re-marked after review\n",
         now(),

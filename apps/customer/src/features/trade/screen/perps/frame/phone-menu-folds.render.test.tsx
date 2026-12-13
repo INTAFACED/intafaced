@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Issue 14399 (S04): on a phone the desk's bar folds into its Desk menu. Choosing Settings there opens the settings
-// window over the desk and folds the menu away, so once the window closes the part tabs are whole again and focus is back
-// on the Desk menu's key, never on a key hidden in the folded menu.
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +7,6 @@ import { DeskSettingsProvider, type DeskSettingsRecord } from '../desk-settings'
 import { TopBar } from './TopBar';
 import { preloadSettingsDialogs } from '../DeskSettings';
 
-// The settings dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
 await preloadSettingsDialogs();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -37,7 +33,6 @@ const parts: Pick<DeskParts, 'status' | 'owner'> = {
 };
 
 beforeEach(() => {
-  // A phone: 390 wide, narrower than the desk's wide bar.
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
     media: query,

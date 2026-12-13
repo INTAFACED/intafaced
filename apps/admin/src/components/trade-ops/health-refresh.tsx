@@ -4,7 +4,6 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@intafaced/ui';
 
-/** Re-reads the page's data from the services (the page is rendered fresh on each visit; this runs it again). Also used as a per-panel retry. */
 export function HealthRefresh({ label = 'Refresh' }: { label?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();

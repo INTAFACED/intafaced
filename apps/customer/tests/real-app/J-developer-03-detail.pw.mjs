@@ -88,8 +88,11 @@ test(`${J} #1 opens /uc/safe/api-keys: every column, a revoked key showing its r
   await page.goto('/uc/safe/api-keys');
   await expect(page.getByRole('heading', { name: 'Keeping a key safe' })).toBeVisible();
   const table = page.getByTestId('api-keys__table');
-  const columns = ['Name', 'Prefix', 'Mode', 'Permissions', 'IP addresses', 'Created', 'Ends', 'Last used', 'State', 'Actions'];
-  await expect(table.getByRole('columnheader')).toHaveText(columns);
+  const columns = ['Name', 'Can do', 'Key', 'Last used', 'Ends', 'State', 'Actions'];
+  await expect(
+    table.getByRole('columnheader'),
+    'prefix and mode share Key, permissions and IPs share Can do, project-state decision PR #4818',
+  ).toHaveText(columns);
   const [stored] = await storedKeys();
   expect(secret?.startsWith(stored.prefix)).toBe(true);
   const row = rows().filter({ hasText: 'reader-1' });
@@ -100,12 +103,12 @@ test(`${J} #1 opens /uc/safe/api-keys: every column, a revoked key showing its r
   expect(stored.scopes.length).toBeGreaterThan(0);
   await expect(row.getByRole('rowheader')).toContainText('reader-1');
   const cells = row.getByRole('cell');
-  await expect(cells.nth(0)).toContainText(stored.prefix);
-  await expect(cells.nth(1)).toHaveText('Live');
-  await expect(cells.nth(2)).toHaveText(stored.scopes.join(', '));
-  await expect(cells.nth(3)).toHaveText('Any address');
-  await expect(cells.nth(5)).toHaveText('No end date');
-  await expect(cells.nth(6)).toHaveText('Not used');
+  await expect(cells.nth(1).locator('code')).toHaveText(stored.prefix);
+  await expect(cells.nth(1).locator('[data-cell="mode"]')).toHaveText('Live');
+  await expect(cells.nth(0).locator('[data-cell="scopes"]')).toHaveText(stored.scopes.join(', '));
+  await expect(cells.nth(0).locator('[data-cell="ips"]')).toHaveText('Any address');
+  await expect(cells.nth(3)).toHaveText('No end date');
+  await expect(cells.nth(2)).toHaveText('Not used');
 
   await row.getByRole('button', { name: 'Revoke' }).click();
   const sheet = page.getByRole('dialog', { name: 'Revoke this key' });

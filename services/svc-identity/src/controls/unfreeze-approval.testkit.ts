@@ -4,11 +4,6 @@ import { SqlActionApprovalStore } from '../auth/action-approval-store.js';
 import { IDENTITY_UNFREEZE_ACTION_TYPE } from '../auth/action-approval-audience.js';
 import { identityUnfreezePayloadHash } from './founder-controls.js';
 
-/**
- * A stored, approved `identity.account_unfreeze` row, made through identity's own approval service: `requesterId`
- * proposes over the account, version and reason, and `approverId` approves the same payload. Returns its id, for an
- * identity restore's `approvalId`. Who may approve is the router's audience check; this is the row a restore spends.
- */
 export async function approvedUnfreeze(
   sql: Sql,
   input: { requesterId: string; approverId: string; userId: string; reason: string; expectedVersion: string },

@@ -1,17 +1,8 @@
-/**
- * Strategy teams (J-algo-dev-08, AL-team-01): a strategy's owner shares it with a teammate under a permission, one edit
- * lock keeps two people from saving over each other, and support reads the source only under the owner's time-boxed
- * grant, each read leaving an audit row.
- *
- * Browser safe. Nothing here is money: every strategy and run stays simulated.
- */
 import { z } from 'zod';
 
-/** What a teammate may do: open it, or open and save it. Live control (stopping a run) is a separate grant. */
 export const QUANT_TEAM_ROLES = ['view', 'edit'] as const;
 export type QuantTeamRole = (typeof QUANT_TEAM_ROLES)[number];
 
-/** The longest support grant the screen offers: a bound on the input, in seconds (one week). */
 export const QUANT_SUPPORT_GRANT_MAX_SECONDS = 604_800;
 export const QUANT_SUPPORT_GRANT_MIN_SECONDS = 30;
 
@@ -24,7 +15,6 @@ export const quantCollaboratorSchema = z.object({
 });
 export type QuantCollaborator = z.infer<typeof quantCollaboratorSchema>;
 
-/** The edit lock as it reads now: who holds it and until when. Lapsed or never taken reads `held: false`. */
 export const quantEditLockSchema = z.object({
   held: z.boolean(),
   holderId: z.string().guid().nullable(),
@@ -47,7 +37,6 @@ export const quantSupportGrantSchema = z.object({
 });
 export type QuantSupportGrant = z.infer<typeof quantSupportGrantSchema>;
 
-/** `team.get`, the owner's view: the collaborators, the lock, the support grants and every support read. */
 export const quantTeamSchema = z.object({
   strategyId: z.string(),
   ownerId: z.string().guid(),
@@ -59,7 +48,6 @@ export const quantTeamSchema = z.object({
 });
 export type QuantTeam = z.infer<typeof quantTeamSchema>;
 
-/** One strategy shared with the caller, as their list shows it. */
 export const quantSharedStrategySchema = z.object({
   strategyId: z.string(),
   ownerId: z.string().guid(),
@@ -70,7 +58,6 @@ export const quantSharedStrategySchema = z.object({
 });
 export const quantSharedListSchema = z.object({ accountId: z.string().guid(), strategies: z.array(quantSharedStrategySchema) });
 
-/** `team.open`: a shared strategy as the teammate reads it, with the newest version's source and the lock. */
 export const quantSharedOpenSchema = z.object({
   strategyId: z.string(),
   ownerId: z.string().guid(),
@@ -85,7 +72,6 @@ export const quantSharedOpenSchema = z.object({
 });
 export type QuantSharedOpen = z.infer<typeof quantSharedOpenSchema>;
 
-/** `ops.strategy.source`, support's read: source only under an active grant, else metadata only. */
 export const quantSupportSourceSchema = z.object({
   strategyId: z.string(),
   ownerId: z.string().guid(),

@@ -1,12 +1,8 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
-/** Ask, or stop asking, for a passkey after the password at sign-in (I-signin-sessions-10). */
 export const IDENTITY_SET_PASSKEY_SECOND_STEP = defineProcedure({
   ...base,
   name: 'identity.setPasskeySecondStep',

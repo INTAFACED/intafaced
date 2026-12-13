@@ -1,10 +1,3 @@
-/**
- * The two outside reads that applying to lead is measured by (CB-copy-12, J-copy-bots-otc-04 #1): whom the person follows
- * now, from svc-trade's own follows and leader directory, and the USDC of the person's own venue account, as the venue
- * reports it. Which venue accounts are the person's: those whose owner wallet signed an action this person prepared
- * through the user-venue door (`PreparedActionStore.ownerSignedAccounts`, as `venue.ownActivity` reads them). Nothing is
- * stored and nothing moves.
- */
 import { ZERO } from '@intafaced/ledger-client/money';
 import { isTestVenue, type UserVenue } from '@intafaced/venue-contracts';
 import type { PreparedActionStore } from '../venue/prepared-action-store.js';
@@ -13,10 +6,8 @@ import type { CopyFollowStore } from './follow-store.js';
 import type { LeaderDirectory } from './leader-directory.js';
 import type { LeadFollowing, LeadVenueRead } from './lead-applications.js';
 
-/** The asset a lead's venue balance is measured in. */
 const LEAD_BALANCE_ASSET = 'USDC';
 
-/** The first leader this person follows and has not left, by its listing; null when they follow no one. */
 export async function leadFollowing(
   deps: { follows: Pick<CopyFollowStore, 'listFollowsByFollower'>; directory: Pick<LeaderDirectory, 'listingName'> },
   userId: string,
@@ -27,14 +18,9 @@ export async function leadFollowing(
   const first = follows[0];
   if (!first) return null;
   const listing = await deps.directory.listingName(first.leaderId);
-  // A follow outlives a listing that was removed: the leader is still followed, and named as no longer listed.
   return listing ?? { leaderRef: null, displayName: 'a leader no longer listed' };
 }
 
-/**
- * The USDC of the person's richest own venue account (main or sub-account), with the venue's as-of time. The door off
- * reads `off`; no account their wallet signed for reads `none`. A venue that does not answer throws.
- */
 export async function leadVenueUsdc(
   deps: { venue: (() => Promise<Pick<UserVenue, 'venue' | 'balances'>>) | null; store: Pick<PreparedActionStore, 'ownerSignedAccounts'> },
   userId: string,

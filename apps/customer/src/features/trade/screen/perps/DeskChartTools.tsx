@@ -42,27 +42,16 @@ import { RdMark } from './redesign/icons';
 import { SwitchRow } from './overlay-parts';
 import { DeskPriceLineRows, DeskPriceLinesDrawn, useDeskPriceLines } from './DeskPriceLines';
 
-/** The perp desk's chart parts: the workbench's studies, drawings and templates, on candles (charts-desk-embed-feed-ops-018). */
 export const PERP_DESK = FEATURESETS['perp-desk'];
-/** The key the desk's studies are kept under on this device (signed out), beside the workbenches' own. */
 const STUDIES_AT = 'perp-desk';
 
 export type DeskChartMenu = 'drawings' | 'studies' | 'compare';
-/** Each menu's width, as `redesign/chart-menus.css` draws it. */
 export const MENU_WIDTH_REM: Record<DeskChartMenu, number> = { drawings: 12.428571429, studies: 25.142857143, compare: 25.142857143 };
-/** How many markets the comparisons search lists at once. */
 const FOUND_MAX = 8;
 
 type Applied =
   { name: string; count: number; placed: number; keptFor: string | null; kept: number } | { refused: TemplateRefusal | 'Not saved' };
 
-/**
- * What the perp desk's chart draws from the chart workbench, each in the redesign's menu opened from the panel's head: the indicators
- * (the workbench's studies bar and chart templates), the comparisons (the workbench's compare tools, the
- * compared markets kept with the account) and the drawing tools with undo (the drawings kept with the account). Every part
- * stays mounted while its menu is closed, so what it draws stays on the chart; a closed menu is only folded away. Escape
- * and a press outside close a menu; the drawing menu stays open over its own chart, where drawing is pressing.
- */
 export function DeskChartTools({
   idPrefix,
   root,
@@ -75,23 +64,15 @@ export function DeskChartTools({
   onClose,
   own,
 }: {
-  /** Each menu's id starts with this (the panel's own `useId`), so two chart panels on one desk never repeat one. */
   idPrefix: string;
-  /** The menus' own layer inside the chart panel, where their lists and the footer's interval list are drawn too. */
   root: React.RefObject<HTMLDivElement | null>;
   host: ChartHost | null;
   bars: readonly Candle[];
   market: DeskMarket;
   markets: readonly DeskMarket[];
   interval: ChartInterval;
-  /** The open menu and where it stands. */
   open: { id: DeskChartMenu; at: CSSProperties } | null;
-  /** Closes it; focus goes back to its key unless told not to (a press elsewhere). */
   onClose: (refocus?: boolean) => void;
-  /**
-   * The chart's own place in the record: its indicators, comparisons and drawings are its own, so two charts of one market
-   * differ. Absent, they are the desk's shared ones, as before each chart kept its own.
-   */
   own?: ChartOwn;
 }) {
   const { t } = perpsChartCopy.useCopy();
@@ -112,13 +93,11 @@ export function DeskChartTools({
   const [nonce, setNonce] = useState(0);
   const [applied, setApplied] = useState<Applied | null>(null);
   const [compareNote, setCompareNote] = useState<string | null>(null);
-  // Percent mode, as the Charts room's Percent box: for this chart while it is drawn, kept across its markets.
   const [percent, setPercent] = useState(false);
   const studiesKey = storeKey(userId, STUDIES_AT);
   const kept = record.status === 'ready' ? record.value : null;
   const { account: studies, refused: studiesRefused } = useDeskStudies(studiesKey, own);
   const ownId = own?.id ?? null;
-  // The drawings this person made on this market in the Charts room show here until the account keeps a set for it.
   const fromRoom = useMemo(() => roomDrawings(userId, symbol), [userId, symbol]);
   const drawnHere = (value: DeskSettingsValue) => drawingsOf(value, symbol, ownId, fromRoom);
   const fromRoomRef = useRef(fromRoom);
@@ -384,7 +363,6 @@ export function DeskChartTools({
   );
 }
 
-/** The compared markets, a press to take one off, then Add symbol with its search. */
 function CompareRows({
   compared,
   others,
@@ -462,7 +440,6 @@ function CompareRows({
   );
 }
 
-/** The redesign's drawing rows, each opening its tools, and where every one of the workbench's tool groups sits. */
 const DRAW_ROWS = [
   { id: 'Lines', mark: 'lines', groups: ['lines', 'channels'] },
   { id: 'Shapes', mark: 'shapes', groups: ['shapes', 'brush'] },
@@ -470,7 +447,6 @@ const DRAW_ROWS = [
   { id: 'Annotations', mark: 'annotations', groups: ['annotation'] },
 ] as const;
 
-/** The drawing menu: the tools by group, the two switches, then, once a tool is picked or a drawing made, what acts on them. */
 function DrawingRows({ api }: { api: DrawingsApi }) {
   const { t } = perpsChartCopy.useCopy();
   const { t: copyD } = drawingsCopy.useCopy();

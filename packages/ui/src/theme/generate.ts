@@ -1,7 +1,3 @@
-/**
- * Writes tokens.css and customer-legacy.css from tokens.ts.
- * Run from packages/ui: `pnpm exec tsx src/theme/generate.ts`
- */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { renderLegacyCss, renderTokensCss } from './tokens.js';

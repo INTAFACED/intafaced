@@ -1,13 +1,3 @@
-//! `deposits.*` (`deposits/deposit-service.ts`, `router.ts` `deposits`): customer crypto deposits. The catalogue,
-//! the addresses and the incoming rows are custody's (svc-pay); this service posts nothing to the ledger and derives no
-//! key. The catalogue is narrowed to svc-ledger's asset registry: a pair is open, and given an address, only while the
-//! registry lists the asset as active, allowing deposits, on that network.
-//!
-//! Extra addresses: besides the first (number 0, which never expires) a person may make more for one asset on one
-//! network, each with an optional label and an expiry `BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS` after it is made, at most
-//! `BANK_DEPOSIT_ADDRESS_CAP` open at once, the first included. Either setting blank refuses before custody is asked.
-//! A number is never reused.
-
 pub mod pay;
 
 use std::collections::BTreeMap;
@@ -27,18 +17,14 @@ use crate::door::Ctx;
 use crate::errors::Refusal;
 use crate::partner::refuse;
 
-/// `BANK_DEPOSIT_ADDRESS_CAP_ENV`.
 pub const CAP_ENV: &str = "BANK_DEPOSIT_ADDRESS_CAP";
-/// `BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS_ENV`.
 pub const EXPIRY_ENV: &str = "BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS";
 const PENDING_CAP: usize = 100;
 const MAX_ADDRESS_INDEX: i32 = 9999;
 const LABEL_MAX: usize = 40;
-/// `PAY_CUSTODY_DEPOSIT_UNSUPPORTED_MAX` and `PAY_CUSTODY_DEPOSIT_UNSUPPORTED_CASE_MAX`.
 const UNSUPPORTED_MAX: usize = 20;
 const UNSUPPORTED_CASE_MAX: usize = 280;
 
-/// What this part holds: the custody port, svc-ledger's registry, and the owner's cap and expiry window as written.
 pub struct Wiring {
     pub custody: Box<dyn Custody>,
     pub registry: Box<dyn Registry>,
@@ -76,7 +62,6 @@ fn invalid(message: impl Into<String>) -> Refusal {
     refuse("bank.deposit_catalogue_invalid", message)
 }
 
-/// `refuseCustody`.
 fn refuse_custody(what: &str) -> Refusal {
     refuse(
         "bank.deposit_custody_unset",
@@ -86,12 +71,10 @@ fn refuse_custody(what: &str) -> Refusal {
     )
 }
 
-/// A port that failed outright: an opaque failure, as a throw in the TypeScript is.
 fn failed(e: String) -> Refusal {
     Refusal::Other(e)
 }
 
-/// One validated network as the catalogue publishes it, in the output's field order.
 struct OpenNetwork {
     id: String,
     label: String,
@@ -111,7 +94,6 @@ struct HaltedView {
     network_id: String,
     label: String,
     halt_note: Option<String>,
-    /// `blockedBy: 'registry'` with the asset's registry state (inner `None`: the registry does not publish it).
     registry: Option<Option<String>>,
 }
 
@@ -135,7 +117,6 @@ fn opt(v: Option<&str>) -> Json {
     v.map_or(Json::Null, Json::str)
 }
 
-/// `optionalText`.
 fn optional_text(value: Option<&str>, max: usize, label: &str) -> Result<Option<String>, Refusal> {
     let Some(value) = value.filter(|v| !v.is_empty()) else {
         return Ok(None);
@@ -149,7 +130,6 @@ fn optional_text(value: Option<&str>, max: usize, label: &str) -> Result<Option<
     Ok(Some(trimmed.to_owned()))
 }
 
-/// `validateUnsupported`.
 fn validate_unsupported(pair: &str, cases: &[String]) -> Result<Vec<String>, Refusal> {
     let refuse_why = |why: String| invalid(format!("Unsupported cases for {pair} {why}"));
     if cases.is_empty() {
@@ -175,7 +155,6 @@ fn validate_unsupported(pair: &str, cases: &[String]) -> Result<Vec<String>, Ref
     Ok(cases.to_vec())
 }
 
-/// `validateNetwork`.
 fn validate_network(
     asset_id: &str,
     n: &pay::Network,
@@ -241,7 +220,6 @@ fn validate_network(
     })
 }
 
-/// `validateCatalogue`.
 fn validate_catalogue(assets: &[pay::Asset]) -> Result<Vec<OpenAsset>, Refusal> {
     if assets.len() > 50 {
         return Err(invalid("Deposit catalogue has more than 50 assets"));
@@ -281,7 +259,6 @@ fn validate_catalogue(assets: &[pay::Asset]) -> Result<Vec<OpenAsset>, Refusal> 
         .collect()
 }
 
-/// `validateHalted`.
 fn validate_halted(
     halted: &[pay::Halted],
     assets: &[OpenAsset],
@@ -331,7 +308,6 @@ fn validate_halted(
         .collect()
 }
 
-/// `registryAllowsDeposit`.
 fn registry_allows(registry: &[RegistryAsset], asset_id: &str, network_id: &str) -> bool {
     registry.iter().find(|r| r.id == asset_id).is_some_and(|a| {
         a.state == "active"
@@ -340,7 +316,6 @@ fn registry_allows(registry: &[RegistryAsset], asset_id: &str, network_id: &str)
     })
 }
 
-/// `readBoth`: the custody catalogue, then the registry. Custody's refusal is the one reported when both fail.
 fn read_both(w: &Wiring) -> Result<(Catalogue, Vec<RegistryAsset>), Refusal> {
     let registry = w.registry.listed();
     let catalogue = w
@@ -402,7 +377,6 @@ fn assets(w: &Wiring) -> Result<Json, Refusal> {
         if networks.is_empty() {
             continue;
         }
-        // An open pair is one the registry allows, so its row is there: the precision Deposit uses is the list's own.
         let precision = row.map_or(0, |r| r.precision);
         open.push(Json::obj([
             ("assetId", Json::str(asset.asset_id)),
@@ -420,7 +394,6 @@ fn assets(w: &Wiring) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `openPair`: the pair as the catalogue publishes it, refused when switched off or the registry does not allow it.
 fn open_pair(w: &Wiring, asset_id: &str, network_id: &str) -> Result<(String, String), Refusal> {
     let (catalogue, registry) = read_both(w)?;
     let assets = validate_catalogue(&catalogue.assets)?;
@@ -465,7 +438,6 @@ fn open_pair(w: &Wiring, asset_id: &str, network_id: &str) -> Result<(String, St
     Ok((asset.asset_id.clone(), network.id.clone()))
 }
 
-/// `validateIssued`.
 fn validate_issued(issued: &Issued) -> Result<(String, Option<String>, Option<String>), Refusal> {
     let address = js_trim(&issued.address);
     if address.is_empty()
@@ -517,7 +489,6 @@ fn first_address(
     .transpose()
 }
 
-/// `address`: idempotent on (user, asset, network); the first address custody returns is the one later calls return.
 fn address(d: &Deps<'_>, user: &str, asset_id: &str, network_id: &str) -> Result<Json, Refusal> {
     let w = &d.wiring.deposits;
     let (asset, network) = open_pair(w, asset_id, network_id)?;
@@ -565,7 +536,6 @@ fn address(d: &Deps<'_>, user: &str, asset_id: &str, network_id: &str) -> Result
     })
 }
 
-/// The list item's columns, with its instants as `toISOString` writes them.
 fn list_columns() -> String {
     format!(
         "asset_id, network_id, address_index, address, memo, qr_payload, label, {}, {}, \
@@ -575,7 +545,6 @@ fn list_columns() -> String {
     )
 }
 
-/// `toListItem`.
 fn to_list_item(r: &postgres::Row) -> Result<Json, StoreError> {
     let maybe = |i: usize| -> Result<Json, StoreError> {
         Ok(opt(r.try_get::<_, Option<String>>(i)?.as_deref()))
@@ -601,7 +570,6 @@ fn to_list_item(r: &postgres::Row) -> Result<Json, StoreError> {
     ]))
 }
 
-/// `parseSetting`: unset, blank, zero or not a whole number up to 9999 is `None`.
 fn parse_setting(raw: Option<&str>) -> Option<i64> {
     let t = js_trim(raw.unwrap_or_default());
     let b = t.as_bytes();
@@ -611,7 +579,6 @@ fn parse_setting(raw: Option<&str>) -> Option<i64> {
     ok.then(|| t.parse().ok()).flatten()
 }
 
-/// `requireSetting`.
 fn require_setting(raw: Option<&str>, env: &str, code: &str, what: &str) -> Result<i64, Refusal> {
     parse_setting(raw).ok_or_else(|| {
         refuse(
@@ -623,7 +590,6 @@ fn require_setting(raw: Option<&str>, env: &str, code: &str, what: &str) -> Resu
     })
 }
 
-/// `cleanLabel`.
 fn clean_label(raw: &Value) -> Result<Option<String>, Refusal> {
     let Some(raw) = raw.as_str() else {
         return Ok(None);
@@ -641,7 +607,6 @@ fn clean_label(raw: &Value) -> Result<Option<String>, Refusal> {
     Ok(Some(label.to_owned()))
 }
 
-/// `addresses`: per pair the first, then the newest first; expired ones included.
 fn addresses(d: &Deps<'_>, user: &str, input: &Value) -> Result<Json, Refusal> {
     let asset = input.get("assetId").as_str().filter(|s| !s.is_empty());
     let network = input.get("networkId").as_str().filter(|s| !s.is_empty());
@@ -676,8 +641,6 @@ fn addresses(d: &Deps<'_>, user: &str, input: &Value) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `createAddress`: one more address for this asset and network, one make at a time per person and pair. If custody
-/// issued and this crashed before storing, the retry asks custody for the same number and stores the address it issued.
 fn create_address(d: &Deps<'_>, user: &str, input: &Value, now: Instant) -> Result<Json, Refusal> {
     let w = &d.wiring.deposits;
     let label = clean_label(input.get("label"))?;
@@ -713,7 +676,6 @@ fn create_address(d: &Deps<'_>, user: &str, input: &Value, now: Instant) -> Resu
         let open_now: i64 = held.try_get(0)?;
         let top: Option<i32> = held.try_get(1)?;
         let first: Option<bool> = held.try_get(2)?;
-        // The first address takes its place in the cap even before it is asked for, since that door is never capped.
         let open = open_now + if first == Some(true) { 0 } else { 1 };
         let index = top.unwrap_or(0).max(0) + 1;
         if open >= cap {
@@ -752,7 +714,6 @@ fn create_address(d: &Deps<'_>, user: &str, input: &Value, now: Instant) -> Resu
             Ok(v) => v,
             Err(r) => return Ok(Err(r)),
         };
-        // Custody's stored expiry is the one that decides a late deposit, so it is the one shown.
         let Some(stored) = issued
             .expires_at
             .as_deref()
@@ -777,7 +738,6 @@ fn create_address(d: &Deps<'_>, user: &str, input: &Value, now: Instant) -> Resu
     })
 }
 
-/// `labelAddress`: set or clear one address's label. The same label twice is one change.
 fn label_address(d: &Deps<'_>, user: &str, input: &Value) -> Result<Json, Refusal> {
     let label = clean_label(input.get("label"))?;
     let asset = input.get("assetId").as_str().unwrap_or_default();
@@ -807,7 +767,6 @@ fn label_address(d: &Deps<'_>, user: &str, input: &Value) -> Result<Json, Refusa
     })
 }
 
-/// `validatePending`.
 fn validate_pending(row: &pay::Pending) -> Result<Json, Refusal> {
     if js_trim(&row.id).is_empty() || row.id != js_trim(&row.id) || utf16(&row.id) > 128 {
         return Err(invalid("Custody pending deposit id is blank"));
@@ -876,7 +835,6 @@ fn whole(v: &Value, default: i64) -> i64 {
         .unwrap_or(default)
 }
 
-/// `list`: the person's own deposit history, newest first, a page with the true total.
 fn list(w: &Wiring, user: &str, input: &Value) -> Result<Json, Refusal> {
     let text = |key: &str| input.get(key).as_str().map(str::to_owned);
     let page = w
@@ -899,7 +857,6 @@ fn list(w: &Wiring, user: &str, input: &Value) -> Result<Json, Refusal> {
     ]))
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let path = ctx.call.path.strip_prefix("deposits.")?;
     let principal = ctx.principal?;

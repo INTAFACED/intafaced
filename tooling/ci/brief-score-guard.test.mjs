@@ -1,5 +1,3 @@
-// Tests for brief-score-guard.mjs: a change to REVIEW.md or READ.md needs its old and new scores in the body.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BRIEF_PATHS, judge } from './brief-score-guard.mjs';
@@ -40,7 +38,6 @@ test('old and new must count the same cases', () => {
 });
 
 test('totals only in a table fail: the guard reads Brief-score lines alone', () => {
-  // #8839's shape (18 Nov): the old and new totals in a table, which a machine line replaces.
   const body = '| Brief | Bad score | Controls passed |\n|---|---|---|\n| REVIEW.md today | **2 of 11** | 9 of 9 |';
   assert.equal(judge([BRIEF_PATHS.review], body).ok, false);
 });

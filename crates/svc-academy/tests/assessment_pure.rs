@@ -1,6 +1,3 @@
-//! The assessment slice's pure parts, held to the TypeScript's own tests: `curriculum/bulk-grade-file.test.ts`,
-//! `curriculum/late-policy.test.ts`, `curriculum/course-gradebook-math.test.ts` and `curriculum/course-quiz-score.test.ts`,
-//! assertion for assertion.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -28,8 +25,6 @@ fn code<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
         other => panic!("{other:?}"),
     }
 }
-
-// ── bulk-grade-file.test.ts ─────────────────────────────────────────────────────────────────────────────────────────
 
 const H: &str = "learner,score,comment,reason";
 
@@ -106,9 +101,7 @@ fn the_grade_file_refuses_another_header_no_rows_or_an_open_quote() {
     }
 }
 
-// ── late-policy.test.ts ─────────────────────────────────────────────────────────────────────────────────────────────
-
-const DUE: i64 = 1_793_620_800_000; // 2026-11-02T12:00:00.000Z
+const DUE: i64 = 1_793_620_800_000;
 const HOUR: i64 = 3_600_000;
 
 fn at(hours_after_due: i64) -> i64 {
@@ -206,8 +199,6 @@ fn late_policy_reads_stored_numerics_back_as_the_contract_strings() {
     assert_eq!(policy_of(None, None), None);
 }
 
-// ── course-gradebook-math.test.ts ───────────────────────────────────────────────────────────────────────────────────
-
 const ONE: i128 = 1_000_000_000_000_000_000;
 
 fn f(score: &str, points: &str) -> i128 {
@@ -264,8 +255,6 @@ fn types_with_an_average_are_weighted_and_thirds_are_cut() {
     assert_eq!(weighted_total(&[(w("1"), None)]), None);
     assert_eq!(format_fraction(f("1", "3")), "0.333333333333333333");
 }
-
-// ── course-quiz-score.test.ts ───────────────────────────────────────────────────────────────────────────────────────
 
 const CHOICES: &str =
     r#"[{"id":"a","text":"A"},{"id":"b","text":"B"},{"id":"c","text":"C"},{"id":"d","text":"D"}]"#;

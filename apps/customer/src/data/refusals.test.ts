@@ -16,11 +16,8 @@ describe('the platform posting freeze on the trade API (DV-errors-02)', () => {
     expect(classifyRefusal(code)).toBe('ordersPaused');
     expect(refusalCopy(code)).toEqual(refusalCopy('trade.orders_paused'));
     expect(refusalCopy(code).title).toBe('Orders are paused right now');
-    // The account's trading restriction keeps its own copy, and so does the ledger's raw code, which rooms other than
-    // trade send.
     expect(classifyRefusal('trade.account_restricted')).toBe('tradingOnHold');
     expect(classifyRefusal('ledger.frozen')).toBe('platformPaused');
-    // The owner's own freeze names itself, never a hold the person must ask support about (J-wallet-13 #2).
     expect(classifyRefusal('identity.account_frozen_self')).toBe('frozenByYou');
     expect(classifyRefusal('trade.account_frozen_self')).toBe('frozenByYou');
     expect(classifyRefusal('agents.identity.owner_frozen_self')).toBe('frozenByYou');
@@ -97,7 +94,6 @@ describe('refusalCopy: the spec table (UI-SPEC §4.3)', () => {
       title: 'Not enough USDT',
       body: 'You have 15.11 USDT available.',
     });
-    // svc-bank's own refusal (crates/svc-bank/src/errors_table.rs) reads the same as the ledger's.
     expect(refusalCopy('bank.insufficient_funds', { asset: 'USDC', available: '2.50' })).toEqual({
       title: 'Not enough USDC',
       body: 'You have 2.50 USDC available.',
@@ -166,7 +162,6 @@ describe('classifyRefusal', () => {
   it("never says the account is held for the ledger's platform-wide pause (I-kyc-compliance-17, ENGINE FRZ-1)", () => {
     const sorted = [...Object.keys(EXACT), ...PREFIXES.map(([prefix]) => prefix)].filter((code) => code.startsWith('ledger.'));
     expect(sorted.length).toBeGreaterThan(0);
-    // Every ledger code the table sorts, the operator freeze writes, and one it has never seen.
     const ledgerCodes = [...sorted, 'ledger.freeze', 'ledger.freeze_attributed', 'ledger.not_seen_before'];
     for (const code of ledgerCodes) expect(classifyRefusal(code), code).not.toBe('accountOnHold');
     expect(classifyRefusal('ledger.frozen')).toBe('platformPaused');

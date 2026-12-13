@@ -25,7 +25,6 @@ type Header =
   | 'hdr_stake';
 type What = 'what_pool' | 'what_position' | 'what_block' | 'what_tx' | 'what_validator';
 
-/** The table a finished page will show. Headers only: a page that waits on a blocker has no rows to invent. */
 const HEADERS: Record<PendingPage, readonly Header[]> = {
   poolNew: ['hdr_pair', 'hdr_liquidity'],
   poolDetail: ['hdr_pair', 'hdr_liquidity', 'hdr_time'],
@@ -44,10 +43,6 @@ const WHAT: Partial<Record<PendingPage, What>> = {
 const ROOM_KEY = { dex: 'roomDex', chain: 'roomChain', protocol: 'roomProtocol', wallet: 'roomWallet' } as const;
 const ROOM_HOME: Record<Web3Room, string> = { dex: '/dex', chain: '/chain', protocol: '/protocol', wallet: '/wallet' };
 
-/**
- * A Web3 route whose data source is not built yet. It keeps its full layout and says which blocker stands in front of it
- * (`data-blocker`). A malformed id is answered `protocol.not_found` instead of looking anything up.
- */
 export function PendingRoute({
   room,
   page,
@@ -58,7 +53,6 @@ export function PendingRoute({
   room: Web3Room;
   page: PendingPage;
   blocker: PendingBlocker;
-  /** The id from the address bar, shown back as text. */
   param?: string;
   valid: boolean;
 }) {
@@ -108,7 +102,6 @@ export function PendingRoute({
 
 const ROOT_OF = /^\/(dex|chain|protocol|wallet)(?:\/|$)/;
 
-/** A path under a Web3 room that no route claims: the room's own not-found page with a way back, never an empty page. */
 export function NotFoundRoute({ path }: { path: string }) {
   const { language } = usePreferences();
   const { t } = copy.forLocale(language);

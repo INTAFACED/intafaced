@@ -1,10 +1,3 @@
-//! The video compose pins: `video/compose-pin.test.ts`, `video/video-s3-region-compose-pin.test.ts`,
-//! `video/video-url-ttl-compose-pin.test.ts` and `video/video-watch-threshold-compose-pin.test.ts`.
-//!
-//! The compose file is the same file the crate will be deployed with, so its lines are read here as the TypeScript reads
-//! them. The TypeScript's checks on `env.ts` source text ("defaults to `''`, never `us-east-1` or `300`") hold the
-//! meaning "a blank owner value loads as unset, never as an invented default"; here that is asserted on what the
-//! crate's loader (`env::load`) actually loads, and on the signing code refusing by name.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -25,7 +18,6 @@ fn compose() -> String {
     .unwrap()
 }
 
-/// `composeServiceBlock(source, name)`: the service's lines, up to the next service.
 fn block(source: &str, name: &str) -> String {
     let lines: Vec<&str> = source.split('\n').collect();
     let start = lines
@@ -44,7 +36,6 @@ fn block(source: &str, name: &str) -> String {
     out.join("\n")
 }
 
-/// Lines that are exactly `<key>: <value>` after indentation.
 fn lines_of(source: &str, key: &str, value: &str) -> usize {
     source
         .lines()
@@ -85,8 +76,6 @@ fn signing_source() -> String {
     ))
     .unwrap()
 }
-
-// ── video/compose-pin.test.ts ───────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn the_loader_defaults_every_video_key_empty() {
@@ -139,8 +128,6 @@ fn academy_minio_is_profile_gated_default_off_not_livekit() {
             && t.to_lowercase().contains("livekit")
     }));
 }
-
-// ── video/video-s3-region-compose-pin.test.ts and video/video-url-ttl-compose-pin.test.ts ───────────────────────────
 
 #[test]
 fn the_region_and_the_ttl_are_one_empty_pass_through_in_the_svc_academy_block_only() {
@@ -257,8 +244,6 @@ fn an_unset_blank_or_whitespace_ttl_is_unpublished_zero_refuses_and_an_explicit_
         Some(&Json::int(120))
     );
 }
-
-// ── video/video-watch-threshold-compose-pin.test.ts ─────────────────────────────────────────────────────────────────
 
 #[test]
 fn the_watch_threshold_passes_through_empty_and_no_duration_is_baked() {

@@ -7,10 +7,6 @@ import { readRestoreRoom } from '@/lib/restore/read';
 import { restoreWritesParked } from '@/lib/restore/treasury';
 import '@/components/desk.css';
 
-/**
- * Joint restore desk (OPS-ledger-desk-05): backups, recorded stamps, restore runs, the joint watermark and the ordered steps. Every
- * part is read on its own and fails on its own.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function RestorePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

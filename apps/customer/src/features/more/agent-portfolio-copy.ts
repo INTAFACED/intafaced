@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of an own agent's Portfolio page: the Portfolio planner's rebalance proposals, approved or rejected (J-agents-18 #1 #2). */
 const en = {
   title: 'Portfolio planner',
   intro:

@@ -3,22 +3,16 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// J-wallet-09 #3: after the person's deposit, the room says the venue credited it only when the venue's own record of
-// THAT transfer says so. The free balance also rises when an order's lock is released, a fill lands or an earlier
-// deposit is credited, so a rise in it is never taken as this deposit's credit.
 const OWNER = `0x${'1'.repeat(40)}`;
 const HASH = `0x${'d'.repeat(64)}`;
 const venue = vi.hoisted(() => ({
   free: '100',
   row: null as null | 'confirming' | 'credited',
   balanceReads: 0,
-  /** The venue credits the deposit (100 free becomes 125) right after the next balance read: between the room's reads. */
   creditBetweenReads: false,
-  /** What the venue shows once the wallet has sent the transfer. */
   afterSend: { free: '100', row: null as null | 'confirming' | 'credited' },
 }));
 
-/** The room's waits between reads: each is let go by the test, one round at a time. */
 const waits = vi.hoisted(() => ({ pending: [] as (() => void)[] }));
 vi.mock('@intafaced/contracts/sleep', () => ({ sleep: () => new Promise<void>((resolve) => waits.pending.push(resolve)) }));
 vi.mock('../../session', async (original) => ({
@@ -156,7 +150,6 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-/** Lets the room's next wait end, and returns once it has read the venue's balance again. */
 async function round() {
   await vi.waitFor(() => expect(waits.pending.length).toBeGreaterThan(0));
   const reads = venue.balanceReads;
@@ -184,7 +177,6 @@ async function depositTwentyFive() {
 
 describe('the room calls a deposit credited only from the venue’s record of it', () => {
   it('a free balance risen by more than the deposit while the venue still confirms it is not called credited', async () => {
-    // An order of 100 cancelled meanwhile: free reads 200, well over 100 + 25, while the deposit is still confirming.
     venue.afterSend = { free: '200', row: 'confirming' };
     await depositTwentyFive();
     const waiting = 'Your wallet sent 25 TEST USDC to the venue. Waiting for the venue to credit it.';
@@ -199,8 +191,6 @@ describe('the room calls a deposit credited only from the venue’s record of it
   });
 
   it('a credit landing between the room’s two reads leaves the figure the venue holds after it, never the one before (J-wallet-09 #3, #14300)', async () => {
-    // The venue confirms the deposit, then credits it in the same round the room reads: the figure read first in that
-    // round says 100, the list read after it says credited. The figure on screen once the room stops must be 125.
     venue.afterSend = { free: '100', row: 'confirming' };
     await depositTwentyFive();
     await round();
@@ -209,7 +199,6 @@ describe('the room calls a deposit credited only from the venue’s record of it
     for (let i = 0; i < 3 && note() !== credited; i += 1) await round();
     expect(note()).toBe(credited);
     expect(host.querySelector('[data-testid="venue-balance"]')?.textContent).toBe('125 TEST USDC');
-    // The room has stopped following: no further round reads the figure again.
     expect(waits.pending).toHaveLength(0);
   });
 

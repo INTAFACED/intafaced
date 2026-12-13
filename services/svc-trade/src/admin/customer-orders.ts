@@ -1,17 +1,3 @@
-/**
- * One customer's orders for the console's customer record (OPS-founder-01, J-ops-console-02 #3: the trade tab).
- *
- * Read only: the orders the customer's own list shows, newest first, each in the support trade summary's narrowed view
- * (`toSupportOrder`: id, market, side, type, status, quantity, filled, limit price, reject code, when). No fill price, fee,
- * client order id or position is added. The operator needs the desk read scope (`admin:read`) and the customer lookup
- * scope (`support:lookup`), as the copy, bots and OTC lookup does.
- *
- * Audited like that lookup: one `trade.operator_audit` row (kind `customer_orders.read`) in the same repeatable-read
- * transaction as the read, written before anything is returned, with an id derived from operator, customer, page size and
- * the read's instant. When the row cannot be written nothing is served.
- *
- * The page size is the caller's, 1 to 200, never defaulted. `truncated` says an older order exists beyond the page.
- */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
@@ -22,7 +8,6 @@ import { requireOperator, writeOperatorAudit } from './common.js';
 
 const CUSTOMER_ORDERS_AUDIT_KIND = 'customer_orders.read' as const;
 
-/** The audit id of one read: a UUID derived from what the read was, never random. */
 function customerOrdersAuditId(input: { operatorId: string; userId: string; limit: number; readAt: string }): string {
   const key = [CUSTOMER_ORDERS_AUDIT_KIND, input.operatorId, input.userId, String(input.limit), input.readAt].join('|');
   const bytes = Buffer.from(createHash('sha256').update(key).digest().subarray(0, 16));

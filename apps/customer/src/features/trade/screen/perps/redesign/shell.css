@@ -521,8 +521,9 @@
   font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
+/* S01 sets the equity straight under the title (their letters' tops 25.5 apart) and the change 36.5 under the equity. */
 :where(.rd) .account-balance {
-  margin-block-start: 0.571428571rem;
+  margin-block-start: 0;
   padding: 0 1rem;
   font-size: var(--lit-type-pane-size);
   line-height: 1.714285714rem;
@@ -534,7 +535,7 @@
   display: flex;
   align-items: center;
   gap: 0.357142857rem;
-  margin-block-start: 0;
+  margin-block-start: 0.642857143rem;
   padding: 0 1rem;
   font-size: var(--lit-type-body-size);
   line-height: 1.714285714rem;
@@ -1066,7 +1067,8 @@
   display: flex;
   flex-direction: column;
   width: 27.142857143rem;
-  max-height: 70vh;
+  /* It ends above the bars over the window's foot (a phone's dock): its options are never pressed through them. */
+  max-height: min(70vh, var(--lo-room, 70vh));
   padding: 0.714285714rem;
   overflow: hidden;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 26%, var(--lit-solid-bg));

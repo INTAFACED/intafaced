@@ -5,10 +5,6 @@ import { VerifyFirstNote } from './verify-first';
 import { uiCopy, uiMessage } from './ui-copy';
 import { refusalCopy } from '../data/refusals';
 import { canTryAgain, failureRawCode } from './failure-words';
-/**
- * A titled panel in the lit kit: a section with its heading (level 2) and its tools on one line, then its body. `live`
- * marks a streaming panel (`data-live`), as the older kit's panel did.
- */
 export function Panel({
   title,
   actions,
@@ -103,7 +99,6 @@ export function EmptyState({ title, children, action }: { title: ReactNode; chil
 export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
   const { Copy, languageFor, requestedLocale } = uiCopy.useCopy();
   if (isServiceNotConnected(result.code)) {
-    // The gateway's own text is never shown for this answer: say plainly that the service is not connected here.
     return (
       <div data-testid="failure" className="lt-refusal" role="status">
         <h3 className="lt-refusal-title">
@@ -118,9 +113,7 @@ export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>,
   if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
   const rawCode = failureRawCode(result);
   if (rawCode && !result.messageCopy) {
-    // Customers never read a raw code: use the same plain sentences the other rooms use for typed refusals.
     const words = refusalCopy(result.code ?? rawCode);
-    // A write that may have gone through is never called refused or unchanged; the code only gives the support reference.
     const uncertain = result.reason === 'uncertain';
     return (
       <div data-testid="failure" className="lt-refusal" role={uncertain ? 'alert' : 'status'}>
@@ -163,7 +156,6 @@ export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>,
     </div>
   );
 }
-/** Data on its way. `room`: a room's code is still arriving, so the brand's iris turns instead of the dot. */
 export function Loading({ label, room }: { label?: ReactNode; room?: boolean }) {
   const { Copy } = uiCopy.useCopy();
   return (

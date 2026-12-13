@@ -4,9 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 13830: /trade/positions opens the desk on its Positions panel's All venues, which on Trade sits in the redesign's
-// narrow last column (S01). At 1440x900 each row's market is its first cell, whole inside the table's region as it opens,
-// on one line: the table scrolls sideways for the rest (J-derivatives-05 #1).
 test('desk at 1440x900: All venues in Trade’s narrow column shows each row’s market first, in view, on one line', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {

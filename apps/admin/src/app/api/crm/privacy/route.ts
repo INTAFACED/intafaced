@@ -88,7 +88,6 @@ export async function GET(request: Request) {
       if (Object.keys(raw).some((key) => !['intentId', 'canonicalContactId'].includes(key)))
         throw new AdminSessionError('admin.crm_input', 400);
       const { canonicalContactId } = input(crmErasurePreviewInputSchema, { canonicalContactId: raw.canonicalContactId });
-      // The BFF retains canonical binding for known intents; OPS receives exactly one strict selector.
       const selection = input(crmErasureStatusInputSchema, 'intentId' in raw ? { intentId: raw.intentId } : { canonicalContactId });
       const receipt = output(
         crmErasureStatusSchema,
@@ -141,7 +140,6 @@ export async function POST(request: Request) {
       input: input(crmErasureAdvanceInputSchema, body.input),
       ...input(crmErasurePreviewInputSchema, { canonicalContactId: body.canonicalContactId }),
     };
-    // Any current founder may advance. requestedBy belongs to the original intent, not the advancing actor.
     const before = output(
       crmErasureStatusSchema,
       await founderEdgeRecordCall(

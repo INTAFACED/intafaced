@@ -1,8 +1,3 @@
-//! The lobbies' pure parts and outside clients, ported from the TypeScript's unit tests: `access/room-access.test.ts`,
-//! `access/max-room-capacity.test.ts`, `list-remaining-sql-lists-limit-unset.test.ts` (rooms and sessions),
-//! `host-rights.test.ts`, `host-rights-keys.test.ts`, `stake-source.test.ts`, `stake-source-keys.test.ts`,
-//! `stream/provider.test.ts`, `stream/video-park.test.ts`, `spatial/scene.test.ts`, `spatial/scene-state.test.ts`,
-//! `spatial/edit-policy.test.ts`, `spatial/session-fingerprint.test.ts` and `spatial/update-scene-policy.test.ts`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -54,8 +49,6 @@ fn message(r: &Refusal) -> &str {
     }
 }
 
-// ── access/room-access.test.ts ───────────────────────────────────────────────────────────────────────────────────
-
 fn room(access: Access, min_stake: Amount, capacity: i64) -> RoomTerms {
     RoomTerms {
         access,
@@ -96,7 +89,6 @@ fn a_free_room_admits_while_there_is_room_and_refuses_at_or_over_capacity() {
         )),
         Some("academy.room_full")
     );
-    // Occupancy above capacity is a room that shrank, not a room with space.
     assert_eq!(
         refused_code(seat::decide_seat(
             room(Access::Free, Amount::ZERO, 2),
@@ -183,7 +175,7 @@ fn the_host_is_admitted_to_a_full_staked_or_invite_room() {
 
 #[test]
 fn an_invitation_is_live_until_the_instant_it_expires() {
-    let now = Instant(1_782_864_000_000); // 2026-07-01T00:00:00.000Z
+    let now = Instant(1_782_864_000_000);
     assert!(!seat::invite_is_live(None, now));
     assert!(seat::invite_is_live(Some(None), now));
     assert!(seat::invite_is_live(
@@ -233,8 +225,6 @@ fn the_seat_cards_stay_consistent() {
     assert!(seat::ROOM_ACCESS_KINDS.contains(&"invite"));
 }
 
-// ── access/max-room-capacity.test.ts ─────────────────────────────────────────────────────────────────────────────
-
 struct Perks(bool);
 impl HostRights for Perks {
     fn perks_of(&self, _: &str) -> Result<Json, Refusal> {
@@ -264,7 +254,6 @@ fn desk() -> NewRoom {
 
 #[test]
 fn create_room_refuses_an_unpublished_ceiling_and_host_rights_gate_first() {
-    // The database must not be reached: a store that refuses every query would answer a 500, not these codes.
     let store = Store::Down("sql must not run when capacity is unpublished".to_owned());
     let mut ports = Ports::unwired();
     ports.host_rights = Box::new(Perks(true));
@@ -313,7 +302,6 @@ fn a_published_ceiling_is_an_integer_from_1_to_100000_and_is_never_clamped() {
         published_max_room_capacity(Some(&Json::Number(100_000.0))).unwrap(),
         100_000
     );
-    // Over the ceiling refuses full; a staked room needs a threshold above zero; both before any query.
     let store = Store::Down("sql must not run".to_owned());
     let mut ports = Ports::unwired();
     ports.host_rights = Box::new(Perks(true));
@@ -348,7 +336,6 @@ fn a_published_ceiling_is_an_integer_from_1_to_100000_and_is_never_clamped() {
             .unwrap_err();
         assert_eq!(code(&staked), "academy.stake_required");
     }
-    // With every check passed the insert is attempted (and the down store refuses it).
     assert!(matches!(
         l.create_room(&NewRoom {
             capacity: 10.0,
@@ -358,8 +345,6 @@ fn a_published_ceiling_is_an_integer_from_1_to_100000_and_is_never_clamped() {
         Refusal::Internal { .. }
     ));
 }
-
-// ── list-remaining-sql-lists-limit-unset.test.ts (rooms and sessions) ─────────────────────────────────────────────
 
 #[test]
 fn an_unset_rooms_or_sessions_limit_refuses_by_name_and_a_published_one_is_cut_to_200() {
@@ -390,7 +375,6 @@ fn an_unset_rooms_or_sessions_limit_refuses_by_name_and_a_published_one_is_cut_t
             200
         );
     }
-    // The limit is checked before the query, and a published one reaches it.
     let store = Store::Down("down".to_owned());
     let ports = Ports::unwired();
     let l = Lobbies {
@@ -417,8 +401,6 @@ fn an_unset_rooms_or_sessions_limit_refuses_by_name_and_a_published_one_is_cut_t
         Refusal::Internal { .. }
     ));
 }
-
-// ── The fake wire ────────────────────────────────────────────────────────────────────────────────────────────────
 
 type Answer = Box<dyn Fn(&HttpRequest) -> Result<HttpResponse, FetchError> + Send + Sync>;
 
@@ -470,7 +452,6 @@ fn legacy(audience: &str) -> CallSigner {
     CallSigner::new("svc-academy", audience, SECRET, None)
 }
 
-/// `verifyServiceHeaders(seen, SECRET, { rawBody: empty, mode: 'require' })`.
 fn verified_v2(req: &HttpRequest) -> Result<String, &'static str> {
     let incoming = Incoming {
         method: &req.method,
@@ -495,8 +476,6 @@ fn is_hex64(v: Option<&str>) -> bool {
 fn perks_body(host: bool) -> String {
     Perks(host).perks_of("").unwrap().compact()
 }
-
-// ── host-rights.test.ts ──────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn the_perk_decides_and_rank_zero_refuses() {
@@ -600,8 +579,6 @@ fn the_host_rights_cards_stay_consistent() {
     assert_eq!(clients::host_rights_export_line(&allowed), "1,1");
 }
 
-// ── stake-source.test.ts ─────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn the_stake_read_signs_a_bodyless_get_with_v2_headers_bound_to_empty_bytes() {
     let fetch = FakeFetch::status(200, r#"{"staked":"0"}"#);
@@ -664,8 +641,6 @@ fn the_stake_read_fails_closed_with_its_own_words() {
     );
 }
 
-// ── host-rights-keys.test.ts and stake-source-keys.test.ts (`keyCases`) ───────────────────────────────────────────
-
 fn keys(seed: u8) -> (Vec<KeyringEntry>, String) {
     use ed25519_dalek::SigningKey;
     use ed25519_dalek::pkcs8::EncodePrivateKey as _;
@@ -705,7 +680,6 @@ fn judged(
 
 fn key_cases(audience: &str, call: &dyn Fn(CallSigner, Arc<FakeFetch>)) {
     let path_of = |req: &HttpRequest| url::Url::parse(&req.url).unwrap().path().to_owned();
-    // Without a signing key the call is signed with the shared secret as before.
     let fetch = FakeFetch::status(200, "{}");
     call(
         CallSigner::new("svc-academy", audience, SECRET, None),
@@ -741,7 +715,6 @@ fn key_cases(audience: &str, call: &dyn Fn(CallSigner, Arc<FakeFetch>)) {
             .unwrap()
             .with_boot_second(0);
         if mode == Mode::Dual {
-            // The callee names the caller from the key, and the shared secret rides along.
             assert_eq!(header(req, "x-intafaced-service"), Some("svc-academy"));
             let auth = judged(req, &path_of(req), "GET", &verifier, Mode::Dual);
             assert_eq!(
@@ -749,7 +722,6 @@ fn key_cases(audience: &str, call: &dyn Fn(CallSigner, Arc<FakeFetch>)) {
                 (Some("svc-academy"), Some("keypair"), None)
             );
         } else {
-            // Only the key signature is sent, and a keypair-only callee accepts it.
             assert_eq!(header(req, "x-intafaced-service"), None);
             assert_eq!(header(req, "x-intafaced-service-sig"), None);
             let auth = judged(req, &path_of(req), "GET", &verifier, Mode::Keypair);
@@ -757,7 +729,6 @@ fn key_cases(audience: &str, call: &dyn Fn(CallSigner, Arc<FakeFetch>)) {
                 (auth.service.as_deref(), auth.scheme),
                 (Some("svc-academy"), Some("keypair"))
             );
-            // A signed call moved to another path or method is refused.
             let fresh = ServiceVerifier::new(audience, &ring, now_seconds)
                 .unwrap()
                 .with_boot_second(0);
@@ -790,8 +761,6 @@ fn the_stake_read_is_signed_with_svc_academys_own_key() {
         let _ = HttpStake::new("http://token.test", signer, fetch).stake_of("u-1");
     });
 }
-
-// ── stream/provider.test.ts and stream/video-park.test.ts ─────────────────────────────────────────────────────────
 
 #[test]
 fn the_null_provider_refuses_rather_than_fabricates() {
@@ -865,12 +834,10 @@ fn livekit_uses_the_room_service_and_signs_a_real_join_token() {
         r#"{"iss":"API123","sub":"u1","iat":1795046400,"nbf":1795046400,"exp":1795047000,"jti":"00000000-0000-4000-8000-000000000000","video":{"roomJoin":true,"room":"session-1","canPublish":true,"canSubscribe":true,"canPublishData":true}}"#
     );
     assert_eq!(credential.expires_at, Instant(fixed_now().0 + 600_000));
-    // The signature is HS256 over the first two parts with the API secret.
     let (body, sig) = credential.token.rsplit_once('.').unwrap();
     let mut mac = Hmac::<Sha256>::new_from_slice(b"secret").unwrap();
     mac.update(body.as_bytes());
     assert_eq!(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()), sig);
-    // The header is `{"alg":"HS256","typ":"JWT"}`; an attendee cannot publish.
     assert_eq!(
         body.split('.').next().unwrap(),
         URL_SAFE_NO_PAD.encode(r#"{"alg":"HS256","typ":"JWT"}"#)
@@ -1000,8 +967,6 @@ fn livekit_is_built_only_from_its_url_and_keys_and_is_never_reported_usable() {
     );
 }
 
-// ── spatial/scene.test.ts ────────────────────────────────────────────────────────────────────────────────────────
-
 fn v(text: &str) -> Value {
     Value::from_json(&json::parse(text).unwrap())
 }
@@ -1101,8 +1066,6 @@ fn the_scene_cards_count_without_inventing() {
     assert_eq!(scene::SCENE_VERSION, 1);
 }
 
-// ── spatial/scene-state.test.ts ──────────────────────────────────────────────────────────────────────────────────
-
 const POPULATED: &str = r#"{"version":1,"stage":{"width":800,"height":600},"avatars":[{"id":"a1","participantId":"seat-1","position":{"x":10,"y":20}}]}"#;
 
 #[test]
@@ -1191,8 +1154,6 @@ fn an_empty_scene_is_refused_by_name_as_a_room() {
     };
     assert_eq!(scene::require_populated_scene(&p), Ok(&p));
 }
-
-// ── spatial/edit-policy.test.ts, session-fingerprint.test.ts, update-scene-policy.test.ts ─────────────────────────
 
 fn name(w: &Write) -> Option<&'static str> {
     scene::refuse_name(w)
@@ -1350,7 +1311,6 @@ fn the_read_fingerprint_is_the_token_the_write_checks() {
     else {
         panic!()
     };
-    // Stored as jsonb (keys reordered by length), read back: the same token.
     let stored = v(
         r#"{"stage":{"width":20,"height":20},"avatars":[{"id":"a1","position":{"x":1,"y":2},"participantId":"p1"}],"version":1}"#,
     );
@@ -1377,7 +1337,6 @@ fn the_read_fingerprint_is_the_token_the_write_checks() {
         name(&scene::decide_host_scene_write(&written, &wider, None)),
         Some(scene::FINGERPRINT_REQUIRED)
     );
-    // An unreadable `{}` is the empty scene before the decision.
     assert!(!is_ok(&scene::parse_scene(&v("{}"))));
     assert!(matches!(
         scene::decide_host_scene_write(
@@ -1387,13 +1346,4 @@ fn the_read_fingerprint_is_the_token_the_write_checks() {
         ),
         Write::Ok { .. }
     ));
-}
-
-/// A stake source that is never asked: the lobbies above never needed one.
-#[allow(dead_code, reason = "kept to show the port's shape in one place")]
-struct NoStake;
-impl Stake for NoStake {
-    fn stake_of(&self, _: &str) -> Result<Amount, Refusal> {
-        panic!("not asked")
-    }
 }

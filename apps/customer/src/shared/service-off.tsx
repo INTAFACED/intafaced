@@ -1,10 +1,8 @@
 import { NOT_CONNECTED_CODES, ServiceOffNotice as KitServiceOffNotice, type NotConnectedCode } from '@intafaced/ui/lit/templates';
 import { defineCopy } from './i18n';
 
-// The allowlist codes and the notice itself live in the kit (`@intafaced/ui/lit/templates`); this file holds its copy and fills the sentence in.
 export { NOT_CONNECTED_CODES, type NotConnectedCode };
 
-// The copy rule on the allowlist: name the outside dependency and state the present fact, never a promise.
 export const serviceOffCopy = defineCopy(
   'service-off',
   {
@@ -80,11 +78,6 @@ export const serviceOffCopy = defineCopy(
   },
 );
 
-/**
- * The one service-off notice of the shell (HM-shell-03), drawn by the kit's template state: "<Action> needs <dependency>. It is switched off in this build.", with
- * the allowlist code in the page and in `data-not-connected` for the proof crawler. `action` is the caller's own words for what
- * was pressed, already in the reader's language ("Registering this device", "Stake").
- */
 export function ServiceOffNotice({
   code,
   action,
@@ -94,7 +87,6 @@ export function ServiceOffNotice({
   code: NotConnectedCode;
   action: string;
   className?: string;
-  /** `note` where the notice is the reason beside a disabled control, as the room's other reasons are. */
   role?: 'note' | 'status';
 }) {
   const { t } = serviceOffCopy.useCopy();

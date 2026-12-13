@@ -1,9 +1,3 @@
-/**
- * One of a person's own API keys, for svc-trade (`POST /internal/agent-keys/read`, `agentKeyReadSchema`; J-agents-21 #6).
- * Before svc-trade binds a key to an agent account it asks here that the key is the person's own, of kind `agent`, live,
- * and what scopes it holds. Asked with the person's id: another person's key answers `none`, as a key that does not exist
- * does, so nothing confirms that someone else's key exists. Only the services listed may ask. Nothing is written.
- */
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from 'postgres';
 import type { AgentKeyCalls, AgentKeyRead, ServiceBodyBindMode } from '@intafaced/contracts';
@@ -17,8 +11,7 @@ import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 import { apiKeyExpired } from './expire-api-key.js';
 import { ApiKeyCallsError, listApiKeyCalls } from './api-key-calls.js';
 
-/** The services allowed to read a person's key for an agent account. */
-export const AGENT_KEY_READERS: ReadonlySet<string> = new Set(['svc-trade']);
+const AGENT_KEY_READERS: ReadonlySet<string> = new Set(['svc-trade']);
 
 export async function readAgentKey(sql: Sql, userId: string, keyId: string): Promise<AgentKeyRead> {
   const rows = await sql<Array<{ id: string; kind: string; scopes: string[]; revoked: boolean; expires_at: Date | null }>>`
@@ -35,10 +28,6 @@ export async function readAgentKey(sql: Sql, userId: string, keyId: string): Pro
   };
 }
 
-/**
- * One of the person's own keys' call log, for the assistant connection's Activity (J-agents-21 #11; `AGENT_KEY_CALLS_PATH`):
- * the same rows the owner reads with `developerKeys.calls`. Anyone else's key answers `none`.
- */
 export async function readAgentKeyCalls(sql: Sql, userId: string, keyId: string, limit: number): Promise<AgentKeyCalls> {
   try {
     const log = await listApiKeyCalls(sql, userId, { keyId, limit });
@@ -74,7 +63,6 @@ export function registerAgentKeyReadRoute(
   });
 }
 
-/** `POST /internal/agent-keys/calls`: the key's call log, for the services in `AGENT_KEY_READERS` only. */
 export function registerAgentKeyCallsRoute(
   app: FastifyInstance,
   opts: {

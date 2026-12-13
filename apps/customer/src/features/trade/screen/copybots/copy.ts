@@ -1,8 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4); other languages fall back to English. The key is the English text.
-// Generated from the strings the Copy and Bots rooms pass to t(): run `node gen-copy.mjs` after adding one.
-// Money words only: no internal terms, no raw service codes (refusals come from refusals.ts).
 const messages = {
   '1 h': '1 h',
   '1000 is 10%': '1000 is 10%',
@@ -26,6 +23,8 @@ const messages = {
   'A saved strategy in Quant Studio': 'A saved strategy in Quant Studio',
   'A share of subscribers’ profit. Not allowed on this platform.': 'A share of subscribers’ profit. Not allowed on this platform.',
   'A strategy can’t trade live. It runs on paper.': 'A strategy can’t trade live. It runs on paper.',
+  'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.':
+    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.',
   'About this leader': 'About this leader',
   Action: 'Action',
   Active: 'Active',
@@ -132,6 +131,8 @@ const messages = {
   Closed: 'Closed',
   'Closed pairs': 'Closed pairs',
   Closing: 'Closing',
+  'Closing everything needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.':
+    'Closing everything needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
   'Coin {n}': 'Coin {n}',
   'Coin {n} in the basket': 'Coin {n} in the basket',
   'Coin {n}: the lowest price must be below the highest price.': 'Coin {n}: the lowest price must be below the highest price.',
@@ -504,6 +505,8 @@ const messages = {
   'Open the lead trading screen': 'Open the lead trading screen',
   'Open the share page': 'Open the share page',
   Opened: 'Opened',
+  'Opening an agent account needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.':
+    'Opening an agent account needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
   'Optional. A buy slice never pays more than this.': 'Optional. A buy slice never pays more than this.',
   'Optional. A sell slice never takes less than this.': 'Optional. A sell slice never takes less than this.',
   'Optional. Copying resumes the next day once reached.': 'Optional. Copying resumes the next day once reached.',
@@ -619,7 +622,6 @@ const messages = {
   Sell: 'Sell',
   'Sells the {amount} still open in {market} at the market price. The follow carries on.':
     'Sells the {amount} still open in {market} at the market price. The follow carries on.',
-  'Send without confirming': 'Send without confirming',
   Sending: 'Sending',
   'Set a maximum ratio': 'Set a maximum ratio',
   'Set a profit share': 'Set a profit share',
@@ -859,6 +861,10 @@ const messages = {
   'Waiting for the first read': 'Waiting for the first read',
   'Waiting for your wallet': 'Waiting for your wallet',
   'We could not check right now. Try again in a moment.': 'We could not check right now. Try again in a moment.',
+  'We couldn’t check whether the platform has paused any copying. It is checked again on its own.':
+    'We couldn’t check whether the platform has paused any copying. It is checked again on its own.',
+  'The venue’s markets couldn’t be read. They are read again on their own.':
+    'The venue’s markets couldn’t be read. They are read again on their own.',
   'We couldn’t find that grid bot': 'We couldn’t find that grid bot',
   Webhooks: 'Webhooks',
   Weekly: 'Weekly',
@@ -901,12 +907,6 @@ const messages = {
   'You had paused this follow': 'You had paused this follow',
   'You had stopped this follow': 'You had stopped this follow',
   'You have already left this leader': 'You have already left this leader',
-  'You have no authenticator app or passkey. The request is sent without one, and the service decides.':
-    'You have no authenticator app or passkey. The request is sent without one, and the service decides.',
-  'You have no passkey or authenticator app, so closing everything cannot be confirmed.':
-    'You have no passkey or authenticator app, so closing everything cannot be confirmed.',
-  'You have no passkey or authenticator app, so this withdrawal cannot be confirmed.':
-    'You have no passkey or authenticator app, so this withdrawal cannot be confirmed.',
   'You have no recurring buys': 'You have no recurring buys',
   'You have no signals': 'You have no signals',
   'You have no webhooks': 'You have no webhooks',
@@ -952,6 +952,16 @@ const messages = {
   'Signal price every days': { one: '{price} {asset} every day', other: '{price} {asset} every {count} days' },
   '{share} of our fee, paid by the platform from that fee': '{share} of our fee, paid by the platform from that fee',
   '{share} of that fee, paid by the platform from the fee': '{share} of that fee, paid by the platform from the fee',
+  'Next buy': 'Next buy',
+  'Pays from': 'Pays from',
+  'None while paused': 'None while paused',
+  'Once your wallet signs': 'Once your wallet signs',
+  'Next buy: {when}': 'Next buy: {when}',
+  'Manage it: pause, change or end': 'Manage it: pause, change or end',
+  'Resumed. The next buy is {when}; a date missed while paused is not bought late.':
+    'Resumed. The next buy is {when}; a date missed while paused is not bought late.',
+  'Resumed.': 'Resumed.',
+  'Paused. Nothing is bought until you resume it.': 'Paused. Nothing is bought until you resume it.',
 } as const;
 
 export const roomCopy = defineCopy('trade.rooms', messages);

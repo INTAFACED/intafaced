@@ -1,15 +1,8 @@
-/**
- * How an OTO entry and its close name each other on the wire (J-cex-spot-08 #10). Read from the stored intent, never
- * from a client order id, so an order cannot claim a link by its name: the entry is the intent's `order_id`, and the
- * close is the `exit_order_id` the intent recorded once it was placed.
- */
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 
 export type OrderLink =
-  /** An entry with an attached close: the close price, and the close order once the entry's fill placed it. */
   | { readonly role: 'entry'; readonly closePrice: string; readonly closeOrderId: string | null }
-  /** The close an entry's fill placed. */
   | { readonly role: 'close'; readonly entryOrderId: string };
 
 export async function readOrderLinks(sql: Sql, orderIds: readonly string[]): Promise<Map<string, OrderLink>> {

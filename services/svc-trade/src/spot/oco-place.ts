@@ -1,8 +1,3 @@
-/**
- * Place a linked OCO with take-profit and stop-loss through matching (#3628).
- * One submit. Refuse if either sibling is missing. Trade does not invent a trigger.
- * Installed onto TradeService.prototype so trade-service.ts never moves.
- */
 import type { Principal } from '@intafaced/auth';
 import { ZERO, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { TradeError } from './types.js';
@@ -62,11 +57,10 @@ function triggerOf(raw: unknown): Amount | null {
   }
 }
 
-export function wantsOco(rec: { readonly oco?: boolean; readonly takeProfit?: unknown; readonly stopLoss?: unknown }): boolean {
+function wantsOco(rec: { readonly oco?: boolean; readonly takeProfit?: unknown; readonly stopLoss?: unknown }): boolean {
   return rec.oco === true || rec.takeProfit !== undefined || rec.stopLoss !== undefined;
 }
 
-/** The legs this request's own body asks for, or null when it is not an OCO (a bracket carries its own legs). */
 export function readOcoFromBody(rec: Readonly<Record<string, unknown>>): { takeProfit: OcoLeg; stopLoss: OcoLeg } | null {
   if (rec.bracket === true) return null;
   if (rec.takeProfit == null && rec.stopLoss == null && rec.oco == null) return null;
@@ -88,18 +82,17 @@ export function bindOco(input: PlaceOrderInput): PlaceWithOco {
   return { ...extra, oco: true, takeProfit: stashed.takeProfit, stopLoss: stashed.stopLoss };
 }
 
-export function takeProfitRefuse(takeProfit: Amount | null): TradeError | null {
+function takeProfitRefuse(takeProfit: Amount | null): TradeError | null {
   if (takeProfit !== null) return null;
   return new TradeError('an OCO take-profit is missing; trade does not invent a trigger', 'trade.missing_oco_trigger');
 }
 
-export function stopLossRefuse(stopLoss: Amount | null): TradeError | null {
+function stopLossRefuse(stopLoss: Amount | null): TradeError | null {
   if (stopLoss !== null) return null;
   return new TradeError('an OCO stop-loss is missing; trade does not invent a trigger', 'trade.missing_oco_trigger');
 }
 
-/** The limit the caller put on the stop-loss leg (`stopLoss.price`), or null. Only a buy OCO uses it. */
-export function stopLimitOf(raw: unknown): Amount | null {
+function stopLimitOf(raw: unknown): Amount | null {
   const leg = asLeg(raw);
   if (!leg || leg.price === undefined) return null;
   try {
@@ -110,12 +103,7 @@ export function stopLimitOf(raw: unknown): Amount | null {
   }
 }
 
-/**
- * The quote price one hold must be sized at for a buy OCO. The take-profit buys below the market and the stop
- * buys at or above its trigger, so the worse leg is the stop's limit. Refuses a buy OCO that has no such limit
- * (a market stop has no worst price) or whose legs are out of order; trade never invents either price.
- */
-export function buyHoldPrice(takeProfit: Amount, stopTrigger: Amount, stopLimit: Amount | null): Amount {
+function buyHoldPrice(takeProfit: Amount, stopTrigger: Amount, stopLimit: Amount | null): Amount {
   if (stopLimit === null) {
     throw new TradeError(
       'a buy OCO needs a stop-loss limit price (stopLoss.price): the single hold is sized at the worst price the stop may pay',
@@ -142,12 +130,9 @@ export function withOcoPlace(Base: typeof TradeService): typeof TradeService {
       if (missingSl) throw missingSl;
       const tp = triggerOf(bound.takeProfit)!;
       const sl = triggerOf(bound.stopLoss)!;
-      // A sell holds base once, whichever leg fills. A buy holds quote once, so it must be sized at the worse of
-      // the two leg prices: the stop leg is a stop-limit and its limit is that worst price.
       const placed =
         bound.side === 'buy'
           ? (() => {
-              // A market buy is held at its protection price, not at the price handed in here.
               if (bound.type !== 'limit') {
                 throw new TradeError(
                   'a buy OCO must be a limit order: its hold is sized at the stop-loss limit',
@@ -157,7 +142,6 @@ export function withOcoPlace(Base: typeof TradeService): typeof TradeService {
               return { ...bound, price: buyHoldPrice(tp, sl, stopLimitOf(bound.stopLoss)) };
             })()
           : bound;
-      // Written before the hold: a resubmit from a booked hold_unknown row must send the same legs.
       const host = this as unknown as { sql: Sql; requireMarket: (input: PlaceOrderInput) => Promise<{ id: string }> };
       const market = await host.requireMarket(placed);
       await rememberOcoIntent(
@@ -172,8 +156,6 @@ export function withOcoPlace(Base: typeof TradeService): typeof TradeService {
       try {
         return await super.placeOrder(principal, placed);
       } catch (err) {
-        // A refusal before any order row exists leaves no order to resubmit: drop the intent so a retry with
-        // corrected legs is not locked out, and so the id cannot later attach these legs to a plain order.
         await forgetOcoIntentWithoutOrder(host.sql, principal.userId, market.id, placed).catch(() => undefined);
         throw err;
       }

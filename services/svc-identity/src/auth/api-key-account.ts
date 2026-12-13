@@ -1,10 +1,3 @@
-/**
- * Account bind on API keys (M01 / M05-R06).
- *
- * A key is bound to one sub-account so it cannot act as another.
- * Empty account id refuses — never invent primary. Unbound (null) cannot
- * satisfy a named-account call.
- */
 export class ApiKeyAccountError extends Error {
   constructor(
     message: string,
@@ -32,7 +25,6 @@ export function requireAccountId(value: string | null | undefined): string {
   return value.trim();
 }
 
-/** Bound key + presented account must be the same non-empty id. */
 export function apiKeyAccountAllowed(boundAccountId: string | null | undefined, presentedAccountId: string | null | undefined): boolean {
   const bound = typeof boundAccountId === 'string' ? boundAccountId.trim() : '';
   const presented = typeof presentedAccountId === 'string' ? presentedAccountId.trim() : '';

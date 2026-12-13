@@ -43,10 +43,6 @@ const readFailed = (subject: string): ApiResult<null> => ({
 });
 const changed = (): ApiResult<null> => ({ ok: false, reason: 'error', code: 'money.review_changed', message: earnCopy.t('changed') });
 
-/**
- * The calculator (BK-earn-03, crypto-credit-earn-045, J-bank-08 #3): an amount and a number of days at the pool's
- * published rate, worked out the way the bank pays it (`earnCalculation`), with the formula stated.
- */
 export function EarnCalculator({ pool }: { pool: Pool }) {
   const { t } = earnPoolActionsCopy.useCopy();
   const [principal, setPrincipal] = useState('');
@@ -101,7 +97,6 @@ export function EarnCalculator({ pool }: { pool: Pool }) {
   );
 }
 
-/** Saving in this pool (BK-earn-01, J-bank-08 #3): the bank refuses an amount under the pool's minimum, and so does the form. */
 export function PoolDeposit({ pool, open }: { pool: Pool; open: Open }) {
   const { t } = earnPoolActionsCopy.useCopy();
   const { api } = useSession();
@@ -142,7 +137,6 @@ export function PoolDeposit({ pool, open }: { pool: Pool; open: Open }) {
                 : t('belowMinimum', { minimum: amount(pool.minDeposit, pool.assetId) }),
             verifyOutcome: (data) => {
               const returned = data as z.infer<(typeof BANK_EARN_DEPOSIT)['output']>;
-              // The id is checked for every earn write (`bankWriteForReview`); a term is this review's own promise.
               return (pool.termDays === null) === (returned.maturesAt === null);
             },
             input: (values, requestId) => ({ poolId: pool.id, positionId: requestId, amount: values.amount }),
@@ -156,10 +150,6 @@ export function PoolDeposit({ pool, open }: { pool: Pool; open: Open }) {
   );
 }
 
-/**
- * Where a saving stands: waiting for its first full UTC day, then accruing (in a closed pool too); a staking-style saving
- * asked back earns nothing while unbonding (BK-earn-04).
- */
 export function AccrualState({ position }: { position: Position }) {
   const { t } = earnPoolActionsCopy.useCopy();
   const line = () => {
@@ -169,7 +159,6 @@ export function AccrualState({ position }: { position: Position }) {
       case 'accruing':
         return t('accruing');
       case 'unbonding':
-        // The bank sends the date with every unbonding saving.
         return position.unbondsAt ? t('unbonding', { date: date(position.unbondsAt) }) : null;
       case 'below_unit':
         return t('belowUnit');
@@ -182,12 +171,6 @@ export function AccrualState({ position }: { position: Position }) {
   );
 }
 
-/**
- * Taking a saving back (BK-earn-01, J-bank-08 #8). The page sends it once; a lost answer is left to the request's
- * reference and is never settled by a list that no longer shows the saving (the review's own unknown-outcome journal).
- * In a staking-style pool (BK-earn-04, J-bank-08 #6) the first ask starts unbonding instead: nothing moves until it ends,
- * then the bank's job pays it back, or the saver takes it back.
- */
 export function PoolWithdraw({ pool, position, open }: { pool: Pool; position: Position; open: Open }) {
   const { t } = earnPoolActionsCopy.useCopy();
   const { api } = useSession();
@@ -200,7 +183,6 @@ export function PoolWithdraw({ pool, position, open }: { pool: Pool; position: P
     );
   }
   const unbondsAt = position.unbondsAt;
-  // The bank's clock says whether the unbonding has ended, so a device clock that runs fast or slow changes nothing.
   if (unbondsAt !== null && position.staking === 'unbonding') {
     return (
       <p className="lt-hint" data-testid="earn-withdraw" data-state="unbonding" data-until={unbondsAt}>
@@ -213,7 +195,6 @@ export function PoolWithdraw({ pool, position, open }: { pool: Pool; position: P
     const fresh = await api.call(BANK_EARN_POSITIONS, { limit: POSITIONS, poolId: pool.id });
     if (!fresh.ok) return readFailed(t('subjectPosition'));
     const current = fresh.data.find((row) => row.id === position.id);
-    // Missing from this read proves nothing about an earlier send: it is a change, never an outcome.
     return current &&
       current.principal === position.principal &&
       current.maturesAt === position.maturesAt &&
@@ -222,7 +203,6 @@ export function PoolWithdraw({ pool, position, open }: { pool: Pool; position: P
       : changed();
   };
   if (unbondingDays !== null) {
-    // Shown as an estimate from today; the bank's answer carries the real date, and the saving then shows it.
     const estimate = new Date(Date.now() + unbondingDays * 24 * 60 * 60 * 1000).toISOString();
     return (
       <Button
@@ -249,7 +229,6 @@ export function PoolWithdraw({ pool, position, open }: { pool: Pool; position: P
               const returned = data as z.infer<(typeof BANK_EARN_WITHDRAW)['output']>;
               return returned.status === 'unbonding' && parseAmount(returned.principal) === parseAmount(position.principal);
             },
-            // Only an ask that says so starts the wait; the bank refuses a plain take back of a staking-style saving.
             input: () => ({ positionId: position.id, unbond: true }),
             submit: t('unbond'),
           })
@@ -294,11 +273,6 @@ export function PoolWithdraw({ pool, position, open }: { pool: Pool; position: P
   );
 }
 
-/**
- * A fixed-term saving's term and its auto-renew choice (BK-earn-03, crypto-credit-earn-056/057, J-bank-08 #4): the lock
- * date, how many terms auto-renew has started, and the choice itself. On, a new term of the pool's length starts with
- * the same amount when this one ends; a term that is over, or a pool that takes no new terms, offers only what is true.
- */
 export function FixedTerm({ pool, position, open }: { pool: Pool; position: Position; open: Open }) {
   const { t } = earnPoolActionsCopy.useCopy();
   const { api } = useSession();
@@ -328,10 +302,8 @@ export function FixedTerm({ pool, position, open }: { pool: Pool; position: Posi
       input: () => ({ positionId: position.id, on }),
       submit: t(on ? 'renewTurnOn' : 'renewTurnOff'),
     });
-  // Only an open pool takes a new term, and only a term still running can be renewed (the bank refuses the rest).
   const poolOpen = pool.status === 'open';
   const canTurnOn = !ended && poolOpen;
-  // What the bank will do at the end of the term, and nothing it will not.
   const renewLine = () => {
     if (position.autoRenew && !poolOpen) return t('renewOnClosed', { date: date(maturesAt) });
     if (position.autoRenew) return ended ? t('renewDue', { days }) : t('renewOn', { date: date(maturesAt), days });
@@ -360,10 +332,6 @@ export function FixedTerm({ pool, position, open }: { pool: Pool; position: Posi
   );
 }
 
-/**
- * When the bank pays this saving (BK-earn-03, crypto-credit-earn-044, J-bank-08 #5): once a UTC day, to the main
- * balance, so nothing compounds; the next day the bank has not yet paid this pool, from `earn.positions`.
- */
 export function PayoutSchedule({ pool, position }: { pool: Pool; position: Position }) {
   const { t } = earnPoolActionsCopy.useCopy();
   return (
@@ -381,7 +349,6 @@ export function PayoutSchedule({ pool, position }: { pool: Pool; position: Posit
   );
 }
 
-/** The interest this pool has paid the person, day by day, from the bank's own record (`earn.interestHistory`). */
 export function PoolEarned({ pool }: { pool: Pool }) {
   const { t } = earnPoolActionsCopy.useCopy();
   const history = useBankRecord(BANK_EARN_INTEREST_HISTORY, { poolId: pool.id, limit: DAYS_SHOWN });
@@ -412,7 +379,6 @@ export function PoolEarned({ pool }: { pool: Pool }) {
 
 type PaidDay = { date: string; rateBps: number; amount: string };
 
-/** One page of paid days; a full page offers the page before it, so every day in the total can be reached. */
 function EarnedDays({ pool, days }: { pool: Pool; days: PaidDay[] }) {
   const { t } = earnPoolActionsCopy.useCopy();
   const [earlier, setEarlier] = useState(false);
@@ -452,11 +418,6 @@ function EarlierDays({ pool, before }: { pool: Pool; before: string }) {
   );
 }
 
-/**
- * Auto earn into this pool (BK-earn-01, crypto-credit-earn-049, J-bank-08 #7): a same-asset threshold sweep, saved by
- * the bank. The keep-amount must be above zero (the form and `bank.auto_invest_invalid_threshold`). A bank with auto
- * earn switched off says so and offers nothing to save.
- */
 export function AutoEarn({ pool, open }: { pool: Pool; open: Open }) {
   const { t } = earnPoolActionsCopy.useCopy();
   const { api } = useSession();
@@ -498,7 +459,6 @@ export function AutoEarn({ pool, open }: { pool: Pool; open: Open }) {
             </a>
           </p>
         ))}
-        {/* One rule per pool here: a saved one is paused or stopped on the Earn page, where every rule is listed. */}
         {pool.status === 'open' && rules.resource.status === 'ready' && mine.length === 0 && (
           <div className="lt-actions">
             <Button
@@ -535,10 +495,6 @@ export function AutoEarn({ pool, open }: { pool: Pool; open: Open }) {
   );
 }
 
-/**
- * What the Earn room (`/bank/earn`, EarnRooms.tsx) reads and the reviews it opens: the pools and the person's savings, the
- * automation policy, the checks a review runs again before it is sent, and each review's terms as the bank states them.
- */
 export function useEarnRoom() {
   const { api } = useSession();
   const [limit, setLimit] = usePageLimit();

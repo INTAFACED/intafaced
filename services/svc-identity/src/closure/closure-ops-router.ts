@@ -1,21 +1,16 @@
-/**
- * Founder desk view of closure requests. Read only.
- * No operator cancel, finalise, or reopen exists on this router.
- */
 import { z } from 'zod';
-import type { Context } from '@intafaced/contracts';
 import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { userCopy } from '../user-copy.js';
 
-export const IDENTITY_CLOSURE_LIST_LIMIT_UNSET = 'identity.closure_list_limit_unset' as const;
-export const IDENTITY_CLOSURE_LIST_CURSOR_INVALID = 'identity.closure_list_cursor_invalid' as const;
-export const CLOSURE_LIST_LIMIT_MAX = 200;
+const IDENTITY_CLOSURE_LIST_LIMIT_UNSET = 'identity.closure_list_limit_unset' as const;
+const IDENTITY_CLOSURE_LIST_CURSOR_INVALID = 'identity.closure_list_cursor_invalid' as const;
+const CLOSURE_LIST_LIMIT_MAX = 200;
 
 const STATUSES = ['requested', 'cancelled', 'blocked', 'closed'] as const;
 type Status = (typeof STATUSES)[number];
 
-export class ClosureListError extends Error {
+class ClosureListError extends Error {
   constructor(readonly code: typeof IDENTITY_CLOSURE_LIST_LIMIT_UNSET | typeof IDENTITY_CLOSURE_LIST_CURSOR_INVALID) {
     super(userCopy(code));
     this.name = 'ClosureListError';
@@ -93,7 +88,7 @@ function present(row: SqlRow): ClosureDeskRow {
   };
 }
 
-export async function listAccountClosures(
+async function listAccountClosures(
   sql: Sql,
   input: { status?: Status | undefined; limit?: number | null | undefined; cursor?: string | undefined },
 ): Promise<{ rows: ClosureDeskRow[]; nextCursor: string | null }> {
@@ -159,8 +154,4 @@ export function createClosureOpsRouter(sql: Sql) {
         }),
     }),
   });
-}
-
-export function closureDeskDenied(ctx: Context): boolean {
-  return ctx.principal === null || !ctx.principal.scopes.includes('admin:compliance');
 }

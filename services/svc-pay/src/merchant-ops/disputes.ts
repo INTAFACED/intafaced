@@ -15,23 +15,6 @@ import { decodeCursor, encodeCursor, requireLimit, toPage } from './pagination.j
 import { assertPermission, type MerchantCaller } from './roles.js';
 import { EVIDENCE_KINDS } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
-/**
- * Merchant-facing disputes, over the EXISTING dispute case mechanism
- * (`src/fraud/dispute-case.ts`). There is no second dispute model: the case
- * (status, amount, reason, ledger wire) is read from and moved through the
- * `DisputeCaseStore` the fraud code already owns. This file adds only what a
- * merchant contributes: evidence and a recorded decision, in
- * `pay.merchant_dispute_evidence` / `pay.merchant_dispute_responses`.
- *
- * SCOPING (M1/M2). Every read starts from `store.listForMerchant(caller)` or
- * checks `case.merchantId === caller.merchantId` before answering. A case
- * that belongs to someone else gets the SAME refusal as one that never existed.
- *
- * WHAT THIS DOES NOT DO. It never posts to the ledger. The opening result on
- * the detail is whatever the case already recorded (`posted` with a tx id, or
- * a named refuse). Outcome posts are the pay service's. A response deadline
- * is the rail event's due date or null. This file does not invent one.
- */
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 
 const notFound = () => new MerchantOpsError('pay.dispute_not_found', 'not_found');
@@ -47,13 +30,10 @@ export interface DisputeView {
   readonly openedAt: string;
   readonly contestedAt: string | null;
   readonly closedAt: string | null;
-  /** ISO time from the rail event, or null when the rail did not send one. */
   readonly responseDueAt: string | null;
-  /** `rail_event` when responseDueAt is set. Null means no deadline from the network. */
   readonly responseDueSource: 'rail_event' | null;
   readonly ledgerWire: 'posted' | 'refused';
   readonly ledgerRefuseCode: string | null;
-  /** The opening the case recorded. Not a shortfall or won settlement. */
   readonly openingLedger: {
     readonly wire: 'posted' | 'refused';
     readonly txId: string | null;
@@ -84,7 +64,7 @@ const view = (c: DisputeCase, due: Date | null): DisputeView => ({
   },
 });
 
-const MICRO = (d: string) => d.replace(/Z$/, '000Z'); // ISO ms -> the 6-digit form the cursor format wants
+const MICRO = (d: string) => d.replace(/Z$/, '000Z');
 
 export interface DisputeListFilter {
   limit?: number | undefined;
@@ -94,9 +74,7 @@ export interface DisputeListFilter {
   search?: string;
   from?: string;
   to?: string;
-  /** Inclusive. Rows with no rail due date are excluded. */
   dueAfter?: string;
-  /** Inclusive. Rows with no rail due date are excluded. */
   dueBefore?: string;
   deadline?: 'set' | 'unset';
 }
@@ -122,7 +100,6 @@ export class DisputeOpsService {
       throw new MerchantOpsError('pay.cursor_invalid', 'bad_request');
     }
     const { afterMs, beforeMs } = deadlineBounds(input);
-    // Newest first. The store keys by ISO millisecond timestamps, so the cursor does too.
     const all = (await this.store.listForMerchant(caller.merchantId))
       .filter((c) => (input.status ? c.status === input.status : true))
       .filter((c) => (input.paymentId ? c.paymentId === input.paymentId : true))
@@ -146,11 +123,6 @@ export class DisputeOpsService {
     );
   }
 
-  /**
-   * The same case fields and deadline rules as `list`, across merchants.
-   * Pages in SQL so a founder queue does not load every case first.
-   * The founder router is the only caller.
-   */
   async listAcross(input: DisputeListFilter) {
     const limit = requireLimit(input.limit);
     const after = decodeCursor(input.cursor);
@@ -230,7 +202,6 @@ export class DisputeOpsService {
     );
   }
 
-  /** Counts for the KPI strip: open, won, lost ... and amount at risk per asset. Decimal strings. */
   async summary(caller: MerchantCaller) {
     assertPermission(caller, 'disputes.read');
     const cases = await this.store.listForMerchant(caller.merchantId);
@@ -303,7 +274,6 @@ export class DisputeOpsService {
     };
   }
 
-  /** Attach evidence METADATA (name, type, size, sha256). No file bytes are stored. */
   async addEvidence(
     caller: MerchantCaller,
     input: {
@@ -327,12 +297,6 @@ export class DisputeOpsService {
     return evidenceView(rows[0]!);
   }
 
-  /**
-   * Store evidence bytes for an open dispute. Off until
-   * PAY_DISPUTE_EVIDENCE_UPLOAD=on, and refused again until a scan hook is
-   * configured (PAY_DISPUTE_EVIDENCE_SCAN=on plus a scanner). A foreign dispute
-   * is not_found before either switch is consulted.
-   */
   async uploadEvidence(
     caller: MerchantCaller,
     input: {
@@ -375,11 +339,6 @@ export class DisputeOpsService {
     return evidenceView({ ...row, has_content: true });
   }
 
-  /**
-   * Bytes for one evidence row this merchant owns. Another merchant's id matches a missing id.
-   * Download is a respond action: owner, admin, or finance, and only from an interactive session.
-   * An API key with the role still cannot read the bytes.
-   */
   async getEvidence(caller: MerchantCaller, evidenceId: string) {
     assertPermission(caller, 'disputes.respond');
     if (!caller.interactive) throw new MerchantOpsError('pay.dispute_evidence_interactive_only', 'forbidden');
@@ -402,12 +361,6 @@ export class DisputeOpsService {
     return { ...evidenceView(row), contentBase64: bytes.toString('base64') };
   }
 
-  /**
-   * Contest (with evidence) or accept liability. One `requestId` = one decision:
-   * a retried click replays the first answer. Contesting needs at least one
-   * evidence item; accepting liability closes the case and moves NO value
-   * (the chargeback ledger wire stays its named refuse).
-   */
   async respond(
     caller: MerchantCaller,
     input: { requestId: string; disputeId: string; action: 'contest' | 'accept_liability'; note?: string },
@@ -429,7 +382,6 @@ export class DisputeOpsService {
         SELECT count(*)::text AS n FROM pay.merchant_dispute_evidence WHERE merchant_id = ${caller.merchantId} AND dispute_id = ${c.disputeId}`;
       const evidenceCount = Number(n[0]?.n ?? '0');
       if (input.action === 'contest' && evidenceCount === 0) throw new MerchantOpsError('pay.dispute_evidence_required', 'precondition');
-      // Record first inside the transaction, then move the case: if the case refuses, the record rolls back.
       const inserted = await tx<Array<{ id: string }>>`
         INSERT INTO pay.merchant_dispute_responses (merchant_id, dispute_id, request_id, action, note, resulting_status, evidence_count, responded_by)
         VALUES (${caller.merchantId}, ${c.disputeId}, ${input.requestId}::uuid, ${input.action}, ${input.note ?? null},
@@ -480,7 +432,6 @@ export class DisputeOpsService {
   }
 }
 
-/** Inclusive deadline window. A missing due date never matches a bound. Shared by the in-memory and SQL lists. */
 function deadlineBounds(input: DisputeListFilter): { afterMs: number | null; beforeMs: number | null } {
   if (input.deadline === 'unset' && (input.dueAfter !== undefined || input.dueBefore !== undefined)) {
     throw new MerchantOpsError('pay.dispute_deadline_filter_invalid', 'bad_request');
@@ -531,5 +482,4 @@ const evidenceView = (r: EvidenceRow) => ({
   hasContent: r.has_content === true,
 });
 
-/** Stable digest helper for tests and callers that hash evidence client-side the same way. */
-export const sha256Hex = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');
+const sha256Hex = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');

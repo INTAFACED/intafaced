@@ -1,12 +1,3 @@
-/**
- * Merchant-facing failure text.
- *
- * The code is one of a fixed catalog. The message is the sentence stored next
- * to that code here, not the rail's free-text reason and not an exception
- * stack. A code this catalog does not name collapses to `pay.failed`, so a
- * provider payload that landed in a failure field cannot ride out on the wire.
- */
-
 const FAILURE_CATALOG: Readonly<Record<string, string>> = {
   'pay.failed': 'The payment could not be completed.',
   'pay.settlement_released': 'This settlement was released before it paid out.',
@@ -42,7 +33,6 @@ export interface MerchantFailure {
   readonly message: string;
 }
 
-/** `null` when nothing failed. Otherwise a catalog pair, never the raw provider string. */
 export function safeFailure(raw: string | null | undefined): MerchantFailure | null {
   if (raw == null || raw.trim() === '') return null;
   const message = FAILURE_CATALOG[raw];

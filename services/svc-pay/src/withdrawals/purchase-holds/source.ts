@@ -2,11 +2,6 @@ import { formatAmount, userAvailable, type LedgerClient } from '@intafaced/ledge
 import type { EligibilitySource } from '../eligibility.js';
 import type { PurchaseHoldGuard } from './service.js';
 
-/**
- * The `purchase_hold` eligibility check (W-withdraw-13): blocked only when the customer has funds held after a card,
- * ACH or PayPal purchase and nothing else of that asset is free to withdraw. Funds above the held amount stay
- * withdrawable, so a customer with more than the hold is clear. The balance is read from the LEDGER.
- */
 export function purchaseHoldSource(guard: PurchaseHoldGuard, ledger: Pick<LedgerClient, 'balance'>): EligibilitySource {
   return async (userId, assetId) => {
     const held = await guard.held(userId, assetId);

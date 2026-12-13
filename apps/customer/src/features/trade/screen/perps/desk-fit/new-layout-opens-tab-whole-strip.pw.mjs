@@ -4,7 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// At a 1440x900 computer with many layouts (issue 12911): each new layout's tab shows whole in the strip as it opens.
 test('desk at 1440x900: each new layout opens with its tab whole in the strip', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
@@ -32,6 +31,5 @@ test('desk at 1440x900: each new layout opens with its tab whole in the strip', 
     await page.getByTestId('perps-preset-scratch').click();
     await expect.poll(seen, { timeout: 10_000 }).toMatchObject({ count: start + n, whole: true });
   }
-  // The strip did run past its edge, so the check above saw a tab that had to be brought into view.
   expect((await seen()).more).toBe(true);
 });

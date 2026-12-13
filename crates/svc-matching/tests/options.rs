@@ -1,22 +1,3 @@
-//! The option layer of the `spreads` slice, ported test for test from the TypeScript under `services/svc-matching/src/`:
-//! `engine/option.test.ts`, `engine/option-amend-price.test.ts`, `engine/option-cancel.test.ts`,
-//! `engine/option-expire.test.ts`, `engine/option-replace.test.ts` and the door test `option.router.test.ts`. Each test
-//! is named after its TypeScript `it`, prefixed with the file's topic (`option_`, `amend_`, `cancel_`, `expire_`,
-//! `replace_`, `router_`). The TypeScript `replay(records)` is the engine's cold start here (`MatchingEngine::recover`
-//! over the same journal), which rebuilds each book the same way and drops a book that never printed and holds nothing.
-//!
-//! Not ported, and why:
-//! - `option-amend-price.test.ts` "refuses a missing price — still at the old price, no invented mark": it sends
-//!   `price: null`, which `EngineAmend::price` (an `Option`) cannot hold apart from an omitted price.
-//! - `option-amend-price.test.ts` "refuses a supplied mark — unsupported amend field, rest unchanged": `EngineAmend`
-//!   has no `mark` field, so the amend cannot name one.
-//! - `option-replace.test.ts`, every test but "native amend of price and qty together is one command — priority lost"
-//!   (nine): each sends `replace: true`, which `EngineAmend` has no field for.
-//! - `option.test.ts` "helpers refuse a missing strike or expiry and do not invent a mark": its `strikeRefuse`,
-//!   `expiryRefuse`, `readStrike` and `readExpiry` assertions call helpers private to the option layer that no door
-//!   calls directly (their refusals are proven through `submit` and `amend` below), and `wantsOption({ type: 'option' })`
-//!   names an order type `OrderType` cannot hold. Its `wantsOption` assertions on strike, expiry and plain types are
-//!   ported as `option_helpers_wants_option`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -84,7 +65,6 @@ fn at(iso: &str) -> Option<i64> {
     Some(v8_date_parse(iso).unwrap())
 }
 
-/// The tests' `order(spec)`: GTC, every optional part absent.
 fn order(
     id: &str,
     account: &str,
@@ -96,19 +76,16 @@ fn order(
     EngineOrder::new(id, account, kind, side, a(qty), price.map(a), Tif::Gtc)
 }
 
-/// `strike: s` (`None` is `strike: null`).
 fn strike(mut o: EngineOrder, s: Option<&str>) -> EngineOrder {
     o.strike = s.map_or(Opt::Null, |s| Opt::Some(a(s)));
     o
 }
 
-/// `expiry: e` (`None` is `expiry: null`).
 fn expiry(mut o: EngineOrder, e: Option<&str>) -> EngineOrder {
     o.expiry = e.map_or(Opt::Null, |e| Opt::Some(e.to_owned()));
     o
 }
 
-/// `strike` and `expiry` both named.
 fn opt(o: EngineOrder, s: &str, e: &str) -> EngineOrder {
     expiry(strike(o, Some(s)), Some(e))
 }
@@ -139,7 +116,6 @@ fn tif(mut o: EngineOrder, t: Tif, expire_at: &str) -> EngineOrder {
     o
 }
 
-/// The exercise `order({ id, account, type: 'limit', side: 'buy', qty, strike: '100', expiry: EXPIRY, exercise: true })`.
 fn exer(id: &str, account: &str, side: Side, qty: &str) -> EngineOrder {
     exercise(opt(
         order(id, account, LIMIT, side, qty, None),
@@ -148,7 +124,6 @@ fn exer(id: &str, account: &str, side: Side, qty: &str) -> EngineOrder {
     ))
 }
 
-/// `amend({ orderId, expectedVersion, price })`.
 fn amend_price(order_id: &str, version: u64, price: &str) -> EngineAmend {
     EngineAmend {
         order_id: order_id.to_owned(),
@@ -158,7 +133,6 @@ fn amend_price(order_id: &str, version: u64, price: &str) -> EngineAmend {
     }
 }
 
-/// The amend tests' `patch(rest, { strike, expiry, price })` (`None` is omitted).
 fn patch(
     order_id: &str,
     version: u64,
@@ -231,7 +205,6 @@ fn array(j: Option<&Json>) -> Vec<Json> {
     }
 }
 
-/// `book.toState()[side].map((level) => level.orders.map((row) => row.orderId))`, one entry a level.
 fn level_ids(book: &OrderBook, side: &str) -> Vec<Vec<String>> {
     let state = book.to_state();
     array(state.get(side))
@@ -245,7 +218,6 @@ fn level_ids(book: &OrderBook, side: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Every order id on a side, best level first (`flatMap`).
 fn side_ids(book: &OrderBook, side: &str) -> Vec<String> {
     level_ids(book, side).into_iter().flatten().collect()
 }
@@ -254,7 +226,6 @@ fn stops(book: &OrderBook) -> usize {
     array(book.to_state().get("stops")).len()
 }
 
-/// `book.toState().positions ?? []`.
 fn positions(book: &OrderBook) -> Json {
     book.to_state()
         .get("positions")
@@ -299,7 +270,6 @@ fn fixed_clock() -> i64 {
     1_787_000_000_000
 }
 
-/// `replay(&journal.read().unwrap())`: the engine's cold start over this journal.
 fn replay(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
     let mut engine = MatchingEngine::new(EngineParts {
         journal,
@@ -326,7 +296,6 @@ fn temp_dir(prefix: &str) -> std::path::PathBuf {
     dir
 }
 
-/// The resting option most tests start from: desk buys 2 at 99, strike 100, expiry EXPIRY.
 fn rest_bid(book: &mut OrderBook) -> SubmitResult {
     submit(
         book,
@@ -337,8 +306,6 @@ fn rest_bid(book: &mut OrderBook) -> SubmitResult {
         ),
     )
 }
-
-// ── option.test.ts: rest as a limit ─────────────────────────────────────
 
 #[test]
 fn option_rests_with_strike_expiry_price_on_the_public_book() {
@@ -485,7 +452,6 @@ fn option_file_journal_encode_keeps_a_missing_strike_so_a_crash_still_refuses() 
 
 #[test]
 fn option_helpers_wants_option() {
-    // The `wantsOption` assertions of "helpers refuse a missing strike or expiry and do not invent a mark".
     let base = || order(PLAIN, "desk", LIMIT, BUY, "1", None);
     let mut with_strike = base();
     with_strike.strike = Opt::Some(a("100"));
@@ -496,8 +462,6 @@ fn option_helpers_wants_option() {
     assert!(!wants_option(&base()));
     assert!(!wants_option(&order(PLAIN, "desk", STOP, BUY, "1", None)));
 }
-
-// ── option.test.ts: take against a resting option ───────────────────────
 
 fn rest_ask(book: &mut OrderBook, account: &str, price: &str) -> SubmitResult {
     submit(
@@ -663,8 +627,6 @@ fn option_a_non_crossing_option_still_rests_do_not_invent_a_take() {
     assert_eq!(asks(&book), lv(&[("101", "2")]));
     assert_eq!(bids(&book), lv(&[("99", "2")]));
 }
-
-// ── option.test.ts: a non-option cannot take a resting option ───────────
 
 fn opt_order(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     opt(
@@ -1066,8 +1028,6 @@ fn option_a_peg_or_relative_order_is_judged_after_it_binds_and_does_not_print_a_
     assert_eq!(asks(&book), lv(&[("99", "1")]));
 }
 
-// ── option.test.ts: exercise a long ─────────────────────────────────────
-
 #[test]
 fn option_exercises_a_long_at_strike_never_a_mark() {
     let mut book = OrderBook::new(MARKET);
@@ -1197,8 +1157,6 @@ fn option_refuses_when_the_account_is_not_long_no_invented_mark() {
     assert_eq!(code(&ex), Some("position_flat"));
     assert!(ex.fills.is_empty());
 }
-
-// ── option-amend-price.test.ts ──────────────────────────────────────────
 
 fn version(r: &SubmitResult) -> u64 {
     r.resting.as_ref().unwrap().version
@@ -1411,9 +1369,6 @@ fn amend_records_every_amend_fill_on_the_option_position_for_that_strike_and_exp
     assert_eq!(code(&again), Some("position_flat"));
 }
 
-// ── option-cancel.test.ts ───────────────────────────────────────────────
-
-/// The cancel `order({ id, type: 'limit', side: 'buy', qty: '2', cancel: true })`, before strike and expiry.
 fn pull(id: &str) -> EngineOrder {
     cancel(order(id, "desk", LIMIT, BUY, "2", None))
 }
@@ -1499,8 +1454,6 @@ fn cancel_refuses_when_nothing_is_resting_no_invented_cancel() {
     assert!(pulled.cancellations.is_empty());
     assert_eq!(bids(&book), none());
 }
-
-// ── option-expire.test.ts ───────────────────────────────────────────────
 
 const DUE_REST: &str = "66666666-6666-4666-8666-666666666666";
 const LIVE: &str = "77777777-7777-4777-8777-777777777777";
@@ -1800,8 +1753,6 @@ fn expire_omitted_now_does_not_expire_the_engine_does_not_invent_a_clock() {
     assert_eq!(bids(&book), lv(&[("99", "2")]));
 }
 
-// ── option-replace.test.ts ──────────────────────────────────────────────
-
 #[test]
 fn replace_native_amend_of_price_and_qty_together_is_one_command_priority_lost() {
     let mut book = OrderBook::new(MARKET);
@@ -1817,18 +1768,14 @@ fn replace_native_amend_of_price_and_qty_together_is_one_command_priority_lost()
     assert_eq!(bids(&book), lv(&[("101", "3")]));
 }
 
-// ── option.router.test.ts ───────────────────────────────────────────────
-
 const SECRET: &str = "matching-option-router-secret-32chxxxx";
 const ROUTER_MARKET: &str = "BTC-USDT";
-/// The wire replay's frozen clock, 2026-11-19T00:00:00.000Z, at which its recorded lifecycle proof was checked.
 const NOW_SECONDS: i64 = 1_795_046_400;
 
 fn now_ms() -> i64 {
     NOW_SECONDS * 1000
 }
 
-/// `mount()`: an engine over a memory journal and bus, no snapshots, behind the door with body binding required.
 fn mount() -> MatchingDoor {
     let mut engine = MatchingEngine::new(EngineParts {
         journal: Box::new(MemoryJournal::new()),
@@ -1857,8 +1804,6 @@ fn mount() -> MatchingDoor {
     .unwrap()
 }
 
-/// The lifecycle admission proof `createMarketLifecycleAdmissionProof` makes for an OPEN BTC-USDT, as recorded by the
-/// wire replay's matrix (`fixtures/requests.json`, the `orders-submit` `valid` body).
 fn proof() -> Json {
     let doc = json::parse(include_str!("fixtures/requests.json")).unwrap();
     for r in array(doc.get("requests")) {
@@ -1870,7 +1815,6 @@ fn proof() -> Json {
     panic!("the matrix records a valid submit")
 }
 
-/// `submitBody(over)`: the option submit, with its strike and expiry as given (`Json::Null` is `null`).
 fn submit_body(strike: Json, expiry: Json) -> String {
     Json::obj([
         ("orderId", Json::str("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")),
@@ -1887,7 +1831,6 @@ fn submit_body(strike: Json, expiry: Json) -> String {
     .compact()
 }
 
-/// `post(app, body)`: signed by svc-trade with the body bound; the status and the parsed answer.
 fn post(door: &MatchingDoor, payload: &str) -> (u16, Json) {
     let headers = {
         let mut h = vec![("content-type".to_owned(), "application/json".to_owned())];
@@ -1964,7 +1907,6 @@ fn router_omitted_mark_is_fine_do_not_require_a_mark() {
     assert_eq!(engine_bids(&door), lv(&[("99", "2")]));
 }
 
-/// A two-lot assignment: two writers each sell one lot to one holder, so an exercise or a cover prints two clips.
 mod multi_lot_assignment {
     use std::sync::{Arc, Mutex};
 
@@ -2006,7 +1948,6 @@ mod multi_lot_assignment {
         o
     }
 
-    /// The engine after `writers` each sold one lot to `holder`, and the bus it publishes on (cleared).
     fn two_lots(writers: [&str; 2]) -> (MatchingEngine, Arc<Mutex<Vec<Published>>>) {
         let events = Arc::new(Mutex::new(Vec::new()));
         let mut engine = MatchingEngine::new(EngineParts {
@@ -2049,7 +1990,6 @@ mod multi_lot_assignment {
         res
     }
 
-    /// Each fill has its own sequence, above the result's own, and its own orderFilled key.
     fn assert_distinct(res: &SubmitResult, events: &Arc<Mutex<Vec<Published>>>) {
         assert_eq!(res.fills.len(), 2);
         assert_ne!(
@@ -2195,7 +2135,6 @@ fn a_duplicate_retry_moves_no_due_option_off_the_book_without_a_journal_record()
         retry.rejected.as_ref().map(|r| r.code.as_str()),
         Some("duplicate_order_id")
     );
-    // The retry is not journalled, so it moves nothing: the due option stays until a journalled input pulls it.
     assert_eq!(live.journal().read().unwrap().len(), records);
     assert_eq!(events.lock().unwrap().len(), published);
     assert!(

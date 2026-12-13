@@ -4,11 +4,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// Issue 13097, the redesign's way (issue 13830, S13): the desk opens on Trade, and on a 1920x1080, 1440x900 or 1710x985
-// computer one press on the chart's Buy (Long) or Short, with nothing scrolled, opens the order ticket over the desk with
-// that side chosen: the side keys, the size, the price and Review, each whole inside the window, inside the ticket and
-// with nothing over it. A trader whose wallet signs each order (as the venue's status says) and one with no trading session
-// yet see the same ticket, Review included: the session is asked for at the first order.
 for (const [width, height] of [
   [1920, 1080],
   [1440, 900],
@@ -31,7 +26,6 @@ for (const [width, height] of [
         );
         const layouts = page.getByRole('navigation', { name: 'Layouts' });
         await expect(layouts.getByRole('button', { name: 'Trade', exact: true })).toHaveAttribute('aria-current', 'true');
-        // Before the press: no ticket on the first screen, as S01 has none.
         await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(0);
         const key = page.getByTestId(`perps-chart-${side}`);
         await expect(key).toBeInViewport();
@@ -57,7 +51,6 @@ for (const [width, height] of [
             card: { top: c.top, bottom: c.bottom, left: c.left, right: c.right },
           };
         });
-        // Opened whole: neither the page nor the ticket's fields scrolled to reach a key.
         expect(
           fit.scrolled.every((top) => top === 0),
           JSON.stringify(fit),
@@ -70,7 +63,6 @@ for (const [width, height] of [
           expect(box.y + box.height, seen).toBeLessThanOrEqual(Math.min(fit.card.bottom, height) + 0.5);
           expect(box.x, seen).toBeGreaterThanOrEqual(Math.max(fit.card.left, 0) - 0.5);
           expect(box.x + box.width, seen).toBeLessThanOrEqual(Math.min(fit.card.right, width) + 0.5);
-          // What is drawn at its centre is the key itself: nothing covers it.
           const own = await one.evaluate((el) => {
             const r = el.getBoundingClientRect();
             const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);

@@ -1,12 +1,3 @@
-/**
- * Spot grid bot errors (CB-bots-02, CB-bots-10; J-copy-bots-otc-14).
- *
- * Codes are the spec's where it names one (CB-bots-02: `trade.bots_grid_bounds_not_set`,
- * `trade.bots_grid_count_out_of_range`; CB-bots-10: `trade.bots_verification_*`; CB-bots-05: `trade.bots_withdraw_cap_unset`,
- * `trade.bots_withdraw_cap_exceeded`). A refusal that names a field
- * names it in its message ("Lower price is required"), which the wire carries with the code. Codes are stable for wire mapping.
- */
-
 export type GridErrorCode =
   | 'trade.bots_paused_by_platform'
   | 'trade.grid_request_key_invalid'
@@ -53,7 +44,6 @@ export type GridErrorCode =
   | 'trade.bots_grid_exit_price_invalid'
   | 'trade.bots_grid_idle_yield_unwired'
   | 'trade.api_withdraw_not_allowed'
-  // The venue grid (venue-grid.ts; J-copy-bots-otc-14 on the venue).
   | 'trade.bots_grid_wallet_required'
   | 'trade.bots_grid_agent_key_unset'
   | 'trade.bots_grid_builder_fee_unapproved'
@@ -61,7 +51,6 @@ export type GridErrorCode =
   | 'trade.bots_grid_venue_unreadable'
   | 'trade.bots_grid_withdraw_not_permitted';
 
-/** Codes the tRPC door answers as NOT_FOUND / CONFLICT; every other grid code is BAD_REQUEST. */
 export const GRID_NOT_FOUND_CODES: ReadonlySet<GridErrorCode> = new Set(['trade.grid_not_found', 'trade.grid_market_not_found']);
 export const GRID_CONFLICT_CODES: ReadonlySet<GridErrorCode> = new Set([
   'trade.grid_request_conflict',

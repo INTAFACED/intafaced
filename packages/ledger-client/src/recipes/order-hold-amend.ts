@@ -14,11 +14,6 @@ export interface OrderHoldAmendInput {
   sequence: number;
 }
 
-/**
- * Blank, whitespace-only, and missing ids are the same refusal. The original
- * string is what lands in the key — this only rejects an id that trims to empty,
- * before any idempotency key or account ref is built.
- */
 function requireAmendId(name: string, value: unknown): string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new InvalidEntryError(`${name} is required for order amend hold`);
@@ -26,12 +21,6 @@ function requireAmendId(name: string, value: unknown): string {
   return value;
 }
 
-/**
- * Extra size on a live order (native qty-up). Same pot as `orderHold`.
- * Sequence in the key so it never collides with the place hold.
- * Only an integer sequence >= 1 reaches that key. `undefined < 1`, `NaN < 1`,
- * and `Infinity < 1` are all false, so those are refused here with the non-integers.
- */
 export function orderHoldAmend(input: OrderHoldAmendInput): PostRequest {
   const orderId = requireAmendId('orderId', input.orderId);
   const userId = requireAmendId('userId', input.userId);

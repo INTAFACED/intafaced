@@ -5,16 +5,6 @@ import { crosshairMoves, crosshairsSet, sameColour, tokenIn } from '../testing/c
 
 useDemoNode();
 
-// Issue 13831: the chart settings pages (Display, Price, Data, Trading) hold about thirty switches, and only two were ever
-// pressed in a browser. At a 1440x900 computer the person turns each switch and choice on the Display page: the chart
-// draws the change (read back from the chart library's own objects, testing/chart-drawn.test-util.mjs); one reload finds
-// every change kept (the account's desk settings record, answered in memory); the page's Reset turns them all back and
-// the chart draws as before. The Price
-// and Data pages: chart-price-data-pages-draw-keep.pw.mjs; the Trading page's lines are the person's own orders and
-// position, pressed on a real TEST position and resting orders on the stack's TEST venue
-// (apps/customer/tests/real-app/chart-settings-trading.pw.mjs), with Show alerts; the phone:
-// phone-chart-settings-pages-whole.pw.mjs.
-
 test('desk at 1440x900: each switch and choice on the chart Display page changes what the chart draws, is kept across a reload, and turns back', async ({
   page,
 }) => {
@@ -22,9 +12,6 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   await deskAt(page, 1440, 900);
   expect((await main(page)).type).toBe('Candlestick');
 
-  // ── Zoom ──
-  // Zooming out with the pointer at the plot's first fifth: anchored on the cursor, the newest bar's end of the view moves;
-  // anchored on the right, it stays.
   const zoomOut = async () => {
     const box = await host(page).boundingBox();
     await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.5);
@@ -40,9 +27,6 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   expect(await anchored()).toBe(true);
   expect(await zoomOut()).toBeLessThan(0.01);
 
-  // ── Crosshair snap and its target ──
-  // The pointer over a bar of the plot: with snap off the app sets no crosshair; on, it sets the crosshair on the bar's
-  // open, close, high or low, the one picked, or on the nearest of the four.
   let at = 0;
   const hover = async () => {
     const box = await host(page).boundingBox();
@@ -62,7 +46,6 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
     if (target === 'ohlc') expect([bar.open, bar.high, bar.low, bar.close]).toContain(price);
     else expect(price, target).toBe(bar[target]);
   };
-  // The library has raised the pointer's move, and the app has answered it, setting no crosshair of its own.
   const notSnapped = async () => {
     const moves = await crosshairMoves(host(page));
     const before = await hover();
@@ -81,7 +64,6 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
     await snapped(target);
   }
 
-  // ── Gridlines and their directions ──
   const grid = async () => {
     const { vertLines, horzLines } = (await drawn(page)).options.grid;
     return [vertLines.visible, horzLines.visible];
@@ -94,7 +76,6 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   await set(page, 'chart-display', [['gridLines', false]]);
   expect(await grid()).toEqual([false, false]);
 
-  // ── The candle's body, border and wicks ──
   const candle = async () => (await main(page)).options;
   const looks = async (option, token) => sameColour(page, (await candle())[option], await tokenIn(host(page), token));
   expect(await candle()).toMatchObject({ borderVisible: true, wickVisible: true });
@@ -109,9 +90,7 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   await set(page, 'chart-display', [['candleBody', true]]);
   expect(await looks('upColor', '--market-up')).toBe(true);
 
-  // ── Each part's up and down colour, picked from its grid of the app's colours ──
   const PICKS = [
-    // part, side, colour, the library's option, the role token behind the colour (chart-look.ts CANDLE_COLOUR_TOKEN)
     ['body', 'up', 'amber', 'upColor', '--lit-study-1'],
     ['body', 'down', 'white', 'downColor', '--lit-text-1'],
     ['border', 'up', 'cyan', 'borderUpColor', '--lit-study-3'],
@@ -129,9 +108,6 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   }
   await closeSettings(page);
 
-  // ── The chart type, and the colour each type is drawn in ──
-  // Bars in the app's up and down, then with the "other chart types" pair's up picked, then in one picked colour; a line
-  // and an area left in their own default colour take that picked up colour (C65), and their own picked colour wins.
   await set(page, 'chart-display', [['mode-bars', true]]);
   await expect.poll(async () => (await main(page)).type).toBe('Bar');
   expect(await looks('upColor', '--market-up')).toBe(true);
@@ -159,7 +135,6 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   ]);
   await expect.poll(() => looks('lineColor', '--lit-study-2')).toBe(true);
 
-  // ── One reload: every change is kept ──
   await reload(page);
   await kept(page, 'chart-display', [
     ['zoom-right', true],
@@ -185,14 +160,12 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   await settingsAt(page, 'chart-display');
   await expect(page.getByTestId('perps-settings-chart-gridMode-both')).toBeDisabled();
   await closeSettings(page);
-  // Candles again: their parts drawn as kept, none of body, border or wick, in the colours picked.
   await set(page, 'chart-display', [['mode-candles', true]]);
   await expect.poll(async () => (await main(page)).type).toBe('Candlestick');
   expect(await candle()).toMatchObject({ upColor: 'transparent', downColor: 'transparent', borderVisible: false, wickVisible: false });
   for (const [, , , option, token] of PICKS.slice(2)) expect(await looks(option, token), `${option} kept`).toBe(true);
   await snapped('low');
 
-  // ── Display's Reset turns every one back: the chart draws as it did before any was turned ──
   await settingsAt(page, 'chart-display');
   await page.getByTestId('perps-settings-chart-display-reset').click();
   await expect(page.getByTestId('perps-settings-chart-mode-candles')).toBeChecked();

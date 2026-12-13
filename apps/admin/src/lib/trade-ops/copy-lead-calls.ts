@@ -16,12 +16,6 @@ import { COPY_LEAD_ACTION_TYPE, COPY_LEAD_POLICY_VERSION, COPY_LEAD_TARGET_SERVI
 import { edgeCall, trpcSpec, type TradeCtx } from './edge';
 import { ok, type Outcome } from './outcome';
 
-/**
- * The calls behind the Copy trading room. Server only: each is a real call to svc-trade (`copy.ops.*`) or svc-identity
- * (`actionApproval`) through svc-edge with the signed-in founder's own token. Nothing is cached or retried.
- */
-
-/** Put svc-trade's own code (it ends the message in square brackets) on a refusal. */
 function coded<T>(o: Outcome<T>): Outcome<T> {
   if (o.kind !== 'refused') return o;
   const code = serviceCode(o.code, o.message);
@@ -31,7 +25,6 @@ function coded<T>(o: Outcome<T>): Outcome<T> {
 const leadDesk = <T>(ctx: TradeCtx, proc: string, kind: 'query' | 'mutation', input: unknown, parse: (raw: unknown) => T | null) =>
   edgeCall(ctx, trpcSpec('trade', `copy.ops.leadDesk.${proc}`, kind, input, parse)).then(coded);
 
-/** The queue, the leads and the audit, read together; any one refused refuses the read. */
 export async function readLeadDesk(ctx: TradeCtx): Promise<Outcome<LeadDeskRead>> {
   const [queue, leads, audit] = await Promise.all([
     leadDesk(ctx, 'queue', 'query', {}, parseQueue),
@@ -51,7 +44,6 @@ export function setLeadCriteria(
   return leadDesk(ctx, 'setCriteria', 'mutation', input, parseCriteria);
 }
 
-/** Founder A: file identity's approval, bound to the application, its name and the criteria in force now. */
 export function fileLeadApproval(
   ctx: TradeCtx,
   input: { applicationId: string; displayName: string; minTrackRecordDays: number },
@@ -75,7 +67,6 @@ export function fileLeadApproval(
   ).then(coded);
 }
 
-/** Founder B: approve identity's request, checking it carries the hash this desk computes for what it shows. */
 export function approveLeadApproval(
   ctx: TradeCtx,
   input: { approvalId: string; expectedPayloadHash: string },

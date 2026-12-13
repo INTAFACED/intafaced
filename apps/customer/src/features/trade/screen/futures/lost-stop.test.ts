@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { ProtectionView, VenueFill } from '../../venue-api';
 import { lostStop, positionStart } from './lost-stop';
 
-// From the beta report: a long of 0.03 opened at 10:40:14 UTC with a stop at 1,409.9; that stop was
-// cancelled and no other placed, so the long stayed open with no stop and the desk said nothing.
 const LONG = { symbol: 'ETH-PERP', side: 'long' as const, size: '0.03' };
 
 const fill = (side: 'buy' | 'sell', amount: string, at: string, order: string | null = null): VenueFill =>
@@ -57,7 +55,6 @@ describe('a stop the open position lost', () => {
   });
 
   it('counts no stop an earlier position had', () => {
-    // A long closed at 10:20, then this one opened at 10:40 with no stop: the 10:10 stop was the earlier one's.
     const fills = [fill('buy', '0.02', '10:05:00'), fill('sell', '0.02', '10:20:00'), ...OPENED];
     expect(lostStop(LONG, [stop({ placedAt: '2026-12-05T10:10:00.000Z' })], fills)).toBeNull();
   });

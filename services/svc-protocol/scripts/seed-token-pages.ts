@@ -28,7 +28,6 @@ import {
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 
-/** PUBLIC, WELL-KNOWN, WORTHLESS: anvil's own default mnemonic. Account #0 deploys; #1 and #2 are the TEST traders. */
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
 const A = getAddress('0x00000000000000000000000000000000000a11ce');
 const B = getAddress('0x00000000000000000000000000000000000b0b00');
@@ -75,10 +74,8 @@ const send = async (hash: Hex) => {
 const write = (client: ReturnType<typeof wallet>, address: Address, abi: Abi, functionName: string, args: unknown[]) =>
   client.writeContract({ address, abi, functionName, args } as never).then(send);
 
-// The node mines once a second after its seed; these fixtures mine per transaction, then put that back.
 await publicClient.request({ method: 'evm_setAutomine', params: [true] } as never);
 try {
-  /** A TEST token in a TEST pool against TEST Token B, with TEST liquidity and no trade. */
   async function listed(name: string, symbol: string): Promise<{ token: Address; pool: Address }> {
     const receipt = await send(await deployer.deployContract({ abi: token.abi, bytecode: token.bytecode, args: [name, symbol, 18] }));
     const address = getAddress(receipt.contractAddress!);
@@ -114,7 +111,6 @@ try {
     writeFileSync(out, `${JSON.stringify({ ...fixtures, test: true }, null, 2)}\n`);
   }
 
-  // TEST trades in the deep TEST A/B pool: trader 1 buys A, then sells part of it; trader 2 buys A.
   const deep = (await publicClient.readContract({
     address: factory,
     abi: factoryAbi,

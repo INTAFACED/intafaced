@@ -1,17 +1,9 @@
-/**
- * Shared import-closure walker.
- *
- * Literal ESM imports, re-exports, import(), and require() are followed.
- * A computed import or require is unresolved and fails a pure graph.
- * A successful Node import of a package root is not browser proof.
- */
 import { existsSync, readFileSync, realpathSync as realpathJs } from 'node:fs';
 import { builtinModules, createRequire } from 'node:module';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-/** One syscall per path, where the JS realpath lstats every directory on the way: the same answer, far faster. */
 const realpathSync = realpathJs.native;
 const ts = require('@typescript/typescript6');
 
@@ -77,18 +69,10 @@ function isRequire(node) {
 }
 
 let parseCount = 0;
-/** Source texts parsed in this process so far: each file a walk reaches is parsed once, however many walks reach it. */
 export function parsesSoFar() {
   return parseCount;
 }
 
-/**
- * Runtime dependency facts for one source text.
- * Declaration-level type-only imports are ignored. Named types retain their
- * module load under verbatimModuleSyntax. Computed import/require arguments
- * are unresolved. Aliased loaders and browser export conditions are outside
- * this check's scope; the checked entries use explicit import/default exports.
- */
 export function dependencyFacts(source, fileName = 'module.ts') {
   parseCount += 1;
   const setParentNodes = false;
@@ -131,7 +115,6 @@ export function dependencyFacts(source, fileName = 'module.ts') {
   return { specifiers, unresolved };
 }
 
-/** A subpath's target as Node picks it: its own key first (null closes it), else the one `./*` pattern, `*` filled in. */
 export function exportTarget(exports, sub) {
   if (Object.hasOwn(exports, sub)) return pickExport(exports[sub]);
   const star = pickExport(exports['./*']);
@@ -210,10 +193,6 @@ function forbiddenBits(file) {
   return FORBIDDEN_PATH_BITS.filter((bit) => norm.includes(bit));
 }
 
-/**
- * Facts per real path and text, shared by every walk in the process: the checks walk overlapping graphs (zod under each
- * pure entry). The text is kept and compared, so a file rewritten between walks is parsed again.
- */
 const factsByFile = new Map();
 
 function factsOf(real, text) {

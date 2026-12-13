@@ -22,13 +22,6 @@ import {
 import type { AcademyBulkEnrol, AcademyCourseInvitation } from '@intafaced/contracts/academy-staff-enrolment';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
 
-/**
- * STAFF ENROLMENT (J-academy-15): enrol people in bulk or one at a time, invite an address, tag learners in bulk, write
- * to a course, and export learners by tag. Every change asks for a reason (svc-academy refuses one without it), shows
- * every refusal, and reads again; nothing is retried on its own. This build has no email provider, so every mail step
- * says so with `vendor.email`, and nobody is ever marked sent.
- */
-
 export function EnrolmentNav() {
   return (
     <nav aria-label="Programmes pages" className="dk-row">
@@ -398,7 +391,6 @@ export function MailDesk({ initial }: { initial: MailView }) {
           e.preventDefault();
           const form = e.currentTarget;
           const path = field(form, 'path');
-          // One key per press, from the course's stored history: a retry after a lost reply answers the stored email.
           const n = history.filter((h) => h.path === path).length + 1;
           void mail
             .send({ op: 'sendMail', path, subject: field(form, 'subject'), body: field(form, 'body'), key: `mail:${path}:${n}` })
@@ -502,7 +494,6 @@ export function ReportsDesk({ initial }: { initial: ReportsView }) {
   const ask = useSend(reload);
   const tasks = view.tasks.kind === 'ok' ? view.tasks.data : [];
   const waiting = tasks.some((t) => t.state === 'queued' || t.state === 'running');
-  // While an export runs in the background, the list is read again every two seconds until it finishes.
   useInterval(() => void reload(), waiting ? 2000 : null);
 
   return (
@@ -518,7 +509,6 @@ export function ReportsDesk({ initial }: { initial: ReportsView }) {
         onSubmit={(e) => {
           e.preventDefault();
           const tag = field(e.currentTarget, 'tag').trim();
-          // One key per press of Request, from the stored list: a retry after a lost reply reuses the same task.
           const n = tasks.filter((t) => (t.tag ?? '') === tag).length + 1;
           void ask.send({ op: 'requestExport', tag, key: `report:learners:${tag}:${n}` });
         }}

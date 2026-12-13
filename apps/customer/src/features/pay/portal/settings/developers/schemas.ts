@@ -3,9 +3,6 @@ import { endpointSchema, deliveryStatuses, deliverySchema } from '@intafaced/con
 import { healthSchema, attemptsSchema, policySchema, guideSchema } from '@intafaced/contracts/pay-merchant-ops-procedures';
 import { keySchema } from '@intafaced/contracts/customer-pay-portal-settings-developers-schemas';
 
-// Authorities on main: services/identity apiKeys.*, setApiKeyRequestSigning, rotateSigningSecret, bind/unbindApiKeyIpAllowlist,
-// and services/svc-pay/src/merchant-ops/webhooks.ts (#4826). Unknown keys are ignored.
-
 export type ApiKey = z.infer<typeof keySchema>;
 export type Endpoint = z.infer<typeof endpointSchema>;
 

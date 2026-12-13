@@ -3,14 +3,6 @@ import { assetIdSchema } from '@intafaced/contracts/asset-id';
 import { defineProcedure } from '@intafaced/contracts/procedure';
 import { accountRefSchema, describeOwnerIdSpace, isValidOwnerId } from './types.js';
 
-/**
- * svc-ledger's paged history door (`historyPage`, U5a), one record for both ends, kept with the ledger's own types
- * (here, not in contracts, so contracts never depends on the money package): svc-ledger mounts
- * its plain HTTP route from it (`s2s-http.ts`), and svc-tax's ledger reader calls it through it (`ledger-reads.ts`).
- * Main had two declarations: the served route (no output schema) and an unserved tRPC procedure whose output lacked
- * `withdrawalId`, which the served route sends.
- */
-
 export const HISTORY_PAGE_DEFAULT_LIMIT = 50;
 export const HISTORY_PAGE_MAX_LIMIT = 200;
 export const HISTORY_RAILS = ['crypto-native', 'card-sandbox', 'bank-crypto-ledger', 'local-test'] as const;
@@ -19,7 +11,6 @@ export const HISTORY_PRODUCTS = ['convert'] as const;
 export const historyPageInputSchema = z
   .object({
     ...accountRefSchema.shape,
-    /** Optional here (required on a plain AccountRef): omitted = all of the owner's assets. */
     assetId: assetIdSchema.min(1).max(16).optional(),
     limit: z.number().int().min(1).max(HISTORY_PAGE_MAX_LIMIT).default(HISTORY_PAGE_DEFAULT_LIMIT),
     cursor: z.string().min(1).max(256).optional(),
@@ -39,16 +30,13 @@ export const historyPageEntrySchema = z.object({
   module: z.string(),
   reason: z.string(),
   direction: z.enum(['debit', 'credit']),
-  /** Decimal string. Money never crosses as a `number`. */
   amount: z.string(),
   postedAt: z.string(),
   assetId: assetIdSchema,
-  /** `ledger_entries.id` (bigserial) as a decimal string. */
   entryId: z.string(),
   rail: z.enum(HISTORY_RAILS).nullable(),
   product: z.enum(HISTORY_PRODUCTS).nullable(),
   orderId: z.string().min(1).max(128).nullable(),
-  /** Decimal string: the fee taken from the owner's receiving line of a fill (`0` when none), else null. */
   fee: z.string().nullable(),
   withdrawalId: z.string().nullable(),
 });
@@ -59,10 +47,6 @@ export const LEDGER_HISTORY_PAGE = defineProcedure({
   transport: 'http',
   method: 'POST',
   path: '/trpc/historyPage',
-  /**
-   * The ledger readers the grant table derives (`gate/door-callers.ts` READERS); copied here, held equal by
-   * `gate/door-callers.record.test.ts` (the gate imports this record, so it can't import the gate back).
-   */
   access: {
     caller: 'service',
     callers: [
@@ -79,7 +63,6 @@ export const LEDGER_HISTORY_PAGE = defineProcedure({
       'svc-tax',
     ],
   },
-  /** Plain-HTTP refusals: status and `{ message, code }` from svc-ledger's `httpError`. */
   refusals: {
     'ledger.history_cursor_invalid': 'BAD_REQUEST',
     'ledger.unauthenticated': 'UNAUTHORIZED',

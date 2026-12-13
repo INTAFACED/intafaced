@@ -2,12 +2,8 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { academyItemVideoSchema } from './academy-catalogue.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `itemVideo.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/** AC-videos-01: the video attached to one curriculum item (null: none), so the reader shows its player. */
 export const ACADEMY_ITEM_VIDEO = defineProcedure({
   ...base,
   name: 'academy.itemVideo',

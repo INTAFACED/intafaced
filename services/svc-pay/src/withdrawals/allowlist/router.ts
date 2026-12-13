@@ -37,11 +37,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `allowlist.*`: the customer and approver side of the withdrawal allowlist (W-withdraw-10), mounted from its records
- * (`@intafaced/contracts/pay-allowlist-procedures`), which name each call's scope, input, answer and refusals. The caller
- * is always the token's user. A change is readable by its requester and by an eligible approver of its team.
- */
 export function createAllowlistRouter(service: AllowlistService) {
   return router({
     allowlist: router({
@@ -102,7 +97,6 @@ export function createAllowlistRouter(service: AllowlistService) {
   });
 }
 
-/** What a mount supplies besides the founder authority. */
 export type AllowlistMountDeps = { readonly service: AllowlistService };
 
 function actorOf(ctx: unknown): string {
@@ -111,11 +105,6 @@ function actorOf(ctx: unknown): string {
   return id;
 }
 
-/**
- * `founderAdmin.allowlist.*` (W-withdraw-10). Founder-only. `setQuorum` is where the owner sets who approves list changes
- * for a user and how many: nothing has a default, so a blank field is a parse error. The reads show a user's list, changes,
- * mode and one-time policy to the operator desks. `suspend` and `resume` stop and restore one entry at once.
- */
 export function createAllowlistFounderRouter(deps: AllowlistMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   return router({

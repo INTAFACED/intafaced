@@ -1,17 +1,10 @@
-/**
- * "As of" and lag wording. Every metric on these pages says when it was
- * projected; a figure whose freshness is unknown is never painted as live.
- */
-
 export interface Freshness {
   readonly asOf: string | null;
   readonly lagSeconds: number | null;
 }
 
-/** Display threshold for the stale banner. A UI label only; no money rule depends on it. */
 const STALE_AFTER_SECONDS = 300;
 
-/** "2026-10-15 10:02:03 UTC", or "unknown". Pure: UTC, no locale. */
 export function formatUtc(iso: string | null): string {
   if (iso === null) return 'unknown';
   const ms = Date.parse(iso);
@@ -49,7 +42,6 @@ export function describeFreshness(freshness: Freshness): FreshnessView {
   return { state, asOf, lag, sentence };
 }
 
-/** Oldest known freshness across several reads, so a page never claims to be fresher than its stalest number. */
 export function stalestFreshness(list: readonly Freshness[]): Freshness {
   if (list.length === 0) return { asOf: null, lagSeconds: null };
   if (list.some((f) => f.asOf === null || f.lagSeconds === null)) return { asOf: null, lagSeconds: null };

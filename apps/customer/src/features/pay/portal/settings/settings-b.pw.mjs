@@ -4,8 +4,6 @@ import AxeBuilder from '@axe-core/playwright';
 import { createPortalMock, USER_ID } from '../portal.mock.mjs';
 import { installSettingsBMock } from './b-mock-install.mjs';
 
-// The real App and sign-in form, the shared pay stand-in, and the developers / reports / analytics stand-in on top.
-// Every key, address, secret and figure is TEST data. PORTAL_SHOTS_DIR writes a screenshot of each page.
 const shots = process.env.PORTAL_SHOTS_DIR;
 if (shots) mkdirSync(shots, { recursive: true });
 const reply = (route, data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ result: { data } }) });
@@ -91,7 +89,6 @@ test('keys: a new key is shown once, then hidden; revoking asks first', async ({
   await expect(page.getByText(/shown only once/)).toBeVisible();
   await page.getByRole('button', { name: 'Hide it', exact: true }).click();
   await expect(page.getByText(/test_TEST-NOT-A-REAL-KEY/)).toHaveCount(0);
-  // A reload drops the in-memory sign-in, so leave the page and come back inside the app.
   await go(page, '/pay/developer/signing');
   await go(page, '/pay/developer/keys');
   await expect(page.getByText(/test_TEST-NOT-A-REAL-KEY/)).toHaveCount(0);
@@ -105,7 +102,6 @@ test('keys: a new key is shown once, then hidden; revoking asks first', async ({
 test('signing: the saved state is shown and preselected; a first turn-on shows the secret once', async ({ page }) => {
   const { b } = await setup(page);
   await signIn(page, '/pay/developer/signing?key=7e570000-0000-4000-8000-000000000002');
-  // 7e570000-0000-4000-8000-000000000002 has neither setting on: the form starts from that, not from "not chosen".
   await expect(page.getByText('Signed requests required: no. Allowed address required: no.')).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Require signed requests' }).getByLabel('Off')).toBeChecked();
   await expect(page.getByRole('radiogroup', { name: /allowed IP address/ }).getByLabel('Off')).toBeChecked();
@@ -150,7 +146,6 @@ test('signing off says it deletes the secret; an empty list is its own "Remove a
     page.getByRole('dialog').getByText('This deletes the current signing secret; turning it on later issues a new one.'),
   ).toBeVisible();
   await page.keyboard.press('Escape');
-  // The box starts from the saved list; emptied, plain Save closes and "Remove all addresses" is the way.
   await expect(page.getByLabel('Addresses')).toHaveValue('203.0.113.10');
   await page.getByLabel('Addresses').fill('');
   await expect(page.getByRole('button', { name: 'Replace allowed addresses' })).toBeDisabled();
@@ -262,7 +257,6 @@ test('analytics: volume and fees read the period, bucket and asset the person ch
   await expect.poll(() => b.calls.some((c) => c.procedure === 'merchantAnalytics.volume' && c.input.assetId === 'USD')).toBe(true);
   await go(page, '/pay/analytics/fees');
   await expect(page.getByRole('heading', { name: 'Fees', level: 1, exact: true })).toBeVisible();
-  // The rate is worked out per asset from the fees and gross on the page (fees ÷ gross), so a complete period shows it.
   await expect(page.getByRole('list', { name: 'Effective fee rate by asset' })).toBeVisible();
   await look(page, 'P51-fees', { phone: true });
 });

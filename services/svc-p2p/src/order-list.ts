@@ -1,20 +1,3 @@
-/**
- * P2P ORDER LIST (P-trade-orders-13) — pure helpers, no I/O.
- *
- * The six-state machine (ENGINE-SPEC R1, `state.ts`) is unchanged. On top of
- * it this file derives two read-only views, server-side so the client never
- * guesses a label:
- *
- *  - `tabOf`: which list tab (in progress, in dispute, completed, cancelled)
- *    a trade belongs to.
- *  - `displayStatus`: the readable status, which also tells apart a
- *    cancel by timeout and a cancel by dispute ruling, using the recorded
- *    resolution reason (`timeout.*`, `moderator:*`).
- *
- * Only the standard order type exists. Small-coin and web3 (chain-wait)
- * order types depend on a chain order type outside this lane and are not
- * offered here.
- */
 import { DISPLAY_STATUSES, ORDER_TABS } from '@intafaced/contracts/p2p-procedures';
 import type { TradeStatus } from './state.js';
 
@@ -29,7 +12,6 @@ export const TAB_STATUSES: Record<OrderTab, readonly TradeStatus[]> = {
 
 export function tabOf(status: TradeStatus): OrderTab {
   for (const tab of ORDER_TABS) if (TAB_STATUSES[tab].includes(status)) return tab;
-  // A status outside the enum is a server/data fault, not a caller's bad filter.
   throw new Error(`order-list: unknown trade status ${String(status)}`);
 }
 
@@ -68,11 +50,9 @@ export class OrderListError extends Error {
 export interface OrderListFilter {
   readonly tab?: OrderTab;
   readonly asset?: string;
-  /** Relative to the viewer: `buy` = viewer is the buyer. */
   readonly side?: 'buy' | 'sell';
   readonly from?: Date;
   readonly to?: Date;
-  /** Order id or a leading part of it (hex and dashes). */
   readonly orderId?: string;
 }
 
@@ -96,7 +76,6 @@ function parseInstant(raw: string, what: string): Date {
   return d;
 }
 
-/** Every filter is optional; any present filter that is malformed refuses `p2p.filter_invalid`. */
 export function parseOrderListFilter(raw: RawOrderListFilter = {}): OrderListFilter {
   const out: { -readonly [K in keyof OrderListFilter]: OrderListFilter[K] } = {};
   if (raw.tab !== undefined) {
@@ -116,18 +95,12 @@ export function parseOrderListFilter(raw: RawOrderListFilter = {}): OrderListFil
   if (out.from && out.to && out.from.getTime() > out.to.getTime()) bad('from after to');
   if (raw.orderId !== undefined) {
     const q = raw.orderId.trim().toLowerCase();
-    // This allowlist is what makes the unescaped LIKE prefix in pageTrades safe:
-    // no '%', '_' or '\\' can pass. Widen it only together with LIKE escaping.
     if (!/^[0-9a-f-]{1,36}$/.test(q)) bad('orderId');
     out.orderId = q;
   }
   return out;
 }
 
-/**
- * Keyset cursor over (created_at in microseconds, id), newest first.
- * Opaque to the client; anything that does not decode refuses.
- */
 export function encodeTradeCursor(createdAtMicros: string, id: string): string {
   return Buffer.from(`${createdAtMicros}\n${id}`, 'utf8').toString('base64url');
 }

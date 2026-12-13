@@ -50,7 +50,6 @@ export default function SignedIn({
   listing: readonly VenueMarket[];
   venue: string;
   panel: boolean;
-  /** The panel's way out: while it leaves it stays drawn, inert, until its motion has played. */
   leave: Leaving;
   dialog: AlertDialogState | null;
   setDialog: (next: AlertDialogState | null) => void;
@@ -67,7 +66,7 @@ export default function SignedIn({
   const triggers = useDeskTriggers(api, userId);
   const [tab, setTab] = useState<HubTab | null>(null);
   if (tab === null && list.data && (triggers.data || triggers.failure)) {
-    setTab(firingsOf(list.data.items, triggers.data?.items ?? []).length > 0 ? 'activity' : 'manage');
+    setTab(firingsOf(list.data.items, triggers.data?.items ?? null).length > 0 ? 'activity' : 'manage');
   }
   const { leaving, ref: going } = leave;
   const hubRef = useCallback(
@@ -124,10 +123,6 @@ type ListResource = Resource<AlertList>;
 type HubTab = 'activity' | 'manage';
 const HUB_TABS: readonly HubTab[] = ['activity', 'manage'];
 
-/**
- * The bell's panel, newest first: Activity, each alert that fired; Manage, the person's open and paused price alerts, each
- * with Edit and Delete.
- */
 function AlertsPanel({
   hubRef,
   marks,
@@ -148,7 +143,6 @@ function AlertsPanel({
   list: ListResource;
   reload: () => void;
   triggers: ReturnType<typeof useDeskTriggers>;
-  /** Null until both lists are read; then what fired, else the open alerts, and no later read moves it. */
   tab: HubTab | null;
   setTab: (next: HubTab) => void;
   notice: string | null;
@@ -161,7 +155,7 @@ function AlertsPanel({
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const { timeZone } = usePreferences();
   const rows = list.status === 'ready' ? list.data.items.filter(isOpenPriceAlert) : [];
-  const fired = list.status === 'ready' ? firingsOf(list.data.items, triggers.data?.items ?? []) : [];
+  const fired = list.status === 'ready' ? firingsOf(list.data.items, triggers.data?.items ?? null) : [];
   const unread = triggers.failure && !isOff(triggers.failure) ? triggers.failure : null;
   const nothing = rows.length === 0 && fired.length === 0 && !unread;
   async function remove(row: PriceAlert) {
@@ -305,7 +299,6 @@ function AlertsPanel({
   );
 }
 
-/** The alert dialog: market, trigger and target price, with Cancel and Save. Editing keeps the alert's market. */
 function AlertDialog({
   api,
   userId,
@@ -526,7 +519,6 @@ function AlertDialog({
   );
 }
 
-/** The alerts that fired, under a heading for each day in the person's zone, newest day first; each day keeps its order. */
 function byDay(fired: readonly Firing[], zone: ReturnType<typeof usePreferences>['timeZone']) {
   const days: { day: string; heading: string; rows: Firing[] }[] = [];
   for (const one of fired) {

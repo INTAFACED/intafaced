@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * Local agent-rule drift check. A Doctrine gate (tooling/ci/gates.mjs), run in CI.
- * Not a GitHub workflow. Exit 1 with a plain message. No dependencies.
- *
- *   node tooling/scripts/truth-check.mjs [--root dir]
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,7 +6,6 @@ import { dirname, join } from 'node:path';
 const ENTRY = ['AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'README.md', 'tooling/agent-protocol/AGENT_PROTOCOL.md'];
 const EXACT_STALE = ['Merge when done', 'may merge their own'];
 const INSTRUCTED = ['worktree remove --force', 'pnpm wt:rm', 'wt:gc:apply'];
-/** Paraphrases of "agents merge their own work". Excused only by a negation just before them in the same sentence, like INSTRUCTED. */
 const SELF_MERGE = [
   [/\bmerge (?:your|their|my|his|her|its|our) own\b/i, 'merge your own PR'],
   [/\bmay merge\b/i, 'may merge'],
@@ -23,7 +16,6 @@ const SELF_MERGE = [
 const CORE = ['packages/ledger-client', '403 or 429', 'Never bypass', 'git worktree remove'];
 const NEGATION = /\b(never|don't|do not|not|forbidden|no)\b/i;
 const VUE_HISTORY = /histor(y|ical)|retired|legacy|archived|\bnot\b|\bnever\b|\bno\b/i;
-/** The words that can excuse a phrase: the same sentence, after any colon that is not a Never/Forbidden lead-in, at most 6 words back. */
 function excusingWords(line, found) {
   let clause = line
     .slice(0, found)
@@ -35,11 +27,8 @@ function excusingWords(line, found) {
 }
 
 const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s/;
-/** Files whose markdown links must resolve. */
 const LINK_FILES = ['AGENTS.md', 'docs/ARCHITECTURE.md'];
-/** Under docs/, current truth: ARCHITECTURE.md and these folders. A file elsewhere that states a stale rule fails unless it is one of the old bannered files. */
 const DOCS_CURRENT_DIRS = ['docs/archive/', 'docs/adr/', 'docs/runbooks/', 'docs/refs/'];
-/** A banner is a blockquote line in the first 15 lines whose first words say the file is not current. */
 const BANNER = /^>\s*(\*\*)?\s*(not current|superseded|historical|stale snapshot|retired)/i;
 
 function read(root, rel) {
@@ -56,7 +45,6 @@ function entryFiles(root) {
   return files;
 }
 
-/** A forbidden command is excused only by a negation before it on its line, or a Forbidden/Never heading or lead-in above it. */
 function staleHits(text) {
   const hits = [];
   const lower = text.toLowerCase();
@@ -81,7 +69,6 @@ function staleHits(text) {
   return hits.map(([phrase, at]) => (at ? `${phrase} (line ${at})` : phrase));
 }
 
-/** Relative targets of [text](target) links, with anchors and queries removed. Fenced code and inline code are skipped. */
 function localLinks(text) {
   const found = [];
   let fenced = false;
@@ -105,7 +92,6 @@ function deadLinks(root, rel) {
     .map(([target, at]) => `dead link in ${rel} (line ${at}): ${target}`);
 }
 
-/** Markdown under docs/ that is neither current truth nor archived. */
 function docsFiles(root) {
   const out = [];
   const walk = (dir) => {
@@ -137,7 +123,6 @@ function lines(result) {
   return result.status === 0 ? result.stdout.split('\n').filter(Boolean) : [];
 }
 
-/** Files changed in this push (committed since the merge-base, plus uncommitted). null = no merge-base: check everything. */
 function changedPaths(root, base) {
   if (!base) return null;
   return new Set([

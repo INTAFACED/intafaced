@@ -3,13 +3,6 @@ import type { TestAgeSubject } from '@intafaced/service-kit';
 
 const iso = (v: Date | string | null): string | null => (v === null ? null : new Date(v).toISOString());
 
-/**
- * A reward still waiting on a time, made `ms` earlier: a hold before it is paid (`held`, or `owed` with a hold), or a lock
- * or bonus before it settles (`locked`). Every one of its own times moves back together (made, changed, last tried,
- * posted, owed, locked, the hold's end and the lock's end), so the order between them stays as it was (a settle posts only
- * a reward last tried before it was locked), the hold or lock has ended as if the time had gone by, and the next pass
- * decides it as it would then. A reward in any other state is decided and is not aged.
- */
 export function ageReward(sql: Sql): TestAgeSubject {
   return async (id, ms) => {
     const back = ms / 1000;
@@ -32,11 +25,6 @@ export function ageReward(sql: Sql): TestAgeSubject {
   };
 }
 
-/**
- * An airdrop run still reading its accounts (J-campaigns-19 #5), begun `ms` earlier: the wait for an account the venue
- * did not answer for ends as if the time had gone by, and the next pass holds that account out. Its snapshot time is
- * never moved, so who joined by the snapshot stays the same. A run already owed is decided and is not aged.
- */
 export function ageDistributionRun(sql: Sql): TestAgeSubject {
   return async (id, ms) => {
     const rows = await sql<{ state: string; started_at: Date }[]>`

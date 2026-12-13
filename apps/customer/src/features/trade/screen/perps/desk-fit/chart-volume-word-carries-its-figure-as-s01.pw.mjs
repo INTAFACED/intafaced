@@ -3,10 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 12921, finding 11 of the picture review on 62bb771: the redesign's workspace picture (shots/ S01 at 1710x985)
-// writes the focused candle's volume beside the chart's Volume word ("Volume 12.70 K"), in regular weight and the
-// candle's direction colour, the figure starting 94 after the word's start (the word from 440, the figure from 534).
-// Ours wrote the word alone. The figure is the readout's own V, so the two never disagree.
 const volumeOf = (chart) =>
   chart.evaluate((root) => {
     const colourOf = (token) => {

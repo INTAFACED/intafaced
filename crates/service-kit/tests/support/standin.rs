@@ -1,8 +1,3 @@
-//! A stand-in NATS server that speaks the part of the JetStream API the kit's consumer uses: `CONNECT`, `PING`,
-//! `SUB`, `$JS.API.CONSUMER.CREATE` and `INFO`, pulls (`$JS.API.CONSUMER.MSG.NEXT`, one message, a `408` when the
-//! wait runs out), and acks and naks on `$JS.ACK` subjects (a nak's `delay` is honoured). A message neither acked
-//! nor nak'd stays in flight, never delivered again by this stand-in; an ack it is told to lose puts the message back
-//! as JetStream does once `ack_wait` has passed. Shared by the kit's and the services' bus tests.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -27,18 +22,12 @@ struct Msg {
     not_before: Instant,
 }
 
-/// What the stand-in saw and holds.
 #[derive(Debug, Default)]
 pub struct State {
-    /// Each `$JS.API.CONSUMER.CREATE` body, as sent.
     pub creates: Vec<String>,
-    /// Each delivery: (stream sequence, delivery count).
     pub deliveries: Vec<(u64, u64)>,
-    /// Each ack kept: (stream sequence, delivery count).
     pub acks: Vec<(u64, u64)>,
-    /// Each nak: (stream sequence, delivery count, body).
     pub naks: Vec<(u64, u64, String)>,
-    /// The next acks to lose: the message comes back as if its ack never arrived.
     pub lose_acks: usize,
     queue: Vec<Msg>,
     inflight: Vec<(String, Msg)>,
@@ -71,7 +60,6 @@ impl StandIn {
         format!("nats://127.0.0.1:{}", self.port)
     }
 
-    /// A message published to the stream.
     pub fn push(&self, subject: &str, data: &[u8]) {
         let mut s = self.state.lock().unwrap();
         s.next_seq += 1;
@@ -85,7 +73,6 @@ impl StandIn {
         });
     }
 
-    /// Waits until `done` holds of the state, or panics after `within`.
     pub fn until(&self, within: Duration, done: impl Fn(&State) -> bool) {
         let deadline = Instant::now() + within;
         while Instant::now() < deadline {

@@ -8,15 +8,6 @@ import { PortalError } from './errors.js';
 
 const money = (value: string): string => formatAmount(parseAmount(value));
 
-/**
- * PayFac child summary for `/pay/network/:child`.
- *
- * The node record is the existing subtree read (`merchant.profile`). Volume and
- * recent payments are included only when the caller holds `payment`. Grant
- * areas are included only when the caller holds `permission`. A missing area
- * is null, not an empty list, so "no payments" and "not granted" stay distinct.
- * Implicit root authority is not printed as a grant.
- */
 export async function readSubMerchantSummary(
   sql: Sql,
   subMerchants: SubMerchantService,

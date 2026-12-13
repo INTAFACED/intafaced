@@ -87,15 +87,6 @@ import { SUPPORT_VIEWS_LIST } from '@intafaced/contracts/support-views-list-proc
 import { SUPPORT_TICKET_CHARTS_LOOKUP } from '@intafaced/contracts/support-ticket-charts-lookup-procedures';
 import { SUPPORT_VIEWS_SAVE } from '@intafaced/contracts/support-views-save-procedures';
 
-/**
- * svc-support's operator desk, read and used as the signed-in founder.
- *
- * Every procedure here is `support:ops`. Founder sign-in does not carry that permission today, so svc-support will
- * refuse with 403 until identity grants it (admin-BACKEND-NEEDS.md); the desk then says exactly that. Claiming
- * assigns the ticket to the founder who pressed the button: svc-support takes the operator id from the verified
- * session, never from this console.
- */
-
 const LABELS: PartLabels = {
   service: 'svc-support',
   forbiddenMessage: `${SUPPORT_OPS_FORBIDDEN}. ${SUPPORT_OPS_FORBIDDEN_BODY}`,
@@ -103,21 +94,15 @@ const LABELS: PartLabels = {
 
 const readQueuePage = (raw: unknown) => readQueueResult(raw, QUEUE_PAGE);
 
-/** The desk's own reading of an answer its record already checked; null reads as unreadable, never as data. */
 function mapOk<T, U>(result: FounderCallResult<T>, read: (data: T) => U | null): FounderCallResult<U> {
   if (result.kind !== 'ok') return result;
   const data = read(result.data);
   return data === null ? { kind: 'invalid', requestId: result.requestId } : { ...result, data };
 }
 
-/** svc-support names its refusal in the cause, or as the whole message. */
 const refusalCode = (r: { code: string | null; message: string }): string | null =>
   r.code ?? (/^support\.[a-z_.]+$/.test(r.message) ? r.message : null);
 
-/**
- * The queue, narrowed by the address's filter, search or saved view (SP-desk-01). svc-support judges the filter: when it
- * refuses one, the page shows that refusal by name beside the plain queue, never an empty list that reads as "none".
- */
 export async function loadQueue(
   ctx: FounderCallContext,
   asked: QueueQuery = EMPTY_QUERY,
@@ -140,7 +125,6 @@ export async function loadQueue(
     }
     const mine = found.ownerId.toLowerCase() === ctx.session.userId.toLowerCase();
     view = { id: found.id, name: found.name, shared: found.shared, ownerId: found.ownerId, mine };
-    // A saved view is its own filter and order; a filter also in the address is not applied.
     filter = found.filter;
     sort = found.sort ?? undefined;
     query = { ...query, filter: null };
@@ -154,7 +138,6 @@ export async function loadQueue(
   const result = await founderRecordRead(ctx, SUPPORT_LIST_QUEUE, input, readQueuePage);
   if (result.kind === 'refused') {
     const code = refusalCode(result.refusal);
-    // Named by what svc-support refused: only `support.filter_invalid` is about a typed filter's field.
     const what = view ? 'view' : code === 'support.filter_invalid' && query.filter ? 'filter' : 'search';
     return {
       asOf,
@@ -167,7 +150,6 @@ export async function loadQueue(
   return { asOf, queue: partFrom(result, (d) => d, LABELS), query, view };
 }
 
-/** The saved views this founder may open, with one count each. Two reads, each its own part. */
 export async function loadViews(ctx: FounderCallContext, now: Date = new Date()): Promise<SupportViewsView> {
   const [list, counts] = await Promise.all([
     founderRecordCall(ctx, SUPPORT_VIEWS_LIST, undefined),
@@ -208,10 +190,6 @@ export function claimTicket(
   return founderRecordCall(ctx, SUPPORT_DESK_CLAIM, { ticketId });
 }
 
-/**
- * The operator-only reads on one ticket: the case file an escalation was made against, and the customer's rating.
- * Both are `support:ops`. Each is its own part: a refusal on one is shown as that part's refusal, never as "none".
- */
 export async function loadTicketExtras(ctx: FounderCallContext, ticketId: string, now: Date = new Date()): Promise<TicketExtrasView> {
   const [caseFile, rating] = await Promise.all([
     founderRecordCall(ctx, SUPPORT_DESK_CASE_FILE, { ticketId }),
@@ -224,7 +202,6 @@ export async function loadTicketExtras(ctx: FounderCallContext, ticketId: string
   };
 }
 
-/** Priority, type and labels on one ticket. Its own read, so a refusal here never hides the ticket. */
 export async function loadTicketProperties(
   ctx: FounderCallContext,
   ticketId: string,
@@ -234,11 +211,6 @@ export async function loadTicketProperties(
   return { asOf: now.toISOString(), properties: partFrom(result, (p) => p, LABELS) };
 }
 
-/**
- * The customer card's account state, read through svc-support (which takes the account from the request, never from
- * the caller, and writes the read to the request's history). A refusal or an unreachable service is the part's
- * failure, shown as unread: never a guessed state.
- */
 export async function loadCustomerCard(ctx: FounderCallContext, ticketId: string, now: Date = new Date()): Promise<SupportCustomerView> {
   const [account, links] = await Promise.all([
     founderRecordCall(ctx, SUPPORT_DESK_ACCOUNT_STATE, { ticketId }),
@@ -247,16 +219,10 @@ export async function loadCustomerCard(ctx: FounderCallContext, ticketId: string
   return {
     asOf: now.toISOString(),
     account: partFrom(account, (a) => a, LABELS),
-    // The order ids among the request's links.
     orders: partFrom(links, (l) => l.filter((link) => link.kind === 'order').map((link) => link.recordId), LABELS),
   };
 }
 
-/**
- * A customer's price alerts with their history and saved desk layouts, for this ticket (J-charts-desk-19 #1). svc-support
- * takes the customer from the ticket and writes one audit row before it reads; a lookup whose row did not land is refused,
- * and the part says so.
- */
 export async function loadChartsLookup(
   ctx: FounderCallContext,
   ticketId: string,
@@ -275,7 +241,6 @@ export async function loadChartsLookup(
   };
 }
 
-/** Who a ticket waits on and the request it follows. Its own read, so a refusal here never hides the ticket. */
 export async function loadTicketLifecycle(
   ctx: FounderCallContext,
   ticketId: string,
@@ -285,7 +250,6 @@ export async function loadTicketLifecycle(
   return { asOf: now.toISOString(), lifecycle: partFrom(result, (l) => l, LABELS) };
 }
 
-/** Ratings for the requests solved in the stated window. Its own read, so a refusal here never hides the queue. */
 export async function loadRatingSummary(
   ctx: FounderCallContext,
   window: { readonly from: string; readonly to: string },
@@ -295,10 +259,6 @@ export async function loadRatingSummary(
   return { asOf: now.toISOString(), summary: partFrom(result, (r) => r, LABELS) };
 }
 
-/**
- * Who is on the support staff (with their groups), whether automatic offline is set, each person's capacity and skills, and
- * the availability log. Four reads, each its own part.
- */
 export async function loadStaff(ctx: FounderCallContext, now: Date = new Date()): Promise<SupportStaffView> {
   const [roster, policy, routing, log] = await Promise.all([
     founderRecordCall(ctx, SUPPORT_DESK_STAFF_LIST, undefined),
@@ -316,19 +276,16 @@ export async function loadStaff(ctx: FounderCallContext, now: Date = new Date())
   };
 }
 
-/** One group's log, oldest first. */
 export async function loadGroupLog(ctx: FounderCallContext, groupId: string, now: Date = new Date()): Promise<SupportGroupLogView> {
   const result = await mapOk(await founderRecordCall(ctx, SUPPORT_DESK_GROUPS_LOG, { groupId }), groupLogRows);
   return { asOf: now.toISOString(), groupId, log: partFrom(result, (l) => l, LABELS) };
 }
 
-/** Requests in a routed group that no agent could take, as svc-support lists them for this person. */
 export async function loadRoutingWaiting(ctx: FounderCallContext, now: Date = new Date()): Promise<SupportRoutingWaitingView> {
   const result = await founderRecordCall(ctx, SUPPORT_DESK_ROUTING_WAITING, undefined);
   return { asOf: now.toISOString(), waiting: partFrom(result, (w) => w, LABELS) };
 }
 
-/** One request's routing and the roster (to say whether this person is a lead). Two reads, each its own part. */
 export async function loadTicketRouting(
   ctx: FounderCallContext,
   ticketId: string,
@@ -346,7 +303,6 @@ export async function loadTicketRouting(
   };
 }
 
-/** The desk's macros and the signed-in agent's own signature (SP-desk-02). Two reads, each its own part. */
 export async function loadMacros(ctx: FounderCallContext, now: Date = new Date()): Promise<SupportMacrosView> {
   const [macros, signature] = await Promise.all([
     founderRecordCall(ctx, SUPPORT_DESK_MACROS, undefined),
@@ -359,12 +315,10 @@ export async function loadMacros(ctx: FounderCallContext, now: Date = new Date()
   };
 }
 
-/** One macro filled from one request, for the agent's draft. svc-support writes nothing; the agent sends the reply. */
 export function applyMacro(ctx: FounderCallContext, ticketId: string, macroId: string) {
   return founderRecordCall(ctx, SUPPORT_DESK_MACRO_APPLY, { ticketId, macroId });
 }
 
-/** Desk groups, this person's own scope, the roster and each group's routing. Four reads, each its own part. */
 export async function loadGroups(ctx: FounderCallContext, now: Date = new Date()): Promise<SupportGroupsView> {
   const [groups, scope, roster, routing] = await Promise.all([
     founderRecordCall(ctx, SUPPORT_DESK_GROUPS_LIST, undefined),
@@ -382,27 +336,20 @@ export async function loadGroups(ctx: FounderCallContext, now: Date = new Date()
   };
 }
 
-/** Published help articles, with the revision a publish or unpublish must quote. svc-support lists no unpublished ones. */
 export async function loadKb(ctx: FounderCallContext, now: Date = new Date()): Promise<SupportKbView> {
   const result = await founderRecordCall(ctx, SUPPORT_DESK_LIST_KB, { limit: 100 });
   return { asOf: now.toISOString(), articles: partFrom(result, (a) => a, LABELS) };
 }
 
-/** What a merge of one request into another would move, for the confirmation. Reads only; a refusal is returned as it is. */
 export async function previewMerge(ctx: FounderCallContext, sourceId: string, survivorId: string) {
   return founderRecordCall(ctx, SUPPORT_DESK_PREVIEW_MERGE, { sourceId, survivorId });
 }
 
-/** The owner's bulk batch size, or `cap: null` while it is not set. A failed read is the part's failure, never a number. */
 export async function loadBulkPolicy(ctx: FounderCallContext, now: Date = new Date()): Promise<SupportBulkPolicyView> {
   const result = await founderRecordCall(ctx, SUPPORT_DESK_BULK_POLICY, undefined);
   return { asOf: now.toISOString(), policy: partFrom(result, (p) => ({ cap: p.cap }), LABELS) };
 }
 
-/**
- * A reply's business key: the request, the trail row the agent read and the text. Sent again after an unknown outcome it
- * is the same key, so svc-support answers the stored reply and writes no second one; a different reply is a new key.
- */
 function replyKey(ticketId: string, agentId: string, expectedSequence: number, sent: number, body: string): string {
   return deskKey('admin-reply', ticketId, agentId, expectedSequence, sent, body);
 }
@@ -412,18 +359,10 @@ function deskKey(kind: string, ticketId: string, agentId: string, expectedSequen
   return `${kind}:${ticketId}:${agentId}:${expectedSequence}:${sent}:${text}`;
 }
 
-/**
- * An internal note's business key, built as a reply's is and kept apart from it (svc-support also keeps a note's keys
- * apart from a reply's). Sent again after an unknown outcome it is the same key, so svc-support answers the stored note.
- */
 function noteKey(ticketId: string, agentId: string, expectedSequence: number, sent: number, body: string): string {
   return deskKey('admin-note', ticketId, agentId, expectedSequence, sent, body);
 }
 
-/**
- * One desk write, as the signed-in founder. svc-support takes the operator id from the verified session, so a reply,
- * a status change or an escalation is recorded against the person at the keyboard.
- */
 export async function runSupportAction(ctx: FounderCallContext, request: SupportActionRequest): Promise<FounderCallResult<unknown>> {
   switch (request.action) {
     case 'reply':
@@ -445,8 +384,6 @@ export async function runSupportAction(ctx: FounderCallContext, request: Support
       });
     case 'claim_next':
       return founderRecordCall(ctx, SUPPORT_DESK_CLAIM_NEXT, undefined);
-    // The business key is the request, the person and the trail row they read: the same click sent twice is one change,
-    // and the next unclaim or reassign (after the trail has moved on) is a new one.
     case 'unclaim':
       return founderRecordCall(ctx, SUPPORT_DESK_UNCLAIM, {
         ticketId: request.ticketId,
@@ -521,7 +458,6 @@ export async function runSupportAction(ctx: FounderCallContext, request: Support
         reason: request.reason,
       });
     case 'bulk':
-      // The answer must carry the key that was sent and name exactly the requests that were sent.
       return mapOk(
         await founderRecordCall(ctx, SUPPORT_DESK_BULK_UPDATE, {
           batchKey: request.batchKey,

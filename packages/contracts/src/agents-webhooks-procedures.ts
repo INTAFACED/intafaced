@@ -1,12 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, type Refusals } from './procedure.js';
 
-/**
- * svc-agents' run webhooks (AG-sessions-04; J-agents-12 #5): a person's own code registers an endpoint with their API
- * key, and every run they started in their own session that ends afterwards is delivered to it once, signed. A key with
- * `agents:read` may register, list and read deliveries: none of these starts or changes a run.
- */
-
 const AGENTS_READ = { caller: 'scope', scope: 'agents:read', module: 'agents' } as const;
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
@@ -14,17 +8,14 @@ export const runWebhookEndpointSchema = z.object({
   id: z.string().guid(),
   url: z.string(),
   createdAt: z.string().datetime(),
-  /** The signing secret, shown once: on the register that made the endpoint, null on every other read. */
   secret: z.string().nullable(),
 });
 
 export const runWebhookDeliverySchema = z.object({
-  /** The event's business key, also the post's `x-intafaced-event-id` and `idempotency-key`. */
   eventId: z.string(),
   endpointId: z.string().guid(),
   runId: z.string().guid(),
   kind: z.enum(['run', 'background']),
-  /** The state the run ended in. */
   runState: z.string(),
   state: z.enum(['pending', 'delivered', 'failed']),
   attempts: z.number().int().nonnegative(),

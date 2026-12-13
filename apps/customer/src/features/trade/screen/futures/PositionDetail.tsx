@@ -13,7 +13,6 @@ import { kvRows, type KvItem } from './kv-rows';
 
 type T = ReturnType<typeof positionsCopy.useCopy>['t'];
 
-/** The margin-call panel. A call is shown only when one was delivered; "none" is a fact, not a green tick; undefined is "not asked". */
 function MarginCallPanel({ call, t }: { call: MarginCall | null | undefined; t: T }) {
   const { timeZone } = usePreferences();
   const at = (iso: string) => {

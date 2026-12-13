@@ -7,11 +7,6 @@ import type { MarketRow } from '@/lib/trade-ops/reads';
 import { LIMIT_FIELDS, checkLimitEdit, currentValue, isLimitField, type LimitField } from '@/lib/trade-ops/risk-limits-model';
 import { ConfirmAction } from './confirm-action';
 
-/**
- * Change one limit on one market. Fully built: the value is checked against the market's own tick and lot rules
- * before anything is asked, a second approver (not you) is required, and the dialog takes the reason. Today the
- * console answers with the typed blocker risk_limits_no_operator_api; nothing is changed.
- */
 export function RiskLimitsEdit({ markets, signedInUserId }: { markets: readonly MarketRow[]; signedInUserId: string }) {
   const [symbol, setSymbol] = useState(markets[0]?.symbol ?? '');
   const [field, setField] = useState<LimitField>('tickSize');

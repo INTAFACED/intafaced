@@ -1,4 +1,3 @@
-/** Routes with unavailable reads are deliberately described without a speculative procedure name. */
 export interface FounderScreen {
   id: string;
   route: string;

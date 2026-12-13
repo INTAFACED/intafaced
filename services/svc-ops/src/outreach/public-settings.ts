@@ -1,11 +1,3 @@
-/**
- * Owner-set outreach public settings (SP-pages-02, SP-pages-03): where the invitation site is served, the partner programme
- * terms and the app's store link.
- *
- * Each value is set or `null`. Nothing is seeded and no address or wording is built in, so a blank value reads `null` and
- * the partner page says it is not set. A change names the revision it read; the same change replayed under the same
- * revision returns the stored state, and a change from a stale revision is refused.
- */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type {
@@ -19,7 +11,6 @@ import { OUTREACH_PUBLIC_SETTINGS, outreachPublicSetKey } from '@intafaced/contr
 export type PublicValues = Pick<OutreachPublicSettings, OutreachPublicSetting>;
 
 export interface PublicSettingsChange {
-  /** A field left out is unchanged; null clears it. Values arrive already trimmed and checked by the contract. */
   readonly changes: Partial<PublicValues>;
   readonly expectedRevision: number;
   readonly by: string;
@@ -36,13 +27,11 @@ export class PublicSettingsStaleError extends Error {
 
 export interface PublicSettingsBook {
   get(): Promise<OutreachPublicSettings>;
-  /** Writes and logs one row only when something actually changed. Throws PublicSettingsStaleError from a stale revision. */
   set(change: PublicSettingsChange): Promise<OutreachPublicSettings>;
 }
 
 const blank = (): OutreachPublicSettings => ({ joinUrl: null, partnerTerms: null, appStoreUrl: null, revision: 0, updatedAt: null });
 
-/** The changes of a founder call, with `undefined` fields left out. */
 export function publicChangesOf(input: OutreachPublicSettingsSetInput): Partial<PublicValues> {
   const out: { -readonly [K in keyof PublicValues]?: string | null } = {};
   for (const setting of OUTREACH_PUBLIC_SETTINGS) if (input[setting] !== undefined) out[setting] = input[setting];
@@ -58,8 +47,7 @@ const applyChanges = (prior: PublicValues, changes: Partial<PublicValues>): Publ
 const sameValues = (a: PublicValues, b: PublicValues): boolean =>
   a.joinUrl === b.joinUrl && a.partnerTerms === b.partnerTerms && a.appStoreUrl === b.appStoreUrl;
 
-/** What identifies one change: the fields it sets, in a fixed order, and the reason. The actor and the time are not part of it. */
-export function publicFingerprint(changes: Partial<PublicValues>, reason: string): string {
+function publicFingerprint(changes: Partial<PublicValues>, reason: string): string {
   const parts = OUTREACH_PUBLIC_SETTINGS.map((setting) => (changes[setting] === undefined ? null : [setting, changes[setting]]));
   return createHash('sha256')
     .update(JSON.stringify([parts, reason]))
@@ -97,7 +85,6 @@ export class SqlPublicSettingsBook implements PublicSettingsBook {
     const key = outreachPublicSetKey(change.expectedRevision);
     const fingerprint = publicFingerprint(change.changes, change.reason);
     return this.sql.begin(async (tx) => {
-      // The single row is the lock: every writer serialises on it.
       await tx`INSERT INTO ops.public_settings (singleton) VALUES (true) ON CONFLICT DO NOTHING`;
       const [locked] = await tx<Row[]>`
         SELECT join_url, partner_terms, app_store_url, revision, updated_at FROM ops.public_settings WHERE singleton FOR UPDATE

@@ -17,24 +17,11 @@ const payfacProof = z.discriminatedUnion('kind', [
     .strict(),
 ]);
 
-/** Server-derived authority, never accepted as a public request's permission. */
 export const identityOperationAuthoritySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('credential'), subject: currentAuthorityInputSchema }).strict(),
-  // New children recheck the parent's original durable credential. A parent
-  // grant identifies a delegation; it never skips current identity checks.
   z.object({ kind: z.literal('delegation'), parentGrantId: id }).strict(),
-  // Hosted checkout and provider events have no merchant browser session. The
-  // owning payment service proves the merchant policy before requesting this.
   z.object({ kind: z.literal('merchant_policy'), merchantId: id }).strict(),
-  // An unattended customer instruction has no session or API key: an svc-bank
-  // schedule (auto-invest), or a futures stop or take-profit the customer armed in
-  // svc-trade, which places one reduce-only order when it fires. The owning service
-  // proves its own instruction is live before asking; identity still checks the
-  // user is active and not frozen, and the owner's restriction guard still
-  // applies. It names one order placement and never widens to other kinds.
   z.object({ kind: z.literal('standing_instruction'), instructionId: id, ownerService: z.enum(['svc-bank', 'svc-trade']) }).strict(),
-  // svc-pay proves current tree ownership/grant under its own cutoff guard.
-  // Identity independently checks both the child owner and original actor.
   z
     .object({
       kind: z.literal('payfac_credential'),
@@ -90,7 +77,6 @@ export const identityOperationIntentSchema = operationAdmissionInputSchema
   });
 export type IdentityOperationIntent = z.infer<typeof identityOperationIntentSchema>;
 
-/** Per-owner signed service transport must bind the exact body and service name. */
 export const identityOperationDecisionInputSchema = z
   .object({ mode: z.enum(['grant', 'resolve_or_cancel']), intent: identityOperationIntentSchema })
   .strict();
@@ -109,10 +95,6 @@ export const identityOperationDecisionSchema = z
       .object({
         ...decisionFields,
         status: z.literal('cancelled'),
-        // trade.account_restricted: identity's own trading restriction (a founder control),
-        // given only for svc-trade operations, so svc-trade refuses it by name.
-        // identity.account_frozen_self: the owner's own freeze (J-wallet-13), also svc-trade only: INTAFACED places no
-        // order for a person who froze their account, whoever asks (the person, a bot, a copy, an agent or a schedule).
         code: z.enum([
           'admission.cancelled',
           'auth.account_frozen',
@@ -139,18 +121,6 @@ export const identityOperationDecisionSchema = z
   });
 export type IdentityOperationDecision = z.infer<typeof identityOperationDecisionSchema>;
 
-/**
- * Identity decides once under the same guard as identity freeze, and retains
- * both grants and cancellation tombstones. A retry only resolves that decision.
- * This is one half of admission, not an owner receipt or a completed operation.
- *
- * Before calling grant, the owner commits an immutable prepared intent and its
- * request marker. It holds its restriction guard during grant/finalization.
- * Before committing a local restriction, it resolves or cancels EVERY pending
- * marked intent under that guard. Network failure refuses the restriction; it
- * must not discard pending decisions or let late grants pass the restriction.
- * Previously granted intents recover against their recorded original payload.
- */
 export interface IdentityOperationDecisionPort {
   decide(input: IdentityOperationDecisionInput): Promise<IdentityOperationDecision>;
 }

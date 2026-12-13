@@ -4,9 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 13360: the layout tabs use the top bar's free room before any is hidden, and when some are hidden a mouse wheel
-// turned over the tabs brings them into view.
-
 const openDesk = async (page, width, height) => {
   await page.setViewportSize({ width, height });
   await prepareDemoPage(page, {
@@ -27,7 +24,6 @@ const addLayouts = async (page, count) => {
   }
 };
 
-/** Every tab, whole or cut, and how the strip sits against the venue's name beside it. */
 const strip = (page) =>
   page.getByRole('navigation', { name: 'Layouts' }).evaluate((nav) => {
     const box = nav.getBoundingClientRect();
@@ -60,7 +56,6 @@ test('desk at 1440x900 with more layouts than the bar holds: the mouse wheel ove
   await openDesk(page, 1440, 900);
   await addLayouts(page, 6);
   await expect.poll(() => strip(page)).toMatchObject({ count: 12, runsPast: true, apart: true });
-  // The newest layout is shown, so the strip rests at its end; bring it back to its start first.
   await page.getByRole('navigation', { name: 'Layouts' }).evaluate((nav) => nav.scrollTo({ left: 0 }));
   await expect.poll(() => strip(page)).toMatchObject({ scrolled: 0 });
   const first = await strip(page);
@@ -69,7 +64,6 @@ test('desk at 1440x900 with more layouts than the bar holds: the mouse wheel ove
   await page.mouse.wheel(0, 2000);
   const after = await strip(page);
   expect(after.scrolled).toBeGreaterThan(0);
-  // At the strip's end, the last tab is whole.
   const lastWhole = await page.getByRole('navigation', { name: 'Layouts' }).evaluate((nav) => {
     const box = nav.getBoundingClientRect();
     const last = [...nav.querySelectorAll('.tab-pill')].at(-1).getBoundingClientRect();

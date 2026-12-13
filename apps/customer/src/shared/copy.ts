@@ -7,8 +7,6 @@ const translators = new Map<UiLocale, ReturnType<typeof createTranslator>>();
 function published(key: string, locale: UiLocale) {
   if (!isMessageKey(key)) return null;
   const source = en[key];
-  // Content references supply no interpolation inputs. A template or plural
-  // cannot be presented as a complete article by guessing its parameters.
   if (typeof source !== 'string' || /\{\w+\}/.test(source)) return null;
   let translator = translators.get(locale);
   if (!translator) {

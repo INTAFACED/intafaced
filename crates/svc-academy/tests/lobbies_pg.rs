@@ -1,7 +1,3 @@
-//! The lobbies against a real Postgres (`TEST_DATABASE_URL_ACADEMY` or `TEST_DATABASE_URL`, an admin database whose
-//! name ends in `_test`; without one it skips, with `REQUIRE_POSTGRES=1` it fails). Ported from
-//! `start-session-room.test.ts`, `lobbies/room-pinned-lessons.db.test.ts` and the lobbies case of
-//! `learning/customer.db.test.ts`, with the seat invariants and each crash point's failure branch beside them.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -39,8 +35,6 @@ const SESSION_ID: &str = "11111111-1111-4111-8111-111111111111";
 const HOST_ID: &str = "22222222-2222-4222-8222-222222222222";
 const GUEST: &str = "44444444-4444-4444-8444-444444444444";
 
-// ── The database ─────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn admin_url() -> Option<String> {
     let pick = |k: &str| {
         std::env::var(k)
@@ -66,7 +60,6 @@ struct TestDb {
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 impl TestDb {
-    /// A fresh database with every academy migration applied by the binary itself.
     fn new() -> Option<TestDb> {
         let admin = admin_url()?;
         let mut a = Client::connect(&admin, NoTls).expect("the admin database answers");
@@ -127,7 +120,6 @@ impl TestDb {
         self.client().query_one(sql, &[]).unwrap().get(0)
     }
 
-    /// A free room of ten seats hosted by `HOST_ID`.
     fn room(&self, slug: &str) -> String {
         self.client()
             .query_one(
@@ -163,9 +155,6 @@ macro_rules! db_or_skip {
     };
 }
 
-// ── The fakes ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `deferred()`: a gate that opens once and stays open.
 #[derive(Default)]
 struct Gate {
     open: Mutex<bool>,
@@ -188,7 +177,6 @@ impl Gate {
 type OpenFn = Box<dyn Fn(&str) -> Result<String, Refusal> + Send + Sync>;
 type CloseFn = Box<dyn Fn(&str) -> Result<(), Refusal> + Send + Sync>;
 
-/// A `StreamProvider` written in the test, named `livekit`.
 struct FakeStream {
     open: OpenFn,
     close: CloseFn,
@@ -237,7 +225,6 @@ impl HostRights for MayHost {
     }
 }
 
-/// A stake source that answers `value`, after `started` is opened and `finish` lets it, or refuses.
 struct HeldStake {
     started: Arc<Gate>,
     finish: Arc<Gate>,
@@ -306,10 +293,6 @@ fn schedule(l: &Lobbies<'_>, room: &str) -> String {
     .id
 }
 
-// ── start-session-room.test.ts: the conditional update matches no row ────────────────────────────────────────────
-
-/// A provider whose `openRoom` is raced by another start: before it returns, the session is taken live with
-/// `winner-room` on another connection, so this call's conditional update matches nothing.
 fn raced_stream(db: &TestDb, returns: &'static str, closed: Arc<Mutex<Vec<String>>>) -> FakeStream {
     let side = Mutex::new(db.client());
     FakeStream {
@@ -414,8 +397,6 @@ fn a_start_whose_room_cannot_open_leaves_the_session_scheduled() {
     assert_eq!((s.status.as_str(), s.stream_room), ("scheduled", None));
 }
 
-// ── start-session-room.test.ts: room lifetime with PostgreSQL ────────────────────────────────────────────────────
-
 #[test]
 fn a_delayed_room_recreation_is_closed_while_the_end_deletion_acknowledgement_is_paused() {
     let db = db_or_skip!();
@@ -491,7 +472,6 @@ fn a_delayed_room_recreation_is_closed_while_the_end_deletion_acknowledgement_is
         }
         both_open_calls_started.wait();
         room_created.wait();
-        // `Promise.any(starting)`: the start not held returns first, and it won the update.
         let first = rx.recv().unwrap();
         assert!(first.is_ok(), "{first:?}");
         let ending = s.spawn(|| l.end_session(&session, HOST_ID, at("2026-10-11T01:00:00.000Z")));
@@ -566,8 +546,6 @@ fn a_paused_join_is_refused_after_its_locked_session_becomes_terminal() {
     }
 }
 
-/// LiveKit over a fake wire: `CreateRoom` records the room; the first `DeleteRoom` throws (after deleting, when
-/// `deleted`); the retry answers 200, or 404 when `retry_acknowledged` is false.
 struct FlakyLiveKit {
     active: Mutex<BTreeSet<String>>,
     close_calls: AtomicUsize,
@@ -738,8 +716,6 @@ fn the_shared_provider_room_stays_open_for_the_start_that_won_the_live_update() 
     );
 }
 
-// ── The seat invariants: capacity under a race, the stake and invitation gates, and their failure branches ──────
-
 #[test]
 fn concurrent_joins_never_seat_more_than_the_room_holds() {
     let db = db_or_skip!();
@@ -771,11 +747,9 @@ fn concurrent_joins_never_seat_more_than_the_room_holds() {
             .all(|r| code(r) == "academy.room_full")
     );
     assert_eq!(l.occupancy(&session).unwrap(), 2);
-    // The host still enters a full room; a repeat join does not take a second seat.
     assert_eq!(l.join(&session, HOST_ID).unwrap(), "host");
     assert_eq!(l.join(&session, HOST_ID).unwrap(), "host");
     assert_eq!(l.occupancy(&session).unwrap(), 3);
-    // A seat left is a seat free again.
     let first = guests.iter().find(|g| db.count(&format!("SELECT count(*) FROM academy.session_attendees WHERE user_id = '{g}' AND left_at IS NULL")) == 1).unwrap();
     l.leave(&session, first).unwrap();
     assert_eq!(l.occupancy(&session).unwrap(), 2);
@@ -788,7 +762,6 @@ fn concurrent_joins_never_seat_more_than_the_room_holds() {
                 )) == 0
         })
         .unwrap();
-    // The host's seat counts: two of two are still taken.
     assert_eq!(
         code(&l.join(&session, late).unwrap_err()),
         "academy.room_full"
@@ -817,7 +790,6 @@ fn the_stake_and_invitation_gates_hold_and_a_down_stake_seats_nobody() {
     ports.stake = Box::new(Fixed(parse_amount("1000").unwrap()));
     let l = lobbies(&store, &ports, None);
     assert_eq!(l.join(&session, GUEST).unwrap(), "attendee");
-    // The stake source down: refused by its own code, no seat written.
     let other = "66666666-6666-4666-8666-666666666666";
     let (started, finish) = (Arc::new(Gate::default()), Arc::new(Gate::default()));
     finish.open();
@@ -846,7 +818,6 @@ fn the_stake_and_invitation_gates_hold_and_a_down_stake_seats_nobody() {
         code(&l.join(&session, GUEST).unwrap_err()),
         "academy.invite_required"
     );
-    // An expired invitation is no invitation.
     l.invite(
         &invite,
         HOST_ID,
@@ -865,7 +836,6 @@ fn the_stake_and_invitation_gates_hold_and_a_down_stake_seats_nobody() {
     l.invite(&invite, HOST_ID, GUEST, None).unwrap();
     assert_eq!(l.join(&session, GUEST).unwrap(), "attendee");
     assert_eq!(db.count(&format!("SELECT count(*) FROM academy.room_invites WHERE room_id = '{invite}' AND used_at IS NOT NULL")), 1);
-    // A join on a session that is not live seats nobody.
     let scheduled = schedule(&l, &invite);
     assert_eq!(
         code(&l.join(&scheduled, HOST_ID).unwrap_err()),
@@ -873,8 +843,6 @@ fn the_stake_and_invitation_gates_hold_and_a_down_stake_seats_nobody() {
     );
     assert_eq!(l.occupancy(&scheduled).unwrap(), 0);
 }
-
-// ── lobbies/room-pinned-lessons.db.test.ts ───────────────────────────────────────────────────────────────────────
 
 const OTHER: &str = "33333333-3333-4333-8333-333333333334";
 
@@ -914,7 +882,6 @@ fn a_specialist_room_page_shows_the_lessons_its_host_pinned() {
         list[2].slug.clone(),
     );
 
-    // Reads the pins back in the order pinned, as the catalogue names them; a repeat pin keeps its place.
     let room = pin_room(&l, "futures-desk", "futures");
     assert!(slugs(&l, &room).is_empty());
     for s in [&second, &first, &second] {
@@ -926,7 +893,6 @@ fn a_specialist_room_page_shows_the_lessons_its_host_pinned() {
         spine::summary(&second).unwrap().summary_json().compact()
     );
 
-    // Only the host pins or unpins, and nothing changes on a refusal.
     assert_eq!(
         code(&l.pin_lesson(&room, OTHER, &third).unwrap_err()),
         "academy.not_host"
@@ -937,7 +903,6 @@ fn a_specialist_room_page_shows_the_lessons_its_host_pinned() {
     );
     assert_eq!(slugs(&l, &room), [second.clone(), first.clone()]);
 
-    // A lesson the catalogue lacks, and a room that does not exist, refuse and write nothing.
     let before = db.count("SELECT count(*) FROM academy.room_pinned_lessons");
     assert_eq!(
         code(&l.pin_lesson(&room, HOST_ID, "no-such-lesson").unwrap_err()),
@@ -955,7 +920,6 @@ fn a_specialist_room_page_shows_the_lessons_its_host_pinned() {
         before
     );
 
-    // Unpins one lesson and keeps the order of the rest; pins stay with their own room; a re-pin goes to the end.
     db.exec("DELETE FROM academy.room_pinned_lessons");
     let clinic = pin_room(&l, "merchant-clinic", "merchant_clinic");
     for s in [&first, &second, &third] {
@@ -969,8 +933,6 @@ fn a_specialist_room_page_shows_the_lessons_its_host_pinned() {
     l.pin_lesson(&room, HOST_ID, &second).unwrap();
     assert_eq!(slugs(&l, &room), [first, third, second]);
 }
-
-// ── learning/customer.db.test.ts: the caller's seat, upcoming sessions and calendar, through the door ────────────
 
 const SECRET: &str = "an-academy-lobbies-pg-edge-secret-long";
 const USER: &str = "11111111-1111-4111-8111-111111111111";

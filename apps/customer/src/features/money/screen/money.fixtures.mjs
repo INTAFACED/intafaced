@@ -1,20 +1,7 @@
-// Illustrative data for the Money test only. Not real balances, prices or history: the numbers are invented but
-// consistent, so the test can check the screen against its parts. These are WIRE shapes: the exact JSON the bank and
-// the exchange REST API send, so the real data layer (apps/customer/src/data) parses them.
 export { balances, emptyBalances, hourlyCandles, markets, tickers } from '../../../shared/wire.fixtures.mjs';
 
-/**
- * tRPC wraps every answer as { result: { data } }.
- */
 export const trpc = (data) => ({ result: { data } });
 
-/**
- * bank.portfolio.summary for: USDT 4,100.00 · BTC 0.1 at 67,812.40 · ETH 0.5 at 3,200.10 · DOGE 5 at 0.12345 (a small
- * balance) · and one coin with no price. Sums (cents, half away from zero):
- *   total  4100 + 6781.24 + 1600.05 + 0.61725 = 12481.90725 -> 12,481.91
- *   cash   4,100.00 · crypto 8381.90725 -> 8,381.91
- *   change 0 + 181.24 + 25.05 - 0.0321 = 206.2579 -> +206.26
- */
 export const summary = ({ unpriced = true, windowStart = null } = {}) => ({
   totalUsd: '12481.91',
   change24hUsd: '206.26',
@@ -53,7 +40,6 @@ export const emptySummary = () => ({
   windowStart: null,
 });
 
-/** bank.spaces.list: the main USDT account plus two named ones. */
 export const spaces = () => [
   space('s0', 'USDT', 'primary', 'Main', '3800.00'),
   space('s1', 'USDT', 'named', 'Rent', '300.00'),
@@ -89,7 +75,6 @@ const row = (id, kind, direction, asset, amount, postedAt, extra = {}) => ({
   ...extra,
 });
 
-/** Page one: 12 rows, newest first, with a cursor. */
 export const activityPage1 = () => ({
   items: [
     row('a1', 'transfer_in', 'in', 'USDT', '50', '2026-10-14T09:15:00.000Z', { counterparty: { handle: 'maya' } }),
@@ -108,7 +93,6 @@ export const activityPage1 = () => ({
   nextCursor: 'cursor-2',
 });
 
-/** Page two: older rows, the end of the history. */
 export const activityPage2 = () => ({
   items: [
     row('b1', 'deposit', 'in', 'USDT', '250', '2026-10-05T10:00:00.000Z'),
@@ -132,7 +116,6 @@ const fill = (id, iso, side, price, amount, cost, fee) => ({
   cost,
   fee: { cost: fee, currency: side === 'buy' ? 'BTC' : 'USDT', rate: '0.001' },
 });
-/** Two fills, newest first: a buy of 0.00015 BTC and a sell of 0.002 BTC. */
 export const fills = () => [
   fill('f1', '2026-10-14T08:02:00.000Z', 'buy', '65083.66', '0.00015', '9.762549', '0.00000015'),
   fill('f2', '2026-10-13T10:30:00.000Z', 'sell', '64000.00', '0.002', '128', '0.128'),
@@ -169,18 +152,15 @@ export const closedOrders = () => [
   order('o3', '2026-10-13T17:00:00.000Z', 'buy', '60000.00', '0.0001', 'canceled', '0'),
 ];
 
-/** A real buy as the server files it: the money set aside, the coin, the unused part returned. One `orderId`. */
 export const buyLines = () => [
   row('h3', 'order_release', 'in', 'USDT', '0.032542', '2026-10-14T09:30:00.115Z', { orderId: 'ord-buy' }),
   row('h2', 'trade', 'in', 'BTC', '0.0000999', '2026-10-14T09:30:00.093Z', { orderId: 'ord-buy' }),
   row('h1', 'order_hold', 'out', 'USDT', '6.540908', '2026-10-14T09:30:00.072Z', { orderId: 'ord-buy' }),
 ];
-/** A resting order that was cancelled: 5 USDT set aside, the same 5 returned. */
 export const holdLines = () => [
   row('r2', 'order_release', 'in', 'USDT', '5', '2026-10-14T09:10:00.000Z', { orderId: 'ord-cancel' }),
   row('r1', 'order_hold', 'out', 'USDT', '5', '2026-10-14T09:05:00.000Z', { orderId: 'ord-cancel' }),
 ];
-/** The same lines as a server that does not send `orderId` yet files them: holds and releases are `other`. */
 export const olderServerLines = () =>
   [...holdLines(), ...buyLines()].map(({ orderId: _orderId, ...line }) => ({
     ...line,

@@ -1,14 +1,8 @@
-//! One session advisory lock, without starving the pool that holds it (`session-lock.ts`): the lock
-//! `pg_advisory_lock(hashtext(namespace), hashtext(key))` is taken on one connection of the pool and held for the
-//! body's span while the body runs its queries on the pool's other connections; at most half the pool (at least one)
-//! holds such a lock at once, so the bodies always find a connection. A caller past that waits holding no connection.
-
 use std::sync::{Condvar, Mutex};
 
 use crate::db::{Store, StoreError};
 use crate::errors::Refusal;
 
-/// The slots lock holders may take (`sessionLockCapacity(DATABASE_POOL_MAX)`), and the pool's size.
 pub struct Gate {
     pub pool_max: usize,
     active: Mutex<usize>,
@@ -57,8 +51,6 @@ fn store_err(e: impl Into<StoreError>) -> Refusal {
     Refusal::Other(e.into().message)
 }
 
-/// `withSessionAdvisoryLock(sql, namespace, key, body)`: `body` runs while the lock is held, and the lock is let go on
-/// the same connection whatever `body` did.
 pub fn with_lock<T>(
     store: &Store,
     gate: &Gate,

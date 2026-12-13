@@ -1,10 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const answers: { chain: unknown; indexer?: unknown; keyed: Record<string, unknown>; session?: unknown } = { chain: undefined, keyed: {} };
 vi.mock('../session/session', async (original) => {
   const real = await original<typeof import('../session')>();
@@ -17,7 +13,6 @@ vi.mock('../session/session', async (original) => {
   };
 });
 vi.mock('../../shared/resource', () => ({
-  // Only the chain status is answered; every other source stays loading, so the rooms show their own checking state.
   useResource: (_load: unknown, key: string) => ({
     resource:
       key.endsWith(':chain') && answers.chain

@@ -3,11 +3,6 @@
 import { useRouter } from 'next/navigation';
 import { ControlDesk } from '@/components/control-desk';
 
-/**
- * Accept a discrepancy with two founders (OPS-reconciliation-04, J-ops-console-07 #9). The request binds the alert, the note and
- * the evidence hash shown above it; svc-ops refuses if the evidence has changed by the time it runs. The treasury credential's
- * holder asks and runs; a different founder approves on their own console. The approver's workbench stays open to everyone.
- */
 export function AlertAccept({
   alertId,
   evidenceHash,
@@ -17,7 +12,6 @@ export function AlertAccept({
   alertId: string;
   evidenceHash: string;
   founderId: string;
-  /** Why this founder cannot ask for an acceptance here (state, cause or treasury credential), or null. */
   askBlocked: string | null;
 }) {
   const router = useRouter();

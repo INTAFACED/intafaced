@@ -1,11 +1,3 @@
-//! The four checks that bind a post to what the book already holds, run after the recipe gate and before anything is
-//! written. The gate knows a post by its shape alone; these read the posted transaction a post claims to follow and
-//! refuse it unless it matches:
-//! - a maker rebate, its trade fill (`maker-rebate-binding.ts`);
-//! - a campaign reward's unlock or forfeit, its lock; a lock, no earlier payment (`campaign-lock-binding.ts`);
-//! - a returned withdrawal, its settle (`withdraw-return-binding.ts`);
-//! - a withdrawal's fee, its hold (`withdraw-fee-binding.ts`).
-
 use std::cmp::Ordering;
 
 use service_kit::json::Json;
@@ -17,16 +9,13 @@ use crate::posting::engine::Posted;
 use crate::posting::gate::Caller;
 use crate::posting::rules::{AccountRef, Direction, Entry, PostRequest, js_string};
 
-/// `MAKER_REBATE_UNBOUND_CODE`, `CAMPAIGN_LOCK_UNBOUND_CODE`, `WITHDRAW_RETURN_UNBOUND_CODE`, `WITHDRAW_FEE_UNBOUND_CODE`.
 pub const REBATE_UNBOUND: &str = "ledger.rebate_unbound";
 pub const CAMPAIGN_LOCK_UNBOUND: &str = "ledger.campaign_lock_unbound";
 pub const WITHDRAW_RETURN_UNBOUND: &str = "ledger.withdraw_return_unbound";
 pub const WITHDRAW_FEE_UNBOUND: &str = "ledger.withdraw_fee_unbound";
 
-/// What the checks read: `getTxByKey` and `balance(ref).accountId`.
 pub trait Reader {
     fn tx_by_key(&self, key: &str) -> Result<Option<Posted>, PostError>;
-    /// The account's id, or none for an account never touched.
     fn account_id(&self, a: &AccountRef) -> Result<Option<String>, PostError>;
 }
 
@@ -37,7 +26,6 @@ fn refuse<T>(code: &str, lead: &str, why: &str) -> Result<T, PostError> {
     )))
 }
 
-/// `typeof v === 'string' ? v : ''`.
 fn text(v: Option<&Json>) -> &str {
     match v {
         Some(Json::String(s)) => s,
@@ -45,7 +33,6 @@ fn text(v: Option<&Json>) -> &str {
     }
 }
 
-/// `a === b` for two values a JSON object holds (`undefined` when absent): objects and arrays are never equal.
 fn strict_eq(a: Option<&Json>, b: Option<&Json>) -> bool {
     match (a, b) {
         (None, None) => true,
@@ -57,7 +44,6 @@ fn strict_eq(a: Option<&Json>, b: Option<&Json>) -> bool {
     }
 }
 
-/// `String(v)`, `undefined` included.
 fn js_text(v: Option<&Json>) -> String {
     v.map_or_else(|| "undefined".to_owned(), js_string)
 }
@@ -83,7 +69,6 @@ fn find_leg<'a>(
         .find(|e| e.account_id == id && e.direction == d)
 }
 
-/// A whole number of basis points (`Number.isInteger(v) && v >= 0`).
 fn whole_bps(v: Option<&Json>) -> Option<f64> {
     match v {
         Some(Json::Number(n)) if n.is_finite() && n.fract() == 0.0 && *n >= 0.0 => Some(*n),
@@ -91,7 +76,6 @@ fn whole_bps(v: Option<&Json>) -> Option<f64> {
     }
 }
 
-/// `amount === mulBps(paid, bps, 'floor')`, exactly: `amount * 10^4 <= paid * bps < (amount + 1) * 10^4`.
 fn is_floor_bps(amount: Amount, paid: Amount, bps: f64) -> bool {
     #[expect(
         clippy::cast_possible_truncation,
@@ -102,7 +86,6 @@ fn is_floor_bps(amount: Amount, paid: Amount, bps: f64) -> bool {
         && cmp_times(paid, bps, amount + Amount::UNIT, 10_000) == Ordering::Less
 }
 
-/// `assertMakerRebateBound`: a maker rebate is paid only against the fill it rebates (SP-fees-vip-01).
 pub fn maker_rebate(l: &dyn Reader, r: &PostRequest) -> Result<(), PostError> {
     const LEAD: &str = "A maker rebate must match its posted trade fill";
     let no = |why: &str| refuse(REBATE_UNBOUND, LEAD, why);
@@ -173,7 +156,6 @@ pub fn maker_rebate(l: &dyn Reader, r: &PostRequest) -> Result<(), PostError> {
     Ok(())
 }
 
-/// `REWARD_KEY_PATTERN`: `^[a-z][a-z0-9-]*(:[A-Za-z0-9_-]+)+$`.
 fn is_reward_key(k: &str) -> bool {
     let mut parts = k.split(':');
     let head = parts.next().unwrap_or("");
@@ -189,7 +171,6 @@ fn is_reward_key(k: &str) -> bool {
         })
 }
 
-/// `campaignLockAccount(rewardKey, assetId).ownerId`, or none where it throws.
 fn lock_pot(reward_key: &str, asset: &str) -> Option<String> {
     let key_ok = reward_key.encode_utf16().count() <= 200 - "campaigns:forfeit:".len()
         && is_reward_key(reward_key);
@@ -199,7 +180,6 @@ fn lock_pot(reward_key: &str, asset: &str) -> Option<String> {
     (key_ok && asset_ok).then(|| format!("campaigns:lock:{}", reward_key.replace(':', ".")))
 }
 
-/// `assertCampaignLockBound`: a locked reward has one outcome, the outcome of that lock (CM-payouts-ledger-01).
 pub fn campaign_lock(l: &dyn Reader, r: &PostRequest) -> Result<(), PostError> {
     const LEAD: &str = "A locked campaign reward must match its posted lock";
     let no = |why: &str| refuse(CAMPAIGN_LOCK_UNBOUND, LEAD, why);
@@ -291,7 +271,6 @@ pub fn campaign_lock(l: &dyn Reader, r: &PostRequest) -> Result<(), PostError> {
     Ok(())
 }
 
-/// `assertWithdrawReturnBound`: a returned withdrawal is booked only against the settle it returns (W-withdraw-07).
 pub fn withdraw_return(l: &dyn Reader, r: &PostRequest) -> Result<(), PostError> {
     const LEAD: &str = "A returned withdrawal must match its posted settle";
     let no = |why: &str| refuse(WITHDRAW_RETURN_UNBOUND, LEAD, why);
@@ -340,14 +319,12 @@ pub fn withdraw_return(l: &dyn Reader, r: &PostRequest) -> Result<(), PostError>
     let Some(sent) = find_leg(&settle, rail_id.as_deref(), Direction::Debit) else {
         return no("that settle was not sent to this rail boundary");
     };
-    // What went to the rail, not what left the hold: a fee drawn from the hold never left.
     if boundary.amount > sent.amount {
         return no("more than the settle sent");
     }
     Ok(())
 }
 
-/// `feeOf(meta)`: `meta.fee` as an amount above zero, none when absent; anything else refuses.
 fn fee_of(fee: Option<&Json>) -> Result<Option<Amount>, PostError> {
     const LEAD: &str = "A withdrawal fee must match its posted hold";
     let Some(raw) = fee else { return Ok(None) };
@@ -375,7 +352,6 @@ fn is_fee_pot(a: &AccountRef) -> bool {
     a.owner_type == "house" && a.owner_id.starts_with("fees:")
 }
 
-/// `assertWithdrawFeeBound`: a withdrawal's quoted network fee is bound to its posted hold (J-wallet-05 #6).
 pub fn withdraw_fee(
     l: &dyn Reader,
     r: &PostRequest,
@@ -417,7 +393,6 @@ pub fn withdraw_fee(
     {
         return no("only svc-pay posts a withdrawal fee");
     }
-    // The hold it moves, its key and its meta name one withdrawal; the hold is then found by that id.
     let hold_leg = r
         .entries
         .iter()
@@ -434,7 +409,6 @@ pub fn withdraw_fee(
     {
         return no("its key, its meta and the hold it moves do not name one withdrawal");
     }
-    // A retried hold with another fee or rail is refused by the engine's own replay.
     if r.reason == "withdraw.held" {
         return Ok(());
     }
@@ -454,7 +428,6 @@ pub fn withdraw_fee(
     let (Some(_), Some(hold)) = (held_fee, hold) else {
         return Ok(());
     };
-    // A fee-carrying hold is settled or reversed whole: amount and fee together, never a part.
     let held = hold
         .entries
         .iter()

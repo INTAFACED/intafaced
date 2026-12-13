@@ -1,8 +1,3 @@
-//! The quiz reads other slices take (`assessment/repository.ts` `publishedSlugs`, `passedSlugs`, `definition`'s pass
-//! mark and `grades`): Complete's score rule, the outline, the progress page, the public course page and the
-//! certificates all read them from here. The code catalogue (`ASSESSMENT_CATALOG`) is empty, so only `academy.quizzes`
-//! counts.
-
 use std::collections::BTreeSet;
 
 use postgres::types::{FromSql, ToSql};
@@ -11,7 +6,6 @@ use postgres::{GenericClient, Row};
 use crate::db;
 use crate::errors::Refusal;
 
-/// `GREATEST(a.hidden_until, q.results_hidden_until) > now`, as `HIDDEN_UNTIL` writes it (`$2` is now).
 const HIDDEN_UNTIL: &str = "CASE WHEN GREATEST(a.hidden_until, q.results_hidden_until) > $2::text::timestamptz \
                             THEN GREATEST(a.hidden_until, q.results_hidden_until) END";
 
@@ -35,12 +29,10 @@ fn iso(at: i64) -> String {
     service_kit::time::Instant(at).iso()
 }
 
-/// `publishedSlugs()`.
 pub fn published_slugs(c: &mut impl GenericClient) -> Result<BTreeSet<String>, Refusal> {
     slugs(&q(c, "SELECT slug FROM academy.quizzes", &[])?)
 }
 
-/// `passedSlugs(userId, now)`: the passed, unvoided assessments whose result shows by `now`.
 pub fn passed_slugs(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -57,7 +49,6 @@ pub fn passed_slugs(
     )?)
 }
 
-/// `definition(slug)`, as far as completion reads it: none when no quiz is published, else its pass mark (none unset).
 pub fn pass_mark(c: &mut impl GenericClient, slug: &str) -> Result<Option<Option<i32>>, Refusal> {
     q(
         c,
@@ -69,7 +60,6 @@ pub fn pass_mark(c: &mut impl GenericClient, slug: &str) -> Result<Option<Option
     .transpose()
 }
 
-/// One `GradeRow`.
 pub enum Grade {
     Pending {
         slug: String,
@@ -93,7 +83,6 @@ impl Grade {
     }
 }
 
-/// `grades(userId, now)`: the best attempt per quiz, pending as a whole while any attempt is hidden.
 pub fn grades(c: &mut impl GenericClient, user_id: &str, now: i64) -> Result<Vec<Grade>, Refusal> {
     let rows = q(
         c,

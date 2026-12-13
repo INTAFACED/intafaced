@@ -10,7 +10,6 @@ import { ruleRefusal, trimSignalRules, type RuleInputName, type RuleRefusal } fr
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** Each input's label, and the words for a refusal that names one input. */
 export function useRuleWords() {
   const { t } = builderCopy.useCopy();
   const label: Record<RuleInputName, string> = {
@@ -29,11 +28,6 @@ export function useRuleWords() {
   return { label, refusalText };
 }
 
-/**
- * The no-code builder (AL-editor-02): typed inputs for one moving-average cross with a sizing rule and optional exits.
- * Build source asks the service to check the inputs and write the source for them; a blank or out-of-range input
- * comes back named, next to its field, and nothing runs.
- */
 export function SignalBuilder({ value, onChange }: { value: QuantSignalRules; onChange: (next: QuantSignalRules) => void }) {
   const api = useApi();
   const { t } = builderCopy.useCopy();

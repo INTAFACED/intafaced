@@ -12,11 +12,9 @@ import { QUANT_LIVE_CHECK, QUANT_LIVE_DEPLOY } from '@intafaced/contracts/quant-
 import { withQuantSpan } from '../tracing.js';
 import { quantRefusal, toTrpc, type QuantCore } from './core.js';
 
-/** `quant.live.*`, mounted from its records (`@intafaced/contracts/quant-live-procedures`). */
 export function liveRoutes(core: QuantCore) {
   const { liveCheckOf, accountOf } = core;
   return router({
-    /** The deploy wizard's compile check of one version: what it would place live and whether it can. Writes nothing. */
     check: mountRecord(
       QUANT_LIVE_CHECK,
       async ({ input, ctx }) => {
@@ -29,15 +27,6 @@ export function liveRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * Deploy (AL-live-02; J-algo-dev-06 #3 #7). A version the account's second-approver rule holds back (no different
-     * member's approval matching it now) refuses `quant.approval_required`; with the rule off it asks no approval. With
-     * the platform's live switch off it refuses `quant.live_disabled` and
-     * nothing is written: no deploy intent, no run, nothing asked of the wallet. A version the runner can't trade
-     * refuses with the compile check's code. With live on and a version that compiles, the funding move and the live
-     * run after it are absent from this service (J-algo-dev-06 #8 builds them), so it refuses `quant.live_deploy_unavailable`
-     * and still writes nothing. No money moves on any path.
-     */
     deploy: mountRecord(
       QUANT_LIVE_DEPLOY,
       async ({ input, ctx }) =>

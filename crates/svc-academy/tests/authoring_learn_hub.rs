@@ -1,6 +1,3 @@
-//! `curriculum/learn-hub.db.test.ts` (AC-articles-01) against a real Postgres: the Learn hub's featured article, the
-//! one slot shared with a curriculum item, and topics. `publicLesson` is the curriculum slice's read of the slot
-//! (`gates::featured_lesson`); it is read here against the rows the authoring calls leave.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -104,7 +101,6 @@ fn public_lesson(st: &Store) -> Json {
     gates::featured_lesson(st.pool().unwrap()).unwrap()
 }
 
-/// Save one revision and publish it: the course revision after.
 fn go_live(l: &Lessons<'_>, item: &str) -> i64 {
     let saved = l
         .save(
@@ -128,8 +124,6 @@ fn go_live(l: &Lessons<'_>, item: &str) -> i64 {
         .unwrap();
     n(&live, "courseRevision")
 }
-
-// ── the Learn hub featured article (AC-articles-01) ─────────────────────────────────────────────────────────────────
 
 #[test]
 fn only_a_lesson_learners_can_read_is_featured_withdrawing_it_empties_the_slot_a_repeat_withdrawal_answers_the_same()
@@ -168,7 +162,6 @@ fn only_a_lesson_learners_can_read_is_featured_withdrawing_it_empties_the_slot_a
         at_path(&l.get(&d.lesson).unwrap(), "featured").compact(),
         "true"
     );
-    // Visitors see its title and course; the course's address only once the course is published.
     equals(
         &public_lesson(&st),
         r#"{"title":"Position size","courseTitle":"Risk basics","courseSlug":null}"#,
@@ -280,8 +273,6 @@ fn a_lesson_in_a_course_that_is_no_longer_draft_or_published_leaves_the_slot_and
         "academy.course_not_editable"
     );
 }
-
-// ── topics (AC-articles-01) ─────────────────────────────────────────────────────────────────────────────────────────
 
 fn topic(
     st: &Store,

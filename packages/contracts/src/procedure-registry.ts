@@ -315,7 +315,7 @@ import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from './agents-agent-procedu
 
 import { AGENTS_ANALYTICS_SUMMARY } from './agents-analytics-procedures.js';
 
-import { AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION } from './agents-coach-procedures.js';
+import { AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION, AGENTS_COACH_JOURNAL } from './agents-coach-procedures.js';
 
 import {
   AGENTS_FLEET_REGISTRY,
@@ -375,6 +375,7 @@ import {
   AGENTS_OWN_SAVE,
   AGENTS_OWN_GET,
   AGENTS_OWN_STATUS,
+  AGENTS_OWN_PAUSE,
   AGENTS_OWN_LIMITS_GET,
   AGENTS_OWN_LIMITS_SET,
   AGENTS_OWN_USAGE_LIMITS_GET,
@@ -492,7 +493,7 @@ import { BANK_ACCOUNT_DETAILS_LIST } from './bank-account-details-procedures.js'
 
 import { BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE } from './bank-accounts-procedures.js';
 
-import { BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTE_SET } from './bank-activity-procedures.js';
+import { BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTES, BANK_ACTIVITY_NOTE_SET } from './bank-activity-procedures.js';
 
 import { BANK_ADD_MONEY_START } from './bank-add-money-2-procedures.js';
 
@@ -1224,6 +1225,7 @@ import {
   IDENTITY_AUTH_LOGIN_WITH_CODE,
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
   IDENTITY_AUTH_CONFIRM_EMAIL,
+  IDENTITY_AUTH_DEAD_LINK,
   IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
@@ -1359,6 +1361,8 @@ import { IDENTITY_LIST_PASSKEYS } from './identity-list-passkeys-procedures.js';
 
 import { IDENTITY_LIST_SESSIONS } from './identity-list-sessions-procedures.js';
 
+import { IDENTITY_LIVE_SIGN_INS } from './identity-live-sign-ins-procedures.js';
+
 import { IDENTITY_MEMBERSHIP_OFFER } from './identity-membership-procedures.js';
 
 import {
@@ -1426,7 +1430,9 @@ import {
   IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK,
 } from './identity-security-lock-procedures.js';
 
-import { IDENTITY_SELF_FREEZE_MANAGE_LIFT } from './identity-self-freeze-manage-procedures.js';
+import { IDENTITY_SECURITY_LOG } from './identity-security-log-procedures.js';
+
+import { IDENTITY_SELF_FREEZE_MANAGE_WAIT, IDENTITY_SELF_FREEZE_MANAGE_LIFT } from './identity-self-freeze-manage-procedures.js';
 
 import { IDENTITY_SERVER_TIME } from './identity-server-time-procedures.js';
 
@@ -2305,6 +2311,7 @@ import {
   PROTOCOL_BRIDGE_ROUTES_LIST,
   PROTOCOL_BRIDGE_TRANSFERS_START,
   PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED,
+  PROTOCOL_BRIDGE_TRANSFERS_LEAVE,
   PROTOCOL_BRIDGE_TRANSFERS_LIST,
   PROTOCOL_TOKENS_LIST,
   PROTOCOL_TOKENS_PAGE,
@@ -2390,7 +2397,9 @@ import {
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
 } from './protocol-wallet-procedures.js';
@@ -2558,6 +2567,8 @@ import {
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
   SUPPORT_REQUEST_FORMS,
 } from './support-customer-procedures.js';
@@ -2641,6 +2652,8 @@ import { SUPPORT_GUEST_REPLY } from './support-guest-reply-procedures.js';
 import { SUPPORT_GUEST_THREAD } from './support-guest-thread-procedures.js';
 
 import { SUPPORT_GUEST_VERIFY } from './support-guest-verify-procedures.js';
+
+import { SUPPORT_KB_TOPIC, SUPPORT_KB_NEEDS_SIGN_IN } from './support-kb-browse-procedures.js';
 
 import { SUPPORT_KB_SECTION } from './support-kb-section-procedures.js';
 
@@ -2779,7 +2792,12 @@ import {
   TRADE_BOTS_GRID_LIST,
 } from './trade-bots-procedures.js';
 
-import { TRADE_BUILDER_ACCOUNT_MODE } from './trade-builder-mode-procedures.js';
+import {
+  TRADE_BUILDER_ACCOUNT_MODE,
+  TRADE_BUILDER_RECOVERY,
+  TRADE_BUILDER_RECOVERY_RECORD,
+  TRADE_BUILDER_RECOVERY_WITHDRAW,
+} from './trade-builder-mode-procedures.js';
 
 import { TRADE_COIN_FACTS } from './trade-coin-facts-procedures.js';
 
@@ -2793,6 +2811,8 @@ import {
   TRADE_CONVERT_QUOTE,
   TRADE_CONVERT_ACCEPT,
 } from './trade-convert-procedures.js';
+
+import { COOL_DOWN_GET, COOL_DOWN_SET, COOL_DOWN_OFF } from './trade-cool-down-procedures.js';
 
 import { COPY_MY_COPY_FEES } from './trade-copy-procedures.js';
 
@@ -2840,7 +2860,9 @@ import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './t
 
 import { TRADE_HEADLINES } from './trade-headlines-procedures.js';
 
-import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
+import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_AFTER_LOSS, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
+
+import { TRADE_LIMIT_GET, TRADE_LIMIT_SET, TRADE_LIMIT_OFF } from './trade-limit-procedures.js';
 
 import {
   TRADE_OPTIONS_POLICY,
@@ -2860,6 +2882,8 @@ import {
   TRADE_OTC_DESK_STATUS,
 } from './trade-otc-procedures.js';
 
+import { OWN_AGENTS_RESULTS, OWN_AGENTS_PLAN_SAVE, OWN_AGENTS_PLAN_START, OWN_AGENTS_PLAN_STOP } from './trade-own-agents-procedures.js';
+
 import { PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE } from './trade-profit-lock-procedures.js';
 
 import {
@@ -2869,6 +2893,8 @@ import {
   RECURRING_LIST,
   RECURRING_UPDATE,
   RECURRING_TERMINATE,
+  RECURRING_PAUSE,
+  RECURRING_RESUME,
 } from './trade-recurring-procedures.js';
 
 import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE, TRADE_RFQ_BOARD } from './trade-rfq-procedures.js';
@@ -3203,7 +3229,7 @@ const part_agents_agent_procedures: readonly ProcedureRecord[] = [AGENTS_AGENT_G
 
 const part_agents_analytics_procedures: readonly ProcedureRecord[] = [AGENTS_ANALYTICS_SUMMARY];
 
-const part_agents_coach_procedures: readonly ProcedureRecord[] = [AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION];
+const part_agents_coach_procedures: readonly ProcedureRecord[] = [AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION, AGENTS_COACH_JOURNAL];
 
 const part_agents_fleet_procedures: readonly ProcedureRecord[] = [
   AGENTS_FLEET_REGISTRY,
@@ -3263,6 +3289,7 @@ const part_agents_own_procedures: readonly ProcedureRecord[] = [
   AGENTS_OWN_SAVE,
   AGENTS_OWN_GET,
   AGENTS_OWN_STATUS,
+  AGENTS_OWN_PAUSE,
   AGENTS_OWN_LIMITS_GET,
   AGENTS_OWN_LIMITS_SET,
   AGENTS_OWN_USAGE_LIMITS_GET,
@@ -3384,7 +3411,12 @@ const part_bank_account_details_procedures: readonly ProcedureRecord[] = [BANK_A
 
 const part_bank_accounts_procedures: readonly ProcedureRecord[] = [BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE];
 
-const part_bank_activity_procedures: readonly ProcedureRecord[] = [BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTE_SET];
+const part_bank_activity_procedures: readonly ProcedureRecord[] = [
+  BANK_ACTIVITY_LIST,
+  BANK_ACTIVITY_TAX_EFFECTS,
+  BANK_ACTIVITY_NOTES,
+  BANK_ACTIVITY_NOTE_SET,
+];
 
 const part_bank_add_money_2_procedures: readonly ProcedureRecord[] = [BANK_ADD_MONEY_START];
 
@@ -4174,6 +4206,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_LOGIN_WITH_CODE,
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
   IDENTITY_AUTH_CONFIRM_EMAIL,
+  IDENTITY_AUTH_DEAD_LINK,
   IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
@@ -4326,6 +4359,8 @@ const part_identity_list_passkeys_procedures: readonly ProcedureRecord[] = [IDEN
 
 const part_identity_list_sessions_procedures: readonly ProcedureRecord[] = [IDENTITY_LIST_SESSIONS];
 
+const part_identity_live_sign_ins_procedures: readonly ProcedureRecord[] = [IDENTITY_LIVE_SIGN_INS];
+
 const part_identity_membership_procedures: readonly ProcedureRecord[] = [IDENTITY_MEMBERSHIP_OFFER];
 
 const part_identity_mfa_reset_procedures: readonly ProcedureRecord[] = [
@@ -4397,7 +4432,12 @@ const part_identity_security_lock_procedures: readonly ProcedureRecord[] = [
   IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK,
 ];
 
-const part_identity_self_freeze_manage_procedures: readonly ProcedureRecord[] = [IDENTITY_SELF_FREEZE_MANAGE_LIFT];
+const part_identity_security_log_procedures: readonly ProcedureRecord[] = [IDENTITY_SECURITY_LOG];
+
+const part_identity_self_freeze_manage_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_SELF_FREEZE_MANAGE_WAIT,
+  IDENTITY_SELF_FREEZE_MANAGE_LIFT,
+];
 
 const part_identity_server_time_procedures: readonly ProcedureRecord[] = [IDENTITY_SERVER_TIME];
 
@@ -5311,6 +5351,7 @@ const part_protocol_chain_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_BRIDGE_ROUTES_LIST,
   PROTOCOL_BRIDGE_TRANSFERS_START,
   PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED,
+  PROTOCOL_BRIDGE_TRANSFERS_LEAVE,
   PROTOCOL_BRIDGE_TRANSFERS_LIST,
   PROTOCOL_TOKENS_LIST,
   PROTOCOL_TOKENS_PAGE,
@@ -5396,7 +5437,9 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
 ];
@@ -5564,6 +5607,8 @@ const part_support_customer_procedures: readonly ProcedureRecord[] = [
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
   SUPPORT_REQUEST_FORMS,
 ];
@@ -5647,6 +5692,8 @@ const part_support_guest_reply_procedures: readonly ProcedureRecord[] = [SUPPORT
 const part_support_guest_thread_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_THREAD];
 
 const part_support_guest_verify_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_VERIFY];
+
+const part_support_kb_browse_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_TOPIC, SUPPORT_KB_NEEDS_SIGN_IN];
 
 const part_support_kb_section_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_SECTION];
 
@@ -5790,7 +5837,12 @@ const part_trade_bots_procedures: readonly ProcedureRecord[] = [
   TRADE_BOTS_GRID_LIST,
 ];
 
-const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [TRADE_BUILDER_ACCOUNT_MODE];
+const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
+  TRADE_BUILDER_ACCOUNT_MODE,
+  TRADE_BUILDER_RECOVERY,
+  TRADE_BUILDER_RECOVERY_RECORD,
+  TRADE_BUILDER_RECOVERY_WITHDRAW,
+];
 
 const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [TRADE_COIN_FACTS];
 
@@ -5804,6 +5856,8 @@ const part_trade_convert_procedures: readonly ProcedureRecord[] = [
   TRADE_CONVERT_QUOTE,
   TRADE_CONVERT_ACCEPT,
 ];
+
+const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [COOL_DOWN_GET, COOL_DOWN_SET, COOL_DOWN_OFF];
 
 const part_trade_copy_procedures: readonly ProcedureRecord[] = [COPY_MY_COPY_FEES];
 
@@ -5851,7 +5905,13 @@ const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERM
 
 const part_trade_headlines_procedures: readonly ProcedureRecord[] = [TRADE_HEADLINES];
 
-const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
+const part_trade_journal_procedures: readonly ProcedureRecord[] = [
+  TRADE_JOURNAL_CLOSED_TRADES,
+  TRADE_JOURNAL_AFTER_LOSS,
+  TRADE_JOURNAL_REPLAY,
+];
+
+const part_trade_limit_procedures: readonly ProcedureRecord[] = [TRADE_LIMIT_GET, TRADE_LIMIT_SET, TRADE_LIMIT_OFF];
 
 const part_trade_options_procedures: readonly ProcedureRecord[] = [
   TRADE_OPTIONS_POLICY,
@@ -5871,6 +5931,13 @@ const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_DESK_STATUS,
 ];
 
+const part_trade_own_agents_procedures: readonly ProcedureRecord[] = [
+  OWN_AGENTS_RESULTS,
+  OWN_AGENTS_PLAN_SAVE,
+  OWN_AGENTS_PLAN_START,
+  OWN_AGENTS_PLAN_STOP,
+];
+
 const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE];
 
 const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
@@ -5880,6 +5947,8 @@ const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
   RECURRING_LIST,
   RECURRING_UPDATE,
   RECURRING_TERMINATE,
+  RECURRING_PAUSE,
+  RECURRING_RESUME,
 ];
 
 const part_trade_rfq_procedures: readonly ProcedureRecord[] = [
@@ -6122,6 +6191,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_list_orgs_procedures,
   ...part_identity_list_passkeys_procedures,
   ...part_identity_list_sessions_procedures,
+  ...part_identity_live_sign_ins_procedures,
   ...part_identity_membership_procedures,
   ...part_identity_mfa_reset_procedures,
   ...part_identity_oauth_procedures,
@@ -6139,6 +6209,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_revoke_session_procedures,
   ...part_identity_rotate_signing_secret_procedures,
   ...part_identity_security_lock_procedures,
+  ...part_identity_security_log_procedures,
   ...part_identity_self_freeze_manage_procedures,
   ...part_identity_server_time_procedures,
   ...part_identity_session_settings_procedures,
@@ -6268,6 +6339,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_guest_reply_procedures,
   ...part_support_guest_thread_procedures,
   ...part_support_guest_verify_procedures,
+  ...part_support_kb_browse_procedures,
   ...part_support_kb_section_procedures,
   ...part_support_list_queue_procedures,
   ...part_support_official_channels_procedures,
@@ -6290,6 +6362,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_builder_mode_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_convert_procedures,
+  ...part_trade_cool_down_procedures,
   ...part_trade_copy_procedures,
   ...part_trade_copy_records,
   ...part_trade_daily_loss_procedures,
@@ -6298,9 +6371,11 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_grid_procedures,
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
+  ...part_trade_limit_procedures,
   ...part_trade_options_procedures,
   ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
+  ...part_trade_own_agents_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,
   ...part_trade_rfq_procedures,

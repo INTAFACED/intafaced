@@ -1,7 +1,3 @@
-/**
- * Revoke a live session only after the newly enrolled passkey verifies following a last-unenroll.
- * Refuse if none remain. Reuses requireVerifiedPasskey and revokeSession. No invented challenge.
- */
 import type { Sql } from 'postgres';
 import { MintApiKeyPasskeyError, requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { revokeSession } from './revoke-session.js';

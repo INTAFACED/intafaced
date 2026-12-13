@@ -1,10 +1,4 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * PTX-M26-R05 — follower pause / stop / detach.
- *
- * Pause stops new mirrors immediately. None of these doors invent a flatten.
- * Missing follow id refuses. Leader cannot force-resume.
- */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client';
@@ -83,7 +77,6 @@ function wiredCopy(placeFollowerOrder: PlaceFollowerOrderPort, store: MemoryCopy
   });
 }
 
-/** Counts saves, so a refused control can be shown to save nothing. */
 class CountingStore extends MemoryCopyFollowStore {
   saves = 0;
   override async saveFollow(...args: Parameters<MemoryCopyFollowStore['saveFollow']>): Promise<void> {

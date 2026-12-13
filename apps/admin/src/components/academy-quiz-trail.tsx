@@ -17,15 +17,6 @@ import type {
 } from '@/lib/academy/quiz-trail-model';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
 
-/**
- * QUIZ SCORE CHANGES (AC-quizzes-04).
- *
- * Every finished attempt under its alias ("Learner 2"), never a name, with the points each question earned, the score as
- * finished and as it stands. A change is never an edit: an override sets one question's points with a reason and keeps
- * the old total in the trail; a key fix is a new revision of the quiz that changes only keys; a rescore applies the
- * current keys to each graded attempt they change. Every answer re-reads the page, and nothing is retried on its own.
- */
-
 type Attempt = AcademyCourseQuizAttempts['attempts'][number];
 type Keyed = Exclude<AcademyCourseQuizQuestion, { kind: 'essay' }>;
 const keyed = (q: AcademyCourseQuizQuestion): q is Keyed => q.kind !== 'essay';
@@ -142,7 +133,6 @@ function KeyFix({ quiz, busy, onSave }: { quiz: AcademyAdminCourseQuiz; busy: bo
 }
 
 function Curve({ busy, onSend }: { busy: boolean; onSend: (body: Record<string, unknown>) => void }) {
-  // The chosen file is read from the input when a button is pressed, so a choice made before the page was interactive counts.
   const input = useRef<HTMLInputElement>(null);
   const [reason, setReason] = useState('');
   const [why, setWhy] = useState<string | null>(null);
@@ -429,8 +419,6 @@ export function AcademyQuizTrail({ itemId, initial }: { itemId: string; initial:
     const answer = await postQuizTrailChange({ itemId, ...body });
     setReply(answer);
     setBusy(false);
-    // Whatever the answer, the page shows the quiz and its attempts as svc-academy holds them now.
-    // A curve's table shows that file's rows; any other answer clears it.
     setCurve(answer.ok && answer.curve ? answer.curve : null);
     if (answer.ok) setView(answer.view);
     else await reload();

@@ -1,7 +1,3 @@
-/**
- * svc-bank's portfolio reads, as the money screens read them: the valued summary and the balance breakdown. Amounts are
- * the bank's decimal strings. Browser-safe (zod only).
- */
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 
@@ -14,7 +10,6 @@ const pricedSchema = z.object({
   pair: z.string().nullable(),
 });
 const unpricedSchema = z.object({ asset: z.string(), amount: z.string(), reason: z.string() });
-/** `bank.portfolio.summary`: every holding valued in USD, and what could not be priced, with the bank's reason. */
 export const summarySchema = z.object({
   totalUsd: z.string().nullable(),
   change24hUsd: z.string().nullable(),
@@ -24,11 +19,9 @@ export const summarySchema = z.object({
   unpriced: z.array(unpricedSchema),
   asOf: z.number(),
   windowStart: z.number().nullable(),
-  /** Only present when the screen asked for BTC: the same total in BTC, or null with the bank's reason. */
   btc: z.object({ total: z.string().nullable(), priceUsd: z.string().nullable(), reason: z.string().nullable() }).optional(),
 });
 
-/** The bank's `bank.portfolio.balanceBreakdown` for the main account: each asset split into spendable and every lock kind. */
 export const breakdownSchema = z.object({
   assets: z.array(
     z.object({

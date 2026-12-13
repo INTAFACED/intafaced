@@ -1,7 +1,3 @@
-/**
- * OPS-alerts-02 durable routing desk. Actor, reason and audit commit together.
- * Ids are the caller's slug or ops:notify:<contact>:<n>. No random id is minted.
- */
 import type { Sql, TransactionSql } from 'postgres';
 import type { OpsAlertContact, OpsAlertPolicyInput, OpsAlertSilence } from '@intafaced/contracts';
 import {
@@ -230,10 +226,6 @@ interface Delivery {
   readonly headers: Record<string, string>;
 }
 
-/**
- * Everything a POST needs, read before it is sent. A blank target, an unreadable secret, a blank channel key or a
- * refused address is a typed refusal here, never stored as a failed delivery.
- */
 function deliveryFor(row: StoredIntegration, body: string): Delivery {
   if (!row.url) throw new OpsError(OPS_CHANNEL_TARGET_UNSET, 'The channel has no URL. Nothing was sent.');
   if (!row.secret) throw new OpsError(OPS_CHANNEL_SECRET_UNSET, 'The channel has no signing secret. Nothing was sent.');
@@ -249,7 +241,6 @@ function deliveryFor(row: StoredIntegration, body: string): Delivery {
   return { url: row.url, headers };
 }
 
-/** True when the receiver answered 2xx. A network error, timeout, refused address or other status is false. */
 async function post(delivery: Delivery, body: string): Promise<boolean> {
   try {
     return (await pinnedChannelPost(delivery.url, body, delivery.headers, 3_000)).ok;
@@ -270,7 +261,6 @@ export function createMemoryNotify(): AlertNotifyStore {
   const audits: { key: string; fingerprint: string; action: string; after?: unknown }[] = [];
   const claims = new Map<string, { fingerprint: string; promise: Promise<TestResult> }>();
 
-  /** One key names one change across every desk action. */
   const keyFree = (key: string): void => {
     const taken = audits.find((row) => row.key === key);
     if (taken) conflict(taken.action);
@@ -291,7 +281,6 @@ export function createMemoryNotify(): AlertNotifyStore {
     if (rows.some((row) => row.fingerprint !== fingerprint)) conflict('channel test');
     const done = finished(rows);
     if (done) return { notificationId: done.notificationId, code: done.code, stored: true };
-    // Recorded before deliver, so the other same-key caller waits and does not POST.
     const claimed = claims.get(input.key);
     if (claimed) {
       if (claimed.fingerprint !== fingerprint) conflict('channel test');
@@ -509,7 +498,6 @@ export function createMemoryNotify(): AlertNotifyStore {
         }
         return { sent: false, code: after?.code ?? OPS_GROUP_TIMING_UNSET, notificationId: null, suppressed: null };
       }
-      // A key that already reached the send path is not decided again; the send replays or finishes it.
       const sent = attempts.find((row) => row.key === input.key);
       if (sent) {
         const result = await send(
@@ -640,7 +628,6 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
     fingerprint: string,
     at: string,
   ): Promise<void> => {
-    // One key names one change across every desk action; a key another action used is a conflict, not a 23505.
     const [taken] = await tx<{ action: string }[]>`SELECT action FROM ops.alert_notify_audit WHERE idempotency_key = ${key}`;
     if (taken) conflict(taken.action);
     await tx`INSERT INTO ops.alert_notify_audit (action, subject, before, after, actor, reason, idempotency_key, fingerprint, at)
@@ -861,8 +848,6 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
             suppressed: null,
           };
         }
-        // A key that already reached the send path is not decided again: a later silence or route edit must not
-        // change what the same key did. The send replays its stored attempt or finishes a failed one.
         const [noted] = await tx<{ contact_id: string; integration_id: string }[]>`
           SELECT contact_id, integration_id FROM ops.alert_notifications WHERE idempotency_key = ${input.key}`;
         if (noted) return { kind: 'send' as const, contactId: noted.contact_id, integrationId: noted.integration_id as string | null };
@@ -961,7 +946,6 @@ async function pgSend(sql: Sql, input: SendOf, action: 'channel.tested' | 'group
   const actor = actorOf(input.actor);
   const reason = reasonOf(input.reason);
   const fingerprint = sendFingerprint(input, action);
-  // The claim commits under the transaction lock, before any POST. Attempts stay append-only, so the claim is its own row.
   const prepare = await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('ops.alert.notify'))`;
     const rows = await tx<{ notification_id: string; attempt: number; fingerprint: string; code: string | null }[]>`
@@ -1003,8 +987,6 @@ async function pgSend(sql: Sql, input: SendOf, action: 'channel.tested' | 'group
     return { kind: 'finish' as const, id, attempt, integration };
   });
   if (prepare.kind === 'done') return { notificationId: prepare.notificationId, code: prepare.code, stored: true };
-  // The row lock is held across the POST. The other same-key caller blocks here, then sees the attempt and does not POST.
-  // A crash drops the lock and leaves the claim, so the same key can finish it. This is not a session advisory lock.
   return sql.begin(async (tx) => {
     const [claim] = await tx<{ fingerprint: string }[]>`
       SELECT fingerprint FROM ops.alert_send_claims

@@ -26,13 +26,6 @@ import { BANK_RAIL_SENDS_SEND } from '@intafaced/contracts/bank-rail-sends-2-pro
 
 const amountOk = (value: string) => decimalSchema.safeParse(value.trim()).success && parseAmount(value.trim()) > 0n;
 
-/**
- * Send to a bank account (J-bank-04 #1): pick how to send (ACH, a domestic wire, a real-time payment, SEPA or a phone
- * number or email), fill that rail's own form as the bank publishes it, and send from a space. No banking partner
- * carries any rail in this build, so the form says so with `rail.bank` before anything is asked; sending anyway needs a
- * fresh confirmation (`trade:withdraw`) and is kept, refused with that code, in the list below. Nothing leaves a space.
- */
-
 function Sends({ rows }: { rows: readonly RailSend[] }) {
   const { t } = railSendCopy.useCopy();
   if (rows.length === 0) return <p className="lt-muted">{t('none')}</p>;
@@ -58,10 +51,6 @@ function Sends({ rows }: { rows: readonly RailSend[] }) {
   );
 }
 
-/**
- * From a blocked region (J-bank-18 #1, BK-safe-01): the bank's doors refuse, and this says why, naming the restriction
- * in the owner's wording, or that the wording is not published. It replaces the form: nothing can be sent from here.
- */
 function RegionBlocked({ notice }: { notice: RegionNotice }) {
   const { t } = railSendCopy.useCopy();
   return (
@@ -81,10 +70,6 @@ function RegionBlocked({ notice }: { notice: RegionNotice }) {
   );
 }
 
-/**
- * The first-time payee scam warning (J-bank-18 #2, BK-safe-02): shown while the person has not read it for this
- * recipient, with the scam guide, and never again for them once read. It never blocks the send by itself.
- */
 function ScamWarning({ payee, onRead }: { payee: RailPayee; onRead: () => void }) {
   const { t } = railSendCopy.useCopy();
   const { api } = useSession();
@@ -155,9 +140,7 @@ export function BankRailSend() {
   const payee = book.find((row) => row.payeeId === payeeId) ?? null;
   const recipient = filled(rail, values);
   const missing = payee ? false : rail ? rail.fields.some((field) => field.required && !recipient[field.name]) : true;
-  // A send to a saved recipient carries only its id: the bank reads the rail and the details from the book.
   const target = payee ? { payeeId: payee.payeeId } : rail ? { rail: rail.rail, recipient } : null;
-  // The rail the send goes over, and its notice: the saved recipient's rail, or the one picked.
   const shown = payee ? (rails.find((row) => row.rail === payee.rail) ?? null) : rail;
 
   function choose(next: string) {
@@ -175,7 +158,6 @@ export function BankRailSend() {
     setProblem(null);
   }
 
-  /** The bank checks the form, the space and the balance first, so a typo is answered here before a code is spent. */
   async function send() {
     setTouched(true);
     setProblem(null);
@@ -194,7 +176,6 @@ export function BankRailSend() {
       }
       return;
     }
-    // Each send is a new ask with its own id; a retry inside the confirmation keeps it, so it is the same send.
     setRequestId(crypto.randomUUID());
     setConfirming(true);
   }
@@ -323,7 +304,6 @@ export function BankRailSend() {
           }}
           onDone={() => {
             setConfirming(false);
-            // A final answer closes this send, so sending again is a new one.
             setRequestId(crypto.randomUUID());
             sends.reload();
           }}

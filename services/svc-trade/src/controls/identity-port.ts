@@ -3,14 +3,8 @@ import { accountOperatorEntitlementSchema } from '@intafaced/contracts/account-c
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { LiveTradingOperatorPort } from './trading-controls.js';
 
-/**
- * Owned bounded HTTP transport; never a positive cache or identity DB reader.
- *
- * Service-authenticated only: the body names the user and the session the edge authenticated, and identity checks
- * both live. No principal is signed or forwarded, so nothing here holds the shared edge secret.
- */
 export function createLiveTradingOperator(
-  config: { url: string; serviceSecret: string; s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } },
+  config: { url: string; serviceSecret: string; s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined },
   fetcher: typeof fetch = fetch,
 ): LiveTradingOperatorPort | null {
   try {

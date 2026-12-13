@@ -1,8 +1,3 @@
-//! Publishing and deleting a person's own agent (`own/publishing.ts`: `checkSurfaces`, `publication`, `publish`,
-//! `deleteDraft`). Publishing copies the agent as it stands into `own_agent_versions`, which nothing changes after, and
-//! points each chosen surface at that version; a surface not chosen keeps the version it carried. A session keeps the
-//! version it opened on (`agent_sessions.guardrail_version`). Nothing here moves value.
-
 use service_kit::json::Json;
 use service_kit::money::{format_amount, parse_amount};
 use service_kit::pg::Pool;
@@ -15,18 +10,14 @@ use super::{OwnError, OwnRefusal};
 use crate::db;
 use crate::runtime::ms;
 
-/// `OWN_AGENT_SURFACES`.
 pub const OWN_AGENT_SURFACES: [&str; 3] = ["my_agents", "chat", "public_catalogue"];
 
-/// `OWN_AGENT_DELETE_CONFIRMATION`.
 pub const OWN_AGENT_DELETE_CONFIRMATION: &str = "delete for good";
 
-/// `OWN_SURFACE_POLICY`: the refusal a surface the policy forbids for a person's own agent carries.
 pub fn forbidden_code(surface: &str) -> Option<&'static str> {
     (surface == "public_catalogue").then_some("agents.own.surface_not_reviewed")
 }
 
-/// `OWN_AGENT_CHILD_TABLES`: every table that holds rows of one own agent, in the order a delete removes them.
 pub const OWN_AGENT_CHILD_TABLES: [&str; 27] = [
     "own_agent_tokens",
     "own_agent_session_versions",
@@ -57,7 +48,6 @@ pub const OWN_AGENT_CHILD_TABLES: [&str; 27] = [
     "own_agent_data_controls",
 ];
 
-/// `checkSurfaces`: unknown or forbidden refuses, and nothing is published; a surface named twice is chosen once.
 pub fn check_surfaces(names: &[&str]) -> Result<Vec<&'static str>, OwnRefusal> {
     let mut chosen: Vec<&'static str> = Vec::new();
     for name in names {
@@ -77,8 +67,6 @@ pub fn check_surfaces(names: &[&str]) -> Result<Vec<&'static str>, OwnRefusal> {
     Ok(chosen)
 }
 
-/// `publication`: the agent's published versions (oldest first), the version each surface carries and the version each
-/// open session runs on, in `ownAgentPublicationSchema`'s order.
 pub fn publication(
     pool: &Pool,
     owner_id: &str,
@@ -181,8 +169,6 @@ pub fn publication(
     ]))
 }
 
-/// `publish`: the agent's current version to the chosen surfaces. A draft is copied as its version first; a finding
-/// that blocks publishing, read from the locked row, refuses with nothing published.
 pub fn publish(
     pool: &Pool,
     owner_id: &str,
@@ -205,7 +191,6 @@ pub fn publish(
         let state: String = agent.try_get(2)?;
         let name: String = agent.try_get(3)?;
         let cap: Option<String> = agent.try_get(4)?;
-        // Every finding blocks publishing.
         if let Some(code) = protection_findings(&name, cap.as_deref()).first() {
             return Ok(Err(OwnRefusal::new(code).into()));
         }
@@ -234,8 +219,6 @@ pub fn publish(
     })
 }
 
-/// `deleteDraft`: only with the person's confirmation. A published agent, or one that has opened a session, is refused
-/// and kept whole.
 pub fn delete_draft(
     pool: &Pool,
     owner_id: &str,
@@ -277,7 +260,6 @@ pub fn delete_draft(
         if sessions > 0 {
             return Ok(Err(OwnRefusal::new("agents.own.delete_has_sessions").into()));
         }
-        // Some children key the agent as uuid and some as text; both hold its canonical text.
         for table in OWN_AGENT_CHILD_TABLES {
             tx.execute(
                 &format!("DELETE FROM \"agents\".\"{table}\" WHERE agent_id::text = $1::text"),
@@ -319,7 +301,6 @@ mod tests {
         );
     }
 
-    /// `a delete removes the rows of every table that refers to an own agent`, over the crate's own migrations.
     #[test]
     fn a_delete_removes_the_rows_of_every_table_that_refers_to_an_own_agent() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");

@@ -19,7 +19,6 @@ import { DepthPanel } from './DepthParts';
 import { useHoldings } from './holdings';
 import './bank-depth.css';
 
-/** `/uc/recharge`: the whole deposit room. The address panel names why it is empty instead of replacing the page. */
 export function Deposit() {
   const { t, Copy } = depositCopy.useCopy();
   const held = useHoldings();
@@ -28,7 +27,6 @@ export function Deposit() {
   const catalogue = useDepositCatalogue();
   const [picked, setPicked] = useState('');
   const [networkId, setNetworkId] = useState('');
-  // `?asset=&network=` chooses once, when custody's list is known. An unpublished asset or network chooses nothing and says so.
   const [link] = useState(() => readDepositLink(location.search));
   const [refused, setRefused] = useState<Extract<DepositLinkResult, { status: 'refused' }> | null>(null);
   const [linked, setLinked] = useState(false);
@@ -46,8 +44,6 @@ export function Deposit() {
   const [onlyAsset, setOnlyAsset] = useState(true);
   const heldIds = held.resource.status === 'ready' ? held.resource.data.assets.map((asset) => asset.assetId) : [];
   const listed = markets.status === 'ready' ? markets.data.map((row) => row.base) : [];
-  // Only what custody publishes can be paid in. While the list is unavailable the person still sees the coins they know.
-  // A coin whose every network is switched off stays listed, so the person can see why.
   const published =
     catalogue.resource.status === 'ready'
       ? [

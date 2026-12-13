@@ -34,9 +34,7 @@ export type PendingInput = z.infer<typeof pendingInputSchema>;
 export const setQuorumInputSchema = z
   .object({
     kind: z.enum(TASK_KINDS),
-    /** N of M: how many distinct registered approvers must approve. */
     requiredApprovals: z.number().int().min(1).max(100),
-    /** How long a task waits for its approvals before it expires. */
     expirySeconds: z.number().int().min(1).max(31_536_000),
   })
   .strict();

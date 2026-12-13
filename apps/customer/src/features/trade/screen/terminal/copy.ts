@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only. Customer words: say what is true and name the real reason in one sentence.
 const messages = {
   Terminal: 'Terminal',
   'Terminal description': 'Your orders, fills, copied positions and algo orders in one view, read from your account.',

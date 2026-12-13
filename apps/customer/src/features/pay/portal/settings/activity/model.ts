@@ -1,6 +1,5 @@
 import type { ActivityItem } from '../account/schemas';
 
-/** Where an activity row leads: the page for the thing that changed. Null when nothing has a page of its own. */
 export function activityHref(item: Pick<ActivityItem, 'objectType' | 'objectId' | 'action'>): string | null {
   const id = encodeURIComponent(item.objectId);
   switch (item.objectType) {
@@ -23,7 +22,6 @@ export function activityHref(item: Pick<ActivityItem, 'objectType' | 'objectId' 
   }
 }
 
-/** "payout_pending" -> "pending", "evidence_added" -> "Evidence added": the verb part of an action, as plain words. */
 export function actionWords(objectType: string, action: string): string {
   const prefix = { export: 'export_', approval: 'payout_', webhook: action.startsWith('delivery_') ? 'delivery_' : 'endpoint_' }[
     objectType as 'export' | 'approval' | 'webhook'

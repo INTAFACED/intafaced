@@ -3,11 +3,6 @@ import type { BookSubscription, MarketDataAdapter, VenueBookDelta, VenueBookSnap
 import { AsyncFrameQueue } from './transport.js';
 import { MaintainedBook, type BookFeedStatus } from './book-feed.js';
 
-/**
- * Fake venue. No prices, no levels, no book — empty sides are absence.
- * Nothing here opens a socket.
- */
-
 const VENUE_ID = 'fake-venue';
 const SYMBOL = 'BTC/USDT';
 const OBSERVED_AT = new Date('2026-10-07T00:00:00.000Z');
@@ -70,7 +65,6 @@ function fakeAdapter(snapshotBook: MarketDataAdapter['snapshotBook'], stream: Bo
   };
 }
 
-/** A hang is a failed assertion, not an open wait. */
 async function statusOrHang(book: MaintainedBook): Promise<BookFeedStatus> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -239,7 +233,6 @@ describe('MaintainedBook.run — a stale seed cannot revive or tear down the fee
     const held = heldSnapshots();
     const { queue, subscription } = quietStream('end');
     const book = new MaintainedBook(fakeAdapter(held.snapshotBook, subscription), SYMBOL);
-    // Already live, so a gap starts a second seed while the first snapshot is still outstanding.
     book.tracker.onSnapshot(absentSnapshot(4));
 
     let settled = false;

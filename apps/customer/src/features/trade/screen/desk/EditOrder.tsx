@@ -18,11 +18,6 @@ import { replaceKey } from './replace-key';
 type Note = { tone: 'good' | 'bad'; text: string } | null;
 const NOTE_CLASS = { good: 'lt-callout lt-callout-good', bad: 'lt-callout lt-callout-bad' } as const;
 
-/**
- * Change an open limit order. A smaller (or larger) amount at the same price goes through the service's native amend,
- * which keeps the order's place in the queue. A new price is a different thing: the service cancels the order and
- * places a new one (CANCEL_REPLACE), so it is reviewed first, said plainly, and never sent twice.
- */
 export function EditOrder({
   order,
   market,
@@ -31,7 +26,6 @@ export function EditOrder({
 }: {
   order: Order;
   market: DeskMarket;
-  /** A change was sent (or may have been): refresh the lists. */
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -66,7 +60,6 @@ export function EditOrder({
   const checked = checkOrder({ side, type: 'limit', price, amount }, market, null);
   const priceChanged = checked.ok && scaled(checked.price) !== scaled(order.price);
   const amountChanged = checked.ok && scaled(checked.amount) !== scaled(order.remaining);
-  // Only a lower amount is changed here: a higher one would take a new hold that this dialog never shows.
   const amountUp = checked.ok && (scaled(checked.amount) ?? 0n) > (scaled(order.remaining) ?? 0n);
 
   async function run(work: () => Promise<void>) {
@@ -86,12 +79,9 @@ export function EditOrder({
     setNote({ tone: 'bad', text: failure.kind === 'refusal' ? `${failure.copy.title}. ${failure.copy.body}` : t('Edit couldn’t check') });
   };
 
-  /** Same price, new amount: native amend. One PATCH per click. */
   const amend = () =>
     run(async () => {
       if (!checked.ok || amountUp) return;
-      // The amount sent is the new amount LEFT, so look again first: if part of the order filled while this was open, a
-      // lower number than the one on screen could still be a raise.
       env.poller.recordExternalRequest();
       const fresh = await api.order(order);
       if (!mounted.current) return;
@@ -126,7 +116,6 @@ export function EditOrder({
       onDone();
     });
 
-  /** New price: check the replacement with the service, show it, and wait for the person to confirm. */
   const reviewReplacement = () =>
     run(async () => {
       if (!checked.ok || checked.price === null) return;
@@ -137,7 +126,6 @@ export function EditOrder({
         amount: checked.amount,
         price: checked.price,
         ...tifFields(orderTag(order) === 'PO' ? 'PO' : 'GTC'),
-        // The same replacement is the same number; a changed price or amount is a different one.
         clientOrderId: replaceKey(order.id, checked.price, checked.amount),
       });
       if (!draft.success) return setNote({ tone: 'bad', text: t('Edit couldn’t check') });
@@ -222,7 +210,6 @@ export function EditOrder({
         setFinished(true);
         onDone();
       } else {
-        // Refused before anything was sent (the check, or the dialog was closed): the old order is untouched.
         fail(result);
         setReview(null);
       }
@@ -350,7 +337,6 @@ export function EditOrder({
   );
 }
 
-/** Why the service did not change the amount, in words. Unknown codes get the plain "not changed", never the raw code. */
 function refusedAmend(code: string, reason: string | null, t: ReturnType<typeof deskCopy.useCopy>['t']): string {
   const why = reason ?? code;
   if (why === 'trade.order_not_open') return t('Edit refused finished');

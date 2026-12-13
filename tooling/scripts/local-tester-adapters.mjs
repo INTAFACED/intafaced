@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * The tester compose stack's TEST adapters (docker-compose.tester.yml `test-chain`, `test-venue`; J-home-ia-11 #1): the
- * TEST chain and the TEST venue `pnpm local:stack` runs (startTestChain, startTestVenue), each in its own container on the
- * host's loopback, at the ports of the slot LOCAL_STACK_SLOT names. Home's seed funds founder a's TEST wallet on the
- * chain and pays TEST funds into its account at the venue.
- *
- *   node tooling/scripts/local-tester-adapters.mjs chain          anvil + gate (local-test-chain.mjs serve), then the
- *                                                                 seed and the TEST bridge, as the stack starts them
- *   node tooling/scripts/local-tester-adapters.mjs chain-health   exit 0 once the chain answers and its seed is recorded
- *   node tooling/scripts/local-tester-adapters.mjs venue          the TEST venue simulator, taking deposits of the
- *                                                                 chain's TEST USD
- *
- * LOCAL TEST only: each refuses unless APP_ENV is exactly dev or test. Nothing here is real money or a live market.
- */
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import fs from 'node:fs';
@@ -23,7 +9,6 @@ import { CHAIN_PORTS, GATE_URL, STACK_PORTS, chainRecordPath, localStackState } 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
 const HOST = '127.0.0.1';
 
-/** The TEST chain's id as its gate answers it, or null while nothing answers. */
 async function gateChainId() {
   try {
     const res = await fetch(GATE_URL, {
@@ -38,7 +23,6 @@ async function gateChainId() {
   }
 }
 
-/** The TEST USD token the chain's seed recorded, or null before the seed ran. */
 export function recordedUsdToken(stateDir, read = (file) => fs.readFileSync(file, 'utf8')) {
   try {
     const address = JSON.parse(read(chainRecordPath(stateDir))).tokens?.USD?.address;

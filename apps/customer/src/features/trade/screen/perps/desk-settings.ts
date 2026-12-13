@@ -1,10 +1,3 @@
-/**
- * The desk settings the account keeps (`trade.desk.settings`): here, each market kind's order defaults, which the new
- * perp desk's Orders page sets and its tickets read. A record kept in an older shape may still hold its tables' sorting
- * (`sorts`), which the record keeps as it is and the desk no longer reads: a table is now arranged with the layout
- * (table-views.ts). A missing field means the person has not chosen, and the ticket
- * keeps its shipped default (the market's first time in force, the size typed in the base asset).
- */
 import {
   DESK_SETTINGS_NAMESPACE,
   deskSettingsPreferenceSchema,
@@ -26,18 +19,11 @@ const EMPTY: DeskSettingsValue = {};
 const DEVICE_KEY = 'trade-desk-settings:guest';
 const isDeskSettings = (value: unknown): value is DeskSettingsValue => deskSettingsValueSchema.safeParse(value).success;
 
-/** The account's record; signed out, what this device keeps (`value`) stands in for the order defaults. */
 export type DeskRecord =
   Exclude<AccountRecord<DeskSettingsValue>, { status: 'signed-out' }> | { status: 'signed-out'; value?: DeskSettingsValue };
 
-/** What is kept now, with the account or (signed out) on this device; nothing while the account's record is unread. */
 export const keptSettings = (record: DeskRecord): DeskSettingsValue => ('value' in record ? record.value : undefined) ?? EMPTY;
 
-/**
- * The desk settings, and the writes on them: the signed-in account's record, or this device's when signed out. The
- * account's writes go one after another, so quick changes never refuse each other on the record's
- * version; one still waiting when someone else signs in is dropped.
- */
 export function useDeskSettings(): {
   record: DeskRecord;
   change: (update: (value: DeskSettingsValue) => DeskSettingsValue) => Promise<RecordWrite>;
@@ -70,13 +56,8 @@ export function useDeskSettings(): {
   return { record: account.record.status === 'signed-out' ? { status: 'signed-out', value: device } : account.record, change };
 }
 
-/** What an order default is kept for: the venue's market kinds, and options. */
 export type DeskOrderKind = DeskMarketKind | 'option';
 
-/**
- * The settings with one market kind's order defaults changed; every other field kept as read. A field set to undefined
- * is forgotten (the person went back to the market's own), and a kind left with no field is dropped.
- */
 export function withOrderDefault<K extends DeskOrderKind>(
   value: DeskSettingsValue,
   kind: K,
@@ -91,7 +72,6 @@ export function withOrderDefault<K extends DeskOrderKind>(
   return Object.keys(orders).length > 0 ? { ...rest, orders: orders as DeskSettingsValue['orders'] } : rest;
 }
 
-/** The settings with every order default forgotten (Reset on the Orders page); the chart's settings kept. */
 export function withoutOrderDefaults(value: DeskSettingsValue): DeskSettingsValue {
   const { orders: _orders, ...rest } = value;
   return rest;
@@ -99,7 +79,6 @@ export function withoutOrderDefaults(value: DeskSettingsValue): DeskSettingsValu
 
 export type DeskSettingsRecord = ReturnType<typeof useDeskSettings>;
 
-/** The record, read once by the desk's screen and handed to its settings key below the venue widgets. */
 export const DeskSettingsContext = createContext<DeskSettingsRecord | null>(null);
 export const DeskSettingsProvider = DeskSettingsContext.Provider;
 export function useDeskSettingsRecord(): DeskSettingsRecord {
@@ -108,10 +87,6 @@ export function useDeskSettingsRecord(): DeskSettingsRecord {
   return record;
 }
 
-/**
- * Every App Display choice as shipped, as the redesign's App Display page opens (`desk-defaults.test.ts`): Display's own
- * Reset and Reset settings put these back.
- */
 export const DISPLAY_DEFAULTS = {
   accessibleColours: false,
   hideBalances: false,

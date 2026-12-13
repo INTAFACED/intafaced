@@ -1,5 +1,3 @@
-//! What the authoring tests share: a migrated Postgres per test as a [`Store`], inputs written as JSON, and reads of the
-//! answers and refusals.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -17,14 +15,12 @@ use service_kit::schema::Value;
 use svc_academy::db::Store;
 use svc_academy::errors::Refusal;
 
-/// A fresh migrated database and the store over it; None without Postgres (and `REQUIRE_POSTGRES` unset).
 pub fn store() -> Option<(TestDb, Store)> {
     let db = TestDb::migrated()?;
     let store = Store::Pool(db.pool());
     Some((db, store))
 }
 
-/// An input as the TypeScript test passes it to the class (no schema in front).
 pub fn v(text: &str) -> Value {
     Value::from_json(&json::parse(text).expect("the test's JSON parses"))
 }
@@ -37,7 +33,6 @@ pub fn iso(ms: i64) -> String {
     service_kit::time::Instant(ms).iso()
 }
 
-/// The refusal's code (`rejects.toMatchObject({ code })`).
 pub fn code<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     match r {
         Err(Refusal::Academy(e)) => e.code,
@@ -53,7 +48,6 @@ pub fn message<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     }
 }
 
-/// A field by a dotted path (`course.revision`, `outline.0.title`).
 pub fn at_path<'a>(j: &'a Json, path: &str) -> &'a Json {
     let mut cur = j;
     for part in path.split('.') {
@@ -94,7 +88,6 @@ pub fn is_null(j: &Json, path: &str) -> bool {
     matches!(at_path(j, path), Json::Null)
 }
 
-/// `toMatchObject`: every field of `expected` (JSON) is in `actual` with the same value, recursively for objects.
 pub fn matches(actual: &Json, expected: &str) {
     let want = json::parse(expected).unwrap();
     fn check(a: &Json, w: &Json, path: &str) {
@@ -113,7 +106,6 @@ pub fn matches(actual: &Json, expected: &str) {
     check(actual, &want, "");
 }
 
-/// Objects with their keys sorted, so two answers compare as `toEqual` compares them.
 pub fn norm(j: &Json) -> Json {
     match j {
         Json::Object(fields) => {
@@ -127,20 +119,17 @@ pub fn norm(j: &Json) -> Json {
     }
 }
 
-/// `toEqual` against JSON text.
 pub fn equals(actual: &Json, expected: &str) {
     let want = json::parse(expected).unwrap();
     assert_eq!(norm(actual).compact(), norm(&want).compact());
 }
 
-/// `toEqual` between two answers.
 pub fn same(a: &Json, b: &Json) {
     assert_eq!(norm(a).compact(), norm(b).compact());
 }
 
 pub const SECRET: &str = "an-academy-authoring-test-edge-secret-long";
 
-/// The door over a database, with the test process's switches (`curriculum_release.rs`'s `door`).
 pub fn door(
     db: &TestDb,
     settings: svc_academy::settings::Settings,
@@ -179,7 +168,6 @@ fn encode(input: &Json) -> String {
         .collect()
 }
 
-/// A signed principal's headers.
 pub fn principal(user: &str, scopes: &[&str], tier: &str) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),
@@ -204,7 +192,6 @@ pub fn principal(user: &str, scopes: &[&str], tier: &str) -> Vec<(String, String
     ]
 }
 
-/// `GET /trpc/<path>?input=...` with these headers: the status and the parsed body.
 pub fn query(
     door: &svc_academy::door::AcademyDoor,
     headers: &[(String, String)],
@@ -224,7 +211,6 @@ pub fn query(
     (res.status, json::parse(&res.body).unwrap())
 }
 
-/// A visitor (no principal) asking a public call.
 pub fn visitor(
     door: &svc_academy::door::AcademyDoor,
     path: &str,
@@ -248,7 +234,6 @@ pub fn data(answer: &(u16, Json)) -> Json {
         .unwrap_or(Json::Null)
 }
 
-/// The refusal's tRPC status and academy code (`data.academyCode` or the message's prefix).
 pub fn refused(answer: &(u16, Json)) -> (u16, String) {
     let body = answer.1.compact();
     let code = answer

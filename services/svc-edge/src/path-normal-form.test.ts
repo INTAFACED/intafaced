@@ -8,21 +8,9 @@ import { isS2sPath, resolve } from './routes.js';
 
 vi.stubEnv('APP_ENV', 'test');
 
-/**
- * A service door the edge must never open, reached through a path the edge reads one way and the service another
- * (project-state #2703).
- *
- * The service here is a Fastify app built the way every INTAFACED service builds its own (default router options),
- * with an `/internal/*` door and a public route. The edge is the same `onRequest` guard `index.ts` registers, and a
- * forwarder that does what the proxy handler does with a path: `resolvedPathname`, then `resolve`, then `isS2sPath`,
- * then the upstream path. A request the edge forwards is sent to the service, so "reached" lists what the service
- * actually served.
- */
-
 interface Harness {
   edge: FastifyInstance;
   service: FastifyInstance;
-  /** The service-side route that answered each forwarded request. */
   reached: string[];
 }
 
@@ -62,7 +50,6 @@ async function stack(): Promise<Harness> {
   const edge = Fastify({ logger: false });
   registerKillSwitchGuard(edge, new KillSwitchState());
   edge.all('/api/*', async (req, reply) => {
-    // What the proxy handler in index.ts does with the path, in the same order.
     const pathname = resolvedPathname(req.url);
     if (pathname === null) return reply.code(400).send({ code: 'edge.unresolvable_path' });
     const target = resolve(pathname);
@@ -77,7 +64,6 @@ async function stack(): Promise<Harness> {
   return harness;
 }
 
-/** Spellings of `/internal` so a router behind the edge serves it. */
 const ATTACKS = [
   '/api/trade/%69nternal/job',
   '/api/trade/inte%72nal/job',
@@ -139,7 +125,6 @@ describe('a service door is not reachable through the edge by any spelling of it
   });
 
   it('a dot segment in the raw path is refused before it is resolved, so it never reaches the service (#12398)', async () => {
-    // Over a real socket: `inject` normalises the URL before the edge sees it, as a browser would; a raw client does not.
     const h = await stack();
     await h.edge.listen({ port: 0, host: '127.0.0.1' });
     const { port } = h.edge.server.address() as AddressInfo;

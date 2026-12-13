@@ -1,22 +1,13 @@
-//! The timers `index.ts` starts besides the recovery jobs (`recovery`), and the loop that drives each one.
-//!
-//! [`timers`] is the table: each timer, the slice that owns its work, and its period (none when the value it runs on
-//! is blank, which leaves it off). [`every`] runs one timer's job on its period until the stop flag is set, one run at
-//! a time, as each timer in `index.ts` never overlaps its last run. A failed run is logged and the next tick retries.
-//! A slice that ports a timer's work hands its job to the binary (`main.rs`, `jobs`).
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::door::Slice;
 use crate::env::BankEnv;
 
-/// One timer of `index.ts`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Timer {
     pub name: &'static str,
     pub slice: Slice,
-    /// `None`: the value it runs on is blank, so `index.ts` never starts it.
     pub every: Option<Duration>,
 }
 
@@ -24,7 +15,6 @@ fn ms(env: &BankEnv, key: &str) -> Option<u64> {
     env.int(key).and_then(|n| u64::try_from(n).ok())
 }
 
-/// Whether `testPayInRailFor` makes a rail: the TEST partner and all three of its chain's values.
 fn pay_in_wired(env: &BankEnv) -> bool {
     let set = |k: &str| {
         env.str(k)
@@ -36,17 +26,13 @@ fn pay_in_wired(env: &BankEnv) -> bool {
         && set("BANK_TEST_PAY_IN_TOKEN")
 }
 
-/// Every timer `index.ts` starts besides the recovery jobs, in its order.
 pub fn timers(env: &BankEnv) -> Vec<Timer> {
     vec![
-        // The TEST partner watches its TEST pay-in addresses on the TEST chain each second (J-bank-31), only with the
-        // TEST partner and its chain given (`testPayInRailFor`).
         Timer {
             name: "TEST pay-in chain poll",
             slice: Slice::Partner,
             every: pay_in_wired(env).then_some(Duration::from_secs(1)),
         },
-        // `startStatementJobWorker`: off while the interval or the lease is blank.
         Timer {
             name: "statement export worker",
             slice: Slice::Activity,
@@ -57,8 +43,6 @@ pub fn timers(env: &BankEnv) -> Vec<Timer> {
     ]
 }
 
-/// Runs `job` every `period` until `stop` is set, the first run a period after the start. Runs never overlap.
-/// `failed` gets each failed run's error.
 pub fn every(
     period: Duration,
     stop: &AtomicBool,

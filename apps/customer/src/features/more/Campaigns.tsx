@@ -1,5 +1,3 @@
-// volt-room: /campaigns
-// volt-room: /campaigns/mine
 import { useState, type ReactNode } from 'react';
 import { Button, Field, Tag, TextArea, Text } from '@intafaced/ui/lit';
 import { OverviewTemplate, RecordListTemplate, SectionTabs } from '@intafaced/ui/lit/templates';
@@ -12,14 +10,11 @@ import type { ApiResult } from '../../shared/api';
 import { AGENTS_GROWTH_PROPOSE } from '@intafaced/contracts/agents-growth-procedures';
 
 type Tab = 'Catalogue' | 'Journey' | 'Mine' | 'Propose';
-/** One step of how a campaign runs: whether it can run today and, if not, the blocker in words. */
 type JourneyStep = { id: string; title: ReactNode; body: ReactNode; state: 'ready' | 'blocked'; stateLabel: ReactNode; reason?: ReactNode };
 const TABS: readonly Tab[] = ['Catalogue', 'Journey', 'Mine', 'Propose'];
 const STEPS = ['discover', 'join', 'tasks', 'reward'] as const;
-/** Steps svc-campaigns serves today. Tasks and rewards wait for task campaigns and the reward saga. */
 const OPEN_STEPS: ReadonlySet<string> = new Set(['discover', 'join']);
 
-/** The campaign rooms on the overview template: /campaigns opens on the catalogue. */
 export function CampaignsRoom({
   initial = 'Catalogue',
   title,
@@ -40,13 +35,10 @@ export function CampaignsRoom({
   );
 }
 
-/** /campaigns/mine on the record-list template: my joined campaigns and my vouchers. */
 export function CampaignsMineRoom({ title, description }: { title: string; description: string }) {
   return <RecordListTemplate title={title} description={description} state={{ kind: 'ready' }} list={<Campaigns initial="Mine" />} />;
 }
 
-/** Campaign rooms: the published catalogue, how a campaign runs, the campaigns I joined and my vouchers (/campaigns/mine), and a
- * draft-only proposal. Tasks and rewards state their blockers and show no invented progress or reward. */
 export function Campaigns({ initial = 'Catalogue' }: { initial?: 'Catalogue' | 'Mine' }) {
   const [tab, setTab] = useState<Tab>(initial);
   const { t } = campaignsDepthCopy.useCopy();

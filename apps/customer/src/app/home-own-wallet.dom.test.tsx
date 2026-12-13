@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Home, opened from the screen registry, for a person who trades from their own INTAFACED wallet and has no other wallet
-// connected: the venue reports a deposit in that wallet's account, so Get started reads Add money done and Open
-// positions and orders reads the account, never asking them to connect a wallet.
 import { act, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
@@ -66,7 +63,6 @@ const answered = {
   },
 };
 
-// Any other door the client has (a call by name included) is refused, so Home shows those parts unread.
 const api = new Proxy(answered, {
   get: (target, key) =>
     key in target || typeof key === 'symbol' || key === 'then' ? Reflect.get(target, key) : async () => refused(String(key)),

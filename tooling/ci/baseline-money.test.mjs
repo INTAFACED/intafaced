@@ -8,8 +8,6 @@ import { check, moneyProblems, withRuleFlags } from './baseline-money.mjs';
 
 const SCRIPT = resolve(import.meta.dirname, 'baseline-money.mjs');
 
-/** A checkout shaped like main on 22 Nov after #9539: an admin step and a customer step; `adminMoney` gives apps/admin
- *  its devDependency on the ledger client. */
 function tree({ adminMoney, entries }) {
   const root = mkdtempSync(join(tmpdir(), 'baseline-money-'));
   const put = (f, v) => {

@@ -2,11 +2,6 @@ import type { ReactNode } from 'react';
 import { clockUtc } from '@/lib/trade-ops/markets-model';
 import { type AdapterHalf, type AdapterStatus } from '@/lib/trade-ops/adapters-model';
 
-/**
- * SBE consumers: each exactly as the adapter reported it. The region carries its own read state; a refused or unread
- * adapter says why, by code, and shows no rows. The adapter carries market data only, so no column here is a money or
- * risk figure.
- */
 function Region<T>({ title, half, children }: { title: string; half: AdapterHalf<T>; children: (data: T) => ReactNode }) {
   return (
     <section aria-label={title} data-read={half.read} className="flex flex-col gap-2 border-b border-line pbe-4">

@@ -1,9 +1,3 @@
-/**
- * A projected refresh must not wipe operator-published money figures.
- *
- * Postgres is the already-running TEST_DATABASE_URL. This file does not start
- * a server, and it does not run against the shared intafaced_test database.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

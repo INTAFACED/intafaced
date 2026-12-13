@@ -27,7 +27,6 @@ const KIND: Record<CustodyErrorCode, TRPCError['code']> = {
   'custody.customer_already_has_entity': 'CONFLICT',
 };
 
-/** One typed refusal per rule. `code` reaches the client as `error.data.cause.code`. */
 export class CustodyError extends Error {
   constructor(
     readonly code: CustodyErrorCode,

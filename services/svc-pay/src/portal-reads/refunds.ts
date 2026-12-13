@@ -241,13 +241,6 @@ export async function listMerchantRefunds(
   return { items, nextCursor: pageCursor(rows, limit) };
 }
 
-/**
- * Merchant id of a refund event, and nothing else.
- *
- * `payment.refunds.get` fences on this before `readMerchantRefund`. Amount
- * parsing and ledger reads stay behind that fence, so a malformed row the
- * caller does not own is `pay.refund_not_found`.
- */
 export async function locateRefundMerchant(sql: Sql, refundEventId: string, fail: PayFail): Promise<{ merchantId: string }> {
   const rows = await sql<Array<{ merchant_id: string }>>`
     SELECT p.merchant_id

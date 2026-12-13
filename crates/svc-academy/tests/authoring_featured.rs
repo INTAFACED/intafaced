@@ -1,8 +1,3 @@
-//! The authoring side of `curriculum/featured.db.test.ts` against a real Postgres: staff choose and clear the hub's
-//! featured item (`academy.setFeatured`), each real move is a `featured_events` row with who and why, a blank reason or
-//! an unknown item writes nothing, and the hub (`publicHub`, through the door) shows what was chosen. The hub's own
-//! reads (an item that left the spine, an item a visitor could not open) are `curriculum_release.rs`'s; they are run
-//! here again against the rows the authoring calls leave.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -61,7 +56,6 @@ fn is_empty_until_staff_choose_an_item_then_shows_that_item_and_clears_again() {
     )
     .unwrap();
     equals(&hub(&d), r#"{"featured":null,"lesson":null}"#);
-    // A clear of an empty slot records nothing; every real feature and clear is a featured_events row with who and why.
     learn_hub::set_featured(
         &st,
         &v(r#"{"itemSlug":null,"reason":"Again"}"#),

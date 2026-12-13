@@ -27,10 +27,6 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   };
 }
 
-/**
- * Strategy team store. No URL means every call refuses by name. Pool size is never invented. `testAge` is what the TEST
- * age door may age in it (the edit lock); with no database there is nothing to age.
- */
 export function openTeamRepository(
   env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined },
   gate?: QuotaGate,

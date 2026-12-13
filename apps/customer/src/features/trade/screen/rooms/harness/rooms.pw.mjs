@@ -1,7 +1,3 @@
-// Walks the TEST-labelled states of the Options, Execution and Quote desk rooms in the harness page, with the API mocked
-// from the rooms' own fixtures (rooms.mock.mjs). Every scenario ends with the same three checks: no console errors, no
-// banned words in the visible text, and every screenshot non-empty. Shots go to ROOMS_SHOTS at 1440x900 and 1280x800
-// (the three landing pages also at 390 wide).
 import { test, expect } from '@playwright/test';
 import { mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -11,7 +7,6 @@ import { installMock, EXEC_NOW, OTC_NOW, TEST_QUOTES, USER_ID } from './rooms.mo
 const shots = process.env.ROOMS_SHOTS ?? join(homedir(), '.codex/context/work/design/trade-rooms/TROPT/harness/');
 mkdirSync(shots, { recursive: true });
 
-// "unavailable" counts only when it is the whole label (a bare word with no reason beside it).
 const BANNED = [/(^|\n)\s*unavailable\s*(\n|$)/i, /coming soon/i, /fixture/i, /lifecycle/i];
 const BANNED_CASE = [/TRD-/, /DIRECTION/, /SOCKET/];
 
@@ -22,12 +17,10 @@ const SIZES = [
 ];
 
 const PHONE = [390, 844];
-// ROOMS_PHONE_ALL=1 takes every shot at phone width as well, not only the landing pages.
 const PHONE_ALL = process.env.ROOMS_PHONE_ALL === '1';
 
-/** One screenshot at both sizes (and phone width when `phone`); each file must exist and not be empty. */
 async function shot(page, name, { full = true, phone = PHONE_ALL, only = null } = {}) {
-  await page.waitForTimeout(400); // let dialogs and fades finish
+  await page.waitForTimeout(400);
   for (const [width, height] of only ? [only] : phone ? [...SIZES, PHONE] : SIZES) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
@@ -39,7 +32,6 @@ async function shot(page, name, { full = true, phone = PHONE_ALL, only = null } 
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-/** The visible text must be free of internal words; the console must be free of errors. */
 async function clean(page, mock) {
   const visible = await page.evaluate(() => document.body.innerText);
   const raw = await page.evaluate(() => document.body.textContent ?? '');
@@ -48,7 +40,6 @@ async function clean(page, mock) {
   expect(mock.errors, 'console errors').toEqual([]);
 }
 
-/** `before(mock)` runs once the mock is installed and before the page loads, to shape what the service already holds. */
 async function start(page, room, { at, url, before, ...options } = {}) {
   const mock = await installMock(page, { room, now: at, ...options });
   await before?.(mock);
@@ -57,7 +48,6 @@ async function start(page, room, { at, url, before, ...options } = {}) {
   return mock;
 }
 
-/** Put a device note in storage before the page loads, once per tab, as another trading screen would have left it. */
 async function seedNote(page, note) {
   await page.addInitScript(
     ({ key, value }) => {
@@ -72,10 +62,8 @@ async function seedNote(page, note) {
 const noteOf = (page) => page.evaluate((key) => localStorage.getItem(key), `trade-pending:${USER_ID}`);
 
 const dialog = (page) => page.getByRole('alertdialog');
-/** The kit renders a selectable table as role=grid and a plain one as role=table. */
 const grid = (page, name) => page.getByRole('grid', { name }).or(page.getByRole('table', { name }));
 
-// ======================================================================================= Options
 test.describe('Options', () => {
   test('chain: paper, live-blocked and incomplete TEST contracts', async ({ page }) => {
     const mock = await start(page, 'options', { at: OTC_NOW });
@@ -91,7 +79,6 @@ test.describe('Options', () => {
     await clean(page, mock);
   });
 
-  // The blocker sentence must wrap on the page, not sit cut off inside a sideways-scrolling table.
   test('chain: no contract listed shows the blocker as a readable block', async ({ page }) => {
     const mock = await start(page, 'options', { at: OTC_NOW, emptyChain: true });
     await expect(page.getByText('No option contract is listed')).toBeVisible();
@@ -164,7 +151,6 @@ test.describe('Options', () => {
       await dialog(page).getByRole('button', { name: 'Place order' }).click();
       await expect(page.getByText('Done. Your order list will update in a moment.')).toBeVisible();
     }
-    // Cancel answers, in order: 1 cancelled, 2 refused by the service, 3 answer lost, 4 never reached.
     let seen = 0;
     await page.route('**/api/v1/orders/*', async (route) => {
       if (route.request().method() !== 'DELETE') return route.fallback();
@@ -185,7 +171,6 @@ test.describe('Options', () => {
     await expect(result.getByText(/1 not sent/)).toBeVisible();
     await expect(result.getByText(/still to go/)).toHaveCount(0);
     await expect(result.getByText('Unconfirmed: the order may still be live. Check Open orders.')).toBeVisible();
-    // The lost-answer order (price 510.0) is still a row in Open orders: nothing hid it.
     const openOrders = page.getByRole('region', { name: 'Open orders' });
     await expect(openOrders.getByRole('row').filter({ hasText: '510.0' })).toHaveCount(1);
     await shot(page, 'options-04d-cancel-all-mixed', { only: [1440, 900] });
@@ -200,7 +185,6 @@ test.describe('Options', () => {
     await expect(ticket.getByText('Live option orders are refused', { exact: false })).toBeVisible();
     await expect(ticket.getByRole('button', { name: 'Review order' })).toBeDisabled();
     await shot(page, 'options-05-live-ticket-disabled');
-    // A contract with missing terms is disabled with its own reason.
     await grid(page, 'Option contracts').getByText('TEST-BTC-NOTERMS-C').click();
     await expect(ticket.getByText('missing terms', { exact: false })).toBeVisible();
     await expect(ticket.getByRole('button', { name: 'Review order' })).toBeDisabled();
@@ -230,7 +214,6 @@ test.describe('Options', () => {
     await expect(open.getByText('Needs recovery')).toBeVisible();
     await expect(open.getByRole('button', { name: 'Check status' })).toBeVisible();
     await shot(page, 'options-09-orders-needs-recovery');
-    // At 1280 the table scrolls sideways (Contract stays in view); the recovery action must be reachable at the far end.
     await page.setViewportSize({ width: 1280, height: 800 });
     await open.evaluate((table) => table.closest('[data-slot="table-scroll"]')?.scrollTo({ left: 10_000, behavior: 'instant' }));
     await expect(open.getByRole('button', { name: 'Check status' })).toBeInViewport();
@@ -264,7 +247,6 @@ test.describe('Options', () => {
     await clean(page, mock);
   });
 
-  // A real Greeks answer has a negative put delta and theta; the room must show them, not refuse the answer.
   test('strategy: signed Greeks (negative put delta, theta) are shown', async ({ page }) => {
     const mock = await start(page, 'options', { at: OTC_NOW });
     mock.state.greeks = 'signed';
@@ -282,7 +264,6 @@ test.describe('Options', () => {
   });
 });
 
-// ===================================================================================== Execution
 test.describe('Execution', () => {
   test('scheduler on: create, review, confirm, running parent; partial, halted; pause, resume, cancel', async ({ page }) => {
     const mock = await start(page, 'execution', { at: EXEC_NOW });
@@ -302,7 +283,6 @@ test.describe('Execution', () => {
     await expect(page.getByRole('region', { name: 'Schedule detail' })).toBeVisible();
     await shot(page, 'exec-03-algo-running');
 
-    // The partial and the halted TEST parents are opened by id, as a person would from another device.
     for (const id of ['TEST-algo-partial', 'TEST-algo-halted']) {
       await page.getByLabel('Find a schedule by reference').fill(id);
       await page.getByRole('button', { name: 'Open', exact: true }).click();
@@ -312,14 +292,12 @@ test.describe('Execution', () => {
     await expect(list.getByText('Halted')).toBeVisible();
     await shot(page, 'exec-04-algo-partial-halted');
 
-    // Pause, resume, cancel the running parent, each behind a confirm.
     await list.getByRole('button', { name: 'Pause TEST-algo-running' }).click();
     await expect(dialog(page).getByText('Pause this schedule?')).toBeVisible();
     await shot(page, 'exec-05-algo-pause-confirm');
     const paused = Date.now();
     await dialog(page).getByRole('button', { name: 'Pause schedule' }).click();
     await expect(page.getByText('Done. The schedule list has been updated.')).toBeVisible();
-    // The room re-reads the parents right after a write, so the new state shows well before the 10 s poll.
     await expect(list.getByRole('button', { name: 'Resume TEST-algo-running' })).toBeVisible({ timeout: 4000 });
     console.log(`list showed the paused state ${Date.now() - paused} ms after the pause was confirmed`);
     await shot(page, 'exec-06-algo-paused');
@@ -363,7 +341,6 @@ test.describe('Execution', () => {
     await shot(page, 'exec-11-scaled-confirm');
     await dialog(page).getByRole('button', { name: 'Place orders' }).click();
     const result = page.getByRole('region', { name: 'Ladder result' });
-    // The lost answer is read back from the book at once: the order is there, so the room says so and counts it placed.
     await expect(result.getByText('3 of 4 placed, 1 refused')).toBeVisible();
     await expect(result.getByText('Refused').first()).toBeVisible();
     await expect(result.getByText('Placed, found on the book')).toBeVisible();
@@ -403,7 +380,6 @@ test.describe('Execution', () => {
     await clean(page, mock);
   });
 
-  // The device note is shared with the spot desk, Buy and Convert. A room's Check status may release only its own.
   test('a note from another screen survives Check status in Scaled and Algo', async ({ page }) => {
     await seedNote(page, { kind: 'place', symbol: 'BTC/USDT', id: 'desk:earlier', startedAt: 1 });
     const mock = await start(page, 'execution', { at: EXEC_NOW });
@@ -432,7 +408,6 @@ test.describe('Execution', () => {
   });
 });
 
-// ==================================================================================== Quote desk
 test.describe('Quote desk', () => {
   const ask = async (page) => {
     await expect(page.getByRole('region', { name: 'Desk status' })).toBeVisible();
@@ -487,7 +462,7 @@ test.describe('Quote desk', () => {
   test('a quote that ran out by the clock offers no accept until re-read', async ({ page }) => {
     const mock = await start(page, 'otc', { at: OTC_NOW });
     const card = await ask(page);
-    await page.clock.setFixedTime(OTC_NOW + 60_000); // 30 s past the quote's time
+    await page.clock.setFixedTime(OTC_NOW + 60_000);
     await expect(card.getByTestId('phase-line')).toContainText('time is up on this device', { timeout: 8000 });
     await expect(card.getByRole('button', { name: 'Accept', exact: true })).toBeDisabled();
     await expect(card.getByRole('button', { name: 'Expire', exact: true })).toBeDisabled();
@@ -506,7 +481,6 @@ test.describe('Quote desk', () => {
     await expect(page.getByText('New requests stay locked until it is checked.', { exact: false })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Accept', exact: true })).toBeDisabled();
     await shot(page, 'otc-08-unknown-locked');
-    // The service did take the accept after all; the status check reads it back and releases the lock.
     const id = TEST_QUOTES.open.quoteId;
     mock.state.quotes.set(id, { ...TEST_QUOTES.bound, quoteId: id });
     await page.getByRole('button', { name: 'Check status' }).first().click();
@@ -523,7 +497,6 @@ test.describe('Quote desk', () => {
     const chip = page.getByRole('status').filter({ hasText: /^Live/ }).first();
     await expect(chip).toBeVisible();
     await shot(page, 'otc-10-reading-live');
-    // The next poll is 30 s away; the device clock moves a minute on, so the last good reading is now too old.
     await page.clock.setFixedTime(OTC_NOW + 60_000);
     await expect(
       page

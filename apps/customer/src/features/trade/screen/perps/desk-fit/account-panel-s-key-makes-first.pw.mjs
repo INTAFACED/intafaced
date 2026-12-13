@@ -5,7 +5,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-/** The desk as a new tester opens it: signed in, with no wallet in the browser. */
 async function openNewTester(page, width, height, routes = async () => {}) {
   await page.setViewportSize({ width, height });
   await prepareDemoPage(page, {
@@ -17,7 +16,6 @@ async function openNewTester(page, width, height, routes = async () => {}) {
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
 
-/** svc-trade's answers for a person below the trading level: its private reads refuse, its public ones answer. */
 async function refuseUnverified(page) {
   await page.route(/\/api\/v1\/venue\/(markets|book|trades|candles|best-prices)(\?|$)/, (route) =>
     route.fulfill({
@@ -66,7 +64,6 @@ for (const [width, height] of [
     const account = page.getByTestId('perps-account');
     const go = account.getByRole('link', { name: 'Verify now', exact: true });
     await expect(go).toBeInViewport({ ratio: 1 });
-    // One step at a time: no wallet is asked for yet, and no read is called a failure.
     await expect(page.getByText(/wallet to trade|Connect (the|a) wallet/)).toHaveCount(0);
     await expect(page.getByTestId('venue-read-problem')).toHaveCount(0);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/unverified-${width}.png` });

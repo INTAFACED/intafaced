@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** The income sorter on the Spaces page (BK-pots-03, J-bank-07 #4). */
 const en = {
   title: 'Income sorter',
   description:

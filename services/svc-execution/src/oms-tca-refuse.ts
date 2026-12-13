@@ -1,10 +1,3 @@
-/**
- * TCA beat-VWAP claims are OWNER-SET. Missing owner benchmark plus retained
- * market data refuses the claim — never emit a fake beat-VWAP, never invent
- * a benchmark from fill VWAP. Mill oms-tca / tca-parent / tca-markouts are
- * not recut. router.ts is not recut.
- */
-
 type OmsTcaClaimRefuseReason = 'tca_claim_unset';
 
 export type OmsTcaClaimRefusal = {
@@ -24,10 +17,6 @@ function setText(raw: string | boolean | null | undefined): string | null {
   return text.length === 0 ? null : text;
 }
 
-/**
- * Beat-VWAP claim needs an owner benchmark class AND retained market data.
- * Unset either side refuses — never invent interval VWAP or a beat.
- */
 export function refuseUnsetTcaClaim(input: {
   readonly ownerBenchmark?: string | null;
   readonly retainedMarketData?: string | boolean | null;

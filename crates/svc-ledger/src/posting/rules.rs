@@ -1,9 +1,3 @@
-//! The rules every ledger applies to a post, as `@intafaced/ledger-client` holds them (`client.ts`, `types.ts`,
-//! `accounts.ts`, `custody-layer.ts`, `memory-ledger.ts` `hashTx`): what a post is, the order its checks run in and
-//! their exact refusals, what a reused key compares (`postFingerprint`, `replayMetaDiffers`), and the hash that chains
-//! the book. The hash and the fingerprint are stored and recomputed by the TypeScript, so each is held byte for byte by
-//! `tests/posting_parity.rs`.
-
 use std::cmp::Ordering;
 
 use service_kit::json::{self, Json};
@@ -14,8 +8,6 @@ use crate::errors::{self, Failure};
 use crate::posting::recorded::HELD_NEGATIVE;
 use crate::refines::{describe_owner_id_space, is_valid_owner_id};
 
-/// An exact sum of amounts. Each amount fits `numeric(38,18)`, but a sum of several may not fit an `i128`; the
-/// TypeScript sums bigints, which never overflow. `hi * 10^36 + lo`, with `lo` and `hi` of one sign.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Wide {
     hi: i128,
@@ -71,14 +63,12 @@ impl Wide {
         self.plus(o.negated()).signum().cmp(&0)
     }
 
-    /// The amount, when it fits `numeric(38,18)`.
     pub fn amount(self) -> Option<Amount> {
         let v = self.hi.checked_mul(BASE)?.checked_add(self.lo)?;
         let v = Amount::from_scaled(v);
         (-MAX_AMOUNT..=MAX_AMOUNT).contains(&v).then_some(v)
     }
 
-    /// `formatAmount` of the exact value.
     pub fn format(self) -> String {
         if self.hi == 0 {
             return format_amount(Amount::from_scaled(self.lo));
@@ -95,7 +85,6 @@ impl Wide {
     }
 }
 
-/// `Direction`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
     Debit,
@@ -111,7 +100,6 @@ impl Direction {
     }
 }
 
-/// `AccountRef`, as the wire carries it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountRef {
     pub owner_type: String,
@@ -122,12 +110,10 @@ pub struct AccountRef {
 }
 
 impl AccountRef {
-    /// `accountPurpose(ref)`: the purpose, trimmed; none is `''`.
     pub fn purpose(&self) -> &str {
         js_trim(self.purpose.as_deref().unwrap_or(""))
     }
 
-    /// `accountKey(ref)`.
     pub fn key(&self) -> String {
         format!(
             "{}:{}:{}:{}:{}",
@@ -143,12 +129,10 @@ impl AccountRef {
         self.owner_type == "treasury" && prefixes.iter().any(|p| self.owner_id.starts_with(p))
     }
 
-    /// `heldAsNegative`: an own-funds place or a receivable, whose negative balance is ours.
     pub fn held_as_negative(&self) -> bool {
         self.treasury_under(&HELD_NEGATIVE)
     }
 
-    /// `balanceAllowed(ref, next)`.
     pub fn balance_allowed(&self, next: Wide) -> bool {
         if self.held_as_negative() {
             return next.signum() <= 0;
@@ -156,7 +140,6 @@ impl AccountRef {
         next.signum() >= 0 || self.owner_type == "treasury"
     }
 
-    /// `heldForRefusal(ref, balance)`.
     pub fn held_for_refusal(&self, balance: Wide) -> Wide {
         if self.held_as_negative() {
             balance.negated()
@@ -165,7 +148,6 @@ impl AccountRef {
         }
     }
 
-    /// `isCustomerBalanceAccount(ref)`.
     pub fn is_customer_balance(&self) -> bool {
         match self.owner_type.as_str() {
             "user" | "subaccount" => true,
@@ -177,10 +159,8 @@ impl AccountRef {
     }
 }
 
-/// `MERCHANT_MONEY_PREFIXES`: module accounts that hold a merchant's own money.
 const MERCHANT_MONEY_PREFIXES: [&str; 2] = ["pay:clearing:", "pay:proceeds:"];
 
-/// One leg: its account, direction and amount (unsigned on the wire, scaled inside).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub account: AccountRef,
@@ -189,7 +169,6 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// `signedDelta(entry)`: a debit adds, a credit subtracts.
     pub fn delta(&self) -> Amount {
         match self.direction {
             Direction::Debit => self.amount,
@@ -198,30 +177,24 @@ impl Entry {
     }
 }
 
-/// `PostRequest`, as `postRequestSchema` parsed it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PostRequest {
     pub idempotency_key: String,
     pub module: String,
     pub reason: String,
     pub entries: Vec<Entry>,
-    /// The meta object, when sent.
     pub meta: Option<Vec<(String, Json)>>,
     pub correlation_id: Option<String>,
-    /// When the caller signed the call that carried this post, in seconds on its clock, once the door verified that
-    /// signature; none for a post with no signed caller (an operator's reversal, a direct call).
     pub signed_at_s: Option<i64>,
 }
 
 impl PostRequest {
-    /// `request.meta?.[field]`.
     pub fn meta(&self, field: &str) -> Option<&Json> {
         self.meta
             .as_ref()
             .and_then(|m| m.iter().find(|(k, _)| k == field).map(|(_, v)| v))
     }
 
-    /// `movesCustomerBalance(request.entries)`.
     pub fn moves_customer_balance(&self) -> bool {
         self.entries.iter().any(|e| e.account.is_customer_balance())
     }
@@ -242,8 +215,6 @@ fn opt_str(o: &Json, k: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// The parsed `post` body, as the door's schema left it, read into a [`PostRequest`]. The schema already holds every
-/// field to its type, so a failure here is the ledger's own fault.
 pub fn read_post(body: &Json) -> Result<PostRequest, String> {
     let Some(Json::Array(raw)) = body.get("entries") else {
         return Err("entries is not a list".to_owned());
@@ -288,7 +259,6 @@ fn invalid(message: impl Into<String>) -> Failure {
     Failure::ledger(errors::INVALID_ENTRY, message)
 }
 
-/// `assertIdempotencyKey`: at least 8 characters (UTF-16 units, as `length` counts them).
 pub fn assert_idempotency_key(key: &str) -> Result<(), Failure> {
     if key.encode_utf16().count() < 8 {
         return Err(invalid(
@@ -298,7 +268,6 @@ pub fn assert_idempotency_key(key: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `assertOwnerIdentifierSpace`.
 fn assert_owner_identifier_space(entries: &[Entry]) -> Result<(), Failure> {
     for e in entries {
         let (t, id) = (&e.account.owner_type, &e.account.owner_id);
@@ -318,7 +287,6 @@ fn assert_owner_identifier_space(entries: &[Entry]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `assertBalanced`: two legs at least, each above zero, summing to zero per asset.
 pub fn assert_balanced(entries: &[Entry]) -> Result<(), Failure> {
     if entries.len() < 2 {
         return Err(invalid(
@@ -363,10 +331,8 @@ pub fn assert_balanced(entries: &[Entry]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `LOCK_KIND_LIST`.
 const LOCK_KINDS: [&str; 4] = ["hold", "escrow", "stake", "collateral"];
 
-/// `assertPairedLocks`: a lock grows only by what the same owner's available gives up in the same post.
 fn assert_paired_locks(entries: &[Entry]) -> Result<(), Failure> {
     let mut gain: Vec<(String, Wide)> = Vec::new();
     let mut given: Vec<(String, Wide)> = Vec::new();
@@ -415,7 +381,6 @@ fn assert_paired_locks(entries: &[Entry]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `assertPurposedLocks`: every lock pot names its claim, and never a `legacy:` stamp.
 fn assert_purposed_locks(entries: &[Entry]) -> Result<(), Failure> {
     const DOCTRINE: &str = "P0-3 / L3-4 / L1-L3-5 / §8.1";
     for e in entries {
@@ -442,7 +407,6 @@ fn assert_purposed_locks(entries: &[Entry]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `assertAvailableUnpurposed`.
 fn assert_available_unpurposed(entries: &[Entry]) -> Result<(), Failure> {
     for e in entries {
         let a = &e.account;
@@ -460,8 +424,6 @@ fn assert_available_unpurposed(entries: &[Entry]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `assertValidPost`, in its order: the key, the owners' identifier spaces, the balance, the paired locks, the
-/// purposed locks, the unpurposed available pots.
 pub fn assert_valid_post(r: &PostRequest) -> Result<(), Failure> {
     assert_idempotency_key(&r.idempotency_key)?;
     assert_owner_identifier_space(&r.entries)?;
@@ -479,13 +441,10 @@ fn sha256_hex(parts: &[&[u8]]) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// JavaScript's default sort: by UTF-16 code units.
 pub fn js_cmp(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// `postFingerprint(request)`: what a post moves, as one digest. THE ENCODING IS PERMANENT (stored digests outlive the
-/// code): each entry's fields JSON-encoded, the entries sorted, then module, reason and entries JSON-encoded.
 pub fn post_fingerprint(module: &str, reason: &str, entries: &[Entry]) -> String {
     let mut legs: Vec<String> = entries
         .iter()
@@ -497,7 +456,6 @@ pub fn post_fingerprint(module: &str, reason: &str, entries: &[Entry]) -> String
                 Json::str(e.account.kind.clone()),
                 Json::str(e.account.purpose()),
                 Json::str(e.direction.as_str()),
-                // The scaled integer's digits, as bigint's `toString` gives them: the encoding is permanent.
                 Json::str(e.amount.scaled().to_string()),
             ])
             .compact()
@@ -513,7 +471,6 @@ pub fn post_fingerprint(module: &str, reason: &str, entries: &[Entry]) -> String
     sha256_hex(&[b"ledger-post-body-v1\0", canonical.as_bytes()])
 }
 
-/// `String(value)` for a value JSON can hold.
 pub fn js_string(v: &Json) -> String {
     match v {
         Json::Null => "null".to_owned(),
@@ -532,10 +489,8 @@ pub fn js_string(v: &Json) -> String {
     }
 }
 
-/// `WITHDRAW_META_BOUND`.
 const WITHDRAW_META_BOUND: [&str; 3] = ["withdraw.held", "withdraw.settled", "withdraw.reversed"];
 
-/// `replayMetaDiffers(posted, request)`: a retried withdrawal post naming another `fee` or `rail` than the booked one.
 pub fn replay_meta_differs(
     posted: &Json,
     module: &str,
@@ -555,7 +510,6 @@ pub fn replay_meta_differs(
     })
 }
 
-/// `canonicalMeta(meta)`: keys sorted, at every depth, in the order a JavaScript object then keeps them.
 pub fn canonical_meta(meta: Option<&[(String, Json)]>) -> Json {
     let Some(fields) = meta else {
         return Json::Object(Vec::new());
@@ -576,7 +530,6 @@ fn canonical_value(v: &Json) -> Json {
     }
 }
 
-/// `CustodyLayerOffError`.
 pub fn custody_layer_off(module: &str, reason: &str) -> Failure {
     Failure::ledger(
         errors::CUSTODY_LAYER_OFF,

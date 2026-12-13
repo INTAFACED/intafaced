@@ -1,6 +1,7 @@
-/** Data layer entry point: screens import from here, never from `api.rest`. */
 export * from './types';
 export * from './format';
+export * from './figures';
+export * from './market-name';
 export * from './hooks';
 export { refusalCopy, refusalSupportCode, type RefusalContext } from './refusals';
 export { classifyRefusal, type RefusalKind } from './refusal-codes';

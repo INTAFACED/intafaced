@@ -7,14 +7,6 @@ import {
 } from '@intafaced/contracts';
 import { keyUuid } from './details-forms';
 
-/**
- * The limit override forms (J-ops-console-04 #12), read on the server before anything is sent. The request id is the
- * business key of that change, with its reason, on that reading by that founder: the override version and the newest entry
- * in the override history. Every attempt identity stores (a set, a clear, a refusal) adds a history entry, so the next
- * reading is a new request and a refusal never blocks the next try; asked again on the same reading (a lost answer),
- * identity answers with what it stored.
- */
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function exactKeys(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
@@ -27,7 +19,6 @@ function exactKeys(value: unknown, keys: readonly string[]): value is Record<str
   );
 }
 
-/** The reading a change was made on: the override version and the newest history entry (null when there is none). */
 function readingOf(raw: unknown): string | null {
   if (!exactKeys(raw, ['version', 'after'])) return null;
   if (typeof raw.version !== 'string' || !/^(?:0|[1-9]\d{0,39})$/.test(raw.version)) return null;
@@ -39,7 +30,6 @@ function reasonKey(reason: unknown): string {
   return createHash('sha256').update(String(reason).trim()).digest('hex').slice(0, 16);
 }
 
-/** A direct set, under the ceiling (above it, the approval packet runs it). */
 export function readLimitSetForm(raw: unknown, founderId: string): AccountLimitOverrideSetInput | null {
   if (!exactKeys(raw, ['userId', 'rail', 'assetId', 'perTx', 'rolling24h', 'expiresAt', 'reason', 'basis'])) return null;
   const reading = readingOf(raw.basis);

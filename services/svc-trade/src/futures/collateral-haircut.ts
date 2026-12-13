@@ -1,16 +1,4 @@
 import type { Principal } from '@intafaced/auth';
-/**
- * Collateral haircuts (CARD F8 / PTX-M08-R03 PTX-M08-R11 / PX-S06).
- *
- * Haircuts are OWNER. This mill does not invent a bps number (not 0, not 10).
- * Yield-bearing / staked / lending-idle posted as IM refuses — that is a
- * separate product. Posted margin is not a loan.
- *
- * The credit check itself lives in PositionService.open, after the idempotent
- * replay and on the margin that open already computed. This wrapper only
- * refuses a loan, a non-cash collateral class, and a blank or invalid haircut
- * before that open runs. Live boot: ledger-client.ts loads this mill.
- */
 import { FuturesError, PositionService, type OpenPositionInput } from './position-service.js';
 import { UNSUPPORTED_COLLATERAL_CLASS, checkCollateralClassForMargin, type MarginModeRefuseCode } from './margin-mode.js';
 import { HAIRCUT_CREDIT_SHORT, HAIRCUT_UNSET, readOwnerHaircutBps, requireOwnerHaircutBps } from './haircut-credit.js';
@@ -41,15 +29,9 @@ function present(raw: unknown): boolean {
 export interface PostedMarginCollateralInput {
   readonly collateralClass?: unknown;
   readonly haircutBps?: unknown;
-  /** True if the caller is treating posted IM as borrowable principal. */
   readonly asLoan?: boolean;
 }
 
-/**
- * Cash (or omitted class) may post as IM. Yield/staked/lending-idle refuse.
- * A supplied haircut must be an owner integer — unset is not 0.
- * Posted margin is never a loan.
- */
 export function checkPostedMarginCollateral(input: PostedMarginCollateralInput): HaircutCheck {
   if (input.asLoan === true) {
     return {

@@ -8,13 +8,6 @@ import { catalogCopy as c } from './copy';
 
 const productHref = (id: string) => `/pay/products/${encodeURIComponent(id)}`;
 
-/**
- * Copy to live / Copy to test (J-merchant-03 step 6): every active product of this catalogue that has no copy in the
- * other yet goes across with its active prices, after one more press. The report names each product made and each one
- * skipped with why, so a second copy shows what was already there instead of making it again. Copying changes only the
- * other catalogue, so the list on screen stays as it is; the page keys this control by catalogue, so a report never
- * outlives a switch to the other one.
- */
 export function CatalogCopyControl({ portal, from }: { portal: PortalApi; from: 'live' | 'test' }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();

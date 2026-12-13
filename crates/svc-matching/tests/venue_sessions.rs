@@ -1,30 +1,3 @@
-//! The venue slice's dead sessions, halts' dual control and surveillance evidence, proven with the TypeScript's own
-//! tests ported test for test: `engine/session.test.ts`, `engine/cod-fence.test.ts`,
-//! `engine/surveillance-persist.test.ts` and `engine/surveillance-case.test.ts` (all under
-//! `services/svc-matching/src/`). Each test is named after the TypeScript `it` it ports, prefixed with its file's topic.
-//! `index.ts` installs `cod-fence.ts` and `surveillance-persist.ts` over the base engine, and those wrappers are what
-//! the Rust engine follows.
-//!
-//! Not ported, and why:
-//! - session `still records the session dead if a book.cancel throws`, cod-fence `cancelIdsIndependently names the
-//!   throw`, `one cancel throw still cancels the other` and `one book cancel throw still cancels the other market`:
-//!   each replaces a book's or the engine's `cancel` with one that throws. A Rust cancel cannot throw and nothing can
-//!   replace it, so the `failed` rows they read have no source here (`SessionDeadResult` has no `failed`).
-//! - cod-fence `split-brain`: `declareSplitBrain` is reached by no door and this slice does not port it.
-//! - surveillance-persist `returns the accepted SubmitResult when the journal throws on read`: a Rust journal's `read`
-//!   cannot fail. The `append` half is ported.
-//! - cod-fence's mass-cancel parts are not in `engine_calls.rs` (it ports `mass-cancel.test.ts`, not these); the one
-//!   that injects no throw, `cancels both lives when neither throw`, is ported here.
-//!
-//! Ported in part, and why:
-//! - `recordOpenSurveillanceCase`, `runDetector`, `detectorStatus`, `closeSurveillanceCase` and
-//!   `punishSurveillanceCase` are reached by no door and are not ported. A test that records a case appends the
-//!   `open_surveillance` record `persistToJournal` writes and recovers, as `engine_calls.rs` does with a mode switch; the
-//!   checks before that recover (the in-process store) have nothing to read. The detectors and the adjudicate and fine
-//!   refusals are read where the Rust answers them: the `/surveillance/*` doors (`door/venue.rs`).
-//! - cod-fence's halt tests install only cod-fence. In production cod-fence installs last, so its dual control runs
-//!   before `rulebook-refuse.ts`'s evidence gate, and the Rust switch follows that: the refused call names no evidence,
-//!   as in the TypeScript; the accepted one names evidence, which the production gate behind the dual control asks.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -85,9 +58,6 @@ fn sorted(mut v: Vec<String>) -> Vec<String> {
     v
 }
 
-// ── engines ─────────────────────────────────────────────────────────────
-
-/// A bus the test reads after handing it to the engine (`MemoryEventBus`).
 #[derive(Clone, Default)]
 struct Bus(Arc<Mutex<Vec<Published>>>);
 
@@ -130,7 +100,6 @@ fn engine_on(
     })
 }
 
-/// `build()`: a memory journal, a memory bus, no snapshots.
 fn build() -> (MatchingEngine, Bus) {
     let bus = Bus::default();
     (
@@ -139,7 +108,6 @@ fn build() -> (MatchingEngine, Bus) {
     )
 }
 
-/// The engine's journal, copied record for record.
 fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
     for r in engine.journal().read().unwrap() {
@@ -148,7 +116,6 @@ fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     journal
 }
 
-/// `new MatchingEngine({ journal, bus: new MemoryEventBus(...) }).recover()` on the same journal.
 fn recovered_from(journal: MemoryJournal) -> MatchingEngine {
     let mut next = engine_on(Box::new(journal), Box::new(MemoryEventBus::default()));
     next.recover().unwrap();
@@ -175,8 +142,6 @@ fn temp_dir(prefix: &str) -> std::path::PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
-
-// ── orders ──────────────────────────────────────────────────────────────
 
 fn limit(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     EngineOrder::new(
@@ -209,8 +174,6 @@ fn submit(
     engine.submit(market, o, None).unwrap()
 }
 
-// ── JSON reads ──────────────────────────────────────────────────────────
-
 fn arr<'a>(j: &'a Json, k: &str) -> &'a [Json] {
     match j.get(k) {
         Some(Json::Array(v)) => v,
@@ -225,7 +188,6 @@ fn text(j: &Json, k: &str) -> String {
     }
 }
 
-/// `liveIds(book)`: every rest's and stop's id, sorted.
 fn live_ids_of(book: &OrderBook) -> Vec<String> {
     let s = book.to_state();
     let mut ids = Vec::new();
@@ -243,15 +205,12 @@ fn live_ids_of(book: &OrderBook) -> Vec<String> {
     ids
 }
 
-/// `liveIds(engine, marketId)`: none when the engine holds no book for the market.
 fn live_ids(engine: &MatchingEngine, market: &str) -> Vec<String> {
     engine
         .existing_book(market)
         .map(live_ids_of)
         .unwrap_or_default()
 }
-
-// ── replay over plain books (`replay`, `replayFrom`, `serializeBooks`) ──
 
 #[derive(Default)]
 struct Books(HashMap<String, OrderBook>);
@@ -273,12 +232,10 @@ impl Books {
         ids
     }
 
-    /// `serializeBooks`.
     fn serialize(&self) -> String {
         Json::Array(self.keys().iter().map(|id| self.0[id].to_state()).collect()).compact()
     }
 
-    /// `restingIds(books, marketId)`.
     fn resting_ids(&self, market: &str) -> Vec<String> {
         self.0.get(market).map(live_ids_of).unwrap_or_default()
     }
@@ -334,16 +291,12 @@ impl ReplayBooks for Books {
     }
 }
 
-/// `replay(records)`.
 fn replay(records: &[JournalRecord]) -> Books {
     let mut books = Books::default();
     replay_journal(records, &mut books).unwrap();
     books
 }
 
-// ── the venue doors ─────────────────────────────────────────────────────
-
-/// What a `/surveillance/*` door answers, past the caller check.
 fn surveillance_door(engine: &mut MatchingEngine, method: &str, path: &str) -> Json {
     let cfg = DoorConfig {
         internal_secret: String::new(),
@@ -382,7 +335,6 @@ fn surveillance_door(engine: &mut MatchingEngine, method: &str, path: &str) -> J
     }
 }
 
-/// The record `persistToJournal` appends for a case `recordOpenSurveillanceCase` opens.
 fn open_surveillance_record(account: &str, market: &str, reason: &str) -> JournalCommand {
     JournalCommand(Json::obj([
         ("kind", Json::str("open_surveillance")),
@@ -408,8 +360,6 @@ fn spoofing_case() -> SurveillanceCase {
 fn layering_case() -> SurveillanceCase {
     case("desk", MARKET, "layering")
 }
-
-// ═══ session.test.ts ════════════════════════════════════════════════════
 
 mod session {
     use super::*;
@@ -636,7 +586,6 @@ mod session {
         let mut recovered = recovered_from(copy_journal(&engine));
 
         assert!(recovered.is_session_dead("sess-1"));
-        // `replayDeadSessions(journal.read().unwrap())`: the sessions a cold start read back as dead.
         assert!(
             recovered
                 .snapshot()
@@ -803,15 +752,12 @@ mod session {
     }
 }
 
-// ═══ cod-fence.test.ts ══════════════════════════════════════════════════
-
 mod cod_fence {
     use super::*;
 
     const ASK: &str = "11111111-1111-4111-8111-111111111111";
     const ASK2: &str = "22222222-2222-4222-8222-222222222222";
 
-    /// `{ operatorId }`: one operator, nothing else.
     fn one(operator: &str) -> SwitchCmd {
         SwitchCmd {
             operator_id: Some(operator.to_owned()),
@@ -819,7 +765,6 @@ mod cod_fence {
         }
     }
 
-    /// `{ operatorId, confirmOperatorId }`, with the evidence `rulebook-refuse.ts` asks after the dual control.
     fn two(operator: &str, confirm: &str) -> SwitchCmd {
         SwitchCmd {
             operator_id: Some(operator.to_owned()),
@@ -892,15 +837,12 @@ mod cod_fence {
     }
 }
 
-// ═══ surveillance-persist.test.ts ═══════════════════════════════════════
-
 mod surveillance_persist {
     use super::*;
 
     const OWN: &str = "11111111-1111-4111-8111-111111111111";
     const TAKE: &str = "22222222-2222-4222-8222-222222222222";
 
-    /// Match appends succeed. The surveillance append after accept fails.
     struct FaultAfterAcceptJournal(MemoryJournal);
 
     impl EngineJournal for FaultAfterAcceptJournal {
@@ -960,7 +902,6 @@ mod surveillance_persist {
             .unwrap();
         let mut engine = recovered_from(journal);
 
-        // The door takes no reason: one refusal stands for spoofing, layering, self_trade and the direct call.
         let refused = surveillance_door(&mut engine, "POST", "/surveillance/adjudicate");
         assert_eq!(refused.get("ok"), Some(&Json::Bool(false)));
         assert_eq!(text(&refused, "code"), "auto_adjudicate_forbidden");
@@ -1170,8 +1111,6 @@ mod surveillance_persist {
     }
 }
 
-// ═══ surveillance-case.test.ts ══════════════════════════════════════════
-
 mod surveillance_case {
     use super::*;
 
@@ -1271,13 +1210,11 @@ mod surveillance_case {
     #[test]
     fn unknown_pattern_refuses_rather_than_auto_adjudicate() {
         let refused = open_surveillance_case(Some("desk"), Some(MARKET), Some("quote_stuffing"));
-        // An `Err` holds no case.
         assert_eq!(code(refused), "unknown_pattern");
     }
 
     #[test]
     fn auto_close_fine_and_punish_refuse_a_case_is_not_a_money_movement() {
-        // `fineSurveillanceCase` is answered by `POST /surveillance/fine`; auto-close and punish have no Rust call.
         let (mut engine, _) = build();
         let fine = surveillance_door(&mut engine, "POST", "/surveillance/fine");
         assert_eq!(fine.get("ok"), Some(&Json::Bool(false)));

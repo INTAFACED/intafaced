@@ -4,9 +4,6 @@ import { join } from 'node:path';
 
 const port = Number(process.env.WAY_IN_PORT ?? 3223);
 
-// The way in (sign in, create account and the code) walked in a browser at a phone's and a desk's size, against the
-// customer app with a mocked API. No real service is contacted (issue 13833).
-//   pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
 export default defineConfig({
   testDir: '.',
   testMatch: 'way-in.browser.pw.mjs',
@@ -23,7 +20,6 @@ export default defineConfig({
     trace: 'off',
     video: 'off',
     screenshot: 'off',
-    // Set WAY_IN_CHROMIUM to a Chromium binary when the one Playwright expects is not installed.
     launchOptions: process.env.WAY_IN_CHROMIUM ? { executablePath: process.env.WAY_IN_CHROMIUM } : {},
   },
   webServer: {

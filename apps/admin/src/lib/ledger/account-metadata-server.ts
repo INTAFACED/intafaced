@@ -2,12 +2,6 @@ import 'server-only';
 import { upstreamCodeOf, type AdminSessionConfig, type FounderSession } from '@/lib/founder-session';
 import { parseAccountMetadata, type AccountMetadata } from './account-metadata';
 
-/**
- * Read one account's operator metadata (J-ops-console-03 #6, #7) through svc-edge with the signed-in founder's OWN token,
- * so svc-ledger records the read under the person before it reads. Used by `/api/ledger-metadata`. Never throws: a
- * refusal keeps the ledger's own code, and an answer that is not this account's metadata is refused rather than shown.
- * The writes go on the treasury transport (`postTreasury`), like a reconciliation control.
- */
 export type AccountMetadataOutcome =
   { readonly ok: true; readonly metadata: AccountMetadata } | { readonly ok: false; readonly code: string; readonly status: number };
 

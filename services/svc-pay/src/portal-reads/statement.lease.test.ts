@@ -29,10 +29,6 @@ function merchantId(n: number): string {
   return `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 }
 
-/**
- * In-memory stand-in for `INSERT ... ON CONFLICT DO UPDATE WHERE expires_at < now()`.
- * Postgres coverage of that statement is in the portal-reads database tests.
- */
 function leaseSql(options?: { onScan?: (merchantId: string) => void; block?: { gate: Promise<void>; onEntered: () => void } }): {
   sql: Sql;
   leases: Map<string, Lease>;

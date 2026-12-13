@@ -34,12 +34,6 @@ import {
 import { ACADEMY_ADMIN_LEARNER_TAGS, ACADEMY_ADMIN_TAG_LEARNERS } from '@intafaced/contracts/academy-admin-procedures';
 import { IDENTITY_LEARNER_CARD_LOOKUP } from '@intafaced/contracts/identity-learner-card-procedures';
 
-/**
- * One learner on the staff desk (J-academy-14), as the signed-in operator. svc-academy records the operator from their own
- * token with the reason on every change, refuses a change from a session that may only read, and refuses a blank reason
- * by name. Identity answers the profile and sign-in statistics from its own sessions. No money moves.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage: 'svc-academy did not accept your session. The learner desk needs the Academy operator permission (admin:read).',
@@ -51,7 +45,6 @@ const IDENTITY: PartLabels = {
     'Identity did not accept your session for the learner lookup (it needs admin:read on a signed-in session with a second factor).',
 };
 
-/** The learner desk's own words for the codes it shares with other desks; the rest come from the shared catalogue. */
 const LEARNER_COPY: Record<string, Omit<RefusalView, 'code' | 'changed'>> = {
   'academy.reason_required': {
     title: 'A reason is required',
@@ -91,15 +84,12 @@ export async function loadLearner(ctx: FounderCallContext, userId: string): Prom
   };
 }
 
-/** The account a whole email or handle names, through identity's exact lookup; null when none does. */
 export async function findLearner(ctx: FounderCallContext, term: string) {
   const value = term.trim();
-  // A handle may be typed with its @; an address has an @ after its first character.
   const input = value.startsWith('@') ? { handle: value.slice(1) } : value.includes('@') ? { email: value } : { handle: value };
   return partFrom(await founderRecordRead(ctx, IDENTITY_LEARNER_CARD_LOOKUP, input, readCard), (d) => d.card, IDENTITY);
 }
 
-/** The learners report. Rows name accounts by id: each learner's page reads identity once, when it is opened. */
 export async function loadLearners(ctx: FounderCallContext, tag: string | null): Promise<LearnersView> {
   const [report, tags] = await Promise.all([
     founderRecordRead(ctx, ACADEMY_ADMIN_LEARNERS, tag ? { tag } : {}, readReport),
@@ -129,7 +119,6 @@ function reply(result: FounderCallResult<unknown>, what: string): { status: numb
   }
 }
 
-/** The svc-academy call each learner change is sent as. */
 const LEARNER_CALLS = {
   addNote: { record: ACADEMY_ADMIN_ADD_LEARNER_NOTE },
   markComplete: { record: ACADEMY_ADMIN_MARK_COMPLETE_FOR },
@@ -149,7 +138,6 @@ export async function changeLearner(
   const change = learnerChange(op, body);
   if ('why' in change) return change;
   const spec = LEARNER_CALLS[op];
-  // The record checks the input and parses svc-academy's answer: a change's or, for a tag, how many took it.
   return reply(await founderAskedCall(ctx, spec.record, change.input), change.what);
 }
 

@@ -15,15 +15,6 @@ import { stakingAssetPublication } from './terms.js';
 import { TokenService, previewStakeTerms, type TokenError } from './token-service.js';
 import { tokenLedgerOver } from './ledger-client.js';
 
-/**
- * Owner reads: published terms, stake/unstake preview, yield and revenue-share
- * history, vote history, emission schedule. Reads do not mint, stake, or unstake.
- *
- * Postgres is the shared test server (TEST_DATABASE_URL). This file does not
- * start Docker when that variable is set. The admin database name must end in
- * `_test` — `assertTestDatabase` refuses the shared name `test`.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -36,7 +27,6 @@ const USER_B = '22222222-2222-4222-8222-222222222222';
 const EDGE_SECRET = 'a-token-owner-reads-test-edge-secret-long';
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-token' });
 
-/** A signed edge context for `userId` holding token:read, so a read goes through the router and its output check. */
 function signedReader(userId: string) {
   const raw = encodePrincipal({
     sub: userId,
@@ -388,7 +378,6 @@ describe('token owner reads', () => {
       VALUES (${id}, 'fee_param', ${sql.json({ title: 'TEST unreadable' })}, 'open', '2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z',
               'approval', ${sql.json(['A', 'B'])})
     `;
-    // Not a list, an empty pick, a choice index out of range, and a part with zero basis points.
     const unreadable = [
       { kind: 'pick', choices: 'A' },
       { kind: 'pick', choices: [] },

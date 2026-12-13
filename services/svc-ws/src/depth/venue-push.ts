@@ -5,43 +5,21 @@ import { isEngineMarketUuid, venueDepthSnapshot } from '../venue-source.js';
 import type { HubLogger } from './hub.js';
 import { DepthNoBookError, DepthSourceError } from './source.js';
 
-/**
- * THE VENUE'S BOOK, PUSHED.
- *
- * A venue market's book reaches svc-ws as svc-trade hears it move: one server-sent-events stream per watched market
- * (`GET /api/v1/venue/public-book/stream`), each event the whole book now, handed to the hub the moment it lands. The
- * desk bench measured the old way, a read of `/api/v1/venue/public-book` every 250 ms, at 110 to 210 ms from the venue's
- * move to a subscriber's frame; the poll set that floor, so nothing here reads the venue's book on a timer.
- *
- * Which way a market's book comes is svc-trade's answer to opening its stream:
- *   · events: `push`. Each is ingested at once; the poller's tick only repeats the newest to the hub for its lag repair.
- *   · `404 trade.user_venue_off` or `422 not_offered`: the venue door is off or the venue does not list it, so the book
- *     is our own engine's, read as before (`engine`). The stream is asked again after `ENGINE_RECHECK_MS`.
- *   · anything else (svc-trade down, a venue that sends its book only when read, an `event: refusal`, a stream that
- *     breaks or goes silent): `down`, told to the hub as the book being unavailable (never a fall back to our own
- *     book), and opened again after `retryMs`. Its first event is the whole book again.
- */
-
 export type VenuePushMode = 'opening' | 'push' | 'engine' | 'down';
 
 export interface VenuePushSink {
-  /** A book heard from the venue: ingest it now. */
   book(snapshot: DepthSnapshot): void;
-  /** The venue's book is unavailable for this market until the next `book`. A `DepthNoBookError` is honest absence. */
   down(marketId: string, err: Error): void;
 }
 
 export interface VenueBookPushOptions {
   readonly tradeUrl: string;
   readonly fetch?: typeof globalThis.fetch;
-  /** After a stream breaks, it is opened again no sooner than this. */
   readonly retryMs?: number;
-  /** A stream that sends nothing, not even svc-trade's 15 s keepalive, for this long is treated as broken. */
   readonly silentMs?: number;
   readonly log: HubLogger;
 }
 
-/** How long a market whose book is our engine's waits before asking for the venue's stream again. */
 const ENGINE_RECHECK_MS = 30_000;
 const RETRY_MS = 1_000;
 const SILENT_MS = 40_000;
@@ -66,21 +44,15 @@ export class VenueBookPush {
     this.#sink = sink;
   }
 
-  /** How this market's book comes now, or undefined when it is not watched. */
   mode(marketId: string): VenuePushMode | undefined {
     return this.#streams.get(marketId)?.mode;
   }
 
-  /** The newest book pushed for this market, while its stream is live. */
   last(marketId: string): DepthSnapshot | null {
     const s = this.#streams.get(marketId);
     return s?.mode === 'push' ? s.last : null;
   }
 
-  /**
-   * Watch exactly these markets at the top-N svc-ws publishes (svc-trade's stream caps it at 50): a stream opens for
-   * each new one and closes for each one no longer watched.
-   */
   want(markets: readonly string[], depthLimit: number): void {
     this.#depthLimit = depthLimit;
     const wanted = new Set(markets);

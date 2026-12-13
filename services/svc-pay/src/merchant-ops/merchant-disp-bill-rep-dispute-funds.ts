@@ -4,28 +4,6 @@ import type { DisputeCase, DisputeCaseStore } from '../fraud/dispute-case.js';
 import { MerchantOpsError } from './errors.js';
 import { assertPermission, type MerchantCaller } from './roles.js';
 
-/**
- * M-disp-01 (spec group merchant-disp-bill-rep): where a dispute's money is.
- *
- * READ ONLY. This posts nothing and never retries a post. It reads the
- * chargeback transactions the ledger already holds, by the dispute-keyed
- * idempotency keys the recipes post under (`pay.chargeback.open:<disputeId>`,
- * `.shortfall:`, `.won:`, `.shortfall.recovered:`), and reports:
- *
- *   - takenAtOpening: what left the merchant's pots at `chargebackOpen`
- *     (clearing + settled legs, read from the booked entries; see `legs`). The money left
- *     then; it is not parked in a hold.
- *   - returned: what `chargebackWon` gave back (0 until it is booked).
- *   - shortfall: what the insurance fund covered; `null` ("not recorded")
- *     when there is no opening to measure against, never a guess.
- *   - notYetTaken: the part of the disputed amount no posting accounts for
- *     (a refused or partly booked opening).
- *
- * A ledger that is not wired, or a read that fails, refuses
- * `pay.dispute_funds_unavailable`: the screen shows "funds not available right
- * now" and never a zero that looks true.
- */
-
 export type DisputeFundsLedger = Pick<LedgerClient, 'getTxByKey'>;
 
 const disputeFundsKeys = (disputeId: string) =>
@@ -46,7 +24,6 @@ export interface DisputeFundsTxs {
 const unavailable = () => new MerchantOpsError('pay.dispute_funds_unavailable', 'unavailable');
 const notFound = () => new MerchantOpsError('pay.dispute_not_found', 'not_found');
 
-/** A scaled-bigint leg the recipe wrote into meta, or `null` when the meta did not come back. Anything else is a book we cannot read. */
 function metaLeg(tx: LedgerTx, field: 'fromClearing' | 'fromMerchantBalance'): bigint | null {
   const raw = tx.meta[field];
   if (raw === undefined) return null;
@@ -54,11 +31,6 @@ function metaLeg(tx: LedgerTx, field: 'fromClearing' | 'fromMerchantBalance'): b
   return BigInt(raw);
 }
 
-/**
- * What a chargeback opening took (`side: 'debit'`, the rail boundary's one debit) or a win gave back (`'credit'`, its one
- * credit), read from the entries the ledger booked. The ledger's `txById` door does not carry meta, so the entries are
- * the record; when the meta's two legs do come back they must add up to the same figure, or the book is unreadable.
- */
 function legs(tx: LedgerTx, side: 'debit' | 'credit'): bigint {
   const total = tx.entries.filter((e) => e.direction === side).reduce((sum, e) => sum + e.amount, 0n);
   if (total <= 0n) throw unavailable();
@@ -69,15 +41,13 @@ function legs(tx: LedgerTx, side: 'debit' | 'credit'): bigint {
   return total;
 }
 
-/** A two-entry fund movement: both entries carry the same amount. */
 function fundAmount(tx: LedgerTx): bigint {
   const debits = tx.entries.filter((e) => e.direction === 'debit');
   if (debits.length === 0) throw unavailable();
   return debits.reduce((sum, e) => sum + e.amount, 0n);
 }
 
-/** Pure: the funds card from the case and the transactions found under its keys. */
-export function disputeFunds(c: DisputeCase, txs: DisputeFundsTxs) {
+function disputeFunds(c: DisputeCase, txs: DisputeFundsTxs) {
   const disputed = parseAmount(c.amount);
   const taken = txs.open ? legs(txs.open, 'debit') : 0n;
   const shortfall = txs.open ? (txs.shortfall ? fundAmount(txs.shortfall) : 0n) : null;
@@ -96,7 +66,6 @@ export function disputeFunds(c: DisputeCase, txs: DisputeFundsTxs) {
     returned: formatAmount(returned),
     shortfall: shortfall === null ? null : formatAmount(shortfall),
     shortfallRecovered: formatAmount(recovered),
-    /** No dispute fee is configured on pay pricing: shown as not set, never a number. */
     fee: { state: 'not_set' as const, note: DISPUTE_FEE_NOTE },
     ledgerTxIds: {
       open: txs.open?.id ?? null,

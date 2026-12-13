@@ -15,17 +15,9 @@ import { payRefusal } from '../record-refusal.js';
 
 export interface CheckoutMethodsMountDeps {
   readonly sql: Sql;
-  /** The platform's connected methods: the public checkout's rails and the countries their profiles declare. */
   readonly rails: () => MethodRails;
 }
 
-/**
- * `merchantCheckoutMethods.*` (M-adv-payments-core-11): which payment methods the business's hosted checkout offers, in
- * which order, and a preview of what a payer would be offered. The business is the caller's own, resolved from the
- * signed principal and never taken from the request. Reads take the merchant read scope; a save takes `pay:write` (or
- * `pay:onboard` for an active member of a verified business) and then `profile.manage`. Without a database every
- * procedure refuses `pay.merchant_ops_unavailable`.
- */
 export function createCheckoutMethodsRouter(deps: CheckoutMethodsMountDeps | undefined) {
   const settings = deps ? new CheckoutMethodSettings(deps.sql, deps.rails) : null;
   const need = () => {

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Each mode says what it does to orders; a market the service reported no mode for says so.
 export const statusCopy = defineCopy('public-status', {
   shareTitle: 'Share this status',
   shareLead:
@@ -56,6 +55,19 @@ export const statusCopy = defineCopy('public-status', {
   windowTo: 'to',
   noticesLink: 'Open notices',
   componentsTitle: 'Components',
+  componentsHidden: 'Hidden until it reads again',
+  componentsHiddenSub: 'The notice above says why.',
+  notMeasured: 'Nothing is measured',
+  noneWhen: 'No components are set, so nothing is shown as working',
+  figuresLabel: 'Status figures',
+  figOpenIncidents: 'Open incidents',
+  figComponents: 'Components',
+  figNextMaintenance: 'Next maintenance',
+  nextNone: 'None published',
+  nextNotRead: 'Not read',
+  daysAgo: 'days ago',
+  today: 'Today',
+  update: 'Update',
   pageAsOf: 'As of',
   componentsLoading: 'Loading component status…',
   componentsFailed: 'Couldn’t load component status. Nothing here should be read as “all working”.',

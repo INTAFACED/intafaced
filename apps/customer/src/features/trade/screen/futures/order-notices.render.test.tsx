@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// On the desk an order's answer is also a notice, in the desk's stack (issue 13037): it says only what the venue answered,
-// in the ticket's own words, and the ticket still shows the result. A refused order's notice reads as refused. Confirm,
-// pressed, carries the ring for the order's side until the ring has run. The stack itself: at most 3, each one behind
-// placed one further back, held while the pointer is on it, each gone after its 5s.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +15,6 @@ const { ASOF, mockState, preview, bestPrices, routePreview, run } = vi.hoisted((
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -28,13 +23,13 @@ const { ASOF, mockState, preview, bestPrices, routePreview, run } = vi.hoisted((
   run: vi.fn(),
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
@@ -87,7 +82,6 @@ vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: 
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-// The routed review shows the words it is handed and the side of the order it would send.
 vi.mock('./VenueRoutes', () => ({
   RoutedReview: ({ title, confirmLabel, intent }: { title: string; confirmLabel: string; intent: { side: string } }) => (
     <div data-testid="routed-review" data-side={intent.side}>
@@ -211,7 +205,6 @@ async function press(b: HTMLButtonElement) {
   });
 }
 
-/** A limit long of 0.01 at 58000, reviewed, and Confirm pressed with the venue's answer held back until `answer`. */
 async function sendLong() {
   render(desk());
   await chooseType('Limit');

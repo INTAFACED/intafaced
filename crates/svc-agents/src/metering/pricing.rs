@@ -1,26 +1,16 @@
-//! Cost, exactly (`services/svc-agents/src/metering/pricing.ts`).
-//!
-//! Everything here is integer arithmetic on `Amount` (scaled i128, 18 decimals, the ledger's representation). A rate is
-//! "X per million tokens", so a cost is `rate × tokens ÷ 1,000,000`, rounded up once per (window, rate): token counts
-//! are summed exactly first, so a chatty agent accrues no per-call rounding. `usage_records` stores counts and the
-//! rate in force, never a cost; [`window_cost`] is what settlement bills.
-
 use std::collections::BTreeMap;
 
 use service_kit::money::Amount;
 use service_kit::time::Instant;
 
-/// `TOKENS_PER_PRICE_UNIT`: a price is per million tokens. A count, not money.
 pub const TOKENS_PER_PRICE_UNIT: i128 = 1_000_000;
 
-/// A rate per million tokens, input and output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelPrice {
     pub input_per_million: Amount,
     pub output_per_million: Amount,
 }
 
-/// One rate's worth of a window: exact token totals and the rate they were quoted at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsageGroup {
     pub input_tokens: i128,
@@ -28,11 +18,9 @@ pub struct UsageGroup {
     pub price: ModelPrice,
 }
 
-/// `PricingError`: a negative count or price is refused, never priced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PricingError(pub String);
 
-/// `tokenCost`: `tokens × pricePerMillion ÷ 1,000,000`, rounded up, once.
 pub fn token_cost(tokens: i128, price_per_million: Amount) -> Result<Amount, PricingError> {
     if tokens < 0 {
         return Err(PricingError(format!(
@@ -56,7 +44,6 @@ pub fn token_cost(tokens: i128, price_per_million: Amount) -> Result<Amount, Pri
     })
 }
 
-/// `windowCost`: groups at the same rate merged first (the bill never depends on row grouping), each rate rounded once.
 pub fn window_cost(groups: &[UsageGroup]) -> Result<Amount, PricingError> {
     let mut merged: BTreeMap<(Amount, Amount), (i128, i128)> = BTreeMap::new();
     for g in groups {
@@ -74,7 +61,6 @@ pub fn window_cost(groups: &[UsageGroup]) -> Result<Amount, PricingError> {
     Ok(total)
 }
 
-/// `windowIdFor`: the UTC window a moment belongs to, `YYYY-MM-DD#NNNN`. The length must divide a day.
 pub fn window_id_for(at: Instant, window_minutes: i64) -> Result<String, PricingError> {
     if window_minutes < 1 || (24 * 60) % window_minutes != 0 {
         return Err(PricingError(format!(
@@ -88,15 +74,12 @@ pub fn window_id_for(at: Instant, window_minutes: i64) -> Result<String, Pricing
     Ok(format!("{day}#{slot:04}"))
 }
 
-/// `chargeKeyFor`: the ledger charge key a window is billed under.
 pub fn charge_key_for(session_id: &str, window_id: &str) -> String {
     format!("agent.usage:{session_id}:{window_id}")
 }
 
 #[cfg(test)]
 mod tests {
-    //! `pricing.test.ts`, case for case, with its values. Two differ by type: a fractional count cannot be written (a
-    //! count is an integer), and `usageCost` (one call's cost, which the runtime reads) is a window of one group here.
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
     use service_kit::money::{format_amount, parse_amount};

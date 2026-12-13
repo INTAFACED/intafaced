@@ -1,22 +1,13 @@
-//! The owner's destination sanctions list (`ramps/sanctions-list.ts`), as an own move screens its wallet
-//! (`RampService.screenWallet`: `assertNotSanctioned(list, null, address)`). One owner setting,
-//! `BANK_DESTINATION_SANCTIONS`: a comma-separated list of `<network>:<address>` (`*` for every network). Blank, unset or
-//! unreadable refuses every address with `bank.destination_sanctions_unset`; nothing here supplies entries. An EVM
-//! address is matched in lower case, any other exactly as written. The ramps slice's address book will share this.
-
 use crate::errors::Refusal;
 use crate::partner::refuse;
 
-/// `ANY_NETWORK`.
 const ANY_NETWORK: &str = "*";
 
-/// `isEvmAddressRef`: `^0x[0-9a-fA-F]{40}$` on the trimmed ref.
 fn is_evm(r: &str) -> bool {
     let t = service_kit::money::js_trim(r);
     t.len() == 42 && t.starts_with("0x") && t.bytes().skip(2).all(|b| b.is_ascii_hexdigit())
 }
 
-/// `fraudAddressKey`.
 fn address_key(r: &str) -> String {
     let t = service_kit::money::js_trim(r);
     if is_evm(t) {
@@ -26,7 +17,6 @@ fn address_key(r: &str) -> String {
     }
 }
 
-/// `fraudNetworkKey`: `*`, or a network id (`^[a-z0-9_-]{1,32}$` once lower-cased); anything else is none.
 fn network_key(n: &str) -> Option<String> {
     let t = service_kit::money::js_trim(n);
     if t == ANY_NETWORK {
@@ -40,7 +30,6 @@ fn network_key(n: &str) -> Option<String> {
     ok.then_some(key)
 }
 
-/// `readSanctionsList`: the entries, or none when the setting is unset, blank or unreadable.
 pub fn read_list(raw: Option<&str>) -> Option<Vec<(String, String)>> {
     let raw = raw?;
     if service_kit::money::js_trim(raw).is_empty() {
@@ -58,7 +47,6 @@ pub fn read_list(raw: Option<&str>) -> Option<Vec<(String, String)>> {
     Some(entries)
 }
 
-/// `screenWallet`: `assertNotSanctioned(list, null, address)` with the owner's setting read now.
 pub fn screen_wallet(raw: Option<&str>, address: &str) -> Result<(), Refusal> {
     let Some(list) = read_list(raw) else {
         return Err(refuse(
@@ -67,7 +55,6 @@ pub fn screen_wallet(raw: Option<&str>, address: &str) -> Result<(), Refusal> {
         ));
     };
     let key = address_key(address);
-    // A null network matches a listing on any network.
     if list.iter().any(|(_, r)| *r == key) {
         return Err(refuse(
             "bank.destination_sanctions_listed",

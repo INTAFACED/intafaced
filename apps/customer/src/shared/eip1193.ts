@@ -1,8 +1,3 @@
-/**
- * A browser wallet as plain EIP-1193 / EIP-6963 calls: finding the wallets a page can see and reading what they answer.
- * Shared because sign-in (features/session) and the Web3 rooms (features/protocol) both talk to the wallet. Nothing here holds
- * a key; every signature is the wallet's own.
- */
 export interface Eip1193Provider {
   request(args: { method: string; params?: unknown[] | object }): Promise<unknown>;
   on?(event: string, listener: (...args: unknown[]) => void): void;
@@ -22,7 +17,6 @@ export interface DiscoveredWallet {
 const ANNOUNCE = 'eip6963:announceProvider';
 const REQUEST = 'eip6963:requestProvider';
 
-/** Wallets announce themselves on request (EIP-6963). Returns what has announced so far through `onChange`, and a stop function. */
 export function discoverWallets(
   target: Pick<Window, 'addEventListener' | 'removeEventListener' | 'dispatchEvent'>,
   onChange: (wallets: DiscoveredWallet[]) => void,
@@ -33,7 +27,6 @@ export function discoverWallets(
     const info = detail?.info;
     if (!info || typeof info.uuid !== 'string' || typeof info.name !== 'string' || typeof info.rdns !== 'string' || !detail.provider)
       return;
-    // An icon is only ever shown as an image source, and only when it is an inline image.
     const icon = typeof info.icon === 'string' && info.icon.startsWith('data:image/') ? info.icon : '';
     found.set(info.uuid, { info: { uuid: info.uuid, name: info.name, rdns: info.rdns, icon }, provider: detail.provider });
     onChange([...found.values()]);
@@ -43,7 +36,6 @@ export function discoverWallets(
   return () => target.removeEventListener(ANNOUNCE, listener);
 }
 
-/** `0x14a34` becomes 84532; anything that is not a hex quantity becomes null, never 0. */
 export function parseChainId(value: unknown): number | null {
   if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? value : null;
   if (typeof value !== 'string' || !/^0x[0-9a-fA-F]+$/.test(value)) return null;

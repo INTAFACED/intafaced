@@ -9,16 +9,6 @@ import { fetchRelease, postReleaseChange } from '@/lib/academy/release-browser';
 import type { AcademyCourseRelease, ReleaseDeskReply, ReleaseView } from '@/lib/academy/release-model';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
 
-/**
- * RELEASE AND PACING (AC-release-access-01).
- *
- * Each section opens with the course, at a date and time (entered in this browser's time zone, stored as an instant, and
- * shown to each learner in theirs), or some whole days after each learner enrols. Until then its items are closed to
- * the learner, who sees a clock with the time it opens. The course is self-paced or instructor-paced; once a learner has
- * enrolled the pacing stays and svc-academy refuses a change by name. Every change carries a reason and the founder's
- * name. This section shows every refusal and reads again, never retrying on its own.
- */
-
 const PACING_WORDS: Record<AcademyCoursePacing, string> = {
   self_paced: 'Self-paced',
   instructor_paced: 'Instructor-paced',
@@ -27,7 +17,6 @@ const PACING_WORDS: Record<AcademyCoursePacing, string> = {
 type Section = AcademyCourseRelease['sections'][number];
 type Mode = 'none' | 'at' | 'after_enrolment';
 
-/** A stored instant as a datetime-local value in this browser's time zone. */
 const localInput = (iso: string) => {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -59,8 +48,6 @@ function SectionForm({ section, busy, onSave }: { section: Section; busy: boolea
         className="dk-row"
         onSubmit={(e) => {
           e.preventDefault();
-          // A blank or unreadable date is sent as it is, so the form names the mistake rather than guessing an instant.
-          // The field shows minutes only, so an untouched field keeps the stored instant to the second.
           const instant = at === '' ? '' : new Date(at);
           const unchanged = storedAt !== null && at === localInput(storedAt);
           const rule =
@@ -184,7 +171,6 @@ export function AcademyCourseRelease({ courseId, initial }: { courseId: string; 
     const answer = await postReleaseChange({ courseId, ...body });
     setReply(answer);
     setBusy(false);
-    // Whatever the answer, the section shows the course as svc-academy holds it now.
     await reload();
   };
 

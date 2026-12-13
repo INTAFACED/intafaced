@@ -1,7 +1,3 @@
-//! The card doors' step-up bindings (`step-up/money-out-fields.ts`: every `bank.step_up.cards.*`) and the router's
-//! own pieces around them (`shippingToken`, `refuseCardSecretWithoutStepUp`). The gate itself is the transfers slice's
-//! (`transfers::step_up`), with its uses on `bank.step_up_uses`.
-
 use service_kit::edge::Principal;
 use service_kit::json::Json;
 use service_kit::money::js_trim;
@@ -19,12 +15,10 @@ fn f(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// `stepUpEnforced`.
 pub fn enforced(d: &Deps<'_>) -> bool {
     step_up::enforced(d.t)
 }
 
-/// `requireStepUp(principal, binding, approvalId, replay)`.
 pub fn require(
     d: &Deps<'_>,
     principal: &Principal,
@@ -35,7 +29,6 @@ pub fn require(
     step_up::require_with(d.t, principal, binding, approval_id, replay)
 }
 
-/// `refuseCardSecretWithoutStepUp`.
 pub fn secret_without_step_up() -> Refusal {
     refuse(
         "bank.step_up_unavailable",
@@ -43,7 +36,6 @@ pub fn secret_without_step_up() -> Refusal {
     )
 }
 
-/// `unfreezeCardBinding`.
 pub fn unfreeze(actor: &str, card_id: &str, from_status: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.cards.unfreeze",
@@ -57,7 +49,6 @@ pub fn unfreeze(actor: &str, card_id: &str, from_status: &str) -> Binding {
     }
 }
 
-/// `issueCardBinding`.
 pub struct Issue<'a> {
     pub actor: &'a str,
     pub card_id: &'a str,
@@ -87,7 +78,6 @@ pub fn issue(i: &Issue<'_>) -> Binding {
     }
 }
 
-/// `setCardLimitsBinding`: each ceiling as `limitField` writes it (`''` absent, `'null'` removed).
 pub fn set_limits(
     actor: &str,
     card_id: &str,
@@ -112,7 +102,6 @@ pub fn set_limits(
     }
 }
 
-/// `revealCardBinding`.
 pub fn reveal(actor: &str, card_id: &str, reveal_id: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.cards.reveal",
@@ -125,7 +114,6 @@ pub fn reveal(actor: &str, card_id: &str, reveal_id: &str) -> Binding {
     }
 }
 
-/// `revealCardPinBinding`.
 pub fn pin_reveal(actor: &str, card_id: &str, reveal_id: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.cards.pinReveal",
@@ -138,7 +126,6 @@ pub fn pin_reveal(actor: &str, card_id: &str, reveal_id: &str) -> Binding {
     }
 }
 
-/// `setCardPinBinding`: binds the attempt, never the PIN.
 pub fn pin_set(actor: &str, card_id: &str, command_id: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.cards.pinSet",
@@ -151,7 +138,6 @@ pub fn pin_set(actor: &str, card_id: &str, command_id: &str) -> Binding {
     }
 }
 
-/// `activateCardBinding`.
 pub fn activate(actor: &str, card_id: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.cards.activate",
@@ -160,7 +146,6 @@ pub fn activate(actor: &str, card_id: &str) -> Binding {
     }
 }
 
-/// `orderCardBinding`: every term of the order.
 pub struct Order<'a> {
     pub actor: &'a str,
     pub card_id: &'a str,
@@ -197,7 +182,6 @@ pub fn order(i: &Order<'_>) -> Binding {
     }
 }
 
-/// `updateCardShippingBinding`.
 pub fn update_shipping(actor: &str, card_id: &str, request_id: &str, shipping: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.cards.updateShipping",
@@ -211,8 +195,6 @@ pub fn update_shipping(actor: &str, card_id: &str, request_id: &str, shipping: &
     }
 }
 
-/// `shippingToken(address)`: the address as one canonical string for a binding, `''` with none. The input's strings
-/// are already trimmed by its schema; this trims again, as the TypeScript does.
 pub fn shipping_token(address: &Value) -> String {
     if matches!(address, Value::Undefined) {
         return String::new();

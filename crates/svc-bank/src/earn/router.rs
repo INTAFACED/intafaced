@@ -1,10 +1,3 @@
-//! The slice's calls (`router/earn.router.ts`; the earn calls of `router/ops.router.ts`; `ops/earn-pools.ts`;
-//! `ops/pool-totals.ts`) and its two job doors (`index.ts`: `/internal/jobs/accrue-interest`, `resume-pending-earn`),
-//! each checked as the TypeScript checks it.
-//!
-//! The operator's pool calls consume an identity-issued approval bound to every term (`consumeBankOpsApproval`,
-//! founder-audience), and only after the terms pass the checks, so a wrong form never spends the second person.
-
 use service_kit::json::Json;
 use service_kit::money::{format_amount, js_trim, parse_amount};
 use service_kit::schema::Value;
@@ -35,11 +28,7 @@ fn bool_of(v: &Value, key: &str) -> Option<bool> {
 }
 
 fn int_of(v: &Value, key: &str) -> Option<i64> {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the schema held it to a whole number"
-    )]
-    v.get(key).as_number().map(|n| n as i64)
+    v.get(key).as_whole()
 }
 
 fn iso(t: Option<Instant>) -> Json {
@@ -58,7 +47,6 @@ pub fn f(k: &str, v: impl Into<String>) -> (String, String) {
     (k.to_owned(), v.into())
 }
 
-/// `earn.positions`' row.
 fn position_row(p: &Position, at_open: Option<i64>, s: &service::Standing) -> Json {
     let k = |k: &str, v: Json| (k.to_owned(), v);
     Json::Object(vec![
@@ -210,7 +198,6 @@ fn customer(d: &Deps<'_>, user: &str, path: &str, input: &Value) -> Option<Resul
     })
 }
 
-/// `createEarnPoolFields`: the fields the approval is bound to, in canonical form.
 fn create_fields(input: &Value) -> Result<Vec<(String, String)>, Refusal> {
     let mut fields = vec![
         f("poolId", text(input, "poolId")),
@@ -232,7 +219,6 @@ fn create_fields(input: &Value) -> Result<Vec<(String, String)>, Refusal> {
             format_amount(amount_of(text(input, "minDeposit"))?),
         ),
     ];
-    // Only a pool that unbonds names it, so the fields of every other pool hash as they always did.
     if let Some(u) = int_of(input, "unbondingDays") {
         fields.push(f("unbondingDays", u.to_string()));
     }
@@ -250,7 +236,6 @@ fn ops(d: &Deps<'_>, path: &str, input: &Value) -> Option<Result<Json, Refusal>>
             let kind = text(input, "kind");
             let term = int_of(input, "termDays");
             let unbonding = int_of(input, "unbondingDays");
-            // Checked before the approval is consumed, so a wrong form does not spend the second person.
             if kind == "fixed" && term.is_none() {
                 return Err(terms_invalid("A fixed-term pool needs its term in days"));
             }
@@ -295,7 +280,6 @@ fn ops(d: &Deps<'_>, path: &str, input: &Value) -> Option<Result<Json, Refusal>>
         "ops.setEarnPoolRate" => (|| {
             let pool_id = text(input, "poolId");
             let rate = int_of(input, "rateBps").unwrap_or_default();
-            // The pool must exist and be flexible before the second person is spent.
             let p = with(d.store, |c| service::pool(c, pool_id))?;
             if p.kind == "fixed" {
                 return Err(rates::fixed_rate_locked());
@@ -379,7 +363,6 @@ fn ops(d: &Deps<'_>, path: &str, input: &Value) -> Option<Result<Json, Refusal>>
         )
         .map(|r| r.json()),
         "ops.accrueInterest" => (|| {
-            // Parity with POST /internal/jobs/accrue-interest.
             if !d.settings.interest_accrual {
                 return Err(accrual_disabled());
             }
@@ -387,14 +370,12 @@ fn ops(d: &Deps<'_>, path: &str, input: &Value) -> Option<Result<Json, Refusal>>
                 Some(a) => time_of(a)?,
                 None => d.now,
             };
-            // A day is paid only once it has begun: paying tomorrow today would consume that day early.
             if accrual_boundary(when).0 > d.now.0 {
                 return Err(refuse(
                     "bank.accrual_day_not_begun",
                     format!("the accrual day {} has not begun", accrual_date(when)),
                 ));
             }
-            // The single-pool path stays loud: the operator targeted that pool.
             if let Some(pool_id) = opt_text(input, "poolId") {
                 let r = service::accrue(d, pool_id, when, DAYS_PER_YEAR)?;
                 return Ok(Json::obj([
@@ -410,7 +391,6 @@ fn ops(d: &Deps<'_>, path: &str, input: &Value) -> Option<Result<Json, Refusal>>
     })
 }
 
-/// `bank.interest_accrual_disabled`.
 pub fn accrual_disabled() -> Refusal {
     refuse(
         "bank.interest_accrual_disabled",
@@ -418,7 +398,6 @@ pub fn accrual_disabled() -> Refusal {
     )
 }
 
-/// The answer of one of the slice's calls, by its path; `None` for a path outside it.
 pub fn answer(
     d: &Deps<'_>,
     user: &str,

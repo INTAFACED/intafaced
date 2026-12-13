@@ -12,7 +12,6 @@ export const kindWords = (t: Words, kind: string) =>
 export const accountWords = (t: Words, account: string) =>
   (KNOWN_ACCOUNTS as readonly string[]).includes(account) ? t(`stmAccount_${account}` as 'stmAccount_clearing') : t('stmAccount_other');
 
-/** The signed amount of one line, in words a merchant reads: "+ 12.50 USDT" in, "− 3.00 USDT" out (`SignedAmount` in `./Statement`). */
 function SignedAmount({
   line,
   test,
@@ -29,7 +28,6 @@ function SignedAmount({
   );
 }
 
-/** The recent lines of the statement on Money, drawn from the kit: when, what (with its payment or settlement), which balance, how much. */
 export function movementColumns(t: Words, test: boolean) {
   return [
     { header: t('mnColWhen'), cell: (l: StatementLine) => <DateTime value={l.at} /> },

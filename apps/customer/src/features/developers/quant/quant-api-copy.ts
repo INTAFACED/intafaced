@@ -1,8 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// /developers/quant (J-algo-dev-14; AL-api-01): Algo dev's strategy API, driven from your own code with an API key. The
-// procedures and scopes are svc-quant's (services/svc-quant/src/key-api/key-api.ts); the live stop is svc-trade's
-// (services/svc-trade/src/quant/live-run/rest.ts).
 export const quantApiCopy = defineCopy(
   'developers-quant',
   {

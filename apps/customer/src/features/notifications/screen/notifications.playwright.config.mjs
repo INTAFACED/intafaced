@@ -6,9 +6,6 @@ import { tmpdir } from 'node:os';
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.NOTIFY_HARNESS_PORT ?? 4361);
 
-// Runs the bell popover and the Notifications screen in a bare harness page with a mocked API. No real service is contacted.
-//   pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs
-// Screenshots go to NOTIFY_SHOTS (outside the repo; reference images are never committed).
 export default defineConfig({
   testDir: here,
   testMatch: 'notifications.pw.mjs',
@@ -35,7 +32,6 @@ export default defineConfig({
     trace: 'off',
     video: 'off',
     screenshot: 'off',
-    // Set NOTIFY_CHROMIUM to a Chromium binary when the one Playwright expects is not installed.
     launchOptions: process.env.NOTIFY_CHROMIUM ? { executablePath: process.env.NOTIFY_CHROMIUM } : {},
   },
 });

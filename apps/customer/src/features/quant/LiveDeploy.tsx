@@ -27,13 +27,6 @@ function refusalOf(failure: Failed): RefusalCode | null {
   return null;
 }
 
-/**
- * The deploy wizard, opened from the Bots room at `/trade/bots/new?from=<strategyId>` (AL-live-02; J-algo-dev-06 #3 #6 #7).
- * It says whether the account's second-approver rule holds the version back; the compile check names each order the live
- * runner can't place; the TEST funding line states the one move the
- * person's own wallet would sign; Deploy asks svc-quant, which refuses while the platform's live switch is off and
- * writes nothing. Nothing here moves money or asks the wallet to sign.
- */
 export function LiveDeployWizard({ path }: { path: string }) {
   const { t } = liveDeployCopy.useCopy();
   const from = new URL(path, 'http://x').searchParams.get('from')?.trim() ?? '';
@@ -95,7 +88,6 @@ function VersionDeploy({ strategyId, version }: { strategyId: string; version: n
   const [amount, setAmount] = useState('');
   const [deploying, setDeploying] = useState(false);
   const [refusal, setRefusal] = useState<Failed | null>(null);
-  // The live switch as the service reads it now, before any check is run.
   const status = useResource(
     (signal) => api.call(QUANT_LIVE_CHECK, { strategyId, strategyVersion: version }, { signal }),
     `quant-live-status:${strategyId}:${version}`,

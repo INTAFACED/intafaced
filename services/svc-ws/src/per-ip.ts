@@ -1,27 +1,8 @@
 import { isPublishedConnectionCeiling } from './max-connections.js';
 
-/**
- * THE PER-IP CONNECTION CAP AND THE STORM BAN on the public stream doors (DV-limits-03, J-developer-09 #6).
- *
- * Three owner values, each blank until the owner publishes it:
- *
- *   · `WS_PER_IP_MAX_CONNECTIONS`   open public sockets one address may hold. One over it is refused
- *     `ws.per_ip_cap`; the sockets already open stay. Blank refuses every public socket
- *     `ws.per_ip_cap_unset`: no ceiling is invented.
- *   · `WS_PER_IP_STORMS_BEFORE_BAN` how many over-cap refusals (storms) ban the address.
- *   · `WS_PER_IP_BAN_SECONDS`       how long a ban lasts. Blank, or a blank storm count, refuses to enable the ban:
- *     the cap still holds and no address is ever banned; `GET /policy` says `ban: "unset"`.
- *
- * A storm count is forgotten once the address has gone a whole ban time with no storm, so a client that hit the cap
- * once a day is never banned for it. While banned, an address gets `ws.ip_banned` and no seat.
- *
- * The address is the TCP peer: this process is not behind svc-edge, so a forwarded header here is the caller talking
- * (`private/caller-ip.ts`).
- */
-
-export const PER_IP_CAP = 'ws.per_ip_cap' as const;
+const PER_IP_CAP = 'ws.per_ip_cap' as const;
 export const PER_IP_CAP_UNSET = 'ws.per_ip_cap_unset' as const;
-export const IP_BANNED = 'ws.ip_banned' as const;
+const IP_BANNED = 'ws.ip_banned' as const;
 
 export type PerIpRefusal = typeof PER_IP_CAP | typeof PER_IP_CAP_UNSET | typeof IP_BANNED;
 
@@ -31,7 +12,6 @@ export interface PerIpPolicy {
   readonly banSeconds: number | undefined;
 }
 
-/** What `GET /policy` publishes: the owner values as set, `null` where blank. */
 export interface PerIpPolicyView {
   readonly maxConnections: number | null;
   readonly stormsBeforeBan: number | null;
@@ -75,7 +55,6 @@ export class PerIpGuard {
     };
   }
 
-  /** One new public socket from `address`. A null address (no TCP peer) counts as one shared unknown address. */
   admit(address: string | null): PerIpAdmission {
     const max = this.#policy.maxConnections;
     if (!isPublishedConnectionCeiling(max)) return { ok: false, code: PER_IP_CAP_UNSET };
@@ -112,14 +91,11 @@ export class PerIpGuard {
       state.bannedUntil = now + banMs;
       state.storms = 0;
     }
-    // Storm and ban records outlive their sockets for at most one ban time; drop the spent ones so many addresses
-    // that stormed once cannot grow this map without bound.
     for (const [key, other] of this.#addresses) {
       if (other.open === 0 && other.bannedUntil <= now && now - other.lastStormAt >= banMs) this.#addresses.delete(key);
     }
   }
 
-  /** Addresses currently tracked (open sockets, a storm count or a ban). For tests and health. */
   get tracked(): number {
     return this.#addresses.size;
   }

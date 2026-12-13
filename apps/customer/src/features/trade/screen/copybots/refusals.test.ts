@@ -12,11 +12,6 @@ import type { CopyErrorCode } from '../../../../../../../services/svc-trade/src/
 import type { GridErrorCode } from '../../../../../../../services/svc-trade/src/grid/errors';
 import { KNOWN_ROOM_CODES, roomRefusal } from './refusals';
 
-/**
- * Every code svc-trade's CopyError and GridError can carry. `satisfies Record<Code, true>` makes the type check refuse a
- * code the service adds that is missing here, and a code here the service no longer has, so these lists are the
- * services' own unions, held by the customer app's typecheck.
- */
 const COPY_CODES = {
   'trade.copy_fee_share_blank': true,
   'trade.copy_jurisdiction_blank': true,
@@ -174,16 +169,11 @@ const GRID_CODES = {
   'trade.bots_grid_withdraw_not_permitted': true,
 } as const satisfies Record<GridErrorCode, true>;
 
-/**
- * svc-market's signal publisher, imported at run time: its exported refusal codes. The path is a URL rather than a static
- * specifier only so this app's type program does not pull a services/ file in; the values are the module's real exports.
- */
 const PUBLISHER_URL = new URL('../../../../../../../services/svc-market/src/signals/signal-publisher.ts', import.meta.url).href;
 const PUBLISHER_CODES = Object.values((await import(PUBLISHER_URL)) as Record<string, unknown>).filter(
   (value): value is string => typeof value === 'string' && value.startsWith('market.'),
 );
 
-/** The signal calls the rooms make; each record's refusals are the codes svc-market answers it with. */
 const SIGNAL_RECORDS = [
   MARKET_SIGNALS_ARCHIVE,
   MARKET_SIGNALS_CRITERIA,
@@ -192,11 +182,6 @@ const SIGNAL_RECORDS = [
   MARKET_SIGNALS_MINE,
   MARKET_SIGNALS_PUBLISH,
 ] as const;
-/**
- * Codes the rooms do not word: the publisher's internal three, and `market.strategy_return_rank_forbidden`, which publish
- * can answer through the strategy copy-law check it runs first but which the publisher file never named itself. The
- * screens have no words for it yet.
- */
 const SIGNAL_INTERNAL = new Set([
   'market.signal_vetting_missing',
   'market.signal_key_required',
@@ -212,13 +197,11 @@ const failure = (
 
 describe('roomRefusal', () => {
   it('maps every code the signal calls refuse with (J-copy-bots-otc-22)', () => {
-    // The refusals svc-market mounts each signal call with (mountRecord reads them from these records).
     const codes = SIGNAL_RECORDS.flatMap((record) => Object.keys(record.refusals)).filter((code) =>
       /^market\.(?:provider|price|signal|subscription|strategy)_[a-z_]+$/.test(code),
     );
     expect(codes.length).toBeGreaterThan(8);
     for (const code of new Set(codes)) if (!SIGNAL_INTERNAL.has(code)) expect(KNOWN_ROOM_CODES, code).toContain(code);
-    // And the publisher's own named codes, which the records may not all declare.
     expect(PUBLISHER_CODES.length).toBeGreaterThan(8);
     for (const code of PUBLISHER_CODES) expect(KNOWN_ROOM_CODES, code).toContain(code);
   });
@@ -266,7 +249,6 @@ describe('roomRefusal', () => {
 });
 
 describe('screens never print a service sentence', () => {
-  // Held by the lint rule garden/no-service-sentence, switched on for this folder's screens in .oxlintrc.json.
   it('has no .residual, .statusLine or .message rendered from a service reply', async () => {
     const { countPlanted, countRule } = await import('../../../../../../../tooling/lint/count-rule.mjs');
     const room = 'apps/customer/src/features/trade/screen/copybots';

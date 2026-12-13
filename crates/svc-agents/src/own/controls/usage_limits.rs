@@ -1,8 +1,3 @@
-//! The soft alert and the monthly hard limit a person sets for one of their own agents (`own/usage-limits.ts`,
-//! `own/usage-limits-routes.ts`, J-agents-02). Only the owner reads or writes them; another person's agent reads as
-//! not found. Neither is a balance and neither moves value. The hold that admits a run against the hard limit, and the
-//! commit that records the month's alert, are the runtime's (`crate::runtime::holds`); this module shares their reads.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
@@ -18,7 +13,6 @@ use crate::runtime::holds::{
     own_agent_spent, read_usage_limits, record_usage_alert, usage_alert_key, usage_month,
 };
 
-/// `parseOptional`: blank is not set; anything else must be a decimal amount above zero.
 fn parse_optional(value: Option<&str>) -> Result<Option<Amount>, OwnRefusal> {
     let text = js_trim(value.unwrap_or(""));
     if text.is_empty() {
@@ -30,7 +24,6 @@ fn parse_optional(value: Option<&str>) -> Result<Option<Amount>, OwnRefusal> {
     }
 }
 
-/// `assertOwned`: the owner's own agent, locked for a write.
 fn assert_owned(
     c: &mut impl GenericClient,
     owner_id: &str,
@@ -51,7 +44,6 @@ fn assert_owned(
     Ok(Ok(()))
 }
 
-/// `OwnUsageLimitsView`, then the fee asset the route adds (`ownAgentUsageLimitsSchema`'s order).
 fn view(
     c: &mut impl GenericClient,
     owner_id: &str,
@@ -63,7 +55,6 @@ fn view(
     let month = usage_month(now);
     let since = period_start("month", now);
     let spent = own_agent_spent(c, owner_id, agent_id, since, false)?;
-    // The same measure the hard limit admits runs against: what was spent plus every run still held at its worst case.
     let used = own_agent_spent(c, owner_id, agent_id, since, true)?;
     let alerts = c.query(
         "SELECT alert_key, spent::text FROM agents.own_agent_usage_alerts WHERE alert_key = $1::text",
@@ -112,8 +103,6 @@ fn view(
     ]))
 }
 
-/// `OwnUsageLimitsStore.get`: reading also records this month's alert when the spend already reached it and no row
-/// says so yet, so a commit whose alert write failed is caught up here.
 pub fn get(
     pool: &Pool,
     owner_id: &str,
@@ -130,15 +119,12 @@ pub fn get(
     })
 }
 
-/// What the person asks to store: an alert, a hard limit (blank clears either) and whether the alert is emailed.
 pub struct Wanted<'a> {
     pub alert_at: Option<&'a str>,
     pub hard_limit: Option<&'a str>,
     pub email: bool,
 }
 
-/// `OwnUsageLimitsStore.set`: blank clears one; the alert must sit below the hard limit when both are set. An alert
-/// already passed this month is recorded on save.
 pub fn set(
     pool: &Pool,
     owner_id: &str,
@@ -179,7 +165,6 @@ pub fn set(
                 &email,
             ],
         )?;
-        // An alert set at or below what the agent already spent this month is reached now, not at the next run.
         record_usage_alert(tx, owner_id, agent_id, asset_id, now)?;
         Ok(Ok(view(tx, owner_id, agent_id, now, asset_id)?))
     })

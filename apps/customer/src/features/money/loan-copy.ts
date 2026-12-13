@@ -143,7 +143,6 @@ const fr = {
 } as const;
 export const loanCopy = defineCopy('customer.money.loans', messages, { es, fr });
 
-/** Presentation only: raw statuses still govern service/action admission. */
 export function loanStatusLabel(status: string, copy: Pick<ReturnType<typeof loanCopy.forLocale>, 't'> = loanCopy): string {
   switch (status) {
     case 'pending':

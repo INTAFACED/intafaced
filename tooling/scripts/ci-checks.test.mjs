@@ -1,7 +1,3 @@
-/**
- * ci-checks.mjs: a builder's machine runs CI's checks with CI's database environment, read from CI's files.
- * Run: node --test tooling/scripts/ci-checks.test.mjs
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -19,7 +15,6 @@ const SCRIPT = fileURLToPath(new URL('./ci-checks.mjs', import.meta.url));
 const PROBE = fileURLToPath(new URL('../ci/assert-test-db-env.mjs', import.meta.url));
 const noCi = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && !k.startsWith('GIT_')));
 
-/** A bin folder of stand-ins for pnpm, psql and curl: each logs its call (args and the GIT_* names it was handed). */
 function fakeBin(box) {
   const bin = join(box, 'bin');
   mkdirSync(bin, { recursive: true });
@@ -44,12 +39,6 @@ if (cmd === 'psql') {
   return bin;
 }
 
-/**
- * One whole run of ci-checks.mjs, as a builder runs it, in a planted checkout: a branch one commit past origin/main that
- * changes a package file, pnpm, psql and curl replaced by stand-ins that log their calls, CI's gates and assert-test-db-env
- * planted as loggers, main's look-drift.mjs planted to log only when it runs as itself, the tmpdir a symlink (as the
- * Mac's is), and a hook's GIT_* variable in the environment. Run once; the tests below read its log.
- */
 let sandboxRun = null;
 function runInSandbox() {
   if (sandboxRun) return sandboxRun;
@@ -116,8 +105,6 @@ test("CI's database environment is read from the test-infra action's script, eve
   const { env, skipped } = ciTestEnv(TEST_ENV);
   assert.equal(env.REQUIRE_POSTGRES, '1', 'a database suite fails instead of skipping');
   assert.match(env.TEST_DATABASE_URL, /^postgres:\/\/.+\/intafaced_test$/);
-  // Every key assert-test-db-env.mjs requires (CI's own probe) is set: run with none, the probe names each one it wants;
-  // run with the action's, it wants none and passes (psql a stand-in that answers, so only the URLs are judged).
   const bin = fakeBin(mkdtempSync(join(tmpdir(), 'db-env-probe-')));
   const probe = (vars) =>
     spawnSync(process.execPath, [PROBE], {
@@ -139,7 +126,6 @@ test("CI's database environment is read from the test-infra action's script, eve
   assert.equal(all.status, 0, all.stdout + all.stderr);
   assert.doesNotMatch(all.stderr, /unset/);
   assert.equal(env.TEST_DATABASE_URL_P2P, 'postgres://svc_p2p:svc_p2p@127.0.0.1:5432/intafaced_test');
-  // What a laptop lacks is left to CI by name, never faked.
   for (const key of ['CI', 'NATS_URL', 'REDIS_URL', 'REQUIRE_EVM_CHAIN']) assert.ok(skipped.includes(key), key);
 });
 
@@ -152,10 +138,8 @@ test('planted: a changed action or test environment is a refusal, never a run ag
 test("the package selection is CI's own functions, called with the merge-base", () => {
   const { calls, mergeBase, output } = runInSandbox();
   const turbo = (task) => calls.find((c) => c.cmd === 'pnpm' && c.args[0] === 'turbo' && c.args[2] === task)?.args ?? [];
-  // The test selection (affectedFilters) and the build's (buildFilters) are turbo's `...[<merge-base>]`, never a branch name.
   for (const task of ['test', 'build', 'typecheck'])
     assert.ok(turbo(task).includes(`--filter=...[${mergeBase}]`), `${task}: ${turbo(task).join(' ')}\n${output}`);
-  // ...and CI's jobs read the same functions.
   const ci = readFileSync(ROOT + '.github/workflows/ci.yml', 'utf8');
   assert.match(ci, /node tooling\/ci\/ci-affected\.mjs --filters/);
   assert.match(ci, /node tooling\/ci\/ci-affected\.mjs --build-filters/);
@@ -189,12 +173,8 @@ test('a rule test walks a folder and reads the source it finds; one file read by
   assert.ok(!ruleTest('a/x.ts', "readdirSync(d).filter((n) => n.endsWith('.ts'))"), 'not a test file');
 });
 
-// The census (project-state #2065 row d22): the rule-test files CI's unit run failed on in journey PRs' first heads.
-// Three left the list when they became lint rules (garden/no-promise-copy, garden/no-hand-schema).
-
 test("the checks never inherit a hook's GIT_* variables (a tooling test's temp repo wrote into the real one)", () => {
   const { calls, output } = runInSandbox();
-  // Every check it starts (gates, look drift, format, turbo, psql, the database probe); curl's chain probe is no check.
   const checks = calls.filter((c) => c.cmd !== 'curl');
   for (const name of ['gates', 'look-drift', 'pnpm', 'psql', 'assert-test-db-env'])
     assert.ok(
@@ -202,7 +182,6 @@ test("the checks never inherit a hook's GIT_* variables (a tooling test's temp r
       `${name} ran\n${output}`,
     );
   for (const c of checks) assert.deepEqual(c.git, [], `${c.cmd} ${c.args.join(' ')} was handed ${c.git.join(', ')}`);
-  // The pre-push hook no longer runs these checks (they run on GitHub), so its own unset of GIT_* has nothing to guard.
 });
 
 test('each run gets its own database: every TEST_DATABASE_URL points at it, nothing else changes', () => {
@@ -219,8 +198,6 @@ test('each run gets its own database: every TEST_DATABASE_URL points at it, noth
   assert.notEqual(runDatabase(1, 1), runDatabase(2, 1), 'two runs never share one');
 });
 
-// Planted gates runs, in gates.mjs's and tooling-tests.mjs's own output shapes (the timeout lines are what #8219's
-// false red, a loaded Mac's limit, prints since the tooling tests run several files at once and each has its own limit).
 const TIMEOUT_LINE = [
   'TOOLING TESTS FAILED — 2 of 168 files: 0 failed, 0 cancelled, 1201 passed, in 300 s.',
   '  ✖ tooling/scripts/local-test-market.test.mjs: stopped after 180 s, its limit (a test that never ends, or a server left running)',
@@ -261,33 +238,26 @@ test('a planted failing tooling test refuses, timeout or not; so does any other 
 
 test("each package's own test script runs as CI's pnpm test runs it, its vitest narrowed", () => {
   const t = ['/r/a.ts'];
-  // Maven's tests first, then vitest.
   assert.match(
     packageTestCommand('node scripts/run-mvn.mjs test && vitest run', t),
     /^node scripts\/run-mvn\.mjs test && vitest related --run --passWithNoTests --maxWorkers=2 +'\/r\/a\.ts'$/,
   );
-  // sbe-codec: a step after vitest still runs; vitest's own flags are kept.
   assert.match(
     packageTestCommand('node scripts/run-mvn.mjs test && vitest run --passWithNoTests && node scripts/linked-roundtrip.mjs', t),
     /^node scripts\/run-mvn\.mjs test && vitest related --run .*'\/r\/a\.ts' --passWithNoTests && node scripts\/linked-roundtrip\.mjs$/,
   );
-  // customer: tooling/vitest/run-all.mjs, one related run per config it names, every other argument kept on each.
   assert.match(
     packageTestCommand('node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts', t),
     /^vitest related --run .*'\/r\/a\.ts' --config vite\.config\.ts && vitest related --run .*'\/r\/a\.ts' --config vitest\.render\.config\.ts$/,
   );
-  // mobile: no vitest, the whole script.
   assert.equal(packageTestCommand('node ./scripts/build-wrap.mjs --check', t), 'node ./scripts/build-wrap.mjs --check');
-  // Excluded files and quoting.
   assert.match(packageTestCommand('vitest run', ["/r/it's.ts"], ['src/x.test.ts']), /--exclude 'src\/x\.test\.ts' '\/r\/it'\\''s\.ts'$/);
 });
 
 test("the database bootstrap holds one lock across runs; a killed run's stale lock is taken over", () => {
   const dir = join(mkdtempSync(join(tmpdir(), 'lock-')), 'l');
-  // Another run holds it: this one waits, then gives up rather than racing.
   mkdirSync(dir);
   assert.throws(() => withLock(dir, () => 'ran', { waitMs: 600 }), /waited/);
-  // Held past staleMs: taken over, and released after.
   utimesSync(dir, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
   assert.equal(
     withLock(dir, () => 'ran', { waitMs: 2000, staleMs: 30_000 }),
@@ -304,7 +274,6 @@ test("look drift runs main's script from a real path (the Mac's tmpdir is a syml
   const dir = mkdtempSync(join(tmpdir(), 'drift-'));
   writeFileSync(join(dir, 'g.mjs'), 'if (import.meta.url === `file://${process.argv[1]}`) process.exit(3);\n');
   assert.equal(spawnSync(process.execPath, [join(realpathSync(dir), 'g.mjs')]).status, 3, 'through the real path it runs');
-  // A whole run with a symlinked tmpdir: main's look-drift.mjs (which runs only as itself) ran, from the real folder.
   const { calls, output, realTmp } = runInSandbox();
   const drift = calls.filter((c) => c.cmd === 'look-drift');
   assert.equal(drift.length, 1, `main's look drift ran once\n${output}`);

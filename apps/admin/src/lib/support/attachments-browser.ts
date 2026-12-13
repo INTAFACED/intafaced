@@ -1,4 +1,3 @@
-/** Browser hop for the support attachment limits. Same-origin BFF only; no credential is held here. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RefusalView } from '@/lib/refusal-copy';
 import { readAttachmentLimits, type AttachmentLimits, type AttachmentSetRequest } from './attachments';

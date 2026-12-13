@@ -3,49 +3,15 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { CopyError } from './errors.js';
 import { copyFeeShareLedgerKeys } from './fee-share.js';
-import { venueFeeShareFundKey, venueFeeShareOweKey } from './venue-fee-share.js';
+import { debitOf, venueFeeShareFundKey, venueFeeShareOweKey } from './venue-fee-share.js';
 
-/**
- * COPY SETTLEMENT OVERSIGHT (CB-ops-02, J-copy-bots-otc-11 #1 #2 #3 #4). Read only: finance's view of every lead fee share
- * owed, each matched three ways, fill by fill:
- *
- * - the share as `copy_settled_fee_shares` stores it (what we owe the lead on one copied fill, and the fee it is a share of);
- * - the ledger's own transactions under the share's two keys (`copyFeeShareLedgerKeys`: the sweep of house fees into the
- *   rewards pot and the payout to the lead), each carrying the stored amount;
- * - the builder fee the venue reported for the follower's fill of that copy (`trade.venue_builder_fees`, as the builder-fee
- *   poster recorded the venue's own report), equal to the fee the share is of.
- *
- * "Settled" only when all three agree. Anything missing or different is "Held" with the payout key and every reason, a row
- * for a person: nothing here posts, and a held row is never posted to make the figures agree (launch money model 6).
- * A copy filled on the TEST book has no venue fill, so no venue reports a builder fee for it, and it is held for that.
- *
- * A share the cap or a zero fee left at nothing is not owed, and is counted apart, never as settled.
- *
- * A share of a copy filled on the venue (venue-fee-share.ts, the launch money model) has two other ledger keys: the
- * set-aside of the claim that funds it (`fee-share:budget-fund:<venue>:<claim>`) and the share owed to the lead
- * (`fee-share:builder-fee:<venue>:<account>:<fill>:lead-trader:<lead>`), which carries the stored amount; its venue fee is
- * the builder fee the poster recorded for that very fill. Until the claim is set aside and the share owed it is held as
- * `ledger_post_missing`, with the owe key.
- */
-
-/** The reconcile windows finance chooses from. There is no default: a blank window refuses. */
-export const SETTLEMENT_WINDOWS = { '24h': 24 * 3_600_000, '7d': 7 * 24 * 3_600_000, '30d': 30 * 24 * 3_600_000 } as const;
+const SETTLEMENT_WINDOWS = { '24h': 24 * 3_600_000, '7d': 7 * 24 * 3_600_000, '30d': 30 * 24 * 3_600_000 } as const;
 export type SettlementWindow = keyof typeof SETTLEMENT_WINDOWS;
 
-/** The newest shares the oversight lists at once. */
-export const SETTLEMENT_LIST_LIMIT = 200;
+const SETTLEMENT_LIST_LIMIT = 200;
 
 export type SettlementHeldReason =
   'settle_unfinished' | 'ledger_post_missing' | 'ledger_amount_differs' | 'venue_not_reported' | 'venue_fee_differs';
-
-/** The words a held row shows for each reason. */
-export const HELD_REASON_TEXT: Record<SettlementHeldReason, string> = {
-  settle_unfinished: 'The settle started and did not finish, so nothing is owed on it.',
-  ledger_post_missing: 'The ledger has no post under the key.',
-  ledger_amount_differs: 'The ledger post is a different amount from the share.',
-  venue_not_reported: 'The venue reports no builder fee for this fill.',
-  venue_fee_differs: 'The venue reports a different builder fee from the fee the share is of.',
-};
 
 export interface StoredShareRow {
   readonly followId: string;
@@ -53,14 +19,11 @@ export interface StoredShareRow {
   readonly leaderId: string;
   readonly followerId: string;
   readonly assetId: string;
-  /** The fee the share is of: the follower fill's collected fee. */
   readonly protocolFee: Amount;
-  /** What we owe the lead on this fill. */
   readonly owed: Amount;
   readonly skippedReason: null | 'cap_reached' | 'zero_share';
   readonly settled: boolean;
   readonly createdAt: Date;
-  /** A share of a copy filled on the venue: the fill our builder fee was earned on, and the claim that funds the share. */
   readonly venue?: {
     readonly venueId: string;
     readonly venueAccount: string;
@@ -69,7 +32,6 @@ export interface StoredShareRow {
   } | null;
 }
 
-/** One builder fee the venue reported on the follower's fill of a copy. */
 export interface VenueBuilderFeeReport {
   readonly venueId: string;
   readonly fillId: string;
@@ -87,7 +49,6 @@ export interface SettlementRow {
   readonly feeOfFill: string;
   readonly owed: string;
   readonly status: 'settled' | 'held' | 'not_owed';
-  /** The payout's ledger key; the key a held row is resolved under. */
   readonly key: string;
   readonly sweepKey: string;
   readonly ledgerAmount: string | null;
@@ -98,7 +59,6 @@ export interface SettlementRow {
   readonly createdAt: string;
 }
 
-/** The two ledger keys a stored share is matched under: `payout` is the post that carries the share's amount. */
 export function shareKeys(share: Pick<StoredShareRow, 'fillId' | 'leaderId' | 'assetId' | 'venue'>): { sweep: string; payout: string } {
   if (!share.venue) return copyFeeShareLedgerKeys(share.fillId, share.leaderId, share.assetId);
   const v = share.venue;
@@ -108,14 +68,6 @@ export function shareKeys(share: Pick<StoredShareRow, 'fillId' | 'leaderId' | 'a
   };
 }
 
-/** What one transaction moves into the account it debits: the amount the recipe carried. */
-function postedAmount(tx: LedgerTx, assetId: string): Amount | null {
-  const debits = tx.entries.filter((e) => e.direction === 'debit' && e.assetId === assetId);
-  if (debits.length !== 1) return null;
-  return debits[0]!.amount;
-}
-
-/** Judge one stored share against its two ledger transactions and the venue's reports for its fill. Pure. */
 export function judgeSettlement(
   share: StoredShareRow,
   ledger: { readonly sweep: LedgerTx | null; readonly payout: LedgerTx | null },
@@ -134,8 +86,8 @@ export function judgeSettlement(
     sweepKey: keys.sweep,
     createdAt: share.createdAt.toISOString(),
   };
-  const payoutAmount = ledger.payout ? postedAmount(ledger.payout, share.assetId) : null;
-  const sweepAmount = ledger.sweep ? postedAmount(ledger.sweep, share.assetId) : null;
+  const payoutAmount = ledger.payout ? debitOf(ledger.payout, share.assetId) : null;
+  const sweepAmount = ledger.sweep ? debitOf(ledger.sweep, share.assetId) : null;
   const venueSum = venue.filter((v) => v.assetId === share.assetId).reduce((sum, v) => sum + v.amount, 0n);
   const venueReported = venue.length > 0;
   const view = {
@@ -145,7 +97,6 @@ export function judgeSettlement(
   };
 
   if (share.skippedReason !== null) {
-    // Nothing owed. A post under the key all the same is a break, held.
     if (ledger.payout === null && ledger.sweep === null) {
       return { ...base, ...view, status: 'not_owed', reasons: [], notOwedReason: share.skippedReason };
     }
@@ -154,8 +105,6 @@ export function judgeSettlement(
 
   const reasons: SettlementHeldReason[] = [];
   if (share.venue) {
-    // Not owed yet (waiting for the venue to pay us the fee) is a missing post, not an unfinished settle. The set-aside
-    // funds many shares at once, so only the owed post carries this share's amount.
     if (ledger.payout === null || (share.settled && ledger.sweep === null)) reasons.push('ledger_post_missing');
     else if (payoutAmount !== share.owed) reasons.push('ledger_amount_differs');
   } else {
@@ -177,7 +126,7 @@ export interface SettlementCounts {
   readonly byReason: Readonly<Record<SettlementHeldReason, number>>;
 }
 
-export function countSettlements(rows: readonly SettlementRow[]): SettlementCounts {
+function countSettlements(rows: readonly SettlementRow[]): SettlementCounts {
   const byReason: Record<SettlementHeldReason, number> = {
     settle_unfinished: 0,
     ledger_post_missing: 0,
@@ -197,7 +146,6 @@ export function countSettlements(rows: readonly SettlementRow[]): SettlementCoun
   return { compared: rows.length, settled, held, notOwed, byReason };
 }
 
-/** A blank or unknown window refuses; finance chooses one. */
 export function requireSettlementWindow(window: string | null | undefined): SettlementWindow {
   const w = (window ?? '').trim();
   if (!w) throw new CopyError('Choose a window to reconcile.', 'trade.copy_settlement_window_required');
@@ -205,7 +153,6 @@ export function requireSettlementWindow(window: string | null | undefined): Sett
   return w as SettlementWindow;
 }
 
-/** Where the oversight reads from. Each is a read; none writes. */
 export interface SettlementOversightDeps {
   readonly shares: (q: { since: Date | null; through: Date; followId?: string; limit: number }) => Promise<StoredShareRow[]>;
   readonly venueReports: (shares: readonly StoredShareRow[]) => Promise<Map<string, VenueBuilderFeeReport[]>>;
@@ -214,7 +161,6 @@ export interface SettlementOversightDeps {
 
 const shareId = (s: { followId: string; fillId: string }) => `${s.followId}\u0000${s.fillId}`;
 
-/** Ledger reads at once, so a long list stays bounded. */
 const LEDGER_READS_AT_ONCE = 16;
 
 async function judgeAll(deps: SettlementOversightDeps, shares: readonly StoredShareRow[]): Promise<SettlementRow[]> {
@@ -237,17 +183,12 @@ async function judgeAll(deps: SettlementOversightDeps, shares: readonly StoredSh
   return rows;
 }
 
-/** The newest lead fee shares, judged (#1). Optionally one follow's (#4). */
 export async function listSettlements(deps: SettlementOversightDeps, now: Date, followId?: string) {
   const shares = await deps.shares({ since: null, through: now, followId, limit: SETTLEMENT_LIST_LIMIT });
   const rows = await judgeAll(deps, shares);
   return { asOf: now.toISOString(), rows, counts: countSettlements(rows) };
 }
 
-/**
- * Reconcile one window (#2 #3): every share created in it, judged, and the counts. It says what it compared and through
- * what time; nothing compared reads "nothing to compare", never matched.
- */
 export async function reconcileSettlements(deps: SettlementOversightDeps, now: Date, window: string | null | undefined) {
   const w = requireSettlementWindow(window);
   const since = new Date(now.getTime() - SETTLEMENT_WINDOWS[w]);
@@ -289,7 +230,6 @@ const VenueFeeRow = z.object({
   recorded_at: z.union([z.date(), z.string()]).transform((v) => (v instanceof Date ? v : new Date(v))),
 });
 
-/** The SQL reads behind the oversight: svc-trade's own copy tables and the builder-fee log, never another service's. */
 export function sqlSettlementOversight(sql: Sql, ledger: Pick<LedgerClient, 'getTxByKey'>): SettlementOversightDeps {
   return {
     ledger,
@@ -325,7 +265,6 @@ export function sqlSettlementOversight(sql: Sql, ledger: Pick<LedgerClient, 'get
       const out = new Map<string, VenueBuilderFeeReport[]>();
       if (shares.length === 0) return out;
       const follows = [...new Set(shares.map((s) => s.followId))];
-      // The follower's fills of each copy (the placed mirror's order), and any builder fee a venue reported on them.
       const rows = await sql<
         {
           follow_id: string;
@@ -343,7 +282,13 @@ export function sqlSettlementOversight(sql: Sql, ledger: Pick<LedgerClient, 'get
           JOIN trade.venue_builder_fees v ON v.fill_id = f.id::text AND v.status <> 'not_our_order'
          WHERE p.follow_id = ANY(${follows}::text[])
       `;
-      // A venue copy's share: the builder fee the poster recorded for the very fill the share is of.
+      const report = (f: Omit<z.infer<typeof VenueFeeRow>, 'venue_account'>) => ({
+        venueId: f.venue_id,
+        fillId: f.fill_id,
+        assetId: f.asset_id,
+        amount: parseAmount(f.amount),
+        recordedAt: f.recorded_at,
+      });
       const onVenue = shares.flatMap((s) => (s.venue ? [{ share: s, venue: s.venue }] : []));
       if (onVenue.length > 0) {
         const fees = VenueFeeRow.array().parse(
@@ -358,27 +303,13 @@ export function sqlSettlementOversight(sql: Sql, ledger: Pick<LedgerClient, 'get
         for (const { share: s, venue: v } of onVenue) {
           const list = fees
             .filter((f) => f.venue_id === v.venueId && f.venue_account === v.venueAccount && f.fill_id === v.venueFillId)
-            .map((f) => ({
-              venueId: f.venue_id,
-              fillId: f.fill_id,
-              assetId: f.asset_id,
-              amount: parseAmount(f.amount),
-              recordedAt: f.recorded_at,
-            }));
+            .map(report);
           if (list.length > 0) out.set(shareId(s), list);
         }
       }
       for (const r of rows) {
         const id = shareId({ followId: r.follow_id, fillId: r.leader_fill_id });
-        const list = out.get(id) ?? [];
-        list.push({
-          venueId: r.venue_id,
-          fillId: r.fill_id,
-          assetId: r.asset_id,
-          amount: parseAmount(r.amount),
-          recordedAt: r.recorded_at,
-        });
-        out.set(id, list);
+        out.set(id, [...(out.get(id) ?? []), report(r)]);
       }
       return out;
     },

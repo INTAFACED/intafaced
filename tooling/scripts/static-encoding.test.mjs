@@ -1,5 +1,3 @@
-// The stack's proxy compresses service answers as production's nginx does (apps/customer/nginx.conf: gzip on, 1 KiB and
-// up, its gzip_types), brotli where the browser takes it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Readable } from 'node:stream';
@@ -14,7 +12,6 @@ test('a JSON answer of 1 KiB or more goes out brotli, else gzip, as the browser 
   assert.deepEqual(apiEncoding('GET', 200, json(37_000), 'gzip'), { encoding: 'gzip', vary: true });
   assert.deepEqual(apiEncoding('GET', 200, json(37_000), 'br;q=0, gzip'), { encoding: 'gzip', vary: true });
   assert.deepEqual(apiEncoding('GET', 200, json(37_000), undefined), { encoding: null, vary: true });
-  // a streamed answer of unknown length counts as long enough
   assert.deepEqual(apiEncoding('POST', 200, { 'content-type': 'application/json' }, 'br'), { encoding: 'br', vary: true });
 });
 
@@ -48,7 +45,6 @@ test('an answer for a browser that has already gone is dropped, and the proxy ke
   res.destroy();
   const answer = Readable.from([Buffer.from('{"ok":true}')]);
   assert.doesNotThrow(() => sendEncoded(answer, 'gzip', res));
-  // a live browser still gets the encoded answer
   const live = new PassThrough();
   sendEncoded(Readable.from([Buffer.from('{"ok":true}')]), 'gzip', live);
   assert.equal(zlib.gunzipSync(await buffer(live)).toString(), '{"ok":true}');

@@ -1,6 +1,3 @@
-//! The engine's events reach its own stream. Each event's subject is the one `packages/events/src/catalog.ts` declares
-//! for it (`defineEvent(service, entity, verb, ...)` is `intafaced.<service>.<entity>.<verb>`), and every one is inside
-//! the `intafaced.matching.>` stream the binary creates, so JetStream holds it rather than answer that no stream does.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -23,7 +20,6 @@ const EVENTS: [&str; 5] = [
     "spreadFilled",
 ];
 
-/// `export const <name> = defineEvent('<service>', '<entity>', '<verb>', ...)` as its subject.
 fn catalog_subject(name: &str) -> String {
     let head = format!("export const {name} = defineEvent(");
     let at = CATALOG

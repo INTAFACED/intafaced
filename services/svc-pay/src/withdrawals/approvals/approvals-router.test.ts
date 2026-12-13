@@ -12,7 +12,6 @@ import { WithdrawalApprovalError } from './errors.js';
 import { createWithdrawalApprovalRouter } from './router.js';
 import type { WithdrawalApprovalService } from './service.js';
 
-/** The approval procedures through the real routers: scopes, the caller from the token, typed refusals, the direct-door gate. */
 const SECRET = 'a-pay-approvals-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const REQ = '33333333-3333-4333-8333-333333333333';
@@ -225,7 +224,6 @@ describe('the direct door', () => {
     const caller = createPayRouter(
       {} as PayService,
       rails,
-      // An outside address (W-withdraw-14): the direct door keeps the named rail.
       { withdraw, platformDestination: async () => ({ kind: 'external' }) } as unknown as UserMoneyService,
       null,
       undefined,

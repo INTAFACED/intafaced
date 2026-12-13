@@ -12,19 +12,12 @@ type Answer =
   | { kind: 'answered'; status: number; code: string | null; message: string | null; text: string }
   | { kind: 'failed' };
 
-/** The write's business key: the same request sent again is the same payment, never a second one. */
 async function businessKey(route: ExplorerRoute, body: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
   return `explorer:${route.id}:${hex.slice(0, 32)}`;
 }
 
-/**
- * /developers/explorer (DV-console-01, J-developer-15 #7): builds a request from the route table, shows it as code, and
- * sends it with the person's key. A live key goes to this site's API and only reads: the edge refuses the explorer's
- * write with a live key (`edge.explorer_live_write_refused`), and the answer is shown as it came. A sandbox key goes to
- * the person's sandbox address, where a write runs on the sandbox only.
- */
 export function ExplorerPage({ title }: { title: string }) {
   const { t } = explorerCopy.useCopy();
   const { api, userId } = useSession();
@@ -69,7 +62,6 @@ export function ExplorerPage({ title }: { title: string }) {
         if (!read.data.baseUrl) return setAnswer({ kind: 'said', key: 'sandboxUnset' });
         origin = read.data.baseUrl.replace(/\/$/, '');
       }
-      // The explorer pins the newest version, as every key client we ship does (api-versions.ts).
       const headers: Record<string, string> = {
         authorization: `Bearer ${key.trim()}`,
         [EXPLORER_HEADER]: '1',

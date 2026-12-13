@@ -1,13 +1,9 @@
-import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 const ALGO = 'aes-256-gcm';
 const NONCE_LEN = 12;
 const TAG_LEN = 16;
 
-/**
- * Decode a 32-byte AES key from env (base64 or 64-char hex).
- * Missing/invalid → null (store refuses put; no improvised key).
- */
 export function parseKycDocKey(raw: string | undefined | null): Buffer | null {
   if (raw === null || raw === undefined) return null;
   const trimmed = raw.trim();
@@ -42,11 +38,4 @@ export function decryptDocument(key: Buffer, ciphertext: Buffer, nonce: Buffer):
   const decipher = createDecipheriv(ALGO, key, nonce);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(data), decipher.final()]);
-}
-
-export function safeEqualString(a: string, b: string): boolean {
-  const ba = Buffer.from(a);
-  const bb = Buffer.from(b);
-  if (ba.length !== bb.length) return false;
-  return timingSafeEqual(ba, bb);
 }

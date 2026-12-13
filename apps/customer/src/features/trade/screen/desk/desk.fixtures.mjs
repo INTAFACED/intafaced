@@ -1,12 +1,7 @@
-// Illustrative data for the desk test only. Not real balances, prices or orders: the numbers are invented but
-// consistent. These are WIRE shapes: the exact JSON the exchange REST API sends, so the real data layer and the
-// real trade client (apps/customer/src) parse them. `Exchange` is a small stateful stand-in for the service so
-// the order flows (preview, place, cancel, reconcile) can be walked end to end without any real service.
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
 const SCALE = 10n ** 18n;
 
-/** Decimal string to scaled bigint, and back (trailing zeros trimmed). Test helpers only. */
 export const scaled = (text) => {
   const negative = String(text).startsWith('-');
   const [whole, fraction = ''] = String(text).replace(/^-/, '').split('.');
@@ -80,7 +75,6 @@ export const markets = ({ btcOpen = true } = {}) => [
     minAmount: '0.00001',
     minCost: '5',
     open: btcOpen,
-    // TEST values: a fixture-fed band and cap, not anything published.
     band: '0.1',
     cap: '20',
   }),
@@ -89,7 +83,6 @@ export const markets = ({ btcOpen = true } = {}) => [
   wireMarket({ base: 'BTC', quote: 'USDC', tick: '0.01', lot: '0.00001', minAmount: '0.00001', minCost: '5' }),
 ];
 
-// symbol -> [last, open 24h ago, high, low, base volume, quote volume]
 const prices = {
   'BTC/USDT': ['65000.00', '64500.00', '65400.00', '64100.00', '1.88944', '123053.19'],
   'ETH/USDT': ['3200.10', '3250.00', '3300.00', '3150.00', '40.5', '129604.05'],
@@ -132,7 +125,6 @@ export const tickers = ({ windowStart } = {}) => {
   );
 };
 
-/** Order book around 65,000: best bid 64,999.90, best ask 65,000.10, levels 0.10 apart. */
 export const book = ({ empty = false } = {}) => {
   const now = Date.now();
   const bids = [];
@@ -175,7 +167,6 @@ const STEP = {
   '1d': 24 * HOUR,
   '1w': 7 * 24 * HOUR,
 };
-/** /ohlcv: `count` candles ending now, a gentle wave around 65,000 closing at the ticker's last price. */
 export const candles = (timeframe = '15m', count = 200) => {
   const step = STEP[timeframe] ?? 15 * MINUTE;
   const end = Math.floor(Date.now() / step) * step;
@@ -193,7 +184,6 @@ export const candles = (timeframe = '15m', count = 200) => {
 
 const entry = (total, used = '0') => ({ free: plain(scaled(total) - scaled(used)), used, total });
 
-/** The fields svc-trade's order preview accepts (spot/order-preview-rest.ts ALLOWED_FIELDS). */
 const PREVIEW_FIELDS = new Set([
   'symbol',
   'side',
@@ -211,7 +201,6 @@ const PREVIEW_FIELDS = new Set([
   'subAccountId',
 ]);
 
-/** A small stateful stand-in for the exchange REST API (the /api/v1 paths the desk calls). */
 export class Exchange {
   constructor() {
     this.balances = { USDT: entry('4100'), BTC: entry('0.25') };
@@ -221,17 +210,16 @@ export class Exchange {
     this.requests = [];
     this.nextId = 1;
     this.bookSequence = 0;
-    /** Behaviours a test can switch. */
     this.opts = {
       markets: markets(),
       book: book(),
-      refusal: null, // { code, message } for the preview to refuse with
-      placeMode: 'ok', // 'ok' | 'abort' (taken, answer lost) | 'lose' (never arrived) | { status, json }
-      delayPlace: 0, // ms the order's answer is held back
+      refusal: null,
+      placeMode: 'ok',
+      delayPlace: 0,
       previewError: false,
-      fail: {}, // { orderbook: 500, ohlcv: 500, ... } answers that read with a server error
-      hideOrders: false, // the order lists come back empty (an order the service took is not found)
-      windowStart: undefined, // epoch ms the tickers' 24h figures start at (a young market's "since")
+      fail: {},
+      hideOrders: false,
+      windowStart: undefined,
     };
   }
 
@@ -275,8 +263,6 @@ export class Exchange {
     const limit = draft.type === 'limit';
     const protection = draft.side === 'buy' ? (ask * 101n) / 100n : (bid * 99n) / 100n;
     const price = limit ? scaled(draft.price) : protection;
-    // Like the real service: the fee rate comes from the owner schedule (10 bps, not the /markets listing), a buy holds
-    // price x amount and pays its fee in the base asset, and a market sell holds its amount and is valued at its floor.
     const rate = ((this.opts.feeBps ?? 10n) * SCALE) / 10000n;
     const value = mulFloor(price, amount);
     const fee = draft.side === 'buy' ? mulFloor(amount, rate) : mulFloor(value, rate);
@@ -302,7 +288,6 @@ export class Exchange {
     };
   }
 
-  /** One svc-ws `book` channel frame for `market`: a depth snapshot, or an unavailable status on error. */
   streamBook(market) {
     if (this.opts.fail.orderbook || this.opts.book === 'error' || !this.opts.book) {
       return { ch: 'book', market, data: { type: 'status', code: 'depth.engine_unavailable', marketId: market } };
@@ -321,7 +306,6 @@ export class Exchange {
     };
   }
 
-  /** Answer one request: { status, json } or 'abort' to drop the connection. */
   handle({ method, path, query, body, headers = {} }) {
     this.requests.push({ method, path, body });
     const json = (value, status = 200) => ({ status, json: value });
@@ -351,7 +335,6 @@ export class Exchange {
       );
     if (path === 'orders/preview' && method === 'POST') {
       if (this.opts.previewError) return json({ error: { message: 'down' } }, 503);
-      // Like the real service: the preview takes only the fields that price an order, and refuses any other.
       const unknown = Object.keys(body ?? {}).filter((key) => !PREVIEW_FIELDS.has(key));
       if (unknown.length > 0)
         return json(
@@ -362,7 +345,6 @@ export class Exchange {
     }
     if (path === 'orders' && method === 'POST') {
       if (this.opts.placeMode === 'abort') {
-        // The service did take the order, but the answer never arrives: the outcome is unknown to the browser.
         this.commit(body);
         return 'abort';
       }
@@ -371,7 +353,6 @@ export class Exchange {
       return json(this.commit(body));
     }
     if (path === 'orders/batch-cancel' && method === 'POST') {
-      // Each id on its own, in order: cancelled, or refused (an id that is not open), never rolled back.
       const results = (body?.ids ?? []).map((id, index) => {
         const at = this.open.findIndex((order) => order.id === id);
         if (at === -1)
@@ -390,8 +371,6 @@ export class Exchange {
       return json({ atomic: false, results });
     }
     if (path === 'orders' && method === 'DELETE') {
-      // Cancel every open order in one market, or in every market (no symbol). Every fixture market is spot, so
-      // `kind=spot` is every market here too; any other kind is refused as the service does.
       if (query.kind !== undefined && !['spot', 'futures', 'options'].includes(query.kind))
         return json({ code: 'BadRequest', message: 'kind', intafacedCode: 'trade.invalid_filter' }, 400);
       const inScope = (order) => (query.symbol ? order.symbol === query.symbol : query.kind === undefined || query.kind === 'spot');
@@ -403,7 +382,6 @@ export class Exchange {
       return json(cancelled);
     }
     if (/^orders\/[^/]+$/.test(path) && method === 'PATCH') {
-      // Native amend: the amount left on the order changes, the place in the queue is kept.
       const order = this.open.find((row) => row.id === decodeURIComponent(path.slice(7)));
       if (!order) return json({ error: { message: 'gone', code: 'trade.order_not_found' } }, 404);
       this.releaseHold(order);
@@ -426,7 +404,6 @@ export class Exchange {
       });
     }
     if (/^orders\/[^/]+\/replace$/.test(path) && method === 'POST') {
-      // Cancel and replace: the old order is cancelled first, then the new one is placed.
       const id = decodeURIComponent(path.split('/')[1]);
       const at = this.open.findIndex((row) => row.id === id);
       if (at === -1) return json({ error: { message: 'gone', code: 'trade.order_not_found' } }, 404);
@@ -434,7 +411,6 @@ export class Exchange {
       const original = { ...old, status: 'canceled' };
       this.closed.unshift(original);
       this.releaseHold(old);
-      // What svc-trade answers when the posting freeze stops the original's release after the engine cancelled it.
       if (this.opts.replaceError)
         return json(
           {
@@ -462,7 +438,6 @@ export class Exchange {
       });
     }
     if (path.startsWith('orders/') && method === 'DELETE') {
-      // The real trade service refuses a DELETE that says it is JSON but has no body. The app now sends neither.
       if ((body === null || body === undefined) && /json/.test(headers['content-type'] ?? ''))
         return json(
           {
@@ -492,14 +467,12 @@ export class Exchange {
     }
   }
 
-  /** The service answers with an order that ended at once (rejected, or cancelled with nothing or part filled). */
   finish(draft, extra) {
     const order = this.wireOrder(draft, extra);
     this.closed.unshift(order);
     return order;
   }
 
-  /** The service accepts an order: a limit rests in the book, a market order fills at the best price. */
   commit(draft) {
     const existing = [...this.open, ...this.closed].find((order) => order.clientOrderId === draft.clientOrderId);
     if (existing) return existing;
@@ -528,7 +501,6 @@ export class Exchange {
       }
     }
     if (draft.type === 'limit' && !(tif === 'IOC' || tif === 'FOK')) {
-      // A resting order says what it holds, as the service does: a buy its price x amount in quote, a sell its amount.
       const [base, quote] = draft.symbol.split('/');
       const order = this.wireOrder(draft, {
         hold:

@@ -1,10 +1,3 @@
-/**
- * GET /ready never sells process liveness as a live ledger or a live job.
- *
- * A nonempty LEDGER_URL is config, not a ping. This door does not fetch
- * svc-ledger. Job flags are env pins, not cron proof. Process readiness
- * stays `ready: true`.
- */
 const TOKEN_LEDGER_UNWIRED = 'token.ledger_unwired' as const;
 const TOKEN_LEDGER_UNPROBED = 'token.ledger_unprobed' as const;
 

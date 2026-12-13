@@ -1,4 +1,3 @@
-/** Savings pools and positions, and auto-invest rules. */
 import { z } from 'zod';
 import { decimalSchema as money } from '../../shared/money';
 
@@ -18,29 +17,16 @@ export const positionSchema = z.object({
   principal: money,
   openedAt: z.string(),
   maturesAt: z.string().nullable(),
-  /** The pool's recorded rate when the position opened; null when it opened before the pool's first record. */
   rateAtOpenBps: z.number().int().nullable(),
-  /** The UTC midnight the position first earns from (BK-earn-01): a day pays positions opened before it began. */
   accruesFrom: z.string(),
-  /** A closed pool's savings keep earning; a staking-style saving asked back earns nothing while `unbonding` (BK-earn-04). */
   accrual: z.enum(['waiting', 'accruing', 'below_unit', 'unbonding']),
-  /** A fixed-term saving the saver asked to renew when its term ends (BK-earn-03). */
   autoRenew: z.boolean(),
-  /** How many new terms auto-renew has started; `maturesAt` is the end of the current one. */
   renewals: z.number().int().nonnegative(),
-  /** The next UTC day the bank pays this saving's interest (a date); null when no day pays it. */
   nextPayoutOn: z.string().date().nullable(),
-  /** When an unbonding saving comes back to the main balance; null when it is not unbonding (BK-earn-04). */
   unbondsAt: z.string().datetime({ offset: true }).nullable(),
-  /** The pool's unbonding period (BK-earn-04): taking this saving back starts it. Null: paid back at once. */
   unbondingDays: z.number().int().positive().nullable(),
-  /** Staking-style only (BK-earn-04): staked, unbonding or unbonded by the bank's clock, never the device's. */
   staking: z.enum(['staked', 'unbonding', 'unbonded']).nullable(),
 });
-/**
- * What a pool publishes beyond its rate and term (svc-bank `earn.router.ts`, BK-earn-02 and BK-earn-05): how interest is
- * paid, in which asset, from where, and the owner tables that may be blank. A null is a figure nobody published.
- */
 const poolFacts = {
   payoutEvery: z.literal('day'),
   compounding: z.literal('simple'),
@@ -49,7 +35,6 @@ const poolFacts = {
   rateBands: z.array(z.object({ from: money, rateBps: z.number().int() })).nullable(),
   commissionBps: z.number().int().nullable(),
   capacity: money.nullable(),
-  /** A staking-style pool's unbonding period in days (BK-earn-04): taking a saving back starts it. Null: no unbonding. */
   unbondingDays: z.number().int().positive().nullable(),
 };
 export const earnPoolSchema = poolSchema.extend(poolFacts);
@@ -67,7 +52,6 @@ export const ruleSchema = z.object({
   assetId: z.string(),
   threshold: money.nullable(),
   targetPoolId: z.string().nullable(),
-  /** A card round-up into one of the person's own spaces (BK-pots-02). */
   targetSpaceId: z.string().nullable().optional(),
   buyAssetId: z.string().nullable(),
   amount: money.nullable(),
@@ -76,5 +60,3 @@ export const ruleSchema = z.object({
   status: z.enum(['active', 'paused', 'cancelled']),
   createdAt: z.string(),
 });
-
-/** This area's writes to svc-bank `bank.*`, composed into `bankWrites` in contracts.ts. */

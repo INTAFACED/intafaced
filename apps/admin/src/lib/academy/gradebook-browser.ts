@@ -1,4 +1,3 @@
-/** Browser hop for the gradebook. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { GradebookDeskReply, GradebookView } from './gradebook-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -28,7 +27,6 @@ const unknown = (body: string): GradebookDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the section reads again and never repeats the change on its own. */
 export async function postGradebookChange(body: Record<string, unknown>): Promise<GradebookDeskReply> {
   let headers: Record<string, string>;
   try {

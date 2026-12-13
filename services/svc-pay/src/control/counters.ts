@@ -3,25 +3,6 @@ import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { ControlRefusal, type ControlRefusalCode } from './errors.js';
 
-/**
- * ROW-LOCKED CAP COUNTERS.
- *
- * `consumeMoney` / `consumeBeneficiary` run INSIDE the caller's admission
- * transaction, after the merchant lock (seams/guards.ts lock order). The counter
- * row is taken FOR UPDATE, so concurrent admissions for one merchant queue on it
- * and each sees the committed total of the one before: a cap cannot be exceeded
- * by even one minor unit.
- *
- * IDEMPOTENT BY BUSINESS KEY. The event row `(event_key, cap_kind)` is written in
- * the same transaction as the increment. A key that is already there means this
- * work was counted by an earlier call; it is neither added again nor refused, so
- * a hook that runs twice for one payment never double counts and never refuses
- * its own repeat. A rolled-back transaction rolls the event back with it.
- *
- * LOCK ORDER among the counters of one call: the caller passes them in a fixed
- * order (daily, then monthly), so two calls cannot deadlock on each other.
- */
-
 export type MoneyCapKind = 'daily_intake' | 'monthly_intake' | 'daily_payout';
 
 const EXCEEDED: Record<MoneyCapKind, ControlRefusalCode> = {
@@ -44,7 +25,6 @@ async function lockCounter(tx: Queryable, merchantId: string, kind: string, asse
   return parseAmount(rows[0]!.used);
 }
 
-/** Take the cap counter FOR UPDATE, creating the row at 0 when this period has none yet. */
 export function lockMoneyUsage(
   tx: Queryable,
   merchantId: string,
@@ -56,13 +36,10 @@ export function lockMoneyUsage(
 }
 
 export interface ConsumeResult {
-  /** True when this call added to the counter; false when the key was already counted. */
   readonly counted: boolean;
-  /** Counter value before this call's addition (the committed total it saw under the lock). */
   readonly usedBefore: Amount;
 }
 
-/** Add `amount` to a money counter if it stays at or under `limit`; refuse otherwise. */
 export async function consumeMoney(
   tx: Queryable,
   input: {
@@ -73,11 +50,6 @@ export async function consumeMoney(
     eventKey: string;
     amount: Amount;
     limit: Amount;
-    /**
-     * False = add to the counter WITHOUT checking the limit. Only for finishing work
-     * whose value has already moved (a recovered capture): it must be counted so the
-     * book and the counter agree, and it must never be refused (seams/guards.ts).
-     */
     enforce?: boolean;
   },
 ): Promise<ConsumeResult> {
@@ -96,10 +68,6 @@ export async function consumeMoney(
   return { counted: true, usedBefore: used };
 }
 
-/**
- * Count a payout destination toward the day's distinct-beneficiary cap. A
- * destination already used today costs nothing; a new one is refused past `limit`.
- */
 export async function consumeBeneficiary(
   tx: Sql,
   input: { merchantId: string; periodKey: string; destination: string; eventKey: string; limit: number },
@@ -124,7 +92,6 @@ export async function consumeBeneficiary(
   `;
 }
 
-/** Read-only usage for display; no lock, missing row = 0. */
 export async function readUsage(q: Queryable, merchantId: string, kind: string, assetCode: string, periodKey: string): Promise<Amount> {
   const rows = await q<Array<{ used: string }>>`
     SELECT used FROM pay.control_cap_usage
@@ -133,7 +100,6 @@ export async function readUsage(q: Queryable, merchantId: string, kind: string, 
   return rows[0] ? parseAmount(rows[0].used) : 0n;
 }
 
-/** Record that a business key was admitted, without adding to any counter (amount 0). Idempotent. */
 export async function markCounted(
   tx: Sql,
   input: { eventKey: string; kind: string; merchantId: string; assetCode: string; periodKey: string },
@@ -145,7 +111,6 @@ export async function markCounted(
   `;
 }
 
-/** Has this business key already been counted for this cap? Read inside the admission transaction. */
 export async function alreadyCounted(tx: Queryable, eventKey: string, kind: string): Promise<boolean> {
   const rows = await tx`SELECT 1 FROM pay.control_cap_events WHERE event_key = ${eventKey} AND cap_kind = ${kind}`;
   return rows.length > 0;

@@ -1,9 +1,3 @@
-/**
- * journeys-next.mjs: main's next full journeys run starts when a red one ends with none coming, once per head.
- * The first case is the one that happened: run 12378 (26 Nov 2026) ended red on 741175b at 08:58 UTC with no main run
- * queued, and main's next journeys run was the 20:45 UTC schedule, which passed J-derivatives-01#7 on the same commit.
- * Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decide, FULL_BY_HAND, next } from './journeys-next.mjs';
@@ -60,7 +54,6 @@ test('at most one full run by hand per head: a second red on that head starts no
   assert.match(decide({ run: red, runs: [byHand, red], head: HEAD }).why, /already had its full run by hand/);
   const itself = { ...red, event: 'workflow_dispatch', display_title: FULL_BY_HAND };
   assert.match(decide({ run: itself, runs: [itself], head: HEAD }).why, /already had its full run by hand/);
-  // A by-hand run on an older head does not stop a start on the new head.
   assert.equal(decide({ run: red, runs: [{ ...byHand, head_sha: OLD }, red], head: HEAD }).start, true);
 });
 
@@ -68,7 +61,6 @@ test("main's head unread starts nothing", () => {
   assert.equal(decide({ run: red, runs: [red], head: undefined }).start, false);
 });
 
-/** A fake gh over a fixed set of answers, recording each call. */
 const fakeGh = (answers) => {
   const calls = [];
   const call = async (method, path, body) => {

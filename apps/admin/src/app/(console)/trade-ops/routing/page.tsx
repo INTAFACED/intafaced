@@ -5,12 +5,6 @@ import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { readVenueRouting } from '@/lib/trade-ops/venue-routing';
 import { amountsText, routingPeriod } from '@/lib/trade-ops/venue-routing-model';
 
-/**
- * Routing (J-derivatives-28 #6): our users' routed volume and the builder fees each venue charged on those fills, by
- * venue, for a period, with house exposure "none: routed": we route orders the customer signs and hold no position. Every
- * figure is the venue's own record of our routed orders. A venue that can't be read is a down row, and the totals say
- * they leave it out.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function RoutingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

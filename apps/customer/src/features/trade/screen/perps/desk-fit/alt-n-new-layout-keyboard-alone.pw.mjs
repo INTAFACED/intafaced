@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 13517: Alt+N opens the New layout choices and puts the keyboard in them, so a trader using only the keyboard
-// makes a layout; Escape closes them and takes focus back to the control it was on.
 test('desk at 1440x900: Alt+N puts focus on the new layout choices, Escape gives it back, and the keyboard alone makes a layout', async ({
   page,
 }) => {
@@ -22,7 +20,6 @@ test('desk at 1440x900: Alt+N puts focus on the new layout choices, Escape gives
   const chooser = page.getByRole('dialog', { name: 'New layout' });
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName);
 
-  // Focus on a control in the order panel: Alt+N moves it into the choices, Escape brings it back to that control.
   const ticket = page.getByTestId('perps-ticket');
   await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
   const clear = ticket.getByTestId('perps-ticket-clear');
@@ -35,7 +32,6 @@ test('desk at 1440x900: Alt+N puts focus on the new layout choices, Escape gives
   await expect(chooser).toHaveCount(0);
   await expect(clear).toBeFocused();
 
-  // Keyboard alone: Alt+N, Tab to the Two charts card, Enter.
   await page.keyboard.press('Alt+KeyN');
   await expect(page.getByTestId('perps-preset-scratch')).toBeFocused();
   const walked = [];

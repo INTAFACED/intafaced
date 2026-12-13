@@ -2,13 +2,6 @@ import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
 
-/**
- * svc-bank `global.*` the customer calls: send money abroad from a space, one record per call. A quote locks its rate
- * until its valid-until, and a send names the lock it was confirmed on; a send is posted only through svc-bank's own
- * recipe, under its business key. svc-bank mounts each from here (`personal-pay/router.ts`) and the customer app calls
- * each by its record. The operator doors (`global.ops.*`) are not here.
- */
-
 const amount = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amount must be an unsigned decimal string (max 18dp)');
 const idString = z.string().min(8).max(128);
 const limitField = z.number().int().min(1).max(100).optional();
@@ -26,7 +19,6 @@ export const GLOBAL_SEND_STATUSES = [
   'refunded',
 ] as const;
 
-/** A destination the partner's catalogue publishes. */
 export const globalCorridorSchema = z.object({
   country: z.string(),
   currency: z.string(),
@@ -34,9 +26,7 @@ export const globalCorridorSchema = z.object({
   minAmount: z.string().nullable(),
   maxAmount: z.string().nullable(),
   cutOffTime: z.string().nullable(),
-  /** On a SWIFT corridor, who bears the banks' charges as the partner answers it (SHA, OUR, BEN); null when it gave none. */
   swiftCharges: z.enum(['SHA', 'OUR', 'BEN']).nullable(),
-  /** The delivery methods a payout partner pays out on; a send on any other is refused before anything is posted. */
   payoutMethods: z.array(z.string()),
 });
 export type GlobalCorridor = z.output<typeof globalCorridorSchema>;
@@ -72,9 +62,7 @@ export const globalValidationSchema = z.object({
 export type GlobalValidation = z.output<typeof globalValidationSchema>;
 
 export const globalQuoteSchema = z.object({
-  /** The rate lock: a send confirmed on it before `validUntil` is paid at exactly these figures. */
   quoteId: z.string().guid(),
-  /** The service's clock as the lock was taken: the lock lasts `validUntil - lockedAt`. */
   lockedAt: z.string(),
   rate: amount,
   fee: amount,
@@ -118,7 +106,6 @@ export const globalSendSchema = z.object({
 export type GlobalSend = z.output<typeof globalSendSchema>;
 
 export const GLOBAL_HOLD_STATES = ['requested', 'under_review', 'released', 'cancelled'] as const;
-/** A hold on a send as its customer reads it: what review asks for, whether proof is in, and the auto-cancel rule. */
 export const globalCustomerHoldSchema = z.object({
   state: z.enum(GLOBAL_HOLD_STATES),
   infoRequest: z.string().nullable(),
@@ -128,13 +115,11 @@ export const globalCustomerHoldSchema = z.object({
 });
 export type GlobalHold = z.output<typeof globalCustomerHoldSchema>;
 
-/** The signed receipt of a send that left: its text, SHA-256, signature and ledger transaction id. */
 export const globalReceiptSchema = z
   .object({ fileName: z.string(), text: z.string(), ledgerTxId: z.string(), sha256: z.string(), signature: z.string() })
   .strict();
 export type GlobalReceipt = z.output<typeof globalReceiptSchema>;
 
-/** Each refusal by its code, with the status svc-bank sends it with (`personal-pay/errors.ts`, the router's `guard`). */
 const STATUS = {
   'bank.personal_pay_request_invalid': 'BAD_REQUEST',
   'bank.global_corridors_unset': 'PRECONDITION_FAILED',
@@ -194,9 +179,7 @@ const STATUS = {
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
 
-/** A send read by its owner: anyone else is told it does not exist. */
 const ONE_SEND = ['bank.global_not_found'] as const;
-/** What the catalogue read refuses: no catalogue, or one this service will not read. */
 const CATALOGUE = ['bank.global_corridors_unset', 'bank.global_corridors_unusable', 'bank.global_payout_unusable'] as const;
 
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
@@ -216,7 +199,6 @@ export const BANK_GLOBAL_PARTNER = defineProcedure({
   access: READ,
   refusals: refuse(),
   input: NO_INPUT,
-  /** Whether a TEST stand-in answers global sends on this deployment, and its label; null standIn means it does not. */
   output: z.object({ standIn: z.string().nullable() }),
   samples: [{ verdict: 'accept' }],
 });
@@ -294,7 +276,6 @@ export const BANK_GLOBAL_RECIPIENTS_LIST = defineProcedure({
   path: 'global.recipients.list',
   access: READ,
   refusals: refuse('bank.global_list_limit_unset'),
-  /** Optional so a missing limit reaches `bank.global_list_limit_unset`, never a default. */
   input: z.object({ limit: limitField }).strict(),
   output: z.array(globalRecipientSchema),
   samples: [
@@ -318,7 +299,6 @@ export const BANK_GLOBAL_RECIPIENTS_REMOVE = defineProcedure({
   ],
 });
 
-/** Takes a quote and locks it: a write, since the lock is kept until the provider's valid-until. */
 export const BANK_GLOBAL_QUOTE = defineProcedure({
   ...base,
   name: 'bank.global.quote',
@@ -429,7 +409,6 @@ export const BANK_GLOBAL_LIST = defineProcedure({
   path: 'global.list',
   access: READ,
   refusals: refuse('bank.global_list_limit_unset', 'bank.global_cursor_invalid'),
-  /** Optional so a missing limit reaches `bank.global_list_limit_unset`, never a default. */
   input: z.object({ limit: limitField, cursor: z.string().min(1).max(512).optional() }).strict(),
   output: z.object({ items: z.array(globalSendSchema), nextCursor: z.string().nullable() }),
   samples: [
@@ -484,7 +463,6 @@ export const BANK_GLOBAL_HOLD_UPLOAD_PROOF = defineProcedure({
   ],
 });
 
-/** Cancel a send while it is on hold with nothing posted. Nothing moves, so no step-up. */
 export const BANK_GLOBAL_CANCEL = defineProcedure({
   ...base,
   name: 'bank.global.cancel',
@@ -500,7 +478,6 @@ export const BANK_GLOBAL_CANCEL = defineProcedure({
   ],
 });
 
-/** Ask for a send that left to come back (wrong person or wrong details). Nothing moves, so no step-up. */
 export const BANK_GLOBAL_RECALL = defineProcedure({
   ...base,
   name: 'bank.global.recall',

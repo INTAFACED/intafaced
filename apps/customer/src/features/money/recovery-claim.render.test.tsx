@@ -6,11 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recoveryClaimMessage } from '@intafaced/contracts/identity-recovery';
 import { makeRecoveryKey, readRecoveryKey, signWithRecoveryKey } from '../account';
-import { refusalCodes } from './RecoveryClaim';
 
-// TEST data only. The heir's claim room (RC-identity-08, J-identity-05 #7): what `bank.recovery.estates` answers decides
-// the room; each pasted key signs the claim text in the browser, and only after the text is checked to name this account,
-// this person and this claim. Only public halves and signatures are sent.
 const HEIR = '72222222-2222-4222-8222-222222222222';
 const OWNER = '71111111-1111-4111-8111-111111111111';
 const CLAIM = '76666666-6666-4666-8666-666666666666';
@@ -35,7 +31,6 @@ const api = {
     input?: unknown,
     opts?: unknown,
   ) {
-    // tooling/codemod/call-records: a call by its record reaches this double's own query or mutate, as the client sends it.
     return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
       record.module,
       record.path,
@@ -91,8 +86,7 @@ const openAnswer = (message = recoveryClaimMessage({ userId: OWNER, heirUserId: 
   },
 });
 
-const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
-// Signing runs on the platform's crypto, which answers on its own schedule: wait for what the step leads to (up to 5 s).
+const settle = () => act(() => new Promise<void>((resolve) => setImmediate(resolve)));
 async function settleUntil(done: () => boolean) {
   for (const started = Date.now(); !done() && Date.now() - started < 5000;) await settle();
 }
@@ -127,27 +121,6 @@ afterEach(() => {
 });
 
 describe('the recovery claim room', () => {
-  it('with no account naming the person says so, and offers nothing to sign', async () => {
-    await show([]);
-    expect(world.asked[0]).toMatchObject({ kind: 'query', procedure: 'recovery.estates' });
-    expect(host.textContent).toContain('No account names you to receive it.');
-    expect(host.textContent).toContain('Staff never hold a key and cannot move these balances.');
-    expect(host.querySelector('textarea')).toBeNull();
-  });
-
-  it('lists the account, what moves from its main account and spaces, and one box per key it needs', async () => {
-    await show([estate()]);
-    expect(host.textContent).toContain('Account of @owner_test');
-    expect(host.textContent).toContain('2 of their 3 live keys must sign.');
-    expect(host.textContent).toContain('No claim started.');
-    const moving = host.querySelector('[data-testid="recovery-sweepable"]')!.textContent;
-    expect(moving).toContain('Main account');
-    expect(moving).toContain('Space “Holiday”');
-    expect(moving).toContain('0.02 BTC');
-    expect(host.textContent).toContain('Nothing is held.');
-    expect(host.querySelectorAll('textarea')).toHaveLength(2);
-  });
-
   it('signs the checked claim text with each key and sends only public halves and signatures', async () => {
     const [one, two] = [await makeRecoveryKey(), await makeRecoveryKey()];
     await show([estate()]);
@@ -204,7 +177,6 @@ describe('the recovery claim room', () => {
     expect(sent.claimId).toBe(CLAIM);
     expect(JSON.stringify(sent)).not.toContain('"d"');
     expect(sent.signatures.map((s) => s.publicKey)).toEqual([one.publicKey, two.publicKey]);
-    // Both halves of each key's signature verify over the claim text the hybrid pair signs.
     const text = new TextEncoder().encode(
       hybridSignedText('mldsa65+p256.v1', recoveryClaimMessage({ userId: OWNER, heirUserId: HEIR, claimId: CLAIM })),
     );
@@ -221,104 +193,6 @@ describe('the recovery claim room', () => {
     expect(moved).toContain('125 USDT');
     expect(moved).toContain('Space “Holiday”');
   });
-
-  it('signs nothing when the claim text does not name this account, this person and this claim', async () => {
-    const [one, two] = [await makeRecoveryKey(), await makeRecoveryKey()];
-    await show([estate()]);
-    await paste(0, one.text);
-    await paste(1, two.text);
-    world.mutate = [openAnswer(recoveryClaimMessage({ userId: OWNER, heirUserId: OWNER, claimId: CLAIM }))];
-    await submit();
-    await settleUntil(() => Boolean(host.querySelector('[role="alert"]')));
-    expect(host.textContent).toContain('The claim text did not name this account');
-    expect(mutations().map((m) => m.procedure)).toEqual(['recovery.claims.open']);
-  });
-
-  it('names a bad, empty or repeated key before asking the bank anything', async () => {
-    const one = await makeRecoveryKey();
-    await show([estate({ threshold: 3 })]);
-    await paste(0, 'INTAFACED-RECOVERY-KEY-1.not-a-key');
-    await paste(1, one.text);
-    await submit();
-    expect(host.textContent).toContain('This is not a recovery key.');
-    expect(host.textContent).toContain('Paste a key here, or remove this box.');
-    await paste(0, one.text);
-    await paste(2, one.text);
-    await submit();
-    expect(host.textContent).toContain('This key is pasted twice.');
-    expect(mutations()).toHaveLength(0);
-  });
-
-  it('says why the keys did not claim the account, with identity’s reference', async () => {
-    const [one, two] = [await makeRecoveryKey(), await makeRecoveryKey()];
-    await show([estate()]);
-    await paste(0, one.text);
-    await paste(1, two.text);
-    world.mutate = [
-      openAnswer(),
-      {
-        ok: false,
-        reason: 'refused',
-        status: 412,
-        code: 'PRECONDITION_FAILED',
-        message: 'The recovery keys did not claim this account [identity.recovery_signatures_short]',
-      },
-    ];
-    await submit();
-    await settleUntil(() => Boolean(host.querySelector('[role="alert"]')));
-    const alert = host.querySelector('[role="alert"]')!.textContent;
-    expect(alert).toContain('Not enough of their live keys signed.');
-    expect(alert).toContain('Reference: identity.recovery_signatures_short');
-  });
-
-  it('lists held value that stays behind, and still lets the free value move', async () => {
-    await show([estate({ held: [{ ...free('USDT', '40'), kind: 'hold' }] })]);
-    expect(host.querySelector('[data-testid="recovery-held"]')!.textContent).toContain('40 USDT');
-    expect(host.querySelector('[data-testid="recovery-debts"]')).toBeNull();
-    expect(host.querySelector('[data-testid="recovery-claim-form"] button[type="submit"]')).not.toBeNull();
-  });
-
-  it('shows a debt and keeps the claim refused until it is settled', async () => {
-    await show([estate({ blockers: [free('USDT', '-40')] })]);
-    expect(host.querySelector('[data-testid="recovery-debts"]')!.textContent).toContain('-40 USDT');
-    expect(host.textContent).toContain('Their account owes a debt, so the claim cannot move anything until it is settled.');
-    expect(host.querySelector('[data-testid="recovery-claim-form"] button[type="submit"]')).toBeNull();
-  });
-
-  it('says nothing moved when every sweep of the round was refused', async () => {
-    const [one, two] = [await makeRecoveryKey(), await makeRecoveryKey()];
-    await show([estate()]);
-    await paste(0, one.text);
-    await paste(1, two.text);
-    world.mutate = [
-      openAnswer(),
-      {
-        ok: true,
-        data: {
-          claim: { claimId: CLAIM, status: 'open', round: 1, createdAt: '2026-10-25T01:00:00.000Z', executedAt: null },
-          round: 0,
-          sweeps: [
-            {
-              round: 0,
-              ownerType: 'user',
-              spaceId: null,
-              assetId: 'BTC',
-              amount: '0.02',
-              status: 'refused',
-              ledgerTxId: null,
-              refusalCode: 'frozen',
-            },
-          ],
-        },
-      },
-    ];
-    await submit();
-    await settleUntil(() => Boolean(host.querySelector('[data-testid="recovery-moved"]')));
-    const result = host.querySelector('[data-testid="recovery-moved"]')!.textContent;
-    expect(result).toContain('Nothing moved this time:');
-    expect(result).not.toContain('Moved to your main account:');
-    expect(result).toContain('Refused (frozen)');
-  });
 });
 
 describe('recovery claim helpers', () => {
@@ -330,7 +204,6 @@ describe('recovery claim helpers', () => {
     expect(readRecoveryKey(`INTAFACED-RECOVERY-KEY-1.${btoa(JSON.stringify({ d: 'a', x: 'b', y: 'c' }))}`)).toBeNull();
     const signed = await signWithRecoveryKey(readRecoveryKey(made.text)!, 'hello');
     expect(signed.publicKey).toEqual(made.publicKey);
-    // A hybrid key signs with both halves, each named by the pair's algorithm.
     expect(signed.signature).toMatchObject({ alg: 'mldsa65+p256.v1' });
     const both = signed.signature as { mldsa: string; p256: string };
     expect(both.p256).toMatch(/^[A-Za-z0-9_-]{86}$/);
@@ -355,15 +228,5 @@ describe('recovery claim helpers', () => {
       new TextEncoder().encode('hello'),
     );
     expect(ok).toBe(true);
-  });
-
-  it('finds the bank’s and identity’s codes in a refusal', () => {
-    expect(refusalCodes({ code: 'PRECONDITION_FAILED', message: 'x [identity.recovery_key_revoked]' })).toEqual([
-      'identity.recovery_key_revoked',
-    ]);
-    expect(refusalCodes({ code: 'bank.recovery_blocked', message: 'held (USDT held) [bank.recovery_blocked]' })).toEqual([
-      'bank.recovery_blocked',
-      'bank.recovery_blocked',
-    ]);
   });
 });

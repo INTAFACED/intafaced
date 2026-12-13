@@ -1,13 +1,3 @@
-//! The lot engine for the lot book (`lot-engine.ts`), rule for rule. The year pack keeps its own
-//! matcher (`lots.rs`).
-//!
-//! Every lot has a deterministic id (`lot:<acquireTxId>:<assetId>`), a source and a basis that is a dollar amount or
-//! unknown; unknown is never zero. FIFO, LIFO and HIFO draw lots in that order (HIFO cannot rank a lot with no basis, so a
-//! sale that would have to is unknown as a whole, its quantity drawn oldest first); AVERAGE keeps one running cost per
-//! coin. A move between two of the customer's own accounts carries the lots the method would draw on next (OWN-ACCOUNT
-//! CARRY); a withdrawal is drawn like a sale (MOVED OUT); with transfers left out, the lots from transfers are a pool of
-//! their own (KEPT APART).
-
 use std::collections::{HashMap, HashSet};
 
 use crate::money::{cmp_products, mul, share};
@@ -17,7 +7,6 @@ use crate::tax::{
 };
 use crate::time::Instant;
 
-/// `LotSource`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LotSource {
     Trade,
@@ -38,13 +27,11 @@ impl LotSource {
         }
     }
 
-    /// `LOT_TRANSFER_SOURCES`: left out of every figure while the customer leaves transfers out.
     pub fn is_transfer(self) -> bool {
         matches!(self, Self::Deposit | Self::TransferIn)
     }
 }
 
-/// `ValuedAt`: an arrival's dollar value when it arrived and the price that gave it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValuedAt {
     pub usd: Amount,
@@ -54,7 +41,6 @@ pub struct ValuedAt {
     pub price: Amount,
 }
 
-/// `CarriedFrom`: the lot a carried lot was split from, and the move that carried it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CarriedFrom {
     pub lot_id: String,
@@ -62,7 +48,6 @@ pub struct CarriedFrom {
     pub moved_at: Instant,
 }
 
-/// `CarriedIn`: what a lot carried in from a book built apart keeps.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CarriedIn {
     pub lot_id: String,
@@ -79,15 +64,12 @@ pub enum Side {
         source: LotSource,
         reason: String,
         valued_at: Option<ValuedAt>,
-        /// `None`: the main account.
         space: Option<String>,
         carried: Option<Box<CarriedIn>>,
     },
     Dispose {
         proceeds_usd: Option<Amount>,
-        /// A withdrawal to outside (`kind: 'moved_out'`); false: a sale.
         moved_out: bool,
-        /// `None`: the main account.
         space: Option<String>,
     },
     Move {
@@ -106,7 +88,6 @@ impl Side {
     }
 }
 
-/// `EngineMovement`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Movement {
     pub tx_id: String,
@@ -116,7 +97,6 @@ pub struct Movement {
     pub side: Side,
 }
 
-/// `MethodSource`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MethodSource {
     Preview,
@@ -138,7 +118,6 @@ impl MethodSource {
     }
 }
 
-/// `SaleRule`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaleRule {
     pub method: EngineMethod,
@@ -146,7 +125,6 @@ pub struct SaleRule {
     pub source: MethodSource,
 }
 
-/// What a rule is chosen by: the sale's transaction, time and coin.
 #[derive(Debug, Clone, Copy)]
 pub struct SaleAt<'a> {
     pub tx_id: &'a str,
@@ -154,7 +132,6 @@ pub struct SaleAt<'a> {
     pub asset_id: &'a str,
 }
 
-/// `SaleRules`: one method for every sale, or a rule per sale.
 pub enum SaleRules<'a> {
     One(EngineMethod),
     By(&'a dyn Fn(SaleAt<'_>) -> SaleRule),
@@ -183,7 +160,6 @@ pub struct LotMatch {
     pub customer_entered: bool,
 }
 
-/// `EngineSale`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineSale {
     pub moved_out: bool,
@@ -201,7 +177,6 @@ pub struct EngineSale {
     pub space: Option<String>,
 }
 
-/// `EngineLot`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineLot {
     pub id: String,
@@ -216,7 +191,6 @@ pub struct EngineLot {
     pub remaining_cost_usd: Option<Amount>,
     pub valued_at: Option<ValuedAt>,
     pub customer_entered: bool,
-    /// Set only when the customer's price is stored under another lot's id.
     pub price_lot_id: Option<String>,
     pub space: Option<String>,
     pub carried_from: Option<CarriedFrom>,
@@ -229,12 +203,10 @@ pub struct EngineRun {
     pub residuals: Vec<&'static str>,
 }
 
-/// `lotIdOf`.
 pub fn lot_id_of(acquire_tx_id: &str, asset_id: &str) -> String {
     format!("lot:{acquire_tx_id}:{asset_id}")
 }
 
-/// The fixed part of a lot, as it arrived.
 #[derive(Debug, Clone)]
 struct LotHead {
     id: String,
@@ -259,7 +231,6 @@ struct OpenLot {
     price_lot_id: Option<String>,
 }
 
-/// Every lot of one asset, and which are open in each account (indices, oldest first).
 struct Book {
     arena: Vec<OpenLot>,
     open_in: HashMap<String, Vec<usize>>,
@@ -286,7 +257,6 @@ impl Book {
         self.arena.get_mut(i)
     }
 
-    /// Inserts into an account's open lots at its acquired date (after every lot no later than it).
     fn insert_by_date(&self, list: &mut Vec<usize>, entry: usize) {
         let when = self.lot(entry).map_or(Instant(0), |l| l.lot.acquired_at);
         let mut at = list.len();
@@ -309,7 +279,6 @@ impl Book {
         self.lot(i).and_then(|l| l.remaining_cost)
     }
 
-    /// `pick`: the index the method draws next, `None` when HIFO meets a lot with no basis.
     fn pick(&self, open: &[usize], method: EngineMethod) -> Option<usize> {
         match method {
             EngineMethod::Lifo => return Some(open.len().saturating_sub(1)),
@@ -328,7 +297,6 @@ impl Book {
         Some(best)
     }
 
-    /// `averagePoolOf`.
     fn average_pool(&self, open: &[usize]) -> Pool {
         let mut qty = Amount::ZERO;
         let mut cost = Some(Amount::ZERO);
@@ -346,7 +314,6 @@ impl Book {
         Pool { qty, cost, entered }
     }
 
-    /// `restateAtAverage`.
     fn restate_at_average(&mut self, open: &[usize], pool: &Pool, taken: Amount) {
         let Some(total) = pool.cost else {
             for i in open {
@@ -381,7 +348,6 @@ struct Pool {
     entered: bool,
 }
 
-/// Ids handed out so far, shared by every asset of a run.
 struct Ids(HashSet<String>);
 
 impl Ids {
@@ -406,7 +372,6 @@ fn entered_price(prices: Prices<'_>, id: &str) -> Option<Amount> {
         .filter(|p| *p > Amount::ZERO)
 }
 
-/// `runLotEngine`.
 pub fn run_lot_engine(
     movements: &[Movement],
     rules: &SaleRules<'_>,
@@ -596,8 +561,6 @@ pub fn run_lot_engine(
     }
 }
 
-/// One own-account move (`carry`): open lots leave `from` in the method's order, and each part arrives in `to` as a lot
-/// with the same acquired date, source and share of basis. Quantity no open lot covered arrives with no basis.
 #[expect(
     clippy::too_many_arguments,
     reason = "the TypeScript function's own parameters"
@@ -612,8 +575,6 @@ fn carry(
     residuals: &mut Vec<&'static str>,
     prices: Prices<'_>,
 ) {
-    // Both ends are taken out of the book while the move runs; a move within one account reaches the same list twice in
-    // the TypeScript, so it is handled on one list here.
     let same = Book::key(from_space) == Book::key(to_space);
     let mut from = book.take_open(from_space);
     let mut to = if same {
@@ -705,8 +666,6 @@ fn carry(
             src.remaining -= take;
         }
         remaining -= take;
-        // The TypeScript puts the part in `to` before it drops a used-up lot from `from` by its index; on one list (a
-        // move within one account, which no caller makes) that order is kept.
         if same {
             book.insert_by_date(&mut from, new_index);
         } else {
@@ -763,7 +722,6 @@ fn carry(
     }
 }
 
-/// One sale or withdrawal (`dispose`), drawn from the account's open lots.
 #[expect(
     clippy::too_many_arguments,
     reason = "the TypeScript function's own parameters"

@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AccountPace, accountPaceSetting } from './account-pace.js';
 
-// A background reader's pace is set by the account count, so its weight at the venue stays the same however many
-// accounts there are.
-
 const id = (s: string) => s;
 const accounts = (n: number) => Array.from({ length: n }, (_, i) => `acct-${String(i).padStart(3, '0')}`);
 
@@ -18,12 +15,10 @@ describe('the account pace', () => {
       const c = clock();
       const pace = new AccountPace(24, c.now);
       let read = 0;
-      // A tick every 15 s for ten minutes, as the balance watch on the test network.
       for (let t = 0; t < 40; t++) {
         read += pace.take(accounts(n), id).due.length;
         c.advance(15_000);
       }
-      // One minute's credit at the start, then 24 a minute: never more than 24 × 11 in ten minutes.
       expect(read).toBeLessThanOrEqual(Math.min(n * 40, 24 * 11));
       expect(read).toBeGreaterThanOrEqual(Math.min(n * 40, 24 * 9));
     }
@@ -44,7 +39,6 @@ describe('the account pace', () => {
     expect(second.due).toEqual(all.slice(4, 8));
     seen.push(...second.due);
     c.advance(60_000);
-    // Never past the end of a round: two left, though four are due.
     const third = pace.take(all, id);
     expect(third.due).toEqual(all.slice(8));
     expect(third.round).toEqual({ began, ends: true });
@@ -66,7 +60,6 @@ describe('the account pace', () => {
     expect(pace.take(['a', 'b'], id).due).toEqual(['a']);
     c.advance(30_000);
     const gone = pace.take(['a'], id);
-    // 'a' was the last read and nothing comes after it: a new round from the first.
     expect(gone.due).toEqual(['a']);
     expect(gone.round.ends).toBe(true);
   });

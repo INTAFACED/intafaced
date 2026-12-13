@@ -1,12 +1,8 @@
-/**
- * Deployment registry (S-A13) — tracked artefact: addresses + chain + sourceHash.
- * Explorer verification URLs are optional until Nitro funds a public chain.
- */
 import { z } from 'zod';
 
 const Address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 
-export const DeploymentEntrySchema = z.object({
+const DeploymentEntrySchema = z.object({
   name: z.string().min(1),
   address: Address,
   sourceHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
@@ -15,7 +11,7 @@ export const DeploymentEntrySchema = z.object({
   verified: z.boolean().default(false),
 });
 
-export const DeploymentRegistrySchema = z.object({
+const DeploymentRegistrySchema = z.object({
   chainId: z.number().int().positive(),
   chainName: z.string().min(1),
   rpcNote: z.string().optional(),
@@ -29,8 +25,6 @@ export function parseDeploymentRegistry(json: unknown): DeploymentRegistry {
   return DeploymentRegistrySchema.parse(json);
 }
 
-/** Example artefact path shipped for schema + CI parse check. */
-/** Live P0 artefact must be Base Sepolia, never Arc/anvil/mainnet. */
 export function assertSepoliaRegistry(reg: DeploymentRegistry): void {
   if (reg.chainId !== 84532) {
     throw new Error(`base-sepolia registry chainId must be 84532, got ${reg.chainId}`);

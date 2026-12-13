@@ -13,10 +13,6 @@ function refusalWords(code: string): RefusalWords {
   return 'notSaved';
 }
 
-/**
- * The account's saved screens, the one open, and saving `current` under a name. `kept.openId` is the screen open at the
- * start; `kept.opened` hears each screen a save opens, so a panel can keep it.
- */
 export function useScreenSaves(
   current: () => Omit<SavedScreen, 'id' | 'name'>,
   kept?: { openId?: string | null; opened?: (id: string) => void },
@@ -70,7 +66,6 @@ export function useScreenSaves(
   };
 }
 
-/** The saved screens to open, and the keys that save and update one. `only` lists the screens over one kind of market. */
 export function SavedScreens({
   saves,
   open,

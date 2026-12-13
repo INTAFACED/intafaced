@@ -1,8 +1,3 @@
-//! Assignments on course items and the work learners hand in (`curriculum/assignments.ts`).
-//!
-//! A hand-in is version n of the learner's work, keyed `submit:<item>:<account>:<n>`; a file is stored in our own
-//! object store, keyed by its SHA-256 per learner and item, and its row written only after the bytes are stored.
-
 use postgres::GenericClient;
 
 use crate::db::Store;
@@ -20,12 +15,9 @@ use super::{
 };
 use crate::errors::Refusal;
 
-/// Hand-ins shown on the learner's page, newest first.
 const SUBMISSIONS_SHOWN: i64 = 50;
-/// `ACADEMY_ASSIGNMENT_FILE_INLINE_MAX_BYTES`.
 pub const INLINE_MAX_BYTES: i64 = 786_432;
 
-/// `FILE_SIGNATURES` (`curriculum/media.ts`): the leading bytes each checked type starts with.
 pub fn file_signature(content_type: &str) -> Option<(usize, &'static [u8])> {
     Some(match content_type {
         "video/webm" => (0, &[0x1a, 0x45, 0xdf, 0xa3]),
@@ -38,7 +30,6 @@ pub fn file_signature(content_type: &str) -> Option<(usize, &'static [u8])> {
     })
 }
 
-/// `signatureMatches(head, sig)`.
 pub fn signature_matches(head: &[u8], (offset, bytes): (usize, &[u8])) -> bool {
     bytes
         .iter()
@@ -46,8 +37,6 @@ pub fn signature_matches(head: &[u8], (offset, bytes): (usize, &[u8])) -> bool {
         .all(|(i, b)| head.get(offset + i) == Some(b))
 }
 
-/// `Buffer.from(text, 'base64')`: both alphabets, anything else skipped, stopping at the first `=`; trailing bits that
-/// make no whole byte are dropped.
 pub fn node_base64(text: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let mut acc: u32 = 0;
@@ -72,30 +61,24 @@ pub fn node_base64(text: &str) -> Vec<u8> {
     out
 }
 
-/// The owner's upload values for hand-ins and where files go.
 pub struct Files<'a> {
     pub storage: Option<StorageConfig>,
-    /// `ACADEMY_UPLOAD_MAX_BYTES`.
     pub max_bytes: Option<i64>,
-    /// `ACADEMY_UPLOAD_HANDOUT_TYPES`.
     pub types: Option<Vec<String>>,
     pub bytes: &'a dyn ObjectBytes,
 }
 
 impl Files<'_> {
-    /// `fileMaxBytes()`.
     fn max(&self) -> Option<i64> {
         self.max_bytes.map(|m| m.min(INLINE_MAX_BYTES))
     }
 }
 
-/// `briefColumns`.
 const BRIEF_COLUMNS: &str = "i.id::text AS item_id, i.course_id::text AS course_id, i.title, i.kind, a.revision, a.instructions, \
     a.points::text AS points, floor(extract(epoch from a.due_at) * 1000)::int8 AS due_at, a.text_mode, a.file_mode, \
     a.saved_by::text AS saved_by, floor(extract(epoch from a.saved_at) * 1000)::int8 AS saved_at, \
     floor(extract(epoch from a.withdrawn_at) * 1000)::int8 AS withdrawn_at, a.withdraw_reason";
 
-/// A brief row (`BriefRow`, and `LearnerRow` with the course).
 pub struct Brief {
     pub item_id: String,
     pub course_id: String,
@@ -144,7 +127,6 @@ fn read_brief(r: &postgres::Row, learner: bool) -> Result<Brief, Refusal> {
     })
 }
 
-/// `briefOf(row)`, as the fields it spreads.
 fn brief_fields(b: &Brief) -> Vec<(String, Json)> {
     vec![
         ("instructions".into(), opt_str(b.instructions.clone())),
@@ -158,7 +140,6 @@ fn brief_fields(b: &Brief) -> Vec<(String, Json)> {
     ]
 }
 
-/// `brief(sql, itemId, lock)`.
 fn brief<C: GenericClient>(c: &mut C, item_id: &str, lock: bool) -> Result<Brief, Refusal> {
     let sql = format!(
         "SELECT {BRIEF_COLUMNS} FROM academy.course_items i LEFT JOIN academy.course_assignments a ON a.item_id = i.id \
@@ -181,7 +162,6 @@ fn brief<C: GenericClient>(c: &mut C, item_id: &str, lock: bool) -> Result<Brief
     Ok(b)
 }
 
-/// `adminIn(sql, itemId)`.
 pub fn admin_in<C: GenericClient>(c: &mut C, item_id: &str) -> Result<Json, Refusal> {
     let b = brief(c, item_id, false)?;
     let n: i32 = cell(
@@ -215,12 +195,10 @@ pub fn admin_in<C: GenericClient>(c: &mut C, item_id: &str) -> Result<Json, Refu
     ]))
 }
 
-/// `adminView(itemId)`.
 pub fn admin_view(pool: &Store, item_id: &str) -> Result<Json, Refusal> {
     with_client(pool, |c| admin_in(c, item_id))
 }
 
-/// The brief as the staff calls take it.
 pub struct BriefInput<'a> {
     pub instructions: &'a str,
     pub points: &'a str,
@@ -229,7 +207,6 @@ pub struct BriefInput<'a> {
     pub file: &'a str,
 }
 
-/// `save(input)`.
 pub fn save(
     pool: &Store,
     item_id: &str,
@@ -277,7 +254,6 @@ pub fn save(
     })
 }
 
-/// `withdraw(input)`.
 pub fn withdraw(
     pool: &Store,
     item_id: &str,
@@ -303,8 +279,6 @@ pub fn withdraw(
     })
 }
 
-/// `learnerRow(sql, itemId, userId, lock)`: the item, its course and the caller's enrolment, refusing what the learner
-/// may not open. `now` is the clock `assertItemOpen` reads.
 pub fn learner_row<C: GenericClient>(
     c: &mut C,
     item_id: &str,
@@ -357,7 +331,6 @@ fn file_json(id: String, name: String, content_type: String, bytes: i64) -> Json
     ])
 }
 
-/// `viewOf(sql, row, userId)`.
 fn view_of<C: GenericClient>(
     c: &mut C,
     files: &Files<'_>,
@@ -464,7 +437,6 @@ fn view_of<C: GenericClient>(
     Ok(Json::Object(out))
 }
 
-/// `learnerView(input)`.
 pub fn learner_view(
     pool: &Store,
     files: &Files<'_>,
@@ -478,7 +450,6 @@ pub fn learner_view(
     })
 }
 
-/// `uploadFile(input)`.
 #[expect(
     clippy::too_many_arguments,
     reason = "the call's fields, as the TypeScript takes them"
@@ -601,7 +572,6 @@ pub fn upload_file(
     read(&created)
 }
 
-/// `submit(input)`: version `version` of the learner's hand-in.
 #[expect(
     clippy::too_many_arguments,
     reason = "the call's fields, as the TypeScript takes them"

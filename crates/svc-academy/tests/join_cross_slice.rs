@@ -1,16 +1,3 @@
-//! The assertions the slice PRs left "to another slice", through the door and each slice's own calls instead of seeded
-//! rows (`learning/customer.db.test.ts`, `learners/staff-enrolment.db.test.ts`, `release/access.db.test.ts`):
-//!
-//! - `myCompletions` and `admin.completionsByItem` (certificate and community slices) read what `markCurriculumComplete`
-//!   (learner slice) wrote.
-//! - `enrollCertPath`, `leaveCertPath` and `myEnrollments` (certificate slice), counted by `admin.enrolments` (learner
-//!   slice).
-//! - A full course: `admin.setCourseSeatCap` (authoring) closes `enrolCourse` (learner) to a learner, and
-//!   `admin.staffEnrol` (community) still seats one past it.
-//! - A prerequisite: `admin.setItemPrerequisites` (authoring) holds `markCurriculumComplete` and `itemRelease`
-//!   (learner) until the first item is complete.
-//!
-//! Figures are TEST values, not owner settings. Days are on the test clock (2030-01-01 onward).
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -38,7 +25,6 @@ fn path(v: &str) -> Json {
 }
 
 impl Run {
-    /// A learner change as `user`: its answer, or its refusal code.
     fn change_as(&self, user: &str, path: &str, input: &Json) -> Result<Json, String> {
         let answer = mutate(&self.door, user, &LEARNER, path, input);
         if answer.0 == 200 {
@@ -157,11 +143,8 @@ fn enrols_lists_leaves_with_history_replays_the_leave_and_counts_by_path() {
         ["2/1"]
     );
 
-    // `admin.enrolments` (learner slice) counts each enrolment made in the UTC window, by path, and names no account.
-    // An enrolment is stamped with the database's own `now()`, as `customer-store.ts` does, so the window is its day.
     run.change_as(OTHER, "enrollCertPath", &path("foundations"))
         .unwrap();
-    // `builder` has no published certificate, so its free course track is the enrolment (`enrolCourse`).
     run.change_as(
         THIRD,
         "enrolCourse",
@@ -296,7 +279,6 @@ fn a_full_course_refuses_a_learner_enrolling_themselves_and_staff_seat_one_past_
     );
     assert_eq!(s(event, "actorId"), STAFF);
     assert_eq!(s(event, "key"), format!("enrol:foundations:{OTHER}:1"));
-    // The learner the staff seated is enrolled; the one refused still is not.
     assert_eq!(enrol(THIRD).unwrap_err(), "academy.enrolment_closed");
     let repeat = run.staff(
         "admin.staffEnrol",
@@ -359,7 +341,6 @@ fn a_prerequisite_set_by_staff_holds_complete_until_the_first_item_is_complete()
     }
 }
 
-/// A visitor's read (no session, a region header), as the edge sends it.
 fn visit(run: &Run, path: &str, input: Option<&Json>) -> Json {
     data(&community_support::visitor(&run.door, path, input))
 }
@@ -390,9 +371,7 @@ fn a_featured_item_behind_a_prerequisite_leaves_the_hub_and_its_objectives_leave
             ),
         ]),
     );
-    // The curriculum slice's hub leaves out a chosen item a visitor could not open.
     assert_eq!(visit(&run, "publicHub", None), empty);
-    // The learner slice's public course keeps its syllabus and drops the gated lesson's objectives.
     let after = visit(&run, "publicCourse", Some(&course));
     assert_eq!(get(&after, "syllabus"), get(&before, "syllabus"));
     assert!(
@@ -430,9 +409,7 @@ fn a_certificate_exception_shows_in_the_grant_audit_with_who_and_why() {
     let first = except(reason);
     assert_eq!(s(&first, "approvedBy"), APPROVER);
     assert_eq!(s(&first, "grantedBy"), STAFF);
-    // A repeat answers with the first record.
     assert_eq!(except("TEST a different reason"), first);
-    // The learner slice's audit names the exception, its operator and its reason.
     let audit = run.staff_read(
         "admin.grantAudit",
         &Json::obj([("certificate", Json::str("foundations-v1"))]),
@@ -485,7 +462,6 @@ fn the_public_catalogue_lists_a_card_per_course_opens_one_and_refuses_what_is_no
     assert_eq!(syllabus, spine_slugs);
     assert_eq!(get(&course, "summary"), &Json::Null);
     assert_eq!(get(&course, "instructor"), &Json::Null);
-    // The certificate slice's published Foundations certificate names the course's certificate.
     let published = svc_academy::certs::catalog::for_path(
         "foundations",
         svc_academy::certs::catalog::production(),
@@ -500,7 +476,6 @@ fn the_public_catalogue_lists_a_card_per_course_opens_one_and_refuses_what_is_no
         );
         assert_eq!(refused(&answer).2, "academy.course_not_found", "{slug}");
     }
-    // Without the owner's video storage settings the public video list refuses (authoring's video slice).
     let bare = community_support::door(
         svc_academy::db::Store::Pool(run.db.pool()),
         Json::Object(Vec::new()),
@@ -573,7 +548,6 @@ fn the_outline_locks_an_item_behind_a_staff_prerequisite_until_complete_and_star
     assert!(strings(get(&after[2], "missing")).is_empty());
     assert_eq!(s(&run.outline(OTHER, &items[2])[2], "lock"), "prerequisite");
 
-    // Start course skips a first item a staff prerequisite now locks.
     run.prerequisites(&items[0], &[&items[2]]);
     run.change_as(
         OTHER,

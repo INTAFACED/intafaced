@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * TEST SHARDS — splits the whole test suite across N parallel jobs on main (and on run-everything PRs).
- *
- * Every workspace with a `test` script belongs to exactly one shard, except the few in SPLIT: each of those runs in
- * pieces, one shard per piece, through vitest's own `--shard=<k>/<m>`, which splits the package's test files so the
- * pieces together run every file once. The other packages are weighed by their measured test seconds in CI
- * (test-seconds.json) and packed largest first into the lightest of the remaining shards, so the split is deterministic
- * and a new package lands in a shard without anyone editing a list. Nothing is skipped: the shards together are the
- * same set `pnpm test` runs.
- *
- *   node tooling/ci/test-shards.mjs --shard 2/16          the turbo filters for shard 2 of 16, one per line
- *   node tooling/ci/test-shards.mjs --vitest-shard 2/16   the piece (`k/m`) shard 2 runs of its one package, or nothing
- *   node tooling/ci/test-shards.mjs --plan 16             every shard with its weight (for reading, not for CI)
- */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,36 +6,15 @@ import { fileURLToPath } from 'node:url';
 const GROUPS = ['apps', 'services', 'packages', 'tooling'];
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
-/**
- * How long each package's tests take in CI, measured (tooling/ci/test-seconds.json, written by test-seconds.mjs from
- * main's runs). The shards are packed by these seconds; a package not measured yet is weighed by its test files at the
- * measured packages' seconds per file. (Failure it prevents: packed by file count, svc-notify, svc-protocol and
- * svc-token each looked light but took 159 to 270 s alone, so their shards ran 210 to 220 s against about 100 for the
- * others; and the pieces of the split packages ran 200 to 285 s. Main runs 47800333767 to 47811734580, 7 Dec 2026, #14466.)
- */
 export function readSeconds(root = ROOT) {
   const file = join(root, 'tooling/ci/test-seconds.json');
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).seconds : {};
 }
 
-/**
- * The longest a shard's own tests should take. A package slower than this runs in pieces, one shard per piece, through
- * vitest's own `--shard=<k>/<m>`: as many pieces as it takes to bring each under it. Each Tests job also pays about
- * 100 s of setup before its tests, so this keeps a run-everything Tests job near 4 minutes.
- */
 export const PIECE_SECONDS = 150;
 
-/**
- * The most measured seconds the whole packages packed into one shard may sum to. They run three at once in their job
- * (`pnpm test --concurrency=3`), so a shard's wall time is less than its sum, but not by three: their vitest workers share
- * the runner's four cores. On 7 Dec 2026 a shard weighed 327 took 230 to 247 s of tests (svc-support and svc-execution,
- * weighed 117 and 78, took 185 and 173 s beside each other; CI run 47869550159, `Tests (3/30)` and `Tests a year ahead
- * (3/30)`), the slowest Tests job of the run, while a piece weighed near PIECE_SECONDS took 170 to 233 s. At one and a
- * half pieces, a whole shard ends with the pieces.
- */
 export const WHOLE_SHARD_SECONDS = Math.round(PIECE_SECONDS * 1.5);
 
-/** Packages too slow for one shard, and how many pieces each runs in, from their measured seconds. */
 export function splitOf(seconds, limit = PIECE_SECONDS) {
   const out = {};
   for (const [name, s] of Object.entries(seconds)) if (s > limit) out[name] = Math.ceil(s / limit);
@@ -70,10 +35,6 @@ function countTestFiles(dir) {
   return n;
 }
 
-/**
- * Every workspace that has a `test` script: { name, weight }, the weight its measured seconds (`seconds`), else its test
- * files at the measured packages' seconds per file.
- */
 export function testPackages(root = process.cwd(), seconds = readSeconds(root)) {
   const found = [];
   for (const g of GROUPS) {
@@ -96,22 +57,10 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
   return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? Math.round(p.files * perFile) }));
 }
 
-/**
- * Packages whose tests use none of the Tests job's services (Postgres, Redis, NATS, the chains, the JDK): a shard holding
- * only these starts no service container and skips the test-infra setup, about 27 s of each of its jobs (14 s starting
- * the containers, 13 s of test-infra on main run 48201293167). It still writes the same test environment
- * (tooling/ci/test-env.sh), so turbo's hashes match main's cache, and REQUIRE_POSTGRES and REQUIRE_EVM_CHAIN stay set: a
- * test that starts to probe Postgres or a chain then fails on the missing server, never skips.
- * The Customer app: its vitest suites probed nothing on main run 48201293167 (`Tests (13/34)`, infra-verdict: "Nothing
- * in this run probed Postgres or a chain"), and the only files of it that name the stack's addresses are Playwright
- * journeys (`tests/*.pw.mjs`), which `pnpm test` does not run (project-state#4566).
- */
 export const NO_SERVICES = new Set(['@intafaced/customer']);
 
-/** Whether a shard ({ names }) needs the Tests job's services: unless every package of it is in `free`. */
 export const needsServices = (shard, free = NO_SERVICES) => shard.names.some((name) => !free.has(name));
 
-/** Longest-processing-time packing: heaviest package first into the lightest shard. Deterministic. */
 export function plan(packages, count) {
   const shards = Array.from({ length: count }, () => ({ weight: 0, names: [] }));
   const order = [...packages].sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
@@ -124,10 +73,6 @@ export function plan(packages, count) {
   return shards;
 }
 
-/**
- * Every shard of a run-everything run, in order: the whole packages packed into the first shards, then one shard per
- * piece of each SPLIT package. A shard is { names, piece }: its packages (turbo filters) and, for a piece, `k/m`.
- */
 export function shardList(packages, count, split = SPLIT) {
   const pieces = packages
     .filter((p) => split[p.name])
@@ -142,12 +87,6 @@ export function shardList(packages, count, split = SPLIT) {
   return [...packed, ...pieces];
 }
 
-/**
- * How many shards a run-everything run takes: one per piece of each SPLIT package, and as few for the whole packages as
- * keep each at or under WHOLE_SHARD_SECONDS. Made from the measured seconds, so a refresh of test-seconds.json that moves
- * packages into or out of SPLIT moves the shard count with it. (Failure it prevents: a fixed count of 30 left the whole
- * packages four shards; a refresh that split two more packages would have left them two, of about 820 s each, #14586.)
- */
 export function shardCount(packages, split = SPLIT, limit = WHOLE_SHARD_SECONDS) {
   const pieces = Object.entries(split)
     .filter(([name]) => packages.some((p) => p.name === name))
@@ -158,12 +97,6 @@ export function shardCount(packages, split = SPLIT, limit = WHOLE_SHARD_SECONDS)
   return pieces + n;
 }
 
-/**
- * Problems with a set of shards against the packages `pnpm test` runs: a package in no shard, a whole package in two
- * shards, a split package whose pieces are not exactly 1/m to m/m each once, a piece shard holding more than its one
- * package, or a shard with no package (an empty filter list would run everything). Empty means the shards run every
- * package's tests exactly once.
- */
 export function coverage(list, packages) {
   const problems = [];
   const known = new Map(packages.map((p) => [p.name, p]));
@@ -210,7 +143,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const all = testPackages();
     const list = shardList(all, Number(m[2]));
     const problems = coverage(list, all);
-    // A SPLIT name that matches no package would quietly turn its pieces into whole-package shards.
     for (const name of Object.keys(SPLIT))
       if (!all.some((p) => p.name === name)) problems.push(`${name} is in SPLIT but has no test script`);
     if (problems.length) {

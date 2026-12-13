@@ -29,17 +29,6 @@ import { holderNameCheckInputSchema } from '@intafaced/contracts/identity';
 import { decryptDocument, encryptDocument } from '../kyc/document-crypto.js';
 import { FounderControlError, type FounderControls, type UserRow } from './founder-controls.js';
 
-/**
- * Staff edits of one customer's personal details (J-ops-console-04 #9, OPS-accounts-desk-02). A live founder applies
- * contact, address, occupation, income and business details at once, with a reason. Name, date of birth and tax number
- * are protected: an edit of them opens a compliance review and the record keeps the old values; the other founder passes
- * or rejects it, and only a pass applies the proposed values. One review is open per customer at a time.
- *
- * The details are PII, so identity keeps them encrypted under the KYC document key (`IDENTITY_KYC_DOC_KEY`); with the key
- * unset every door refuses `identity.details_unconfigured` and nothing is stored. The history keeps the fields, the people
- * and the reason, never a value, and request fingerprints are keyed hashes so a stored hash does not reveal a value.
- */
-
 type DetailsRefusal = Extract<CustomerDetailsResult, { outcome: 'refused' }>['code'];
 type Sealed = { ciphertext: Buffer; nonce: Buffer; key_id: string };
 type ReviewRow = Sealed & {
@@ -59,20 +48,12 @@ type ReviewRow = Sealed & {
 const PROTECTED: readonly CustomerDetailKey[] = CUSTOMER_PROTECTED_DETAIL_KEYS;
 const proposedSchema = customerDetailsSchema.pick({ legalName: true, dateOfBirth: true, taxNumber: true }).partial().strict();
 
-export const EMPTY_CUSTOMER_DETAILS: CustomerDetails = customerDetailsSchema.parse(
+const EMPTY_CUSTOMER_DETAILS: CustomerDetails = customerDetailsSchema.parse(
   Object.fromEntries(CUSTOMER_DETAIL_KEYS.map((key) => [key, null])),
 );
 
-/** Latin letters NFKD leaves whole, spelled as their usual ASCII stand-ins. */
 const LATIN_FOLD: Readonly<Record<string, string>> = { ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', æ: 'ae', œ: 'oe', ß: 'ss', ı: 'i' };
 
-/**
- * A name as the own-name rule compares it: compatibility-decomposed, accents dropped from Latin letters only (in other
- * scripts a mark can be a vowel, so it stays), lower case, the Latin letters NFKD keeps whole folded (ø o, ß ss, æ ae),
- * every dash, apostrophe, full stop and comma read as a space, and runs of space collapsed. The words and their order
- * still count, so "Anna-Lena Müller" matches "anna lena muller" and not "Müller Anna-Lena". Exact after this, never
- * fuzzy: a looser tolerance is an owner decision the rule does not have yet.
- */
 export function holderNameKey(name: string): string {
   return name
     .normalize('NFKD')
@@ -96,11 +77,6 @@ export class CustomerDetailsDesk {
     return encryptDocument(this.key!, Buffer.from(JSON.stringify(value), 'utf8'));
   }
 
-  /**
-   * Opens a stored row. A row sealed under another key id, one the key no longer opens (a rotated or wrong
-   * `IDENTITY_KYC_DOC_KEY`), or one that no longer parses refuses `identity.details_unreadable`: the record is not
-   * guessed at and nothing is written over it.
-   */
   private unseal<T>(row: Sealed, schema: { parse(value: unknown): T }): T {
     try {
       if (row.key_id !== 'v1') throw new Error('unknown key id');
@@ -115,9 +91,7 @@ export class CustomerDetailsDesk {
   }
 
   private requireKey(): void {
-    if (!this.key)
-      // The message is the code, so the console names it: the KYC document key (IDENTITY_KYC_DOC_KEY) is unset.
-      throw new FounderControlError('identity.details_unconfigured', 'identity.details_unconfigured');
+    if (!this.key) throw new FounderControlError('identity.details_unconfigured', 'identity.details_unconfigured');
   }
 
   private async read(tx: Queryable, userId: string): Promise<{ version: string; details: CustomerDetails }> {
@@ -153,7 +127,6 @@ export class CustomerDetailsDesk {
     });
   }
 
-  /** Runs one write door: refusals, the request-id replay and the event row are the same for an edit and a decision. */
   private async step(
     context: Context,
     targetId: string,
@@ -190,8 +163,6 @@ export class CustomerDetailsDesk {
           reviewId,
           code,
         });
-      // A caller who is not a live founder, or a desk without its key, is answered and leaves no row: the history is the
-      // founders' record of real attempts, and nobody else may write into it.
       if (founder.refusal) return refused(founder.refusal);
       if (!this.key) return refused('identity.details_unconfigured');
       const hash = this.fingerprint(founder.actorId, request.input);
@@ -219,10 +190,6 @@ export class CustomerDetailsDesk {
     });
   }
 
-  /**
-   * Change details. Open details apply at once; protected ones open a review and change nothing yet. An edit names the
-   * version it read; values equal to the record's are no change.
-   */
   async edit(context: Context, raw: CustomerDetailsEditInput): Promise<CustomerDetailsResult> {
     const input = customerDetailsEditInputSchema.parse(raw);
     input.requestId = input.requestId.toLowerCase();
@@ -238,7 +205,6 @@ export class CustomerDetailsDesk {
         if (target.archived_at !== null) return finish(refused('identity.account_archived'));
         const guarded = fields.filter((key) => PROTECTED.includes(key));
         if (guarded.length > 0 && guarded.length < fields.length) return finish(refused('identity.details_mixed_edit'));
-        // Evidence belongs to a review; an open edit with documents is not one.
         if (guarded.length === 0 && documentIds.length > 0) return finish(refused('identity.details_mixed_edit'));
         const current = await this.read(tx, input.userId);
         if (current.version !== input.expectedVersion)
@@ -301,10 +267,6 @@ export class CustomerDetailsDesk {
     );
   }
 
-  /**
-   * The other founder passes or rejects an open review of the named customer. A pass applies the proposed values; a reject
-   * changes nothing. A review of anyone else reads as not found, after the same founder check as every other attempt.
-   */
   async decide(context: Context, raw: CustomerDetailDecisionInput): Promise<CustomerDetailsResult> {
     const input = customerDetailDecisionInputSchema.parse(raw);
     input.requestId = input.requestId.toLowerCase();
@@ -357,7 +319,6 @@ export class CustomerDetailsDesk {
     );
   }
 
-  /** The record as it stands, with its open review if any; null when identity has no such customer. */
   async state(context: Context, raw: { userId: string }): Promise<CustomerDetailsState | null> {
     const userId = customerDetailsLookupInputSchema.parse(raw).userId.toLowerCase();
     return this.controls.founderStep(context, userId, async (tx, founder) => {
@@ -376,13 +337,6 @@ export class CustomerDetailsDesk {
     });
   }
 
-  /**
-   * The own-name rule (P-ads-merchant-18): is `name` this account's verified legal name? Only the outcome leaves identity.
-   * The legal name is verified because a change to it applies only when the other founder passes its compliance review.
-   * Null when identity has no such account; a frozen, closed or archived one is `inactive`. No row, or a row with no legal
-   * name, is `unverified`; an unset key is `unconfigured`; a row the key cannot open refuses `identity.details_unreadable`.
-   * The answer's userId is lower case. Read-only: no founder, no row written.
-   */
   async holderNameCheck(raw: HolderNameCheckInput): Promise<HolderNameCheck | null> {
     const input = holderNameCheckInputSchema.parse(raw);
     const userId = input.userId.toLowerCase();
@@ -391,7 +345,6 @@ export class CustomerDetailsDesk {
         FROM users u LEFT JOIN customer_details d ON d.user_id = u.id
        WHERE u.id = ${userId}`;
     if (!row) return null;
-    // A frozen, closed or archived account takes no new destination, whatever its name.
     if (!row.live) return { userId, outcome: 'inactive' };
     if (!this.key) return { userId, outcome: 'unconfigured' };
     const legalName = row.ciphertext ? this.unseal(row as Sealed, customerDetailsSchema).legalName : null;
@@ -400,7 +353,6 @@ export class CustomerDetailsDesk {
     return { userId, outcome: holderNameKey(input.name) === verified ? 'match' : 'mismatch' };
   }
 
-  /** The customer's reviews, newest first. */
   async reviews(context: Context, raw: { userId: string; limit: number }): Promise<CustomerDetailReview[]> {
     const input = customerDetailsHistoryInputSchema.parse(raw);
     const userId = input.userId.toLowerCase();
@@ -413,7 +365,6 @@ export class CustomerDetailsDesk {
     });
   }
 
-  /** Every edit and decision attempt, newest first: fields, people and reason, never a value. */
   async history(context: Context, raw: { userId: string; limit: number }): Promise<CustomerDetailsResult[]> {
     const input = customerDetailsHistoryInputSchema.parse(raw);
     const userId = input.userId.toLowerCase();

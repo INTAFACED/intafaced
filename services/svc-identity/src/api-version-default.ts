@@ -1,8 +1,3 @@
-/**
- * The account default API version (DV-versioning-01, J-developer-16 #5). One row per account in
- * `identity.api_version_defaults`; no row is "not set". svc-edge reads it from the key exchange and applies it to an
- * API-key call that sends no `intafaced-version` header.
- */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { Context } from '@intafaced/contracts';
@@ -39,12 +34,10 @@ export class ApiVersionDefaults {
     return view(rows[0]);
   }
 
-  /** The default the key exchange carries: a version the API still implements, else null. */
   async versionOf(userId: string): Promise<ApiVersion | null> {
     return parseApiVersion((await this.get(userId)).version);
   }
 
-  /** Sets the default. The same value again writes nothing and answers `changed: false`. */
   async set(userId: string, value: string): Promise<ApiVersionDefault & { changed: boolean }> {
     const version = parseApiVersion(value);
     if (!version) {
@@ -78,7 +71,6 @@ const refusal: RefusalOf = (err) =>
       }
     : undefined;
 
-/** The signed-in person. A key is a delegate: like every key-management call, this one needs a session. */
 function sessionOwner(ctx: Context): string {
   if (!ctx.principal) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in first' });
   if (ctx.principal.kid) {
@@ -90,7 +82,6 @@ function sessionOwner(ctx: Context): string {
   return ctx.principal.userId;
 }
 
-/** `developer.apiVersion.get` / `set`, mounted from their records (`@intafaced/contracts/identity-api-version-procedures`). */
 export function createApiVersionRouter(defaults: ApiVersionDefaults) {
   return mountRecords(
     IDENTITY_API_VERSION_PROCEDURES,

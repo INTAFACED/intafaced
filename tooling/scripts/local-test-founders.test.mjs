@@ -1,7 +1,3 @@
-/**
- * Guard and vault selection for the local test stack founder pair.
- * Nothing here starts a service. Run: node --test tooling/scripts/local-test-founders.test.mjs
- */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -283,7 +279,6 @@ function fakeEdge(outbox) {
     if (proc === 'me') return reply({ userId: user.id, emailVerified: user.emailVerified === true });
     if (proc === 'auth.requestEmailConfirmation') {
       if (user.mailDown) return reply({ accepted: true });
-      // Identity "mails" the link to the stack's outbox file; only the token in it confirms the address.
       user.confirmToken = `ct-${user.id}`;
       appendFileSync(
         outbox,
@@ -292,7 +287,6 @@ function fakeEdge(outbox) {
       return reply({ accepted: true });
     }
     if (proc === 'auth.confirmEmail') {
-      // The shared tRPC formatter sends identity's typed code in data.cause, with prose in the message.
       if (body.token !== user.confirmToken)
         return {
           status: 400,

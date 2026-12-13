@@ -20,6 +20,7 @@ test.describe.configure({ mode: 'default' });
 
 test(`${J} #1 opens the strategy and starts a paper run with starting cash left blank: a refusal naming the cash; nothing starts`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(15 * 60_000);
   const who = await signUp(page, 'jp');
@@ -55,6 +56,8 @@ test(`${J} #1 opens the strategy and starts a paper run with starting cash left 
   await expect(refusal).toHaveAttribute('data-input', 'cash');
   await expect(refusal).toHaveAttribute('data-code', 'quant.paper_cash_unset');
   await expect(refusal).toContainText('Starting cash: starting cash is unset; no amount is assumed. Nothing was started.');
+  // The step's picture is the refusal beside the cash, before the reload shows the strategy with no run.
+  await stepPicture();
   await page.reload();
   await expect(paper.getByText('This strategy has no paper run yet.')).toBeVisible();
   await expect(runRows(paper)).toHaveCount(0);

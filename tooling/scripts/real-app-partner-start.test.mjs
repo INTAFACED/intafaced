@@ -1,7 +1,3 @@
-// The TEST partner bank's starts survive a svc-bank restart (apps/customer/tests/real-app/partner-start.mjs): every
-// testPartner.set and testPartner.fund a journey file made is sent again, in order, after the file restarts svc-bank,
-// and before its next request. Failure it prevents: #8392 `0822ed95`, J-bank-01 #3 and #7 read "0 USDT" where 100 was
-// paid in, because the restart emptied the TEST partner's in-process book. Every value here is fake.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { beforeRequest, noteResponse, noteStackTool, partnerDue, partnerFile } from '../../apps/customer/tests/real-app/partner-start.mjs';
@@ -17,7 +13,6 @@ const post = (token, body) => ({
   body: JSON.stringify(body),
 });
 
-/** A fake partner process: what it holds, emptied by `restart`, and every request it was sent. */
 function fakeBank() {
   const sent = [];
   let book = new Map();
@@ -32,7 +27,6 @@ function fakeBank() {
   return { sent, send, book: () => book, restart: () => (book = new Map()) };
 }
 
-/** A journey's own request, through the wrapper's order: the starts first when due, then the request, then the note. */
 async function request(bank, url, init) {
   const due = beforeRequest(bank.send);
   if (due) await due;
@@ -60,7 +54,6 @@ test('a svc-bank restart puts back each start the file made, in order and as the
   assert.equal(partnerDue(), true);
   bank.sent.length = 0;
   await request(bank, `${EDGE}/api/bank/trpc/spaces.list`, { method: 'GET', headers: {} });
-  // A fresh sign-in from the same body, then the set and the fund, then the journey's own read.
   assert.deepEqual(
     bank.sent.map((s) => s.url),
     [LOGIN, SET, FUND, `${EDGE}/api/bank/trpc/spaces.list`],
@@ -129,7 +122,6 @@ test("one person's set and fund on two sessions both come back; another person's
   partnerFile('J-fake-07.pw.mjs');
   const bank = fakeBank();
   const loginAs = (identifier) => ({ method: 'POST', headers: {}, body: JSON.stringify({ identifier }) });
-  // Each sign-in answers its own token, as identity does.
   let n = 0;
   const send = bank.send;
   bank.send = async (url, init) =>

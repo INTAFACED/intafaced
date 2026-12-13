@@ -43,7 +43,6 @@ function Result({ answer }: { answer: { tone: 'ok' | 'warn'; text: string } | nu
   );
 }
 
-/** One action on one held send: a single button or a single text field with a button. */
 export function HoldRowActions({ sendId, canRelease, hasProof }: { sendId: string; canRelease: boolean; hasProof: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -126,7 +125,6 @@ export function HoldRowActions({ sendId, canRelease, hasProof }: { sendId: strin
   );
 }
 
-/** Place a hold on a send that has not been debited. The key stays until the hold is stored, so a lost reply can be sent again. */
 export function PlaceHold() {
   const router = useRouter();
   const [sendId, setSendId] = useState('');

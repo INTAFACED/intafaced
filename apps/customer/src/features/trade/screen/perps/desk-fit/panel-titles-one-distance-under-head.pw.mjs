@@ -1,8 +1,3 @@
-// Issue 14361, the redesign's workspace picture S01, in a production build on the demo world (perps-fit.playwright.config.mjs):
-// on Trade every panel's title sits the same distance under its head, 16 px, in the pane's type (21 px at 400): the
-// account's, the markets list's, the recent orders' and the positions'. The positions' title is a plain title like the
-// others, its lists' tabs under it on one line, every tab whole. The secondary keys are filled, with no edge: the account's Deposit and a position's
-// Close key. Checked at 1710x985 and 1440x900.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 

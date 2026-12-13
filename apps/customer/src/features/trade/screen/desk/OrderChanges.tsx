@@ -12,10 +12,6 @@ import { dayTime } from './time';
 
 type State = { status: 'idle' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rows: OrderChange[] };
 
-/**
- * What was changed on one order, read when the person opens it (the kit's `Fold`, the page's own disclosure, so it opens in place). An
- * unchanged order says so; a failed read says so.
- */
 export function OrderChanges({ orderId, tick }: { orderId: string; tick?: string }) {
   const { t } = deskCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -24,7 +20,6 @@ export function OrderChanges({ orderId, tick }: { orderId: string; tick?: string
   const [state, setState] = useState<State>({ status: 'idle' });
 
   const reads = useRef(latestOnly()).current;
-  // An answer that lands after the order's row has gone is dropped.
   const mounted = useMounted();
 
   async function load(open: boolean) {

@@ -1,9 +1,5 @@
 import { renderToString } from 'react-dom/server';
 import { beforeAll, expect, it, vi } from 'vitest';
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('@intafaced/ui/lit', async (original) => {
   const real = await original<typeof import('@intafaced/ui/lit')>();
   return { ...real, useToast: () => ({ add: () => '', close: () => {} }) };
@@ -49,8 +45,6 @@ beforeAll(() => {
 
 it('shows every bill step with the set-up controls off until a biller is found', () => {
   const out = renderToString(<BillsCard />);
-  // Nothing is claimed before the bank answers: the reason shows once a search says no biller directory is connected
-  // (J-bank-06 #5 drives that in the running app, then the partner's billers).
   expect(out).not.toContain('Bill pay isn’t connected');
   for (const step of ['Choose a biller', 'Enter the bill reference', 'Enter the amount', 'Review and pay', 'Follow the status'])
     expect(out).toContain(step);

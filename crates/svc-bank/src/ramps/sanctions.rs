@@ -1,13 +1,8 @@
-//! The owner's destination sanctions list (`ramps/sanctions-list.ts`): `BANK_DESTINATION_SANCTIONS`, a comma-separated
-//! list of `<network>:<address>` (`*` for every network). Blank, unset or unreadable refuses every save and send
-//! (`bank.destination_sanctions_unset`); nothing here supplies entries. Matched as the fraud list matches.
-
 use crate::errors::Refusal;
 use crate::partner::refuse;
 
 use super::refs::{ANY_NETWORK, address_key, js_trim, network_key};
 
-/// `SanctionsCheck`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Check {
     Unset,
@@ -15,7 +10,6 @@ pub enum Check {
     Clear,
 }
 
-/// `readSanctionsList`: the entries, or `None` when unset, blank or unreadable.
 pub fn read(raw: Option<&str>) -> Option<Vec<(String, String)>> {
     let raw = raw?;
     if js_trim(raw).is_empty() {
@@ -42,12 +36,10 @@ fn match_in(list: &[(String, String)], network: Option<&str>, r: &str) -> Check 
     if hit { Check::Listed } else { Check::Clear }
 }
 
-/// `destinationSanctions(...).check`: the list read from `raw` at each check.
 pub fn check(raw: Option<&str>, network: Option<&str>, r: &str) -> Check {
     read(raw).map_or(Check::Unset, |list| match_in(&list, network, r))
 }
 
-/// `sanctionsRefusal`: the refusal for a save or a send to `r` on `network`, or none while the address is clear.
 pub fn refusal(raw: Option<&str>, network: Option<&str>, r: &str) -> Option<Refusal> {
     match check(raw, network, r) {
         Check::Unset => Some(refuse(
@@ -62,7 +54,6 @@ pub fn refusal(raw: Option<&str>, network: Option<&str>, r: &str) -> Option<Refu
     }
 }
 
-/// `assertNotSanctioned`.
 pub fn assert_clear(raw: Option<&str>, network: Option<&str>, r: &str) -> Result<(), Refusal> {
     refusal(raw, network, r).map_or(Ok(()), Err)
 }

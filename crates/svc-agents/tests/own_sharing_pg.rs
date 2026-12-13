@@ -1,13 +1,3 @@
-//! The own-sharing slice through the door, on a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a
-//! server whose admin database name ends in `_test`), each test in its own throwaway database migrated by the crate's
-//! own runner. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported case for case from `services/svc-agents/src/own/`: the "own agent identity" block of `identity.test.ts`; the
-//! "account access" block of `access.test.ts`, through own-controls' `own.policy.check` and `own.policy.forService`,
-//! which meet this slice's access gate first (the trade-draft case is in `own_runs_pg.rs`); the "own agent sharing" block of
-//! `publishing.test.ts`; the sharing cases of `memory.test.ts`; and `self-freeze.test.ts` #1, #4, and #2 and failing
-//! closed with this slice's and own-controls' calls (own-runs' rows are written in SQL; its own halves, the trade draft
-//! and its schedules, triggers and sessions while frozen, are `own_runs_pg.rs` and `own_automation_pg.rs`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -55,7 +45,6 @@ const SUB_B: &str = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const FREEZE_ID: &str = "f0f0f0f0-0000-4000-8000-000000000001";
 const SINCE: &str = "2026-11-17T10:00:00.000Z";
 
-/// `createFixtureSupportDesk({ accounts })`: identity's projection of each account named, the rest unread.
 struct Accounts(Vec<(&'static str, &'static str)>);
 
 impl SupportDesk for Accounts {
@@ -85,7 +74,6 @@ fn active() -> Accounts {
     ])
 }
 
-/// `MemorySelfFreezeRead`: the people frozen, and identity that can be taken down.
 #[derive(Default)]
 struct Freeze {
     frozen: Vec<&'static str>,
@@ -183,7 +171,6 @@ fn fresh() -> Option<TestDb> {
     Some(db)
 }
 
-/// `callerFor(userId, scopes)`: a signed principal.
 fn caller(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     let fields = vec![
         ("sub", Json::str(user)),
@@ -261,7 +248,6 @@ fn data(answer: &(u16, Json)) -> Json {
         .unwrap()
 }
 
-/// `rejects.toMatchObject({ code, message })`.
 fn refused(answer: &(u16, Json)) -> (String, String) {
     assert_ne!(answer.0, 200, "not refused: {}", answer.1.compact());
     let e = answer.1.get("error").unwrap();
@@ -310,7 +296,6 @@ fn iso_ms(text: &str) -> i64 {
     service_kit::time::js_date(text).unwrap().0
 }
 
-/// `person.own.create({ template: 'service-starter', ... })`: the agent's id and its tools.
 fn starter(d: &AgentsDoor, who: &[(String, String)], key: &str) -> (String, Json) {
     let agent = data(&mutate(
         d,
@@ -330,10 +315,6 @@ fn pool(db: &TestDb) -> service_kit::pg::Pool {
         Store::Down(m) => panic!("{m}"),
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-// own agent identity (identity.test.ts)
-// ---------------------------------------------------------------------------------------------------------------------
 
 #[test]
 fn a_blank_lifetime_issues_nothing() {
@@ -387,7 +368,6 @@ fn issues_the_agent_its_own_token_its_owner_its_tools_as_scopes_its_expiry_the_c
         data(&query(&d, "own.identity.get", &by_id(&id), &me)),
         obj(&[("token", token.clone())])
     );
-    // Only the hash is kept.
     let stored: String = db
         .client()
         .query_one("SELECT token_hash FROM agents.own_agent_tokens", &[])
@@ -506,7 +486,6 @@ fn a_frozen_closed_or_unread_owner_makes_the_token_fail() {
             "agents.identity.owner_unread".to_owned()
         )
     );
-    // No desk wired at all reads unread too.
     let unwired = door(
         &db,
         Build {
@@ -521,7 +500,6 @@ fn a_frozen_closed_or_unread_owner_makes_the_token_fail() {
             "agents.identity.owner_unread".to_owned()
         )
     );
-    // Nor can a frozen, closed or unread owner issue a new one; the token already issued stays the latest, unrevoked.
     let before = data(&query(&issuer, "own.identity.get", &by_id(&id), &me));
     for (accounts, code) in [
         (vec![(USER, "frozen")], "agents.identity.owner_frozen"),
@@ -655,10 +633,6 @@ fn deleting_the_draft_deletes_its_tokens() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// account access (access.test.ts, J-agents-08 #2)
-// ---------------------------------------------------------------------------------------------------------------------
-
 fn grant_of(id: &str, subs: &[&str], ends_in_days: Option<&str>, grant_key: &str) -> Json {
     obj(&[
         ("id", Json::str(id)),
@@ -701,7 +675,6 @@ fn grants(d: &AgentsDoor, who: &[(String, String)], id: &str) -> Vec<Json> {
     )
 }
 
-/// `person.own.policy.check({ id, action: 'place_order', account })`.
 fn check(d: &AgentsDoor, who: &[(String, String)], id: &str, account: &str) -> (u16, Json) {
     query(
         d,
@@ -740,7 +713,6 @@ fn policy_add(
     )
 }
 
-/// A service, signed as itself, asking the gate for the person (`trade.own.policy.forService`).
 fn for_service(d: &AgentsDoor, service: &str, user: &str, id: &str, account: &str) -> (u16, Json) {
     let input = obj(&[
         ("userId", Json::str(user)),
@@ -815,10 +787,8 @@ fn access_to_sub_account_a_only_a_tool_naming_b_is_refused_one_naming_a_passes_t
         forbidden("agents.access_account_denied")
     );
     assert_eq!(outcome(&check(&d, &me, &id, &a)), "no_rule");
-    // The rules still decide after access: a deny on every account refuses A too.
     data(&policy_add(&d, &me, &id, "deny", "place_order", "all"));
     assert_eq!(message(&check(&d, &me, &id, &a)), "agents.policy_denied");
-    // A deny on main does not reach a sub-account.
     let (other, _) = starter(&d, &me, "access:a-only:other");
     data(&mutate(
         &d,
@@ -964,7 +934,6 @@ fn an_empty_or_malformed_grant_is_refused_and_grants_nothing() {
         message(&mutate(&d, "own.access.grant", &nobody, &me)),
         "agents.access_request_invalid"
     );
-    // The same sub-account named twice is malformed too.
     assert_eq!(
         message(&mutate(
             &d,
@@ -1012,7 +981,6 @@ fn svc_trade_asks_the_same_gate_for_the_person_a_passes_b_and_another_persons_ag
         refused(&for_service(&d, "svc-bank", USER, &id, &a)).0,
         "FORBIDDEN"
     );
-    // The person's own session is not a service: it asks through own.policy.check instead.
     let input = obj(&[
         ("userId", Json::str(USER)),
         ("id", Json::str(id.clone())),
@@ -1054,10 +1022,6 @@ fn only_the_person_grants_access_another_person_reaches_no_agent_and_a_token_tha
     );
     assert!(grants(&d, &me, &id).is_empty());
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-// own agent sharing (publishing.test.ts) and privacy and sharing (memory.test.ts, J-agents-09 #6)
-// ---------------------------------------------------------------------------------------------------------------------
 
 fn helper(d: &AgentsDoor, who: &[(String, String)], key: &str) -> String {
     let (id, _) = starter(d, who, key);
@@ -1109,7 +1073,6 @@ fn adds_one_active_person_as_co_owner_once_a_group_the_owner_a_frozen_or_unread_
         message(&add("44444444-4444-4444-8444-444444444444", &me)),
         "agents.own.co_owner_unread"
     );
-    // A business named by its bare id is a group too.
     let business = "55555555-5555-4555-8555-555555555555";
     db.client()
         .execute(
@@ -1146,7 +1109,6 @@ fn adds_one_active_person_as_co_owner_once_a_group_the_owner_a_frozen_or_unread_
             ("state", Json::str("draft")),
         ])])
     );
-    // A co-owner cannot add co-owners to an agent that is not theirs.
     assert_eq!(refused(&add(FROZEN, &them)).0, "NOT_FOUND");
     data(&mutate(
         &d,
@@ -1244,18 +1206,11 @@ fn an_agent_with_no_co_owner_has_no_one_to_share_with() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// the owner's own freeze (self-freeze.test.ts, J-wallet-13)
-// ---------------------------------------------------------------------------------------------------------------------
-
 struct Equipped {
     id: String,
     secret: String,
 }
 
-/// `equip`: one agent of the person's with every permission svc-agents keeps, and one scheduled run of each kind.
-/// This slice's and own-controls' are made through the door; the other slices' rows (the Navigator's binding,
-/// schedules, triggers and runs) are written as their calls would write them.
 fn equip(db: &TestDb, d: &AgentsDoor, user: &str) -> Equipped {
     let who = person(user);
     let id = helper(d, &who, &format!("freeze:{user}"));
@@ -1316,14 +1271,12 @@ fn equip(db: &TestDb, d: &AgentsDoor, user: &str) -> Equipped {
         &[&id, &user, &format!("trig:{user}")],
     )
     .unwrap();
-    // An occurrence a worker claimed and has not run yet.
     c.execute(
         "INSERT INTO agents.own_agent_auto_runs (run_key, agent_id, owner_id, source, source_id, ordinal, due_at)
          VALUES ($1::text, $2::text::uuid, $3::text, 'schedule', $4::text::uuid, 99, now())",
         &[&format!("agents:schedule:{schedule}:99"), &id, &user, &schedule],
     )
     .unwrap();
-    // A session's background run that is going on, and a background test run of the agent.
     let session: String = c
         .query_one(
             "INSERT INTO agents.agent_sessions (user_id, agent_id, guardrail, guardrail_version)
@@ -1351,7 +1304,6 @@ fn consent(id: &str, class: &str) -> Json {
     obj(&[("id", Json::str(id)), ("dataClass", Json::str(class))])
 }
 
-/// `live`: what svc-agents keeps live for one person, each kind of permission and scheduled run, counted.
 fn live(db: &TestDb, user: &str) -> [i64; 9] {
     let n = |sql: &str| -> i64 { db.client().query_one(sql, &[&user]).unwrap().get(0) };
     [
@@ -1409,8 +1361,6 @@ fn rows(db: &TestDb, sql: &str) -> Vec<Vec<Option<String>>> {
         .collect()
 }
 
-/// J-support-public-20 #7: a support agent's account freeze revokes and stops the same things as the owner's own, only
-/// the customer's, once per freeze, leaving the support code on what it stopped.
 #[test]
 fn a_support_account_freeze_revokes_and_stops_everything_of_the_customers_nothing_of_anothers_once()
 {
@@ -1442,8 +1392,6 @@ fn a_support_account_freeze_revokes_and_stops_everything_of_the_customers_nothin
     assert_eq!(live(&db, OTHER), ALL_LIVE);
 }
 
-/// J-ops-console-04 #1: a founder's account freeze on the console revokes and stops the same things as the owner's own,
-/// only the customer's, once per freeze, leaving the staff code on what it stopped.
 #[test]
 fn a_staff_account_freeze_revokes_and_stops_everything_of_the_customers_nothing_of_anothers_once() {
     let Some(db) = fresh() else { return };
@@ -1488,7 +1436,6 @@ fn the_freeze_event_revokes_and_stops_everything_of_the_persons_nothing_of_anoth
     assert!(!repeated);
     assert_eq!(live(&db, USER), NONE_LIVE);
     assert_eq!(live(&db, OTHER), ALL_LIVE);
-    // The scheduled occurrence settled as skipped by the freeze; the test run stopped with the freeze's code.
     let user = format!("'{USER}'");
     assert_eq!(
         rows(
@@ -1522,7 +1469,6 @@ fn the_freeze_event_revokes_and_stops_everything_of_the_persons_nothing_of_anoth
         ),
         [[Some("paused".to_owned())]]
     );
-    // The agent's token is revoked; the other person's still answers.
     let call = |secret: &str| {
         mutate(
             &d,
@@ -1588,7 +1534,6 @@ fn the_freeze_event_revokes_and_stops_everything_of_the_persons_nothing_of_anoth
         other => panic!("{other:?}"),
     };
     assert_eq!(keys, want);
-    // Delivered again, and again after a restart: the freeze's own record stands between it and a second change.
     for _ in 0..2 {
         let (again, repeated) = on_self_freeze_applied(&pool(&db), &payload()).unwrap();
         assert!(repeated);
@@ -1610,7 +1555,6 @@ fn after_the_lift_nothing_comes_back_by_itself_the_person_grants_each_permission
     let me = person(USER);
     let Equipped { id, .. } = equip(&db, &d, USER);
     on_self_freeze_applied(&pool(&db), &payload()).unwrap();
-    // Lifted: identity reads open again (this door's reader). What the freeze revoked or stopped stays so.
     assert_eq!(live(&db, USER), NONE_LIVE);
     let consents = items(&data(&query(&d, "own.consents.list", &by_id(&id), &me)));
     assert!(!consents.is_empty());
@@ -1622,7 +1566,6 @@ fn after_the_lift_nothing_comes_back_by_itself_the_person_grants_each_permission
     let latest = data(&query(&d, "own.identity.get", &by_id(&id), &me));
     assert_eq!(s(latest.get("token").unwrap(), "state"), "revoked");
     assert!(grants(&d, &me, &id).is_empty());
-    // Granting again works, and only what the person grants is live.
     data(&mutate(
         &d,
         "own.consents.grant",
@@ -1669,7 +1612,6 @@ fn while_frozen_a_new_key_the_agents_token_and_an_access_grant_are_each_refused_
     );
     let (me, them) = (person(USER), person(OTHER));
     let frozen = ("FORBIDDEN".to_owned(), OWNER_FROZEN_SELF.to_owned());
-    // A new key for the agent, and the agent's existing token used (even before the event reached svc-agents).
     assert_eq!(
         refused(&mutate(&d, "own.identity.issue", &by_id(&id), &me)),
         frozen
@@ -1683,7 +1625,6 @@ fn while_frozen_a_new_key_the_agents_token_and_an_access_grant_are_each_refused_
         )),
         frozen
     );
-    // Permission changes that give an agent more.
     assert_eq!(
         refused(&mutate(
             &d,
@@ -1709,7 +1650,6 @@ fn while_frozen_a_new_key_the_agents_token_and_an_access_grant_are_each_refused_
         refused(&mutate(&d, "own.policy.require", &require, &me)),
         frozen
     );
-    // What only narrows still works while frozen: a deny rule and a revoke.
     data(&policy_add(&d, &me, &id, "deny", "place_order", "all"));
     data(&mutate(
         &d,
@@ -1717,7 +1657,6 @@ fn while_frozen_a_new_key_the_agents_token_and_an_access_grant_are_each_refused_
         &consent(&id, "market_data"),
         &me,
     ));
-    // Nothing was granted or issued.
     let mut narrowed = before;
     narrowed[1] -= 1;
     assert_eq!(live(&db, USER), narrowed);
@@ -1727,7 +1666,6 @@ fn while_frozen_a_new_key_the_agents_token_and_an_access_grant_are_each_refused_
         )),
         1
     );
-    // Another person is not frozen by it.
     let (theirs, _) = starter(&d, &them, "freeze:other:fresh");
     data(&mutate(
         &d,
@@ -1795,9 +1733,6 @@ fn fails_closed_identity_down_or_no_freeze_read_wired_refuses_every_one_owner_fr
     assert_eq!(live(&db, USER), before);
 }
 
-/// The `selfFreezeApplied` consumer the binary runs, end to end over a stand-in JetStream: the first delivery applies the
-/// freeze and its ack is lost, so JetStream delivers it again; the second changes nothing and is acked. A delivery the
-/// database refuses is nak'd, never acked, and records nothing.
 #[test]
 fn the_freeze_consumer_applies_once_acks_after_the_commit_and_a_redelivery_changes_nothing() {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -1847,7 +1782,6 @@ fn the_freeze_consumer_applies_once_acks_after_the_commit_and_a_redelivery_chang
             )
         });
         server.until(Duration::from_secs(20), |s| !s.acks.is_empty());
-        // A worked and acked delivery does not come again.
         std::thread::sleep(Duration::from_millis(400));
         {
             let s = server.state.lock().unwrap();
@@ -1866,7 +1800,6 @@ fn the_freeze_consumer_applies_once_acks_after_the_commit_and_a_redelivery_chang
         assert_eq!(live(&db, USER), NONE_LIVE);
         assert_eq!(live(&db, OTHER), ALL_LIVE);
 
-        // A freeze id Postgres refuses: nak'd for redelivery, never acked, nothing recorded.
         let bad = obj(&[
             ("userId", Json::str(OTHER)),
             ("freezeId", Json::str("not-a-uuid")),

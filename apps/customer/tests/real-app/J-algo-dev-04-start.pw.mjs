@@ -223,6 +223,7 @@ test(`${J} #3 retries the start dialog after a lost reply: the same run, not a s
 
 test(`${J} #4 chooses an outside data feed: the notice that this needs an outside market feed and is switched off in this build, with no run row`, async ({
   page,
+  stepPicture,
 }) => {
   const { account: who, strategyId } = state();
   const runs = 2 + leftRuns().length;
@@ -239,6 +240,8 @@ test(`${J} #4 chooses an outside data feed: the notice that this needs an outsid
   await expect(refusal).toHaveText(
     'This needs an outside market feed, which is switched off in this build. Nothing was started, and no run was added.',
   );
+  // The step's picture is the feed notice and the refusal in the start dialog, before the reload shows the same run rows.
+  await stepPicture();
   await page.reload();
   await expect(runRows(paper)).toHaveCount(runs);
   expect((await read(who, 'quant', 'paper.list', { strategyId, limit: 50 })).counts).toEqual([{ strategyVersion: 1, runs }]);

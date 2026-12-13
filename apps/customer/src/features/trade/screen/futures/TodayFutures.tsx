@@ -51,7 +51,6 @@ import { RegionNote } from './notes';
 
 type Tab = 'positions' | 'orders' | 'history' | 'funding' | 'adl' | 'calls' | 'tiers' | 'calculator' | 'collateral';
 
-/** Futures desk (TRFUT-SPEC §2): contract strip, chart, ticket with all-in cost, risk, and the positions blotter with its tabs. */
 export default function TodayFuturesScreen({ search }: ScreenProps) {
   const { t } = deskCopy.useCopy();
   const { userId } = useSession();
@@ -65,7 +64,6 @@ export default function TodayFuturesScreen({ search }: ScreenProps) {
 
   const [tab, setTab] = useState<Tab>('positions');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Held here, not in the row: a reverse closes the row's position, and its outcome must outlive the row.
   const [reversing, setReversing] = useState<Position | null>(null);
   const strip = useTickerStrip(symbol);
   const funding = useFundingRate(symbol);
@@ -133,7 +131,6 @@ export default function TodayFuturesScreen({ search }: ScreenProps) {
           now={now}
           onOpened={(order) => {
             refresh();
-            // An order that rests (or rests in part) is found under Orders; a filled one opened a position.
             setTab(order && order.status === 'open' ? 'orders' : 'positions');
           }}
         />
@@ -220,7 +217,6 @@ export default function TodayFuturesScreen({ search }: ScreenProps) {
               <CollateralTab collateral={collateral} />
             </TabPanel>
             <TabPanel id="futures-desk" value="calculator" current={tab}>
-              {/* Keyed by contract: a figure on screen always belongs to the contract and the numbers above it. */}
               <CalculatorTab key={market?.symbol ?? 'none'} market={market} />
             </TabPanel>
           </div>

@@ -41,13 +41,11 @@ function alertOf(row: AlertSql): StoredAlert {
 }
 
 function channelsOf(value: unknown): QuantNotifyChannel[] {
-  // jsonb comes back parsed; a driver that hands back its text is parsed here, so a saved list never reads as empty.
   const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value;
   const list = Array.isArray(parsed) ? parsed : [];
   return QUANT_NOTIFY_CHANNELS.filter((channel) => list.includes(channel));
 }
 
-/** Strategy notification settings, fill alerts and announced fills in the service's own schema (AL-live-06, AL-alerts-01). */
 export function createPostgresNotifyRepository(sql: Sql, schema = 'quant'): NotifyRepository {
   const settings = relation(schema, 'strategy_notify');
   const alerts = relation(schema, 'strategy_alerts');

@@ -8,11 +8,6 @@ import { SubMerchantError, assertPermissionHistoryLimit, assertPermissionListLim
 import type { MerchantAreaFence } from './merchant-ownership.js';
 import type { PayfacPermissionPort } from './payfac-permissions.js';
 
-/**
- * D26-P1-P2 — REST permission product path.
- * Actor comes from the principal's merchant node; grant/list call the tree port.
- */
-
 const SECRET = 'a-pay-public-rest-edge-secret-long-enough-x';
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const STRANGER = '22222222-2222-4222-8222-222222222222';

@@ -23,12 +23,10 @@ use super::types::{
 use crate::journal::replay::js_sort_cmp;
 use service_kit::json::Json;
 
-/// `missing_stop_price`: an OCO or bracket leg's trigger is missing.
 const STOP_PX_MISSING: &str = "missing_stop_price";
 const TRAIL_MISSING: &str = "missing_trail";
 const MARK_MISSING: &str = "missing_mark";
 
-/// A bracket entry waiting to trade (`bracket.ts`'s `Pending`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PendingBracket {
     take_profit: Amount,
@@ -37,25 +35,18 @@ struct PendingBracket {
     sl_id: String,
     side: Side,
     qty: Amount,
-    /// Fills already seen while this entry was still live.
     traded: Amount,
     account_id: String,
     tif: Tif,
 }
 
-/// What the wrappers remember beside one book, in insertion order (each a JavaScript `Map`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TriggerState {
-    /// Bracket entries not yet armed, by entry id.
     pending: Vec<(String, PendingBracket)>,
-    /// A take-profit still resting after its exits were armed, with the stop it must pull: `(tp_id, sl_id)`.
     live_exits: Vec<(String, String)>,
-    /// The trailing stops this book walks, by id (`trailing-stop.ts`'s rows); each reads its trail and peak from the
-    /// stop itself.
     trail_rows: Vec<String>,
 }
 
-/// The durable form of what the trigger wrappers remember (#11465), each list in insertion order.
 impl TriggerState {
     pub(crate) fn to_durable(&self) -> Json {
         let TriggerState {
@@ -159,7 +150,6 @@ fn positive(v: &Opt<Amount>) -> Option<Amount> {
     v.get().filter(|a| *a > Amount::ZERO)
 }
 
-/// `namedId`: a trimmed, non-empty id, else none.
 fn named(v: &Opt<String>) -> Option<String> {
     v.value()
         .map(|s| s.trim().to_owned())
@@ -173,7 +163,6 @@ fn opposite(side: Side) -> Side {
     }
 }
 
-/// `collectFills`: the result's fills, then each triggered stop's.
 fn all_fills(result: &SubmitResult) -> Vec<Fill> {
     let mut out = result.fills.clone();
     for t in &result.triggered {
@@ -186,7 +175,6 @@ fn touches(fill: &Fill, order_id: &str) -> bool {
     fill.maker_order_id == order_id || fill.taker_order_id == order_id
 }
 
-/// `mergeResults`.
 fn merge(left: SubmitResult, right: SubmitResult) -> SubmitResult {
     let mut fills = left.fills;
     fills.extend(right.fills);
@@ -208,7 +196,6 @@ fn merge(left: SubmitResult, right: SubmitResult) -> SubmitResult {
     }
 }
 
-/// IOC and FOK cannot rest: an exit that leaves at once is already terminal, so its sibling would refuse.
 fn exit_tif(tif: Tif) -> Tif {
     match tif {
         Tif::Ioc | Tif::Fok => Tif::Gtc,
@@ -216,7 +203,6 @@ fn exit_tif(tif: Tif) -> Tif {
     }
 }
 
-/// `ratchetPeak`: a sell follows the high, a buy the low; a worse mark does not walk the stop back.
 pub fn ratchet_peak(side: Side, peak: Option<Amount>, mark: Amount) -> Amount {
     match (side, peak) {
         (_, None) => mark,
@@ -225,8 +211,6 @@ pub fn ratchet_peak(side: Side, peak: Option<Amount>, mark: Amount) -> Amount {
     }
 }
 
-/// `walkStop`: a sell triggers at the extreme less the trail, a buy at the extreme plus it. None when a sell's trail
-/// reaches the extreme.
 pub fn walk_stop(side: Side, extreme: Amount, trail: Amount) -> Option<Amount> {
     match side {
         Side::Sell if extreme <= trail => None,
@@ -235,7 +219,6 @@ pub fn walk_stop(side: Side, extreme: Amount, trail: Amount) -> Option<Amount> {
     }
 }
 
-/// `triggerTightened`: a sell tightens by raising its trigger, a buy by lowering it.
 fn tightened(side: Side, next: Amount, current: Amount) -> bool {
     match side {
         Side::Sell => next > current,
@@ -243,7 +226,6 @@ fn tightened(side: Side, next: Amount, current: Amount) -> bool {
     }
 }
 
-/// `markRefuse`: none, or not positive, is no mark.
 pub fn mark_refuse(mark: Option<Amount>) -> Option<Reject> {
     match mark {
         Some(m) if m > Amount::ZERO => None,
@@ -254,8 +236,6 @@ pub fn mark_refuse(mark: Option<Amount>) -> Option<Reject> {
     }
 }
 
-/// What a mark did to one book: refused, or whether a peak or a trigger moved, and every amend it made, in order: an
-/// amend that fires its stop across the last trade carries the fills, cancellations and trigger it caused (#11518).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkWalk {
     pub refused: Option<Reject>,
@@ -263,8 +243,6 @@ pub struct MarkWalk {
     pub amended: Vec<AmendResult>,
 }
 
-/// `wantsOcoCancel`, for the parts an order of this port can carry (an option, an exercise, a cover, an expire, a
-/// replace, an amend, a strike or an expiry is another slice's and never reaches a book here).
 fn wants_oco_cancel(order: &EngineOrder) -> bool {
     let x = &order.exits;
     if !x.cancel {
@@ -279,20 +257,15 @@ fn wants_oco_cancel(order: &EngineOrder) -> bool {
         || truthy(&x.stop_loss_order_id)
 }
 
-/// `wantsOco`.
 fn wants_oco(x: &Exits) -> bool {
     x.oco || x.take_profit.present() || x.stop_loss.present()
 }
 
 impl OrderBook {
-    /// Place one order through every wrapper, outermost first. `now` is the engine clock in milliseconds, when it has
-    /// one.
     pub fn submit(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         self.spread_submit(order, now)
     }
 
-    /// The trigger wrappers' submit, under the spread and combo layers and over the option layer: the TypeScript's
-    /// imports install `option.ts` before these, and `combo-book.ts` and `spread-book.ts` after them.
     pub(super) fn triggers_submit(
         &mut self,
         order: &EngineOrder,
@@ -307,7 +280,6 @@ impl OrderBook {
         self.spread_amend(cmd, now)
     }
 
-    /// `installBracket`'s amend, under the spread layer and over the option layer.
     pub(super) fn bracket_amend(&mut self, cmd: &EngineAmend, now: Option<i64>) -> AmendResult {
         let amended = self.option_amend(cmd, now);
         if !amended.accepted {
@@ -339,10 +311,6 @@ impl OrderBook {
         }
     }
 
-    // ── trailing stops ──────────────────────────────────────────────────
-
-    /// `installTrailingStop`'s submit: a trailing stop needs a positive trail and mark, and rests as a market stop at
-    /// its first walked trigger.
     fn submit_trailing(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         if !order.trail.present() {
             return self.submit_bracket(order, now);
@@ -376,8 +344,6 @@ impl OrderBook {
         result
     }
 
-    /// `applyMark`: walk every live trailing stop with an injected mark. The peak only ratchets and the trigger only
-    /// tightens, so a repeated or older mark changes nothing. `changed` is true only when a peak or a trigger moved.
     pub fn apply_mark(&mut self, mark: Option<Amount>) -> MarkWalk {
         if let Some(r) = mark_refuse(mark) {
             return MarkWalk {
@@ -387,7 +353,6 @@ impl OrderBook {
             };
         }
         let mark = mark.unwrap_or_default();
-        // `rowsFor`: a restored book has no rows, so they are rebuilt from the stops that already walk.
         let walking = self.trailing_stops();
         for s in &walking {
             if !self.triggers.trail_rows.contains(&s.order_id) {
@@ -403,8 +368,6 @@ impl OrderBook {
                 .into_iter()
                 .find(|s| s.order_id == order_id)
             else {
-                // Gone, or no longer walking: the row goes (a row the TypeScript keeps for a stop whose peak it could
-                // not note is rebuilt from the stop the next time anyway).
                 if !self
                     .live_orders()
                     .iter()
@@ -437,8 +400,6 @@ impl OrderBook {
             if !amended.accepted {
                 continue;
             }
-            // The amend moved the book, whether the stop still rests or fired across the last trade and left the
-            // stops (#10360): either way the mark is journalled, so a cold start replays the same fill.
             changed = true;
             accepted.push(amended);
             if !self.note_stop_peak(&order_id, peak) {
@@ -452,9 +413,6 @@ impl OrderBook {
         }
     }
 
-    // ── brackets ────────────────────────────────────────────────────────
-
-    /// `installBracket`'s submit.
     fn submit_bracket(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         let armed_before: Vec<String> = self
             .triggers
@@ -468,7 +426,6 @@ impl OrderBook {
             let result = self.rest_exits_for_fills(&result, now).unwrap_or(result);
             return self.pull_live_stop(result, &armed_before);
         }
-        // `entryRefuse`: a market entry needs no price; any other needs a positive one.
         if order.order_type != OrderType::Market && order.price.is_none_or(|p| p <= Amount::ZERO) {
             return rejected(
                 "missing_price",
@@ -491,7 +448,6 @@ impl OrderBook {
             named(&x.take_profit_order_id).unwrap_or_else(|| format!("{}:tp", order.order_id));
         let sl_id =
             named(&x.stop_loss_order_id).unwrap_or_else(|| format!("{}:sl", order.order_id));
-        // `baseEntry`: the entry without its exit parts (a linked cancel's flag rides on).
         let mut entry_order = order.clone();
         entry_order.exits = Exits {
             cancel: x.cancel,
@@ -526,8 +482,6 @@ impl OrderBook {
         self.pull_live_stop(result, &armed_before)
     }
 
-    /// `restExits`: rest the take-profit, then the stop-loss for the size still open. A refused stop pulls the
-    /// take-profit back and keeps the fills it already made.
     fn rest_exits(&mut self, rec: &PendingBracket, now: Option<i64>) -> SubmitResult {
         let side = opposite(rec.side);
         let mut tp_order = EngineOrder::new(
@@ -544,7 +498,6 @@ impl OrderBook {
         if !tp.accepted {
             return tp;
         }
-        // A partial take-profit has already sold: the stop covers only what is still open.
         let sold: Amount = all_fills(&tp)
             .iter()
             .filter(|f| touches(f, &rec.tp_id))
@@ -633,8 +586,6 @@ impl OrderBook {
         self.live_orders().iter().any(|o| o.order_id == order_id)
     }
 
-    /// `restExitsForFills`: each bracket entry the result traded, and that has left the book, arms its exits for the
-    /// size it traded; an exit's own fills are read again for the next entry. None when nothing was armed.
     fn rest_exits_for_fills(
         &mut self,
         result: &SubmitResult,
@@ -699,8 +650,6 @@ impl OrderBook {
         combined
     }
 
-    /// `pullLiveStop`: a take-profit armed before this submit that traded in it pulls its stop, which the book's own
-    /// sibling rule no longer finds once the take-profit has left.
     fn pull_live_stop(
         &mut self,
         mut result: SubmitResult,
@@ -742,10 +691,6 @@ impl OrderBook {
         result
     }
 
-    // ── OCO ─────────────────────────────────────────────────────────────
-
-    /// `installOcoLink`'s submit: a linked cancel first, then an OCO's two legs, rehearsed on a copy so a refused
-    /// take-profit never leaves the stop's fills on the live book.
     fn submit_oco_link(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         if wants_oco_cancel(order) {
             return self.oco_cancel(order);
@@ -774,7 +719,6 @@ impl OrderBook {
         };
         let tp_id = id_or(&x.take_profit_order_id, "tp");
         let sl_id = id_or(&x.stop_loss_order_id, "sl");
-        // A limit that is present but not positive refuses: a market stop would drop the worst price asked for.
         if x.stop_loss_limit.get().is_some_and(|l| l <= Amount::ZERO) {
             return rejected(
                 "invalid_price",
@@ -782,7 +726,6 @@ impl OrderBook {
             );
         }
         let stop_limit = x.stop_loss_limit.get();
-        // `baseOrder`: the order without its OCO parts (a bracket flag and a linked cancel's flag ride on).
         let mut base = order.clone();
         base.exits = Exits {
             bracket: x.bracket.clone(),
@@ -830,7 +773,6 @@ impl OrderBook {
         let tp = self.submit_oco_cancel(&tp_leg, now);
         if !tp.accepted {
             let pulled = self.cancel(&sl_id, CancelReason::Requested);
-            // A missed cancel leaves the stop on the book: say where it rests rather than claim a clean book.
             let resting = match pulled.cancellation {
                 Some(_) => None,
                 None => self.live_resting(&sl_id),
@@ -875,7 +817,6 @@ impl OrderBook {
         }
     }
 
-    /// `installOcoCancel`'s submit, the wrapper just above the core book.
     fn submit_oco_cancel(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         if wants_oco_cancel(order) {
             return self.oco_cancel(order);
@@ -883,7 +824,6 @@ impl OrderBook {
         self.option_submit(order, now)
     }
 
-    /// `liveResting`: where an order still rests, as a resting reference.
     fn live_resting(&self, order_id: &str) -> Option<RestingRef> {
         self.live_orders()
             .into_iter()
@@ -900,8 +840,6 @@ impl OrderBook {
             })
     }
 
-    /// `readOcoPair`: both ids when the caller named both, the order stores a live sibling, or the caller named its
-    /// sibling; sorted. One named side with nothing linked is none: never `orderId:tp`.
     fn read_oco_pair(&self, order: &EngineOrder) -> Option<(String, String)> {
         let sort = |a: String, b: String| {
             if js_sort_cmp(&a, &b).is_lt() {
@@ -934,7 +872,6 @@ impl OrderBook {
         None
     }
 
-    /// `ocoCancelResult`: cancel both live siblings, or refuse when either is already gone.
     fn oco_cancel(&mut self, order: &EngineOrder) -> SubmitResult {
         let Some((a, b)) = self.read_oco_pair(order) else {
             return rejected(

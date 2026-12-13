@@ -10,7 +10,6 @@ import { closeWorstPrice } from './VenueFuturesDesk';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// J-derivatives-33: the venue's account reads, set per test. Each read answers what the venue holds at that moment.
 const venueReads = vi.hoisted(() => ({
   positions: [] as unknown[],
   orders: [] as unknown[],
@@ -186,7 +185,6 @@ describe('Flatten everything (J-derivatives-33)', () => {
 
   it('#2 #3 cancels every order, then closes every position reduce-only within 10% of the mark; all clear only from the venue read', async () => {
     const onSettled = vi.fn();
-    // The venue applies each leg: once every one is answered, its read of the account is empty.
     const run = vi.fn<RunAction>(async (intent) => {
       if (intent.kind === 'cancel_orders') {
         venueReads.orders = [];
@@ -214,7 +212,6 @@ describe('Flatten everything (J-derivatives-33)', () => {
       reduceOnly: true,
       timeInForce: 'IOC',
     });
-    // A short's buy is capped at the mark plus 10%.
     expect(eth).toMatchObject({ symbol: 'ETH-PERP', side: 'buy', amount: '2', price: '66000', reduceOnly: true });
     expect(btc.clientOrderKey).toMatch(/^close:/);
     expect(btc.clientOrderKey).not.toBe(eth.clientOrderKey);
@@ -294,7 +291,6 @@ describe('Flatten everything (J-derivatives-33)', () => {
   });
 
   it('#2 a leg the wallet has not signed yet is not marked sent: it waits for the wallet, then reads sent (#12325)', async () => {
-    // No trading session: the owner's wallet signs the close. Until it does, nothing has gone to the venue.
     let signed: () => void = () => undefined;
     let answer: (r: ActionResult) => void = () => undefined;
     const run = vi.fn<RunAction>(async (_intent, opts) => {
@@ -330,8 +326,6 @@ describe('Flatten everything (J-derivatives-33)', () => {
   });
 
   it('#2 #3 cancels the exits attached to an entry by the key our door placed them under, on a venue with no batch cancel (#12195)', async () => {
-    // A long with its stop and target attached (J-derivatives-03 #4): each exit rests on the venue as a protection our
-    // door placed, so this browser holds no key for it under the order's own id, and this venue takes no batch cancel.
     const exit = (kind: string, id: string) => ({
       id: `p-${id}`,
       kind,
@@ -366,7 +360,6 @@ describe('Flatten everything (J-derivatives-33)', () => {
   });
 
   it('#3 a cancel that failed on an order the venue then reads as gone is not left failed beside All clear (#12195)', async () => {
-    // The venue takes no cancel for an order this browser did not place, and drops it when its position closes.
     const run = vi.fn<RunAction>(async () => {
       venueReads.positions = [];
       venueReads.orders = [];
@@ -380,8 +373,6 @@ describe('Flatten everything (J-derivatives-33)', () => {
   });
 
   it('#2 cancels an order whose cancel elsewhere got no definite answer: Flatten sends its own, never reads back that one (#12586)', async () => {
-    // The spot room's Cancel on this browser's own PURR-USDC buy got no definite answer, so the door holds `cancel:<key>`
-    // as an unknown action: sent under that key again, it is only read back and never reaches the venue.
     const held = `order:${OWNER}:purr-usdc:d1`;
     const desk = `cancel:${held}`;
     venueReads.orders = [order('PURR-USDC', '0xb1')];

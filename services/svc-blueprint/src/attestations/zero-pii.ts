@@ -1,17 +1,5 @@
-/**
- * D26-P1-I4 — zero-PII bar on Blueprint card / rank-attestation surfaces (§19).
- *
- * Product Done for `blueprint.attestations` stays refused while P0-12 is unmet
- * (no `P0-12-ATTESTATION-THREAT-SEALED` token in the threat-model doc). On-chain
- * issuance is Shehzad leftover — this module never talks to a chain.
- *
- * Leverage: Phase A IN `S-BLUEPRINT` (`services/svc-blueprint` card compose +
- * DTO). Horizon row is **S** for the on-chain half; this slice is Fiat-plane
- * refuse only.
- */
-
 const ATTESTATION_THREAT_MODEL_UNMET = 'blueprint.attestation_threat_model_unmet' as const;
-const ATTESTATION_PII_IDENTITY = 'blueprint.attestation_pii_identity' as const;
+export const ATTESTATION_PII_IDENTITY = 'blueprint.attestation_pii_identity' as const;
 const ATTESTATION_PII_KYC = 'blueprint.attestation_pii_kyc' as const;
 const ATTESTATION_PII_CUSTODIAL_USER_ID = 'blueprint.attestation_pii_custodial_user_id' as const;
 const ATTESTATION_PII_CROSS_PLANE_ADDRESS = 'blueprint.attestation_pii_cross_plane_address' as const;
@@ -34,7 +22,6 @@ const CATEGORY_CODE: Record<PiiCategory, AttestationPiiRefuseCode> = {
   cross_plane_address: ATTESTATION_PII_CROSS_PLANE_ADDRESS,
 };
 
-/** Normalized key → named refuse category. */
 const FORBIDDEN_NORMALIZED: Readonly<Record<string, PiiCategory>> = {
   identity: 'identity',
   identityid: 'identity',
@@ -79,7 +66,6 @@ const FORBIDDEN_NORMALIZED: Readonly<Record<string, PiiCategory>> = {
   publickey: 'cross_plane_address',
 };
 
-/** Camel-case forms whose stripped spelling is not the denylist key. */
 const CAMEL_CASE_PII_FOLDS: Readonly<Record<string, string>> = {
   phonenumber: 'phone',
   emailaddress: 'email',
@@ -151,8 +137,7 @@ export type ZeroPiiRefuse = {
   readonly message: string;
 };
 
-/** Fail closed if identity / KYC / custodial userId / cross-plane address keys appear. */
-function inspectZeroPiiPayload(payload: unknown): ZeroPiiOk | ZeroPiiRefuse {
+export function inspectZeroPiiPayload(payload: unknown): ZeroPiiOk | ZeroPiiRefuse {
   for (const field of collectKeys(payload)) {
     const code = refuseCodeForPiiKey(field);
     if (code) {

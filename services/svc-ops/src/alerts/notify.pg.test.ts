@@ -526,7 +526,6 @@ if (!available) {
         );
         expect(reused).toMatchObject({ error: { code: OPS_IDEMPOTENCY_CONFLICT } });
         expect(await store.groupingSend(input)).toEqual(first);
-        // The same labels in another key order are the same change and replay.
         const reordered = await store.groupingSend({ ...input, labels: { env: 'test', team: 'ops' } }).then(
           (receipt) => ({ receipt }),
           (error: unknown) => ({ error }),

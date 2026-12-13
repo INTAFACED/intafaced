@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * The brand's one source is `packages/ui/brand/`: the owner's kit files (marks, wordmark, lockups, favicon, app and
- * notification icons, social image). Swapping the brand is replacing those files and running this script; nothing else
- * draws the brand.
- *
- * It does two things:
- *   1. writes `src/brand/geometry.generated.ts` (the mark's three optical drawings, the iris blade, the wordmark and
- *      both lockups' placements), read from the SVGs, which the `Brand*` components draw;
- *   2. copies every file in `brand/` into each app that serves it (`apps/<app>/public/brand/`, wherever that folder
- *      exists), so favicons, manifests, notification icons and `<img>` lockups come from the same files.
- *
- *   node packages/ui/scripts/brand-sync.mjs           write both
- *   node packages/ui/scripts/brand-sync.mjs --check   exit 1 and name every file that differs (the test runs this)
- */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,13 +21,11 @@ function onlyPath(text, name) {
   if (all.length !== 1) throw new Error(`brand-sync: ${name} should hold exactly one path, has ${all.length}`);
   return all[0][1];
 }
-/** A lockup's groups, in order: `<g transform="translate(x y) scale(s)">` around one path. */
 function placements(text, name) {
   const groups = [...text.matchAll(/<g transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)">\s*<path[^>]*\sd="([^"]+)"/g)];
   if (groups.length !== 2) throw new Error(`brand-sync: ${name} should place a mark and a wordmark, has ${groups.length} groups`);
   return groups.map((g) => ({ x: Number(g[1]), y: Number(g[2]), scale: Number(g[3]), d: g[4] }));
 }
-/** A lockup as the kit draws it: where the mark and the wordmark sit, and which mark drawing it uses. */
 function lockup(text, name, marks, wordmark) {
   const [m, w] = placements(text, name);
   const drawing = Object.keys(marks).find((k) => marks[k] === m.d);
@@ -50,7 +34,6 @@ function lockup(text, name, marks, wordmark) {
   const at = ({ x, y, scale }) => ({ x, y, scale });
   return { ...viewBox(text, name), drawing, mark: at(m), wordmark: at(w) };
 }
-/** The iris turns one blade: the mark's first sub-path, moved so its pivot (second vertex, the outer one) is 0,0. */
 function blade(d, name) {
   const first = /^M([^Z]+)Z/.exec(d.trim());
   if (!first) throw new Error(`brand-sync: ${name} has no closed first blade`);
@@ -93,15 +76,12 @@ export async function geometrySource() {
     `export const BRAND_GEOMETRY = ${JSON.stringify(data, null, 2)} as const;`,
     '',
   ].join('\n');
-  // Written as the repo's formatter would write it, so a format run never puts the file out of step.
   const prettier = await import('prettier');
   return prettier.format(source, { ...(await prettier.resolveConfig(GEOMETRY)), filepath: GEOMETRY });
 }
 
-/** Apps whose pages, manifest and workers link to /brand/ files: their copy must exist, not only match. */
 const REQUIRED = ['customer'];
 
-/** Every app folder that serves the brand's files: the required ones, and any other that has the folder. */
 export function targets() {
   const found = readdirSync(APPS, { withFileTypes: true })
     .filter((e) => e.isDirectory() && existsSync(join(APPS, e.name, 'public/brand')))

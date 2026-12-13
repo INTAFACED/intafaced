@@ -12,9 +12,7 @@ const published = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
 
 describe('pool proof-of-work check (reference MatMul)', () => {
   it('multiplies two matrices over 32-bit words, wrapping at 2^32', () => {
-    // [[1,2],[3,4]] × [[5,6],[7,8]] = [[19,22],[43,50]]
     expect([...matMul(Uint32Array.of(1, 2, 3, 4), Uint32Array.of(5, 6, 7, 8), 2)]).toEqual([19, 22, 43, 50]);
-    // (2^32 - 1)² + 0 wraps to 1.
     expect([...matMul(Uint32Array.of(0xffffffff, 0, 0, 0), Uint32Array.of(0xffffffff, 0, 0, 0), 2)]).toEqual([1, 0, 0, 0]);
   });
 
@@ -35,7 +33,6 @@ describe('pool proof-of-work check (reference MatMul)', () => {
       expect(other.equals(header)).toBe(false);
       expect(powDigest(SPEC, other, nonce).equals(powDigest(SPEC, header, nonce))).toBe(false);
     }
-    // Length-prefixed fields: moving a character between fields is a different header.
     expect(powHeader('ab', 'c', 'd').equals(powHeader('a', 'bc', 'd'))).toBe(false);
   });
 

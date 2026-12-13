@@ -1,22 +1,8 @@
 import { formatAmount, parseAmount } from '../../shared/money';
 
-/**
- * The bank puts deposit arrivals into the `deposits` bucket of `outflowByCategory` (together with any value that left
- * under a deposit reason), but never into `totalOutflow`. Showing that bucket as spending would list money coming in as
- * money going out. This splits it back apart using only the returned figures:
- *
- *   value that left under a deposit reason = totalOutflow - (every other category)
- *   money in from deposits                 = deposits bucket - that
- *
- * If those figures do not reconcile (a part is negative or unreadable), nothing is guessed: the bucket is shown on its
- * own, as reported, and `exact` is false so the screen says so.
- */
 export type AnalyticsSplit = {
-  /** Categories that sum to the outflow total, in the order the bank returned them. Deposits appear only for value that left. */
   outflow: Array<{ category: string; amount: string }>;
-  /** Deposit arrivals: money in, not spending. Null when the bank returned no deposits figure. */
   moneyInDeposits: string | null;
-  /** False when the split could not be worked out exactly from the returned figures. */
   exact: boolean;
 };
 

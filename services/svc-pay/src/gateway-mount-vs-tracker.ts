@@ -1,10 +1,3 @@
-/**
- * D26-P1-P1 — pay.gateway mount vs tracker honest gaps.
- *
- * Backend product-complete: hosted checkout, merchant onboarding, payment lifecycle.
- * Card acquiring absent + KYB echo-only are Class X / socket residuals.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,12 +28,12 @@ function gatewayCoreDoorsMounted(): boolean {
   return GATEWAY_CORE_DOORS.every((door) => new RegExp(`\\b${door}\\s*:`).test(src));
 }
 
-export function hostedCheckoutPagePresent(): boolean {
+function hostedCheckoutPagePresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return existsSync(join(here, 'checkout-page.ts')) && existsSync(join(here, 'checkout-page.test.ts'));
 }
 
-export function gatewayMountTestsPresent(): boolean {
+function gatewayMountTestsPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return existsSync(join(here, 'router.mount.test.ts'));
 }

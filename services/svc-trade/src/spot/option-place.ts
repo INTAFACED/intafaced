@@ -8,20 +8,6 @@ import type { Market } from './types.js';
 import { carriedPlacementBody } from './placement-extras.js';
 import { isCloseWait } from './trade-service/fill-booking.js';
 
-/**
- * Place an option through the matching door that landed in #3484.
- * Same strike and expiry. Refuse if strike or expiry is missing.
- * Exercise a long option at strike through that door.
- * Assign a short option when a long is exercised through that door.
- * Cover a short option after assignment through that door.
- * Expire a resting option at expiry through matching. Unfilled remainder leaves the book.
- * Cancel a resting option through matching. Unfilled remainder leaves the book.
- * Amend qty on a resting option through matching. Refuse if strike, expiry, or qty is missing.
- * Amend price on a resting option through matching. Refuse if strike, expiry, or price is missing.
- * Replace a resting option (price and qty together) through matching. Refuse if strike, expiry, price, or qty is missing.
- * Trade does not invent a mark or a clock.
- */
-
 type PlaceWithOption = PlaceOrderInput & {
   type?: PlaceOrderInput['type'] | 'option';
   strike?: Amount | null;
@@ -41,37 +27,8 @@ type AmendWithOption = AmendOrderInput & {
   replace?: boolean;
 };
 
-export const STRIKE_MISSING = 'missing_strike' as const;
-export const EXPIRY_MISSING = 'missing_expiry' as const;
-export const QTY_MISSING = 'missing_qty' as const;
-export const PRICE_MISSING = 'missing_price' as const;
-
 function wantsOption(rec: Record<string, unknown>): boolean {
   return rec.type === 'option' || rec.strike !== undefined || rec.expiry !== undefined;
-}
-
-export function wantsExercise(rec: { readonly exercise?: boolean }): boolean {
-  return rec.exercise === true;
-}
-
-export function wantsAssign(rec: { readonly assign?: boolean }): boolean {
-  return rec.assign === true;
-}
-
-export function wantsCover(rec: { readonly cover?: boolean }): boolean {
-  return rec.cover === true;
-}
-
-export function wantsCancel(rec: { readonly cancel?: boolean }): boolean {
-  return rec.cancel === true;
-}
-
-export function wantsAmend(rec: { readonly amend?: boolean }): boolean {
-  return rec.amend === true;
-}
-
-export function wantsReplace(rec: { readonly replace?: boolean }): boolean {
-  return rec.replace === true;
 }
 
 function readStrike(rec: { readonly strike?: Amount | null }): Amount | null {
@@ -85,7 +42,6 @@ function readExpiry(rec: { readonly expiry?: string | null }): string | null {
   return expiry.length === 0 ? null : expiry;
 }
 
-/** Caller clock. Null/blank is omitted — never invent from mark or wall time. */
 function readNow(rec: { readonly now?: string | Date | null }): string | null {
   if (rec.now === undefined || rec.now === null) return null;
   if (rec.now instanceof Date) {
@@ -96,35 +52,34 @@ function readNow(rec: { readonly now?: string | Date | null }): string | null {
   return now.length === 0 ? null : now;
 }
 
-export function strikeRefuse(strike: Amount | null): TradeError | null {
+function strikeRefuse(strike: Amount | null): TradeError | null {
   if (strike === null || strike <= (0n as Amount)) {
     return new TradeError('an option requires a strike; trade does not invent a mark', 'trade.missing_strike');
   }
   return null;
 }
 
-export function expiryRefuse(expiry: string | null): TradeError | null {
+function expiryRefuse(expiry: string | null): TradeError | null {
   if (expiry === null || expiry.length === 0) {
     return new TradeError('an option requires an expiry; trade does not invent a mark', 'trade.missing_expiry');
   }
   return null;
 }
 
-export function qtyRefuse(qty: Amount | null | undefined): TradeError | null {
+function qtyRefuse(qty: Amount | null | undefined): TradeError | null {
   if (qty === undefined || qty === null || qty <= (0n as Amount)) {
     return new TradeError('an option amend requires a qty; trade does not invent a mark', 'trade.missing_qty');
   }
   return null;
 }
 
-export function priceRefuse(price: Amount | null | undefined): TradeError | null {
+function priceRefuse(price: Amount | null | undefined): TradeError | null {
   if (price === undefined || price === null || price <= (0n as Amount)) {
     return new TradeError('an option amend requires a price; trade does not invent a mark', 'trade.missing_price');
   }
   return null;
 }
 
-/** What this request's own body asks for; null when it asks for nothing. */
 function stashedFor(body: Readonly<Record<string, unknown>> | null): {
   strike: string | null;
   expiry: string | null;
@@ -340,8 +295,6 @@ export function withOptionPlace(Base: typeof TradeService): typeof TradeService 
       }
       await super.settleOutcome(market, fills, rest);
       for (const c of expired) {
-        // The engine's remainder says how much it executed first (#8560): an order another submission partly matched
-        // may still have that fill on its way, and `finalize` then refuses; the engine's cancel event closes it later.
         try {
           await this.finalize(c.orderId, 'expired', c.reason, { engineLeftQty: parseAmount(c.remainingQty) });
         } catch (err) {
@@ -389,7 +342,6 @@ export function withOptionAmend(Base: typeof TradeService): typeof TradeService 
           priority: string | null,
         ) => AmendOrderOutcome;
       };
-      // The option's own fields ride on the one call that sends this order's amend, never on the shared client (#8579).
       const option: OptionEngineFields = {
         strike: extra.strike == null ? null : formatAmount(extra.strike),
         expiry: extra.expiry ?? null,
@@ -433,7 +385,6 @@ export function withOptionAmend(Base: typeof TradeService): typeof TradeService 
         return host.amendOutcome(settled as OrderRecord, 'AMENDED', null, false, false, result.priority);
       }
       const { price: _droppedPrice, ...withoutPrice } = extra;
-      // The layer beneath (qty-up-amend.ts withNativeQtyUpAmend) takes the option's engine fields as a fourth argument.
       const amendBelow = super.amendOrder as (
         principal: Principal,
         orderId: string,

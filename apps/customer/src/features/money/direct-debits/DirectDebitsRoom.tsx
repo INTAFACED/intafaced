@@ -1,4 +1,3 @@
-// volt-room: /bank/direct-debits
 import { BANK_DIRECT_DEBITS_UNBLOCK } from '@intafaced/contracts/bank-direct-debits-procedures';
 import { BANK_DIRECT_DEBITS_REQUEST_REFUND } from '@intafaced/contracts/bank-direct-debits-procedures';
 import { BANK_DIRECT_DEBITS_BLOCK } from '@intafaced/contracts/bank-direct-debits-procedures';
@@ -14,13 +13,6 @@ import { DisabledActions, Panel, useRoomRefusal } from '../bank-settings/parts';
 import { directDebitsCopy } from '../direct-debits-copy';
 import { RefusalCode } from '../../../shared/RefusalCode';
 import { withCode } from '../../../shared/reference';
-
-/**
- * `/bank/direct-debits` (J-bank-06 #4, BK-xfer-11): the companies that may collect from the person's main balance, what
- * each will collect in the next month, and what each collected or tried to. A mandate can be blocked, and unblocked; a
- * collected debit can be asked back inside the guarantee period. With no scheme wired every control stays on the screen,
- * refused with `rail.bank`. On the test stack the mandates come from a labelled TEST stand-in.
- */
 
 type Copy = ReturnType<typeof directDebitsCopy.useCopy>['t'];
 
@@ -319,13 +311,11 @@ function SchemeNotice({ scheme }: { scheme: DirectDebitsView['scheme'] }) {
   );
 }
 
-/** The room's sections, each a link to its part of the page. */
 const SECTIONS = [
   ['direct-debits-mandates', 'mandatesTitle'],
   ['direct-debits-collections', 'collectionsTitle'],
 ] as const;
 
-/** `/bank/direct-debits`: Direct Debit mandates and collections, inside the Transfers room (J-bank-06 #4), on its settings template. */
 export function DirectDebitsRoom() {
   const { t } = directDebitsCopy.useCopy();
   const refusalOf = useRoomRefusal();

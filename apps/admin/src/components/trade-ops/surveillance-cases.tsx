@@ -5,13 +5,6 @@ import { Badge, KeyValue, Table, type TableColumn } from '@intafaced/ui';
 import { detectorLines, surveillanceEmptyText, type DetectorsView, type SurveillanceCase } from '@/lib/trade-ops/surveillance-model';
 import { SurveillanceAdjudicate } from './surveillance-adjudicate';
 
-/**
- * Case list, detail and decision form. The rows are exactly what svc-matching presents (account, market, the detector's
- * reason, status). When the cases cannot be read, `unreadable` is drawn in place of rows, so an empty table is never
- * mistaken for "no cases"; `noCases` is only true after a successful read that returned none. `detectors` is svc-matching's
- * detector state from that read (null = unknown, undefined = the read failed so there is nothing to say); every detector
- * that is off or unknown is named above the table, and the empty text then never reads as "no abuse".
- */
 const keyOf = (c: SurveillanceCase) => `${c.accountId}|${c.marketId}|${c.reason}`;
 
 export function SurveillanceCases({

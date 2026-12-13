@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only: what identity's trading-checks doors answer, and what the page sent (J-cex-spot-01 #3).
 const USER = '12345678-1234-4234-8234-123456789abc';
 const world = vi.hoisted(() => ({
   read: null as unknown,
@@ -26,7 +25,6 @@ vi.mock('../session/session', async (original) => ({
         input?: unknown,
         opts?: unknown,
       ) {
-        // tooling/codemod/call-records: a call by its record reaches this double's own query or mutate, as the client sends it.
         return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
           record.module,
           record.path,

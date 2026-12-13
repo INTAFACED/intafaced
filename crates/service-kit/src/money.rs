@@ -1,12 +1,3 @@
-//! The ledger client's money arithmetic (`packages/ledger-client/src/money.ts`) on `Amount` (18 places in an i128).
-//! Read-side only: a service formats, parses and divides amounts here; it never posts (money moves only through the
-//! ledger client's recipes).
-//!
-//! JavaScript's bigint has no width, so a product of two amounts (a price times a quantity, a cost times a share) is exact
-//! there before it is divided back down. Here every such product is formed in 256 bits and divided there, so the quotient
-//! is the same as the TypeScript's whenever it fits an i128 (any amount that fits `numeric(38,18)` does). A quotient past
-//! i128 saturates rather than wrapping or stopping the process.
-
 use std::cmp::Ordering;
 
 /// Money is a scaled integer: 18 decimal places (`packages/ledger-client/src/money.ts`).
@@ -42,28 +33,20 @@ use std::cmp::Ordering;
 pub struct Amount(i128);
 
 impl Amount {
-    /// Nothing.
     pub const ZERO: Amount = Amount(0);
-    /// One whole unit: `1` at 18 places.
     pub const ONE: Amount = Amount(SCALE_I128);
-    /// The smallest step: `0.000000000000000001`.
     pub const UNIT: Amount = Amount(1);
-    /// The largest amount an i128 holds (a saturated result).
     pub const MAX: Amount = Amount(i128::MAX);
-    /// The smallest amount an i128 holds (a saturated result).
     pub const MIN: Amount = Amount(i128::MIN);
 
-    /// An amount from its scaled integer (`1` is `0.000000000000000001`).
     pub const fn from_scaled(scaled: i128) -> Amount {
         Amount(scaled)
     }
 
-    /// The scaled integer (`0.000000000000000001` is `1`).
     pub const fn scaled(self) -> i128 {
         self.0
     }
 
-    /// `whole` whole units: `Amount::whole(5)` is `5`.
     pub const fn whole(whole: i128) -> Amount {
         Amount(whole * SCALE_I128)
     }
@@ -100,27 +83,22 @@ impl Amount {
         Amount(self.0.saturating_sub(other.0))
     }
 
-    /// `|self|`, `None` for `Amount::MIN`.
     pub fn checked_abs(self) -> Option<Amount> {
         self.0.checked_abs().map(Amount)
     }
 
-    /// `|self|`, `Amount::MAX` for `Amount::MIN`.
     pub fn saturating_abs(self) -> Amount {
         Amount(self.0.saturating_abs())
     }
 
-    /// `self * count`, `None` past i128.
     pub fn checked_times(self, count: i128) -> Option<Amount> {
         self.0.checked_mul(count).map(Amount)
     }
 
-    /// `self * count`, saturating past i128.
     pub fn saturating_times(self, count: i128) -> Amount {
         Amount(self.0.saturating_mul(count))
     }
 
-    /// `self % count` on the scaled integer.
     pub fn rem_count(self, count: i128) -> Amount {
         Amount(self.0 % count)
     }
@@ -159,7 +137,6 @@ impl std::ops::SubAssign for Amount {
     }
 }
 
-/// An amount times a plain count (a number of units, seats, days) is still money at the same scale.
 impl std::ops::Mul<i128> for Amount {
     type Output = Amount;
     fn mul(self, count: i128) -> Amount {
@@ -167,7 +144,6 @@ impl std::ops::Mul<i128> for Amount {
     }
 }
 
-/// An amount split by a plain count, toward zero as bigint `/` is.
 impl std::ops::Div<i128> for Amount {
     type Output = Amount;
     fn div(self, count: i128) -> Amount {
@@ -175,7 +151,6 @@ impl std::ops::Div<i128> for Amount {
     }
 }
 
-/// What is left of an amount after whole steps of another (a price off its tick).
 impl std::ops::Rem for Amount {
     type Output = Amount;
     fn rem(self, step: Amount) -> Amount {
@@ -183,7 +158,6 @@ impl std::ops::Rem for Amount {
     }
 }
 
-/// A plain count times an amount: `3 * price`.
 impl std::ops::Mul<Amount> for i128 {
     type Output = Amount;
     fn mul(self, amount: Amount) -> Amount {
@@ -207,10 +181,8 @@ const SCALE_I128: i128 = 1_000_000_000_000_000_000;
 
 const DECIMALS: usize = 18;
 const SCALE: u128 = 1_000_000_000_000_000_000;
-/// `MAX_AMOUNT`: `10n ** 38n - 1n`, what `numeric(38,18)` holds.
 pub const MAX_AMOUNT: Amount = Amount(99_999_999_999_999_999_999_999_999_999_999_999_999);
 
-/// `formatAmount`: the shortest decimal string, no trailing zeros.
 pub fn format_amount(value: Amount) -> String {
     let sign = if value.0 < 0 { "-" } else { "" };
     let abs = value.0.unsigned_abs();
@@ -222,13 +194,10 @@ pub fn format_amount(value: Amount) -> String {
     format!("{sign}{whole}.{}", digits.trim_end_matches('0'))
 }
 
-/// `formatAmount(a - b)`, exact: two amounts inside `numeric(38,18)` differ by at most twice its largest,
-/// which `i128` may not hold but `u128` does, so the difference is never clamped.
 pub fn format_difference(a: Amount, b: Amount) -> String {
     if let Some(d) = a.checked_sub(b) {
         return format_amount(d);
     }
-    // Only opposite signs overflow, so the magnitude is the two magnitudes summed.
     let magnitude = a.0.unsigned_abs() + b.0.unsigned_abs();
     let sign = if a < b { "-" } else { "" };
     let (whole, frac) = (magnitude / SCALE, magnitude % SCALE);
@@ -239,7 +208,6 @@ pub fn format_difference(a: Amount, b: Amount) -> String {
     format!("{sign}{whole}.{}", digits.trim_end_matches('0'))
 }
 
-/// How a division that does not come out even is rounded (`Rounding`). `Trunc` is bigint `/`: toward zero.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rounding {
     Trunc,
@@ -248,7 +216,6 @@ pub enum Rounding {
     Floor,
 }
 
-/// An unsigned 256-bit number as (high, low) halves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct U256(u128, u128);
 
@@ -266,7 +233,6 @@ fn mul_wide(a: u128, b: u128) -> U256 {
     U256(hi, lo)
 }
 
-/// Long division of a 256-bit number by a nonzero u128: (quotient, remainder).
 fn div_wide(n: U256, d: u128) -> (U256, u128) {
     if n.0 == 0 {
         return (U256(0, n.1 / d), n.1 % d);
@@ -279,7 +245,6 @@ fn div_wide(n: U256, d: u128) -> (U256, u128) {
         } else {
             (n.1 >> i) & 1
         };
-        // r = r * 2 + bit, kept below d (r < d <= u128::MAX, so a carry out means r >= d).
         let carry = r >> 127;
         r = (r << 1) | bit;
         if carry == 1 || r >= d {
@@ -304,7 +269,6 @@ fn saturate(negative: bool, q: U256) -> i128 {
     }
 }
 
-/// `a * b / d` on raw integers, formed in 256 bits and rounded as `divideScaled` rounds; 0 for a zero `d`.
 fn wide_mul_div(a: i128, b: i128, d: i128, rounding: Rounding) -> i128 {
     if d == 0 {
         return 0;
@@ -317,7 +281,6 @@ fn wide_mul_div(a: i128, b: i128, d: i128, rounding: Rounding) -> i128 {
             Rounding::Trunc => false,
             Rounding::Ceil => !negative,
             Rounding::Floor => negative,
-            // r * 2 >= d, without overflow.
             Rounding::HalfUp => r >= d.unsigned_abs() - r,
         };
         if up {
@@ -328,44 +291,32 @@ fn wide_mul_div(a: i128, b: i128, d: i128, rounding: Rounding) -> i128 {
     saturate(negative, q)
 }
 
-/// `a * b / d` on three amounts, rounded as `divideScaled` rounds (a zero `d` gives 0; no caller divides by zero).
-/// A plain count in any place takes `mul_ratio`, `ratio_of` or `mul_div_count`, never an amount made with
-/// `from_scaled` (`crates/service-kit/tests/counts_as_money.rs`).
 pub fn mul_div(a: Amount, b: Amount, d: Amount, rounding: Rounding) -> Amount {
     Amount(wide_mul_div(a.0, b.0, d.0, rounding))
 }
 
-/// `amount * num / den`, where `num` and `den` are plain counts: a rate in basis points over 10,000, or one over a
-/// cap in basis points. Still money at the same scale; a zero `den` gives 0.
 pub fn mul_ratio(amount: Amount, num: i128, den: i128, rounding: Rounding) -> Amount {
     Amount(wide_mul_div(amount.0, num, den, rounding))
 }
 
-/// `a / b` as a plain count of `1/per` steps: `ratio_of(debt, collateral, 10_000, Ceil)` is the loan-to-value in
-/// basis points. Saturates past i128; a zero `b` gives 0.
 pub fn ratio_of(a: Amount, b: Amount, per: i128, rounding: Rounding) -> i128 {
     wide_mul_div(a.0, per, b.0, rounding)
 }
 
-/// `a * b / d` on plain integers (counts, or fractions at a scale that is not money), formed in 256 bits so the
-/// product never overflows; saturates past i128, and a zero `d` gives 0.
 pub fn mul_div_count(a: i128, b: i128, d: i128, rounding: Rounding) -> i128 {
     wide_mul_div(a, b, d, rounding)
 }
 
-/// `mul(a, b)`: two scaled amounts multiplied (half-up unless stated).
 pub fn mul(a: Amount, b: Amount) -> Amount {
     mul_div(a, b, SCALE_AMOUNT, Rounding::HalfUp)
 }
 
-/// `mul(a, b, rounding)`.
 pub fn mul_rounded(a: Amount, b: Amount, rounding: Rounding) -> Amount {
     mul_div(a, b, SCALE_AMOUNT, rounding)
 }
 
 const SCALE_AMOUNT: Amount = Amount::ONE;
 
-/// `total * take / qty` as bigint does it (toward zero); the whole when all is taken.
 pub fn share(total: Amount, qty: Amount, take: Amount) -> Amount {
     if take == qty {
         total
@@ -374,7 +325,6 @@ pub fn share(total: Amount, qty: Amount, take: Amount) -> Amount {
     }
 }
 
-/// Compares `a * b` with `c * d` exactly, on raw integers.
 fn wide_cmp(a: i128, b: i128, c: i128, d: i128) -> Ordering {
     let sign = |x: i128, y: i128| -> i8 {
         if x == 0 || y == 0 {
@@ -398,18 +348,14 @@ fn wide_cmp(a: i128, b: i128, c: i128, d: i128) -> Ordering {
     }
 }
 
-/// Compares `a * b` with `c * d` exactly, four amounts. With plain counts in it, it is `cmp_times`.
 pub fn cmp_products(a: Amount, b: Amount, c: Amount, d: Amount) -> Ordering {
     wide_cmp(a.0, b.0, c.0, d.0)
 }
 
-/// Compares `a * m` with `c * n` exactly, where `m` and `n` are plain counts (a rate in basis points, 10,000).
 pub fn cmp_times(a: Amount, m: i128, c: Amount, n: i128) -> Ordering {
     wide_cmp(a.0, m, c.0, n)
 }
 
-/// `parseAmount`: an optionally signed decimal string, at most 18 places, inside `numeric(38,18)`. The error is
-/// `MoneyError`'s message.
 pub fn parse_amount(input: &str) -> Result<Amount, String> {
     let malformed =
         || format!("Malformed amount \"{input}\" — expected an optionally signed decimal string");
@@ -456,22 +402,16 @@ pub fn parse_amount(input: &str) -> Result<Amount, String> {
     Ok(Amount(if negative { -value } else { value }))
 }
 
-/// A non-negative amount with no column limit (`parseUnboundedAmount`), for an input a recipe only derives the amount it
-/// posts from: a token fee's gross before its discount. Held in 256 bits; only what it derives must fit the column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnboundedAmount(U256);
 
 impl UnboundedAmount {
-    /// Whether it is above zero.
     pub fn is_positive(self) -> bool {
         self.0 != U256(0, 0)
     }
 
-    /// `self - ceil(self * bps / 10_000)`, exactly (`feeCharge`'s token net: the discount rounds in the payer's favour);
-    /// `None` when that is past `numeric(38,18)`.
     pub fn less_bps_ceil(self, bps: i128) -> Option<Amount> {
         let keep = u128::try_from(10_000 - bps).ok()?;
-        // For a whole number g, g - ceil(g * b / 10000) is floor(g * (10000 - b) / 10000).
         let (net, _) = div_wide(mul_add_small(self.0, keep, 0)?, 10_000);
         if net.0 != 0 {
             return None;
@@ -482,7 +422,6 @@ impl UnboundedAmount {
             .map(Amount)
     }
 
-    /// The scaled integer as decimal text (`bigint.toString()`).
     pub fn scaled_text(self) -> String {
         let mut n = self.0;
         let mut digits = Vec::new();
@@ -499,8 +438,6 @@ impl UnboundedAmount {
     }
 }
 
-/// `parseUnboundedAmount` for a non-negative decimal string, at most 18 places. A value past 256 bits is refused with the
-/// column's message: anything a recipe derives from it at a discount of at most 9999 bps is past the column too.
 pub fn parse_unbounded_amount(input: &str) -> Result<UnboundedAmount, String> {
     let malformed =
         || format!("Malformed amount \"{input}\" — expected an optionally signed decimal string");
@@ -531,7 +468,6 @@ pub fn parse_unbounded_amount(input: &str) -> Result<UnboundedAmount, String> {
         .ok_or_else(|| "Amount does not fit numeric(38,18)".to_owned())
 }
 
-/// `n * k + add` in 256 bits, `None` past them.
 fn mul_add_small(n: U256, k: u128, add: u128) -> Option<U256> {
     let U256(carry_lo, lo) = mul_wide(n.1, k);
     let U256(over, hi) = mul_wide(n.0, k);
@@ -543,7 +479,6 @@ fn mul_add_small(n: U256, k: u128, add: u128) -> Option<U256> {
     Some(U256(hi, lo))
 }
 
-/// `String.prototype.trim`'s whitespace: ECMAScript WhiteSpace and LineTerminator.
 pub fn is_js_whitespace(c: char) -> bool {
     matches!(
         c,
@@ -558,7 +493,6 @@ pub fn is_js_whitespace(c: char) -> bool {
     )
 }
 
-/// `String.prototype.trim`.
 pub fn js_trim(s: &str) -> &str {
     s.trim_matches(is_js_whitespace)
 }
@@ -590,7 +524,6 @@ mod tests {
     #[test]
     fn an_unbounded_amount_is_past_the_column_and_only_its_net_must_fit() {
         let gross = |t: &str| parse_unbounded_amount(t).unwrap();
-        // 10^20 at 20% off: 8 * 10^19 posted. 1.8 * 10^20 (past i128) at half off: 9 * 10^19.
         assert_eq!(
             gross("100000000000000000000").less_bps_ceil(2_000),
             Some(Amount::whole(80_000_000_000_000_000_000))
@@ -600,14 +533,12 @@ mod tests {
             Some(Amount::whole(90_000_000_000_000_000_000))
         );
         assert_eq!(gross("100000000000000000000").less_bps_ceil(0), None);
-        // The largest gross whose net fits at 9999 bps, and one unit more.
         let top = gross("999999999999999999999999.999999999999999999");
         assert_eq!(top.less_bps_ceil(9_999), Some(MAX_AMOUNT));
         assert_eq!(
             gross("1000000000000000000000000").less_bps_ceil(9_999),
             None
         );
-        // The discount rounds up: 100.000000000000000001 at 20% is 80.
         assert_eq!(
             gross("100.000000000000000001").less_bps_ceil(2_000),
             Some(Amount::whole(80))
@@ -624,13 +555,12 @@ mod tests {
 
     #[test]
     fn multiplies_past_128_bits_as_bigint_does() {
-        // 10 BTC at 50,000: the raw product is 5e41, past i128.
         assert_eq!(mul(10 * ONE, 50_000 * ONE), 500_000 * ONE);
         assert_eq!(
             mul(Amount::from_scaled(1), Amount::from_scaled(1)),
             Amount::ZERO
         );
-        assert_eq!(mul(ONE / 2, Amount::from_scaled(1)), Amount::from_scaled(1)); // 0.5e-18 rounds half up
+        assert_eq!(mul(ONE / 2, Amount::from_scaled(1)), Amount::from_scaled(1));
         assert_eq!(
             mul(-(ONE / 2), Amount::from_scaled(1)),
             -Amount::from_scaled(1)
@@ -739,7 +669,6 @@ mod tests {
 
     #[test]
     fn multiplies_and_divides_by_plain_counts() {
-        // 1 at 150 bps, floored: 0.015.
         assert_eq!(
             mul_ratio(ONE, 150, 10_000, Rounding::Floor),
             Amount::from_scaled(15_000_000_000_000_000)
@@ -748,7 +677,6 @@ mod tests {
         assert_eq!(mul_ratio(Amount::UNIT, 1, 3, Rounding::Floor), Amount::ZERO);
         assert_eq!(mul_ratio(Amount::MAX, 2, 1, Rounding::Trunc), Amount::MAX);
         assert_eq!(mul_ratio(ONE, 1, 0, Rounding::Ceil), Amount::ZERO);
-        // 75.000000000000000001 over 100 is 7,501 bps rounded up.
         assert_eq!(
             ratio_of(75 * ONE + Amount::UNIT, 100 * ONE, 10_000, Rounding::Ceil),
             7_501

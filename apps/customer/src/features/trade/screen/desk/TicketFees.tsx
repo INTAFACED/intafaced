@@ -2,7 +2,6 @@ import { rateShown } from '../../venue/fee-rates';
 import { spotVenueCopy } from './venue-copy';
 import type { TicketRates } from './ticket-fees';
 
-/** The venue's maker and taker rates on the ticket, before review and before any wallet: each a percent, a rebate named. */
 export function TicketFees({ rates }: { rates: TicketRates | null }) {
   const { t } = spotVenueCopy.useCopy();
   const rate = (bps: string) => {

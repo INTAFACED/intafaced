@@ -1,5 +1,3 @@
-// A door's `.refine` written with no message (door-refine.mjs), on planted inputs: the door's name for it is read from
-// its recorder, names the record's check, finds the sample that check alone refuses, and holds the record to the door.
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,8 +5,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const REFINE = '(.refine/.superRefine (a TypeScript predicate the export drops))';
-
-// svc-bank's last calls by name (weed project-state#3724): each shape below left a record by hand until the step read it.
 
 test('portable: a refine on the schema a .pipe starts from is named, and a shape built from a closed list of keys is followed', async () => {
   const { plan } = await import('./portable.mjs');
@@ -25,7 +21,6 @@ test('portable: a refine on the schema a .pipe starts from is named, and a shape
       'const settings = z.object(Object.fromEntries(KEYS.map((k) => [k, setting])) as Record<(typeof KEYS)[number], typeof setting>);',
       `export const N = defineProcedure({ name: 'bank.note', input: z.object({ text: plainWords.pipe(z.string().max(500)).optional() }), output: NO_INPUT, ${placeholder} });`,
       `export const D = defineProcedure({ name: 'bank.desk', input: NO_INPUT, output: z.object({ settings }), ${placeholder} });`,
-      // What it pipes into carries its own refine: which one the export means is not known, so it is left.
       `export const P = defineProcedure({ name: 'bank.both', input: z.object({ text: plainWords.pipe(z.string().refine((v) => v !== 'no', 'not no')) }), output: NO_INPUT, ${placeholder} });`,
       '',
     ].join('\n'),

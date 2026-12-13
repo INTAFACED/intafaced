@@ -1,13 +1,7 @@
 import type { SupportTicketEvent, SupportTicketPropertyChange } from '@intafaced/contracts';
 
-/**
- * One row of a ticket's history in the console: a trail event from the ticket's own record, or one field an agent
- * changed on its priority, type and labels (svc-support's property log, staff only). A save that changed three fields is
- * three rows.
- */
 export interface HistoryRow {
   readonly key: string;
-  /** The trail's own sequence; a property change has none (it is not on the owner's trail). */
   readonly sequence: number | null;
   readonly at: string;
   readonly what: string;
@@ -26,7 +20,6 @@ function eventWhat(e: SupportTicketEvent): string {
   return e.kind === 'status_changed' ? `status ${e.fromStatus} → ${e.toStatus}` : e.kind;
 }
 
-/** Trail events and property changes in time order; at the same instant a trail event comes first (the sort is stable). */
 export function historyRows(events: readonly SupportTicketEvent[], changes: readonly SupportTicketPropertyChange[]): HistoryRow[] {
   const rows: HistoryRow[] = [
     ...events.map((e) => ({
@@ -43,7 +36,6 @@ export function historyRows(events: readonly SupportTicketEvent[], changes: read
       sequence: null,
       at: c.setAt,
       what: `${c.field} ${propertyValue(c.from)} → ${propertyValue(c.to)}`,
-      // Only `setProperties` writes the log, and it is support:ops.
       actorRole: 'operator',
       actorId: c.setBy,
       note: c.reason,

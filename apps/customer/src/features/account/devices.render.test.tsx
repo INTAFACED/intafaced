@@ -5,8 +5,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. Your devices in Security: the quiet "Show more" under the rows starts its words at the
-// section's text edge, as the heading, text and rows do, and keeps the kit button's whole press area.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const now = Date.now();
 const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
@@ -64,11 +62,9 @@ describe('Your devices', () => {
     await settleUntil(() => !!host.querySelector('button[aria-expanded]'));
     const more = host.querySelector<HTMLButtonElement>('button[aria-expanded]');
     expect(more?.textContent).toBe('Show more (2 idle for over a day)');
-    // The room asks the kit for the flush quiet button.
     expect(more?.dataset.tone).toBe('quiet');
     expect(more?.dataset.size).toBe('md');
     expect(more?.hasAttribute('data-flush')).toBe(true);
-    // The kit moves a flush button back by exactly its own side padding (0 14px) and changes nothing else.
     expect(px(ruleBody('.lit-button'), 'padding')).toBe('0 14px');
     expect(ruleBody('.lit-button[data-flush]').trim()).toBe('margin-inline-start: -14px;');
     expect(px(ruleBody(".lit-button[data-size='sm']"), 'padding-inline')).toBe('12px');

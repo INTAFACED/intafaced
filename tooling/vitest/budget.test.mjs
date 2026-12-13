@@ -1,6 +1,3 @@
-// Every package whose tests run on vitest takes the one shared budget (tooling/vitest/budget.mjs), so a new package or a
-// new config can't fall back to vitest's 5 s / 10 s defaults and go red on a loaded runner (#7659, #8213, #8217, #8218,
-// #8309, #8605). It reads each package's `test` script and its vitest config as text; it runs nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,10 +8,8 @@ import { TEST_BUDGET, nodeStorageOff, workerPool } from './budget.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const AREAS = ['apps', 'packages', 'services', 'tooling'];
-// As vitest picks them: a package with no vitest config runs its tests on its vite.config.ts (apps/customer).
 const CONFIGS = ['vitest.config.ts', 'vitest.config.mts', 'vitest.config.mjs', 'vitest.config.js', 'vite.config.ts'];
 
-/** Each package (`<area>/<name>`) whose `test` script runs vitest. */
 export function vitestPackages(root = ROOT) {
   const found = [];
   for (const area of AREAS) {
@@ -30,7 +25,6 @@ export function vitestPackages(root = ROOT) {
   return found.sort();
 }
 
-/** Why this package's vitest runs without the shared budget, or null when it takes it. */
 export function missingBudget(pkg, root = ROOT) {
   const file = CONFIGS.map((c) => join(root, pkg, c)).find((p) => existsSync(p));
   if (!file) return 'no vitest config, so vitest runs on its 5 s / 10 s defaults';
@@ -40,8 +34,6 @@ export function missingBudget(pkg, root = ROOT) {
   const rel = file.slice(root.length + 1);
   const spread = text.search(/\.\.\.TEST_BUDGET\b/u);
   if (spread < 0) return `${rel} does not spread TEST_BUDGET into test`;
-  // A package may wait longer (tooling/pay-sim), never shorter, and only after the spread: a key before it is
-  // silently replaced by the budget.
   for (const m of text.matchAll(/\b(testTimeout|hookTimeout)\s*:\s*([\d_]+)/gu)) {
     const [, key, raw] = m;
     if (m.index < spread) return `${rel} sets ${key} before ...TEST_BUDGET, which replaces it`;
@@ -102,13 +94,11 @@ test("Node's own localStorage is off in the test workers from Node 25, and CI's 
   assert.deepEqual(nodeStorageOff('26.3.1'), { execArgv: ['--no-experimental-webstorage'] });
 });
 
-// #14481: Node refuses a worker thread these flags, so a config preferring threads runs processes when the budget sets any.
 test('a config that prefers threads runs processes when the workers take node flags', async () => {
   assert.equal(workerPool({}), 'threads');
   assert.equal(workerPool({ execArgv: [] }), 'threads');
   assert.equal(workerPool({ execArgv: ['--max-old-space-size=1024'] }), 'forks');
   assert.equal(workerPool({ execArgv: ['--no-experimental-webstorage'] }), 'forks');
-  // The reason, from Node itself: a worker thread started with the heap flag is refused.
   const { Worker } = await import('node:worker_threads');
   assert.throws(() => new Worker('0', { eval: true, execArgv: ['--max-old-space-size=1024'] }), { code: 'ERR_WORKER_INVALID_EXEC_ARGV' });
 });

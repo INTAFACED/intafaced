@@ -5,11 +5,6 @@ import { createTestDatabase } from '@intafaced/db';
 import { describe, expect, it } from 'vitest';
 import { migrateOutreach } from './migrate.js';
 
-/**
- * Every up migration in services/svc-ops/drizzle (each `<name>.sql` beside its `<name>.down.sql`; the archive/ folder is
- * the archive receiver's own). Read from the folder, not written here: a new migration file listed in migrate.ts passes,
- * and one left out of migrate.ts's list, which would never run, fails.
- */
 const UP_MIGRATIONS = readdirSync(new URL('../../drizzle/', import.meta.url), { withFileTypes: true }).filter(
   (e) => e.isFile() && e.name.endsWith('.sql') && !e.name.endsWith('.down.sql'),
 ).length;

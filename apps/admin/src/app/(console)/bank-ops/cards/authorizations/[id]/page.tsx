@@ -4,7 +4,6 @@ import { AuthorizationDetail } from '@/components/card-programme/desk';
 import { readAuthorization } from '@/lib/card-programme/read';
 import '@/components/desk.css';
 
-/** One card authorisation (J-bank-26 #3): lifecycle, capture variance and the trace of why it was decided. */
 export const dynamic = 'force-dynamic';
 
 export default async function AuthorizationPage({ params }: { params: Promise<{ id: string }> }) {

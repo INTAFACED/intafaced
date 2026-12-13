@@ -1,22 +1,13 @@
-// The customer Business API's own calls (`createBusinessPayApi` in apps/customer/src/features/pay/pay-api.ts), which
-// name only the call, not the service: svc-pay is the one they reach.
-//   pay.query('merchant.balances', input, schema, signal?)
-//   pay.mutate('payment.capture', input, schema, scope, operation, reference?)
-// Each moves to the wrapper's record form beside it: `pay.queryRecord(RECORD, input, signal?)`,
-// `pay.mutateRecord(RECORD, input, scope, operation, reference?)`. A `query` or `mutate` on anything else, or one that
-// names its service first (`api.query('pay', 'merchant.x', ...)`), is not this shape.
 import { keyOf, literal, resolveRelative, text, walk } from './ast.mjs';
 
 const HOME = /\/apps\/customer\/src\/features\/pay\/pay-api\.ts$/;
 const NAMES = new Set(['BusinessPayApi', 'createBusinessPayApi']);
-/** The record form of each method, and how many arguments the by-name form takes. */
 export const BUSINESS_FORMS = {
   payQuery: { fn: 'queryRecord', args: [3, 4] },
   payMutate: { fn: 'mutateRecord', args: [5, 6] },
 };
 const isString = (n) => (n?.type === 'Literal' && typeof n.value === 'string') || n?.type === 'TemplateLiteral';
 
-/** Whether the file imports the Business API's type or factory from its home. */
 function importsBusinessApi(p) {
   return p.program.body.some(
     (st) =>
@@ -27,7 +18,6 @@ function importsBusinessApi(p) {
   );
 }
 
-/** Whether `name` where `at` reads it is a Business API: a parameter typed `BusinessPayApi`, or a const made by the factory. */
 function isBusinessApi(p, at, name) {
   for (let n = p.parents.get(at); n; n = p.parents.get(n)) {
     if (/Function/.test(n.type)) {
@@ -45,7 +35,6 @@ function isBusinessApi(p, at, name) {
   return false;
 }
 
-/** The Business API site this call is, or undefined. */
 export function businessSite(p, n) {
   const callee = n.callee;
   if (callee?.type !== 'MemberExpression' || callee.computed || callee.object.type !== 'Identifier') return undefined;
@@ -62,14 +51,12 @@ export function businessSite(p, n) {
   return site;
 }
 
-/** The record call that replaces one Business API site: the call's name becomes its record, its schema goes. */
 export function businessCall(p, s, name, input) {
   const a = s.node.arguments;
   const { fn } = BUSINESS_FORMS[s.shape];
   return `${text(p, s.node.callee.object)}.${fn}(${[name, input, ...a.slice(3).map((x) => text(p, x))].join(', ')})`;
 }
 
-/** Each record form a Business API test double gets: it sends the record's path and answer schema to the double's own method. */
 const DOUBLE_FORMS = {
   query: [
     'queryRecord(',
@@ -95,13 +82,8 @@ const DOUBLE_FORMS = {
   ],
 };
 
-/** Whether `file`'s source calls a Business API by record. */
 export const callsBusinessRecord = (src) => /\.(queryRecord|mutateRecord)\(\s*[A-Z][A-Z0-9_]+\b/.test(src);
 
-/**
- * The edits giving each Business API test double (an object literal cast `as BusinessPayApi`, with `query` or `mutate`)
- * the record form of each method it has and lacks, after its last property.
- */
 export function businessDoubleEdits(p) {
   const out = [];
   walk(p.program, (node) => {

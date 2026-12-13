@@ -1,5 +1,3 @@
-// dead-code.mjs: no change adds a file or an export that nothing uses (project-state#2848).
-// Run: node --test tooling/ci/dead-code.test.mjs (also by the tooling-tests gate).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -26,7 +24,6 @@ test('a finding the baseline lacks fails; a baseline row knip no longer finds is
   assert.match(explain('a.mjs'), /^a\.mjs: no entry reaches this file/);
 });
 
-/** A tiny repo with knip installed from this checkout: an entry, a used module, and the KEEPERS the gate checks first. */
 function fixture({ extraExport = false, extraFile = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dead-code-'));
   const put = (path, text) => {
@@ -76,7 +73,6 @@ test('a deleted keeper fails before knip runs', () => {
   }
 });
 
-/** A git repo of three workspaces whose base commit is clean; `change` edits it in a second commit. Returns dir and base. */
 function workspaces(change) {
   const dir = mkdtempSync(join(tmpdir(), 'dead-code-ws-'));
   const put = (path, text) => {
@@ -98,7 +94,6 @@ function workspaces(change) {
   );
   for (const w of ['a', 'b', 'c']) put(`packages/${w}/package.json`, JSON.stringify({ name: `@f/${w}`, private: true, type: 'module' }));
   put('packages/a/src/main.mjs', "import { own } from './lib.mjs';\nown();\n");
-  // KEPT_BY_B's one importer is packages/b, by a relative path: no package link, so knip's --workspace a never reads b.
   put('packages/a/src/lib.mjs', 'export function own() { return 1; }\nexport const KEPT_BY_B = 2;\n');
   put('packages/b/src/main.mjs', "import { KEPT_BY_B } from '../../a/src/lib.mjs';\nconsole.log(KEPT_BY_B);\n");
   put('packages/c/src/main.mjs', 'console.log(3);\n');
@@ -134,7 +129,6 @@ test('--changed reads the changed workspaces: a planted new export there fails b
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stdout, /reading the changed workspaces: packages\/a\n/);
     assert.match(r.stderr, /packages\/a\/src\/lib\.mjs: export LEFT_OVER is imported by no other file/);
-    // KEPT_BY_B reads as dead on packages/a alone; packages/b, which knip did not read, imports it by path: left to CI.
     assert.match(r.stdout, /packages\/a\/src\/lib\.mjs#KEPT_BY_B left to CI: packages\/b\/src\/main\.mjs/);
     assert.doesNotMatch(r.stderr, /KEPT_BY_B/);
     const ok = changedRun(fine);
@@ -153,7 +147,6 @@ test('--changed reads every workspace the change touches, and the whole repo whe
     put('packages/a/src/main.mjs', "import { own } from './lib.mjs';\nown();\nown();\n");
   });
   try {
-    // The push touches packages/a and adds packages/c's orphan: c changed too, so it is read and refused.
     const r = changedRun(other);
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stdout, /reading the changed workspaces: packages\/a, packages\/c\n/);
@@ -191,21 +184,17 @@ test('the names it reads: a workspace by its folder, a module by its file, and w
   assert.ok(refersTo('apps/c/package.json', '"t": "node ../../tooling/x.mjs && tsc"', 'tooling/x.mjs'));
   const files = {
     'apps/admin/src/a.test.ts': "import { ROTATE } from '../../../services/svc-a/src/auth/key-ring';",
-    // A dynamic import of the module's URL names no export, yet makes every export used.
     'apps/customer/src/b.test.ts': "await import(new URL('../../../services/svc-a/src/auth/key-ring.ts', import.meta.url).href);",
-    // Another workspace's own module of the same name, with an export of the same name: no importer of svc-a's.
     'services/svc-b/src/c.test.ts': "import { ROTATE, OTHER } from './auth/key-ring.js';",
     'apps/customer/package.json': '{ "scripts": { "test": "node ../../tooling/run.mjs" } }',
   };
   const deps = { grep: (w) => Object.keys(files).filter((f) => files[f].includes(w)), readFile: (f) => files[f], dirs };
   const kept = (finding, read) => keptOutside([finding], new Set(['.', ...read]), deps).get(finding);
-  // A static import keeps only the export it names; a whole-module load keeps them all; a script starts its file.
   assert.equal(kept('services/svc-a/src/auth/key-ring.ts#ROTATE', ['services/svc-a']), 'apps/admin/src/a.test.ts');
   assert.equal(kept('services/svc-a/src/auth/key-ring.ts#OTHER', ['services/svc-a', 'apps/admin']), 'apps/customer/src/b.test.ts');
   assert.equal(kept('services/svc-a/src/auth/key-ring.ts#OTHER', ['services/svc-a', 'apps/customer']), undefined);
   assert.equal(kept('services/svc-a/src/auth/key-ring.ts', ['services/svc-a', 'apps/admin', 'apps/customer']), undefined);
   assert.equal(kept('tooling/run.mjs#CONFIG', []), 'apps/customer/package.json');
-  // knip's --workspace reads the root, what the chosen depend on, on and on, and what depends on them directly.
   const manifests = new Map([
     ['packages/base', { name: '@f/base' }],
     ['packages/mid', { name: '@f/mid', dependencies: { '@f/base': 'workspace:*' } }],

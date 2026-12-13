@@ -4,17 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeAssignment, isAssignmentOp, loadAssignment } from '@/lib/academy/assignments-server';
 
-/**
- * The Academy assignment editor (AC-assignments-01).
- *
- *   GET ?itemId=<uuid>   an assignment item's brief, who saved it, and how many learners handed in
- *   POST { op: 'save', itemId, revision, instructions, points, dueAt, text, file }   the brief over the revision read
- *   POST { op: 'withdraw', itemId, reason }   learners can no longer hand in; the brief and every hand-in stay
- *   POST { op: 'saveReview', itemId, revision, peer, peerCount, self, criteria }   peer and self review steps and the rubric
- *
- * Founder-only. svc-academy records the founder from their own token.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -50,7 +39,6 @@ export async function POST(request: Request) {
   const session = await adminBffSession(request);
   if (session instanceof Response) return session;
   try {
-    // Instructions run to 10,000 characters, so this route takes up to 32 KiB rather than the console's 16 KiB.
     const body = await readAdminJson(request, BODY_BYTES);
     if (!isAssignmentOp(body.op)) return incomplete('Unknown action.');
     const answer = await changeAssignment(session, body.op, body);

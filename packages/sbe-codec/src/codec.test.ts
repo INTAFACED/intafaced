@@ -5,8 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { createSbeCodec } from './codec.js';
 import type { EncodeInput, JavaSbeCodec } from './types.js';
 
-// Linked Trade+Depth decimal-string proof: scripts/linked-roundtrip.mjs (not vitest — JVM spawnSync blocks birpc).
-
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 function trade(): EncodeInput {

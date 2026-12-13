@@ -1,8 +1,3 @@
-/**
- * The BIP39 English word list (2048 words), the words a wallet recovery phrase is made of. Copied unchanged from the
- * standard (github.com/bitcoin/bips, bip-0039/english.txt, MIT licence); the test checks its sha256 against the
- * published file. Data only: svc-support uses it to refuse a comment that holds a recovery phrase.
- */
 export const BIP39_ENGLISH: readonly string[] = `
   abandon ability able about above absent absorb abstract absurd abuse access accident account accuse achieve acid
   acoustic acquire across act action actor actress actual adapt add addict address adjust admit adult advance

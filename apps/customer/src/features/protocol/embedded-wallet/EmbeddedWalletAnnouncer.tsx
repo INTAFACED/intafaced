@@ -6,15 +6,6 @@ import { createEmbeddedWalletApi } from './embedded-wallet-api';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { announce } from './embedded-provider';
 
-/**
- * The person's own embedded wallet, offered to every room that looks for a browser wallet (EIP-6963): while the signed-in
- * person has one, this page answers `eip6963:requestProvider` with it, named "INTAFACED wallet" (TEST on a TEST
- * provider). Mounted once for the app, so a room that opens later finds it at once and a connected wallet comes back
- * without a prompt. svc-protocol is asked only for its record of the wallet, the same call the wallet room makes. The
- * provider's own code (announced-wallet.ts) loads only for a person who has a wallet, so no first page carries it.
- */
-
-// The room that makes the wallet says so here, so the announcement follows without a reload.
 let madeCount = 0;
 const madeListeners = new Set<() => void>();
 export function noteEmbeddedWalletMade(): void {
@@ -54,7 +45,6 @@ export function EmbeddedWalletAnnouncer() {
   useEventListener(target, 'eip6963:requestProvider', () => {
     if (announced && target) announce(target, announced);
   });
-  // A wallet announces itself once it is there too, for a room that asked before it was (EIP-6963).
   useTimeout(
     () => {
       if (announced && target) announce(target, announced);

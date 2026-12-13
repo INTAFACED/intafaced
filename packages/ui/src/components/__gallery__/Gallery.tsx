@@ -1,8 +1,3 @@
-/**
- * Static gallery of the older kit's parts the founder console still uses, for eyeballing and the look gate's
- * `kit <part>` pictures. Not shipped: it is only mounted by the gallery's Vite entry (`packages/ui/gallery`).
- * Every figure here is TEST DATA for layout, labelled as such on the page.
- */
 import * as React from 'react';
 import { BrandBar } from '../../brand/brand.js';
 import { HideBalancesProvider, Switch } from '../index.js';

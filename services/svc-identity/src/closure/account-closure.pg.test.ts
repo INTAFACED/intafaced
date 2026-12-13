@@ -1,7 +1,3 @@
-/**
- * Account closure against Postgres. Each case fails on main: there is no door.
- * Closing does not erase history and does not delete the user.
- */
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -59,7 +55,6 @@ describe('closure diff', () => {
     const diff = execFileSync('git', ['diff', 'origin/main', '--', 'services/svc-identity'], {
       cwd: join(here, '..', '..', '..', '..'),
       encoding: 'utf8',
-      // The whole diff is read: a branch adding a large recorded file passes the default 1 MB and failed with ENOBUFS.
       maxBuffer: 256 * 1024 * 1024,
     });
     const files = ['closure-service.ts', 'closure-job.ts', 'closure-router.ts', 'closure-ops-router.ts', 'closure-client.ts'].map((name) =>
@@ -77,8 +72,6 @@ describe('closure diff', () => {
 
 describe('closure operator desk', () => {
   it('the operator closure desk serves no cancel, finalize or reopen door', () => {
-    // The desk lists closures (paged, admin:compliance only: the Postgres suite below); cancelling, finalizing or
-    // reopening one is never an operator door. Building the router reads nothing, so no database is needed here.
     expect(Object.keys(createClosureOpsRouter((() => Promise.resolve([])) as never)._def.procedures)).toEqual(['accountClosures.list']);
   });
 });

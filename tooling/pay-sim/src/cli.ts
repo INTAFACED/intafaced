@@ -20,19 +20,15 @@ if (process.argv.slice(2).join(' ') === '--help') {
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     console.log('TEST DATA — no real money. Starting bounded sandbox run; no real keys or vendors.');
-    // Ordinary expiry closes clients and finally drops the owned test DB. This
-    // last-resort watchdog also bounds module startup or unexpected cleanup hangs.
     watchdog = setTimeout(() => {
       console.error('TEST DATA simulation exceeded its deadline and cleanup allowance; forced termination, no pass report.');
       process.exit(1);
     }, options.timeoutMs + WATCHDOG_MARGIN_MS);
-    // The screening fixture bypass is confined to this explicitly test-only CLI.
     process.env.INTAFACED_SCREENING_FAIL_CLOSED = 'off';
     const { runSimulation } = await import('./simulator.js');
     const result = await runSimulation(options, abort.signal);
     console.log(JSON.stringify(result, null, 2));
   } catch {
-    // Never print the DB URL, credentials, raw argument text or driver error.
     console.error(
       'TEST DATA simulation failed. Requires APP_ENV=test, a loopback *_test PostgreSQL URL, valid finite options and successful sandbox assertions. No pass report.',
     );

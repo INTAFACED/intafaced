@@ -1,7 +1,3 @@
-//! Quizzes and surveys on the items of a course staff made, against a real Postgres: the port of
-//! `curriculum/course-quizzes.db.test.ts` (AC-quizzes-01, AC-quizzes-02), assertion for assertion. The course, its outline
-//! and the learner's enrolment are another slice's calls (`CourseRecords`, `CourseLearners`); they are written here as
-//! the rows those calls leave (`support::seed_course`, `support::enrol`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -37,7 +33,6 @@ const MIXED: &str = r#"[
    "correctChoiceIds":["a","b"],"partialCredit":true},
   {"kind":"essay","id":"e1","prompt":"TEST Why size before entry?","points":4}]"#;
 
-/// `{ itemId, revision, ...draft(over) }`.
 fn draft(item: &str, revision: i64, over: &str) -> Json {
     let base = jp(&format!(
         r#"{{"itemId":"{item}","revision":{revision},"passMark":1,"attemptLimit":1,"scoringPolicy":null,"timeLimitSeconds":null,
@@ -54,7 +49,6 @@ struct Fixture {
     lesson: String,
 }
 
-/// A free course with one quiz item (and a lesson item), published, with learner L enrolled.
 fn course() -> Option<Fixture> {
     let db = TestDb::migrated()?;
     let mut c = db.client();
@@ -109,8 +103,6 @@ fn start(
 fn s(v: &str) -> Json {
     Json::str(v)
 }
-
-// ── a quiz on a course staff made (AC-quizzes-01) ──────────────────────────────────────────────────────────────────
 
 #[test]
 fn a_quiz_item_with_nothing_saved_is_revision_0_with_every_blocker_and_another_kind_is_not_a_quiz()
@@ -233,7 +225,6 @@ fn a_published_quiz_with_an_attempt_keeps_its_questions_and_cannot_be_unpublishe
         )),
         "academy.item_has_attempts"
     );
-    // Rules still change, and a save that would block a published quiz is refused.
     assert_eq!(
         at(
             &save(&f, &draft(id, 1, r#"{"timeLimitSeconds":600}"#)).unwrap(),
@@ -333,7 +324,6 @@ fn a_start_checks_the_access_code_then_the_address() {
     );
     let attempt = start(&f, id, L, Some("TEST-CODE-1"), Some("203.0.113.9")).unwrap();
     assert_eq!(at(&attempt, "number"), Json::int(1));
-    // A save that leaves the code out keeps it; null clears it.
     save(&f, &draft(id, 1, r#"{"ipAllow":null}"#)).unwrap();
     assert_eq!(
         at(&quizzes::admin_view(&f.store, id).unwrap(), "accessCodeSet"),
@@ -345,8 +335,6 @@ fn a_start_checks_the_access_code_then_the_address() {
         Json::Bool(false)
     );
 }
-
-// ── question kinds, essay review, results visibility and surveys (AC-quizzes-02) ───────────────────────────────────
 
 fn take(f: &Fixture, id: &str, user: &str) -> Json {
     let attempt = start(f, id, user, None, None).unwrap();
@@ -444,7 +432,6 @@ fn an_essay_leaves_the_attempt_pending_until_staff_score_it_under_an_alias() {
         code_of(score(id, r#"{"e1":5}"#)),
         "academy.assessment_invalid"
     );
-    // A missing score, an inherited key and another quiz's id are refused, never read as 0 or scored on the wrong quiz.
     for points in ["{}", r#"{"toString":1}"#, r#"{"e1":3,"other":1}"#] {
         assert_eq!(
             code_of(score(id, points)),
@@ -468,7 +455,6 @@ fn an_essay_leaves_the_attempt_pending_until_staff_score_it_under_an_alias() {
     ] {
         assert_eq!(at(&graded, &format!("result.{k}")), v, "{k}");
     }
-    // With the review mode showing answers, each answer comes back against the key with what it earned.
     save(
         &f,
         &draft(
@@ -501,7 +487,6 @@ fn an_essay_leaves_the_attempt_pending_until_staff_score_it_under_an_alias() {
         ),
         (s("e1"), Json::Null, Json::int(3), Json::int(4))
     );
-    // The attempt is taken, so the questions stay as they are.
     let two = match jp(MIXED) {
         Json::Array(mut qs) => {
             qs.truncate(2);
@@ -698,7 +683,6 @@ fn an_anonymous_survey_keeps_no_account_and_one_learner_answers_once() {
         ),
         Json::Bool(true)
     );
-    // Once per learner, whatever token the device sends.
     for t in [token, "TEST-device-token-0002"] {
         assert_eq!(
             code_of(quizzes::submit_survey(
@@ -716,7 +700,6 @@ fn an_anonymous_survey_keeps_no_account_and_one_learner_answers_once() {
     let rows = c.query("SELECT user_id::text, to_jsonb(r)::text AS row, submitted_at FROM academy.course_survey_responses r WHERE item_id = $1::text::uuid", &[&id]).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get::<_, Option<String>>(0), None);
-    // The answers carry no instant finer than the hour, so they cannot be matched to who answered by time.
     let submitted: String = c
         .query_one("SELECT to_char(submitted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') FROM academy.course_survey_responses WHERE item_id = $1::text::uuid", &[&id])
         .unwrap()
@@ -726,7 +709,6 @@ fn an_anonymous_survey_keeps_no_account_and_one_learner_answers_once() {
         "SELECT column_name::text FROM information_schema.columns WHERE table_schema = 'academy' AND table_name = 'course_survey_takers' ORDER BY column_name",
     );
     assert_eq!(columns, ["item_id", "user_id"]);
-    // Written apart: the answers and the record of who answered share no transaction id to join them by.
     let xids = c
         .query_one(
             "SELECT (SELECT xmin::text FROM academy.course_survey_responses WHERE item_id = $1::text::uuid) AS r, \
@@ -780,8 +762,6 @@ fn a_named_survey_keeps_the_account_once() {
         [L]
     );
 }
-
-// ── access codes and addresses (AC-quizzes-01) ─────────────────────────────────────────────────────────────────────
 
 #[test]
 fn a_code_matches_only_its_own_hash_and_two_hashes_of_one_code_differ() {

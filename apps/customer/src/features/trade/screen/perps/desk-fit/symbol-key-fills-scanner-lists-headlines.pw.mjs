@@ -3,7 +3,6 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-/** One control's look, grouped as the desk's parity reading groups it: which parts change, never their values. */
 const LOOK = {
   fill: ['background-color', 'background-image'],
   text: ['color', 'fill'],
@@ -22,8 +21,6 @@ const looks = (locator) =>
   );
 const changed = (a, b) => Object.keys(LOOK).filter((g) => a[g] !== b[g]);
 
-// Issue 14408: the chart's symbol key reacts as the redesign's does: under the pointer and while pressed its fill alone
-// changes (the desk's layer, then its pressed layer), never its edge, though a press puts the caret in it.
 test('desk at 1710x985: the chart symbol key changes its fill alone under the pointer and while pressed (issue 14408)', async ({
   page,
 }) => {
@@ -37,15 +34,12 @@ test('desk at 1710x985: the chart symbol key changes its fill alone under the po
   await page.mouse.down();
   expect(changed(rest, await looks(key))).toEqual(['fill']);
   await page.mouse.up();
-  // Focused from the keyboard, the field still shows where the focus is: by its fill.
   await page.keyboard.press('Escape');
   await page.mouse.move(1, 1);
   await key.focus();
   expect(changed(rest, await looks(key))).toEqual(['fill']);
 });
 
-// Issue 14408: in the scanner layout the asset panel lists its Recent headlines as the redesign's does, each a link to
-// its article. On the demo world they are its TEST headlines (tests/demo-world/headlines.mjs), never a real article.
 test("desk at 1710x985: the scanner layout lists the asset panel's headlines, each a link (issue 14408)", async ({ page }) => {
   await openDesk(page, 1710, 985);
   await page.getByTestId('perps-layout-add').click();

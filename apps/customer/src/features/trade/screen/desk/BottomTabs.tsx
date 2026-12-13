@@ -28,17 +28,13 @@ interface Props {
   openOrders: Loadable<Order[]>;
   fills: Loadable<Trade[]>;
   balances: Loadable<Record<string, BalanceEntry>>;
-  /** Controlled so a placed order can send the person to Open orders. */
   tab: Tab;
   onTab: (tab: Tab) => void;
-  /** Flatten a held coin: hand the order form everything free in it; it sells every whole lot and names the rest unsold. */
   onFlatten: (amount: string) => void;
-  /** The current pair's last trade price, from the ticker; null while not known. */
   lastPrice: string | null;
 }
 export type { Tab as BottomTab };
 
-/** Bottom strip (UI-SPEC 5.7): Open orders, Order history, Trade history, Assets, Ledger (signed in) and Positions (not applicable on cash spot), Pro density (40 px rows). */
 export const BottomTabs = memo(function BottomTabs({
   market,
   markets,
@@ -58,11 +54,8 @@ export const BottomTabs = memo(function BottomTabs({
   const precision = precisionOf(markets, market);
   const lastPriceOf = useCallback((symbol: string) => (symbol === market.symbol ? lastPrice : null), [market.symbol, lastPrice]);
   const showAll = !isHiddenPath('/money/activity');
-  // The edit dialog is hosted here, above the lists: a replacement removes the old row (and may empty the list), and the
-  // answer must stay on screen either way.
   const [editing, setEditing] = useState<Order | null>(null);
   const editingMarket = editing ? precision.marketOf(editing.symbol) : undefined;
-  // Orders ticked for a batch cancel. An id no longer in Open orders is never sent.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const listed = openOrders.status === 'ready' ? new Set(openOrders.data.map((order) => order.id)) : null;
   const selected = listed ? new Set([...ticked].filter((id) => listed.has(id))) : ticked;

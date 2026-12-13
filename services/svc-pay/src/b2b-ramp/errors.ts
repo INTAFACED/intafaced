@@ -1,9 +1,3 @@
-/**
- * Typed refusals for the switched-off B2B ramp.
- *
- * The message is the code. A caller learns which rule refused, not a row,
- * a bank amount, or a licence attestation value.
- */
 export type B2bRampCode =
   | 'pay.b2b_ramp_off'
   | 'pay.b2b_ramp_unreconciled'
@@ -25,7 +19,6 @@ export class B2bRampError extends Error {
   }
 }
 
-/** Boot refusal. The message names the variable, never an attestation value. */
 export class B2bRampBootError extends Error {
   readonly code = 'pay.b2b_ramp_boot_refused' as const;
   constructor(message: string) {

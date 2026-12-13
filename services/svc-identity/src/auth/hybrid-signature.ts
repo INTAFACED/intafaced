@@ -1,8 +1,5 @@
 /**
- * The one verifier of hybrid signatures: ML-DSA-65 (FIPS 204) and ECDSA P-256 over the same text. It answers
- * true only when the algorithm is one it knows, the key and the signature name that same algorithm, and both halves
- * verify; a missing, malformed or tampered half is false, never an exception. Node 22 has no ML-DSA, so that half is
- * `@noble/post-quantum`; the P-256 half is Node's own crypto.
+ * External: Node 22 has no ML-DSA, so that half is `@noble/post-quantum`.
  */
 import { createPublicKey, verify } from 'node:crypto';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
@@ -17,10 +14,6 @@ import {
 const MLDSA65_PUBLIC_KEY_BYTES = 1952;
 const MLDSA65_SIGNATURE_BYTES = 3309;
 
-/**
- * The key as the service keeps it: a real point on P-256 and a whole ML-DSA-65 key, or null. Both halves are
- * written back as Node writes them, so other spellings of the same key (spare bits in a last character) are one key.
- */
 function canonicalHybridKey(input: unknown): HybridPublicKey | null {
   const parsed = hybridPublicKeySchema.safeParse(input);
   if (!parsed.success) return null;
@@ -37,13 +30,11 @@ function canonicalHybridKey(input: unknown): HybridPublicKey | null {
   }
 }
 
-/** The fingerprint of a key after it is checked, or null when it is not a key this service can use. */
 export async function hybridFingerprintOf(input: unknown): Promise<{ key: HybridPublicKey; fingerprint: string } | null> {
   const key = canonicalHybridKey(input);
   return key ? { key, fingerprint: await hybridKeyFingerprint(key) } : null;
 }
 
-/** Both halves over `hybridSignedText(alg, message)`, under this key; false for anything else. */
 export function verifyHybrid(publicKey: unknown, message: string, signature: unknown): boolean {
   const key = canonicalHybridKey(publicKey);
   const sig = hybridSignatureSchema.safeParse(signature);

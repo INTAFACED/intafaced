@@ -1,9 +1,3 @@
-/**
- * QuantLib C++ 1.43 loads only when INTAFACED_QUANTLIB_NATIVE names the addon.
- * Blank/unset env unlinks — refuse rather than auto-discover a .node or invent Greeks.
- * CARD E1 / PTX-M11-R02.
- */
-
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { NativeQuantLib } from './types.js';

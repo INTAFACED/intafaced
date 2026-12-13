@@ -2,10 +2,6 @@ import { Button } from '@intafaced/ui/lit';
 import { useWallet } from '../../protocol';
 import { venueCopy } from './venue-copy';
 
-/**
- * Connect, the connected address and network, and the switch when the wallet is on another network: one panel every
- * venue room and Home's launch total share, drawn from the Volt kit.
- */
 export function WalletBar() {
   const { t } = venueCopy.useCopy();
   const wallet = useWallet();
@@ -16,14 +12,14 @@ export function WalletBar() {
         <>
           <dl className="lt-kv">
             <div>
-              <dt>{t('Connected address')}</dt>
-              <dd className="lt-mono lt-wrap" data-testid="venue-wallet-address">
+              <dt className="app-label">{t('Connected address')}</dt>
+              <dd className="lt-mono lt-wrap app-label" data-testid="venue-wallet-address">
                 {wallet.address.toLowerCase()}
               </dd>
             </div>
             <div>
-              <dt>{t('Network')}</dt>
-              <dd className="lt-mono">{wallet.chainId ?? ''}</dd>
+              <dt className="app-label">{t('Network')}</dt>
+              <dd className="lt-mono app-label">{wallet.chainId ?? ''}</dd>
             </div>
           </dl>
           {wallet.guard && !wallet.guard.ok ? (
@@ -42,8 +38,9 @@ export function WalletBar() {
         </>
       ) : wallet.wallets.length === 0 ? (
         <>
-          <p className="lt-hint">{t('No wallet')}</p>
-          {/* With no browser wallet, the person makes the app's own here; it then shows above as a wallet to connect. */}
+          <p className="lt-hint">
+            <span className="app-label">{t('No wallet')}</span>
+          </p>
           <a className="lt-link" href="/wallet/embedded" data-testid="venue-wallet-make">
             {t('Make wallet')}
           </a>

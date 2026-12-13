@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * Card-sandbox acquiring e2e against a running svc-pay + svc-ledger (dev posture).
- *
- * Proves Board Clear pay.gateway card bar on sandbox:
- *   merchant.create → submitKyb → decideKybStub →
- *   payment create/authorize/capture → settlement → refund → payment.list
- *
- * Does NOT invent a live card acquirer. Hosted public checkout stays crypto-only
- * under live-only (card-sandbox must never take anonymous public money).
- *
- * Crypto regression: run scripts/live-rail-e2e.mjs separately with PAY_CRYPTO_*.
- */
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { encodeForwardedPrincipal, encodePrincipal, signPrincipalHeader, signPrincipalHeaderEd25519 } from '@intafaced/contracts';
@@ -19,7 +7,6 @@ const PAY_URL = process.env.PAY_URL ?? 'http://127.0.0.1:4006';
 const EDGE_PRIVATE_KEY = process.env.EDGE_PRINCIPAL_PRIVATE_KEY?.trim() ?? '';
 const EDGE_MAX_LIFETIME_SECONDS = Number(process.env.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS ?? 300);
 const EDGE_SECRET = process.env.EDGE_PRINCIPAL_SECRET || 'dev-only-edge-secret-at-least-32-chars-long';
-/** Fresh principal each run so KYB stub is not stuck on a prior approved row. */
 const USER = process.env.PAY_E2E_USER_ID ?? randomUUID();
 const REGION = 'DE';
 const PAYMENT_LIST_LIMIT = 50;
@@ -68,8 +55,6 @@ async function trpc(procedure, input, scopes, { query = false } = {}) {
   const headers = signedHeaders(scopes);
   let res;
   if (query) {
-    // No transformer on svc-pay — GET input is the bare procedure input object
-    // (same as svc-dex indexer clients), not `{ json: … }`.
     const qs = input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`;
     const url = `${PAY_URL}/trpc/${procedure}${qs}`;
     res = await fetch(url, { method: 'GET', headers });
@@ -149,7 +134,6 @@ async function main() {
   });
   const settledItems = itemsOfPaymentList(listed);
   if (!settledItems || !settledItems.some((p) => p.id === payment.id)) {
-    // may still be captured if settle didn't include — accept captured|settled
     const any = await trpc('payment.list', { merchantId: me.id, limit: PAYMENT_LIST_LIMIT }, ['pay:read'], { query: true });
     const anyItems = itemsOfPaymentList(any);
     if (!anyItems || !anyItems.some((p) => p.id === payment.id)) fail('payment.list missing payment', { listed, any });
@@ -158,7 +142,6 @@ async function main() {
     ok('payment.list settled', { count: settledItems.length });
   }
 
-  // Fresh payment for refund-before-settle proof
   const p2 = await trpc(
     'payment.create',
     {

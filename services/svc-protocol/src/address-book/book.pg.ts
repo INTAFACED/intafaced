@@ -9,12 +9,6 @@ import {
   type GroupRecord,
 } from './book.js';
 
-/**
- * Postgres `AddressBookStore` over `protocol.wallet_contacts`, `wallet_groups` and `wallet_group_members`
- * (20261029050900). Every statement names the owner. Each write takes a transaction-scoped advisory lock on its owner,
- * so two concurrent adds cannot both pass the maximum, and a group's members are checked against contacts that cannot
- * be removed until the group is written.
- */
 type ContactRow = {
   id: string;
   owner_address: string;
@@ -26,7 +20,6 @@ type ContactRow = {
 type GroupRow = { id: string; owner_address: string; name: string; created_at: Date | string; updated_at: Date | string };
 type MemberRow = { group_id: string; address: string };
 
-// The service's client is shared with drizzle, which reads timestamps back as text.
 const at = (value: Date | string) => new Date(value);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -151,7 +144,6 @@ export class PostgresAddressBookStore implements AddressBookStore {
       const [row] = await tx<Array<{ id: string }>>`
         INSERT INTO protocol.wallet_groups (owner_address, name) VALUES (${who}, ${group.name}) RETURNING id`;
       if (!row) throw new Error('protocol.wallet_groups insert returned no row');
-      // One statement for every member, so the owner's lock is held for one round trip.
       await tx`
         INSERT INTO protocol.wallet_group_members (group_id, address)
         SELECT ${row.id}::uuid, member FROM unnest(${[...group.members]}::text[]) AS member`;

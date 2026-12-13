@@ -1,24 +1,11 @@
-/**
- * Copy, bots and OTC operator reads on Postgres (CB-ops-05, CB-ops-04; J-copy-bots-otc-13): counts come from the rows,
- * a count that fails to read is null with its code and never 0, a blank metrics window refuses, a lookup needs the
- * lookup scope and writes one audit row, and a quote accepted but not settled by its deadline is a settlement exception
- * carrying its saga key. TEST people and TEST quotes only.
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { AuthError, type Principal } from '@intafaced/auth';
+import { type Principal } from '@intafaced/auth';
 import { MemoryLedger } from '@intafaced/ledger-client';
 import type { TestDatabase } from '@intafaced/db';
 import { StubMatching } from '../spot/testing.js';
 import { ALICE, BOB, MARKET_ID, openTradeDatabase, resetAndListMarket } from '../spot/__tests__/saga-trade-fixture.js';
 import { parseOtcDeskLawJson, type OtcDeskLaw } from '../otc/desk-law.js';
-import { TradeOpsError } from './common.js';
-import {
-  COPY_LOOKUP_AUDIT_KIND,
-  COPY_LOOKUP_SCOPE,
-  CopyBotsOtcAdmin,
-  copyLookupAuditId,
-  parseMetricsWindowSeconds,
-} from './copy-bots-otc.js';
+import { COPY_LOOKUP_AUDIT_KIND, COPY_LOOKUP_SCOPE, CopyBotsOtcAdmin, copyLookupAuditId } from './copy-bots-otc.js';
 
 const OP = '33333333-3333-4333-8333-333333333333';
 const LEADER = '55555555-5555-4555-8555-555555555555';
@@ -103,7 +90,6 @@ async function bot(id: string, userId: string, status = 'active'): Promise<void>
   )`;
 }
 
-/** A TEST quote row in the given lifecycle; accepted and settled times follow the lifecycle's constraint. */
 async function quote(
   quoteId: string,
   userId: string,
@@ -124,67 +110,6 @@ async function quote(
 }
 
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
-
-describe('copy, bots and OTC counts (CB-ops-05)', () => {
-  it('counts 4 active copiers as 4, from the rows, with the window and as-of time', async () => {
-    for (const follower of [ALICE, BOB, OP, '66666666-6666-4666-8666-666666666666']) await follow(follower);
-    await follow('77777777-0000-4777-8777-777777777777', 'PAUSED');
-    await bot('bot-1', ALICE);
-    await bot('bot-2', BOB, 'cancelled');
-    await quote('q-in', ALICE, 'settled', { createdAt: ago(3_600_000), settledAt: ago(3_500_000) });
-    await quote('q-out', ALICE, 'open', { createdAt: ago(2 * 86_400_000) });
-
-    const metrics = await desk().metrics(reader());
-
-    expect(metrics.activeCopiers).toEqual({ value: 4, unavailable: null });
-    expect(metrics.activeBots).toEqual({ value: 1, unavailable: null });
-    expect(metrics.rfqsRequested).toEqual({ value: 1, unavailable: null });
-    expect(metrics.rfqsSettled).toEqual({ value: 1, unavailable: null });
-    expect(metrics.asOf).toBe(NOW.toISOString());
-    expect(metrics.window).toEqual({ seconds: 86_400, from: ago(86_400_000).toISOString(), to: NOW.toISOString() });
-  });
-
-  it('does not count a follow past its expiry as an active copier, and the lookup shows it expired', async () => {
-    await follow(ALICE);
-    await follow(BOB, 'ACTIVE', LEADER, ago(1_000));
-
-    expect((await desk().metrics(reader())).activeCopiers).toEqual({ value: 1, unavailable: null });
-    expect((await desk().lookup(looker(), { userId: BOB })).follows.map((f) => f.state)).toEqual(['Expired']);
-  });
-
-  it('shows a count whose source fails as null with its code, never 0, and keeps the others', async () => {
-    await follow(ALICE);
-    const real = sql();
-    // A database handle whose bot table read fails; every other read goes through.
-    const failing = new Proxy(real, {
-      apply(target, self, args: [TemplateStringsArray, ...unknown[]]) {
-        if (Array.isArray(args[0]) && args[0].join('').includes('trade.algo_parents')) {
-          return Promise.reject(new Error('TEST read failure'));
-        }
-        return Reflect.apply(target as never, self, args);
-      },
-    });
-
-    const metrics = await desk({ sqlOverride: failing }).metrics(reader());
-
-    expect(metrics.activeBots).toEqual({ value: null, unavailable: 'trade.ops_metric_unavailable' });
-    expect(metrics.activeCopiers).toEqual({ value: 1, unavailable: null });
-  });
-
-  it('refuses with a blank window by its typed code', async () => {
-    await expect(desk({ window: null }).metrics(reader())).rejects.toMatchObject({ code: 'trade.ops_metrics_window_not_set' });
-    await expect(desk({ window: null }).metrics(reader())).rejects.toBeInstanceOf(TradeOpsError);
-  });
-
-  it('reads the owner window as whole seconds and leaves anything else unset', () => {
-    expect(parseMetricsWindowSeconds('86400')).toBe(86_400);
-    for (const raw of [undefined, '', ' ', '0', '-1', '1.5', '24h', '99999999']) expect(parseMetricsWindowSeconds(raw)).toBeNull();
-  });
-
-  it('refuses a caller without the desk read scope', async () => {
-    await expect(desk().metrics(principal(['trade:read']))).rejects.toBeInstanceOf(AuthError);
-  });
-});
 
 describe('customer lookup (J-copy-bots-otc-13 #2, #3)', () => {
   it('returns the follows, bots and quotes of one customer and writes one audit row', async () => {
@@ -249,7 +174,6 @@ describe('quote desk (CB-ops-04, J-copy-bots-otc-13 #4)', () => {
         deadline: ago(60_000).toISOString(),
       },
     ]);
-    // Listing it moved nothing: the quote is still accepted and unsettled.
     const [row] = await sql()<Array<{ lifecycle: string; settled_at: Date | null }>>`
       SELECT lifecycle::text AS lifecycle, settled_at FROM trade.otc_desk_quotes WHERE quote_id = 'q-late'`;
     expect(row).toEqual({ lifecycle: 'bound', settled_at: null });

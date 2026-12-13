@@ -1,18 +1,8 @@
-/**
- * Notification centre owner values — page size, unread display cap, retention.
- *
- * Every value is the owner's. A blank value is reported as unset with its typed
- * code; none of them defaults to a number here. Retention blank keeps every row.
- */
-
 const NOTIFY_UNREAD_CAP_UNSET = 'notify.unread_cap_unset' as const;
 
 export type InboxSettings = {
-  /** `notify.list` page size the app should ask for. Null = unpublished. */
   readonly pageSize: number | null;
-  /** Largest unread count the bell shows before it prints "<cap>+". Null = unpublished. */
   readonly unreadCap: number | null;
-  /** Days a row is kept. Null = every row is kept. */
   readonly retentionDays: number | null;
 };
 
@@ -22,7 +12,6 @@ function positive(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) && Math.floor(value) >= 1 ? Math.floor(value) : null;
 }
 
-/** Public read for the bell and the inbox. Reports what is set and what refuses; invents nothing. */
 export function describeInboxPolicy(settings: InboxSettings = BLANK_INBOX_SETTINGS) {
   const pageSize = positive(settings.pageSize);
   const unreadCap = positive(settings.unreadCap);

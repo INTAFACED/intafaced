@@ -4,11 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stamp } from '../../../shared/time';
 
-// A phone and a laptop each run their own trading session, so a start on one ends nothing on the other. Only
-// when the person's venue account holds every session it allows does a start end another one, and the desk says which
-// before anything is signed: the line sits beside Start, from svc-trade's own session record, before any press. The
-// panel, its session read and its words are the real ones; only the app's REST client answers, as svc-trade would.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const USER = 'u-13371';

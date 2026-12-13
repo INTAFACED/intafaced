@@ -1,9 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/**
- * Words of an own agent's Memory and Privacy pages and the privacy check before sharing (AG-builder-02, AG-guardrails-04;
- * J-agents-09).
- */
 const en = {
   memoryTitle: 'Memory',
   memoryIntro:

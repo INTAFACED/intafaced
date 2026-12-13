@@ -2,22 +2,6 @@ import type { KeyRateLimit, KeyUsageOutput, RateLimitReason, RouteCost } from '@
 import { routeCostSchema } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
 
-/**
- * The key's token bucket (DV-limits-01, J-developer-06 #2 #3; ENGINE RL-1 to RL-4).
- *
- * Each API key spends from one bucket of `burst` tokens that refills at `refillPerMinute`; a call spends its route's
- * cost from the owner's cost table (`EDGE_RATE_ROUTE_COSTS`). Every key of one account, in one environment, also spends
- * from the account's per-user budget (`limit.user`, J-cex-spot-15 #7): a call passes only when both hold its cost, and
- * then spends from both; a call the per-user budget refuses is refused `user` and spends from neither. Identity hands
- * the key's limit over in the exchange. A
- * blank limit or a route with no cost allows nothing: the call is refused with `edge.limits_unset` or `edge.cost_unset`
- * and never metered against a default.
- *
- * The bucket lives in this process: each replica counts on its own, and a restart starts every key full. That is a
- * stated limit (the readiness view says per-replica), not a shared store.
- */
-
-/** `EDGE_RATE_ROUTE_COSTS`: JSON list of `{ route: "METHOD /path", cost }`, first match wins. Blank: none set. */
 export function parseRouteCosts(raw: string | undefined): readonly RouteCost[] {
   const text = raw?.trim() ?? '';
   if (!text) return [];
@@ -40,7 +24,6 @@ function segmentsMatch(pattern: readonly string[], path: readonly string[]): boo
 
 const split = (path: string) => path.split('/').filter(Boolean);
 
-/** The cost of one call: the first row whose method and path match. Null: the table names no cost for this call. */
 export function routeCost(costs: readonly RouteCost[], method: string, pathname: string): number | null {
   const verb = method.toUpperCase();
   const path = split(pathname);
@@ -53,7 +36,6 @@ export function routeCost(costs: readonly RouteCost[], method: string, pathname:
 }
 
 interface Bucket {
-  /** Tokens, as a fraction: refill is continuous. */
   tokens: number;
   at: number;
   burst: number;
@@ -70,19 +52,16 @@ export type Take =
       readonly remaining: number;
       readonly cost: number;
       readonly burst: number;
-      /** Whole seconds until the bucket is full again, for `x-ratelimit-reset`. */
       readonly fullInSeconds: number;
     }
   | {
       readonly ok: false;
       readonly reason: RateLimitReason;
-      /** Null when no wait can help: the route costs more than the key's whole burst. */
       readonly retryAfterSeconds: number | null;
       readonly cost: number;
       readonly burst: number;
     };
 
-/** One account's per-user budget in one environment. */
 interface UserBucket {
   tokens: number;
   at: number;
@@ -90,13 +69,11 @@ interface UserBucket {
   refillPerMinute: number;
 }
 
-/** Every key's bucket and every account's per-user bucket on this replica. An unused bucket is dropped once it would be full again. */
 export class KeyBuckets {
   private readonly buckets = new Map<string, Bucket>();
   private readonly users = new Map<string, UserBucket>();
   private takes = 0;
 
-  /** Spend `cost` tokens of key `kid`, owned by `userId`, under `limit`. A clock that moved back adds nothing. */
   take(kid: string, userId: string, limit: KeyRateLimit, cost: number, now: number): Take {
     if ((this.takes += 1) % 1000 === 0) this.prune(now);
     let bucket = this.buckets.get(kid);
@@ -115,7 +92,6 @@ export class KeyBuckets {
     }
     const perMs = limit.refillPerMinute / 60_000;
     const elapsed = Math.max(0, now - bucket.at);
-    // A changed limit (a grant, or a tier the owner moved) applies from this call; the bucket never holds more than it.
     bucket.tokens = Math.min(limit.burst, bucket.tokens + elapsed * perMs);
     bucket.at = Math.max(bucket.at, now);
     bucket.burst = limit.burst;
@@ -154,7 +130,6 @@ export class KeyBuckets {
     bucket.tokens -= cost;
     bucket.used += cost;
     user.tokens -= cost;
-    // What a client may still send: the tighter of the key's own bucket and the account's per-user budget.
     return {
       ok: true,
       remaining: Math.floor(Math.min(bucket.tokens, user.tokens) + 1e-9),
@@ -167,7 +142,6 @@ export class KeyBuckets {
     };
   }
 
-  /** What this replica counted for key `kid`, for its owner only; anyone else, or a key it never counted, reads `none`. */
   usage(kid: string, userId: string, now: number): KeyUsageOutput {
     const asOf = new Date(now).toISOString();
     const bucket = this.buckets.get(kid);
@@ -186,10 +160,6 @@ export class KeyBuckets {
     };
   }
 
-  /**
-   * Drops buckets quiet for an hour that have refilled to full, so dropping one changes no limit (the next call starts
-   * full either way). Their counts go with them: the usage panel then reads no calls counted.
-   */
   prune(now: number): void {
     for (const [kid, bucket] of this.buckets) {
       const full = bucket.tokens + Math.max(0, now - bucket.at) * (bucket.refillPerMinute / 60_000) >= bucket.burst;

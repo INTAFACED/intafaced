@@ -5,13 +5,6 @@ import { NOTIFY, anyData, loadPublishApprovals, reply } from './incidents-server
 import { readChangelogEntries, type ChangelogDeskView, type ChangelogDraftInput } from './changelog-model';
 import { NOTIFY_OPERATOR_NOTICES, NOTIFY_DRAFT_NOTICE } from '@intafaced/contracts/notify-notify-procedures';
 
-/**
- * The developer changelog desk as the signed-in founder (DV-versioning-02, J-developer-18 #4). svc-notify holds the
- * entries (`notify.operatorNotices` of kind `changelog`, drafts included) and takes drafts (`notify.draftNotice`) and the
- * same four-eyes publish as incidents and announcements. Publishing puts the entry on /developers/changelog under its
- * area, and a breaking one with a release date on /developers/changelog/upcoming until that day.
- */
-
 const LIST_LIMIT = 50;
 
 export async function loadChangelogDesk(ctx: FounderCallContext): Promise<ChangelogDeskView> {
@@ -27,13 +20,8 @@ export async function loadChangelogDesk(ctx: FounderCallContext): Promise<Change
   };
 }
 
-/** The UTC day a founder writes an entry: its added-on day. */
 const today = (now: Date) => now.toISOString().slice(0, 10);
 
-/**
- * The draft's key is its content and the newest entry the founder saw when writing it (`basis`): a lost reply sent again
- * finds the same draft, while the same words written again after the desk moved on are a new draft.
- */
 function changelogDraftKey(founder: string, input: ChangelogDraftInput & { basis: string | null }): string {
   const fields = [
     input.basis,

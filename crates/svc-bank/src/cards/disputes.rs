@@ -1,14 +1,3 @@
-//! The cardholder's own disputes (`cardholder-disputes.ts`, and the half of `card-disputes.ts` its calls reach:
-//! `cards.disputes.form`, `.open`, `.list`, `.get`, `.evidence`, `.withdraw`; J-bank-15).
-//!
-//! A case is one cardholder's dispute of one settled card capture, the same case support works (J-bank-27, slice
-//! `card-ops`: `ops.cardDispute*`). The cardholder files it, adds evidence and may withdraw it; they read its states with
-//! their dates, who took each step (them or support, never an operator's id), the partner's provisional credit and the
-//! decision with its reason. The money is the partner's: nothing here posts to the ledger.
-//!
-//! `get`, `open`, `add_evidence` and `close` are the shared case functions support's calls will reach too; they are
-//! public so slice `card-ops` hands its own inputs in rather than keeping a second copy.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -23,11 +12,8 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{in_tx, pg, with};
 
-/// `LIST_LIMIT`.
 const LIST_LIMIT: i64 = 200;
-/// `NOT_KNOWN`.
 const NOT_KNOWN: &str = "not known";
-/// `LOSS_BEARERS`.
 const LOSS_BEARERS: [&str; 3] = ["partner", "programme", "cardholder"];
 const DAY_MS: i64 = 86_400_000;
 
@@ -42,7 +28,6 @@ fn invalid(message: &str) -> Refusal {
     refuse("bank.card_dispute_invalid", message)
 }
 
-/// `wrongState`.
 pub(crate) fn wrong_state(what: &str, state: &str) -> Refusal {
     refuse(
         "bank.card_dispute_state",
@@ -50,12 +35,10 @@ pub(crate) fn wrong_state(what: &str, state: &str) -> Refusal {
     )
 }
 
-/// JavaScript's `String.prototype.trim`: white space and line terminators, the byte-order mark included.
 fn js_trim(s: &str) -> &str {
     s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
 
-/// `text`: trimmed, and between `min` and `max` UTF-16 units, else `bank.card_dispute_invalid`.
 pub(crate) fn bounded(v: &str, min: usize, max: usize, what: &str) -> Result<String, Refusal> {
     let s = js_trim(v);
     let n = s.encode_utf16().count();
@@ -67,7 +50,6 @@ pub(crate) fn bounded(v: &str, min: usize, max: usize, what: &str) -> Result<Str
     Ok(s.to_owned())
 }
 
-/// `key`: a step key is 8 to 128 letters, digits, colons, dashes or underscores.
 fn step_key(v: &str) -> Result<&str, Refusal> {
     let ok = (8..=128).contains(&v.len())
         && v.bytes()
@@ -80,7 +62,6 @@ fn step_key(v: &str) -> Result<&str, Refusal> {
     Ok(v)
 }
 
-/// `/^\d+(\.\d{1,18})?$/` (ASCII digits: the pattern has no `u` flag).
 pub(crate) fn is_decimal(v: &str) -> bool {
     let (whole, frac) = match v.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -94,12 +75,10 @@ pub(crate) fn amount(s: &str) -> Result<Amount, Refusal> {
     parse_amount(s).map_err(Refusal::Other)
 }
 
-/// `formatAmount(parseAmount(v))` of a stored numeric.
 pub(crate) fn dec(s: &str) -> Result<String, Refusal> {
     Ok(format_amount(amount(s)?))
 }
 
-/// `caseId`: the opened case's id, derived from its key, so the same key always names the same case.
 pub fn case_id(case_key: &str) -> String {
     let h = sha256_hex(&format!("card-dispute:{case_key}"));
     format!(
@@ -112,7 +91,6 @@ pub fn case_id(case_key: &str) -> String {
     )
 }
 
-/// `creditKey`.
 pub(crate) fn credit_key(id: &str) -> String {
     format!("card-dispute-credit:{id}")
 }
@@ -124,7 +102,6 @@ pub(crate) fn at(t: Instant) -> String {
     )
 }
 
-/// One case as `DisputeRow` reads it (with its authorisation's reference).
 #[derive(Debug, Clone)]
 pub struct Case {
     pub id: String,
@@ -133,7 +110,6 @@ pub struct Case {
     pub user_id: String,
     pub authorization_ref: String,
     pub asset_id: String,
-    /// The stored numeric, as text.
     pub amount: String,
     pub reason: String,
     pub state: String,
@@ -150,7 +126,6 @@ pub struct Case {
     pub closed_at: Option<Instant>,
     pub decision_requested_outcome: Option<String>,
     pub created_at: Instant,
-    /// Who bears the loss, and under which of the partner's terms, as the decision recorded them (support reads them).
     pub loss_bearer: Option<String>,
     pub loss_terms: Option<String>,
 }
@@ -208,7 +183,6 @@ impl Case {
     }
 }
 
-/// One line of a case's timeline (`DisputeEvent`).
 #[derive(Debug, Clone)]
 pub struct Event {
     pub sequence: i64,
@@ -221,14 +195,12 @@ pub struct Event {
     pub at: Instant,
 }
 
-/// `DisputeCase`: the case and its timeline.
 #[derive(Debug, Clone)]
 pub struct Dispute {
     pub case: Case,
     pub events: Vec<Event>,
 }
 
-/// `row`: the case, optionally under its lock; an id that is no case's is not found.
 pub(crate) fn case_row(c: &mut impl GenericClient, id: &str, lock: bool) -> Result<Case, Refusal> {
     let shaped = id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
     if !shaped {
@@ -250,7 +222,6 @@ pub(crate) fn case_row(c: &mut impl GenericClient, id: &str, lock: bool) -> Resu
         .ok_or_else(not_found)
 }
 
-/// `CardDisputeService.get`: the case and its timeline.
 pub fn get(c: &mut impl GenericClient, id: &str) -> Result<Dispute, Refusal> {
     let case = case_row(c, id, false)?;
     let rows = c
@@ -279,7 +250,6 @@ pub fn get(c: &mut impl GenericClient, id: &str) -> Result<Dispute, Refusal> {
     Ok(Dispute { case, events })
 }
 
-/// `event`: one line in the case's timeline, at the clock's time.
 #[allow(
     clippy::too_many_arguments,
     reason = "the TypeScript's one helper, with its own nine fields"
@@ -309,7 +279,6 @@ pub(crate) fn event(
     Ok(())
 }
 
-/// What a case is opened with (`CardDisputeService.open`'s input).
 pub struct OpenAsk<'a> {
     pub case_key: &'a str,
     pub card_id: &'a str,
@@ -319,9 +288,6 @@ pub struct OpenAsk<'a> {
     pub actor: &'a str,
 }
 
-/// `CardDisputeService.open`: a case for one settled capture of one card. The amount may not be above what was captured
-/// on that authorisation. The same case key with the same figures returns the case; with other figures, or a second
-/// case for the same payment, it refuses.
 pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Dispute, Refusal> {
     let case_key = step_key(ask.case_key)?;
     let reason = bounded(ask.reason, 1, 500, "A dispute reason")?;
@@ -371,7 +337,6 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Dispute, Refusal> {
                 ),
             ));
         }
-        // Insert first: of two concurrent opens one inserts and the other conflicts, and then reads what the first wrote.
         let inserted = tx
             .query(
                 "INSERT INTO bank.card_disputes (id, case_key, card_id, user_id, authorization_id, asset_id, amount, reason, state, test) \
@@ -431,8 +396,6 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Dispute, Refusal> {
     with(d.store(), |c| get(c, &id))
 }
 
-/// `step`: one step under its key. A retried key that already ran the same step on the same case returns without
-/// running again; the key on another case or another step refuses.
 pub(crate) fn step(
     d: &Deps<'_>,
     id: &str,
@@ -461,7 +424,6 @@ pub(crate) fn step(
     })
 }
 
-/// `addEvidence`: kept with its time; after the representment it is still kept, and marked as after submission.
 pub fn add_evidence(
     d: &Deps<'_>,
     id: &str,
@@ -491,7 +453,6 @@ pub fn add_evidence(
     with(d.store(), |c| get(c, id))
 }
 
-/// `lossFromTerms`: who bears the loss, as the partner's terms say at the decision, or "not known".
 fn loss_from_terms(terms: &PartnerTerms) -> (&'static str, Option<String>, Option<String>) {
     match &terms.loss_liability {
         Some((bearer, words))
@@ -503,9 +464,6 @@ fn loss_from_terms(terms: &PartnerTerms) -> (&'static str, Option<String>, Optio
     }
 }
 
-/// `close`: decide or withdraw. The outcome is pinned under the case's lock before the partner hears of it; a closed case
-/// returns as it is. `cardholder` is under the owner's cap and needs the partner's credit; any credit is made final
-/// (`cardholder`) or reversed (`merchant`, `withdrawn`) by the partner. A withdrawn case asks nobody who bears a loss.
 pub fn close(
     d: &Deps<'_>,
     id: &str,
@@ -652,7 +610,6 @@ pub fn close(
     with(d.store(), |c| get(c, &row.id))
 }
 
-/// `assertUnderDisputeCap`: the owner's cap for this asset, or a typed refusal.
 pub fn assert_under_cap(d: &Deps<'_>, asset: &str, disputed: &str) -> Result<String, Refusal> {
     let limit = d
         .settings()
@@ -679,7 +636,6 @@ pub fn assert_under_cap(d: &Deps<'_>, asset: &str, disputed: &str) -> Result<Str
     Ok(limit)
 }
 
-/// `CardholderDisputeForm`.
 #[derive(Debug, Clone)]
 pub struct Form {
     pub test: bool,
@@ -691,7 +647,6 @@ pub struct Form {
     pub disputable: Amount,
     pub settled_at: Option<Instant>,
     pub deadline: Option<Instant>,
-    /// One of `CARDHOLDER_DISPUTE_STANDINGS`.
     pub standing: &'static str,
     pub dispute_id: Option<String>,
 }
@@ -743,7 +698,6 @@ impl Form {
     }
 }
 
-/// `STANDING_WORDS`.
 fn standing_words(standing: &str) -> &'static str {
     match standing {
         "disputable" => "it can be disputed",
@@ -756,8 +710,6 @@ fn standing_words(standing: &str) -> &'static str {
     }
 }
 
-/// `cardholderForm`: the partner's dispute rules and where this one charge stands under them. The caller checked the
-/// card is theirs.
 pub fn form(d: &Deps<'_>, card_id: &str, authorization_ref: &str) -> Result<Form, Refusal> {
     let rules = d.issuer().partner_terms()?.dispute_rules;
     let row = with(d.store(), |c| {
@@ -833,8 +785,6 @@ pub fn form(d: &Deps<'_>, card_id: &str, authorization_ref: &str) -> Result<Form
     })
 }
 
-/// `cardholderOpen`: the cardholder files their own dispute of one charge, all or part of it, with their reason. The
-/// case key is derived from the card and the payment, so a retried filing is the same case.
 pub fn cardholder_open(
     d: &Deps<'_>,
     user_id: &str,
@@ -889,7 +839,6 @@ pub fn cardholder_open(
     open(d, &ask)
 }
 
-/// `cardholderList`: the cardholder's own cases on one card, newest first.
 pub fn cardholder_list(d: &Deps<'_>, user_id: &str, card_id: &str) -> Result<Vec<Case>, Refusal> {
     with(d.store(), |c| {
         c.query(
@@ -907,7 +856,6 @@ pub fn cardholder_list(d: &Deps<'_>, user_id: &str, card_id: &str) -> Result<Vec
     })
 }
 
-/// `cardholderGet`: one of the cardholder's own cases; another person's reads as not found.
 pub fn cardholder_get(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Dispute, Refusal> {
     let found = with(d.store(), |c| get(c, id))?;
     if found.case.user_id != user_id {
@@ -916,8 +864,6 @@ pub fn cardholder_get(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Dispute, 
     Ok(found)
 }
 
-/// `cardholderEvidence`: taken while the case is open; once the representment is submitted, only where the partner's
-/// rules take it. The same words on the same case are the same step.
 pub fn cardholder_evidence(
     d: &Deps<'_>,
     user_id: &str,
@@ -947,7 +893,6 @@ pub fn cardholder_evidence(
     add_evidence(d, &found.case.id, &key, description, user_id)
 }
 
-/// `cardholderWithdraw`: the case closes `withdrawn`, and any provisional credit is reversed by the partner.
 pub fn cardholder_withdraw(
     d: &Deps<'_>,
     user_id: &str,
@@ -959,7 +904,6 @@ pub fn cardholder_withdraw(
     close(d, &found.case.id, "withdrawn", user_id, Some(&reason))
 }
 
-/// `cardholderCase`: the case as its cardholder reads it; `events` is `None` for the list, which omits them.
 pub fn cardholder_case(
     user_id: &str,
     case: &Case,
@@ -1044,7 +988,6 @@ fn whole(user_id: &str, d: &Dispute) -> Result<Json, Refusal> {
     cardholder_case(user_id, &d.case, Some(&d.events))
 }
 
-/// This part's calls, or `None` for a call it does not hold.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
     let user = ctx

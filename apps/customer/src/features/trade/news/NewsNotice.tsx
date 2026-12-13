@@ -1,7 +1,6 @@
 import { newsCopy } from './news-copy';
 import './news.css';
 
-/** The feed.news notice in the chart's news widget (the old look; the News and Calendar rooms draw theirs from the kit). */
 export function NewsNotice({ text }: { text: string }) {
   const { t } = newsCopy.useCopy();
   return (

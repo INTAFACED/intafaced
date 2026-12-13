@@ -52,42 +52,12 @@ import { SqlLinkBook, TicketLinks } from './ticket-links.js';
 import { SqlCheckBook, VerificationChecks } from './verification-checks.js';
 import { WithdrawalFreezes, createIdentityWithdrawalFreezeClient } from './withdrawal-freeze.js';
 
-/**
- * The wire replay for svc-support: every call's current answers, recorded before anyone moves them.
- *
- * `wire-replay.golden/` holds what svc-support answered (main 2026-11-19, as it is, bugs included) to a matrix of
- * requests: `/health`, `/ready` and every tRPC procedure the router `index.ts` mounts, five inputs each, four callers,
- * sent through `createSupportHttpApp` (the Fastify app `index.ts` listens on) with the edge context `index.ts` builds.
- * The router is built here as `index.ts` builds it from an empty environment: every Postgres book on a freshly migrated
- * database, every owner value blank, every outside service (identity, notify, trade, pay, bank, the event bus)
- * unreachable. A later move of these calls must answer each one byte for byte the same; a wrong scope, a changed
- * refusal code, a widened input or a reshaped envelope shows here as a difference.
- *
- * The `valid` input is made from each call's own input schema (required fields only, the first enum member, fixed ids
- * and times), so a call added or changed gets its row without a hand-kept list. Requests run in one fixed order on one
- * database, so a call that writes is seen by the calls after it.
- *
- * Ids and times the database makes are new on every run, so each is recorded by its place: a uuid the replay did not
- * choose becomes `<uuid-N>` in order of first appearance across the run, an ISO time becomes `<time>`, and a millisecond
- * count read from the clock becomes `<ms>`. tRPC's stack becomes `<stack>` and Fastify's request number `<request>`.
- *
- * The recording is split by the call's first path segment into files under the size one review part reads whole.
- * `WIRE_REPLAY_WRITE=1` rewrites the golden files (then `prettier --write` them). Only for a change that is meant to change the wire, named in its PR.
- */
-
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-/** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-/** One golden file stays under the CI review's 400 KB diff part, so a change to it can be read. */
 const FILE_CAP = 350_000;
 const SECRET = 'a-support-wire-replay-edge-secret-long-enough';
 const INTERNAL = 'a-support-wire-replay-internal-secret-long-enough';
-/** A port nothing listens on: an outside service that is not there. */
 const NOWHERE = 'http://127.0.0.1:1';
 const USER = '11111111-1111-4111-8111-111111111111';
 const SESSION = '22222222-2222-4222-8222-222222222222';
@@ -114,10 +84,8 @@ afterAll(async () => {
   await db?.drop();
 }, 30_000);
 
-/** The router `index.ts` builds from an empty environment, on this database. */
 function build(sql: TestDatabase['sql']) {
   const attachmentSettings = new SqlAttachmentSettingsBook(sql);
-  // The event bus is unreachable: rating asks stay pending, as index.ts leaves them when NATS does not answer.
   const ratingRequests = new RatingRequestOutbox(new SqlRatingRequestBook(sql), async () => null);
   const store = new PostgresSupportStore(sql);
   const accounts = createAccountStateClient(NOWHERE, INTERNAL, undefined);
@@ -224,7 +192,6 @@ function build(sql: TestDatabase['sql']) {
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-support' });
 
-/** Nobody; a customer; an operator; a signed caller holding no support scope. */
 const CALLERS: Array<[string, { userId: string; scopes: Scope[] } | null]> = [
   ['anon', null],
   ['customer', { userId: USER, scopes: ['support:read', 'support:write'] }],
@@ -253,7 +220,6 @@ function headers(caller: (typeof CALLERS)[number][1]): Record<string, string> {
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Schema = Record<string, unknown>;
 
-/** The smallest input a JSON Schema accepts by its shape: required fields only, the first member of each choice. */
 function sample(schema: Schema | undefined, defs: Record<string, Schema>, depth = 0): Json {
   if (acceptsAnyJson(schema)) return null;
   if (!schema || depth > 12) return null;
@@ -307,7 +273,6 @@ function sample(schema: Schema | undefined, defs: Record<string, Schema>, depth 
   }
 }
 
-/** The `valid` input of a procedure, made from its own input parsers; `undefined` when it takes none. */
 function validInput(inputs: readonly unknown[]): Json | undefined {
   if (inputs.length === 0) return undefined;
   const merged = inputs.map((parser) => {
@@ -330,7 +295,6 @@ const INPUTS = (valid: Json | undefined): Array<[string, unknown]> => [
   ['extra-key', valid !== null && typeof valid === 'object' && !Array.isArray(valid) ? { ...valid, extra: 1 } : { extra: 1 }],
 ];
 
-/** Ids and times the run made, recorded by their place; see the header. */
 function normalizer() {
   const seen = new Map<string, string>();
   return (body: string) =>
@@ -342,7 +306,6 @@ function normalizer() {
         if (!seen.has(id)) seen.set(id, `<uuid-${seen.size + 1}>`);
         return seen.get(id) as string;
       })
-      // A complaint, bereavement or scam reference is a hash of its request's id (`referenceOf`): recorded as that id's place.
       .replace(/\b(CP|BR|SC)-[0-9A-F]{8}\b/g, (ref, kind: 'CP' | 'BR' | 'SC') => {
         const id = [...seen.keys()].find(
           (u) => referenceOf(({ CP: 'complaint', BR: 'bereavement', SC: 'scam' } as const)[kind], u) === ref,
@@ -394,7 +357,6 @@ async function replay(sql: TestDatabase['sql']): Promise<Golden> {
             : await send('POST', url, headers(caller), input === undefined ? '' : JSON.stringify(input));
         }
     }
-    // The two plain doors again, after the calls: what the loop observer reports once tickets and articles were asked for.
     for (const door of ['/health', '/ready'])
       answers[`${door} after ops`] = await send('GET', door, headers(CALLERS.find(([name]) => name === 'ops')?.[1] ?? null));
   } finally {
@@ -403,10 +365,8 @@ async function replay(sql: TestDatabase['sql']): Promise<Golden> {
   return { callers: procedureCallers(r), inputs, answers };
 }
 
-/** The area a recorded answer belongs to: its call's first path segment, or `doors` for /health and /ready. */
 const areaOf = (key: string) => (key.startsWith('/') ? 'doors' : ((key.split(' ')[0] ?? '').split('.')[0] ?? ''));
 
-/** The recording in files of at most FILE_CAP bytes each, by area, areas packed in order. */
 function split(golden: Golden): Map<string, string> {
   const areas = [...new Set(Object.keys(golden.answers).map(areaOf))].sort();
   const write = (keep: ReadonlySet<string>) => {
@@ -468,10 +428,6 @@ describe('the wire replay: svc-support answers as main did before its calls are 
   }, 300_000);
 });
 
-/**
- * `jsonValueSchema` (z.json()) as JSON Schema: a choice of every JSON kind. Main had `z.unknown()` there (`{}`), which
- * the sampler read as null; this reads the same, so the replay sends main's request (tooling/codemod/call-records/portable.mjs).
- */
 function acceptsAnyJson(schema: unknown): boolean {
   if (typeof schema !== 'object' || schema === null) return false;
   const options = (schema as { anyOf?: unknown }).anyOf;

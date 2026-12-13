@@ -1,8 +1,3 @@
-/**
- * The figures of a drawing as text lines, for the object tree: the levels of a Fibonacci tool, the risk and reward of a
- * position box, the bars, price difference and span of a measure. Every number comes from the stored points through
- * `geometry.ts` (decimal arithmetic at the tick size). A refusal is a line too, so the person sees why there is no figure.
- */
 import {
   EXTENSION_LEVELS,
   extensionPrices,
@@ -17,11 +12,9 @@ import type { Drawing } from './model';
 
 export type FigureLabel = (key: string, vars?: Record<string, string>) => string;
 
-/** `indexOf` maps a stored time to its loaded bar, or null when the time lies outside the loaded bars on this interval. */
 export function figureLines(d: Drawing, tick: string, indexOf: (time: number) => number | null, t: FigureLabel): string[] {
   const [a, b, c] = d.points;
   if (!a) return [];
-  // A point outside the loaded bars has no figures here: the tree says so, instead of counting clamped bars.
   if (d.points.some((p) => indexOf(p.time) === null)) return [t('Outside the loaded bars')];
   switch (d.kind) {
     case 'fib':
@@ -72,7 +65,6 @@ export function figureLines(d: Drawing, tick: string, indexOf: (time: number) =>
   }
 }
 
-/** A figure that cannot be computed says why, in the same words as a refused placement. */
 function refusalLine(reason: Refusal, t: FigureLabel): string {
   return t(`Refused ${reason}`);
 }

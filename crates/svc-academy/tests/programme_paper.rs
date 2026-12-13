@@ -1,6 +1,3 @@
-//! The paper drills' pure rules, ported from `services/svc-academy/src/paper/*.test.ts` (workbook-loop, simulated-result,
-//! real-money-ban, ops-gate, cert-progress-hook) and the paper cases of `list-limit-unset.test.ts`. Each test keeps
-//! its TypeScript counterpart's name and assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -77,8 +74,6 @@ fn fill(id: &str, market_id: &str, side: Value, price: Value, size: Value) -> Fi
     }
 }
 
-// ── workbook-loop.test.ts: paper Stage-2 workbook loop ──────────────────────────────────────────────────────────────
-
 #[test]
 fn refuses_live_market_fail_closed() {
     let r = start_paper_drill(
@@ -148,7 +143,6 @@ fn attach_paper_fill_ref_accepts_trade_fill_ids_only_no_invent_empty() {
     assert_eq!(ids, ["f-1"]);
     let again = attach_paper_fill_ref(&ok, &FillIn::bare("f-1", "p1")).unwrap();
     assert_eq!(again.fill_refs.len(), 1);
-    // A bare ref carries no amount and no price: money stays on trade.
     assert_eq!(list_paper_fill_refs(&ok)[0].price, None);
 }
 
@@ -176,7 +170,6 @@ fn l3_drill_progress_reports_ratio_without_invent_complete() {
     assert_eq!(p1.completed_count, 1);
     assert!(p1.ratio.parse::<f64>().unwrap() > 0.0);
     assert_eq!(p1.status, DrillStatus::Active);
-    // 1/3 as JavaScript's toFixed(4) writes it.
     assert_eq!(p1.ratio, "0.3333");
 }
 
@@ -455,8 +448,6 @@ fn l3_wave46_drill_thresholds_clamps() {
     assert!(fill_count_at_most(&run, 0.0));
 }
 
-// ── a drill cannot be projected without saying it is simulated ─────────────────────────────────────────────────────
-
 #[test]
 fn the_run_itself_carries_it_so_every_projection_reads_it_from_one_place() {
     let run = start("m-label", "BTC/USDT");
@@ -502,11 +493,8 @@ fn an_export_leads_with_the_label_and_still_round_trips_its_rows() {
     assert!(first.contains("realMoney=0"));
     assert!(drill_steps_export_has_header(&text));
     assert!(drill_steps_export_round_trip_ok(&run));
-    // The label is a comment, not a row.
     assert_eq!(count_drill_steps_export_data_lines(&text), run.steps.len());
 }
-
-// ── replayPaperDrill: the loop is reachable end to end, and still refuses ──────────────────────────────────────────
 
 fn replay_market() -> PaperMarketRef {
     market("m-replay", true, "BTC/USDT")
@@ -654,7 +642,6 @@ fn a_bad_fill_names_why_in_the_typescripts_words() {
 
 #[test]
 fn js_number_semantics_of_the_projections() {
-    // Ties in toFixed go to the larger (1/32 = 0.03125), and Math.round ties toward +infinity.
     assert_eq!(to_fixed(0.031_25, 4), "0.0313");
     assert_eq!(to_fixed(2.0 / 3.0, 4), "0.6667");
     assert_eq!(to_fixed(1.0, 4), "1.0000");
@@ -662,8 +649,6 @@ fn js_number_semantics_of_the_projections() {
     assert_eq!(js_round(-2.5), -2.0);
     assert_eq!(js_round(33.33), 33.0);
 }
-
-// ── list-limit-unset.test.ts: the paper drill pages ────────────────────────────────────────────────────────────────
 
 fn unset_options() -> Vec<PageOptions> {
     let limit = |v: Value| PageOptions {
@@ -730,8 +715,6 @@ fn source_does_not_invent_all_length_when_limit_is_omitted() {
     assert!(!src.contains("unwrap_or(all.len())"));
     assert!(!src.contains("limit ?? all.length"));
 }
-
-// ── simulated-result.test.ts ───────────────────────────────────────────────────────────────────────────────────────
 
 fn pf(id: &str, side: &str, price: &str, size: &str) -> PublishedFill {
     PublishedFill {
@@ -870,7 +853,6 @@ fn values_a_round_trip_at_the_published_prices() {
     assert_eq!(v.total_pnl.as_deref(), Some("20"));
     assert!(!v.mark_unavailable);
     assert!(is_valuation_complete(&v));
-    // The nested seal: the valuation alone still cannot look like live money.
     let j = v.json();
     assert_eq!(j.get("simulated"), Some(&Json::Bool(true)));
     assert_eq!(j.get("realLedger"), Some(&Json::Bool(false)));
@@ -1011,7 +993,6 @@ fn every_valuation_refusal_names_its_point_in_the_typescripts_words() {
 
 #[test]
 fn sums_past_an_i128_stay_exact_as_the_typescripts_bigint() {
-    // Two fills at the largest price and size numeric(38,18) holds: the notional is far past 2^127.
     let big = "99999999999999999999.999999999999999999";
     let v = value_simulated_drill(
         &[pf("f-1", "buy", big, big), pf("f-2", "buy", big, big)],
@@ -1020,7 +1001,6 @@ fn sums_past_an_i128_stay_exact_as_the_typescripts_bigint() {
     .unwrap();
     assert_eq!(v.bought_size, "199999999999999999999.999999999999999998");
     assert_eq!(v.average_buy_price.as_deref(), Some(big));
-    // (1 - big) × 2big, rounded half up; the TypeScript gives the same digits (tsx, 2026-11-20).
     assert_eq!(
         v.unrealised_pnl.as_deref(),
         Some("-19999999999999999999799999999999999999600.000000000000000002")
@@ -1086,8 +1066,6 @@ fn the_operator_line_carries_the_seal_and_says_unmarked() {
     assert!(line.contains("simulated=1"));
     assert!(line.contains("total=unmarked"));
 }
-
-// ── real-money-ban.test.ts ─────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn lists_the_custody_looking_keys_a_paper_payload_must_never_carry() {
@@ -1216,7 +1194,6 @@ fn refuses_an_inbound_body_that_claims_live_money() {
 
 #[test]
 fn fails_if_a_public_academy_paper_door_can_present_paper_as_live() {
-    // The handlers' source: every door runs the inbound ban and the outbound ban, and each drill seals its figure.
     let src = include_str!("../src/programme/paper/mod.rs");
     let region = |name: &str| {
         let start = src.find(&format!("fn {name}(")).unwrap();
@@ -1241,8 +1218,6 @@ fn fails_if_a_public_academy_paper_door_can_present_paper_as_live() {
     assert!(region("gate").contains("assert_paper_input_never_claims_live"));
     assert!(region("paper_ops_status").contains("(\"realMoney\", Json::Bool(false))"));
 }
-
-// ── ops-gate.test.ts ───────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn defaults_enabled_when_flag_is_undefined() {
@@ -1278,9 +1253,7 @@ fn names_the_refuse_message_without_inventing_prices_or_live_risk() {
     }
 }
 
-// ── cert-progress-hook.test.ts ─────────────────────────────────────────────────────────────────────────────────────
-
-const NOW: Instant = Instant(1_786_881_600_000); // 2026-08-16T12:00:00.000Z
+const NOW: Instant = Instant(1_786_881_600_000);
 
 fn bound_cert() -> CertDefinition {
     CertDefinition {
@@ -1420,7 +1393,6 @@ fn incomplete_drill_does_not_record_a_completion_row() {
     assert!(assert_paper_never_readable_as_real_money(&view.json()).is_ok());
 }
 
-/// The source with comments and doc lines removed: only code is scanned.
 fn code_only(text: &str) -> String {
     text.lines()
         .filter(|l| !l.trim_start().starts_with("//"))
@@ -1431,8 +1403,6 @@ fn code_only(text: &str) -> String {
 #[test]
 fn does_not_import_perk_map_xp_invent_or_the_ledger_write_surface() {
     let code = code_only(include_str!("../src/programme/paper/cert_hook.rs"));
-    // The TypeScript's patterns (perk-plane, xp-publish|xp-policy|xp-emit, LedgerClient|recipes|MemoryLedger,
-    // .grant() and their Rust spellings.
     for banned in [
         "perk-plane",
         "perk_plane",

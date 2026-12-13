@@ -1,4 +1,3 @@
-/** The developer pages under Settings, in the order their row lists them: the room, its address and its label's copy key. */
 export const DEVELOPER_PAGES = [
   ['developer-keys', '/pay/developer/keys', 'navKeys'],
   ['developer-signing', '/pay/developer/signing', 'navSigning'],

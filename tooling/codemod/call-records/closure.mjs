@@ -1,6 +1,3 @@
-// What a schema needs to live in @intafaced/contracts: every name it reads, followed to where it is declared. A name
-// declared in a service or app file moves into the record file (its old home then imports it from contracts); a name
-// contracts already exports is imported from its file there; zod is zod. Anything else is a problem the run names.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { bindingOf, freeNames, load, resolveRelative, text, walk } from './ast.mjs';
@@ -45,7 +42,6 @@ const GLOBALS = new Set([
 ]);
 
 let contractsIndex;
-/** Where each name contracts exports is declared: `name -> file` for every non-test file in packages/contracts/src. */
 export function contractsExports(repo) {
   if (contractsIndex) return contractsIndex;
   contractsIndex = new Map();
@@ -59,7 +55,6 @@ export function contractsExports(repo) {
   return contractsIndex;
 }
 
-/** The contracts file a subpath import names, when it declares `name` itself; else undefined (a re-export, or the root). */
 function subpathFile(repo, from, name) {
   const sub = from.slice('@intafaced/contracts/'.length);
   if (!sub || from === '@intafaced/contracts') return undefined;
@@ -70,7 +65,6 @@ function subpathFile(repo, from, name) {
 }
 
 const unsafeCache = new Map();
-/** True when a contracts file reaches `node:` (directly or through its relative imports): it can't load in the browser. */
 function nodeOnly(file, seen = new Set()) {
   if (unsafeCache.has(file)) return unsafeCache.get(file);
   if (seen.has(file)) return false;
@@ -89,10 +83,6 @@ function nodeOnly(file, seen = new Set()) {
   return bad;
 }
 
-/**
- * The closure of the given nodes (each `{ p, node }`): `moved` (declarations to move, in an order that declares each
- * before its use), `fromContracts` (`name -> { file, imported }`), `fromPackages` (`spec -> Set(names)`), and `problems`.
- */
 export function closureOf(repo, roots) {
   const moved = new Map();
   const order = [];
@@ -116,8 +106,6 @@ export function closureOf(repo, roots) {
       }
       const b = bindingOf(p, use, name);
       if (b.kind === 'global') {
-        // A schema picked by the service's own settings can't be one record: the record takes the widest input and the
-        // handler refuses what the setting rules out (svc-trade's accountControls.change, by hand).
         if (name === 'process')
           problems.push(
             `${where}: reads process.env, so its schema changes with the service's settings: a record takes one schema; write it with the setting's field optional and refuse in the handler`,
@@ -136,13 +124,9 @@ export function closureOf(repo, roots) {
       take(p, name, b);
     }
   };
-  // `name`, read in `p` and bound there by the import `b`: followed through each file that re-exports it (`export { x }`,
-  // `export { x as y }`, with or without `from`) to the contracts name, package or declaration it is.
   const viaImport = (p, name, b, where) => {
     const from = b.from;
     if (from === '@intafaced/contracts' || from.startsWith('@intafaced/contracts/')) {
-      // A subpath names its file (`./*` is `src/*.ts`): two files may export one name (svc-pay's `assetIdSchema` in
-      // pay-call-schemas and the branded one in asset-id), so the name alone picks the file only for the root import.
       const file = subpathFile(repo, from, b.imported) ?? index.get(b.imported);
       if (!file) problems.push(`${where}: ${b.imported} from ${from} not found in contracts' files`);
       else if (nodeOnly(file)) inlineOrRefuse(p, name, file, b.imported);
@@ -169,7 +153,6 @@ export function closureOf(repo, roots) {
     else if (again.local !== name) problems.push(`${where}: ${again.local} is re-exported as ${name}`);
     else take(q, again.local, again.target);
   };
-  // A contracts name in a file the browser can't load: an `as const` list of literals is written out; anything else refuses.
   const inlineOrRefuse = (p, name, file, imported) => {
     const q = load(file);
     const t = topLevel(q, imported);
@@ -204,9 +187,6 @@ export function closureOf(repo, roots) {
     order.push(key);
   };
   for (const { p, node, where } of roots) if (node) visit(p, node, where);
-  // A helper that would move under a name the group already imports from contracts (svc-pay's invoices router reads
-  // founder-admin's `id`; its caller's schema reads the app's own `id`): the same text is that one copy, so it is read
-  // from contracts and stays in its old home; a different one cannot share the record file with it.
   for (const key of order.filter((k) => fromContracts.has(moved.get(k).name) && !moved.get(k).inline)) {
     const m = moved.get(key);
     const c = fromContracts.get(m.name);
@@ -225,10 +205,6 @@ export function closureOf(repo, roots) {
   return { moved: order.map((k) => moved.get(k)), fromContracts, fromPackages, problems };
 }
 
-/**
- * What a file's `export { local as name }` (or `export { local as name } from 'x'`) hands out as `name`: the import that
- * binds `local` there (`kind: 'import'`), or the declaration `local` is (`{ local, target }`); null when it exports no `name`.
- */
 function reExport(q, name) {
   for (const stmt of q.program.body) {
     if (stmt.type !== 'ExportNamedDeclaration' || stmt.declaration) continue;
@@ -246,7 +222,6 @@ function reExport(q, name) {
   return null;
 }
 
-/** A top-level declaration of `name` in a file. */
 function topLevel(q, name) {
   for (const stmt of q.program.body) {
     const decl = stmt.type === 'ExportNamedDeclaration' && stmt.declaration ? stmt.declaration : stmt;
@@ -269,7 +244,6 @@ function topLevel(q, name) {
   return undefined;
 }
 
-/** A moved declaration as the record file writes it: exported, with its JSDoc. */
 function declText(q, b) {
   const doc = (() => {
     const before = q.src.slice(
@@ -283,10 +257,6 @@ function declText(q, b) {
   return `${doc}export ${text(q, b.declaration)}`;
 }
 
-/**
- * True when `file` already declares `name` at its top level exactly as `text` (a moved declaration's `declText`)
- * writes it, docs and spacing aside: the copy is already there, so it is imported, never declared a second time.
- */
 export function declaresSame(file, name, text) {
   if (!existsSync(file)) return false;
   const q = load(file);
@@ -294,7 +264,6 @@ export function declaresSame(file, name, text) {
   return !!b && asWritten(declText(q, b)) === asWritten(text);
 }
 
-/** A moved declaration's text with its JSDoc dropped and its spacing folded: two copies that read the same are one. */
 export function asWritten(text) {
   return text
     .replace(/^\/\*\*(?:(?!\*\/)[\s\S])*\*\/\s*/, '')
@@ -302,13 +271,11 @@ export function asWritten(text) {
     .trim();
 }
 
-/** True when `name` is read anywhere in a file outside the given ranges. */
 export function usedOutside(p, name, ranges) {
   let used = false;
   walk(p.program, (n, parent) => {
     if (used) return false;
     if (ranges.some((r) => n.start >= r.start && n.end <= r.end)) return false;
-    // A JSX tag (`<Button>`, `<Icons.Coin>`) reads its name too.
     if (
       n.type === 'JSXIdentifier' &&
       n.name === name &&
@@ -323,7 +290,6 @@ export function usedOutside(p, name, ranges) {
     if (parent?.type === 'Property' && parent.key === n && !parent.computed && !parent.shorthand) return;
     if (parent?.type === 'VariableDeclarator' && parent.id === n) return;
     if (/^(ImportSpecifier|ImportDefaultSpecifier|ImportNamespaceSpecifier)$/.test(parent?.type ?? '')) return;
-    // `export { name as other }` reads `name`, not `other`.
     if (parent?.type === 'ExportSpecifier' && parent.local !== n) return;
     if (parent?.type === 'FunctionDeclaration' && parent.id === n) return;
     if (/^TS(TypeAlias|Interface|Enum)Declaration$/.test(parent?.type ?? '') && parent.id === n) return;

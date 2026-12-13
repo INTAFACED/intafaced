@@ -1,11 +1,9 @@
 import { TRPCError } from '@intafaced/contracts/trpc';
 
-/** A fetch the outside readers take, so a test hands in recorded answers and nothing reaches the network. */
 export type OutsideFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export const OUTSIDE_FETCH_MS = 8_000;
 
-/** The real one: a timeout, no redirects followed to another host, and a plain client name (no account, no contact). */
 export const outsideFetch: OutsideFetch = (url, init) =>
   fetch(url, {
     ...init,
@@ -14,7 +12,6 @@ export const outsideFetch: OutsideFetch = (url, init) =>
     headers: { accept: 'application/json, application/rss+xml, application/xml;q=0.9', 'user-agent': 'intafaced-desk/1', ...init.headers },
   });
 
-/** A refusal of a desk fact, carried to the wire with its code as the cause (`tradeRefusal`). */
 export class FactsError extends Error {
   constructor(
     message: string,
@@ -35,17 +32,12 @@ export async function asFactsTrpc<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * Parses JSON keeping every number as its own text, so a figure is never rounded through a float (AGENTS.md floor 2).
- * Exponents are written out: "8.7e11" reads "870000000000".
- */
 export function parseJsonKeepingNumbers(text: string): unknown {
   return JSON.parse(text, (_key, value: unknown, context?: { source?: string }) =>
     typeof value === 'number' && context?.source !== undefined ? plainDecimal(context.source) : value,
   );
 }
 
-/** A JSON number's text as a plain decimal string, exponent written out; null when it is not a number. */
 export function plainDecimal(raw: string): string | null {
   const match = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(raw.trim());
   if (!match) return null;
@@ -65,7 +57,6 @@ export function plainDecimal(raw: string): string | null {
   return body === '0' ? '0' : `${sign}${body}`;
 }
 
-/** An unsigned decimal figure the wire accepts (at most 18 places, cut, never rounded), or null. */
 export function unsignedFigure(value: unknown, { zeroIsUnknown = false } = {}): string | null {
   if (typeof value !== 'string' || !/^\d+(\.\d+)?$/.test(value)) return null;
   const [whole, fraction] = value.split('.');
@@ -75,7 +66,6 @@ export function unsignedFigure(value: unknown, { zeroIsUnknown = false } = {}): 
   return figure;
 }
 
-/** Markup and entities out, white space folded: what the source wrote, as plain text. */
 export function plainText(html: string): string {
   return html
     .replace(/<br\s*\/?>/gi, '\n')

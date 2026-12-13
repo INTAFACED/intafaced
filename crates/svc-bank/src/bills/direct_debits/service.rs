@@ -1,30 +1,3 @@
-//! `DirectDebitService` (`direct-debits/direct-debits.ts`): Direct Debit mandates and their collections (BK-xfer-11,
-//! J-bank-06 #4).
-//!
-//! A mandate is set up by a creditor through the scheme, never by the person: the scheme's door is a signed job call, and
-//! on the stack the TEST stand-in (`dd-sim`) answers it. The person sees each mandate, its upcoming collections for the
-//! next month and its past ones, blocks it (and can unblock it), and asks for a refund of a collected debit inside the
-//! guarantee period. A collection debits the person's main balance in the mandate's asset once, through svc-ledger's
-//! `bankTransfer` recipe to the scheme's rail boundary, under `bank.transfer.rail:dd:<mandate>:<collection>:0`.
-//!
-//! States of a collection: `upcoming` until it is due; `processing` once a run has claimed it (from here a block is too
-//! late for it); `collected` with the ledger entry; `failed` when the ledger refused it (too little money: nothing is
-//! posted); `rejected` when it was refused before any attempt (a blocked mandate, an account that cannot be debited).
-//!
-//! One run drives one collection at a time, under that collection's own session advisory lock held across the post, so
-//! two overlapping runs never both debit or both decide it. The claim is one statement that reads the mandate without
-//! locking it, so a block (which locks the mandate, then its collections) never waits on a run in the other order.
-//!
-//! If this crashes exactly here, whose funds are stranded? No one's: a crash after the post and before the row is marked
-//! leaves the row `processing`, and the next run finds the entry by its key and records it instead of posting again. A
-//! fault that will not pass (an entry the ledger refuses as invalid, a space that can never be debited) ends the
-//! collection `failed` with nothing posted; an outage leaves it `processing` for the next run.
-//!
-//! When the partner bank holds the person's money (OWNER 226), the partner is the bank the scheme collects from: a block
-//! is sent to the partner first and only then recorded here, a collection on a mandate the partner reports blocked is
-//! rejected with the partner's own reason code, and a collection is ONE partner move from the main balance to the
-//! partner's outbound-payments account under `bank.dd.collection:<mandate>:<collection>`. The ledger posts nothing.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
@@ -42,12 +15,10 @@ use crate::transfers::moves::{
     assert_can_receive, bank_transfer_key, find_primary, post_bank_transfer, resolve_for_debit,
 };
 
-/// `UPCOMING_DAYS`: how far ahead "upcoming" looks.
 const UPCOMING_DAYS: i64 = 31;
 const DAY_MS: i64 = 86_400_000;
 const LOCK: &str = "bank.dd-collection";
 
-/// `DD_FAILURE_FEE_UNSET`: the owner has no failure fee table, so a failed collection's fee is not set.
 pub const DD_FAILURE_FEE_UNSET: &str = "bank.dd_failure_fee_unset";
 
 fn ms(col: &str) -> String {
@@ -62,9 +33,6 @@ fn opt(s: Option<&str>) -> Json {
     s.map_or(Json::Null, Json::str)
 }
 
-// ── Rows and views ────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// A mandate row (`MandateRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mandate {
     pub id: String,
@@ -74,7 +42,6 @@ pub struct Mandate {
     pub creditor_name: String,
     pub reference: String,
     pub asset_id: String,
-    /// `active` or `blocked`.
     pub status: String,
     pub blocked_at: Option<Instant>,
     pub created_at: Instant,
@@ -108,7 +75,6 @@ fn mandate_row(r: &postgres::Row) -> Result<Mandate, Refusal> {
 }
 
 impl Mandate {
-    /// `MandateView`, with its upcoming collections.
     pub fn json(&self, upcoming: &[CollectionView]) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -126,7 +92,6 @@ impl Mandate {
         ])
     }
 
-    /// `{ ...mandateView, userId }`, as the scheme's door answers.
     pub fn json_with_user(&self) -> Json {
         let mut j = self.json(&[]);
         if let Json::Object(f) = &mut j {
@@ -136,7 +101,6 @@ impl Mandate {
     }
 }
 
-/// A collection row with its mandate's creditor and its refund request (`CollectionRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Row {
     id: String,
@@ -199,16 +163,13 @@ fn row(r: &postgres::Row) -> Result<Row, Refusal> {
     })
 }
 
-/// `RefundView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefundView {
-    /// `none`, `available`, `requested`, `closed` or `unset`.
     pub state: &'static str,
     pub ends_at: Option<Instant>,
     pub requested_at: Option<Instant>,
 }
 
-/// `CollectionView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CollectionView {
     pub id: String,
@@ -224,10 +185,8 @@ pub struct CollectionView {
     pub partner_move_id: Option<String>,
     pub presented_at: Instant,
     pub settled_at: Option<Instant>,
-    /// `failureFeeBlocker`: `bank.dd_failure_fee_unset` on a failed collection; the fee itself is always null.
     pub failure_fee_blocker: Option<&'static str>,
     pub refund: RefundView,
-    /// Whose it is, and the refund reason: support's queue reads them.
     pub user_id: String,
     pub refund_reason: Option<String>,
 }
@@ -261,7 +220,6 @@ impl CollectionView {
         ])
     }
 
-    /// The view with `extra` keys after its own.
     fn json_with(&self, extra: Vec<(String, Json)>) -> Json {
         let mut j = self.json();
         if let Json::Object(f) = &mut j {
@@ -270,12 +228,10 @@ impl CollectionView {
         j
     }
 
-    /// `{ ...collectionView, userId }`, as the scheme's door answers.
     pub fn json_with_user(&self) -> Json {
         self.json_with(vec![("userId".to_owned(), Json::str(self.user_id.clone()))])
     }
 
-    /// Support's line: `collectionView.extend({ userId, reason })`.
     pub fn json_for_support(&self) -> Json {
         self.json_with(vec![
             ("userId".to_owned(), Json::str(self.user_id.clone())),
@@ -287,7 +243,6 @@ impl CollectionView {
     }
 }
 
-/// `refundOf`: the window as fixed when the debit was collected.
 fn refund_of(r: &Row, now: Instant) -> RefundView {
     if let Some(requested) = r.refund_requested_at {
         return RefundView {
@@ -368,9 +323,6 @@ fn by_row_id(c: &mut impl GenericClient, id: &str) -> Result<Option<Row>, Refusa
         .next())
 }
 
-// ── Who answers ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `requireScheme`: every control refuses `rail.bank` while no scheme is wired.
 fn require_scheme(d: &Deps<'_>) -> Result<(), Refusal> {
     if d.w.direct_debits.scheme.live() {
         Ok(())
@@ -394,7 +346,6 @@ fn mandate_not_found() -> Refusal {
     refuse("bank.dd_mandate_not_found", "No such direct debit mandate.")
 }
 
-/// `partnerPathNotBuilt`, in this part's words.
 fn partner_path_not_built() -> Refusal {
     refuse(
         "bank.partner_path_not_built",
@@ -402,8 +353,6 @@ fn partner_path_not_built() -> Refusal {
     )
 }
 
-/// The partner that answers for this person's direct debits (`partnerFor`): the guarded bank that holds their money and
-/// its direct-debit desk, or none on the custodial layer. Partner-held money with no desk wired refuses by name.
 struct AtPartner<'a> {
     bank: Held<'a>,
     desk: &'a TestPartner,
@@ -419,19 +368,14 @@ fn partner_for<'a>(d: &'a Deps<'a>, user_id: &str) -> Result<Option<AtPartner<'a
     Ok(Some(AtPartner { bank, desk }))
 }
 
-/// `collectionTransferId`: the ledger transfer id of one collection; its key is `bank.transfer.rail:<this>:0`.
 pub fn collection_transfer_id(mandate_id: &str, collection_id: &str) -> String {
     format!("dd:{mandate_id}:{collection_id}")
 }
 
-/// `collectionPartnerKey`: one key is one move at the partner, however often it is sent.
 pub fn collection_partner_key(mandate_id: &str, collection_id: &str) -> String {
     format!("bank.dd.collection:{mandate_id}:{collection_id}")
 }
 
-// ── The person's reads and controls ───────────────────────────────────────────────────────────────────────────────
-
-/// `dated`: the person's collections due in `[from, to)`, soonest first, `limit` rows, for the money calendar.
 pub fn dated(
     d: &Deps<'_>,
     user_id: &str,
@@ -455,8 +399,6 @@ pub fn dated(
     found.iter().map(|r| view(r, now)).collect()
 }
 
-/// `list`: the scheme, the person's mandates with their next month's upcoming collections, and their past collections
-/// newest first. Upcoming and history are read apart, so a long run of future presentments never pushes past debits out.
 pub fn list(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     let now = d.now();
     let scheme = &d.w.direct_debits.scheme;
@@ -541,7 +483,6 @@ pub fn list(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `ownedMandate`: another person's mandate reads as missing.
 fn owned_mandate(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -564,10 +505,6 @@ fn owned_mandate(
     }
 }
 
-/// `block`: the mandate's upcoming collections are rejected now with `bank.dd_mandate_blocked` (or the partner's own
-/// code), and any it presents later the same way; a collection a run already claimed is named `bank.dd_too_late`.
-/// Blocking a blocked mandate changes nothing and answers the same. Partner-held money: the block is the partner's first,
-/// and if the partner refuses or is down nothing is recorded here.
 pub fn block(d: &Deps<'_>, user_id: &str, mandate_id: &str) -> Result<Json, Refusal> {
     require_scheme(d)?;
     let now = d.now();
@@ -650,7 +587,6 @@ pub fn block(d: &Deps<'_>, user_id: &str, mandate_id: &str) -> Result<Json, Refu
     ]))
 }
 
-/// `unblock`: collections the creditor presents from now on are collected again; rejected ones stay rejected.
 pub fn unblock(d: &Deps<'_>, user_id: &str, mandate_id: &str) -> Result<Json, Refusal> {
     require_scheme(d)?;
     with(d.store(), |c| owned_mandate(c, user_id, mandate_id, false))?;
@@ -672,8 +608,6 @@ pub fn unblock(d: &Deps<'_>, user_id: &str, mandate_id: &str) -> Result<Json, Re
     Ok(Json::obj([("mandate", mandate.json(&[]))]))
 }
 
-/// `requestRefund`: ask for a collected debit back inside the guarantee period. One request per collection: asking again
-/// answers the first. Support reads it; the credit back is the scheme's answer and is not made here.
 pub fn request_refund(
     d: &Deps<'_>,
     user_id: &str,
@@ -738,7 +672,6 @@ pub fn request_refund(
     Ok((view(&after, now)?, inserted == 1))
 }
 
-/// `opsRefunds`: support's queue of refund requests, oldest first, with whose they are.
 pub fn ops_refunds(d: &Deps<'_>, limit: Option<i64>) -> Result<Vec<CollectionView>, Refusal> {
     let now = d.now();
     let limit = limit.unwrap_or(50).clamp(1, 100);
@@ -761,7 +694,6 @@ pub fn ops_refunds(d: &Deps<'_>, limit: Option<i64>) -> Result<Vec<CollectionVie
     found.iter().map(|r| view(r, now)).collect()
 }
 
-/// `opsMandateDetails`: the mandates by id, for the finance desk's partner read.
 pub fn ops_mandate_details(d: &Deps<'_>, ids: &[String]) -> Result<Vec<Mandate>, Refusal> {
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -781,9 +713,6 @@ pub fn ops_mandate_details(d: &Deps<'_>, ids: &[String]) -> Result<Vec<Mandate>,
     })
 }
 
-// ── The scheme's side: signed job doors, never a customer ─────────────────────────────────────────────────────────
-
-/// `ddSimMandateBody`, as the door read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewMandate {
     pub mandate_id: String,
@@ -793,8 +722,6 @@ pub struct NewMandate {
     pub asset_id: String,
 }
 
-/// `setUpMandate`: a creditor sets up a mandate through the scheme. The same mandate again answers the first; other
-/// terms refuse. Identity says whether the person's account is open.
 pub fn set_up_mandate(d: &Deps<'_>, i: &NewMandate) -> Result<Mandate, Refusal> {
     require_scheme(d)?;
     let scheme_w = &d.w.direct_debits.scheme;
@@ -857,8 +784,6 @@ pub fn set_up_mandate(d: &Deps<'_>, i: &NewMandate) -> Result<Mandate, Refusal> 
     Ok(found)
 }
 
-/// `present`: a creditor presents one collection. A replay of the same presentment is one row; the same id with another
-/// amount or date refuses. Against a blocked mandate it is recorded `rejected`, nothing posted.
 pub fn present(
     d: &Deps<'_>,
     mandate_id: &str,
@@ -896,7 +821,6 @@ pub fn present(
             .is_some();
     }
     let row_id = in_tx(d.store(), |tx| {
-        // FOR SHARE orders this with a block, which takes the row FOR UPDATE.
         let mandate = tx
             .query(
                 &format!(
@@ -965,14 +889,12 @@ pub fn present(
     view(&r, now)
 }
 
-/// `DirectDebitRunReport`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RunReport {
     pub considered: i64,
     pub collected: i64,
     pub failed: i64,
     pub rejected: i64,
-    /// (collection row id, reason, the `BankError`'s code when it was one).
     pub failures: Vec<(String, String, Option<String>)>,
 }
 
@@ -1005,7 +927,6 @@ impl RunReport {
     }
 }
 
-/// How one collection ended in a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Collected,
@@ -1013,7 +934,6 @@ pub enum Outcome {
     Rejected,
 }
 
-/// `runDue`: every due collection is collected, failed or rejected once. One fault never stops the rest.
 pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunReport, Refusal> {
     require_scheme(d)?;
     let now = d.now();
@@ -1054,7 +974,6 @@ pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunReport, Refusal> {
     Ok(report)
 }
 
-/// `finish`: a collection decided failed or rejected, only while nothing has moved for it.
 fn finish(
     d: &Deps<'_>,
     id: &str,
@@ -1087,7 +1006,6 @@ fn finish(
     })
 }
 
-/// The row as a run reads it.
 struct Due {
     id: String,
     mandate_id: String,
@@ -1097,7 +1015,6 @@ struct Due {
     amount: Amount,
 }
 
-/// Marks a collection collected by the movement that took it: the ledger's transaction or the partner's move.
 fn collected(
     d: &Deps<'_>,
     id: &str,
@@ -1131,8 +1048,6 @@ fn collected(
     Ok(Outcome::Collected)
 }
 
-/// Whether the person may be debited, else the rejection (`bank.dd_account_unavailable`); identity down is an error and
-/// leaves the row processing for a retry.
 fn can_be_debited(d: &Deps<'_>, due: &Due, now: Instant) -> Result<Option<Outcome>, Refusal> {
     match assert_can_receive(d.t, &due.user_id) {
         Ok(()) => Ok(None),
@@ -1147,7 +1062,6 @@ fn can_be_debited(d: &Deps<'_>, due: &Due, now: Instant) -> Result<Option<Outcom
     }
 }
 
-/// The main balance's space, if any, checked for a debit: a locked or archived one fails the collection by its reason.
 fn main_space(
     d: &Deps<'_>,
     due: &Due,
@@ -1164,7 +1078,6 @@ fn main_space(
     }
 }
 
-/// `drive`: one collection under its own session advisory lock, held across the post.
 fn drive(d: &Deps<'_>, id: &str, now: Instant) -> Result<Option<Outcome>, Refusal> {
     with_lock(d.store(), LOCK, id, || {
         let read = with(d.store(), |c| {
@@ -1210,7 +1123,6 @@ fn drive(d: &Deps<'_>, id: &str, now: Instant) -> Result<Option<Outcome>, Refusa
             if mandate_status != "active" {
                 return finish(d, &id, false, "bank.dd_mandate_blocked", now).map(Some);
             }
-            // Claimed only while its mandate is still active, in one statement: a block that got there first wins.
             let claimed = with(d.store(), |c| {
                 c.execute(
                     "UPDATE bank.dd_collections c SET status = 'processing' \
@@ -1239,7 +1151,6 @@ fn drive(d: &Deps<'_>, id: &str, now: Instant) -> Result<Option<Outcome>, Refusa
     })
 }
 
-/// One collection on svc-ledger: an entry that posted before a crash is recorded, never posted again.
 fn collect_on_ledger(d: &Deps<'_>, due: &Due, now: Instant) -> Result<Outcome, Refusal> {
     let transfer_id = collection_transfer_id(&due.mandate_id, &due.collection_id);
     let key = bank_transfer_key("rail", &transfer_id, 0);
@@ -1252,7 +1163,6 @@ fn collect_on_ledger(d: &Deps<'_>, due: &Due, now: Instant) -> Result<Outcome, R
     if let Err(failed) = main_space(d, due, now)? {
         return Ok(failed);
     }
-    // `custodyGuardedLedger`: with the custodial layer off no customer balance is posted, before svc-ledger is asked.
     if d.t.partner.custody_layer != "on" {
         return Err(refuse(
             "bank.no_partner_bank",
@@ -1272,19 +1182,13 @@ fn collect_on_ledger(d: &Deps<'_>, due: &Due, now: Instant) -> Result<Outcome, R
     match posted {
         Ok(tx) => collected(d, &due.id, "ledger_tx_id", &tx.id, now),
         Err(f) if f.insufficient() => finish(d, &due.id, true, "bank.insufficient_funds", now),
-        // The ledger refused the entry itself (an asset it does not hold, say): it never will post, so it fails.
         Err(f) if f.code() == Some("ledger.invalid_entry") => {
             finish(d, &due.id, true, "bank.dd_collection_invalid", now)
         }
-        // A posting freeze or a lost answer: the row stays processing and the next run looks the key up first.
         Err(f) => Err(Refusal::Other(f.message().to_owned())),
     }
 }
 
-/// `collectAtPartner`: the partner says whether the mandate refuses it, and if not, ONE partner move under the
-/// collection's key takes it from the main balance. Too little at the partner fails it with the partner's reason; anything
-/// else (the partner down, its reply lost, a posting freeze) leaves the row `processing`, and the next run sends the same
-/// key, which the partner answers once.
 fn collect_at_partner(
     d: &Deps<'_>,
     due: &Due,

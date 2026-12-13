@@ -42,10 +42,6 @@ const readRefusal = (subject: string): ApiResult<null> => ({
   message: t('readCheckFailed', { subject }),
 });
 
-/**
- * What the automatic investing rules (earn/AutoInvestRules.tsx) read, and each rule's pause, resume and cancel review,
- * checked again against the bank's list (and, to resume, its policy) before it is sent.
- */
 export function useAutoInvestRules() {
   const api = useApi();
   const [limit, setLimit] = usePageLimit();
@@ -90,7 +86,6 @@ export function useAutoInvestRules() {
         const latest = await api.call(BANK_AUTO_INVEST_LIST, { limit });
         if (!latest.ok) return readRefusal(t('rulesSubject'));
         const current = latest.data.find((row) => row.id === rule.id);
-        // Missing from this bounded read cannot establish cancellation or an outcome.
         if (!current || JSON.stringify(current) !== JSON.stringify(rule)) return refusal(t('contextChanged'));
         if (action === 'resume') {
           const policy = await api.call(BANK_AUTO_INVEST_POLICY, undefined);
@@ -143,7 +138,6 @@ function SpendingSource({ asset, open }: { asset: string; open: (spec: ActionSpe
               if (!policy.data.enabled || !policy.data.convertWired || !Object.hasOwn(fresh.data.balances, spendAsset))
                 return refusal(t('contextChanged'));
               if (Date.parse(input.startsAt) <= Date.now()) return refusal(t('startExpired'));
-              // Scheduling reserves nothing. A zero balance does not prevent future funding.
               return { ok: true, data: null };
             },
           };

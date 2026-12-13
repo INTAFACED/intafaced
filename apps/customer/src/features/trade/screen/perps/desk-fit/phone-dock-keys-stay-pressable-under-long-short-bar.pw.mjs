@@ -4,28 +4,23 @@ import { expect, test } from '@playwright/test';
 useDemoNode();
 test.use({ hasTouch: true });
 
-// Issue 13510: on a 390x844 phone the bar with Long and Short lay over the bottom dock, so a tap on Home opened the order
-// ticket and a tap on More did nothing. On every part of every layout, the middle of each dock key is that key's, and Long
-// and Short are whole in the window, above the dock, each pressable at its middle. Then each dock key, tapped at its
-// middle on each part of the first layout, lands on its own page.
 test('desk at 390x844: every dock key and the foot’s Long and Short are pressable at their middles, on every part of every layout', async ({
   page,
 }) => {
   await openDesk(page, 390, 844);
-  const dock = page.getByRole('navigation', { name: 'Customer doors on phone', exact: true });
+  const dock = page.getByRole('navigation', { name: 'Main', exact: true });
   const tabs = page.getByTestId('perps-phone-tabs');
   const layouts = page.getByRole('navigation', { name: 'Layouts' });
   await expect(dock).toBeVisible();
   await expect(tabs).toBeVisible();
 
-  /** What a press at the middle of each dock key, and of the foot's Long and Short when drawn, would land on. */
   const pressable = () =>
     page.evaluate(() => {
       const middleOf = (el) => {
         const r = el.getBoundingClientRect();
         return [r.left + r.width / 2, r.top + r.height / 2];
       };
-      const keys = [...document.querySelectorAll('nav[aria-label="Customer doors on phone"] a')];
+      const keys = [...document.querySelectorAll('nav[aria-label="Main"] a')];
       const dockTop = Math.min(...keys.map((a) => a.closest('nav').getBoundingClientRect().top));
       const out = {};
       for (const key of keys) {
@@ -44,7 +39,7 @@ test('desk at 390x844: every dock key and the foot’s Long and Short are pressa
       return out;
     });
   const doorNames = (await dock.getByRole('link').allTextContents()).map((name) => name.trim());
-  expect(doorNames).toEqual(['Home', 'Money', 'Trade', 'Pay', 'More']);
+  expect(doorNames).toEqual(['Home', 'Trade', 'Money', 'Account']);
   const allOwn = (withBar) => ({
     ...Object.fromEntries(doorNames.map((name) => [name, 'its own'])),
     ...(withBar ? { bar: 'above the dock', Long: 'its own', Short: 'its own' } : {}),
@@ -66,7 +61,6 @@ test('desk at 390x844: every dock key and the foot’s Long and Short are pressa
   }
   expect(barsSeen, 'the foot’s Long and Short were drawn on some part').toBeGreaterThan(0);
 
-  // Pressed for real, on each part of the first layout: each key lands on its own page.
   await layouts.locator('.tab-main').first().click();
   const parts = (await tabs.getByRole('button').allTextContents()).map((name) => name.trim());
   for (const part of parts) {
@@ -84,7 +78,6 @@ test('desk at 390x844: every dock key and the foot’s Long and Short are pressa
     }
   }
 
-  // The foot's Long and Short, tapped at their middles, each bring the ticket up on its side.
   for (const side of ['Long', 'Short']) {
     await showPart(page, 'Positions');
     const key = page.getByTestId('venue-phone-bar').getByRole('button', { name: side, exact: true });

@@ -1,4 +1,3 @@
-// J-charts-desk-01 #5 on the desk: the date a person picks lands on the candle open at that moment, never a later one.
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../../../data/types';
 import { candleAt, pickedDate } from './DeskGoToDate';

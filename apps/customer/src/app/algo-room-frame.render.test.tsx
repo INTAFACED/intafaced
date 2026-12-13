@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Signed out, with the boot refresh answered: the shell draws at once and no room reads anything.
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
   const api = {
@@ -35,8 +34,6 @@ vi.mock('../features/session/session', async (original) => {
 
 import { App } from './App';
 
-// Read by path: happy-dom's URL takes no file URL.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
@@ -58,10 +55,7 @@ async function open(path: string) {
   return host.querySelector('main');
 }
 
-// Issue 13993: the look gate found every Algo dev room in the older wrapper (`.legacy-room`), its blocker note on a
-// 4px corner off the desk's radius scale. Each room now opens in its own frame, on the kit's roles.
 describe('the Algo dev rooms open on the desk kit', () => {
-  // The three Preview rooms open signed out (J-algo-dev-15 #1); the others draw their sign-in in the same frame.
   it.each(['/quant/editor', '/quant/tester', '/quant/optimise'])('%s opens in its own frame, not the older wrapper', async (path) => {
     const main = await open(path);
     expect(main?.querySelector('[data-room-blocker="quant"]')).not.toBeNull();

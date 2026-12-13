@@ -66,6 +66,30 @@ const same = (a, b) => toUnits(String(a).trim()) === toUnits(String(b).trim());
 
 const rowOf = (page, venue) => page.getByTestId('positions-all').locator(`tr[data-venue="${venue.id}"][data-symbol="${LIQ}"]`);
 
+/**
+ * Grows the window until nothing in `el` sits below its scrolling panel's visible part, so the step picture (a whole-page
+ * picture, which never scrolls a panel's own box) shows all of it. The desk's panels share the window's height, so each
+ * step adds what is still hidden, twice over. A window of at most 3,000 pixels.
+ */
+async function wholeOnScreen(page, el) {
+  for (let tries = 0; tries < 6; tries += 1) {
+    const hidden = await el.evaluate((node) => {
+      let box = node.parentElement;
+      while (box && box !== document.body) {
+        const y = getComputedStyle(box).overflowY;
+        if ((y === 'auto' || y === 'scroll') && box.scrollHeight > box.clientHeight + 1) break;
+        box = box.parentElement;
+      }
+      if (!box || box === document.body) return 0;
+      box.scrollTop = 0;
+      return Math.ceil(node.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom);
+    });
+    const size = page.viewportSize();
+    if (hidden <= 0 || !size || size.height >= 3000) return;
+    await page.setViewportSize({ width: size.width, height: Math.min(3000, size.height + hidden * 2) });
+  }
+}
+
 /** TEST setup, not a step (the Starts line): a verified account, its wallet, TEST USDC on the venue and an isolated long. */
 async function startsLine(browser) {
   const page = await browser.newPage();
@@ -103,6 +127,7 @@ async function startsLine(browser) {
 test(`${J} #1 opens a position's liquidation panel: the venue's state (none, in progress, done) and price rule; an edit refused during liquidation shows the venue's reason`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(600_000);
   await startsLine(browser);
@@ -161,6 +186,11 @@ test(`${J} #1 opens a position's liquidation panel: the venue's state (none, in 
   expect(await positionOn(venue, s.owner)).toBeNull();
   await expect(rowOf(page, venue)).toHaveCount(0, { timeout: 20_000 });
   run.write({ liquidationId: done.liquidationId, feeRule: none.feeRule });
+  // The picture shows the whole panel: the desk gives it a corner that scrolls inside itself, which a whole-page picture
+  // cannot show, so its price rule would stop mid-sentence.
+  await wholeOnScreen(page, panel);
+  await expect(panel.locator('[data-line="fee-rule"]')).toBeInViewport({ ratio: 1 });
+  await stepPicture();
   await ledgerUntouched(s);
 });
 

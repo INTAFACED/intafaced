@@ -1,16 +1,9 @@
-//! Own-account moves (`own-moves.ts`) and withdrawals to outside (`withdrawals.ts`).
-//!
-//! A transaction whose customer lines are one credit on one of their own accounts and one debit on another, of the same
-//! coin and amount, is a move between their own accounts: the lot book carries the lots. Lines pair only inside one
-//! transaction. A withdrawal is what its own hold account held less what came back, at the moment it was held.
-
 use std::collections::HashSet;
 
 use crate::ports::{AccountLine, InflowLine, SpaceLine, WithdrawalHold};
 use crate::tax::{Amount, locale_compare};
 use crate::time::Instant;
 
-/// `OwnMove`. `None`: the main account.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnMove {
     pub tx_id: String,
@@ -21,7 +14,6 @@ pub struct OwnMove {
     pub to: Option<String>,
 }
 
-/// `SpaceInflow`: an arrival in one of the customer's spaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceInflow {
     pub line: InflowLine,
@@ -47,7 +39,6 @@ fn key(tx_id: &str, asset_id: &str) -> String {
     format!("{tx_id}|{asset_id}")
 }
 
-/// `pairOwnMoves`.
 pub fn pair_own_moves(
     main_inflows: &[InflowLine],
     main_outflows: &[AccountLine],
@@ -166,7 +157,6 @@ pub fn pair_own_moves(
 
 pub const WITHDRAW_HELD: &str = "withdraw.held";
 pub const WITHDRAW_REVERSED: &str = "withdraw.reversed";
-/// `WITHDRAWAL_HOLD_PREFIX`.
 pub const WITHDRAWAL_HOLD_PREFIX: &str = "withdraw:";
 
 fn by_time(a: &AccountLine, b: &AccountLine) -> std::cmp::Ordering {
@@ -175,7 +165,6 @@ fn by_time(a: &AccountLine, b: &AccountLine) -> std::cmp::Ordering {
         .then_with(|| locale_compare(&a.tx_id, &b.tx_id))
 }
 
-/// `outsideWithdrawals`.
 pub fn outside_withdrawals(holds: &[WithdrawalHold]) -> Vec<AccountLine> {
     let mut out = Vec::new();
     for hold in holds {

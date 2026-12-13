@@ -4,11 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY_PROVENANCE, TRADE_HISTORY_BOOK_INTERVAL_UNSET } from '@intafaced/contracts/trade-history';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const world = vi.hoisted(() => ({
   answers: {} as Record<string, unknown>,
 }));
@@ -26,7 +21,7 @@ vi.mock('../../session', () => ({
   }),
 }));
 
-import { DataDownloadsRoom } from './DataDownloadsRoom';
+import { DataDownloadsPart } from './DataDownloadsRoom';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -45,13 +40,13 @@ afterEach(() => {
 
 async function mountAndFlush() {
   await act(async () => {
-    root.render(<DataDownloadsRoom />);
+    root.render(<DataDownloadsPart />);
     await Promise.resolve();
     await Promise.resolve();
   });
 }
 
-describe('DataDownloadsRoom (RC-cex-spot-05; J-cex-spot-15 #10)', () => {
+describe('DataDownloadsPart (RC-cex-spot-05; J-cex-spot-15 #10)', () => {
   it('renders datasets with published window, completeness, gaps, SHA-256 checksum, corrections and download link', async () => {
     const id = '11111111-1111-4111-8111-111111111111';
     const supId = '22222222-2222-4222-8222-222222222222';
@@ -236,10 +231,8 @@ describe('DataDownloadsRoom (RC-cex-spot-05; J-cex-spot-15 #10)', () => {
     expect(folded?.tagName).toBe('DETAILS');
     expect(folded?.hasAttribute('open')).toBe(false);
     expect(folded?.querySelector('summary')?.textContent).toBe('40 gaps');
-    // Every range is still there once opened: folded, not dropped.
     expect(folded?.textContent).toContain('10..11');
     expect(folded?.textContent).toContain('127..128');
-    // The checksum may break inside its cell, so the table's columns fit the card.
     expect(host.querySelector(`[data-testid="checksum-${id}"]`)?.classList.contains('lt-wrap')).toBe(true);
   });
 });

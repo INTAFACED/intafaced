@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { optionsCatalogueAnswer, optionsPolicyAnswer } from './trade-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-trade `options.*`, one record per call: svc-trade mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const TRADE_OPTIONS_POLICY = defineProcedure({
@@ -45,7 +42,6 @@ export const TRADE_OPTIONS_CATALOGUE = defineProcedure({
 
 const decimalString = z.string().regex(/^-?\d+(\.\d{1,18})?$/, 'a decimal string');
 
-/** The caller's paper options balance: paper figures only, never a real balance. */
 export const paperOptionsAccountAnswer = z
   .object({
     asset: z.string(),
@@ -69,7 +65,6 @@ export const TRADE_OPTIONS_PAPER_ACCOUNT = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** One paper option position, open or settled at expiry. */
 export const paperOptionPosition = z
   .object({
     marketId: z.string(),

@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { WatchOverview } from '@intafaced/contracts/campaigns-watch';
 import { CampaignsWatch } from './campaigns-watch';
 
-// intafaced#10477: J-campaigns-17 #1 clicked "Switch on: Budget running low" on the served HTML before React attached,
-// so the click did nothing and no refusal showed. The served page keeps every control disabled until React runs it.
 const overview: WatchOverview = {
   asOf: '2026-11-29T00:00:00.000Z',
   kpis: { running: 0, live: 0, participants: 0, vouchersIssued: 0, vouchersClaimed: 0, redemptions: 0 },

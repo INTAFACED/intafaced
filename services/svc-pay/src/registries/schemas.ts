@@ -46,7 +46,6 @@ export const venueViewSchema = z
     minOrder: z.string().nullable(),
     maxOrder: z.string().nullable(),
     supportedPairs: z.array(z.string()),
-    /** From venue-adapter when a provider is wired; null is "unknown", never "healthy". */
     health: venueHealthViewSchema.nullable(),
     ...stamp,
     ...missing,

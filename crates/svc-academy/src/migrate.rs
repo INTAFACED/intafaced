@@ -1,13 +1,7 @@
-//! `svc-academy migrate [--down]` (the TypeScript service's `scripts/migrate.ts`): applies every `*.sql` in
-//! `crates/svc-academy/migrations` (the same files, by the same names, the TypeScript service's `drizzle` folder held) in name
-//! order, tracked in `academy.__migrations`, each file once; `--down` reverses them. The `academy` schema comes from
-//! the database bootstrap. The files are built into the binary; the runner is the kit's (`service_kit::migrate`).
-
 use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-/// Every migration file, by name, as built into the binary.
 pub const FILES: [(&str, &str); 110] = [
     (
         "0000_academy_init.down.sql",
@@ -451,17 +445,14 @@ pub const FILES: [(&str, &str); 110] = [
     ),
 ];
 
-/// The runner's default target when `DATABASE_URL` is unset, as the TypeScript runner's.
 pub const DEFAULT_URL: &str = "postgres://svc_academy:svc_academy@localhost:5433/intafaced";
 
-/// svc-academy's migrations, for the kit's runner.
 pub const MIGRATIONS: Migrations = Migrations {
     schema: "academy",
     files: &FILES,
     default_url: DEFAULT_URL,
 };
 
-/// Runs the migrations against `url`, writing the runner's lines to `out`.
 pub fn run(url: &str, down: bool, out: &mut impl Write) -> Result<(), String> {
     MIGRATIONS.run(url, down, out)
 }

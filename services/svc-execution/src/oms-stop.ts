@@ -1,11 +1,3 @@
-/**
- * Stop one running TWAP/VWAP/POV parent.
- *
- * Marks a running parent `stopped` and pauses so children take no new.
- * Residual is reported from confirmed EMS fills via ledger-client.
- * Existing children stay as EMS recorded them. This door never
- * invents a canceled order and does not touch matching.
- */
 import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoPauseStore } from './oms-pause.js';

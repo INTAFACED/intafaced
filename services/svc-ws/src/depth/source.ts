@@ -10,12 +10,6 @@ import {
   type MatchingTradingBoard,
 } from '../matching-trading.js';
 
-/**
- * WHERE DEPTH COMES FROM.
- *
- * One port, one implementation, so the hub can be driven by a fake in tests
- * without a socket or a clock anywhere near it.
- */
 export type NativeL3Order = {
   readonly orderId: string;
   readonly remaining: string;
@@ -27,7 +21,6 @@ export type NativeL3Level = {
   readonly orders: readonly NativeL3Order[];
 };
 
-/** Matching native queue — per-order remaining, never L2 [price, size] tuples. */
 export type NativeL3Queue = {
   readonly level: 'L3';
   readonly marketId: string;
@@ -36,44 +29,16 @@ export type NativeL3Queue = {
 };
 
 export interface DepthSource {
-  /**
-   * Market ids the engine actually has a book for.
-   *
-   * This is a `MarketRegistry` (see `registry.ts`) and it is one of the two the
-   * hub unions, but it is NOT the authority on what is listed. It is
-   * `engine.markets` — the books the engine currently holds — so it omits every
-   * listed market that has not traded yet, and after a `trade.markets` reseed it
-   * can hold ids that nothing else recognises. The listing service answers "what
-   * may a client watch"; this answers "what has the engine ever seen", which is
-   * a strictly-real subset worth keeping in the union.
-   */
   markets(): Promise<readonly string[]>;
 
-  /**
-   * Top-N aggregated depth, current as of an engine sequence.
-   *
-   * A listed market the engine has no book for throws `DepthNoBookError` —
-   * absence, not a fabricated empty snapshot. See `HttpDepthSource.snapshot`.
-   */
   snapshot(marketId: string, limit: number): Promise<DepthSnapshot>;
 
-  /**
-   * Native matching L3/queue (`GET /markets/:id/depth/l3?limit=`). Missing hitch
-   * or an L2-shaped body throws `DepthL3UnavailableError` — never copy `snapshot()`.
-   * Caller passes the published WS window — never invent 20/50.
-   */
   l3Queue?(marketId: string, limit: number): Promise<NativeL3Queue>;
 
-  /**
-   * Last matching trading status observed for this id. `null` = tradable or
-   * matching has not published flags (do not invent halt from silence).
-   */
   trading?(marketId: string): DepthMatchingTradingCode | null;
 
-  /** Explicit non-halted/OPEN evidence; null trading by itself remains unknown. */
   tradingOpenEvidence?(marketId: string): MatchingTradingOpenEvidence;
 
-  /** Venue-wide matching halt-all, from `GET /markets` when matching publishes it. */
   venueHalted?(): boolean;
 }
 
@@ -87,10 +52,6 @@ export class DepthSourceError extends Error {
   }
 }
 
-/**
- * Matching has no book for this id (HTTP 404). That is absence, not a live
- * zero book — callers must not coerce it into `{ bids: [], asks: [], sequence: 0 }`.
- */
 export class DepthNoBookError extends DepthSourceError {
   constructor(readonly marketId: string) {
     super(`${marketId}: matching holds no book`, 404);
@@ -98,10 +59,6 @@ export class DepthNoBookError extends DepthSourceError {
   }
 }
 
-/**
- * Matching did not publish a native queue. Callers must name `depth.l3_unavailable`
- * and must not substitute L2 aggregates.
- */
 export class DepthL3UnavailableError extends DepthSourceError {
   constructor(readonly marketId: string) {
     super(`${marketId}: matching native L3 unavailable`, 409);
@@ -109,15 +66,6 @@ export class DepthL3UnavailableError extends DepthSourceError {
   }
 }
 
-/**
- * Is this a decimal string?
- *
- * The wire between two of our own services is still a wire. A JSON number where
- * a price should be would parse into a float somewhere downstream, and the
- * whole point of decimal strings is that it never gets the chance. Rejecting
- * the response is better than silently coercing it — a coercion would be
- * invisible until the eighteenth decimal place mattered.
- */
 const DECIMAL = /^\d+(\.\d{1,18})?$/;
 
 function parseLevels(raw: unknown, side: string, marketId: string): WireLevel[] {
@@ -199,8 +147,7 @@ function parseL3Levels(raw: unknown, side: string, marketId: string): NativeL3Le
   });
 }
 
-/** Matching native L3 only. L2 tuples / missing hitch → unavailable, never a copy. */
-function parseNativeL3(body: unknown, marketId: string): NativeL3Queue {
+export function parseNativeL3(body: unknown, marketId: string): NativeL3Queue {
   if (l3RefuseCode(body) !== null) throw new DepthL3UnavailableError(marketId);
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
     throw new DepthL3UnavailableError(marketId);
@@ -221,23 +168,13 @@ function parseNativeL3(body: unknown, marketId: string): NativeL3Queue {
 export interface HttpDepthSourceOptions {
   readonly baseUrl: string;
   readonly timeoutMs?: number;
-  /** Injected in tests. */
   readonly fetch?: typeof globalThis.fetch;
 }
 
-/**
- * svc-matching over HTTP.
- *
- * Note what is NOT sent: no `Authorization`, no `x-intafaced-service` headers,
- * no signature. svc-matching authenticates order WRITES and leaves reads open,
- * so this client needs no credential — and because it needs none, this process
- * is not given one. The absence is the security property.
- */
 export class HttpDepthSource implements DepthSource {
   readonly #baseUrl: string;
   readonly #timeoutMs: number;
   readonly #fetch: typeof globalThis.fetch;
-  /** Keep explicit OPEN evidence distinct from omitted/unknown flags. */
   readonly #depthTrading = new Map<string, { code: DepthMatchingTradingCode | null; openEvidence: MatchingTradingOpenEvidence }>();
   #board: MatchingTradingBoard | null = null;
 
@@ -264,7 +201,6 @@ export class HttpDepthSource implements DepthSource {
     return false;
   }
 
-  /** `null` ONLY for a 404, which callers are expected to give meaning to. */
   async #get(path: string): Promise<unknown | null> {
     let response: Response;
     try {
@@ -278,17 +214,11 @@ export class HttpDepthSource implements DepthSource {
     try {
       body = await response.json();
     } catch (err) {
-      // A 200 that will not parse is not a book. SyntaxError would look like a
-      // bug in this process, and a stand-in ladder, price, or sequence would
-      // invent one matching never sent.
       throw new DepthSourceError(
         `svc-matching returned a body that is not JSON for ${path}: ${err instanceof Error ? err.message : String(err)}`,
         null,
       );
     }
-    // JSON `null` parses without throwing. It is not the 404 signal: callers
-    // treat a null return as matching holding no book. A 200 null is a
-    // malformed success, same family as a body that is not JSON.
     if (body === null) {
       throw new DepthSourceError(`svc-matching returned a null JSON body for ${path}`, null);
     }
@@ -305,15 +235,6 @@ export class HttpDepthSource implements DepthSource {
     return markets as readonly string[];
   }
 
-  /**
-   * A LISTED MARKET WITH NO BOOK IS ABSENCE, NOT A ZERO BOOK.
-   *
-   * svc-matching answers 404 for a market it holds no book for, and it is right
-   * to: reading must not create. Fabricating `{ bids: [], asks: [], sequence: 0 }`
-   * would let a client draw a live empty ladder — a priced zero book — when
-   * matching never allocated one. "Not listed" is the hub's typed close;
-   * "listed, no book" is this error. Empty ≠ zero.
-   */
   async snapshot(marketId: string, limit: number): Promise<DepthSnapshot> {
     const body = await this.#get(`/markets/${encodeURIComponent(marketId)}/depth?limit=${limit}`);
     if (body === null) {
@@ -325,14 +246,8 @@ export class HttpDepthSource implements DepthSource {
     if (typeof raw.sequence !== 'number' || !Number.isInteger(raw.sequence)) {
       throw new DepthSourceError(`${marketId}: depth response carries no integer sequence`, null);
     }
-    // The engine's sequence is the only thing that makes a delta stream safe.
-    // If we cannot read it, we must not invent one. Both sides of the ladder
-    // parse before the trading flag is stored: a refused book must not leave
-    // this body's halt in trading(), and must not invent OPEN.
     const bids = parseLevels(raw.bids, 'bids', marketId);
     const asks = parseLevels(raw.asks, 'asks', marketId);
-    // Matching trading flags ride on the same public read. Omitted flags stay
-    // unknown — never invented OPEN, never invented halt from an empty ladder.
     this.#depthTrading.set(marketId, { code: parseMatchingTrading(body), openEvidence: matchingTradingOpenEvidence(body) });
     return {
       type: 'snapshot',
@@ -343,10 +258,6 @@ export class HttpDepthSource implements DepthSource {
     };
   }
 
-  /**
-   * Native matching queue. Separate path from `snapshot()` so L2 tuples cannot
-   * leak onto an L3 door. Matching 200 + `l3_unavailable` is still unavailable.
-   */
   async l3Queue(marketId: string, limit: number): Promise<NativeL3Queue> {
     const body = await this.#get(`/markets/${encodeURIComponent(marketId)}/depth/l3?limit=${limit}`);
     if (body === null) throw new DepthNoBookError(marketId);

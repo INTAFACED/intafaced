@@ -3,11 +3,6 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // J-derivatives-14: a TEST perpetual of its own that a developer reads and trades through our API: its open interest
-    // and long/short count come from positions only this journey opens, its funding periods only it closes, and it
-    // publishes no margin tiers (the risk-limit ladder reads unset). Only J-derivatives-14 trades it, and it has no TEST
-    // makers' ladder, so every position on it is one the journey opened. Priced by its TEST oracle, so a fill never moves
-    // its mark.
     symbol: 'XDEV-PERP',
     kind: 'perpetual',
     baseAsset: 'XDEV',
@@ -24,9 +19,7 @@ const instrument: TestInstrument = {
     maintenanceMarginRate: parseAmount('0.02'),
     markPrice: parseAmount('100'),
     contractSize: parseAmount('1'),
-    // TEST: open interest reported, with no deployer cap.
     openInterestCap: null,
-    // TEST: hourly funding as on XFND-PERP.
     funding: {
       rate: ZERO,
       intervalSeconds: 3600,
@@ -41,11 +34,9 @@ const instrument: TestInstrument = {
     status: 'trading',
     maxOrderQty: parseAmount('1000'),
     maxOrderNotional: parseAmount('1000000'),
-    // TEST: a limit price more than 5% from the middle of its book is refused (the order price limit a developer reads).
     priceBandBps: parseAmount('500'),
     listedBy: VENUE_LISTED,
     oracle: {},
-    // TEST: liquidated as XBIL-PERP is, so the venue publishes its liquidation and auto-deleveraging alerts here.
     liquidation: {
       feeRate: parseAmount('0.01'),
       priceRule:

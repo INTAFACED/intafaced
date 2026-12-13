@@ -1,8 +1,4 @@
-/**
- * Launch refusal codes (J-more-catalogue-11) and their one plain sentence each.
- * No price, cap or weight is written here.
- */
-export const LAUNCH_REFUSAL_COPY = {
+const LAUNCH_REFUSAL_COPY = {
   'launch.event_not_found': 'We could not find that launch.',
   'launch.issuer_not_found': 'We could not find that issuer.',
   'launch.issuer_not_onboarded': 'This issuer has not finished review, so its launch cannot go ahead.',

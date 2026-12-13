@@ -1,10 +1,3 @@
-/**
- * S-A1 adversarial audit package — INTERNAL matrix.
- *
- * Every test maps to a row in docs/audits/protocol-smart-accounts-2026-08-08.md §1.
- * Passing this suite does NOT justify `audited:true` or closing socket.contract-audit
- * (external firm / Nitro budget still required). It is the engineering half of the package.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

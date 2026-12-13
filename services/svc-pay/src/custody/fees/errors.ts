@@ -21,7 +21,6 @@ const KIND: Record<CustodyFeesErrorCode, TRPCError['code']> = {
   'custody_fees.refuel_differs': 'CONFLICT',
 };
 
-/** One typed refusal per rule. `code` reaches the client as `error.data.cause.code`. */
 export class CustodyFeesError extends Error {
   constructor(
     readonly code: CustodyFeesErrorCode,

@@ -1,13 +1,12 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Activity by source on the launch model (J-portfolio-03 #1). English source only. No venue, partner or network brand is
-// written here: each name is the one its own source gives.
 export const sourcesCopy = defineCopy('money.activity-sources', {
   Lede: 'Every movement from your wallet, your venue account and your partner account, in one list. Each line says where it comes from.',
   'From wallet': 'Your wallet on {name}',
   'From venue': 'Your venue account on {name}',
   'From partner': 'Your account at {name}',
   TEST: 'TEST',
+  'Export title': 'Export your activity',
   '{amount} base units of {asset}': '{amount} base units of {asset}',
   'Wallet read': 'Your wallet’s token transfers, read from the chain at block {height}.',
   'Wallet read no height': 'Your wallet’s token transfers, read from the chain.',
@@ -16,6 +15,7 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   'Wallet not connected': 'Connect your wallet to list its movements and your venue account’s.',
   'Venue read': 'Your venue account’s orders, fills, deposits and withdrawals, as {name} reports them at {time}.',
   'Venue no deposit list': '{name} publishes no list of deposits, so none are listed here.',
+  'Venue transfers unread': 'Money sent to your trading account couldn’t be read from {name} right now, so none is listed.',
   'Venue withdrawals unread': 'Your withdrawals couldn’t be read from {name} right now, so none are listed.',
   'Venue reading': 'Reading your venue account’s movements…',
   'Venue unread': 'Your venue account’s movements couldn’t be read from {name} right now, so none are listed.',
@@ -67,7 +67,10 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   'Fee {amount} {asset}': 'Fee {amount} {asset}',
   'Rebate {amount} {asset}': 'Rebate {amount} {asset}',
   'Deposit to your venue account': 'Deposit to your venue account',
+  'Received in your trading account': 'Received in your trading account',
   'Withdrawal from your venue account': 'Withdrawal from your venue account',
+  'Funding paid': 'Funding paid',
+  'Funding received': 'Funding received',
   'Venue fee {amount} {asset}': 'Venue fee {amount} {asset}',
   'Venue fee not known': 'Venue fee not known',
   'Network fee {amount} {asset}': 'Network fee {amount} {asset}',

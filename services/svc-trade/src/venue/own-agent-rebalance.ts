@@ -6,27 +6,6 @@ import { isTestVenue, type UserVenueBalance } from '@intafaced/venue-contracts';
 import { assertPerson } from './agent-account.js';
 import { OwnAgentTradingError, type OwnAgentTradingCode, type OwnAgentOrderView, type OwnAgentTrading } from './own-agent-trading.js';
 
-/**
- * THE PORTFOLIO PLANNER'S REBALANCE OF A PERSON'S OWN AGENT'S SUB-ACCOUNT (J-agents-18 #1 #2; RC-agents-03,
- * AG-approvals-01, AG-spend-03).
- *
- * The person asks for a rebalance to target weights they set: the planner reads what the sub-account holds, as the
- * venue reports it, values each asset at the venue's own mid in the allowance's asset, and proposes the market orders
- * that bring it to the targets, sells first, each in whole lots. A proposal executes nothing: it is stored with its
- * orders, each with an order id derived from the proposal's own id, and nothing is signed or sent.
- *
- * Approving one checks first that every order fits in what the agent's allowance has left at today's worst prices
- * (`agents.rebalance_exceeds_allowance`, nothing sent), then places each order through `OwnAgentTrading.place`: under
- * svc-agents' gate, the allowance's row lock and the agent permission the person's wallet signed, on their own venue
- * sub-account only. Each order is sent once under `agent:order:<agentId>:<orderId>`; approving again (a lost answer, a
- * double press) is the same orders, read back from the venue, never a second one. Rejecting one changes nothing on the
- * venue or the allowance, and a rejected proposal is never approved.
- *
- * INTAFACED holds and moves nothing: the venue is the record of the sub-account, the ledger posts nothing, and no profit
- * share is paid. Crash points: before the approval is stored nothing is sent; after it, each order is the allowance's
- * draw under its own id, so approving again resumes and never doubles.
- */
-
 export type RebalanceStatus = 'proposed' | 'approved' | 'rejected';
 
 export type RebalanceCode =
@@ -43,9 +22,7 @@ export type RebalanceCode =
 
 export interface RebalanceHolding {
   readonly asset: string;
-  /** What the venue reports the sub-account holds, free and locked. */
   readonly total: Amount;
-  /** The venue's mid in the allowance's asset (1 for the allowance's asset itself). */
   readonly price: Amount;
   readonly value: Amount;
 }
@@ -56,9 +33,7 @@ export interface RebalanceOrder {
   readonly base: string;
   readonly side: 'buy' | 'sell';
   readonly size: Amount;
-  /** The worst price the market order may fill at, when proposed. */
   readonly price: Amount;
-  /** What it commits against the allowance: size × worst price. */
   readonly notional: Amount;
 }
 
@@ -69,7 +44,6 @@ export interface RebalanceRecord {
   readonly allowanceId: string;
   readonly subAccount: string;
   readonly asset: string;
-  /** Each asset's target, in percent of the sub-account's value; the allowance's asset takes the rest. */
   readonly targets: readonly { readonly asset: string; readonly percent: Amount }[];
   readonly holdings: readonly RebalanceHolding[];
   readonly totalValue: Amount;
@@ -85,11 +59,8 @@ export interface RebalanceView extends RebalanceRecord {
 
 export interface RebalanceStore {
   find(userId: string, proposalId: string): Promise<RebalanceRecord | null>;
-  /** The agent's proposals, newest first. */
   listForAgent(userId: string, agentId: string): Promise<readonly RebalanceRecord[]>;
-  /** Stores the proposal unless one with its id exists, which is returned as it is. */
   insertOnce(r: RebalanceRecord): Promise<RebalanceRecord>;
-  /** Proposed → approved or rejected, once; a decided one is returned as it was decided. */
   decide(userId: string, proposalId: string, status: 'approved' | 'rejected', at: Date): Promise<RebalanceRecord>;
 }
 
@@ -108,13 +79,11 @@ function uuid(value: unknown, label: string): string {
   return v;
 }
 
-/** The id of a proposal's n-th order: derived from the proposal's own id, so the same proposal is always the same orders. */
 export function rebalanceOrderId(proposalId: string, n: number): string {
   const h = createHash('sha256').update(`rebalance:${proposalId}:order:${n}`).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-/** The person's targets: every asset named once, a percent from 0 to 100, together no more than 100. */
 function targetsOf(raw: unknown, quote: string): { asset: string; percent: Amount }[] {
   if (!Array.isArray(raw) || raw.length === 0)
     fail('agents.rebalance_target_unset', 'set a target for each asset the sub-account holds', 422, { field: 'targets' });
@@ -138,7 +107,6 @@ function targetsOf(raw: unknown, quote: string): { asset: string; percent: Amoun
   return out;
 }
 
-/** `x` down to a whole number of `step`s. */
 function wholeSteps(x: Amount, step: Amount): Amount {
   const r = div(x, step, 'floor');
   return mul(r - (r % ONE), step);
@@ -147,10 +115,6 @@ function wholeSteps(x: Amount, step: Amount): Amount {
 export class OwnAgentRebalance {
   constructor(private readonly deps: { readonly trading: OwnAgentTrading; readonly store: RebalanceStore; readonly now: () => Date }) {}
 
-  /**
-   * #1: a proposal listing each order, and nothing executed. Reads the venue's own record of the sub-account and its
-   * books; stores the proposal; signs and sends nothing. The same proposal id again is the proposal already stored.
-   */
   async propose(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<RebalanceView> {
     assertPerson(principal);
     const proposalId = uuid(req.proposalId, 'proposalId');
@@ -167,7 +131,6 @@ export class OwnAgentRebalance {
       if (b.asset !== quote && !targets.some((t) => t.asset === b.asset))
         fail('agents.rebalance_target_unset', `the sub-account holds ${b.asset}: set a target for it`, 422, { asset: b.asset });
     }
-    // Every asset is valued at the venue's own mid, through the same terms an order would get.
     const held = new Map(balances.map((b) => [b.asset, b.total]));
     const assets = [...new Set([quote, ...targets.map((t) => t.asset)])];
     const holdings: RebalanceHolding[] = [];
@@ -194,7 +157,6 @@ export class OwnAgentRebalance {
       if (compare(delta, ZERO) === 0) continue;
       const side = compare(delta, ZERO) > 0 ? 'buy' : 'sell';
       const raw = div(side === 'buy' ? delta : sub(ZERO, delta), h.price, 'floor');
-      // A sell never asks for more than is held; each size is in whole lots, and a leg under one lot is left out.
       const size = wholeSteps(side === 'sell' && compare(raw, h.total) > 0 ? h.total : raw, lots.get(t.asset)!);
       if (compare(size, ZERO) > 0) legs.push({ base: t.asset, side, size });
     }
@@ -239,10 +201,6 @@ export class OwnAgentRebalance {
     return r;
   }
 
-  /**
-   * #2: the approved orders placed on the person's own sub-account under the agent permission, within the allowance.
-   * Checked whole before anything is sent; then each order once, by its own id.
-   */
   async approve(
     principal: Principal,
     agentIdRaw: string,
@@ -282,7 +240,6 @@ export class OwnAgentRebalance {
     return { proposal: { ...r, test: isTestVenue(room.venue.venue) }, orders: placed };
   }
 
-  /** #2: rejected, and nothing changes: no order is signed or sent, and the allowance is untouched. */
   async reject(principal: Principal, agentIdRaw: string, proposalIdRaw: string): Promise<RebalanceView> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
@@ -370,7 +327,6 @@ function recordOf(r: Row): RebalanceRecord {
   };
 }
 
-/** `trade.user_venue_own_agent_rebalances` (drizzle/20261115150000_user_venue_own_agent_rebalances.sql). */
 export class SqlRebalanceStore implements RebalanceStore {
   constructor(private readonly sql: Sql) {}
 

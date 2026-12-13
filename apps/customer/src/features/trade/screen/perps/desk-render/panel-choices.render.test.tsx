@@ -22,18 +22,15 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
     const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
     render(atAddress());
-    // The Scanner layout's scanner on the biggest gain.
     tab('scanner');
     press(scanKey('Biggest gainers'));
     expect(started()).toEqual(['Biggest gainers']);
-    // A second scanner, added to the Trade layout, on the highest volume.
     tab('trade');
     press(host.querySelector('[data-testid="perps-panel-add"]'));
     press(host.querySelector('[data-testid="perps-gallery-scanner"]'));
     expect(started()).toEqual([]);
     press(scanKey('Top volume'));
     expect(started()).toEqual(['Top volume']);
-    // The Options layout's chain on puts, the March expiry, strikes rising.
     tab('options');
     press([...host.querySelectorAll('.lo-chain-seg-btn')].find((b) => b.textContent === 'Put'));
     act(() => {
@@ -53,7 +50,6 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
       expect(chain()).toEqual(['Put', '2027-03-26', false]);
     };
     each();
-    // The chain's Orders view is kept too, and comes back on the Chain view as it was left.
     press([...host.querySelectorAll('.chain-tab')].find((b) => b.textContent === 'Orders'));
     act(() => root!.unmount());
     setRoot(null);

@@ -42,7 +42,6 @@ describe('venueEntries (J-derivatives-25 #12)', () => {
     expect(entries.map((e) => e.record)).toEqual(['trade', 'deposit', 'withdrawal']);
     expect(entries[0]).toMatchObject({ what: 'BTC-USDC · buy', amount: '0.01', fee: '0.08 USDC', ref: 'f1', chainTx: null });
     expect(entries[1]).toMatchObject({ what: 'USDC', amount: '600 USDC', fee: null, ref: 'a1' });
-    // A fee the venue reports none for stays null (shown "not known"), never 0.
     expect(entries[2]).toMatchObject({ fee: null, ref: tx, chainTx: tx });
   });
 });

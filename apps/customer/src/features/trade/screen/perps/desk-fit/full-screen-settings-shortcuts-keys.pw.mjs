@@ -3,10 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 13326: the desk's Full screen key, its settings key (the comma) and its shortcuts key (Ctrl or ⌘ with /), and
-// Accessible colours, pressed in a browser. Controls are found by their names, not their place: the desk is still moving.
-
-/** Where each of the desk's panels lies, by its name. */
 const layoutOf = (page) =>
   page.locator('.pd').evaluate((desk) =>
     [...desk.querySelectorAll('.pd-panel')].map((el) => {
@@ -27,8 +23,6 @@ test('desk at 1440x900: Full screen fills the screen with the desk, reads Leave 
   const leave = page.getByRole('button', { name: 'Leave full screen', exact: true });
   await expect(leave).toBeVisible();
   await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toHaveCount(0);
-  // The desk fills the screen it is shown on, edge to edge, under the TEST banner a test stack keeps on top (28 px,
-  // deployment/test-banner.mjs; none on a real stack, so 0 there).
   const desk = await boxOf(page.locator('.pd'));
   const [width, height, banner] = await page.evaluate(() => [
     innerWidth,
@@ -55,7 +49,6 @@ test('desk at 1440x900: the comma opens Settings and Ctrl or ⌘ with / opens an
   const settings = page.getByRole('dialog', { name: 'Settings' });
   const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
 
-  // Typing in a field of the order ticket: a comma and Ctrl or ⌘ with / are only typing.
   const field = page.locator('.pd-panel[data-type="order-entry"]').getByRole('textbox').first();
   await field.click();
   await page.keyboard.press(',');
@@ -85,7 +78,6 @@ test('desk at 1440x900: Accessible colours, turned on in Settings, changes the l
     await routeDeskSettings(page);
     await routeDayTicker(page);
   });
-  // The chart's day change is a loss (BTC-PERP down 6.09%): drawn in the loss colour.
   const loss = page.getByTestId('perps-chart-change');
   await expect(loss).toHaveAttribute('data-direction', 'down');
   const colourOf = () => loss.evaluate((el) => getComputedStyle(el).color);
@@ -102,7 +94,6 @@ test('desk at 1440x900: Accessible colours, turned on in Settings, changes the l
   await expect(settings).toHaveCount(0);
   const violet = await colourOf();
   expect(violet).not.toBe(red);
-  // The loss is drawn in the palette's violet, the colour the desk names for it.
   expect(violet).toBe(
     await page.locator('.pd').evaluate((desk) => {
       const probe = document.createElement('span');

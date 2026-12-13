@@ -1,5 +1,3 @@
-// volt-room: /pay/merchant
-// volt-room: portal:dashboard
 import { useMemo, useState, type ReactNode } from 'react';
 import { Meter, SectionTabs } from '@intafaced/ui/lit/templates';
 import { LayoutDashboard } from './DashboardHome';
@@ -20,11 +18,6 @@ export type DashboardData = {
   series: Resource<Series>;
 };
 
-/**
- * `/pay/merchant` on the overview template: the balance, KPI tiles, daily chart, status mix and balances, every number
- * with its "as of". The business comes from the resolved access; its record is read first, as the old page did, so a
- * record that cannot be read is said before any figure.
- */
 export function Dashboard({ portal }: { portal: PortalApi }) {
   const { frame, account } = useOverviewGate();
   const { merchant, reloadMerchant } = useMerchantAccess();
@@ -74,7 +67,6 @@ function DashboardReads({
     />
   );
 }
-/** A figure that opens the list holding it, or stands alone; it names its period (`Kpi` in `../components`). */
 function Kpi({ label, period, value, note, href }: { label: string; period?: string; value: ReactNode; note?: ReactNode; href?: string }) {
   const body = (
     <>
@@ -125,7 +117,6 @@ export function DashboardInsights({
   const [period, setPeriod] = useState<MetricPreset>('today');
   const labels: Record<MetricPreset, string> = { today: t('periodToday'), rolling_7d: t('period7d'), rolling_30d: t('period30d') };
   const current = data[period];
-  // A brand-new merchant has nothing in any window; one explanation beats a wall of empty tiles.
   const wholeAccountQuiet =
     data.today.status === 'ready' &&
     data.rolling_30d.status === 'ready' &&

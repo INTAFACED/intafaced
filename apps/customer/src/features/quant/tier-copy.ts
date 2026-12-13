@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The plan tiers on Strategies (RC-algo-dev-05, J-algo-dev-03 #8). Names, values and counts enter through parameters.
 const en = {
   title: 'Plan tiers',
   intro:

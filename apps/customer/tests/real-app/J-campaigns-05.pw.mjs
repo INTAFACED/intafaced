@@ -283,7 +283,7 @@ test(`${J} #4 my friend signs up from the link and is attached to me once`, asyn
   outcome = await accept(friendPage, otherLink.data.token);
   await expect(outcome.getByRole('heading', { name: /Visit recorded\.\s*No referral attached\./ })).toBeVisible();
   await expect(outcome.getByText('Your account already has a referrer from another invitation.', { exact: false })).toBeVisible();
-  await expect(outcome.getByText('HTTP 409 · referral.already_set')).toBeVisible();
+  await expect(outcome.getByText('HTTP 409 · Reference · referral.already_set')).toBeVisible();
   expect((await (await api(friend)).get('/api/identity/trpc/affiliates.myReferrer')).body.result.data.referrerId).toBe(referrerId);
   await friendContext.close();
 
@@ -291,11 +291,11 @@ test(`${J} #4 my friend signs up from the link and is attached to me once`, asyn
   await signIn(page, referrer);
   outcome = await accept(page, token);
   await expect(outcome.getByText('This is your own invitation link. You cannot refer yourself.')).toBeVisible();
-  await expect(outcome.getByText('HTTP 409 · referral.self')).toBeVisible();
+  await expect(outcome.getByText('HTTP 409 · Reference · referral.self')).toBeVisible();
   const friendLink = await identity(friend, 'affiliates.createShare');
   outcome = await accept(page, friendLink.data.token);
   await expect(outcome.getByText('This person is already in your own referral chain', { exact: false })).toBeVisible();
-  await expect(outcome.getByText('HTTP 409 · referral.cycle')).toBeVisible();
+  await expect(outcome.getByText('HTTP 409 · Reference · referral.cycle')).toBeVisible();
   expect((await (await api(referrer)).get('/api/identity/trpc/affiliates.myReferrer')).body.result.data).toBeNull();
 });
 
@@ -323,7 +323,7 @@ test(`${J} #5 after the window: refused by name and offered a reviewed change`, 
   const outcome = await accept(page, token);
   await expect(outcome.getByRole('heading', { name: /Visit recorded\.\s*No referral attached\./ })).toBeVisible();
   await expect(outcome.getByText('The time to join through an invitation link has passed for your account.')).toBeVisible();
-  await expect(outcome.getByText('HTTP 403 · referral.attach_window_closed')).toBeVisible();
+  await expect(outcome.getByText('HTTP 403 · Reference · referral.attach_window_closed')).toBeVisible();
   await expect(page.locator('[data-window="closed"]')).toBeVisible();
   expect((await (await api(late)).get('/api/identity/trpc/affiliates.myReferrer')).body.result.data).toBeNull();
 
@@ -358,7 +358,7 @@ test(`${J} #5 after the window: refused by name and offered a reviewed change`, 
     await expect(
       unset.getByText('Joining through an invitation link is closed: the owner has not set how long after sign-up it is allowed.'),
     ).toBeVisible();
-    await expect(unset.getByText('HTTP 412 · referral.attach_window_unset')).toBeVisible();
+    await expect(unset.getByText('HTTP 412 · Reference · referral.attach_window_unset')).toBeVisible();
     await expect(unset.getByText('The time to join through an invitation link has passed for your account.')).toHaveCount(0);
     await expect(page.locator('[data-window="unset"]')).toBeVisible();
     const direct = await identity(unsetWho, 'affiliates.shareHits', { token });

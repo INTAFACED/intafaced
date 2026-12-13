@@ -1,22 +1,3 @@
-/**
- * The recurring buy's public API (CB-bots-api-signal-12; J-copy-bots-otc-19 #6): the same `RecurringBuys` the web's
- * `trade.bots.recurring.*` doors call, so a key gets the web's rules, codes and idempotency. The rule trades only on the
- * person's own venue account, under the recurring-buy agent permission their wallet signs; INTAFACED holds and moves
- * nothing, and no key can withdraw. A rule made by a key waits in `signing` until the person approves that permission in
- * their own signed-in session: no key may grant authority over the venue account (user-venue-door.ts assertInteractive).
- *
- *   GET   /api/v1/recurring                 scope: trade:read + jurisdiction(module=trade)  (the caller's rules, newest first)
- *   GET   /api/v1/recurring/:id             scope: trade:read + jurisdiction
- *   GET   /api/v1/recurring/:id/runs        scope: trade:read + jurisdiction  (each run in order, with its status and orders)
- *   POST  /api/v1/recurring                 scope: trade:write + jurisdiction  (idempotent on clientId)
- *   PATCH /api/v1/recurring/:id             scope: trade:write + jurisdiction  (the next runs' amount, the most to invest)
- *   POST  /api/v1/recurring/:id/top-up      scope: trade:write + jurisdiction  (idempotent on clientId; the owner's cap)
- *   POST  /api/v1/recurring/:id/stop        scope: trade:write + jurisdiction  (ends it; what it bought is sold once)
- *
- * Refusals carry the service's own code as `intafacedCode`, with the web's status: a field or a cap 400, verification
- * 403, a missing rule 404, a reused key with another body 409, no venue connected 503, and the refusal's data as `data`.
- * A scope, auth or trade refusal answers as every other private route does.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
@@ -58,7 +39,6 @@ const HTTP_STATUS: Record<string, [number, string]> = {
   BAD_REQUEST: [400, 'BadRequest'],
 };
 
-/** A rule as the API reads it: `id` first, then every field the web's view carries. */
 const SIGN_IN_SESSION =
   'Approve the recurring-buy agent permission with your wallet in your own signed-in session (Recurring buys, Manage): no API key can grant it. Until then the rule buys nothing.';
 
@@ -66,7 +46,6 @@ function presentRecurringRule(view: RecurringView) {
   return { id: view.ruleId, ...view, ...(view.status === 'signing' ? { approve: SIGN_IN_SESSION } : {}) };
 }
 
-/** The rule's runs in order, each with its number, status, what it spent and its venue orders. */
 function presentRecurringRuns(view: RecurringView) {
   return [...view.slots].sort((a, b) => a.slot - b.slot).map(({ slot, ...rest }) => ({ run: slot, ...rest }));
 }

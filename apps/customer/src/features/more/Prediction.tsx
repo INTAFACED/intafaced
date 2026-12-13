@@ -13,11 +13,6 @@ import { predictionCatalogueCopy } from './prediction-catalogue-copy';
 import { PredictionTicket } from './PredictionTicket';
 import { ticketCopy } from './prediction-ticket-copy';
 import './prediction-catalogue.css';
-/**
- * The prediction room's reads and choices: the published markets, the one picked, its outcome, and that outcome's book,
- * public tape and my fills (refreshed while the page is visible). Shared by the old room the sections still draw and the
- * /predict room on the kit (`predict-room/PredictRoom.tsx`).
- */
 export function usePredictionRoom() {
   const api = useApi(),
     { userId } = useSession();
@@ -95,7 +90,6 @@ export function usePredictionRoom() {
   return { markets, market, instrument, outcome, setOutcome, select, book, tape, fills };
 }
 
-/** The room as /predict/positions draws it until its own room lands. */
 export function Prediction() {
   const { markets, market, instrument, outcome, setOutcome, select, book, tape, fills } = usePredictionRoom();
   const { Copy } = predictionCatalogueCopy.useCopy();

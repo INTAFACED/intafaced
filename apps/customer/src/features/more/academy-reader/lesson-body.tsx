@@ -1,9 +1,5 @@
 import type { ReactNode } from 'react';
 
-/**
- * A lesson's body as the service wrote it, in plain elements: headings (the lesson's own title once, not twice), code
- * blocks, numbered and bulleted lists, and paragraphs, with **bold** and `code` inside a line.
- */
 function inlineText(text: string): ReactNode {
   return text
     .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)

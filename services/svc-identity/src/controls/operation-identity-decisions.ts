@@ -21,7 +21,6 @@ type Refusal =
   | 'identity.account_frozen_self';
 type CredentialCheck = { subject: CurrentAuthorityInput | null; expiresAt: Date | null; refusal: Refusal | null };
 
-/** Immutable identity half of owner admission; owner restriction barriers are mandatory. */
 export class OperationIdentityDecisions {
   constructor(private readonly sql: Sql) {}
 
@@ -45,16 +44,11 @@ export class OperationIdentityDecisions {
       }
       subject = parent.data.intent.authority.subject;
     }
-    // Merchant policy and a standing customer instruction have no session or key to
-    // check. The owning service vouches for the policy or instruction; identity still
-    // requires an active, unfrozen user (checked by the caller) under the same lock.
     if (subject === null) {
       const unattended = intent.authority.kind === 'merchant_policy' || intent.authority.kind === 'standing_instruction';
       return { subject, expiresAt: null, refusal: unattended ? null : 'auth.credential_denied' };
     }
     if (subject.userId !== intent.operation.userId) {
-      // PayFac evidence is vouched for by svc-pay. Identity still checks the
-      // original parent's live identity and credential, alongside the child.
       const [actor] = await tx<Array<{ status: string }>>`
         SELECT status FROM users WHERE id = ${subject.userId} FOR SHARE
       `;
@@ -89,8 +83,6 @@ export class OperationIdentityDecisions {
       return await transaction(
         this.sql,
         async (tx) => {
-          // Same ordering as whole-identity controls. A successful freeze and a
-          // fresh grant cannot commit independently from stale snapshots.
           await lockFounderControls(tx);
           const [existing] = await tx<Array<{ fingerprint: string; decision: unknown }>>`
           SELECT fingerprint, decision FROM operation_identity_decisions
@@ -104,7 +96,6 @@ export class OperationIdentityDecisions {
           let refusal: Refusal | 'admission.cancelled' | null = input.mode === 'resolve_or_cancel' ? 'admission.cancelled' : null;
           let identityVersion = '0';
           let credentialExpiry: Date | null = null;
-          // A staff close with a grace date (J-identity-14 #1): the account may still withdraw, but trades no more.
           let closing = false;
           if (refusal === null) {
             const [user] = await tx<Array<{ status: string; version: string; closing: boolean }>>`
@@ -123,10 +114,6 @@ export class OperationIdentityDecisions {
           const [clock] = await tx<Array<{ at: Date }>>`SELECT clock_timestamp() AS at`;
           const decidedAt = clock!.at.toISOString();
           if (refusal === null && credentialExpiry !== null && credentialExpiry <= clock!.at) refusal = 'auth.credential_denied';
-          // Founder controls' trading restriction (`FounderControls.changeTrading`, under the same founder lock): a fresh
-          // svc-trade operation adds exposure, so each is refused while it holds. Earlier grants stay, as on a freeze. The
-          // one exception is a futures stop or take-profit the customer armed in svc-trade: it fires one reduce-only order,
-          // which only cuts exposure. An svc-bank schedule (auto-invest) buys, so it is refused like any other order.
           const reduceOnly = intent.authority.kind === 'standing_instruction' && intent.authority.ownerService === 'svc-trade';
           if (refusal === null && intent.operation.service === 'svc-trade' && !reduceOnly) {
             const [trading] = await tx<Array<{ restricted: boolean }>>`
@@ -143,9 +130,6 @@ export class OperationIdentityDecisions {
             );
             if (capOff[0]) refusal = 'trade.capability_inactive';
           }
-          // The owner's own freeze (J-wallet-13 #1 #2): INTAFACED takes no trading action for the person while it holds, a
-          // reduce-only stop included (svc-trade refuses those by the same freeze). Read after the user row's share lock,
-          // which the freeze takes FOR UPDATE, so a freeze and a fresh grant never both commit from stale reads.
           if (refusal === null && intent.operation.service === 'svc-trade') {
             const [own] = await tx<Array<{ id: string }>>`
             SELECT id FROM account_self_freezes WHERE user_id = ${intent.operation.userId} AND state = 'frozen'
@@ -184,12 +168,6 @@ const SignInRow = z.object({
 });
 const ChainTip = z.object({ id: z.string() });
 
-/**
- * The sign-in a stored session id belongs to, as it is now. A refresh rotates a sign-in: the old row is revoked with a
- * rotation stamp and names its successor. A grant kept on the old id (a copy follow's, a grid's start) follows that
- * chain to the live tip, locked, so the tip's own revoke and expiry decide. A revoke with no rotation stamp (sign-out,
- * a reuse burn, an operator ending it) ends the chain there. A sign-in still rotating after three reads is denied.
- */
 async function liveSignIn(
   tx: Queryable,
   sessionId: string,

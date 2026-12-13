@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { JavaSbeCodec } from '@intafaced/sbe-codec';
 import { serviceSbeCodec } from './sbe-runtime.js';
 
-/**
- * #7554: an unpinned svc-ws must never reach the sbe-codec fallback build (a synchronous JDK download and
- * `mvn package`), which froze its event loop so `/health` never answered.
- */
 describe('serviceSbeCodec', () => {
   const fakeJava: JavaSbeCodec = { handle: () => '{}' };
 

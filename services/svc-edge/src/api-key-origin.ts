@@ -1,11 +1,5 @@
 import { isIP } from 'node:net';
 
-/**
- * Identity origin allowlist at the edge session door (#3323).
- * Non-empty list refuses a foreign / missing Origin. Empty list stays open.
- * Never invent localhost. Identity exchange body only — no second store.
- */
-
 export class KeyOriginError extends Error {
   constructor(
     message: string,
@@ -16,7 +10,6 @@ export class KeyOriginError extends Error {
   }
 }
 
-/** Identity / exchange body only. Never invent a list. */
 export function optionalOriginAllowlist(body: unknown): string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
@@ -32,7 +25,6 @@ export function optionalOriginAllowlist(body: unknown): string[] | undefined {
   return list;
 }
 
-/** Walk a tRPC envelope or a bare body. Never invent a list. */
 export function optionalOriginAllowlistFromExchange(body: unknown): string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const envelope = body as {
@@ -58,7 +50,6 @@ export function normalizeOriginHost(value: string | null | undefined): string | 
       if (hostPart.startsWith('[')) {
         host = new URL(`http://${hostPart}`).hostname;
       } else if (hostPart.indexOf(':') !== hostPart.lastIndexOf(':')) {
-        // Bare IPv6. One colon is host:port; the first colon is not the host.
         if (isIP(hostPart) !== 6) return null;
         host = new URL(`http://[${hostPart}]`).hostname;
       } else {
@@ -72,10 +63,6 @@ export function normalizeOriginHost(value: string | null | undefined): string | 
   }
 }
 
-/**
- * Empty list = unrestricted. Non-empty = Origin host must match an entry.
- * Missing Origin with a non-empty list fails closed.
- */
 export function apiKeyOriginAllowed(whitelist: readonly string[], requestOrigin: string | null | undefined): boolean {
   if (whitelist.length === 0) return true;
   const host = normalizeOriginHost(requestOrigin);
@@ -88,10 +75,6 @@ export function apiKeyOriginAllowed(whitelist: readonly string[], requestOrigin:
   return false;
 }
 
-/**
- * Bound list refuses a foreign / missing Origin. Empty / missing list stays open.
- * Never invent localhost.
- */
 export function assertApiKeyOrigin(whitelist: readonly string[] | null | undefined, requestOrigin: string | null | undefined): void {
   const list = whitelist ?? [];
   if (list.length === 0) return;

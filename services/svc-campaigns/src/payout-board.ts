@@ -8,21 +8,6 @@ import {
   type PayoutBoardState,
 } from '@intafaced/contracts/campaigns-payout-board';
 
-/**
- * The payout board (J-campaigns-19 #1 #2): every reward intent where finance reads it on its way to the customer's own
- * wallet, with its keys, its ledger transactions, its one payment and that payment's chain transaction. Read only, from
- * svc-campaigns' own rows (`reward_intents`, `reward_payments`, `redemption_attempts`); it moves nothing.
- *
- * The board state is derived, never stored: `paid` and `failed` and `pending_funding` are the intent's own states (a
- * payment the chain reverted is `failed` too); an owed intent with a payment recorded and not booked is `sending`; an owed
- * one with no payment is `owed`; anything else is `other`, named by its state.
- *
- * A retry in flight keeps the standing its last answer gave it: the reconciler moves a `pending_funding` intent to
- * `posting` while it posts the same key again (every interval, until the pot covers it), and until the ledger answers it
- * is still waiting on the pot, so it stays in `pending_funding` (its reason, `ledger.insufficient_funds`, says so).
- * Otherwise every reconcile pass would move it out of its section and back.
- */
-
 type Sql = postgres.Sql;
 
 const BOARD_LIMIT = 200;
@@ -45,22 +30,18 @@ type Row = {
   pay_reason: string | null;
 };
 
-/** A `posting` intent's stored reason that finance reads as another state: a retry in flight after the pot refused it. */
 const POSTING_READ_AS: Readonly<Partial<Record<string, RewardState>>> = { 'ledger.insufficient_funds': 'pending_funding' };
 
-/** The intent's state as finance reads it: a retry in flight after the pot refused it is still `pending_funding`. */
 function standingOf(state: RewardState, reason: string | null): RewardState {
   return state === 'posting' && reason !== null ? (POSTING_READ_AS[reason] ?? state) : state;
 }
 
-/** The stored reasons `standingOf` reads as `pending_funding`, as a SQL list. */
 const POT_SHORT_SQL = Object.entries(POSTING_READ_AS)
   .filter(([, read]) => read === 'pending_funding')
   .map(([reason]) => `'${reason}'`)
   .join(', ');
 
-/** Where one intent stands on the board, from its own state (as `standingOf` reads it) and its payment's. */
-export function boardStateOf(state: string, payment: Row['pay_state']): PayoutBoardState {
+function boardStateOf(state: string, payment: Row['pay_state']): PayoutBoardState {
   if (state === 'paid') return 'paid';
   if (state === 'failed' || payment === 'failed') return 'failed';
   if (state === 'pending_funding') return 'pending_funding';
@@ -68,7 +49,6 @@ export function boardStateOf(state: string, payment: Row['pay_state']): PayoutBo
   return 'other';
 }
 
-/** The board's state, as SQL, for counting every intent (the same rules as `standingOf` and `boardStateOf`). */
 const BOARD_SQL = `CASE
   WHEN i.state = 'paid' THEN 'paid'
   WHEN i.state = 'failed' OR p.state = 'failed' THEN 'failed'

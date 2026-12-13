@@ -1,21 +1,3 @@
-/**
- * OMS venue instrument-catalog observation door.
- *
- * A VenueMarket[] is a rumour with timestamps — never a routing
- * decision and never a ledger input (Doctrine §0.6). Missing injection /
- * throw is observe_failed, not an invented listing. Empty array stays
- * empty (no listings is not a fake BTC/USDT). Internal venues refused.
- * Optional type forwards spot/perpetual/…; omitted still observes every
- * type. Optional quote forwards USDT/…; omitted still observes every quote.
- * Optional base forwards BTC/…; omitted still observes every base.
- * Optional active forwards true/false; omitted still observes inactive listings.
- * Optional settle forwards USDT/…; omitted still observes null settle (spot).
- * Optional symbol forwards the unified BASE/QUOTE; omitted still observes every listing.
- * Optional venueSymbol forwards the venue's own spelling; omitted still observes every listing.
- * Optional expiry forwards a Date; omitted still observes every listing including
- * null expiry (spot) and inactive listings. Provided expiry is an exact Date.getTime() match.
- * Inactive listings stay inactive. Null settle stays null. Do not filter contractSize.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { VenueInstrumentType, VenueMarket } from '@intafaced/venue-contracts';
 

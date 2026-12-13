@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-/**
- * A read made once its `key` has stopped changing for `ms` (garden/no-effect-in-product): a quote or a conversion that
- * follows what the person types. It is `'loading'` from the moment the key changes until the answer for that key lands,
- * and `null` while the key is `null` (nothing to read). A new key cancels the read in flight; an answer for an older key
- * is never shown, even when the key comes back to it. The latest `read` runs, so a room passes a fresh closure every
- * render.
- */
 export function useSettledRead<T>(key: string | null, ms: number, read: (signal: AbortSignal) => Promise<T>): T | 'loading' | null {
   const [answer, setAnswer] = useState<{ asked: object; value: T } | null>(null);
   const latest = useRef(read);

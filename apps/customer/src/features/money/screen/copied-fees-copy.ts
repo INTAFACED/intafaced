@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The follower's copied venue fills on /money/activity (J-copy-bots-otc-06 #1). English source only. The venue is named by
-// its own name; INTAFACED is us. A leader is paid a share of our builder fee, never a share of the follower's result.
 export const copiedFeesCopy = defineCopy('money.copied-fees', {
   Title: 'Copied trades',
   Lede: 'Each fill a copy made on your venue account, with each fee named by who charged it. The leader’s share comes out of our builder fee: INTAFACED pays it, and you are not charged for it.',

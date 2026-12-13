@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// J-algo-dev-16: the Data room (the market data lake), Monte Carlo on a finished backtest, the live approval policy and
-// the sandbox's Python runtime. Every figure is simulated or the exchange's own public market data.
 export const researchCopy = defineCopy('quant-research', {
   dataRoom: 'Data',
   dataTitle: 'Market data',

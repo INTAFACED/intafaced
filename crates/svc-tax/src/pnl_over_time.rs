@@ -1,7 +1,3 @@
-//! Profit and loss over time (`pnl-over-time.ts`, J-portfolio-05 #4-#5), worked out from the
-//! finished lot book and never stored: the cumulative result at each moment of a range, and the change over it split by
-//! coin, market and day, each split adding up to the change exactly (refused if it does not).
-
 use std::collections::{BTreeSet, HashMap};
 
 use crate::json::Json;
@@ -17,11 +13,9 @@ pub const MOVED_KEY_PREFIX: &str = "moved:";
 pub const SWAP_KEY_PREFIX: &str = "swap:";
 const MAX_POINTS: i128 = 400;
 const MAX_CANDLES_TO_NOW: i128 = 718;
-/// `PNL_BREAKDOWN_MAX_DAYS`.
 pub const MAX_BREAKDOWN_DAYS: usize = 400;
 const DAY_MS: i64 = 86_400_000;
 
-/// `chooseInterval`: the finest candle whose points fit a chart and whose window to now fits one read.
 pub fn choose_interval(from: Instant, to: Instant, now: Instant) -> Option<SeriesTimeframe> {
     let span = i128::from(to.0) - i128::from(from.0);
     let back = i128::from(now.0) - i128::from(from.0);
@@ -31,7 +25,6 @@ pub fn choose_interval(from: Instant, to: Instant, now: Instant) -> Option<Serie
     })
 }
 
-/// `samplesOf`: `from`, every candle boundary strictly inside the range, and `to`.
 pub fn samples_of(from: Instant, to: Instant, interval: SeriesTimeframe) -> Vec<Instant> {
     let ms = interval.ms();
     let mut out = vec![from];
@@ -46,7 +39,6 @@ pub fn samples_of(from: Instant, to: Instant, interval: SeriesTimeframe) -> Vec<
     out
 }
 
-/// `dayEdges`: the customer's midnights strictly inside the range.
 pub fn day_edges(from: Instant, to: Instant, utc_offset_minutes: i64) -> Vec<Instant> {
     let shift = utc_offset_minutes * 60_000;
     let mut out = Vec::new();
@@ -120,9 +112,7 @@ struct TimelineSale {
     market_key: String,
 }
 
-/// `BookTimeline`: what the figures at a moment are built from.
 pub struct BookTimeline {
-    /// The counted main-account lots, in the book's order (the TypeScript `Map`'s insertion order).
     lots: Vec<(String, TimelineLot)>,
     draws: Vec<Draw>,
     assets: Vec<String>,
@@ -236,12 +226,10 @@ impl BookTimeline {
         }
     }
 
-    /// `coins`.
     pub fn coins(&self) -> &[String] {
         &self.assets
     }
 
-    /// `positionsAt`: the counted main-account position in each coin at T.
     pub fn positions_at(&self, time: Instant) -> HashMap<String, Position> {
         let t = time.0;
         let mut left: Vec<Option<Amount>> = vec![None; self.lots.len()];
@@ -312,7 +300,6 @@ impl BookTimeline {
         self.unknown.iter().any(|a| a == asset_id)
     }
 
-    /// The realised result of the counted sales in (after, time], keyed as asked, in first-seen order.
     fn realized_in(
         &self,
         after: Option<Instant>,
@@ -340,7 +327,6 @@ impl BookTimeline {
         out
     }
 
-    /// `realizedBy`.
     pub fn realized_by(
         &self,
         time: Instant,
@@ -349,7 +335,6 @@ impl BookTimeline {
         self.realized_in(after, time, false)
     }
 
-    /// `realizedByMarket`.
     pub fn realized_by_market(
         &self,
         after: Instant,
@@ -358,7 +343,6 @@ impl BookTimeline {
         self.realized_in(Some(after), time, true)
     }
 
-    /// `feesIn`.
     pub fn fees_in(&self, after: Instant, time: Instant) -> Option<Amount> {
         let mut total = Some(Amount::ZERO);
         for (when, usd) in &self.fees {
@@ -370,7 +354,6 @@ impl BookTimeline {
     }
 }
 
-/// `closeAt`: the close of the last candle that had ended by T; the open one only at the live end of the range.
 pub fn close_at(
     series: &CloseSeries,
     interval: SeriesTimeframe,
@@ -390,7 +373,6 @@ pub fn close_at(
     found
 }
 
-/// `PnlInputs`.
 pub struct PnlInputs<'a> {
     pub book: &'a LotBook,
     pub from: Instant,
@@ -398,7 +380,6 @@ pub struct PnlInputs<'a> {
     pub now: Instant,
     pub interval: SeriesTimeframe,
     pub utc_offset_minutes: i64,
-    /// Each coin's candles; `None`: the coin has no market.
     pub closes: &'a HashMap<String, Option<CloseSeries>>,
     pub timeline: Option<&'a BookTimeline>,
 }
@@ -411,7 +392,6 @@ fn fmt(v: Option<Amount>) -> Json {
     v.map_or(Json::Null, |a| Json::str(format_amount(a)))
 }
 
-/// `pnlOverTime`, its answer in `pnlOverTimeSchema`'s order.
 pub fn pnl_over_time(input: &PnlInputs<'_>) -> Result<Json, Failure> {
     let (from, to, now) = (input.from, input.to, input.now);
     if from >= to {

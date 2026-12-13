@@ -29,18 +29,10 @@ import { BANK_AUTO_INVEST_CREATE_ROUND_UP } from '@intafaced/contracts/bank-auto
 
 const LIST_LIMIT = 50;
 
-/** "YYYY-MM" of a moment, in UTC. */
 const monthOf = (at: Date) => `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, '0')}`;
 
-/**
- * What moves into one of the person's own named spaces on its own (BK-pots-02, J-bank-07 #3): the standing orders that
- * pay into it and the card round-up that goes into it, each the bank's own instruction, with doors to add either; then
- * the space's own signed statement. Every figure is the bank's answer; nothing here works out a balance. Mounted for named
- * spaces only.
- */
 export function SpaceInflows({ space, spaces, open }: { space: Space; spaces: Space[]; open: (spec: ActionSpec) => void }) {
   const { t } = spaceInflowCopy.useCopy();
-  // Read for this space only, so an order or a round-up is never lost behind other ones on a page.
   const orders = useBankRecord(BANK_TRANSFERS_LIST_SCHEDULES, { limit: LIST_LIMIT, toSpaceId: space.id });
   const rules = useBankRecord(BANK_AUTO_INVEST_LIST, { limit: LIST_LIMIT, targetSpaceId: space.id });
   const policy = useBankRecord(BANK_AUTO_INVEST_POLICY, undefined);
@@ -174,7 +166,6 @@ export function SpaceInflows({ space, spaces, open }: { space: Space; spaces: Sp
 
 type Outcome = { kind: 'done'; filename: string; rows: number; fingerprint: string } | { kind: 'error'; words: string } | null;
 
-/** One space's signed statement for a month. The month running now covers its start up to now. */
 function SpaceStatement({ space }: { space: Space }) {
   const { t } = spaceInflowCopy.useCopy();
   const { api } = useSession();

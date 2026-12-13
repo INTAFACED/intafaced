@@ -4,7 +4,6 @@ import { languageOptions, writtenShare } from './language-options';
 import { uiLocales } from './locale';
 import { defineCopy } from './i18n';
 
-// TEST data: an English-only feature beside a written one, so the share is partial as it is in the real app.
 defineCopy('test.language.partial', { a: 'One', b: 'Two', c: 'Three', d: 'Four' }, { es: { a: 'Uno' } });
 
 describe('language options (RC-home-ia-05)', () => {

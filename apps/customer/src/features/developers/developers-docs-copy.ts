@@ -1,13 +1,9 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The written developer pages: REST conventions, the API reference, permissions, the machine-readable files, the
-// quickstart, connectivity and the market data terms. Route paths, scopes, codes and channel names are not copy: they
-// come from developers-reference.ts. An owner value that is not set reads "not set" and names what it waits for.
 export const docsCopy = defineCopy(
   'developers-docs',
   {
     back: 'All developer sections',
-    // REST conventions
     restLead: 'How every trading REST route is shaped, so a client written once works on all of them.',
     restRulesTitle: 'Conventions',
     restUrls: 'Resource addresses live under /api/v1 and name what they hold: /api/v1/orders, /api/v1/orders/:id, /api/v1/ticker/:symbol.',
@@ -56,7 +52,6 @@ export const docsCopy = defineCopy(
     neverOnKey:
       'Never on a key: withdrawing is interactive only. No route takes it from a key; a venue withdrawal through POST /api/v1/venue/prepare and /submit is refused from a key with scope.interactive_only.',
     neverOnKeyStaff: 'Never on a key: only a staff session holds it, so a key is refused on these staff routes.',
-    // OpenAPI and collection
     openapiLead:
       'The same routes as files a program reads: an OpenAPI 3 description, a request collection and an index of these pages for assistants. Each lists the permission, the cost of a call and the refusals.',
     openapiDownload: 'Download the OpenAPI file',
@@ -161,7 +156,6 @@ export const docsCopy = defineCopy(
     product_candles: 'Candles',
     product_trades: 'Trades',
     product_index: 'Index price',
-    // WebSocket streams (J-developer-09)
     wsLead:
       'Live market data and your own order events over WebSocket: where to connect, how a connection is kept alive, and when another protocol fits better.',
     wsEndpointsTitle: 'Endpoints',
@@ -185,7 +179,10 @@ export const docsCopy = defineCopy(
     wsPingUnset: 'The ping interval is not set.',
     wsPingFailed: 'The ping interval could not be read.',
     wsLimitsTitle: 'Connections per address',
-    wsCap: 'At most {n} open connections from one IP address; one more is closed with ws.per_ip_cap.',
+    wsCap: {
+      one: 'At most {count} open connection from one IP address; one more is closed with ws.per_ip_cap.',
+      other: 'At most {count} open connections from one IP address; one more is closed with ws.per_ip_cap.',
+    },
     wsCapUnset: 'The connection cap per address is not set.',
     wsBan:
       'An address that goes over the cap {storms} times is banned for {seconds} seconds; while banned, its connections close with ws.ip_banned.',
@@ -368,7 +365,6 @@ export const docsCopy = defineCopy(
       product_candles: 'Velas',
       product_trades: 'Operaciones',
       product_index: 'Precio índice',
-      // WebSocket streams (J-developer-09)
       wsLead:
         'Datos de mercado en vivo y los eventos de tus propias órdenes por WebSocket: dónde conectarse, cómo se mantiene viva una conexión y cuándo conviene otro protocolo.',
       wsEndpointsTitle: 'Puntos de conexión',
@@ -393,7 +389,10 @@ export const docsCopy = defineCopy(
       wsPingUnset: 'El intervalo de ping no está definido.',
       wsPingFailed: 'No se pudo leer el intervalo de ping.',
       wsLimitsTitle: 'Conexiones por dirección',
-      wsCap: 'Como máximo {n} conexiones abiertas desde una dirección IP; una más se cierra con ws.per_ip_cap.',
+      wsCap: {
+        one: 'Como máximo {count} conexión abierta desde una dirección IP; una más se cierra con ws.per_ip_cap.',
+        other: 'Como máximo {count} conexiones abiertas desde una dirección IP; una más se cierra con ws.per_ip_cap.',
+      },
       wsCapUnset: 'El límite de conexiones por dirección no está definido.',
       wsBan:
         'Una dirección que supera el límite {storms} veces queda bloqueada {seconds} segundos; mientras tanto, sus conexiones se cierran con ws.ip_banned.',
@@ -574,7 +573,6 @@ export const docsCopy = defineCopy(
       product_candles: 'Bougies',
       product_trades: 'Transactions',
       product_index: 'Prix de l’indice',
-      // WebSocket streams (J-developer-09)
       wsLead:
         'Données de marché en direct et événements de vos propres ordres par WebSocket : où se connecter, comment une connexion reste active, et quand un autre protocole convient mieux.',
       wsEndpointsTitle: 'Points de connexion',
@@ -600,7 +598,10 @@ export const docsCopy = defineCopy(
       wsPingUnset: 'L’intervalle de ping n’est pas défini.',
       wsPingFailed: 'L’intervalle de ping n’a pas pu être lu.',
       wsLimitsTitle: 'Connexions par adresse',
-      wsCap: 'Au plus {n} connexions ouvertes depuis une adresse IP ; une de plus est fermée avec ws.per_ip_cap.',
+      wsCap: {
+        one: 'Au plus {count} connexion ouverte depuis une adresse IP ; une de plus est fermée avec ws.per_ip_cap.',
+        other: 'Au plus {count} connexions ouvertes depuis une adresse IP ; une de plus est fermée avec ws.per_ip_cap.',
+      },
       wsCapUnset: 'La limite de connexions par adresse n’est pas définie.',
       wsBan:
         'Une adresse qui dépasse la limite {storms} fois est bannie pendant {seconds} secondes ; pendant ce temps, ses connexions sont fermées avec ws.ip_banned.',

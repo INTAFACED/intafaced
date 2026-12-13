@@ -9,12 +9,6 @@ import { IDENTITY_KYC_ATTEMPTS_READ } from '@intafaced/contracts/identity-kyc-pr
 
 type AttemptsRead = ProcedureOutput<typeof IDENTITY_KYC_ATTEMPTS_READ>;
 
-/**
- * Where the person stands against the owner's limit on rejected requests (I-kyc-compliance-10), read for the request
- * form. `recordsKey` is the page's status read, plus a count of such refusals, so a decision or a refusal reads the
- * standing again; `null` while the form shows no standing. A re-read keeps the last known lock, so the form never opens
- * while a lockout is only being read again. `locked` turns off on its own when the lockout ends.
- */
 export function useVerificationLock(recordsKey: string | null) {
   const { api, userId } = useSession();
   const { resource, reload } = useResource(
@@ -32,11 +26,6 @@ export function useVerificationLock(recordsKey: string | null) {
 }
 export type VerificationLock = ReturnType<typeof useVerificationLock>;
 
-/**
- * I-kyc-compliance-10 (J-identity-08 #4): the standing from `useVerificationLock`, on the request form. No limit set says
- * so. At the cap it counts down the seconds left, and the page holds the form; the service refuses a request there on
- * its own (`kyc.attempts_exhausted`). The countdown is not a live region: a screen reader would read it every second.
- */
 export function VerificationAttempts({ attempts }: { attempts: VerificationLock }) {
   const { t, Copy } = copy.useCopy();
   const hours = (n: number) => (n === 1 ? t('hourOne') : t('hoursMany', { n: String(n) }));

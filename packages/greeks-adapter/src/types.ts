@@ -1,17 +1,7 @@
-/**
- * Public wire types for the QuantLib Greeks/calendar adapter.
- *
- * NPV/Greeks/year-fraction cross this boundary as decimal strings only.
- * IEEE from QuantLib is converted before return. This package is not a book
- * and is not live-mark SoT. Ledger clock stays with the caller.
- */
-
-/** Decimal string on the wire — no exponent, no IEEE `number`. */
 export type DecimalString = string;
 
 export type OptionRight = 'call' | 'put';
 
-/** QuantLib day-count names we will ask the native library for. */
 export const DAY_COUNT_CONVENTIONS = ['Actual365Fixed', 'Actual360', 'Thirty360', 'ActualActual'] as const;
 
 export type DayCountConvention = (typeof DAY_COUNT_CONVENTIONS)[number];
@@ -21,7 +11,6 @@ export type VanillaEuropeanInput = {
   readonly strike: DecimalString;
   readonly spot: DecimalString;
   readonly volatility: DecimalString;
-  /** Year fraction from OUR clock, already computed by the caller. */
   readonly timeToExpiry: DecimalString;
   readonly riskFreeRate: DecimalString;
   readonly dividendYield: DecimalString;
@@ -72,7 +61,6 @@ export type DayCountOk = {
 
 export type DayCountResult = DayCountOk | AdapterRefuse;
 
-/** IEEE values that exist only inside the native QuantLib FFI, never on the public wire. */
 export type NativeIeeeGreeks = {
   readonly npv: number;
   readonly delta: number;

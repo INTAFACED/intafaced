@@ -1,4 +1,3 @@
-/** Browser hop for a course's private links. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { LinksDeskReply, LinksView } from './links-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -17,7 +16,6 @@ export async function fetchLinks(courseId: string): Promise<LinksView | null> {
   }
 }
 
-/** One change. A dropped connection is an unknown outcome: the desk reads again and never repeats the change on its own. */
 export async function postLinksChange(body: Record<string, unknown>): Promise<LinksDeskReply> {
   let headers: Record<string, string>;
   try {

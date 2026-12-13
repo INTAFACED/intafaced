@@ -1,12 +1,7 @@
-/**
- * CardRow: cards that share one row, as many as fit at their least width, each as wide as the row allows (two cards
- * share it, never leaving an empty third), one under another on a phone. Gaps are the kit's item gap.
- */
 import * as React from 'react';
 import { clsx } from 'clsx';
 
 export type CardRowProps = React.HTMLAttributes<HTMLElement> & {
-  /** A card's least width, as a CSS length (`16rem`). */
   min?: string;
   as?: 'div' | 'section';
 };

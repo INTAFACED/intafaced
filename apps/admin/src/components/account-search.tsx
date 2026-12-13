@@ -24,11 +24,6 @@ async function fetchSearch(q: string, cursor: string | null): Promise<Answer | {
   }
 }
 
-/**
- * Find customers by the start of their handle or their whole email (identity's operator search). Results page with identity's
- * own marker, so a long result is never cut; each row opens that customer's record. `initialQuery` (from `/accounts?q=`, the
- * cross-desk search's link to every match) is searched once on opening.
- */
 export function AccountSearch({ initialQuery = null }: { initialQuery?: string | null }) {
   const [query, setQuery] = useState(initialQuery ?? '');
   const [term, setTerm] = useState<string | null>(null);
@@ -86,7 +81,6 @@ export function AccountSearch({ initialQuery = null }: { initialQuery?: string |
           event.preventDefault();
           const parsed = searchTerm(query);
           if ('error' in parsed) {
-            // The results below must always belong to the box: an unrun search clears the last one.
             setShown(null);
             setTerm(null);
             return setProblem({ title: 'Search not run', message: parsed.error, code: null });

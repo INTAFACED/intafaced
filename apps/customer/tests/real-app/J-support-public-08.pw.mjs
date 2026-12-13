@@ -30,7 +30,9 @@ test(`${J} #1 /lab is its own screen: the owner-decision reason and no sample en
   // Not a copy of the Campaigns room: none of its words, and no listed entry.
   await expect(main.getByText(/campaign/i)).toHaveCount(0);
   await expect(main.locator('li')).toHaveCount(0);
-  for (const link of await main.getByRole('link').all()) {
+  // The room's own links: in the app's frame, main also holds the site's shared footer (Help, Status, Fees, ...), which is
+  // the same on every public page and not a Lab entry.
+  for (const link of await main.locator('[data-room="lab"]').getByRole('link').all()) {
     const href = await link.getAttribute('href');
     expect(['/', '/help'], `link ${href}`).toContain(href);
   }
@@ -204,7 +206,7 @@ test(`${J} #6 /announcement shows the published announcements, or "none are publ
     const empty = await visitor(browser);
     await empty.goto('/announcement');
     const main = empty.locator('main');
-    await expect(main.getByRole('heading', { level: 1, name: 'Notices' })).toBeVisible();
+    await expect(main.getByRole('heading', { level: 2, name: 'Notices' })).toBeVisible();
     const none = main.getByRole('status').filter({ has: empty.getByRole('heading', { name: 'No public notices are published' }) });
     await expect(none.getByRole('heading', { name: 'No public notices are published' })).toBeVisible();
     await expect(none).toContainText('None is published right now.');
@@ -222,7 +224,7 @@ test(`${J} #6 /announcement shows the published announcements, or "none are publ
   const page = await visitor(browser);
   await page.goto('/announcement');
   const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Notices' })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2, name: 'Notices' })).toBeVisible();
   await expect(main.getByText(title)).toBeVisible();
   await expect(main.getByText('No public notices are published')).toHaveCount(0);
   await page.context().close();

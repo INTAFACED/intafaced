@@ -1,8 +1,3 @@
-//! Every outgoing TLS call agrees the hybrid post-quantum key exchange X25519MLKEM768 where the far end has it, and
-//! X25519 exactly as before where it does not (intafaced#12935: traffic recorded today must not be readable by a later
-//! quantum computer, and no call may fail for a far end without ML-KEM).
-//!
-//! These run offline: no test here contacts an outside host.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -17,10 +12,8 @@ use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, NamedGroup, RootCertStore};
 use service_kit::http::{UreqFetch, tls_config};
 
-/// The name the hello is addressed to; nothing is sent to it.
 const VENUE: &str = "api.hyperliquid.xyz";
 
-/// The crypto an agent made by `UreqFetch` (and every agent given `tls_config`) carries.
 fn agent_provider() -> Arc<rustls::crypto::CryptoProvider> {
     let fetch = UreqFetch::new();
     fetch
@@ -62,16 +55,14 @@ fn every_agent_offers_the_hybrid_group_first_and_x25519_beside_it() {
     }
 }
 
-/// The key shares a ClientHello carries, read from its bytes: the record, the handshake header, then the hello's fields
-/// up to its extensions, and the `key_share` extension (51) among them.
 fn client_hello_key_shares(hello: &[u8]) -> Vec<u16> {
     let u16_at = |i: usize| u16::from_be_bytes([hello[i], hello[i + 1]]);
     assert_eq!(hello[0], 22, "not a handshake record");
     assert_eq!(hello[5], 1, "not a ClientHello");
-    let mut i = 5 + 4 + 2 + 32; // record header, handshake header, legacy_version, random
-    i += 1 + usize::from(hello[i]); // session id
-    i += 2 + usize::from(u16_at(i)); // cipher suites
-    i += 1 + usize::from(hello[i]); // compression methods
+    let mut i = 5 + 4 + 2 + 32;
+    i += 1 + usize::from(hello[i]);
+    i += 2 + usize::from(u16_at(i));
+    i += 1 + usize::from(hello[i]);
     let end = i + 2 + usize::from(u16_at(i));
     i += 2;
     while i < end {
@@ -90,8 +81,6 @@ fn client_hello_key_shares(hello: &[u8]) -> Vec<u16> {
     panic!("the ClientHello carries no key_share extension");
 }
 
-/// A far end without ML-KEM still agrees at once, with no extra round trip: the very first hello carries an X25519
-/// share beside the hybrid one, so it picks X25519 exactly as it did before the hybrid group was offered.
 #[test]
 fn the_first_hello_carries_a_hybrid_share_and_an_x25519_share() {
     let mut conn = ClientConnection::new(

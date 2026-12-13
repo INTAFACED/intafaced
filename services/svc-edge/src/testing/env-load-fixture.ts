@@ -1,10 +1,5 @@
 import { vi } from 'vitest';
 
-/**
- * Shared by the env tests: load svc-edge's own `env.ts` the way the process does (it calls `loadEnv(process.env)` at
- * import), over the minimum boot env plus the overrides one test names. `undefined` removes a key. A forked copy of
- * the schema would stay green if production grew a default; this reads the real one.
- */
 const SECRET = 's'.repeat(32);
 
 const EDGE_BOOT_ENV: Record<string, string> = {
@@ -16,7 +11,6 @@ const EDGE_BOOT_ENV: Record<string, string> = {
   EDGE_BODY_LIMIT_BYTES: '1048576',
 };
 
-/** Every value the env tests read, cleared so a developer's shell cannot answer for the schema. */
 const CLEARED = [
   'EDGE_RATE_LIMIT_ENABLED',
   'EDGE_SANDBOX_HOSTS',

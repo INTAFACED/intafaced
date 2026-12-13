@@ -36,7 +36,7 @@ export type PayoutAdmission = {
 export function stable(value: unknown): string {
   return canonicalIdentityOperationIntent(value === undefined ? null : JSON.parse(JSON.stringify(value)));
 }
-export function payoutPayloadHash(record: Omit<PayoutAdmission, 'id' | 'merchant_control_version' | 'identity_intent'>): string {
+function payoutPayloadHash(record: Omit<PayoutAdmission, 'id' | 'merchant_control_version' | 'identity_intent'>): string {
   const data = {
     settlementId: record.settlement_id,
     merchantId: record.merchant_id,
@@ -64,7 +64,6 @@ export async function withPayoutLock<T>(sql: Sql, settlementId: string, fn: (con
     }
   }
 }
-/** ReservedSql's inherited begin() typing does not match its runtime API. */
 export async function payoutTransaction<T>(connection: Sql, fn: (tx: Sql) => Promise<T>): Promise<T> {
   await connection`BEGIN ISOLATION LEVEL READ COMMITTED`;
   try {
@@ -87,20 +86,12 @@ export async function insertPayoutAdmission(
   identity?: IdentityPayoutAdmissionPort,
   authority?: IdentityOperationIntent['authority'],
   authorityPort?: OwnerIdentityAuthorityPort,
-  /**
-   * Awaited after the destination share lock and before the admission insert.
-   * Production callers omit it. A test uses it to show remove cannot pass
-   * while the admission transaction still holds the row.
-   */
   holdWhileDestinationLocked?: () => Promise<void>,
 ): Promise<PayoutAdmission> {
   return payoutTransaction(sql, async (tx) => {
     const rows = await tx`SELECT operations_control_version FROM pay.merchants WHERE id=${record.merchant_id} FOR SHARE`;
     if (!rows[0]) throw new Error('pay.merchant_not_found');
     await guard(tx);
-    // Share lock conflicts with remove's FOR UPDATE, so a delete cannot commit
-    // between this check and the admission insert. A rail with no stored row
-    // (an offered destination that was never saved) locks nothing.
     await tx`
       SELECT 1 FROM pay.merchant_payout_destinations
        WHERE merchant_id = ${record.merchant_id}
@@ -169,7 +160,6 @@ export async function finalizePayoutIdentity(
   });
   if (!accepted) throw new PayoutAdmissionError('pay.identity_admission_denied');
 }
-/** Call only while the founder writer owns the merchant FOR UPDATE guard. */
 export async function drainPendingPayoutIdentityIntents(
   tx: Queryable,
   merchantId: string,

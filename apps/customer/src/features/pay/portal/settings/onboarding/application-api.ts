@@ -14,9 +14,6 @@ import {
 } from '@intafaced/contracts/pay-kyb-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
-// The business application (J-merchant-02 steps 2 and 3): svc-pay `kyb.entityTypes.*`, `kyb.application.*` and
-// `kyb.documents.*`, parsed with the service's own schemas.
-
 export type Application = ProcedureOutput<typeof PAY_KYB_APPLICATION_SAVE_SECTION>;
 export type ApplicationSection = KybApplicationSection;
 export type Answers = KybApplicationSectionData;
@@ -25,7 +22,6 @@ export type EntityKind = EntityType['entityType'];
 export type Checklist = ProcedureOutput<typeof PAY_KYB_DOCUMENTS_CHECKLIST>;
 export type DocumentRow = Checklist['rows'][number];
 
-/** The business is the page's resolved one; the service checks again that the signed-in person owns it and the application. */
 export const applicationApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
   kybEntityTypes: (signal?: AbortSignal) => queryRecord(PAY_KYB_ENTITY_TYPES_READ, undefined, signal),
   kybApplication: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_KYB_APPLICATION_CURRENT, { merchantId }, signal),

@@ -1,5 +1,3 @@
-//! The runtime slice's fixed lists that the platform's TypeScript also holds: a list changed on one side fails here.
-//! Each list is read from its source file as written (\`export const NAME = [ ... ]\`), comments left out.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -14,8 +12,6 @@ fn source(path: &str) -> String {
     std::fs::read_to_string(format!("{root}{path}")).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-/// The quoted strings of \`export const <name>... = [ ... ]\`, in order, with line comments dropped. For a list of
-/// objects, only the values of \`key\`.
 fn list(text: &str, name: &str, key: Option<&str>) -> Vec<String> {
     let start = text
         .find(&format!("export const {name}"))
@@ -25,7 +21,6 @@ fn list(text: &str, name: &str, key: Option<&str>) -> Vec<String> {
         .find("= [")
         .unwrap_or_else(|| panic!("{name} is not a list"))
         + 3;
-    // A list on one line closes on that line; a longer one on a line of its own.
     let line_end = rest[open..].find('\n').unwrap() + open;
     let close = match rest[open..line_end].rfind(']') {
         Some(c) => c + open,

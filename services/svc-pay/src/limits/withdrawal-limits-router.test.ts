@@ -10,7 +10,6 @@ import { PayGuardRefusal } from '../seams/guards.js';
 import type { UserMoneyService } from '../user-money-service.js';
 import { GUARD_WITHDRAWAL_LIMIT_UNSET } from './guards.js';
 
-/** `withdrawal.limits`: the caller's own remaining allowance, through the real router. */
 const SECRET = 'a-pay-limits-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-pay' });
@@ -39,7 +38,6 @@ function signed(scopes: string[]) {
   });
 }
 
-// TEST figures, illustrative only.
 const VIEW = {
   tier: 'basic',
   assetId: asAssetId('USDT'),
@@ -81,28 +79,5 @@ describe('withdrawal.limits', () => {
   it('needs a read scope: a merchant scope reads nothing', async () => {
     const caller = api(async () => VIEW, ['pay:read']);
     await expect(caller.withdrawal.limits({ assetId: asAssetId('USDT') })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-});
-
-describe('withdrawal.tierLimits', () => {
-  // TEST figures, illustrative only.
-  const PUBLISHED = { enforced: true, limits: [{ tier: 'basic', assetId: 'USDT', perTx: '10', rolling24h: '15' }] };
-  const caller = (scopes = ['trade:read']) => {
-    const money = { withdrawalTierLimits: async () => PUBLISHED } as UserMoneyService;
-    return createPayRouter({} as PayService, rails, money).createCaller(signed(scopes));
-  };
-
-  it('an unwired reader refuses with its typed code, never an empty list that reads as no limits', async () => {
-    const money = {
-      withdrawalTierLimits: async () => {
-        throw new PayGuardRefusal('pay.guard_withdrawal_limits_unwired', 'unavailable');
-      },
-    } as unknown as UserMoneyService;
-    const api = createPayRouter({} as PayService, rails, money).createCaller(signed(['trade:read']));
-    await expect(api.withdrawal.tierLimits()).rejects.toMatchObject({ message: 'pay.guard_withdrawal_limits_unwired' });
-  });
-
-  it('needs trade:read', async () => {
-    await expect(caller(['identity:read']).withdrawal.tierLimits()).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

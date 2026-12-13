@@ -1,12 +1,8 @@
 import { defineProcedure } from './procedure.js';
 import { academyAssignmentInputSchema, academyAssignmentViewSchema } from './academy-courses.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/** AC-assignments-01: an assignment as the enrolled learner sees it, with their own hand-ins, newest first. */
 export const ACADEMY_ASSIGNMENT = defineProcedure({
   ...base,
   name: 'academy.assignment',

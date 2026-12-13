@@ -1,16 +1,5 @@
 import type { VenueBuilderFeeRow, VenueFill, VenueFundingPayment, VenueLiquidation } from '../../venue-api';
 
-/**
- * The bills log of the venue futures desk (J-derivatives-12 #4): every money line on the person's venue account, each as
- * the venue reports it with the venue's own id, and our builder fee on each fill with the ledger transaction we posted it
- * under. Nothing here is recomputed: an amount is the venue's figure digit for digit, signed as the venue signs it.
- *
- *   funding      a funding payment the venue booked on a position (its payment id); positive received, negative paid
- *   close        a fill that closed a position (its fill id), with the result the venue realised on it
- *   liquidation  one part of a liquidation the venue carried out (its part id, under its liquidation id), with its fee
- *   builder_fee  our builder fee on one fill (the venue's fill id): the venue's figure, and our ledger's transaction, or
- *                null while it is not posted
- */
 export type VenueBill =
   | {
       readonly kind: 'funding';
@@ -50,7 +39,6 @@ export type VenueBill =
 
 const isZero = (amount: string) => /^-?0*(\.0*)?$/.test(amount.trim());
 
-/** Every bill line, oldest first; on one instant the venue's own line comes before our builder fee on it. */
 export function billsOf(input: {
   readonly funding: readonly VenueFundingPayment[];
   readonly fills: readonly VenueFill[];

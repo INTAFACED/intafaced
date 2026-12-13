@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Stage the React customer site for the existing sideload/WebView wrapper.
- * Verify the explicit deployed HTTPS origin before replacing any assets.
- *
- *   pnpm --filter mobile native:stage
- *   node ./scripts/build-wrap.mjs --check
- */
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
@@ -111,7 +104,6 @@ if (!isCustomerDeployment(descriptor)) fail('only the React customer dist may be
 const index = readFileSync(join(dist, 'index.html'));
 if (!/src="\/assets\/[^"\s]+\.js"/.test(index.toString())) fail('customer dist is not a production browser build');
 
-// Stage beside the target so failed verification/copy retains the last state.
 const staging = WWW + '.stage-' + process.pid;
 try {
   mkdirSync(dirname(WWW), { recursive: true });

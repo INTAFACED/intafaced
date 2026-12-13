@@ -1,11 +1,3 @@
-/**
- * OMS venue latency-grade observation door.
- *
- * A VenueLatencyGrade is a rumour with a timestamp — never a routing
- * decision and never a ledger input (Doctrine §0.6). Missing injection /
- * throw is observe_failed, not an invented F. `grade: null` stays null
- * (ungraded is not a bad grade). Internal venues refused.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { VenueLatencyGrade } from '@intafaced/venue-contracts';
 

@@ -1,4 +1,3 @@
-/** Browser hop for the OAuth apps desk. Same-origin BFF only; no credential is held here. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RefusalView } from '@/lib/refusal-copy';
 import type { OAuthQueueView } from './server';

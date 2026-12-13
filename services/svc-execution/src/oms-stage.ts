@@ -1,10 +1,3 @@
-/**
- * Stage one approved TWAP/VWAP/POV parent so it is NOT live.
- *
- * Parks the existing parent as `staged`. This door never invents an
- * operator, never places a child, never invents a fill, and does not
- * touch matching.
- */
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
 type OmsStageOk = {

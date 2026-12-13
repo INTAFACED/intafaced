@@ -1,26 +1,3 @@
-/**
- * Unit card (D26-P2-01b):
- * Promise: settle / mandate / dispute / grant refuse invent through mounted
- *   Fastify+tRPC public doors (edge-signed createEdgeContext) — not unit-only
- *   service stubs behind createCaller alone.
- * Break: settleWindow could invent a zero fee when pricing is blank; a card
- *   mandate fire could invent a rail; dispute/chargeback could silently reverse
- *   money; submerchant grant could invent self/lateral areas or invent pay:*
- *   onto a user session.
- * Done bar:
- *   · settlement.run with unpublished fee → wire refuse
- *     pay.fee_bps_unset; settleWindow not invented at zero.
- *   · mandate.create / subscription.create / cycle fire refuse inactive,
- *     reconsent, fee_unpublished, and pay.mandate_rail_absent by code on the
- *     mounted path.
- *   · dispute **case** procedures may exist (D26-P1-P5); merchant REST still
- *     has no reverse-money dispute door. Chargeback posts go through chargeback-ledger.ts.
- *   · submerchantPermission.grant refuses self / lateral / unknown area over
- *     the wire; pay:* remains WITHHELD_FROM_SESSION (no invent grant).
- * Class: N (honesty) / M surface (no invent fees or reverse-money). Leverage:
- *   mergeRouters + createEdgeContext + registerSubscriptionCycleRoutes
- *   (Phase A shell doors — wire honesty, do not rebuild pay).
- */
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import Fastify from 'fastify';
@@ -139,11 +116,6 @@ interface SubStubs {
   runDueSubscriptions?: Mock<SubscriptionService['runDueSubscriptions']>;
 }
 
-/**
- * Mount the same three merchant surfaces `index.ts` merges — pay + payfac +
- * subscriptions — behind real edge context. Stubs prove refuse codes cross the
- * wire without inventing fees, rails, disputes, or grants.
- */
 async function mountDoors(opts: { pay?: PayStubs; subs?: SubStubs; trees?: SubMerchantService | null } = {}) {
   const settleWindow =
     opts.pay?.settleWindow ??
@@ -314,7 +286,6 @@ describe('D26-P2-01b refuse-closed defaults (no invent)', () => {
     };
     expect(() => recipes.chargebackOpen({ ...base, fromClearing: 0n, fromMerchantBalance: 0n })).toThrow(InvalidEntryError);
     expect(() => recipes.chargebackShortfall({ ...base, amount: 0n })).toThrow(InvalidEntryError);
-    // The house fund holds nothing here, so the book refuses the shortfall rather than inventing the money.
     const ledger = new MemoryLedger();
     await expect(ledger.post(recipes.chargebackShortfall({ ...base, amount: amt('5') }))).rejects.toThrow();
     expect(ledger.journal()).toEqual([]);

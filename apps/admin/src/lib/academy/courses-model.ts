@@ -1,10 +1,6 @@
 import type { AcademyCourse, AcademyCourseDetail, AcademyCourseList, AcademyTopicList } from '@intafaced/contracts/academy-courses';
 import type { Part } from '@/lib/part';
 
-/**
- * The Academy course desk (AC-course-structure-01): the courses staff created, one course with its history, and the
- * create and publish steps. Pure, so the server loader, the route and the browser components share it.
- */
 export type { AcademyCourse, AcademyCourseDetail };
 
 export const COURSE_PAGE = 100;
@@ -16,7 +12,6 @@ export interface CourseListView {
 
 export interface CourseDetailView {
   readonly detail: Part<AcademyCourseDetail>;
-  /** AC-articles-01: the topics a course can be filed under. Absent from an older read. */
   readonly topicChoices?: Part<AcademyTopicList>;
   readonly asOf: string;
 }
@@ -32,7 +27,6 @@ export type CourseDeskReply =
       readonly changed: 'no' | 'unknown';
     };
 
-/** What the create form sends. Blank fields are null, never filled in. */
 export interface CourseDraftInput {
   readonly slug: string;
   readonly title: string;
@@ -49,7 +43,6 @@ const blank = (v: unknown): string | null => {
   return t === '' ? null : t;
 };
 
-/** The form's fields as the service takes them: trimmed, blank as null, and a free course with no price. */
 export function draftFrom(body: Record<string, unknown>): CourseDraftInput {
   const pricing = body.pricing === 'paid' ? 'paid' : 'free';
   return {
@@ -63,7 +56,6 @@ export function draftFrom(body: Record<string, unknown>): CourseDraftInput {
   };
 }
 
-/** "25.5 USDT", "Paid, no price set" or "Free". */
 export function priceLabel(course: Pick<AcademyCourse, 'pricing' | 'price' | 'priceAsset'>): string {
   if (course.pricing === 'free') return 'Free';
   return course.price === null ? 'Paid, no price set' : `${course.price} ${course.priceAsset}`;

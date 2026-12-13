@@ -2,13 +2,11 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InboxState } from '../../notifications';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
 });
 
-// The inbox read as the service answered it; server rendering runs no effect, so the hook is given its answer.
 const inbox = vi.hoisted(() => ({ state: { status: 'loading' } as InboxState }));
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
@@ -18,7 +16,6 @@ vi.mock('./deps', async (original) => {
   };
 });
 
-// A test build is one served with the TEST banner (shared/test-build.ts).
 const testBuild = vi.hoisted(() => ({ on: true }));
 vi.mock('../../../shared/test-build', async (original) => {
   const real = await original<typeof import('../../../shared/test-build')>();
@@ -74,7 +71,6 @@ describe('The newest inbox row on Home (J-home-ia-11 #3)', () => {
     expect(renderToString(<HomeInbox />)).toBe('');
   });
 
-  // A new device that signed in is one "Needs you" item on Home, until the person answers it (svc-identity work-items.ts).
   const NOTICE_KEY = 'factor-changed:user-a:1';
   const newDevice = {
     ...credited,

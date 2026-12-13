@@ -14,11 +14,6 @@ import { createP2pRouter } from './router.js';
 import { csvCell } from './customer-depth.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-trade-orders-14: capped CSV export with audit, and receipts under owner quotas.
- * Postgres is the shared test server (TEST_DATABASE_URL). No balances are invented.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -167,7 +162,6 @@ describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
     return { cause: expect.objectContaining({ code }) };
   }
 
-  // `policy` is read in beforeEach; tests that need caps rebuild the service.
   function rebuild(next: typeof policy) {
     policy = next;
     p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
@@ -258,7 +252,6 @@ describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
     await fund(MAKER, '1000');
     await released('20');
     await caller(TAKER).trades.export({ from: FROM, to: TO, format: 'csv' });
-    // A refused export is not counted: the range cap refuses before the quota is touched.
     await expect(caller(TAKER).trades.export({ from: '2010-01-01T00:00:00Z', to: TO, format: 'csv' })).rejects.toMatchObject(
       cause('p2p.export_range_too_large'),
     );
@@ -274,12 +267,9 @@ describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
       Array<{ n: number }>
     >`SELECT count(*)::int AS n FROM p2p.export_audit WHERE kind = 'export' AND user_id = ${TAKER}`;
     expect(audit[0]?.n).toBe(2);
-    // The quota is per person: the seller still has its own.
     await expect(caller(MAKER).trades.export({ from: FROM, to: TO, format: 'csv' })).resolves.toMatchObject({ rows: 1 });
-    // Yesterday's exports do not count: the next UTC day starts a new quota.
     const nextDay = new Date(tomorrow.getTime() + 60_000);
     await expect(p2p.exportTrades({ userId: TAKER, from: FROM, to: TO, now: nextDay })).resolves.toMatchObject({ rows: 1 });
-    // A blank quota refuses by name, and nothing is audited.
     rebuild({ maxRangeDays: 3650, maxRows: 100 });
     await expect(caller(OTHER).trades.export({ from: FROM, to: TO, format: 'csv' })).rejects.toMatchObject({
       message: expect.stringContaining('P2P_EXPORT_DAILY_QUOTA'),
@@ -338,7 +328,6 @@ describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
       Array<{ n: number }>
     >`SELECT count(*)::int AS n FROM p2p.export_audit WHERE kind = 'receipt' AND user_id = ${TAKER}`;
     expect(audit[0]?.n).toBe(2);
-    // The quota is per user: the seller still has its own.
     await expect(caller(MAKER).trades.receipt({ tradeId: c.id })).resolves.toMatchObject({ receipt: { role: 'seller' } });
   });
 

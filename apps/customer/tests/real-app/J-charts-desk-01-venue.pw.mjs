@@ -13,7 +13,8 @@ import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueForThisFil
 // J-charts-desk-01 on the launch model, in the running app against the stack's TEST venue simulator
 // (docs/roadmap/journeys.json): a person opens `/charts/BTC-PERP` on the TEST venue (signed out), switches
 // interval and chart style, scrolls back through venue candle history, jumps to a date, changes colours and price
-// source, reads the venue's plotted numbers and tick-size axis formatting, and sees an unoffered interval refused.
+// source, reads the venue's plotted numbers and tick-size axis formatting, and sees an unoffered interval refused; #9 and
+// #10 read a market whose feed the venue reports stopped (Down) and a halted one (order entry off), on XDEV-PERP.
 // Every candle and market rule is compared straight against the TEST venue's own record (venueRecord), never from our
 // own engine's book or `/ohlcv`. J-charts-desk-01-custodial.pw.mjs keeps the engine-path checks on `/charts/BTC-USDT` as
 // "part of #<n>", run custody on, beside this file (judged on main by tooling/ci/journey-verdict.mjs).
@@ -23,6 +24,10 @@ const J = 'J-charts-desk-01';
 const SYMBOL = 'BTC-PERP';
 const CHART = `/charts/${SYMBOL}`;
 const SPOT = 'BTC-USDC';
+// #9 and #10 run on XDEV-PERP, a TEST perpetual no other journey in the running app switches: it is priced by the
+// venue's TEST oracle, so its feed can be stopped through the venue's own TEST switch (/test/feed), and its halt
+// (/test/market-status) stops nothing another file trades. Each step puts the market back as it found it.
+const STOPPED = 'XDEV-PERP';
 const DESK = `/trade/spot/${SPOT}`;
 const VENUE_READER = otherTraderKey('charts01-live-btc').address.toLowerCase();
 const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
@@ -196,6 +201,7 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(300_000);
   await venueListed(SYMBOL);
   await venueListed(SPOT);
+  await venueListed(STOPPED);
   const nowMin = minuteStart(Date.now());
   const entries = [];
   // 100 prints spaced every 30 min from 90 h ago to 40.5 h ago (inside 7.5 d 15m depth, older than 240 15m bars = 60 h).
@@ -1134,4 +1140,148 @@ test(`${J} #8 opens a symbol at an interval the feed does not offer on the launc
   expect(refused.status).toBe(400);
   expect((await refused.json()).intafacedCode).toBe('trade.venue_request_invalid');
   await stepPicture();
+});
+
+/** A time as the chart writes it in its banners, in the viewer's clock (MarketChartWidget's and PerpsChart's format). */
+const bannerTime = (page, ms) =>
+  page.evaluate(
+    (at) =>
+      new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).format(at),
+    ms,
+  );
+
+/** TEST prints on XDEV-PERP's five closed minutes before now, so its chart has bars to draw (listed in beforeAll). */
+async function stoppedMarketWithBars() {
+  const nowMin = minuteStart(Date.now());
+  const entries = [1, 2, 3, 4, 5].map((i) => ({
+    tradedAt: new Date(nowMin - i * MINUTE + 10_000).toISOString(),
+    price: String(100 + i),
+    amount: '0.1',
+    takerSide: i % 2 === 0 ? 'buy' : 'sell',
+  }));
+  const seeded = await testVenue('/test/seed-prints', { symbol: STOPPED, entries });
+  expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
+}
+
+/** Opens XDEV-PERP's chart as a person does: the Charts room, then the market from the chart's own Market control. */
+async function openStoppedChart(page) {
+  await page.goto('/charts');
+  await page.getByTestId('cw-market').first().selectOption(STOPPED);
+  await expect(page).toHaveURL(/\/charts\/XDEV-PERP/);
+}
+
+/** XDEV-PERP as our public chart read names it, with the time the venue's read was taken. */
+async function chartMarketRead() {
+  const res = await fetch(`${EDGE}/api/v1/venue/chart-markets`);
+  expect(res.status).toBe(200);
+  const body = await res.json();
+  const market = body.value.find((m) => m.symbol === STOPPED);
+  expect(market, `${STOPPED} is on our chart read`).toBeTruthy();
+  return { market, asOf: Date.parse(body.asOf) };
+}
+
+test(`${J} #9 opens a market whose feed has stopped (TEST switch): Down with the last tick time on the chart and the price header, never shown as live`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  await stoppedMarketWithBars();
+  const switched = await testVenue('/test/feed', { symbol: STOPPED, state: 'stale' });
+  expect(switched.status, JSON.stringify(switched.body)).toBe(200);
+  try {
+    // The venue's own record: the feed is stopped, and when its last tick was.
+    const { feed } = await venueMarketOf(STOPPED);
+    expect(feed.known && feed.value.state).toBe('stale');
+    const tickMs = Date.parse(feed.value.lastOracleUpdateAt);
+    expect(Number.isFinite(tickMs)).toBe(true);
+    // Our public chart read carries the venue's word as it is.
+    expect((await chartMarketRead()).market.feed).toEqual({ state: 'stale', lastUpdateAt: feed.value.lastOracleUpdateAt });
+    const tickAge = async (chip) =>
+      Math.abs(Number(((await chip.textContent()) ?? '').match(/Last tick (\d+) s ago/)?.[1]) - (Date.now() - tickMs) / 1000);
+
+    // On the chart (signed out): Down, its age that of the last tick, and a banner naming the tick's time.
+    await openStoppedChart(page);
+    const chip = page.getByTestId('chart-status').first();
+    await expect(chip).toHaveAttribute('data-status', 'down', { timeout: 60_000 });
+    await expect(chip).toHaveText(/^Down · Last tick \d+ s ago$/);
+    await expect.poll(() => tickAge(chip), { timeout: 10_000 }).toBeLessThanOrEqual(15);
+    const banner = page.getByTestId('chart-banner').first();
+    await expect(banner).toHaveAttribute('data-kind', 'down');
+    await expect(banner).toContainText(`Its last tick: ${await bannerTime(page, tickMs)}.`);
+    await expect(banner).toContainText('The prices shown are not live.');
+    await expect(page.getByRole('application', { name: `Price chart of ${STOPPED}`, exact: true }).first()).toBeVisible();
+    await stepPicture();
+
+    // On the price header: the desk's chart panel names the last price beside the same Down and the last tick's age.
+    await signIn(page, run.read().account);
+    await page.goto('/trade/futures?symbol=XDEV-PERP&open=chart');
+    const desk = page.getByTestId('perps-chart').first();
+    await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', STOPPED);
+    const header = desk.locator('header').first();
+    await expect(header.getByTestId('perps-chart-last')).toBeVisible();
+    const headChip = header.getByTestId('chart-status');
+    await expect(headChip).toHaveAttribute('data-status', 'down', { timeout: 60_000 });
+    await expect(headChip).toHaveText(/^Down · Last tick \d+ s ago$/);
+    await expect.poll(() => tickAge(headChip), { timeout: 10_000 }).toBeLessThanOrEqual(15);
+    await expect(desk.getByTestId('chart-banner')).toContainText(`Its last tick: ${await bannerTime(page, tickMs)}.`);
+    await expect(headChip).not.toContainText('Real-time');
+    await stepPicture();
+  } finally {
+    await testVenue('/test/feed', { symbol: STOPPED, state: 'live' });
+  }
+});
+
+test(`${J} #10 opens a halted market: a banner with the halted state and its as-of time; order entry on the chart is off, the refusal naming the halt`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  await stoppedMarketWithBars();
+  const halted = await testVenue('/test/market-status', { symbol: STOPPED, status: 'halted' });
+  expect(halted.status, JSON.stringify(halted.body)).toBe(200);
+  try {
+    // A signed-in person: the chart offers its own order entry only to one, so only one can be shown it switched off.
+    await signIn(page, run.read().account);
+    const orderWrites = [];
+    page.on('request', (req) => {
+      if (req.method() !== 'GET' && /\/api\/v1\/(venue\/|orders)/.test(req.url())) orderWrites.push(`${req.method()} ${req.url()}`);
+    });
+    const before = await chartMarketRead();
+    expect(before.market.status).toBe('halted');
+    await openStoppedChart(page);
+    await expect(page.getByTestId('chart-status').first()).toHaveAttribute('data-status', 'halted', { timeout: 60_000 });
+    const banner = page.getByTestId('chart-banner').first();
+    await expect(banner).toHaveAttribute('data-kind', 'halted');
+    const after = await chartMarketRead();
+    // The halt is told as of the venue's read of it: a time between the reads taken before and after the page's own.
+    const shown = ((await banner.textContent()) ?? '').match(
+      /^Halted as of (.+)\. Trading on this market is stopped, so order entry is off\.$/,
+    );
+    expect(shown, 'the banner names the halt and its as-of time').not.toBeNull();
+    const allowed = [];
+    for (let at = minuteStart(before.asOf); at <= after.asOf; at += MINUTE) allowed.push(await bannerTime(page, at));
+    expect(allowed).toContain(shown[1]);
+    // The chart's way to the desk is off, with the reason.
+    await expect(page.locator('button[data-testid="cw-link"]').first()).toBeDisabled();
+    await expect(page.locator('#cw-trade-refusal')).toHaveText('Order entry is off: this market is halted.');
+    // Order entry on the chart itself is off: its bar is locked and its refusal names the halt.
+    const trading = page.getByTestId('cw').first().getByTestId('chart-trading');
+    await expect(trading).toHaveAttribute('data-locked', 'true');
+    const refusal = trading.getByTestId('chart-trading-refusal');
+    await expect(refusal).toHaveText('Order entry is off: this market is halted.');
+    await expect(refusal).toHaveAttribute('data-code', 'trade.chart.order_entry_refused');
+    await expect(trading.getByRole('button', { name: 'Order on chart', exact: true })).toBeDisabled();
+    await expect(trading.getByRole('form', { name: 'Order from the chart', exact: true })).toHaveCount(0);
+    await stepPicture();
+    expect(orderWrites).toEqual([]);
+  } finally {
+    await testVenue('/test/market-status', { symbol: STOPPED, status: 'trading' });
+  }
 });

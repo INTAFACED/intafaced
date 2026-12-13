@@ -1,9 +1,3 @@
-//! The bank's `restore.watermark.read` (`services/svc-bank/src/restore-watermark.ts`, OPS-ledger-desk-05), the answer
-//! of `POST /internal/restore/watermark` for svc-ops. This service keeps no single write sequence, so the position is
-//! the exact row count over every table in the `bank` schema, and `integrity` is a digest of the per-table counts. A
-//! restored area holds the same rows or it does not; the read changes nothing and takes no lock. `lastWriteAt` is the
-//! newest `created_at` / `updated_at` in any of those tables.
-
 use sha2::{Digest, Sha256};
 
 use service_kit::json::Json;
@@ -11,10 +5,8 @@ use service_kit::time::{Instant, time_clip};
 
 use crate::db::{Store, StoreError, with_client};
 
-/// `BANK_SCHEMA`.
 pub const BANK_SCHEMA: &str = "bank";
 
-/// `digestCounts`: the sha-256, in hex, of `table=rows` lines sorted by table and joined by a newline.
 pub fn digest_counts(counts: &[(String, u64)]) -> String {
     let mut sorted: Vec<&(String, u64)> = counts.iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
@@ -25,8 +17,6 @@ pub fn digest_counts(counts: &[(String, u64)]) -> String {
         .collect()
 }
 
-/// The newest stamp, as `new Date(Math.max(...times)).toISOString()` reads the epoch seconds Postgres printed; `None`
-/// when no table has a stamped row.
 #[expect(
     clippy::float_arithmetic,
     reason = "`Number(m) * 1000` in a double, so the millisecond is the one the TypeScript reads"
@@ -43,7 +33,6 @@ pub fn last_write_at(epochs: &[Option<String>]) -> Option<String> {
         .map(|ms| Instant(ms).iso())
 }
 
-/// `readBankWatermark(sql, now, schema)`.
 pub fn read(store: &Store, now: Instant, schema: &str) -> Result<Json, StoreError> {
     let pool = store.pool()?;
     let (counts, stamped) = with_client(pool, |c| {
@@ -102,12 +91,10 @@ mod tests {
         let a = digest_counts(&[("spaces".to_owned(), 2), ("cards".to_owned(), 0)]);
         let b = digest_counts(&[("cards".to_owned(), 0), ("spaces".to_owned(), 2)]);
         assert_eq!(a, b);
-        // sha256("cards=0\nspaces=2"), as node's createHash prints it.
         assert_eq!(
             a,
             "9aaa85b31178f1180ab8011aa3b3886a42fee9e8957e2599626e6f51f13f5d4d"
         );
-        // An empty schema hashes the empty string.
         assert_eq!(
             digest_counts(&[]),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

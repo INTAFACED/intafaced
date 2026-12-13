@@ -3,7 +3,6 @@ import { scopedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { LedgerError } from '@intafaced/ledger-client';
 
-/** Ledger codes the desk answers as the caller's bad request, keyed by the ledger's code. Words only. */
 const LEDGER_BAD_REQUEST: Partial<Record<string, true>> = { 'ledger.insufficient_funds': true };
 import type { TradeService } from '../spot/trade-service.js';
 import { TradeError } from '../spot/types.js';
@@ -33,7 +32,6 @@ async function asTrpc<T>(fn: () => Promise<T>): Promise<T> {
     ) {
       throw new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
     }
-    // A blank owner value is a precondition, as the paper reads' records declare it.
     if (err instanceof TradeError && err.code === 'trade.paper_options_balance_unset') {
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
     }
@@ -68,7 +66,6 @@ export function optionsDeskProcedures(trade: TradeService) {
       tradeRefusal,
     ),
 
-    // The paper options book: paper figures only, read through the desk's own options door.
     paperAccount: mountRecord(
       TRADE_OPTIONS_PAPER_ACCOUNT,
       ({ ctx }) => asTrpc(() => trade.paperOptionsAccount(ctx.principal)),

@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4). Plain money words: no internal terms, none of the banned words.
 const messages = {
-  // Portfolio
   Money: 'Money',
   'Est. total value': 'Est. total value',
   'Hide balances': 'Hide balances',
@@ -145,9 +143,11 @@ const messages = {
   Tether: 'Tether',
   'USD Coin': 'USD Coin',
 
-  // Profit and loss
   'Profit and loss': 'Profit and loss',
   'Pnl indicator label': 'Indicator, not tax advice. It is worked out from your own trades and is not a tax form.',
+  'Pnl page words': 'What your trades made or lost.',
+  'Pnl indicator tag': 'Indicator, not tax advice',
+  'Open on the desk': 'Open on the desk',
   'Pnl method rule':
     'Each sale is matched against the lots you bought, one lot at a time, using the method you pick. The fee on a buy is inside the cost: you paid the full price and received the coins less the fee, so the average price includes it. Coins that arrived by deposit or transfer have no cost recorded, so a sale of them has no result.',
   'Matching method': 'Matching method',
@@ -260,7 +260,6 @@ const messages = {
   'Trading fees': 'Trading fees you paid:',
   'Trading fees rule': 'Already inside the results: a buy’s fee is part of its cost, and a sale’s fee comes off what it received.',
   'Trading fees unknown': 'Not known for every trade',
-  // Profit and loss over time (J-portfolio-05 #4 and #5)
   'Pnl over time': 'Profit and loss over time',
   'Pnl over time rule':
     'Each point is what this indicator said at that moment: the result of the sales made by then, plus what the coins you held then were worth at the last closed price, less their cost. Worked out under your saved choices.',
@@ -287,7 +286,10 @@ const messages = {
   'Pnl chart none': 'No moment in this range has a known figure, so there is no line to draw.',
   'Hidden figure': 'Hidden',
   'Pnl chart keys': 'Use the left and right arrow keys to read each point',
-  'Pnl missing points': '{count} points are missing from the line, shown as gaps:',
+  'Pnl missing points': {
+    one: '{count} point is missing from the line, shown as a gap:',
+    other: '{count} points are missing from the line, shown as gaps:',
+  },
   'Missing no price': 'no price for {asset} at that time',
   'Missing cost unknown': 'the cost of {asset} is not known',
   'Pnl point missing': 'Missing',
@@ -317,7 +319,6 @@ const messages = {
   'Breakdown rule':
     'The rows add up to the change over this range: the sales made in it, plus the change in what the coins held were worth less their cost. The change is not known when any coin’s part is not.',
   'Pnl days in zone': 'Days start at midnight in your time zone ({zone}).',
-  // Value over time and the change-in-value bridge (J-portfolio-05 #6 and #7)
   'Value over time': 'What your money was worth',
   'Value over time rule':
     'Each point is what your main account and Spaces held at that moment, valued at the last closed price. Dollar coins count as 1 USD. A moment when a coin you held had no price is missing, never zero.',
@@ -412,6 +413,49 @@ const messages = {
   'No trades to measure body': 'Once you buy and sell on the exchange, your result shows here.',
   'Place a trade': 'Place a trade',
   'Back to Money': 'Back to Money',
+  Method: 'Method',
+  'Method word FIFO': 'FIFO',
+  'Method word LIFO': 'LIFO',
+  'Method word HIFO': 'HIFO',
+  'Method word AVERAGE': 'Average',
+  'Method sub FIFO': 'Oldest first',
+  'Method sub LIFO': 'Newest first',
+  'Method sub HIFO': 'Dearest first',
+  'Method sub AVERAGE': 'One cost per coin',
+  'Method until changed': 'FIFO until you change it',
+  'How it is measured': 'How it is measured',
+  'Measured fees': 'Fees',
+  'Measured fees how': 'Inside the cost',
+  'Measured unknown': 'An unknown cost',
+  'Measured unknown how': 'Never counted as zero',
+  'Measured result': 'Result',
+  Next: 'Next',
+  'Next count': '2 steps',
+  'Next deposit': 'Add USDC to trade',
+  'Next deposit sub': 'Move USDC from your wallet to your trading account.',
+  'Next trade': 'Your first trade',
+  'Next trade sub': 'Buy or sell on the desk, in a small amount first.',
+  'Open the desk': 'Open the desk',
+  'Open ghost': 'Each coin you hold shows what it cost and what it made.',
+  'Closed ghost': 'What you sold or closed, and what it made, after fees.',
+  Open: 'Open',
+  Closed: 'Closed',
+  'Fees paid': 'Fees paid',
+  'Coin kind': 'Coin',
+  'Perp long': 'Long {times}×',
+  'Perp short': 'Short {times}×',
+  'Perp closed long': '{symbol} long closed',
+  'Perp closed short': '{symbol} short closed',
+  'Perp row sub': '{size} · entry {entry} · mark {mark}',
+  'Coin row sub': '{qty} · avg {avg} · cost {cost}',
+  'Coin row sub unknown': '{qty} · cost unknown',
+  'Unknown, not zero': 'Unknown, not zero',
+  'Enter cost': 'Enter cost',
+  'Sale row': 'Sold {asset} {qty}',
+  'Moved out row': 'Moved out {asset} {qty}',
+  'Perps window': 'Closed positions are the venue’s own results over the last {days} days.',
+  'Perps not read': 'Your positions on the venue could not be read just now, so they are not in these figures.',
+  'Perps in result': 'Your open and closed positions on the venue are in these figures, as the venue reported them at {time}.',
   'Couldn’t load your profit and loss': 'Couldn’t load your profit and loss.',
   'Why some figures are not known': 'Why some figures are not known',
   'Residual underflow': 'Some coins you sold arrived by deposit or transfer, so there is no cost to set against them.',
@@ -421,6 +465,10 @@ const messages = {
   'Residual incomplete': 'Part of your trade history could not be read, so earlier trades may be missing.',
 
   Activity: 'Activity',
+  'Activity lede': 'Every move and trade, in one list.',
+  'All activity': 'All activity',
+  'Statements and exports': 'Statements and exports',
+  Filters: 'Filters',
   'Profit and loss hint': 'What your trades have made or lost',
   All: 'All',
   Deposits: 'Deposits',
@@ -463,7 +511,6 @@ const messages = {
   'Searching your history': 'Looking further back…',
   'Loading activity': 'Loading your activity',
 
-  // What each kind of entry is called
   Deposit: 'Deposit',
   'Welcome test funds': 'Welcome test funds',
   'Received from {handle}': 'Received from @{handle}',
@@ -497,7 +544,6 @@ const messages = {
   'Order cancelled · nothing spent': 'Order cancelled · nothing spent',
   'In account {name}': 'Account: {name}',
 
-  // Activity search, filters and statement
   'Search activity': 'Search activity',
   'Search activity hint': 'Name, @handle, coin, amount or reference',
   'Money in or out': 'Money in or out',
@@ -509,9 +555,9 @@ const messages = {
   'Date range order': 'The end date is before the start date.',
   'Date range invalid': 'Enter dates as day, month and year.',
   'Export CSV': 'Export CSV',
-  Exporting: 'Preparing your statement… {count} records',
+  Exporting: { one: 'Preparing your statement… {count} record', other: 'Preparing your statement… {count} records' },
   'Export cancel': 'Cancel',
-  'Export done': 'Statement downloaded: {count} records.',
+  'Export done': { one: 'Statement downloaded: {count} record.', other: 'Statement downloaded: {count} records.' },
   'Export nothing': 'There is nothing to export for these filters.',
   'Export failed': 'We couldn’t finish the statement. Nothing was downloaded. Try again.',
   Statement: 'Statement',
@@ -520,7 +566,10 @@ const messages = {
   'Statement format': 'Format',
   'Download statement': 'Download statement',
   'Statement preparing': 'Preparing your statement…',
-  'Statement done': '{name} downloaded: {count} lines. Fingerprint {fingerprint}; support can check it.',
+  'Statement done': {
+    one: '{name} downloaded: {count} line. Fingerprint {fingerprint}; support can check it.',
+    other: '{name} downloaded: {count} lines. Fingerprint {fingerprint}; support can check it.',
+  },
   'Statement month needed': 'Pick a month.',
   'Statement month unfinished': 'Pick a month that is over, so the statement is whole.',
   'Statement too large': 'That month has too many lines for one statement. Use the CSV export with dates instead.',
@@ -532,14 +581,16 @@ const messages = {
   'No matches more body': 'Nothing in what is loaded so far. Load more to search further back.',
   'Searching further back': 'Searching further back…',
 
-  // One transaction
   Transaction: 'Transaction',
   'Back to activity': 'Back to activity',
   'Back to your money': 'Back to your money',
   'Balance entries title': '{asset} balance, entry by entry',
   'Balance entries intro':
     'Every entry that makes up what you can spend in {asset}, newest first. Amounts set aside for orders, stakes and collateral are listed below the entries.',
-  'Entries add up': 'All {count} entries add up to your balance: {balance} {asset}.',
+  'Entries add up': {
+    one: 'Your {count} entry adds up to your balance: {balance} {asset}.',
+    other: 'All {count} entries add up to your balance: {balance} {asset}.',
+  },
   'Set aside title': 'Set aside',
   'Set aside intro': 'Money in your main account that is yours but held for something, line by line, as the bank keeps it.',
   'Set aside none': 'Nothing of your {asset} is set aside right now.',
@@ -596,7 +647,6 @@ const messages = {
   Copied: 'Copied',
   'Report a problem': 'Report a problem',
   'Report a problem note': 'Support can look into any transaction on your account. Include the reference above.',
-  // A payment between two people is final once it completes: no Cancel, and a refund is a new payment back.
   'Refund sent note': 'This payment is complete and can’t be cancelled. To get it back, ask @{handle} to send you a refund.',
   'Refund sent link': 'Make a payment request',
   'Refund received note': 'This payment is complete and can’t be cancelled. To refund it, send it back to @{handle}.',
@@ -652,7 +702,7 @@ const messages = {
   'Dispute reason': 'There is no way to dispute a transaction online. Contact support with the reference.',
 } as const;
 
-export const moneyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.money', messages);
+export const moneyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.money.screen', messages);
 
 const assetNameKey = {
   BTC: 'Bitcoin',
@@ -661,7 +711,6 @@ const assetNameKey = {
   USDC: 'USD Coin',
 } as const satisfies Record<string, keyof typeof messages>;
 
-/** The plain name for an asset we can name, else null (the ticker then stands alone). */
 export function assetName(asset: string, copy: Pick<ReturnType<typeof moneyCopy.useCopy>, 't'>): string | null {
   return asset in assetNameKey ? copy.t(assetNameKey[asset as keyof typeof assetNameKey]) : null;
 }

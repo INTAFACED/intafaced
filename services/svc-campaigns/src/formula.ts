@@ -1,20 +1,6 @@
 import { SCALE, parseAmount } from '@intafaced/ledger-client';
 import { CampaignsError } from './codes.js';
 
-/**
- * The incentive formula grammar of an earning rule (CM-rewards-hub-05). Closed and small: no outside code ever runs.
- *
- *   formula := sum
- *   sum     := product (('+' | '-') product)*
- *   product := atom (('*' | '/') atom)*
- *   atom    := number | name | '(' sum ')' | ('min' | 'max') '(' sum ',' sum ')'
- *   number  := digits, with up to 18 places after a point
- *   name    := one of the trigger's names (`amount`, `fee`, `qty` …)
- *
- * Values are decimals held as bigint scaled by 10^18; a quotient rounds down, and the result is never below zero (an
- * incentive is never a charge). Anything outside the grammar refuses `campaigns.formula_invalid`, naming where.
- */
-
 export type Formula =
   | { kind: 'number'; value: bigint }
   | { kind: 'name'; name: string }
@@ -56,7 +42,6 @@ const decimal = (text: string): bigint => {
   }
 };
 
-/** Parses a formula against the names its trigger allows. */
 export function parseFormula(source: string, names: readonly string[]): Formula {
   const list = tokens(source);
   if (list.length === 0) refuse('it is empty');
@@ -119,7 +104,6 @@ export function parseFormula(source: string, names: readonly string[]): Formula 
   return out;
 }
 
-/** Works out a formula for one event's values (scaled decimals). Division by zero is zero; the result is never below zero. */
 export function evaluateFormula(f: Formula, values: Readonly<Record<string, bigint>>): bigint {
   const run = (n: Formula): bigint => {
     switch (n.kind) {
@@ -144,7 +128,6 @@ export function evaluateFormula(f: Formula, values: Readonly<Record<string, bigi
   return out > 0n ? out : 0n;
 }
 
-/** The trigger's names a formula reads (a fixed incentive reads none). */
 export function namesRead(f: Formula, into: Set<string> = new Set()): Set<string> {
   if (f.kind === 'name') into.add(f.name);
   else if (f.kind !== 'number') {

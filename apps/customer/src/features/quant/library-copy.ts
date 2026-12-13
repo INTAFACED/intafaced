@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Publish a strategy to the library, and browse, open, clone and review what others published (J-algo-dev-09).
 const en = {
   publishTitle: 'Publish to the library',
   publishIntro:

@@ -1,23 +1,15 @@
-//! The grade and curve files, read before anything applies (`curriculum/bulk-grade-file.ts`,
-//! `course-quiz-trail.ts` `readCurveFile`). Pure.
-//!
-//! RFC 4180: quoted fields may hold commas, quotes doubled, CRLF or LF line ends; a quote after spaces only still opens
-//! a quoted field. A learner is named by the alias staff see ("Learner 3" or "3").
-
 use service_kit::money::is_js_whitespace;
 use service_kit::schema::js_trim;
 
 use super::{js_len, js_slice};
 use crate::errors::{AcademyError, Refusal};
 
-/// One record with the line it starts on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub line: usize,
     pub fields: Vec<String>,
 }
 
-/// A row refused with its line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BadRow {
     pub line: usize,
@@ -26,7 +18,6 @@ pub struct BadRow {
     pub message: String,
 }
 
-/// `csvRecords(text)`: throws `academy.bulk_file_invalid` on a quote left open.
 pub fn records(text: &str) -> Result<Vec<Record>, Refusal> {
     let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
@@ -74,7 +65,6 @@ pub fn records(text: &str) -> Result<Vec<Record>, Refusal> {
             fields.push(std::mem::take(&mut field));
             touched = true;
         } else if ch == '\r' && next == Some('\n') {
-            // the line feed ends the record
         } else if ch == '\n' {
             end(&mut fields, &mut field, &mut touched, start);
             line += 1;
@@ -95,10 +85,8 @@ pub fn records(text: &str) -> Result<Vec<Record>, Refusal> {
     Ok(out)
 }
 
-/// `ALIAS`: `^(?:learner\s+)?([1-9][0-9]{0,8})$`, case-insensitive.
 pub fn alias(text: &str) -> Option<u32> {
     let digits = match text.get(..7) {
-        // Without the `u` flag, `/i` folds ASCII letters only.
         Some(head) if head.eq_ignore_ascii_case("learner") => {
             let rest = text.get(7..).unwrap_or("");
             if !rest.starts_with(is_js_whitespace) {
@@ -133,7 +121,6 @@ fn header_of(all: &mut Vec<Record>) -> Vec<String> {
         .collect()
 }
 
-/// `ACADEMY_POINTS`/`ACADEMY_SCORE`: `^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$`.
 pub fn is_score(text: &str) -> bool {
     let (whole, frac) = match text.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -145,7 +132,6 @@ pub fn is_score(text: &str) -> bool {
         && frac.is_none_or(|f| !f.is_empty() && f.len() <= 2 && digits(f))
 }
 
-/// A good row of a grade file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GradeRow {
     pub line: usize,
@@ -161,7 +147,6 @@ fn first_field(fields: &[String]) -> &str {
     fields.first().map_or("", String::as_str)
 }
 
-/// `readBulkGradeFile(text)`.
 pub fn read_grade_file(text: &str) -> Result<(Vec<GradeRow>, Vec<BadRow>), Refusal> {
     let mut all = records(strip_bom(text))?;
     let names = header_of(&mut all);
@@ -255,7 +240,6 @@ pub fn read_grade_file(text: &str) -> Result<(Vec<GradeRow>, Vec<BadRow>), Refus
     Ok((rows, bad))
 }
 
-/// A good row of a curve file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CurveRow {
     pub line: usize,
@@ -263,7 +247,6 @@ pub struct CurveRow {
     pub score: i64,
 }
 
-/// `readCurveFile(text)`.
 pub fn read_curve_file(text: &str) -> Result<(Vec<CurveRow>, Vec<BadRow>), Refusal> {
     let mut all = records(strip_bom(text))?;
     let header = header_of(&mut all);

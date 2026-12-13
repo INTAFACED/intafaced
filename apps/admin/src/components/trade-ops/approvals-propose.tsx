@@ -14,13 +14,6 @@ import { ConfirmAction } from './confirm-action';
 import { OutcomeNotice } from './outcome-notice';
 import { recordApproval } from './approvals-log';
 
-/**
- * Panel (b): ask for a restriction change. Two forms.
- *   1. Propose: creates the approval request in identity (real call). The second person approves it by id.
- *   2. Apply: the complete form for applying an approved request (restrict/restore, reason, expected version,
- *      approval id, request id). It is refused with the named blocker restriction_no_four_eyes until the action
- *      type exists in svc-identity / svc-trade, and it says so before and after you press it.
- */
 export function ApprovalsPropose(props: { sessionUserId: string; userId: string; version: string | null; restricted: boolean | null }) {
   const [change, setChange] = useState<'restrict' | 'restore'>(props.restricted ? 'restore' : 'restrict');
   const [reason, setReason] = useState('');

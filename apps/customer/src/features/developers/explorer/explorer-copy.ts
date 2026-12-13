@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The API explorer's words (/developers/explorer, DV-console-01, J-developer-15 #7). It reads with any key and writes
-// only with a sandbox key; the edge refuses the explorer's write with a live key, and the page shows that refusal.
 export const explorerCopy = defineCopy('developers-explorer', {
   lead: 'Build a request to the public API, see it as code, and send it with one of your keys. With a live key the explorer only reads. A write runs only with a sandbox key, at your sandbox address.',
   keyLabel: 'API key',

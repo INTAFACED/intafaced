@@ -65,7 +65,6 @@ function toSubOut(s: Awaited<ReturnType<SubscriptionService['getSubscription']>>
     resumedAt: s.resumedAt === null ? null : s.resumedAt.toISOString(),
     stalledAt: s.stalledAt === null ? null : s.stalledAt.toISOString(),
     stallReason: s.stallReason,
-    // A record built without one (an older fake, a row read before the column) has no price.
     priceId: s.priceId ?? null,
   };
 }
@@ -73,8 +72,6 @@ function toSubOut(s: Awaited<ReturnType<SubscriptionService['getSubscription']>>
 function toCycleOut(c: Awaited<ReturnType<SubscriptionService['listCycles']>>[number]) {
   return {
     occurrence: c.occurrence,
-    // `formatAmount`, not `String()`: an `Amount` is a scaled bigint and
-    // `String()` renders 10 USDT as "10000000000000000000".
     amount: formatAmount(c.amount),
     status: c.status,
     idempotencyKey: c.idempotencyKey,
@@ -122,13 +119,6 @@ function toTrpcError(err: unknown): unknown {
       case 'pay.mandate_inactive':
       case 'pay.subscription_inactive':
       case 'pay.subscription_reconsent_required':
-      /*
-       * CONFLICT, not BAD_REQUEST. The request is well-formed and the caller may
-       * legitimately have wanted it; what refuses is the state of the mandate.
-       * A resume that will not fit inside the authorised window and a charge
-       * above the ceiling are both "your mandate does not allow this", which a
-       * merchant resolves by re-consenting, not by fixing their payload.
-       */
       case 'pay.subscription_resume_exceeds_mandate':
       case 'pay.subscription_exceeds_mandate':
       case 'pay.subscription_mandate_open':
@@ -136,10 +126,6 @@ function toTrpcError(err: unknown): unknown {
       case 'pay.subscription_identity_mismatch':
       case 'pay.idempotency_conflict':
         return 'CONFLICT' as const;
-      /*
-       * The merchant cannot fix an unpublished platform fee rate, so this is not
-       * their bad request. It is refuse-closed until an owner publishes a rate.
-       */
       case 'pay.subscription_fee_unpublished':
       case 'pay.precharge_notify_unpublished':
       case 'pay.subscription_notify_unwired':
@@ -148,7 +134,6 @@ function toTrpcError(err: unknown): unknown {
       case 'pay.subscription_list_limit_unset':
       case 'pay.subscription_execution_list_limit_unset':
       case 'pay.subscription_cycle_list_limit_unset':
-      // The catalogue price or its product is archived: nothing new starts on it (M-adv-payments-core-20).
       case 'pay.price_archived':
       case 'pay.product_archived':
         return 'PRECONDITION_FAILED' as const;
@@ -170,7 +155,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
 
   const assertPaymentArea = (userId: string | undefined, merchantId: string) =>
     assertMerchantAreaAccess(pay, userId, merchantId, 'payment', trees);
-  /** Somebody else's mandate / subscription id reads exactly like one that does not exist. */
   const assertMandateArea = (userId: string | undefined, mandateId: string, merchantId: string) =>
     refuseAsMissing(assertPaymentArea(userId, merchantId), () => new PayError(`Mandate ${mandateId} not found`, 'pay.mandate_not_found'));
   const assertSubscriptionArea = (userId: string | undefined, subscriptionId: string, merchantId: string) =>
@@ -181,10 +165,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
 
   return router({
     mandate: router({
-      /**
-       * Store a recurring mandate. Does not charge. Card mandate rail still
-       * refuses at fire time (`pay.mandate_rail_absent`); crypto is invoice-and-watch.
-       */
       create: mountRecord(
         PAY_MANDATE_CREATE,
         ({ ctx, input }) =>
@@ -218,9 +198,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
         payRefusal,
       ),
 
-      /**
-       * Merchant fleet list (ops truth). Read-only — no charge, no cascade.
-       */
       list: mountRecord(
         PAY_MANDATE_LIST,
         ({ ctx, input }) =>
@@ -239,10 +216,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
         payRefusal,
       ),
 
-      /**
-       * Immediate mandate cancel (SPEC §4). Cascades to active subscriptions.
-       * Does not reverse settled executions.
-       */
       cancel: mountRecord(
         PAY_MANDATE_CANCEL,
         ({ ctx, input }) =>
@@ -255,11 +228,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
         payRefusal,
       ),
 
-      /**
-       * Price/ceiling change without re-consent — refused in code (SPEC §4).
-       * Callers must create a new mandate; this door exists so the refuse is
-       * reachable over the mounted merchant surface, not unit-only.
-       */
       proposeTerms: scopedProcedure('pay:write', { module: 'pay' })
         .input(
           z.object({
@@ -281,16 +249,10 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
     }),
 
     subscription: router({
-      /**
-       * Product Ready / honesty surface (D26-P1-P6 Done bar).
-       * Crypto invoice-and-watch is product-complete; card refuse + pre-charge
-       * notify gap are named. `preChargeNotify.notified` is always false.
-       */
       productReady: mountRecord(
         PAY_SUBSCRIPTION_PRODUCT_READY,
         () => {
           const posture = subscriptionsProductPosture();
-          // Pin imports so Ready cannot drift from the fire-path matrix/gap.
           if (posture.paths.length !== MANDATE_PATH_MATRIX.length) {
             throw new Error('mandate path matrix drift');
           }
@@ -306,25 +268,11 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
           if (mandateDunningBound().maxAttemptsPerCycle < 1) {
             throw new Error('dunning bound missing');
           }
-          // Mutable copy — zod output schema is not `readonly`.
           return { ...posture, paths: [...posture.paths] };
         },
         payRefusal,
       ),
 
-      /**
-       * Idempotency-Key is `idempotencyKey` on the input. The tRPC context has
-       * no header slot, so this is the same place refunds put `refundId`.
-       * Same key and same body returns the original subscription. Same key and
-       * a different body refuses `pay.idempotency_conflict`. A second open
-       * subscription on the mandate refuses `pay.subscription_mandate_open`
-       * even with a new key. A blank or oversized key is
-       * `pay.idempotency_required` before a subscription is created. The
-       * customer mutate sends `${lockId}:${attemptId}` on this field. The lock
-       * id stays `${userId}:subscription-create:${mandateId}`. A retry of the
-       * same uncertain attempt reuses the stored attempt id. It is not an HTTP
-       * header — see `createBusinessPayApi`.
-       */
       create: mountRecord(
         PAY_SUBSCRIPTION_CREATE,
         ({ ctx, input }) =>
@@ -359,9 +307,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
         payRefusal,
       ),
 
-      /**
-       * Merchant fleet list (ops truth). Read-only — no fire, no dunning.
-       */
       list: mountRecord(
         PAY_SUBSCRIPTION_LIST,
         ({ ctx, input }) =>
@@ -380,10 +325,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
         payRefusal,
       ),
 
-      /**
-       * Firing history for one subscription (invoice / settled / rejected).
-       * Read-only — no dunning invent, no retry.
-       */
       listExecutions: mountRecord(
         PAY_SUBSCRIPTION_LIST_EXECUTIONS,
         ({ ctx, input }) =>
@@ -396,7 +337,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
         payRefusal,
       ),
 
-      /** Immediate cancel (SPEC §4). Does not reverse settled executions. */
       cancel: mountRecord(
         PAY_SUBSCRIPTION_CANCEL,
         ({ ctx, input }) =>
@@ -409,11 +349,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
         payRefusal,
       ),
 
-      /**
-       * M-bill-01: collection method. `send_invoice` is the live crypto-invoice
-       * path; `charge_automatically` refuses `pay.mandate_rail_absent` and the
-       * method stays as it was.
-       */
       setCollectionMethod: scopedProcedure('pay:write', { module: 'pay' })
         .input(z.object({ subscriptionId: z.string().guid(), method: z.enum(COLLECTION_METHODS) }))
         .output(z.object({ subscription: subscriptionView, collectionMethod: z.enum(COLLECTION_METHODS) }))
@@ -426,13 +361,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
           }),
         ),
 
-      /**
-       * Pause — stop charging, and record that a person did it.
-       *
-       * The recorded reason is what keeps this distinguishable from a runner
-       * outage later, which the TWAP ADR requires: identical mechanics,
-       * completely different explanations.
-       */
       pause: mountRecord(
         PAY_SUBSCRIPTION_PAUSE,
         ({ ctx, input }) =>
@@ -444,20 +372,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
         payRefusal,
       ),
 
-      /**
-       * Resume — and the schedule does not compress.
-       *
-       * `projectedEnd` is returned rather than left to be assumed, because
-       * re-spacing genuinely changes when the subscription ends and
-       * `adr/2026-08-08-twap-overdue-slice-disposition.md` requires a resume to
-       * report its NEW projected end: *"A trader who paused for lunch needs to
-       * know their order now runs into the close."* The merchant equivalent is
-       * knowing that a month's pause moved the final period a month later.
-       *
-       * `null` means the mandate is open-ended, so there is no end to project.
-       * A resume that would run past a bounded mandate's window is REFUSED
-       * (`pay.subscription_resume_exceeds_mandate`), not quietly trimmed.
-       */
       resume: mountRecord(
         PAY_SUBSCRIPTION_RESUME,
         ({ ctx, input }) =>
@@ -470,10 +384,6 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
         payRefusal,
       ),
 
-      /**
-       * The period journal. Read-only, and the honest answer to "did you charge
-       * me twice" — two periods carry two keys, one period retried carries one.
-       */
       cycles: mountRecord(
         PAY_SUBSCRIPTION_CYCLES,
         ({ ctx, input }) =>

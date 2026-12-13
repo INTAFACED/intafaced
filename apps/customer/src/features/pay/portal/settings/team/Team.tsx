@@ -1,6 +1,3 @@
-// volt-room: /pay/settings/team
-// volt-room: /pay/team
-// volt-room: portal:team
 import { useState } from 'react';
 import { useResource, type Resource } from '../../../../../shared/resource';
 import { useSession } from '../../../../session';
@@ -33,7 +30,6 @@ import { Field } from '@intafaced/ui/lit';
 type TeamMe = { merchantId: string; userId: string; role: MemberRole };
 type Filters = { search: string; role: string; status: string };
 
-/** `/pay/team`: who is on the account, what each may do, and every change to it. */
 function Team({ portal }: { portal: PortalApi }) {
   const [search, setSearch] = useUrlParam('q');
   const [role, setRole] = useUrlParam('role');
@@ -110,10 +106,8 @@ function TeamView(props: {
   const filtered = Boolean(filters.search || filters.role || filters.status);
   const rows = props.members.status === 'ready' ? pinOwner(props.members.items, a('teamMemberFallback')) : null;
   const chosen = rows?.find((m) => memberKey(m) === props.selected) ?? null;
-  // A person with no name on file is told apart by the end of their account id, so two of them never read the same.
   const nameOf = (m: Member) => {
     if (m.userId === props.myUserId) return a('actorYou');
-    // A pending email invite has no account yet: it reads "Invited · p***@example.com", never the full address.
     const invited = inviteEmailOf(m.userId);
     if (invited) return memberName(m, t('invitedMasked', { email: maskEmail(invited) }));
     return memberName(m, `${a('teamMemberFallback')} (${m.userId.length > 14 ? `…${m.userId.slice(-8)}` : m.userId})`);
@@ -241,7 +235,6 @@ function TeamView(props: {
   );
 }
 
-/** Invitations addressed to the signed-in person. Answering one is the only thing on this page a person with no business can do. */
 function Invitations({ portal, invitations, refresh }: { portal: PortalApi; invitations: Resource<Invitation[]>; refresh: () => void }) {
   const { t } = portalCopy.useCopy();
   const roleName = (r: string) => t(`role_${r}` as 'role_owner');
@@ -283,17 +276,13 @@ function Invitations({ portal, invitations, refresh }: { portal: PortalApi; invi
   );
 }
 
-/** The same invitations for a person with no business account: the one thing on the team page that is theirs. */
 export function InvitationsOnly({ portal }: { portal: PortalApi }) {
   const invitations = useResource((s) => portal.myInvitations(s), 'portal:team-invites');
-  // A person who holds no business permission at all has no invitations to answer: the service refuses the read, and the
-  // page already says "No business account yet", so a second refusal beside it would only repeat itself.
   if (invitations.resource.status === 'failed' && invitations.resource.failure.reason === 'forbidden') return null;
   return <Invitations portal={portal} invitations={invitations.resource} refresh={invitations.reload} />;
 }
 
 type T = ReturnType<typeof portalCopy.useCopy>['t'];
-/** Who a history line is about: an email invite shows its masked address, anyone else by name. */
 function personName(id: string, me: string | null, names: ReadonlyMap<string, string>, t: T): string {
   const invited = inviteEmailOf(id);
   return invited ? t('invitedMasked', { email: maskEmail(invited) }) : actorName(id, me, names);
@@ -317,7 +306,6 @@ function eventTitle(e: TeamEvent, who: (id: string) => string, t: T): string {
   }
 }
 
-/** One person: their role and status, and (for someone who may manage the team) change the role or remove them. */
 function MemberPanel({
   member,
   name,
@@ -430,10 +418,6 @@ function MemberPanel({
   );
 }
 
-/**
- * What an invite will do. An email invite shows the address exactly as it will be sent, after trimming and
- * lower-casing; an account-id invite shows the full account ID. A label is only a name beside it, never instead of it.
- */
 function InviteReview({ userId = '', email, label, role }: { userId?: string; email?: string; label: string; role: TeamRole }) {
   const { t } = portalCopy.useCopy();
   const id = userId.trim();
@@ -585,7 +569,6 @@ function InviteForm({ portal, role, refresh }: { portal: PortalApi; role: Member
   );
 }
 
-/** `/pay/team` on the settings template. */
 export function TeamRoom({ portal }: { portal: PortalApi }) {
   const { t } = accountCopy.useCopy();
   return <SettingsRoom explain={<p>{t('teamExplain')}</p>}>{() => <Team portal={portal} />}</SettingsRoom>;

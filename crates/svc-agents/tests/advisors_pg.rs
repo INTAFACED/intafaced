@@ -1,11 +1,3 @@
-//! The Coach run on a real Postgres, the crate's runtime and meter (`services/svc-agents/src/coach/coach-run.db.test.ts`,
-//! case for case): one stored answer per (person, request id), one charge per usage window on its own charge key, and a
-//! posting freeze that leaves the charge unpaid on its row rather than dropping it. The ledger is a double-entry fake
-//! that books each recipe once per key as `MemoryLedger` does, and refuses with `ledger.frozen` while frozen. Without
-//! `TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL` it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The Coach guardrail is registered with a TEST cap so the route can carry a TEST price: the shipped guardrail caps
-//! at 0, and a free route would settle nothing the ledger could refuse.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -71,7 +63,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// `MemoryLedger` as far as this suite reads it, with the platform-wide posting freeze svc-ledger owns.
 #[derive(Default, Clone)]
 struct FakeLedger {
     accounts: Arc<Mutex<BTreeMap<String, Amount>>>,
@@ -138,7 +129,6 @@ impl Ledger for FakeLedger {
     }
 }
 
-/// `MemoryEventBus`: takes every event.
 struct MemoryBus;
 
 impl Bus for MemoryBus {
@@ -147,7 +137,6 @@ impl Bus for MemoryBus {
     }
 }
 
-/// `beforeEach`: a fresh database, the Coach registered with a TEST cap, 100 IFC deposited.
 struct World {
     _db: TestDb,
     store: Store,
@@ -241,7 +230,6 @@ impl World {
         .unwrap()
     }
 
-    /// `(charge_key, charged_amount, charge_tx_id)` of every window, oldest first.
     fn windows(&self) -> Vec<(Option<String>, Option<String>, Option<String>)> {
         self._db
             .client()
@@ -318,7 +306,6 @@ fn answers_once_charges_its_window_once_and_a_retry_returns_the_stored_answer() 
     assert_eq!(format_amount(amt(stored[0].2.as_deref().unwrap())), paid);
 }
 
-/// The store, crashing where the answer would be stored.
 struct Crashing<'a>(PgRunStore<'a>);
 
 impl RunStore for Crashing<'_> {
@@ -355,7 +342,6 @@ fn a_crash_after_the_engine_ran_neither_double_bills_nor_drops_the_charge() {
     }
     assert_eq!(w.ledger.house(), "0");
 
-    // Inside the lease the running row may be a live run: the retry touches nothing.
     assert_eq!(w.ask(), CoachResult::Refused("agents.run_in_progress"));
     assert_eq!(w.ledger.house(), "0");
 

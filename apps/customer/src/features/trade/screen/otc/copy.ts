@@ -1,9 +1,6 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4); other languages fall back to English. Curly apostrophes on purpose.
-// Money words: say what is true and name the real reason. Service codes only come through the shared refusal text.
 const messages = {
-  // Page
   'Quote desk': 'Quote desk',
   'Quote desk description': 'Ask the desk for a firm price on a size, accept it before it runs out, then settle it.',
   'Sign in title': 'Sign in to use the quote desk',
@@ -12,7 +9,6 @@ const messages = {
   'Try again': 'Try again',
   Close: 'Close',
 
-  // Board of requests (CB-otc-02)
   'Your requests': 'Your requests',
   'Board lead': 'Each request with every quote it collected, best price first; equal prices go to the quote asked earlier.',
   'Board group': '{label} ({count})',
@@ -33,7 +29,6 @@ const messages = {
   'Board unreadable': 'We couldn’t read your requests.',
   'Board loading': 'Reading your requests',
 
-  // Desk status strip
   'Desk status': 'Desk status',
   'Desk status unreadable': 'We couldn’t read the desk status.',
   'Desk status empty': 'The desk gave no status, so it is treated as closed.',
@@ -63,7 +58,6 @@ const messages = {
   'Level on reason': 'The desk prices only for accounts verified at this level or above.',
   'Level off reason': 'The desk has no verification level set, so every request refuses.',
 
-  // Request form
   'Request a price': 'Request a price',
   Pair: 'Pair',
   Side: 'Side',
@@ -90,7 +84,6 @@ const messages = {
   'Block locked': 'An earlier request is still unconfirmed. Check it first; new requests stay locked until then.',
   'Block busy': 'A request is being sent now.',
 
-  // Quote card
   Quote: 'Quote',
   'Quote title': 'Quote {pair}',
   'Quote id': 'Quote reference',
@@ -144,7 +137,6 @@ const messages = {
     'The last request on this quote got no confirmed answer, so its stage is not known. Check status before doing anything else.',
   'Time unconfirmed': 'not known until checked',
 
-  // Confirm dialog
   'Keep as is': 'Keep as is',
   'Firm until': 'Firm until',
   'Confirm accept title': 'Accept this quote?',
@@ -157,7 +149,6 @@ const messages = {
   'Confirm expire body': 'The quote will be closed and no funds will move.',
   'Confirm expire button': 'Expire quote',
 
-  // Status check
   'Check request released':
     'A price request holds nothing and has no id to look up until the desk answers. The lock is cleared. If the desk did answer, open the quote by id.',
   'Check done': 'Confirmed: the original request for {id} went through. The lock is cleared.',
@@ -166,7 +157,6 @@ const messages = {
     '{id} is still in the same stage, so the original request may still land. New requests stay locked; check again shortly.',
   'Check could not read': 'We couldn’t read {id} just now. New requests stay locked until it can be checked.',
 
-  // Quotes table
   'Tab quotes': 'Quotes',
   'Tab export': 'Request history export',
   'Tab allocation': 'Allocation and give-up',
@@ -192,20 +182,17 @@ const messages = {
   'Quote unreadable title': 'We couldn’t read this quote',
   'Quote unreadable reason': 'The connection dropped before the desk answered. Nothing was changed.',
 
-  // Export
   'Export label': 'Quotes this browser has read, not a statement.',
   'Export columns': 'Columns: {columns}.',
   'Download CSV': 'Download CSV',
   'Export none': 'No quotes read, so there is nothing to export.',
   'Export count': { one: '{count} quote read in this browser.', other: '{count} quotes read in this browser.' },
 
-  // Allocation and give-up
   'Allocation intro': 'Neither is offered. The desk refuses both by name; each reason is below.',
   Allocation: 'Allocation',
   'Give-up': 'Give-up',
   'Allocation code': 'Code:',
 
-  // Rules
   'Rule principal': 'Principal or routed',
   'Rule principal only': 'INTAFACED quotes directly as your counterparty.',
   'Rule principal routed': 'Quotes can come from a named maker. The counterparty is shown on every quote.',

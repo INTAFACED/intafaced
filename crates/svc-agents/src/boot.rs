@@ -1,35 +1,20 @@
-//! What the binary does before it opens the port, in `index.ts`'s order: the schema check, then the boot upsert of
-//! the agents' guardrails into `agent_definitions`.
-//!
-//! The rows are `boot_agents.json`, written by `scripts/record-door.mjs` from the TypeScript boot's own three calls
-//! (`registerProductAgentsAtBoot`, `registerCoachAgent`, `registerCatalogueOnlyAgents`) and held to them by
-//! `services/svc-agents/src/fleet/boot-agents-rust.test.ts`. Each is written as `runtime.registerAgent` writes it: an
-//! insert, or on an existing `agent_id` its version and guardrail replaced and `enabled` kept, so an operator's switch
-//! survives a reboot.
-
 use service_kit::json::{self, Json};
 
 use crate::db::{Store, StoreError, with_client};
 
-/// The TypeScript boot's rows, in its order.
 const BOOT_AGENTS: &str = include_str!("boot_agents.json");
 
-/// What `index.ts` throws when the schema is not there.
 pub const SCHEMA_MISSING: &str =
     "agents schema is missing — run migrations before starting svc-agents";
 
-/// One `agent_definitions` row the boot writes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BootAgent {
     pub agent_id: String,
     pub version: i32,
-    /// `serialiseGuardrail(guardrail)`, as stored.
     pub guardrail: Json,
-    /// The insert's `enabled`; an existing row keeps its own.
     pub enabled: bool,
 }
 
-/// The rows the boot upserts, in its order.
 pub fn boot_agents() -> Result<Vec<BootAgent>, String> {
     let parsed =
         json::parse(BOOT_AGENTS).map_err(|e| format!("boot_agents.json: {}", e.message))?;
@@ -84,7 +69,6 @@ pub fn boot_agents() -> Result<Vec<BootAgent>, String> {
         .collect()
 }
 
-/// `SELECT 1 FROM agents.agent_definitions LIMIT 1`: any failure is the missing schema.
 pub fn check_schema(store: &Store) -> Result<(), String> {
     let pool = store.pool().map_err(|_| SCHEMA_MISSING.to_owned())?;
     with_client(pool, |c| {
@@ -94,7 +78,6 @@ pub fn check_schema(store: &Store) -> Result<(), String> {
     .map_err(|_| SCHEMA_MISSING.to_owned())
 }
 
-/// Upserts every boot row, in order, as `runtime.registerAgent` does; returns the agent ids written.
 pub fn register_agents(store: &Store, rows: &[BootAgent]) -> Result<Vec<String>, StoreError> {
     let pool = store.pool()?;
     let mut written = Vec::with_capacity(rows.len());

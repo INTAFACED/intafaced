@@ -1,13 +1,5 @@
 import { SpanStatusCode, trace, type Span } from '@opentelemetry/api';
 
-/**
- * Tracing (§14 DoD).
- *
- * `intafaced.money_path=false` is explicit and it is not a placeholder — this
- * service holds no balances, posts no ledger transactions and imports no ledger
- * client. Spans cover the vendor lifecycle only: an application being made, and
- * an operator deciding on one.
- */
 const tracer = trace.getTracer('svc-market');
 
 export interface MarketSpanAttributes {

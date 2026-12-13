@@ -12,10 +12,6 @@ import { ledgerHref, PAYMENT_REFERENCE_UNWIRED, SEARCH_SOURCE_UNAVAILABLE } from
 import type { SearchAnswer } from '@/lib/search/server';
 import './desk.css';
 
-/**
- * The answers to one cross-desk search, grouped by desk (OPS-payments-desk-01). Each section is one service's own read, shown
- * as it answered: a hit, an honest "nothing", or that desk's refusal with its code. One desk refusing never blanks another.
- */
 export function CrossSearch({ answer }: { answer: SearchAnswer }) {
   return (
     <div className="dk-stack" data-testid="cross-search">
@@ -203,7 +199,6 @@ function PaymentsSection({ section }: { section: SearchAnswer['payments'] }) {
   );
 }
 
-/** svc-bank's transfer record for this term, read only when asked: svc-bank logs the reader and the id of every record it hands out. */
 function TransferOnRequest({ id }: { id: string }) {
   const [result, setResult] = useState<OwnFetch | 'loading' | null>(null);
   const lock = useRef(false);

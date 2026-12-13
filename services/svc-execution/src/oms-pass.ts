@@ -1,14 +1,3 @@
-/**
- * Pass, accept, reject, or timeout a live claimed TWAP/VWAP/POV parent.
- *
- * Current owner offers a named target with a caller-supplied expireAt.
- * Until accept, the passer stays the execution owner. Accept transfers
- * ownership; reject or timeout leaves it with the passer. Missing
- * expireAt refuses — this door never invents a duration or wall clock,
- * never invents an operator, never steals, never places children, and
- * does not touch matching. Unconfirmed EMS fills on the parent refuse
- * the offer and the accept — handoff must not hide prints from the incoming owner.
- */
 import type { EmsOrderStore } from './oms-ems-store.js';
 import type { FillConfirmStore } from './oms-fill-confirm.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';

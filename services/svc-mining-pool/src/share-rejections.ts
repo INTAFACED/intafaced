@@ -28,11 +28,6 @@ function rowOf(row: RejectionRow): ShareRejection {
   };
 }
 
-/**
- * One refusal row per client key. A replay of the same key and the same
- * window, miner, and reason returns the first row. A different body under
- * the same key is `mining.idempotency_conflict` and writes nothing new.
- */
 export async function recordShareRejection(
   sql: Sql,
   input: { idempotencyKey: string; windowId: string; minerId: string; reasonCode: string },

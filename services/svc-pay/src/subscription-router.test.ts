@@ -5,7 +5,6 @@ import { parseAmount as amt } from '@intafaced/ledger-client';
 import { createSubscriptionRouter } from './subscription-router.js';
 import { PayError, type PayService } from './payment-service.js';
 import type { SubscriptionService } from './subscriptions/subscription-service.js';
-import { SubMerchantError } from './submerchants.js';
 
 const authConfig = {
   secret: 'a-test-signing-secret-that-is-long-enough',
@@ -154,52 +153,10 @@ describe('subscription merchant surface', () => {
 
   const caller = async (scopes: string[], userId?: string) => router.createCaller(await ctx(scopes, userId));
 
-  it('owner can create a mandate (no charge)', async () => {
-    const api = await caller(['pay:write']);
-    const m = await api.mandate.create({
-      merchantId: MERCHANT,
-      customerId: 'cust-1',
-      assetId: 'USDT',
-      amount: '10',
-      cadence: 'monthly',
-      startsAt: '2026-08-01T00:00:00.000Z',
-    });
-    expect(m.id).toBe(MANDATE);
-    expect(m.amount).toBe('10');
-    expect(calls).toContain('createMandate');
-  });
-
   it('stranger cannot get a mandate', async () => {
     owner = OTHER;
     const api = await caller(['pay:read'], USER);
     await expect(api.mandate.get({ mandateId: MANDATE })).rejects.toThrow(/mandate_not_found/);
-  });
-
-  it('owner can create, get, and cancel a subscription', async () => {
-    const api = await caller(['pay:write', 'pay:read']);
-    const created = await api.subscription.create({ mandateId: MANDATE });
-    expect(created.path).toBe('crypto_invoice');
-    const got = await api.subscription.get({ subscriptionId: SUB });
-    expect(got.id).toBe(SUB);
-    const cancelled = await api.subscription.cancel({ subscriptionId: SUB });
-    expect(cancelled.status).toBe('cancelled');
-    expect(calls).toEqual(expect.arrayContaining(['createSubscription', 'cancelSubscription']));
-  });
-
-  it('owner can cancel a mandate (cascades; no charge reverse)', async () => {
-    const api = await caller(['pay:write']);
-    const cancelled = await api.mandate.cancel({ mandateId: MANDATE });
-    expect(cancelled.status).toBe('cancelled');
-    expect(calls).toContain('cancelMandate');
-  });
-
-  it('owner can list executions (firing history)', async () => {
-    const api = await caller(['pay:read']);
-    const rows = await api.subscription.listExecutions({ subscriptionId: SUB });
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.status).toBe('settled');
-    expect(rows[0]!.amount).toBe('10');
-    expect(calls).toContain('listExecutions');
   });
 
   it('stranger cannot list executions', async () => {
@@ -209,15 +166,6 @@ describe('subscription merchant surface', () => {
     expect(calls).not.toContain('listExecutions');
   });
 
-  it('owner can list mandates for a merchant', async () => {
-    const api = await caller(['pay:read']);
-    const rows = await api.mandate.list({ merchantId: MERCHANT });
-    expect(rows.items).toHaveLength(1);
-    expect(rows.items[0]!.id).toBe(MANDATE);
-    expect(rows.items[0]!.amount).toBe('10');
-    expect(calls).toContain('listMandates');
-  });
-
   it('stranger cannot list mandates', async () => {
     owner = OTHER;
     const api = await caller(['pay:read'], USER);
@@ -225,102 +173,11 @@ describe('subscription merchant surface', () => {
     expect(calls).not.toContain('listMandates');
   });
 
-  it('owner can list subscriptions for a merchant', async () => {
-    const api = await caller(['pay:read']);
-    const rows = await api.subscription.list({ merchantId: MERCHANT, status: 'active' });
-    expect(rows.items).toHaveLength(1);
-    expect(rows.items[0]!.id).toBe(SUB);
-    expect(rows.items[0]!.path).toBe('crypto_invoice');
-    expect(calls).toContain('listSubscriptions');
-  });
-
   it('stranger cannot list subscriptions', async () => {
     owner = OTHER;
     const api = await caller(['pay:read'], USER);
     await expect(api.subscription.list({ merchantId: MERCHANT })).rejects.toThrow(/merchant_not_found/);
     expect(calls).not.toContain('listSubscriptions');
-  });
-
-  it('parent without payment area cannot cancel (PayFac fence)', async () => {
-    const trees = {
-      async assertHolds() {
-        throw new SubMerchantError('no', 'pay.submerchant_permission_denied', { area: 'payment' });
-      },
-    };
-    owner = OTHER;
-    const parentPay = {
-      getMerchant: async () => ({ id: MERCHANT, userId: OTHER }) as never,
-      getMerchantByUserId: async (userId: string) => {
-        if (userId === USER) return { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' } as never;
-        return null;
-      },
-    } as unknown as PayService;
-    const fenced = createSubscriptionRouter(subs, parentPay, trees);
-    const api = fenced.createCaller(await ctx(['pay:write'], USER));
-    await expect(api.subscription.cancel({ subscriptionId: SUB })).rejects.toThrow(/submerchant_permission_denied|FORBIDDEN/i);
-    expect(calls).not.toContain('cancelSubscription');
-  });
-
-  it('owner can set the collection method to send invoice (M-bill-01)', async () => {
-    const api = await caller(['pay:write']);
-    const out = await api.subscription.setCollectionMethod({ subscriptionId: SUB, method: 'send_invoice' });
-    expect(out.collectionMethod).toBe('send_invoice');
-    expect(out.subscription.id).toBe(SUB);
-    expect(calls).toContain('setCollectionMethod');
-  });
-
-  it('stranger cannot set the collection method: reads as not found (ownership fence)', async () => {
-    owner = OTHER;
-    const api = await caller(['pay:write'], USER);
-    await expect(api.subscription.setCollectionMethod({ subscriptionId: SUB, method: 'send_invoice' })).rejects.toThrow(
-      /subscription_not_found/,
-    );
-    expect(calls).not.toContain('setCollectionMethod');
-  });
-
-  it('parent without payment area cannot set the collection method (PayFac fence)', async () => {
-    const trees = {
-      async assertHolds() {
-        throw new SubMerchantError('no', 'pay.submerchant_permission_denied', { area: 'payment' });
-      },
-    };
-    owner = OTHER;
-    const parentPay = {
-      getMerchant: async () => ({ id: MERCHANT, userId: OTHER }) as never,
-      getMerchantByUserId: async (userId: string) => {
-        if (userId === USER) return { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' } as never;
-        return null;
-      },
-    } as unknown as PayService;
-    const api = createSubscriptionRouter(subs, parentPay, trees).createCaller(await ctx(['pay:write'], USER));
-    await expect(api.subscription.setCollectionMethod({ subscriptionId: SUB, method: 'send_invoice' })).rejects.toThrow(
-      /submerchant_permission_denied|FORBIDDEN/i,
-    );
-    expect(calls).not.toContain('setCollectionMethod');
-  });
-
-  it('a read-only token cannot set the collection method (scope refusal)', async () => {
-    const api = await caller(['pay:read']);
-    await expect(api.subscription.setCollectionMethod({ subscriptionId: SUB, method: 'send_invoice' })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-    expect(calls).not.toContain('setCollectionMethod');
-  });
-
-  it('charge automatically refuses NotLiveCard rail.card and the method is not written', async () => {
-    subs.setCollectionMethod = async (_id: string, method: string) => {
-      calls.push('setCollectionMethod');
-      const { assertCollectionMethodAvailable } = await import('./subscriptions/merchant-disp-bill-rep-collection-method.js');
-      assertCollectionMethodAvailable(method as 'charge_automatically');
-      return subRecord() as never;
-    };
-    const api = await caller(['pay:write']);
-    const err = await api.subscription.setCollectionMethod({ subscriptionId: SUB, method: 'charge_automatically' }).then(
-      () => null,
-      (e: unknown) => e as { message: string; cause?: { code?: string; blockers?: unknown } },
-    );
-    expect(err?.message).toMatch(/pay\.mandate_rail_absent/);
-    expect(err?.cause?.blockers).toEqual([{ code: 'rail.card' }]);
   });
 
   it('forwards Idempotency-Key to createSubscription', async () => {

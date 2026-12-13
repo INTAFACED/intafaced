@@ -109,7 +109,6 @@ describe('editProposal operator access', () => {
       .catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
     expect(edited).toMatchObject({ title: 'Operator revised title', revision: 2 });
 
-    // Each revision names the caller who wrote it, so an operator's change to a member's draft is on record.
     const authorEdit = await appRouter
       .createCaller(ctxFor(AUTHOR_ID, ['token:stake']))
       .editProposal({ proposalId: draft.id, bodyMd: 'Author answers the operator' });

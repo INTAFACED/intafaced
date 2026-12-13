@@ -1,6 +1,3 @@
-//! J-academy-14: the learner desk's calls in this slice (`learners/learner-desk.ts`): a learner's progress as staff see
-//! it, a staff access record and its reinstatement. Every change names who and why; a blank reason is refused.
-
 use super::sql::Pool;
 use service_kit::json::Json;
 
@@ -34,7 +31,6 @@ pub struct Desk<'a> {
 }
 
 impl Desk<'_> {
-    /// `progress(userId, canChange)`: every course the learner enrolled in or holds a record for, item by item.
     pub fn progress(&self, user_id: &str, can_change: bool) -> Result<Json, Refusal> {
         let path_rows: Vec<String> = sql::column(&sql::on_pool(self.pool, |c| {
             q(
@@ -250,7 +246,6 @@ impl Desk<'_> {
         Ok(head(Json::Array(courses)))
     }
 
-    /// `grantAccess`: a staff access record keyed `grant:<course>:<learner>`; a repeat answers with the stored one.
     pub fn grant_access(
         &self,
         user_id: &str,
@@ -305,7 +300,6 @@ impl Desk<'_> {
         })
     }
 
-    /// `reinstate`: the same record granted again, keyed `reinstate:<grant>:<n>`.
     #[expect(
         clippy::too_many_arguments,
         reason = "the call's own fields, as the TypeScript takes them"

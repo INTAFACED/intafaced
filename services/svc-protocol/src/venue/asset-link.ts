@@ -3,14 +3,6 @@ import type { ProtocolAssetLinkReview, ProtocolVenueReadCall, ProtocolVenueReads
 import { ASSET_LINK_NOT_TOKEN } from '@intafaced/contracts/protocol-venue-funds';
 import { VENUE_FUNDS_ABI, VenueFundsRefusal, requireVenue, type VenueChain, type VenueFundsDeps } from './funds.js';
 
-/**
- * The asset link review and the contract-read docs (D-bridge-chain-04, J-dex-protocol-05 #10).
- *
- * The trading venue is one SovereignVenue contract with two assets fixed at deployment (`baseToken`, `quoteToken`). An ERC-20
- * is linked to the venue only when it is one of those two tokens: then what moves in and out of the venue is that very
- * token, with no bridge and no wrapped copy. The review reads the token's own `decimals()` and `symbol()` and the venue's two
- * assets from the chain at one block and says which. It stores nothing; there is no list of links of our own to keep.
- */
 const TOKEN_ABI = parseAbi(['function symbol() view returns (string)', 'function decimals() view returns (uint8)']);
 
 type Token = { address: Address; symbol: string | null; decimals: number };
@@ -27,7 +19,6 @@ async function tokenAt(chain: VenueChain, token: Address, blockNumber: bigint): 
   return { address: token, symbol: typeof symbol === 'string' ? symbol : null, decimals: Number(decimals) };
 }
 
-/** `protocol.venue.assetLinkReview`: the token's decimals, and whether it is one of the venue's own two assets. */
 export async function reviewAssetLink(deps: VenueFundsDeps, tokenInput: string): Promise<ProtocolAssetLinkReview> {
   const venue = requireVenue(deps.venue());
   const chain = deps.chain();
@@ -62,7 +53,6 @@ export async function reviewAssetLink(deps: VenueFundsDeps, tokenInput: string):
   };
 }
 
-/** The venue's public getters (`contracts/venue/SovereignVenue.sol`): the state any contract or client may read. */
 const READS: readonly { name: string; signature: string; description: string; args: readonly string[] }[] = [
   { name: 'marketId', signature: 'marketId() returns (bytes32)', description: "The market's id.", args: [] },
   { name: 'baseToken', signature: 'baseToken() returns (address)', description: 'The ERC-20 the market trades.', args: [] },
@@ -126,7 +116,6 @@ function example(venue: Address, read: (typeof READS)[number]): string {
   ].join('\n');
 }
 
-/** `protocol.venue.reads`: the contract-read docs for the configured venue on its chain. */
 export async function venueReads(deps: VenueFundsDeps): Promise<ProtocolVenueReads> {
   const venue = requireVenue(deps.venue());
   const chainId = await deps.chain().getChainId();

@@ -7,7 +7,6 @@ import { rowText } from '@/lib/ops-desk/actions-model';
 import type { Row } from '@/lib/ops-desk/types';
 import './desk.css';
 
-/** Why no approval can be asked for on this case, or null when it waits and names a verification identity can be asked about. */
 export function kycApproveHold(recordId: string | null, state: string, screeningHeld = false): string | null {
   if (recordId === null || !UUID.test(recordId))
     return 'This case names no verification id the console can ask identity about, so no approval can be asked for here.';
@@ -18,11 +17,6 @@ export function kycApproveHold(recordId: string | null, state: string, screening
   return null;
 }
 
-/**
- * Approve one verification from its case row (I-kyc-compliance-07). Only a case that waits for review ("submitted") can be asked
- * for; you ask, a different founder approves that verification, and you run it. Identity refuses if either of you is the person.
- * The workbench stays on every row, so a pending approval can still be approved, rejected, withdrawn or run whatever the row says.
- */
 export function KycApprove({ row, userId, onChanged }: { row: Row; userId: string; onChanged: () => void }) {
   const recordId = rowText(row, 'recordId');
   const state = rowText(row, 'state') ?? '';

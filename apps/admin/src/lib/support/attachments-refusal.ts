@@ -47,13 +47,11 @@ const approvalCodeOf = (message: string, code: string | null): string | null => 
   return null;
 };
 
-/** A refusal on the file limits: its own codes first, then the support desk's (not a lead, not staff), then the general answers. */
 export function explainAttachmentFailure(result: FounderCallFailure<unknown>): RefusalView {
   if (result.kind === 'refused') {
     const named = supportCodeOf(result.refusal.message, result.refusal.code) ?? approvalCodeOf(result.refusal.message, result.refusal.code);
     const known = named ? BY_CODE[named] : undefined;
     if (known) return { ...known, code: named, changed: 'no' };
-    // The input check names the code inside a JSON list of issues, so look for it anywhere in the message.
     if (result.refusal.status === 400 && result.refusal.message.includes('support.attachment_settings_invalid')) {
       return { ...BY_CODE['support.attachment_settings_invalid']!, code: 'support.attachment_settings_invalid', changed: 'no' };
     }
@@ -64,7 +62,6 @@ export function explainAttachmentFailure(result: FounderCallFailure<unknown>): R
   return explainSupportFailure(result);
 }
 
-/** A refusal on a file download. A file the operator may not open reads as not found: svc-support does not say which. */
 export function explainDownloadFailure(result: FounderCallFailure<unknown>): RefusalView {
   if (result.kind === 'refused' && result.refusal.status === 404) {
     return {
@@ -121,7 +118,6 @@ const BY_UPLOAD_CODE: Readonly<Record<string, Omit<RefusalView, 'code' | 'change
   },
 };
 
-/** A refusal on adding a file: the attach codes first (so a blocked scan reads as an upload, not a download), then the shared answers. */
 export function explainUploadFailure(result: FounderCallFailure<unknown>): RefusalView {
   if (result.kind === 'refused') {
     const named = supportCodeOf(result.refusal.message, result.refusal.code);

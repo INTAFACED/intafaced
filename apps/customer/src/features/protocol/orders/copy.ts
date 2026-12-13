@@ -1,10 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for /dex/orders: the person's own limit, take-profit, stop and trailing orders, held in their order vault
- * (D-limit-dca-01 to -04). English only for now. Nothing here claims an audit, INTACHAIN or mainnet, and no amount is
- * invented: every figure comes from the service or the chain.
- */
 const en = {
   title: 'Orders',
   description:

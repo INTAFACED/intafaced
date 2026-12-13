@@ -2,10 +2,6 @@ import { parseAmount } from '@intafaced/ledger-client';
 
 export type MmMidProvenance = 'configured' | 'venue';
 
-/**
- * A seed price which crossed one of the two admitted production boundaries.
- * The private constructor prevents a bare decimal from satisfying the port.
- */
 export class AcceptedMmMid {
   private constructor(
     readonly price: string,

@@ -17,34 +17,8 @@ import type { PayoutSaga } from './payouts.js';
 import { drawnOf } from './tasks.js';
 import type { EquitySource } from './venue-equity.js';
 
-/**
- * Airdrop distributions (CM-airdrop-campaigns-01, J-campaigns-13 #1 to #3). A `distribution` campaign of kind `airdrop`
- * pays its pool, the campaign's budget (INTAFACED's own money), to the accounts that joined it by its snapshot time, each
- * its share of the pool by its venue equity at the snapshot. A `dividend` waits for the owner's decision (OWNER 87): it
- * never goes live, and listing dividends refuses `owner.decision` naming the question.
- *
- * The run, once the snapshot time has passed (each pass of `tick`, or an operator's `run`):
- *
- * 1. The run row is written once (`distribution_runs`, by campaign), with the pool and the snapshot time.
- * 2. Each account that joined by the snapshot is read from the venue once (`distribution_standings`, by campaign and
- *    account): `counted` with its equity, `excluded_negative` when the equity is below zero, or `unread` with the code
- *    when the venue did not answer. An unread account is read again on later passes until `READ_GRACE_MS` after the
- *    run began reading (never before the snapshot); then it is `held_out`: named, out of the total, owed nothing from this run, never counted as zero.
- * 3. Once no account is waiting, every share is written in one transaction with the campaign locked: the pool in the
- *    token's smallest payable unit, times each counted account's equity over the total equity counted, rounded down,
- *    and the units left by rounding given one each to the largest remainders (ties to the lower account id), so the
- *    shares sum exactly to the pool. Each share above zero is a reward intent `distribution:<campaign>:<account>`, and the
- *    run is marked `owed` in that same transaction.
- * 4. After the commit each share is owed by the reward saga and paid once to the account's connected wallet by the
- *    reward payer, which books it with the chain transaction that paid it.
- *
- * A run killed part way resumes from what it kept: an account already read is never read again, and a share already
- * written is never written again (the run's state and the intent's unique key), so nobody is owed or paid twice.
- */
-
 type Sql = postgres.Sql;
 
-/** How long after the snapshot an account the venue did not answer for is read again before it is held out. */
 export const READ_GRACE_MS = 10 * 60_000;
 
 export const distributionKeyOf = (campaignId: string, accountId: string) => `distribution:${campaignId}:${accountId}`;
@@ -86,10 +60,6 @@ type StandingRow = {
 
 const LIVE_STATES: readonly CampaignState[] = ['active', 'paused', 'ended', 'closed'];
 
-/**
- * Splits `pool` (in units of `unit`) by `weights`, each share rounded down to a whole unit, the units left over going one
- * each to the largest remainders, ties to the earlier key. The shares sum exactly to the pool; with no weight, none.
- */
 export function splitPool(pool: bigint, unit: bigint, weights: readonly { key: string; weight: bigint }[]): Map<string, bigint> {
   if (pool % unit !== 0n) throw new CampaignsError('campaigns.distribution_invalid', 'The pool is not a whole number of payable units');
   const units = pool / unit;
@@ -112,9 +82,7 @@ export interface DistributionServiceOptions {
   sql: Sql;
   saga: PayoutSaga | null;
   equity: EquitySource | null;
-  /** Notes the connected wallet on the person's open USDC rewards that have none (TaskService.recordPayTo). */
   payTo?: (accountId: string, forwarded: Record<string, string>) => Promise<boolean>;
-  /** The decimals of the token shares are paid in (the reward payer's); 18 when unset. */
   payDecimals?: number | null;
   readGraceMs?: number;
   now?: () => Date;
@@ -176,7 +144,6 @@ export class DistributionService {
       FROM campaigns.distribution_standings WHERE campaign_id = ${campaignId} ORDER BY account_id`;
   }
 
-  /** Reads one account's equity and keeps its standing; an account already read is left as it is. */
   private async readAccount(run: RunRow, accountId: string): Promise<void> {
     const answer = this.equity ? await this.equity.equity(accountId, run.equity_asset) : { unread: 'campaigns.equity_unread' };
     if ('unread' in answer) {
@@ -199,10 +166,6 @@ export class DistributionService {
         WHERE campaigns.distribution_standings.standing = 'unread'`;
   }
 
-  /**
-   * Takes the snapshot, or resumes it: reads every account not read yet, and once none is waiting writes every share in
-   * one transaction. Returns the run as it stands. Refuses `campaigns.snapshot_not_due` before the snapshot time.
-   */
   async run(campaignId: string, by?: { actor: string; reason: string }): Promise<DistributionRun> {
     const row = await this.row(campaignId);
     if (by) {
@@ -229,7 +192,6 @@ export class DistributionService {
         if (standing === undefined || standing === 'unread') await this.readAccount(run, account_id);
       }
       const waiting = (await this.standings(row.id)).filter((s) => s.standing === 'unread');
-      // The wait runs from when the run began reading, which is never before the snapshot time.
       if (waiting.length > 0 && now.getTime() < run.started_at.getTime() + this.readGraceMs) return this.summary(run);
       const keys = await this.owe(row, run);
       for (const key of keys) await this.attemptOwe(key);
@@ -238,7 +200,6 @@ export class DistributionService {
     return this.summary(run);
   }
 
-  /** Writes every share and marks the run owed, in one transaction; returns the keys written (none when already owed). */
   private owe(row: DistributionRow, run: RunRow): Promise<string[]> {
     return transaction(this.sql, async (tx) => {
       await tx`SELECT 1 FROM campaigns.campaigns WHERE id = ${row.id} FOR UPDATE`;
@@ -311,12 +272,6 @@ export class DistributionService {
     };
   }
 
-  /**
-   * The operator's view of one airdrop's plan (J-campaigns-19 #5 #6): the run as it stands and every account at its
-   * snapshot (counted with its equity and share, excluded for a negative equity, or named and held out with the venue's
-   * code), each share's reward state and, once paid, its chain transaction. Before the run starts it is `not_started`
-   * with no accounts. Read only.
-   */
   async plan(campaignId: string): Promise<DistributionPlan> {
     const row = await this.row(campaignId);
     const run = await this.runRow(row.id);
@@ -357,7 +312,6 @@ export class DistributionService {
       sharesTotal: run.shares_total === null ? null : formatAmount(parseAmount(run.shares_total)),
       accounts: accounts.map((a) => ({
         accountId: a.account_id,
-        // An account not answered yet is waiting while the run reads; once the run is owed it was held out.
         standing: a.standing === 'unread' ? (run.state === 'owed' ? 'held_out' : 'waiting') : a.standing,
         equity: a.equity === null ? null : formatAmount(parseAmount(a.equity)),
         equityAsOf: a.as_of ? a.as_of.toISOString() : null,
@@ -371,7 +325,6 @@ export class DistributionService {
     };
   }
 
-  /** One pass over every airdrop whose snapshot time has passed and whose run is not owed. One failing never stops the others. */
   async tick(): Promise<void> {
     const now = this.now();
     const rows = await this.sql<{ id: string }[]>`
@@ -390,11 +343,6 @@ export class DistributionService {
     }
   }
 
-  /**
-   * The caller's own distributions, newest snapshot first: each airdrop they joined, how they stood at its snapshot, their
-   * share and, once paid, the chain transaction that paid it. Dividends refuse `owner.decision` naming the question. In
-   * the caller's own request their connected wallet is noted on their open shares, which are paid to it.
-   */
   async mine(input: { accountId: string; kind: DistributionKind; forwarded?: Record<string, string> }): Promise<DistributionsMine> {
     if (input.kind === 'dividend') throw new CampaignsError('owner.decision', DIVIDEND_OWNER_QUESTION);
     await this.payTo(input.accountId, input.forwarded ?? {});
@@ -431,7 +379,6 @@ export class DistributionService {
         AND p.created_at <= (c.distribution->>'snapshotAt')::timestamptz
       ORDER BY (c.distribution->>'snapshotAt')::timestamptz DESC, c.id`;
     const records: DistributionRecord[] = rows.map((r) => {
-      // An account still being read, or a run not owed yet, shows as waiting; an unread one past the run shows held out.
       const standing: DistributionRecord['standing'] =
         r.standing === null || (r.standing === 'unread' && r.run_state !== 'owed')
           ? 'waiting'

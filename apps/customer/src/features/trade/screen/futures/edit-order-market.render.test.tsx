@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// A resting order is edited on its own contract's tick and lot, whatever contract the desk shows: with the
-// chart on BTC-PERP (tick 1, lot 0.0001), an ETH-PERP order at 2990 for 0.05 takes a new price of 2990.5 (ETH-PERP's
-// tick 0.1) and a new amount of 0.051 (ETH-PERP's lot 0.001). Read from the order's own figures, the fields would allow
-// no decimal on the price and two on the amount.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
