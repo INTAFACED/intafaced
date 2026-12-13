@@ -15,7 +15,7 @@ import { useActivityReading, type Part } from './activity-reading';
 import {
   coinOf,
   isHeld,
-  keepLine,
+  inAsset,
   fillParts,
   orderLines,
   typeOf,
@@ -104,7 +104,7 @@ function Sources({
   const { venueName, parts, asked, lines: all, bank, retry } = useActivityReading({ status, chainId, filters, source, includeOrders });
   const { wallet: walletPart, venue: venuePart, partner: partnerPart } = parts;
   const partner = partnerPart.state === 'read' ? partnerPart.lines : [];
-  const shown = all.filter((line) => keepLine(line, filters, timeZone, asset, titleOf(line, t)));
+  const shown = all.filter((line) => inAsset(line, asset));
   const narrowed = asset !== null || hasFilters({ ...filters, sort: 'desc' });
   const anyReading = asked.some((part) => part.state === 'reading');
   const refusal = asked.find((part): part is Extract<Part, { state: 'refused' }> => part.state === 'refused') ?? null;

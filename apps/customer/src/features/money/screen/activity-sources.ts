@@ -2,11 +2,8 @@ import { formatUnits } from 'viem';
 import { isVenueOrderStatus, type VenueOrderStatus } from '@intafaced/venue-contracts';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ActivityItem } from '../../../data/activity';
-import type { Preferences } from '../../../shared/preferences';
 import { collateralPar } from './standing';
-import { ADDRESS_MIN, inRange, type ActivityFilters, type LineType } from './activity-filter';
-
-type Zone = Preferences['timeZone'];
+import type { LineType } from './activity-filter';
 
 export type SourceKind = 'wallet' | 'venue' | 'partner';
 export type LineKind =
@@ -608,28 +605,13 @@ export function oneList(lines: readonly SourceLine[], sort: 'desc' | 'asc' = 'de
 export const WALLET_ACCOUNT = 'source:wallet';
 export const VENUE_ACCOUNT = 'source:venue';
 
-export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset: string | null, words: string): boolean {
-  if (
-    asset &&
-    line.asset !== asset &&
-    !(line.detail?.kind === 'trade' && line.detail.quote.asset === asset) &&
-    !(line.detail?.kind === 'order' && (line.detail.base === asset || line.detail.quote === asset))
-  )
-    return false;
-  if (f.dir !== 'all' && line.direction !== f.dir) return false;
-  if (!inRange(line.at, f, zone)) return false;
-  if (f.hasNote && !line.entry?.noted) return false;
-  if (f.type && typeOf(line.kind) !== f.type) return false;
-  if (f.accountId && line.source !== accountSource(f.accountId)) return false;
-  if (/^\d{4}$/.test(f.year) && new Date(line.at).getUTCFullYear() !== Number(f.year)) return false;
-  const address = f.address.trim().toLowerCase();
-  if (address.length >= ADDRESS_MIN && !(line.direction === 'out' && line.counterparty?.includes(address))) return false;
-  const needle = f.q.trim().toLowerCase();
-  if (!needle) return true;
-  const hay = [words, line.asset, line.amount, line.ref, line.sourceName, line.detail?.kind === 'space' ? line.detail.name : '']
-    .join(' ')
-    .toLowerCase();
-  return needle.split(/\s+/).every((word) => hay.includes(word));
+export function inAsset(line: SourceLine, asset: string | null): boolean {
+  return (
+    !asset ||
+    line.asset === asset ||
+    (line.detail?.kind === 'trade' && line.detail.quote.asset === asset) ||
+    (line.detail?.kind === 'order' && (line.detail.base === asset || line.detail.quote === asset))
+  );
 }
 
 function accountSource(accountId: string): SourceKind {
