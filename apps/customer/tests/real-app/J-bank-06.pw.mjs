@@ -926,9 +926,9 @@ test(`${J} #6 the notification choices on the rules page are the account's own, 
     '/notifications?view=settings',
   );
 
-  // A channel switched in the account's settings reads back here as switched. On a stack with no delivery vendor every
-  // channel but the inbox is not connected: the switch is still stored, and the page says nothing is sent there.
-  const free = orders.find((row) => !row.locked && row.channel !== 'in_app') ?? orders[0];
+  // A channel switched in the account's settings reads back here as switched.
+  const free = orders.find((row) => !row.locked && sends(row));
+  if (!free) throw new Error(`${J} #6: no orders channel both sends and can be switched, so a change could not show on the page`);
   const flipped = await notify.mutate('notify.setCategoryPref', {
     category: 'orders',
     channel: free.channel,
@@ -940,6 +940,7 @@ test(`${J} #6 the notification choices on the rules page are the account's own, 
   expect(after.find((row) => row.channel === free.channel).enabled).toBe(!free.enabled);
   await page.reload();
   await shown(after);
+  await expect(page.getByTestId(`rules-choice-${free.channel}`)).toHaveAttribute('data-enabled', String(!free.enabled));
   await notify.mutate('notify.setCategoryPref', {
     category: 'orders',
     channel: free.channel,
