@@ -9,5 +9,5 @@ export { primarySymbolFor } from '../../../data/derive';
 
 export { isHiddenPath } from '../../../app/feature-registry';
 export { coinHref, defaultDeskPair } from '../../../app/navigation';
-export { navigate } from '../../../app/location';
+export { navigate, useLocation } from '../../../app/location';
 export { manualMoveKey, payRefusal, venueFigures } from '../../home';

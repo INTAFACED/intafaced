@@ -47,7 +47,7 @@ import { clockTime } from '../../../shared/time';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { WhereAllocation } from './WhereAllocation';
 import { WhereHoldingsChange } from './WhereHoldingsChange';
-import { isHiddenPath, navigate, refusalCopy } from './deps';
+import { isHiddenPath, navigate, refusalCopy, useLocation } from './deps';
 import { buyHref } from './links';
 import { balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
@@ -100,29 +100,21 @@ function Sources({
 }) {
   const { t } = whereCopy.useCopy();
   const owner = useTradingAddress();
-  const [withdrawOpen, setWithdrawOpen] = useState(() => new URLSearchParams(location.search).get('withdraw') === 'partner');
-  const [whereOpen, setWhereOpen] = useState(() => new URLSearchParams(location.search).get('where') === WHERE_ALL);
+  const address = new URLSearchParams(useLocation().split('?')[1] ?? '');
+  const withdrawOpen = address.get('withdraw') === 'partner';
+  const whereOpen = address.get('where') === WHERE_ALL && !withdrawOpen;
   const [moving, setMoving] = useState<MoveStart | null>(onLeaveMove ? 'deposit' : null);
   const closeMove = () => {
     setMoving(null);
     onLeaveMove?.();
   };
-  const openWithdraw = () => {
-    setWhereOpen(false);
-    setWithdrawOpen(true);
-    navigate('/money?withdraw=partner');
-  };
+  const openWithdraw = () => navigate('/money?withdraw=partner');
   const closeWithdraw = () => {
-    setWithdrawOpen(false);
-    navigate('/money');
+    if (addressSays('withdraw', 'partner')) navigate('/money');
   };
-  const openWhere = () => {
-    setWhereOpen(true);
-    navigate(`/money?where=${WHERE_ALL}`);
-  };
+  const openWhere = () => navigate(`/money?where=${WHERE_ALL}`);
   const closeWhere = () => {
-    setWhereOpen(false);
-    if (new URLSearchParams(location.search).get('where') === WHERE_ALL) navigate('/money');
+    if (addressSays('where', WHERE_ALL)) navigate('/money');
   };
   const where = { open: whereOpen, onOpen: openWhere, onClose: closeWhere };
   return (
@@ -152,6 +144,8 @@ function Sources({
 }
 
 const WHERE_ALL = 'all';
+
+const addressSays = (key: string, value: string) => new URLSearchParams(location.search).get(key) === value;
 
 type Where = { open: boolean; onOpen: () => void; onClose: () => void };
 

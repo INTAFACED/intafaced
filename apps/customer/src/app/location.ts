@@ -39,8 +39,9 @@ const subscribe = (listener: () => void) => {
   window.addEventListener('popstate', listener);
   return () => window.removeEventListener('popstate', listener);
 };
+const here = () => location.pathname + location.search;
 export function useLocation() {
-  return useSyncExternalStore(subscribe, () => location.pathname + location.search);
+  return useSyncExternalStore(subscribe, here, here);
 }
 
 const subscribeReturnLocation = (listener: () => void) => {

@@ -3,6 +3,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { walletSection } from './wallet-page.mjs';
+import { openWhere } from './money-where.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { api, journeyState, restartService, stackUrl, startService, stopService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
@@ -1016,8 +1017,10 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
   });
   await signIn(page, who);
 
-  // Money, through the menu: its wallet panel offers the person's own wallet by name, and connecting it asks no passkey.
+  // Money, through the menu: its wallet panel, one tap away in "Where your money sits", offers the person's own wallet by
+  // name, and connecting it asks no passkey.
   await page.getByRole('link', { name: 'Money', exact: true }).first().click();
+  await openWhere(page);
   const wallet = page.getByTestId('venue-wallet').first();
   const connect = wallet.getByRole('button', { name: `Connect ${ANNOUNCED}`, exact: true });
   await expect(connect).toBeVisible({ timeout: 30_000 });
