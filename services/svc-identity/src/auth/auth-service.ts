@@ -88,6 +88,7 @@ import { assertNotSecurityLocked } from './security-lock.js';
 import { assertLeavesAWayIn, lockedSigninMethods, startWalletChallenge, walletSigninAccount, type WalletConfig } from './signin-methods.js';
 import {
   accountHasSecondFactor,
+  assertFactorAddOpen,
   assertMayAddFactor,
   assertMayRemoveFactor,
   checkMayAddFactor,
@@ -2459,7 +2460,7 @@ export class AuthService {
     const rows = TotpEnrolUserRow.array().parse(await this.sql`SELECT email, totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    await assertNotSecurityLocked(this.sql, userId);
+    await assertFactorAddOpen(this.sql, userId);
     checkMayAddFactor({ totp_secret: user.totp_secret, webauthn_creds: user.webauthn_creds }, actor);
     if (user.totp_secret) throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
     const secret = generateSecret();
@@ -2518,7 +2519,7 @@ export class AuthService {
     );
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    await assertNotSecurityLocked(this.sql, userId);
+    await assertFactorAddOpen(this.sql, userId);
     checkMayAddFactor(user, actor);
     const existing = asCredentialList(user.webauthn_creds);
     const challenge = generateChallenge();

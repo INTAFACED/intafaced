@@ -31,32 +31,13 @@ import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
 import { ApiKeysCallLog } from './ApiKeysCallLog';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { navigate } from '../../app/location';
+import { ApiKeyCreateSheet } from './ApiKeyCreate';
 
-export function KeySafety() {
-  const { t } = copy.useCopy();
-  return (
-    <section data-testid="security__card" aria-labelledby="api-keys-safety">
-      <h2 id="api-keys-safety">{t('safetyTitle')}</h2>
-      <ul>
-        <li>{t('safetyOnePurpose')}</li>
-        <li>{t('safetyLeast')}</li>
-        <li>{t('safetySource')}</li>
-        <li>{t('safetyIps')}</li>
-        <li>{t('safetyAgents')}</li>
-        <li>{t('safetyWithdraw')}</li>
-      </ul>
-      <p>
-        <a className="lt-link lt-link-alone" href="/developers/permissions">
-          {t('permissionsTableLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-        </a>
-      </p>
-      <p>
-        <a className="lt-link lt-link-alone" href="/developers/idempotency">
-          {t('idempotencyGuideLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-        </a>
-      </p>
-    </section>
-  );
+export type ApiKeysPart = 'create';
+
+export function apiKeysPart(search: string): ApiKeysPart | undefined {
+  return new URLSearchParams(search).get('at') === 'create' ? 'create' : undefined;
 }
 
 const SAFETY: readonly [ApiKeysPlainKey, IconName][] = [
@@ -218,7 +199,7 @@ function StateWord({ apiKey, state }: { apiKey: ApiKeyRecord; state: ReturnType<
   return <StatusWord tone={state === 'stateActive' ? 'done' : 'plain'}>{t(state)}</StatusWord>;
 }
 
-export function ApiKeys() {
+export function ApiKeys({ part }: { part?: ApiKeysPart } = {}) {
   const { t, languageFor, requestedLocale } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readDeveloperKeys(api, signal), `developer-keys:${userId}`);
@@ -429,9 +410,9 @@ export function ApiKeys() {
                           <td>
                             {!key.revoked && (
                               <span className="app-keys__acts">
-                                <a className="app-door" href={`/uc/safe/api-keys/${key.id}`}>
+                                <Key variant="quiet" href={`/uc/safe/api-keys/${key.id}`}>
                                   {t('rotate')}
-                                </a>
+                                </Key>
                                 <Key
                                   variant="quiet"
                                   aria-disabled={sheet !== null || undefined}
@@ -509,6 +490,7 @@ export function ApiKeys() {
           </Grid>
         </div>
         {sheet && <RevokeSheet sheet={sheet} onClose={() => !sheet.busy && setSheet(null)} onSubmit={(reason) => void revoke(reason)} />}
+        {part === 'create' && <ApiKeyCreateSheet onClose={() => navigate('/uc/safe/api-keys')} />}
       </AppScope>
     </div>
   );

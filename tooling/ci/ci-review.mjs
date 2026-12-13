@@ -22,7 +22,7 @@ import { drawnImages, lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
-import { isBudgetResponse, budgetLine, titleFor } from './api-budget.mjs';
+import { isBudgetResponse, budgetLine, runGh, titleFor } from './api-budget.mjs';
 import { fetchFailure } from './api-count.mjs';
 import { githubFetch } from './github-fetch.mjs';
 
@@ -1781,10 +1781,7 @@ async function cmdPremise(number, head) {
     try {
       return {
         status: 200,
-        text: execFileSync('gh', ['api', path.slice(1), '-H', `accept: ${accept}`, '--allow-escape-sequences'], {
-          encoding: 'utf8',
-          maxBuffer: 256 * 1024 * 1024,
-        }),
+        text: runGh(['api', path.slice(1), '-H', `accept: ${accept}`, '--allow-escape-sequences']),
       };
     } catch (e) {
       return { status: Number(/HTTP (\d{3})/.exec(String(e.stderr))?.[1] ?? 0), text: '' };
