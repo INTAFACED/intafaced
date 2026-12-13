@@ -112,6 +112,11 @@ describe('a wallet that is not remembered', () => {
 });
 
 describe('a wallet connected while the browser blocks storage', () => {
+  const forgetWalletAnEarlierTestLeftInThePage = async () => {
+    if (host.querySelector('[data-wallet="restoring"]')) await act(async () => answer([]));
+  };
+  // Catches: /wallet (app Shell) and /dex (Web3 Shell) each mount a WalletProvider, so a person whose browser blocks
+  // storage lost the wallet moving between them and Swap stayed off (J-dex-protocol-02 #1); only a remount shows it.
   it('is still connected in the next room that mounts its own provider, until it is disconnected', async () => {
     const own = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
     Object.defineProperty(globalThis, 'sessionStorage', {
@@ -123,8 +128,7 @@ describe('a wallet connected while the browser blocks storage', () => {
     try {
       installed(slowWallet());
       await render();
-      // A wallet an earlier test connected is still remembered in this page: its restore is answered as gone first.
-      if (host.querySelector('[data-wallet="restoring"]')) await act(async () => answer([]));
+      await forgetWalletAnEarlierTestLeftInThePage();
       await act(async () => connectButton()?.click());
       expect(shownAddress()).toBe(ADDR);
       act(() => root.unmount());

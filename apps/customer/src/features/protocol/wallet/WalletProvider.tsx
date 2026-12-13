@@ -30,19 +30,17 @@ import {
 
 export const RESTORE_TIMEOUT_MS = 5_000;
 const REMEMBER_KEY = 'if.web3.wallet';
-// The page's own copy, read only when the browser's storage is blocked: a room that mounts its own provider (the app
-// Shell's and the Web3 Shell's are two) still finds the wallet connected in the room before it, until a reload.
-let rememberedInPage: string | null = null;
+let rememberedInPageForBlockedStorage: string | null = null;
 function remembered(store: Pick<Storage, 'getItem'> | undefined): string | null {
-  if (!store) return rememberedInPage;
+  if (!store) return rememberedInPageForBlockedStorage;
   try {
     return store.getItem(REMEMBER_KEY);
   } catch {
-    return rememberedInPage;
+    return rememberedInPageForBlockedStorage;
   }
 }
 function remember(store: Pick<Storage, 'setItem' | 'removeItem'> | undefined, rdns: string | null) {
-  rememberedInPage = rdns;
+  rememberedInPageForBlockedStorage = rdns;
   try {
     if (rdns) store?.setItem(REMEMBER_KEY, rdns);
     else store?.removeItem(REMEMBER_KEY);
