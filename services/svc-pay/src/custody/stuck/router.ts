@@ -21,14 +21,9 @@ import {
   thresholdViewSchema,
 } from './schemas.js';
 import type { CustodyStuckService } from './service.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyStuckToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyStuckToTrpcError);
 
 export function createCustodyStuckRouters(
   founder: ReturnType<typeof founderProcedure>,
