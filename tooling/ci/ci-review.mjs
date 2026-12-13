@@ -878,7 +878,7 @@ export const REVIEW_TIERS = {
   'test-signal': { name: 'test-signal', effort: 'low', maxTurns: 10, maxBudget: 1 },
   'ui-room': { name: 'ui-room', effort: 'low', maxTurns: 18, maxBudget: 3 },
   standard: { name: 'standard', effort: 'medium', maxTurns: 18, maxBudget: 2 },
-  deep: { name: 'deep', effort: 'medium', maxTurns: 30, maxBudget: 10 },
+  deep: { name: 'deep', effort: 'medium', maxTurns: 40, maxBudget: 15 },
 };
 
 export const HIGH_RISK_PATH =
@@ -903,12 +903,12 @@ export function reviewTier({ files, diff = '', hasTests = false }) {
   const highRisk = list.some((f) => HIGH_RISK_PATH.test(f));
   const delTest = deletedTestFile(diff);
   const cited = citedOwnerItems(diff).length > 0 || citedRows(diff).length > 0;
-  if (gate || highRisk || delTest || cited) return REVIEW_TIERS.deep;
-  const room = list.some(drawsRoom);
   const judged = list.some(judgedFile);
-  if (!hasTests && !judged && list.every((f) => SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS.skip;
-  if (!hasTests && !room && !judged && list.every((f) => DOC_ONLY_PATH.test(f) || SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS['docs-only'];
-  if (!hasTests && !judged && list.every((f) => UNIT_TEST_FILE.test(f))) return REVIEW_TIERS['test-signal'];
+  if (gate || highRisk || delTest || cited || hasTests || judged) return REVIEW_TIERS.deep;
+  const room = list.some(drawsRoom);
+  if (list.every((f) => SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS.skip;
+  if (!room && list.every((f) => DOC_ONLY_PATH.test(f) || SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS['docs-only'];
+  if (list.every((f) => UNIT_TEST_FILE.test(f))) return REVIEW_TIERS['test-signal'];
   if (room) return REVIEW_TIERS['ui-room'];
   return REVIEW_TIERS.standard;
 }

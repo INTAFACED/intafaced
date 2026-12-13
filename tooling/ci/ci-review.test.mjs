@@ -1435,6 +1435,8 @@ test('every reviewer call reads only the default branch checkout, with Read, Gre
   assert.equal(reviewTier({ files: ['services/svc-ledger/src/x.ts'] }).name, 'deep');
   assert.equal(reviewTier({ files: ['packages/ledger-client/src/x.ts'] }).name, 'deep');
   assert.equal(reviewTier({ files: ['crates/svc-dex/src/lib.rs'] }).name, 'deep');
+  assert.equal(reviewTier({ files: ['apps/customer/tests/real-app/x.pw.mjs'], hasTests: true }).name, 'deep');
+  assert.equal(reviewTier({ files: ['apps/customer/tests/real-app/x.pw.mjs'] }).name, 'deep');
   assert.equal(reviewTier({ files: [] }).name, 'deep');
   assert.equal(reviewTier({ files: ['apps/customer/src/features/home/Home.tsx'] }).name, 'ui-room');
   assert.equal(reviewTier({ files: ['services/svc-ws/src/hub.test.ts'] }).name, 'test-signal');

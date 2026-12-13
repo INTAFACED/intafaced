@@ -240,8 +240,8 @@ jobs:
             *) echo "::error::disallowed review tier: $REVIEW_TIER"; exit 1 ;;
           esac
           REVIEW_EFFORT="$(cat "$dir/effort.txt" 2>/dev/null || echo medium)"
-          REVIEW_MAX_TURNS="$(cat "$dir/max-turns.txt" 2>/dev/null || echo 30)"
-          REVIEW_MAX_BUDGET="$(cat "$dir/max-budget.txt" 2>/dev/null || echo 10)"
+          REVIEW_MAX_TURNS="$(cat "$dir/max-turns.txt" 2>/dev/null || echo 40)"
+          REVIEW_MAX_BUDGET="$(cat "$dir/max-budget.txt" 2>/dev/null || echo 15)"
           case "$REVIEW_EFFORT" in low|medium|high) ;; *) echo "::error::disallowed review effort: $REVIEW_EFFORT"; exit 1;; esac
           [ "$REVIEW_MAX_TURNS" -ge 1 ] && [ "$REVIEW_MAX_TURNS" -le 40 ] || { echo "::error::review max-turns out of range: $REVIEW_MAX_TURNS"; exit 1; }
           [ "$REVIEW_MAX_BUDGET" -ge 1 ] && [ "$REVIEW_MAX_BUDGET" -le 15 ] || { echo "::error::review max-budget out of range: $REVIEW_MAX_BUDGET"; exit 1; }
