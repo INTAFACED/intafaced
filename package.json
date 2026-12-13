@@ -81,6 +81,7 @@
     "db:check": "node tooling/ci/migration-check.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,mjs,js,md,json,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,mjs,js,md,json,yml,yaml}\"",
+    "formal:check": "node tooling/formal/run-tlc.mjs",
     "fuzz:desk": "node tooling/fuzz/desk-fuzzer.mjs",
     "frontend:preflight": "node tooling/frontend/preflight.mjs",
     "frontend:residual": "node tooling/frontend/residual-print.mjs",
