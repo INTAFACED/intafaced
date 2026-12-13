@@ -33,6 +33,8 @@ export function registerTestReferenceDoor(
   });
 }
 
+const inlineSchema1 = z.object({ pair: z.string().regex(PAIR), price: z.string().max(40).nullable() }).strict();
+
 export function answerTestReferenceDoor(
   source: LocalTestReferencePrices | undefined,
   body: unknown,
@@ -44,10 +46,7 @@ export function answerTestReferenceDoor(
       body: { error: 'test_reference.door_closed', message: 'the TEST reference door is closed: LOCAL_TEST_P2P_REFERENCE_DOOR is not on' },
     };
   }
-  const parsed = z
-    .object({ pair: z.string().regex(PAIR), price: z.string().max(40).nullable() })
-    .strict()
-    .safeParse(body);
+  const parsed = inlineSchema1.safeParse(body);
   let price: Amount | null = null;
   if (parsed.success && parsed.data.price !== null) {
     try {

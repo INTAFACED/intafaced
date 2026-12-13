@@ -221,6 +221,54 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   assert.equal(provenPlusProduct.gatesMode, 'fast');
   assert.equal(provenPlusProduct.toolingMode, 'skip');
 
+  const gardenAllowlistPr = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h4c',
+        parent: 'p0',
+        files: ['tooling/lint/oxlint-plugin-garden/legacy-inline-schema-compile-allowlist.json', 'apps/customer/src/a.ts'],
+        prInfo: okToolingPr,
+        movedFiles: ['services/svc-notify/src/x.ts'],
+        toolingMovedFiles: ['services/svc-notify/src/x.ts'],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/lint/oxlint-plugin-garden/legacy-inline-schema-compile-allowlist.json', 'apps/customer/src/a.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+    toolingTarget: { mode: 'targeted', files: ['tooling/lint/oxlint-plugin-garden/theo-rules.test.mjs'] },
+  });
+  assert.equal(gardenAllowlistPr.testsMode, 'reuse');
+  assert.equal(gardenAllowlistPr.buildMode, 'reuse');
+  assert.equal(gardenAllowlistPr.gatesMode, 'fast');
+  assert.equal(gardenAllowlistPr.toolingMode, 'skip');
+
+  const lintRuleEdit = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h4d',
+        parent: 'p0',
+        files: ['tooling/lint/oxlint-plugin-garden/copy-rules.js'],
+        prInfo: okToolingPr,
+        movedFiles: [],
+        toolingMovedFiles: [],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/lint/oxlint-plugin-garden/copy-rules.js'],
+    classification: { full: false, affected: true, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+  });
+  assert.equal(lintRuleEdit.testsMode, 'fallback');
+
   const twoToolingPrs = evaluateClosure({
     baseSha: 'p0',
     commits: [

@@ -5,6 +5,7 @@ import type { KeyBuckets } from './rate-bucket.js';
 
 const RATE_COSTS_PATH = '/api/edge/rate-limits/costs' as const;
 const KEY_USAGE_PATH = '/api/edge/rate-limits/keys/:keyId/usage' as const;
+const ACCOUNT_USAGE_PATH = '/api/edge/rate-limits/usage' as const;
 
 const KEY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -32,18 +33,23 @@ export function registerRateLimitsDoor(app: FastifyInstance, deps: RateLimitsDoo
       .send({ asOf: new Date(clock()).toISOString(), costs: deps.costs, edgeLimit: deps.edgeLimit }),
   );
 
-  app.get<{ Params: { keyId: string } }>(KEY_USAGE_PATH, async (req, reply) => {
-    let principal: Principal;
+  async function signedIn(header: string | undefined, words: string): Promise<Principal | { refused: AuthError }> {
     try {
-      const token = bearer(req.headers.authorization);
-      if (!token) throw new AuthError('Sign in to read a key’s usage', 'token.invalid');
-      principal = await verifyAccessToken(token, deps.tokens);
+      const token = bearer(header);
+      if (!token) throw new AuthError(words, 'token.invalid');
+      const principal = await verifyAccessToken(token, deps.tokens);
       await deps.sessionLive(principal);
+      return principal;
     } catch (err) {
-      if (err instanceof AuthError) {
-        return reply.code(401).header('cache-control', 'no-store').send({ error: err.message, code: err.code });
-      }
+      if (err instanceof AuthError) return { refused: err };
       throw err;
+    }
+  }
+
+  app.get<{ Params: { keyId: string } }>(KEY_USAGE_PATH, async (req, reply) => {
+    const principal = await signedIn(req.headers.authorization, 'Sign in to read a key’s usage');
+    if ('refused' in principal) {
+      return reply.code(401).header('cache-control', 'no-store').send({ error: principal.refused.message, code: principal.refused.code });
     }
     const keyId = req.params.keyId.toLowerCase();
     if (!KEY_ID.test(keyId)) {
@@ -53,5 +59,13 @@ export function registerRateLimitsDoor(app: FastifyInstance, deps: RateLimitsDoo
       .code(200)
       .header('cache-control', 'no-store')
       .send(deps.buckets.usage(keyId, principal.userId, clock()));
+  });
+
+  app.get(ACCOUNT_USAGE_PATH, async (req, reply) => {
+    const principal = await signedIn(req.headers.authorization, 'Sign in to read your keys’ usage');
+    if ('refused' in principal) {
+      return reply.code(401).header('cache-control', 'no-store').send({ error: principal.refused.message, code: principal.refused.code });
+    }
+    return reply.code(200).header('cache-control', 'no-store').send(deps.buckets.accountUsage(principal.userId, clock()));
   });
 }

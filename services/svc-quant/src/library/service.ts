@@ -57,12 +57,12 @@ export interface RealismChecklist {
   readonly items: readonly string[];
 }
 
+const inlineSchema1 = z.object({ version: z.string().trim().min(1), items: z.array(z.string().trim().min(1)).min(1) });
+
 export function parseRealismChecklist(raw: string | undefined): RealismChecklist | null {
   if (!raw?.trim()) return null;
   try {
-    const parsed = z
-      .object({ version: z.string().trim().min(1), items: z.array(z.string().trim().min(1)).min(1) })
-      .safeParse(JSON.parse(raw));
+    const parsed = inlineSchema1.safeParse(JSON.parse(raw));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;

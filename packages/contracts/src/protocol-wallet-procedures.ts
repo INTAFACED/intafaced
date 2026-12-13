@@ -52,6 +52,7 @@ import {
   protocolEmbeddedWalletSpendOutputSchema,
   protocolEmbeddedWalletCreateOutputSchema,
   protocolEmbeddedWalletStatusOutputSchema,
+  protocolTestGiftStatusOutputSchema,
   WALLET_NODE_DOWN,
   WALLET_NODE_NO_WALLET,
   WALLET_NODE_UNSET,
@@ -726,6 +727,18 @@ export const PROTOCOL_EMBEDDED_WALLET_SPEND = defineProcedure({
   ],
 });
 
+export const PROTOCOL_TEST_GIFT_STATUS = defineProcedure({
+  ...base,
+  name: 'protocol.testGift.status',
+  kind: 'query',
+  path: 'testGift.status',
+  access: PERSON,
+  refusals: join(),
+  input: NO_INPUT,
+  output: protocolTestGiftStatusOutputSchema,
+  samples: [{ verdict: 'accept' }],
+});
+
 export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_WALLET_SESSION_CHALLENGE,
   PROTOCOL_WALLET_SESSION_OPEN,
@@ -765,4 +778,5 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
+  PROTOCOL_TEST_GIFT_STATUS,
 ] as const;

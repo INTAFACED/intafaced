@@ -10,11 +10,13 @@ export interface DayLines {
 
 const NONE: Record<string, never> = {};
 
+export const readsVenueDay = (entry: Entry): boolean => isPerp(entry) || entry.market.venue === true;
+
 export function useDayLines(entries: readonly Entry[]): DayLines {
-  const spotSymbols = useMemo(() => entries.filter((entry) => !isPerp(entry)).map((entry) => entry.market.symbol), [entries]);
-  const perpSymbols = useMemo(() => entries.filter(isPerp).map((entry) => entry.market.symbol), [entries]);
+  const spotSymbols = useMemo(() => entries.filter((entry) => !readsVenueDay(entry)).map((entry) => entry.market.symbol), [entries]);
+  const venueSymbols = useMemo(() => entries.filter(readsVenueDay).map((entry) => entry.market.symbol), [entries]);
   const spot = useSparklines(spotSymbols);
-  const venue = useVenueDays(perpSymbols);
+  const venue = useVenueDays(venueSymbols);
   return useMemo(() => {
     const spotLines = spot.status === 'ready' ? spot.data : NONE;
     const days = venue.status === 'ready' ? venue.data : NONE;
@@ -25,7 +27,7 @@ export function useDayLines(entries: readonly Entry[]): DayLines {
 }
 
 export function withDayRange(entry: Entry, days: Record<string, VenueDay>): Entry {
-  const day = entry.perp ? days[entry.market.symbol] : undefined;
+  const day = readsVenueDay(entry) ? days[entry.market.symbol] : undefined;
   const ticker = entry.ticker;
   if (!day || !ticker || (ticker.high24h != null && ticker.low24h != null)) return entry;
   return { ...entry, ticker: { ...ticker, high24h: ticker.high24h ?? day.high, low24h: ticker.low24h ?? day.low } };

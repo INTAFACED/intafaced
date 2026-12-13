@@ -22,6 +22,13 @@ import {
 } from '@intafaced/contracts/pay-submerchant-permission-procedures';
 import { Stamp } from '../../shared/Stamp';
 
+const inlineSchema1 = z.object({
+  parentMerchantId: s.id,
+  userId: z.string().min(1).max(128),
+  pricing: z.object({ feeBps: z.number().int().min(0).max(10_000) }),
+  settlingParty: z.literal('self'),
+});
+
 export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
   const merchantId = pay.authority!.merchantId;
   const [node, setNode] = useState(merchantId);
@@ -160,12 +167,7 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
                   pricing: { feeBps: feeBps === '' ? undefined : Number(feeBps) },
                   settlingParty: 'self',
                 },
-                z.object({
-                  parentMerchantId: s.id,
-                  userId: z.string().min(1).max(128),
-                  pricing: z.object({ feeBps: z.number().int().min(0).max(10_000) }),
-                  settlingParty: z.literal('self'),
-                }),
+                inlineSchema1,
                 'pay:write',
                 'submerchant-create',
               )
@@ -182,6 +184,13 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
     </div>
   );
 }
+const inlineSchema2 = z.object({
+  granteeMerchantId: s.id,
+  subjectMerchantId: s.id,
+  area: areaSchema,
+  reason: z.string().trim().min(3).max(500),
+});
+
 export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
   const merchantId = pay.authority!.merchantId;
   const [subjectDraft, setSubjectDraft] = useState(merchantId);
@@ -307,12 +316,7 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
                     pay,
                     action === 'grant' ? PAY_SUBMERCHANT_PERMISSION_GRANT : PAY_SUBMERCHANT_PERMISSION_REVOKE,
                     input,
-                    z.object({
-                      granteeMerchantId: s.id,
-                      subjectMerchantId: s.id,
-                      area: areaSchema,
-                      reason: z.string().trim().min(3).max(500),
-                    }),
+                    inlineSchema2,
                     'pay:write',
                     `permission:${subject}:${grantee}:${area}`,
                   )

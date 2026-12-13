@@ -75,8 +75,8 @@ function positive(raw: string): bigint {
   let value: bigint;
   try {
     value = parseAmount(raw);
-  } catch {
-    throw new MerchantOpsError('pay.price_amount_invalid', 'bad_request');
+  } catch (cause) {
+    throw new MerchantOpsError('pay.price_amount_invalid', 'bad_request', { cause });
   }
   if (value <= 0n) throw new MerchantOpsError('pay.price_amount_invalid', 'bad_request');
   return value;

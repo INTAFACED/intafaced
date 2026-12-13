@@ -93,12 +93,16 @@ export interface VenueRow extends VenueBalanceRow {
 
 const isZero = (decimal: string) => !/[1-9]/.test(decimal);
 
-export function venueRows(balances: VenueBalanceRow[], orders: VenueOrderLock[]): VenueRow[] {
+export function venueRows(
+  balances: VenueBalanceRow[],
+  orders: VenueOrderLock[],
+  summary?: { asset: string; withdrawable?: string } | null,
+): VenueRow[] {
   return balances
     .filter((row) => !isZero(row.total))
     .map(({ lockedBy, ...row }) => ({
       ...row,
-      withdrawable: row.free,
+      withdrawable: summary?.asset === row.asset && summary.withdrawable !== undefined ? summary.withdrawable : row.free,
       split: lockedBy
         ? {
             inOrders: lockedBy.inOrders,

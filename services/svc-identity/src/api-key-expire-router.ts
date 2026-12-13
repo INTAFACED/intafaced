@@ -6,11 +6,14 @@ import { optionalFactorProof, type ApiKeyFactorGate } from './auth/api-key-fresh
 import { expireApiKey, ExpireApiKeyError } from './auth/expire-api-key.js';
 import { userCopy } from './user-copy.js';
 
+const inlineSchema1 = z.object({ keyId: z.string().guid(), expiresAt: z.string(), factorProof: optionalFactorProof });
+const inlineSchema2 = z.object({ id: z.string(), expiresAt: z.string() });
+
 export function createApiKeyExpireRouter(sql: Sql, gate: ApiKeyFactorGate) {
   return router({
     expireApiKey: scopedProcedure('identity:write')
-      .input(z.object({ keyId: z.string().guid(), expiresAt: z.string(), factorProof: optionalFactorProof }))
-      .output(z.object({ id: z.string(), expiresAt: z.string() }))
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);

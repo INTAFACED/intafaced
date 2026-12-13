@@ -299,3 +299,14 @@ describe('the perp account’s USDC counts as USDC (#12908)', () => {
     expect(s.totalUsd).toBeNull();
   });
 });
+
+describe('the venue line reads the venue’s withdrawable figure', () => {
+  const balances = [{ asset: 'USDC', free: '2130.87165', locked: '0', total: '2130.87165' }];
+
+  // Catches: Home showing the venue's free balance as "Withdrawable", the fee too high, in the venue line and in Spendable now.
+  it('J-bank-31 #1: the row the account summary names shows its withdrawable, not the free balance', () => {
+    expect(venueRows(balances, [], { asset: 'USDC', withdrawable: '2129.87165' })[0]!.withdrawable).toBe('2129.87165');
+    expect(venueRows(balances, [], { asset: 'USDC-PERP', withdrawable: '1' })[0]!.withdrawable).toBe('2130.87165');
+    expect(venueRows(balances, [], { asset: 'USDC' })[0]!.withdrawable, 'no figure reported: the free balance').toBe('2130.87165');
+  });
+});

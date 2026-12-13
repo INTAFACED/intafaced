@@ -32,6 +32,8 @@ answerKeys<SignalWebhookView[]>()(signalWebhooksAnswer);
 
 answerKeys<Awaited<ReturnType<SignalDesk['create']>>>()(signalWebhookCreatedAnswer);
 
+const inlineSchema1 = z.object({ webhookId: z.string().min(1).max(64) }).strict();
+
 export function signalsRouter(desk?: SignalDesk) {
   async function call<T>(fn: (desk: SignalDesk) => Promise<T>): Promise<T> {
     try {
@@ -51,7 +53,7 @@ export function signalsRouter(desk?: SignalDesk) {
       list: mountRecord(TRADE_SIGNALS_WEBHOOKS_LIST, ({ ctx }) => call((d) => d.list(ctx.principal)), tradeRefusal),
     }),
     intents: scopedProcedure('trade:read', { module: 'trade' })
-      .input(z.object({ webhookId: z.string().min(1).max(64) }).strict())
+      .input(inlineSchema1)
       .query(({ ctx, input }) => call((d) => d.intents(ctx.principal, input.webhookId))),
   });
 }

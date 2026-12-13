@@ -1331,6 +1331,27 @@ test('activity: this month is not offered as a statement', async ({ page }) => {
   await expect(panel.getByRole('status')).toContainText('over');
 });
 
+test('activity at 390 px: the chosen chip stays in the tab row when the counts arrive after it (#15703)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page);
+  let answer;
+  const first = new Promise((resolve) => (answer = resolve));
+  await page.route('**/api/bank/trpc/activity.list**', async (route) => {
+    const input = new URL(route.request().url()).searchParams.get('input') ?? '';
+    if (input.includes('cursor')) return;
+    await first;
+    await route.fallback();
+  });
+  await open(page, '/money/activity?tab=fees');
+  await expect(chip(page, 'All')).toHaveText('All0');
+  answer();
+  await expect(chip(page, 'All')).toHaveText('All10+');
+  await expect(chosen(page)).toHaveAccessibleName('Fees');
+  const [tabBox, rowBox] = [await chosen(page).boundingBox(), await page.getByTestId('money-tabs').boundingBox()];
+  expect(tabBox.x).toBeGreaterThanOrEqual(rowBox.x - 1);
+  expect(tabBox.x + tabBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
+});
+
 test('activity: hide balances masks the amounts; no horizontal scroll at narrow widths', async ({ page }) => {
   await mock(page);
   await open(page, ALL);

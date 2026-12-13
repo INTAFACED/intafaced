@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
@@ -8,6 +8,14 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const BUILDER: BuilderFeeValue = { address: '0x00000000000000000000000000000000000000b1', feeBps: a('0.5') };
@@ -38,7 +46,7 @@ describe('UserVenueDoor.publicFees (J-cex-spot-10 #2)', () => {
       builder: BUILDER,
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'TFEE-USDC'])),
     });
     expect(await d.builderFeeFor('BTC-USDC', 'sell')).toEqual({ carries: true, feeBps: BUILDER.feeBps });
@@ -85,7 +93,7 @@ describe('UserVenueDoor.publicFees (J-cex-spot-10 #2)', () => {
         builder: BUILDER,
         slippageCapBps: null,
         closeSlippageBps: 1000,
-        now: () => new Date(),
+        now: () => new Date(TEST_NOW_MS),
         listings: new StoreVenueRoutingGate(listedTestStore(['TFEE-USDC'])),
       });
     const first = (await door(true).publicFees()).value.schedule.tiers![0]!;
@@ -109,7 +117,7 @@ describe('UserVenueDoor.publicFees (J-cex-spot-10 #2)', () => {
       builder: BUILDER,
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
     });
     sim.switches.withdrawalFee = { known: true, value: a('1') };

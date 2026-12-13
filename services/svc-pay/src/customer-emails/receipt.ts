@@ -59,16 +59,16 @@ function decimal(value: string | null | undefined): string {
   if (value == null || value.trim() === '') throw new MerchantOpsError('pay.receipt_amount_unreadable', 'unavailable');
   try {
     return formatAmount(parseAmount(value));
-  } catch {
-    throw new MerchantOpsError('pay.receipt_amount_unreadable', 'unavailable');
+  } catch (cause) {
+    throw new MerchantOpsError('pay.receipt_amount_unreadable', 'unavailable', { cause });
   }
 }
 
 function scaled(value: string): bigint {
   try {
     return parseAmount(value);
-  } catch {
-    throw new MerchantOpsError('pay.receipt_amount_unreadable', 'unavailable');
+  } catch (cause) {
+    throw new MerchantOpsError('pay.receipt_amount_unreadable', 'unavailable', { cause });
   }
 }
 
@@ -139,8 +139,8 @@ export class ReceiptService {
           COALESCE(SUM(CASE WHEN event = 'refunded' THEN (payload->>'amount')::numeric END), 0)::text AS refunded
           FROM pay.payment_events
          WHERE payment_id = ${paymentId}`;
-    } catch {
-      throw new MerchantOpsError('pay.receipt_amount_unreadable', 'unavailable');
+    } catch (cause) {
+      throw new MerchantOpsError('pay.receipt_amount_unreadable', 'unavailable', { cause });
     }
     const total = totals[0];
     if (!total) throw new MerchantOpsError('pay.receipt_amount_unreadable', 'unavailable');

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import {
   ANALYTICS_ETL_WATERMARK_AT_ENV,
   ANALYTICS_REPLICA_LAG_SQL,
@@ -16,6 +16,14 @@ import {
   validateAnalyticsReplicaEndpoint,
   warehouseSurfaceStatusLine,
 } from './ops-analytics-warehouse.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('analytics Stage-1 — warehouse replica + empty surface', () => {
   it('accepts read-only replica usernames', () => {
@@ -180,7 +188,7 @@ describe('analytics Stage-1 — warehouse replica + empty surface', () => {
       replicaConfigured: true,
       lagSeconds: 5,
       lagSource: 'probed',
-      lagMeasuredAt: Date.now(),
+      lagMeasuredAt: TEST_NOW_MS,
       facts: [{ metricId: 'ledger.volume.notional', value: 99 as unknown as string }],
     });
     expect(r.status).toBe('refuse');

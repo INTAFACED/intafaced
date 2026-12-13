@@ -1,6 +1,6 @@
 import { withdrawalAssetOf } from '@intafaced/venue-contracts';
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -15,6 +15,14 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { SessionKeys } from './session-key.js';
 import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { MemoryTradingRestrictionRead, addsExposure, createIdentityTradingRestrictionRead } from './trading-restriction.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111120a7';
@@ -25,7 +33,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade J-support-public-20 #7 restriction')));
@@ -79,7 +87,7 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
       store,
       stepUp: noStepUp,
       builder: null,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,
@@ -204,7 +212,7 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
         kind: 'approve_agent' as const,
         agentAddress: privateKeyToAccount(keccak256(toHex(`TEST frozen agent ${name}`))).address.toLowerCase(),
         agentName: 'other',
-        validUntil: new Date(Date.now() + 86_400_000),
+        validUntil: new Date(TEST_NOW_MS + 86_400_000),
       },
     });
     const before = await d.prepare(principal, ask('before'));
@@ -227,7 +235,7 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
       owner,
       signer,
       actionKey: `approve-agent:${owner}:live-12773`,
-      intent: { kind: 'approve_agent', agentAddress: liveAgent, agentName: 'live', validUntil: new Date(Date.now() + 86_400_000) },
+      intent: { kind: 'approve_agent', agentAddress: liveAgent, agentName: 'live', validUntil: new Date(TEST_NOW_MS + 86_400_000) },
     });
     const liveSent = await d.submit(principal, livePrep.actionKey, await sign(livePrep.prepared));
     expect(liveSent.outcome).toMatchObject({ definite: true, accepted: true });
@@ -251,7 +259,7 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
           kind: 'approve_agent',
           agentAddress: addr('during-store'),
           agentName: 'other',
-          validUntil: new Date(Date.now() + 86_400_000),
+          validUntil: new Date(TEST_NOW_MS + 86_400_000),
         },
       }),
     ).rejects.toMatchObject(frozen);
@@ -306,7 +314,7 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
       store: new InMemoryPreparedActionStore(),
       stepUp: noStepUp,
       builder,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,
@@ -361,7 +369,7 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
       store: new InMemoryPreparedActionStore(),
       stepUp: { require: async () => ((stepUps += 1), { stepUpEventId: 'x', consumedAt: null, replayed: false }) },
       builder: null,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,

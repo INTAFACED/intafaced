@@ -1,6 +1,6 @@
 import http from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, beforeEach, vi } from 'vitest';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { HttpUserVenue } from './http-user-venue.js';
@@ -10,6 +10,14 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 let app: FastifyInstance;
 let server: http.Server;
@@ -19,7 +27,7 @@ let sim: TestVenueSimulator;
 beforeAll(async () => {
   ({ server, url, sim } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
   await seedTestVenue(sim);
-  const nowBucket = Math.floor(Date.now() / 60_000) * 60_000;
+  const nowBucket = Math.floor(TEST_NOW_MS / 60_000) * 60_000;
   const entries = Array.from({ length: 300 }, (_, i) => ({
     tradedAt: new Date(nowBucket - (310 - i) * 60_000),
     price: parseAmount(String(60000 + (i % 17))),
@@ -44,10 +52,10 @@ async function mount(listed: string[] | null) {
       slippageCapBps: null,
       closeSlippageBps: 1000,
       spreadLimitBps: 100,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(listed)),
     });
-    router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
+    router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) });
   }
   attachUserVenueRoutes(app, router, {
     requirePrincipal: (_req, reply) => {
@@ -78,7 +86,7 @@ describe('svc-trade: public venue chart markets and candles (J-charts-desk-01)',
     expect(recent.json().value).toHaveLength(240);
     expect(recent.json().depth).toBe(720);
 
-    const since = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 280 * 60_000);
+    const since = new Date(Math.floor(TEST_NOW_MS / 60_000) * 60_000 - 280 * 60_000);
     const deep = await serverApp.inject({
       method: 'GET',
       url: `/api/v1/venue/chart-candles?symbol=BTC-USDC&interval=1m&limit=720&since=${encodeURIComponent(since.toISOString())}`,

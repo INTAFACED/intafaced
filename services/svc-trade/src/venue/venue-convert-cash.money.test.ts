@@ -1,7 +1,7 @@
 import type http from 'node:http';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import type { BankCashLeg } from '@intafaced/contracts/bank-cash-leg-procedures';
 import { formatAmount, mul, parseAmount } from '@intafaced/ledger-client/money';
@@ -14,6 +14,14 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryConvertQuoteStore, VenueConverts, cashLegKey } from './venue-convert.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c1';
@@ -24,7 +32,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'full',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade J-cex-spot-11 #11')));
 const owner = key.address.toLowerCase();
@@ -86,8 +94,8 @@ function partner(opts: { offered?: boolean; loseNext?: number; dropNext?: number
           venue: ask.venue,
           state: 'delivered',
           moveId: `move-${legs.size + 1}`,
-          movedAt: new Date().toISOString(),
-          deliveredAt: new Date().toISOString(),
+          movedAt: new Date(TEST_NOW_MS).toISOString(),
+          deliveredAt: new Date(TEST_NOW_MS).toISOString(),
           label: 'TEST partner bank',
           test: true,
         };
@@ -108,7 +116,7 @@ function partner(opts: { offered?: boolean; loseNext?: number; dropNext?: number
 }
 
 function desk(cashLeg: CashLegPort, opts: { now?: () => Date } = {}) {
-  const now = opts.now ?? (() => new Date());
+  const now = opts.now ?? (() => new Date(TEST_NOW_MS));
   const door = new UserVenueDoor({
     connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
     appEnv: 'test',
@@ -139,7 +147,7 @@ const usdc = async () => (await sim.balances(account)).value.find((b) => b.asset
 describe('venue Convert: cash through a coin (#11)', () => {
   it('past the window, a carried cash leg is read back, never carried again, and named in the refusal', async () => {
     const p = partner({ loseNext: 1 });
-    let t = Date.now();
+    let t = TEST_NOW_MS;
     const { door, converts } = desk(p.port, { now: () => new Date(t) });
     const q = await converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('10'), quoteKey: nextKey() });
     const input = { owner, quoteId: q.quoteId };
@@ -158,7 +166,7 @@ describe('venue Convert: cash through a coin (#11)', () => {
 
   it('past the window, a cash leg the partner never recorded asks the partner for nothing', async () => {
     const p = partner({ dropNext: 1 });
-    let t = Date.now();
+    let t = TEST_NOW_MS;
     const { door, converts } = desk(p.port, { now: () => new Date(t) });
     const q = await converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('10'), quoteKey: nextKey() });
     const input = { owner, quoteId: q.quoteId };
@@ -177,7 +185,7 @@ describe('venue Convert: cash through a coin (#11)', () => {
 
   it('past the window, a cash leg the partner cannot read is unknown, and nothing is carried', async () => {
     const p = partner({ loseNext: 1, unreadable: true });
-    let t = Date.now();
+    let t = TEST_NOW_MS;
     const { door, converts } = desk(p.port, { now: () => new Date(t) });
     const q = await converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('10'), quoteKey: nextKey() });
     const input = { owner, quoteId: q.quoteId };

@@ -1,11 +1,12 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { FounderAuthority } from '../../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import { withdrawalReturnToTrpcError } from './errors.js';
 import { getInputSchema, listInputSchema, recordInputSchema, recreditInputSchema, returnViewSchema } from './schemas.js';
 import { WithdrawalReturnService, type WithdrawalReturnLedger } from './service.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
 export type WithdrawalReturnMountDeps = Omit<WithdrawalReturnRouterDeps, 'founderAuthority'>;
 
@@ -15,19 +16,7 @@ export interface WithdrawalReturnRouterDeps {
   readonly ledger: WithdrawalReturnLedger;
 }
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
-
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw withdrawalReturnToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(withdrawalReturnToTrpcError);
 
 export function createWithdrawalReturnRouter(deps: WithdrawalReturnRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);

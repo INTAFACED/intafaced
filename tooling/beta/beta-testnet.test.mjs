@@ -6,6 +6,7 @@ import test from 'node:test';
 import { viewerToken } from './beta-front.mjs';
 import { MAX_FUNDED_PER_PERSON, invitedPaths } from './beta-invited.mjs';
 import {
+  giftReports,
   MAX_TRIES,
   RETRY_AFTER_MS,
   TESTNET_GRANT,
@@ -368,4 +369,43 @@ test('a send the venue accepted is counted as delivered and never re-sent even i
   }
   assert.equal(w.dispatches.length, 1);
   w.done();
+});
+
+// Catches: the sign-up's Arriving track left without the box's send state, a report sent again for nothing, or
+// a record the box cannot vouch for (no user, no 0x address) shown to someone.
+test('giftReports maps each send to the state the Arriving track reads, once per change', () => {
+  const A = '0x' + 'a'.repeat(40);
+  const doc = {
+    accounts: {
+      q: { userId: 'u-q', address: A.toUpperCase().replace('0X', '0x'), state: 'dispatching', tries: 1, at: '2026-12-13T08:00:00.000Z' },
+      s: { userId: 'u-s', address: A, state: 'dispatched', tries: 1, runId: '9', at: '2026-12-13T08:01:00.000Z' },
+      a: { userId: 'u-a', address: A, state: 'sent', tries: 1, at: '2026-12-13T08:02:00.000Z' },
+      f: { userId: 'u-f', address: A, state: 'failed', tries: 1, at: '2026-12-13T08:03:00.000Z' },
+      l: { userId: 'u-l', address: A, state: 'failed', tries: 3, at: '2026-12-13T08:04:00.000Z' },
+      bad: { userId: 'u-b', address: 'nope', state: 'sent', at: '2026-12-13T08:05:00.000Z' },
+    },
+  };
+  const all = giftReports(doc);
+  assert.deepEqual(
+    all.map(({ key, report }) => [key, report.state, report.retrying]),
+    [
+      ['q', 'queued', false],
+      ['s', 'sent', false],
+      ['a', 'accepted', false],
+      ['f', 'failed', true],
+      ['l', 'failed', false],
+    ],
+  );
+  assert.equal(all[0].report.address, A, 'the address is reported lower-case');
+  assert.deepEqual(all[1].report, { userId: 'u-s', address: A, state: 'sent', retrying: false, at: '2026-12-13T08:01:00.000Z' });
+
+  const reported = Object.fromEntries(
+    all.map(({ key, report }) => [key, { state: report.state, retrying: report.retrying, at: report.at }]),
+  );
+  assert.deepEqual(giftReports(doc, reported), [], 'nothing changed, nothing is sent again');
+  doc.accounts.s = { ...doc.accounts.s, state: 'sent', at: '2026-12-13T08:06:00.000Z' };
+  assert.deepEqual(
+    giftReports(doc, reported).map(({ key, report }) => [key, report.state]),
+    [['s', 'accepted']],
+  );
 });

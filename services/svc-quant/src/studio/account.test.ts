@@ -2,7 +2,7 @@ import { strategyMetadata } from '@intafaced/contracts/quant-call-schemas';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import {
   createEdgeContext,
   EDGE_PRINCIPAL_HEADER,
@@ -16,6 +16,14 @@ import { saveStudio } from './save.js';
 import { STUDIO_SERVICE_ALLOWLIST } from './scope.js';
 import { createMemoryStrategyRepository } from './memory-repository.js';
 import { createStudioStore } from './store.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-quant-account-scope-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
@@ -46,7 +54,7 @@ function signed(userId: string, overrides: { scopes?: string[]; sub_account?: st
     scopes: overrides.scopes ?? ['trade:read'],
     tier: 'basic' as const,
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...(overrides.sub_account ? { sub_account: overrides.sub_account } : {}),
   } satisfies Parameters<typeof encodePrincipal>[0];
   const raw = encodePrincipal(principal);

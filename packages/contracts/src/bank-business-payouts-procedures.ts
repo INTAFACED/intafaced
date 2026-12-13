@@ -156,7 +156,7 @@ export const BANK_BUSINESS_PAYOUTS_APPROVE_RUN = defineProcedure({
   path: 'businessPayouts.approveRun',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
   refusals: {},
-  input: z.object({ runId: z.string().guid() }).strict(),
+  input: z.object({ runId: z.string().guid(), stepUpApprovalId: stepUpApprovalField }).strict(),
   output: businessBulkRunSchema,
   samples: [
     { verdict: 'accept', input: { runId: '22222222-2222-4222-8222-222222222222' } },

@@ -118,8 +118,8 @@ export function validateLimits(input: RiskLimitsInput): RiskLimitsInput {
     let parsed: Amount;
     try {
       parsed = parseAmount(minNotional);
-    } catch {
-      throw new TradeOpsError('risk_limit_not_exact', 'minNotional must be a decimal amount the ledger can hold');
+    } catch (cause) {
+      throw new TradeOpsError('risk_limit_not_exact', 'minNotional must be a decimal amount the ledger can hold', { cause });
     }
     if (parsed <= 0n) {
       throw new TradeOpsError('risk_limit_not_exact', 'minNotional must be above 0');
@@ -130,8 +130,8 @@ export function validateLimits(input: RiskLimitsInput): RiskLimitsInput {
   if (oiLimit != null) {
     try {
       parseAmount(oiLimit);
-    } catch {
-      throw new TradeOpsError('risk_limit_not_exact', 'oiLimit must be a decimal amount the ledger can hold');
+    } catch (cause) {
+      throw new TradeOpsError('risk_limit_not_exact', 'oiLimit must be a decimal amount the ledger can hold', { cause });
     }
   }
   if (oiShareBps != null) {
