@@ -430,7 +430,9 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
+          if [ "$F2_REPLAY" = true ]; then exit 0; fi
           got=0
           # Each run's head is kept beside its report (head_sha), for the leave-out plan's history.
           while read -r id sha; do
@@ -459,7 +461,26 @@ jobs:
         continue-on-error: true
         env:
           JOURNEYS_TARGET: ${{ github.ref != 'refs/heads/main' && steps.touch.outputs.target || '' }}
+          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
+          if [ "$F2_REPLAY" = true ] && [ -n "$JOURNEYS_TARGET" ]; then
+            read -ra files <<<"$(printf '%s' "$JOURNEYS_TARGET" | tr ',' ' ')"
+            if [ "${#files[@]}" -ge 1 ] && [ "${#files[@]}" -le 10 ]; then
+              for f in "${files[@]}"; do
+                if [ ! -f "apps/customer/tests/real-app/$f" ]; then
+                  echo "::error::unknown journey file $f"
+                  exit 1
+                fi
+              done
+              shards=$(printf '%s\n' "${files[@]}" | jq -R . | jq -cs .)
+              {
+                echo "shards=$shards"
+                echo "matrix=$(jq -c '[range(1; length + 1)]' <<<"$shards")"
+                echo "count=$(jq length <<<"$shards")"
+              } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           node --test tooling/scripts/journey-shards.test.mjs
           reports=()
           for f in "$RUNNER_TEMP"/last/*/report.json; do [ -f "$f" ] && reports+=(--report "$f"); done
@@ -480,7 +501,10 @@ jobs:
         id: fast
         if: ${{ !cancelled() && env.PLANS == 'true' && steps.touch.outputs.mode != 'none' && steps.first.outputs.deferred != 'true' }}
         continue-on-error: true
+        env:
+          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
+          if [ "$F2_REPLAY" = true ]; then exit 0; fi
           node --test tooling/scripts/journey-fail-fast.test.mjs
           reports=()
           for f in "$RUNNER_TEMP"/last/*/report.json "$RUNNER_TEMP"/scheduled/*/report.json; do [ -f "$f" ] && reports+=(--report "$f"); done
@@ -666,6 +690,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          filter: blob:none
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -677,6 +702,12 @@ jobs:
         run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
       # The Rust services' release binaries, kept between runs (project-state#3597): building them took 1m47s of this
       # job on run 44913280955. `build` checks each against the hash of its own inputs kept beside it
       # (stack-bin-inputs.sha256) and builds again any that does not match, so a copy from another commit is used only
@@ -692,8 +723,35 @@ jobs:
             crates/*/dist
           key: ${{ steps.bins-key.outputs.key }}
           restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      - name: Restore Rust release deps cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: stack-rust-release-${{ runner.os }}-
       - name: Build what the stack starts
+        env:
+          CARGO_INCREMENTAL: '0'
         run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Save Rust release deps cache
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
       # Everything the build wrote: git's ignored paths outside node_modules and turbo's cache (the dist folders), and the
       # stamp. Not the founder console's .next: Next.js writes its preview signing key and server-actions encryption key
       # into it, and this repository's artifacts are public, so this job does not build it (--no-admin) and each shard
@@ -891,6 +949,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          filter: blob:none
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -1036,6 +1095,7 @@ jobs:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
+          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
           split=()
           if [ -z "$SHARDS" ]; then
@@ -1056,8 +1116,10 @@ jobs:
             leave=(--test-list-invert "$RUNNER_TEMP/leave-out.txt")
             echo "leaves out $(grep -c . "$RUNNER_TEMP/leave-out.txt") unbuilt tests (tooling/scripts/journey-leave-out.mjs)"
           fi
+          f2_stop=()
+          if [ "$F2_REPLAY" = true ]; then f2_stop=(--max-failures=1); fi
           code=0
-          bash tooling/ci/journey-shard.sh journeys "${split[@]}" "${leave[@]}" || code=$?
+          bash tooling/ci/journey-shard.sh journeys "${split[@]}" "${leave[@]}" "${f2_stop[@]}" || code=$?
           # Playwright's own limit ended the journeys: name it the way Main trust's post-merge job finds a time limit, so
           # it opens the time-limit issue that says to split the shards further. The shard stays red (Main trust reads
           # the limit from a red job's annotations).
@@ -1135,6 +1197,7 @@ jobs:
     env:
       JOURNEYS_TARGET: ${{ needs.touch.outputs.target }}
       NOTHING: ${{ needs.touch.outputs.mode == 'none' }}
+      F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
     permissions:
       contents: read
       actions: read # to download this run's shard artifacts, and the reports the verdict reads
@@ -1153,6 +1216,7 @@ jobs:
           # Full history: the scoreboard counts merged slice PRs from it, and the verdict reads main's earlier runs' commits
           # for the set-aside list (it refuses a shallow clone).
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # Its pnpm cache only when the Install below runs: setup-node's post step fails a run whose pnpm store was never
@@ -1216,7 +1280,7 @@ jobs:
           fi
 
       - name: Scoreboard
-        if: always() && env.NOTHING != 'true'
+        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
         env:
           SHARD_COUNT: ${{ needs.touch.outputs.count || 8 }}
         run: |
@@ -1262,21 +1326,21 @@ jobs:
       # tooling/ci/proven-steps.json that fails, is skipped or is missing, or a money step (judgeOwn, project-state #4385).
       # On a targeted run it judges only the files the run named.
       - name: Verdict tests
-        if: always() && env.NOTHING != 'true'
+        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
         run: node --test tooling/ci/journey-verdict.test.mjs
       # It also writes the set-aside list (set-aside.json) and, on main, the stored pass history (pass-history.json) the
       # next verdicts read instead of every run since the baseline; both are kept with the report below.
       # The hosted beta's rule (tooling/ci/beta-hides.mjs) reads the route table, which imports these two packages' builds.
       # Unbuilt, the verdict can't read the rule and counts no step of this run as proven (set-aside.json betaUnread).
       - name: Build what the beta's rule reads
-        if: always() && env.NOTHING != 'true'
+        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
         continue-on-error: true
         run: pnpm turbo run build --filter=@intafaced/contracts --filter=@intafaced/i18n
       # A spent hourly API budget is waited out once (tooling/ci/api-budget.mjs), never read as an unreadable list: on main
       # runs 18408 and 18441 (4 and 5 Dec 2026) it failed at once, so each wrote an incomplete set-aside list and
       # project-state's count of proven steps read missing until a later run finished (project-state row d99).
       - name: Verdict against the list of steps not built yet
-        if: always() && env.NOTHING != 'true'
+        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           API_BUDGET_WAIT_MIN: 61
@@ -1285,7 +1349,7 @@ jobs:
       # (tooling/ci/menu-reach.mjs, from the crawl menu-reach.pw.mjs records), kept beside the report for the count. It
       # judges nothing: an unreadable input writes `unread`, and the count then takes no step of this run as proven.
       - name: Which steps the menus reach
-        if: always() && env.NOTHING != 'true'
+        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
         continue-on-error: true
         run: node --test tooling/ci/menu-reach.test.mjs && node tooling/ci/menu-reach.mjs --report "$RUNNER_TEMP/journeys/report.json" --out "$RUNNER_TEMP/journeys/menu-reach.json"
 
