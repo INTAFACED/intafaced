@@ -272,8 +272,7 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--app-sp-1);
-  background: color-mix(in srgb, var(--app-e3) 88%, transparent);
-  backdrop-filter: blur(16px) saturate(120%);
+  background: var(--app-dock-bg);
   border-radius: var(--app-r-round);
   box-shadow: var(--app-e3-depth);
 }
@@ -510,6 +509,14 @@
   color: var(--app-warn);
   box-shadow: var(--app-hair-ring-warn);
 }
+/* Pure Direction B anti-pill discipline: list rows show clean inline status text, never bordered badge boxes */
+.app-row .app-tag:not(.app-tag--test) {
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
+  color: var(--app-text-2);
+}
 
 /* ── keys: one lime per screen, 44 on a phone and 40 on a laptop ── */
 .app-key {
@@ -669,6 +676,26 @@
   inline-size: var(--app-hairline);
   background: var(--app-line);
 }
+.app-actions--bare {
+  gap: var(--app-sp-2);
+}
+.app-actions--bare .app-act {
+  min-block-size: 0;
+  padding: var(--app-sp-2) 0;
+  border-radius: var(--app-r-tile);
+}
+.app-actions--bare .app-act + .app-act::before {
+  display: none;
+}
+.app-actions--bare .app-act:hover {
+  background: transparent;
+}
+.app-actions--bare .app-act__disc {
+  box-shadow: var(--app-orb-depth);
+}
+.app-actions--bare .app-act:hover .app-act__disc {
+  transform: translateY(calc(var(--app-hairline) * -1));
+}
 .app-act__disc {
   inline-size: var(--app-action-disc);
   block-size: var(--app-action-disc);
@@ -677,9 +704,11 @@
   place-items: center;
   background: var(--app-e2);
   color: var(--app-text-1);
+  box-shadow: var(--app-e2-depth);
   transition:
     background var(--app-m-quick) var(--app-ease),
-    transform var(--app-m-quick) var(--app-ease);
+    transform var(--app-m-quick) var(--app-ease),
+    box-shadow var(--app-m-quick) var(--app-ease);
 }
 .app-act:hover {
   background: var(--app-row-hover);
@@ -693,6 +722,17 @@
 }
 .app-act--lime:hover .app-act__disc {
   background: var(--app-key-hover);
+}
+.app-act--danger {
+  color: var(--app-down);
+}
+.app-act--danger .app-act__disc {
+  background: var(--app-danger-orb);
+  color: var(--app-down);
+  box-shadow: var(--app-danger-rim);
+}
+.app-act--danger:hover .app-act__disc {
+  background: var(--app-danger-orb-hover);
 }
 :is(.app-shell--sheet-open, [data-app-sheet='open']) .app-act--lime .app-act__disc {
   background: var(--app-e2);
@@ -941,7 +981,7 @@
   }
 }
 
-/* ── the metal wallet card: darker, blacker metal; the mark cut in; flat, no sheen ── */
+/* ── the metal wallet card: CNC milled obsidian titanium with subtle brushed grain and engraved brand mark ── */
 .app-metal {
   position: relative;
   isolation: isolate;
@@ -950,10 +990,14 @@
   align-content: space-between;
   gap: var(--app-sp-4);
   min-block-size: var(--app-metal-h);
-  padding: var(--app-pad);
+  padding: var(--app-sp-5);
   border-radius: var(--app-r-card);
-  background: var(--app-metal);
-  box-shadow: var(--app-e1-depth);
+  background-color: var(--app-metal);
+  background-image: url('/art/metal-card-tex.webp');
+  background-size: cover;
+  background-position: center;
+  background-blend-mode: soft-light;
+  box-shadow: var(--app-metal-depth);
 }
 .app-metal--press {
   inline-size: 100%;
@@ -1492,6 +1536,154 @@ html[data-app-sheet='open'] {
     display: none;
   }
 }
+/* ── Pure Direction B: open dot-matrix StudioHero & sculptural BentoGrid ── */
+.app-studio {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-5) var(--app-pad) var(--app-sp-4);
+  border-radius: var(--app-r-panel);
+  background-image:
+    radial-gradient(circle at 50% 0%, transparent 0%, var(--app-page) 82%), radial-gradient(var(--app-dot-matrix) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    var(--app-dot-step) var(--app-dot-step);
+  background-position: center;
+}
+.app-studio__stage {
+  display: grid;
+  place-items: center;
+  block-size: var(--app-studio-art);
+}
+.app-studio__art {
+  block-size: 100%;
+  inline-size: auto;
+  object-fit: contain;
+  display: block;
+}
+.app-studio__copy {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-sp-1);
+  max-inline-size: var(--app-palette-w);
+}
+.app-studio__title {
+  letter-spacing: var(--app-track-hero);
+}
+.app-studio__sub {
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-studio__meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-studio__actions {
+  inline-size: 100%;
+  max-inline-size: var(--app-sheet-w);
+  padding-block-start: var(--app-sp-1);
+}
+
+.app-bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--app-gap-panel);
+}
+.app-bento__tile {
+  display: grid;
+  align-content: space-between;
+  gap: var(--app-sp-2);
+  min-block-size: var(--app-bento-min);
+  padding: var(--app-pad);
+  border: 0;
+  border-radius: var(--app-r-bento);
+  background: var(--app-e1);
+  box-shadow: var(--app-bento-depth);
+  text-align: start;
+  color: var(--app-text-1);
+  transition:
+    background var(--app-m-quick) var(--app-ease),
+    transform var(--app-m-quick) var(--app-ease);
+}
+.app-bento__tile--press {
+  cursor: pointer;
+}
+.app-bento__tile--press:hover {
+  background: var(--app-row-hover);
+}
+.app-bento__tile--press:active {
+  transform: scale(var(--app-press-row));
+}
+.app-bento__tile--wide,
+.app-bento__tile--full {
+  grid-column: 1 / -1;
+}
+.app-bento__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+}
+.app-bento__label {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-bento__value {
+  font-size: var(--app-t-title);
+  line-height: var(--app-lh-title);
+  font-weight: var(--app-w-title);
+  letter-spacing: var(--app-track-hero);
+}
+.app-bento__visual {
+  display: block;
+}
+.app-bento__meta {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+@media (min-width: 1024px) {
+  .app-studio {
+    padding-block: var(--app-sp-6) var(--app-sp-5);
+  }
+  .app-studio__stage {
+    block-size: var(--app-studio-art-l);
+  }
+  .app-bento--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .app-bento--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .app-bento__tile--wide {
+    grid-column: span 2;
+  }
+  .app-bento__tile--full {
+    grid-column: 1 / -1;
+  }
+  .app-heropanel.app-heropanel--open {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    padding: var(--app-sp-2) 0 var(--app-sp-3);
+  }
+  .app-heropanel.app-heropanel--open .app-balance,
+  .app-heropanel.app-heropanel--open .app-chips,
+  .app-heropanel.app-heropanel--open .app-heropanel__keys {
+    padding-inline: 0;
+  }
+}
+
 @media (max-width: 1023.98px) {
   .app-only-laptop {
     display: none;
