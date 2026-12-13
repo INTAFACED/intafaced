@@ -472,9 +472,9 @@ describe('an InfoTip opened on a 390 px phone', () => {
       expect(bubble.getBoundingClientRect()).toMatchObject({ left: 107, right: 382 });
     } finally {
       if (measure) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', measure);
-      else delete (HTMLElement.prototype as Partial<HTMLElement>).getBoundingClientRect;
+      else Reflect.deleteProperty(HTMLElement.prototype, 'getBoundingClientRect');
       if (width) Object.defineProperty(document.documentElement, 'clientWidth', width);
-      else delete (document.documentElement as Partial<HTMLElement>).clientWidth;
+      else Reflect.deleteProperty(document.documentElement, 'clientWidth');
     }
   });
 });

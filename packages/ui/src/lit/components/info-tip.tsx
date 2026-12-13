@@ -1,14 +1,29 @@
 import * as React from 'react';
 import { clsx } from 'clsx';
-import { placeBubble, type BubbleSide } from './bubble-placement.js';
 
 export type InfoTipProps = {
   text: string;
   label: string;
-  side?: BubbleSide;
+  side?: 'below' | 'end';
   className?: string;
   'data-testid'?: string;
 };
+
+type BubbleSide = 'below' | 'end';
+type BubbleSpan = { left: number; right: number };
+type BubblePlacement = { side: BubbleSide; nudgePx: number };
+
+const SCREEN_EDGE_GAP_PX = 8;
+
+function placeBubble(side: BubbleSide, screenWidth: number, landsAt: (side: BubbleSide) => BubbleSpan): BubblePlacement {
+  const min = SCREEN_EDGE_GAP_PX;
+  const max = screenWidth - SCREEN_EDGE_GAP_PX;
+  const fits = (span: BubbleSpan) => span.left >= min && span.right <= max;
+  const placed: BubbleSide = side === 'end' && !fits(landsAt('end')) ? 'below' : side;
+  const span = landsAt(placed);
+  const nudgePx = span.left < min ? min - span.left : span.right > max ? max - span.right : 0;
+  return { side: placed, nudgePx: Math.round(nudgePx) };
+}
 
 function keepBubbleOnScreen(bubble: HTMLSpanElement | null, side: BubbleSide): void {
   const tip = bubble?.parentElement;
