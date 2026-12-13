@@ -540,8 +540,8 @@ test("planted: a dispatchGroup that is not the workflow's group fails", () => {
   assert.ok(journeysProblems(longer).some((p) => /dispatchGroup is not the group/.test(p)));
 });
 
-const ciRun = (event_name, ref, run_attempt = '1') => ({
-  github: { workflow: 'CI', repository: REPO, event_name, ref, run_id: Math.random(), run_attempt },
+const ciRun = (event_name, ref, run_attempt = '1', sha = 'a1') => ({
+  github: { workflow: 'CI', repository: REPO, event_name, ref, sha, run_id: Math.random(), run_attempt },
   inputs: {},
 });
 
@@ -558,6 +558,8 @@ export function ciProblems(text) {
   if (rerun.cancel) problems.push('a re-run of a main run could cancel another main run');
   if (first.some((r) => r.group === rerun.group)) problems.push('a re-run of a red main run waits in the group the next main run joins');
   if (rerun.group === resolve(text, ciRun('push', MAIN, '2')).group) problems.push('two main re-runs share one group');
+  if (resolve(text, ciRun('push', MAIN, '1', 'a1')).group === resolve(text, ciRun('push', MAIN, '1', 'b2')).group)
+    problems.push('two pushes to main share a group: each waits for the run before it, and a third replaces the second unrun');
   const pr = (n, attempt, sha = 'x') => {
     const ctx = prEvent('pull_request', n, sha, { attempt });
     return resolve(text, { ...ctx, github: { ...ctx.github, workflow: 'CI' } });

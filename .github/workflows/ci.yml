@@ -58,13 +58,18 @@ on:
 # ever started (23 Nov 2026: seven red main runs from 11:32 UTC, each attempt 2 cancelled). So a re-run on main keeps
 # a group of its own; it re-runs only the failed jobs of one commit, once.
 #
+# A run on main keeps one group per commit (project-state#4566). In one group for main, each push waited for the run
+# before it (79 to 180 s on 13 Dec 2026, runs 49131982805, 49145737262, 49144350759, 49144849506), and GitHub keeps one
+# waiting run per group, so a third push replaced the second before it ran: 20 of main's 100 runs from 08:11 to 18:43 UTC
+# that day ended "cancelled", commits whose CI never ran. A commit's runs now start at once and every one finishes.
+#
 # A pull request's run keeps one group per head (project-state#4147; as Real-app journeys does, #11076, owner 27 Nov
 # 2026: "A later push doesn't cancel a run whose result the PR still needs."). A bug's check is pushed alone, red, and
 # its fix seconds later: in one group per ref the fix's push cancelled the check's run, so no run ever showed the check
 # failing on the old code (#11112, #11210, #11180, #11093, #11224), and the board's Escaped bugs could read no fix. A
 # push now cancels nothing of the head before it; a re-run of one head still cancels that head's run in flight.
 concurrency:
-  group: ${{ (github.ref != 'refs/heads/main' || github.run_attempt == '1') && format('{0}-{1}{2}', github.workflow, github.ref, github.event_name == 'pull_request' && format(':{0}', github.event.pull_request.head.sha) || '') || format('{0}-rerun-{1}', github.workflow, github.run_id) }}
+  group: ${{ (github.ref != 'refs/heads/main' || github.run_attempt == '1') && format('{0}-{1}{2}', github.workflow, github.ref, github.event_name == 'pull_request' && format(':{0}', github.event.pull_request.head.sha) || github.ref == 'refs/heads/main' && format(':{0}', github.sha) || '') || format('{0}-rerun-{1}', github.workflow, github.run_id) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Read-only by default; a job that needs more declares its own block.
@@ -1352,7 +1357,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           if [ -f apps/customer/dist/index.html ]; then
-            { echo "ready=true"; echo "key=look-dist-before-$RUNNER_OS-$GITHUB_SHA"; } >> "$GITHUB_OUTPUT"
+            inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | sha256sum | cut -c1-24)
+            { echo "ready=true"; echo "key=look-dist-before-$RUNNER_OS-$inputs"; } >> "$GITHUB_OUTPUT"
           fi
       - name: Save main's Customer app build for Look
         if: steps.look-dist-key.outputs.ready == 'true'
