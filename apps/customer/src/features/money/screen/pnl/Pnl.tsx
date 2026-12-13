@@ -287,7 +287,7 @@ function ResultHero({
   const figure = figures === null ? null : view === 'last' ? figures.last.figure : figures[view];
   const trade = figures === null ? null : figures.last.trade;
   return (
-    <section data-testid="money-card" className="app-panel app-heropanel app-pnlhero" aria-label={t('Result view')}>
+    <section data-testid="money-card" className="app-panel app-heropanel app-heropanel--open app-pnlhero" aria-label={t('Result view')}>
       <div className="app-balance">
         <div data-testid="money-card__head" className="app-balance__label">
           <h2 className="app-label">{t('Result view')}</h2>
