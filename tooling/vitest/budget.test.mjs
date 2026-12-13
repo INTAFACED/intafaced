@@ -55,6 +55,7 @@ test('every package whose tests run on vitest takes the shared budget', () => {
   const mockLines = execFileSync('git', ['grep', '-n', '-E', 'vi\\.(do)?mock\\([\'"]@intafaced/', '--', 'apps', 'packages', 'services'], {
     cwd: ROOT,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .trim()
     .split('\n')

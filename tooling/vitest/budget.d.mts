@@ -1,4 +1,3 @@
-export declare const MOCKED_DIST_BY_PKG: Readonly<Record<string, readonly string[]>>;
 export declare function workspaceExternalDeps(cwd?: string): { server: { deps: { external: RegExp[] } } };
 export declare const TEST_BUDGET: Readonly<{
   testTimeout: number;
