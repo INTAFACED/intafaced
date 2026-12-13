@@ -116,6 +116,7 @@ describe('contact channels', () => {
     expect(contact.log[0]!.after.email).toBe('help@example.test');
   });
 
+  // Catches: the reply time dropped on write or read, or markup and an over-long line stored for every visitor to see (#15625); the contract checks input shape, not what the store keeps.
   it('a lead sets the reply time a visitor reads on Help, and markup or a long line is refused', async () => {
     const { contact, as, lead } = await desk();
     const after = await lead.setContactChannels({ ...set, expectedRevision: 0, replyTime: ' Replies in about 2 hours ' });
