@@ -54,8 +54,8 @@ function loopback(name: string, value: string): string {
   let url: URL;
   try {
     url = new URL(value);
-  } catch {
-    throw new Error(`${name} is not a URL. Refusing to boot.`);
+  } catch (cause) {
+    throw new Error(`${name} is not a URL. Refusing to boot.`, { cause });
   }
   if (!LOOPBACK.has(url.hostname)) throw new Error(`${name} must be a loopback URL for the TEST bridge provider. Refusing to boot.`);
   return value;

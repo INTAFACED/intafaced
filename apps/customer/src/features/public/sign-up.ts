@@ -32,8 +32,15 @@ export function countryOptions(locale: string): Array<{ code: string; name: stri
   return out.sort((x, y) => x.name.localeCompare(y.name, locale));
 }
 
-export function todayIso(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
+export function birthDateIso(typed: string): string | null {
+  const text = typed.trim();
+  const iso = /^(\d{4})[-./ ](\d{1,2})[-./ ](\d{1,2})$/.exec(text);
+  const dayFirst = /^(\d{1,2})[-./ ]+(\d{1,2})[-./ ]+(\d{4})$/.exec(text) ?? /^(\d{2})(\d{2})(\d{4})$/.exec(text);
+  const [year, month, day] = iso ? [iso[1]!, iso[2]!, iso[3]!] : dayFirst ? [dayFirst[3]!, dayFirst[2]!, dayFirst[1]!] : [];
+  if (!year || !month || !day) return null;
+  const at = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (at.getUTCFullYear() !== Number(year) || at.getUTCMonth() !== Number(month) - 1 || at.getUTCDate() !== Number(day)) return null;
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
 }
 
 const SIGN_UP_CODES = [

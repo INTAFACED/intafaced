@@ -100,12 +100,6 @@ export interface OwnFill {
   qty: string;
 }
 
-export interface RestingOrder {
-  id: string;
-  userId: string;
-  status: 'open';
-}
-
 const READ_ONLY_SESSION_MS = 15 * 60 * 1000;
 
 function frozenFlag(value: number): FrozenFlag {

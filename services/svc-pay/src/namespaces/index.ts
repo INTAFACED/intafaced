@@ -44,7 +44,6 @@ import { createB2bRampRouter } from '../b2b-ramp/router.js';
 import { createCustomerEmailNamespaceRouter } from '../customer-emails/router.js';
 
 export { findUnguardedFounderProcedures, founderProcedure } from './founder-procedure.js';
-export { notBuilt } from './errors.js';
 
 export const FOUNDER_ONLY_PREFIXES = [
   'founderAdmin.',

@@ -156,13 +156,23 @@ export async function saveDraft(builder) {
   await expect(draftSaved(builder)).toHaveCount(1);
 }
 
-/** Opens one page of the person's own agent (Limits, Rules, Test, Memory, ...) from My agents. Its pages are the app's
- * Tabs, a group of buttons named "Agent pages", as the room's own sections are. */
+/** The agent's sections (Build, Limits, Rules, Test, Memory, ...), a group of buttons named "Agent pages". The agent's
+ * page is the drawn screen; its sections are one tap away, behind the Limits panel's Change. */
+export async function agentPages(page) {
+  const group = page.getByRole('group', { name: 'Agent pages' });
+  const change = page.getByRole('main').getByRole('button', { name: 'Change', exact: true });
+  await expect(group.or(change).first()).toBeVisible(UNBUILT);
+  if (!(await group.isVisible())) await change.click();
+  await expect(group).toBeVisible();
+  return group;
+}
+
+/** Opens one page of the person's own agent (Limits, Rules, Test, Memory, ...) from My agents. */
 export async function openOwnAgent(page, agents, tab) {
   await openAgents(page, agents);
   await page.getByRole('main').getByRole('link', { name: OWN_AGENT, exact: true }).click(UNBUILT);
   await expect(page.getByRole('main').getByRole('heading', { name: OWN_AGENT, level: 1 })).toBeVisible();
-  if (tab) await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: tab, exact: true }).click(UNBUILT);
+  if (tab) await (await agentPages(page)).getByRole('button', { name: tab, exact: true }).click(UNBUILT);
 }
 
 /** Opens a Navigator session from the catalogue through its review sheet; returns the session id the workspace shows. */

@@ -61,8 +61,8 @@ export function walletSessionFromSetting(
     let url: URL;
     try {
       url = new URL(entry);
-    } catch {
-      throw new Error(`PROTOCOL_WALLET_SESSION_ORIGINS has "${entry}", which is not an origin. Refusing to boot.`);
+    } catch (cause) {
+      throw new Error(`PROTOCOL_WALLET_SESSION_ORIGINS has "${entry}", which is not an origin. Refusing to boot.`, { cause });
     }
     if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.origin !== entry.replace(/\/$/, ''))
       throw new Error(`PROTOCOL_WALLET_SESSION_ORIGINS has "${entry}", which is not a bare http(s) origin. Refusing to boot.`);

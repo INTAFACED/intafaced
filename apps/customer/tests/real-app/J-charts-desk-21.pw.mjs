@@ -8,6 +8,7 @@ import { signUp, verify } from './desk.mjs';
 import { personDoor } from './person-door.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { ageRecord } from './test-age.mjs';
+import { clearOfDayTurn, dayStart, dayTurnWait, MINUTE, utcDay } from './clock.mjs';
 import { doorOk, otherTraderKey, sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
 import { openVenueRoom, signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
 
@@ -35,6 +36,11 @@ const START_MARK = '100';
 const TRADING_OFF = 'Trading is off in chat. Open INTAFACED to trade.';
 /** The longest two sweeps may take (15 s apart, plus each pass's own reads), before the hold fails. */
 const TWO_SWEEPS = 60_000;
+/**
+ * #2's fill and #4's reads of today's P&L must fall in one UTC day: #2 to #4 may take their whole timeouts (4 + 10 + 5
+ * minutes), so #2 starts only when the day has this long left, or #4 reads a new day with no trades in it.
+ */
+const SAME_DAY = 20 * MINUTE;
 /** A few sweeps: an alert is raised on the first sweep after the change, and sent in the same sweep. */
 const ALERT_WAIT = 60_000;
 const runId = process.env.JOURNEY_RUN_ID ?? 'local';
@@ -298,11 +304,13 @@ test(`${J} #1 opens Settings, Notifications, presses Connect Telegram and sends 
 
 test(`${J} #2 a TEST order fills on the venue: one Telegram message with market, side, size, price and fee as the venue reports them, sent once`, async ({
   context,
+  page,
   stepPicture,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(240_000 + dayTurnWait(Date.now(), SAME_DAY));
   const { chat, owner, walletKey, linkedAt } = run.read();
   if (!linkedAt) throw new Error(`${J} #1 linked no chat, so no fill can reach one`);
+  await clearOfDayTurn(page, SAME_DAY);
   const key = privateKeyToAccount(walletKey);
   const seen = alertsTo(chat.id, 'Fill').length;
   const since = new Date().toISOString();
@@ -443,9 +451,9 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   expect(sameDecimal(liq, p.liquidationPrice.value)).toBe(true);
 
   // /pnl: today's realised result and fees from the venue's own fills since 00:00 UTC, and the open result the desk shows.
-  const day = new Date();
-  const dayStart = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate())).toISOString();
-  const today = await fillsSince(owner, dayStart);
+  const day = Date.now();
+  const todayFrom = new Date(dayStart(day)).toISOString();
+  const today = await fillsSince(owner, todayFrom);
   const realised = today.reduce((t, f) => t + (f.realisedPnl === null ? 0n : toUnits(f.realisedPnl)), 0n);
   const fees = today.reduce((t, f) => t + toUnits(f.venueFee) + toUnits(f.builderFee), 0n);
   const pnl = await say(chat, '/pnl');
@@ -453,7 +461,7 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   expect(pnlLines[0]).toMatch(/^TEST · P&L as of \S+Z$/);
   const t = /^Today from (\S+): realised (\S+), fees (\S+), profit (\S+) USDC$/.exec(pnlLines[1] ?? '');
   expect(t, pnl).not.toBeNull();
-  expect(t[1]).toBe(dayStart);
+  expect(t[1]).toBe(todayFrom);
   expect(toUnits(t[2])).toBe(realised);
   expect(toUnits(t[3])).toBe(fees);
   expect(toUnits(t[4])).toBe(realised - fees);
@@ -467,7 +475,7 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   await page.getByTestId('perps-layout-add').click();
   await page.getByTestId('perps-preset-pnl').click();
   await page.getByRole('button', { name: 'Calendar', exact: true }).click();
-  const deskDay = page.getByTestId('perps-calendar').locator(`[data-day="${dayStart.slice(0, 10)}"]`);
+  const deskDay = page.getByTestId('perps-calendar').locator(`[data-day="${utcDay(day)}"]`);
   await expect(deskDay).toHaveAttribute('data-state', 'result', { timeout: 30_000 });
   const dayFigure = /: ([+-][\d,.]+) USDC$/.exec(await deskDay.getAttribute('title'));
   expect(dayFigure, "the desk's figure for today").not.toBeNull();

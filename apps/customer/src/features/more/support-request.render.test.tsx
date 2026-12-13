@@ -28,9 +28,22 @@ vi.mock('../session', async (original) => {
     body: 'TEST Could you send a screenshot?',
     createdAt: '2026-12-01T15:04:00.000Z',
   };
+  const opened = {
+    id: '7b0d7f1e-3c1a-4d2e-9f00-0000000000e5',
+    ticketId: ticket.id,
+    sequence: 1,
+    kind: 'opened',
+    actorId: ticket.userId,
+    actorRole: 'user',
+    fromStatus: null,
+    toStatus: null,
+    note: null,
+    occurredAt: '2026-12-01T14:40:00.000Z',
+  };
   const reads: Record<string, unknown> = {
     get: ticket,
     listComments: [comment],
+    events: [opened],
     myTicketProperties: { status: 'ok', priority: { value: null }, ticketType: { value: 'problem' } },
   };
   const api = {
@@ -83,5 +96,21 @@ describe('a support request on the app design system (#15110)', () => {
     expect(lime[0]!.textContent).toBe('Review reply');
     expect(lime[0]!.getAttribute('aria-disabled')).toBe('true');
     expect(scope!.querySelector('.lt-button')).toBeNull();
+  });
+});
+
+describe('one way to write a time on a support request (#15595)', () => {
+  // Catches: the request's history writing its own date style (12/1/2026, 2:40:00 PM) beside the thread's 1 Dec, 14:40,
+  // so one panel shows two clocks; both are text, so types pass it.
+  it('writes every time on the page in the one form the thread uses', async () => {
+    const path = `/support/tickets/${TICKET}`;
+    history.replaceState(null, '', path);
+    root = createRoot(host);
+    await act(async () => root.render(<Support path={path} />));
+    await act(async () => undefined);
+    const times = [...host.querySelectorAll('time')].map((node) => node.textContent);
+    expect(times.length).toBeGreaterThan(0);
+    expect(times.every((text) => /^\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}( UTC(\+8)?)?$/.test(text ?? ''))).toBe(true);
+    expect(host.textContent).not.toMatch(/\d{1,2}\/\d{1,2}\/\d{4}|\d:\d{2}:\d{2}|\b[AP]M\b/);
   });
 });

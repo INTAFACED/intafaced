@@ -269,13 +269,6 @@ const GATEWAY_COD_REFUSE_CODES = [
   'cod.unarmed',
 ] as const;
 
-export interface DepthSnapshotSides {
-  readonly bids: readonly (readonly [string, string])[];
-  readonly asks: readonly (readonly [string, string])[];
-}
-
-export type GatewayPolicySummary = ReturnType<typeof describeGatewayPolicy>;
-
 export function describeGatewayPolicy() {
   return {
     emptyBookStaysEmpty: true as const,

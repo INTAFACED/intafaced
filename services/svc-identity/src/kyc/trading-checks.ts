@@ -67,8 +67,8 @@ export function parseSanctionsPersonsList(raw: string | undefined, appEnv: strin
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    throw new Error(`${setting} must be a JSON object with a label and entries`);
+  } catch (cause) {
+    throw new Error(`${setting} must be a JSON object with a label and entries`, { cause });
   }
   const value = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}) as { label?: unknown; entries?: unknown };
   if (typeof value.label !== 'string' || value.label.trim() === '') throw new Error(`${setting} needs a label naming its source`);

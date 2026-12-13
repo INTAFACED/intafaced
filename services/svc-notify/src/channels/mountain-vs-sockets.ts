@@ -19,8 +19,6 @@ export const HONEST_GAPS = [
   'gap.accepted_is_not_delivered',
 ] as const;
 
-export type HonestGapId = (typeof HONEST_GAPS)[number];
-
 export function socketIdForChannel(channel: ChannelId): NotifyChannelSocketId | null {
   if (channel === 'inapp') return null;
   return CHANNEL_TO_SOCKET[channel];

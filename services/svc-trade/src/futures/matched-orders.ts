@@ -145,7 +145,6 @@ export const MATCHED_ORDER_FINAL = {
 export const FUTURES_ORDER_ORIGINS = ['user', 'stop', 'take_profit', 'stop_loss', 'trailing_stop', 'liquidation', 'reverse'] as const;
 export type FuturesOrderOrigin = (typeof FUTURES_ORDER_ORIGINS)[number];
 const CONDITIONAL_ORDER_ORIGINS = ['stop', 'take_profit', 'stop_loss', 'trailing_stop'] as const;
-export type ConditionalOrderOrigin = (typeof CONDITIONAL_ORDER_ORIGINS)[number];
 
 export const ORDER_LABEL_PATTERN = /^[A-Za-z0-9._:-]{1,36}$/;
 export const ORDER_LABEL_INVALID = 'trade.order_label_invalid';

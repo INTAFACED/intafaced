@@ -8,15 +8,6 @@ import {
 } from './submerchants.js';
 import type { MerchantAreaFence } from './merchant-ownership.js';
 
-const MONEY_PERMISSION_AREAS = [
-  'payment',
-  'payment.refund',
-  'settlement',
-  'settlement.payout',
-] as const satisfies readonly PermissionArea[];
-
-export type MoneyPermissionArea = (typeof MONEY_PERMISSION_AREAS)[number];
-
 const SHIPPED_PAYFAC_AREA_COUNT = 11;
 
 type _ShippedAreaCount = (typeof PERMISSION_AREAS)['length'];

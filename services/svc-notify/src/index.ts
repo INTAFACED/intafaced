@@ -99,56 +99,67 @@ const sql = postgres(env.DATABASE_URL, {
   onnotice: () => undefined,
 });
 
-await sql`SELECT 1 FROM notify.notifications LIMIT 1`.catch(() => {
-  throw new Error('notify schema is missing — run migrations before starting svc-notify');
+await sql`SELECT 1 FROM notify.notifications LIMIT 1`.catch((cause) => {
+  throw new Error('notify schema is missing — run migrations before starting svc-notify', { cause });
 });
-await sql`SELECT 1 FROM notify.deliveries LIMIT 1`.catch(() => {
-  throw new Error('notify.deliveries is missing — run migration 0001_notify_channels before starting svc-notify');
+await sql`SELECT 1 FROM notify.deliveries LIMIT 1`.catch((cause) => {
+  throw new Error('notify.deliveries is missing — run migration 0001_notify_channels before starting svc-notify', { cause });
 });
-await sql`SELECT 1 FROM notify.channel_mutes LIMIT 1`.catch(() => {
-  throw new Error('notify.channel_mutes is missing — run migration 0003_notify_mute_prefs before starting svc-notify');
+await sql`SELECT 1 FROM notify.channel_mutes LIMIT 1`.catch((cause) => {
+  throw new Error('notify.channel_mutes is missing — run migration 0003_notify_mute_prefs before starting svc-notify', { cause });
 });
-await sql`SELECT 1 FROM notify.target_rate_windows LIMIT 1`.catch(() => {
-  throw new Error('notify.target_rate_windows is missing — run migration 0005_notify_target_rate_windows before starting svc-notify');
+await sql`SELECT 1 FROM notify.target_rate_windows LIMIT 1`.catch((cause) => {
+  throw new Error('notify.target_rate_windows is missing — run migration 0005_notify_target_rate_windows before starting svc-notify', {
+    cause,
+  });
 });
-await sql`SELECT 1 FROM notify.price_alerts LIMIT 1`.catch(() => {
-  throw new Error('notify.price_alerts is missing — run migration 0006_notify_price_alerts before starting svc-notify');
+await sql`SELECT 1 FROM notify.price_alerts LIMIT 1`.catch((cause) => {
+  throw new Error('notify.price_alerts is missing — run migration 0006_notify_price_alerts before starting svc-notify', { cause });
 });
-await sql`SELECT 1 FROM notify.topic_prefs LIMIT 1`.catch(() => {
-  throw new Error('notify.topic_prefs is missing — run migration 0010_notify_topic_digest before starting svc-notify');
+await sql`SELECT 1 FROM notify.topic_prefs LIMIT 1`.catch((cause) => {
+  throw new Error('notify.topic_prefs is missing — run migration 0010_notify_topic_digest before starting svc-notify', { cause });
 });
-await sql`SELECT 1 FROM notify.category_prefs LIMIT 1`.catch(() => {
-  throw new Error('notify.category_prefs is missing — run migration 0012_notify_category_prefs before starting svc-notify');
+await sql`SELECT 1 FROM notify.category_prefs LIMIT 1`.catch((cause) => {
+  throw new Error('notify.category_prefs is missing — run migration 0012_notify_category_prefs before starting svc-notify', { cause });
 });
-await sql`SELECT 1 FROM notify.digest_holds LIMIT 1`.catch(() => {
-  throw new Error('notify.digest_holds is missing — run migration 0010_notify_topic_digest before starting svc-notify');
+await sql`SELECT 1 FROM notify.digest_holds LIMIT 1`.catch((cause) => {
+  throw new Error('notify.digest_holds is missing — run migration 0010_notify_topic_digest before starting svc-notify', { cause });
 });
-await sql`SELECT 1 FROM notify.notices LIMIT 1`.catch(() => {
-  throw new Error('notify.notices is missing — run migration 0011_notify_public_notices before starting svc-notify');
+await sql`SELECT 1 FROM notify.notices LIMIT 1`.catch((cause) => {
+  throw new Error('notify.notices is missing — run migration 0011_notify_public_notices before starting svc-notify', { cause });
 });
-await sql`SELECT impact, components, parent_id, resolves FROM notify.notices LIMIT 1`.catch(() => {
-  throw new Error('notify.notices has no status feed columns — run migration 0013_notify_status_feed before starting svc-notify');
+await sql`SELECT impact, components, parent_id, resolves FROM notify.notices LIMIT 1`.catch((cause) => {
+  throw new Error('notify.notices has no status feed columns — run migration 0013_notify_status_feed before starting svc-notify', {
+    cause,
+  });
 });
 
-await sql`SELECT changelog FROM notify.notices LIMIT 1`.catch(() => {
-  throw new Error('notify.notices has no changelog column — run migration 0015_notify_changelog_fields before starting svc-notify');
+await sql`SELECT changelog FROM notify.notices LIMIT 1`.catch((cause) => {
+  throw new Error('notify.notices has no changelog column — run migration 0015_notify_changelog_fields before starting svc-notify', {
+    cause,
+  });
 });
-await sql`SELECT audience FROM notify.notices LIMIT 1`.catch(() => {
-  throw new Error('notify.notices has no audience column — run migration 0034_notify_notice_audiences before starting svc-notify');
+await sql`SELECT audience FROM notify.notices LIMIT 1`.catch((cause) => {
+  throw new Error('notify.notices has no audience column — run migration 0034_notify_notice_audiences before starting svc-notify', {
+    cause,
+  });
 });
-await sql`SELECT market_kind FROM notify.price_alerts LIMIT 1`.catch(() => {
+await sql`SELECT market_kind FROM notify.price_alerts LIMIT 1`.catch((cause) => {
   throw new Error(
     'notify.price_alerts has no market_kind column — run migration 20261201025955_notify_alert_venue_market before starting svc-notify',
+    { cause },
   );
 });
-await sql`SELECT webhook_url FROM notify.price_alerts LIMIT 1`.catch(() => {
+await sql`SELECT webhook_url FROM notify.price_alerts LIMIT 1`.catch((cause) => {
   throw new Error(
     'notify.price_alerts has no webhook_url column — run migration 20261114033918_notify_alert_delivery before starting svc-notify',
+    { cause },
   );
 });
-await sql`SELECT source FROM notify.price_alerts LIMIT 1`.catch(() => {
+await sql`SELECT source FROM notify.price_alerts LIMIT 1`.catch((cause) => {
   throw new Error(
     'notify.price_alerts has no source column — run migration 20261106031241_notify_alert_price_source before starting svc-notify',
+    { cause },
   );
 });
 
@@ -172,8 +183,8 @@ const channels = channelsFromEnv(env);
 if (env.NOTIFY_OPS_SERVICE_SECRET) {
   if (env.NOTIFY_OPS_SERVICE_SECRET === env.EDGE_PRINCIPAL_SECRET || env.NOTIFY_OPS_SERVICE_SECRET === process.env.INTERNAL_SERVICE_SECRET)
     throw new Error('Guest ops ingress requires a dedicated secret');
-  await sql`SELECT 1 FROM notify.guest_notifications LIMIT 1`.catch(() => {
-    throw new Error('Guest notification schema is missing — apply migration 0009_guest_notifications');
+  await sql`SELECT 1 FROM notify.guest_notifications LIMIT 1`.catch((cause) => {
+    throw new Error('Guest notification schema is missing — apply migration 0009_guest_notifications', { cause });
   });
 }
 const guests = new GuestNotificationService(sql, channels.get('email'), {
@@ -194,8 +205,8 @@ if (env.NOTIFY_SUPPORT_SERVICE_SECRET || s2s.s2sMode) {
   const shared = [env.EDGE_PRINCIPAL_SECRET, process.env.INTERNAL_SERVICE_SECRET, env.NOTIFY_OPS_SERVICE_SECRET];
   if (env.NOTIFY_SUPPORT_SERVICE_SECRET && shared.includes(env.NOTIFY_SUPPORT_SERVICE_SECRET))
     throw new Error('Guest verification ingress requires a dedicated secret');
-  await sql`SELECT 1 FROM notify.guest_verifications LIMIT 1`.catch(() => {
-    throw new Error('Guest verification schema is missing — apply migration 0037_notify_guest_verifications');
+  await sql`SELECT 1 FROM notify.guest_verifications LIMIT 1`.catch((cause) => {
+    throw new Error('Guest verification schema is missing — apply migration 0037_notify_guest_verifications', { cause });
   });
 }
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
@@ -318,9 +329,10 @@ const webhookPolicy: AlertWebhookPolicy = {
   timeoutMs: env.NOTIFY_GATEWAY_TIMEOUT_MS,
 };
 const alertWebhooks = new PostgresAlertWebhookStore(sql);
-await sql`SELECT 1 FROM notify.alert_webhook_deliveries LIMIT 1`.catch(() => {
+await sql`SELECT 1 FROM notify.alert_webhook_deliveries LIMIT 1`.catch((cause) => {
   throw new Error(
     'notify.alert_webhook_deliveries is missing — run migration 20261114033918_notify_alert_delivery before starting svc-notify',
+    { cause },
   );
 });
 const alerts = new AlertService(

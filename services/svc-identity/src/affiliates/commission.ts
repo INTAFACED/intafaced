@@ -131,10 +131,3 @@ export function accrueCommission(input: {
   }
   return rows;
 }
-
-export type CommissionSummary = {
-  readonly rowCount: number;
-  readonly byBeneficiary: Readonly<Record<string, string>>;
-  readonly totalCommission: string;
-  readonly asset: string | null;
-};

@@ -76,11 +76,26 @@ function betaShows(href) {
   );
 }
 
-/** The page opened its room: the address is `href`'s (the beta sends a hidden room's address elsewhere), the room drew, and it is not a sign-in wall. */
+/**
+ * The page opened its room: the address is `href`'s (the beta sends a hidden room's address elsewhere), the room drew, it
+ * is not "Not in this beta", and it is not a sign-in wall. "Not in this beta" is read on the landed page itself, as the
+ * app draws it: the shell's note for a room the beta does not offer (App.tsx NotOfferedNote, `data-not-offered`), a
+ * heading that says the page is not in this beta, and a room whose body says it is not part of this beta
+ * (developers SectionRoom `notInBetaBody`).
+ */
 async function openedRoom(page, href, label) {
   const path = href.split(/[?#]/)[0];
   await expect(page, `${label}: ${href} opens`).toHaveURL((url) => url.pathname === path);
   await expect(page.locator('main').first(), `${label}: ${href} draws its room`).not.toBeEmpty();
+  await expect(page.locator('[data-not-offered]'), `${label}: ${href} is not "not offered in this beta"`).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: /^not in this beta$/i }),
+    `${label}: ${href} is not titled "Not in this beta"`,
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(/\bis not (offered in|part of) this beta\b/i),
+    `${label}: ${href} does not say it is not in this beta`,
+  ).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true }), `${label}: ${href} needs no sign-in`).toHaveCount(
     0,
   );

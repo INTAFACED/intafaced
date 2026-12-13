@@ -483,9 +483,9 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
         else ranked.push({ asset: row.asset, change, move: ratio(change, before) });
       }
       ranked.sort((a, b) => (a.move === b.move ? 0 : a.move > b.move ? -1 : 1));
-      // The direction is said by a drawn arrow, a word for a screen reader ("up" or "down") and the sign: never by colour alone.
+      // The direction is said by a drawn arrow and a word for a screen reader ("up" or "down"), never by colour alone; the arrow is the sign, so the figures carry none.
       const text = (r) =>
-        `${r.asset} ${r.move > 0n ? '[drawn up]' : '[drawn down]'} ${r.asset} ${r.move > 0n ? 'up' : 'down'} ${usdSigned(r.change)} (${pct(r.move, 2)})`;
+        `${r.asset} ${r.move > 0n ? '[drawn up]' : '[drawn down]'} ${r.asset} ${r.move > 0n ? 'up' : 'down'} ${usdSize(r.change)} (${pct(r.move < 0n ? -r.move : r.move, 2, false)})`;
       return {
         best: ranked
           .filter((r) => r.move > 0n)
@@ -515,7 +515,6 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await expect(movers(page)).toBeInViewport({ ratio: 1 });
 });
 
-function usdSigned(units) {
-  const text = usd(fromUnits(units < 0n ? -units : units));
-  return units < 0n ? `−${text}` : units > 0n ? `+${text}` : text;
+function usdSize(units) {
+  return usd(fromUnits(units < 0n ? -units : units));
 }

@@ -85,4 +85,3 @@ const schema = baseEnvSchema
   );
 
 export const env = loadEnv(schema);
-export type EdgeEnv = typeof env;

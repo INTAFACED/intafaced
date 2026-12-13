@@ -8,7 +8,7 @@ import { CatalogueTemplate, FirstState, KeyValue } from '@intafaced/ui/lit/templ
 import { t as copyText } from './copy';
 import { dropRoomCopy } from './drop-room-copy';
 import { EmptyNote, FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
-import { Sparkles } from 'lucide-react';
+import { Gift } from 'lucide-react';
 import { IDENTITY_WAITLIST_MINE } from '@intafaced/contracts/identity-waitlist-procedures';
 import { CAMPAIGNS_DROPS_ROOM, CAMPAIGNS_DROPS_CLAIM } from '@intafaced/contracts/campaigns-drops-procedures';
 import { CAMPAIGNS_TGE_CLAIM } from '@intafaced/contracts/campaigns-tge-procedures';
@@ -116,7 +116,7 @@ function Season({ season }: { season: ProcedureOutput<typeof CAMPAIGNS_DROPS_ROO
       <div data-testid="drop-season">
         {season === null ? (
           <FirstState
-            icon={<Sparkles size={24} />}
+            icon={<Gift size={24} />}
             title={t('seasonNone')}
             body={t('seasonNoneBody')}
             points={[t('firstPointPoints'), t('firstPointDrops'), t('firstPointMoney')]}

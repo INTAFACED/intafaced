@@ -343,7 +343,8 @@ export function createSessionController(
         message: 'This tab’s sign-in changed while switching. Nothing was switched; try again.',
       };
       let refreshed = false;
-      for (;;) {
+      const maxSteps = 16;
+      for (let step = 0; step < maxSteps; step += 1) {
         const target = wanted;
         const main = latestMain;
         if (!target || !main || target.userId !== main.userId) return superseded;
@@ -403,6 +404,7 @@ export function createSessionController(
         }, delay);
         return answer;
       }
+      return superseded;
     })().finally(() => {
       if (reentry === run) reentry = null;
     });

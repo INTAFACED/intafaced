@@ -609,7 +609,6 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
     }),
   });
 }
-export type MerchantOpsRouter = ReturnType<typeof createMerchantOpsRouter>;
 
 /**
  * External: The subtree mounted at `founderAdmin.ops` (see namespaces/founder-admin.ts).

@@ -65,7 +65,7 @@ test('convert 10 USDT to ETH: quote, countdown, review, convert, receipt, new ba
   await shot(page, 'convert-1440x900-empty');
 
   await amount(page).fill('10');
-  await expect(page.getByTestId('rate')).toContainText('Rate: 1 ETH ≈ $2,608.05');
+  await expect(page.getByTestId('rate')).toContainText('Rate: 1 ETH ≈ 2,608.05 USDT');
   const asked = api.of('quote');
   expect(asked).toHaveLength(1);
   expect(asked[0].input).toEqual({ symbol: 'ETH/USDT', side: 'buy', quoteQty: '10' });
@@ -82,7 +82,7 @@ test('convert 10 USDT to ETH: quote, countdown, review, convert, receipt, new ba
   const get = await reviewRow(page, 'You get').innerText();
   expect(get).toMatch(/^\d+(\.\d{1,4})? ETH$/);
   expect(Number(get.split(' ')[0])).toBeLessThanOrEqual(Number(quoted.outAmount));
-  await expect(reviewRow(page, 'Rate')).toContainText('1 ETH ≈ $2,608.05');
+  await expect(reviewRow(page, 'Rate')).toContainText('1 ETH ≈ 2,608.05 USDT');
   await expect(page.getByTestId('dlg-hold')).toContainText('Price held for');
   expect(await dialog(page).innerText()).not.toMatch(forbidden);
   await shot(page, 'convert-1440x900-review');
@@ -223,7 +223,7 @@ test('selling the coin sends the typed amount as the quantity; swap and the pick
   await expect(page.getByTestId('headline-pair')).toHaveText('ETH to USDT');
   await expect(page.getByTestId('cvt-available')).toHaveText('Available 2 ETH');
   await amount(page).fill('0.01');
-  await expect(page.getByTestId('rate')).toContainText('Rate: 1 ETH ≈ $2,596.');
+  await expect(page.getByTestId('rate')).toContainText('Rate: 1 ETH ≈ 2,596.');
   expect(api.of('quote').at(-1).input).toEqual({ symbol: 'ETH/USDT', side: 'sell', qty: '0.01' });
   await amount(page).fill('0.00015');
   await expect(amount(page)).toHaveValue('0.01');

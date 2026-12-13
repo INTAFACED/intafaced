@@ -99,13 +99,3 @@ export function xpToNextRank(xp: bigint, tiers: readonly RankTier[] = RANK_TIERS
   const next = tiers.find((t) => t.xpRequired > xp);
   return next ? next.xpRequired - xp : null;
 }
-
-export type RankProgress = {
-  readonly rank: number;
-  readonly title: string;
-  readonly xp: string;
-  readonly xpToNext: string | null;
-  readonly nextRank: number | null;
-  readonly nextTitle: string | null;
-  readonly atMax: boolean;
-};

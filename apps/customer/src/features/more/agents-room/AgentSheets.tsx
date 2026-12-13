@@ -20,6 +20,7 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { OwnAgentCatalogue } from '@intafaced/contracts/agents-own';
 import { AGENTS_AGENT_GET } from '@intafaced/contracts/agents-agent-procedures';
 import { AGENTS_OWN_CATALOGUE, AGENTS_OWN_CREATE } from '@intafaced/contracts/agents-own-procedures';
+import { openOnBuilder } from '../agent-room/fresh-draft';
 import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedures';
 import { useApi } from '../../session';
 import { navigate } from '../../../app/location';
@@ -67,8 +68,10 @@ export function NewAgentSheet({ first, onClose }: { first?: string; onClose: () 
     setRefused(null);
     const res = await api.call(AGENTS_OWN_CREATE, { template, createKey: `${visit.current}:${template}` });
     setBusy(false);
-    if (res.ok) navigate(`/agents/${res.data.id}`, true);
-    else setRefused(res);
+    if (res.ok) {
+      openOnBuilder(res.data.id);
+      navigate(`/agents/${res.data.id}`, true);
+    } else setRefused(res);
   }
   return (
     <AgentSheet

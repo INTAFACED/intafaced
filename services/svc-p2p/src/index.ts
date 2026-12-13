@@ -78,11 +78,11 @@ const sql = postgres(env.DATABASE_URL, {
   onnotice: () => undefined,
 });
 
-await sql`SELECT 1 FROM p2p.p2p_trades LIMIT 1`.catch(() => {
-  throw new Error('p2p schema is missing — run migrations before starting svc-p2p');
+await sql`SELECT 1 FROM p2p.p2p_trades LIMIT 1`.catch((cause) => {
+  throw new Error('p2p schema is missing — run migrations before starting svc-p2p', { cause });
 });
-await sql`SELECT 1 FROM p2p.block_quotes LIMIT 1`.catch(() => {
-  throw new Error('p2p.block_quotes is missing — run migrations before starting svc-p2p');
+await sql`SELECT 1 FROM p2p.block_quotes LIMIT 1`.catch((cause) => {
+  throw new Error('p2p.block_quotes is missing — run migrations before starting svc-p2p', { cause });
 });
 
 const bus = await JetStreamEventBus.connect({

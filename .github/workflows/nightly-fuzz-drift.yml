@@ -1,0 +1,148 @@
+# Nightly Bombadil trading-desk UI fuzzing + Formal TLA+ / Feature Map drift check (project-state#4861).
+# Runs on GitHub ubuntu-24.04 runner (zero load on linux-box or Mac, zero paid compute).
+# Files or updates one crisp `bug` issue on main when any check detects a violation or drift.
+name: Nightly fuzz and drift
+
+on:
+  schedule:
+    - cron: '17 20 * * *' # 04:17 WITA nightly on main
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: Randomized UI actions per seed for Bombadil desk fuzzer
+        default: '80'
+      duration_sec:
+        description: Sustained multi-seed fuzz duration in seconds
+        default: '300'
+      prng:
+        description: Optional PRNG number (defaults to UTC YYYYMMDD)
+        default: ''
+      file_issue:
+        description: File or update a bug issue on failure (true/false)
+        type: boolean
+        default: false
+
+concurrency:
+  group: nightly-fuzz-drift-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  fuzz-and-drift:
+    name: Nightly fuzz, TLA+ & Feature Map drift
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Feature Map drift check
+        id: map
+        continue-on-error: true
+        run: node tooling/verify/generate-feature-map.mjs --check 2>&1 | tee "$RUNNER_TEMP/map.log"
+
+      - name: Formal TLA+ sync and TLC model check
+        id: formal
+        continue-on-error: true
+        env:
+          JAVA: ${{ env.JAVA_HOME_21_X64 }}/bin/java
+        run: |
+          set -euo pipefail
+          node tooling/formal/run-tlc.mjs --check-sync 2>&1 | tee "$RUNNER_TEMP/formal.log"
+          node tooling/formal/run-tlc.mjs 2>&1 | tee -a "$RUNNER_TEMP/formal.log"
+
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+
+      - name: Build Customer app
+        run: pnpm exec turbo run build --filter=@intafaced/customer
+
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+
+      - name: Bombadil trading-desk UI fuzz
+        id: fuzz
+        continue-on-error: true
+        env:
+          STEPS: ${{ inputs.steps || '80' }}
+          DURATION_SEC: ${{ inputs.duration_sec || '300' }}
+          PRNG_INPUT: ${{ inputs.prng }}
+        run: |
+          set -euo pipefail
+          prng_num="${PRNG_INPUT:-$(date -u +%Y%m%d)}"
+          echo "prng=$prng_num" >> "$GITHUB_OUTPUT"
+          node tooling/fuzz/desk-fuzzer.mjs --duration-sec "$DURATION_SEC" --steps "$STEPS" --seed "$prng_num" --out .verify/fuzz 2>&1 | tee "$RUNNER_TEMP/fuzz.log"
+
+      - name: Upload fuzz artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-fuzz-report
+          path: .verify/fuzz
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: File or update bug issue on violation
+        if: steps.map.outcome != 'success' || steps.formal.outcome != 'success' || steps.fuzz.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          MAP_OUT: ${{ steps.map.outcome }}
+          FORMAL_OUT: ${{ steps.formal.outcome }}
+          FUZZ_OUT: ${{ steps.fuzz.outcome }}
+          PRNG_NUM: ${{ steps.fuzz.outputs.prng }}
+          SHOULD_FILE: ${{ github.event_name == 'schedule' || inputs.file_issue == true }}
+        run: |
+          set -euo pipefail
+          if [ "$SHOULD_FILE" != "true" ]; then
+            echo "Failure detected on manual dispatch without file_issue=true; skipping issue filing."
+            exit 1
+          fi
+          failed=""
+          [ "$MAP_OUT" != "success" ] && failed="${failed}feature-map "
+          [ "$FORMAL_OUT" != "success" ] && failed="${failed}tla-formal "
+          [ "$FUZZ_OUT" != "success" ] && failed="${failed}bombadil-fuzz "
+          body=$(cat <<EOF
+          <!-- nightly-fuzz-drift -->
+          Nightly D6 verification failed on \`${SHA:0:10}\` ([run](${RUN_URL})): **${failed}**
+
+          - Feature Map (\`node tooling/verify/generate-feature-map.mjs --check\`): \`${MAP_OUT}\`
+          - Formal TLA+ (\`pnpm formal:check\`): \`${FORMAL_OUT}\`
+          - Bombadil Desk Fuzz (\`pnpm fuzz:desk -- --steps 120 --seed ${PRNG_NUM}\`): \`${FUZZ_OUT}\`
+
+          \`\`\`
+          $(tail -n 30 "$RUNNER_TEMP/map.log" "$RUNNER_TEMP/formal.log" "$RUNNER_TEMP/fuzz.log" 2>/dev/null || true)
+          \`\`\`
+          EOF
+          )
+          if [ "$FUZZ_OUT" != "success" ] && [ -f .verify/fuzz/fuzz-report.json ]; then
+            node tooling/fuzz/report-fuzz-issues.mjs .verify/fuzz/fuzz-report.json
+          fi
+          existing=$(gh issue list -R "$REPO" --state open --label bug --search "nightly-fuzz-drift in:body" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" -R "$REPO" --body "$body"
+          else
+            gh issue create -R "$REPO" --label bug --title "Nightly D6 fuzz/drift violation: ${failed}" --body "$body"
+          fi
+          exit 1

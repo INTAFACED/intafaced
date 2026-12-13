@@ -14,9 +14,6 @@ export const GEO_BLOCK_SCREENED_CODE = 'edge.geo_screened' as const;
 export const GEO_BLOCK_UNRESOLVED_CODE = 'edge.geo_region_unresolved' as const;
 export const GEO_BLOCK_REGION_UNKNOWN_CODE = 'edge.geo_region_unknown' as const;
 
-export type GeoBlockRefuseCode =
-  typeof GEO_BLOCK_UNSET_CODE | typeof GEO_BLOCK_EMPTY_CODE | typeof GEO_BLOCK_HIT_CODE | typeof GEO_BLOCK_REGION_UNKNOWN_CODE;
-
 export type GeoBlockDecision =
   | {
       readonly allowed: false;

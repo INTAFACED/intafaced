@@ -4,7 +4,7 @@ import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount, displayCents, parseAmount } from '../../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
-import { useContainerQueryWidth } from '../../../../shared/outside';
+import { observeResize, useContainerQueryWidth } from '../../../../shared/outside';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { useMoveTrigger } from './use-move-trigger';
@@ -95,9 +95,7 @@ export function ExitLines({
       setSizes((was) => (was[key]?.w === w && was[key]?.h === h ? was : { ...was, [key]: { w, h } }));
     };
     read();
-    const watch = new ResizeObserver(read);
-    watch.observe(el);
-    return () => watch.disconnect();
+    return observeResize(el, read);
   };
   useChartOverlay(host, { onCrosshair: () => undefined, onContextMenu: () => undefined });
 

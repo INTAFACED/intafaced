@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import fc from 'fast-check';
 import { securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
-import { evaluatePageInvariants, renderBombadilSpec } from './desk-invariants.mjs';
+import { evaluatePageInvariants, renderBombadilSpec, violationDedupKey } from './desk-invariants.mjs';
 import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -19,6 +19,20 @@ const DEFAULT_ROUTES = [
   '/trade/spot/BTC-USDT',
   '/trade/buy',
   '/trade/convert',
+  '/trade/screener',
+  '/trade/orders',
+  '/trade/positions',
+  '/money',
+  '/money/move',
+  '/money/activity',
+  '/money/pnl',
+  '/coin/BTC',
+  '/wallet',
+  '/p2p',
+  '/uc/safe',
+  '/uc/safe/api-keys',
+  '/home',
+  '/agents',
   '/fees',
   '/developers',
   '/help',
@@ -52,7 +66,8 @@ Property-based real-browser UI fuzzer for the INTAFACED trading desk (Bombadil-c
 
 Options:
   --url <url>          Target running Customer app URL (defaults to serving real apps/customer/dist)
-  --steps <n>          Number of randomized UI actions to execute (default 50)
+  --steps <n>          Number of randomized UI actions per seed (default 50)
+  --duration-sec <n>   Run continuous seeds until at least <n> seconds have elapsed (default 0: single seed)
   --seed <int>         Deterministic PRNG seed (default 20261213)
   --routes <csv>       Comma-separated desk routes to explore
   --engine <mode>      builtin | bombadil | auto (default auto)
@@ -65,6 +80,7 @@ export function parseFuzzArgs(argv) {
   const opts = {
     url: null,
     steps: 50,
+    durationSec: 0,
     seed: 20261213,
     routes: [...DEFAULT_ROUTES],
     engine: 'auto',
@@ -78,6 +94,7 @@ export function parseFuzzArgs(argv) {
     else if (a === '--json') opts.json = true;
     else if (a === '--url') opts.url = argv[++i] ?? null;
     else if (a === '--steps') opts.steps = Math.max(1, Number(argv[++i] ?? 50));
+    else if (a === '--duration-sec') opts.durationSec = Math.max(0, Number(argv[++i] ?? 0));
     else if (a === '--seed') opts.seed = Number(argv[++i] ?? 20261213);
     else if (a === '--routes')
       opts.routes = String(argv[++i] ?? '')
@@ -163,6 +180,12 @@ async function readPageSnapshot(page, uncaughtErrors) {
               innerHeight: window.innerHeight,
               scrollWidth: document.documentElement.scrollWidth,
               bodyText: document.body?.innerText ?? '',
+              brokenImages: [...document.querySelectorAll('img')]
+                .filter((img) => {
+                  const r = img.getBoundingClientRect();
+                  return r.width > 0 && r.height > 0 && img.complete && img.naturalWidth === 0;
+                })
+                .map((img) => img.getAttribute('src') || img.alt || 'img'),
               rafDeltaMs,
             });
           });
@@ -252,61 +275,78 @@ async function runBuiltinFuzzer(opts, baseUrl) {
   const req = createRequire(path.join(REPO_ROOT, 'package.json'));
   const { chromium } = req('@playwright/test');
   const browser = await chromium.launch({ headless: true });
-  const plan = generateActionPlan({ steps: opts.steps, seed: opts.seed, routes: opts.routes });
   const startedAt = Date.now();
-  const transcript = [];
+  const deadline = opts.durationSec > 0 ? startedAt + opts.durationSec * 1000 : 0;
   const violations = [];
+  const uniqueViolations = new Map();
   const visitedUrls = new Set();
+  const seedsRun = [];
+  let totalSteps = 0;
 
   try {
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      deviceScaleFactor: 1,
-      colorScheme: 'dark',
-    });
-    const page = await context.newPage();
-    const uncaughtErrors = [];
-    page.on('pageerror', (err) => {
-      uncaughtErrors.push(`pageerror: ${err.message}`);
-    });
-
-    await page.goto(new URL(opts.routes[0] ?? '/trade/futures', baseUrl).toString(), { waitUntil: 'domcontentloaded' });
-    await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
-
-    for (let i = 0; i < plan.length; i += 1) {
-      const action = plan[i];
-      let summary = '';
-      try {
-        summary = await applyAction(page, baseUrl, action);
-      } catch (err) {
-        summary = `${action.kind} skipped (${err.message.split('\n')[0]})`;
-      }
-      const snap = await readPageSnapshot(page, uncaughtErrors);
-      visitedUrls.add(new URL(snap.url).pathname);
-      const found = evaluatePageInvariants(snap);
-      transcript.push({
-        step: i + 1,
-        action: summary,
-        url: new URL(snap.url).pathname,
-        viewport: `${snap.innerWidth}x${snap.innerHeight}`,
+    let runIndex = 0;
+    do {
+      const currentSeed = opts.seed + runIndex;
+      seedsRun.push(currentSeed);
+      runIndex += 1;
+      const plan = generateActionPlan({ steps: opts.steps, seed: currentSeed, routes: opts.routes });
+      const transcript = [];
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        deviceScaleFactor: 1,
+        colorScheme: 'dark',
+      });
+      const page = await context.newPage();
+      const uncaughtErrors = [];
+      page.on('pageerror', (err) => {
+        uncaughtErrors.push(`pageerror: ${err.message}`);
       });
 
-      if (found.length > 0) {
-        const shotPath = path.join(opts.out, `violation-step-${i + 1}.png`);
-        await page.screenshot({ path: shotPath }).catch(() => {});
-        violations.push({
+      const startRoute = opts.routes[(runIndex - 1) % opts.routes.length] ?? '/trade/futures';
+      await page.goto(new URL(startRoute, baseUrl).toString(), { waitUntil: 'domcontentloaded' });
+      await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
+
+      for (let i = 0; i < plan.length; i += 1) {
+        if (deadline > 0 && Date.now() >= deadline && i > 0) break;
+        const action = plan[i];
+        let summary = '';
+        try {
+          summary = await applyAction(page, baseUrl, action);
+        } catch (err) {
+          summary = `${action.kind} skipped (${err.message.split('\n')[0]})`;
+        }
+        totalSteps += 1;
+        const snap = await readPageSnapshot(page, uncaughtErrors);
+        visitedUrls.add(new URL(snap.url).pathname);
+        const found = evaluatePageInvariants(snap);
+        transcript.push({
           step: i + 1,
-          url: snap.url,
-          viewport: `${snap.innerWidth}x${snap.innerHeight}`,
           action: summary,
-          screenshot: shotPath,
-          invariants: found,
-          minimalTrace: transcript.slice(Math.max(0, transcript.length - 5)),
+          url: new URL(snap.url).pathname,
+          viewport: `${snap.innerWidth}x${snap.innerHeight}`,
         });
-        uncaughtErrors.length = 0;
+
+        if (found.length > 0) {
+          const shotPath = path.join(opts.out, `violation-seed-${currentSeed}-step-${i + 1}.png`);
+          await page.screenshot({ path: shotPath }).catch(() => {});
+          const record = {
+            seed: currentSeed,
+            step: i + 1,
+            url: snap.url,
+            viewport: `${snap.innerWidth}x${snap.innerHeight}`,
+            action: summary,
+            screenshot: shotPath,
+            invariants: found,
+            minimalTrace: transcript.slice(Math.max(0, transcript.length - 5)),
+          };
+          record.dedupKey = violationDedupKey(record);
+          violations.push(record);
+          if (!uniqueViolations.has(record.dedupKey)) uniqueViolations.set(record.dedupKey, record);
+          uncaughtErrors.length = 0;
+        }
       }
-    }
-    await context.close();
+      await context.close();
+    } while (deadline > 0 && Date.now() < deadline);
   } finally {
     await browser.close();
   }
@@ -314,10 +354,13 @@ async function runBuiltinFuzzer(opts, baseUrl) {
   return {
     engine: 'builtin-playwright-fastcheck',
     seed: opts.seed,
-    stepsExecuted: plan.length,
+    seedsRun,
+    stepsExecuted: totalSteps,
     durationMs: Date.now() - startedAt,
     visitedRoutes: [...visitedUrls].sort(),
     violationCount: violations.length,
+    uniqueViolationCount: uniqueViolations.size,
+    uniqueViolations: [...uniqueViolations.values()],
     violations,
     bombadilSpec: path.join(opts.out, 'desk.bombadil.ts'),
   };

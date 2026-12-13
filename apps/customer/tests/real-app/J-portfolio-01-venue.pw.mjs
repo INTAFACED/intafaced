@@ -848,8 +848,12 @@ test(`${J} #7 reads best and worst movers: the assets that moved most today, fro
         return `${li.getAttribute('data-asset')} ${arrows.join(' ')} ${change}`;
       }),
     );
-  expect(await sideItems('best')).toEqual([`${up.base} [drawn up] up ${signedDollars(upChange)} (${signedPct(upRatio)})`]);
-  expect(await sideItems('worst')).toEqual([`${down.base} [drawn down] down ${signedDollars(downChange)} (${signedPct(downRatio)})`]);
+  // The arrow is the sign (SYSTEM.md, issue 15595): the figures beside it carry no + or − of their own.
+  const bare = (text) => text.replace(/^[+−]/u, '');
+  expect(await sideItems('best')).toEqual([`${up.base} [drawn up] up ${bare(signedDollars(upChange))} (${bare(signedPct(upRatio))})`]);
+  expect(await sideItems('worst')).toEqual([
+    `${down.base} [drawn down] down ${bare(signedDollars(downChange))} (${bare(signedPct(downRatio))})`,
+  ]);
   await expect(movers.getByTestId('movers-flat')).toHaveText('No move: BTC');
   await expect(movers.getByTestId('movers-unranked')).toHaveCount(0);
   await expect(movers).not.toContainText('USDC');
