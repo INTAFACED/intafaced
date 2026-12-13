@@ -1,13 +1,26 @@
 import * as React from 'react';
 import { clsx } from 'clsx';
+import { placeBubble, type BubbleSide } from './bubble-placement.js';
 
 export type InfoTipProps = {
   text: string;
   label: string;
-  side?: 'below' | 'end';
+  side?: BubbleSide;
   className?: string;
   'data-testid'?: string;
 };
+
+function keepBubbleOnScreen(bubble: HTMLSpanElement | null, side: BubbleSide): void {
+  const tip = bubble?.parentElement;
+  if (!bubble || !tip) return;
+  const placed = placeBubble(side, document.documentElement.clientWidth, (tried) => {
+    tip.dataset.side = tried;
+    bubble.style.setProperty('--tip-nudge', '0px');
+    return bubble.getBoundingClientRect();
+  });
+  tip.dataset.side = placed.side;
+  bubble.style.setProperty('--tip-nudge', `${placed.nudgePx}px`);
+}
 
 export function InfoTip({ text, label, side = 'below', className, 'data-testid': testId }: InfoTipProps) {
   const id = React.useId();
@@ -56,7 +69,7 @@ export function InfoTip({ text, label, side = 'below', className, 'data-testid':
         </svg>
       </button>
       {open ? (
-        <span className="lit-tip__bubble" aria-hidden="true">
+        <span ref={(bubble) => keepBubbleOnScreen(bubble, side)} className="lit-tip__bubble" aria-hidden="true">
           {text}
         </span>
       ) : null}
