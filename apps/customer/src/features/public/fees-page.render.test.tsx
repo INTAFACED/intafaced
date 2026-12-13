@@ -77,6 +77,30 @@ describe('/fees', () => {
     expect(html).toContain('Schedule version v3');
   });
 
+  // Catches: #15788, the venue read answering 404 trade.user_venue_off (the venue off on this deployment) shown as a temporary read failure with a retry that can never work.
+  it('#15788: with the venue off, the venue fee panels say trading on it is off, with no "could not be read" and no retry', () => {
+    const off = { status: 'refused' as const, code: 'trade.user_venue_off' };
+    const signedOut = renderToString(<FeesView load={ready(schedule)} fees={off} />);
+    const signedIn = renderToString(<FeesView load={ready(schedule)} fees={off} tier={{ state: 'off' }} paid={{ state: 'off' }} />);
+    for (const html of [signedOut, signedIn]) {
+      expect(html).toContain('data-fees="venue-off"');
+      expect(html).toContain('Trading on the venue is off here');
+      expect(html).not.toContain('could not be read just now');
+      expect(html).not.toContain('did not load');
+      expect(html).not.toContain('Try again');
+      expect(html).not.toContain('data-fees="venue-unread"');
+      expect(html).not.toContain('role="alert"');
+    }
+  });
+
+  it('a venue fee read that failed for a while still says so and offers a retry', () => {
+    const html = renderToString(<FeesView load={ready(schedule)} fees={{ status: 'error', retry: () => {} }} />);
+    expect(html).toContain('data-fees="venue-unread"');
+    expect(html).toContain('could not be read just now');
+    expect(html).toContain('Try again');
+    expect(html).not.toContain('data-fees="venue-off"');
+  });
+
   it('a service from before the field reads as our own book on', () => {
     const { ownBook: _absent, ...older } = { ...schedule, ownBook: undefined };
     const html = renderToString(<FeesView load={ready(older)} sheet="markets" />);
