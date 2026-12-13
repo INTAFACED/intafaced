@@ -146,6 +146,12 @@ function ordersEngineUnavailableFrame(userId: string, channel: 'orders' | 'fills
   return JSON.stringify(frame);
 }
 
+interface PendingFrame {
+  readonly frame: string;
+  readonly channel: PrivateStreamChannel | null;
+  readonly liveId: string | null;
+}
+
 interface Subscription {
   readonly userId: string;
   readonly sink: PrivateSink;
@@ -153,7 +159,7 @@ interface Subscription {
   lagTicks: number;
   closed: boolean;
   hydrated: boolean;
-  pending: string[];
+  pending: PendingFrame[];
   liveDuringSeed: { orders: Set<string>; positions: Set<string> } | null;
 }
 
@@ -288,7 +294,11 @@ export class PrivateOrderHub {
       sub.hydrated = true;
       const queued = sub.pending;
       sub.pending = [];
-      for (const frame of queued) this.#write(sub, frame);
+      for (const item of queued) {
+        if (this.#write(sub, item.frame) && item.channel !== null) {
+          this.#noteLiveDuringSeed(sub, item.channel, item.liveId);
+        }
+      }
       return;
     }
   }
@@ -446,7 +456,7 @@ export class PrivateOrderHub {
     const channel = sub.channel === 'fills' ? 'fills' : 'orders';
     const frame = ordersMatchingTradingFrame(sub.userId, code, marketId, channel);
     if (!sub.hydrated) {
-      sub.pending.push(frame);
+      sub.pending.push({ frame, channel: null, liveId: null });
       return;
     }
     this.#write(sub, frame);
@@ -457,7 +467,7 @@ export class PrivateOrderHub {
     const channel = sub.channel === 'fills' ? 'fills' : 'orders';
     const frame = ordersSubmitsResumedFrame(sub.userId, channel, marketId);
     if (!sub.hydrated) {
-      sub.pending.push(frame);
+      sub.pending.push({ frame, channel: null, liveId: null });
       return;
     }
     this.#write(sub, frame);
@@ -473,7 +483,7 @@ export class PrivateOrderHub {
     const frame = this.#engineUnavailableFrame(sub);
     if (frame === null) return;
     if (!sub.hydrated) {
-      sub.pending.push(frame);
+      sub.pending.push({ frame, channel: null, liveId: null });
       return;
     }
     this.#write(sub, frame);
@@ -524,7 +534,7 @@ export class PrivateOrderHub {
     const limit = this.#options.highWaterBytes;
     if (!isPublishedHighWaterBytes(limit)) return false;
     let bytes = sub.sink.bufferedBytes;
-    for (const frame of sub.pending) bytes += Buffer.byteLength(frame);
+    for (const item of sub.pending) bytes += Buffer.byteLength(item.frame);
     return bytes > limit;
   }
 
@@ -541,7 +551,7 @@ export class PrivateOrderHub {
 
       sub.lagTicks = 0;
       if (!sub.hydrated) {
-        sub.pending.push(frame);
+        sub.pending.push({ frame, channel, liveId });
         continue;
       }
       if (this.#write(sub, frame)) this.#noteLiveDuringSeed(sub, channel, liveId);
