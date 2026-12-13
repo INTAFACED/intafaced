@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { stamp } from '../../../shared/time';
 import { Fail, Key, Panel } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import { postQuantumCopy } from './post-quantum-copy';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';

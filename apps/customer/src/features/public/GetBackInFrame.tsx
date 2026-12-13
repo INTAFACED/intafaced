@@ -1,6 +1,5 @@
 import { useId, type FormEvent, type ReactNode, type Ref } from 'react';
-import { BrandBar } from '@intafaced/ui/lit';
-import { CardNote, Icon, Key, StatusWord } from '@intafaced/ui/app';
+import { BrandBar, CardNote, Icon, Key, StatusWord } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import { recoveryCopy } from './password-recovery-copy';
 

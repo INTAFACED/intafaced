@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../../shared/preferences';
 import { dayDate } from '../../../shared/time';
 import { Figures, Icon, Key, Panel, PanelKeys, PLine, Sheet, Skel, TextField } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import type { ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
 import { num, UNKNOWN } from '../../../data';

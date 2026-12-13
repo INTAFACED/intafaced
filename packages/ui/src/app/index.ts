@@ -1,4 +1,9 @@
 export { renderAppCss, APP_SCOPE } from './tokens.js';
+export { BrandBar, BrandIris, BrandLockup, BrandMark, BrandWordmark } from '../brand/brand.js';
+export { HIDDEN_MASK } from '../lit/components/hero-figure.js';
+export { encodeQr } from '../lit/components/qr-encode.js';
+export type { Refusal, RefusalVariant } from '../lit/contracts.js';
+export type { NotConnectedCode } from '../lit/templates/service-off.js';
 export { scaled, grouped, amountText, typeKey, type PadKey } from './amount.js';
 export { walk } from './walk.js';
 export { Icon, type IconName } from './components/icon.js';

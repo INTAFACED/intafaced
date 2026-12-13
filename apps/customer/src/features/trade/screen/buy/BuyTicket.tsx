@@ -1,5 +1,5 @@
 import { ChooseField, Coin, Door, Icon, Key, SheetFootEnd, StatusWord, What } from '@intafaced/ui/app';
-import { HIDDEN_MASK } from '@intafaced/ui/lit';
+import { HIDDEN_MASK } from '@intafaced/ui/app';
 import { classifyRefusal, num, type MarketRow } from '../../../../data';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { normalizePair } from '../../../../app/navigation';
