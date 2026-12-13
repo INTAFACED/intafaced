@@ -502,9 +502,9 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
   await connectWhenAsked(page, posWallet);
   await expect(posWallet).toHaveText(owner);
   const positionsRoom = page.getByTestId('positions-all');
-  await expect(positionsRoom).toContainText('No open positions on any connected venue.', { timeout: 30_000 });
+  await expect(positionsRoom.getByTestId('venue-as-of')).toBeVisible({ timeout: 30_000 });
+  await expect(positionsRoom).toContainText('No open positions on any connected venue.');
   await expect(positionsRoom.locator('tbody tr')).toHaveCount(0);
-  await expect(positionsRoom.getByTestId('venue-as-of')).toBeVisible();
   await expect(positionsRoom.locator('[role="alert"]')).toHaveCount(0);
 
   // The orders room (/trade/orders, Open orders view), read from the venue: empty, with no alert.
