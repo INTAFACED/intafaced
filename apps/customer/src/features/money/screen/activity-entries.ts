@@ -243,10 +243,12 @@ function drawTrade(
   );
   if (/-PERP$/i.test(market)) {
     const move = perpTurn(records);
+    const known = records.every((record) => record.realisedPnl !== null && record.realisedPnl !== undefined);
     const closing = move !== null && move.turn !== 'opened' && move.turn !== 'added';
     const result = records.reduce((sum, record) => add(sum, signed(record.realisedPnl ?? '0')), 0n);
+    const counted = closing && known;
     const paid = fees?.reduce((sum, fee) => add(sum, signed(fee.amount)), 0n) ?? null;
-    const shown = closing ? result : paid === null ? 0n : -paid;
+    const shown = counted ? result : paid === null ? 0n : -paid;
     const title = !move
       ? t(buy ? 'Bought {asset}' : 'Sold {asset}', { asset: market })
       : move.turn === 'turned'
@@ -254,13 +256,15 @@ function drawTrade(
         : t(`${move.side} ${move.turn}` as const, { market });
     return {
       title,
-      status: closing || paid === null || paid <= 0n ? t('Filled') : t('Fee paid'),
+      status: counted || paid === null || paid <= 0n ? t('Filled') : t('Fee paid'),
       detail: size,
       sign: shown > 0n ? '+' : shown < 0n ? '−' : '',
       money: { amount: str(abs(shown)), asset: quote.asset },
       facts: some(
         { label: t('Detail'), value: size },
-        closing ? { label: t('Result'), value: `${result < 0n ? '−' : ''}${amountIn(str(abs(result)), quote.asset)}` } : null,
+        closing
+          ? { label: t('Result'), value: known ? `${result < 0n ? '−' : ''}${amountIn(str(abs(result)), quote.asset)}` : t('Not known') }
+          : null,
         hold,
         ...feeFacts,
       ),

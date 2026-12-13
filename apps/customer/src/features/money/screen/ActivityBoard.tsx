@@ -159,7 +159,7 @@ export function ActivityBoard({
   const month = monthOf(new Date(now).toISOString(), timeZone);
   const oldest = feed?.items.at(-1)?.postedAt ?? null;
   const monthOpen = feed !== null && feed.hasMore && (oldest === null || monthOf(oldest, timeZone) >= month);
-  const whole = !read.narrowed && !read.connect && !read.refused && !monthOpen;
+  const whole = !read.narrowed && !read.connect && !read.refused && !read.part && !monthOpen;
   const monthPages = useRef(0);
   const lookedFor = useRef(0);
   useWhenSet(useRestart([key, rows.length, feed]), (generation) => {
@@ -335,7 +335,7 @@ export function ActivityBoard({
     <div data-testid="money-more" className="app-errline app-errline--center">
       <LinkKey onPress={loadMore}>{t('Load more')}</LinkKey>
     </div>
-  ) : rows.length > 0 && last && !read.connect && !read.refused ? (
+  ) : rows.length > 0 && last && !read.connect && !read.refused && read.state === 'ready' && !read.part ? (
     <div data-testid="money-end" className="app-errline app-errline--center">
       <span className="app-label app-t2">{t('That’s everything', { day: dayOf(last, timeZone, now) })}</span>
     </div>
