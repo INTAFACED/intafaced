@@ -146,8 +146,10 @@ async function world(page) {
   if (kept.owner) return kept;
   const { totp } = await totpLib();
   const owner = await person(page, 'jb21o', { accountType: 'business' });
+  await signIn(page, owner);
   const ownerFactor = await addAuthenticator(page, totp);
   const approver = await person(page, 'jb21a');
+  await signIn(page, approver);
   const approverFactor = await addAuthenticator(page, totp);
   const contractor = await person(page, 'jb21c');
   run.reset({ factors: { [owner.email]: ownerFactor, [approver.email]: approverFactor } });
