@@ -47,14 +47,11 @@ async function settled(main) {
   return reads.at(-1);
 }
 
-/** The contact card shows each detail the owner has published and nothing for one they have not: no "not set" row, and no
- *  mailto link for a blank address. */
+/** The contact card shows each detail the owner has published, and no mailto link for a blank address. */
 async function expectContactCard(page) {
   const owner = await contactChannels();
   const card = page.locator('aside[data-testid="contact-card"]');
   await expect(card).toBeVisible();
-  await expect(card.getByTestId('support-email-unset')).toHaveCount(0);
-  await expect(card.getByTestId('support-phone-unset')).toHaveCount(0);
   if (owner.email === null && !process.env.VITE_SUPPORT_EMAIL) {
     await expect(card.getByTestId('support-email')).toHaveCount(0);
     await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
@@ -65,7 +62,7 @@ async function expectContactCard(page) {
   else await expect(card.getByTestId('support-phone')).toContainText(owner.phone);
 }
 
-test(`${J} #1 /help is one front door: search, "Ask a person" under it, categories, and a contact card with no address or mail link while none is set`, async ({
+test(`${J} #1 /help is one front door: search, "Ask a person" under it, categories and a contact card; with no email or phone set, "not set" is one tap away and no address or mail link appears anywhere`, async ({
   browser,
 }) => {
   // The owner's contact details are cleared for this step, so the unset state is what the page must show, then put back.
@@ -87,11 +84,10 @@ test(`${J} #1 /help is one front door: search, "Ask a person" under it, categori
     await expect(ask).toContainText('A person answers here and by email');
     await expect(main.getByTestId('support-reply-time')).toHaveCount(0);
     await expect(main.getByRole('button', { name: /^Send a request/ })).toBeVisible();
-    // Neither detail is set, so neither row shows: no "not set" row, no address anywhere and no mail link.
+    // Neither detail is set: no address anywhere and no mail link.
     const card = page.locator('aside[data-testid="contact-card"]');
     await expect(card).toBeVisible();
     await expectContactCard(page);
-    await expect(page.getByText(/is not set/)).toHaveCount(0);
     await expect(page.locator('a[href^="mailto:"], a[href^="tel:"]')).toHaveCount(0);
     const text = `${await main.innerText()}\n${await card.innerText()}`;
     expect(text).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
@@ -99,6 +95,19 @@ test(`${J} #1 /help is one front door: search, "Ask a person" under it, categori
     // Signed out, asking a person asks for a sign-in in place; no mail draft stands in for the form.
     await ask.click();
     await expect(main.getByTestId('request-sign-in')).toBeVisible();
+    // One tap from Help, the official channels say each detail is not set, still with no address or mail link.
+    await main.getByTestId('help-official').getByRole('link', { name: 'Official channels', exact: true }).click();
+    await expect(page).toHaveURL(/\/help\/official-channels$/);
+    const support = page.getByTestId('official-support');
+    await expect(
+      support.getByTestId('support-email-unset'),
+      '"not set" moved one tap from Help and stays proven, project-state decision PR #4840',
+    ).toHaveText('Support email is not set.');
+    await expect(support.getByTestId('support-phone-unset')).toHaveText('Support phone is not set.');
+    await expect(page.locator('a[href^="mailto:"], a[href^="tel:"]')).toHaveCount(0);
+    const there = await support.innerText();
+    expect(there).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
+    if (found.email) expect(there).not.toContain(found.email);
     await page.context().close();
   } finally {
     if (hadDetails)

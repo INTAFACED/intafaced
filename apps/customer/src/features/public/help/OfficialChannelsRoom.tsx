@@ -4,7 +4,7 @@ import { DeadEnd, Key, TextField } from '@intafaced/ui/app';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { defineCopy } from '../../../shared/i18n';
-import { FailureNote, Waiting } from '../../more';
+import { FailureNote, useSupportContact, Waiting } from '../../more';
 import { SUPPORT_OFFICIAL_CHANNELS } from '@intafaced/contracts/support-official-channels-procedures';
 
 const copy = defineCopy('public.official-channels', {
@@ -30,6 +30,12 @@ const copy = defineCopy('public.official-channels', {
   emailCompromise: 'If your email may be compromised',
   report: 'Report a scam message',
   loading: 'Loading the official channel list',
+  supportTitle: 'Support email and phone',
+  supportEmail: 'Support email:',
+  supportPhone: 'Support phone:',
+  emailUnset: 'Support email is not set.',
+  phoneUnset: 'Support phone is not set.',
+  contactUnread: 'The support contact details could not be read just now.',
 });
 
 const GUIDES = [
@@ -71,6 +77,7 @@ export function OfficialChannelsPart({ headingRef }: { headingRef?: Ref<HTMLHead
           {resource.status === 'ready' && <Check list={list} />}
         </div>
       )}
+      <SupportChannels />
       <section aria-labelledby="official-guides" className="app-art__words">
         <h3 id="official-guides" className="app-head">
           {t('guidesTitle')}
@@ -90,6 +97,41 @@ export function OfficialChannelsPart({ headingRef }: { headingRef?: Ref<HTMLHead
           </a>
         </p>
       </section>
+    </section>
+  );
+}
+
+function SupportChannels() {
+  const { t } = copy.useCopy();
+  const contact = useSupportContact();
+  if (contact.status === 'loading') return null;
+  return (
+    <section aria-labelledby="official-support" className="app-art__words" data-testid="official-support">
+      <h3 id="official-support" className="app-head">
+        {t('supportTitle')}
+      </h3>
+      {contact.status === 'unread' && !contact.email && (
+        <p role="status" data-testid="support-contact-unread">
+          {t('contactUnread')}
+        </p>
+      )}
+      {contact.email ? (
+        <p data-testid="official-support-email">
+          {t('supportEmail')}{' '}
+          <a className="app-link" href={`mailto:${contact.email}`} lang="zxx">
+            {contact.email}
+          </a>
+        </p>
+      ) : (
+        contact.status === 'ready' && <p data-testid="support-email-unset">{t('emailUnset')}</p>
+      )}
+      {contact.phone ? (
+        <p data-testid="official-support-phone">
+          {t('supportPhone')} <span lang="zxx">{contact.phone}</span>
+        </p>
+      ) : (
+        contact.status === 'ready' && <p data-testid="support-phone-unset">{t('phoneUnset')}</p>
+      )}
     </section>
   );
 }
