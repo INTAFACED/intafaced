@@ -7,6 +7,7 @@ import {
   fills,
   venueChartCandles,
   venueChartMarkets,
+  venueBalances,
   venueFills,
   venueMarketStates,
   venuePositions,
@@ -718,6 +719,18 @@ test('your position: none open and none held says so, a failed read says it fail
   await mock(page, { venuePositions: 'error' });
   await open(page, '/coin/IFC');
   await expect(page.getByTestId('your-coin')).toContainText('Your position couldn’t be read.');
+});
+
+test('your position: coins held on the venue count with the ledger’s, so a desk buy at launch shows as held (#15527)', async ({ page }) => {
+  await mock(page, {
+    venuePositions: () => venuePositions([]),
+    venueBalances: () => venueBalances([{ asset: 'BTC', free: '0.05', locked: '0.05', total: '0.1' }]),
+  });
+  await open(page, '/coin/BTC');
+  await ready(page);
+  const spot = page.getByTestId('your-coin').getByTestId('coin-position');
+  await expect(spot.locator('[data-figure="quantity"]')).toHaveText('0.35 BTC');
+  await expect(spot.locator('[data-figure="available"]')).toHaveText('0.3 BTC');
 });
 
 test('venue on: where the venue chart cannot be read, the card says so and never reads our own book (intafaced issue 13383)', async ({

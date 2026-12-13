@@ -72,6 +72,7 @@ describe('one number part', () => {
   it('names a market, and the venue of each when two read the same', () => {
     expect(['xyz:AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT'].map(marketName)).toEqual(['AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT']);
     expect(marketCoin('xyz:AAPL-PERP')).toBe('AAPL');
+    expect(['BTC-USDC', 'BTC/USDC', 'BTC-PERP', 'PURR-USDC'].map(marketCoin)).toEqual(['BTC', 'BTC', 'BTC', 'PURR']);
     const shared = sharedNames(['xyz:AAPL-PERP', 'abc:AAPL-PERP', 'BTC-PERP', 'BTC-PERP']);
     expect([venueNote('xyz:AAPL-PERP', shared), venueNote('abc:AAPL-PERP', shared), venueNote('BTC-PERP', shared, 'Hub')]).toEqual([
       'xyz · ',

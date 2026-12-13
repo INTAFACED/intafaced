@@ -34,6 +34,11 @@ test('a Tests job green on failures main already has stands for nothing', () => 
   const excused = [...jobs.slice(0, 2), job('Tests (3/30)', [{ name: 'Failures main already has', conclusion: 'success' }])];
   assert.match(tests({ jobs: excused }).why, /failures main already has/);
   assert.match(tests({ run: { ...run, conclusion: 'failure' } }).why, /ended failure/);
+  const tShards = ['1/4', '2/4', '3/4', '4/4'].map((s) => job(`Tooling tests (${s})`));
+  const gatesCheck = (j) => testedThisTree({ kind: 'gates', run, jobs: j, seen: { head: H, base: P }, parent: P, head: H, sameTree: true });
+  assert.equal(gatesCheck([job('Doctrine gates'), ...tShards]).ok, true);
+  assert.match(gatesCheck([job('Doctrine gates'), ...tShards.slice(1)]).why, /missing Tooling tests \(1\/4\)/);
+  assert.match(gatesCheck([job('Doctrine gates'), { ...tShards[0], conclusion: 'failure' }, ...tShards.slice(1)]).why, /was failure/);
 });
 
 // Catches: a push reused while a red or skipped run sits before it on main (its tests would never run again), a change to

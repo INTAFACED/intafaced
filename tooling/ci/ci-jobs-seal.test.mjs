@@ -29,6 +29,7 @@ import {
   awaitGatesRerun,
   MERGED_JOB,
   MERGED_STEP,
+  RECORD_PATH,
   mergedVerdict,
   judgeWaitingOnGates,
   RERUN_ROUNDS,
@@ -159,6 +160,13 @@ test('planted: a full-suite change whose own ci.yml ran one shard fails; the who
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider.slice(1), 'Rust']), files: full }).ok, false, 'a wider matrix one short');
   const narrower = Array.from({ length: 8 }, (_, i) => `Tests (${i + 1}/8)`);
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...narrower, 'Rust']), files: full }).ok, false, 'never a narrower one');
+  const tShards = ['1/4', '2/4', '3/4', '4/4'].map((s) => `Tooling tests (${s})`);
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all, ...tShards, 'Rust']), files: full }).ok, true, 'all 4 tooling shards pass');
+  assert.equal(
+    judgeCiJobs({ run: run(1), jobs: green([...all, ...tShards.slice(1), 'Rust']), files: full }).ok,
+    false,
+    'missing tooling shard fails',
+  );
 });
 
 test('planted: a change that reaches Rust fails without a green Rust job; Rust files alone need no test shard', () => {
@@ -928,6 +936,17 @@ test('main changed the app after the change was tested: the seal re-runs the mer
 
   const later = [...shell, commit('2026-12-12T13:01:00Z')];
   assert.equal(verdict([idle, looked], later).ok, true, 'main may move on for 30 minutes after it');
+  assert.equal(
+    verdict(
+      [idle, looked],
+      [...later, { path: RECORD_PATH, sha: 'c'.repeat(40), date: '2026-12-12T13:01:00Z', title: 're-record (#15134)' }],
+      {
+        files: ['apps/customer/render-record/agents.html'],
+      },
+    ).ok,
+    false,
+    'crossing render-record PRs bypass the 30-minute freshness window (project-state#4834)',
+  );
   assert.equal(verdict([idle, looked], later, { now: Date.parse('2026-12-12T13:40:00Z') }).ok, false);
   assert.equal(verdict([idle], []).ok, true);
   assert.equal(verdict([idle], shell, { files: ['services/svc-pay/src/a.ts'] }).ok, true);
