@@ -29,7 +29,9 @@
     "{\"asOf\":\"<time>\",\"costs\":[],\"edgeLimit\":{\"max\":1000000,\"windowMs\":60000}}",
     "{\"error\":\"Sign in to read a key’s usage\",\"code\":\"token.invalid\",\"message\":\"Sign in to read a key’s usage\",\"docs\":\"/developers/errors#token.invalid\",\"requestId\":\"<uuid>\"}",
     "{\"error\":\"Access token could not be verified\",\"code\":\"token.invalid\",\"message\":\"Access token could not be verified\",\"docs\":\"/developers/errors#token.invalid\",\"requestId\":\"<uuid>\"}",
-    "{\"state\":\"none\",\"asOf\":\"<time>\",\"keyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    "{\"state\":\"none\",\"asOf\":\"<time>\",\"keyId\":\"22222222-2222-4222-8222-222222222222\"}",
+    "{\"error\":\"Sign in to read your keys’ usage\",\"code\":\"token.invalid\",\"message\":\"Sign in to read your keys’ usage\",\"docs\":\"/developers/errors#token.invalid\",\"requestId\":\"<uuid>\"}",
+    "{\"state\":\"none\",\"asOf\":\"<time>\"}"
   ],
   "answers": {
     "GET /api/edge/rate-limits/costs": {
@@ -45,6 +47,13 @@
       "absent api-key": [401, 0, 2],
       "absent no-scope": [200, 0, 3],
       "absent all": [200, 1, 3]
+    },
+    "GET /api/edge/rate-limits/usage": {
+      "absent anon": [401, 0, 4],
+      "absent bad-token": [401, 0, 2],
+      "absent api-key": [401, 0, 2],
+      "absent no-scope": [200, 0, 5],
+      "absent all": [200, 1, 5]
     }
   }
 }
