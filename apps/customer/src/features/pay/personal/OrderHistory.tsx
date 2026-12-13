@@ -32,6 +32,7 @@ import { MerchantTodos } from './p2p-console';
 import type { OrderFilter } from './p2p-model';
 import { AppFailure, AppState, ExactAmount } from '../p2p-app/parts';
 import { num } from '../../../data';
+import { utcDay } from '../../../shared/time';
 
 const PAGE = 50;
 const TAB: Record<Exclude<OrderFilter, 'all'>, OrderTab> = {
@@ -297,7 +298,6 @@ function OrderTable({ userId, rows, unread }: { userId: string | null; rows: Row
 }
 
 const DAY_MS = 86_400_000;
-const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
 
 export function historyRefusal(
   result: Extract<ApiResult<unknown>, { ok: false }>,
@@ -323,8 +323,8 @@ export function historyRefusal(
 
 export function ExportOrders({ pay }: { pay: PersonalPayApi }) {
   const { t } = orderHistoryCopy.useCopy();
-  const [from, setFrom] = useState(() => isoDay(Date.now() - 29 * DAY_MS));
-  const [to, setTo] = useState(() => isoDay(Date.now()));
+  const [from, setFrom] = useState(() => utcDay(Date.now() - 29 * DAY_MS));
+  const [to, setTo] = useState(() => utcDay(Date.now()));
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ file: string; data: OrderExport } | Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const run = async () => {

@@ -110,7 +110,7 @@ describe('one way to write a time on a support request (#15595)', () => {
     await act(async () => undefined);
     const times = [...host.querySelectorAll('time')].map((node) => node.textContent);
     expect(times.length).toBeGreaterThan(0);
-    expect(times.every((text) => /^\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}( UTC(\+8)?)?$/.test(text ?? ''))).toBe(true);
+    expect(times.every((text) => /^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}), \d{2}:\d{2}( UTC(\+8)?)?$/.test(text ?? ''))).toBe(true);
     expect(host.textContent).not.toMatch(/\d{1,2}\/\d{1,2}\/\d{4}|\d:\d{2}:\d{2}|\b[AP]M\b/);
   });
 });

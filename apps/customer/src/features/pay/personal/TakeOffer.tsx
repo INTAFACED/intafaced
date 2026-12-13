@@ -38,7 +38,7 @@ import {
   type TakeFailure,
   type TakeRequest,
 } from './p2p-model';
-import { localeTime } from '@intafaced/i18n/display';
+import { clockTime } from '../../../shared/time';
 
 type CopyT = ReturnType<typeof p2pDepth.useCopy>['t'];
 
@@ -298,7 +298,7 @@ export function TakeReviewDetails({
 
 const FIAT_TEXT = /^\d{1,18}(\.\d{1,18})?$/;
 
-const clock = (at: Date) => localeTime(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const clock = (at: Date) => clockTime(at, undefined, { seconds: true });
 
 function QuoteCountdown({
   endsAt,

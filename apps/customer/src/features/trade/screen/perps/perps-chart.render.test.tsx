@@ -872,7 +872,7 @@ describe('the spot desk’s chart (#12919)', () => {
     expect(byId('venue-last').dataset.tradeId).toBe('t1');
     expect(byId('venue-best-bid').textContent).toBe('60,029');
     expect(byId('venue-best-ask').textContent).toBe('60,031');
-    expect(byId('venue-market-as-of').textContent).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}/);
+    expect(byId('venue-market-as-of').textContent).toMatch(/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}( \d{4})?), \d{2}:\d{2}/);
   });
 
   it('marks each book row by its side and each trade row by the venue’s trade id, as the spot journeys read them', () => {

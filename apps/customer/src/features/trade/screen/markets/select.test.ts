@@ -151,7 +151,7 @@ describe('spot and perpetuals in one list (the pick)', () => {
     expect(fundingText(undefined)).toBe('—');
   });
 
-  // Catches: a USDC market priced or totalled as dollars ($67,812.4, $285M) in the markets list (#15595); a string in, string out, so types and lint pass it.
+  // Catches: a USDC market priced or totalled as dollars ($67,812.4, $285M) in the markets list; a string in, string out, so types and lint pass it.
   it('writes a USDC or USDT price and volume with its unit, never $, which only a real USD quote gets (#15595)', () => {
     const usdc = market('BTC', 'USDC', { tickSize: '0.1' } as Partial<MarketData>);
     const usd = market('BTC', 'USD', { tickSize: '0.1' } as Partial<MarketData>);

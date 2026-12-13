@@ -9,7 +9,9 @@ import { keepsDraft, useTradingAddress, useVenueActions, useVenueApi, type Actio
 import { accountModeCopy } from './account-mode-copy';
 import { useBalance, useDeskView } from '../screen/futures/desk-view';
 import { accountSheetHref } from '../screen/perps/account-sheet-address';
-import { localeNumber, localeTime } from '@intafaced/i18n/display';
+import { localeNumber } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
 
 type T = ReturnType<typeof accountModeCopy.useCopy>['t'];
 type Direction = 'perps_to_spot' | 'spot_to_perps';
@@ -46,8 +48,9 @@ const freeOf = (rows: readonly VenueBalance[] | null, asset: string) => rows?.fi
 const units = (value: string) => parseAmount(value);
 
 function AsOfLine({ iso, t }: { iso: string | null; t: T }) {
+  const { timeZone } = usePreferences();
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: clockTime(iso, timeZone, { seconds: true }) })}</span>;
 }
 
 function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[]; title: string; name: string; t: T }) {

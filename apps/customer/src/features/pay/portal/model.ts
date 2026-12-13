@@ -1,11 +1,12 @@
 import { parseAmount } from '../../../shared/money';
+import { utcDay } from '../../../shared/time';
 import type { Freshness, HaltScope, HaltStatus, PaymentEvent, Series, Snapshot } from './schemas';
 
 export const STALE_AFTER_SECONDS = 300;
 
 export const DAY_MS = 86_400_000;
 
-export const utcDay = (d: Date) => d.toISOString().slice(0, 10);
+export { utcDay };
 
 export const addDays = (day: string, n: number) => utcDay(new Date(Date.parse(`${day}T00:00:00.000Z`) + n * DAY_MS));
 

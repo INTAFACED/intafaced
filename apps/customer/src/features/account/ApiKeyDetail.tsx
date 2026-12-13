@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyDetail as Detail } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -21,7 +21,8 @@ import {
   setDeveloperKeyExpiry,
   type Factor,
 } from './developer-keys-api';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 export function keyIdFromPath(path: string): string | null {
   const match = /^\/uc\/safe\/api-keys\/([0-9a-fA-F-]{36})$/.exec(path.split('?')[0] ?? '');
@@ -97,15 +98,12 @@ function ExpiryForm({ detail, onSaved }: { detail: Detail; onSaved: (next: Detai
 }
 
 export function ApiKeyDetail({ keyId }: { keyId: string }) {
-  const { t, languageFor, requestedLocale } = copy.useCopy();
+  const { t, languageFor } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readDeveloperKey(api, keyId, signal), `developer-key:${userId}:${keyId}`);
   const [updated, setUpdated] = useState<Detail | null>(null);
-  const when = useMemo(
-    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale),
-    [requestedLocale],
-  );
-  const at = (iso: string) => `${when.format(new Date(iso))} UTC`;
+  const at = (iso: string) => stamp(iso, timeZone);
   const idleText = (seconds: number) => {
     const period = idlePeriod(seconds);
     switch (period.key) {

@@ -20,7 +20,8 @@ import { MoveOut } from './MoveOut';
 import { MoveIn, MOVE_AMOUNT_ID, MOVE_ASSET, Owned } from './MoveIn';
 import { partnerFreeOf } from './move-route';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
-import { localeTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
 
 const READ_EVERY_MS = 3_000;
 
@@ -65,8 +66,9 @@ function venuesOf(status: VenueUp): Venue[] {
 }
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
+  const { timeZone } = usePreferences();
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: clockTime(iso, timeZone, { seconds: true }) })}</span>;
 }
 
 function Room({ owner, status }: { owner: string; status: VenueUp }) {

@@ -1,6 +1,7 @@
 import type { VenueFill } from '../../trade';
 import type { ActivityItem } from './deps';
 import type { SourceLine, VenueFillRecord } from './activity-sources';
+import { utcDay } from '../../../shared/time';
 
 const RISKY = /^[=+\-@\t\r]/;
 
@@ -36,7 +37,7 @@ export function activityCsv(items: readonly ActivityItem[], typeOf: (item: Activ
 }
 
 export function csvFileName(now: Date, kind: 'activity' | 'trades' = 'activity'): string {
-  return `intafaced-${kind}-${now.toISOString().slice(0, 10)}.csv`;
+  return `intafaced-${kind}-${utcDay(now)}.csv`;
 }
 
 const utc = (at: string): string => (Number.isFinite(Date.parse(at)) ? new Date(at).toISOString() : '');

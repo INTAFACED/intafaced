@@ -68,7 +68,7 @@ import { problemText } from './problem-text';
 import { draftOf } from './draft-of';
 import { reviewIdFor } from './review-id';
 import { expiryIsFuture, expiryOf, outcomeOf, tifLabelKey, tifOfDraft, tifFor, TYPE_TAB_KEY, type Tif } from './tif';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
 
 const PERCENTS = [25, 50, 75, 100] as const;
 
@@ -1071,6 +1071,7 @@ function ReviewRows({
   side: Side;
   tokenChoice: FeeTokenChoice;
 }) {
+  const { timeZone } = usePreferences();
   const { t } = deskCopy.useCopy();
   const { draft, preview } = review;
   const limit = draft.type !== 'market';
@@ -1107,7 +1108,7 @@ function ReviewRows({
       {draft.expireAt ? (
         <div>
           <dt>{t('Order expires')}</dt>
-          <dd className="lt-num">{localeDateTime(new Date(draft.expireAt))}</dd>
+          <dd className="lt-num">{stamp(draft.expireAt, timeZone)}</dd>
         </div>
       ) : null}
       {stop && draft.stopPrice ? (

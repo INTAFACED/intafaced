@@ -1,8 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
-import { localeDate } from '@intafaced/i18n/display';
-import { formatDateTime } from '@intafaced/i18n';
 import { Button, EmptyState, Radio, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
 import { direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../../data';
 import { compareDecimal } from '../../../../data/decimal';
@@ -29,6 +27,8 @@ import { useLeaving } from './leaving';
 import { deskOptionsCopy } from './options-copy';
 import './redesign-panels.css';
 import './options.css';
+import { dayDate, stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 function paperOnly(policy: Loadable<OptionsPolicy>): Loadable<OptionsPolicy> {
   if (policy.status !== 'ready') return policy;
@@ -371,6 +371,7 @@ const CHAIN_FIGURES = [
 ] as const;
 
 function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] }) {
+  const { timeZone } = usePreferences();
   const { t } = deskOptionsCopy.useCopy();
   const outside = quoted.flatMap((q) => (q?.quoteSource ? [q.quoteSource] : []));
   const first = outside[0];
@@ -379,7 +380,7 @@ function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] })
     const missing = quoted.some((q) => q && !q.quoteSource);
     return (
       <p className="pds-note pdo-note" data-testid="perps-options-quote-source">
-        {t('Outside quotes', { source: first.name, time: formatDateTime(latest) })}
+        {t('Outside quotes', { source: first.name, time: stamp(latest, timeZone) })}
         {missing ? ` ${t(quoted.some((q) => q?.test) ? 'Some test quotes' : 'Some unquoted', { source: first.name })}` : ''}
         {outside.some((s) => s.stale) ? ` ${t('Some stale', { source: first.name })}` : ''}
       </p>
@@ -388,13 +389,7 @@ function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] })
   return <p className="pds-note pdo-note">{t(quoted.some((q) => q?.test) ? 'Test quotes' : 'No quotes')}</p>;
 }
 
-const formatListDay = (day: string, now: number) =>
-  localeDate(new Date(day), {
-    day: 'numeric',
-    month: 'short',
-    ...(new Date(day).getUTCFullYear() === new Date(now).getUTCFullYear() ? {} : { year: 'numeric' }),
-    timeZone: 'UTC',
-  });
+const formatListDay = (day: string, now: number) => dayDate(day, 'UTC', now);
 
 function Choices<V extends string>({
   item,

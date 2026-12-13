@@ -10,7 +10,7 @@ import { CATEGORY_VALUES } from './support-schemas';
 import { deskCopy } from './support-desk-copy';
 import { guestCopy } from './support-guest-copy';
 import { guestRefusalWords } from './support-guest';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../shared/time';
 import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -62,7 +62,7 @@ export function GuestNewRequest() {
       clientRequestId: key.current.id,
     });
     setBusy(false);
-    if (answer.ok) setSent({ email: email.trim(), expires: localeDateTime(new Date(answer.data.linkExpiresAt)) });
+    if (answer.ok) setSent({ email: email.trim(), expires: stamp(answer.data.linkExpiresAt) });
     else setRefusal(answer);
   }
 

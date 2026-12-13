@@ -4,6 +4,7 @@ import { referralAccrualsSchema, referralEdgeSchema, referralLapseSchema } from 
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount, formatAmount, parseAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { shortReference } from '../../shared/reference';
 import { Button } from '@intafaced/ui/lit';
 import { Empty, Failure, Loading } from './kit-parts';
@@ -16,7 +17,7 @@ import {
   IDENTITY_AFFILIATES_MY_ANCESTORS,
   IDENTITY_AFFILIATES_MY_ACCRUALS,
 } from '@intafaced/contracts/identity-affiliates-procedures';
-import { dateTimeFormatter, numberFormatter } from '@intafaced/i18n/display';
+import { numberFormatter } from '@intafaced/i18n/display';
 
 const lapseSchema = referralLapseSchema;
 type Selection = { feeEventId: string; hop: number };
@@ -118,16 +119,8 @@ function OwnerRecords({ userId }: { userId: string }) {
       ? records.resource.data.rows.find((row) => recordKey(row) === recordKey(selected))
       : undefined;
   function timestamp(value: string) {
-    return dateTimeFormatter(
-      {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-        ...(timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Asia/Makassar' : 'UTC' }),
-      },
-      requestedLocale,
-    ).format(new Date(value));
+    return stamp(value, timeZone);
   }
-  const timeZoneLabel = timeZone === 'device' ? dateTimeFormatter().resolvedOptions().timeZone : timeZone;
   function period(seconds: number) {
     const units = [
       ['day', 86_400],
@@ -138,11 +131,7 @@ function OwnerRecords({ userId }: { userId: string }) {
     return numberFormatter({ style: 'unit', unit, unitDisplay: 'long' }, requestedLocale).format(seconds / size);
   }
   function instant(value: string) {
-    return (
-      <time dateTime={value}>
-        {timestamp(value)} · {timeZoneLabel}
-      </time>
-    );
+    return <time dateTime={value}>{timestamp(value)}</time>;
   }
   function quantity(value: string) {
     return hideBalances ? <span aria-label={t('amountHidden')}>••••</span> : displayAmount(value);
@@ -185,10 +174,7 @@ function OwnerRecords({ userId }: { userId: string }) {
                   <Copy k="member" params={{ ref: shortReference(row.referrerId) }} />
                 </p>
                 <p className="lt-hint">
-                  <Copy k="attributed" />:{' '}
-                  <time dateTime={row.attributedAt}>
-                    {timestamp(row.attributedAt)} · {timeZoneLabel}
-                  </time>
+                  <Copy k="attributed" />: <time dateTime={row.attributedAt}>{timestamp(row.attributedAt)}</time>
                 </p>
               </div>
             ) : (
@@ -299,10 +285,7 @@ function OwnerRecords({ userId }: { userId: string }) {
                         {quantity(row.commissionAmount)} <span>{row.asset}</span>
                       </p>
                       <p className="lt-hint">
-                        <time dateTime={row.accruedAt}>
-                          {timestamp(row.accruedAt)} · {timeZoneLabel}
-                        </time>{' '}
-                        · {row.sourceModule}
+                        <time dateTime={row.accruedAt}>{timestamp(row.accruedAt)}</time> · {row.sourceModule}
                       </p>
                       <Button
                         tone="quiet"
@@ -370,12 +353,7 @@ function OwnerRecords({ userId }: { userId: string }) {
                 {detail('payer', current.payerId)}
                 {detail('beneficiary', current.beneficiaryId)}
                 {detail('asset', current.asset)}
-                {detail(
-                  'accrued',
-                  <time dateTime={current.accruedAt}>
-                    {timestamp(current.accruedAt)} · {timeZoneLabel}
-                  </time>,
-                )}
+                {detail('accrued', <time dateTime={current.accruedAt}>{timestamp(current.accruedAt)}</time>)}
                 {detail('source', current.sourceModule)}
               </dl>
               <p className="lt-hint">

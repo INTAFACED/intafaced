@@ -17,6 +17,7 @@ import { analyticsCopy as c } from './copy';
 import { AnalyticsControls, useAnalyticsState, type AnalyticsState } from './Controls';
 import { assetsOf, feeTotals, readAll } from './model';
 import type { FeePoint } from './schemas';
+import { utcDay } from '../../../../../shared/time';
 
 type Loaded = {
   points: FeePoint[];
@@ -128,9 +129,7 @@ function FeesBody({ data, state, test }: { data: Loaded; state: AnalyticsState; 
     );
   const totals = feeTotals(points);
   const period = state.preset === 'custom' ? t('yourDates') : t(`period_${state.preset}`);
-  const filter = state.window
-    ? `date=custom&from=${state.window.from.slice(0, 10)}&to=${new Date(Date.parse(state.window.to) - 1).toISOString().slice(0, 10)}`
-    : '';
+  const filter = state.window ? `date=custom&from=${state.window.from.slice(0, 10)}&to=${utcDay(Date.parse(state.window.to) - 1)}` : '';
   const href = `/pay/settlements?${filter}${state.asset ? `&asset=${encodeURIComponent(state.asset)}` : ''}`;
   const lines = (rows: Array<{ assetCode: string; total: string }>) => (
     <span className="lt-stack">

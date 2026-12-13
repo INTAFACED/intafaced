@@ -17,7 +17,7 @@ import type { ChartOrderHost } from '../../../charts';
 import { deskCopy } from './copy';
 import { zoneName } from './time';
 import { spotVenueCopy } from './venue-copy';
-import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
+import { clockTime, stamp } from '../../../../shared/time';
 
 const NO_LINES: readonly ChartOrderLine[] = [];
 export const BOOK_DEPTH = 10;
@@ -93,17 +93,8 @@ export function VenueMarketPanel({
   const d = deskCopy.useCopy().t;
   const venue = useVenueApi();
   const { timeZone } = usePreferences();
-  const asOfText = (iso: string) => {
-    try {
-      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
-        new Date(iso),
-      );
-      return timeZone === 'device' ? text : `${text} ${timeZone}`;
-    } catch {
-      return iso;
-    }
-  };
-  const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
+  const asOfText = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
+  const printTime = (iso: string) => clockTime(iso, timeZone, { seconds: true });
   const [tab, setTab] = useState<'book' | 'tape'>('book');
   const [interval, setChartInterval] = useState<ChartInterval>('15m');
   const [host, setHost] = useState<ChartOrderHost | null>(null);
