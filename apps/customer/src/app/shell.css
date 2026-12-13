@@ -621,6 +621,18 @@
 :root .app-topbar-p .tb-search {
   min-inline-size: 0;
 }
+/* Below a laptop the bar's icon keys (the bell) stay drawn at their size but take a thumb's 44, as the app system's
+   icon key does (packages/ui/src/app/components/parts.css, hit areas). */
+@media (max-width: 1023.98px) {
+  :root .tb-icon-button::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(50% - max(100%, var(--app-hit)) / 2);
+    inset-block-start: calc(50% - max(100%, var(--app-hit)) / 2);
+    inline-size: max(100%, var(--app-hit));
+    block-size: max(100%, var(--app-hit));
+  }
+}
 :root .app-topbar-p .tb-search kbd {
   display: none;
 }
