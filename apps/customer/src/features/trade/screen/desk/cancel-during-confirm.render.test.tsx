@@ -7,6 +7,7 @@ import type { VenueAccount } from '../../venue/VenueKit';
 import type { TicketHandle } from './VenueSideForm';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -40,23 +41,6 @@ const { preview, createSpotOrder, cancelSpotOrder, venue } = vi.hoisted(() => {
     }),
   };
 });
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useOwner: () => OWNER,
-  useVenueApi: () => venue,
-}));
-vi.mock('../../venue/venue-words', async (original) => ({
-  ...(await original<typeof import('../../venue/venue-words')>()),
-  useVenueApi: () => venue,
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: () => ({ data: null, failure: null, reload: () => undefined }),
-}));
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }),
-}));
 vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
@@ -125,31 +109,38 @@ async function ticket(
 ) {
   await act(async () =>
     root.render(
-      <TestSessionProvider value={{ userId: null, api: {} }}>
-        <VenueSideForm
-          side={over.side ?? 'buy'}
-          type={over.type ?? 'limit'}
-          tif={over.tif ?? 'GTC'}
-          expireAt={over.expireAt ?? null}
-          protectionBps="500"
-          market={market}
-          status={status}
-          owner={OWNER}
-          access="verified"
-          account={ACCOUNT}
-          worst={over.worst ?? null}
-          bid={over.bid ?? null}
-          ask={over.ask ?? null}
-          sizeUnit={over.sizeUnit ?? 'base'}
-          capSet
-          run={run}
-          onPlaced={() => undefined}
-          waiting={false}
-          settledKeys={[]}
-          rates={null}
-          handle={handle}
-        />
-      </TestSessionProvider>,
+      <TestVenueProvider
+        owner={OWNER}
+        api={venue}
+        read={() => ({ data: null, failure: null, reload: () => undefined })}
+        wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}
+      >
+        <TestSessionProvider value={{ userId: null, api: {} }}>
+          <VenueSideForm
+            side={over.side ?? 'buy'}
+            type={over.type ?? 'limit'}
+            tif={over.tif ?? 'GTC'}
+            expireAt={over.expireAt ?? null}
+            protectionBps="500"
+            market={market}
+            status={status}
+            owner={OWNER}
+            access="verified"
+            account={ACCOUNT}
+            worst={over.worst ?? null}
+            bid={over.bid ?? null}
+            ask={over.ask ?? null}
+            sizeUnit={over.sizeUnit ?? 'base'}
+            capSet
+            run={run}
+            onPlaced={() => undefined}
+            waiting={false}
+            settledKeys={[]}
+            rates={null}
+            handle={handle}
+          />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 }

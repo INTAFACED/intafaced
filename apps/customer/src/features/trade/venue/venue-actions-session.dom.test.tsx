@@ -6,6 +6,7 @@ import { recoverTypedDataAddress } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HeldKey } from '../../protocol';
 import type { SessionSigning } from './session-signer';
+import { TestVenueProvider } from './venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const PRIVATE = `0x${'ab'.repeat(32)}` as const;
@@ -43,7 +44,6 @@ const venue = {
   submit: vi.fn(async (_key: string, _signature: unknown) => ({ ok: true, data: { actionKey: 'k', outcome: accepted, readBack: null } })),
 };
 const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: '0xownersig' })) };
-vi.mock('./venue-words', async (actual) => ({ ...(await actual<typeof import('./venue-words')>()), useVenueApi: () => venue }));
 const connect = async () => ({ ok: true });
 vi.mock('../../protocol', async (actual) => ({
   ...(await actual<typeof import('../../protocol')>()),
@@ -62,7 +62,13 @@ function Probe({ session, owner }: { session: SessionSigning | null; owner: stri
   return null;
 }
 const mount = (session: SessionSigning | null, owner: string | null = OWNER) =>
-  act(async () => root.render(<Probe session={session} owner={owner} />));
+  act(async () =>
+    root.render(
+      <TestVenueProvider api={venue}>
+        <Probe session={session} owner={owner} />
+      </TestVenueProvider>,
+    ),
+  );
 
 beforeEach(() => {
   host = document.createElement('div');

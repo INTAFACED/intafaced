@@ -16,6 +16,7 @@ import { VenueSpotGate } from './VenueSpotGate';
 import { LAYOUTS_KEY, SPOT_LAYOUTS_KEY } from '../perps/layouts-book';
 import { whosTradingDesk } from '../perps/whos-trading-place';
 import { DESK_PERP_ROWS, deskWorkspaceV2Schema } from '@intafaced/contracts/desk-layouts-preferences';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -50,13 +51,6 @@ const { held, run, preview, instant, settings, session, wallet, readBack } = vi.
 const BEST = { bid: '4.99', ask: '5.01' };
 
 const venueReads = new Map<string, unknown>();
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (!venueReads.has(key)) venueReads.set(key, answerOf(key));
-    return venueReads.get(key);
-  },
-}));
 function answerOf(key: string) {
   if (key.startsWith('best:'))
     return {
@@ -138,10 +132,6 @@ vi.mock('../../../../data', async (original) => ({
   useVenueMarketStates: () => ({ status: 'empty' }),
   useVenueDays: () => ({ status: 'empty' }),
   useVenueYear: () => ({ status: 'empty' }),
-}));
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useWallet: () => wallet,
 }));
 vi.mock('./venue-access', async (original) => ({
   ...(await original<typeof import('./venue-access')>()),
@@ -235,7 +225,19 @@ function InFrame() {
 async function renderSpot(layout: string = DESK_SPOT_PRESET_IDS[0]) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<InFrame />));
+  await act(async () =>
+    mounted.render(
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (!venueReads.has(key)) venueReads.set(key, answerOf(key));
+          return venueReads.get(key);
+        }}
+        wallet={wallet}
+      >
+        <InFrame />
+      </TestVenueProvider>,
+    ),
+  );
   if (layout !== DESK_SPOT_PRESET_IDS[0]) {
     const tab = document.querySelector<HTMLButtonElement>(`[data-testid="perps-layout-${layout}"] button`)!;
     await act(async () => tab.click());
@@ -442,7 +444,19 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     readBack.filled = [filled('0xspot', market.symbol), filled('0xperp', perp.symbol)];
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
+    await act(async () =>
+      mounted.render(
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            if (!venueReads.has(key)) venueReads.set(key, answerOf(key));
+            return venueReads.get(key);
+          }}
+          wallet={wallet}
+        >
+          <VenueSpotDesk status={STATUS} market={market} markets={markets} />
+        </TestVenueProvider>,
+      ),
+    );
     expect(document.querySelector('[data-testid="venue-open-orders"]')?.textContent).toContain('No open orders on the venue.');
     expect(document.querySelectorAll('[data-testid="venue-open-orders"] [data-client-order-id]')).toHaveLength(0);
     await chooseTab('Trade history');
@@ -460,7 +474,19 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     try {
       root = createRoot(host);
       const mounted = root;
-      await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
+      await act(async () =>
+        mounted.render(
+          <TestVenueProvider
+            read={(_fn: unknown, key: string) => {
+              if (!venueReads.has(key)) venueReads.set(key, answerOf(key));
+              return venueReads.get(key);
+            }}
+            wallet={wallet}
+          >
+            <VenueSpotDesk status={STATUS} market={market} markets={markets} />
+          </TestVenueProvider>,
+        ),
+      );
       const tables = [...document.querySelectorAll('[data-testid="venue-open-orders"]')];
       expect(tables.length).toBeGreaterThan(0);
       for (const table of tables) {
@@ -522,7 +548,19 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(market.priceSignificantFigures).toBe(5);
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
+    await act(async () =>
+      mounted.render(
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            if (!venueReads.has(key)) venueReads.set(key, answerOf(key));
+            return venueReads.get(key);
+          }}
+          wallet={wallet}
+        >
+          <VenueSpotDesk status={STATUS} market={market} markets={markets} />
+        </TestVenueProvider>,
+      ),
+    );
     expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).toContain('4.9900');
     expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).not.toContain('4.99000000');
     expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).toContain('5.0100');
@@ -539,7 +577,19 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
   it('with no frame, draws today’s desk: one DeskTemplate, no frame and the account side as it was', async () => {
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
+    await act(async () =>
+      mounted.render(
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            if (!venueReads.has(key)) venueReads.set(key, answerOf(key));
+            return venueReads.get(key);
+          }}
+          wallet={wallet}
+        >
+          <VenueSpotDesk status={STATUS} market={market} markets={markets} />
+        </TestVenueProvider>,
+      ),
+    );
     expect(count('perps-frame')).toBe(0);
     expect(count('venue-side')).toBe(1);
     const side = document.querySelector('[data-testid="venue-side"]')!;
@@ -552,7 +602,19 @@ async function renderGate(pair: string) {
   root = createRoot(host);
   const mounted = root;
   const mode = { mode: 'on' as const, status: STATUS, reload: () => undefined };
-  await act(async () => mounted.render(<VenueSpotGate mode={mode} pair={pair} fallback={<div data-testid="today-desk" />} />));
+  await act(async () =>
+    mounted.render(
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (!venueReads.has(key)) venueReads.set(key, answerOf(key));
+          return venueReads.get(key);
+        }}
+        wallet={wallet}
+      >
+        <VenueSpotGate mode={mode} pair={pair} fallback={<div data-testid="today-desk" />} />
+      </TestVenueProvider>,
+    ),
+  );
 }
 
 describe('the spot desk opens on Who’s trading from its address (#14329)', () => {

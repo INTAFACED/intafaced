@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../../venue-api';
 import { TestSessionProvider } from '../../../session';
+import { TestWalletProvider } from '../../../protocol';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const world = vi.hoisted(() => ({
@@ -51,9 +52,6 @@ const rest = vi.hoisted(() => {
   const fn: (...args: unknown[]) => Promise<unknown> = async () => undefined;
   return { fn };
 });
-vi.mock('../../../protocol/wallet/WalletProvider', () => ({
-  useWallet: () => ({ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }),
-}));
 vi.mock('../../use-venue-mode', () => ({
   useVenueMode: () =>
     world.venue === 'on'
@@ -125,15 +123,17 @@ const button = (words: string) => [...document.querySelectorAll('button')].find(
 const render = () =>
   act(async () =>
     root.render(
-      <TestSessionProvider
-        value={{
-          userId: 'u-test',
-          session: { userId: 'u-test' },
-          api: { rest: (...args: unknown[]) => rest.fn(...args), call: () => new Promise(() => undefined) },
-        }}
-      >
-        <TradeBuyScreen search="" path="/trade/buy" params={{}} />
-      </TestSessionProvider>,
+      <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }}>
+        <TestSessionProvider
+          value={{
+            userId: 'u-test',
+            session: { userId: 'u-test' },
+            api: { rest: (...args: unknown[]) => rest.fn(...args), call: () => new Promise(() => undefined) },
+          }}
+        >
+          <TradeBuyScreen search="" path="/trade/buy" params={{}} />
+        </TestSessionProvider>
+      </TestWalletProvider>,
     ),
   );
 const balance = (asset: string, free: string) => ({ asset, free, locked: '0', total: free });

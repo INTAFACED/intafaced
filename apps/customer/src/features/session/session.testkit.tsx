@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { createApiClient, type ApiClient } from '../../shared/api';
 import { SessionReactContext, type Session, type SessionContext } from './session';
 import type { Profiles } from './use-profiles';
@@ -61,4 +61,12 @@ export function TestSessionProvider({ value = {}, children }: { value?: TestSess
     userId: value.userId ?? session?.userId ?? null,
   };
   return <SessionReactContext.Provider value={merged}>{children}</SessionReactContext.Provider>;
+}
+
+const FALLBACK_SESSION_CONTEXT = createContext<SessionContext | null>(null);
+
+export function FallbackSessionProvider({ children }: { children: ReactNode }) {
+  const existing = useContext(SessionReactContext ?? FALLBACK_SESSION_CONTEXT);
+  if (!SessionReactContext || existing) return <>{children}</>;
+  return <TestSessionProvider>{children}</TestSessionProvider>;
 }

@@ -12,6 +12,7 @@ import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
 import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,20 +81,6 @@ vi.mock('../../../../data', async (original) => ({
 let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_load: unknown, key: string) => {
-    asked.push(key);
-    if (failing.has(key))
-      return {
-        data: null,
-        failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
-        reload: vi.fn(),
-      };
-    const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
-    return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
-  },
-}));
 let chartMarketsRead: VenueMarketsRead;
 let ownerReads: Array<{ symbol: string | null; enabled: boolean }>;
 vi.mock('../../../charts/screen/venue-charts', async (original) => ({
@@ -117,18 +104,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
 });
 const sent = vi.fn();
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () =>
-    new Proxy(
-      {},
-      {
-        get:
-          (_, name) =>
-          (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
-      },
-    ),
-}));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -183,21 +158,45 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
 const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =>
   act(() =>
     root.render(
-      <TestSessionProvider value={{ api: {}, userId: null }}>
-        <div data-palette="lime-a">
-          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-            <DeskViewProvider value={{ hideBalances }}>
-              <PerpsChart
-                market={market}
-                test
-                venueName="TEST Venue"
-                layers={l}
-                head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-              />
-            </DeskViewProvider>
-          </DeskSettingsProvider>
-        </div>
-      </TestSessionProvider>,
+      <TestVenueProvider
+        read={(_load: unknown, key: string) => {
+          asked.push(key);
+          if (failing.has(key))
+            return {
+              data: null,
+              failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+              reload: vi.fn(),
+            };
+          const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+          return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+        }}
+        api={
+          new Proxy(
+            {},
+            {
+              get:
+                (_, name) =>
+                (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+            },
+          )
+        }
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <div data-palette="lime-a">
+            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+              <DeskViewProvider value={{ hideBalances }}>
+                <PerpsChart
+                  market={market}
+                  test
+                  venueName="TEST Venue"
+                  layers={l}
+                  head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                />
+              </DeskViewProvider>
+            </DeskSettingsProvider>
+          </div>
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
@@ -508,9 +507,33 @@ describe('the perp chart panel', () => {
       const column = byId('perps-book-day-pnl').textContent;
       act(() =>
         root.render(
-          <TestSessionProvider value={{ api: {}, userId: null }}>
-            <AccountInfo status={STATUS} owner={OWNER} />
-          </TestSessionProvider>,
+          <TestVenueProvider
+            read={(_load: unknown, key: string) => {
+              asked.push(key);
+              if (failing.has(key))
+                return {
+                  data: null,
+                  failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+                  reload: vi.fn(),
+                };
+              const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+              return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+            }}
+            api={
+              new Proxy(
+                {},
+                {
+                  get:
+                    (_, name) =>
+                    (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+                },
+              )
+            }
+          >
+            <TestSessionProvider value={{ api: {}, userId: null }}>
+              <AccountInfo status={STATUS} owner={OWNER} />
+            </TestSessionProvider>
+          </TestVenueProvider>,
         ),
       );
       return [column, byId('perps-account-today').textContent];
@@ -533,9 +556,33 @@ describe('the perp chart panel', () => {
       const column = byId('perps-book-day-pnl').textContent;
       act(() =>
         root.render(
-          <TestSessionProvider value={{ api: {}, userId: null }}>
-            <AccountInfo status={STATUS} owner={OWNER} />
-          </TestSessionProvider>,
+          <TestVenueProvider
+            read={(_load: unknown, key: string) => {
+              asked.push(key);
+              if (failing.has(key))
+                return {
+                  data: null,
+                  failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+                  reload: vi.fn(),
+                };
+              const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+              return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+            }}
+            api={
+              new Proxy(
+                {},
+                {
+                  get:
+                    (_, name) =>
+                    (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+                },
+              )
+            }
+          >
+            <TestSessionProvider value={{ api: {}, userId: null }}>
+              <AccountInfo status={STATUS} owner={OWNER} />
+            </TestSessionProvider>
+          </TestVenueProvider>,
         ),
       );
       return [column, byId('perps-account-today').textContent];
@@ -751,14 +798,38 @@ describe('the perp chart panel', () => {
     );
     act(() =>
       root.render(
-        <TestSessionProvider value={{ api: {}, userId: null }}>
-          <div data-palette="lime-a">
-            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-              {panel()}
-              {panel()}
-            </DeskSettingsProvider>
-          </div>
-        </TestSessionProvider>,
+        <TestVenueProvider
+          read={(_load: unknown, key: string) => {
+            asked.push(key);
+            if (failing.has(key))
+              return {
+                data: null,
+                failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+                reload: vi.fn(),
+              };
+            const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+            return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+          }}
+          api={
+            new Proxy(
+              {},
+              {
+                get:
+                  (_, name) =>
+                  (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+              },
+            )
+          }
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <div data-palette="lime-a">
+              <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+                {panel()}
+                {panel()}
+              </DeskSettingsProvider>
+            </div>
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
     const ids = [...host.querySelectorAll('[id]')].map((el) => el.id);
@@ -798,20 +869,44 @@ describe('the perp chart panel', () => {
       chartMarketsRead = next;
       act(() =>
         root.render(
-          <TestSessionProvider value={{ api: {}, userId: null }}>
-            <div data-palette="lime-a">
-              <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-                <PerpsChart
-                  market={XEXB}
-                  test
-                  venueId="test-venue"
-                  venueName="TEST Venue"
-                  layers={layers()}
-                  head={{ market: XEXB, perps: [XEXB], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-                />
-              </DeskSettingsProvider>
-            </div>
-          </TestSessionProvider>,
+          <TestVenueProvider
+            read={(_load: unknown, key: string) => {
+              asked.push(key);
+              if (failing.has(key))
+                return {
+                  data: null,
+                  failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+                  reload: vi.fn(),
+                };
+              const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+              return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+            }}
+            api={
+              new Proxy(
+                {},
+                {
+                  get:
+                    (_, name) =>
+                    (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+                },
+              )
+            }
+          >
+            <TestSessionProvider value={{ api: {}, userId: null }}>
+              <div data-palette="lime-a">
+                <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+                  <PerpsChart
+                    market={XEXB}
+                    test
+                    venueId="test-venue"
+                    venueName="TEST Venue"
+                    layers={layers()}
+                    head={{ market: XEXB, perps: [XEXB], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                  />
+                </DeskSettingsProvider>
+              </div>
+            </TestSessionProvider>
+          </TestVenueProvider>,
         ),
       );
       const enabled = ownerReads.filter((read) => read.enabled);
@@ -826,26 +921,50 @@ describe('the spot desk’s chart (#12919)', () => {
   const drawSpot = (l: ChartLayers) =>
     act(() =>
       root.render(
-        <TestSessionProvider value={{ api: {}, userId: null }}>
-          <div data-palette="lime-a">
-            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-              <DeskViewProvider value={{ hideBalances: false }}>
-                <PerpsChart
-                  market={BTC}
-                  test
-                  venueName="TEST Venue"
-                  layers={l}
-                  head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-                  spot={{
-                    tools: <span data-testid="test-spot-tools" />,
-                    below: <span data-testid="test-spot-below" />,
-                    onPickPrice: pickPrice,
-                  }}
-                />
-              </DeskViewProvider>
-            </DeskSettingsProvider>
-          </div>
-        </TestSessionProvider>,
+        <TestVenueProvider
+          read={(_load: unknown, key: string) => {
+            asked.push(key);
+            if (failing.has(key))
+              return {
+                data: null,
+                failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+                reload: vi.fn(),
+              };
+            const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+            return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+          }}
+          api={
+            new Proxy(
+              {},
+              {
+                get:
+                  (_, name) =>
+                  (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+              },
+            )
+          }
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <div data-palette="lime-a">
+              <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+                <DeskViewProvider value={{ hideBalances: false }}>
+                  <PerpsChart
+                    market={BTC}
+                    test
+                    venueName="TEST Venue"
+                    layers={l}
+                    head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                    spot={{
+                      tools: <span data-testid="test-spot-tools" />,
+                      below: <span data-testid="test-spot-below" />,
+                      onPickPrice: pickPrice,
+                    }}
+                  />
+                </DeskViewProvider>
+              </DeskSettingsProvider>
+            </div>
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
   const count = (id: string) => host.querySelectorAll(`[data-testid="${id}"]`).length;

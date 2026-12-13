@@ -1,4 +1,4 @@
-import { useCallback, useRef, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../../shared/api';
 import { READ_STALE, READS_HELD } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
@@ -48,12 +48,24 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   return was;
 }
 
+export type VenueReadOverride = (load: Load<unknown>, key: string | null) => SharedRead<unknown>;
+export const VenueReadContext = createContext<VenueReadOverride | null>(null);
+
 export function useVenueRead<T>(load: Load<T>, key: string | null, everyMs: number, live?: LiveRead<T>, retryMs = everyMs): SharedRead<T> {
+  const override = useContext(VenueReadContext);
+  const activeKey = override ? null : key;
   const latest = useRef({ load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined });
   latest.current = { load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined };
-  const subscribe = useCallback((listener: () => void) => (key === null ? () => undefined : attach(key, latest, listener)), [key]);
-  const snapshot = useCallback(() => ((key === null ? undefined : entries.get(key)?.snapshot) ?? NOTHING_YET) as SharedRead<T>, [key]);
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
+  const subscribe = useCallback(
+    (listener: () => void) => (activeKey === null ? () => undefined : attach(activeKey, latest, listener)),
+    [activeKey],
+  );
+  const snapshot = useCallback(
+    () => ((activeKey === null ? undefined : entries.get(activeKey)?.snapshot) ?? NOTHING_YET) as SharedRead<T>,
+    [activeKey],
+  );
+  const liveResult = useSyncExternalStore(subscribe, snapshot, snapshot);
+  return (override ? override(load as Load<unknown>, key) : liveResult) as SharedRead<T>;
 }
 
 function attach(key: string, subscriber: Subscriber, listener: () => void): () => void {

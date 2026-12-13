@@ -5,31 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../../venue-api';
 import { DeskViewProvider } from './desk-view';
 import { VenueAccount } from './VenueAccount';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const PAYMENT = { paymentId: 'TEST-pay-1', symbol: 'BTC-PERP', amount: '-0.12', asset: 'USDC', periodAt: '2026-12-01T08:00:00.000Z' };
 
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    const read = (value: unknown) => ({ data: { asOf: '2026-12-02T00:00:00Z', value }, failure: null, reload: vi.fn() });
-    if (key.startsWith('bills-fund:')) return read([PAYMENT]);
-    if (key.startsWith('bills-liq:'))
-      return {
-        data: null,
-        failure: {
-          ok: false,
-          reason: 'error',
-          code: 'trade.venue.not_offered',
-          message: 'TEST venue (testnet) does not offer liquidations',
-        },
-        reload: vi.fn(),
-      };
-    if (key.startsWith('bills-')) return read([]);
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
 vi.mock('../../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../venue/VenueKit')>()),
   useVenueApi: () => new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) }),
@@ -62,9 +43,29 @@ describe('Bills with a venue that publishes no liquidations (#13863)', () => {
   it('lists the funding payment as the venue reports it and names liquidations as not published, with no read failure', () => {
     act(() =>
       root.render(
-        <DeskViewProvider value={{ hideBalances: false }}>
-          <VenueAccount status={STATUS} owner={OWNER} />
-        </DeskViewProvider>,
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            const read = (value: unknown) => ({ data: { asOf: '2026-12-02T00:00:00Z', value }, failure: null, reload: vi.fn() });
+            if (key.startsWith('bills-fund:')) return read([PAYMENT]);
+            if (key.startsWith('bills-liq:'))
+              return {
+                data: null,
+                failure: {
+                  ok: false,
+                  reason: 'error',
+                  code: 'trade.venue.not_offered',
+                  message: 'TEST venue (testnet) does not offer liquidations',
+                },
+                reload: vi.fn(),
+              };
+            if (key.startsWith('bills-')) return read([]);
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <DeskViewProvider value={{ hideBalances: false }}>
+            <VenueAccount status={STATUS} owner={OWNER} />
+          </DeskViewProvider>
+        </TestVenueProvider>,
       ),
     );
     const tab = [...host.querySelectorAll<HTMLElement>('button, [role="radio"], [role="tab"]')].find((b) => b.textContent === 'Bills');
