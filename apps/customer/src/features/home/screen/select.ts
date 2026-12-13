@@ -26,7 +26,8 @@ export function listings(markets: MarketRow[]): Listing[] {
 }
 
 export function withPerpetuals(spot: Listing[], perpetuals: MarketRow[]): Listing[] {
-  return [...spot, ...listings(perpetuals).map((item) => ({ ...item, perp: true }))];
+  const sold = new Set(spot.map((item) => item.base));
+  return [...spot, ...listings(perpetuals.filter((market) => !sold.has(market.base))).map((item) => ({ ...item, perp: true }))];
 }
 
 function fallbackIndex(list: Listing[], item: Listing): number {

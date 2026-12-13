@@ -105,7 +105,7 @@ describe("Home's What's moving, the drawn list in place of Popular, with the ven
   it('lists the busiest open markets, perpetuals included, each once and opening where it trades, when nothing has risen', () => {
     const { tickers } = shown.catalogue as { tickers: { data: Record<string, TickerRow> } };
     for (const row of Object.values(tickers.data)) row.changePct24h = '0';
-    expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/trade/futures/ETH-PERP', '/coin/PURR', '/trade/futures/PURR-PERP']);
+    expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/trade/futures/ETH-PERP', '/coin/PURR']);
   });
 });
 
