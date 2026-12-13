@@ -274,6 +274,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     ...(process.env.LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS === 'off'
       ? {}
       : { TRADE_DEVELOPER_DATA_TERMS: testValue('TRADE_DEVELOPER_DATA_TERMS') }),
+    // LOCAL TEST ONLY: no bot policy is published by default (the owner has published none). A start or restart with
+    // `LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY=on` publishes the profile's TEST policy, so J-cex-spot-15 #3 sees the page
+    // once a policy is published too.
+    ...(process.env.LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY === 'on'
+      ? { TRADE_DEVELOPER_BOT_POLICY: testValue('TRADE_DEVELOPER_BOT_POLICY') }
+      : {}),
     ...(userVenueSwitchOn(process.env.LOCAL_STACK_USER_VENUE)
       ? {
           TRADE_USER_VENUE_URL: urlOf('test-venue'),
