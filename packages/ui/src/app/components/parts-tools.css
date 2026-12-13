@@ -337,12 +337,15 @@
 }
 
 /* ── what was paid, day by day: grey bars, a fee is a cost, never a gain ── */
-.app-daybars {
+.app-daybars,
+.app-gainbars {
   display: flex;
-  align-items: flex-end;
   gap: 3px;
-  block-size: calc(var(--app-bars-h) + var(--app-sp-2));
   margin: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-daybars {
+  align-items: flex-end;
+  block-size: calc(var(--app-bars-h) + var(--app-sp-2));
   border-block-end: var(--app-hairline) solid var(--app-line);
 }
 .app-daybars > i {
@@ -354,10 +357,7 @@
 /* ── profit and loss, day by day: gains rise from the zero line, losses hang below it ── */
 .app-gainbars {
   position: relative;
-  display: flex;
-  gap: 3px;
   block-size: var(--app-bars-h);
-  margin: 0 var(--app-pad) var(--app-sp-3);
 }
 .app-gainbars::before {
   content: '';
