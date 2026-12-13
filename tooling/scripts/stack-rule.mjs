@@ -36,8 +36,6 @@ export function startGate({ env, platform, files, holdsClaim }) {
   return null;
 }
 
-export { headlessBrowserGate, assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
-
 export function queueTurn(tickets, me, alive) {
   const live = tickets.filter((t) => t.pid === me.pid || alive(t.pid)).sort((a, b) => a.at - b.at || a.pid - b.pid);
   const ahead = live.findIndex((t) => t.pid === me.pid);
