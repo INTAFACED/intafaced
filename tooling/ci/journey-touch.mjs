@@ -5,7 +5,7 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { JOURNEY_TEST, isSharedSetup, pullFiles } from './journey-seal.mjs';
 import { TOUCH_JOB } from './main-first.mjs';
 import {
@@ -432,69 +432,20 @@ export function journeyTouch(paths, atHead = () => true, reach = null, named = n
 
 export const PR_MAX_FILES = 100;
 
-export const BELOW_BROWSER_PATH = 'tooling/ci/proven-steps.json';
-const BELOW_ID = /^J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+$/;
-export function readBelowBrowser(text) {
-  try {
-    const list = JSON.parse(text)?.belowBrowser;
-    if (!Array.isArray(list) || !list.length || !list.every((id) => typeof id === 'string' && BELOW_ID.test(id))) return null;
-    return new Set(list);
-  } catch {
-    return null;
-  }
-}
-export function belowBrowserAt(root = fileURLToPath(new URL('../..', import.meta.url))) {
-  try {
-    return readBelowBrowser(readFileSync(join(root, BELOW_BROWSER_PATH), 'utf8'));
-  } catch {
-    return null;
-  }
-}
-export function browserKept(files, below, keep = new Set()) {
-  if (!below) return { files: [...files], left: [] };
-  const idOf = (f) => JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1];
-  const kept = new Set([...keep].map(idOf).filter(Boolean));
-  const goes = (f) => !keep.has(f) && below.has(idOf(f)) && !kept.has(idOf(f));
-  return { files: files.filter((f) => !goes(f)), left: files.filter(goes) };
-}
-function keptPick(pick, below, keep) {
-  if (!below || pick.mode !== 'files') return pick;
-  const { files, left } = browserKept(pick.files, below, keep);
-  if (!left.length) return pick;
-  const why = printable(
-    `${left.length} journey file(s) of journeys whose every step the proof count reads below the browser are left out (browser-kept rule, #13815; main's full run judges them)`,
-  );
-  return files.length ? { ...pick, files, belowBrowser: why } : { mode: 'none', full: [], files: [], belowBrowser: why };
-}
-
-export function pullPick(paths, touch, { atHead = () => true, reach = null, named = null, below = null } = {}) {
-  const keepOf = (extra = []) =>
-    new Set([
-      ...[...new Set(paths ?? [])]
-        .map((p) => [p, pathKind(p)])
-        .filter(([p, k]) => (k.kind === 'file' || k.sweep) && atHead(p))
-        .map(([, k]) => k.file ?? k.sweep),
-      ...(named?.files ?? []),
-      ...CANARY,
-      ...extra,
-    ]);
+export function pullPick(paths, touch, { atHead = () => true, reach = null, named = null } = {}) {
   const over = touch.mode === 'files' && touch.files.length > PR_MAX_FILES;
-  if (touch.mode !== 'full' && !over) return keptPick(touch, below, keepOf());
+  if (touch.mode !== 'full' && !over) return touch;
   const journeyFiles = named?.journeyFiles ?? reach?.journeyFiles ?? null;
   const known = journeyFiles instanceof Set;
   const mapOk = Boolean(reach) && known && !mapProblem(reach.map, reach.behind, reach.mode ?? REACH_MAP_MODE);
   const room = mapOk ? roomReach(paths, reach) : null;
   if (room && over)
-    return keptPick(
-      {
-        ...touch,
-        room: printable(
-          `it draws a Customer room or kit part (${room.part}), so it runs all ${touch.files.length} journey files the map records reaching it, past a pull request's ${PR_MAX_FILES}`,
-        ),
-      },
-      below,
-      keepOf(),
-    );
+    return {
+      ...touch,
+      room: printable(
+        `it draws a Customer room or kit part (${room.part}), so it runs all ${touch.files.length} journey files the map records reaching it, past a pull request's ${PR_MAX_FILES}`,
+      ),
+    };
   const always = mapOk ? alwaysRun(reach.map, journeyFiles) : [];
   const ranIt = mapOk ? ranChanged(paths, reach) : null;
   const wide = unnarrowed(paths, reach, mapOk);
@@ -530,7 +481,7 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
         .join('; ')}${touch.full.length > 3 ? `; ${touch.full.length - 3} more` : ''})`;
   const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${sweep.length ? `the ${sweep.length} run file(s) with no journey steps it changes (${sweep.join(', ')}), ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}${ranIt ? `the ${ranIt.files.length} journey file(s) recorded running ${ranIt.paths} of the files it changes${ranIt.left ? ` (${ranIt.left} more ran in too many journeys to fit ${PR_MAX_FILES})` : ''}, ` : ''}${wide ? `the ${wide.files.length} journey file(s) that could reach the ${wide.paths} product path(s) no recorded run narrows${wide.all ? ` (${wide.all} of them could reach any journey, so every journey file runs)` : ''}, ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
   const pick = { mode: 'files', full: [], files, bounded: printable(bounded), mainJudges: touch.full.map((x) => x.path) };
-  return keptPick(pick, below, keepOf(canary));
+  return pick;
 }
 
 export function unnarrowed(paths, reach, mapOk) {
@@ -1135,8 +1086,7 @@ async function main() {
       const { checkoutTree, reachOf } = await import('./tooling-reach.mjs');
       tooling = reachOf(checkoutTree(process.cwd()))?.journeys ?? null;
     } catch {}
-  const t = pullPick(paths, journeyTouch(paths, atHead, reach, named, tooling), { atHead, reach, named, below: belowBrowserAt() });
-  if (t.belowBrowser && args.includes('--json')) console.error(`journey-touch: ${t.belowBrowser}`);
+  const t = pullPick(paths, journeyTouch(paths, atHead, reach, named, tooling), { atHead, reach, named });
   if (t.named && args.includes('--json')) console.error(`journey-touch: ${t.named}`);
   if (t.bounded && args.includes('--json')) console.error(`journey-touch: ${t.bounded}`);
   if (args.includes('--json')) return console.log(JSON.stringify(t));
@@ -1144,7 +1094,6 @@ async function main() {
     for (const l of t.reach ?? []) console.log(`  reach: ${l}`);
     if (t.named) console.log(`  named: ${t.named}`);
     if (t.bounded) console.log(`  bounded: ${t.bounded}`);
-    if (t.belowBrowser) console.log(`  below the browser: ${t.belowBrowser}`);
     for (const p of (t.mainJudges ?? []).slice(0, 20)) console.log(`  main's full run judges: ${printable(p)}`);
     let branch = '';
     try {
@@ -1152,8 +1101,7 @@ async function main() {
     } catch {}
     for (const c of dispatchCommands(branch && branch !== 'HEAD' ? branch : '<branch>', t.files, 'INTAFACED/intafaced'))
       console.log(`files: ${c}`);
-  } else if (t.belowBrowser) console.log(`none: ${t.belowBrowser}`);
-  else console.log('none: no journeys run executes or reads what this change touches');
+  } else console.log('none: no journeys run executes or reads what this change touches');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href)

@@ -26,7 +26,6 @@ import {
   DISPATCH_GROUP_MAX,
   RUN_FILE,
   SHARD_JOB,
-  belowBrowserAt,
   dispatchCommands,
   journeyTouch,
   mayBeQuiet,
@@ -37,7 +36,7 @@ import {
   pullPick,
   stackImporters,
 } from './journey-touch.mjs';
-import { carriedHeads } from './journey-carry.mjs';
+import { COMPARE_FILES_MAX, carriedHeads } from './journey-carry.mjs';
 import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
 import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
 import { DEFER_MARK, TOUCH_JOB, readMainWaiting, strandedWhy } from './main-first.mjs';
@@ -827,7 +826,6 @@ export function makeIo(repo, token) {
       if (!res.ok) throw new Error(`GET ${url}: HTTP ${res.status}`);
       return res.text();
     },
-    belowBrowser: belowBrowserAt(BASE_ROOT),
     journeyTexts: async (ref) => {
       if (!SHA40.test(String(ref))) throw new Error('journeyTexts: a head sha is needed');
       const list = await api(`/repos/${repo}/contents/apps/customer/tests/real-app?ref=${ref}`, token);
@@ -1486,6 +1484,147 @@ export async function reachInputs({ io, paths, head, base, text }) {
   };
 }
 
+const STALE_RENDER = /^apps\/customer\/render-record\//;
+const STALE_SHELL =
+  /^(?:packages\/ui\/src\/|apps\/customer\/src\/(?:app|shared|styles|theme)\/|apps\/customer\/index\.html$|apps\/customer\/scripts\/render-record)/;
+const STALE_HARNESS =
+  /^(?:tooling\/scripts\/local-test-stack\.mjs$|tooling\/scripts\/local-stack-services\/|tooling\/scripts\/local-stack-fixtures\/|tooling\/scripts\/journey-world\.mjs$|apps\/customer\/tests\/real-app\/(?:real-app\.playwright\.config|journey|stack|services|world-line|world-restore|way-in|test-browser|as-beta|launch|venue|venue-reads|venue-door)\.mjs$)/;
+const STALE_NON_RUNTIME =
+  /(?:^|\/)(?:README|CHANGELOG|AGENTS|CLAUDE|LICENSE|.*\.md)$|^\.(?:github\/ISSUE_TEMPLATE|vscode)\/|\/(?:tests?|__tests__|fixtures|stories)\/|\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
+
+export function staleScope(files, map) {
+  const rt = new Set();
+  const journeys = new Set();
+  const domains = new Set();
+  let render = false;
+  let shell = false;
+  let harness = false;
+  const addIdx = (idxs) => {
+    for (const i of idxs ?? []) if (map?.journeys?.[i]) journeys.add(map.journeys[i]);
+  };
+  for (const raw of files ?? []) {
+    const p = String(raw);
+    if (STALE_RENDER.test(p)) {
+      render = true;
+      rt.add(p);
+      continue;
+    }
+    const jm = JOURNEY_TEST.exec(p);
+    if (jm) {
+      journeys.add(`${jm[1]}.pw.mjs`);
+      rt.add(p);
+      continue;
+    }
+    if (STALE_HARNESS.test(p)) {
+      harness = true;
+      rt.add(p);
+      continue;
+    }
+    if (STALE_NON_RUNTIME.test(p)) continue;
+    const key = p.replace(/^crates\/(svc-[a-z0-9-]+)\//, 'services/$1/');
+    if (STALE_SHELL.test(key)) {
+      shell = true;
+      rt.add(key);
+    }
+    const feat = /^apps\/customer\/src\/(?:features|screens)\/([^/]+)\//.exec(key);
+    if (feat) {
+      domains.add(`feat:${feat[1]}`);
+      rt.add(key);
+    }
+    if (key.startsWith('apps/customer/src/')) {
+      rt.add(key);
+      if (map?.customer && Object.hasOwn(map.customer, key)) addIdx(map.customer[key]);
+      continue;
+    }
+    const svc = /^(services\/svc-[a-z0-9-]+)\//.exec(key);
+    if (svc) {
+      domains.add(svc[1]);
+      rt.add(key);
+      if (map?.services && Object.hasOwn(map.services, svc[1])) addIdx(map.services[svc[1]]);
+      continue;
+    }
+    const pkg = /^(packages\/[a-z0-9-]+)\//.exec(key);
+    if (pkg) {
+      domains.add(pkg[1]);
+      rt.add(key);
+      if (map?.packages && Object.hasOwn(map.packages, pkg[1])) addIdx(map.packages[pkg[1]]);
+      continue;
+    }
+    if (key.startsWith('apps/')) rt.add(key);
+  }
+  return { rt, journeys, domains, render, shell, harness };
+}
+
+export function staleCrossing(prFiles, mainFiles, map) {
+  const a = staleScope(prFiles, map);
+  const b = staleScope(mainFiles, map);
+  const reasons = [];
+  const sameFile = [...a.rt].filter((f) => b.rt.has(f));
+  if (sameFile.length) reasons.push(`same-file(${sameFile.length}: ${printable(sameFile[0])})`);
+  const sameJourney = [...a.journeys].filter((j) => b.journeys.has(j));
+  if (sameJourney.length) reasons.push(`shared-journey(${sameJourney.length})`);
+  const sameDomain = [...a.domains].filter((d) => b.domains.has(d));
+  if (sameDomain.length) reasons.push(`same-domain(${sameDomain.slice(0, 3).join(',')})`);
+  if ((a.render && b.shell) || (a.shell && b.render)) reasons.push('shell-vs-render-record');
+  if ((a.harness && (b.rt.size || b.journeys.size)) || (b.harness && (a.rt.size || a.journeys.size))) reasons.push('shared-harness');
+  return reasons;
+}
+
+export async function judgeStaleMain({ head, mainRef, paths, compare, map, reverting }) {
+  if (reverting || !compare || !mainRef) return { ok: true, lines: [], kinds: [] };
+  const pr = staleScope(paths, map);
+  if (!pr.rt.size && !pr.journeys.size && !pr.render && !pr.harness) return { ok: true, lines: [], kinds: [] };
+  let cmp;
+  try {
+    cmp = await compare(head, mainRef);
+  } catch (e) {
+    return {
+      ok: false,
+      kinds: ['runner'],
+      lines: [
+        `stale main: could not compare this head against ${printable(mainRef)} (${printable(String(e?.message ?? e)).slice(0, 120)}), so the seal fails closed`,
+      ],
+    };
+  }
+  if (cmp?.status === 'identical' || cmp?.status === 'behind' || cmp?.ahead_by === 0) return { ok: true, lines: [], kinds: [] };
+  if (cmp?.status !== 'ahead' && cmp?.status !== 'diverged')
+    return {
+      ok: false,
+      kinds: ['runner'],
+      lines: [`stale main: unreadable compare status (${printable(String(cmp?.status ?? 'unknown'))}) against ${printable(mainRef)}`],
+    };
+  const ahead = Number(cmp.ahead_by ?? 0);
+  const rawFiles = Array.isArray(cmp.files) ? cmp.files : null;
+  if (!rawFiles)
+    return {
+      ok: false,
+      kinds: ['runner'],
+      lines: [`stale main: changed files on ${printable(mainRef)} could not be read`],
+    };
+  if (rawFiles.length >= COMPARE_FILES_MAX)
+    return {
+      ok: false,
+      kinds: ['yours'],
+      lines: [
+        `stale main: ${printable(mainRef)} moved ${ahead} commit(s) ahead (${rawFiles.length}+ changed files, past GitHub's ${COMPARE_FILES_MAX}-file compare limit); merge origin/${printable(mainRef)} and push so CI and Real-app journeys prove the code that lands`,
+      ],
+    };
+  const reasons = staleCrossing(paths, pullFilePaths(rawFiles), map);
+  if (!reasons.length)
+    return {
+      ok: true,
+      kinds: [],
+      lines: [`stale main: ${printable(mainRef)} moved ${ahead} commit(s) ahead, all disjoint from this pull request's code and journeys`],
+    };
+  return {
+    ok: false,
+    kinds: ['yours'],
+    lines: [
+      `stale main: ${printable(mainRef)} moved ${ahead} commit(s) ahead of this head in crossing code (${reasons.join('; ')}); merge origin/${printable(mainRef)} and push so CI and Real-app journeys prove the code that lands`,
+    ],
+  };
+}
+
 export async function sealPull({ repo, number, sha, io: given, requireOpen = true, mainAt }) {
   let mainRuns;
   const headRuns = new Map();
@@ -1553,7 +1692,6 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
           atHead: touchAt,
           reach: inputs,
           named,
-          below: io.belowBrowser ?? null,
         });
   const narrowed = new Set(reach.stack ?? []);
   const shared = reverting ? [] : paths.filter((p) => isSharedSetup(p) && !narrowed.has(p));
@@ -1702,23 +1840,34 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
           mainRunTests,
         })
       : { ok: true, state: 'none', lines: [] };
+  const stale = await judgeStaleMain({
+    head,
+    mainRef: mainAt ?? pull?.base?.ref,
+    paths,
+    compare: io.compare,
+    map: inputs?.map ?? loadMap(),
+    reverting: reverting || Boolean(auto?.ok),
+  });
   const culprit = pure?.ok ? pure.sha : auto?.ok ? auto.sha : null;
   const spent = culprit ? await revertSpent({ io, repo, pull, culprit }).catch(() => null) : null;
   const v = {
-    ok: steps.ok && full.ok && touched.ok && !spent,
+    ok: steps.ok && full.ok && touched.ok && stale.ok && !spent,
     stepsOk: steps.ok && touched.ok && !spent,
     fullOk: full.ok,
+    staleOk: stale.ok,
     stepsKinds: [
       ...(steps.ok ? [] : (steps.kinds ?? ['yours'])),
       ...(touched.ok ? [] : (touched.kinds ?? ['yours'])),
       ...(spent ? ['yours'] : []),
     ],
     fullKinds: full.ok ? [] : (full.kinds ?? []),
+    staleKinds: stale.ok ? [] : (stale.kinds ?? ['yours']),
     lines: [
       ...carriedLines,
       ...steps.lines,
       ...touched.lines,
       ...full.lines,
+      ...stale.lines,
       ...(pure && !pure.ok ? [pure.why] : []),
       ...(spent ? [spent] : []),
     ],
@@ -2456,10 +2605,17 @@ async function recheck({ repo, token, sha = process.env.SHA, carriedFrom = null 
   );
 }
 
-function report({ ok, lines, stepsOk = ok, fullOk = true, stepsKinds = [], fullKinds = [] }, how) {
+function report({ ok, lines, stepsOk = ok, fullOk = true, staleOk = true, stepsKinds = [], fullKinds = [], staleKinds = [] }, how) {
   for (const l of lines) console.log(l);
   for (const n of mainsNotices(lines)) console.log(n);
   if (ok) return console.log(`journey steps: ${how}`);
+  if (!staleOk)
+    console.error(
+      `::error title=${kindTitle(staleKinds, 'Pull request proof is stale against main')}::${lines
+        .filter((l) => /: stale main: /.test(l))
+        .join('; ')
+        .slice(0, 3000)}`,
+    );
   if (!fullOk)
     console.error(
       `::error title=${kindTitle(fullKinds, 'The journeys this pull request touches are not proven on this head')}::${lines

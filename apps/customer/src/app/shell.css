@@ -607,6 +607,9 @@
 }
 :root .app-topbar-p .tb-brand {
   flex: 1;
+  min-block-size: var(--app-hit);
+  display: inline-flex;
+  align-items: center;
 }
 :root :is(.app-topbar-l, .app-topbar-p) .tb-brand svg {
   inline-size: auto;

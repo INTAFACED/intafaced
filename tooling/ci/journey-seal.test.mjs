@@ -822,7 +822,7 @@ test('sealPull: shared setup and product code the map cannot narrow need their b
   );
 });
 
-test('sealPull holds a pull request to the browser-kept pick its run was given (#13815): the list from io, none without it', async () => {
+test('sealPull holds a pull request to every reached journey without stripping belowBrowser (project-state#4915)', async () => {
   const shared = ['tooling/scripts/local-stack-services/identity.mjs'];
   const ran = ['J-bank-13.pw.mjs', ...CANARY];
   const io = (belowBrowser, extra = []) => ({
@@ -848,6 +848,33 @@ test('sealPull holds a pull request to the browser-kept pick its run was given (
   assert.match(short.lines.join('\n'), /J-bank-13\.pw\.mjs/);
   assert.doesNotMatch(short.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
   assert.doesNotMatch(short.lines.join('\n'), /J-lend-02\.pw\.mjs/);
+  const desk = 'apps/customer/src/features/charts/Desk.tsx';
+  const journeys = ['J-charts-desk-06.pw.mjs', 'J-wallet-01.pw.mjs', ...CANARY];
+  const map = {
+    v: 1,
+    mode: 'reach',
+    runs: [{ id: 50, created: '2026-12-13T00:00:00Z' }, { id: 49 }, { id: 48 }],
+    journeys,
+    full: {},
+    customer: { [desk]: [0] },
+  };
+  const reachedIo = (ranFiles) => ({
+    pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'charts: desk fix', body: '' }),
+    runs: async () => [run(1)],
+    mainRuns: async () => [{ ...mainRun(50), created_at: '2026-12-13T00:00:00Z' }],
+    reportOf: reports({ 1: { states: green.states, ran: ranFiles } }),
+    files: async () => [desk],
+    verdictOf: async () => clean,
+    journeyFiles: async () => new Set(journeys),
+    reachMap: async () => map,
+    belowBrowser: new Set(['J-charts-desk-06']),
+  });
+  const missingBelow = await sealPull({ repo: REPO, number: 8, sha: HEAD, io: reachedIo([...CANARY]) });
+  assert.equal(missingBelow.ok, false, 'a reached belowBrowser journey omitted from the run must fail the seal');
+  assert.match(missingBelow.lines.join('\n'), /J-charts-desk-06\.pw\.mjs/);
+  assert.doesNotMatch(missingBelow.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
+  const ranBelow = await sealPull({ repo: REPO, number: 8, sha: HEAD, io: reachedIo(['J-charts-desk-06.pw.mjs', ...CANARY]) });
+  assert.equal(ranBelow.ok, true, ranBelow.lines.join('\n'));
 });
 
 test('the recheck takes a shared-setup pull request whose title names no step', async () => {
@@ -4710,4 +4737,185 @@ test('makeIo reads the merge base reachInputs needs from GitHub compare (CI revi
   } finally {
     globalThis.fetch = real;
   }
+});
+
+// Catches: stale-main crossing merges breaking main after PR proofs ran on an older base (#4834 #15134->#15315, #15322->#15318, CI stale-main reverts #15180/#15106/#14990/#14720/#13998); types, lint, and existing single-PR seal tests miss cross-PR main drift and fail-closed compare truncation.
+test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15318, CI stale-main reverts) while passing disjoint changes and reverts (project-state#4915)', async () => {
+  const { judgeStaleMain, staleCrossing } = await import('./journey-seal.mjs');
+  const map = {
+    v: 1,
+    mode: 'reach',
+    runs: [{ id: 50, created: '2026-12-13T00:00:00Z' }, { id: 49 }, { id: 48 }],
+    journeys: ['J-agents-01.pw.mjs', 'J-money-01.pw.mjs', 'J-coin-01.pw.mjs', 'J-status-01.pw.mjs', 'J-wallet-01.pw.mjs', ...CANARY],
+    full: {},
+    customer: {
+      'apps/customer/src/features/more/Agents.tsx': [0],
+      'apps/customer/src/features/money/screen/MoneyRoom.tsx': [1],
+      'apps/customer/src/features/coin/CoinPage.tsx': [2],
+      'apps/customer/src/features/status/StatusPage.tsx': [3],
+    },
+    services: {
+      'services/svc-wallet': [4],
+      'services/svc-academy': [0],
+    },
+    packages: {
+      'packages/contracts': [4],
+    },
+  };
+
+  assert.ok(
+    staleCrossing(['apps/customer/render-record/agents__new.html'], ['apps/customer/src/app/Shell.tsx'], map).some((r) =>
+      r.includes('shell-vs-render-record'),
+    ),
+    '#4834 #15134 -> #15315: shared shell change on main crosses even a brand-new render-record file',
+  );
+  assert.ok(
+    staleCrossing(['packages/ui/src/Button.tsx'], ['apps/customer/render-record/agents.html'], map).some((r) =>
+      r.includes('shell-vs-render-record'),
+    ),
+    '#4834 reverse order: PR shell/kit change crosses intervening render-record on main',
+  );
+  assert.ok(
+    staleCrossing(
+      ['apps/customer/render-record/money__move.html', 'apps/customer/src/features/money/screen/MoneyRoom.tsx'],
+      ['apps/customer/src/features/money/screen/MoneyRoom.tsx'],
+      map,
+    ).some((r) => r.includes('same-file')),
+    '#4834 #15322 -> #15318: same file and domain caught',
+  );
+  assert.ok(
+    staleCrossing(
+      ['apps/customer/src/features/trade/screen/futures/VenueBlotter.tsx'],
+      ['apps/customer/src/features/trade/screen/perps/DeskMarkets.tsx'],
+      map,
+    ).some((r) => r.includes('same-domain')),
+    'CI auto-revert #15180: same feature domain on stale main caught',
+  );
+  assert.ok(
+    staleCrossing(['services/svc-wallet/src/send.ts'], ['crates/svc-wallet/src/lib.rs'], map).some((r) =>
+      r.includes('same-domain(services/svc-wallet)'),
+    ),
+    'crates/svc-* normalizes to services/svc-*',
+  );
+  assert.ok(
+    staleCrossing(['apps/customer/src/screens/trade/perps/DeskChartSettings.tsx'], ['packages/contracts/src/index.ts'], map).length === 0,
+    'unrelated unmapped screen and package stay disjoint when map has no overlap',
+  );
+  assert.deepEqual(
+    staleCrossing(
+      ['apps/customer/src/features/coin/CoinPage.tsx', 'apps/customer/render-record/coin.html'],
+      ['apps/customer/src/features/status/StatusPage.tsx', 'apps/customer/render-record/status.html'],
+      map,
+    ),
+    [],
+    'disjoint feature screens with their own recordings do not cross',
+  );
+  assert.deepEqual(
+    staleCrossing(['services/svc-wallet/src/send.ts'], ['README.md', 'tooling/ci/journey-seal.mjs', '.github/workflows/ci.yml'], map),
+    [],
+    'docs and CI changes on main never cross runtime PRs',
+  );
+
+  const sealCase = async ({
+    prFiles,
+    mainFiles,
+    status = 'diverged',
+    aheadBy = 2,
+    title = 'feat: update',
+    body = '',
+    compareErr = false,
+    ran,
+  }) => {
+    const compareCalls = [];
+    const io = {
+      pull: async () => ({ state: 'open', head: { sha: HEAD }, base: { ref: 'main', sha: OLD }, title, body }),
+      runs: async () => [run(1)],
+      mainRuns: async () => [{ ...mainRun(50), created_at: '2026-12-13T00:00:00Z' }],
+      reportOf: reports({ 1: { states: green.states, ran: ran ?? ['J-coin-01.pw.mjs', 'J-agents-01.pw.mjs', ...CANARY] } }),
+      files: async () => prFiles,
+      verdictOf: async () => clean,
+      journeyFiles: async () => new Set(map.journeys),
+      reachMap: async () => map,
+      compare: async (b, h) => {
+        compareCalls.push([b, h]);
+        if (compareErr) throw new Error('HTTP 502');
+        return {
+          status,
+          ahead_by: aheadBy,
+          files: mainFiles.map((filename) => ({ filename })),
+        };
+      },
+    };
+    const res = await sealPull({ repo: REPO, number: 15315, sha: HEAD, io });
+    return { res, compareCalls };
+  };
+
+  const blocked = await sealCase({
+    prFiles: ['apps/customer/render-record/agents__new.html', 'apps/customer/src/features/more/Agents.tsx'],
+    mainFiles: ['apps/customer/src/app/Shell.tsx', 'apps/customer/render-record/agents.html'],
+    aheadBy: 3,
+  });
+  assert.equal(blocked.res.ok, false, 'sealPull must refuse #15134 -> #15315 crossing PR');
+  assert.match(blocked.res.lines.join('\n'), /stale main: main moved 3 commit\(s\) ahead.*shell-vs-render-record/);
+  assert.deepEqual(blocked.compareCalls, [[HEAD, 'main']]);
+
+  const disjoint = await sealCase({
+    prFiles: ['apps/customer/src/features/coin/CoinPage.tsx', 'apps/customer/render-record/coin.html'],
+    mainFiles: ['apps/customer/src/features/status/StatusPage.tsx', 'apps/customer/render-record/status.html'],
+    aheadBy: 2,
+    ran: ['J-coin-01.pw.mjs', ...CANARY],
+  });
+  assert.equal(disjoint.res.ok, true, disjoint.res.lines.join('\n'));
+  assert.match(disjoint.res.lines.join('\n'), /stale main: main moved 2 commit\(s\) ahead, all disjoint/);
+
+  const fresh = await sealCase({
+    prFiles: ['apps/customer/src/features/coin/CoinPage.tsx'],
+    mainFiles: ['apps/customer/src/features/coin/CoinPage.tsx'],
+    status: 'behind',
+    aheadBy: 0,
+    ran: ['J-coin-01.pw.mjs', ...CANARY],
+  });
+  assert.equal(fresh.res.ok, true, fresh.res.lines.join('\n'));
+
+  const revert = await sealCase({
+    prFiles: ['apps/customer/src/features/more/Agents.tsx'],
+    mainFiles: ['apps/customer/src/features/more/Agents.tsx'],
+    title: 'Revert "more: agents (#15315)"',
+    body: `Reverts ${REPO}#15315`,
+    aheadBy: 4,
+  });
+  assert.equal(revert.res.ok, true, 'reverts are never blocked by stale main');
+  assert.equal(revert.compareCalls.length, 0);
+
+  const docs = await sealCase({
+    prFiles: ['README.md'],
+    mainFiles: ['apps/customer/src/app/Shell.tsx'],
+    aheadBy: 5,
+  });
+  assert.equal(docs.res.ok, true, 'docs-only PRs skip compare and pass');
+  assert.equal(docs.compareCalls.length, 0);
+
+  const failClosed = await sealCase({
+    prFiles: ['apps/customer/src/features/coin/CoinPage.tsx'],
+    mainFiles: [],
+    compareErr: true,
+    ran: ['J-coin-01.pw.mjs', ...CANARY],
+  });
+  assert.equal(failClosed.res.ok, false, 'unreadable compare fails closed');
+  assert.match(failClosed.res.lines.join('\n'), /could not compare this head against main/);
+
+  const truncated = await judgeStaleMain({
+    head: HEAD,
+    mainRef: 'main',
+    paths: ['apps/customer/src/features/coin/CoinPage.tsx'],
+    compare: async () => ({
+      status: 'diverged',
+      ahead_by: 40,
+      files: Array.from({ length: 300 }, (_, i) => ({ filename: `docs/f-${i}.md` })),
+    }),
+    map,
+    reverting: false,
+  });
+  assert.equal(truncated.ok, false, '300-file truncated compare fails closed');
+  assert.match(truncated.lines.join('\n'), /300-file compare limit/);
 });
