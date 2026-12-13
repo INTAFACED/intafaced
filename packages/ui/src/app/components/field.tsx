@@ -47,15 +47,16 @@ export function TextField({
   formName,
   hint,
   bad = false,
+  hideLabel = false,
   ...input
-}: { label: ReactNode; name?: string; formName?: string; hint?: ReactNode; bad?: boolean } & Omit<
+}: { label: ReactNode; name?: string; formName?: string; hint?: ReactNode; bad?: boolean; hideLabel?: boolean } & Omit<
   InputHTMLAttributes<HTMLInputElement>,
   'className' | 'id' | 'name'
 >) {
   const id = useId();
   const hintId = `${id}-hint`;
   return (
-    <Field label={label} htmlFor={id} hint={hint} hintId={hintId} bad={bad}>
+    <Field label={label} htmlFor={id} hint={hint} hintId={hintId} bad={bad} hideLabel={hideLabel}>
       <input
         {...input}
         id={id}
