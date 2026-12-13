@@ -77,10 +77,11 @@ const grouped = (decimal) => decimal.replace(/^\d+/, (whole) => whole.replace(/\
 // text box instead of waiting, so the step reaches for the list by its role: only the loaded list is a combobox.
 const fiatPicker = (form) => form.getByRole('combobox', { name: 'Fiat currency', exact: true });
 
-/** Opens Post an ad as a trader does: the P2P board from the menu, then its Post your own offer link. */
+/** Opens Post an ad as a trader does: the P2P board from the menu, its Verification row, then the sheet's Post your own offer link. */
 async function openPostAd(page) {
   await page.goto('/p2p');
-  await page.getByRole('link', { name: 'Post your own offer', exact: true }).click();
+  await page.getByTestId('p2p-verification').click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Post your own offer', exact: true }).click();
   await expect(page).toHaveURL(/\/uc\/ad\/create$/);
 }
 

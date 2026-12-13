@@ -8010,6 +8010,7 @@
     "activity.get": 15,
     "activity.list": 17,
     "activity.note.set": 52,
+    "activity.notes": 70,
     "activity.savedFilters.list": 61,
     "activity.savedFilters.remove": 64,
     "activity.savedFilters.save": 66,

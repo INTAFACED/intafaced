@@ -69,6 +69,8 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   'Deposit to your venue account': 'Deposit to your venue account',
   'Received in your trading account': 'Received in your trading account',
   'Withdrawal from your venue account': 'Withdrawal from your venue account',
+  'Funding paid': 'Funding paid',
+  'Funding received': 'Funding received',
   'Venue fee {amount} {asset}': 'Venue fee {amount} {asset}',
   'Venue fee not known': 'Venue fee not known',
   'Network fee {amount} {asset}': 'Network fee {amount} {asset}',

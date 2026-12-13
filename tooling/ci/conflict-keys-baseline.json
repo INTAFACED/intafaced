@@ -355,14 +355,6 @@
       "why": "Runs in the transaction that first takes SELECT … FOR UPDATE on the open position row (matched-orders.ts:1411-1415), so two retries of one reduce serialise, and the second sees the committed row in the arbiter pre-check."
     },
     {
-      "file": "services/svc-trade/src/index.ts",
-      "table": "orders",
-      "target": "(id)",
-      "constraint": "orders_client_id_idx",
-      "verdict": "safe",
-      "why": "The MM seed row writes no client_order_id (index.ts:1230 column list), so it is NULL. orders_client_id_idx is a plain unique index (drizzle/0000_trade_init.sql:145) where NULLs never clash."
-    },
-    {
       "file": "services/svc-trade/src/market-lifecycle.ts",
       "table": "market_lifecycle_evidence",
       "target": "(evidence_id)",

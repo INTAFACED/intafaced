@@ -65,7 +65,7 @@ export const label = z
   .trim()
   .min(1)
   .max(RECOVERY_LABEL_MAX)
-  // eslint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex -- rejects ASCII control characters in recovery labels
   .regex(/^[^\u0000-\u001F\u007F]+$/);
 
 export const IDENTITY_RECOVERY_KEYS_ADD = defineProcedure({

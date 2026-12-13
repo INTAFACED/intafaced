@@ -9,7 +9,7 @@ import {
   recipes,
 } from '@intafaced/ledger-client';
 import type { EngineCancelResult, EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
-import { cancelSeedMarket, MM_MATCHING_ACCOUNT_ID, seedMarket, type SeedTradableMarket } from './seed-market.js';
+import { cancelSeedMarket, MM_MATCHING_ACCOUNT_ID, seedMarket, type SeedOrders, type SeedTradableMarket } from './seed-market.js';
 import { READY_MARKET_LIFECYCLE, READY_MARKET_NOW, readyMarket } from '../spot/testing.js';
 
 async function fundMm(ledger: MemoryLedger, asset: string, amount: string, seedId: string) {
@@ -30,10 +30,14 @@ const ACTIVE_FUTURES: SeedTradableMarket = {
   status: 'active',
 };
 
+const nothing = async () => undefined;
+const SEED_ORDERS: SeedOrders = { record: nothing, held: nothing, refused: nothing, cancelled: nothing };
+
 const readySeedDeps = (market: SeedTradableMarket, marketId = 'btc-usdt') => ({
   marketLifecycle: READY_MARKET_LIFECYCLE,
   lifecycleMarket: readyMarket(marketId, { kind: market.kind }),
   now: READY_MARKET_NOW,
+  orders: SEED_ORDERS,
 });
 
 class SeedStubMatching implements Pick<MatchingClient, 'submit' | 'cancel'> {
@@ -116,7 +120,7 @@ describe('seedMarket', () => {
           qtyPerLevel: '1',
           runId: 'run-fut-default',
         },
-        { ledger, matching, market: ACTIVE_FUTURES },
+        { ledger, matching, market: ACTIVE_FUTURES, orders: SEED_ORDERS },
       );
       expect(result.ok).toBe(false);
       if (result.ok) return;
@@ -162,7 +166,7 @@ describe('cancelSeedMarket', () => {
         levels: 1,
         runId: 'run-nl',
       },
-      { ledger, matching },
+      { ledger, matching, orders: SEED_ORDERS },
     );
 
     expect(cancelled.ok).toBe(true);
@@ -223,7 +227,7 @@ describe('cancelSeedMarket', () => {
         levels: 1,
         runId: 'run-filled',
       },
-      { ledger, matching: answeredNotCancelled },
+      { ledger, matching: answeredNotCancelled, orders: SEED_ORDERS },
     );
 
     expect(cancelled.ok).toBe(true);

@@ -11,7 +11,15 @@ export function SettingsWays({ title }: { title: string }) {
   const copy = centreCopy.useCopy();
   const { load, mute } = useCentre();
   return (
-    <Panel title={title} id="settings-ways" action={<PanelLink href={PREFERENCES}>{copy.t('byCategory')}</PanelLink>}>
+    <Panel
+      title={title}
+      id="settings-ways"
+      action={
+        <PanelLink href={PREFERENCES} plain>
+          {copy.t('byCategory')}
+        </PanelLink>
+      }
+    >
       <Rows>
         <EndRow icon="bell" name={copy.t('channelInbox')} sub={copy.t('inboxState')} end={<FixedOn words={copy.t('fixedOn')} />} />
         {load.status === 'ready'
@@ -27,7 +35,7 @@ export function SettingsWays({ title }: { title: string }) {
               />
             ))}
       </Rows>
-      <PLine>{copy.t('urgentNote')}</PLine>
+      <PLine>{copy.t('waysUrgentNote')}</PLine>
     </Panel>
   );
 }
@@ -43,7 +51,7 @@ function Way({ channel, view, onMute }: { channel: OutOfApp; view: ChannelView; 
         : (view.address ?? '')
       : copy.t(
           state === 'platformOff'
-            ? 'statePlatformOff'
+            ? 'waysPlatformOff'
             : state === 'unverified'
               ? 'stateUnverified'
               : channel === 'push'

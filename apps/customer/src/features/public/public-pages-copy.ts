@@ -35,10 +35,6 @@ export const pagesCopy = defineCopy('public-pages', {
   appIphone: 'iPhone or iPad: open this site in Safari, tap Share, then Add to Home Screen.',
   appAndroid: 'Android: open this site in Chrome, open the menu, then choose Add to Home screen or Install app.',
   appOpen: 'Open the web app',
-  stuckTitle: 'Still stuck?',
-  stuckSend: 'Send a request',
-  stuckSendNote: 'A person answers',
-  stuckMine: 'My requests',
   campTitle: 'Activities and campaigns',
   campNoneTitle: 'No campaign is running right now',
   campNoneBody:

@@ -3,11 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../shared/preferences', async (original) => {
-  const real = await original<typeof import('../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 import { ANSWER_PATH, BetaMoveQuestion } from './BetaMoveQuestion';
 
 let kept: Record<string, unknown> = { answer: null };

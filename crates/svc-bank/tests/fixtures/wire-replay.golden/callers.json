@@ -8,6 +8,7 @@
   { "path": "activity.get", "type": "query", "caller": "scope" },
   { "path": "activity.list", "type": "query", "caller": "scope" },
   { "path": "activity.note.set", "type": "mutation", "caller": "scope" },
+  { "path": "activity.notes", "type": "query", "caller": "scope" },
   { "path": "activity.savedFilters.list", "type": "query", "caller": "scope" },
   { "path": "activity.savedFilters.remove", "type": "mutation", "caller": "scope" },
   { "path": "activity.savedFilters.save", "type": "mutation", "caller": "scope" },

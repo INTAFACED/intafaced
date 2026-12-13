@@ -258,13 +258,14 @@ jobs:
               exit 1
             fi
             { echo "mode=run"; echo "target=$canary"; } >> "$GITHUB_OUTPUT"
+            ! grep -qs 'API rate limit exceeded' "$RUNNER_TEMP/unread.txt" || echo "budget_spent=true" >> "$GITHUB_OUTPUT"
             exit 0
           }
           # The seal's own reader on the pull request as it is now, its head still this checkout (journey-touch.mjs
           # pullPaths; the branch's copy only until main has --pull-files): never the event's changed_files, which a base
           # change leaves stale (#14603). 3,000 files or more, which GitHub can't list whole, fails it.
           list="$RUNNER_TEMP/changed.txt"
-          node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --pull-files "$PR" "$list" 2>/dev/null ||
+          node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --pull-files "$PR" "$list" 2>"$RUNNER_TEMP/unread.txt" ||
             node tooling/ci/journey-touch.mjs --pull-files "$PR" "$list" || full "this pull request's files couldn't be read"
           listed=$(wc -l < "$list")
           # GitHub's Revert button undoes a change and adds none: the seal asks no run of it unless it touches shared
@@ -399,6 +400,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }} # a re-run the release let go doesn't wait for main again
           TARGETED: ${{ steps.touch.outputs.target != '' }} # a targeted run (at most 60 shards) never waits for main
+          PICK_BUDGET_SPENT: ${{ steps.pick.outputs.budget_spent }}
         run: |
           script=.base/tooling/ci/main-first.mjs
           [ -f "$script" ] || script=tooling/ci/main-first.mjs

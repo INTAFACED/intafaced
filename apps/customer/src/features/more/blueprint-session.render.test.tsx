@@ -20,10 +20,6 @@ const { query, mutate } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
   const api = {

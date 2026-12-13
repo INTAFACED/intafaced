@@ -149,7 +149,7 @@ export function useClosedOrders(enabled: boolean): Loadable<Order[]> {
   );
 }
 
-export function useFills(fast: boolean): Loadable<Trade[]> {
+export function useFills(fast: boolean, enabled = true): Loadable<Trade[]> {
   const env = useDataEnv();
   const api = useDeskApi();
   return useSource(
@@ -160,8 +160,9 @@ export function useFills(fast: boolean): Loadable<Trade[]> {
           'desk-fills',
           (signal) => api.fills(undefined, 100, signal),
           fast ? DESK_INTERVALS.fillsFast : DESK_INTERVALS.fillsSlow,
+          enabled,
         ),
-      [env, api, fast],
+      [env, api, fast, enabled],
     ),
   );
 }

@@ -10,10 +10,6 @@ const world = vi.hoisted(() => ({
   owner: {} as Record<string, unknown>,
   unloaded: [] as string[],
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const { session } = vi.hoisted(() => ({
   session: {
     userId: 'u1',
@@ -38,7 +34,6 @@ const { session } = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../session/session', () => ({ useSession: () => session }));
 vi.mock('../../trade/screen/desk/data', () => ({
   useDeskMarkets: () => world.markets,
   useDeskApi: () => ({}),
@@ -85,6 +80,7 @@ vi.mock('./venue-charts', async (original) => ({
   useVenueChartMarkets: () => ({ status: 'off' }),
 }));
 import ChartsScreen from './index';
+import { TestSessionProvider } from '../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -128,7 +124,13 @@ async function open() {
   history.replaceState(null, '', '/charts/BTC-USDT');
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<ChartsScreen path="/charts/BTC-USDT" search="" params={{ symbol: 'BTC-USDT' }} />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={session}>
+        <ChartsScreen path="/charts/BTC-USDT" search="" params={{ symbol: 'BTC-USDT' }} />
+      </TestSessionProvider>,
+    ),
+  );
 }
 const q = <T extends Element = HTMLElement>(selector: string, scope: ParentNode = host) => scope.querySelector<T>(selector);
 const slot = (i: number) => q(`[data-cell="${i}"]`)!;

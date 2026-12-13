@@ -17,6 +17,7 @@ import {
   QuickActions,
   Row,
   Rows,
+  Sheet,
   Skel,
   Tag,
   TierProgress,
@@ -57,7 +58,8 @@ export type TierRead =
   | { state: 'ready'; owner: string; made: boolean; tier: VenueFeeTier };
 
 export type PaidRead =
-  | { state: 'signed-out' | 'off' | 'no-wallet' | 'none' | 'loading' }
+  | { state: 'signed-out' | 'off' | 'no-wallet' | 'loading' }
+  | { state: 'none'; asset: string }
   | { state: 'failed'; retry: () => void }
   | { state: 'ready'; paid: Paid; asset: string };
 
@@ -267,7 +269,11 @@ function TierFigures({ account, fees, paid, t }: { account: Account; fees: Venue
           label: t('paid30', { days: String(PAID_DAYS) }),
           value: (
             <span className="app-mask">
-              {paid.state === 'ready' ? num.cents(paid.paid.total) : paid.state === 'none' ? num.cents('0') : '—'}
+              {paid.state === 'ready'
+                ? `${num.cents(paid.paid.total)} ${paid.asset}`
+                : paid.state === 'none'
+                  ? `${num.cents('0')} ${paid.asset}`
+                  : '—'}
             </span>
           ),
         },
@@ -276,7 +282,7 @@ function TierFigures({ account, fees, paid, t }: { account: Account; fees: Venue
   );
 }
 
-export function VenuePanels({ load, tier }: { load: Loadable<VenuePublicFees>; tier: TierRead }) {
+export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePublicFees>; tier: TierRead; onMarkets?: () => void }) {
   const { t } = feesRoomCopy.useCopy();
   const [chosen, setChosen] = useState<Product>('perpetual');
   const fees = load.status === 'ready' ? load.data : null;
@@ -313,12 +319,11 @@ export function VenuePanels({ load, tier }: { load: Loadable<VenuePublicFees>; t
         headingId="fees-schedule"
         title={t('scheduleTitle')}
         count={<span className="app-only-l">{t('scheduleCount')}</span>}
-        action={fees ? <PanelLink href="#fees-markets">{t('learnMore')}</PanelLink> : undefined}
+        action={onMarkets ? <PanelLink onPress={onMarkets}>{t('learnMore')}</PanelLink> : undefined}
       >
         {loading ? <Skel rows={4} label={t('tierLoading')} /> : null}
         {!loading && !fees ? <Fail name={t('scheduleUnread')} sub={t('unreadSub')} action={retryKey(load, t)} /> : null}
         {fees ? <Ladder schedule={fees.value.schedule} account={account} product={product} t={t} /> : null}
-        {tier.state === 'ready' ? <PlacedLine tier={tier} t={t} /> : null}
       </Panel>
     </div>
   );
@@ -510,10 +515,11 @@ function Ladder({ schedule, account, product, t }: { schedule: VenueFeeTiers; ac
   );
 }
 
-function PlacedLine({ tier, t }: { tier: Extract<TierRead, { state: 'ready' }>; t: T }) {
+export function PlacedLine({ tier }: { tier: Extract<TierRead, { state: 'ready' }> }) {
+  const { t } = feesRoomCopy.useCopy();
   const placed = tier.tier.value.account?.tierUpdatedAt ?? null;
   return (
-    <p className="app-pline">
+    <p className="app-pline" data-fees="placed">
       {placed ? (
         <>
           {t('placedAt')}{' '}
@@ -545,7 +551,7 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
   const [all, setAll] = useState(false);
   const shown = all ? markets : markets.slice(0, SHOWN_MARKETS);
   return (
-    <Panel id="fees-markets" headingId="fees-markets-title" title={t('marketsTitle')} count={t('marketsCount')}>
+    <div id="fees-markets" data-fees="markets">
       <PLine>
         {t('marketsLead')} {t(byTier ? 'marketsByTier' : 'marketsNew')}
       </PLine>
@@ -577,7 +583,7 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
       </OnlyOn>
       <OnlyOn on="laptop">
         <div className="app-feetable">
-          <table className="app-table" data-fees="venue-markets" aria-labelledby="fees-markets-title">
+          <table className="app-table" data-fees="venue-markets" aria-label={t('marketsTitle')}>
             <thead>
               <tr>
                 <th scope="col">{words.t('colMarket')}</th>
@@ -612,7 +618,7 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
           </Key>
         </div>
       ) : null}
-    </Panel>
+    </div>
   );
 }
 
@@ -673,11 +679,13 @@ export function PayLess({
   fees,
   stake,
   onVip,
+  onStaking,
 }: {
   tier: TierRead;
   fees: VenuePublicFees | null;
   stake: StakeRead;
   onVip: () => void;
+  onStaking?: () => void;
 }) {
   const { t } = feesRoomCopy.useCopy();
   const schedule = tier.state === 'ready' ? tier.tier.value.schedule : (fees?.value.schedule ?? null);
@@ -711,9 +719,9 @@ export function PayLess({
             />
           </li>
         ) : null}
-        <li>
+        <li data-fees="less-stake">
           <Row
-            href="/trade/staking"
+            {...(onStaking ? { onPress: onStaking } : { href: '/trade/staking' })}
             lead={lead('pulse')}
             name={asset ? t('stake', { asset }) : t('stakeBare')}
             sub={t('stakeSub')}
@@ -738,48 +746,22 @@ export function PayLess({
   );
 }
 
-export function OtherFees({ fees }: { fees: VenuePublicFees | null }) {
+export function OtherFees({ fees, opened = false }: { fees: VenuePublicFees | null; opened?: boolean }) {
   const { t } = feesRoomCopy.useCopy();
+  const [open, setOpen] = useState(opened);
   const terms = fees?.value.withdrawal ?? null;
   const end = (words: string) => (
     <span className="app-label app-t2" data-testid="fee-figure">
       {words}
     </span>
   );
+  const network = terms?.networkFee.known ? `${terms.networkFee.value} ${terms.asset}` : t('notPublished');
   return (
     <div data-fees="withdrawal">
       <Panel headingId="fees-other" title={t('otherTitle')}>
         <Rows>
-          {terms ? (
-            <li data-cell="withdrawal-fee" data-value={terms.fee.known ? terms.fee.value : ''}>
-              <Row
-                name={t('withdrawVenue')}
-                sub={
-                  <span data-cell="withdrawal-arrival">
-                    {terms.arrivalSeconds === null
-                      ? t('arrivesUnknown')
-                      : t('arrives', {
-                          minutes: String(Math.max(1, Math.ceil(terms.arrivalSeconds / 60))),
-                        })}
-                  </span>
-                }
-                trailing={end(terms.fee.known ? `${terms.fee.value} ${terms.asset}` : t('notPublished'))}
-              />
-            </li>
-          ) : (
-            <li data-cell="withdrawal-none">
-              <Row name={t('withdrawVenue')} sub={t('withdrawAfter')} trailing={end(t('notPublished'))} />
-            </li>
-          )}
-          <li data-cell="withdrawal-network-fee" data-value={terms?.networkFee.known ? terms.networkFee.value : ''}>
-            <Row
-              size="one"
-              name={t('withdrawNetwork')}
-              trailing={end(terms?.networkFee.known ? `${terms.networkFee.value} ${terms.asset}` : t('notPublished'))}
-            />
-          </li>
-          <li data-cell="withdrawal-ours">
-            <Row size="one" name={t('withdrawOurs')} trailing={end(t('none'))} />
+          <li data-fees="network-row">
+            <Row size="one" name={t('withdrawNetwork')} trailing={end(network)} onPress={() => setOpen(true)} />
           </li>
           <li>
             <Row size="one" name={t('deposits')} trailing={end(t('none'))} />
@@ -789,6 +771,39 @@ export function OtherFees({ fees }: { fees: VenuePublicFees | null }) {
           </li>
         </Rows>
       </Panel>
+      {open ? (
+        <Sheet title={t('withdrawTitle')} onClose={() => setOpen(false)} test={false}>
+          <Rows>
+            {terms ? (
+              <li data-cell="withdrawal-fee" data-value={terms.fee.known ? terms.fee.value : ''}>
+                <Row
+                  name={t('withdrawVenue')}
+                  sub={
+                    <span data-cell="withdrawal-arrival">
+                      {terms.arrivalSeconds === null
+                        ? t('arrivesUnknown')
+                        : t('arrives', {
+                            minutes: String(Math.max(1, Math.ceil(terms.arrivalSeconds / 60))),
+                          })}
+                    </span>
+                  }
+                  trailing={end(terms.fee.known ? `${terms.fee.value} ${terms.asset}` : t('notPublished'))}
+                />
+              </li>
+            ) : (
+              <li data-cell="withdrawal-none">
+                <Row name={t('withdrawVenue')} sub={t('withdrawAfter')} trailing={end(t('notPublished'))} />
+              </li>
+            )}
+            <li data-cell="withdrawal-network-fee" data-value={terms?.networkFee.known ? terms.networkFee.value : ''}>
+              <Row size="one" name={t('withdrawNetwork')} trailing={end(network)} />
+            </li>
+            <li data-cell="withdrawal-ours">
+              <Row size="one" name={t('withdrawOurs')} trailing={end(t('none'))} />
+            </li>
+          </Rows>
+        </Sheet>
+      ) : null}
     </div>
   );
 }

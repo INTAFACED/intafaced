@@ -5,8 +5,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
-import { SPLIT, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
+import { SPLIT, needsEvm, needsJava, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
+import {
+  affectedPackagesForTask,
+  exactCrossReadEdgesForFiles,
+  isNonVitestFile,
+  loadWorkspace,
+  scanFileExactCrossReads,
+} from './workspace-graph.mjs';
 
 export const FULL_TRIGGERS = [
   'tooling/',
@@ -37,7 +44,7 @@ const GATE_BASENAMES = new Set(['AGENTS.md', 'CLAUDE.md', 'SKILL.md']);
 
 const PRODUCT_DIRS = /^(apps|services|packages)\//;
 
-export const GATE_ONLY_TOOLING = ['tooling/lint/'];
+export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/ceilings.json', 'tooling/ci/proven-steps.json'];
 const BASELINE = /^tooling\/ci\/[^/]*baseline[^/]*\.json$/;
 export const isGateOnlyTooling = (file) => BASELINE.test(posix(file)) || GATE_ONLY_TOOLING.some((d) => matchesPrefix(file, d));
 function gateOnlyReads(root = fileURLToPath(new URL('../..', import.meta.url))) {
@@ -53,15 +60,16 @@ export function narrowed(files, { reach, tree } = {}) {
   if (!candidates.length) return [];
   if (reach === undefined) reach = reachOf(tree ?? rootTree());
   if (!reach) return [];
-  if (journeyTouch(list, undefined, null, null, reach.journeys).mode !== 'none') return [];
-  return candidates.filter((f) => !covers(reach.tests, f));
+  return candidates.filter((f) => !covers(reach.tests, f) && journeyTouch([f], undefined, null, null, reach.journeys).mode === 'none');
 }
 
 export function narrowCandidates(files) {
   const list = (files || []).map(posix).filter(Boolean);
-  if (!list.length || list.some((f) => PRODUCT_DIRS.test(f) || isRustFile(f))) return [];
+  if (!list.length) return [];
   return list.filter(
     (f) =>
+      !PRODUCT_DIRS.test(f) &&
+      !isRustFile(f) &&
       !isGateOnlyTooling(f) &&
       (isGateFile(f) || FULL_TRIGGERS.some((t) => matchesPrefix(f, t))) &&
       (f.startsWith('tooling/') || f.startsWith('.github/') || isGateFile(f)),
@@ -153,9 +161,13 @@ export const isGateFile = (file) => GATE_FILES.some((g) => matchesPrefix(file, g
 
 const isDoc = (file) => file.startsWith('docs/') || file.endsWith('.md');
 
-export function readEdges(files = [], { tree } = {}) {
+function toolingReadEdges(files = [], { tree } = {}) {
   const own = narrowed(files, { tree });
-  return mergeEdges(mergeEdges(allEdges(), pathReadEdges(gateOnlyReads())), own.length ? readersOf(own, tree ?? rootTree()) : {});
+  return mergeEdges(pathReadEdges(gateOnlyReads()), own.length ? readersOf(own, tree ?? rootTree()) : {});
+}
+
+export function readEdges(files = [], { tree } = {}) {
+  return mergeEdges(allEdges(), toolingReadEdges(files, { tree }));
 }
 
 export function mergeEdges(a, b) {
@@ -185,6 +197,7 @@ export function classify(files, { forceFull = false, crates = rustCrates(), edge
     }
     if (isGateFile(file)) return { full: true, affected: false, rust };
     if (isDoc(file)) continue;
+    if (isNonVitestFile(file)) continue;
     if (FULL_TRIGGERS.some((t) => matchesPrefix(file, t))) return { full: true, affected: false, rust };
     if (isRustFile(file) && !PRODUCT_DIRS.test(file)) continue;
     if (PRODUCT_DIRS.test(file)) affected = true;
@@ -216,19 +229,29 @@ export function runsEverything(env) {
   return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push' && !env.MAIN_BASE;
 }
 
-const TEST_PACKAGES = testPackages(fileURLToPath(new URL('../..', import.meta.url)));
-export const SHARD_COUNT = shardCount(TEST_PACKAGES);
-const SHARD_LIST = shardList(TEST_PACKAGES, SHARD_COUNT);
+let _shardList;
+function getShardList() {
+  if (!_shardList) {
+    const pkgs = testPackages(fileURLToPath(new URL('../..', import.meta.url)));
+    _shardList = shardList(pkgs, shardCount(pkgs));
+  }
+  return _shardList;
+}
+export const SHARD_COUNT = (() => {
+  try {
+    return shardCount(testPackages(fileURLToPath(new URL('../..', import.meta.url))));
+  } catch {
+    return 0;
+  }
+})();
 
-const PROTOCOL = '@intafaced/svc-protocol';
-
-export function shardMatrix(flags, tested = [], list = SHARD_LIST) {
+export function shardMatrix(flags, tested = [], list = getShardList()) {
   const all = list.map((_, i) => `${i + 1}/${list.length}`);
   if (flags.full) return all;
   if (!flags.affected) return ['changed'];
   if (tested !== null && !tested.some((name) => SPLIT[name])) return ['changed'];
   if (tested === null || tested.some((name) => !list.some((s) => s.names.includes(name)))) return all;
-  const wanted = new Set([...tested, PROTOCOL]);
+  const wanted = new Set(tested);
   return all.filter((_, i) => list[i].names.some((name) => wanted.has(name)));
 }
 
@@ -242,6 +265,23 @@ export function testedPackages(filters, run = (args) => execFileSync('pnpm', arg
   }
 }
 
+export function builtPackages(filters, run = (args) => execFileSync('pnpm', args, { encoding: 'utf8', maxBuffer: 64 << 20 })) {
+  try {
+    const dry = JSON.parse(run(['-s', 'turbo', 'run', 'build', '--dry-run=json', ...filters.map((f) => `--filter=${f}`)]));
+    const names = dry.tasks.filter((t) => t.task === 'build' && t.command && t.command !== '<NONEXISTENT>').map((t) => t.package);
+    return [...new Set(names)].sort();
+  } catch {
+    return null;
+  }
+}
+
+export function buildsCustomer(flags, built) {
+  if (flags.full) return true;
+  if (!flags.affected) return false;
+  if (built === null) return true;
+  return built.includes('@intafaced/customer');
+}
+
 export { reachesLook };
 
 export function sealNeeded(flags, results) {
@@ -249,22 +289,31 @@ export function sealNeeded(flags, results) {
   const always = ['changes', 'gates', 'build'];
   for (const name of always) {
     const r = results[name];
-    if (name === 'build' && flags.reused && r === 'skipped') continue;
+    if (name === 'build' && (flags.reused || flags.buildSkipped) && r === 'skipped') continue;
     if (r !== 'success') problems.push(`${name} was ${r || 'missing'} (required)`);
   }
   const testsNeeded = flags.full || flags.affected;
-  if (testsNeeded && results['tests-full'] !== 'success') {
+  if (testsNeeded && !flags.targetedTests && results['tests-full'] !== 'success') {
     problems.push(`tests-full was ${results['tests-full'] || 'missing'} (${flags.full ? 'full run' : 'affected run'} required)`);
+  }
+  if (flags.targetedTests && results['tests-targeted'] !== 'success') {
+    problems.push(`tests-targeted was ${results['tests-targeted'] || 'missing'} (targeted interaction/affected run required)`);
   }
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
+  if (flags.toolingTests && !flags.gatesReused && !flags.toolingSkipped && results['tooling-tests'] !== 'success')
+    problems.push(`tooling-tests was ${results['tooling-tests'] || 'missing'} (every tooling test shard is required)`);
+  if (flags.toolingTargeted && results['tooling-targeted'] !== 'success')
+    problems.push(`tooling-targeted was ${results['tooling-targeted'] || 'missing'} (targeted tooling tests required)`);
   if (flags.rules && results.rules !== 'success')
     problems.push(
       `rules was ${results.rules || 'missing'} (main's rules judge every pull request${results.rules ? '' : ': merge origin/main and push, so CI runs the Rules from main job'})`,
     );
   const ranRed = (r) => r !== undefined && r !== 'success' && r !== 'skipped';
   for (const [name, needed] of [
-    ['tests-full', testsNeeded],
+    ['tests-full', testsNeeded && !flags.targetedTests],
+    ['tests-targeted', Boolean(flags.targetedTests)],
+    ['tooling-targeted', Boolean(flags.toolingTargeted)],
     ['rust', flags.rust],
     ['look', flags.look],
     ['rules', flags.rules],
@@ -288,10 +337,24 @@ export function baseRef(env = process.env) {
   return env.GITHUB_BASE_REF ? `origin/${env.GITHUB_BASE_REF}` : 'origin/main';
 }
 
-export function bareShards(matrix, list = SHARD_LIST) {
+export function bareShards(matrix, list = getShardList()) {
   return matrix.filter((id) => {
     const m = /^(\d+)\/(\d+)$/.exec(id);
     return m !== null && Number(m[2]) === list.length && !needsServices(list[Number(m[1]) - 1]);
+  });
+}
+
+export function evmShards(matrix, list = getShardList()) {
+  return matrix.filter((id) => {
+    const m = /^(\d+)\/(\d+)$/.exec(id);
+    return m === null || Number(m[2]) !== list.length || needsEvm(list[Number(m[1]) - 1]);
+  });
+}
+
+export function javaShards(matrix, list = getShardList()) {
+  return matrix.filter((id) => {
+    const m = /^(\d+)\/(\d+)$/.exec(id);
+    return m === null || Number(m[2]) !== list.length || needsJava(list[Number(m[1]) - 1]);
   });
 }
 
@@ -322,9 +385,13 @@ function githubOutput(flags, tested = []) {
   const matrix = shardMatrix(flags, tested);
   const shards = `shards=${JSON.stringify(matrix)}`;
   const bare = `bare=${JSON.stringify(bareShards(matrix))}`;
-  if (dest) writeFileSync(dest, `${shards}\n${bare}\n`, { flag: 'a' });
+  const evm = `evm=${JSON.stringify(evmShards(matrix))}`;
+  const java = `java=${JSON.stringify(javaShards(matrix))}`;
+  if (dest) writeFileSync(dest, `${shards}\n${bare}\n${evm}\n${java}\n`, { flag: 'a' });
   console.log(shards);
   console.log(bare);
+  console.log(evm);
+  console.log(java);
 }
 
 function runSeal() {
@@ -334,14 +401,23 @@ function runSeal() {
     rust: process.env.RUST === 'true',
     look: process.env.LOOK === 'true',
     rules: process.env.RULES === 'true',
+    toolingTests: Boolean(process.env.TOOLING_TESTS),
+    toolingSkipped: process.env.TOOLING_MODE === 'skip' || process.env.TOOLING_MODE === 'targeted',
+    toolingTargeted: process.env.TOOLING_MODE === 'targeted',
+    targetedTests: process.env.TESTS_MODE === 'targeted',
+    buildSkipped: process.env.BUILD_MODE === 'reuse' || process.env.BUILD_MODE === 'none' || process.env.BUILD_MODE === 'targeted',
     reused: Boolean(process.env.REUSED),
+    gatesReused: Boolean(process.env.GATES_REUSED),
   };
   const results = {
     changes: process.env.CHANGES,
     gates: process.env.GATES,
+    'tooling-tests': process.env.TOOLING_TESTS,
+    'tooling-targeted': process.env.TOOLING_TARGETED,
     rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
     'tests-full': process.env.T_FULL,
+    'tests-targeted': process.env.T_TARGETED,
     rust: process.env.RUST_RESULT,
     look: process.env.LOOK_RESULT,
   };
@@ -374,12 +450,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   let forceFull = runsEverything(process.env);
   if (filesIdx >= 0) files = args.slice(filesIdx + 1);
   else files = gitChangedFiles();
-  if (args.includes('--filters')) {
-    for (const f of affectedFilters(files, readEdges(files), diffBase())) console.log(f);
-    process.exit(0);
-  }
-  if (args.includes('--build-filters')) {
-    for (const f of buildFilters(files, readEdges(files), diffBase())) console.log(f);
+  if (args.includes('--filters') || args.includes('--build-filters')) {
+    const ws = loadWorkspace();
+    const crossReads = scanFileExactCrossReads(undefined, ws);
+    const exactEdges = mergeEdges(exactCrossReadEdgesForFiles(files, crossReads), toolingReadEdges(files));
+    const list = args.includes('--build-filters')
+      ? buildFilters(files, exactEdges, diffBase())
+      : affectedFilters(files, exactEdges, diffBase());
+    for (const f of list) console.log(f);
     process.exit(0);
   }
   const flags = classify(files, { forceFull });
@@ -388,7 +466,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
   if (args.includes('--github-output')) {
-    githubOutput(flags, flags.affected && !flags.full ? testedPackages(affectedFilters(files, readEdges(files), diffBase())) : []);
+    const ws = loadWorkspace();
+    const crossReads = scanFileExactCrossReads(undefined, ws);
+    const tEdges = toolingReadEdges(files);
+    const extraDirs = Object.entries(tEdges)
+      .filter(([, reads]) => reads.some((dir) => files.some((f) => matchesPrefix(f, dir))))
+      .map(([reader]) => reader);
+    const built =
+      flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'build', crossReads, extraDirs }).packages : [];
+    const tested =
+      flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'test', crossReads, extraDirs }).packages : [];
+    flags.customer = buildsCustomer(flags, built);
+    githubOutput(flags, tested);
     console.log(rustCratesLine);
   } else console.log(JSON.stringify({ files, flags, rust_crates: rustCratesLine.slice('rust_crates='.length) }, null, 2));
 }

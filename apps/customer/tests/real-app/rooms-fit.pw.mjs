@@ -64,8 +64,10 @@ for (const path of ['/bots', '/trade/bots', '/copy/lead/apply']) {
 /**
  * Text a person sees drawn over other text: pairs of visible text boxes, neither inside the other, that cross by more
  * than a fifth of the smaller one. "Visible" is what the browser paints: `checkVisibility` leaves out the body of a
- * closed `<details>` and anything hidden. Inline text that wraps is one box per line it paints: one box round all its
- * lines would also cover the words beside it on the first or last line. Each box is cut to its scrolling or clipping
+ * closed `<details>` and anything hidden. Each box is a line of the element's own text as painted (a range over its
+ * text nodes), so an element's padding, which paints no text, is never counted: a row name padded down to a 44px tap
+ * target is not drawn over the line below it. Inline text that wraps is one box per line it paints: one box round all
+ * its lines would also cover the words beside it on the first or last line. Each box is cut to its scrolling or clipping
  * ancestors, so text scrolled out of a table is not counted. A fixed or sticky bar drawn over the page is layering, not
  * an overlap, so it is measured only against text in the same bar.
  */
@@ -94,11 +96,16 @@ function overlapsInPage() {
   };
   const texts = [];
   for (const el of document.querySelectorAll('main *')) {
-    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!own.length) continue;
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, contentVisibilityAuto: true })) continue;
-    for (const box of el.getClientRects()) {
-      const r = shown(el, box);
-      if (r) texts.push({ el, r, layer: layer(el) });
+    for (const node of own) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const box of range.getClientRects()) {
+        const r = shown(el, box);
+        if (r) texts.push({ el, r, layer: layer(el) });
+      }
     }
   }
   const name = (el) =>

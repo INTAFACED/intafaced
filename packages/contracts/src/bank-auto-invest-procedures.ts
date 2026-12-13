@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const autoInvestRuleOutput = z.object({
   id: z.string(),
@@ -26,7 +26,6 @@ export const BANK_AUTO_INVEST_LIST = defineProcedure({
   kind: 'query',
   path: 'autoInvest.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().min(1).max(200).optional(),
@@ -46,7 +45,6 @@ export const BANK_AUTO_INVEST_PAUSE = defineProcedure({
   kind: 'mutation',
   path: 'autoInvest.pause',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ ruleId: z.string().guid() }),
   output: autoInvestRuleOutput,
   samples: [
@@ -61,7 +59,6 @@ export const BANK_AUTO_INVEST_RESUME = defineProcedure({
   kind: 'mutation',
   path: 'autoInvest.resume',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ ruleId: z.string().guid() }),
   output: autoInvestRuleOutput,
   samples: [
@@ -76,7 +73,6 @@ export const BANK_AUTO_INVEST_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'autoInvest.cancel',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ ruleId: z.string().guid() }),
   output: z.object({ ok: z.literal(true) }),
   samples: [
@@ -91,13 +87,10 @@ export const BANK_AUTO_INVEST_POLICY = defineProcedure({
   kind: 'query',
   path: 'autoInvest.policy',
   access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     enabled: z.boolean(),
     convertWired: z.boolean(),
     dcaRequiresConvert: z.literal(true),
     inventsRates: z.literal(false),
   }),
-  samples: [{ verdict: 'accept' }],
 });

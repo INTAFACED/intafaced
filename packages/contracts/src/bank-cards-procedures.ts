@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const CARD_CATEGORIES = [
   'gambling',
@@ -209,10 +209,7 @@ export const BANK_CARDS_PROGRAMME = defineProcedure({
   kind: 'query',
   path: 'cards.programme',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ id: z.string(), simulated: z.boolean(), displayName: z.string() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CARDS_CONTROLS_GET = defineProcedure({
@@ -221,7 +218,6 @@ export const BANK_CARDS_CONTROLS_GET = defineProcedure({
   kind: 'query',
   path: 'cards.controls.get',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid() }),
   output: cardControlsOutput,
   samples: [
@@ -236,7 +232,6 @@ export const BANK_CARDS_CONTROLS_BLOCK = defineProcedure({
   kind: 'mutation',
   path: 'cards.controls.block',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid(), kind: z.enum(CARD_CONTROL_KINDS), value: z.string().min(1).max(64) }),
   output: cardControlsOutput,
   samples: [
@@ -251,7 +246,6 @@ export const BANK_CARDS_CONTROLS_LIFT = defineProcedure({
   kind: 'mutation',
   path: 'cards.controls.lift',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid(), controlId: z.string().guid() }),
   output: cardControlsOutput,
   samples: [
@@ -266,7 +260,6 @@ export const BANK_CARDS_AUTHORIZATIONS = defineProcedure({
   kind: 'query',
   path: 'cards.authorizations',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -318,7 +311,6 @@ export const BANK_CARDS_RECURRING = defineProcedure({
   kind: 'query',
   path: 'cards.recurring',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid(), limit: z.number().int().min(1).max(200).optional() }),
   output: z.array(
     z.object({
@@ -342,7 +334,6 @@ export const BANK_CARDS_USES = defineProcedure({
   kind: 'query',
   path: 'cards.uses',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid() }),
   output: z.object({ cardId: z.string(), usesAllowed: z.number().int().nullable(), usesMade: z.number().int() }),
   samples: [
@@ -357,7 +348,6 @@ export const BANK_CARDS_UPDATE_SHIPPING = defineProcedure({
   kind: 'mutation',
   path: 'cards.updateShipping',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     requestId: z.string().guid(),
@@ -384,7 +374,6 @@ export const BANK_CARDS_DELIVERY = defineProcedure({
   kind: 'query',
   path: 'cards.delivery',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid() }),
   output: deliveryOutput,
   samples: [
@@ -399,7 +388,6 @@ export const BANK_CARDS_ACTIVATE = defineProcedure({
   kind: 'mutation',
   path: 'cards.activate',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid(), stepUpApprovalId: stepUpApprovalField }),
   output: cardOutput,
   samples: [
@@ -414,7 +402,6 @@ export const BANK_CARDS_REPLACE = defineProcedure({
   kind: 'mutation',
   path: 'cards.replace',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     replacementId: z.string().guid(),
@@ -436,8 +423,6 @@ export const BANK_CARDS_CASHBACK = defineProcedure({
   kind: 'query',
   path: 'cards.cashback',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     tier: z.enum(CARD_TIERS),
     rateBps: z.number().int().nullable(),
@@ -462,7 +447,6 @@ export const BANK_CARDS_CASHBACK = defineProcedure({
     paying: z.boolean(),
     simulated: z.boolean(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CARDS_PAY_FROM = defineProcedure({
@@ -471,10 +455,7 @@ export const BANK_CARDS_PAY_FROM = defineProcedure({
   kind: 'query',
   path: 'cards.payFrom',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: payFromOutput,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CARDS_SET_PAY_FROM_ORDER = defineProcedure({
@@ -483,7 +464,6 @@ export const BANK_CARDS_SET_PAY_FROM_ORDER = defineProcedure({
   kind: 'mutation',
   path: 'cards.setPayFromOrder',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       assetIds: z
@@ -505,7 +485,6 @@ export const BANK_CARDS_CATALOGUE = defineProcedure({
   kind: 'query',
   path: 'cards.catalogue',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     country: z
       .string()
@@ -542,7 +521,6 @@ export const BANK_CARDS_ACCEPT_TERMS = defineProcedure({
   kind: 'mutation',
   path: 'cards.acceptTerms',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ termsVersion: z.string().min(1).max(64), textHash: z.string().min(1).max(100) }),
   output: z.object({ id: z.string(), version: z.string(), acceptedAt: z.string() }),
   samples: [
@@ -557,7 +535,6 @@ export const BANK_CARDS_ORDER = defineProcedure({
   kind: 'mutation',
   path: 'cards.order',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     country: z
@@ -597,7 +574,6 @@ export const BANK_CARDS_THREE_DS_LIST = defineProcedure({
   kind: 'query',
   path: 'cards.threeDS.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid() }),
   output: z.object({ challenges: z.array(threeDSChallengeOutput) }),
   samples: [
@@ -612,7 +588,6 @@ export const BANK_CARDS_THREE_DS_ANSWER = defineProcedure({
   kind: 'mutation',
   path: 'cards.threeDS.answer',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     challengeId: z.string().guid(),
@@ -634,7 +609,6 @@ export const BANK_CARDS_FRAUD_LIST = defineProcedure({
   kind: 'query',
   path: 'cards.fraud.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid() }),
   output: z.object({ reports: z.array(fraudReportOutput) }),
   samples: [
@@ -649,7 +623,6 @@ export const BANK_CARDS_FRAUD_REPORT = defineProcedure({
   kind: 'mutation',
   path: 'cards.fraud.report',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid(), authorizationId: z.string().guid() }),
   output: fraudReportOutput,
   samples: [
@@ -667,10 +640,7 @@ export const BANK_CARDS_SECRETS_OFFERED = defineProcedure({
   kind: 'query',
   path: 'cards.secretsOffered',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ details: z.boolean(), pin: z.boolean(), wallet: z.boolean(), test: z.boolean(), walletNotOffered: z.boolean() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CARDS_REVEAL = defineProcedure({
@@ -679,7 +649,6 @@ export const BANK_CARDS_REVEAL = defineProcedure({
   kind: 'mutation',
   path: 'cards.reveal',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid(), revealId: z.string().guid(), stepUpApprovalId: stepUpApprovalField }),
   output: z.object({ pan: z.string(), expiry: z.string(), cvv: z.string(), expiresAt: z.string(), test: z.boolean() }),
   samples: [
@@ -694,7 +663,6 @@ export const BANK_CARDS_PIN_REVEAL = defineProcedure({
   kind: 'mutation',
   path: 'cards.pin.reveal',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid(), revealId: z.string().guid(), stepUpApprovalId: stepUpApprovalField }),
   output: z.object({ pin: z.string(), expiresAt: z.string(), test: z.boolean() }),
   samples: [
@@ -709,7 +677,6 @@ export const BANK_CARDS_PIN_SET = defineProcedure({
   kind: 'mutation',
   path: 'cards.pin.set',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     commandId: z.string().guid(),
@@ -732,7 +699,6 @@ export const BANK_CARDS_WALLET_TOKENS = defineProcedure({
   kind: 'query',
   path: 'cards.walletTokens',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid() }),
   output: z.object({
     test: z.boolean(),
@@ -757,7 +723,6 @@ export const BANK_CARDS_WALLET_PROVISION = defineProcedure({
   kind: 'mutation',
   path: 'cards.walletProvision',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     provisionId: z.string().guid(),
@@ -785,7 +750,6 @@ export const BANK_CARDS_LIST = defineProcedure({
   kind: 'query',
   path: 'cards.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().min(1).max(200).optional(),
@@ -804,7 +768,6 @@ export const BANK_CARDS_PARTNER_HELD = defineProcedure({
   kind: 'query',
   path: 'cards.partnerHeld',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid(), limit: z.number().int().min(1).max(200).optional() }),
   output: z.object({
     heldBy: z.enum(['ledger', 'partner', 'none']),
@@ -830,7 +793,6 @@ export const BANK_CARDS_SET_STATUS = defineProcedure({
   kind: 'mutation',
   path: 'cards.setStatus',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid(), status: z.enum(['active', 'frozen', 'closed']), stepUpApprovalId: stepUpApprovalField }),
   output: z.object({ id: z.string(), status: z.string() }),
   samples: [

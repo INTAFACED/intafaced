@@ -30,7 +30,6 @@ const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
   '/bank/ramps',
   '/bank/ramps/accounts',
   '/bank/ramps/cash-out',
-  '/bank/ramps/new',
   '/uc/recharge',
   '/uc/withdraw',
   '/uc/withdraw/address',

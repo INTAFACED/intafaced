@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { amountString, potStateOutput } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_SPACES_SET_GOAL = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const BANK_SPACES_SET_GOAL = defineProcedure({
   kind: 'mutation',
   path: 'spaces.setGoal',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid(), goalTarget: amountString.nullable() }),
   output: potStateOutput,
   samples: [
@@ -26,7 +25,6 @@ export const BANK_SPACES_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'spaces.create',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     assetId: assetIdSchema.min(1).max(16),
     name: z.string().min(1).max(64),

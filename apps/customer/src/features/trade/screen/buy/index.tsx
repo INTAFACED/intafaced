@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BuyCard, ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';
-import { VenueBuyRoom } from './VenueBuy';
+import { VenueTradeChecking, VenueTradeRoom } from '../venue-trade/VenueTrade';
 import { YourOrders } from './YourOrders';
 import { EmailProofNotice } from '../../../account';
 import { AppScope } from '../../../../shared/app-system';
@@ -35,22 +35,15 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
       {t('Order history')}
     </a>
   );
-  if (venue.mode === 'on')
+  if (venue.mode !== 'off')
     return (
       <div data-testid="if-buy">
         <AppScope>
-          <VenueBuyRoom
-            mode={venue}
-            asked={asset}
-            side={side}
-            onSide={setSide}
-            head={
-              <>
-                <TradePageHead testId="buy-hero" title={t('Trade')} words={t('Trade page words')} crumbs={crumbs} action={history} />
-                <EmailProofNotice />
-              </>
-            }
-          />
+          {venue.mode === 'on' ? (
+            <VenueTradeRoom mode={venue} tab={initialSide} asked={{ asset, from: null, to: null }} />
+          ) : (
+            <VenueTradeChecking mode={venue} />
+          )}
         </AppScope>
       </div>
     );

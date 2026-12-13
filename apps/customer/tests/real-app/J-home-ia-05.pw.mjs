@@ -17,6 +17,7 @@ import {
 import { readFileSync, existsSync } from 'node:fs';
 import { api, fromUnits, fund, restartService, signOutBrowser, stackFile, startService, stopService, toUnits, tool } from './stack.mjs';
 import { METHOD, p2p, readyTaker, testInstrument, testPasskey } from './p2p.mjs';
+import { openActivityFilters } from './activity-lines.mjs';
 
 // J-home-ia-05, in the running app (docs/roadmap/journeys.json): I read my notifications and allow them on this device.
 // Tests titled "J-home-ia-05 #<n>" prove a whole step. One TEST person who is verified, bought 0.001 and then 0.002 BTC at
@@ -41,6 +42,14 @@ const POPOVER_ITEMS = 8;
 let PAGE_ITEMS;
 let CAP;
 const badge = (count) => (count > CAP ? `${CAP}+` : String(count));
+const panelCount = (page) => popup(page).getByTestId('nf-pop__count');
+/** The bell tells this unread count, the cap included: its dot holds no figure, so the count is read from its spoken name
+    here and from its panel (panelCount) in #1. */
+const unreadIs = async (page, count, options) => {
+  await expect(bell(page)).toHaveAttribute('aria-label', `Notifications, ${badge(count)} unread`, options);
+  await expect(bell(page).getByTestId('tb-badge')).toBeVisible();
+  await expect(bell(page), 'the count is in the name and the panel, project-state decision PR #4839').toHaveText('');
+};
 /** More unread notices than the cap and than five pages, for the person with a full inbox. */
 const FULL = 105;
 const TITLES = {
@@ -220,10 +229,10 @@ test.beforeAll(async ({ browser }) => {
 test(`${J} #1 the bell shows the unread count and a popover of recent notices in plain words`, async ({ page }) => {
   await signIn(page, who);
   await page.goto('/');
-  await expect(bell(page)).toHaveAttribute('aria-label', `Notifications, ${total} unread`);
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText(badge(total));
+  await unreadIs(page, total);
   await bell(page).click();
   await expect(popup(page)).toBeVisible();
+  await expect(panelCount(page)).toHaveText(`${badge(total)} new`);
   // Newest first, as many as the popover holds.
   const shown = Math.min(total, POPOVER_ITEMS);
   await expect(popup(page).getByTestId('nf-row')).toHaveCount(shown);
@@ -239,14 +248,16 @@ test(`${J} #1 the count stops at the owner's cap, is read again on a page change
   page,
 }) => {
   test.setTimeout(300_000);
-  // Above the owner's cap the badge says "<cap>+", never the exact count.
+  // Above the owner's cap the bell's name and its panel say "<cap>+", never the exact count.
   const fullInbox = await told(await api(full));
   expect(fullInbox.unread).toBeGreaterThan(CAP);
   expect(fullInbox.unread).toBe((await everyNotice(await api(full))).filter((item) => item.readAt === null).length);
   await signIn(page, full);
   await page.goto('/');
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText(`${CAP}+`);
+  await unreadIs(page, fullInbox.unread);
   await expect(bell(page)).toHaveAttribute('aria-label', `Notifications, ${CAP}+ unread`);
+  await bell(page).click();
+  await expect(panelCount(page)).toHaveText(`${CAP}+ new`);
   await signOutBrowser(page.context());
 
   // A short inbox: a notice stored after the page loaded shows on the bell at the next page change, at once.
@@ -265,7 +276,7 @@ test(`${J} #1 the count stops at the owner's cap, is read again on a page change
   const target = new URL(await tab.getAttribute('href'), page.url()).pathname;
   await tab.click();
   await expect(page).toHaveURL((url) => url.pathname === target);
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText(badge(start + 1), { timeout: 10_000 });
+  await unreadIs(page, start + 1, { timeout: 10_000 });
   expect(await page.evaluate(() => window.__sameDocument)).toBe(true);
   expect(Date.now() - loaded, 'seen before any 50-second poll could have read it').toBeLessThan(45_000);
 
@@ -273,7 +284,7 @@ test(`${J} #1 the count stops at the owner's cap, is read again on a page change
   const before = Date.now();
   tool('local-test-stack.mjs', 'seed-notice', fresh.email, `${J}-poll-${fresh.handle}`);
   expect((await told(session)).unread).toBe(start + 2);
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText(badge(start + 2), { timeout: 75_000 });
+  await unreadIs(page, start + 2, { timeout: 75_000 });
   expect(await page.evaluate(() => window.__sameDocument)).toBe(true);
   expect(Date.now() - before, 'read again by the minute poll').toBeLessThanOrEqual(65_000);
 
@@ -287,6 +298,8 @@ test(`${J} #1 the count stops at the owner's cap, is read again on a page change
     await expect(popup(page)).toContainText('Couldn’t load your notifications.');
     await expect(popup(page).getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
     await expect(bell(page).getByTestId('tb-badge')).toHaveCount(0);
+    await expect(bell(page)).toHaveAttribute('aria-label', 'Notifications');
+    await expect(panelCount(page)).toHaveCount(0);
     const refused = await popup(page).innerText();
     expect(refused).not.toMatch(rawKey);
     expect(refused).not.toMatch(uuidText);
@@ -296,7 +309,7 @@ test(`${J} #1 the count stops at the owner's cap, is read again on a page change
   }
   await expect(async () => {
     await page.reload();
-    await expect(bell(page).getByTestId('tb-badge')).toHaveText(badge(start + 2), { timeout: 3_000 });
+    await unreadIs(page, start + 2, { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
 });
 
@@ -343,7 +356,7 @@ test(`${J} #2 a fill notice opens the trade in Activity and is marked read; a ca
   await expect(current).toHaveCount(1);
   await expect(current).toHaveAttribute('data-fill', fill.id);
   await expect(current).toBeInViewport();
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText(badge(total - 1));
+  await unreadIs(page, total - 1);
   // Marked read where it is kept: svc-notify holds that fill notice, and only it, as read.
   await expect
     .poll(async () => {
@@ -357,6 +370,12 @@ test(`${J} #2 a fill notice opens the trade in Activity and is marked read; a ca
   await expect(fillRows(popup(page)).and(page.locator('[data-unread]'))).toHaveCount(popoverFills - 1);
   await popup(page).locator('[data-testid="nf-row"]', { hasText: 'Order cancelled' }).click();
   await expect(page).toHaveURL(/\/money\/activity\?tab=orders$/);
+  await expect(page.getByRole('button', { name: 'Orders', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const cancelledRow = page.locator(`[data-testid="money-act"][data-order="${cancelled.id}"]`);
+  await expect(cancelledRow).toHaveCount(1);
+  await expect(cancelledRow.getByTestId('money-act__status')).toHaveText('Cancelled');
+  const filters = await openActivityFilters(page);
+  await filters.getByRole('link', { name: /^Your orders/ }).click();
   // The cancelled order is on screen in the order history, marked Cancelled with nothing filled.
   const order = page
     .getByTestId('money-trade-tab')
@@ -365,7 +384,7 @@ test(`${J} #2 a fill notice opens the trade in Activity and is marked read; a ca
   await expect(order).toHaveCount(1);
   await expect(order.locator('[data-slot="status-tag"]')).toHaveText('Cancelled');
   await expect(order.locator('td').nth(6)).toHaveText('0');
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText(badge(total - 2));
+  await unreadIs(page, total - 2);
   await expect
     .poll(async () => ({ ...(await told(session)), items: undefined }))
     .toEqual({ read: ['trade.fill', 'trade.order.terminal'], unread: total - 2 });

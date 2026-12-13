@@ -31,16 +31,18 @@ export function PanelLink({
   onPress,
   icon,
   plain = false,
+  disabled,
 }: {
   children: ReactNode;
   href?: string;
   onPress?: () => void;
   icon?: IconName;
   plain?: boolean;
+  disabled?: boolean;
 }) {
   const inside = (
     <>
-      {icon && <Icon name={icon} small />}
+      {icon !== undefined && <Icon name={icon} small />}
       {children}
       {icon || plain ? null : <Icon name="chev" small />}
     </>
@@ -50,8 +52,37 @@ export function PanelLink({
       {inside}
     </a>
   ) : (
-    <button type="button" className="app-link" onClick={onPress}>
+    <button type="button" className="app-link" disabled={disabled} onClick={onPress}>
       {inside}
+    </button>
+  );
+}
+
+export function TextKey({
+  children,
+  onPress,
+  label,
+  disabled,
+  quiet = false,
+  testId,
+}: {
+  children: ReactNode;
+  onPress: () => void;
+  label?: string;
+  disabled?: boolean;
+  quiet?: boolean;
+  testId?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={quiet ? 'app-textkey' : 'app-link'}
+      aria-label={label}
+      disabled={disabled}
+      data-testid={testId}
+      onClick={onPress}
+    >
+      {children}
     </button>
   );
 }

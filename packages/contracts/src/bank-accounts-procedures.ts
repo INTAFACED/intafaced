@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { accountTermsOutput, forProfile, profileOutput } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_ACCOUNTS_FEATURES = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const BANK_ACCOUNTS_FEATURES = defineProcedure({
   kind: 'query',
   path: 'accounts.features',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: forProfile.optional(),
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: accountTermsOutput,
@@ -26,7 +25,6 @@ export const BANK_ACCOUNTS_PROFILE = defineProcedure({
   kind: 'query',
   path: 'accounts.profile',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: forProfile,
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: profileOutput,

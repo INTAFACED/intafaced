@@ -2,8 +2,7 @@ import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
-import { Button } from '@intafaced/ui/lit';
-import { Failure } from './kit-parts';
+import { Button, Failure } from './security-parts';
 import { stamp } from '../../shared/time';
 import { defineCopy } from '../../shared/i18n';
 import { useCompromiseCase } from './Compromised';
@@ -62,7 +61,7 @@ export function CompromiseDeviceReview() {
         </>
       )}
       <p>
-        <a className="lt-link" href="/uc/safe/compromised">
+        <a className="app-safe__link" href="/uc/safe/compromised">
           {t('back')}
         </a>
       </p>

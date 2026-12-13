@@ -74,6 +74,7 @@ async function switched(page, path, destination, invite) {
 }
 const formSwitch = (page) => page.locator('[data-testid="auth-form-links"] a');
 const headerSwitch = (page) => page.locator('.public-signin');
+const recoveryExit = (page) => page.locator('.app-gbi > header a[href^="/login"]:visible');
 const recovery = (page) => page.locator('[data-testid="auth-form"] form > a[href^="/findPwd"]');
 async function fit(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -97,9 +98,9 @@ for (const language of ['en', 'es', 'fr'])
         await switched(page, '/login', destination);
         await recovery(page).click();
         expect(await matches(page, '/findPwd', destination)).toBe(true);
-        await expect(page.locator('h1')).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await fit(page);
-        await headerSwitch(page).click();
+        await recoveryExit(page).click();
         await switched(page, '/login', destination);
         await page.goBack();
         expect(await matches(page, '/findPwd', destination)).toBe(true);
@@ -131,7 +132,7 @@ for (const [label, target] of [
     await headerSwitch(page).click();
     await switched(page, '/login', '/money');
     await recovery(page).click();
-    await headerSwitch(page).click();
+    await recoveryExit(page).click();
     await switched(page, '/login', '/money');
     expect(state.writes.length).toBe(0);
   });
@@ -159,7 +160,7 @@ for (const valid of [true, false])
     await switched(page, '/register', destination, valid ? invitation : undefined);
     await formSwitch(page).click();
     await recovery(page).click();
-    await headerSwitch(page).click();
+    await recoveryExit(page).click();
     await switched(page, '/login', destination, valid ? invitation : undefined);
     expect(state.writes.length).toBe(0);
   });
@@ -181,7 +182,7 @@ for (const path of ['/login', '/register'])
     expect(await page.evaluate(() => location.search === '')).toBe(true);
     if (path === '/login') {
       await recovery(page).click();
-      await headerSwitch(page).click();
+      await recoveryExit(page).click();
       expect(await page.evaluate(() => location.pathname === '/login' && location.search === '')).toBe(true);
     }
     expect(state.writes.length).toBe(0);

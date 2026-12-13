@@ -1,6 +1,7 @@
 import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueReadsHeldError,
+  VENUE_CANDLE_INTERVALS,
   VenueRefusalError,
   refuseTestVenueOutsideTest,
   type AsOf,
@@ -28,6 +29,12 @@ export const PERP_COLLATERAL_ASSET = 'USDC-PERP';
 
 export const PERP_QUOTE = 'USDC';
 export const WITHDRAW_DECIMALS = 6;
+/**
+ * External: Hyperliquid docs (exchange endpoint, "Initiate a withdrawal request"): "There is a $1 fee for withdrawing" and
+ * "withdrawals take approximately 5 minutes to finalize". The fee comes out of what arrives: 10 asked paid 9 (intafaced#15457).
+ */
+export const WITHDRAWAL_FEE = parseAmount('1');
+export const WITHDRAWAL_ARRIVAL_SECONDS = 300;
 export const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 export const BPS_PER_X = 10_000;
 
@@ -74,6 +81,22 @@ function readWeight(type: string, answer: Json | undefined): number {
   const items = Array.isArray(answer) ? answer.length : 0;
   if (type === 'candleSnapshot') return base + Math.floor(items / 60);
   return PER_ITEM_READS.has(type) ? base + Math.floor(items / 20) : base;
+}
+// External: Hyperliquid answers at most 5,000 candles to one candleSnapshot and weighs it 20 plus 1 per 60 answered.
+const CANDLES_PER_SNAPSHOT = 5_000;
+const candleStepsMs: Readonly<Record<string, number>> = Object.fromEntries(
+  Object.entries(VENUE_CANDLE_INTERVALS).map(([interval, seconds]) => [interval, seconds * 1000]),
+);
+function askedWeight(body: Record<string, Json>): number {
+  const type = String(body.type);
+  const req = body.req;
+  if (type !== 'candleSnapshot' || req === null || req === undefined || typeof req !== 'object' || Array.isArray(req))
+    return baseWeight(type);
+  const { interval, startTime, endTime } = req;
+  const stepMs = typeof interval === 'string' ? candleStepsMs[interval] : undefined;
+  if (stepMs === undefined || typeof startTime !== 'number' || typeof endTime !== 'number' || endTime < startTime) return baseWeight(type);
+  const bars = Math.min(CANDLES_PER_SNAPSHOT, Math.ceil((endTime - startTime + 1) / stepMs));
+  return baseWeight(type) + Math.floor(bars / 60);
 }
 export interface VenueWeightMinute {
   readonly minute: string;
@@ -513,7 +536,7 @@ export abstract class HyperliquidCore {
     let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
     if (this.weightBudget !== null) {
       const lane = this.laneOf();
-      counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, baseWeight(type));
+      counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, askedWeight(body));
       if (!counted.ok) {
         const { reason, retryInMs } = counted.refusal;
         const words =

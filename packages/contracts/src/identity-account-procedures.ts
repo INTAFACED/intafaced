@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   compromiseMineOutputSchema,
   compromiseReportInputSchema,
@@ -16,7 +16,7 @@ import {
   setLocationConsentInputSchema,
 } from './identity-safety.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED = defineProcedure({
   ...base,
@@ -24,7 +24,6 @@ export const IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED = defineProcedure({
   kind: 'mutation',
   path: 'account.compromised.markReviewed',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: compromiseReviewInputSchema,
   output: compromiseReviewOutputSchema,
   samples: [
@@ -39,10 +38,7 @@ export const IDENTITY_ACCOUNT_COMPROMISED_MINE = defineProcedure({
   kind: 'query',
   path: 'account.compromised.mine',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: compromiseMineOutputSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_ACCOUNT_COMPROMISED_START = defineProcedure({
@@ -51,7 +47,6 @@ export const IDENTITY_ACCOUNT_COMPROMISED_START = defineProcedure({
   kind: 'mutation',
   path: 'account.compromised.start',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: compromiseStartInputSchema,
   output: compromiseStartOutputSchema,
   samples: [
@@ -66,7 +61,6 @@ export const IDENTITY_ACCOUNT_COMPROMISED_REPORT_STOLEN_FUNDS = defineProcedure(
   kind: 'mutation',
   path: 'account.compromised.reportStolenFunds',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: compromiseReportInputSchema,
   output: compromiseReportOutputSchema,
   samples: [
@@ -81,11 +75,8 @@ export const IDENTITY_ACCOUNT_SAFETY_READ = defineProcedure({
   kind: 'query',
   path: 'account.safety.read',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: safetyReadOutputSchema,
   outputChecks: { allowance_amount_holds: { at: 'output.extraControls.allowance.amount', says: 'more than zero' } },
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_ACCOUNT_SAFETY_SET_EXTRA_CONTROLS = defineProcedure({
@@ -94,7 +85,6 @@ export const IDENTITY_ACCOUNT_SAFETY_SET_EXTRA_CONTROLS = defineProcedure({
   kind: 'mutation',
   path: 'account.safety.setExtraControls',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: setExtraControlsInputSchema,
   checks: { allowance_amount_holds: { at: ['input|0.allowance.amount', 'input|1.allowance.amount'], says: 'more than zero' } },
   output: safetyChangeOutputSchema,
@@ -116,7 +106,6 @@ export const IDENTITY_ACCOUNT_SAFETY_CLEAR_EXTRA_CONTROLS = defineProcedure({
   kind: 'mutation',
   path: 'account.safety.clearExtraControls',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: clearExtraControlsInputSchema,
   output: safetyChangeOutputSchema,
   outputChecks: { allowance_amount_holds: { at: 'output.extraControls.allowance.amount', says: 'more than zero' } },
@@ -132,7 +121,6 @@ export const IDENTITY_ACCOUNT_SAFETY_SET_LOCATION_CONSENT = defineProcedure({
   kind: 'mutation',
   path: 'account.safety.setLocationConsent',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: setLocationConsentInputSchema,
   output: safetyChangeOutputSchema,
   outputChecks: { allowance_amount_holds: { at: 'output.extraControls.allowance.amount', says: 'more than zero' } },

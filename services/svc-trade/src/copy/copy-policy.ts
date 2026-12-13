@@ -1,7 +1,5 @@
 import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, COPY_LAW_RESIDUAL } from './errors.js';
 
-export type CopyPolicySummary = ReturnType<typeof describeCopyPolicy>;
-
 export function describeCopyPolicy() {
   return {
     sovereignShape: 'sovereign' as const,

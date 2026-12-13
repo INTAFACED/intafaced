@@ -38,6 +38,7 @@ function userSql(user: { email: string; totp_secret: string | null }): Sql {
     const q = strings.join('?');
     if (q.includes('SELECT email, totp_secret')) return [{ ...user, webauthn_creds: [] }];
     if (q.includes('FROM account_security_locks')) return [];
+    if (q.includes('FROM account_self_freezes')) return [];
     throw new Error(`unexpected sql: ${q}`);
   };
   return Object.assign(fn, { json: (v: unknown) => v }) as Sql;

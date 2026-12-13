@@ -7,7 +7,7 @@ import type { DepthSource, NativeL3Queue } from './source.js';
 const MARKET = 'BTC-USDT';
 const OTHER = 'ETH-USDT';
 
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = (): Promise<void> => new Promise<void>((resolve) => setImmediate(resolve));
 
 function snapshot(marketId: string, sequence: number): DepthSnapshot {
   return { type: 'snapshot', marketId, sequence, bids: [['100', '1']], asks: [['101', '1']] };

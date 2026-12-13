@@ -274,7 +274,7 @@ export const components = {
   SplitGrid: 'One, two or four panels with borders the person drags to resize them (SplitCell, SplitBorder): the chart grid',
   TimeLine:
     '(B2) A line placed by time, so a gap keeps its real width; a zero line, a readout by pointer or arrow keys, an honest empty line for none',
-  ChartBox: "(B2) A chart's box of definite size (22.5rem high, full width) for a library that draws into it, or a state in its place",
+  ChartBox: "(B2) A chart's box of definite size (315px high, full width) for a library that draws into it, or a state in its place",
   ChartCanvas: '(B2) The named figure inside a ChartBox and the element a charting library draws into, filling the box',
   AssetIcon: "An asset's round mark: the kit's artwork for a listed asset, a lettered disc for any other, never a guessed logo",
   InfoTip: 'A short explanation behind an (i) button: opens on hover, focus and tap, closes on Escape; also the description',
@@ -289,9 +289,9 @@ export const components = {
   StatusNote:
     'Where something stands, in the flow (still confirming, held for review, could not load): title, words, the caller’s actions; polite, an alert only for a failure',
   PageGrid:
-    "The page's width, gutter and columns (split 8:4, hero 5:7, even, full): one column under 64rem of its own width, a step larger on an ultra-wide screen",
+    "The page's width, gutter and columns (split 8:4, hero 5:7, even, full): one column under 896px of its own width, a step larger on an ultra-wide screen",
   PageColumn: 'One column of a PageGrid, its panels stacked with the page gap; span all for a band across every column',
-  TileRow: 'A row of equal tiles that wraps by width (narrow 11rem, card 14rem, wide 18rem)',
+  TileRow: 'A row of equal tiles that wraps by width (narrow 154px, card 196px, wide 252px)',
   PanelHead: "A panel's head: its title as a heading at the start, an aside at the end",
   MarketTable:
     'Markets as a table: mark, symbol and name; price, 24h change, 7-day line and volume end-aligned in tabular digits; a row action shown on hover; placeholder rows while loading',

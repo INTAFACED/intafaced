@@ -494,6 +494,7 @@ export const venueFillSchema = z.object({
   feeAsset: z.string(),
   realisedPnl: signedDecimalSchema.nullable(),
   filledAt: isoTime,
+  positionBefore: signedDecimalSchema.optional(),
 });
 export type VenueFill = z.infer<typeof venueFillSchema>;
 

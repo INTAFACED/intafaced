@@ -10,6 +10,7 @@ import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
 import { savePreferences } from '../../../../shared/preferences';
 import { deskSounds } from './desk-sounds';
 import type { DeskKeys as DeskKeyBindings, DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -102,7 +103,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('../futures/VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('../futures/VenueFunding', () => ({ VenueFunding: () => null }));
@@ -224,9 +224,11 @@ function render(events?: DeskEvents, orders: DeskOrderDefaults = {}, bound?: Des
   const frame = (p: DeskParts) => <Frame parts={p} bound={bound} />;
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders, events }}>
-        <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
-      </DeskViewProvider>,
+      <TestSessionProvider value={{ api: {}, userId: null }}>
+        <DeskViewProvider value={{ hideBalances: false, orders, events }}>
+          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+        </DeskViewProvider>
+      </TestSessionProvider>,
     ),
   );
 }
@@ -520,7 +522,13 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     }
     root ??= createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<SettingsKey />));
+    act(() =>
+      mounted.render(
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <SettingsKey />
+        </TestSessionProvider>,
+      ),
+    );
     const comma = () =>
       act(
         () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ',', code: 'Comma', bubbles: true, cancelable: true })),

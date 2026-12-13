@@ -121,7 +121,7 @@
     }
     .pp-callout {
       border: 1px solid var(--lit-line-strong);
-      border-inline-start: 0.214285714rem solid var(--lit-line-strong);
+      border-inline-start: 0.1875rem solid var(--lit-line-strong);
       background: var(--lit-solid-bg);
       border-radius: var(--lit-radius-tile);
       padding: var(--if-space-3-5) var(--if-space-4);
@@ -747,7 +747,7 @@
     gap: var(--if-space-2);
   }
   .pay-room .pp-kpi--attention {
-    box-shadow: inset 0 0.142857143rem var(--lit-status-pending);
+    box-shadow: inset 0 0.125rem var(--lit-status-pending);
   }
   .pay-room .pp-kpi-value {
     font-size: var(--lit-type-title-size);

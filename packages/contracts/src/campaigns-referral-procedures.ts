@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { myInviteesInputSchema, myInviteesSchema } from './campaigns-referral.js';
 
-const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc' } as const;
+const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc', refusals: {} } as const;
 
 export const CAMPAIGNS_REFERRAL_INVITEES = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const CAMPAIGNS_REFERRAL_INVITEES = defineProcedure({
   kind: 'query',
   path: 'referral.invitees',
   access: { caller: 'scope', scope: 'campaigns:read', module: 'campaigns', plane: 'fiat' },
-  refusals: {},
   input: myInviteesInputSchema,
   output: myInviteesSchema,
   samples: [

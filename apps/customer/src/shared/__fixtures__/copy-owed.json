@@ -337,6 +337,8 @@
     "public.auth/fr",
     "public.help-article/es",
     "public.help-article/fr",
+    "public.help-home/es",
+    "public.help-home/fr",
     "public.help/es",
     "public.help/fr",
     "public.invitation/es",
@@ -1038,9 +1040,6 @@
     },
     "public-password-recovery": {
       "es,fr": [
-        "apiKeys",
-        "apiKeysValue",
-        "cannotSignIn",
         "limitLine",
         "mailOff",
         "notice",

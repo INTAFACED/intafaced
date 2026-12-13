@@ -87,7 +87,7 @@ class FakeSink implements TradeSink {
   }
 }
 
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = (): Promise<void> => new Promise<void>((resolve) => setImmediate(resolve));
 
 function hubFor(known: readonly string[] = [MARKET, OTHER], overrides: Partial<ConstructorParameters<typeof TradeHub>[0]> = {}): TradeHub {
   return new TradeHub({

@@ -84,13 +84,38 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
+export function observeResize(targets: Element | readonly Element[], onResize: () => void): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => {};
+  const observer = new ResizeObserver(() => onResize());
+  const list = Array.isArray(targets) ? targets : [targets];
+  for (const target of list) observer.observe(target);
+  return () => observer.disconnect();
+}
+
 export function useResizeObserver(ref: RefObject<Element | null>, onResize: () => void): void {
   const latest = useLatest(onResize);
   useEffect(() => {
     const node = ref.current;
-    if (!node || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => latest.current());
-    observer.observe(node);
-    return () => observer.disconnect();
+    if (!node) return;
+    return observeResize(node, () => latest.current());
   }, [ref, latest]);
+}
+
+export function useContainerQueryWidth(from: Element | null, containerName: string): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    let box: Element | null = from;
+    while (box && !(getComputedStyle(box).containerName ?? '').split(/\s+/).includes(containerName)) box = box.parentElement;
+    if (!box || typeof ResizeObserver === 'undefined') return setWidth(box ? null : Infinity);
+    const container = box;
+    const read = () => {
+      const style = getComputedStyle(container);
+      const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
+      const border = parseFloat(style.borderInlineStartWidth) + parseFloat(style.borderInlineEndWidth);
+      setWidth(container.getBoundingClientRect().width - padding - border);
+    };
+    read();
+    return observeResize(container, read);
+  }, [from, containerName]);
+  return width;
 }

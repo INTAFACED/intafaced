@@ -9,7 +9,7 @@ export function AboutSection({ asset, name, onDetails }: { asset: string; name: 
     <section id="coin-about" className="app-panel coin-about" aria-labelledby="coin-about-title" data-testid="about">
       <div className="app-panel__head">
         <h2 className="app-head" id="coin-about-title" data-testid="coin-h2">
-          <Key variant="quiet" onPress={onDetails} data-testid="coin-details-open" aria-haspopup="dialog">
+          <Key variant="head" onPress={onDetails} data-testid="coin-details-open" aria-haspopup="dialog">
             {t('About {name}', { name })}
           </Key>
         </h2>

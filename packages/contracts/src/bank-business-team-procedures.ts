@@ -18,7 +18,7 @@ import {
 } from './bank-business-team.js';
 import { accountInput, amountString, stepUpApprovalField } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_BUSINESS_TEAM_OVERVIEW = defineProcedure({
   ...base,
@@ -26,7 +26,6 @@ export const BANK_BUSINESS_TEAM_OVERVIEW = defineProcedure({
   kind: 'query',
   path: 'businessTeam.overview',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: businessTeamOverviewSchema,
   samples: [
@@ -41,7 +40,6 @@ export const BANK_BUSINESS_TEAM_MEMBERS = defineProcedure({
   kind: 'query',
   path: 'businessTeam.members',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: z.array(businessTeamMemberSchema),
   samples: [
@@ -56,7 +54,6 @@ export const BANK_BUSINESS_TEAM_ROLES = defineProcedure({
   kind: 'query',
   path: 'businessTeam.roles',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: z.array(businessTeamRoleSchema),
   samples: [
@@ -71,7 +68,6 @@ export const BANK_BUSINESS_TEAM_ADVISORS = defineProcedure({
   kind: 'query',
   path: 'businessTeam.advisors',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: z.array(businessTeamAdvisorSchema),
   samples: [
@@ -86,7 +82,6 @@ export const BANK_BUSINESS_TEAM_INVITES = defineProcedure({
   kind: 'query',
   path: 'businessTeam.invites',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: z.array(businessTeamInviteSchema),
   samples: [
@@ -101,7 +96,6 @@ export const BANK_BUSINESS_TEAM_RULES = defineProcedure({
   kind: 'query',
   path: 'businessTeam.rules',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: z.array(businessTeamRuleSchema),
   samples: [
@@ -116,7 +110,6 @@ export const BANK_BUSINESS_TEAM_PAYMENTS = defineProcedure({
   kind: 'query',
   path: 'businessTeam.payments',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: z.array(businessTeamPaymentSchema),
   samples: [
@@ -131,7 +124,6 @@ export const BANK_BUSINESS_TEAM_SPEND = defineProcedure({
   kind: 'query',
   path: 'businessTeam.spend',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: businessTeamSpendSchema,
   samples: [
@@ -146,7 +138,6 @@ export const BANK_BUSINESS_TEAM_PAYMENT = defineProcedure({
   kind: 'query',
   path: 'businessTeam.payment',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ paymentId: z.string().guid() }).strict(),
   output: businessTeamPaymentSchema,
   samples: [
@@ -161,7 +152,6 @@ export const BANK_BUSINESS_TEAM_CREATE_ROLE = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.createRole',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId: z.string().guid(),
@@ -191,7 +181,6 @@ export const BANK_BUSINESS_TEAM_ASSIGN_ROLE = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.assignRole',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId: z.string().guid(),
@@ -216,7 +205,6 @@ export const BANK_BUSINESS_TEAM_APPROVE_ADVISOR = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.approveAdvisor',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId: z.string().guid(), userId: z.string().min(1).max(128) }).strict(),
   output: businessTeamAdvisorSchema,
   samples: [
@@ -231,7 +219,6 @@ export const BANK_BUSINESS_TEAM_ADD_ADVISOR = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.addAdvisor',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId: z.string().guid(), handle: z.string().min(1).max(64) }).strict(),
   output: businessTeamAdvisorSchema,
   samples: [
@@ -246,7 +233,6 @@ export const BANK_BUSINESS_TEAM_INVITE = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.invite',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId: z.string().guid(),
@@ -279,7 +265,6 @@ export const BANK_BUSINESS_TEAM_RESEND_INVITE = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.resendInvite',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId: z.string().guid(), inviteId: z.string().guid(), newInviteId: z.string().guid() }).strict(),
   output: businessTeamInviteMadeSchema,
   samples: [
@@ -301,7 +286,6 @@ export const BANK_BUSINESS_TEAM_REVOKE_INVITE = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.revokeInvite',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId: z.string().guid(), inviteId: z.string().guid() }).strict(),
   output: businessTeamInviteSchema,
   samples: [
@@ -316,7 +300,6 @@ export const BANK_BUSINESS_TEAM_ADD_RULE = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.addRule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId: z.string().guid(),
@@ -350,7 +333,6 @@ export const BANK_BUSINESS_TEAM_PROPOSE = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.propose',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId: z.string().guid(),
@@ -383,7 +365,6 @@ export const BANK_BUSINESS_TEAM_ADD_DEPARTMENT = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.addDepartment',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId: z.string().guid(),
@@ -413,7 +394,6 @@ export const BANK_BUSINESS_TEAM_SET_DEPARTMENT = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.setDepartment',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({ accountId: z.string().guid(), userId: z.string().min(1).max(128), departmentId: z.string().guid().nullable() })
     .strict(),
@@ -437,7 +417,6 @@ export const BANK_BUSINESS_TEAM_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.approve',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ paymentId: z.string().guid(), stepUpApprovalId: stepUpApprovalField }).strict(),
   output: businessTeamPaymentSchema,
   samples: [
@@ -452,7 +431,6 @@ export const BANK_BUSINESS_TEAM_REJECT = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.reject',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ paymentId: z.string().guid() }).strict(),
   output: businessTeamPaymentSchema,
   samples: [
@@ -467,7 +445,6 @@ export const BANK_BUSINESS_TEAM_RESEND = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.resend',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ paymentId: z.string().guid() }).strict(),
   output: businessTeamPaymentSchema,
   samples: [
@@ -482,7 +459,6 @@ export const BANK_BUSINESS_TEAM_ACCEPT_INVITE = defineProcedure({
   kind: 'mutation',
   path: 'businessTeam.acceptInvite',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ token: z.string().min(1).max(128), stepUpApprovalId: stepUpApprovalField }).strict(),
   output: businessTeamJoinedSchema,
   samples: [

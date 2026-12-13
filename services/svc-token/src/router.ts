@@ -91,12 +91,6 @@ import { TOKEN_NEXT_EMISSION_EPOCH } from '@intafaced/contracts/token-next-emiss
 import { TOKEN_MINT_EPOCH } from '@intafaced/contracts/token-mint-epoch-procedures';
 
 const FEE_DISCOUNT_PUBLISH_ACTION = 'token.fee_discount.publish';
-export {
-  GOVERNANCE_ROLE_ACTION,
-  GOVERNANCE_SETTINGS_ACTION,
-  governanceRolePayload,
-  governanceSettingsPayload,
-} from './governance-payload.js';
 
 const governanceRole = tokenGovernanceRoleSchema;
 

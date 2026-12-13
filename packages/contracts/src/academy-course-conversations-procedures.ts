@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { academyCourseConversationsInputSchema, academyCourseConversationSummarySchema } from './academy-course-messages.js';
 
-const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
+const base = { service: 'svc-academy', module: 'academy', transport: 'trpc', refusals: {} } as const;
 
 export const ACADEMY_COURSE_CONVERSATIONS = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const ACADEMY_COURSE_CONVERSATIONS = defineProcedure({
   kind: 'query',
   path: 'courseConversations',
   access: { caller: 'scope', scope: 'academy:read', module: 'academy' },
-  refusals: {},
   input: academyCourseConversationsInputSchema,
   output: z.array(academyCourseConversationSummarySchema),
   samples: [

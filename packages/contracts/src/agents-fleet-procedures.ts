@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { filterInput, FLEET_ACTIONS, FLEET_KINDS, fleetRowSchema, ref, requestId } from './agents-call-schemas.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_FLEET_REGISTRY = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const AGENTS_FLEET_REGISTRY = defineProcedure({
   kind: 'query',
   path: 'fleet.registry',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object(filterInput).optional(),
   output: z.object({
     counts: z.object({
@@ -37,8 +36,6 @@ export const AGENTS_FLEET_AUDIT = defineProcedure({
   kind: 'query',
   path: 'fleet.audit',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     rows: z.array(
       z.object({
@@ -56,7 +53,6 @@ export const AGENTS_FLEET_AUDIT = defineProcedure({
     ),
     limit: z.number().int(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const AGENTS_FLEET_EXPORT = defineProcedure({
@@ -65,7 +61,6 @@ export const AGENTS_FLEET_EXPORT = defineProcedure({
   kind: 'mutation',
   path: 'fleet.export',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ ...filterInput, requestId }),
   output: z.object({ csv: z.string(), rows: z.number().int(), auditRows: z.number().int() }),
   samples: [
@@ -80,7 +75,6 @@ export const AGENTS_FLEET_QUARANTINE = defineProcedure({
   kind: 'mutation',
   path: 'fleet.quarantine',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ ref, reason: z.string().max(500).optional(), requestId }),
   output: z.object({ ok: z.literal(true) }),
   samples: [
@@ -95,7 +89,6 @@ export const AGENTS_FLEET_RESTORE = defineProcedure({
   kind: 'mutation',
   path: 'fleet.restore',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ ref, requestId }),
   output: z.object({ outcome: z.enum(['waiting_second_founder', 'restored']) }),
   samples: [
@@ -110,7 +103,6 @@ export const AGENTS_FLEET_KILL_KIND = defineProcedure({
   kind: 'mutation',
   path: 'fleet.killKind',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ kind: z.enum(FLEET_KINDS), reason: z.string().max(500).optional(), requestId }),
   output: z.object({ agents: z.number().int() }),
   samples: [
@@ -125,7 +117,6 @@ export const AGENTS_FLEET_RESTORE_KIND = defineProcedure({
   kind: 'mutation',
   path: 'fleet.restoreKind',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ kind: z.enum(FLEET_KINDS), requestId }),
   output: z.object({ outcome: z.enum(['waiting_second_founder', 'restored']) }),
   samples: [
@@ -140,7 +131,6 @@ export const AGENTS_FLEET_REASSIGN = defineProcedure({
   kind: 'mutation',
   path: 'fleet.reassign',
   access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, ownSession: 'agents.fleet_person_only' },
-  refusals: {},
   input: z.object({ ref, ownerId: z.string().uuid(), requestId }),
   output: z.object({ ok: z.literal(true) }),
   samples: [

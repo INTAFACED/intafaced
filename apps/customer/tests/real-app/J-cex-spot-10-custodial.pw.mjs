@@ -7,7 +7,7 @@ import { api, bestPrices, fromUnits, fund, journeyState, otherTrader, times, toU
 import { awayBid, confirm, deskPath, free, fundedTrader, held, openDesk, openOrders, placements, reviewSheet, signIn } from './desk.mjs';
 import { draftNotice, publishNotice } from './notices.mjs';
 import { utcMinuteOf } from './clock.mjs';
-import { SCHEDULE, VIP_FROM, myTier, ops, publish, publishTiers, published } from './cex-spot-10.mjs';
+import { SCHEDULE, VIP_FROM, myTier, ops, publish, publishTiers, published, moreFees, tierDetails } from './cex-spot-10.mjs';
 
 // J-cex-spot-10's checks of today's custodial desk, custody on by design (CUSTODIAL_PART in
 // tooling/scripts/launch-custody.mjs): one TEST account funded with TEST USDT through the real ledger, trading
@@ -183,6 +183,8 @@ test(`${J}, part of #2, checked on today's custodial desk: opens the public fee 
   expect(status).toBe(200);
   await page.goto('/fees');
   await expect(page.getByRole('heading', { level: 1, name: 'Fees', exact: true })).toBeVisible();
+  // Our own book's schedule, one tap from the page: Fee schedule's Learn more opens it.
+  await moreFees(page);
   await expect(page.getByText(`Schedule version ${body.version}`)).toBeVisible();
 
   const group = (name) => page.locator(`[data-pair-group="${name}"]`);
@@ -406,6 +408,7 @@ test(`${J}, part of #5, checked on today's custodial desk: opens My tier: the ti
     await page.goto('/fees/my-tier');
     await expect(page.getByRole('heading', { level: 1, name: 'Fees', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'Your tier', exact: true })).toBeFocused();
+    await tierDetails(page);
     await expect(page.locator('h2[data-tier=regular]')).toHaveText('Your tier: Regular');
     await expect(page.locator(`[data-volume="${tier.volume.amount}"]`)).toHaveText(
       `${tier.volume.amount} counted toward the next snapshot so far, from ${count} trades`,
@@ -427,6 +430,7 @@ test(`${J}, part of #5, checked on today's custodial desk: opens My tier: the ti
   // With no programme every account is regular, and the page says the thresholds are not set.
   expect(await myTier(client)).toMatchObject({ tier: 'regular', program: null, volume: null, next: null });
   await page.reload();
+  await tierDetails(page);
   await expect(page.locator('[data-tier-page=thresholds-not-set]')).toHaveText('Thresholds not set. Every account is on the regular tier.');
 });
 
@@ -477,6 +481,7 @@ test(`${J}, part of #6, checked on today's custodial desk: crosses the threshold
     expect(Date.now()).toBeLessThan(snapshotAt.getTime());
     await signIn(page, who);
     await page.goto('/fees/my-tier');
+    await tierDetails(page);
     await expect(page.locator('h2[data-tier=regular]')).toHaveText('Your tier: Regular');
     await expect(page.locator('[data-reaches=test-vip-1]')).toHaveText('At the next snapshot this volume reaches: test-vip-1');
     // A new order before the snapshot is still checked at the regular maker rate.
@@ -498,6 +503,7 @@ test(`${J}, part of #6, checked on today's custodial desk: crosses the threshold
     expect(after.snapshots[0]).toEqual(after.lastSnapshot);
 
     await page.goto('/fees/my-tier');
+    await tierDetails(page);
     await expect(page.locator('h2[data-tier=test-vip-1]')).toHaveText('Your tier: test-vip-1');
     const minute = `${utcMinuteOf(snapshotAt).replace('T', ' ')} UTC`;
     await expect(page.locator('[data-tier-page=tier]')).toContainText(`From the snapshot at ${minute}.`);
@@ -801,6 +807,7 @@ test(`${J}, part of #11, checked on today's custodial desk: reads the fee and vo
     // My tier shows the same volume the volume API counts, and the snapshot row the same figures.
     const now = await myTier(client);
     await page.goto('/fees/my-tier');
+    await tierDetails(page);
     await expect(page.locator('h2[data-tier=test-vip-1]')).toHaveText('Your tier: test-vip-1');
     await expect(page.locator(`[data-volume="${now.volume.amount}"]`)).toHaveText(
       `${now.volume.amount} counted toward the next snapshot so far, from ${now.volume.fills} trades`,

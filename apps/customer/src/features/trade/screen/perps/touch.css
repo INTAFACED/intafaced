@@ -6,7 +6,7 @@
  * price rows. The chart library's own mark is no control of the desk's.
  */
 .pd {
-  --pd-touch: 3.1429rem;
+  --pd-touch: 2.75rem;
 }
 @container room (max-width: 1023px) {
   .pd-room
@@ -51,25 +51,25 @@
     block-size: var(--pd-touch);
   }
   .pd .topbar :is(.add-widget, .topbar-account) {
-    margin-inline: calc((var(--pd-touch) - 2.2857rem) / 2);
+    margin-inline: calc((var(--pd-touch) - 2rem) / 2);
   }
   .pd .topbar .topbar-icon.has-dot::after,
   .pd .topbar .tb-badge {
-    inset-inline-end: 0.9286rem;
-    inset-block-end: 0.8571rem;
+    inset-inline-end: 0.8125rem;
+    inset-block-end: 0.75rem;
   }
   .pd .pd-phone-tabs button {
     min-block-size: var(--pd-touch);
   }
   .pd .pd-unkept {
-    padding-block-end: 0.8571rem;
+    padding-block-end: 0.75rem;
   }
 
   /* A panel's head, and the market typed on the chart's. */
   .pd .pd-panel-head {
     min-block-size: var(--pd-touch);
   }
-  .pd .pd-panel-head :is(.chrome-btn, .chart-tool, .lt-table-key, .pdm-add) {
+  .pd .pd-panel-head :is(.chrome-btn, .pd-head-search-key, .chart-tool, .lt-table-key, .pdm-add) {
     inline-size: var(--pd-touch);
   }
   /* The link square's key fills its cell; a title under the head takes a press from a box reaching up over the cell's
@@ -93,8 +93,8 @@
 
   /* An order's line on the chart: its box lies under every line's own face, however close their prices sit. */
   .pd .lt-chart-mark[data-mark='line'] {
-    block-size: 1.7143rem;
-    margin-block-start: -0.8571rem;
+    block-size: 1.5rem;
+    margin-block-start: -0.75rem;
     transform: none;
     white-space: nowrap;
   }
@@ -120,14 +120,14 @@
   /* The leverage in force heads the ticket (issue 14641); the Long and Short keys under it are drawn shorter than a press,
      so their boxes reach up past them: a gap keeps them off this row's key. */
   .pd [data-testid='perps-ticket'] [data-testid='venue-ticket-leverage'] {
-    margin-block-end: 0.5rem;
+    margin-block-end: 0.4375rem;
   }
   .pd [data-testid='perps-ticket'] .lt-field > label::after,
   .pd [data-testid='perps-ticket'] label.lt-field:has(> input:is([type='checkbox'], [type='radio']))::after {
     content: '';
     position: absolute;
     inset: 0;
-    inset-inline-start: -0.7143rem;
+    inset-inline-start: -0.625rem;
   }
   .pd [data-testid='perps-ticket'] .lt-field > label ~ * {
     position: relative;
@@ -135,7 +135,7 @@
   /* The Long/Short switch keeps its drawn pill and the kit's own styles: the row after it stands off by the room its
      keys' unseen boxes reach under it (above it, the section's own gap gives that room). */
   .pd [data-testid='perps-ticket'] .pdt-fields > [data-lit-part='sides'] + * {
-    margin-block-start: calc((var(--pd-touch) - var(--pdt-control-h)) / 2 + 0.1429rem);
+    margin-block-start: calc((var(--pd-touch) - var(--pdt-control-h)) / 2 + 0.125rem);
   }
   /* The size and price steppers are as wide as a finger. Their unseen boxes reach past their row's rounded box, which
      therefore no longer clips: the end key rounds its own end corners as the box did. */
@@ -152,29 +152,29 @@
 
   /* The floating order ticket stands clear of the head's two rows. */
   .pd .lo-ticket {
-    --pdt-room: calc(100dvh - var(--if-banner-offset, 0rem) - var(--pdt-foot) - 2 * var(--pd-touch) - 1rem);
+    --pdt-room: calc(100dvh - var(--if-banner-offset, 0rem) - var(--pdt-foot) - 2 * var(--pd-touch) - 0.875rem);
   }
 
   /* The positions, orders and account panels. A position's keys that fold onto a second line sit as far apart. */
   .pd-blotter td:is([data-cell='actions'], [data-cell='keys']) > bdi {
-    row-gap: calc(var(--pd-touch) - 2rem);
+    row-gap: calc(var(--pd-touch) - 1.75rem);
   }
   /* A position's Close row stands as far under its keys; its percent field takes the press in a clear border round the
      box it is drawn in. */
   .pd-blotter td[data-cell='keys'] + td[data-cell='actions'] {
-    margin-block-start: 0.5rem;
+    margin-block-start: 0.4375rem;
   }
   .pd-blotter td[data-cell='actions'] input {
     block-size: var(--pd-touch);
-    border-block: calc((var(--pd-touch) - 2rem) / 2) solid transparent;
+    border-block: calc((var(--pd-touch) - 1.75rem) / 2) solid transparent;
     background-clip: padding-box;
   }
   .pd .lt-market-sorts {
-    row-gap: calc(var(--pd-touch) - 2rem);
-    padding-block-end: 0.7143rem;
+    row-gap: calc(var(--pd-touch) - 1.75rem);
+    padding-block-end: 0.625rem;
   }
   .pd .scan-chips {
-    row-gap: calc(var(--pd-touch) - 1.7143rem);
+    row-gap: calc(var(--pd-touch) - 1.5rem);
   }
   .pd .lt-market-pick {
     min-block-size: var(--pd-touch);
@@ -185,7 +185,7 @@
   }
   .pd .account-head {
     min-block-size: var(--pd-touch);
-    margin-block-end: 0.5714rem;
+    margin-block-end: 0.5rem;
   }
   .pd .account-timeframes button {
     min-inline-size: var(--pd-touch);
@@ -223,10 +223,10 @@
   .pd .lo-settings-body .lo-swatch::after {
     content: '';
     position: absolute;
-    inset: -0.5rem;
+    inset: -0.4375rem;
   }
   .pd .lo-settings-body .lo-swatches {
-    gap: calc(var(--pd-touch) - 2.2857rem);
+    gap: calc(var(--pd-touch) - 2rem);
   }
   .pd .lo-settings-body .lo-color-popover {
     grid-template-columns: repeat(4, var(--pd-touch));
@@ -236,14 +236,14 @@
     block-size: var(--pd-touch);
   }
   .pd .lo-settings-body :is(.lo-check-row, .lo-radio-row) {
-    padding-inline-start: 1.1429rem;
-    margin-inline-start: -1.1429rem;
+    padding-inline-start: 1rem;
+    margin-inline-start: -1rem;
   }
 }
 /* Wide enough for the chart's head on one row, Long and Short stand off from the market typed above them. */
 @container room (min-width: 600px) and (max-width: 1023px) {
   .pd .chart-panel .order-bar {
-    padding-block-start: 0.7143rem;
+    padding-block-start: 0.625rem;
   }
 }
 /* A phone: a table's settings key has a row of its own, as tall as its press, so the table's scroll box cuts none of it,
@@ -251,11 +251,11 @@
 @container room (max-width: 599px) {
   .pd .lt-table-tools {
     min-block-size: var(--pd-touch);
-    padding-inline-end: calc((var(--pd-touch) - 1.75rem) / 2);
+    padding-inline-end: calc((var(--pd-touch) - 1.53125rem) / 2);
   }
 }
 /* Large text on a phone, where a field's words stand over its control: the control's row is as tall as a press. */
-@container room (max-width: 25rem) {
+@container room (max-width: 21.875rem) {
   .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
     grid-template-rows: auto minmax(var(--pd-touch), auto);
   }

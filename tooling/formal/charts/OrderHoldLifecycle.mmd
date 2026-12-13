@@ -1,0 +1,10 @@
+stateDiagram-v2
+  [*] --> Open_Resting: Order placed with full hold H
+  Open_Resting --> Partially_Filled: Engine matches fill 1
+  Partially_Filled --> Partially_Filled: Write fill row & settle ledger fill
+  Partially_Filled --> Fully_Matched: Engine matches fill 2
+  Open_Resting --> Engine_Cancelled: Engine cancels remainder
+  Partially_Filled --> Engine_Cancelled: Engine cancels remainder
+  Fully_Matched --> Engine_Cancelled: Remainder cancelled
+  Engine_Cancelled --> Closed_Released: All fills recorded & paid -> release remaining hold once
+  Closed_Released --> [*]
