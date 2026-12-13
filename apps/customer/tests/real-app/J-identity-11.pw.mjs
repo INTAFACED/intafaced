@@ -24,6 +24,7 @@ import {
 } from './venue.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-identity-11, in the running app (docs/roadmap/journeys.json): I freeze my own account and later reactivate it.
 // One test per step this build serves, titled "J-identity-11 #<n>". Every person here is a TEST person on the local
@@ -115,7 +116,8 @@ const totpLib = () => import(path.join(ROOT, 'services/svc-identity/dist/auth/to
 /** Freezes the person's own account from Security with their password; every session ends. Returns when it was asked. */
 async function freezeOwn(page, who) {
   await page.goto('/uc/safe');
-  const card = page.getByTestId('security__card').filter({ has: page.getByRole('heading', { name: 'Freeze your account' }) });
+  await openSecurity(page, 'freeze');
+  const card = page.getByRole('region', { name: 'Freeze your account', exact: true });
   await card.getByLabel('Your password').fill(who.password);
   // Taken before the click, so it is never later than the freeze the service records.
   const frozenAt = Date.now();
@@ -123,7 +125,10 @@ async function freezeOwn(page, who) {
   // The freeze ends this session too: the room shows the frozen card until its next read finds the session gone, then
   // drops to signed out. Either is the answer; the sign-in after it proves the freeze.
   await expect(
-    page.getByRole('heading', { name: 'You froze this account' }).or(page.getByRole('heading', { name: 'Sign in to continue' })),
+    page
+      .getByRole('heading', { name: 'You froze this account' })
+      .or(page.getByRole('heading', { name: 'Sign in to continue' }))
+      .first(),
   ).toBeVisible();
   return frozenAt;
 }
@@ -526,6 +531,7 @@ test(`${J} #3 Signing in again after freezing lands on a typed "frozen by you" p
   await stepPicture(page);
   // The lift path: Security holds the reactivation for this freeze.
   await frozen.getByRole('button', { name: 'Reactivate in Security' }).click();
+  await openSecurity(page, 'freeze');
   await expect(page).toHaveURL(/\/uc\/safe$/);
   const card = page.getByTestId('security__card').filter({ has: page.getByRole('heading', { name: 'You froze this account' }) });
   await expect(card.getByRole('button', { name: 'Reactivate my account' })).toBeVisible();
@@ -561,6 +567,7 @@ test(`${J} #4 Asking to reactivate before the wait is over is refused with the s
 
   // Too soon: the service refuses with the whole seconds left, and no confirmation is asked for.
   await page.goto('/uc/safe');
+  await openSecurity(page, 'freeze');
   const frozen = page.getByTestId('security__card').filter({ has: page.getByRole('heading', { name: 'You froze this account' }) });
   await frozen.getByRole('button', { name: 'Reactivate my account' }).click();
   const refusal = frozen.getByTestId('freeze__lift-refusal');
@@ -578,6 +585,7 @@ test(`${J} #4 Asking to reactivate before the wait is over is refused with the s
 
   // After the wait: the same button asks for a fresh code, and the code lifts the freeze.
   await page.goto('/uc/safe');
+  await openSecurity(page, 'freeze');
   await frozen.getByRole('button', { name: 'Reactivate my account' }).click();
   const confirm = frozen.getByTestId('step-up-confirm');
   await expect(confirm).toBeVisible();

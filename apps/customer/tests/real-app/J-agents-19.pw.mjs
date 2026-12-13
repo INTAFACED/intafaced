@@ -9,6 +9,7 @@ import { acceptRepresentation, connectWallet, dexRun, fundOnTestChain } from './
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
 import { signIn } from './desk.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-agents-19, in the running app (docs/roadmap/journeys.json): let the Navigator act on-chain through a session key I
 // can revoke. One test per step, titled "J-agents-19 #<n>", run in order on one verified TEST account with the TEST
@@ -198,6 +199,7 @@ test(`${J} starts: a verified TEST account with the TEST wallet connected on the
   const linked = await installTestWallet(linking, { chainId: TEST_CHAIN_ID, privateKey: wallet.key() });
   await signIn(linking, agents.account());
   await addPasskey(linking);
+  await openSecurity(linking, 'methods');
   const card = linking.getByTestId('security__signin-methods');
   const walletsRow = card.getByRole('listitem', { name: 'Wallets', exact: true });
   await walletsRow.getByRole('button', { name: 'Link a wallet' }).click();

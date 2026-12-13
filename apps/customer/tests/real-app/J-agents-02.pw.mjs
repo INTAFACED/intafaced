@@ -12,6 +12,7 @@ import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-fac
 import { installTestWallet } from './test-wallet.mjs';
 import { chainBalance } from './venue.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookAccounts, partnerBookMoves, partnerMainBalance, withPartner } from './partner.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-agents-02, in the running app (docs/roadmap/journeys.json): set my spending limits and see that a run I cannot pay
 // for never starts. One test per step, titled "J-agents-02 #<n>", run in order on one verified TEST account and an
@@ -385,6 +386,7 @@ test(`${J} #4 asks for a run when the payment method's available amount, as the 
   const payer = await partnerPerson(page, 'ag02w', '20');
   await signIn(page, payer);
   await addPasskey(page);
+  await openSecurity(page, 'methods');
   const card = page.getByTestId('security__signin-methods');
   const walletsRow = card.getByRole('listitem', { name: 'Wallets', exact: true });
   await walletsRow.getByRole('button', { name: 'Link a wallet' }).click();

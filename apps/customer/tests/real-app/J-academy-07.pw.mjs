@@ -10,6 +10,7 @@ import { api, STACK_PORTS } from './stack.mjs';
 import { chainBalance } from './venue.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-academy-07, in the running app (docs/roadmap/journeys.json): buy a paid course and get access. One test per step,
 // titled "J-academy-07 #<n>", run in order by one verified TEST learner with a TEST wallet of this run's own, connected to
@@ -223,6 +224,7 @@ test(`${J} starts signed in, verified, with a connected TEST wallet holding TEST
     const linked = await installTestWallet(linking, { chainId: CHAIN_ID, privateKey: run.walletKey });
     await signIn(linking, run.who);
     await addPasskey(linking);
+    await openSecurity(linking, 'methods');
     const card = linking.getByTestId('security__signin-methods');
     const walletsRow = card.getByRole('listitem', { name: 'Wallets', exact: true });
     await walletsRow.getByRole('button', { name: 'Link a wallet' }).click();

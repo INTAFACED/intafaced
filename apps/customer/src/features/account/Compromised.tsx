@@ -5,10 +5,8 @@ import { betaDropsLink } from '../../app/beta-links';
 import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Sheet, TextAreaField } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../app/location';
-import { Failure, Loading } from './kit-parts';
+import { Button, Failure, Field, Loading, Sheet, TextAreaField } from './security-parts';
 import { stamp } from '../../shared/time';
 import { compromiseCopy as copy } from './compromise-copy';
 import {
@@ -57,17 +55,17 @@ export function CompromisedSheet() {
       description={t('intro')}
       onClose={() => navigate('/uc/safe')}
     >
-      <div className="lt-stack" lang={languageFor('title')}>
+      <div className="app-safe" lang={languageFor('title')}>
         {resource.status === 'loading' && !shown && <Loading />}
         {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
         {shown && (shown.case ? <OpenCase open={shown.case} reload={reload} /> : <Start />)}
-        <p className="lt-hint">{t('explain')}</p>
-        <p className="lt-hint">
-          <a className="lt-link" href="/help/official-channels">
+        <p className="app-label app-t2">{t('explain')}</p>
+        <p className="app-label app-t2">
+          <a className="app-safe__link" href="/help/official-channels">
             {t('scamLinks')}
           </a>{' '}
           ·{' '}
-          <a className="lt-link" href="/support/new?topic=phishing">
+          <a className="app-safe__link" href="/support/new?topic=phishing">
             {t('reportScam')}
           </a>
         </p>
@@ -128,7 +126,7 @@ function Start() {
       </ul>
       {failure &&
         (refusal ? (
-          <p className="lt-refusal" role="alert">
+          <p className="app-label" role="alert">
             {t(refusal)}
           </p>
         ) : (
@@ -145,11 +143,11 @@ function Start() {
           error={problem ? t('passwordNeeded') : undefined}
           data-security-sensitive="true"
         />
-        <div className="lt-actions">
+        <div className="app-safe__acts">
           <Button type="submit" tone="primary" disabled={busy}>
             {busy ? t('working') : t('start')}
           </Button>
-          <OwnerPasskey disabled={busy} onAnswer={(passkey) => void secure({ passkey })} />
+          <OwnerPasskey look="app" disabled={busy} onAnswer={(passkey) => void secure({ passkey })} />
         </div>
       </form>
     </section>
@@ -182,21 +180,21 @@ function OpenCase({ open, reload }: { open: CompromiseCase; reload: () => void }
         <h3 id="compromised-case">{t('caseTitle')}</h3>
         <p>{t('caseOpened', { date: stamp(open.openedAt, timeZone), sessions: open.sessionsEnded, keys: open.keysEnded })}</p>
         <h4>{t('checklistTitle')}</h4>
-        <p className="lt-hint">{t('checklistBody')}</p>
+        <p className="app-label app-t2">{t('checklistBody')}</p>
         {failure && <Failure result={failure} />}
         <ol data-testid="compromised__checklist">
           {open.checklist.map(({ item, doneAt }) => (
             <li key={item} data-item={item} data-done={doneAt !== null}>
               <div>
-                <strong>{t(item)}</strong> <span className="lt-chip">{doneAt ? t('done') : t('pending')}</span>
-                {doneAt && <span className="lt-hint"> · {t('doneOn', { date: stamp(doneAt, timeZone) })}</span>}
+                <strong>{t(item)}</strong> <span className="app-tag">{doneAt ? t('done') : t('pending')}</span>
+                {doneAt && <span className="app-label app-t2"> · {t('doneOn', { date: stamp(doneAt, timeZone) })}</span>}
                 {betaDropsLink(ITEM_LINKS[item]) ? (
-                  !doneAt && <p className="lt-hint">{t('notInBeta')}</p>
+                  !doneAt && <p className="app-label app-t2">{t('notInBeta')}</p>
                 ) : (
                   <>
-                    {!doneAt && <p className="lt-hint">{t(`${item}Why`)}</p>}
+                    {!doneAt && <p className="app-label app-t2">{t(`${item}Why`)}</p>}
                     <p>
-                      <a className="lt-link" href={ITEM_LINKS[item]}>
+                      <a className="app-safe__link" href={ITEM_LINKS[item]}>
                         {t(`${item}Link`)}
                       </a>
                     </p>
@@ -273,7 +271,7 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
           rows={5}
           disabled={busy}
         />
-        <div className="lt-actions">
+        <div className="app-safe__acts">
           <Button type="submit" tone="primary" disabled={busy}>
             {t('stolenSend')}
           </Button>
@@ -281,7 +279,7 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
       </form>
       <h4>{t('notesTitle')}</h4>
       {open.notes.length === 0 ? (
-        <p className="lt-hint">{t('notesNone')}</p>
+        <p className="app-label app-t2">{t('notesNone')}</p>
       ) : (
         <ul data-testid="compromised__notes">
           {open.notes.map((note) => (
