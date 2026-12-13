@@ -1056,9 +1056,10 @@
     flex: 1 0 100%;
     block-size: auto;
   }
-  /* The plot's height and the readout's two lines are held while the candles are read, so nothing below them jumps. */
+  /* The plot's height and the readout's two lines are held while the candles are read, so nothing below them jumps. 245px
+     (17.5rem) leaves a 360x780 phone's Options chart whole above the APP tab bar (issue 15594). */
   .pdc-main > .chart-body {
-    min-block-size: 18rem;
+    min-block-size: 17.5rem;
   }
   .order-bar > .ohlc:empty {
     min-block-size: 3rem;

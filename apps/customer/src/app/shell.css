@@ -660,7 +660,17 @@
 /* The desk draws the one APP tab bar (packages/ui/src/app/components/parts.css), at its own size and below its own 1024px
    breakpoint, as every other room does (issues 15594, 15597). Its frame and ticket stand clear of it by --lit-dock-h. */
 :root .app-bare {
-  --lit-dock-h: calc(var(--app-tabbar-h) + var(--app-tabbar-inset) * 2);
+  --lit-dock-h: calc(var(--app-tabbar-h) + var(--app-tabbar-inset));
+}
+/* A phone on its side (480px tall or less) leaves the desk's ticket no room under the bar for its size, price and Review,
+   so the desk draws no bar there, as before; its brand menu still leads out. */
+@media (max-height: 480px) {
+  :root .app-bare {
+    --lit-dock-h: 0px;
+  }
+  :root .app-bare > .app-tabbar {
+    display: none;
+  }
 }
 
 /* The shell fills the screen the TEST banner leaves, as .if-app does: never the screen and the banner. */

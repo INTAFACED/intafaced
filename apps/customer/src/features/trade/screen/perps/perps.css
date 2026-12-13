@@ -667,6 +667,13 @@
     .pd-room > .pd-foot-pair {
       inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem);
     }
+    /* The room's foot clears the dock, and the Long and Short bar over it, so its last control scrolls clear of both. */
+    .pd-room {
+      padding-block-end: var(--lit-dock-h, 0rem);
+    }
+    .pd-room:has(> .pd-foot-pair) {
+      padding-block-end: calc(5rem + var(--lit-dock-h, 0rem));
+    }
   }
   /* Hidden, not taken away: a press that ends the typing must meet what it was aimed at, so the bar still measures as
      covering its strip and the press lands on no bar that comes back under it. */
