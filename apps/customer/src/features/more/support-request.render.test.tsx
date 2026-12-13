@@ -125,7 +125,7 @@ describe('a support request is the drawn screen', () => {
 describe('one way to write a time on a support request (#15595)', () => {
   // Catches: the request's history writing its own date style (12/1/2026, 2:40:00 PM) beside the thread's 1 Dec, 14:40,
   // so one panel shows two clocks; both are text, so types pass it. The drawn thread states the day once (Opened …) and
-  // writes a message on that same day as its clock alone (#15409).
+  // writes a message on that same day as its clock alone.
   it('writes every time on the page in the one form the thread uses', async () => {
     const path = `/support/tickets/${TICKET}`;
     history.replaceState(null, '', path);
