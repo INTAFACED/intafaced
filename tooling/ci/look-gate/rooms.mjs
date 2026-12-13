@@ -11,7 +11,7 @@ function roomTable() {
     .flatMap((f) => tsRequire(ROOMS + f, import.meta.url)[`${f.replace(/\.ts$/, '')}Rooms`] ?? []);
 }
 
-const SAMPLES = ['/trade/spot/BTC-USDT', '/coin/BTC', '/support/tickets/7a2e4821-0000-4000-8000-000000000001'];
+const SAMPLES = ['/trade/spot/BTC-USDT', '/coin/BTC'];
 
 export function sweepRoutes() {
   const fixed = roomTable()

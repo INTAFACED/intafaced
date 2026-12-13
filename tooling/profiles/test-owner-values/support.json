@@ -11,11 +11,6 @@
       "value": "local-test-eicar",
       "note": "Blocks only the EICAR test string and calls every other file clean. Finds no real malware."
     },
-    "SUPPORT_LOCAL_TEST_ATTACHMENT_LIMITS": {
-      "service": "support",
-      "value": "{\"maxBytes\":10485760,\"allowedTypes\":[\"image/png\",\"image/jpeg\",\"application/pdf\"],\"maxCount\":5}",
-      "note": "What one request may carry until the desk sets its own limits, as the request screen is drawn. Only with LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test, which the beta sets and the journeys leave blank; it also lets edge take a body that big. Not an owner decision."
-    },
     "SUPPORT_BULK_CAP": {
       "service": "support",
       "value": "25",

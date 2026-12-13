@@ -11,14 +11,13 @@ import { KitDetails, useKitAction, type KitAction } from './volt-action';
 import { EmptyNote, KitRead } from './volt-parts';
 import { SupportHelpArticles } from './SupportHelpArticles';
 import { chatCopy } from './support-chat-copy';
-import { NoRequests, RequestNotFound, SupportRequest } from './SupportRequest';
+import { CustomerStatusBadge, RequestNotFound, SupportAddressUnknown, SupportRequest } from './SupportRequest';
 import { navigate } from '../../app/location';
 import { deskCopy } from './support-desk-copy';
 import {
   STATUS_FILTERS,
   filterTickets,
   canFollowUp,
-  customerStatus,
   followUpDraft,
   showRatePrompt,
   SUPPORT_TICKETS_HREF,
@@ -50,42 +49,15 @@ function answerText(field: SupportField | undefined, value: SupportFieldValue): 
   return field?.options?.find((option) => option.value === value)?.label ?? value;
 }
 
-const CUSTOMER_KEY = { awaiting_reply: 'customerAwaiting', open: 'customerOpen', solved: 'customerSolved' } as const;
-const CUSTOMER_TONE = { awaiting_reply: 'accent', open: 'neutral', solved: 'up' } as const;
-function CustomerStatusBadge({ row }: { row: Pick<Ticket, 'status' | 'customerStatus'> }) {
-  const copy = deskCopy.useCopy();
-  const shown = customerStatus(row);
-  return (
-    <Tag tone={CUSTOMER_TONE[shown]} data-testid="support-status" data-status={shown}>
-      {copy.t(CUSTOMER_KEY[shown])}
-    </Tag>
-  );
-}
-
-function SupportAddressUnknown() {
-  const copy = deskCopy.useCopy();
-  return (
-    <EmptyNote
-      title={copy.t('unknownAddressTitle')}
-      action={
-        <a className="lt-button lt-button-secondary" href="/support">
-          {copy.t('openSupport')}
-        </a>
-      }
-    >
-      {copy.t('unknownAddressBody')}
-    </EmptyNote>
-  );
-}
-
 type View = 'help' | 'requests' | 'new';
 const VIEWS: readonly View[] = ['help', 'requests', 'new'];
 const VIEW_KEY = { help: 'tabHelp', requests: 'tabRequests', new: 'tabNew' } as const;
 const VIEW_HREF = { help: '/support', requests: SUPPORT_TICKETS_HREF, new: '/support/new' } as const;
 const FILTER_KEY = { all: 'filterAll', active: 'filterActive', resolved: 'filterResolved', closed: 'filterClosed' } as const;
-function supportPageTitleKey(route: SupportRoute): 'pageNewRequest' | 'pageMyRequests' | 'pageUnknown' | null {
+function supportPageTitleKey(route: SupportRoute): 'pageNewRequest' | 'pageMyRequests' | 'pageRequest' | 'pageUnknown' | null {
   if (route.view === 'new') return 'pageNewRequest';
   if (route.view === 'requests') return 'pageMyRequests';
+  if (route.view === 'request' || route.view === 'badRequest') return 'pageRequest';
   if (route.view === 'unknown') return 'pageUnknown';
   return null;
 }
@@ -152,19 +124,6 @@ export function Support({ path }: { path: string }) {
     tickets.reload();
     rated.reload();
   }
-  if (route.view === 'request')
-    return (
-      <SupportRequest
-        key={route.id}
-        id={route.id}
-        action={action}
-        mine={tickets}
-        onUpdated={reloadRequests}
-        onFollowUp={(ticket) => navigate(supportFollowUpHref(ticket.id))}
-      />
-    );
-  if (route.view === 'badRequest') return <RequestNotFound mine={tickets} />;
-  if (route.view === 'requests' && tickets.resource.status === 'ready' && tickets.resource.data.length === 0) return <NoRequests />;
   const body = (
     <div className="lt-stack" data-room="support">
       <Segmented
@@ -181,10 +140,28 @@ export function Support({ path }: { path: string }) {
         </p>
       )}
       {route.view === 'help' && <SupportHelpArticles action={action} onStartRequest={() => navigate(VIEW_HREF.new)} />}
+      {route.view === 'request' && (
+        <SupportRequest
+          key={route.id}
+          id={route.id}
+          action={action}
+          onUpdated={reloadRequests}
+          onBack={() => navigate(SUPPORT_TICKETS_HREF)}
+          onFollowUp={(ticket) => navigate(supportFollowUpHref(ticket.id))}
+        />
+      )}
+      {route.view === 'badRequest' && <RequestNotFound />}
       {route.view === 'unknown' && <SupportAddressUnknown />}
       {route.view === 'requests' && (
         <KitRead resource={tickets.resource} retry={tickets.reload}>
-          {(rows) => <RequestList rows={rows} ratedIds={ratedIds} onOpen={(id) => navigate(supportRequestHref(id))} />}
+          {(rows) => (
+            <RequestList
+              rows={rows}
+              ratedIds={ratedIds}
+              onOpen={(id) => navigate(supportRequestHref(id))}
+              onStart={() => navigate(VIEW_HREF.new)}
+            />
+          )}
         </KitRead>
       )}
       {route.view === 'new' &&
@@ -218,17 +195,35 @@ export function Support({ path }: { path: string }) {
     state: { kind: 'ready' as const },
   };
   if (route.view === 'requests') return <RecordListTemplate {...frame} list={body} />;
+  if (route.view === 'request' || route.view === 'badRequest')
+    return <RecordListTemplate {...frame} detailOnly list={null} detail={body} />;
   if (route.view === 'new') return <FlowTemplate {...frame} step={body} />;
   return <ReadingTemplate {...frame} body={body} />;
 }
 
-function RequestList({ rows, ratedIds, onOpen }: { rows: Ticket[]; ratedIds: ReadonlySet<string> | null; onOpen: (id: string) => void }) {
+function RequestList({
+  rows,
+  ratedIds,
+  onOpen,
+  onStart,
+}: {
+  rows: Ticket[];
+  ratedIds: ReadonlySet<string> | null;
+  onOpen: (id: string) => void;
+  onStart: () => void;
+}) {
   const copy = deskCopy.useCopy();
   const { timeZone } = usePreferences();
   const [filter, setFilter] = useState<StatusFilter>('all'),
     [text, setText] = useState('');
   const counts = statusCounts(rows);
   const shown = filterTickets(rows, filter, text);
+  if (rows.length === 0)
+    return (
+      <EmptyNote title={copy.t('noRequestsTitle')} action={<Button onClick={onStart}>{copy.t('startRequest')}</Button>}>
+        {copy.t('noRequestsBody')}
+      </EmptyNote>
+    );
   return (
     <section className="lt-stack" aria-label={copy.t('tabRequests')}>
       <p className="lt-hint">{copy.t('requestsIntro')}</p>

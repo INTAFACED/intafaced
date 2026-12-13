@@ -2,8 +2,6 @@ export { renderAppCss, APP_SCOPE } from './tokens.js';
 export { scaled, grouped, amountText, typeKey, type PadKey } from './amount.js';
 export { walk } from './walk.js';
 export { Icon, type IconName } from './components/icon.js';
-export { PersonMark } from './components/person-mark.js';
-export { FileChip, FileKey, SheetWord } from './components/file-parts.js';
 export {
   Shell,
   TabBar,

@@ -3,23 +3,8 @@ import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/m
 import type { ServiceAuthMode, ServiceVerifier, SupportCustomerBalances, SupportWithdrawalDestination } from '@intafaced/contracts';
 import { httpRecordHandler } from '@intafaced/contracts/procedure-http';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
-import {
-  SUPPORT_LINKED_RECORDS_READ,
-  SUPPORT_VENUE_LINKS_READ,
-  SUPPORT_VENUE_WITHDRAWALS_READ,
-  type SupportLinkedFacts,
-  type SupportLinkedRecord,
-  type SupportLinkedRecordInput,
-  type SupportVenueLink,
-} from '@intafaced/contracts/support-read-grants';
-import type {
-  UserVenueAccount,
-  UserVenueArrival,
-  UserVenueBalance,
-  UserVenueOrder,
-  UserVenueWithdrawal,
-  VenueOrderStatus,
-} from '@intafaced/venue-contracts';
+import { SUPPORT_VENUE_LINKS_READ, SUPPORT_VENUE_WITHDRAWALS_READ, type SupportVenueLink } from '@intafaced/contracts/support-read-grants';
+import type { UserVenueAccount, UserVenueArrival, UserVenueBalance } from '@intafaced/venue-contracts';
 import type { PreparedActionStore } from '../venue/prepared-action-store.js';
 import type { VenueOrderByKey } from '../venue/user-venue-door.js';
 
@@ -117,89 +102,6 @@ export async function venueLinks(
     for (const a of read.value) if (a.kind === 'deposit') credited.add(a.arrivalId);
   }
   return ids.filter((id) => credited.has(id)).map((recordId) => ({ recordId, unresolved: false }));
-}
-
-export interface SupportLinkedSource {
-  readonly venue: () => Promise<
-    SupportLinkVenue & { withdrawal(account: UserVenueAccount, nonce: string): Promise<{ readonly value: UserVenueWithdrawal | null }> }
-  >;
-  readonly store: Pick<PreparedActionStore, 'ownerSignedAccounts' | 'find'>;
-  readonly orderState: (userId: string, actionKey: string) => Promise<Pick<VenueOrderByKey, 'state' | 'order'> | null>;
-}
-
-const ORDER_STATE = {
-  pending: 'open',
-  open: 'open',
-  partially_filled: 'part_done',
-  filled: 'done',
-  canceled: 'stopped',
-  rejected: 'failed',
-  expired: 'stopped',
-} as const satisfies Record<VenueOrderStatus, SupportLinkedFacts['state']>;
-
-const orderWords = (read: { state: VenueOrderByKey['state']; order: UserVenueOrder | null }): SupportLinkedFacts['state'] =>
-  read.state === 'refused' ? 'failed' : read.order ? ORDER_STATE[read.order.status] : 'unknown';
-
-export async function linkedRecords(
-  deps: SupportLinkedSource,
-  { userId, records }: { readonly userId: string; readonly records: readonly SupportLinkedRecordInput[] },
-): Promise<SupportLinkedRecord[]> {
-  let credits: Map<string, UserVenueArrival> | null = null;
-  const deposits = async () => {
-    if (credits) return credits;
-    const venue = await deps.venue();
-    if (!venue.arrivals) throw new Error(`${venue.venue.id} keeps no record of credits`);
-    credits = new Map();
-    for (const { owner, subAccount } of await deps.store.ownerSignedAccounts(userId, venue.venue.id))
-      for (const a of (await venue.arrivals({ venueId: venue.venue.id, owner, subAccount })).value)
-        if (a.kind === 'deposit') credits.set(a.arrivalId, a);
-    return credits;
-  };
-  const factsOf = async ({ kind, recordId }: SupportLinkedRecordInput): Promise<SupportLinkedFacts | null> => {
-    if (kind === 'deposit') {
-      const credit = (await deposits()).get(recordId);
-      return credit
-        ? { at: credit.arrivedAt.toISOString(), state: 'done', asset: credit.asset, amount: formatAmount(credit.amount), side: null }
-        : null;
-    }
-    const row = await deps.store.find(userId, recordId);
-    const intent = row?.prepared.intent;
-    if (!row || row.signature === null || !intent) return null;
-    const at = row.createdAt.toISOString();
-    if (kind === 'withdrawal') {
-      if (intent.kind !== 'withdraw') return null;
-      const read = (await (await deps.venue()).withdrawal(row.prepared.account, row.prepared.nonce)).value;
-      const refused = row.lastOutcome?.definite === true && !row.lastOutcome.accepted;
-      const state = read ? ({ pending: 'open', done: 'done', failed: 'failed' } as const)[read.status] : refused ? 'failed' : 'unknown';
-      return { at, state, asset: intent.asset, amount: formatAmount(intent.amount), side: null };
-    }
-    if (intent.kind !== 'place_order') return null;
-    const read = await deps.orderState(userId, recordId);
-    if (!read || read.state === 'not_sent') return null;
-    return { at, state: orderWords(read), asset: intent.symbol, amount: formatAmount(intent.amount), side: intent.side };
-  };
-  const out: SupportLinkedRecord[] = [];
-  for (const record of records) {
-    const facts = await factsOf(record);
-    if (facts) out.push({ ...record, facts });
-  }
-  return out;
-}
-
-const linkedAnswer = httpRecordHandler(SUPPORT_LINKED_RECORDS_READ, async (deps: SupportLinkedSource, input) => ({
-  records: await linkedRecords(deps, { userId: input.userId.toLowerCase(), records: input.records }),
-}));
-
-export function registerSupportLinkedRecords(
-  app: FastifyInstance,
-  deps: Omit<SupportVenueLinksDeps, 'source'> & { readonly source: SupportLinkedSource | null },
-): void {
-  registerSupportDoor(app, {
-    record: SUPPORT_LINKED_RECORDS_READ,
-    deps: { ...deps, store: deps.source },
-    what: 'linked records read',
-    handle: (source, body) => linkedAnswer(source, body),
-  });
 }
 
 const linksAnswer = httpRecordHandler(SUPPORT_VENUE_LINKS_READ, async (deps: SupportVenueLinkSource, input) => ({

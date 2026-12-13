@@ -1,6 +1,5 @@
 import type { SupportAttachmentLimits, SupportAttachmentScanState } from '@intafaced/contracts/support-attachments';
 import type { RefusalKey } from './support-refusal';
-import { deskCopy } from './support-desk-copy';
 import { fileSizeLabel } from './support-attach';
 
 export type AttachLimitsView =
@@ -13,17 +12,8 @@ export function attachLimitsView(limits: SupportAttachmentLimits): AttachLimitsV
   return { kind: 'ready', maxBytes: limits.maxBytes, maxCount: limits.maxCount, types: limits.allowedTypes };
 }
 
-const TYPE_LABEL: Readonly<Record<string, string>> = { 'image/jpeg': 'JPG', 'image/svg+xml': 'SVG', 'text/plain': 'TXT' };
-export const fileTypeLabel = (type: string): string => TYPE_LABEL[type] ?? (type.split('/')[1] ?? type).toUpperCase();
-
 export function limitsValues(view: Extract<AttachLimitsView, { kind: 'ready' }>): { count: string; size: string; types: string } {
-  const types = view.types.map(fileTypeLabel);
-  const last = types.pop() ?? '';
-  return {
-    count: String(view.maxCount),
-    size: fileSizeLabel(view.maxBytes),
-    types: types.length ? deskCopy.t('attachTypes', { types: types.join(', '), last }) : last,
-  };
+  return { count: String(view.maxCount), size: fileSizeLabel(view.maxBytes), types: view.types.join(', ') };
 }
 
 export function precheckFile(view: AttachLimitsView | null, file: { contentType: string; byteLength: number }): RefusalKey | null {
@@ -32,6 +22,9 @@ export function precheckFile(view: AttachLimitsView | null, file: { contentType:
   if (!view.types.includes(file.contentType)) return 'refuseAttachType';
   return null;
 }
+
+export const fileOriginKey = (uploadedBy: string | null | undefined): 'attachFromSupport' | null =>
+  uploadedBy ? 'attachFromSupport' : null;
 
 export const SCAN_STATE_KEY = {
   scanning: 'scanStateScanning',

@@ -28,7 +28,6 @@ vi.mock('../session', async (original) => {
     body: 'TEST Could you send a screenshot?',
     createdAt: '2026-12-01T15:04:00.000Z',
   };
-  const operator = comment.authorId;
   const opened = {
     id: '7b0d7f1e-3c1a-4d2e-9f00-0000000000e5',
     ticketId: ticket.id,
@@ -45,22 +44,7 @@ vi.mock('../session', async (original) => {
     get: ticket,
     listComments: [comment],
     events: [opened],
-    requestTeam: [{ id: operator, name: 'Rani' }],
-    myLinkedRecords: [
-      {
-        kind: 'deposit',
-        recordId: 'TEST-1',
-        linkedAt: comment.createdAt,
-        facts: { at: '2026-12-01T14:33:00.000Z', state: 'done', asset: 'USDC', amount: '2000', side: null },
-      },
-    ],
-    ticketAttachments: [],
-    attachmentLimits: { maxBytes: 1_048_576, maxCount: 5, allowedTypes: ['image/png'], missing: null, revision: 1, updatedAt: null },
-    readAccess: { ticketId: ticket.id, grant: null, reads: [] },
-    listMine: [ticket],
-    ratedMine: [],
-    searchKb: [],
-    myTicketProperties: { status: 'ok', priority: { value: 'high' }, ticketType: { value: 'problem' } },
+    myTicketProperties: { status: 'ok', priority: { value: null }, ticketType: { value: 'problem' } },
   };
   const api = {
     canWrite: () => true,
@@ -86,46 +70,38 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const textOf = (node: Element | null | undefined) => node?.textContent ?? '';
-
-describe('a support request is the drawn screen', () => {
-  // Catches: the request page growing back what the drawing leaves out, or losing a drawn part; every piece still typechecks on its own and the journeys read single words, not the whole page.
-  it('draws the conversation, Details, Allow support to read and My requests; everything else opens from the status', async () => {
+describe('a support request on the app design system (#15110)', () => {
+  // Catches: /support/tickets/:ticketId falling back to the old kit; the journeys read its words, not the scope, the thread's sides or its one lime key.
+  it('draws the thread in the app scope: the subject and status word, your message and the team reply as bubbles, Details beside it, one lime key', async () => {
     const path = `/support/tickets/${TICKET}`;
     history.replaceState(null, '', path);
     root = createRoot(host);
     await act(async () => root.render(<Support path={path} />));
     await act(async () => undefined);
-    const scope = host.querySelector('[data-room="support-request"][data-system="app"]')!;
-    expect(textOf(scope.querySelector('h1, h2'))).toBe('TEST deposit not showing');
-    expect(textOf(scope.querySelector('[data-testid="support-status"]'))).toBe('Awaiting your reply');
-    expect(textOf(scope.querySelector('.app-msg--me'))).toContain('TEST I sent it at 14:32.');
-    const team = textOf(scope.querySelector('.app-msg[data-author="team"]'));
-    expect(team).toContain('Rani from Support');
-    expect(team).toContain('TEST Could you send a screenshot?');
-    expect(textOf(scope.querySelector('[data-testid="support-linked-record"]'))).toContain('2,000 USDC');
-    const details = scope.querySelector('[data-testid="support-detail-head"]')!;
-    expect([...details.querySelectorAll('dt')].map(textOf)).toEqual(['Status', 'Request', 'Type', 'Topic', 'Opened']);
-    expect([...scope.querySelectorAll('.app-panel h2, .app-panel h3')].map(textOf).slice(-3)).toEqual([
-      'Details',
-      'Allow support to read',
-      'My requests',
-    ]);
-    expect([...scope.querySelectorAll('.app-composer .app-key')].map(textOf)).toEqual(['Send reply']);
-    for (const undrawn of ['Priority', 'Last activity', 'Close this request', 'Check for new replies', 'Help articles'])
-      expect(textOf(scope), undrawn).not.toContain(undrawn);
-
-    await act(async () => details.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
-    const about = textOf(document.querySelector('dialog'));
-    for (const moved of ['PriorityHigh', 'Last activity', 'Close this request', 'Check for new replies'])
-      expect(about, moved).toContain(moved);
+    const scope = host.querySelector('[data-room="support-request"][data-system="app"]');
+    expect(scope).not.toBeNull();
+    expect(scope!.querySelector('h2')?.textContent).toBe('TEST deposit not showing');
+    expect(scope!.querySelector('[data-testid="support-status"]')?.textContent).toBe('Awaiting your reply');
+    const mine = scope!.querySelectorAll('.app-msg--me');
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.textContent).toContain('TEST I sent it at 14:32.');
+    const team = scope!.querySelector('.app-msg[data-author="team"]');
+    expect(team?.textContent).toContain('TEST Could you send a screenshot?');
+    const details = scope!.querySelector('[data-testid="support-detail-head"]');
+    expect(details?.textContent).toContain('Priority');
+    expect(details?.textContent).toContain('None set');
+    expect(details?.textContent).toContain('Problem');
+    const lime = scope!.querySelectorAll('.app-key--lime');
+    expect(lime).toHaveLength(1);
+    expect(lime[0]!.textContent).toBe('Review reply');
+    expect(lime[0]!.getAttribute('aria-disabled')).toBe('true');
+    expect(scope!.querySelector('.lt-button')).toBeNull();
   });
 });
 
 describe('one way to write a time on a support request (#15595)', () => {
   // Catches: the request's history writing its own date style (12/1/2026, 2:40:00 PM) beside the thread's 1 Dec, 14:40,
-  // so one panel shows two clocks; both are text, so types pass it. The drawn thread states the day once (Opened …) and
-  // writes a message on that same day as its clock alone.
+  // so one panel shows two clocks; both are text, so types pass it.
   it('writes every time on the page in the one form the thread uses', async () => {
     const path = `/support/tickets/${TICKET}`;
     history.replaceState(null, '', path);
@@ -134,8 +110,7 @@ describe('one way to write a time on a support request (#15595)', () => {
     await act(async () => undefined);
     const times = [...host.querySelectorAll('time')].map((node) => node.textContent);
     expect(times.length).toBeGreaterThan(0);
-    expect(times.every((text) => /^(\d{1,2} [A-Z][a-z]{2}, )?\d{2}:\d{2}( UTC(\+8)?)?$/.test(text ?? ''))).toBe(true);
-    expect(host.textContent).toMatch(/Opened\s*(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}), \d{2}:\d{2}/);
+    expect(times.every((text) => /^\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}( UTC(\+8)?)?$/.test(text ?? ''))).toBe(true);
     expect(host.textContent).not.toMatch(/\d{1,2}\/\d{1,2}\/\d{4}|\d:\d{2}:\d{2}|\b[AP]M\b/);
   });
 });

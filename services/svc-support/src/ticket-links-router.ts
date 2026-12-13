@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { scopedProcedure } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
-import { SUPPORT_MY_LINKED_RECORDS } from '@intafaced/contracts/support-customer-procedures';
 import {
   SUPPORT_DESK_TICKET_LINKS,
   SUPPORT_TICKET_LINK_KINDS,
@@ -28,11 +27,6 @@ export function ticketLinkProcedures(links: TicketLinks, mapError: (err: unknown
           mapError(err);
         }
       }),
-    myLinkedRecords: mountRecord(
-      SUPPORT_MY_LINKED_RECORDS,
-      ({ ctx, input }) => links.mine(ctx.principal.userId, input.ticketId),
-      supportRefusal,
-    ),
     ticketLinks: mountRecord(
       SUPPORT_DESK_TICKET_LINKS,
       ({ ctx, input }) => {

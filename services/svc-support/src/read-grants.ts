@@ -16,7 +16,6 @@ import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import {
   SUPPORT_CUSTOMER_BALANCE_READ,
-  SUPPORT_LINKED_RECORDS_READ,
   SUPPORT_READ_DESTINATIONS_MAX,
   SUPPORT_READ_LIST_MAX,
   SUPPORT_VENUE_LINKS_READ,
@@ -27,7 +26,7 @@ import { SUPPORT_DISCLOSURE_KINDS, SUPPORT_DISCLOSURE_OWNER } from '@intafaced/c
 import { identitySecretSet } from './identity-grounding-honesty.js';
 import { SupportError } from './support-service.js';
 import type { VerificationAuditRow } from './verification-checks.js';
-import type { LinkedRecordOwner, VenueLinkOwner, VenueWithdrawalOwner } from './ticket-links.js';
+import type { VenueLinkOwner, VenueWithdrawalOwner } from './ticket-links.js';
 
 const READ_GRANT_REQUIRED = 'support.read_grant_required' as const;
 const READ_WITHDRAWAL_UNLINKED = 'support.read_withdrawal_unlinked' as const;
@@ -269,26 +268,6 @@ export function createVenueWithdrawalsClient(input: { tradeUrl?: string; interna
         fetcher: (target, init) => fetch(target, { ...init, signal: AbortSignal.timeout(5_000) }),
       });
       return reply.withdrawals;
-    } catch {
-      return null;
-    }
-  };
-}
-
-export function createLinkedRecordsClient(input: { tradeUrl?: string; internalSecret: string; s2s?: S2s }): LinkedRecordOwner | null {
-  if (!input.tradeUrl || !identitySecretSet(input.internalSecret)) return null;
-  const baseUrl = input.tradeUrl;
-  const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-trade', legacySecret: input.internalSecret, s2s: input.s2s });
-  return async (ask) => {
-    try {
-      const reply = await callHttpRecord(SUPPORT_LINKED_RECORDS_READ, {
-        baseUrl,
-        input: ask,
-        sign,
-        errorOf: (path, status) => new Error(`${path} refused (${status})`),
-        fetcher: (target, init) => fetch(target, { ...init, signal: AbortSignal.timeout(5_000) }),
-      });
-      return reply.records;
     } catch {
       return null;
     }

@@ -25,7 +25,6 @@ const BY_CODE: Readonly<Record<string, RefusalKey>> = {
   'support.follow_up_invalid': 'refuseFollowUp',
   'support.kb.not_published': 'refuseArticleGone',
   'support.kb_version_unknown': 'refuseArticleGone',
-  'support.comment.terminal': 'refuseReplyClosed',
   'support.comment_cap_unset': 'refuseCommentsOff',
   'support.comment_cap_reached': 'refuseCommentCap',
   'support.comment_secret_refused': 'refuseCommentSecret',

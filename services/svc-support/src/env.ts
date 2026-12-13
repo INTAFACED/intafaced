@@ -34,7 +34,6 @@ const schema = serviceEnvSchema
       SUPPORT_ATTACHMENT_STORE: z.string().optional(),
       SUPPORT_MALWARE_SCANNER: z.string().optional(),
       SUPPORT_LOCAL_TEST_SCAN_DELAY_MS: z.string().optional(),
-      SUPPORT_LOCAL_TEST_ATTACHMENT_LIMITS: z.string().optional(),
       SUPPORT_SURVEY_CAP: supportSurveyCapEnv,
       /** How many requests one bulk change may hold. Blank is an owner value left unset: a bulk change refuses support.bulk_cap_unset and the desk says so. Never defaulted. */
       SUPPORT_BULK_CAP: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),

@@ -24,7 +24,7 @@ function matchesFilter(status: TicketStatus, filter: StatusFilter): boolean {
   return status === filter;
 }
 
-export function newestFirst<T extends { updatedAt: string }>(rows: readonly T[]): T[] {
+function newestFirst<T extends { updatedAt: string }>(rows: readonly T[]): T[] {
   const time = (row: T) => {
     const at = Date.parse(row.updatedAt);
     return Number.isNaN(at) ? -Infinity : at;
@@ -71,7 +71,24 @@ export function replyReopens(status: TicketStatus): boolean {
   return status === 'resolved';
 }
 
-export const RATING_SCORES = [1, 2, 3, 4, 5] as const;
+export type ActionReason = 'closeAlreadyClosed' | 'rateNotYet' | 'rateDone' | 'attachClosed';
+export type ActionState = { readonly available: true } | { readonly available: false; readonly reason: ActionReason };
+
+export function requestActionStates(status: TicketStatus, rated: boolean): Record<'close' | 'rate' | 'attach', ActionState> {
+  return {
+    close: status === 'closed' ? { available: false, reason: 'closeAlreadyClosed' } : { available: true },
+    rate:
+      status !== 'resolved' && status !== 'closed'
+        ? { available: false, reason: 'rateNotYet' }
+        : rated
+          ? { available: false, reason: 'rateDone' }
+          : { available: true },
+    attach: status === 'closed' ? { available: false, reason: 'attachClosed' } : { available: true },
+  };
+}
+export type RequestActionId = 'close' | 'rate' | 'attach';
+
+export const RATING_SCORES = [5, 4, 3, 2, 1] as const;
 export const RATING_NOTE_MAX = 500;
 
 export const KB_CATEGORIES = ['all', 'account', 'security', 'trading', 'money', 'general'] as const;
@@ -186,5 +203,5 @@ function fold(text: string): string {
 }
 
 export function showRatePrompt(status: TicketStatus, ratingRead: boolean, rated: boolean): boolean {
-  return ratingRead && !rated && (status === 'resolved' || status === 'closed');
+  return ratingRead && !rated && requestActionStates(status, rated).rate.available;
 }

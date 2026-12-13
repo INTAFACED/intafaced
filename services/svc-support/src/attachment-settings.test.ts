@@ -4,7 +4,6 @@ import type { Context } from '@intafaced/contracts';
 import { MemoryAttachmentStore, MemoryMalwareScanner } from './attachments.js';
 import { MemoryAttachmentSettingsBook, attachmentFingerprint } from './attachment-settings.js';
 import { MemoryStaffBook } from './desk-staff.js';
-import { openLocalTestAttachments, withTestLimits } from './local-test-attachments.js';
 import { createSupportRouter } from './router.js';
 import { MemorySupportStore } from './store.js';
 import { SupportError, SupportService } from './support-service.js';
@@ -78,19 +77,6 @@ async function refusal(run: Promise<unknown>): Promise<SupportError> {
 }
 
 describe('attachment limits', () => {
-  // Catches: the beta refusing every file because nobody set its limits, or a TEST limit standing in for a limit the desk set; the types allow null limits and no other case reads a test stack's.
-  it('#15409: a test stack’s TEST limits stand until the desk sets its own, and production refuses them', async () => {
-    const profile = { maxBytes: 10, allowedTypes: ['image/png'], maxCount: 5 };
-    const boot = { store: 'local-test-memory', scanner: 'local-test-eicar', limits: JSON.stringify(profile) };
-    const book = new MemoryAttachmentSettingsBook();
-    const read = withTestLimits(book, openLocalTestAttachments({ ...boot, appEnv: 'test' }).limits);
-    expect(await read.get()).toMatchObject({ ...profile, revision: 0 });
-    await read.set({ changes: { maxBytes: 4 }, expectedRevision: 0, by: LEAD, reason: 'smaller', at: '2026-12-13T00:00:00.000Z' });
-    expect(await read.get()).toMatchObject({ ...profile, maxBytes: 4, revision: 1 });
-    expect(() => openLocalTestAttachments({ ...boot, appEnv: 'production' })).toThrow('support.attachment_adapter_refused');
-    expect(() => openLocalTestAttachments({ ...boot, appEnv: 'test', limits: '{}' })).toThrow('must name maxBytes');
-  });
-
   it('reads blank limits as null and names the first missing piece, for a signed-in customer', async () => {
     const { customer } = await desk({ store: false, scanner: false });
     expect(await customer.attachmentLimits()).toEqual({

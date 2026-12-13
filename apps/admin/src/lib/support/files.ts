@@ -37,32 +37,20 @@ export function readTicketFiles(raw: unknown): TicketFile[] | null {
     if (
       !isRecord(row) ||
       Object.keys(row)
-        .filter((k) => k !== 'uploadedBy' && k !== 'name')
+        .filter((k) => k !== 'uploadedBy')
         .sort()
         .join(',') !== 'byteLength,contentType,createdAt,id,ownerId,scanState,ticketId'
     )
       return null;
     const { id, ticketId, ownerId, contentType, byteLength, scanState, createdAt } = row;
     const uploadedBy = row.uploadedBy ?? null;
-    const name = row.name ?? null;
-    if (!(name === null || (typeof name === 'string' && name !== ''))) return null;
     if (!isFileId(id) || !isFileId(ticketId) || !isFileId(ownerId)) return null;
     if (!(uploadedBy === null || isFileId(uploadedBy))) return null;
     if (typeof contentType !== 'string' || contentType === '') return null;
     if (typeof byteLength !== 'number' || !Number.isInteger(byteLength) || byteLength < 0) return null;
     if (typeof scanState !== 'string' || !STATES.includes(scanState)) return null;
     if (typeof createdAt !== 'string' || !Number.isFinite(Date.parse(createdAt))) return null;
-    out.push({
-      id,
-      ticketId,
-      ownerId,
-      name,
-      contentType,
-      byteLength,
-      scanState: scanState as SupportAttachmentScanState,
-      uploadedBy,
-      createdAt,
-    });
+    out.push({ id, ticketId, ownerId, contentType, byteLength, scanState: scanState as SupportAttachmentScanState, uploadedBy, createdAt });
   }
   return out;
 }

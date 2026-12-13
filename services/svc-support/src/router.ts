@@ -116,7 +116,6 @@ import {
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
   SUPPORT_LIST_COMMENTS,
-  SUPPORT_REQUEST_TEAM,
   SUPPORT_LIST_MINE,
   SUPPORT_MY_TICKET_PROPERTIES,
   SUPPORT_RATE,
@@ -154,11 +153,9 @@ export function mapError(err: unknown): never {
 
 export type DeskScopeReader = Pick<SupportService, 'deskIsRestricted' | 'listAllTicketsInScope'>;
 
-const TEAM_ROWS_MAX = 500;
-
 function attachmentWire(meta: AttachmentMeta): SupportAttachment {
-  const { id, ticketId, ownerId, name = null, contentType, byteLength, scanState, uploadedBy, createdAt } = meta;
-  return { id, ticketId, ownerId, name, contentType, byteLength, scanState, uploadedBy, createdAt };
+  const { id, ticketId, ownerId, contentType, byteLength, scanState, uploadedBy, createdAt } = meta;
+  return { id, ticketId, ownerId, contentType, byteLength, scanState, uploadedBy, createdAt };
 }
 
 const inlineSchema1 = z
@@ -891,21 +888,6 @@ export function createSupportRouter(
       SUPPORT_MY_TICKET_PROPERTIES,
       async ({ ctx, input }) => {
         return await support.myTicketProperties({ userId: ctx.principal!.userId, ticketId: input.ticketId });
-      },
-      supportRefusal,
-    ),
-
-    requestTeam: mountRecord(
-      SUPPORT_REQUEST_TEAM,
-      async ({ ctx, input }) => {
-        const own = { userId: ctx.principal.userId, ticketId: input.ticketId, limit: TEAM_ROWS_MAX };
-        const [comments, events] = await Promise.all([support.listComments(own), support.listTicketEvents(own)]);
-        return macros.publicNames([
-          ...comments.filter((row) => row.authorRole === 'operator').map((row) => row.authorId),
-          ...events
-            .filter((row) => row.actorRole === 'operator')
-            .map((row) => (row.kind === 'assigned' && row.note?.startsWith('assign:') ? row.note.slice('assign:'.length) : row.actorId)),
-        ]);
       },
       supportRefusal,
     ),

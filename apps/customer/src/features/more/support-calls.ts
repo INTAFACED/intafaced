@@ -51,15 +51,7 @@ export async function rateRequest(
 
 export async function attachFile(
   api: ApiClient,
-  input: {
-    ticketId: string;
-    userId: string | null;
-    name: string;
-    contentType: string;
-    bodyBase64: string;
-    byteLength: number;
-    clientRequestId: string;
-  },
+  input: { ticketId: string; userId: string | null; contentType: string; bodyBase64: string; byteLength: number; clientRequestId: string },
 ) {
   return plainSupportResult(
     await api.call(
@@ -69,7 +61,6 @@ export async function attachFile(
         clientRequestId: input.clientRequestId,
         contentType: input.contentType,
         bodyBase64: input.bodyBase64,
-        ...(input.name ? { name: input.name } : {}),
       },
       { accept: (row) => row.ticketId === input.ticketId && row.ownerId === input.userId && row.byteLength === input.byteLength },
     ),

@@ -3,28 +3,9 @@ import { Amount } from './figure.js';
 import { Icon, type IconName } from './icon.js';
 import type { Trend } from './row.js';
 
-export function IconKey({
-  icon,
-  label,
-  pressed,
-  off = false,
-  onPress,
-}: {
-  icon: IconName;
-  label: string;
-  pressed?: boolean;
-  off?: boolean;
-  onPress: () => void;
-}) {
+export function IconKey({ icon, label, pressed, onPress }: { icon: IconName; label: string; pressed?: boolean; onPress: () => void }) {
   return (
-    <button
-      type="button"
-      className="app-iconkey"
-      aria-label={label}
-      aria-pressed={pressed}
-      aria-disabled={off || undefined}
-      onClick={off ? undefined : onPress}
-    >
+    <button type="button" className="app-iconkey" aria-label={label} aria-pressed={pressed} onClick={onPress}>
       <Icon name={icon} small />
     </button>
   );

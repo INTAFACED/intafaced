@@ -37,19 +37,12 @@ import { createIdentityChatMail, NO_CHAT_MAIL } from './chat-email.js';
 import { eventRatingRequestSink, RatingRequestOutbox, SqlRatingRequestBook } from './rating-request.js';
 import { SqlStaffBook } from './desk-staff.js';
 import { UNCONFIGURED_ATTACHMENTS } from './attachments.js';
-import { openLocalTestAttachments, withTestLimits } from './local-test-attachments.js';
+import { openLocalTestAttachments } from './local-test-attachments.js';
 import { SupportService } from './support-service.js';
 import { PostgresSupportStore } from './store.js';
 import { createSupportRouter } from './router.js';
 import { SqlCheckBook, VerificationChecks } from './verification-checks.js';
-import {
-  createReadOwners,
-  createLinkedRecordsClient,
-  createVenueLinksClient,
-  createVenueWithdrawalsClient,
-  ReadGrants,
-  SqlReadGrantBook,
-} from './read-grants.js';
+import { createReadOwners, createVenueLinksClient, createVenueWithdrawalsClient, ReadGrants, SqlReadGrantBook } from './read-grants.js';
 import { SafetyCases, SqlSafetyBook } from './safety-cases.js';
 import { createTicketKbLoopObserver } from './ticket-kb-loop-observation.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -175,6 +168,7 @@ const connectBus = (): Promise<JetStreamEventBus | null> => {
     });
   return connecting;
 };
+const attachmentSettings = new SqlAttachmentSettingsBook(sql);
 const ratingRequests = new RatingRequestOutbox(new SqlRatingRequestBook(sql), async () => {
   const connected = await connectBus();
   return connected ? eventRatingRequestSink(connected) : null;
@@ -190,9 +184,7 @@ const testAttachments = openLocalTestAttachments({
   store: env.SUPPORT_ATTACHMENT_STORE,
   scanner: env.SUPPORT_MALWARE_SCANNER,
   scanDelayMs: env.SUPPORT_LOCAL_TEST_SCAN_DELAY_MS,
-  limits: env.SUPPORT_LOCAL_TEST_ATTACHMENT_LIMITS,
 });
-const attachmentSettings = withTestLimits(new SqlAttachmentSettingsBook(sql), testAttachments.limits);
 const staffBook = new SqlStaffBook(sql);
 const groupBook = new SqlGroupBook(sql);
 const support = new SupportService(
@@ -281,9 +273,6 @@ const links = new TicketLinks(
   env.LEDGER_CUSTODY_LAYER === 'off' ? (venueWithdrawals ?? (async () => null)) : null,
   env.LEDGER_CUSTODY_LAYER === 'off'
     ? (createVenueLinksClient({ tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }) ?? (async () => null))
-    : null,
-  env.LEDGER_CUSTODY_LAYER === 'off'
-    ? createLinkedRecordsClient({ tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey })
     : null,
 );
 support.useRecoveryLinks(() => links.recoveryTickets());

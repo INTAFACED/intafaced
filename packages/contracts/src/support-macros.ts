@@ -41,11 +41,6 @@ export function fillSupportMacro(body: string, values: Readonly<Record<SupportMa
 
 export const SUPPORT_MACRO_BODY_MAX = 5_000;
 export const SUPPORT_SIGNATURE_MAX = 500;
-export const SUPPORT_PUBLIC_NAME_MAX = 40;
-export const supportRequestTeamSchema = z.array(
-  z.object({ id: z.string().guid(), name: z.string().min(1).max(SUPPORT_PUBLIC_NAME_MAX) }).strict(),
-);
-const PUBLIC_NAME = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N} .'’-]*[\p{L}\p{M}\p{N}.])?$/u;
 export const SUPPORT_SHORTCODE_MAX = 40;
 
 const title = z.string().trim().min(1).max(80);
@@ -91,14 +86,12 @@ export type SupportMacroApplied = z.infer<typeof supportMacroAppliedSchema>;
 
 export const supportSignatureSchema = z.object({
   signature: z.string().min(1).max(SUPPORT_SIGNATURE_MAX).nullable(),
-  publicName: z.string().min(1).max(SUPPORT_PUBLIC_NAME_MAX).nullable().default(null),
   revision: z.number().int().nonnegative(),
 });
 export type SupportSignature = z.infer<typeof supportSignatureSchema>;
 
 export const supportSignatureSetInputSchema = z.object({
   signature: z.string().trim().min(1).max(SUPPORT_SIGNATURE_MAX),
-  publicName: z.string().min(1).max(SUPPORT_PUBLIC_NAME_MAX).regex(PUBLIC_NAME).nullable().optional(),
   expectedRevision: z.number().int().nonnegative(),
 });
 export type SupportSignatureSetInput = z.infer<typeof supportSignatureSetInputSchema>;

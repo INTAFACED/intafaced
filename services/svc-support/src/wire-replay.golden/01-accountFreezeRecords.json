@@ -229,16 +229,6 @@
       "path": "get",
       "type": "query",
       "caller": "scope"
-    },
-    {
-      "path": "myLinkedRecords",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "requestTeam",
-      "type": "query",
-      "caller": "scope"
     }
   ],
   "inputs": {
@@ -413,12 +403,6 @@
       "ticketId": "33333333-3333-4333-8333-333333333333"
     },
     "get": {
-      "ticketId": "33333333-3333-4333-8333-333333333333"
-    },
-    "myLinkedRecords": {
-      "ticketId": "33333333-3333-4333-8333-333333333333"
-    },
-    "requestTeam": {
       "ticketId": "33333333-3333-4333-8333-333333333333"
     }
   },
@@ -4142,166 +4126,6 @@
     "/ready after ops": {
       "status": 200,
       "body": "{\"ready\":true,\"stage\":\"4-audited-grounded-desk\",\"canSettle\":false,\"store\":{\"status\":\"configured\",\"code\":\"support.store_unprobed\"},\"accountStateSource\":\"svc-identity\",\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"deskStandalone\":true,\"identityGroundingWired\":false,\"identitySecretSet\":true,\"identityGroundingRefuse\":null,\"identity\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"ticketKbLoopObservedInLiveCompose\":false,\"lastTicketCreateAtMs\":\"<ms>\",\"lastKbSearchAtMs\":\"<ms>\",\"lastKbGetAtMs\":\"<ms>\"}"
-    },
-    "myLinkedRecords valid anon": {
-      "status": 401,
-      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords valid customer": {
-      "status": 404,
-      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords valid ops": {
-      "status": 404,
-      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords valid none": {
-      "status": 403,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
-    },
-    "myLinkedRecords absent anon": {
-      "status": 401,
-      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords absent customer": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords absent ops": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords absent none": {
-      "status": 403,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
-    },
-    "myLinkedRecords wrong-type anon": {
-      "status": 401,
-      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords wrong-type customer": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords wrong-type ops": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords wrong-type none": {
-      "status": 403,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
-    },
-    "myLinkedRecords empty anon": {
-      "status": 401,
-      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords empty customer": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"ticketId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords empty ops": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"ticketId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords empty none": {
-      "status": 403,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
-    },
-    "myLinkedRecords extra-key anon": {
-      "status": 401,
-      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords extra-key customer": {
-      "status": 404,
-      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords extra-key ops": {
-      "status": 404,
-      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
-    },
-    "myLinkedRecords extra-key none": {
-      "status": 403,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
-    },
-    "requestTeam valid anon": {
-      "status": 401,
-      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam valid customer": {
-      "status": 404,
-      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam valid ops": {
-      "status": 404,
-      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam valid none": {
-      "status": 403,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"requestTeam\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
-    },
-    "requestTeam absent anon": {
-      "status": 401,
-      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam absent customer": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam absent ops": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam absent none": {
-      "status": 403,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"requestTeam\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
-    },
-    "requestTeam wrong-type anon": {
-      "status": 401,
-      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam wrong-type customer": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam wrong-type ops": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam wrong-type none": {
-      "status": 403,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"requestTeam\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
-    },
-    "requestTeam empty anon": {
-      "status": 401,
-      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam empty customer": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"ticketId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam empty ops": {
-      "status": 400,
-      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"ticketId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam empty none": {
-      "status": 403,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"requestTeam\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
-    },
-    "requestTeam extra-key anon": {
-      "status": 401,
-      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam extra-key customer": {
-      "status": 404,
-      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam extra-key ops": {
-      "status": 404,
-      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
-    },
-    "requestTeam extra-key none": {
-      "status": 403,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"requestTeam\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     }
   }
 }

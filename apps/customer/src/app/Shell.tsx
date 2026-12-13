@@ -57,11 +57,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   const tab = appTab(door, path);
   const parent = tab === 'money' ? 'money' : tab === 'account' ? 'account' : 'home';
   const root = Object.values(APP_LINKS).includes(path.split(/[?#]/)[0] ?? path);
-  const back = root
-    ? undefined
-    : path.startsWith('/support/')
-      ? { href: '/help', label: t('Back to Help') }
-      : { href: APP_LINKS[parent], label: t(PARENT_BACK[parent]) };
+  const back = root ? undefined : { href: APP_LINKS[parent], label: t(PARENT_BACK[parent]) };
   const body = (
     <>
       {logoutNote === 'not-confirmed' && (
