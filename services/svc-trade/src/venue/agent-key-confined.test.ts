@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { router } from '@intafaced/contracts/trpc';
@@ -25,6 +25,14 @@ import { profitLockRouter } from './profit-lock-router.js';
 import { attachProtectionRoutes } from './protections-rest.js';
 import { attachSpotConditionalRoutes } from './spot-conditionals-rest.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './user-venue-rest.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'agent-key-confined-test-edge-secret-0123456789';
 const BOOT_EDGE_SECRET = 'test-only-edge-principal-secret-0123456789';
@@ -42,7 +50,7 @@ const session = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const apiKey = (kid = KEY) => ({ ...session, kid }) as Principal;
 
@@ -232,7 +240,7 @@ const REFUSED_REQUESTS = [
 describe('single default-deny confinement gate for REST and tRPC (J-agents-21 #9)', () => {
   it('refuses auth.scope_denied on every REST route and tRPC procedure except POST /api/v1/venue/agent/orders, before any handler runs', async () => {
     const connections = new InMemoryAgentConnectionStore();
-    await connections.connectOnce({ keyId: KEY, userId: USER, accountId: ACCOUNT, createdAt: new Date(), endedAt: null });
+    await connections.connectOnce({ keyId: KEY, userId: USER, accountId: ACCOUNT, createdAt: new Date(TEST_NOW_MS), endedAt: null });
     const asked: Principal[] = [];
     const { app: server, calls } = await mount(async (p) => {
       asked.push(p);
@@ -297,7 +305,7 @@ describe('single default-deny confinement gate for REST and tRPC (J-agents-21 #9
 
   it('admits an unconfined API key and a person session on REST and tRPC; a session never queries the connection store', async () => {
     const connections = new InMemoryAgentConnectionStore();
-    await connections.connectOnce({ keyId: KEY, userId: USER, accountId: ACCOUNT, createdAt: new Date(), endedAt: null });
+    await connections.connectOnce({ keyId: KEY, userId: USER, accountId: ACCOUNT, createdAt: new Date(TEST_NOW_MS), endedAt: null });
     let asked = 0;
     const { app: server, calls } = await mount(async (p) => {
       asked += 1;

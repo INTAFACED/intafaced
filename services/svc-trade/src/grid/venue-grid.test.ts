@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 import { keccak256, toHex, type TypedDataDefinition } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -18,6 +18,14 @@ import { gridTrpcError } from './router.js';
 import { gridClientOrderId } from './types.js';
 import { InMemoryVenueGridStore } from './venue-grid-store.js';
 import { WITHDRAW_REFUSED, VenueGrid, gridAgentKey, pairProfit } from './venue-grid.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-11111111c514';
@@ -28,7 +36,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'full',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue grid')));
 const owner = wallet.address.toLowerCase();
@@ -149,7 +157,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
       walletConnection: connection,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     } as never);
     freeze = new MemoryFreezeRead();
     grid = new VenueGrid({
@@ -160,7 +168,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
       keySeed: SEED,
       liveTier: async () => 'full',
       freeze,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     for (const [who, asset, amount] of [
       [owner, 'USDC', '1000'],
@@ -336,7 +344,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
         approverId: 'TEST fixture approval',
         executorId: 'TEST fixture',
         reason: 'TEST fixture routing stop',
-        recordedAt: new Date(),
+        recordedAt: new Date(TEST_NOW_MS),
       }),
     ).toBe('written');
     await grid.tickAll();
@@ -521,7 +529,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
         builderFee: a(builderFee),
         feeAsset,
         realisedPnl: null,
-        filledAt: new Date(),
+        filledAt: new Date(TEST_NOW_MS),
       }) as const;
     const m = { baseAsset: 'X', quoteAsset: 'USDC' };
     expect(

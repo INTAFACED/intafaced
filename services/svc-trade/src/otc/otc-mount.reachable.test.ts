@@ -3,7 +3,7 @@ import { tradeLedgerOver } from '../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { TRADE_OTC_SETTLE } from '@intafaced/contracts/trade-otc-procedures';
 import { type Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -14,6 +14,14 @@ import type { TradeService } from '../spot/trade-service.js';
 import { FixedOtcStake } from './stake-source.js';
 import { UNPUBLISHED_OTC_DESK_LAW, type OtcDeskLaw } from './desk-law.js';
 import { createConfigOtcMidSource, createObservedOtcMidSource } from './mid-source.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-trade-otc-mount-reachability-edge-secret-long';
 const USER = '00000000-0000-4000-8000-000000000001';
@@ -50,7 +58,7 @@ function principal(userId = USER, scopes: Principal['scopes'] = ['trade:read', '
     scopes,
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 

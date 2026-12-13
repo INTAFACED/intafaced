@@ -1,11 +1,19 @@
 import type { Principal } from '@intafaced/auth';
 import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { CopyService } from '../controls/test-admission.js';
 import type { LookupLeaderFillPort } from './copy-service.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { copyOwnerDay, parseCopyMinInvestment, parseCopyOwnerDay, parseCopySizingMode } from './follow-rules.js';
 import { copySkipReasonFor } from './skip-log.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const FOLLOWER = '00000000-0000-4000-8000-0000000002f1';
 const LEADER = '00000000-0000-4000-8000-0000000002c1';
@@ -276,6 +284,8 @@ describe('most per contract and most per day (CB-copy-06)', () => {
     expect(day.next.toISOString()).toBe('2026-11-13T16:00:00.000Z');
     const west = copyOwnerDay(parseCopyOwnerDay('-300'), new Date('2026-11-13T03:00:00.000Z'));
     expect(west.start.toISOString()).toBe('2026-11-12T05:00:00.000Z');
-    expect(() => copyOwnerDay(parseCopyOwnerDay(''), new Date())).toThrow(expect.objectContaining({ code: 'trade.copy_day_not_set' }));
+    expect(() => copyOwnerDay(parseCopyOwnerDay(''), new Date(TEST_NOW_MS))).toThrow(
+      expect.objectContaining({ code: 'trade.copy_day_not_set' }),
+    );
   });
 });
