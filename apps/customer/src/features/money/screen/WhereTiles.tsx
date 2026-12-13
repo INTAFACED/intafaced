@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Panel, Split } from '@intafaced/ui/app';
+import { BentoGrid, BentoTile, Panel, Split } from '@intafaced/ui/app';
 import type { PartnerWithdrawable } from '..';
 import { Shown } from './money-parts';
 import { collateralPar, type Standing } from './standing';
@@ -136,15 +136,17 @@ export function WhereTiles({
       })
     : [];
   return (
-    <section aria-label={t('Tiles label')} data-testid="assets-tiles">
-      <Panel>
-        <dl className="app-figs app-moneytiles" data-count={3}>
-          {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
-            <TileFace key={key} id={key} tile={tiles[key]} reading={reading[key]} sentence={sentence[key]} hidden={hidden} t={t} />
-          ))}
-        </dl>
-        {shares.length > 1 ? <Split label={t('Tiles label')} parts={shares} /> : null}
-      </Panel>
+    <section aria-label={t('Tiles label')} data-testid="assets-tiles" className="app-grid">
+      <BentoGrid cols={3} label={t('Tiles label')}>
+        {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
+          <TileFace key={key} id={key} tile={tiles[key]} reading={reading[key]} sentence={sentence[key]} hidden={hidden} t={t} />
+        ))}
+      </BentoGrid>
+      {shares.length > 1 ? (
+        <Panel>
+          <Split label={t('Tiles label')} parts={shares} />
+        </Panel>
+      ) : null}
     </section>
   );
 }
@@ -171,26 +173,24 @@ function TileFace({
   hidden: boolean;
   t: T;
 }) {
+  const hasFigure = !reading && tile.known && tile.any && tile.valueUsd !== null;
+  const value = hasFigure ? <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} /> : null;
+  const meta =
+    reading || !tile.known
+      ? reading
+        ? t('Tile reading')
+        : t(NOT_KNOWN[id])
+      : tile.any && tile.valueUsd === null
+        ? `${t('Tile no price')} ${sentence}`
+        : `${sentence}${tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : ''}`;
   return (
-    <div data-testid="assets-tile" data-tile={id} data-value-usd={tile.valueUsd ?? ''}>
-      <dt>{t(TILE_TITLE[id])}</dt>
-      {reading || !tile.known ? (
-        <dd className="app-pline">{reading ? t('Tile reading') : t(NOT_KNOWN[id])}</dd>
-      ) : (
-        <>
-          {!tile.any ? null : tile.valueUsd === null ? (
-            <dd className="app-pline">{t('Tile no price')}</dd>
-          ) : (
-            <dd className="app-num app-mask">
-              <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} />
-            </dd>
-          )}
-          <dd className="app-pline">
-            {sentence}
-            {tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : null}
-          </dd>
-        </>
-      )}
-    </div>
+    <BentoTile
+      testId="assets-tile"
+      marks={{ 'data-tile': id, 'data-value-usd': tile.valueUsd ?? '' }}
+      label={t(TILE_TITLE[id])}
+      value={value}
+      meta={meta}
+      masked={hasFigure}
+    />
   );
 }

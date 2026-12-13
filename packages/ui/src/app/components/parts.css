@@ -648,7 +648,7 @@
 /* ── quick actions: the lime cell is the screen's one key ── */
 .app-actions {
   display: grid;
-  grid-template-columns: repeat(var(--app-n, 4), 1fr);
+  grid-template-columns: repeat(var(--app-n, 4), minmax(0, 1fr));
 }
 .app-act {
   display: grid;
@@ -724,7 +724,7 @@
   background: var(--app-key-hover);
 }
 .app-act--danger {
-  color: var(--app-down);
+  color: var(--app-text-1);
 }
 .app-act--danger .app-act__disc {
   background: var(--app-danger-orb);
@@ -1543,6 +1543,8 @@ html[data-app-sheet='open'] {
   justify-items: center;
   text-align: center;
   gap: var(--app-sp-3);
+  min-inline-size: 0;
+  overflow: hidden;
   padding: var(--app-sp-5) var(--app-pad) var(--app-sp-4);
   border-radius: var(--app-r-panel);
   background-image:
@@ -1553,12 +1555,17 @@ html[data-app-sheet='open'] {
   background-position: center;
 }
 .app-studio__stage {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
   block-size: var(--app-studio-art);
+  overflow: hidden;
 }
 .app-studio__art {
-  block-size: 100%;
+  block-size: var(--app-studio-art);
+  max-block-size: 100%;
+  max-inline-size: 100%;
   inline-size: auto;
   object-fit: contain;
   display: block;
@@ -1601,6 +1608,7 @@ html[data-app-sheet='open'] {
   display: grid;
   align-content: space-between;
   gap: var(--app-sp-2);
+  min-inline-size: 0;
   min-block-size: var(--app-bento-min);
   padding: var(--app-pad);
   border: 0;
@@ -1638,10 +1646,13 @@ html[data-app-sheet='open'] {
   color: var(--app-text-2);
 }
 .app-bento__value {
+  min-inline-size: 0;
   font-size: var(--app-t-title);
   line-height: var(--app-lh-title);
   font-weight: var(--app-w-title);
   letter-spacing: var(--app-track-hero);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .app-bento__visual {
   display: block;
@@ -1656,7 +1667,8 @@ html[data-app-sheet='open'] {
   .app-studio {
     padding-block: var(--app-sp-6) var(--app-sp-5);
   }
-  .app-studio__stage {
+  .app-studio__stage,
+  .app-studio__art {
     block-size: var(--app-studio-art-l);
   }
   .app-bento--3 {
@@ -1687,5 +1699,8 @@ html[data-app-sheet='open'] {
 @media (max-width: 1023.98px) {
   .app-only-laptop {
     display: none;
+  }
+  .app-bento--3 > .app-bento__tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
