@@ -151,12 +151,7 @@ function OfferBody({
       <summary className="app-link">{t('more')}</summary>
       <DetailLines
         values={[
-          [
-            payCopy.t('offer'),
-            <span lang="zxx" title={offer.id}>
-              {shortReference(offer.id)}
-            </span>,
-          ],
+          [payCopy.t('offer'), <span lang="zxx">{shortReference(offer.id)}</span>],
           [
             payCopy.t('assetLimits'),
             <span data-testid="p2p-offer-asset-limits">

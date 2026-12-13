@@ -1,17 +1,13 @@
 import type { P2pDelistReason } from '@intafaced/contracts/p2p-delist';
-import { useReducer, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../../shared/api';
-import { uiCopy } from '../../../shared/ui-copy';
 import { navigate } from '../../../app/location';
 import { held, useResource } from '../../../shared/resource';
 import { useJournalRestore } from '../../../shared/journal-restore';
 import { useLifetime } from '../../../shared/lifetime';
 import { keyOf } from '../../../shared/object-key';
-import { useInterval } from '../../../shared/outside';
 import { useSettledRead } from '../../../shared/settled-read';
 import { ChooseField, Icon, Key, TextField } from '@intafaced/ui/app';
-import { Button } from '@intafaced/ui/lit';
-import { Dialog } from '@intafaced/ui/lit/templates';
 import { num } from '../../../data';
 import { DetailLines } from '../p2p-app/parts';
 import { boardCopy } from '../p2p-board/board-copy';
@@ -24,6 +20,7 @@ import { p2pDepth } from './p2p-depth-copy';
 import { TraderName, useTraders } from './Trader';
 import { P2PEligibilityPanel, StaySafe } from './Eligibility';
 import { TakeSettlementNotice } from './Settlement';
+import { TakeReviewDialog } from './TakeReview';
 import { StepUpConfirm } from '../../money';
 import { ContractEscrowChoice, useContractEscrowChoice } from './ContractEscrow';
 import { WalletProvider } from '../../protocol';
@@ -42,7 +39,6 @@ import {
   type TakeFailure,
   type TakeRequest,
 } from './p2p-model';
-import { localeTime } from '@intafaced/i18n/display';
 
 type CopyT = ReturnType<typeof p2pDepth.useCopy>['t'];
 
@@ -309,49 +305,6 @@ export function TakeReviewDetails({
 
 const FIAT_TEXT = /^\d{1,18}(\.\d{1,18})?$/;
 
-const clock = (at: Date) => localeTime(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-function QuoteCountdown({
-  endsAt,
-  renewing,
-  onRenew,
-  now = () => Date.now(),
-  children,
-}: {
-  endsAt: string;
-  renewing: boolean;
-  onRenew: () => void;
-  now?: () => number;
-  children: (ended: boolean) => ReactNode;
-}) {
-  const { t } = p2pDepth.useCopy();
-  const end = new Date(endsAt);
-  const [, tick] = useReducer((n: number) => n + 1, 0);
-  useInterval(tick, 1000);
-  const left = Math.max(0, end.getTime() - now());
-  const ended = left <= 0;
-  const seconds = Math.ceil(left / 1000);
-  return (
-    <>
-      <div role="timer" aria-live="off" data-testid="take-quote-countdown" data-ended={ended}>
-        {ended ? (
-          <p role="status">
-            {t('quoteEnded', { time: clock(end) })}{' '}
-            <Button type="button" tone="secondary" disabled={renewing} onClick={onRenew} data-testid="take-quote-renew">
-              {renewing ? t('quoteLocking') : t('quoteRenew')}
-            </Button>
-          </p>
-        ) : (
-          <p className="lt-hint">
-            {t('quoteHeld', { left: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`, time: clock(end) })}
-          </p>
-        )}
-      </div>
-      {children(ended)}
-    </>
-  );
-}
-
 type TakeProps = {
   offer: Offer;
   pay: PersonalPayApi;
@@ -609,9 +562,9 @@ function TakeOfferForm({ offer, pay, userId, lines, more }: TakeProps) {
                     reviewed: num.exact(placedQuotePrice.current ?? placed.trade.price),
                   })}
           </p>
-          <Button tone="primary" onClick={() => goToOrder(placed.trade)} data-testid="take-open-order">
+          <Key variant="line" onPress={() => goToOrder(placed.trade)} data-testid="take-open-order">
             {t('takeOpenOrder')}
-          </Button>
+          </Key>
         </div>
       </section>
     );
@@ -791,77 +744,64 @@ function TakeOfferForm({ offer, pay, userId, lines, more }: TakeProps) {
         </div>
       </form>
       {review ? (
-        <Dialog
-          closeLabel={uiCopy.t('closeDialog')}
-          title={t('takeReviewTitle')}
-          onClose={() => {
-            if (!busy) closeReview();
-          }}
+        <TakeReviewDialog
+          busy={busy}
+          onClose={closeReview}
+          endsAt={review.quote.reservationExpiresAt}
+          renewing={locking}
+          onRenew={() => void lockAndReview(review.request)}
+          onConfirm={coveredUntil ? () => void confirm() : null}
+          intro={
+            <>
+              <p className="lt-hint">
+                {t(takerRole(offer) === 'buyer' ? 'takeLeadBuy' : 'takeLeadSell', {
+                  amount: num.exact(review.quote.amount),
+                  asset: offer.asset,
+                })}
+              </p>
+              <p className="lt-hint" data-testid="take-review-escrow">
+                {escrowCopy.t('escrowType')}:{' '}
+                {escrowChoice.kind === 'contract'
+                  ? `${escrowCopy.t('escrowContract')} · ${escrowCopy.t('escrowWallet', { address: escrowChoice.buyerWallet })}`
+                  : escrowCopy.t('escrowLedger')}
+              </p>
+              <TakeReviewDetails
+                offer={offer}
+                quote={review.quote}
+                methodLabel={methodLabel(review.request.method)}
+                counterparty={<TraderName record={traders[offer.makerId.toLowerCase()] ?? null} />}
+              />
+            </>
+          }
         >
-          <div className="lt-stack" data-testid="take-review-dialog">
-            <p className="lt-hint">
-              {t(takerRole(offer) === 'buyer' ? 'takeLeadBuy' : 'takeLeadSell', {
-                amount: num.exact(review.quote.amount),
-                asset: offer.asset,
-              })}
-            </p>
-            <p className="lt-hint" data-testid="take-review-escrow">
-              {escrowCopy.t('escrowType')}:{' '}
-              {escrowChoice.kind === 'contract'
-                ? `${escrowCopy.t('escrowContract')} · ${escrowCopy.t('escrowWallet', { address: escrowChoice.buyerWallet })}`
-                : escrowCopy.t('escrowLedger')}
-            </p>
-            <TakeReviewDetails
-              offer={offer}
-              quote={review.quote}
-              methodLabel={methodLabel(review.request.method)}
-              counterparty={<TraderName record={traders[offer.makerId.toLowerCase()] ?? null} />}
-            />
-            <QuoteCountdown
-              endsAt={review.quote.reservationExpiresAt}
-              renewing={locking}
-              onRenew={() => void lockAndReview(review.request)}
-            >
-              {(ended) => (
+          {(ended) => (
+            <>
+              {outcome && !outcome.ok ? <TakeFailureNote failure={outcome} context="take" /> : null}
+              {lockFailure ? <TakeFailureNote failure={lockFailure} context="quote" /> : null}
+              {coveredUntil ? (
+                <p className="lt-hint" data-testid="take-step-up-covered">
+                  {t('takeStepUpConfirmed', { time: formatDateTime(coveredUntil, requestedLocale)?.short ?? coveredUntil })}
+                </p>
+              ) : confirmedUntil === null ? (
                 <>
-                  {outcome && !outcome.ok ? <TakeFailureNote failure={outcome} context="take" /> : null}
-                  {lockFailure ? <TakeFailureNote failure={lockFailure} context="quote" /> : null}
-                  {coveredUntil ? (
-                    <p className="lt-hint" data-testid="take-step-up-covered">
-                      {t('takeStepUpConfirmed', { time: formatDateTime(coveredUntil, requestedLocale)?.short ?? coveredUntil })}
-                    </p>
-                  ) : confirmedUntil === null ? (
-                    <>
-                      {busy ? <p className="lt-hint">{t('takePlacing')}</p> : null}
-                      <StepUpConfirm
-                        request={() => stepUpRequest(review)}
-                        words={{
-                          why: t('takeStepUpWhy'),
-                          code: t('takeStepUpCode'),
-                          codeHint: t('takeStepUpCodeHint'),
-                          codeShort: t('takeStepUpCodeShort'),
-                          noFactor: t('takeStepUpNoFactor'),
-                        }}
-                        disabled={busy || ended}
-                        onApproved={(approval) => void confirm(approval)}
-                      />
-                    </>
-                  ) : null}
-                  <div className="lt-actions">
-                    <Button tone="quiet" disabled={busy} onClick={closeReview}>
-                      {t('takeBack')}
-                    </Button>
-                    {coveredUntil ? (
-                      <Button tone="primary" disabled={busy || ended} onClick={() => void confirm()} data-testid="take-confirm">
-                        {busy ? t('takePlacing') : t('takeConfirm')}
-                      </Button>
-                    ) : null}
-                  </div>
+                  {busy ? <p className="lt-hint">{t('takePlacing')}</p> : null}
+                  <StepUpConfirm
+                    request={() => stepUpRequest(review)}
+                    words={{
+                      why: t('takeStepUpWhy'),
+                      code: t('takeStepUpCode'),
+                      codeHint: t('takeStepUpCodeHint'),
+                      codeShort: t('takeStepUpCodeShort'),
+                      noFactor: t('takeStepUpNoFactor'),
+                    }}
+                    disabled={busy || ended}
+                    onApproved={(approval) => void confirm(approval)}
+                  />
                 </>
-              )}
-            </QuoteCountdown>
-          </div>
-        </Dialog>
+              ) : null}
+            </>
+          )}
+        </TakeReviewDialog>
       ) : null}
     </section>
   );

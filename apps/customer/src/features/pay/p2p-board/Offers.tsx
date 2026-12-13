@@ -43,7 +43,7 @@ import { fiatLimits, initials, methodNames, personName, priceNow, useArrival, us
 const CREATE_OFFER = '/uc/ad/create';
 const BOARD_ASSETS = ['USDC', 'USDT'];
 const LAPTOP = '(min-width: 1024px)';
-const BLANK = '—';
+const BLANK = '–';
 
 export type Arrival = { query: BoardQuery; makerId?: string; offerId: string | null };
 
