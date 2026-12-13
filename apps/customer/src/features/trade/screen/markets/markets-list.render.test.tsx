@@ -2,10 +2,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Entry } from './select';
 
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
   return { ...real, useSparklines: () => ({ status: 'empty' }), useVenueDays: () => ({ status: 'empty' }) };
