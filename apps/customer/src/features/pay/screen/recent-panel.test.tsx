@@ -2,11 +2,6 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityItem, Loadable, ActivityFeed } from './deps';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const answer = vi.hoisted(() => ({ value: { status: 'loading' } as unknown }));
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
