@@ -50,7 +50,7 @@ const markup = `
     <div class="pd-box" data-testid="panel-box"></div>
     <div data-panel="chart"><canvas data-testid="chart-canvas"></canvas></div>
     <table class="lt-table"><thead><tr><th data-testid="table-head">A</th></tr></thead><tbody><tr><td data-testid="table-cell">1</td></tr></tbody></table>
-    <span data-testid="equity" style="line-height: 1.5rem"><span class="pd-roll" style="--pd-roll: 7" data-testid="equity-digit">7</span></span>
+    <span data-testid="equity" style="line-height: 1.3125rem"><span class="pd-roll" style="--pd-roll: 7" data-testid="equity-digit">7</span></span>
   </div>`;
 
 async function deskPage(browser, reducedMotion) {
@@ -187,9 +187,7 @@ test.describe('the desk moves as the redesign does', () => {
       .locator('.pd .lo-switch-row')
       .first()
       .evaluate((el) => el.setAttribute('aria-checked', 'true'));
-    await expect
-      .poll(() => deskKnob.evaluate((el) => el.getBoundingClientRect().x), { timeout: 2000 })
-      .toBeCloseTo(before.x + 1.1429 * ROOT_PX, 0);
+    await expect.poll(() => deskKnob.evaluate((el) => el.getBoundingClientRect().x), { timeout: 2000 }).toBeCloseTo(before.x + 16, 0);
     expect(await deskKnob.evaluate((el) => getComputedStyle(el).insetInlineStart)).toBe(before.inset);
   });
 

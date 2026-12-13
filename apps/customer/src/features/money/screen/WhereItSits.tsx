@@ -129,8 +129,12 @@ function Sources({
         closeLabel={t('Partner withdraw close')}
         testId="partner-withdraw-sheet"
       >
-        <PartnerHolds />
-        <PartnerSend />
+        {withdrawOpen ? (
+          <>
+            <PartnerHolds />
+            <PartnerSend />
+          </>
+        ) : null}
       </Sheet>
       {moving ? <MoveMoneySheet start={moving} at={onLeaveMove ? moveAt : undefined} onClose={closeMove} /> : null}
     </div>
@@ -204,7 +208,7 @@ function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) => void; 
   );
 }
 
-const SPLIT_NAME = { wallet: 'Split wallet', venue: 'Split venue', partner: 'Split partner' } as const;
+const SPLIT_NAME = { wallet: 'Split wallet', venue: 'Split venue', partner: 'Split partner', moving: 'Split moving' } as const;
 
 function TotalSplit({ standing, hidden, t }: { standing: Standing; hidden: boolean; t: T }) {
   const total = standing.totalUsd === null ? 0n : parseAmount(standing.totalUsd);
@@ -298,7 +302,7 @@ function Read({
   const { displayCurrency, hideBalances, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
   const network = networkLabel(chainId).name;
-  const { wallet, venue, partner, standing, pricesFailed, prices } = useStanding(
+  const { wallet, venue, partner, withdrawals, standing, pricesFailed, prices } = useStanding(
     owner,
     chainId,
     { network, venue: status.venue.displayName, venueTest: status.test, deposit: status.deposit ?? null },
@@ -379,7 +383,7 @@ function Read({
       ) : null}
       <Col span={4} stack>
         <WalletCard owner={owner} read={wallet} valued={part('wallet')} hidden={hideBalances} t={t} />
-        <WhereSide owner={owner} deposits={deposits} t={t} />
+        <WhereSide owner={owner} deposits={deposits} withdrawals={withdrawals} t={t} />
         {isHiddenPath('/money/pnl') ? null : (
           <Panel>
             <Rows>
@@ -410,6 +414,7 @@ function Read({
           wallet={wallet}
           partner={partnerWithdrawable}
           deposits={deposits}
+          withdrawals={withdrawals}
           hidden={hideBalances}
           t={t}
         />
@@ -604,7 +609,12 @@ function SpendingCard({
   );
 }
 
-const TOTAL_PART = { wallet: 'Total part wallet', venue: 'Total part venue', partner: 'Total part partner' } as const;
+const TOTAL_PART = {
+  wallet: 'Total part wallet',
+  venue: 'Total part venue',
+  partner: 'Total part partner',
+  moving: 'Total part moving',
+} as const;
 
 function totalLine(standing: Standing, t: T): string {
   const names = standing.parts.map((p) =>

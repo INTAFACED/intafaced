@@ -5,6 +5,7 @@ import {
   type EmbeddedWalletPasskey,
   type ProtocolEmbeddedWalletProvider,
   type ProtocolEmbeddedWalletRecord,
+  type ProtocolEmbeddedWalletStatus,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import type { ApiResult } from '../../../shared/api';
 import { useTimeout } from '../../../shared/outside';
@@ -95,7 +96,7 @@ export function useEmbeddedWallet() {
   const { api, userId } = useSession();
   const embedded = useMemo(() => createEmbeddedWalletApi(api), [api]);
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
-  const status = useResource(
+  const status = useResource<ProtocolEmbeddedWalletStatus>(
     (signal) =>
       userId
         ? embedded.status(signal)

@@ -33,7 +33,7 @@ import {
 import { assertDatedFuturesTradable, DATED_FUTURES_EXPIRED } from './dated-futures.js';
 import type { DatedSettlementRestingOrderFailure, DatedSettlementRestingOrdersCancelResult } from './dated-futures-settlement.js';
 import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
-import { futuresOrderApplyCall, futuresOrderHoldCall, futuresOrderReleaseCall } from './margin-recipe-calls.js';
+import { futuresOrderApplyCall, futuresOrderHoldCall } from './margin-recipe-calls.js';
 import { CLEARING_POT_SHORT, payOrOweProfit } from './futures-payouts.js';
 import type { DerivativesAccessGate } from './derivatives-access.js';
 import { unconfirmedTierRefusal, type RiskTierCrossing } from './risk-tier-confirm.js';
@@ -145,7 +145,6 @@ export const MATCHED_ORDER_FINAL = {
 export const FUTURES_ORDER_ORIGINS = ['user', 'stop', 'take_profit', 'stop_loss', 'trailing_stop', 'liquidation', 'reverse'] as const;
 export type FuturesOrderOrigin = (typeof FUTURES_ORDER_ORIGINS)[number];
 const CONDITIONAL_ORDER_ORIGINS = ['stop', 'take_profit', 'stop_loss', 'trailing_stop'] as const;
-export type ConditionalOrderOrigin = (typeof CONDITIONAL_ORDER_ORIGINS)[number];
 
 export const ORDER_LABEL_PATTERN = /^[A-Za-z0-9._:-]{1,36}$/;
 export const ORDER_LABEL_INVALID = 'trade.order_label_invalid';
@@ -3029,15 +3028,10 @@ export class MatchedFuturesOrders {
         if (applied === 0n && feeCharged === 0n && parseAmount(order.released_amount) === 0n && !(await this.holdBooked(order))) {
           return;
         }
-        await this.deps.ledger.postRecipe(
-          futuresOrderReleaseCall({
-            orderId,
-            userId: order.user_id,
-            assetId: order.hold_asset,
-            amount: remainder,
-            sequence: 0,
-          }),
-        );
+        await this.deps.ledger.postRecipe({
+          recipe: 'futuresOrderMarginRelease',
+          input: { orderId, userId: order.user_id, assetId: order.hold_asset, amount: formatAmount(remainder), sequence: 0 },
+        });
         await tx`
           UPDATE trade.futures_orders SET released_amount = ${formatAmount(remainder)}, updated_at = now() WHERE id = ${orderId}
         `;

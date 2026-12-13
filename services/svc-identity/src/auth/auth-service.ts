@@ -87,6 +87,7 @@ import { assertNotSecurityLocked } from './security-lock.js';
 import { assertLeavesAWayIn, lockedSigninMethods, startWalletChallenge, walletSigninAccount, type WalletConfig } from './signin-methods.js';
 import {
   accountHasSecondFactor,
+  assertFactorAddOpen,
   assertMayAddFactor,
   assertMayRemoveFactor,
   checkMayAddFactor,
@@ -691,6 +692,8 @@ export interface RegisterInput {
   deviceKey?: string | null;
 }
 
+type SignedInWith = 'sign_up' | 'password' | 'passkey' | 'email_code' | 'device' | 'wallet' | 'social';
+
 export interface SessionTokens {
   accessToken: string;
   refreshToken: string;
@@ -1111,7 +1114,12 @@ export class AuthService {
       secret: input.secret,
       presentedKey: input.deviceKey,
     });
-    const session = await this.issueSession(done.userId, { ip: input.ip, mfa: done.mfa, trustedDeviceId: done.trustedDeviceId });
+    const session = await this.issueSession(done.userId, {
+      ip: input.ip,
+      mfa: done.mfa,
+      trustedDeviceId: done.trustedDeviceId,
+      signedInWith: 'device',
+    });
     return { ...session, deviceKey: done.deviceKey };
   }
 
@@ -1179,7 +1187,13 @@ export class AuthService {
     const { mfa, recoveryCodesLeft } = await this.passSecondStep(user, input.totpCode);
     await consumeLoginCode(deps, { flowId: input.flowId, codeHash });
     const device = await this.gateDeviceAfterSecondStep(user.id, { mfa, recoveryCodesLeft }, input.deviceKey);
-    const session = await this.issueSession(user.id, { device: input.device, ip: input.ip, mfa, trustedDeviceId: device.trustedDeviceId });
+    const session = await this.issueSession(user.id, {
+      device: input.device,
+      ip: input.ip,
+      mfa,
+      trustedDeviceId: device.trustedDeviceId,
+      signedInWith: 'email_code',
+    });
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
 
@@ -1465,7 +1479,13 @@ export class AuthService {
       trustedBy: 'sign-up',
       presentedKey: input.deviceKey,
     });
-    const session = await this.issueSession(userId, { device: input.device, ip: input.ip, mfa: false, trustedDeviceId: device.id });
+    const session = await this.issueSession(userId, {
+      device: input.device,
+      ip: input.ip,
+      mfa: false,
+      trustedDeviceId: device.id,
+      signedInWith: 'sign_up',
+    });
     return { ...session, deviceKey: device.key };
   }
 
@@ -1554,7 +1574,13 @@ export class AuthService {
     if (reset) await syncNavigatorSessionsClosedForUser(this.sql, user.id);
     const { mfa, recoveryCodesLeft } = await this.passSecondStep(reset ? { ...user, totp_secret: null } : user, input.totpCode);
     const device = await this.gateDeviceAfterSecondStep(user.id, { mfa, recoveryCodesLeft }, input.deviceKey);
-    const session = await this.issueSession(user.id, { device: input.device, ip: input.ip, mfa, trustedDeviceId: device.trustedDeviceId });
+    const session = await this.issueSession(user.id, {
+      device: input.device,
+      ip: input.ip,
+      mfa,
+      trustedDeviceId: device.trustedDeviceId,
+      signedInWith: 'password',
+    });
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
 
@@ -1671,13 +1697,14 @@ export class AuthService {
       ip: input.ip,
       mfa: true,
       trustedDeviceId: device.trustedDeviceId,
+      signedInWith: 'password',
     });
     return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
 
   async signInVerifiedIdentity(
     userId: string,
-    input: { totpCode?: string; device?: string; ip?: string; deviceKey?: string | null },
+    input: { signedInWith?: 'wallet'; totpCode?: string; device?: string; ip?: string; deviceKey?: string | null },
   ): Promise<SessionTokens> {
     const [user] = SecondStepUserRow.array().parse(
       await this.sql`SELECT id, status, totp_secret, passkey_second_step, webauthn_creds FROM users WHERE id = ${userId}`,
@@ -1686,7 +1713,13 @@ export class AuthService {
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen', accountStateOf(user.status));
     const { mfa, recoveryCodesLeft } = await this.passSecondStep(user, input.totpCode);
     const device = await this.gateDeviceAfterSecondStep(user.id, { mfa, recoveryCodesLeft }, input.deviceKey);
-    const session = await this.issueSession(user.id, { device: input.device, ip: input.ip, mfa, trustedDeviceId: device.trustedDeviceId });
+    const session = await this.issueSession(user.id, {
+      device: input.device,
+      ip: input.ip,
+      mfa,
+      trustedDeviceId: device.trustedDeviceId,
+      signedInWith: input.signedInWith ?? 'social',
+    });
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
 
@@ -1710,6 +1743,7 @@ export class AuthService {
     const userId = await walletSigninAccount(this.sql, this.walletConfig(), input);
     if (!userId) throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
     return this.signInVerifiedIdentity(userId, {
+      signedInWith: 'wallet',
       ...(input.totpCode === undefined ? {} : { totpCode: input.totpCode }),
       ...(input.device === undefined ? {} : { device: input.device }),
       ...(input.ip === undefined ? {} : { ip: input.ip }),
@@ -1731,7 +1765,13 @@ export class AuthService {
 
   private async issueSession(
     userId: string,
-    options: { device?: string | undefined; ip?: string | undefined; mfa: boolean; trustedDeviceId?: string | null },
+    options: {
+      device?: string | undefined;
+      ip?: string | undefined;
+      mfa: boolean;
+      trustedDeviceId?: string | null;
+      signedInWith: SignedInWith;
+    },
   ): Promise<SessionTokens> {
     this.assertCountryListSet();
     const refreshToken = generateToken(48);
@@ -1743,7 +1783,7 @@ export class AuthService {
         if (!user || user.status !== 'active') throw new AuthError('Account is unavailable', 'auth.account_frozen');
         const endedIds = await endOldestBeyondLimit(tx, userId, this.sessionLimits.maxConcurrent);
         const rows = NewSessionRow.array().parse(
-          await tx`INSERT INTO sessions (user_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id) VALUES (${userId}, ${hashToken(refreshToken)}, ${options.device ?? null}, ${options.ip ?? currentRequestIp()}, ${currentUserAgent()}, ${options.mfa}, ${expiresAt}, ${options.trustedDeviceId ?? null}) RETURNING id, family_id`,
+          await tx`INSERT INTO sessions (user_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, signed_in_with, country) VALUES (${userId}, ${hashToken(refreshToken)}, ${options.device ?? null}, ${options.ip ?? currentRequestIp()}, ${currentUserAgent()}, ${options.mfa}, ${expiresAt}, ${options.trustedDeviceId ?? null}, ${options.signedInWith}, ${currentRequestRegion()}) RETURNING id, family_id`,
         );
         return { rows, endedIds };
       },
@@ -1860,7 +1900,7 @@ export class AuthService {
         const nextToken = generateToken(48);
         const expiresAt = new Date(Math.min(Date.now() + this.tokens.refreshTtlSeconds * 1000, session.expires_at.getTime()));
         const nextSession = IdRow.array().parse(
-          await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}) RETURNING id`,
+          await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at, country) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}, coalesce(${currentRequestRegion()}, (SELECT country FROM sessions WHERE id = ${session.id}))) RETURNING id`,
         );
         const sessionId = nextSession[0]!.id;
         await tx`UPDATE sessions SET successor_id = ${sessionId}, successor_refresh = ${sealRefreshToken(this.tokens.secret, nextToken)} WHERE id = ${session.id}`;
@@ -2422,7 +2462,7 @@ export class AuthService {
     const rows = TotpEnrolUserRow.array().parse(await this.sql`SELECT email, totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    await assertNotSecurityLocked(this.sql, userId);
+    await assertFactorAddOpen(this.sql, userId);
     checkMayAddFactor({ totp_secret: user.totp_secret, webauthn_creds: user.webauthn_creds }, actor);
     if (user.totp_secret) throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
     const secret = generateSecret();
@@ -2481,7 +2521,7 @@ export class AuthService {
     );
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    await assertNotSecurityLocked(this.sql, userId);
+    await assertFactorAddOpen(this.sql, userId);
     checkMayAddFactor(user, actor);
     const existing = asCredentialList(user.webauthn_creds);
     const challenge = generateChallenge();
@@ -2573,6 +2613,7 @@ export class AuthService {
       ip: options.ip,
       mfa: true,
       trustedDeviceId: device.trustedDeviceId,
+      signedInWith: 'passkey',
     });
     return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }

@@ -116,6 +116,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  vi.useRealTimers();
   act(() => root.unmount());
   host.remove();
   savePreferences({ timeZone: 'device' });
@@ -178,6 +179,7 @@ const DEVICE = new RegExp(
 );
 
 it('recent conversions, on the device clock', async () => {
+  vi.setSystemTime(Date.parse(AT) + 2 * 86_400_000);
   savePreferences({ timeZone: 'device' });
   const usdc = { asset: 'USDC', amount: '10' };
   const conversion = {

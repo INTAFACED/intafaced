@@ -11,6 +11,7 @@ export function QuotePicker({ quotes, quote, onQuote }: { quotes: readonly strin
         options={quotes.map((option) => ({ value: option, label: option }))}
         value={quote}
         onChange={onQuote}
+        inline
       />
     </div>
   );

@@ -29,10 +29,6 @@ vi.mock('./data', async (original) => ({
   ...(await original<typeof import('./data')>()),
   useDeskApi: () => api,
 }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 const { DeadMan } = await import('./DeadMan');
 const { useRefreshPrivate } = await import('./data');

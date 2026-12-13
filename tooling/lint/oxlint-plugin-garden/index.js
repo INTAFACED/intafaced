@@ -27,6 +27,7 @@ import { restartServiceRules } from './restart-service-rule.js';
 import { storedSearchRules } from './stored-search-rule.js';
 import { callByNameRules } from './call-by-name-rule.js';
 import { runtimeSwapRules } from './runtime-swap-rule.js';
+import { holdReleaseDoorRules } from './hold-release-door-rule.js';
 import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
 import { postOutcomeRules } from './post-outcome-rule.js';
 import { unlockedReadRules } from './unlocked-read-rule.js';
@@ -47,6 +48,9 @@ import { tradingWalletRules } from './trading-wallet-rule.js';
 import { handVenueAnswerRules } from './hand-venue-answer-rule.js';
 import { unreadReadRules } from './unread-read-rule.js';
 import { venueNumberRules } from './venue-number-rule.js';
+import { theoTestRules } from './theo-test-rules.js';
+import { theoRuntimeRules } from './theo-runtime-rules.js';
+import { theoUiRules } from './theo-ui-rules.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -88,11 +92,11 @@ const noDoubleCast = {
   },
 };
 
-const LINT_DIRECTIVE = /^\s*\*?\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?(?![\w-])(.*)$/su;
+const LINT_DIRECTIVE = /^\s*\*?\s*(oxlint|eslint)-disable(?:-next-line|-line)?(?![\w-])(.*)$/su;
 const TS_DIRECTIVE = /^\s*\*?\s*@ts-(?:expect-error|ignore|nocheck)(?![\w-])(.*)$/su;
 const ANY_DIRECTIVE = /^\s*\*?\s*(?:(?:oxlint|eslint)-(?:disable|enable)|@ts-(?:expect-error|ignore|nocheck))/u;
 const requireSuppressionReason = {
-  meta: { type: 'suggestion', docs: { description: 'Require every lint or type suppression to say why.' } },
+  meta: { type: 'suggestion', docs: { description: 'Require one suppression syntax (oxlint) and a reason on every suppression.' } },
   create(context) {
     const sourceCode = context.sourceCode;
     return {
@@ -112,7 +116,14 @@ const requireSuppressionReason = {
         for (const c of comments) {
           const lint = LINT_DIRECTIVE.exec(c.value);
           if (lint) {
-            const rest = lint[1] ?? '';
+            if (lint[1] === 'eslint') {
+              context.report({
+                loc: c.loc,
+                message: `use one suppression syntax: rewrite \`${'eslint'}-disable\` as \`${'oxlint'}-disable[-next-line] <rule> -- why\``,
+              });
+              continue;
+            }
+            const rest = lint[2] ?? '';
             const i = rest.indexOf('--');
             if (i >= 0 && rest.slice(i + 2).trim()) continue;
             if (explainedAbove(c)) continue;
@@ -247,6 +258,7 @@ export default {
     ...storedSearchRules,
     ...callByNameRules,
     ...runtimeSwapRules,
+    ...holdReleaseDoorRules,
     ...rawLedgerPostRules,
     ...postOutcomeRules,
     ...unlockedReadRules,
@@ -266,5 +278,8 @@ export default {
     ...handVenueAnswerRules,
     ...unreadReadRules,
     ...venueNumberRules,
+    ...theoTestRules,
+    ...theoRuntimeRules,
+    ...theoUiRules,
   },
 };

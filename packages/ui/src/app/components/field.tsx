@@ -13,6 +13,7 @@ export function Field({
   hint,
   hintId,
   bad = false,
+  inline = false,
   children,
 }: {
   label: ReactNode;
@@ -20,10 +21,11 @@ export function Field({
   hint?: ReactNode;
   hintId?: string;
   bad?: boolean;
+  inline?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={bad ? 'app-field app-field--bad' : 'app-field'}>
+    <div className={['app-field', bad ? 'app-field--bad' : '', inline ? 'app-field--inline' : ''].filter(Boolean).join(' ')}>
       <label className="app-field__k" htmlFor={htmlFor}>
         {label}
       </label>
@@ -206,6 +208,7 @@ export function ChooseField({
   required,
   formName,
   chevron = false,
+  inline = false,
 }: {
   label: ReactNode;
   name?: string;
@@ -217,6 +220,7 @@ export function ChooseField({
   required?: boolean;
   formName?: string;
   chevron?: boolean;
+  inline?: boolean;
 }) {
   const id = useId();
   const list = (
@@ -238,7 +242,7 @@ export function ChooseField({
     </select>
   );
   return (
-    <Field label={label} htmlFor={id} hint={hint}>
+    <Field label={label} htmlFor={id} hint={hint} inline={inline}>
       {chevron ? (
         <span className="app-selbox">
           {list}

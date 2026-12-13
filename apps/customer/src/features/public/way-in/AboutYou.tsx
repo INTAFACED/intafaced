@@ -11,7 +11,7 @@ import { useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
 import { useSession } from '../../session';
 import { validAuthSession } from '../public-auth-guards';
-import { countryOptions, signUpCode, todayIso } from '../sign-up';
+import { birthDateIso, countryOptions, signUpCode } from '../sign-up';
 import { signUpCopy } from '../sign-up-copy';
 import { subdivisionOptions } from '../subdivisions';
 import { homeCountry } from './home-country';
@@ -77,6 +77,14 @@ export function AboutYou({
     if (kept) return onForward?.();
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
+    const dateOfBirth = birthDateIso(field('dateOfBirth'));
+    if (!dateOfBirth)
+      return setRefusal({
+        ok: false,
+        reason: 'error',
+        code: 'identity.date_of_birth_invalid',
+        message: words.t('identity.date_of_birth_invalid'),
+      });
     const answers: AboutAnswers = {
       legalName: field('legalName'),
       dateOfBirth: field('dateOfBirth'),
@@ -96,7 +104,7 @@ export function AboutYou({
         ...(subdivision ? { subdivision } : {}),
         ...(nationality ? { nationality } : {}),
         ...(usPerson ? { usPerson: usPerson === 'yes' } : {}),
-        dateOfBirth: field('dateOfBirth'),
+        dateOfBirth,
         accountType: 'individual',
         ...(invite ? { inviteToken: invite } : {}),
       });
@@ -147,10 +155,12 @@ export function AboutYou({
           <TextField
             label={t('dateOfBirth')}
             formName="dateOfBirth"
-            type="date"
             autoComplete="bday"
-            max={todayIso()}
+            inputMode="numeric"
+            placeholder={t('dateOfBirthPlaceholder')}
+            maxLength={10}
             required
+            bad={code === 'identity.date_of_birth_invalid'}
             defaultValue={kept?.dateOfBirth}
             disabled={busy}
           />
@@ -179,18 +189,20 @@ export function AboutYou({
             }}
             options={[{ value: '', label: words.t('countryPick'), disabled: true }, ...pick]}
           />
-          {provinces.length > 0 && (
-            <ChooseField
-              chevron
-              key={country}
-              label={words.t('subdivision')}
-              formName="subdivision"
-              disabled={busy}
-              value={subdivision}
-              onChange={setSubdivision}
-              options={[{ value: '', label: words.t('subdivisionPick') }, ...provinces.map((p) => ({ value: p.code, label: p.name }))]}
-            />
-          )}
+          <ChooseField
+            chevron
+            key={country}
+            label={words.t('subdivision')}
+            formName="subdivision"
+            disabled={busy || provinces.length === 0}
+            value={subdivision}
+            onChange={setSubdivision}
+            options={
+              provinces.length === 0
+                ? [{ value: '', label: t('subdivisionNone') }]
+                : [{ value: '', label: words.t('subdivisionPick') }, ...provinces.map((p) => ({ value: p.code, label: p.name }))]
+            }
+          />
         </Fields>
       </Fields>
       <div className="app-box">

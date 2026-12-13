@@ -11,13 +11,11 @@ const ALL = 18;
 const COIN_PLACES = 6;
 const PRICE_PLACES = 2;
 const PRICE_DIGITS = 4;
-const TOTAL_UNITS = ['', ' k', ' m', ' bn', ' tn'] as const;
 
 const abs = (value: Scaled) => (value < 0n ? -value : value);
 const sign = (value: Scaled, plus: boolean) => (value < 0n ? MINUS : plus && value > 0n ? PLUS : '');
 const digits = (value: Scaled, min: number, max: number) =>
   formatNumber(toFixedString(value, max), displayLocale(), { minFractionDigits: min, maxFractionDigits: max });
-const isUsdQuote = (quote: string) => quote === 'USDT' || quote === 'USDC' || quote === 'USD';
 const read = (value: Maybe, show: (parsed: Scaled) => string) => {
   const parsed = dec(value);
   return parsed === null ? UNKNOWN : show(parsed);
@@ -53,22 +51,29 @@ function percentOf(value: Scaled, plus: boolean): string {
   return `${sign(value, plus)}${small ? '<' : ''}${text}`;
 }
 
-const SIZE_WORDS = [
-  [12, 'tn'],
-  [9, 'bn'],
-  [6, 'm'],
-  [3, 'k'],
+const VOLUME_WORDS = [
+  [12, ' tn'],
+  [9, ' bn'],
+  [6, ' mn'],
+  [0, ''],
 ] as const;
 
-function sized(value: Scaled): string {
-  const size = abs(value);
-  for (const [power, word] of SIZE_WORDS) {
-    const unit = SCALE * 10n ** BigInt(power);
-    if (size < unit) continue;
-    return `${sign(value, false)}${digits(roundScaled(size / 10n ** BigInt(power), 2), 2, 2)} ${word}`;
-  }
-  return `${sign(value, false)}${digits(roundScaled(size, 2), 2, 2)}`;
+const threePlaces = (size: Scaled): number =>
+  size === 0n ? 0 : size < SCALE ? Math.min(ALL, ALL - size.toString().length + 3) : Math.max(0, 3 - (size / SCALE).toString().length);
+
+function threeDigits(size: Scaled): string {
+  const cut = roundScaled(size, threePlaces(size));
+  const places = threePlaces(cut);
+  return digits(roundScaled(cut, places), places, places);
 }
+
+function volume(value: Scaled): string {
+  const size = abs(value);
+  const [power, word] = VOLUME_WORDS.find(([p]) => roundScaled(size / 10n ** BigInt(p), 2) >= SCALE) ?? VOLUME_WORDS[3];
+  return `${sign(value, false)}${threeDigits(size / 10n ** BigInt(power))}${word}`;
+}
+
+const SIGNS = /^[+−-]|(?<=\()[+−-]/gu;
 
 export const pricePlaces = (value: Maybe): number => {
   const parsed = dec(value);
@@ -86,12 +91,10 @@ export const num = {
     read(value, (v) => `${dollars(v, true)}${dec(ratio) === null ? '' : ` (${num.percent(ratio)})`}`),
   moneyExact: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${digits(abs(v), PRICE_PLACES, ALL)}`),
   price: (value: Maybe) => read(value, (v) => `${sign(v, false)}${priced(v)}`),
-  sized: (value: Maybe) => read(value, sized),
   priceUsd: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${priced(v)}`),
-  priceIn: (value: Maybe, quote: string) =>
-    isUsdQuote(quote) || dec(value) === null ? num.priceUsd(value) : `${num.price(value)} ${quote}`,
-  priceChange: (value: Maybe, ratio?: Maybe) =>
-    read(value, (v) => `${sign(v, true)}$${priced(v)}${dec(ratio) === null ? '' : ` (${num.percent(ratio)})`}`),
+  tickUsd: (value: Maybe) =>
+    read(value, (v) => (v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}$${digits(abs(v), 0, 0)}` : num.priceUsd(value))),
+  priceIn: (value: Maybe, quote: string) => (quote === 'USD' || dec(value) === null ? num.priceUsd(value) : `${num.price(value)} ${quote}`),
   coin: (value: Maybe) =>
     read(value, (v) => {
       const cut = roundScaled(abs(v), COIN_PLACES, 'down');
@@ -117,18 +120,17 @@ export const num = {
       const text = formatPercent(toFixedString(rounded, 6), displayLocale(), { minFractionDigits: 2, maxFractionDigits: 4 });
       return `${rounded === 0n ? '' : sign(v, true)}${text}`;
     }),
-  total: (value: Maybe) =>
-    read(value, (v) => {
-      const size = abs(v);
-      const step = TOTAL_UNITS.findLastIndex((_, i) => size >= SCALE * 1000n ** BigInt(i));
-      const at = Math.max(0, step);
-      const scaled = (size * 100n + (SCALE * 1000n ** BigInt(at)) / 2n) / (SCALE * 1000n ** BigInt(at));
-      return `${sign(v, false)}${digits((scaled * SCALE) / 100n, 2, 2)}${TOTAL_UNITS[at]}`;
-    }),
+  volume: (value: Maybe, unit: string) => read(value, (v) => `${volume(v)} ${unit}`),
   share: (ratio: Maybe) => read(ratio, (v) => percentOf(v, false)),
-  times: (bps: number) => `${digits((BigInt(Math.round(bps)) * SCALE) / 10_000n, 0, 2)}x`,
+  move: (ratio: Maybe) =>
+    read(ratio, (v) => {
+      const text = percentOf(abs(v), false);
+      return roundScaled(abs(v), 4) === 0n ? text : `${v < 0n ? '▼' : '▲'} ${text}`;
+    }),
+  times: (bps: number) => `${digits((BigInt(Math.round(bps)) * SCALE) / 10_000n, 0, 2)}×`,
   count: (value: number) => digits(BigInt(Math.trunc(value)) * SCALE, 0, 0),
 };
+export const besideArrow = (text: string): string => text.replace(SIGNS, '');
 export function splitNumber(text: string): { text: string; whole: string; cents: string } {
   const point = digits(SCALE / 2n, 1, 1).charAt(1);
   const at = text.lastIndexOf(point);

@@ -7,7 +7,8 @@ import type { VenueRead } from './standing-data';
 import type { WalletRead } from './where-it-sits';
 import { tilesOf, type LockedPart, type Tile } from './where-tiles';
 import type { whereCopy } from './where-it-sits-copy';
-import type { DepositsRead } from './WhereSide';
+import type { DepositsRead, OutRead } from './WhereSide';
+import { pendingWithdrawals } from './standing-data';
 import { num } from '../../../data';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
@@ -35,6 +36,7 @@ export function WhereTiles({
   wallet,
   partner,
   deposits,
+  withdrawals,
   hidden,
   t,
 }: {
@@ -43,12 +45,15 @@ export function WhereTiles({
   wallet: Polled<WalletRead>;
   partner: PartnerWithdrawable;
   deposits: DepositsRead;
+  withdrawals: OutRead;
   hidden: boolean;
   t: T;
 }) {
   const walletMissing = wallet.data?.ok ? wallet.data.unread : [];
   const walletUnknown = wallet.data?.ok && wallet.data.rows.length === 0 && walletMissing.length > 0;
+  const outgoing = useMemo(() => pendingWithdrawals(withdrawals.data), [withdrawals.data]);
   const tiles = useMemo(() => {
+    const out = outgoing.map((w) => ({ asset: w.asset, amount: w.amount }));
     const prices = new Map<string, string>();
     for (const part of standing.parts) for (const row of part.rows) if (row.priceUsd !== null) prices.set(row.asset, row.priceUsd);
     return tilesOf({
@@ -57,16 +62,18 @@ export function WhereTiles({
       partner: partner.state === 'none' ? 'none' : partner.state === 'read' ? partner.rows : null,
       moving:
         deposits.status === 'ready'
-          ? deposits.data.value.filter((d) => d.status === 'confirming').map((d) => ({ asset: d.asset, amount: d.amount }))
-          : null,
+          ? [...deposits.data.value.filter((d) => d.status === 'confirming').map((d) => ({ asset: d.asset, amount: d.amount })), ...out]
+          : out.length > 0
+            ? out
+            : null,
       priceOf: (asset) => prices.get(asset) ?? null,
     });
-  }, [standing, venue.data, wallet.data, walletUnknown, partner, deposits]);
+  }, [standing, venue.data, wallet.data, walletUnknown, partner, deposits, outgoing]);
 
   const reading = {
     withdrawable: (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
     locked: !venue.data && !venue.failure,
-    moving: deposits.status === 'loading',
+    moving: deposits.status === 'loading' && outgoing.length === 0,
   };
   const free = [
     ...new Set([
@@ -98,12 +105,28 @@ export function WhereTiles({
           )}.`
         : t('Tile locked none'),
     moving: tiles.moving.any
-      ? t('Tile moving sentence', {
-          amounts: joined(
-            moving.map((d) => `${num.coin(d.amount)} ${d.asset}`),
-            t,
-          ),
-        })
+      ? [
+          ...(moving.length > 0
+            ? [
+                t('Tile moving sentence', {
+                  amounts: joined(
+                    moving.map((d) => `${num.coin(d.amount)} ${d.asset}`),
+                    t,
+                  ),
+                }),
+              ]
+            : []),
+          ...(outgoing.length > 0
+            ? [
+                t('Tile moving out sentence', {
+                  amounts: joined(
+                    outgoing.map((w) => `${num.coin(w.amount)} ${shownAsset(w.asset)}`),
+                    t,
+                  ),
+                }),
+              ]
+            : []),
+        ].join(' ')
       : t('Tile moving none'),
   };
   const shares = tiles.shares

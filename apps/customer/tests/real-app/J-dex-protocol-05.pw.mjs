@@ -15,6 +15,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { connectBrowserWallet } from './wallet-page.mjs';
 import { CHAIN_ID, TOKEN_A, TOKEN_B, UNBUILT, connectWallet, connectWhenAsked, dexRun, fundOnTestChain, testChain } from './dex.mjs';
 import { fundedTrader, signIn } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
@@ -181,9 +182,7 @@ async function openBridge(page) {
     rpcUrl: status.gateUrl,
     nodes: { [SECOND_CHAIN]: status.second.gateUrl },
   });
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
+  await connectBrowserWallet(page);
   await page.goto('/protocol/rails');
   await expect(rails(page)).toBeVisible();
   return wallet;

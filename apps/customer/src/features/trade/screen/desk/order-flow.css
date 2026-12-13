@@ -35,23 +35,23 @@
   }
   .of-field select,
   .of-field input {
-    min-block-size: 1.75rem;
+    min-block-size: 1.53125rem;
     padding-inline: var(--if-space-2);
-    border: 0.0625rem solid var(--lit-line-strong);
+    border: 0.0546875rem solid var(--lit-line-strong);
     border-radius: var(--lit-radius-chip);
     background: var(--lit-solid-bg-raised);
     color: var(--lit-text-1);
     font: inherit;
   }
   .of-field input {
-    inline-size: 6rem;
+    inline-size: 5.25rem;
   }
   /* The app resets native inputs to appearance: none, which leaves a checkbox with no size: keep the browser's own. */
   .of-check input {
     appearance: auto;
     flex: none;
-    inline-size: 0.875rem;
-    block-size: 0.875rem;
+    inline-size: 0.765625rem;
+    block-size: 0.765625rem;
     accent-color: var(--lit-text-1);
   }
   .of-field input[aria-invalid='true'] {
@@ -60,7 +60,7 @@
   .of-close,
   .of-cell button,
   .of-trade button {
-    min-block-size: 1.75rem;
+    min-block-size: 1.53125rem;
     padding-inline: var(--if-space-2);
     border: 0;
     border-radius: var(--lit-radius-chip);
@@ -105,14 +105,14 @@
     gap: var(--if-space-1-5);
   }
   .of-ladder {
-    max-block-size: 26rem;
+    max-block-size: 22.75rem;
     overflow-y: auto;
   }
   .of-row {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr 1fr;
     align-items: center;
-    min-block-size: 1.75rem;
+    min-block-size: 1.53125rem;
     text-align: end;
   }
   .of-row[data-columns='double'] {
@@ -152,21 +152,21 @@
   .of-tape {
     display: flex;
     flex-direction: column;
-    max-block-size: 16rem;
+    max-block-size: 14rem;
     overflow-y: auto;
   }
   .of-tape-row {
     position: relative;
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
-    min-block-size: 1.5rem;
+    min-block-size: 1.3125rem;
     align-items: center;
     text-align: end;
     font-variant-numeric: tabular-nums;
   }
   .of-tape-bar {
     position: absolute;
-    inset-block: 0.0625rem;
+    inset-block: 0.0546875rem;
     inset-inline-end: 0;
     inline-size: calc(var(--of-bar, 0) / 1000 * 100%);
     background: var(--lit-solid-bg-raised);
@@ -186,7 +186,7 @@
   }
   .of-depth {
     inline-size: 100%;
-    block-size: 9rem;
+    block-size: 7.875rem;
     background: var(--lit-solid-bg);
     border-radius: var(--lit-radius-chip);
   }
@@ -216,8 +216,8 @@
     align-items: center;
     gap: var(--if-space-1);
     padding: var(--if-space-1);
-    border: 0.0625rem solid var(--lit-line-strong);
-    border-radius: 0.5714rem;
+    border: 0.0546875rem solid var(--lit-line-strong);
+    border-radius: 0.5rem;
     background: var(--lit-solid-bg);
     font: 400 var(--lit-type-micro-size) / var(--lit-type-micro-line) var(--lit-font-ui);
   }
@@ -247,7 +247,7 @@
     align-items: center;
     gap: var(--if-space-2);
     padding: var(--if-space-2);
-    border: 0.0625rem solid var(--lit-line-strong);
+    border: 0.0546875rem solid var(--lit-line-strong);
     border-radius: var(--lit-radius-chip);
   }
   .of-oneclick[data-instant='on'] {
@@ -264,9 +264,9 @@
   .of-presets button,
   .of-close-all,
   .of-row-cancel {
-    min-block-size: 1.75rem;
+    min-block-size: 1.53125rem;
     padding-inline: var(--if-space-2);
-    border: 0.0625rem solid var(--lit-line-strong);
+    border: 0.0546875rem solid var(--lit-line-strong);
     border-radius: var(--lit-radius-chip);
     background: transparent;
     color: var(--lit-text-2);
@@ -286,7 +286,7 @@
     color: var(--lit-text-3);
   }
   .of-row-cancel {
-    min-block-size: 1.25rem;
+    min-block-size: 1.09375rem;
     margin-inline-start: var(--if-space-1);
     padding-inline: var(--if-space-1);
   }
@@ -308,7 +308,7 @@
     flex-direction: column;
     gap: var(--if-space-0-5);
     padding-block: var(--if-space-1-5);
-    border-block-end: 0.0625rem solid var(--lit-line-strong);
+    border-block-end: 0.0546875rem solid var(--lit-line-strong);
   }
   .of-queue-head {
     font-weight: 600;

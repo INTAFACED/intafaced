@@ -4,19 +4,58 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER = '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f';
-const { api, none } = vi.hoisted(() => ({
-  none: () => null,
-  api: {
-    canWrite: () => true,
-    query: () => Promise.resolve({ ok: true, data: [] }),
-    mutate: () => Promise.resolve({ ok: true, data: null }),
-    call(this: { query: () => unknown; mutate: () => unknown }, record: { kind: string }) {
-      return record.kind === 'query' ? this.query() : this.mutate();
+const { api, none } = vi.hoisted(() => {
+  const seat = (id: string, isCurrent: boolean) => ({
+    id,
+    familyId: id,
+    isCurrent,
+    createdAt: '2026-12-12T08:00:00.000Z',
+    lastUsedAt: '2026-12-12T09:00:00.000Z',
+    device: null,
+    userAgent: null,
+    ip: null,
+    country: null,
+    revoked: false,
+  });
+  const reads: Record<string, unknown> = {
+    'webauthn.list': [],
+    factorStatus: {
+      password: true,
+      authenticator: { on: false, label: null },
+      passkeys: { count: 0, kinds: { platform: 0, cross_device: 0, security_key: 0, unknown: 0 } },
+      recoveryCodesLeft: 0,
+      secondStepRequired: { floor: ['money_out'], policy: null },
+      checklist: [],
     },
-  },
-}));
+    'profile.antiPhishing.get': { code: null, updatedAt: null },
+    signinMethods: {
+      password: true,
+      emailCode: { on: false, address: null, proved: false },
+      passkeys: 0,
+      wallets: [],
+      providers: [],
+      phone: null,
+    },
+    listPasskeys: { passkeys: [], maxPerAccount: 10, secondStep: false },
+    'totpManage.status': { enabled: false, label: null, enrolledAt: null, recoveryCodesLeft: 0 },
+    listSessions: { sessions: [seat('TEST-here', true), seat('TEST-other', false)], nextCursor: null },
+  };
+  return {
+    none: () => null,
+    api: {
+      canWrite: () => true,
+      query: (path?: string) =>
+        Promise.resolve(
+          path && path in reads ? { ok: true, data: reads[path] } : { ok: false, reason: 'error', message: 'not in this test' },
+        ),
+      mutate: () => Promise.resolve({ ok: true, data: null }),
+      call(this: { query: (path: string) => unknown; mutate: () => unknown }, record: { kind: string; path: string }) {
+        return record.kind === 'query' ? this.query(record.path) : this.mutate();
+      },
+    },
+  };
+});
 vi.mock('../session', () => ({ useSession: () => ({ userId: USER, api, clear: () => undefined }) }));
-vi.mock('./StaffAccess', () => ({ StaffAccessLink: none }));
 vi.mock('./IdentitySessions', () => ({ IdentitySessions: none }));
 vi.mock('./ApiKeyRecords', () => ({ ApiKeyRecords: none }));
 vi.mock('./ChangePassword', () => ({ ChangePassword: none }));
@@ -31,7 +70,6 @@ vi.mock('./SessionLimits', () => ({ SessionLimits: none }));
 vi.mock('./CloseAccount', () => ({ CloseAccount: none }));
 vi.mock('./FreezeAccount', () => ({ FreezeAccount: none }));
 vi.mock('./CompromiseDeviceReview', () => ({ CompromiseDeviceReview: none }));
-vi.mock('./CompromisedEntry', () => ({ CompromisedEntry: none }));
 vi.mock('./SecurityLock', () => ({ SecurityLock: none }));
 vi.mock('./MfaResetWaiting', () => ({ MfaResetWaiting: none }));
 vi.mock('./TrustedDevices', () => ({ TrustedDevices: none }));
@@ -70,6 +108,8 @@ async function signOutEverywhere() {
 const tooMany = { ok: false, reason: 'refused', status: 429, code: 'gateway.rate_limited', message: 'Too many requests' };
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-12T09:00:00.000Z'));
   localStorage.clear();
   Object.defineProperty(navigator, 'locks', {
     configurable: true,
@@ -78,6 +118,7 @@ beforeEach(async () => {
   await mount();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   unmount();
 });

@@ -1,10 +1,10 @@
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
 import { codesHelpCopy as copy } from './codes-help-copy';
 import { DRIFT_LIMIT_SECONDS, clockDriftSeconds, clockVerdict, type ClockVerdict } from './codes-help';
 import { IDENTITY_SERVER_TIME } from '@intafaced/contracts/identity-server-time-procedures';
+import { Button } from './security-parts';
 
 type Check = { kind: 'checking' } | { kind: 'failed' } | { kind: 'done'; verdict: ClockVerdict };
 
@@ -33,7 +33,7 @@ export function CodesHelp({ onReplace, onClose }: { onReplace: () => void; onClo
       {check.kind === 'failed' && (
         <div>
           <p role="alert">{t('checkFailed')}</p>
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="secondary" onClick={() => run()}>
               {t('checkAgain')}
             </Button>
@@ -46,7 +46,7 @@ export function CodesHelp({ onReplace, onClose }: { onReplace: () => void; onClo
       {check.kind === 'done' && check.verdict.kind === 'in-sync' && (
         <div>
           <p role="status">{t('inSync', { limit: DRIFT_LIMIT_SECONDS })}</p>
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="secondary" onClick={onReplace}>
               {t('replace')}
             </Button>
@@ -62,7 +62,7 @@ export function CodesHelp({ onReplace, onClose }: { onReplace: () => void; onClo
         <li>{t('move3')}</li>
         <li>{t('move4')}</li>
       </ol>
-      <div className="lt-actions">
+      <div className="app-safe__acts">
         <Button tone="primary" onClick={onReplace}>
           {t('moveStart')}
         </Button>

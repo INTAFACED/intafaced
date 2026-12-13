@@ -3,11 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const { account, certId, grantKey } = vi.hoisted(() => {
   const account = '11111111-1111-4111-8111-111111111111';
   return { account, certId: 'TEST-foundations', grantKey: `cert:${account}:TEST-foundations` };

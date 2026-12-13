@@ -3,7 +3,7 @@
   "plugins": ["eslint", "typescript", "unicorn", "oxc", "react"],
   "jsPlugins": ["./tooling/lint/oxlint-plugin-garden/index.js"],
   "categories": {
-    "correctness": "warn"
+    "correctness": "error"
   },
   "ignorePatterns": ["**/vendor/**", "**/dist/**", "**/build/**", "**/.next/**", "**/coverage/**", "**/out/**"],
   "rules": {
@@ -49,6 +49,7 @@
     "garden/no-raw-stored-search": "error",
     "garden/no-call-by-name": "error",
     "garden/no-runtime-swap": "error",
+    "garden/hold-release-door": "error",
     "garden/no-raw-ledger-post": "error",
     "garden/no-hand-post-outcome": "error",
     "garden/no-unlocked-read-modify-write": "error",
@@ -71,6 +72,20 @@
     "garden/no-raw-control": "error",
     "garden/no-raw-type-class": "error",
     "garden/no-bare-locale-format": "error",
+    "garden/no-mock-soup-in-tests": "error",
+    "garden/no-wall-clock-in-tests": "error",
+    "garden/no-real-time-wait-in-tests": "error",
+    "garden/no-polling-loop-in-tests": "error",
+    "garden/no-test-timeout-or-unreasoned-skip": "error",
+    "garden/no-unbounded-retry": "error",
+    "garden/prefer-redacted-config": "error",
+    "garden/require-error-cause": "error",
+    "garden/no-inline-schema-compile": "error",
+    "garden/no-unreasoned-state-sync": "error",
+    "garden/no-em-dash-copy": "error",
+    "garden/no-sparkles-icon": "error",
+    "garden/no-native-title-tooltip": "error",
+    "garden/no-raw-resize-observer": "error",
     "typescript/no-explicit-any": "error",
     "react-hooks/exhaustive-deps": "error",
     "react/refs": "off",

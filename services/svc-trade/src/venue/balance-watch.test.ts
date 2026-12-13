@@ -13,7 +13,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
-import { VenueBalanceWatch, type VenueBalanceChange } from './balance-watch.js';
+import { VenueBalanceWatch, type VenueBalanceChange, type VenueFillNotice } from './balance-watch.js';
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c9';
@@ -34,6 +34,7 @@ async function world(opts: { refuseArrivals?: boolean } = {}) {
     return sim.submit(prepared, { digest: prepared.digest, signature, signedBy: owner });
   };
   const published: { userId: string; change: VenueBalanceChange }[] = [];
+  const filled: { userId: string; fill: VenueFillNotice }[] = [];
   const store = new InMemoryBalanceWatchStore();
   let users = [USER];
   const reads = { fills: 0, arrivals: 0, markets: 0 };
@@ -65,11 +66,14 @@ async function world(opts: { refuseArrivals?: boolean } = {}) {
     publish: async (userId, change) => {
       published.push({ userId, change });
     },
+    publishFill: async (userId, fill) => {
+      filled.push({ userId, fill });
+    },
     now: () => new Date(now),
   });
   const total = async (asset: string) => formatAmount((await sim.balances(account)).value.find((b) => b.asset === asset)?.total ?? 0n);
   const later = () => void (now += 60 * 60_000);
-  return { sim, account, run, watch, published, store, total, reads, later, setUsers: (u: string[]) => (users = u) };
+  return { sim, account, run, watch, published, filled, store, total, reads, later, setUsers: (u: string[]) => (users = u) };
 }
 
 describe('the venue balance watch (J-cex-spot-15 #9)', () => {
@@ -111,6 +115,44 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     expect(w.published.map((p) => [p.change.source, p.change.sourceId, p.change.change, p.change.total])).toEqual([
       ['deposit', '84532:0xbb:0', '5', '30'],
     ]);
+  });
+
+  // Catches: a perpetual fill dropped because it moves no spot asset (the balance events skip it), or a fill told twice on a re-read; only a venue that fills shows it.
+  it('sends one fill notice per new fill of the person own order, perpetual or spot, and never twice', async () => {
+    const w = await world();
+    w.sim.deposit(w.account, 'USDC', a('100000'), '84532:0xaa:0');
+    await w.watch.tick();
+    expect(await w.run({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' })).toMatchObject({
+      accepted: true,
+    });
+    const ask = (await w.sim.book('BTC-PERP', 1)).value.asks[0]!.price;
+    expect(
+      await w.run({
+        kind: 'place_order',
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        type: 'limit',
+        amount: a('0.01'),
+        price: ask,
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: 'balance-watch:perp:1',
+        builderFee: null,
+      }),
+    ).toMatchObject({ accepted: true });
+    await w.watch.tick();
+    const fills = (await w.sim.fills(w.account, new Date(0))).value;
+    expect(fills.length).toBeGreaterThan(0);
+    expect(w.filled.map((f) => f.fill.fillKey)).toEqual(
+      fills.map((f) => `venue-fill:${w.account.venueId}:${w.account.owner}:-:${f.fillId}`),
+    );
+    expect(w.filled[0]).toMatchObject({
+      userId: USER,
+      fill: { symbol: 'BTC-PERP', market: 'perpetual', side: 'buy', amount: formatAmount(fills[0]!.amount), test: true },
+    });
+    w.sim.deposit(w.account, 'USDC', a('5'), '84532:0xbb:0');
+    await w.watch.tick();
+    expect(w.filled).toHaveLength(fills.length);
   });
 
   it('names a spot fill as a trade on each asset it moved, ending on the venue totals', async () => {

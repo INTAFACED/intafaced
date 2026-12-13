@@ -134,7 +134,7 @@ test(`${J} #4 creates a named space grouping three addresses: balances per membe
       });
     });
     await away.goto('/wallet');
-    await away.getByRole('button', { name: 'Spaces', exact: true }).click();
+    await walletSection(away, 'Spaces');
     await expect(away.getByRole('button', { name: 'New space' })).toBeEnabled();
   } finally {
     await blocked.close();

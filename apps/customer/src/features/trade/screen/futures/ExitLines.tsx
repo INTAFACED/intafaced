@@ -4,7 +4,7 @@ import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount, displayCents, parseAmount } from '../../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
-import { useMediaQuery } from '../../../../shared/outside';
+import { observeResize, useContainerQueryWidth } from '../../../../shared/outside';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { useMoveTrigger } from './use-move-trigger';
@@ -29,6 +29,7 @@ type Note = { tone: 'good' | 'bad'; text: string; code?: string | null };
 
 const DRAG_MIN_PX = 4;
 const TOUCH_APART_PX = 46;
+const TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX = 1023;
 const VOLUME_LEGEND_PARTS = '[data-testid="perps-chart-volume"] > *';
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
@@ -73,7 +74,8 @@ export function ExitLines({
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const { hideBalances } = useDeskView();
-  const wide = useMediaQuery('(min-width: 1024px)');
+  const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
+  const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
   const connected = useWhenConnected(owner);
@@ -93,9 +95,7 @@ export function ExitLines({
       setSizes((was) => (was[key]?.w === w && was[key]?.h === h ? was : { ...was, [key]: { w, h } }));
     };
     read();
-    const watch = new ResizeObserver(read);
-    watch.observe(el);
-    return () => watch.disconnect();
+    return observeResize(el, read);
   };
   useChartOverlay(host, { onCrosshair: () => undefined, onContextMenu: () => undefined });
 
@@ -304,7 +304,7 @@ export function ExitLines({
   const touching = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
   const actionsAt = placeKey(
     [...placed.filter((p) => p.y !== entryY), ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
-    { row: entryY ?? 0, start: entryX, apart: wide ? touching : Math.max(touching, TOUCH_APART_PX) },
+    { row: entryY ?? 0, start: entryX, apart: pressBoxes ? Math.max(touching, TOUCH_APART_PX) : touching },
     actions,
     { top: pane.top, bottom: pane.top + pane.height, end: plotEnd },
   );

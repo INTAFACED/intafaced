@@ -28,6 +28,7 @@ import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { aboutYou, askCode, reachAboutYou, sheet, sheetRefusal, typeCode } from './way-in.mjs';
 import { ageRecord } from './test-age.mjs';
 import { continueInWallet, openVenueDesk, testDeposit, venueBalance, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-identity-01, in the running app (docs/roadmap/journeys.json): an email, its code, "About you", signed in over the desk.
 // One test per step this build serves, titled "J-identity-01 #<n>". Every person here is a TEST person on the local
@@ -367,6 +368,7 @@ test.describe('a passkey or a wallet', () => {
     await signUpInBrowser(page, who);
     await addPasskey(page);
     await page.goto('/uc/safe');
+    await openSecurity(page, 'methods');
     const wallets = page.getByTestId('security__signin-methods').getByRole('listitem', { name: 'Wallets', exact: true });
     await wallets.getByRole('button', { name: 'Link a wallet', exact: true }).click();
     await page
@@ -697,6 +699,7 @@ async function texts(on) {
 /** Security's phone row: the number typed and "Text me a code" pressed, as the person does it. */
 async function askPhoneCode(page, phone) {
   await page.goto('/uc/safe');
+  await openSecurity(page, 'methods');
   const card = page.getByTestId('security__signin-methods');
   const row = card.getByRole('listitem', { name: 'Phone number', exact: true });
   await row.getByRole('button', { name: 'Link a phone number', exact: true }).click();
@@ -744,6 +747,7 @@ test(`${J} #7 a phone: the code texted to it, typed back, shows the number added
   await expect(card.getByRole('status')).toContainText(`Phone number ${phone} added.`);
   await expect(row).toContainText(phone);
   await page.reload();
+  await openSecurity(page, 'methods');
   await expect(page.getByTestId('security__signin-methods').getByRole('listitem', { name: 'Phone number', exact: true })).toContainText(
     phone,
   );
@@ -940,6 +944,7 @@ test(`${J} #8 a verified account with TEST money on its own venue account and an
 
   // Security shows the same send-proof control as Account.
   await page.goto('/uc/safe');
+  await openSecurity(page, 'methods');
   await expect(page.getByRole('region', { name: 'Verify your email address', exact: true })).toBeVisible();
 
   // Step 7 from the link: send, open the mailed link, confirm.

@@ -6,6 +6,7 @@ import type { SavedScreen } from '@intafaced/contracts/watchlists-preferences';
 import type { MarketRow, TickerRow } from '../../../../data';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { DeskScanner, type ScanKept } from './DeskScanner';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -46,7 +47,6 @@ const session = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
 vi.mock('../../../watchlists', async (original) => ({
   ...(await original<typeof import('../../../watchlists')>()),
   useWatchlists: () => ({ status: 'ready', value: [{ id: 'majors', name: 'Majors', sections: [{ symbols: ['BTC/USDT', 'ETH/USDT'] }] }] }),
@@ -157,7 +157,13 @@ function Kept() {
 }
 const mount = () => {
   root = createRoot(host);
-  act(() => root.render(<Kept />));
+  act(() =>
+    root.render(
+      <TestSessionProvider value={session}>
+        <Kept />
+      </TestSessionProvider>,
+    ),
+  );
 };
 const remount = () => {
   act(() => root.unmount());

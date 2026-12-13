@@ -160,7 +160,8 @@ for (const [size, viewport] of [
       await province.selectOption('ID-BA');
       await expect(province.locator('option:checked')).toHaveText('Bali');
       await fillAboutYou(sheet);
-      await expect(province).toHaveCount(0);
+      await expect(province).toBeDisabled();
+      await expect(province.locator('option:checked')).toHaveText('None to choose');
       await next.click();
       await expect.poll(() => called('auth.signUpFinish').length).toBe(1);
       expect(called('auth.signUpFinish')[0].body).toMatchObject({

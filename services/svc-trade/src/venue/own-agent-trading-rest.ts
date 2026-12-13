@@ -115,6 +115,12 @@ export function attachOwnAgentTradingRoutes(
     return answer(reply, async (t) => ({ orders: await t.orders(principal, req.params.agentId) }));
   });
 
+  app.get<Agent>(`${OWN_AGENTS_PATH}/:agentId/pnl`, privateRead, async (req, reply) => {
+    const principal = await admit(req, reply, 'trade:read');
+    if (!principal) return;
+    return answer(reply, async (t) => t.pnl(principal, req.params.agentId));
+  });
+
   async function planned(reply: FastifyReply, run: (r: OwnAgentRebalance) => Promise<unknown>) {
     return answer(reply, async () => {
       if (!rebalance) {

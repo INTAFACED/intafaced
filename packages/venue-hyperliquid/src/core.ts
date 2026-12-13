@@ -28,6 +28,12 @@ export const PERP_COLLATERAL_ASSET = 'USDC-PERP';
 
 export const PERP_QUOTE = 'USDC';
 export const WITHDRAW_DECIMALS = 6;
+/**
+ * External: Hyperliquid docs (exchange endpoint, "Initiate a withdrawal request"): "There is a $1 fee for withdrawing" and
+ * "withdrawals take approximately 5 minutes to finalize". The fee comes out of what arrives: 10 asked paid 9 (intafaced#15457).
+ */
+export const WITHDRAWAL_FEE = parseAmount('1');
+export const WITHDRAWAL_ARRIVAL_SECONDS = 300;
 export const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 export const BPS_PER_X = 10_000;
 

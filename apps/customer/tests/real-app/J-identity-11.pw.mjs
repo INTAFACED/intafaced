@@ -24,6 +24,7 @@ import {
 } from './venue.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-identity-11, in the running app (docs/roadmap/journeys.json): I freeze my own account and later reactivate it.
 // One test per step this build serves, titled "J-identity-11 #<n>". Every person here is a TEST person on the local
@@ -115,7 +116,8 @@ const totpLib = () => import(path.join(ROOT, 'services/svc-identity/dist/auth/to
 /** Freezes the person's own account from Security with their password; every session ends. Returns when it was asked. */
 async function freezeOwn(page, who) {
   await page.goto('/uc/safe');
-  const card = page.getByTestId('security__card').filter({ has: page.getByRole('heading', { name: 'Freeze your account' }) });
+  await openSecurity(page, 'freeze');
+  const card = page.getByRole('region', { name: 'Freeze your account', exact: true });
   await card.getByLabel('Your password').fill(who.password);
   // Taken before the click, so it is never later than the freeze the service records.
   const frozenAt = Date.now();
@@ -123,16 +125,20 @@ async function freezeOwn(page, who) {
   // The freeze ends this session too: the room shows the frozen card until its next read finds the session gone, then
   // drops to signed out. Either is the answer; the sign-in after it proves the freeze.
   await expect(
-    page.getByRole('heading', { name: 'You froze this account' }).or(page.getByRole('heading', { name: 'Sign in to continue' })),
+    page
+      .getByRole('heading', { name: 'You froze this account' })
+      .or(page.getByRole('heading', { name: 'Sign in to continue' }))
+      .first(),
   ).toBeVisible();
   return frozenAt;
 }
 
 /** Signs in again through /login to an account its owner froze; the sign-in lands on that freeze. */
-async function signInFrozen(page, who) {
+async function signInFrozen(page, who, totpCode) {
   await page.goto('about:blank');
   await signOutBrowser(page.context());
   await page.goto('/login');
+  if (totpCode) await page.fill('input[name=totp]', totpCode);
   await page.fill('input[name=identifier]', who.email);
   await page.fill('input[name=password]', who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
@@ -525,6 +531,7 @@ test(`${J} #3 Signing in again after freezing lands on a typed "frozen by you" p
   await stepPicture(page);
   // The lift path: Security holds the reactivation for this freeze.
   await frozen.getByRole('button', { name: 'Reactivate in Security' }).click();
+  await openSecurity(page, 'freeze');
   await expect(page).toHaveURL(/\/uc\/safe$/);
   const card = page.getByTestId('security__card').filter({ has: page.getByRole('heading', { name: 'You froze this account' }) });
   await expect(card.getByRole('button', { name: 'Reactivate my account' })).toBeVisible();
@@ -536,19 +543,23 @@ test(`${J} #4 Asking to reactivate before the wait is over is refused with the s
   stepPicture,
 }) => {
   // The stack's waiting time is the TEST owner value IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS=20; a blank one refuses
-  // (svc-identity self-freeze-lift tests). The lift needs a second factor, so the person adds an authenticator app.
+  // (svc-identity self-freeze-lift tests). The lift needs a second factor, and a frozen account cannot add one, so the
+  // person starts as the step does: with an authenticator app on.
   test.setTimeout(240_000);
   const who = person('jr');
   await signUpInBrowser(page, who);
   await verifiedAgain(page, who);
   const venueAcct = await ownVenueAccount();
   expect(sameDecimal((await deskAgreesWithVenue(browser, who, venueAcct)).total, HELD)).toBe(true);
+  const { totp } = await totpLib();
+  const { secret, step: added } = await addAuthenticator(page, totp);
 
   // The person freezes their own account from Security; every session ends.
   const frozenAt = await freezeOwn(page, who);
 
-  // They sign in again and Account status names their own freeze.
-  await signInFrozen(page, who);
+  // They sign in again, with their code, and Account status names their own freeze.
+  const signIn = await nextCode(totp, secret, added);
+  await signInFrozen(page, who, signIn.code);
   await page.goto('/uc/account');
   const status = page.getByTestId('account-status');
   await expect(status.getByTestId('account-status__state')).toHaveAttribute('data-state', 'frozen_self');
@@ -556,6 +567,7 @@ test(`${J} #4 Asking to reactivate before the wait is over is refused with the s
 
   // Too soon: the service refuses with the whole seconds left, and no confirmation is asked for.
   await page.goto('/uc/safe');
+  await openSecurity(page, 'freeze');
   const frozen = page.getByTestId('security__card').filter({ has: page.getByRole('heading', { name: 'You froze this account' }) });
   await frozen.getByRole('button', { name: 'Reactivate my account' }).click();
   const refusal = frozen.getByTestId('freeze__lift-refusal');
@@ -567,18 +579,17 @@ test(`${J} #4 Asking to reactivate before the wait is over is refused with the s
   expect(left + elapsed).toBeGreaterThanOrEqual(20);
   await expect(frozen.getByTestId('step-up-confirm')).toHaveCount(0);
 
-  // The person adds an authenticator app (a freeze stops only new API keys), then waits out the rest.
-  const { totp } = await totpLib();
-  const { secret, step } = await addAuthenticator(page, totp);
+  // The person waits out the rest.
   const due = frozenAt + 21_000;
   if (Date.now() < due) await page.waitForTimeout(due - Date.now());
 
   // After the wait: the same button asks for a fresh code, and the code lifts the freeze.
   await page.goto('/uc/safe');
+  await openSecurity(page, 'freeze');
   await frozen.getByRole('button', { name: 'Reactivate my account' }).click();
   const confirm = frozen.getByTestId('step-up-confirm');
   await expect(confirm).toBeVisible();
-  const next = await nextCode(totp, secret, step);
+  const next = await nextCode(totp, secret, signIn.step);
   await confirm.getByLabel('Authenticator code').fill(next.code);
   await confirm.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByText('Your account is active again.')).toBeVisible();

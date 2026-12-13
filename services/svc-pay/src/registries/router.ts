@@ -96,4 +96,3 @@ export function createRegistriesRouter(deps: RegistriesRouterDeps) {
     ),
   });
 }
-export type RegistriesRouter = ReturnType<typeof createRegistriesRouter>;

@@ -11,7 +11,7 @@
 .price-bell-key {
   display: grid;
   place-items: center;
-  inline-size: 1.25rem;
+  inline-size: 1.09375rem;
   block-size: 100%;
   border-radius: var(--lit-radius-key);
   background: var(--lit-solid-bg-raised);

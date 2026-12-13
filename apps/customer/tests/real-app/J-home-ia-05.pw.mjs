@@ -17,6 +17,7 @@ import {
 import { readFileSync, existsSync } from 'node:fs';
 import { api, fromUnits, fund, restartService, signOutBrowser, stackFile, startService, stopService, toUnits, tool } from './stack.mjs';
 import { METHOD, p2p, readyTaker, testInstrument, testPasskey } from './p2p.mjs';
+import { openActivityFilters } from './activity-lines.mjs';
 
 // J-home-ia-05, in the running app (docs/roadmap/journeys.json): I read my notifications and allow them on this device.
 // Tests titled "J-home-ia-05 #<n>" prove a whole step. One TEST person who is verified, bought 0.001 and then 0.002 BTC at
@@ -369,6 +370,12 @@ test(`${J} #2 a fill notice opens the trade in Activity and is marked read; a ca
   await expect(fillRows(popup(page)).and(page.locator('[data-unread]'))).toHaveCount(popoverFills - 1);
   await popup(page).locator('[data-testid="nf-row"]', { hasText: 'Order cancelled' }).click();
   await expect(page).toHaveURL(/\/money\/activity\?tab=orders$/);
+  await expect(page.getByRole('button', { name: 'Orders', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const cancelledRow = page.locator(`[data-testid="money-act"][data-order="${cancelled.id}"]`);
+  await expect(cancelledRow).toHaveCount(1);
+  await expect(cancelledRow.getByTestId('money-act__status')).toHaveText('Cancelled');
+  const filters = await openActivityFilters(page);
+  await filters.getByRole('link', { name: /^Your orders/ }).click();
   // The cancelled order is on screen in the order history, marked Cancelled with nothing filled.
   const order = page
     .getByTestId('money-trade-tab')

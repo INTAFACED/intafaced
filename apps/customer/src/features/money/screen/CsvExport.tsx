@@ -3,7 +3,7 @@ import { Icon, Key } from '@intafaced/ui/app';
 import { csvFileName } from './activity-csv';
 import { moneyCopy } from './copy';
 
-function saveText(text: string, name: string) {
+export function saveText(text: string, name: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;

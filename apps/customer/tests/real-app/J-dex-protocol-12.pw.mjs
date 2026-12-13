@@ -14,10 +14,11 @@ import {
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { connectBrowserWallet } from './wallet-page.mjs';
 import { CHAIN_ID, TOKEN_A, TOKEN_B, UNBUILT, acceptRepresentation, connectWallet, dexRun, fundOnTestChain, testChain } from './dex.mjs';
 import { restartWith } from './stack.mjs';
 import { tableIn, bodyRows } from './tables.mjs';
-import { installTestWallet, testWalletKey, TEST_WALLET } from './test-wallet.mjs';
+import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { chainRecordPath } from '../../../../tooling/scripts/local-test-chain.mjs';
 
 // J-dex-protocol-12, in the running app (docs/roadmap/journeys.json): add liquidity to a pool, see impermanent loss and
@@ -239,10 +240,8 @@ async function otherWallet(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
   const wallet = await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: testChain().gateUrl });
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
+  await connectBrowserWallet(page);
   // Connected before any room is opened, so a room never loads ahead of the wallet it reads.
-  await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
   return { context, page, wallet };
 }
 

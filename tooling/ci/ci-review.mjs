@@ -20,6 +20,8 @@ import {
 } from './test-judge.mjs';
 import { drawnImages, lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
+import { gateFilesTouched } from '../scripts/gate-files.mjs';
+import { drawsRoom } from './review-marker.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
 import { isBudgetResponse, budgetLine, runGh, titleFor } from './api-budget.mjs';
@@ -27,6 +29,7 @@ import { fetchFailure } from './api-count.mjs';
 import { githubFetch } from './github-fetch.mjs';
 
 export const MAX_DIFF_BYTES = 400_000;
+export const FOLD_MIN_BYTES = 20_000;
 export const MAX_PARTS = 10;
 const SHA40 = /^[0-9a-f]{40}$/;
 
@@ -174,7 +177,7 @@ export function summarizeGenerated(diff, { readBlob = null } = {}) {
 const SCREEN_RECORDING = /^diff --git a\/(apps\/customer\/render-record\/[\w.-]+\.html) b\/\1\n/;
 
 export function foldRepeatedRecordings(diff) {
-  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) return diff;
+  if (Buffer.byteLength(diff) <= FOLD_MIN_BYTES) return diff;
   const shown = new Map();
   return diff
     .split(/^(?=diff --git )/m)
@@ -200,7 +203,7 @@ export function foldRepeatedRecordings(diff) {
 }
 
 export function summarizeDeleted(diff, readFile) {
-  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) return diff;
+  if (Buffer.byteLength(diff) <= FOLD_MIN_BYTES) return diff;
   return diff
     .split(/^(?=diff --git )/m)
     .map((part) => {
@@ -837,13 +840,84 @@ export function reviewSection({ brief, diff, pr, head, stepWords = false, note =
 }
 
 export const BRIEF_PATH = 'tooling/ci/ci-review/REVIEW.md';
+export const OWNER_DECISIONS_PATH = 'tooling/ci/ci-review/owner-decisions.json';
 const OWNER_SHINGLES = 'owner-shingles.json';
+const isBriefDiffHeader = (l) => l.endsWith(` b/${BRIEF_PATH}`) || l.endsWith(` b/${OWNER_DECISIONS_PATH}`);
+
+let cachedOwnerDecisions = null;
+export function loadOwnerDecisions() {
+  if (cachedOwnerDecisions) return cachedOwnerDecisions;
+  const p = new URL('./ci-review/owner-decisions.json', import.meta.url);
+  if (!existsSync(p)) return [];
+  cachedOwnerDecisions = JSON.parse(readFileSync(p, 'utf8')).entries ?? [];
+  return cachedOwnerDecisions;
+}
+
+export function relevantOwnerDecisions(diff, entries = loadOwnerDecisions()) {
+  if (!entries.length) return [];
+  const text = String(diff ?? '');
+  const paths = diffPaths(text);
+  const all = paths.includes(BRIEF_PATH) || paths.includes(OWNER_DECISIONS_PATH);
+  if (all) return entries.map((e) => e.text);
+  const hay = `${paths.join('\n')}\n${text}`;
+  return entries.filter((e) => new RegExp(e.match, 'im').test(hay)).map((e) => e.text);
+}
+
+const OWNER_DECISIONS_SLOT = '<!-- RELEVANT_OWNER_DECISIONS -->';
+
+export function composeBrief(briefText, diff, entries = loadOwnerDecisions()) {
+  if (!briefText.includes(OWNER_DECISIONS_SLOT)) return briefText;
+  const matched = relevantOwnerDecisions(diff, entries);
+  const block = matched.length ? matched.join('\n') : '';
+  return briefText.replace(OWNER_DECISIONS_SLOT, block).replace(/\n{3,}/g, '\n\n');
+}
+
+export const REVIEW_TIERS = {
+  skip: { name: 'skip', effort: null, maxTurns: 0, maxBudget: 0 },
+  'docs-only': { name: 'docs-only', effort: 'low', maxTurns: 8, maxBudget: 1 },
+  'test-signal': { name: 'test-signal', effort: 'low', maxTurns: 10, maxBudget: 1 },
+  'ui-room': { name: 'ui-room', effort: 'low', maxTurns: 18, maxBudget: 3 },
+  standard: { name: 'standard', effort: 'medium', maxTurns: 18, maxBudget: 2 },
+  deep: { name: 'deep', effort: 'medium', maxTurns: 40, maxBudget: 15 },
+};
+
+export const HIGH_RISK_PATH =
+  /^(?:packages\/(?:ledger-client|money-math|auth)\/|packages\/config\/src\/freeze-authority\.ts$|packages\/db\/src\/migrate\.ts$|services\/svc-(?:ledger|bank|pay|trade|identity|ops)\/|crates\/)/;
+export const SKIP_ONLY_PATH = /^apps\/customer\/render-record\/[^/]+\.html$/;
+const DOC_ONLY_PATH = /^(?:docs\/.*\.md$|[^/]+\.md$)/;
+const UNIT_TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
+
+export function deletedTestFile(diff) {
+  for (const sec of diffSections(String(diff ?? ''))) {
+    const path = sectionPath(sec);
+    if (!path) continue;
+    if ((UNIT_TEST_FILE.test(path) || judgedFile(path)) && /^deleted file mode /m.test(sec)) return true;
+  }
+  return false;
+}
+
+export function reviewTier({ files, diff = '', hasTests = false }) {
+  const list = [...new Set((files ?? []).filter(Boolean))];
+  if (list.length === 0) return REVIEW_TIERS.deep;
+  const gate = gateFilesTouched(list).length > 0;
+  const highRisk = list.some((f) => HIGH_RISK_PATH.test(f));
+  const delTest = deletedTestFile(diff);
+  const cited = citedOwnerItems(diff).length > 0 || citedRows(diff).length > 0;
+  const judged = list.some(judgedFile);
+  if (gate || highRisk || delTest || cited || hasTests || judged) return REVIEW_TIERS.deep;
+  const room = list.some(drawsRoom);
+  if (list.every((f) => SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS.skip;
+  if (!room && list.every((f) => DOC_ONLY_PATH.test(f) || SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS['docs-only'];
+  if (list.every((f) => UNIT_TEST_FILE.test(f))) return REVIEW_TIERS['test-signal'];
+  if (room) return REVIEW_TIERS['ui-room'];
+  return REVIEW_TIERS.standard;
+}
 
 export function citedOwnerItems(diff) {
   const items = new Set();
   let inBrief = false;
   for (const l of String(diff).split('\n')) {
-    if (l.startsWith('diff --git ')) inBrief = l.endsWith(` b/${BRIEF_PATH}`);
+    if (l.startsWith('diff --git ')) inBrief = isBriefDiffHeader(l);
     if (!inBrief || !l.startsWith('+') || l.startsWith('+++ ')) continue;
     for (const m of l.matchAll(/\bOWNER(?:\.md)?(?:\s+items?)?\s+(\d{1,4})\b/g)) items.add(Number(m[1]));
   }
@@ -855,7 +929,7 @@ export function citedRows(diff) {
   const pulls = new Set();
   let inBrief = false;
   for (const l of String(diff).split('\n')) {
-    if (l.startsWith('diff --git ')) inBrief = l.endsWith(` b/${BRIEF_PATH}`);
+    if (l.startsWith('diff --git ')) inBrief = isBriefDiffHeader(l);
     if (!l.startsWith('+') || l.startsWith('+++ ')) continue;
     if (inBrief) for (const m of l.matchAll(/\bproject-state row d(\d{1,4})\b/g)) rows.add(`d${Number(m[1])}`);
     for (const m of l.matchAll(/\bproject-state decision PR #(\d{1,6})\b/g)) pulls.add(`#${Number(m[1])}`);
@@ -1047,8 +1121,8 @@ async function postGraphql(query, variables, token) {
   return { status: res.status, text };
 }
 
-export const MAX_LOOK_IMAGES = 20;
-export const MAX_IMAGES_TOTAL_BYTES = 60_000_000;
+export const MAX_LOOK_IMAGES = 10;
+export const MAX_IMAGES_TOTAL_BYTES = 20_000_000;
 
 export function imageLabel({ path, side, commit, label }, i, n) {
   if (label) return `Image ${i + 1} of ${n}: ${label}`;
@@ -1101,7 +1175,7 @@ export async function indexHead(dir) {
 
 export const CARRY_HEADS = 5;
 
-export const CARRY_BRIEFS = ['tooling/ci/ci-review/REVIEW.md', 'tooling/ci/test-judge/JUDGE.md'];
+export const CARRY_BRIEFS = ['tooling/ci/ci-review/REVIEW.md', OWNER_DECISIONS_PATH, 'tooling/ci/test-judge/JUDGE.md'];
 
 export const everyFileIndexed = (diff) =>
   String(diff)
@@ -1188,7 +1262,7 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
   return { from, review: failed('review') ? 'FAIL' : 'PASS', tests: failed('tests') ? 'FAIL' : 'PASS' };
 }
 
-export const NARROW_MIN_BYTES = 60_000;
+export const NARROW_MIN_BYTES = 8_000;
 export const NARROW_MAX_SHARE = 0.5;
 
 export async function narrowedReview({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
@@ -1300,7 +1374,7 @@ export async function writeReviewInputs(
   },
 ) {
   mkdirSync(dir, { recursive: true });
-  let reviewBrief = briefText;
+  let reviewBrief = composeBrief(briefText, diff);
   const cited = citedOwnerItems(diff);
   const citedRowIds = citedRows(diff);
   if ((cited.length > 0 || citedRowIds.length > 0) && !revertOf) {
@@ -1311,7 +1385,7 @@ export async function writeReviewInputs(
     const { text, ref, rows: readRows = new Map() } = await loadOwner(citedRowIds);
     const items = ownerItems(text, cited);
     const rows = new Map(citedRowIds.map((r) => [r, readRows.get(r) ?? null]));
-    reviewBrief = `${briefText.trim()}\n\n${ownerRecordSection({ items, ref, rows })}`;
+    reviewBrief = `${reviewBrief.trim()}\n\n${ownerRecordSection({ items, ref, rows })}`;
     const open = shingles([diff]);
     const own = [...shingles([...items.values(), ...rows.values()].filter((t) => t !== null))].filter((x) => !open.has(x));
     writeFileSync(join(dir, OWNER_SHINGLES), JSON.stringify(own));
@@ -1373,15 +1447,28 @@ export async function writeReviewInputs(
     writeFileSync(join(dir, 'input.jsonl'), streamInput(prompt, images));
     return `; ${images.filter((img) => img.data).length} image(s) attached`;
   };
-  if (existsSync(join(tests, 'prompt.txt'))) {
+  const hasTests = existsSync(join(tests, 'prompt.txt'));
+  const tier = reviewTier({ files: diffPaths(diff), diff, hasTests });
+  if (tier.name === 'skip') {
+    const why = `note: deterministic-skip: only render recordings changed (${diffPaths(diff).slice(0, 3).join(', ')}); covered by deterministic CI gates (ci-review.mjs reviewTier)`;
+    writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: 'PASS', findings: [why] }));
+    writeFileSync(join(dir, 'skip-reviewer'), '1');
+    return `deterministic-skip for #${pr} at ${head}: ${bytes} bytes; PASS without calling the reviewer`;
+  }
+  writeFileSync(join(dir, 'tier.txt'), tier.name);
+  writeFileSync(join(dir, 'effort.txt'), tier.effort);
+  writeFileSync(join(dir, 'max-turns.txt'), String(tier.maxTurns));
+  writeFileSync(join(dir, 'max-budget.txt'), String(tier.maxBudget));
+  const tierNote = ` [${tier.name}: ${tier.effort} ${tier.maxTurns}/$${tier.maxBudget}]`;
+  if (hasTests) {
     const said = withImages(readFileSync(join(tests, 'prompt.txt'), 'utf8'));
     writeFileSync(join(dir, 'schema.json'), JSON.stringify(COMBINED_SCHEMA));
     writeFileSync(join(dir, 'combined'), '1');
-    return `diff of #${pr} at ${head}: ${bytes} bytes${narrowed}${inParts}; one call for the review and the test part (${testsSaid})${said}`;
+    return `diff of #${pr} at ${head}: ${bytes} bytes${tierNote}${narrowed}${inParts}; one call for the review and the test part (${testsSaid})${said}`;
   }
   const said = withImages(buildPrompt({ brief: reviewBrief, diff: parts[0], pr, head, note: note(1) }));
   writeFileSync(join(dir, 'schema.json'), JSON.stringify(VERDICT_SCHEMA));
-  return `diff of #${pr} at ${head}: ${bytes} bytes${narrowed}${inParts}; test part ${testsSaid}${said}`;
+  return `diff of #${pr} at ${head}: ${bytes} bytes${tierNote}${narrowed}${inParts}; test part ${testsSaid}${said}`;
 }
 
 export function readableDiff(text, { base, head }) {

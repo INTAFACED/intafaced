@@ -2,6 +2,54 @@ import { keccak256, toHex } from 'viem';
 
 export const demoWalletKey = () => keccak256(toHex('intafaced TEST demo wallet'));
 
+export const DEMO_GAS_ETH = 0.42;
+
+export const DEMO_DEPOSIT_ROUTE = {
+  chainId: 421614,
+  token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+  tokenDecimals: 6,
+  address: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
+  asset: 'USDC-PERP',
+  minimum: '5',
+  confirmations: null,
+  network: 'Arbitrum Sepolia',
+  warning: null,
+  arrivalSeconds: 60,
+};
+
+const partnerSpace = (asOf) => ({
+  id: '11111111-1111-4111-8111-111111111111',
+  assetId: 'EUR',
+  kind: 'primary',
+  name: 'Main',
+  goalTarget: null,
+  lockedUntil: null,
+  unlocksAt: null,
+  unlockRequestedAt: null,
+  billsPot: null,
+  balance: '10',
+  ledgerAccount: null,
+  heldAt: {
+    label: 'TEST partner',
+    asOf,
+    figure: { state: 'known', source: 'TEST partner', amount: '10', asOf, staleAfterMs: 86_400_000, reason: null },
+  },
+});
+
+const payYourself = (asOf) => ({
+  payIn: { unset: 'The TEST partner has no pay-in address.' },
+  partnerFee: null,
+  realised: { since: asOf, asOf, amount: '84.12', owner: null },
+  moves: [],
+  credits: [],
+  rule: null,
+});
+
+const venueThatTakesDeposits = (recorded) => ({
+  ...recorded,
+  json: { ...recorded?.json, cancelsPerAction: 20, deposit: DEMO_DEPOSIT_ROUTE },
+});
+
 const SCALE = 10n ** 8n;
 const big = (s) => {
   const [w, f = ''] = String(s).split('.');
@@ -63,8 +111,8 @@ export function seededAccount(calls, { now, venueId }) {
     { symbol: 'BTC-PERP', side: 'long', size: big('0.25'), entry: (btc * 98n) / 100n, lev: 10n },
     { symbol: 'ETH-PERP', side: 'short', size: big('3'), entry: (eth * 103n) / 100n, lev: 5n },
   ].map((p) => {
-    const pnl = mul(p.side === 'long' ? btc - p.entry : p.entry - (p.symbol === 'ETH-PERP' ? eth : btc), p.size);
     const mark = p.symbol === 'ETH-PERP' ? eth : btc;
+    const pnl = mul(p.side === 'long' ? mark - p.entry : p.entry - mark, p.size);
     const margin = mul(p.entry, p.size) / p.lev;
     const liq = p.side === 'long' ? (p.entry * (100n - 100n / p.lev + 2n)) / 100n : (p.entry * (100n + 100n / p.lev - 2n)) / 100n;
     return {
@@ -193,6 +241,14 @@ export function seededAccount(calls, { now, venueId }) {
         lockedBy: { inOrders: '0', margin: dec(usedMargin, 2), staked: '0' },
       },
     ]),
+    '/api/v1/venue/withdrawal-terms': asOf({
+      asset: 'USDC-PERP',
+      fee: { known: false },
+      networkFee: { known: true, value: '1' },
+      arrivalSeconds: 300,
+    }),
+    '/api/bank/trpc/spaces.list': { status: 200, json: { result: { data: [partnerSpace(at(0))] } } },
+    '/api/bank/trpc/payYourself.summary': { status: 200, json: { result: { data: payYourself(at(0)) } } },
     '/api/v1/venue/positions': asOf(positions.map(strip)),
     '/api/v1/venue/orders/open': asOf(open.map(strip)),
     '/api/v1/venue/fills': (u) => {
@@ -222,10 +278,7 @@ export function seededAccount(calls, { now, venueId }) {
       const recorded = calls[`GET /api/v1/venue/best-prices?symbol=${u.searchParams.get('symbol')}`];
       return recorded?.json ? { ...recorded, json: { ...recorded.json, slippageCapBps: { known: true, value: '50' } } } : recorded;
     },
-    '/api/v1/venue/status': {
-      ...calls['GET /api/v1/venue/status'],
-      json: { ...calls['GET /api/v1/venue/status']?.json, cancelsPerAction: 20 },
-    },
+    '/api/v1/venue/status': venueThatTakesDeposits(calls['GET /api/v1/venue/status']),
     '/api/v1/venue/convert/history': { status: 200, json: { conversions, asOf: at(0) } },
     '/api/v1/venue/session': (u) => ({
       status: 200,

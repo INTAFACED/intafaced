@@ -2189,26 +2189,26 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(w).toEqual({
       nonce: String(NOW),
       asset: PERP_COLLATERAL_ASSET,
-      amount: a('12.5'),
+      amount: a('13.5'),
       destination: null,
       status: 'done',
-      fee: { known: true, value: a('1') },
-      networkFee: { known: false },
+      fee: { known: false },
+      networkFee: { known: true, value: a('1') },
       txHash: payout,
       requestedAt: new Date(NOW),
     });
     expect((await venue.withdrawal(account, String(NOW + 1))).value).toBeNull();
   });
 
-  it('J-cex-spot-10 #2: withdrawal terms the venue does not publish read not known, never 0; another asset is refused', async () => {
+  it('J-cex-spot-10 #2: withdrawal terms carry the $1 the venue docs say is taken from what arrives and the 5 minutes, the fee on top not known, never 0; another asset is refused', async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
     for (const asset of ['USDC', PERP_COLLATERAL_ASSET]) {
       expect((await venue.withdrawalTerms(asset)).value).toEqual({
         asset,
         fee: { known: false },
-        networkFee: { known: false },
-        arrivalSeconds: null,
+        networkFee: { known: true, value: a('1') },
+        arrivalSeconds: 300,
       });
     }
     await expect(venue.withdrawalTerms('BTC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
@@ -2710,7 +2710,7 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
     ];
     const w = (await venue.withdrawal(account, prepared.nonce)).value!;
     expect([w.asset, w.destination]).toEqual([PERP_COLLATERAL_ASSET, OWNER]);
-    expect(w.networkFee).toEqual({ known: false });
+    expect([w.amount, w.networkFee]).toEqual([a('13.5'), { known: true, value: a('1') }]);
   });
 });
 
@@ -3085,6 +3085,27 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     });
     return { fake, venue };
   }
+
+  // Catches: one HIP-3 dex's failed read throwing away every perpetual's price, so BTC-PERP shows no price; each read alone passes its own test.
+  it("perpetual prices: a named DEX whose read fails is left out, and the main DEX's prices still come (intafaced#15401)", async () => {
+    const { fake, venue } = hip3Venue();
+    await venue.markets(null);
+    const listed = fake.info.metaAndAssetCtxs!;
+    fake.info.metaAndAssetCtxs = (b) => {
+      if (b.dex === 'xyz') throw new Error('xyz down');
+      return listed(b);
+    };
+    const read = await venue.perpetualPrices();
+    expect(read.value.map((p) => [p.symbol, formatAmount(p.markPrice)])).toEqual([
+      ['BTC-PERP', '60000'],
+      ['ETH-PERP', '2010'],
+      ['ISO-PERP', '1'],
+    ]);
+    fake.info.metaAndAssetCtxs = () => {
+      throw new Error('all down');
+    };
+    await expect(venue.perpetualPrices()).rejects.toBeDefined();
+  });
 
   it('lists each live market of a named DEX under its dex prefix, and no delisted or untraded one', async () => {
     const { venue } = hip3Venue();

@@ -38,6 +38,11 @@ describe('the demo world', () => {
     expect(recordedAnswer('/api/v1/venue/fees?venueId=another-venue', 'GET', { signedIn: true })).toBeNull();
   });
 
+  // Catches: a second '/api/v1/venue/status' answer added to the seed overwriting the first and dropping its deposit route; the .mjs seed has no types and the look gate only shows it as a refusal picture.
+  it('publishes one venue status carrying both the deposit route and the cancel limit, so Move money draws its deposit form (#15393)', () => {
+    expect(read('/api/v1/venue/status').json).toMatchObject({ enabled: true, cancelsPerAction: 20, deposit: { asset: 'USDC-PERP' } });
+  });
+
   it("answers the desk's Options layout (#13829): the policy, TEST paper contracts after the recorded markets, and their TEST figures", () => {
     const trpc = (procedure, input) =>
       read(`/api/trade/trpc/${procedure}${input ? `?${new URLSearchParams({ input: JSON.stringify(input) })}` : ''}`);

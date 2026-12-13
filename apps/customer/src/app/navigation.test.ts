@@ -251,6 +251,7 @@ describe('route table', () => {
     expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
     expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
     expect(opensInPlace('/learn')).toBe('/help?at=learn');
+    expect(opensInPlace('/app')).toBe('/help?at=app');
     expect(opensInPlace('/developers/hosts')).toBe('/developers?at=hosts');
     expect(opensInPlace('/developers/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');
     expect(opensInPlace('/developers/permissions')).toBe('/developers?at=permissions');
@@ -263,6 +264,8 @@ describe('route table', () => {
     expect(opensInPlace('/uc/safe/compromised')).toBe('/uc/safe?at=compromised');
     expect(opensInPlace('/account/investing')).toBe('/money?at=trading');
     expect(opensInPlace('/uc/assets')).toBe('/money/move?at=assets');
+    expect(opensInPlace('/bank/ramps/new')).toBe('/money/move?at=partner');
+    expect(opensInPlace('/bank/ramps/new?request=r-1')).toBe('/money/move?request=r-1&at=partner');
     expect(opensInPlace('/developers/status')).toBe('/status?at=api');
     expect(opensInPlace('/announcement')).toBe('/notice');
     expect(opensInPlace('/announcement/n-1')).toBe('/notice/n-1');
