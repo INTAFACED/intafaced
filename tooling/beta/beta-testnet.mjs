@@ -179,6 +179,27 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
   save();
 }
 
+const GIFT_STATE = Object.freeze({ dispatching: 'queued', dispatched: 'sent', sent: 'accepted', failed: 'failed' });
+
+export function giftReports(doc, reported = {}) {
+  const out = [];
+  for (const [key, r] of Object.entries(doc.accounts ?? {})) {
+    const state = GIFT_STATE[r.state];
+    if (!state || !r.userId || !ADDRESS_RE.test(String(r.address ?? '')) || !r.at) continue;
+    const report = {
+      userId: r.userId,
+      address: r.address.toLowerCase(),
+      state,
+      retrying: state === 'failed' && (r.tries ?? 0) < MAX_TRIES,
+      at: r.at,
+    };
+    const last = reported[key];
+    if (last && last.state === report.state && last.retrying === report.retrying && last.at === report.at) continue;
+    out.push({ key, report });
+  }
+  return out;
+}
+
 const gh = (args, timeout = 60_000) => spawnSync('gh', args, { encoding: 'utf8', timeout });
 const lastLine = (r) =>
   String(r.stderr || r.stdout || r.error?.message || '')
