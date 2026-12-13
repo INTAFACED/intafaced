@@ -1330,8 +1330,11 @@ button.lt-menu-item:focus-visible {
   position: absolute;
   z-index: 30;
   inline-size: max-content;
-  max-inline-size: 15.75rem;
+  /* The screen less the two edge gaps, the padding and the border: a phone never gets a bubble wider than itself. */
+  max-inline-size: min(15.75rem, calc(100vw - 2.5rem));
   padding: 0.4375rem 0.65625rem;
+  /* --tip-nudge: set by InfoTip when the open bubble would run past a screen edge. */
+  transform: translateX(var(--tip-nudge, 0px));
   border: 1px solid var(--lit-line-strong);
   border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-raised);
