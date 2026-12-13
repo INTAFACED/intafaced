@@ -27,6 +27,7 @@ import { connectWhenAsked } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { aboutYou, askCode, reachAboutYou, sheet, sheetRefusal, typeCode } from './way-in.mjs';
 import { ageRecord } from './test-age.mjs';
+import { openAccountDetails } from './account-details.mjs';
 import { continueInWallet, openVenueDesk, testDeposit, venueBalance, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
 
 // J-identity-01, in the running app (docs/roadmap/journeys.json): an email, its code, "About you", signed in over the desk.
@@ -634,7 +635,7 @@ test(`${J} #7 Account shows "verify your email", sends a code and the person typ
 }) => {
   const who = await unprovedAccount();
   await signIn(page, who);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const banner = page.getByRole('region', { name: /Verify your email address/i });
   await expect(banner).toBeVisible();
 
@@ -675,7 +676,7 @@ test(`${J} #7 with email delivery switched off, sending the code from Account sa
   await mail(false);
   try {
     await signIn(page, who);
-    await page.goto('/uc/account');
+    await openAccountDetails(page);
     const banner = page.getByRole('region', { name: /Verify your email address/i });
     await expect(banner).toBeVisible({ timeout: 15_000 });
     await banner.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
@@ -789,7 +790,7 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   };
 
   // An old link: mailed, then left until it ran out (the stack's TEST fixture moves its times back).
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   await page
     .getByRole('region', { name: 'Verify your email address', exact: true })
     .getByRole('button', { name: 'Send confirmation email', exact: true })
@@ -853,7 +854,7 @@ test(`${J} #7b asking for more confirmation emails than the hour allows says how
   test.setTimeout(120_000);
   const who = await unprovedAccount();
   await signIn(page, who);
-  await page.goto('/uc/account');
+  await openAccountDetails(page);
   const banner = page.getByRole('region', { name: /Verify your email address/i });
   for (let i = 0; i < 5; i++) {
     // Before each ask the interval between two mails has passed, so only the hourly budget refuses the sixth.
@@ -919,7 +920,7 @@ test(`${J} #8 a verified account with TEST money on its own venue account and an
   // The room says it before the person tries, and links back to step 7.
   const notice = page.getByRole('region', { name: 'Confirm your email to place orders', exact: true });
   await expect(notice).toBeVisible();
-  await expect(notice.getByRole('link', { name: 'Confirm email', exact: true })).toHaveAttribute('href', '/uc/account');
+  await expect(notice.getByRole('link', { name: 'Confirm email', exact: true })).toHaveAttribute('href', '/uc/account?at=details');
 
   // Trying anyway: our door refuses the order in plain words before the wallet is asked; nothing rests and nothing is held.
   const asked = signatures();
@@ -948,7 +949,7 @@ test(`${J} #8 a verified account with TEST money on its own venue account and an
     .getByRole('region', { name: 'Confirm your email to place orders', exact: true })
     .getByRole('link', { name: 'Confirm email', exact: true })
     .click();
-  await expect(page).toHaveURL(/\/uc\/account$/);
+  await expect(page).toHaveURL(/\/uc\/account\?at=details$/);
   const banner = page.getByRole('region', { name: /Verify your email address/i });
   await banner.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
   await page.goto(await nextLink(who.email, 0));

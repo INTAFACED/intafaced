@@ -26,7 +26,7 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
   emailProof: {
     title: 'Confirm your email first',
     body: 'New orders wait until you confirm the email on this account. Nothing was held, and your open orders stay.',
-    action: { label: 'Confirm email', href: '/uc/account' },
+    action: { label: 'Confirm email', href: '/uc/account?at=details' },
   },
   signInMismatch: {
     title: 'Those details did not work',

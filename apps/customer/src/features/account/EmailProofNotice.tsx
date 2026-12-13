@@ -23,7 +23,7 @@ export function EmailProofNotice() {
         {t('title')}
       </h2>
       <p className="lt-note">{t('body')}</p>
-      <a className="lt-link" href="/uc/account">
+      <a className="lt-link" href="/uc/account?at=details">
         {t('action')}
       </a>
     </section>
