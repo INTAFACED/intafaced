@@ -242,6 +242,23 @@ export function testedPackages(filters, run = (args) => execFileSync('pnpm', arg
   }
 }
 
+export function builtPackages(filters, run = (args) => execFileSync('pnpm', args, { encoding: 'utf8', maxBuffer: 64 << 20 })) {
+  try {
+    const dry = JSON.parse(run(['-s', 'turbo', 'run', 'build', '--dry-run=json', ...filters.map((f) => `--filter=${f}`)]));
+    const names = dry.tasks.filter((t) => t.task === 'build' && t.command && t.command !== '<NONEXISTENT>').map((t) => t.package);
+    return [...new Set(names)].sort();
+  } catch {
+    return null;
+  }
+}
+
+export function buildsCustomer(flags, built) {
+  if (flags.full) return true;
+  if (!flags.affected) return false;
+  if (built === null) return true;
+  return built.includes('@intafaced/customer');
+}
+
 export { reachesLook };
 
 export function sealNeeded(flags, results) {
@@ -258,6 +275,8 @@ export function sealNeeded(flags, results) {
   }
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
+  if (flags.toolingTests && !flags.gatesReused && results['tooling-tests'] !== 'success')
+    problems.push(`tooling-tests was ${results['tooling-tests'] || 'missing'} (every tooling test shard is required)`);
   if (flags.rules && results.rules !== 'success')
     problems.push(
       `rules was ${results.rules || 'missing'} (main's rules judge every pull request${results.rules ? '' : ': merge origin/main and push, so CI runs the Rules from main job'})`,
@@ -334,11 +353,14 @@ function runSeal() {
     rust: process.env.RUST === 'true',
     look: process.env.LOOK === 'true',
     rules: process.env.RULES === 'true',
+    toolingTests: Boolean(process.env.TOOLING_TESTS),
     reused: Boolean(process.env.REUSED),
+    gatesReused: Boolean(process.env.GATES_REUSED),
   };
   const results = {
     changes: process.env.CHANGES,
     gates: process.env.GATES,
+    'tooling-tests': process.env.TOOLING_TESTS,
     rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
     'tests-full': process.env.T_FULL,
@@ -388,7 +410,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
   if (args.includes('--github-output')) {
-    githubOutput(flags, flags.affected && !flags.full ? testedPackages(affectedFilters(files, readEdges(files), diffBase())) : []);
+    const edges = readEdges(files);
+    const base = diffBase();
+    const built = flags.affected && !flags.full ? builtPackages(buildFilters(files, edges, base)) : [];
+    flags.customer = buildsCustomer(flags, built);
+    githubOutput(flags, flags.affected && !flags.full ? testedPackages(affectedFilters(files, edges, base)) : []);
     console.log(rustCratesLine);
   } else console.log(JSON.stringify({ files, flags, rust_crates: rustCratesLine.slice('rust_crates='.length) }, null, 2));
 }
