@@ -261,7 +261,7 @@ const failing = async (s, logOf) =>
     ...io(s, { 1: [job(s.first, 'failure')] }),
     runs: [run(1, s.first, '2026-11-22T10:00:00Z')],
     diff: await s.diffOf(s.head),
-    failRead: async (sha) => (logOf ? failReadOf(await logOf(sha)) : null),
+    failRead: async (sha) => (logOf ? [await logOf(sha)].flat().map((log) => (log === null ? null : failReadOf(log))) : null),
   });
 const TOO_BIG =
   "the diff is 4953198 bytes, over 400000, and can't be reviewed in parts (part 3 is 512000 bytes); it can't be reviewed whole; split the pull request";
@@ -308,6 +308,21 @@ test('#15497: a FAIL with a real finding on the same diff still stands, carries 
   );
   assert.equal(legacy.review, 'FAIL', 'a run from before the diff was recorded: its real finding stands');
   assert.equal((await failing(s, null)).review, 'FAIL', 'log unreadable: the FAIL stands as before');
+  assert.equal(
+    (await failing(s, async () => [null, failLog('other', s.first, [TOO_BIG])])).review,
+    'FAIL',
+    'one unreadable log of several',
+  );
+  const attempts = async (sha) => [
+    failLog(await s.diffOf(sha), sha, [REAL]),
+    failLog(await s.diffOf(sha), sha, [TOO_BIG]),
+    failLog('x', sha, [REAL]),
+  ];
+  assert.deepEqual(
+    (await failing(s, attempts)).findings,
+    [REAL],
+    'a later size refusal or another diff never hides an earlier real finding',
+  );
   const chained = `the CI review FAILed on ${'b'.repeat(40)}, whose diff against main is byte for byte this head's; a FAIL stands for the same patch, so push a fix that changes it`;
   assert.equal((await failing(s, async (sha) => failLog(await s.diffOf(sha), sha, [chained, REAL]))).review, 'FAIL');
 });

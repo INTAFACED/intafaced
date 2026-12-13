@@ -1269,9 +1269,12 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
     const stands = await stillStands({ sha, h, briefsDate, baseAtOf });
     if (stands === undefined) return null;
     if (!stands) continue;
-    const read = review.state === 'pass' && tests.state === 'pass' ? null : typeof failRead === 'function' ? await failRead(sha, h) : null;
-    if (read?.read && read.read !== diffReadLine(before).split(' ').pop()) continue;
-    if (review.state !== 'pass' && read?.findings?.length && !read.findings.some(judgedCode)) continue;
+    const reads = review.state === 'pass' && tests.state === 'pass' ? null : typeof failRead === 'function' ? await failRead(sha, h) : null;
+    const hash = diffReadLine(before).split(' ').pop();
+    const judged = (r) =>
+      r === null || ((!r.read || r.read === hash) && (review.state === 'pass' || r.findings.length === 0 || r.findings.some(judgedCode)));
+    const read = reads?.length ? reads.find(judged) : null;
+    if (read === undefined) continue;
     matched.push({
       from: sha,
       review: review.state === 'pass' ? 'PASS' : 'FAIL',
@@ -1392,14 +1395,14 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     const failedIn = (job) =>
       job?.name === 'CI review' &&
       (job.steps ?? []).some((st) => ['Verdict', 'Test verdict'].includes(st?.name) && st?.conclusion === 'failure');
-    for (const run of [...h.runs].sort((a, b) => Date.parse(b.created_at ?? '') - Date.parse(a.created_at ?? '')))
-      for (const jobs of [...(await io.attempts(run))].reverse()) {
-        const job = (jobs ?? []).find(failedIn);
-        if (!job) continue;
-        const r = await get(`/repos/${repo}/actions/jobs/${job.id}/logs`, 'application/vnd.github+json');
-        return r.status === 200 ? failReadOf(r.text) : null;
-      }
-    return null;
+    const reads = [];
+    for (const run of h.runs)
+      for (const jobs of await io.attempts(run))
+        for (const job of (jobs ?? []).filter(failedIn)) {
+          const r = await get(`/repos/${repo}/actions/jobs/${job.id}/logs`, 'application/vnd.github+json').catch(() => null);
+          reads.push(r?.status === 200 ? failReadOf(r.text) : null);
+        }
+    return reads;
   };
   const io = {
     pull,
