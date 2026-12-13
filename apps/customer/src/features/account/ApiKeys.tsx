@@ -9,6 +9,7 @@ import {
   Icon,
   Key,
   Note,
+  PageHead,
   Panel,
   PFoot,
   PLine,
@@ -32,6 +33,9 @@ import { RevokeAllKeys } from './ApiKeysRevokeAll';
 import { ApiKeysCallLog } from './ApiKeysCallLog';
 import { usePreferences } from '../../shared/preferences';
 import { dayDate } from '../../shared/time';
+import { ApiKeysLimits } from './ApiKeysLimits';
+import { ApiKeysUsage } from './ApiKeysUsage';
+import { IDENTITY_DEVELOPER_SANDBOXES_LIST } from '@intafaced/contracts/identity-developer-sandboxes-procedures';
 
 export function KeySafety() {
   const { t } = copy.useCopy();
@@ -105,14 +109,40 @@ function CanDoPanel() {
 
 function SandboxPanel() {
   const { t } = copy.useCopy();
+  const { api, userId } = useSession();
+  const { resource } = useResource(
+    (signal) => api.call(IDENTITY_DEVELOPER_SANDBOXES_LIST, undefined, { signal }),
+    `developer-sandboxes:${userId}`,
+  );
+  const address =
+    resource.status === 'ready' && resource.data.baseUrl ? (
+      <code lang="und" data-testid="api-keys__sandbox-address">
+        {new URL(resource.data.baseUrl).host}
+      </code>
+    ) : resource.status === 'ready' ? (
+      t('sandboxAddressUnset')
+    ) : resource.status === 'failed' ? (
+      t('sandboxAddressFailed')
+    ) : (
+      t('loading')
+    );
   return (
     <Panel title={t('sandboxTitle')} headingId="api-keys-sandbox">
       <Rows>
         <li>
-          <Row lead={<Icon name="code" small />} name={t('sandboxName')} sub={t('sandboxWhat')} href="/developers/sandbox" chevron />
+          <Row lead={<Icon name="globe" small />} name={t('sandboxAddress')} sub={address} href="/developers/sandbox" chevron />
         </li>
         <li>
-          <Row lead={<Icon name="book" small />} name={t('permissionsTableLink')} href="/developers/permissions" chevron />
+          <Row lead={<Icon name="pulse" small />} name={t('sandboxMoney')} sub={t('sandboxMoneyWhat')} />
+        </li>
+        <li>
+          <Row
+            lead={<Icon name="code" small />}
+            name={t('sandboxGuide')}
+            sub={t('sandboxGuideWhat')}
+            href="/developers/reference"
+            chevron
+          />
         </li>
       </Rows>
     </Panel>
@@ -403,7 +433,7 @@ export function ApiKeys() {
                             <span className="app-sr" data-cell="scopes">
                               <bdi lang="und">{key.scopes.join(', ')}</bdi>
                             </span>
-                            <span className="app-keys__line app-label app-t3" data-cell="ips">
+                            <span className="app-sr" data-cell="ips">
                               {ipsOf(key)}
                             </span>
                             {showAccount && (
@@ -418,7 +448,7 @@ export function ApiKeys() {
                                 {key.prefix}
                               </code>
                             </span>
-                            <span className="app-keys__line app-label app-t3" data-cell="mode">
+                            <span className="app-sr" data-cell="mode">
                               {t(key.mode === 'live' ? 'modeLive' : 'modeSandbox')}
                             </span>
                           </td>
@@ -430,9 +460,9 @@ export function ApiKeys() {
                           <td>
                             {!key.revoked && (
                               <span className="app-keys__acts">
-                                <a className="app-door" href={`/uc/safe/api-keys/${key.id}`}>
+                                <Key variant="quiet" href={`/uc/safe/api-keys/${key.id}`}>
                                   {t('rotate')}
-                                </a>
+                                </Key>
                                 <Key
                                   variant="quiet"
                                   aria-disabled={sheet !== null || undefined}
@@ -466,25 +496,27 @@ export function ApiKeys() {
       <AppScope label={t('title')}>
         <div data-room="api-keys">
           <Grid>
-            <header className="app-c12 app-pagehead">
-              <h1 className="app-title">{t('title')}</h1>
-              <p className="app-label app-t2">{t('intro')}</p>
-              {resource.status === 'ready' && keys.length > 0 && resource.data.cap.limit !== null && (
-                <span className="app-label app-t3 app-only-l">
-                  {t('capShort', { live: resource.data.cap.live, limit: resource.data.cap.limit })}
-                </span>
-              )}
-            </header>
+            <PageHead
+              title={t('title')}
+              words={t('intro')}
+              aside={
+                resource.status === 'ready' && keys.length > 0 && resource.data.cap.limit !== null
+                  ? t('capShort', { live: resource.data.cap.live, limit: resource.data.cap.limit })
+                  : undefined
+              }
+            />
             {keys.length > 0 ? (
               <>
                 <Col span={8} stack="col">
                   {keysPanel}
+                  <ApiKeysUsage />
                   <ApiKeysCallLog keys={keys.filter((key) => stateOf(key, now) === 'stateActive')} />
                   <OrgKeys at={at} />
                 </Col>
                 <Col span={4} stack="col">
                   <KeySafetyPanel />
                   <ConnectedApps />
+                  <ApiKeysLimits />
                   <ApiVersionPanel />
                 </Col>
               </>
@@ -503,6 +535,7 @@ export function ApiKeys() {
                 <Col span={4} stack="col">
                   <KeySafetyPanel />
                   <ConnectedApps />
+                  <ApiKeysLimits />
                   <ApiVersionPanel />
                 </Col>
               </>

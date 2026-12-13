@@ -132,7 +132,6 @@ export function ActivityBoard({
   const [picked, setPicked] = useState<string | null>(null);
 
   const chip = chipOf(tabFromSearch(search));
-  const reveal = useReveal<HTMLElement>(chip, { onMount: true });
   const asset = assetFromSearch(search);
   const fill = fillFromSearch(search);
   const { entries, feed } = read;
@@ -221,6 +220,8 @@ export function ActivityBoard({
   }, [entries, filters.year, unseen]);
 
   const plus = feed?.hasMore ? '+' : '';
+  const chipAndCounts = `${chip}:${CHIPS.map((id) => inKind(id).length).join()}${plus}`;
+  const reveal = useReveal<HTMLElement>(chipAndCounts, { onMount: true, along: true });
   const file = csv(rows);
   const exporter = useActivityExport({ feed, count: file.count, make: file.make });
   const empty = read.state === 'ready' && entries.length === 0 && !read.part && !narrowed && !read.narrowed && !feed?.hasMore;

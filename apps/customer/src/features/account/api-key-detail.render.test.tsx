@@ -36,6 +36,19 @@ const api = {
     return Promise.resolve({ ok: true, data: { version: null, setAt: null } });
   },
   plain: (_module: string, path: string) => {
+    if (path === '/rate-limits/usage')
+      return Promise.resolve({
+        ok: true,
+        data: {
+          state: 'counted',
+          asOf: '2026-11-07T08:00:00.000Z',
+          day: '2026-11-07',
+          callsToday: 38,
+          remaining: 1146,
+          burst: 1200,
+          refillPerMinute: 1200,
+        },
+      });
     if (world.usage) return world.usage;
     const keyId = /keys\/([^/]+)\/usage/.exec(path)?.[1] ?? '';
     return Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId } });
@@ -106,6 +119,8 @@ beforeEach(() => {
   world.queries = {
     'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }],
     'webauthn.list': [{ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] }],
+    apiRateTiers: [{ ok: true, data: { asOf: '2026-11-07T08:00:00.000Z', tiers: [], grantCeilingPerMinute: null } }],
+    'developerSandboxes.list': [{ ok: true, data: { sandboxes: [], cap: { limit: null, held: 0 }, baseUrl: null } }],
   };
   world.mutate = [];
   world.asked = [];
@@ -139,11 +154,30 @@ describe('the key list on the app system (#15109)', () => {
     expect(scope.querySelector('h1')?.textContent).toBe('API keys');
     expect([...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent)).toEqual([
       'Keys on this account',
+      'Usage',
       'Call log',
       'Keeping a key safe',
       'Connected apps',
+      'Limits',
       'API version',
     ]);
+    await settleUntil(shows('Left this minute'));
+    expect(
+      [...scope.querySelectorAll('[data-testid="api-keys__usage"] dl div')].map((d) => [
+        d.querySelector('dt')?.textContent,
+        d.querySelector('dd')?.textContent,
+      ]),
+      'the account budget the edge counted, never a figure of our own',
+    ).toEqual([
+      ['Calls today', '38'],
+      ['Limit a minute', '1,200'],
+      ['Left this minute', '1,146'],
+    ]);
+    expect(scope.querySelector('[data-testid="api-keys__usage"]')?.textContent).toContain('As of 08:00 UTC.');
+    expect(scope.querySelector('[data-testid="api-keys__limits"]')?.textContent, 'no tier set: no figure').toContain(
+      'No limits are set yet',
+    );
+    expect(scope.querySelector('[data-testid="api-keys__limits"] .app-row__value')).toBeNull();
     const table = scope.querySelector('table[data-testid="api-keys__table"]')!;
     expect(table.classList.contains('app-table')).toBe(true);
     expect([...table.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
@@ -170,6 +204,10 @@ describe('the key list on the app system (#15109)', () => {
       'RotateRevoke',
     ]);
     expect(
+      [...row.querySelectorAll('[data-cell="ips"], [data-cell="mode"]')].map((cell) => cell.className),
+      'the address and mode are spoken, not drawn: the key page shows them',
+    ).toEqual(['app-sr', 'app-sr']);
+    expect(
       [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')].map((a) => [
         a.textContent,
         a.closest('.app-only-l, .app-only-p')?.className,
@@ -186,9 +224,26 @@ describe('the key list on the app system (#15109)', () => {
     expect(dialog.textContent).not.toContain('TEST');
   });
 
-  // Catches: the empty list losing "You have no API keys." or its one Create a key (J-developer-03 #1, J-identity-06-apps read both), or a second Create a key link the journey's click by name would then find twice.
-  it('with no keys: the one empty line and the one lime Create a key', async () => {
+  // Catches: the empty list losing "You have no API keys." or its one Create a key (J-developer-03 #1, J-identity-06-apps read both), or a second Create a key link the journey's click by name would then find twice;
+  // and the drawn screen's Limits showing a figure the server did not send, Connected apps losing its honest empty state, or the sandbox rows drifting from the drawing.
+  it('with no keys: the one empty line, the one lime Create a key, Limits, the sandbox rows and Connected apps with its empty state', async () => {
     world.queries['developerKeys.list'] = [list([])];
+    world.queries.apiRateTiers = [
+      {
+        ok: true,
+        data: {
+          asOf: '2026-11-07T08:00:00.000Z',
+          tiers: [
+            { id: 'base', burst: 240, refillPerMinute: 1234 },
+            { id: 'user', burst: 600, refillPerMinute: 4321 },
+          ],
+          grantCeilingPerMinute: null,
+        },
+      },
+    ];
+    world.queries['developerSandboxes.list'] = [
+      { ok: true, data: { sandboxes: [], cap: { limit: 3, held: 0 }, baseUrl: 'https://sandbox.example.test/v1' } },
+    ];
     await render(<ApiKeys />);
     await settleUntil(shows('You have no API keys.'));
     expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
@@ -197,6 +252,27 @@ describe('the key list on the app system (#15109)', () => {
     expect(scope.textContent).toContain('0 of 3 keys in use.');
     const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
     expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
+    const heads = [...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent);
+    expect(heads).toEqual([
+      'Keys on this account',
+      'What a key can do',
+      'Try it on TEST first',
+      'Keeping a key safe',
+      'Connected apps',
+      'Limits',
+      'API version',
+    ]);
+    const limits = scope.querySelector('[data-testid="api-keys__limits"]')!;
+    expect(limits.querySelector('.app-row__name')?.textContent).toBe('Calls a minute');
+    expect(limits.querySelector('.app-row__value')?.textContent).toBe('1,234');
+    expect(limits.textContent).toContain('As of 08:00 UTC.');
+    expect(limits.querySelector('a[href="/developers/rate-limits"]')?.textContent).toBe('Ask for more in Developers.');
+    const sandbox = scope.querySelector('section[aria-labelledby="api-keys-sandbox"]')!;
+    expect([...sandbox.querySelectorAll('.app-row__name')].map((n) => n.textContent)).toEqual(['Address', 'Money', 'API guide']);
+    expect(sandbox.querySelector('[data-testid="api-keys__sandbox-address"]')?.textContent).toBe('sandbox.example.test');
+    const apps = scope.querySelector('section[aria-labelledby="api-keys-apps"]')!;
+    expect(apps.textContent).toContain('No connected apps.');
+    expect(apps.querySelectorAll('button, li')).toHaveLength(0);
   });
 });
 
