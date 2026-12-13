@@ -422,7 +422,7 @@ export const publicRooms = areaRooms('public', publicCopy, [
   },
   { path: '/about-us', title: 'About Intafaced', description: 'One account, connected experiences', area: 'public' },
   { path: '/invite', title: 'Invite', description: 'Invite someone to Intafaced', area: 'public' },
-  { path: '/app', title: 'Get the app', description: 'Mobile availability', area: 'public' },
+  { path: '/app', title: 'Get the app', description: 'Mobile availability', area: 'public', alias: '/help?at=app', inPlace: true },
   { path: '/partner', title: 'Partners', description: 'Work with Intafaced', area: 'public' },
   { path: '/developers', title: 'Developers', description: 'Connect to INTAFACED from your own code', area: 'public' },
   {
