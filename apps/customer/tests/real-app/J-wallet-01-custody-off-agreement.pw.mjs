@@ -12,6 +12,7 @@ import { signedOnVenue } from './sources.mjs';
 import { testDeposit, venueForThisFile, venueRecord } from './venue.mjs';
 import { connectedNow } from './venue-wallet-room.mjs';
 import { search } from './header-search.mjs';
+import { closeSheet, moreFees, tierDetails } from './cex-spot-10.mjs';
 
 // Cross-screen agreement under the launch model (custody off: money held at the partner and venue, INTAFACED's ledger
 // empty). Guards against any screen falling back to a custodial branch or showing $0 while another shows the live
@@ -102,19 +103,24 @@ async function expectLaunchFeesOnly(page) {
   const venueFees = page.locator('[data-fees="venue"]');
   await expect(venueFees).toBeVisible({ timeout: 30_000 });
   await expect(venueFees.locator('[data-fees="venue-tiers"]')).toBeVisible();
-  await expect(page.locator('[data-fees="venue-markets"]')).toBeVisible();
   await expect(page.locator('[data-fees="withdrawal"]')).toBeVisible();
-  await expect(page.locator('[data-fees="own-book-off"]')).toBeVisible();
+  // Each market and anything of our own book are one tap away, under Fee schedule's Learn more.
+  const more = await moreFees(page);
+  await expect(more.locator('[data-fees="venue-markets"]')).toBeVisible();
   await expect(page.locator('[data-pair-group]')).toHaveCount(0);
   await expect(page.locator('[data-fees="network"]')).toHaveCount(0);
   await expect(page.getByRole('main')).not.toContainText('okx-regular-spot-reference');
+  await closeSheet(page);
 
   await page.goto('/fees/my-tier');
   await expect(page.locator('[data-tier-page="venue"]')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('[data-tier-page="own-book-off"]')).toBeVisible();
+  // The tier's details, beside the VIP application: the venue's tier, none of ours.
+  const details = await tierDetails(page);
+  await expect(details.locator('[data-tier-page="own-book-off"]')).toBeVisible();
   await expect(page.locator('[data-tier-page="volume"]')).toHaveCount(0);
   await expect(page.locator('[data-tier-page="snapshot"]')).toHaveCount(0);
   await expect(page.locator('[data-tier-page="snapshots"]')).toHaveCount(0);
+  await closeSheet(page);
 }
 
 test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Money, Withdraw, Activity, P&L, Fees and Trade > Orders agree', async ({

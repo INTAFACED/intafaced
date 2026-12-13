@@ -3,6 +3,7 @@ import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.m
 import { headlinesAnswer } from './headlines.mjs';
 import { homeWorld } from './home.mjs';
 import { optionsAnswer } from './options.mjs';
+import { postQuantumAnswer } from './post-quantum.mjs';
 import { DEMO_GAS_ETH, seededAccount } from './seed.mjs';
 
 function load() {
@@ -133,6 +134,8 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   if (headlines) return headlines;
   const home = signedIn && HOME_WORLD_ROOMS.has(room) ? homeAnswer(url, method) : null;
   if (home) return home;
+  const postQuantum = postQuantumAnswer(url, method, { signedIn, now });
+  if (postQuantum) return postQuantum;
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;

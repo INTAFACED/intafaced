@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { countCall } from './api-count.mjs';
 
 export const BUDGET_MARK = "judge down: GitHub's hourly API budget is spent";
 export const BUDGET_TITLE = 'judge down: GitHub API budget';
@@ -86,6 +87,18 @@ export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = c
     log(`::notice title=${BUDGET_TITLE}::${waitLine(w.ms, w.reset)}`);
     wait(w.ms);
     return call();
+  }
+}
+
+export function runGh(args, { exec = execFileSync, retry, log = console.log, ...opts } = {}) {
+  try {
+    return budgetRetry(() => {
+      countCall();
+      return exec('gh', args, { encoding: 'utf8', maxBuffer: 2 ** 28, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+    }, retry);
+  } catch (e) {
+    if (isBudgetText(`${e?.stderr ?? ''}\n${e?.message ?? ''}`)) log(`::warning title=${BUDGET_TITLE}::${budgetLine()}`);
+    throw e;
   }
 }
 

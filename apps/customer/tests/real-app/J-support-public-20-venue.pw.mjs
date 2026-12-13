@@ -82,7 +82,7 @@ async function request(browser) {
   const walletKey = testWalletKey();
   const owner = privateKeyToAccount(walletKey).address.toLowerCase();
   await testDeposit(owner, 'USDC', '50', `deposit:${J}:${owner}:${RUN}`);
-  await openVenuePage(page, who, '/trade/convert', walletKey);
+  await openVenuePage(page, who, '/trade/journal', walletKey);
   await page.context().close();
   const client = await api(who);
   const res = await client.post('/api/support/trpc/create', {
@@ -177,7 +177,7 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
   try {
     const depositRef = `deposit:${J}:${owner}:${RUN}:link`;
     expect(await testDeposit(owner, 'USDC', '50', depositRef)).toBe(true);
-    await openVenuePage(page, who, '/trade/convert', walletKey);
+    await openVenuePage(page, who, '/trade/journal', walletKey);
     const client = await api(who);
     const runs = { label: `${J} ${RUN} link`, key: `j20l:${RUN}` };
     const ticket = await openRequest(who, runs, 'linked');
@@ -218,7 +218,7 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
     const strangerOwner = privateKeyToAccount(strangerKey).address.toLowerCase();
     const strangerDeposit = `deposit:${J}:${strangerOwner}:${RUN}:link`;
     expect(await testDeposit(strangerOwner, 'USDC', '50', strangerDeposit)).toBe(true);
-    await openVenuePage(other, stranger, '/trade/convert', strangerKey);
+    await openVenuePage(other, stranger, '/trade/journal', strangerKey);
     await other.context().close();
     const theirs = await venueOrderOf(stranger, strangerKey, symbol, 'mo');
     expect(theirs.outcome).toMatchObject({ definite: true, accepted: true });
@@ -306,7 +306,7 @@ test(`${J} #7 an account freeze asked from the request is recorded by the identi
   const owner = privateKeyToAccount(walletKey).address.toLowerCase();
   fundOnTestChain(owner, 'stable');
   await testDeposit(owner, 'USDC', '50', `deposit:${J}:${owner}:${RUN}`);
-  await openVenuePage(page, who, '/trade/convert', walletKey);
+  await openVenuePage(page, who, '/trade/journal', walletKey);
   const ownFunds = async () => ({
     wallet: (await chainBalance(TOKEN_USD.address, owner)).toString(),
     venue: await venueBalance(owner, 'USDC'),
@@ -815,7 +815,7 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
   const walletKey = testWalletKey();
   const owner = privateKeyToAccount(walletKey).address.toLowerCase();
   await testDeposit(owner, 'USDC', '50', `deposit:${J}:${owner}:${RUN}:read-grant`);
-  await openVenuePage(page, who, '/trade/convert', walletKey);
+  await openVenuePage(page, who, '/trade/journal', walletKey);
   const client = await api(who);
   // Their withdrawal that "has not arrived": TEST 5 USDC from their venue account to their own wallet, signed by it.
   const { withdrawalKey, nonce } = await venueWithdrawalOf(who, walletKey, passkey, 'g');
