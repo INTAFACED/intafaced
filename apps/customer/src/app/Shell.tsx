@@ -19,9 +19,9 @@ import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
 import { DESK_PATH } from './way-in';
 import { APP_LINKS, appTab } from './app-links';
+import { LazyBell } from './LazyBell';
 
 const AlertPopups = lazy(() => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })));
-const BellPopover = lazy(() => import('../features/notifications/screen/BellPopover').then((m) => ({ default: m.BellPopover })));
 
 const PARENT_BACK = { home: 'Back to Home', money: 'Back to Money', account: 'Back to Account' } as const;
 
@@ -112,20 +112,8 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
                 testBar={false}
                 search={wide ? <TopSearch held={held} words={t('Search markets and screens')} /> : null}
                 phoneSearch={wide ? null : <TopSearch held={held} words={t('Search')} />}
-                bell={
-                  session && wide ? (
-                    <Suspense fallback={null}>
-                      <BellPopover path={path} />
-                    </Suspense>
-                  ) : null
-                }
-                phoneBell={
-                  session && !wide ? (
-                    <Suspense fallback={null}>
-                      <BellPopover path={path} />
-                    </Suspense>
-                  ) : null
-                }
+                bell={session && wide ? <LazyBell path={path} /> : null}
+                phoneBell={session && !wide ? <LazyBell path={path} /> : null}
                 account={session && wide ? <AccountButton avatar onSignOut={signOut} /> : null}
                 phoneAccount={session && !wide ? <AccountButton avatar onSignOut={signOut} /> : null}
                 guest={guest}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, useRef, useState } from 'react';
+import { Suspense, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { BrandMark, Button } from '@intafaced/ui/lit';
@@ -17,8 +17,7 @@ import { AccountMenuBody } from './AccountMenu';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { lazyRoom } from '../shared/lazy-room';
 import { APP_LINKS } from './app-links';
-
-const BellPopover = lazy(() => import('../features/notifications/screen/BellPopover').then((m) => ({ default: m.BellPopover })));
+import { LazyBell } from './LazyBell';
 
 export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
 const MerchantTopBar = lazyRoom(preloadMerchantChrome);
@@ -164,14 +163,7 @@ export function TopBar({ path, onSignOut }: { door?: Door; path: string; onSignO
   return (
     <>
       {createPortal(<DeskMenu onSignOut={onSignOut} />, slots.links)}
-      {createPortal(
-        session ? (
-          <Suspense fallback={null}>
-            <BellPopover path={path} />
-          </Suspense>
-        ) : null,
-        slots.notices,
-      )}
+      {createPortal(session ? <LazyBell path={path} /> : null, slots.notices)}
       {createPortal(
         session ? (
           <AccountButton avatar onSignOut={onSignOut} />

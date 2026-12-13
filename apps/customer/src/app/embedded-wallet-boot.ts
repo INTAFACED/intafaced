@@ -1,1 +1,1 @@
-export { EmbeddedWalletAnnouncer, answerSessionKeyAsks } from '../features/protocol';
+export { answerSessionKeyAsks } from '../features/protocol';

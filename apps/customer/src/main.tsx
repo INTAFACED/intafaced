@@ -1,7 +1,8 @@
 import './app/desk-early';
-import { lazy, StrictMode, Suspense } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SessionProvider, useSession } from './features/session/session';
+import { SessionProvider } from './features/session/session';
+import { EmbeddedWalletAnnouncer } from './features/protocol';
 import './shared/styles.css';
 import './app/redesign.css';
 import './app/lit-look-styles';
@@ -9,18 +10,6 @@ import { App } from './app/App';
 import { LitLookRoot, applyLookSurfaces } from './app/LitLookRoot';
 import { currentPreferences } from './shared/preferences';
 import { loadCopyLanguage } from './shared/i18n';
-
-const EmbeddedWalletAnnouncer = lazy(() => import('./app/embedded-wallet-boot').then((m) => ({ default: m.EmbeddedWalletAnnouncer })));
-
-function SignedInWalletAnnouncer() {
-  const { userId } = useSession();
-  if (!userId) return null;
-  return (
-    <Suspense fallback={null}>
-      <EmbeddedWalletAnnouncer />
-    </Suspense>
-  );
-}
 
 function listenSessionKeyAsks(): void {
   try {
@@ -67,7 +56,7 @@ void Promise.resolve()
       <StrictMode>
         <LitLookRoot />
         <SessionProvider>
-          <SignedInWalletAnnouncer />
+          <EmbeddedWalletAnnouncer />
           <App />
         </SessionProvider>
       </StrictMode>,
