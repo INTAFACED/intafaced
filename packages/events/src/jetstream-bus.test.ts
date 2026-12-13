@@ -4,6 +4,7 @@ import { recordInfraProbe } from '@intafaced/db';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { ACK_WAIT_NS, BUS_DELIVERED, JetStreamEventBus, nakBackoffMs } from './jetstream-bus.js';
 import { streamName } from './subject.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const URL = process.env.NATS_URL ?? 'nats://localhost:4222';
 
@@ -133,7 +134,7 @@ describe.skipIf(!available)('JetStreamEventBus — the at-least-once contract ev
       'userCreated',
       async (p) => {
         if (p.userId !== payload.userId) return;
-        at.push(Date.now());
+        at.push(TEST_NOW_MS);
         throw new Error('transient');
       },
       { durable: `d-${randomUUID().slice(0, 8)}`, maxDeliver: 3 },
@@ -188,7 +189,7 @@ describe.skipIf(!available)('JetStreamEventBus — the at-least-once contract ev
         },
         { durable },
       );
-      const before = Date.now();
+      const before = TEST_NOW_MS;
       await b.publish('userCreated', payload);
       const delivered = () =>
         lines

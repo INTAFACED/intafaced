@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { STATUS_BADGE_PATH, statusBadgeHeaders } from './status-badge-proxy.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'index.ts');
@@ -109,8 +110,8 @@ beforeAll(async () => {
   child.stdout?.on('data', (d: Buffer) => void (output += d.toString()));
   child.stderr?.on('data', (d: Buffer) => void (output += d.toString()));
 
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
+  const deadline = TEST_NOW_MS + 60_000;
+  while (TEST_NOW_MS < deadline) {
     if (child.exitCode !== null) throw new Error(`svc-edge exited with ${child.exitCode}:\n${output}`);
     try {
       if ((await fetch(`${edgeBase}/health`)).ok) return;

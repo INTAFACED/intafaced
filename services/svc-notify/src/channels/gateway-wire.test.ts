@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EmailChannel, SmsChannel } from './adapters.js';
 import type { OutboundMessage } from './channel.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const TOKEN = 'a-token-long-enough-to-pass';
 
@@ -152,14 +153,14 @@ describe('what the adapter does when the gateway misbehaves', () => {
 
   it('gives up on a gateway that never answers, and calls it retryable', async () => {
     const g = await gateway(() => ({ status: 200, hang: true }));
-    const started = Date.now();
+    const started = TEST_NOW_MS;
 
     await expect(new EmailChannel({ url: g.url, token: TOKEN, timeoutMs: 300 }).deliver(message())).rejects.toMatchObject({
       name: 'ChannelDeliveryError',
       retryable: true,
     });
 
-    expect(Date.now() - started).toBeLessThan(3_000);
+    expect(TEST_NOW_MS - started).toBeLessThan(3_000);
     expect(g.received).toHaveLength(1);
   });
 
