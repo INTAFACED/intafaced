@@ -437,8 +437,11 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(size);
-    await open(page, '/uc/safe');
-    await expect(page.getByRole('region', { name: 'Passkeys', exact: true })).toBeVisible();
+    await open(page, '/uc/trading-permissions');
+    await expect(
+      page.getByTestId('acct-body'),
+      'Security is drawn by the app system now; the settings frame still holds Trading permissions',
+    ).toBeVisible();
     const look = await deskLook(page);
     expect(look.frameEdge).toBe('rgba(0, 0, 0, 0)');
     expect(look.frameFill).toBe(look.panelFill);
