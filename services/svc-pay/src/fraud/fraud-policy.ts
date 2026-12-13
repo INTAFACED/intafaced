@@ -1,7 +1,5 @@
 export const FRAUD_RULE_IDS = ['velocity_count', 'velocity_volume', 'amount_anomaly', 'blocklist_ip', 'blocklist_device'] as const;
 
-export type FraudPolicySummary = ReturnType<typeof describeFraudPolicy>;
-
 export function describeFraudPolicy() {
   return {
     ruleIds: FRAUD_RULE_IDS,

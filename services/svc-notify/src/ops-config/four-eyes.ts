@@ -4,8 +4,6 @@ import type { NoticeApprovalConsumer } from '../notices/board.js';
 
 export const OPS_CONFIG_ACTION = 'notify.config' as const;
 
-export type FourEyesCode = 'notify.approval_unavailable' | 'notify.approval_spent' | 'notify.approval_same_operator';
-
 export class OpsConfigError extends Error {
   constructor(readonly code: string) {
     super(code);

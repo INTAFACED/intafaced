@@ -41,13 +41,6 @@ export interface AlgoResult {
   readonly quotes: AlgoQuoteResult[];
 }
 
-export interface DeriveAlgoResultInput {
-  readonly side: OrderSide;
-  readonly quoteAsset: string;
-  readonly fills: readonly AlgoResultFill[];
-  readonly arrivalPrice: Amount | null;
-}
-
 export interface AlgoResultTotals {
   readonly quoteAsset: string;
   readonly filledQty: Amount;

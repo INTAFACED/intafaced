@@ -2,11 +2,7 @@ import { close, instanceOf, isDue, step } from './evaluate.js';
 import { ALERT_EVALUATOR_ACTOR, ALERT_EVALUATOR_REASON, fingerprintOf, pipelineHeartbeatKey, type AlertDeskStore } from './desk-store.js';
 import type { AlertRuleStore } from './rules.js';
 import type { SignalReader } from './signals.js';
-import type { AlertEventName, AlertStateStore } from './state-store.js';
-
-export interface AlertBus {
-  publish(name: AlertEventName, payload: never, opts: { idempotencyKey: string }): Promise<unknown>;
-}
+import type { AlertStateStore } from './state-store.js';
 
 export interface EvaluatorDeps {
   readonly rules: AlertRuleStore;

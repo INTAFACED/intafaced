@@ -2,7 +2,6 @@ import { houseFees, type Amount, type LedgerClient } from '@intafaced/ledger-cli
 import { TokenError, type YieldRunResult } from './token-service.js';
 
 export const YIELD_SOURCE_MODULES = ['bank', 'market', 'p2p', 'pay', 'trade'] as const;
-export type YieldSourceModule = (typeof YIELD_SOURCE_MODULES)[number];
 
 export interface YieldJobDeps {
   readonly yieldJobEnabled: boolean;

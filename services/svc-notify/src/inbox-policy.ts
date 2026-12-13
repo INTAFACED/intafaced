@@ -26,5 +26,3 @@ export function describeInboxPolicy(settings: InboxSettings = BLANK_INBOX_SETTIN
     inventsLimits: false as const,
   };
 }
-
-export type InboxPolicySummary = ReturnType<typeof describeInboxPolicy>;

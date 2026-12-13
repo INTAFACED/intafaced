@@ -85,12 +85,6 @@ export interface CategoryPrefStore {
   set(userId: string, category: SwitchableCategory, channel: MuteableChannel, enabled: boolean): Promise<{ changed: boolean }>;
 }
 
-export type CategoryHistoryRow = {
-  readonly category: SwitchableCategory;
-  readonly channel: MuteableChannel;
-  readonly enabled: boolean;
-};
-
 export class CategoryPrefs {
   constructor(
     private readonly store: CategoryPrefStore,

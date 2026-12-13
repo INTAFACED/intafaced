@@ -10,8 +10,6 @@ import {
 } from './channels/mountain-vs-sockets.js';
 import { OUT_OF_APP_CHANNELS } from './channels/channel.js';
 
-export type ChannelsPolicySummary = ReturnType<typeof describeChannelsPolicy>;
-
 export function describeChannelsPolicy() {
   const card = mountainVsSocketsBoardCard();
   return {

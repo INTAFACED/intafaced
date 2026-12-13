@@ -22,11 +22,6 @@ export interface AvailabilityLogEntry {
   readonly at: string;
 }
 
-export interface DeskReplay<T> {
-  readonly hit: boolean;
-  readonly value?: T;
-}
-
 export interface StaffBook {
   list(): Promise<StaffMember[]>;
   get(userId: string): Promise<StaffMember | null>;

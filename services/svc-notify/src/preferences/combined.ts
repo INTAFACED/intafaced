@@ -38,13 +38,6 @@ export function planFanoutDelivery(
   return channels.map((ch) => decideChannelDelivery(prefs, ch, severity));
 }
 
-export type FanoutPlanSummary = {
-  readonly sendNow: number;
-  readonly holdDigest: number;
-  readonly skipMuted: number;
-  readonly total: number;
-};
-
 export function channelsToSendNow(plan: readonly DeliveryDecision[]): readonly (MuteableChannel | 'inapp')[] {
   return plan.filter((d): d is Extract<DeliveryDecision, { action: 'send_now' }> => d.action === 'send_now').map((d) => d.channel);
 }

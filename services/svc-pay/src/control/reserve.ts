@@ -30,8 +30,3 @@ function missingControlTables(error: unknown): boolean {
   const message = error instanceof Error ? error.message : '';
   return message.includes('pay.control_merchant_profiles') || message.includes('pay.control_tiers');
 }
-
-export interface ReserveLedgerPort {
-  hold(input: { settlementId: string; merchantId: string; assetCode: string; amount: string }): Promise<void>;
-  release(input: { settlementId: string; merchantId: string; assetCode: string; amount: string }): Promise<void>;
-}

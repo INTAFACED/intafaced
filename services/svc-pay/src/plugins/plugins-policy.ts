@@ -3,8 +3,6 @@ import { PAY_PUBLIC_API_BASE } from './reference-client.js';
 import { MERCHANT_WEBHOOK_HEADERS } from './webhook-vectors.js';
 import { listReferenceCmsAdapters } from './cms-adapters.js';
 
-export type PluginsPolicySummary = ReturnType<typeof describePluginsPolicy>;
-
 export function describePluginsPolicy() {
   return {
     publicApiBase: PAY_PUBLIC_API_BASE,
