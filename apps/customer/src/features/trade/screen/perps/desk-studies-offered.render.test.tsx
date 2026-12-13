@@ -17,7 +17,6 @@ import { EMPTY_STORE, addStudy, type StudyStore } from '../../../charts';
 import type { StudyKind } from '../../../charts';
 
 const houseTape = vi.hoisted(() => ({ reads: 0, answer: { status: 'refused', code: 'trade.bad_symbol' } }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: 'u1', api: {} }) }));
 vi.mock('../../../charts/screen/studies/data', async (original) => ({
   ...(await original<typeof import('../../../charts')>()),
   useTape: () => {
@@ -26,6 +25,7 @@ vi.mock('../../../charts/screen/studies/data', async (original) => ({
   },
 }));
 import { StudiesBar } from '../../../charts';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -124,33 +124,35 @@ afterEach(() => {
 async function render(store: StudyStore) {
   await act(async () =>
     root.render(
-      <StudiesBar
-        host={fake.host}
-        market={market}
-        interval="15m"
-        bars={bars}
-        workbench="perp-desk"
-        account={{ store, change: () => undefined }}
-        {...deskOnly}
-        menu={{
-          managing: false,
-          rows: (studies, add) => (
-            <ul data-testid="rows">
-              {studies.map((s) => (
-                <li key={s.id} data-row={s.name}>
-                  {s.name}
-                  {noteOf(s) ? <span> {noteOf(s)}</span> : null}
+      <TestSessionProvider value={{ userId: 'u1', api: {} }}>
+        <StudiesBar
+          host={fake.host}
+          market={market}
+          interval="15m"
+          bars={bars}
+          workbench="perp-desk"
+          account={{ store, change: () => undefined }}
+          {...deskOnly}
+          menu={{
+            managing: false,
+            rows: (studies, add) => (
+              <ul data-testid="rows">
+                {studies.map((s) => (
+                  <li key={s.id} data-row={s.name}>
+                    {s.name}
+                    {noteOf(s) ? <span> {noteOf(s)}</span> : null}
+                  </li>
+                ))}
+                <li>
+                  <button type="button" onClick={add}>
+                    Add indicator
+                  </button>
                 </li>
-              ))}
-              <li>
-                <button type="button" onClick={add}>
-                  Add indicator
-                </button>
-              </li>
-            </ul>
-          ),
-        }}
-      />,
+              </ul>
+            ),
+          }}
+        />
+      </TestSessionProvider>,
     ),
   );
 }

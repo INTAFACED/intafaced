@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderIntent, VenueMarket, VenuePreview, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -74,7 +75,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -145,14 +145,16 @@ function render() {
   const mounted = root;
   act(() =>
     mounted.render(
-      <VenueFuturesDesk
-        mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-        symbol="XEXB-PERP"
-        frame={(p) => {
-          parts = p;
-          return p.ticket;
-        }}
-      />,
+      <TestSessionProvider value={{ api: {}, userId: null }}>
+        <VenueFuturesDesk
+          mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+          symbol="XEXB-PERP"
+          frame={(p) => {
+            parts = p;
+            return p.ticket;
+          }}
+        />
+      </TestSessionProvider>,
     ),
   );
 }
