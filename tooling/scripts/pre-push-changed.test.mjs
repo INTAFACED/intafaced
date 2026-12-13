@@ -83,19 +83,37 @@ test('the test checks run only on the changes they read, and none without the in
   assert.deepEqual(ids(['apps/customer/src/features/pay/screen/index.tsx']), [
     'format',
     'dead-code',
+    'ceilings',
+    'look drift',
+    'app values',
     'recorded calls',
     'ui tokens',
     'render record',
   ]);
-  assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), ['format', 'dead-code', 'ops-desk catalog']);
-  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'dead-code']);
-  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), []);
-  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'dead-code']);
-  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), ['format', 'dead-code', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), [
+    'format',
+    'dead-code',
+    'ceilings',
+    'conflict keys',
+    'ops-desk catalog',
+  ]);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'dead-code', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.test.ts']), ['format', 'dead-code', 'test keep bar', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), ['format', 'dead-code', 'ceilings', 'conflict keys', 'published routes']);
+  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'dead-code', 'ceilings', 'look drift']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), [
+    'format',
+    'dead-code',
+    'ceilings',
+    'look drift',
+    'recorded calls',
+    'render record',
+  ]);
   assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
-    [],
+    ['ceilings', 'look drift', 'app values'],
   );
 });
 
@@ -732,8 +750,8 @@ test("a push's changed packages are typechecked and the vitest files beside its 
   assert.ok(!only(['services/svc-x/src/a.pg.test.ts']).some((c) => c.id.startsWith('unit tests')));
   assert.ok(!only(['services/svc-x/src/a.sql.test.ts']).some((c) => c.id.startsWith('unit tests')));
   assert.deepEqual(
-    only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')),
-    [],
+    only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')).map((c) => c.id),
+    ['ceilings', 'conflict keys'],
   );
   assert.ok(
     !only(['services/svc-x/src/a.ts'])
