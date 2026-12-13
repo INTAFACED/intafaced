@@ -183,14 +183,16 @@ button.app-door:hover {
   color: var(--app-text-1);
   overflow: hidden;
 }
-.app-coin:not(:has(svg)) {
+.app-coin:not(:has(img, svg)) {
   box-shadow: var(--app-hair-inset-rim);
 }
 .app-coin > span,
+.app-coin > img,
 .app-coin svg {
   display: block;
   inline-size: 100%;
   block-size: 100%;
+  object-fit: cover;
 }
 .app-coin--l {
   inline-size: var(--app-mark-l);
