@@ -2183,7 +2183,48 @@ test('judgeOwn: money steps keep their rules off the list; an unreadable list, a
   assert.equal(judgeOwn({ newest: ownReport(), proven: null, money }).red.length, 1);
   const a1 = ownReport(fail('J-a-01 #1', 'J-a-01.pw.mjs'));
   const aT = t('J-a-01.pw.mjs');
-  assert.deepEqual(judgeOwn({ newest: a1, proven: provenOf('J-z-01#1'), money, baseline: { steps: [] }, target: aT }).red, []);
+  assert.deepEqual(
+    judgeOwn({ newest: a1, proven: provenOf('J-z-01#1'), money, baseline: { steps: [] }, target: aT }).red.map((r) => [
+      r.step,
+      r.money,
+      r.why,
+    ]),
+    [['J-a-01#1', false, 'failing, not in the baseline']],
+    'a failing built non-money step not excused by the baseline is red even off proven-steps.json',
+  );
+  const builtOffBeta = judgeOwn({ newest: a1, proven: provenOf('J-z-01#1'), money, baseline: { steps: [] }, offBeta: lane, target: aT });
+  assert.deepEqual([builtOffBeta.red, builtOffBeta.offBeta.map((r) => r.step)], [[], ['J-a-01#1']]);
+  assert.deepEqual(
+    judgeOwn({
+      newest: a1,
+      proven: provenOf('J-z-01#1'),
+      money,
+      baseline: { steps: [{ step: 'J-a-01#1', state: 'unbuilt', money: false }] },
+      target: aT,
+    }).red,
+    [],
+    'a failing unbuilt non-money step in the baseline stays green off proven-steps.json',
+  );
+  const pastReverts = [
+    ['J-identity-13 #2', 'J-identity-13.pw.mjs', 'J-identity-13#2'],
+    ['J-derivatives-30 #1', 'J-derivatives-30.pw.mjs', 'J-derivatives-30#1'],
+    ['J-agents-18 #4', 'J-agents-18.pw.mjs', 'J-agents-18#4'],
+    ['J-developer-18 #1', 'J-developer-18.pw.mjs', 'J-developer-18#1'],
+  ];
+  for (const [title, file, step] of pastReverts) {
+    const r = judgeOwn({
+      newest: ownReport(fail(title, file)),
+      proven: provenOf('J-z-01#1'),
+      money: { [step]: false },
+      baseline: { steps: [] },
+      target: t(file),
+    });
+    assert.deepEqual(
+      r.red.map((x) => [x.step, x.money]),
+      [[step, false]],
+      `replay ${step} (#15487/#14342/#14220/#14169, project-state#4915) must fail judgeOwn when built and absent from journey-baseline.json`,
+    );
+  }
   assert.deepEqual(
     judgeOwn({
       newest: a1,
@@ -2263,7 +2304,8 @@ test('planted through the verdict itself: a pull request run red only on a prove
       ],
     },
   ];
-  const go = ({ fail = null, list = { steps: ['J-a-01#1'] }, fetch = false } = {}) => {
+  const unbuilt2 = { ...baseline1719, steps: [{ step: 'J-a-01#2', state: 'unbuilt', money: false }] };
+  const go = ({ fail = null, list = { steps: ['J-a-01#1'] }, fetch = false, base = unbuilt2 } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'verdict-own-'));
     try {
       mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
@@ -2282,7 +2324,7 @@ test('planted through the verdict itself: a pull request run red only on a prove
         ],
       };
       writeFileSync(join(dir, 'report.json'), JSON.stringify(rep));
-      writeFileSync(join(dir, 'baseline.json'), JSON.stringify(baseline1719));
+      writeFileSync(join(dir, 'baseline.json'), JSON.stringify(base));
       const env = {
         ...process.env,
         GITHUB_STEP_SUMMARY: '',
@@ -2311,9 +2353,12 @@ test('planted through the verdict itself: a pull request run red only on a prove
   assert.equal(
     good.status,
     0,
-    `known good: only a step off the list fails, and no named run or history is asked for: ${good.stdout}${good.stderr}`,
+    `known good: only an unbuilt step fails, and no named run or history is asked for: ${good.stdout}${good.stderr}`,
   );
   assert.match(good.stdout, /Verdict on this run's own report, against the proven list/);
+  const builtOffList = go({ base: baseline1719 });
+  assert.equal(builtOffList.status, 1, 'planted: a failing built step not in the baseline is red even off proven-steps.json');
+  assert.match(builtOffList.stdout, /J-a-01#2: failing, not in the baseline/);
   const broke = go({ fail: 'J-a-01 #1' });
   assert.equal(broke.status, 1, 'planted: the proven step fails');
   assert.match(broke.stdout, /J-a-01#1: proven on main, failing in this run/);
