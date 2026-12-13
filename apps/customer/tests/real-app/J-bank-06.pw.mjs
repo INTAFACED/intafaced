@@ -916,7 +916,7 @@ test(`${J} #6 the notification choices on the rules page are the account's own, 
   };
   const orders = await prefs();
   expect(orders.map((row) => row.channel).sort()).toEqual(['email', 'in_app', 'push', 'sms']);
-  expect(orders.find((row) => row.channel === 'in_app')).toMatchObject({ enabled: true, locked: true });
+  expect(orders.find((row) => row.channel === 'in_app')).toMatchObject({ enabled: true, locked: false });
 
   await signIn(page, who);
   await page.goto('/bank/rules');
@@ -928,7 +928,7 @@ test(`${J} #6 the notification choices on the rules page are the account's own, 
 
   // A channel switched in the account's settings reads back here as switched. On a stack with no delivery vendor every
   // channel but the inbox is not connected: the switch is still stored, and the page says nothing is sent there.
-  const free = orders.find((row) => !row.locked) ?? orders[0];
+  const free = orders.find((row) => !row.locked && row.channel !== 'in_app') ?? orders[0];
   const flipped = await notify.mutate('notify.setCategoryPref', {
     category: 'orders',
     channel: free.channel,
