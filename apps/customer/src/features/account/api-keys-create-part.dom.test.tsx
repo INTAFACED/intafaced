@@ -63,6 +63,7 @@ describe('API keys at Create a key (beta blueprint fold of /uc/safe/api-keys/new
     expect(location.pathname).toBe('/uc/safe/api-keys');
   });
 
+  // Catches: the Create a key sheet opening over API keys at its own address, so the list of keys is covered for everyone.
   it('draws API keys with no sheet at its own address', async () => {
     await draw('/uc/safe/api-keys', () => host.querySelector('#api-keys-cap') !== null);
     expect(host.querySelector('h1')?.textContent).toBe('API keys');
