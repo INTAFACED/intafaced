@@ -613,7 +613,7 @@ export const REST = {
   }),
 };
 
-/** The GET reads that are neither tRPC nor /api/v1, by their whole path: the developer portal's, an edge read and svc-ws's. */
+/** The GET reads that are neither tRPC nor /api/v1, by their whole path: the developer portal's, the edge's and svc-ws's. */
 export const PLAIN = {
   '/api/trade/developer-portal/hosts': () => ({
     hosts: [
@@ -636,6 +636,15 @@ export const PLAIN = {
     used: 4120,
     refused: 0,
     remaining: 888,
+    burst: 1200,
+    refillPerMinute: 1200,
+  }),
+  '/api/edge/rate-limits/usage': () => ({
+    state: 'counted',
+    asOf: new Date(Date.now()).toISOString(),
+    day: utcDay(Date.now()),
+    callsToday: 38,
+    remaining: 1146,
     burst: 1200,
     refillPerMinute: 1200,
   }),
