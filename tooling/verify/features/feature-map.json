@@ -1,6 +1,229 @@
 {
+  "betaScreenCount": 36,
   "betaRouteCount": 84,
   "launchJourneyCount": 74,
+  "betaScreens36": [
+    {
+      "id": "home",
+      "blueprintRow": "/home",
+      "sampleUrl": "/home",
+      "area": "home-and-navigation"
+    },
+    {
+      "id": "money",
+      "blueprintRow": "/money",
+      "sampleUrl": "/money",
+      "area": "money-and-portfolio"
+    },
+    {
+      "id": "coin-btc",
+      "blueprintRow": "/coin/BTC",
+      "sampleUrl": "/coin/BTC",
+      "area": "money-and-portfolio"
+    },
+    {
+      "id": "coin-asset",
+      "blueprintRow": "/coin/:asset",
+      "sampleUrl": "/coin/ETH",
+      "area": "money-and-portfolio"
+    },
+    {
+      "id": "money-move",
+      "blueprintRow": "/money/move",
+      "sampleUrl": "/money/move",
+      "area": "money-and-portfolio"
+    },
+    {
+      "id": "uc-account",
+      "blueprintRow": "/uc/account",
+      "sampleUrl": "/uc/account",
+      "area": "security-and-api-keys"
+    },
+    {
+      "id": "search-overlay",
+      "blueprintRow": "(search overlay)",
+      "sampleUrl": "/trade",
+      "area": "home-and-navigation",
+      "action": {
+        "kind": "press",
+        "chord": "Control+KeyK"
+      }
+    },
+    {
+      "id": "developers",
+      "blueprintRow": "/developers",
+      "sampleUrl": "/developers",
+      "area": "developers-fees-and-support"
+    },
+    {
+      "id": "fees",
+      "blueprintRow": "/fees",
+      "sampleUrl": "/fees",
+      "area": "developers-fees-and-support"
+    },
+    {
+      "id": "notifications",
+      "blueprintRow": "/notifications",
+      "sampleUrl": "/notifications",
+      "area": "home-and-navigation"
+    },
+    {
+      "id": "wayin-email",
+      "blueprintRow": "(the way-in sheet) Sign in to trade: email",
+      "sampleUrl": "/login",
+      "area": "landing-and-auth"
+    },
+    {
+      "id": "wayin-code",
+      "blueprintRow": "(the way-in sheet) Sign in to trade: the mailed code",
+      "sampleUrl": "/login?step=code",
+      "area": "landing-and-auth"
+    },
+    {
+      "id": "wayin-about",
+      "blueprintRow": "(the way-in sheet) Sign in to trade: about you",
+      "sampleUrl": "/login?step=about",
+      "area": "landing-and-auth"
+    },
+    {
+      "id": "wayin-wallet",
+      "blueprintRow": "(the way-in sheet) Sign in to trade: your wallet",
+      "sampleUrl": "/login?step=wallet",
+      "area": "landing-and-auth"
+    },
+    {
+      "id": "wayin-in",
+      "blueprintRow": "(the way-in sheet) You're in",
+      "sampleUrl": "/",
+      "area": "landing-and-auth"
+    },
+    {
+      "id": "find-pwd",
+      "blueprintRow": "/findPwd",
+      "sampleUrl": "/findPwd",
+      "area": "landing-and-auth"
+    },
+    {
+      "id": "state-bad-link",
+      "blueprintRow": "(state) This link doesn't work",
+      "sampleUrl": "/completePasswordReset",
+      "area": "landing-and-auth"
+    },
+    {
+      "id": "state-updating",
+      "blueprintRow": "(state) Updating the beta",
+      "sampleUrl": "/notice",
+      "area": "developers-fees-and-support"
+    },
+    {
+      "id": "state-not-found",
+      "blueprintRow": "(state) Not found",
+      "sampleUrl": "/not-found-verify-probe",
+      "area": "home-and-navigation"
+    },
+    {
+      "id": "trade-buy",
+      "blueprintRow": "/trade/buy",
+      "sampleUrl": "/trade/buy",
+      "area": "trade-spot-and-markets"
+    },
+    {
+      "id": "trade-convert",
+      "blueprintRow": "/trade/convert",
+      "sampleUrl": "/trade/convert",
+      "area": "trade-spot-and-markets"
+    },
+    {
+      "id": "agents",
+      "blueprintRow": "/agents",
+      "sampleUrl": "/agents",
+      "area": "agents-learn-and-mining"
+    },
+    {
+      "id": "agent-detail",
+      "blueprintRow": "/agents/:agentId",
+      "sampleUrl": "/agents/sample-agent",
+      "area": "agents-learn-and-mining"
+    },
+    {
+      "id": "uc-safe",
+      "blueprintRow": "/uc/safe",
+      "sampleUrl": "/uc/safe",
+      "area": "security-and-api-keys"
+    },
+    {
+      "id": "api-keys",
+      "blueprintRow": "/uc/safe/api-keys",
+      "sampleUrl": "/uc/safe/api-keys",
+      "area": "security-and-api-keys"
+    },
+    {
+      "id": "post-quantum",
+      "blueprintRow": "/uc/safe/post-quantum",
+      "sampleUrl": "/uc/safe/post-quantum",
+      "area": "security-and-api-keys"
+    },
+    {
+      "id": "verification",
+      "blueprintRow": "/verification",
+      "sampleUrl": "/verification",
+      "area": "landing-and-auth"
+    },
+    {
+      "id": "view",
+      "blueprintRow": "/view",
+      "sampleUrl": "/view",
+      "area": "home-and-navigation"
+    },
+    {
+      "id": "money-activity",
+      "blueprintRow": "/money/activity",
+      "sampleUrl": "/money/activity",
+      "area": "money-and-portfolio"
+    },
+    {
+      "id": "money-pnl",
+      "blueprintRow": "/money/pnl",
+      "sampleUrl": "/money/pnl",
+      "area": "money-and-portfolio"
+    },
+    {
+      "id": "wallet",
+      "blueprintRow": "/wallet",
+      "sampleUrl": "/wallet",
+      "area": "wallet-and-p2p"
+    },
+    {
+      "id": "p2p",
+      "blueprintRow": "/p2p",
+      "sampleUrl": "/p2p",
+      "area": "wallet-and-p2p"
+    },
+    {
+      "id": "help",
+      "blueprintRow": "/help",
+      "sampleUrl": "/help",
+      "area": "developers-fees-and-support"
+    },
+    {
+      "id": "helpdetail",
+      "blueprintRow": "/helpdetail",
+      "sampleUrl": "/helpdetail?id=kb-deposit-trading",
+      "area": "developers-fees-and-support"
+    },
+    {
+      "id": "support-ticket",
+      "blueprintRow": "/support/tickets/:ticketId",
+      "sampleUrl": "/support/tickets/sample-ticket",
+      "area": "developers-fees-and-support"
+    },
+    {
+      "id": "status",
+      "blueprintRow": "/status",
+      "sampleUrl": "/status",
+      "area": "developers-fees-and-support"
+    }
+  ],
   "featureFiles": [
     "landing-and-auth.md",
     "home-and-navigation.md",
@@ -137,8 +360,6 @@
           "provenSteps": 8,
           "testFiles": ["apps/customer/tests/real-app/J-identity-04.pw.mjs"],
           "locators": [
-            "role=button name='Add passkey'",
-            "role=dialog",
             "role=link name='Sign in again'",
             "role=button name=/^sign in$/i",
             "role=button name='Confirm it is you'",
@@ -148,7 +369,9 @@
             "role=button name='Save with a passkey'",
             "role=button name='Cancel'",
             "role=button name=/^Choose what passkey/",
-            "role=button name='Use a passkey'"
+            "role=button name='Use a passkey'",
+            "role=alert",
+            "role=button name='I saved them'"
           ]
         },
         {
@@ -190,15 +413,15 @@
             "role=button name=/^sign in$/i",
             "role=status name='You froze this account'",
             "role=button name='Continue'",
-            "role=button name='Start authenticator setup'",
             "role=button name='Show setup key'",
             "role=button name='Confirm it is you'",
             "role=dialog name=/confirm it’s you/i",
             "role=button name='Use a passkey'",
             "role=button name='Confirm authenticator'",
-            "role=link name='Official channels and scam guides'",
             "role=heading",
-            "role=button name='Check'"
+            "role=button name='Check'",
+            "role=link",
+            "role=link name='Spoofed text messages'"
           ]
         },
         {
@@ -278,14 +501,14 @@
           ],
           "locators": [
             "role=button name=/Hide balances/",
-            "role=row",
+            "role=listitem",
             "role=button name=/Show balances/",
             "role=link name='Money'",
             "role=heading name=/Recent activity/",
-            "role=link name=/See all/",
             "role=button name=/Try again/",
             "data-testid=\"hp-markets\"",
-            "data-testid=\"home-label\"",
+            "data-testid=\"home-market-price\"",
+            "data-testid=\"home-where\"",
             "data-testid=\"home-activity__row\"",
             "data-testid=\"home-activity__kind\"",
             "data-testid=\"home-started__count\""
@@ -299,6 +522,7 @@
           "provenSteps": 8,
           "testFiles": ["apps/customer/tests/real-app/J-home-ia-02.pw.mjs"],
           "locators": [
+            "role=heading name=/^not in this beta$/i",
             "role=heading name='Sign in to continue'",
             "role=navigation name='Main navigation'",
             "role=navigation name='Main'",
@@ -309,8 +533,7 @@
             "role=group name='Simple or Pro layout'",
             "role=navigation name='Switch between the Exchange and Web3'",
             "role=heading",
-            "role=heading name='All services'",
-            "role=option"
+            "role=heading name='All services'"
           ]
         },
         {
@@ -329,10 +552,10 @@
             "role=button name='Show balances'",
             "role=button name='Hide balances'",
             "role=link name='Official channels and scam guides'",
-            "data-testid=\"home-standing\"",
-            "data-testid=\"standing-part-label\"",
-            "data-testid=\"standing-part-test\"",
-            "data-testid=\"standing-part-adapter\""
+            "data-testid=\"tb-bell\"",
+            "data-testid=\"nf-pop\"",
+            "data-testid=\"nf-row\"",
+            "data-testid=\"home-standing\""
           ]
         },
         {
@@ -1435,7 +1658,7 @@
           "title": "Add money",
           "sampleUrl": "/bank/ramps/new",
           "door": null,
-          "alias": null
+          "alias": "/money/move?at=partner"
         }
       ],
       "journeys": [
@@ -1711,7 +1934,7 @@
           "provenSteps": 4,
           "testFiles": ["apps/customer/tests/real-app/J-wallet-13.pw.mjs"],
           "locators": [
-            "role=heading name='Freeze your account'",
+            "role=region name='Freeze your account'",
             "role=button name='Freeze my account'",
             "role=heading name='You froze this account'",
             "role=heading name='Sign in to continue'",
@@ -1722,7 +1945,7 @@
             "role=button name='Reactivate my account'",
             "role=button name='Use a passkey'",
             "role=button name='Reactivate in Security'",
-            "data-testid=\"security__card\""
+            "data-testid=\"frozen-by-you\""
           ]
         },
         {
@@ -2041,7 +2264,6 @@
             "role=main",
             "role=form name='Spending limits'",
             "role=region name='Session'",
-            "role=group name='Agent pages'",
             "role=button name='Build'",
             "role=form name='Agent builder'",
             "role=textbox name=/^Spend cap per session/",
@@ -2049,7 +2271,8 @@
             "role=link",
             "role=textbox name=/^Per call/",
             "role=textbox name=/^Per session/",
-            "role=textbox name=/^Per month/"
+            "role=textbox name=/^Per month/",
+            "role=button name='Save limits'"
           ]
         },
         {

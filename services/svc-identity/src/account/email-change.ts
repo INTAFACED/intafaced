@@ -148,5 +148,3 @@ export class EmailChange {
     });
   }
 }
-
-export type EmailMail = PasswordResetMail;

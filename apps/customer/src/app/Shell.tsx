@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { BrandBar, HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { Shell as AppShell } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
@@ -17,10 +17,11 @@ import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
-import { AlertPopups } from '../features/notifications/screen/AlertPopups';
-import { BellPopover } from '../features/notifications/screen/BellPopover';
 import { DESK_PATH } from './way-in';
 import { APP_LINKS, appTab } from './app-links';
+import { LazyBell } from './LazyBell';
+
+const AlertPopups = lazy(() => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })));
 
 const PARENT_BACK = { home: 'Back to Home', money: 'Back to Money', account: 'Back to Account' } as const;
 
@@ -91,7 +92,11 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
         <ToastProvider closeLabel={t('Dismiss')}>
-          <AlertPopups />
+          {session ? (
+            <Suspense fallback={null}>
+              <AlertPopups />
+            </Suspense>
+          ) : null}
           {merchant ? (
             <div className="if-app pfo-app">
               <a href="#main" className="skip-link">
@@ -122,8 +127,8 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
                 testBar={false}
                 search={wide ? <TopSearch held={held} words={t('Search markets and screens')} /> : null}
                 phoneSearch={wide ? null : <TopSearch held={held} words={t('Search')} />}
-                bell={session && wide ? <BellPopover path={path} /> : null}
-                phoneBell={session && !wide ? <BellPopover path={path} /> : null}
+                bell={session && wide ? <LazyBell path={path} /> : null}
+                phoneBell={session && !wide ? <LazyBell path={path} /> : null}
                 account={session && wide ? <AccountButton avatar onSignOut={signOut} /> : null}
                 phoneAccount={session && !wide ? <AccountButton avatar onSignOut={signOut} /> : null}
                 guest={guest}

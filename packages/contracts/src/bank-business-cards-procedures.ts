@@ -11,7 +11,7 @@ import {
 import { accountInput, amountString, stepUpApprovalField, receiptFields } from './bank-call-schemas.js';
 import { z } from 'zod';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_BUSINESS_CARDS_RECEIPTS_ZIP = defineProcedure({
   ...base,
@@ -19,7 +19,6 @@ export const BANK_BUSINESS_CARDS_RECEIPTS_ZIP = defineProcedure({
   kind: 'query',
   path: 'businessCards.receiptsZip',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: businessReceiptsZipSchema,
   samples: [
@@ -34,7 +33,6 @@ export const BANK_BUSINESS_CARDS_OVERVIEW = defineProcedure({
   kind: 'query',
   path: 'businessCards.overview',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: businessExpensesOverviewSchema,
   samples: [
@@ -49,7 +47,6 @@ export const BANK_BUSINESS_CARDS_ISSUE_CARD = defineProcedure({
   kind: 'mutation',
   path: 'businessCards.issueCard',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId: z.string().guid(),
@@ -79,7 +76,6 @@ export const BANK_BUSINESS_CARDS_TEST_PURCHASE = defineProcedure({
   kind: 'mutation',
   path: 'businessCards.testPurchase',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({ cardId: z.string().guid(), purchaseId: z.string().guid(), merchant: z.string().min(1).max(80), amount: amountString })
     .strict(),
@@ -104,7 +100,6 @@ export const BANK_BUSINESS_CARDS_DECIDE_LIMIT_REQUEST = defineProcedure({
   kind: 'mutation',
   path: 'businessCards.decideLimitRequest',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ purchaseId: z.string().guid(), approve: z.boolean() }).strict(),
   output: businessCardLimitRequestSchema,
   samples: [
@@ -119,7 +114,6 @@ export const BANK_BUSINESS_CARDS_SET_POLICY = defineProcedure({
   kind: 'mutation',
   path: 'businessCards.setPolicy',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId: z.string().guid(), receiptOver: amountString }).strict(),
   output: businessExpensePolicySchema,
   samples: [
@@ -134,7 +128,6 @@ export const BANK_BUSINESS_CARDS_APPROVE_AND_PAY = defineProcedure({
   kind: 'mutation',
   path: 'businessCards.approveAndPay',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ claimId: z.string().guid(), stepUpApprovalId: stepUpApprovalField }).strict(),
   output: businessReimbursementSchema,
   samples: [
@@ -149,7 +142,6 @@ export const BANK_BUSINESS_CARDS_ATTACH_RECEIPT = defineProcedure({
   kind: 'mutation',
   path: 'businessCards.attachReceipt',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ purchaseId: z.string().guid(), ...receiptFields }).strict(),
   output: businessCardPurchaseSchema,
   samples: [
@@ -173,7 +165,6 @@ export const BANK_BUSINESS_CARDS_SUBMIT_CLAIM = defineProcedure({
   kind: 'mutation',
   path: 'businessCards.submitClaim',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId: z.string().guid(),

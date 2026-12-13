@@ -33,7 +33,7 @@ const profiles = (over: Record<string, unknown> = {}) => ({
   reload: vi.fn(),
   ...over,
 });
-const tick = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+const tick = () => act(async () => void (await new Promise<void>((resolve) => setImmediate(resolve))));
 async function open() {
   root = createRoot(host);
   const mounted = root;

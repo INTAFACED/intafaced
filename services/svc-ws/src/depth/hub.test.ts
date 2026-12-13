@@ -82,7 +82,7 @@ class FakeSource implements DepthSource {
   }
 }
 
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = (): Promise<void> => new Promise<void>((resolve) => setImmediate(resolve));
 
 function hubFor(source: FakeSource, overrides: Partial<DepthHubOptions> = {}) {
   return new DepthHub(source, {

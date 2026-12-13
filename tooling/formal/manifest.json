@@ -15,12 +15,19 @@
         "services/svc-trade/src/spot/trade-service/fill-booking.ts"
       ],
       "invariants": ["HoldConservation", "FillPaidAtMostOnce", "NoReleaseAheadOfFill", "HoldCoversBookAndUnpaid", "NoLeakedHoldWhenClosed"],
-      "cleanConstants": { "H": 3, "Q1": 1, "Q2": 1, "CancelSkipsFillGuard": false },
+      "cleanConstants": { "H": 3, "Q1": 1, "Q2": 1, "CancelSkipsFillGuard": false, "AmendSkipsBookGuard": false },
       "brokenVariant": {
         "name": "cancel-skips-fill-guard",
-        "constants": { "H": 3, "Q1": 1, "Q2": 1, "CancelSkipsFillGuard": true },
+        "constants": { "H": 3, "Q1": 1, "Q2": 1, "CancelSkipsFillGuard": true, "AmendSkipsBookGuard": false },
         "expectedViolation": "NoReleaseAheadOfFill"
-      }
+      },
+      "extraBrokenVariants": [
+        {
+          "name": "amend-skips-book-guard",
+          "constants": { "H": 3, "Q1": 1, "Q2": 1, "CancelSkipsFillGuard": false, "AmendSkipsBookGuard": true },
+          "expectedViolation": "HoldCoversBookAndUnpaid"
+        }
+      ]
     },
     {
       "id": "withdrawal-approval-step-up",
@@ -36,17 +43,30 @@
       ],
       "invariants": [
         "NoBypassWithoutFreshStepUp",
+        "DualControlDistinctApprover",
         "NoDoubleExecute",
         "NoDispatchAfterCancel",
         "ApprovalMatchesPayload",
         "HoldConservation"
       ],
-      "cleanConstants": { "AllowStaleStepUpBypass": false },
+      "cleanConstants": { "AllowStaleStepUpBypass": false, "AllowSelfApproval": false, "AllowPayloadMismatch": false },
       "brokenVariant": {
         "name": "stale-step-up-bypass",
-        "constants": { "AllowStaleStepUpBypass": true },
+        "constants": { "AllowStaleStepUpBypass": true, "AllowSelfApproval": false, "AllowPayloadMismatch": false },
         "expectedViolation": "NoBypassWithoutFreshStepUp"
-      }
+      },
+      "extraBrokenVariants": [
+        {
+          "name": "self-approval-bypass",
+          "constants": { "AllowStaleStepUpBypass": false, "AllowSelfApproval": true, "AllowPayloadMismatch": false },
+          "expectedViolation": "DualControlDistinctApprover"
+        },
+        {
+          "name": "payload-mismatch-bypass",
+          "constants": { "AllowStaleStepUpBypass": false, "AllowSelfApproval": false, "AllowPayloadMismatch": true },
+          "expectedViolation": "ApprovalMatchesPayload"
+        }
+      ]
     },
     {
       "id": "session-api-key-revocation",
@@ -65,12 +85,54 @@
         "FrozenAccountNeverAuthorizesMutation",
         "ExpiredKeyNeverAuthorizes"
       ],
-      "cleanConstants": { "SkipLiveRevokeCheck": false },
+      "cleanConstants": {
+        "SkipLiveRevokeCheck": false,
+        "SkipSessionRevokeCheck": false,
+        "SkipFreezeCheck": false,
+        "SkipExpireCheck": false
+      },
       "brokenVariant": {
         "name": "skip-live-revoke-check",
-        "constants": { "SkipLiveRevokeCheck": true },
+        "constants": {
+          "SkipLiveRevokeCheck": true,
+          "SkipSessionRevokeCheck": false,
+          "SkipFreezeCheck": false,
+          "SkipExpireCheck": false
+        },
         "expectedViolation": "RevokedKeyNeverAuthorizes"
-      }
+      },
+      "extraBrokenVariants": [
+        {
+          "name": "skip-session-revoke-check",
+          "constants": {
+            "SkipLiveRevokeCheck": false,
+            "SkipSessionRevokeCheck": true,
+            "SkipFreezeCheck": false,
+            "SkipExpireCheck": false
+          },
+          "expectedViolation": "RevokedSessionNeverAuthorizes"
+        },
+        {
+          "name": "skip-freeze-check",
+          "constants": {
+            "SkipLiveRevokeCheck": false,
+            "SkipSessionRevokeCheck": false,
+            "SkipFreezeCheck": true,
+            "SkipExpireCheck": false
+          },
+          "expectedViolation": "FrozenAccountNeverAuthorizesMutation"
+        },
+        {
+          "name": "skip-expire-check",
+          "constants": {
+            "SkipLiveRevokeCheck": false,
+            "SkipSessionRevokeCheck": false,
+            "SkipFreezeCheck": false,
+            "SkipExpireCheck": true
+          },
+          "expectedViolation": "ExpiredKeyNeverAuthorizes"
+        }
+      ]
     },
     {
       "id": "ws-reconnect-gap-replay",
@@ -83,11 +145,11 @@
         "services/svc-ws/src/private/book.ts",
         "services/svc-ws/src/private/gateway.ts"
       ],
-      "invariants": ["NoDuplicateFillEvents", "NoLostFillEvents", "DeliveredOnlyEmitted"],
-      "cleanConstants": { "MaxSeq": 2, "DedupFillId": true },
+      "invariants": ["NoDuplicateFillEvents", "NoLostFillEvents", "DeliveredOnlyEmitted", "NoStaleSeedAfterLive"],
+      "cleanConstants": { "MaxSeq": 2, "DedupFillId": true, "ReleaseNotesLiveDuringSeed": true },
       "brokenVariant": {
         "name": "no-fillid-dedup-on-redelivery",
-        "constants": { "MaxSeq": 2, "DedupFillId": false },
+        "constants": { "MaxSeq": 2, "DedupFillId": false, "ReleaseNotesLiveDuringSeed": true },
         "expectedViolation": "NoDuplicateFillEvents"
       }
     },
@@ -97,13 +159,26 @@
       "file": "services/svc-p2p/model/P2pEscrowLifecycle.tla",
       "chart": "charts/P2pEscrowLifecycle.mmd",
       "covers": ["services/svc-p2p/src/p2p-service.ts"],
-      "invariants": ["EscrowConservation", "NoDoubleReleaseOrRefund", "NoFundsStrandedAtTerminal", "NoCancelAfterFiatSent"],
-      "cleanConstants": { "AllowCancelAfterFiatSent": false },
+      "invariants": [
+        "EscrowConservation",
+        "NoDoubleReleaseOrRefund",
+        "NoFundsStrandedAtTerminal",
+        "NoCancelAfterFiatSent",
+        "DisputedTradeOnlyModeratorResolves"
+      ],
+      "cleanConstants": { "AllowCancelAfterFiatSent": false, "AllowReleaseOverDispute": false },
       "brokenVariant": {
         "name": "cancel-after-fiat-sent",
-        "constants": { "AllowCancelAfterFiatSent": true },
+        "constants": { "AllowCancelAfterFiatSent": true, "AllowReleaseOverDispute": false },
         "expectedViolation": "NoCancelAfterFiatSent"
-      }
+      },
+      "extraBrokenVariants": [
+        {
+          "name": "seller-release-over-dispute",
+          "constants": { "AllowCancelAfterFiatSent": false, "AllowReleaseOverDispute": true },
+          "expectedViolation": "DisputedTradeOnlyModeratorResolves"
+        }
+      ]
     }
   ]
 }

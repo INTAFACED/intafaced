@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const destinationViewOutput = z.object({
   destinationId: z.string(),
@@ -38,7 +38,6 @@ export const BANK_RAMPS_DESTINATIONS_RENAME = defineProcedure({
   kind: 'mutation',
   path: 'ramps.destinations.rename',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ destinationId: z.string().guid(), label: z.string().min(1).max(64) }).strict(),
   output: destinationViewOutput,
   samples: [

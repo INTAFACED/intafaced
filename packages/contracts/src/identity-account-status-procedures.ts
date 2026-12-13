@@ -1,7 +1,7 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { accountStatusSchema } from './identity-account-status.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_ACCOUNT_STATUS_MINE = defineProcedure({
   ...base,
@@ -9,8 +9,5 @@ export const IDENTITY_ACCOUNT_STATUS_MINE = defineProcedure({
   kind: 'query',
   path: 'accountStatus.mine',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: accountStatusSchema,
-  samples: [{ verdict: 'accept' }],
 });

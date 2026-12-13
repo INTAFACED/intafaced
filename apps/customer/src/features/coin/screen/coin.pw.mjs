@@ -167,7 +167,7 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   expect(await texts(strip.locator('dt'))).toEqual(['24 h high', '24 h low', '24 h volume']);
   await expect(page.getByTestId('stat-high')).toHaveText('68,100.50');
   await expect(page.getByTestId('stat-low')).toHaveText('65,800.25');
-  await expect(page.getByTestId('stat-volume')).toHaveText('83.71 m USDT');
+  await expect(page.getByTestId('stat-volume')).toHaveText('83.7 mn USDT');
   expect((await box(strip.locator('dl'))).y).toBeLessThan((await box(page.getByTestId('chart-area'))).y);
 
   const position = page.getByTestId('your-coin');

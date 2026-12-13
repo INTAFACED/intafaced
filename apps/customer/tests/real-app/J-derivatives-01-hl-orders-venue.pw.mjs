@@ -75,9 +75,11 @@ async function closeLeftover(browser) {
   if (key && (await positionOf(privateKeyToAccount(key).address.toLowerCase())) === null) return false;
   const page = await browser.newPage();
   try {
-    const { owner } = await desk(page);
+    const { owner, account: who, walletKey: signer } = await desk(page);
     if ((await positionOf(owner)) === null) return false;
     if (sessionVenue) await startVenueSession(page);
+    // The 60 s TEST venue-wallet connection desk() made can run out while a slow desk loads and the session starts.
+    await connectVenueWallet(who, signer);
     const close = row(page).getByTestId('venue-close');
     await close.getByRole('textbox').fill('100');
     await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
@@ -495,7 +497,7 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   stepPicture,
 }) => {
   test.setTimeout(300_000);
-  const { owner, account, wallet, market } = await desk(page);
+  const { owner, account, walletKey, wallet, market } = await desk(page);
   const position = await positionOf(owner);
   expect(position, `the ${SYMBOL} position #8 opened`).not.toBeNull();
   const size = position.size;
@@ -559,7 +561,9 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   expect((await venueRecord(owner, '/open-orders')).value.filter((o) => o.symbol === SYMBOL)).toEqual([]);
   expect(await symbolFills(owner)).toHaveLength(fillsBefore);
 
-  // The rest.
+  // The rest. The first close, its fill and its replay take longer than the 60 s TEST venue-wallet connection desk()
+  // made, so it is refreshed first, as a trader's wallet connects again; otherwise the close asks the wallet to connect.
+  await connectVenueWallet(account, walletKey);
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
   await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();

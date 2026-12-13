@@ -129,8 +129,8 @@ export function parseLeadMinVenueUsdc(raw: string | undefined): Amount | null {
   let amount: Amount;
   try {
     amount = parseAmount(value);
-  } catch {
-    throw new Error('TRADE_COPY_LEAD_MIN_VENUE_USDC must be a decimal amount above zero, or blank');
+  } catch (cause) {
+    throw new Error('TRADE_COPY_LEAD_MIN_VENUE_USDC must be a decimal amount above zero, or blank', { cause });
   }
   if (amount <= 0n) throw new Error('TRADE_COPY_LEAD_MIN_VENUE_USDC must be a decimal amount above zero, or blank');
   return amount;

@@ -17,8 +17,8 @@ export function publishedLiquidationLimitsFrom(raw: string | undefined): Publish
   let value: unknown;
   try {
     value = JSON.parse(text);
-  } catch {
-    throw new Error(`${TRADE_FUTURES_LIQUIDATION_LIMITS_ENV}: not JSON`);
+  } catch (cause) {
+    throw new Error(`${TRADE_FUTURES_LIQUIDATION_LIMITS_ENV}: not JSON`, { cause });
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error(`${TRADE_FUTURES_LIQUIDATION_LIMITS_ENV}: must be an object`);

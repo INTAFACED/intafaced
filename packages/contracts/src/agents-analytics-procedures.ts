@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { analyticsSummarySchema } from './agents-review.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_ANALYTICS_SUMMARY = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const AGENTS_ANALYTICS_SUMMARY = defineProcedure({
   kind: 'query',
   path: 'analytics.summary',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z
     .object({
       from: z.string().max(32).optional(),

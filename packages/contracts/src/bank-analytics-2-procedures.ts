@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { assetInput } from './bank-analytics-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_ANALYTICS_COMPARE = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const BANK_ANALYTICS_COMPARE = defineProcedure({
   kind: 'query',
   path: 'analytics.compare',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: assetInput.extend({
     months: z
       .array(z.string().regex(/^\d{4}-\d{2}$/))

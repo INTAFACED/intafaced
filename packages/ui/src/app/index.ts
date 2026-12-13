@@ -66,6 +66,7 @@ export {
   Contents,
   TierProgress,
   DayBars,
+  GainBars,
   CostLines,
   Example,
   StateCard,

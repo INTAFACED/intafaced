@@ -234,4 +234,32 @@ describe('PrivateOrderHub', () => {
     ]);
     expect(bobFrames.map((f) => [f.fillId, f.sequence])).toEqual([['fill-1', 1]]);
   });
+
+  // Catches: live order update arriving while holdUntilSnapshot is pending fails to mark liveDuringSeed, letting a slower seedOrders resolve overwrite the newer live state on the wire (TLC counterexample from WsReconnectGapReplay).
+  it('does not overwrite a live order published during holdUntilSnapshot with a stale seedOrders snapshot', async () => {
+    let resolveSeed!: (orders: PrivateOrderUpdate[]) => void;
+    const seedPromise = new Promise<PrivateOrderUpdate[]>((resolve) => {
+      resolveSeed = resolve;
+    });
+    const hub = new PrivateOrderHub({
+      highWaterBytes: 1_000_000,
+      maxLagTicks: 5,
+      maxConnections: 10,
+      maxConnectionsPerUser: 10,
+      seedOrders: () => seedPromise,
+    });
+    const alice = sink();
+    const orderId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    hub.attach('user-a', alice, 'orders', { holdUntilSnapshot: true });
+
+    hub.publish({ ...update('user-a', orderId), status: 'filled', filledQty: '1' });
+    hub.releaseSnapshot(alice);
+
+    resolveSeed([{ ...update('user-a', orderId), status: 'open', filledQty: '0' }]);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const frames = alice.sent.map((raw) => JSON.parse(raw) as { orderId: string; status: string });
+    expect(frames.map((f) => [f.orderId, f.status])).toEqual([[orderId, 'filled']]);
+  });
 });

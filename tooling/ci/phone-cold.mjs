@@ -40,7 +40,21 @@ function main(argv) {
   try {
     execFileSync(
       'node',
-      [join(app, 'tooling/bench/desk-phone-bench.mjs'), '--label', NAME, '--sizes', 'phone', '--runs', String(RUNS), '--json', json],
+      [
+        join(app, 'tooling/bench/desk-phone-bench.mjs'),
+        '--label',
+        NAME,
+        '--sizes',
+        'phone',
+        '--modes',
+        'cold',
+        '--settle-ms',
+        '0',
+        '--runs',
+        String(RUNS),
+        '--json',
+        json,
+      ],
       {
         cwd: app,
         stdio: ['ignore', 'inherit', 'inherit'],

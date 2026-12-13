@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   navigatorAskInputSchema,
   navigatorAskResultSchema,
@@ -13,7 +13,7 @@ import {
   navigatorTradingSchema,
 } from './agents-onchain.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_NAVIGATOR_ASK = defineProcedure({
   ...base,
@@ -21,7 +21,6 @@ export const AGENTS_NAVIGATOR_ASK = defineProcedure({
   kind: 'mutation',
   path: 'navigator.ask',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: navigatorAskInputSchema,
   output: navigatorAskResultSchema,
   samples: [
@@ -36,7 +35,6 @@ export const AGENTS_NAVIGATOR_ONCHAIN_SIGNER = defineProcedure({
   kind: 'query',
   path: 'navigator.onchain.signer',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: navigatorOnchainSignerInputSchema,
   output: navigatorOnchainSignerSchema,
   samples: [
@@ -51,7 +49,6 @@ export const AGENTS_NAVIGATOR_ONCHAIN_BINDING = defineProcedure({
   kind: 'query',
   path: 'navigator.onchain.binding',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: navigatorOnchainAccountInputSchema,
   output: navigatorOnchainBindingReadSchema,
   samples: [
@@ -66,7 +63,6 @@ export const AGENTS_NAVIGATOR_ONCHAIN_REVOKE = defineProcedure({
   kind: 'mutation',
   path: 'navigator.onchain.revoke',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: navigatorOnchainAccountInputSchema,
   output: navigatorOnchainBindingSchema,
   samples: [
@@ -81,10 +77,7 @@ export const AGENTS_NAVIGATOR_TRADING = defineProcedure({
   kind: 'query',
   path: 'navigator.trading',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
-  input: NO_INPUT,
   output: navigatorTradingSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const AGENTS_NAVIGATOR_ORDERS = defineProcedure({
@@ -93,7 +86,6 @@ export const AGENTS_NAVIGATOR_ORDERS = defineProcedure({
   kind: 'query',
   path: 'navigator.orders',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: navigatorOrdersInputSchema,
   output: navigatorOrdersSchema,
   samples: [
@@ -108,7 +100,6 @@ export const AGENTS_NAVIGATOR_ONCHAIN_BIND = defineProcedure({
   kind: 'mutation',
   path: 'navigator.onchain.bind',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: navigatorOnchainBindInputSchema,
   output: navigatorOnchainBindingSchema,
   samples: [

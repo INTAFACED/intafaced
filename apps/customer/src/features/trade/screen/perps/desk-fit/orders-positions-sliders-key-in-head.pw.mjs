@@ -45,9 +45,12 @@ for (const { width, height } of [
       const w = words.getBoundingClientRect();
       const head = p.querySelector('table[data-view] > thead').getBoundingClientRect();
       const mark = title.querySelector('.lit-tag')?.getBoundingClientRect();
-      return { gap: Math.round(head.top + head.height / 2 - (w.top + w.height / 2)), markClear: !mark || mark.bottom <= head.top };
+      return {
+        gap: Math.round((head.top + head.height / 2 - (w.top + w.height / 2)) * 2) / 2,
+        markClear: !mark || mark.bottom <= head.top,
+      };
     });
-    expect(gap).toEqual({ gap: 43, markClear: true });
+    expect(gap).toEqual({ gap: 43.5, markClear: true });
 
     const positions = page.locator('section.pd-panel[data-type="positions"]').first();
     const heads = () => positions.locator('table[data-view] > thead > tr > th').evaluateAll((ths) => ths.map((th) => th.dataset.colKey));

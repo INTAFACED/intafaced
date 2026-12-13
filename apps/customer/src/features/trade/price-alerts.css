@@ -63,7 +63,7 @@
   min-width: 0;
 }
 .price-alerts-review .price-alerts-quantity {
-  font-size: 1.7143rem;
+  font-size: 1.5rem;
   font-weight: 600;
   line-height: 36px;
 }
@@ -103,7 +103,7 @@
   gap: var(--if-space-3);
   padding: var(--if-space-5);
   border: 1px solid var(--lit-line-strong);
-  border-radius: 0.5714rem;
+  border-radius: 0.5rem;
 }
 .price-alerts-original code,
 .price-alerts-selection code {

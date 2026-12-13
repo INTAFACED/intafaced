@@ -243,13 +243,13 @@
   border-radius: var(--app-r-field);
   color: var(--app-text-3);
   font-size: var(--app-t-label);
-  box-shadow: var(--app-hair-inset);
+  box-shadow: var(--app-hair-inset-edge);
   cursor: text;
   text-align: start;
   transition: box-shadow var(--app-m-quick) var(--app-ease);
 }
 .app-search:hover {
-  box-shadow: var(--app-hair-inset-2);
+  box-shadow: var(--app-hair-inset-control-on);
 }
 .app-search kbd {
   margin-inline-start: auto;

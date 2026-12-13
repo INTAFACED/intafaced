@@ -14,7 +14,7 @@ import {
 } from './agents-team.js';
 import { amount, businessId, memberId, revision } from './agents-call-schemas.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_TEAM_VIEW = defineProcedure({
   ...base,
@@ -22,7 +22,6 @@ export const AGENTS_TEAM_VIEW = defineProcedure({
   kind: 'query',
   path: 'team.view',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({ businessId }).strict(),
   output: agentsTeamViewSchema,
   samples: [
@@ -37,7 +36,6 @@ export const AGENTS_TEAM_GRANTS_SET = defineProcedure({
   kind: 'mutation',
   path: 'team.grants.set',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z
     .object({ businessId, memberUserId: memberId, role: z.string().max(32), allow: z.boolean(), deny: z.boolean(), revision })
     .strict(),
@@ -64,7 +62,6 @@ export const AGENTS_TEAM_POOL_SET = defineProcedure({
   kind: 'mutation',
   path: 'team.pool.set',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z
     .object({
       businessId,
@@ -86,7 +83,6 @@ export const AGENTS_TEAM_PROJECTS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'team.projects.create',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z
     .object({
       businessId,
@@ -109,7 +105,6 @@ export const AGENTS_TEAM_RUNS_OPEN = defineProcedure({
   kind: 'mutation',
   path: 'team.runs.open',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: z.object({ businessId, agentId: z.string().min(1).max(64) }).strict(),
   output: agentsTeamRunSessionSchema,
   samples: [
@@ -124,7 +119,6 @@ export const AGENTS_TEAM_RUNS_RUN = defineProcedure({
   kind: 'mutation',
   path: 'team.runs.run',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: z
     .object({
       businessId,
@@ -154,7 +148,6 @@ export const AGENTS_TEAM_RUNS_CLOSE = defineProcedure({
   kind: 'mutation',
   path: 'team.runs.close',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: z.object({ businessId, sessionId: z.string().uuid() }).strict(),
   output: agentsTeamRunClosedSchema,
   samples: [
@@ -169,7 +162,6 @@ export const AGENTS_TEAM_ACTIONS_LIST = defineProcedure({
   kind: 'query',
   path: 'team.actions.list',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({ businessId, limit: z.number().int().min(1).max(200) }).strict(),
   output: z.array(agentsTeamHeldActionSchema),
   samples: [
@@ -184,7 +176,6 @@ export const AGENTS_TEAM_ACTIONS_HOLD = defineProcedure({
   kind: 'mutation',
   path: 'team.actions.hold',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({ businessId, agentId: z.string().min(1).max(64), tool: z.string().min(1).max(120), seq: revision }).strict(),
   output: agentsTeamHeldActionResultSchema,
   samples: [
@@ -199,7 +190,6 @@ export const AGENTS_TEAM_ACTIONS_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'team.actions.approve',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({ businessId, actionId: z.string().uuid() }).strict(),
   output: agentsTeamHeldActionResultSchema,
   samples: [
@@ -214,7 +204,6 @@ export const AGENTS_TEAM_USAGE = defineProcedure({
   kind: 'query',
   path: 'team.usage',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({ businessId }).strict(),
   output: agentsTeamUsageSchema,
   samples: [

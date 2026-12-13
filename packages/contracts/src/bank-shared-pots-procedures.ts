@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { card, invite, member, person, pot, role, SHARED_POT_ACTIVITY_KINDS } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_SHARED_POTS_LIST = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const BANK_SHARED_POTS_LIST = defineProcedure({
   kind: 'query',
   path: 'sharedPots.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200).optional() }),
   output: z.object({
     terms: z.object({ inviteMinutes: z.number().int().nullable(), peopleCap: z.number().int().nullable() }),
@@ -40,7 +39,6 @@ export const BANK_SHARED_POTS_ACTIVITY = defineProcedure({
   kind: 'query',
   path: 'sharedPots.activity',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     spaceId: z.string().guid(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -72,7 +70,6 @@ export const BANK_SHARED_POTS_INVITE = defineProcedure({
   kind: 'mutation',
   path: 'sharedPots.invite',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     inviteId: z.string().guid(),
     spaceId: z.string().guid(),
@@ -96,7 +93,6 @@ export const BANK_SHARED_POTS_FREEZE_CARD = defineProcedure({
   kind: 'mutation',
   path: 'sharedPots.freezeCard',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid() }),
   output: card,
   samples: [
@@ -111,7 +107,6 @@ export const BANK_SHARED_POTS_ACCEPT = defineProcedure({
   kind: 'mutation',
   path: 'sharedPots.accept',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ inviteId: z.string().guid() }),
   output: z.object({ spaceId: z.string(), role }),
   samples: [
@@ -126,7 +121,6 @@ export const BANK_SHARED_POTS_DECLINE = defineProcedure({
   kind: 'mutation',
   path: 'sharedPots.decline',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ inviteId: z.string().guid() }),
   output: z.object({ declined: z.literal(true) }),
   samples: [
@@ -141,7 +135,6 @@ export const BANK_SHARED_POTS_LEAVE = defineProcedure({
   kind: 'mutation',
   path: 'sharedPots.leave',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid() }),
   output: z.object({ left: z.literal(true) }),
   samples: [
@@ -156,7 +149,6 @@ export const BANK_SHARED_POTS_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'sharedPots.remove',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid(), userId: z.string().min(1).max(64) }),
   output: z.object({ removed: z.literal(true) }),
   samples: [
@@ -171,7 +163,6 @@ export const BANK_SHARED_POTS_CANCEL_INVITE = defineProcedure({
   kind: 'mutation',
   path: 'sharedPots.cancelInvite',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ inviteId: z.string().guid() }),
   output: z.object({ cancelled: z.literal(true) }),
   samples: [
@@ -186,7 +177,6 @@ export const BANK_SHARED_POTS_UNLINK_CARD = defineProcedure({
   kind: 'mutation',
   path: 'sharedPots.unlinkCard',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid() }),
   output: z.object({ unlinked: z.literal(true) }),
   samples: [
@@ -201,7 +191,6 @@ export const BANK_SHARED_POTS_LINK_CARD = defineProcedure({
   kind: 'mutation',
   path: 'sharedPots.linkCard',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid(), cardId: z.string().guid() }),
   output: card,
   samples: [
