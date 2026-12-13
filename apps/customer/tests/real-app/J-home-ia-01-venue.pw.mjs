@@ -175,15 +175,6 @@ async function btcTradesAt(price) {
   expect(await otherTraderRun(seller, order('sell', seller))).toMatchObject({ definite: true, accepted: true });
 }
 
-/** The last price the venue reports for a market, as anyone reads it. */
-async function lastPriceOf(symbol) {
-  const res = await fetch(`${EDGE}/api/v1/venue/tickers`, { headers: { origin: ORIGIN } });
-  const body = await res.json();
-  expect(res.status, JSON.stringify(body).slice(0, 300)).toBe(200);
-  const row = body.value[symbol];
-  return row?.last ?? row?.mark;
-}
-
 /** Waits until the page's total is the one worked out from the sources just before or just after it was read. */
 async function totalIs(scope, owner, options) {
   await expect
@@ -365,19 +356,9 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
     // Prices are not amounts: the price source line and Home's market prices still show, none of them masked.
     await expect(standing.getByTestId('standing-prices')).toContainText('Valued at the prices TEST price list states.');
     const markets = page.locator('section[aria-labelledby="home-markets-title"], [data-testid="hp-markets"]').first();
-    // The busiest markets, each row at the price the venue last reports for it, unmasked: BTC's own row when it is among them.
+    // The busiest markets, unmasked: BTC's own row, at exactly the price it last traded at on the venue.
     await markets.getByRole('button', { name: 'Volume', exact: true }).click();
-    const btc = markets.locator('[data-market="BTC-USDC"]');
-    const priced = (await btc.count()) ? btc : markets.locator('[data-market]').first();
-    const market = await priced.getAttribute('data-market');
-    await expect(async () => {
-      const last = Number(await lastPriceOf(market));
-      const shown = Number((await priced.getByTestId('home-market-price').innerText()).replace(/,/g, ''));
-      expect(last).toBeGreaterThan(0);
-      expect(Math.abs(shown - last), `${market}: Home shows ${shown}, the venue reports ${last}`).toBeLessThanOrEqual(
-        Math.max(0.005, last * 0.001),
-      );
-    }).toPass({ timeout: 60_000 });
+    await expect(markets.locator('[data-market="BTC-USDC"]').getByTestId('home-market-price')).toContainText('60,000', { timeout: 60_000 });
     await expect(markets.locator('[data-hidden]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Show balances' }).first()).toBeVisible();
     // The step's picture: Home with every amount masked and the prices showing, before the second device and the reset.
