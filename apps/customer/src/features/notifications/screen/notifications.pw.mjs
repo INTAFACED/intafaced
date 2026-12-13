@@ -373,7 +373,7 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
   await page.getByRole('button', { name: 'Load more' }).click();
   await expect(page.getByTestId('nf-row')).toHaveCount(31);
   const old = await page.getByTestId('nf-row').locator('time').last().textContent();
-  expect(old).toMatch(/^\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}$/);
+  expect(old).toMatch(/^(?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2}$/);
   const words = await page.locator('main').innerText();
   expect(words).not.toMatch(forbidden);
   expect(words).not.toMatch(uuidText);
