@@ -1,8 +1,8 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { FounderAuthority } from '../../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import { purchaseHoldToTrpcError } from './errors.js';
 import {
   holdViewSchema,
@@ -14,6 +14,7 @@ import {
   setPolicyInputSchema,
 } from './schemas.js';
 import { PurchaseHoldService } from './service.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
 export type PurchaseHoldMountDeps = Omit<PurchaseHoldRouterDeps, 'founderAuthority'>;
 
@@ -23,19 +24,7 @@ export interface PurchaseHoldRouterDeps {
   readonly now?: () => Date;
 }
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
-
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw purchaseHoldToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(purchaseHoldToTrpcError);
 
 export function createPurchaseHoldRouter(deps: PurchaseHoldRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
