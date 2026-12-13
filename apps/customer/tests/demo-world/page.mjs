@@ -61,8 +61,9 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
   const preferences = demoPreferences();
   await page.route('**/api/**', (route) => {
     const r = route.request();
-    const told = demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW, preferences });
-    const onWallet = signedIn && walletPath(new URL(r.frame().url(), 'http://x').pathname);
+    const room = new URL(r.frame().url(), 'http://x').pathname;
+    const told = demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW, preferences, room });
+    const onWallet = signedIn && walletPath(room);
     const answer = (onWallet && walletAnswer(r.url(), r.method(), { now: DEMO_NOW, status: told })) || told;
     if (answer) return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.json) });
     if (!signedIn && r.url().includes('/api/identity/trpc/auth.refresh'))

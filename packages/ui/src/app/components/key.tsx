@@ -12,6 +12,14 @@ export type KeyProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'
     | { variant: 'line' | 'quiet' | 'info' | 'head'; wide?: never }
   );
 
+export function AreaKey({ children, onPress, testId }: { children: ReactNode; onPress: () => void; testId?: string }) {
+  return (
+    <button type="button" className="app-areakey" data-testid={testId} aria-haspopup="dialog" onClick={onPress}>
+      {children}
+    </button>
+  );
+}
+
 const VARIANT = {
   lime: 'app-key--lime',
   grey: 'app-key--grey',

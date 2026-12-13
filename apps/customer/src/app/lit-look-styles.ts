@@ -6,5 +6,3 @@ import '@intafaced/ui/lit/templates.css';
 import './shell.css';
 import './volt.css';
 import './market-pair.css';
-import '../features/home/screen/command.css';
-import '../features/home/screen/home-desk.css';
