@@ -29,7 +29,6 @@ vi.mock('./HomeStanding', () => ({
   StandingSpendable: () => null,
   StandingFigure: () => null,
 }));
-vi.mock('./NextStep', () => ({ NextStep: () => null, NextSteps: () => null }));
 vi.mock('./BackupReminder', () => ({
   BackupReminder: () => null,
   useBackupReminder: () => ({ state: 'none', wallet: false, seen: () => undefined }),
@@ -37,7 +36,6 @@ vi.mock('./BackupReminder', () => ({
 vi.mock('./HomeRail', () => ({ AgentSection: () => null, LevelsSection: () => null, OpenPositions: () => null }));
 vi.mock('./ValueChart', () => ({ ValueChart: () => null, ValueRanges: () => null, useValueRange: () => ['1D', () => undefined] }));
 vi.mock('./WorkList', () => ({ WorkList: () => null, WorkListView: () => null, useNeedsYou: () => [null, () => undefined] }));
-vi.mock('./work-list-data', () => ({ useWorkList: () => ({ list: { state: 'loading' }, retry: () => undefined }) }));
 vi.mock('./GetStarted', () => ({ GetStarted: () => null, NextStepHead: () => null }));
 vi.mock('./recent-activity-limit', () => ({ useRecentActivityLimit: () => ({ state: 'unset' }) }));
 vi.mock('./started-data', () => ({ useStartedTile: () => ({ show: false, steps: [], hide: () => undefined }) }));
