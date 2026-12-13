@@ -211,6 +211,7 @@ describe('bulk payments: the run just imported', () => {
 });
 
 describe('contractor batch', () => {
+  // Catches: Pay selected invoices sending payBatch with no step-up approval, which svc-bank refuses bank.step_up_required wherever step-up is required; the record's stepUpApprovalId is optional, so no type or schema sees it, and only a stack with step-up on did.
   it('pays the picked invoices only after a fresh step-up bound to the batch, and sends its approval', async () => {
     world.contractors = [
       {
