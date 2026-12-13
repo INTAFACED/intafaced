@@ -65,7 +65,13 @@ test('bombadilCookie writes the Set-Cookie attributes Bombadil reads', () => {
 test('summarizeTrace counts minutes, actions and violations from Bombadil trace states', () => {
   const state = (index, seconds, action, violations = []) => ({
     index,
-    metadata: { timestamp: 1_000_000_000 + seconds * 1e6, action, state: { url: 'http://127.0.0.1:3210/trade/spot/BTC-USDT' }, violations },
+    metadata: {
+      timestamp: 1_000_000_000 + seconds * 1e6,
+      action,
+      state: { url: 'http://127.0.0.1:3210/trade/spot/BTC-USDT' },
+      snapshots: [{ name: 'signedInShell', value: index > 0 }],
+      violations,
+    },
   });
   const violation = {
     name: 'no_nan_or_undefined_prices',
@@ -81,6 +87,7 @@ test('summarizeTrace counts minutes, actions and violations from Bombadil trace 
   );
   assert.equal(s.minutes, 2.5);
   assert.equal(s.actions, 2);
+  assert.equal(s.signedInStates, 2);
   assert.deepEqual(s.routes, ['/trade/spot/BTC-USDT']);
   assert.equal(s.violations.length, 1);
   assert.equal(s.violations[0].dedupKey, 'no_nan_or_undefined_prices:/trade/spot/BTC-USDT:390x844');

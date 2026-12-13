@@ -170,46 +170,47 @@ function violationDetail(v) {
   return [leaf?.condition ?? '', ...snaps].filter(Boolean).join('; ');
 }
 
-export function summarizeTrace(states, { segment, viewport }) {
+export function summarizeTrace(traceLines, { segment, viewport }) {
   const vp = `${viewport.width}x${viewport.height}`;
-  const routes = new Set();
-  const violations = [];
-  const steps = states.map((s) => ({ step: s.index, action: describeAction(s.metadata.action), url: s.metadata.state?.url ?? '' }));
-  for (const s of states) {
-    const url = s.metadata.state?.url ?? '';
+  const pathOf = (url) => {
     try {
-      routes.add(new URL(url).pathname);
-    } catch {}
+      return new URL(url).pathname;
+    } catch {
+      return url;
+    }
+  };
+  const states = traceLines.filter((s) => s?.metadata?.state);
+  const steps = states.map((s) => ({
+    step: s.index,
+    action: describeAction(s.metadata.action),
+    url: pathOf(s.metadata.state.url ?? ''),
+    viewport: vp,
+  }));
+  const violations = [];
+  states.forEach((s, at) => {
     for (const v of s.metadata.violations ?? []) {
       const record = {
         engine: 'bombadil',
         segment,
         step: s.index,
-        url,
+        url: s.metadata.state.url ?? '',
         viewport: vp,
-        action: describeAction(s.metadata.action),
+        action: steps[at].action,
         invariants: [{ invariant: v.name, detail: violationDetail(v) }],
-        minimalTrace: steps.slice(Math.max(0, s.index - 5), s.index + 1).map((t) => ({
-          ...t,
-          viewport: vp,
-          url: (() => {
-            try {
-              return new URL(t.url).pathname;
-            } catch {
-              return t.url;
-            }
-          })(),
-        })),
+        minimalTrace: steps.slice(Math.max(0, at - 5), at + 1),
       };
       record.dedupKey = violationDedupKey(record);
       violations.push(record);
     }
-  }
+  });
   const t = states.map((s) => s.metadata.timestamp).filter(Number.isFinite);
+  const signedIn = states.filter((s) => s.metadata.snapshots?.some((x) => x.name === 'signedInShell' && x.value === true)).length;
   return {
     minutes: t.length > 1 ? (Math.max(...t) - Math.min(...t)) / 60e6 : 0,
     actions: Math.max(0, states.length - 1),
-    routes: [...routes],
+    signedInStates: signedIn,
+    states: states.length,
+    routes: [...new Set(steps.map((x) => x.url))],
     violations,
   };
 }
@@ -257,6 +258,8 @@ async function liveRun(opts, bin, spec) {
       exitCode,
       minutes: sum.minutes,
       actions: sum.actions,
+      signedInStates: sum.signedInStates,
+      states: sum.states,
       routes: sum.routes,
       violations: sum.violations.length,
     });
@@ -279,6 +282,8 @@ async function liveRun(opts, bin, spec) {
     properties: [...DESK_PROPERTIES, ...BOMBADIL_DEFAULT_PROPERTIES],
     bombadilMinutes: Number(segments.reduce((n, s) => n + s.minutes, 0).toFixed(2)),
     actions: segments.reduce((n, s) => n + s.actions, 0),
+    states: segments.reduce((n, s) => n + s.states, 0),
+    signedInStates: segments.reduce((n, s) => n + s.signedInStates, 0),
     visitedRoutes: [...new Set(segments.flatMap((s) => s.routes))].sort(),
     segments,
     erroredSegments: segments.filter((s) => s.exitCode !== 0 && s.exitCode !== 2).length,
@@ -329,7 +334,7 @@ async function main() {
   const report = await liveRun(opts, bin, spec);
   const file = writeReport(opts.out, report);
   process.stdout.write(
-    `fuzz:desk (bombadil ${report.bombadilVersion}): ${report.bombadilMinutes} Bombadil minutes on ${report.origin}, ${report.actions} actions, ${report.visitedRoutes.length} routes, ${report.segments.length} segments (${report.erroredSegments} errored), ${report.violationCount} violations (${report.uniqueViolationCount} unique)\n  report: ${file}\n`,
+    `fuzz:desk (bombadil ${report.bombadilVersion}): ${report.bombadilMinutes} Bombadil minutes on ${report.origin}, ${report.actions} actions (${report.signedInStates} of ${report.states} states in the signed-in shell), ${report.visitedRoutes.length} routes, ${report.segments.length} segments (${report.erroredSegments} errored), ${report.violationCount} violations (${report.uniqueViolationCount} unique)\n  report: ${file}\n`,
   );
   for (const v of report.uniqueViolations)
     process.stdout.write(

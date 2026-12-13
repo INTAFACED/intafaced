@@ -23,6 +23,7 @@ const CRASH_BANNER = new RegExp(${JSON.stringify(CRASH_BANNER_SOURCE)}, "i");
 const SESSION_ENDING = new RegExp(${JSON.stringify(SESSION_ENDING_SOURCE)}, "i");
 
 const bodyText = extract((state) => state.document.body?.innerText ?? "");
+const signedInShell = extract((state) => !state.document.querySelector('a[href^="/login"], a[href^="/register"]'));
 const overflowPx = extract((state) => {
   const doc = state.document.documentElement;
   return doc ? doc.scrollWidth - state.window.innerWidth : 0;

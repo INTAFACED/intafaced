@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           node tooling/fuzz/desk-fuzzer.mjs --minutes "$MINUTES" --out .verify/fuzz 2>&1 | tee "$RUNNER_TEMP/fuzz.log"
-          jq '{bombadilMinutes, actions, routes: (.visitedRoutes | length), segments: [.segments[] | {person, start, viewport, exitCode, minutes, actions, violations}], violationCount, uniqueViolationCount}' .verify/fuzz/fuzz-report.json
+          jq '{bombadilMinutes, actions, states, signedInStates, routes: (.visitedRoutes | length), segments: [.segments[] | {person, start, viewport, exitCode, minutes, actions, signedInStates, states, violations}], violationCount, uniqueViolationCount}' .verify/fuzz/fuzz-report.json
 
       # The report and the violation pictures only: Bombadil's traces and logs hold the TEST session, and this
       # repository's artifacts are public.
