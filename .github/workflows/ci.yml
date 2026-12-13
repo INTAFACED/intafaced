@@ -116,7 +116,9 @@ jobs:
         with:
           fetch-depth: 20
           filter: blob:none
-          sparse-checkout: tooling/ci
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.replay_sha == '')
         with:
@@ -558,7 +560,9 @@ jobs:
         with:
           fetch-depth: 20
           filter: blob:none
-          sparse-checkout: tooling/ci
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.replay_sha == '')
         with:
@@ -961,7 +965,9 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
           filter: blob:none
-          sparse-checkout: tooling/ci
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -1722,7 +1728,9 @@ jobs:
           # Sparse checkout of tooling/ci only on main/replay: cuts CI jobs tail checkout from 12 s to ~2 s (project-state#4566).
           fetch-depth: 1
           filter: blob:none
-          sparse-checkout: tooling/ci
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.replay_sha != '')
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.replay_sha == '')
@@ -1811,7 +1819,9 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
           filter: blob:none
-          sparse-checkout: tooling/ci
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
           persist-credentials: false
       - name: Start the seal
         env:
