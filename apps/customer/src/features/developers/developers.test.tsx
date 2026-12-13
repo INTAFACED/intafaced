@@ -97,12 +97,11 @@ describe("the portal on the desk's kit (#13328)", () => {
 });
 
 describe('the API reference on a phone (#15774)', () => {
-  // Catches: a reference table in a plain <div>, which at 390px widens the whole page 37px; jsdom has no layout, so types, lint and the render record never see the overflow.
-  it('scrolls each route and stream table inside its own box, so the page does not widen past the screen', () => {
+  // Catches: a reference cell without data-label, which the kit's phone rule keeps as a column, so at 390px names break into 4-letter chunks and the page widens 37px; jsdom has no layout, so types, lint and the render record never see it.
+  it('labels every route and stream cell so each row stacks on a narrow screen', () => {
     const page = portal('/developers/reference');
-    const tables = page.split('<table').slice(1);
-    expect(tables.length).toBeGreaterThan(0);
-    const before = page.split('<table').slice(0, -1);
-    for (const lead of before) expect(lead.slice(lead.lastIndexOf('<div'))).toMatch(/^<div class="lt-table-scroll">\s*$/);
+    const cells = page.match(/<td[^>]*>/g) ?? [];
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell).toMatch(/ data-label="[^"]+"/);
   });
 });

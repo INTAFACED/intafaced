@@ -91,11 +91,13 @@ export function ReferencePage({ title }: { title: string }) {
                         <th scope="row">
                           <code>{routeLine(route)}</code>
                         </th>
-                        <td>
-                          <code>{route.name}</code>
-                          {route.onlyWithFuturesMatching ? <> · {t('onlyWithMatching')}</> : null}
+                        <td data-label={t('colName')}>
+                          <span>
+                            <code>{route.name}</code>
+                            {route.onlyWithFuturesMatching ? <> · {t('onlyWithMatching')}</> : null}
+                          </span>
                         </td>
-                        <td>
+                        <td data-label={t('colPermission')}>
                           {route.access === 'public'
                             ? t('publicRoute', { scope: scopeText(route) })
                             : route.access === 'internal'
@@ -124,10 +126,14 @@ export function ReferencePage({ title }: { title: string }) {
                         <th scope="row">
                           <code>{streamName(stream)}</code>
                         </th>
-                        <td>
-                          {t(`door_${stream.door}`)} <code>{STREAM_DOOR_PATH[stream.door]}</code>
+                        <td data-label={t('colDoor')}>
+                          <span>
+                            {t(`door_${stream.door}`)} <code>{STREAM_DOOR_PATH[stream.door]}</code>
+                          </span>
                         </td>
-                        <td>{stream.private ? t('privateStream', { scope: 'trade:read' }) : t('publicStream')}</td>
+                        <td data-label={t('colPermission')}>
+                          {stream.private ? t('privateStream', { scope: 'trade:read' }) : t('publicStream')}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
