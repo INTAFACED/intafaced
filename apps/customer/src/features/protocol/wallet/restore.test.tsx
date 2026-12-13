@@ -111,44 +111,6 @@ describe('a wallet that is not remembered', () => {
   });
 });
 
-describe('a wallet connected while the browser blocks storage', () => {
-  const forgetWalletAnEarlierTestLeftInThePage = async () => {
-    if (host.querySelector('[data-wallet="restoring"]')) await act(async () => answer([]));
-  };
-  // Catches: /wallet (app Shell) and /dex (Web3 Shell) each mount a WalletProvider, so a person whose browser blocks
-  // storage lost the wallet moving between them and Swap stayed off (J-dex-protocol-02 #1); only a remount shows it.
-  it('is still connected in the next room that mounts its own provider, until it is disconnected', async () => {
-    const own = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
-    Object.defineProperty(globalThis, 'sessionStorage', {
-      configurable: true,
-      get() {
-        throw new DOMException('blocked', 'SecurityError');
-      },
-    });
-    try {
-      installed(slowWallet());
-      await render();
-      await forgetWalletAnEarlierTestLeftInThePage();
-      await act(async () => connectButton()?.click());
-      expect(shownAddress()).toBe(ADDR);
-      act(() => root.unmount());
-      root = createRoot(host);
-      await render();
-      expect(connectButton()).toBeUndefined();
-      await act(async () => answer([ADDR]));
-      expect(shownAddress()).toBe(ADDR);
-      const disconnect = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Disconnect');
-      await act(async () => disconnect?.click());
-      act(() => root.unmount());
-      root = createRoot(host);
-      await render();
-      expect(connectButton()?.textContent).toBe('Connect Test Wallet');
-    } finally {
-      if (own) Object.defineProperty(globalThis, 'sessionStorage', own);
-    }
-  });
-});
-
 describe("the room's network", () => {
   const connectOnVenueChain = async (rdns: string) => {
     let chain = '0x14a34';

@@ -32,7 +32,7 @@ const FRAMEWORK_CODES: Readonly<Record<string, string>> = {
 
 const LINKABLE = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
 
-export function docsFor(code: string | undefined): string {
+function docsFor(code: string | undefined): string {
   if (!code || !LINKABLE.test(code)) return ERRORS_DOCS;
   return `${AUTH_CODE.test(code) ? AUTH_ERRORS_DOCS : ERRORS_DOCS}#${code}`;
 }
@@ -68,7 +68,7 @@ export interface RenamedError {
   readonly message: string | undefined;
 }
 
-export function completeEdgeErrorBody(
+function completeEdgeErrorBody(
   text: string,
   input: { requestId: string; status: number; onRenamed?: (original: RenamedError) => void },
 ): string {
@@ -101,7 +101,7 @@ export function completeEdgeErrorBody(
   return JSON.stringify(out);
 }
 
-export function stampProxiedErrorBody(text: string, requestId: string): string {
+function stampProxiedErrorBody(text: string, requestId: string): string {
   const body = plainObject(text);
   if (!body || Object.hasOwn(body, 'requestId')) return text;
   const end = text.lastIndexOf('}');

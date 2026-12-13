@@ -35,7 +35,7 @@ function packTwo(high: bigint, low: bigint): Hex {
   return concat([numberToHex(high, { size: 16 }), numberToHex(low, { size: 16 })]);
 }
 
-export function packUserOperation(op: UserOperation): PackedUserOperation {
+function packUserOperation(op: UserOperation): PackedUserOperation {
   const initCode: Hex = op.factory ? concat([op.factory, op.factoryData ?? '0x']) : '0x';
 
   const paymasterAndData: Hex = op.paymaster
