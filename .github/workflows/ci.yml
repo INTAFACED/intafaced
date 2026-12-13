@@ -126,7 +126,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node tooling/ci/main-reuse.mjs gates
+        run: node tooling/ci/closure-reuse.mjs gates
       - name: Populate full working tree when Doctrine gates must run
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.reuse.outputs.run == ''
         run: git sparse-checkout disable
@@ -197,13 +197,13 @@ jobs:
       - name: Doctrine gates (the same list `pnpm verify` runs)
         if: steps.reuse.outputs.run == ''
         timeout-minutes: 10 # a hung gate stops here
-        run: pnpm gates --without-tooling-tests
+        run: pnpm gates --without-tooling-tests ${{ steps.reuse.outputs.gates_mode == 'fast' && '--skip-unchanged-meta' || '' }}
 
   # The tooling unit tests from `pnpm gates` (tooling/scripts/tooling-tests.mjs), sharded 4 ways at t=0 in parallel
-  # with Doctrine gates so every tooling test still runs on every PR while cutting Doctrine gates off CI's critical path
-  # (ceilings.mjs CI time). Local `pnpm gates` / `pnpm verify` keep running them together.
+  # with Doctrine gates on pull requests. On main pushes, tooling-tests-main / tooling-targeted run only what changed.
   tooling-tests:
     name: Tooling tests (${{ matrix.shard }})
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -231,7 +231,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node tooling/ci/main-reuse.mjs gates
+        run: node tooling/ci/closure-reuse.mjs gates
       - name: Judge on main as it is now
         if: github.event_name == 'pull_request'
         run: |
@@ -265,6 +265,55 @@ jobs:
         if: steps.reuse.outputs.run == ''
         timeout-minutes: 10
         run: node tooling/scripts/tooling-tests.mjs --shard "${{ matrix.shard }}"
+
+  tooling-tests-main:
+    name: Tooling tests main (${{ matrix.shard }})
+    needs: [changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.tooling_mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          filter: blob:none
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Tooling tests (${{ matrix.shard }})
+        timeout-minutes: 10
+        run: node tooling/scripts/tooling-tests.mjs --shard "${{ matrix.shard }}"
+
+  tooling-targeted:
+    name: Targeted tooling tests
+    needs: [changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.tooling_mode == 'targeted'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          filter: blob:none
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Targeted tooling tests
+        env:
+          TOOLING_FILES: ${{ needs.changes.outputs.tooling_files }}
+        run: |
+          mapfile -t files < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
+          node tooling/scripts/tooling-tests.mjs --files "${files[@]}"
 
   # The guards that judge a pull request by main's rules, in a job of their own that never runs the pull request's code
   # (project-state#4413, ask #1704). They ran in the Doctrine gates job, after `pnpm install` and `pnpm gates` had run the
@@ -480,6 +529,10 @@ jobs:
       reused: ${{ steps.reuse.outputs.reused }}
       tests_mode: ${{ steps.reuse.outputs.tests_mode }}
       build_mode: ${{ steps.reuse.outputs.build_mode }}
+      gates_mode: ${{ steps.reuse.outputs.gates_mode }}
+      gates_reused: ${{ steps.reuse.outputs.gates_reused }}
+      tooling_mode: ${{ steps.reuse.outputs.tooling_mode }}
+      tooling_files: ${{ steps.reuse.outputs.tooling_files }}
       targeted_tests: ${{ steps.reuse.outputs.targeted_tests }}
       targeted_build_dirs: ${{ steps.reuse.outputs.targeted_build_dirs }}
       targeted_bare: ${{ steps.reuse.outputs.targeted_bare }}
@@ -1676,7 +1729,20 @@ jobs:
       actions: read # the CI review's runs and their jobs on the head (ci-review.yml); no comment or status is read
       pull-requests: read # the changed files, to tell whether this change needs the independent review or a full journeys run
       issues: read # the journeys verdict a shared-setup change needs reads the regression issues the baseline names
-    needs: [changes, gates, tooling-tests, rules, build, test-full, test-targeted, rust, look]
+    needs:
+      [
+        changes,
+        gates,
+        tooling-tests,
+        tooling-tests-main,
+        tooling-targeted,
+        rules,
+        build,
+        test-full,
+        test-targeted,
+        rust,
+        look,
+      ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -1700,7 +1766,9 @@ jobs:
           LOOK: ${{ needs.changes.outputs.look }}
           CHANGES: ${{ needs.changes.result }}
           GATES: ${{ needs.gates.result }}
-          TOOLING_TESTS: ${{ needs.tooling-tests.result }}
+          TOOLING_TESTS: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && needs.tooling-tests-main.result || needs.tooling-tests.result }}
+          TOOLING_TARGETED: ${{ needs.tooling-targeted.result }}
+          TOOLING_MODE: ${{ needs.changes.outputs.tooling_mode }}
           TESTS_MODE: ${{ needs.changes.outputs.tests_mode }}
           BUILD_MODE: ${{ needs.changes.outputs.build_mode }}
           RULES: ${{ github.event_name == 'pull_request' }}
@@ -1757,7 +1825,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [changes, gates, tooling-tests, rules, build, wire, test-full, test-targeted, rust-parts, rust, rust-p99, phone-cold, ci-time, f2-survivors, look, bug-test, merged, merge-seal]
+    needs: [changes, gates, tooling-tests, tooling-tests-main, tooling-targeted, rules, build, wire, test-full, test-targeted, rust-parts, rust, rust-p99, phone-cold, ci-time, f2-survivors, look, bug-test, merged, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
