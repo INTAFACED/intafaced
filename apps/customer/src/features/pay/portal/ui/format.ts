@@ -1,7 +1,7 @@
 import { MINUS, PLUS, fmtAmount, fmtPct } from '../../../../data/format';
 import { dec, ratio, str } from '../../../../data/decimal';
 import { displayAmount } from '../../../../shared/money';
-import { dayDate, stamp, type Zone } from '../../../../shared/time';
+import { localeDate, localeDateTime } from '@intafaced/i18n/display';
 
 export const UTC = 'UTC';
 const FIAT = new Set(['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'CHF', 'JPY', 'SGD', 'USDT', 'USDC', 'DAI', 'PYUSD', 'EURC']);
@@ -48,24 +48,37 @@ export function effectiveFeeRate(fees: string, gross: string): string | null {
   return r === null ? null : fmtPct(str(r), { signed: false });
 }
 
-const zoneOf = (timeZone?: string): Zone | undefined => (timeZone === UTC ? 'UTC' : undefined);
+type Zone = { timeZone?: string };
+const zoneOf = (timeZone?: string): Zone => (timeZone ? { timeZone } : {});
 
 function parse(value: string): Date | null {
   const date = new Date(value);
   return /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(date.getTime()) ? date : null;
 }
 
-export function formatDateTime(value: string, _locale: string, timeZone?: string): { short: string; full: string } | null {
+export function formatDateTime(value: string, locale: string, timeZone?: string): { short: string; full: string } | null {
   const date = parse(value);
   if (!date) return null;
   return {
-    short: stamp(date, zoneOf(timeZone)),
-    full: stamp(date, zoneOf(timeZone), Date.now(), true),
+    short: localeDateTime(
+      date,
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short',
+        ...zoneOf(timeZone),
+      },
+      locale,
+    ),
+    full: localeDateTime(date, { dateStyle: 'full', timeStyle: 'long', ...zoneOf(timeZone) }, locale),
   };
 }
 
-export function formatDay(value: string, _locale: string, timeZone?: string): string | null {
+export function formatDay(value: string, locale: string, timeZone?: string): string | null {
   const date = parse(value);
   if (!date) return null;
-  return dayDate(date, zoneOf(timeZone));
+  return localeDate(date, { year: 'numeric', month: 'short', day: 'numeric', ...zoneOf(timeZone) }, locale);
 }

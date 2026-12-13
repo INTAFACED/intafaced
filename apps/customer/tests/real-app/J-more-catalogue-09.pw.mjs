@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { api, fund, journeyState, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { tableIn, bodyRows } from './tables.mjs';
-import { utcDay, utcMinuteOf } from './clock.mjs';
+import { utcMinuteOf } from './clock.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -51,20 +51,8 @@ const NO_MATCH = 'No proposals match these filters';
 // The filters' options as the room words them: All, then each status and each kind the token service filters by.
 const STATUS_OPTIONS = ['All', 'Draft', 'Open', 'Passed', 'Rejected', 'Executed', 'Cancelled', 'Closed, ranking stored'];
 const KIND_OPTIONS = ['All', 'Listing', 'Fee parameter', 'Curriculum', 'Grant'];
-/** A service timestamp as the list shows it on the stack's UTC browser: Today, Yesterday or its day, then its UTC minute. */
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const shownMinute = (at) => {
-  const ms = Date.parse(at);
-  const [year, month, day] = utcDay(ms).split('-');
-  const today = utcDay(Date.now());
-  const date =
-    utcDay(ms) === today
-      ? 'Today'
-      : utcDay(ms) === utcDay(Date.now() - DAY)
-        ? 'Yesterday'
-        : `${Number(day)} ${MONTHS[Number(month) - 1]}${year === today.split('-')[0] ? '' : ` ${year}`}`;
-  return `${date}, ${utcMinuteOf(ms).split('T')[1]}`;
-};
+/** A service timestamp as the list shows it: the UTC minute. */
+const utcMinute = (at) => `${utcMinuteOf(Date.parse(at)).replace('T', ' ')} UTC`;
 const trpcInput = (input) => `?input=${encodeURIComponent(JSON.stringify(input))}`;
 const data = (res) => res.body?.result?.data;
 const causeOf = (body) => body?.error?.data?.cause;
@@ -344,8 +332,8 @@ test(`${J} #3 Filters and searches the proposals: Only matches, with dates and c
     const dates = row.getByTestId('proposal-voting-dates').locator('time');
     await expect(dates.nth(0)).toHaveAttribute('datetime', truth[0].opensAt);
     await expect(dates.nth(1)).toHaveAttribute('datetime', truth[0].closesAt);
-    // The dates as the row words them: each service timestamp's day and UTC minute, opening first.
-    await expect(dates).toHaveText([shownMinute(truth[0].opensAt), shownMinute(truth[0].closesAt)]);
+    // The dates as the row words them: each service timestamp's UTC minute, opening first.
+    await expect(dates).toHaveText([utcMinute(truth[0].opensAt), utcMinute(truth[0].closesAt)]);
     const c = truth[0].counts;
     await expect(row.getByTestId('proposal-votes')).toHaveText(
       `${c.votes} votes · ${c.for} for · ${c.against} against · ${c.abstain} abstain`,

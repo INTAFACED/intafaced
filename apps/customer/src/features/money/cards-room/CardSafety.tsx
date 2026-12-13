@@ -15,12 +15,12 @@ import { Refusal } from './CardJourney';
 import { DeclineReason } from './CardBlocks';
 import { cardSafetyCopy } from '../card-safety-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
-import { clockTime } from '../../../shared/time';
+import { localeTime } from '@intafaced/i18n/display';
 
 type CardRecord = z.infer<typeof cardSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-const timeOf = (iso: string) => clockTime(iso);
+const timeOf = (iso: string) => localeTime(new Date(iso), { hour: '2-digit', minute: '2-digit' });
 
 export function CardThreeDSPanel({ card }: { card: CardRecord }) {
   const { t } = cardSafetyCopy.useCopy();

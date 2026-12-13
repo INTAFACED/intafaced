@@ -4,7 +4,7 @@ import { useSession } from '../session';
 import { maintenancePhase } from '../public';
 import { fundingNoticesCopy } from './funding-notices-copy';
 import { isNoticePair, readFundingNotices, type FundingNotice, type FundingNotices, type FundingPhase } from './funding-notices-reads';
-import { stamp } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const STAGE_WORDS: Record<FundingPhase, 'stageInvestigating' | 'stageIdentified' | 'stageUpdate' | 'stageMonitoring' | 'stageResolved'> = {
   investigating: 'stageInvestigating',
@@ -15,10 +15,24 @@ const STAGE_WORDS: Record<FundingPhase, 'stageInvestigating' | 'stageIdentified'
 };
 
 function useFormatWhen() {
+  const { requestedLocale } = fundingNoticesCopy.useCopy();
   const { timeZone } = usePreferences();
+  const zone = timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' };
+  const format = dateTimeFormatter(
+    {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZoneName: 'short',
+      ...zone,
+    },
+    requestedLocale,
+  );
   return (iso: string | null) => {
     const at = iso === null ? NaN : Date.parse(iso);
-    return Number.isNaN(at) ? null : stamp(at, timeZone);
+    return Number.isNaN(at) ? null : format.format(at);
   };
 }
 

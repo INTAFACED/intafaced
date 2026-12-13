@@ -1,6 +1,5 @@
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { chartValue } from '../../../../shared/chart-value';
-import { stamp } from '../../../../shared/time';
 import { fractionDigits } from '../../../../data/decimal';
 import type { Candle, Loadable } from '../../../../data/types';
 import { toSeconds } from '../../../trade';
@@ -251,7 +250,7 @@ function fundingStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
   if (latest)
     facts.push({
       name: 'Latest settled',
-      text: `${formatAt(Number(latest.rate) * 100, digits)}% at ${stamp(latest.t)}`,
+      text: `${formatAt(Number(latest.rate) * 100, digits)}% at ${new Date(latest.t).toISOString().slice(0, 16).replace('T', ' ')} UTC`,
     });
   return ready([track(ctx.bars, values, { key: study.id, name, pane: 'sub', color: study.color, digits, stepSec: stepMs / 1000 })], facts);
 }

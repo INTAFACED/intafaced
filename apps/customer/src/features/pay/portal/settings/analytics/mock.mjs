@@ -1,8 +1,7 @@
 import { NOT_MINE, DAY, iso, ok } from '../../mock/shared.mjs';
 import { fromU, isTaken, toU } from '../../mock/world.mjs';
-import { utcDay } from '../../../../../shared/time.ts';
 
-const dayOf = (ms) => utcDay(ms);
+const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const weekStart = (day) => {
   const d = new Date(`${day}T00:00:00.000Z`);
   const back = (d.getUTCDay() + 6) % 7;

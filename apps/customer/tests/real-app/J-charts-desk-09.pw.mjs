@@ -3,7 +3,6 @@ import { test, expect } from './journey.mjs';
 import { signUp } from './desk.mjs';
 import { EDGE, ORIGIN, stackUrl } from './stack.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
-import { shownStamp } from './clock.mjs';
 
 // J-charts-desk-09, in the running app (docs/roadmap/journeys.json): a person sets price alerts, manages them and reads
 // what fired. One test per step, titled "J-charts-desk-09 #<n>", run in order on one TEST account in one browser. #8 (the
@@ -158,7 +157,7 @@ test(`${J} #1 creates an alert crossing up through a TEST price with a 30-day ex
   await expect(row).toContainText(`Crossing up through ${target} USDT`);
   await expect(row).toContainText('TEST: BTC/USDT broke out');
   await expect(row).toContainText('Active');
-  await expect(row).toContainText(`Expires ${await shownStamp(page, expiresAt, { zone: 'UTC+8' })}`);
+  await expect(row).toContainText(`Expires ${inUtc8(expiresAt)}`);
 });
 
 /** The alert with this name in a `notify.alerts` reply, wherever the reply's wrapping puts the list. */
@@ -176,6 +175,16 @@ function alertNamed(body, name) {
     }
   }
   return null;
+}
+
+/** An instant as the person in UTC+8 reads it: "11 Dec, 03:07 UTC+8", with the year when it is not this year's. */
+function inUtc8(ms) {
+  const at = new Date(ms + 8 * 3_600_000);
+  const thisYear = new Date(Date.now() + 8 * 3_600_000).getUTCFullYear();
+  const month = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(at);
+  const pad = (n) => String(n).padStart(2, '0');
+  const year = at.getUTCFullYear() === thisYear ? '' : ` ${at.getUTCFullYear()}`;
+  return `${at.getUTCDate()} ${month}${year}, ${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())} UTC+8`;
 }
 
 test(`${J} #3 manages alerts: each shows its market, side, exact price and status; sort, edit, stop, resume, cancel and delete`, async () => {
@@ -283,7 +292,7 @@ test(`${J} #4 edits an alert from one price to another: the new price and a modi
   await expect(rowWith('TEST edit me').getByTestId('nf-body').first()).toHaveText(`At or below ${price} USDT`);
   // A modified time, in the person's zone (UTC+8), within the last few minutes there, after the created time.
   const muted = await rowWith('TEST edit me').getByTestId('alert-dates').textContent();
-  const m = /Modified (Today|Yesterday|\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), (\d\d):(\d\d) UTC\+8/.exec(muted);
+  const m = /Modified (\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), (\d\d):(\d\d) UTC\+8/.exec(muted);
   expect(m, `"${muted}" names a UTC+8 modified time`).toBeTruthy();
   const nowThere = new Date(Date.now() + 8 * 3_600_000);
   const minutes = (nowThere.getUTCHours() * 60 + nowThere.getUTCMinutes() - (Number(m[2]) * 60 + Number(m[3])) + 1440) % 1440;
@@ -451,7 +460,7 @@ test(`${J} #6 reads the trigger log: when it fired, at what price, in the person
   await expect(fired.getByTestId('nf-title')).toHaveText('BTC/USDT');
   // When: in the person's zone (UTC+8), named, and within the last few minutes there.
   const when = await fired.getByTestId('alert-trigger-when').textContent();
-  const m = /^Triggered (Today|Yesterday|\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), (\d\d):(\d\d) UTC\+8$/.exec(when.trim());
+  const m = /^Triggered (\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), (\d\d):(\d\d) UTC\+8$/.exec(when.trim());
   expect(m, `"${when}" is a UTC+8 time`).toBeTruthy();
   const nowThere = new Date(Date.now() + 8 * 3_600_000);
   const shownMinutes = Number(m[2]) * 60 + Number(m[3]);
@@ -474,7 +483,7 @@ test(`${J} #6 reads the trigger log: when it fired, at what price, in the person
   expect(entries, `one entry for the alert at ${target}`).toHaveLength(1);
   const [entry] = entries;
   expect(cents(String(entry.markPrice)), `entry mark ${entry.markPrice}`).toBe(cents(mark));
-  expect(when.trim()).toBe(`Triggered ${await shownStamp(page, entry.firedAt, { zone: 'UTC+8' })}`);
+  expect(when.trim()).toBe(`Triggered ${inUtc8(Date.parse(entry.firedAt))}`);
   // Every entry the log answers lies inside that window, none older than its days and none in the future.
   const now = Date.now();
   expect(logData.items.length, 'the log holds entries').toBeGreaterThan(0);

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { type CampaignView, type PoolBoard } from '@intafaced/contracts/campaigns-catalogue';
 import { CAMPAIGNS_POOL_BOARD } from '@intafaced/contracts/campaigns-procedures';
 import { useApi } from '../session';
@@ -6,18 +7,29 @@ import { Text } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignPoolCopy } from './campaign-pool-copy';
-import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export function CampaignPool({ campaign, version }: { campaign: CampaignView; version: string }) {
   const api = useApi();
-  const { t } = campaignPoolCopy.useCopy();
-  const { timeZone } = usePreferences();
-  const when = (iso: string) => stamp(iso, timeZone);
+  const { t, renderedLocale } = campaignPoolCopy.useCopy();
   const board = useResource(
     (signal) => api.call(CAMPAIGNS_POOL_BOARD, { campaignId: campaign.id }, { signal }),
     `pool-${campaign.id}-${version}`,
   );
+  const when = useMemo(() => {
+    const format = dateTimeFormatter(
+      {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
+    return (iso: string) => format.format(new Date(iso));
+  }, [renderedLocale]);
   if (board.resource.status === 'loading') {
     return (
       <Section title={t('title')}>

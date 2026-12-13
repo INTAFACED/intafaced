@@ -1,5 +1,5 @@
 import type { Preferences } from '../../../../shared/preferences';
-import { clockTime } from '../../../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -13,5 +13,7 @@ export function ianaZone(zone: Preferences['timeZone']): string | undefined {
 }
 
 export function sinceLabel(at: number, zone: Preferences['timeZone']): string {
-  return clockTime(at, zone);
+  const name = ianaZone(zone);
+  const text = dateTimeFormatter({ hour: '2-digit', minute: '2-digit', hour12: false, timeZone: name }, 'en-GB').format(at);
+  return zone === 'device' ? text : `${text} ${zone}`;
 }

@@ -24,17 +24,17 @@ import {
   type ExplorerTxsPage,
 } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
-import { clockTime, stamp } from '../../../shared/time';
+import { localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 export { BlockerNote, NoteRow, refusalWords, short } from './parts';
 
 function useExplorer() {
-  const { language, timeZone } = usePreferences();
-  const { t } = explorerCopy.forLocale(language);
+  const { language } = usePreferences();
+  const { t, renderedLocale } = explorerCopy.forLocale(language);
   const transport = useApi();
   const api = useMemo(() => createExplorerApi(transport), [transport]);
-  const when = (date: Date) => stamp(date, timeZone);
-  const clock = (date: Date) => clockTime(date, timeZone);
+  const when = (date: Date) => localeDateTime(date, { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
+  const clock = (date: Date) => localeTime(date, { timeStyle: 'short' }, renderedLocale);
   return { t, api, transport, when, clock };
 }
 

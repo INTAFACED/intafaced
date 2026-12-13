@@ -10,8 +10,7 @@ import { daysSince, MODE_WORD, roomLeft, usePages } from './LeaderDirectory';
 import { Badge, EmptyState, KeyValue, liveRows, Page, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, RefusalNote } from './parts';
-import { stamp } from '../../../../shared/time';
-import { usePreferences } from '../../../../shared/preferences';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const METRIC_WORD: Record<LeaderProfile['metrics'][number]['key'], string> = {
   publishedReturn: 'Published return',
@@ -30,7 +29,6 @@ function percentText(value: string): string {
 }
 
 export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollow: (leader: LeaderRow) => void }) {
-  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const transport = useApi();
   const { session } = useSession();
@@ -54,7 +52,7 @@ export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollo
       header: t('State'),
       cell: (r) => <Badge tone={r.state === 'open' ? 'lime' : 'neutral'}>{r.state === 'open' ? t('Open') : t('Closed')}</Badge>,
     },
-    { id: 'opened', header: t('Opened'), value: (r) => (r.openedAt ? stamp(r.openedAt, timeZone) : t('Before this record')) },
+    { id: 'opened', header: t('Opened'), value: (r) => (r.openedAt ? localeDateTime(new Date(r.openedAt)) : t('Before this record')) },
     {
       id: 'entry',
       header: t('Entry price'),

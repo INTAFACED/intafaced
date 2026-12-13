@@ -1,12 +1,12 @@
 import { useReducer, type ReactNode } from 'react';
+import { localeTime } from '@intafaced/i18n/display';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import { useInterval } from '../../../shared/outside';
 import { uiCopy } from '../../../shared/ui-copy';
-import { clockTime } from '../../../shared/time';
 import { p2pDepth } from './p2p-depth-copy';
 
-const clock = (at: Date) => clockTime(at, undefined, { seconds: true });
+const clock = (at: Date) => localeTime(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 function QuoteCountdown({
   endsAt,

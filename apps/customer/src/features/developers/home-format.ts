@@ -1,9 +1,17 @@
-import { localeNumber } from '@intafaced/i18n/display';
-import { dayDate, utcDay } from '../../shared/time';
+import { dateTimeFormatter, localeNumber } from '@intafaced/i18n/display';
 
-export const shortDay = (at: string, now: number = Date.now()): string => dayDate(at, undefined, now);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-export const utcToday = (now: number = Date.now()): string => utcDay(now);
+export function shortDay(at: string, now: number = Date.now()): string {
+  const ms = Date.parse(DAY.test(at) ? `${at}T00:00:00Z` : at);
+  if (Number.isNaN(ms)) return '—';
+  const sameYear = new Date(ms).getUTCFullYear() === new Date(now).getUTCFullYear();
+  return dateTimeFormatter({ day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' }, 'en-GB').format(
+    ms,
+  );
+}
+
+export const utcToday = (now: number = Date.now()): string => new Date(now).toISOString().slice(0, 10);
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
 

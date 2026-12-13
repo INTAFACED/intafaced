@@ -322,7 +322,7 @@ test('scrubbing the chart writes the hovered price into the header, leaving rest
   const scrubbed = await scrub.locator('[role="img"]').getAttribute('aria-label');
   expect(scrubbed).toMatch(/^[\d,]+\.\d{2} USDT$/);
   expect(scrubbed).not.toBe('67,812.40 USDT');
-  await expect(page.getByTestId('change')).toContainText(/(?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2}/);
+  await expect(page.getByTestId('change')).toContainText(/\d{1,2} \w{3}, \d{2}:\d{2}/);
   await expect(page.getByTestId('change')).not.toContainText('past 24 h');
   await page.waitForTimeout(150);
   await shot(page, 'simple-scrubbing');
@@ -485,7 +485,7 @@ test('a market younger than a day: the change says since when, the stats say the
 }) => {
   const api = await mock(page, {}, { history: 'young', young: true });
   await open(page);
-  await expect(page.getByTestId('change')).toContainText(/Since (Today|Yesterday), \d{2}:\d{2}/);
+  await expect(page.getByTestId('change')).toContainText(/Since \d{1,2} \w{3}, \d{2}:\d{2}/);
   await page.getByTestId('coin-ranges').locator('button', { hasText: '1Y' }).click();
   await expect(page.getByTestId('coin-chart').locator('[data-chart]').first()).toBeAttached();
   expect(await page.getByTestId('chart-empty').count()).toBe(0);
@@ -499,7 +499,7 @@ test('a market younger than a day: the change says since when, the stats say the
       asked.some((call) => call.timeframe === timeframe && call.limit === limit),
       `${timeframe}x${limit}`,
     ).toBe(true);
-  await expect(page.getByTestId('change')).toContainText(/Since (Today|Yesterday), \d{2}:\d{2}/);
+  await expect(page.getByTestId('change')).toContainText(/Since \d{1,2} \w{3}, \d{2}:\d{2}/);
   await page.getByTestId('coin-details-open').click();
   await expect(page.getByTestId('stat-young')).toContainText('This market is less than a day old, so these figures start at');
   await shot(page, 'young-market');

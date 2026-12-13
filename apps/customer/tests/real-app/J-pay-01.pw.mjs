@@ -115,7 +115,7 @@ async function mainSpace(sender) {
 
 /** The badge's month: B joined during this run, so it is this month (UTC), as an English reader sees it. */
 const joinedThisMonth = () =>
-  `Member since ${new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date())}`;
+  `Member since ${new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date())}`;
 
 /** A fresh TEST account with exactly this handle, signed up in the browser (and verified when asked); signed out after. */
 async function signUpAs(page, handle, { verified = false } = {}) {

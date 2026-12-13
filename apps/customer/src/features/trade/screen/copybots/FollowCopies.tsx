@@ -10,8 +10,7 @@ import { roomCopy } from './copy';
 import type { Follow } from './FollowDetail';
 import type { WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
-import { clockTime, stamp } from '../../../../shared/time';
-import { usePreferences } from '../../../../shared/preferences';
+import { localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 const POSITION_STATE: Record<CopiedPosition['status'], string> = {
   buying: 'Buying',
@@ -25,7 +24,6 @@ const SETTLING_REREADS = 30;
 const isZero = (amount: string) => /^0*(\.0*)?$/.test(amount);
 
 export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: RoomApi; guard: WriteGuard }) {
-  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.copiedPositions(follow.followId, signal), `copied:${follow.followId}`);
   const [closing, setClosing] = useState<CopiedPosition | null>(null);
@@ -151,7 +149,7 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
           <span data-testid="copied-positions-source">
             {t(reportedBy.test ? 'TEST · As {venue} reports them, at {time}.' : 'As {venue} reports them, at {time}.', {
               venue: reportedBy.venue,
-              time: clockTime(reportedBy.asOf, timeZone, { seconds: true }),
+              time: localeTime(new Date(reportedBy.asOf)),
             })}
           </span>
         </InfoNote>
@@ -255,11 +253,10 @@ const SKIP_WORDS: Record<string, string> = {
 const skipWords = (reason: string) => SKIP_WORDS[reason] ?? 'The copy was refused';
 
 export function SkippedCopies({ follow, api }: { follow: Follow; api: RoomApi }) {
-  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.skipLog(follow.followId, signal), `skips:${follow.followId}`);
   const columns: TableColumn<CopySkip>[] = [
-    { id: 'at', header: t('When'), value: (r) => stamp(r.at, timeZone) },
+    { id: 'at', header: t('When'), value: (r) => localeDateTime(new Date(r.at)) },
     { id: 'reason', header: t('Why it was not copied'), value: (r) => t(skipWords(r.reason) as 'Open') },
   ];
   if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;

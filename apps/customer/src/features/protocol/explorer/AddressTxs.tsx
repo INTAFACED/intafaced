@@ -9,7 +9,7 @@ import { networkLabel } from '../blockers';
 import { explorerCopy, type ExplorerTranslate } from './copy';
 import { createExplorerApi, type ExplorerAddressTxsPage } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
-import { stamp } from '../../../shared/time';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type AddressTxRow = ExplorerAddressTxsPage['rows'][number];
 type Transfer = AddressTxRow['transfers'][number];
@@ -24,8 +24,8 @@ function transferWords(transfer: Transfer, t: ExplorerTranslate): string {
 }
 
 export function AddressTxs({ address }: { address: string }) {
-  const { language, timeZone } = usePreferences();
-  const { t } = explorerCopy.forLocale(language);
+  const { language } = usePreferences();
+  const { t, renderedLocale } = explorerCopy.forLocale(language);
   const transport = useApi();
   const api = useMemo(() => createExplorerApi(transport), [transport]);
   const chain = useChainRef(`explorer:address:${address}`);
@@ -37,7 +37,7 @@ export function AddressTxs({ address }: { address: string }) {
   );
   const headers = [t('hdrHash'), t('hdrBlock'), t('hdrTime'), t('hdrFrom'), t('hdrTo'), t('hdrStatus'), t('hdrTransfers')];
   const { resource } = txs;
-  const when = (seconds: number) => stamp(seconds * 1000, timeZone);
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
   let body: ReactNode;
   if (chain.status === 'failed')
     body = (

@@ -59,6 +59,6 @@ describe('rowStatus', () => {
 
 describe('opensLabel', () => {
   it('names the zone when it is not the device', () => {
-    expect(opensLabel(1_700_000_000_000, 'UTC')).toBe('14 Nov 2023, 22:13 UTC');
+    expect(opensLabel(1_700_000_000_000, 'UTC')).toBe('Tue 10:13 PM UTC');
   });
 });

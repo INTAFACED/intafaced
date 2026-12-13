@@ -56,7 +56,7 @@ for (const { width, height } of [
     for (const value of values) {
       await expiry.selectOption(value);
       const one = await roomOf();
-      expect(one.name).toMatch(/^Exp \d{1,2} [A-Z][a-z]{2}( \d{4})? \((\d+D|Today)\)$/);
+      expect(one.name).toMatch(/^Exp [A-Z][a-z]{2} \d{1,2}(, \d{4})? \((\d+D|Today)\)$/);
       expect(one.end, JSON.stringify(one)).toBeLessThanOrEqual(one.chevron);
       expect(one.chevron, JSON.stringify(one)).toBeLessThan(one.boxEnd);
       whole((await expiry.evaluate(measure)).box, `expiry ${one.name}`);

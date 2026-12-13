@@ -48,15 +48,8 @@ async function staff(procedure, input) {
   expect(res.status, res.text.slice(0, 300)).toBe(200);
   return res;
 }
-/** A date as the app shows it in English on the stack's UTC browser: the day and short month, the year only outside this one. */
-const day = (iso) => {
-  const part = Object.fromEntries(
-    new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-      .formatToParts(new Date(iso))
-      .map((p) => [p.type, p.value]),
-  );
-  return part.year === String(new Date().getUTCFullYear()) ? `${part.day} ${part.month}` : `${part.day} ${part.month} ${part.year}`;
-};
+/** A date as the app shows it in English: the long UTC day. */
+const day = (iso) => new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso));
 const setIssueRule = (mode, delayMinutes = null) =>
   staff('admin.setCertIssueRule', { certId: CERT, mode, delayMinutes, reason: `TEST ${J}: issue rule ${mode}` });
 

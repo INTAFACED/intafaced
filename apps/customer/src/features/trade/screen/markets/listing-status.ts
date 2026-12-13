@@ -2,10 +2,11 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { useDataEnv, useSource } from './deps';
 import type { Loadable } from './deps';
+import { ianaZone } from './window';
 import { maintenanceOf, type MaintenanceWindowSoon } from '../../../../shared/market-maintenance';
 import type { Preferences } from '../../../../shared/preferences';
 import { listingStatusSchema } from '@intafaced/contracts/customer-screens-trade-markets-listing-status';
-import { stamp } from '../../../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export interface ListingStatus {
   separateFromSpot: boolean;
@@ -64,5 +65,14 @@ export function rowStatus(orderable: boolean, status: ListingStatus | undefined)
 export const isSessionShut = (status: ListingStatusMap | null, symbol: string) => status?.[symbol]?.sessionOpen === false;
 
 export function opensLabel(at: number, zone: Preferences['timeZone']): string {
-  return stamp(at, zone);
+  const text = dateTimeFormatter(
+    {
+      weekday: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: ianaZone(zone),
+    },
+    'en-US',
+  ).format(at);
+  return zone === 'device' ? text : `${text} ${zone}`;
 }

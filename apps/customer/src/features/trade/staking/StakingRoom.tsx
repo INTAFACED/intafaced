@@ -10,8 +10,7 @@ import { useVenueLoading } from '../venue-loading';
 import { draftId, keys, type VenueStaking, type VenueStakingAccount, type VenueUp } from '../venue-api';
 import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { stakingCopy } from './staking-copy';
-import { usePreferences } from '../../../shared/preferences';
-import { stamp } from '../../../shared/time';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof stakingCopy.useCopy>['t'];
 type Validator = VenueStaking['validators'][number];
@@ -52,9 +51,8 @@ function TestMark({ test, t }: { test: boolean; t: T }) {
 }
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
-  const { timeZone } = usePreferences();
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: stamp(iso, timeZone) })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeDateTime(new Date(iso)) })}</span>;
 }
 
 function bpsPercent(bps: number): string {
@@ -272,7 +270,6 @@ function Mine({
   onAction: (action: Action, validator: Validator | null, amount: string) => void;
   t: T;
 }) {
-  const { timeZone } = usePreferences();
   const m = mine.data?.value ?? null;
   return (
     <section data-testid="staking-mine" aria-label={t('mineTitle')}>
@@ -326,7 +323,7 @@ function Mine({
                           {t('amountOf', { amount: displayAmount(d.amount), asset })}
                         </td>
                         <td data-cell="ends" data-value={d.lockUpEndsAt}>
-                          {stamp(d.lockUpEndsAt, timeZone)}
+                          {localeDateTime(new Date(d.lockUpEndsAt))}
                         </td>
                         <td>
                           {v ? (
@@ -364,10 +361,10 @@ function Mine({
                         {t('amountOf', { amount: displayAmount(p.amount), asset })}
                       </td>
                       <td data-cell="requested" data-value={p.requestedAt}>
-                        {stamp(p.requestedAt, timeZone)}
+                        {localeDateTime(new Date(p.requestedAt))}
                       </td>
                       <td data-cell="arrives" data-value={p.arrivesAt}>
-                        {stamp(p.arrivesAt, timeZone)}
+                        {localeDateTime(new Date(p.arrivesAt))}
                       </td>
                     </tr>
                   ))}
@@ -395,10 +392,10 @@ function Mine({
                         {t('amountOf', { amount: displayAmount(p.amount), asset })}
                       </td>
                       <td data-cell="requested" data-value={p.requestedAt}>
-                        {stamp(p.requestedAt, timeZone)}
+                        {localeDateTime(new Date(p.requestedAt))}
                       </td>
                       <td data-cell="arrived" data-value={p.arrivedAt}>
-                        {stamp(p.arrivedAt, timeZone)}
+                        {localeDateTime(new Date(p.arrivedAt))}
                       </td>
                     </tr>
                   ))}
@@ -555,14 +552,13 @@ function MoveForm({
 }
 
 function Refused({ stage, venue, t }: { stage: Extract<Stage, { at: 'refused' }>; venue: string; t: T }) {
-  const { timeZone } = usePreferences();
   const ends = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/.exec(stage.message)?.[0] ?? null;
   return (
     <div role="alert" data-testid="staking-refused" data-before-wallet={stage.beforeWallet ? 'true' : 'false'}>
       <p>{t('refused', { venue, detail: stage.message })}</p>
       {ends ? (
         <p data-testid="staking-refused-ends" data-value={ends}>
-          {t('lockUpEnds', { time: stamp(ends, timeZone) })}
+          {t('lockUpEnds', { time: localeDateTime(new Date(ends)) })}
         </p>
       ) : null}
       {stage.beforeWallet ? <p data-testid="staking-nothing-signed">{t('nothingSigned')}</p> : null}
@@ -587,7 +583,6 @@ function Done({
   onAgain: () => void;
   t: T;
 }) {
-  const { timeZone } = usePreferences();
   const asset = terms.asset;
   const outcome = stage.result.kind === 'outcome' ? stage.result.outcome : null;
   const accepted = outcome?.accepted === true;
@@ -616,7 +611,7 @@ function Done({
               after: delegatedTo(after, validator?.address),
               ends: (() => {
                 const d = after.account.delegations.find((x) => x.validator === validator?.address);
-                return d ? stamp(d.lockUpEndsAt, timeZone) : t('asOfUnknown');
+                return d ? localeDateTime(new Date(d.lockUpEndsAt)) : t('asOfUnknown');
               })(),
               venue,
             })
@@ -636,7 +631,7 @@ function Done({
                 venue,
                 arrives: (() => {
                   const p = after.account.pending.find((x) => x.nonce === nonce);
-                  return p ? stamp(p.arrivesAt, timeZone) : t('asOfUnknown');
+                  return p ? localeDateTime(new Date(p.arrivesAt)) : t('asOfUnknown');
                 })(),
               });
     line = <p data-testid="staking-result-line">{text}</p>;

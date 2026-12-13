@@ -54,11 +54,10 @@ import type { Access } from './venue-access';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
 import { SpotShortOffer, useAccountMode } from '../../account/AccountMode';
+import { localeDateTime } from '@intafaced/i18n/display';
 import { TicketFees } from './TicketFees';
 import type { TicketRates } from './ticket-fees';
 import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
-import { stamp } from '../../../../shared/time';
-import { usePreferences } from '../../../../shared/preferences';
 
 export interface TicketPick {
   type: VenueOrderType;
@@ -790,7 +789,6 @@ export function TicketOutcome({
   base: string;
   expireAt: string | null;
 }) {
-  const { timeZone } = usePreferences();
   const { t } = spotVenueCopy.useCopy();
   const balance = useBalance();
   if (result.kind !== 'outcome' || !sent) return null;
@@ -798,7 +796,7 @@ export function TicketOutcome({
   if (o.accepted && expireAt && sent.clientOrderKey.startsWith('spot-cond:')) {
     return (
       <p className="lt-note" data-testid="venue-ticket-outcome" data-outcome="gtd-resting" data-expire-at={expireAt}>
-        {t('Gtd placed', { at: stamp(expireAt, timeZone) })}
+        {t('Gtd placed', { at: localeDateTime(new Date(expireAt)) })}
       </p>
     );
   }

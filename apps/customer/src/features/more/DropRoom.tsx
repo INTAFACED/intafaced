@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { type DropReward, type DropView, type TgeNetwork, type TgeView } from '@intafaced/contracts/campaigns-drops';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { stamp } from '../../shared/time';
 import type { ApiResult } from '../../shared/api';
 import { Button } from '@intafaced/ui/lit';
 import { CatalogueTemplate, FirstState, KeyValue } from '@intafaced/ui/lit/templates';
@@ -20,7 +19,7 @@ type RoomCode = (typeof ROOM_CODES)[number];
 const roomCode = (code: string | undefined): RoomCode | null =>
   (ROOM_CODES as readonly string[]).find((c) => c === code) as RoomCode | null;
 
-const when = (iso: string) => stamp(iso);
+const when = (iso: string) => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 type Outcome = { ok: true } | { ok: false; failure: Extract<ApiResult<unknown>, { ok: false }> };
 

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CAMPAIGN_TYPES, CATALOGUE_CAMPAIGN_STATES, type CampaignType, type CampaignView } from '@intafaced/contracts/campaigns-catalogue';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
@@ -9,16 +9,32 @@ import { Gift } from 'lucide-react';
 import { campaignCatalogueCopy } from './campaign-catalogue-copy';
 import { CAMPAIGNS_CATALOGUE_LIST, CAMPAIGNS_CATALOGUE_GET } from '@intafaced/contracts/campaigns-catalogue-procedures';
 import { CAMPAIGNS_PARTICIPATION_MINE } from '@intafaced/contracts/campaigns-participation-procedures';
-import { usePreferences } from '../../shared/preferences';
-import { stamp, weekdayShort } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export function useWhen() {
-  const { timeZone } = usePreferences();
-  return useCallback((isoTime: string) => stamp(isoTime, timeZone), [timeZone]);
+  const { renderedLocale } = campaignCatalogueCopy.useCopy();
+  return useMemo(() => {
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
+    return (isoTime: string) => format.format(new Date(isoTime));
+  }, [renderedLocale]);
 }
 
 export function useWeekdays() {
-  return useCallback((days: readonly number[]) => days.map((d) => weekdayShort(Date.UTC(2026, 9, 18 + d), 'UTC')).join(', '), []);
+  const { renderedLocale } = campaignCatalogueCopy.useCopy();
+  return useMemo(() => {
+    const format = dateTimeFormatter({ weekday: 'long', timeZone: 'UTC' }, renderedLocale);
+    return (days: readonly number[]) => days.map((d) => format.format(new Date(Date.UTC(2026, 9, 18 + d)))).join(', ');
+  }, [renderedLocale]);
 }
 
 const campaignHref = (id: string) => `/campaigns/${encodeURIComponent(id)}`;

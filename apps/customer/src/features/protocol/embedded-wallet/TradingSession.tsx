@@ -33,8 +33,7 @@ import {
   type SubmitAnswer,
   type UncertainOrder,
 } from './trading-session';
-import { usePreferences } from '../../../shared/preferences';
-import { stamp } from '../../../shared/time';
+import { localeDateTime } from '@intafaced/i18n/display';
 import { RefusalReference } from '../../../shared/refusal-reference';
 
 type T = ReturnType<typeof embeddedWalletCopy.useCopy>['t'];
@@ -316,7 +315,6 @@ export function TradingSession(props: {
   providerFailure: (failure: ClientFailure, nothingSent?: boolean) => string;
   t: T;
 }) {
-  const { timeZone } = usePreferences();
   const { api, userId, wallet, client, providerFailure, t } = props;
   const owner = wallet.address.toLowerCase();
   const venue = useMemo(() => createTradingSessionApi(api), [api]);
@@ -651,7 +649,7 @@ export function TradingSession(props: {
   }
 
   const state = current?.state ?? 'none';
-  const time = (iso: string | null) => (iso ? stamp(iso, timeZone) : '');
+  const time = (iso: string | null) => (iso ? localeDateTime(new Date(iso)) : '');
   const onNow = state === 'live' && use === 'use';
   const why =
     state === 'live' && use !== 'use'

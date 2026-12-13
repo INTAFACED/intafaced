@@ -20,8 +20,7 @@ import { LeaderPage } from './LeaderPage';
 import { Badge, EmptyState, KeyValue, liveRows, Page, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, PendingBanner, RefusalNote } from './parts';
-import { dayDate } from '../../../../shared/time';
-import { usePreferences } from '../../../../shared/preferences';
+import { localeDate } from '@intafaced/i18n/display';
 
 type TabId = 'leaders' | 'futures' | 'spot' | 'bots' | 'signal' | 'leaderboard' | 'follows' | 'lead' | 'rules';
 const TABS: readonly TabId[] = ['leaders', 'futures', 'spot', 'bots', 'signal', 'leaderboard', 'follows', 'lead', 'rules'];
@@ -56,7 +55,6 @@ const exposure = (id: string, header: string, get: (r: Follow) => string): Table
 });
 
 export function CopyRoom({ path }: { path: string }) {
-  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const leaderRef = leaderRefOf(new URL(path, 'http://x').pathname);
   const transport = useApi();
@@ -148,7 +146,7 @@ export function CopyRoom({ path }: { path: string }) {
     exposure('used', t('Used'), (r) => r.currentExposure),
     exposure('left', t('Left to use'), (r) => r.remainingExposure),
     exposure('cap', t('Most in total'), (r) => r.maxAggregateExposure),
-    { id: 'ends', header: t('Permission ends'), value: (r) => dayDate(r.expiresAt, timeZone) },
+    { id: 'ends', header: t('Permission ends'), value: (r) => localeDate(new Date(r.expiresAt)) },
     {
       id: 'open',
       header: t('Manage'),

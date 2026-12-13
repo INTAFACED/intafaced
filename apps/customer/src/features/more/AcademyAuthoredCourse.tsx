@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { type AcademyCourseLearnerView, type AcademyOutlineItemKind } from '@intafaced/contracts/academy-courses';
 import { useApi } from '../session';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
 import { useResource } from '../../shared/resource';
 import { useKept } from '../../shared/kept';
 import { t as copyText } from './copy';
@@ -17,6 +16,7 @@ import { CourseTeamContact } from './AcademyCourseMessages';
 import { ACADEMY_AUTHORED_COURSE } from '@intafaced/contracts/academy-authored-course-procedures';
 import { ACADEMY_PUBLIC_AUTHORED_COURSE } from '@intafaced/contracts/academy-public-authored-course-procedures';
 import { ACADEMY_PUBLIC_COURSE_BY_LINK } from '@intafaced/contracts/academy-public-course-by-link-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const LOCKS = {
   enrol: 'lockEnrol',
@@ -25,14 +25,22 @@ const LOCKS = {
   scheduled: 'lockScheduled',
 } as const;
 
+const localTime = (iso: string, language: string) => {
+  try {
+    return dateTimeFormatter({ dateStyle: 'long', timeStyle: 'short' }, language).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+};
+
 function SectionRelease({ release }: { release: AcademyCourseLearnerView['sections'][number]['release'] }) {
   const { t } = copy.useCopy();
-  const { timeZone } = usePreferences();
+  const { language } = usePreferences();
   if (release === null) return null;
   const text =
     release.at === null
       ? t('releaseAfterEnrolment', { days: String(release.afterEnrolmentDays ?? '') })
-      : t(release.open ? 'releaseOpen' : 'releaseAt', { date: stamp(release.at, timeZone) });
+      : t(release.open ? 'releaseOpen' : 'releaseAt', { date: localTime(release.at, language) });
   return (
     <p className="lt-hint" data-testid="section-release" data-open={release.open ? 'yes' : 'no'}>
       <span aria-hidden="true">🕒</span> {release.at !== null && <time dateTime={release.at}>{text}</time>}

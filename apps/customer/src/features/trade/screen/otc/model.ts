@@ -1,6 +1,5 @@
 import type { RfqQuote } from '../rooms/api';
 import { compareDecimals, minus, positive, onStep } from '../rooms/math';
-import { utcDay } from '../../../../shared/time';
 
 export type Side = 'buy' | 'sell';
 export type Lifecycle = 'open' | 'bound' | 'settled' | 'expired' | 'unknown';
@@ -151,4 +150,4 @@ export function buildCsv(rows: readonly ReadQuote[]): string {
   return [CSV_COLUMNS.join(','), ...lines].join('\r\n') + '\r\n';
 }
 
-export const csvFileName = (at: number): string => `quotes-read-${utcDay(at)}.csv`;
+export const csvFileName = (at: number): string => `quotes-read-${new Date(at).toISOString().slice(0, 10)}.csv`;

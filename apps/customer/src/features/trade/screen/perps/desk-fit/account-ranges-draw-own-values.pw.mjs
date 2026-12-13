@@ -29,18 +29,9 @@ async function routeAccountHistory(page) {
   });
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const stampAt = (iso) => {
-  const at = new Date(iso);
-  const clock = iso.slice(11, 16);
-  const days = Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(new Date(DEMO_NOW).toISOString().slice(0, 10))) / 86_400_000);
-  if (days === 0) return `Today, ${clock}`;
-  if (days === -1) return `Yesterday, ${clock}`;
-  const year = at.getUTCFullYear() === new Date(DEMO_NOW).getUTCFullYear() ? '' : ` ${at.getUTCFullYear()}`;
-  return `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}${year}, ${clock}`;
-};
+const time = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 const said = (point) =>
-  `${Number(point.value).toLocaleString('en-US', { minimumFractionDigits: 2 })} USDC at ${stampAt(new Date(point.at).toISOString())}`;
+  `${Number(point.value).toLocaleString('en-US', { minimumFractionDigits: 2 })} USDC at ${time.format(new Date(point.at))}`;
 const from = (day) => HISTORY.all.find((p) => Date.parse(p.at) >= day);
 
 const OFFERED = [

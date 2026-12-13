@@ -16,7 +16,7 @@ import { ChartLookContext, compareSeriesLook } from './chart-look';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts, useChartOwnerValues } from './owner-values';
 import { useChartSource } from '../../trade';
 import { boxColours } from '../../../shared/box-colours';
-import { deviceTimeZone } from '../../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { Button, Checkbox, Select } from './deps';
 
 const COMPARE_TOKENS = ['--lit-study-1', '--lit-study-2', '--lit-study-3'] as const;
@@ -282,7 +282,7 @@ export function CompareTools({
   const exportBars = () => {
     const range = host?.chart.timeScale().getVisibleLogicalRange() ?? null;
     const shown = visibleBars(bars, range, (bar) => (host ? barNumber(host.chart, bar) : null));
-    const csv = barsCsv(shown, market.symbol, interval, zoneName(timeZone) ?? deviceTimeZone());
+    const csv = barsCsv(shown, market.symbol, interval, zoneName(timeZone) ?? dateTimeFormatter().resolvedOptions().timeZone);
     download(`${fileStem(market.symbol, interval)}.csv`, URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), true);
   };
 

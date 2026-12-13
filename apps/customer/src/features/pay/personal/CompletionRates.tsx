@@ -8,8 +8,7 @@ import type { PersonalPayApi } from '../pay-api';
 import type { CompletionAppeal, Trade } from '../schemas';
 import { completionCopy } from './completion-copy';
 import { CompletionRatesByPeriod } from './completion-rates-view';
-import { usePreferences } from '../../../shared/preferences';
-import { dayDate, stamp } from '../../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export function OwnCompletion({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   return userId ? <OwnCompletionOf pay={pay} userId={userId} /> : null;
@@ -46,11 +45,11 @@ function OwnCompletionOf({ pay, userId }: { pay: PersonalPayApi; userId: string 
 }
 
 function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
-  const { t } = completionCopy.useCopy();
-  const { timeZone } = usePreferences();
+  const { t, requestedLocale } = completionCopy.useCopy();
+  const day = dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, requestedLocale);
   const text =
     appeal.status === 'submitted'
-      ? t('appealSubmitted', { id: shortReference(appeal.tradeId), due: stamp(appeal.reviewDueAt, timeZone) })
+      ? t('appealSubmitted', { id: shortReference(appeal.tradeId), due: day.format(new Date(appeal.reviewDueAt)) })
       : t(appeal.status === 'accepted' ? 'appealAccepted' : 'appealRejected', {
           id: shortReference(appeal.tradeId),
           reason: appeal.decisionReason ?? '',
@@ -64,7 +63,7 @@ function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
 }
 
 function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }) {
-  const { t } = completionCopy.useCopy();
+  const { t, requestedLocale } = completionCopy.useCopy();
   const formId = useId();
   const orders = useResource(
     async (signal): Promise<ApiResult<Trade[]>> => {
@@ -82,7 +81,7 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<CompletionAppeal>, { ok: false }> | null>(null);
-  const { timeZone } = usePreferences();
+  const day = dateTimeFormatter({ dateStyle: 'medium' }, requestedLocale);
   const ready = tradeId !== '' && reason.trim() !== '' && !busy;
   const send = async () => {
     if (!ready) return;
@@ -121,7 +120,7 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
                   label: t('appealOrderOption', {
                     id: shortReference(trade.id),
                     status: t(trade.status === 'disputed' ? 'disputed' : 'cancelled'),
-                    when: dayDate(trade.createdAt, timeZone),
+                    when: day.format(new Date(trade.createdAt)),
                   }),
                 })),
               ]}

@@ -6,7 +6,6 @@ import type { SettingsBApi } from '../b-client';
 import { analyticsCopy as c } from './copy';
 import type { AnalyticsState } from './Controls';
 import type { Declines as DeclinesData } from './schemas';
-import { utcDay } from '../../../../../shared/time';
 
 export function Declines({
   api,
@@ -71,7 +70,9 @@ function DeclinesBody({ data, state, test }: { data: DeclinesData; state: Analyt
       </>
     );
   const period = state.preset === 'custom' ? t('yourDates') : t(`period_${state.preset}`);
-  const window = state.window ? `date=custom&from=${state.window.from.slice(0, 10)}&to=${utcDay(Date.parse(state.window.to) - 1)}` : '';
+  const window = state.window
+    ? `date=custom&from=${state.window.from.slice(0, 10)}&to=${new Date(Date.parse(state.window.to) - 1).toISOString().slice(0, 10)}`
+    : '';
   const asset = state.asset ? `&asset=${encodeURIComponent(state.asset)}` : '';
   const failed = `/pay/payments?status=failed&${window}${asset}`;
   const all = `/pay/payments?${window}${asset}`;

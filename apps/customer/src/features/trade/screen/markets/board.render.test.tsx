@@ -140,5 +140,5 @@ it('draws a venue spot market’s day from the venue’s candles, not our own en
   expect(hero).not.toContain('65,186.35');
   expect(hero).not.toContain('64,990');
   expect(hero).toContain('60,010 USDC');
-  expect(hero).toContain('24h high60,010.0 USDC');
+  expect(hero).toContain('24h high$60,010');
 });

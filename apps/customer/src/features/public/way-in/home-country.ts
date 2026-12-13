@@ -1,8 +1,8 @@
-import { deviceTimeZone } from '../../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type WithZones = Intl.Locale & { getTimeZones?: () => string[] | undefined; timeZones?: string[] };
 
-export function homeCountry(codes: readonly string[], zone = deviceTimeZone()): string {
+export function homeCountry(codes: readonly string[], zone = dateTimeFormatter().resolvedOptions().timeZone): string {
   if (!zone) return '';
   const found = codes.filter((code) => {
     try {

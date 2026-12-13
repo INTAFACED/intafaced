@@ -27,7 +27,7 @@ import {
   AGENTS_OWN_POLICY_REQUIRE,
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs, type AppProcedure } from '../../shared/api';
-import { Stamp } from '../../shared/Stamp';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const KNOWN = new Set([
   'agents.policy_rule_not_found',
@@ -178,9 +178,7 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
             <tr key={g.id}>
               <td>{g.name}</td>
               <td data-testid="access-ends">
-                <time dateTime={g.endsAt}>
-                  <Stamp at={g.endsAt} />
-                </time>
+                <time dateTime={g.endsAt}>{localeDateTime(new Date(g.endsAt))}</time>
               </td>
             </tr>
           ))}

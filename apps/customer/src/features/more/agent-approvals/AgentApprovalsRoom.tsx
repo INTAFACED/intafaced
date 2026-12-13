@@ -8,7 +8,7 @@ import { SHOWN, useApprovalsInbox } from '../AgentApprovals';
 import { refusalWords, requestStateWords, toolWords, type Failed } from '../AgentGuardrails';
 import { agentGuardrailsCopy } from '../agent-guardrails-copy';
 import { agentApprovalsCopy, hasApprovalsWords } from '../agent-approvals-copy';
-import { Stamp } from '../../../shared/Stamp';
+import { localeDateTime } from '@intafaced/i18n/display';
 import { RefusalReference } from '../../../shared/refusal-reference';
 
 export function AgentApprovalsRoom() {
@@ -52,9 +52,7 @@ export function AgentApprovalsRoom() {
                     <tbody>
                       {rows.slice(0, SHOWN).map((row) => (
                         <tr key={row.id} data-request-id={row.id}>
-                          <td>
-                            <Stamp at={row.createdAt} />
-                          </td>
+                          <td>{localeDateTime(new Date(row.createdAt))}</td>
                           <td>
                             <a className="lt-link" href={`/agents/${row.agentId}`}>
                               {row.agentName}

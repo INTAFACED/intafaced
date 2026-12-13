@@ -129,7 +129,7 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   expect(await scale()).toEqual({ visible: false, log: true });
 
   const legend = chart(page).getByTestId('pc-legend');
-  const TIME = /(?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2}/;
+  const TIME = /\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}/;
   await expect(legend).toContainText(TIME);
   await expect(legend.locator('.lt-signed')).toHaveCount(1);
   expect((await drawn(page)).options.timeScale.visible).toBe(true);

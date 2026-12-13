@@ -13,13 +13,13 @@ import { APP_CHAIN_ID, shortAddress } from './eip1193';
 import { groupActivityRows, type GroupMemberRead } from './group-activity';
 import { usePolled } from './use-polled';
 import { bookMessage, useAddressBook, type BookFailure, type BookOutcome } from './useAddressBook';
-import { stamp } from '../../../shared/time';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Read = { kind: 'opening' } | { kind: 'ready'; group: WalletGroup } | { kind: 'closed'; failure: BookFailure | null };
 
 export function WalletGroupPanel({ groupId }: { groupId: string }) {
-  const { language, timeZone } = usePreferences();
-  const { t } = walletCopy.forLocale(language);
+  const { language } = usePreferences();
+  const { t, renderedLocale } = walletCopy.forLocale(language);
   const { run, address } = useAddressBook();
   const valid = WALLET_GROUP_ID.test(groupId);
   const answer = useResource(
@@ -69,7 +69,7 @@ export function WalletGroupPanel({ groupId }: { groupId: string }) {
         rawUnits: (amount) => t('groupActivityRawUnits', { amount }),
       })
     : [];
-  const when = (seconds: number) => stamp(seconds * 1000, timeZone);
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
   return (
     <>
       <Panel title={group ? group.name : t('groupTitle')}>

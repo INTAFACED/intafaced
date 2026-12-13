@@ -20,7 +20,6 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
-import { shownStamp } from './clock.mjs';
 
 // J-cex-spot-06, in the running app (docs/roadmap/journeys.json; project-state operation-zero/modules/cex-spot/acceptance/
 // journeys.md): a person reads their order history on their own venue account, one order's detail and what each fill
@@ -727,7 +726,7 @@ test(`${J} #6 opens a triggered stop order: why it triggered, the trigger price 
   await expect(heading(page).locator('[data-cell="status"]')).toHaveText('Filled');
   await expect(fact(page, 'Why it triggered')).toHaveText(
     new RegExp(
-      `^The last trade price reached ${shown(fired.trigger.price).replace(/[.,]/g, '\\$&')} USDC at (?:Today|Yesterday|\\d{1,2} \\w{3}(?: \\d{4})?), \\d{2}:\\d{2}:\\d{2}$`,
+      `^The last trade price reached ${shown(fired.trigger.price).replace(/[.,]/g, '\\$&')} USDC at \\d{1,2} \\w{3}, \\d{2}:\\d{2}:\\d{2}$`,
     ),
   );
   await expect(fact(page, 'Trigger price')).toHaveText(`${shown(fired.trigger.price)} USDC`);
@@ -900,11 +899,19 @@ test(`${J} #10 reads the amend trail: each amendment listed with its time`, asyn
   const items = page.getByTestId('venue-order-changes').locator('li');
   await expect(items).toHaveCount(2, { timeout: 20_000 });
   // Each with its time, in the order the venue recorded them (the page writes the time in the person's own time zone).
-  const at = '(?:Today|Yesterday|\\d{1,2} \\w{3}(?: \\d{4})?), \\d{2}:\\d{2}:\\d{2}';
+  const at = '\\d{1,2} \\w{3}, \\d{2}:\\d{2}:\\d{2}';
   await expect(items.nth(0)).toHaveText(new RegExp(`^Changed to 0\\.2 ${s.base} at ${at}$`));
   await expect(items.nth(1)).toHaveText(new RegExp(`^Changed to 0\\.1 ${s.base} at ${at}$`));
   // The same times as the service's record: the page's time for each is the one the service's time formats to here.
-  const shownTimes = await Promise.all(trail.map((a) => shownStamp(page, a.recordedAt, { seconds: true })));
+  const shownTimes = await page.evaluate(
+    (isos) =>
+      isos.map((iso) =>
+        new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(
+          new Date(iso),
+        ),
+      ),
+    trail.map((a) => a.recordedAt),
+  );
   for (const [i, text] of shownTimes.entries()) await expect(items.nth(i)).toContainText(text);
   await door(s, { kind: 'cancel_order', symbol: s.symbol, clientOrderKey: s.openKey });
 });

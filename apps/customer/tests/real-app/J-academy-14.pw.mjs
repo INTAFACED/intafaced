@@ -70,15 +70,9 @@ const QUIZ = {
 };
 
 const DAY = 86_400_000;
-/** The learner app's own date line (formatDay: the day and short month, the year only outside this one) on the stack's UTC browser. */
-const dayText = (ms) => {
-  const part = Object.fromEntries(
-    new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-      .formatToParts(new Date(ms))
-      .map((p) => [p.type, p.value]),
-  );
-  return [part.year === String(new Date().getUTCFullYear()) ? `${part.day} ${part.month}` : `${part.day} ${part.month} ${part.year}`];
-};
+/** The learner app's own date line (formatDay: dateStyle long, UTC), in either English the browser may choose. */
+const dayText = (ms) =>
+  ['en-US', 'en-GB'].map((locale) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(ms)));
 const anyOf = (texts) => new RegExp(texts.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
 
 /** A datetime-local value for instant `ms` in the browser's own time zone, as an operator would type it. */

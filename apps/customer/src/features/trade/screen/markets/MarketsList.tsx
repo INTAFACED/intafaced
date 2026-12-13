@@ -27,7 +27,7 @@ import { ianaZone, partialWindowStart, sinceLabel } from './window';
 import { usePreferences } from '../../../../shared/preferences';
 import type { Density } from './view-state';
 import type { FavoriteControl } from './MarketRow';
-import { dayDate } from '../../../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const PAGE_SIZE = 50;
 
@@ -71,7 +71,7 @@ function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
 }
 
 function delistingDate(iso: string, zone: Parameters<typeof ianaZone>[0]): string {
-  return dayDate(iso, zone);
+  return dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: ianaZone(zone) }, 'en-GB').format(Date.parse(iso));
 }
 
 function ListingState({ market }: { market: MarketData }) {

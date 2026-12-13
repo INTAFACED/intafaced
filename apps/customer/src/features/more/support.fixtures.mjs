@@ -1,12 +1,7 @@
 const owner = '00000000-0000-4000-8000-000000000001';
 const RANI = '5a7c1b20-1111-4111-8111-000000000001';
 const guid = (tail) => `7a2e4821-0000-4000-8000-${String(tail).padStart(12, '0')}`;
-const today = (time, back = 0) => {
-  const [hour, minute] = time.split(':').map(Number);
-  const at = new Date(Date.now() - back * 86_400_000);
-  at.setUTCHours(hour, minute, 0, 0);
-  return at.toISOString();
-};
+const today = (time, back = 0) => `${new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10)}T${time}:00.000Z`;
 
 const REQUEST = {
   waiting: guid(1),

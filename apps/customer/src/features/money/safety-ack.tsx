@@ -21,7 +21,7 @@ import {
   SUPPORT_SAFETY_REPORT_BEREAVEMENT,
   SUPPORT_SAFETY_REPORT_SCAM,
 } from '@intafaced/contracts/support-safety-procedures';
-import { dayDate, stamp } from '../../shared/time';
+import { localeDate, localeDateTime } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof safetyCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -93,8 +93,8 @@ export function useMyAcknowledgements(kind: SupportSafetyCaseKind, after: string
   );
 }
 
-const when = (iso: string) => stamp(iso);
-const day = (iso: string) => dayDate(iso);
+const when = (iso: string) => localeDateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' });
+const day = (iso: string) => localeDate(new Date(iso), { dateStyle: 'long' });
 
 export function Acknowledgement({ ack, title, live }: { ack: SupportSafetyAcknowledgement; title?: string; live?: boolean }) {
   const { t } = safetyCopy.useCopy();

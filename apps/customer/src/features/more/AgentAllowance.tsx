@@ -17,7 +17,7 @@ import {
   orderSchema,
   ordersSchema,
 } from '@intafaced/contracts/customer-more-agentallowance';
-import { Stamp } from '../../shared/Stamp';
+import { localeDateTime } from '@intafaced/i18n/display';
 import { RefusalReference } from '../../shared/refusal-reference';
 
 type Allowance = z.infer<typeof allowanceSchema>;
@@ -209,10 +209,7 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
               </td>
               <td data-testid="allowance-left">{t('left', { amount: a.left, asset: a.asset })}</td>
               <td data-testid="allowance-expiry">
-                {t('ends')}{' '}
-                <time dateTime={a.endsAt}>
-                  <Stamp at={a.endsAt} />
-                </time>
+                {t('ends')} <time dateTime={a.endsAt}>{localeDateTime(new Date(a.endsAt))}</time>
               </td>
               <td data-testid="allowance-status">
                 {t(`status_${a.status}`)}

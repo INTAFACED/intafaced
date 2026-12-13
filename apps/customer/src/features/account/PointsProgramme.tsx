@@ -10,8 +10,6 @@ import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
 import { RecordTable } from '../../shared/record/record-parts';
-import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
 import { Failure, Loading } from './kit-parts';
 import { PromotionTabs } from './promotion-tabs';
 import { promotionsCopy } from './promotions-copy';
@@ -97,7 +95,6 @@ const shown = (value: string | number | null, blank: string) => (value === null 
 
 function Layout({ data, reread }: { data: Programme; reread: () => void }) {
   const { t } = pointsProgrammeCopy.useCopy();
-  const { timeZone } = usePreferences();
   const question = data.blocker?.question ?? null;
   return (
     <>
@@ -187,7 +184,7 @@ function Layout({ data, reread }: { data: Programme; reread: () => void }) {
             {data.pending.map((p) => (
               <tr key={p.id} data-testid="points-pending-row">
                 <td lang="zxx">{p.points}</td>
-                <td>{stamp(p.availableAt, timeZone)}</td>
+                <td>{new Date(p.availableAt).toISOString().slice(0, 16).replace('T', ' ')} UTC</td>
               </tr>
             ))}
           </RecordTable>

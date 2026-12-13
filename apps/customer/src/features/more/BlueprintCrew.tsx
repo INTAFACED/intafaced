@@ -10,8 +10,7 @@ import { crewExportOwnedBy, crewProjection, type CrewEnvelope, type CrewRead } f
 import { blueprintCrewCopy } from './blueprint-crew-copy';
 import { BlueprintMentorCardAction } from './BlueprintSharedCard';
 import { Section } from './volt-parts';
-import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Lease = Readonly<{ api: ApiClient; owner: string | null; session: object | null; route: ReturnType<typeof currentRoute> }>;
 type Request = Readonly<{ lease: Lease; controller: AbortController }>;
@@ -23,8 +22,7 @@ type View =
 
 export function BlueprintCrew() {
   const { api, userId, session } = useSession();
-  const { t, languageFor } = blueprintCrewCopy.useCopy();
-  const { timeZone } = usePreferences();
+  const { t, languageFor, requestedLocale } = blueprintCrewCopy.useCopy();
   const [view, setView] = useState<View>({ status: 'idle' });
   const [, refresh] = useState(0);
   const viewRef = useRef(view),
@@ -97,7 +95,8 @@ export function BlueprintCrew() {
       });
   }
   const data = rendered.status === 'ready' ? rendered.data : null;
-  const date = (value: string) => stamp(value, timeZone);
+  const date = (value: string) =>
+    dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale).format(new Date(value)) + ' UTC';
   return (
     <Section id="blueprint-crew" aria-label={t('title')} lang={languageFor('title')} title={t('title')}>
       {rendered.status === 'idle' ? <p className="lt-hint">{t('intro')}</p> : null}

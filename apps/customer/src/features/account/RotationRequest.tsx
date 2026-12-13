@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ApiKeyRotateOutput } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { defineCopy } from '../../shared/i18n';
@@ -7,8 +7,7 @@ import { useSession } from '../session';
 import { Failure } from './kit-parts';
 import { ShownOnce } from './ApiKeyCreate';
 import { approveRotationRequest, readRotationRequest, type RotationRequestRead } from './developer-keys-api';
-import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { useResource } from '../../shared/resource';
 
 const copy = defineCopy('api-key-rotation-request', {
@@ -23,8 +22,7 @@ const copy = defineCopy('api-key-rotation-request', {
 });
 
 export function RotationRequest({ keyId }: { keyId: string }) {
-  const { t } = copy.useCopy();
-  const { timeZone } = usePreferences();
+  const { t, requestedLocale } = copy.useCopy();
   const { api } = useSession();
   const { resource } = useResource((signal) => readRotationRequest(api, keyId, signal), `rotation-request:${keyId}`);
   const [spent, setSpent] = useState(false);
@@ -34,6 +32,10 @@ export function RotationRequest({ keyId }: { keyId: string }) {
   const failure = approveFailure ?? (resource.status === 'failed' ? resource.failure : null);
   const [made, setMade] = useState<ApiKeyRotateOutput | null>(null);
   const sending = useRef(false);
+  const when = useMemo(
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
+    [requestedLocale],
+  );
 
   async function approve(requestId: string) {
     if (sending.current) return;
@@ -54,7 +56,7 @@ export function RotationRequest({ keyId }: { keyId: string }) {
 
   const ends = made ? (
     <p data-testid="api-keys__overlap-ends">
-      {t('endsAt', { at: stamp(made.replaced.endsAt, timeZone) })} <time dateTime={made.replaced.endsAt} />
+      {t('endsAt', { at: `${when.format(new Date(made.replaced.endsAt))} UTC` })} <time dateTime={made.replaced.endsAt} />
     </p>
   ) : null;
 
@@ -76,7 +78,7 @@ export function RotationRequest({ keyId }: { keyId: string }) {
   return (
     <section aria-labelledby="api-keys__rotation-request">
       <h2 id="api-keys__rotation-request">{t('title')}</h2>
-      <p>{t('body', { at: stamp(request.createdAt, timeZone) })}</p>
+      <p>{t('body', { at: `${when.format(new Date(request.createdAt))} UTC` })}</p>
       <p>{request.overlapSeconds > 0 ? t('overlap', { seconds: request.overlapSeconds }) : t('noOverlap')}</p>
       {failure && <Failure result={failure} />}
       <Button tone="primary" onClick={() => void approve(request.requestId)} disabled={busy}>

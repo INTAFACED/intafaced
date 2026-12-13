@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { closedMinute, shownStamp, utcDay } from './clock.mjs';
+import { closedMinute, utcDay } from './clock.mjs';
 import { ownSpotMarket, venueListingWrite } from './own-market.mjs';
 import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
@@ -63,7 +63,13 @@ function sellProceedsOf(f) {
 }
 
 /** A lot's acquired time as the lots list writes a date and time on this device (Pnl.tsx `stamp`). */
-const writtenTime = (page, iso) => shownStamp(page, iso);
+const writtenTime = (page, iso) =>
+  page.evaluate((at) => {
+    const text = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+      .format(Date.parse(at))
+      .replace(',', '');
+    return `${text.slice(0, text.lastIndexOf(' '))}, ${text.slice(text.lastIndexOf(' ') + 1)}`;
+  }, iso);
 
 async function lotsPage(page, asset) {
   await page.goto('/money/pnl');

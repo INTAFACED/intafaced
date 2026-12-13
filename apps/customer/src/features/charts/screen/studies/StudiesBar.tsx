@@ -1,8 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useChartMoves } from '../../../../shared/chart-moves';
 import { useWhenSet } from '../../../../shared/outside';
-import { usePreferences } from '../../../../shared/preferences';
-import { stamp } from '../../../../shared/time';
 import { createPortal } from 'react-dom';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import type { Candle, Loadable } from '../../../../data/types';
@@ -150,6 +148,8 @@ function chipText(study: StudyInstance, word: Words['word']): string {
   const def = studyDef(study.kind);
   return [word(def.short), studyValues(study)].filter((v) => v !== '').join(' ');
 }
+
+const timeText = (seconds: number): string => `${new Date(seconds * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 function valueAt(series: SeriesOut, time: number): string | null {
   const point = series.points.find((p) => p.time === time);
@@ -311,7 +311,6 @@ export function StudiesBar({
   const words = useWords();
   const { t, word } = words;
   const { userId } = useSession();
-  const { timeZone } = usePreferences();
   const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), FRESH_STORE, isStudyStore);
   const deviceCurrent = useMemo(() => read(currentKeys(deviceStore)), [read, deviceStore]);
   const store = account?.store ?? deviceCurrent;
@@ -566,7 +565,7 @@ export function StudiesBar({
             <p className="st-note">{t('Move the pointer over the chart to read its values.')}</p>
           ) : (
             <>
-              <p className="st-window-time">{t('Values at {time}', { time: stamp(cursor * 1000, timeZone) })}</p>
+              <p className="st-window-time">{t('Values at {time}', { time: timeText(cursor) })}</p>
               <dl className="st-ohlc">
                 <dt>{t('Open')}</dt>
                 <dd>{barAt.o}</dd>

@@ -1,4 +1,4 @@
-import { dayDate } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export interface RecordedRate {
   rateBps: number;
@@ -50,5 +50,5 @@ export function togglePick(picked: readonly string[], id: string): string[] {
 export function utcDay(value: string): string {
   const at = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value);
   if (!Number.isFinite(at)) return value;
-  return dayDate(value, 'UTC');
+  return dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en-GB').format(at);
 }

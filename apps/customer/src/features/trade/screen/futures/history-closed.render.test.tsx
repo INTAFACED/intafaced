@@ -131,7 +131,7 @@ describe('History on the perp desk (J-derivatives-01 #11)', () => {
       ['close-1', '-0.042'],
       ['open', '—'],
     ]);
-    for (const row of rows) expect(row.textContent).toMatch(/30 Nov( 2026)?, \d{2}:\d{2}:\d{2}/);
+    for (const row of rows) expect(row.textContent).toMatch(/30 Nov 2026, \d{2}:\d{2}:\d{2}/);
     for (const row of rows) expect(row.textContent).not.toContain('As of');
   });
 });

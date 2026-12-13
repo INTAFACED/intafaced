@@ -3,13 +3,13 @@ import { useApi } from '../../session';
 import { usePreferences } from '../../../shared/preferences';
 import { poolsCopy, type PoolsTranslate } from './copy';
 import { createPoolsApi, type PoolsApi } from './pools-api';
-import { stamp } from '../../../shared/time';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 export function usePools(): { t: PoolsTranslate; api: PoolsApi; when: (date: Date) => string } {
-  const { language, timeZone } = usePreferences();
-  const { t } = poolsCopy.forLocale(language);
+  const { language } = usePreferences();
+  const { t, renderedLocale } = poolsCopy.forLocale(language);
   const transport = useApi();
   const api = useMemo(() => createPoolsApi(transport), [transport]);
-  const when = (date: Date) => stamp(date, timeZone);
+  const when = (date: Date) => localeDateTime(date, { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
   return { t, api, when };
 }

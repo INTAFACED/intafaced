@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { dec, roundScaled, toFixedString } from '../../../../data/decimal';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueUp } from '../../venue-api';
@@ -9,7 +10,6 @@ import { displayAmount } from '../../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { dayResults, monthBy, monthStart, utcMonth, weeksOf, type DayResult } from './day-results';
 import { pnlCopy } from './pnl-copy';
-import { dayHeading, monthHeading, weekdayShort } from '../../../../shared/time';
 
 const MONTH_POLL_MS = 60_000;
 
@@ -21,6 +21,8 @@ function inCell(result: string): string {
   const cents = toFixedString(roundScaled(dec(result) ?? 0n, 2), 2);
   return withSign(displayAmount(/[1-9]/.test(cents) || !/[1-9]/.test(result) ? cents : result));
 }
+const dayText = (day: string, options: Intl.DateTimeFormatOptions) =>
+  dateTimeFormatter({ ...options, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00.000Z`));
 
 export function DayCalendar({
   status,
@@ -62,11 +64,11 @@ export function DayCalendar({
     MONTH_POLL_MS,
   );
   const results = new Map(read.data?.days.map((one) => [one.day, one]));
-  const monthName = monthHeading(month);
+  const monthName = dayText(`${month}-01`, { month: 'long', year: 'numeric' });
   const weeks = weeksOf(month);
   const cell = (day: string) => {
     const one: DayResult = results.get(day) ?? { day, state: 'unknown' };
-    const date = dayHeading(day);
+    const date = dayText(day, { day: 'numeric', month: 'long' });
     const exact = one.state === 'result' ? `${shown(withSign(displayAmount(one.result, 2)))} ${asset}` : null;
     const words = exact ?? (one.state === 'none' ? t('Day none') : one.state === 'unknown' ? t('Day unknown') : t('Day ahead'));
     const name = t('Day name', { date, words });
@@ -114,7 +116,7 @@ export function DayCalendar({
           <tr>
             {WEEK_FROM_MONDAY.map((day) => (
               <th key={day} scope="col">
-                {weekdayShort(day)}
+                {dayText(day, { weekday: 'short' })}
               </th>
             ))}
           </tr>

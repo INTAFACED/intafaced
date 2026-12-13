@@ -20,7 +20,7 @@ import { StepUpInline } from '../bank-settings/StepUpInline';
 import { cardDepthCopy } from '../card-depth-copy';
 import { cardSecretsCopy } from '../card-secrets-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
-import { clockTime } from '../../../shared/time';
+import { localeTime } from '@intafaced/i18n/display';
 
 type CardRecord = z.infer<typeof cardSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -47,7 +47,7 @@ function useDropAt(expiresAt: string | null, drop: () => void) {
   useTimeout(drop, left, expiresAt);
 }
 
-const timeOf = (iso: string) => clockTime(iso, undefined, { seconds: true });
+const timeOf = (iso: string) => localeTime(new Date(iso), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export function CardDetailsReveal({ card, offered }: { card: CardRecord; offered: Offered | null }) {
   const { api } = useSession();

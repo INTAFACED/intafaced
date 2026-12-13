@@ -3,8 +3,7 @@ import { Panel } from '../../shared/ui';
 import { t as copyText } from './copy';
 import { analysisCopy } from './quant-analysis-copy';
 import { HYPOTHESIS_COPY, MODEL_COPY, type HistoricalSnapshot } from './quant-analysis';
-import { numberFormatter } from '@intafaced/i18n/display';
-import { stamp } from '../../shared/time';
+import { dateTimeFormatter, numberFormatter } from '@intafaced/i18n/display';
 export function QuantHistoricalRecord({ snapshot, view }: { snapshot: HistoricalSnapshot | null; view: object }) {
   const { Copy, t, requestedLocale, languageFor, directionFor } = analysisCopy.useCopy();
   const record = snapshot?.view === view ? snapshot : null;
@@ -12,7 +11,19 @@ export function QuantHistoricalRecord({ snapshot, view }: { snapshot: Historical
   const count = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale);
   const time = (value: string) => (
     <time dateTime={value} lang={requestedLocale}>
-      {stamp(value, 'UTC')}
+      {dateTimeFormatter(
+        {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+          timeZone: 'UTC',
+          timeZoneName: 'short',
+        },
+        requestedLocale,
+      ).format(new Date(value))}
     </time>
   );
   return (

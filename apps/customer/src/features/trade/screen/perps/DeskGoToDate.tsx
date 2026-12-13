@@ -1,14 +1,15 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button, DateInput } from '@intafaced/ui/lit';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { usePreferences } from '../../../../shared/preferences';
 import { useCentredBar } from '../../../../shared/chart-stage';
 import { barNumber, type ChartHost } from '../../../charts';
 import { locateDate } from '../../../charts';
 import type { Candle } from '../../../../data/types';
+import { zoneName } from '../desk/time';
 import { perpsChartCopy } from './chart-copy';
 import type { Reach } from './older-candles';
 import { RdMark } from './redesign/icons';
-import { stamp } from '../../../../shared/time';
 
 export function pickedDate(raw: FormDataEntryValue | null): number | null {
   const target = typeof raw === 'string' && raw !== '' ? new Date(raw).getTime() : NaN;
@@ -32,7 +33,7 @@ export function DeskGoToDate({
   onClose: () => void;
 }) {
   const { t } = perpsChartCopy.useCopy();
-  const { timeZone } = usePreferences();
+  const { timeZone, language } = usePreferences();
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState<{ index: number; nonce: number; bar: Candle } | null>(null);
@@ -40,7 +41,21 @@ export function DeskGoToDate({
   chart.current = host?.chart ?? null;
   useCentredBar(chart, focus, (index) => (focus && chart.current ? (barNumber(chart.current, focus.bar) ?? index) : index));
 
-  const day = (ms: number) => stamp(ms, timeZone);
+  const day = useMemo(() => {
+    const format = dateTimeFormatter(
+      {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
+      },
+      language === 'en' ? 'en-GB' : language,
+    );
+    return (ms: number) => format.format(ms);
+  }, [language, timeZone]);
 
   const go = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

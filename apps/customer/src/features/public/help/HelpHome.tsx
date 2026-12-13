@@ -7,7 +7,6 @@ import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-wayin.css';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useTimeout } from '../../../shared/outside';
-import { utcDay } from '../../../shared/time';
 import { useSession } from '../../session';
 import { FailureNote, LearnPart, Waiting } from '../../more';
 import { helpCentreSwitchedOff, useHelpCentre } from '../help-centre';
@@ -290,7 +289,7 @@ export function HelpBrowse({ topic }: { topic?: (reads: HelpReads) => ReactNode 
     void api.call(SUPPORT_KB_SEARCH_CLICK, {
       articleId: id,
       query,
-      clientRequestId: `kb-click:${utcDay(Date.now())}:${id}:${query.toLocaleLowerCase()}`.slice(0, QUERY_MAX),
+      clientRequestId: `kb-click:${new Date().toISOString().slice(0, 10)}:${id}:${query.toLocaleLowerCase()}`.slice(0, QUERY_MAX),
     });
   };
   const figures = (

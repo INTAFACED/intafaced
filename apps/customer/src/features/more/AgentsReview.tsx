@@ -17,7 +17,6 @@ import { AGENTS_USAGE_SUMMARY } from '@intafaced/contracts/agents-usage-procedur
 import { AGENTS_ANALYTICS_SUMMARY } from '@intafaced/contracts/agents-analytics-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { Stamp } from '../../shared/Stamp';
-import { clockTime, shownZone } from '../../shared/time';
 
 const RANGE_REFUSALS = {
   'agents.refused.analytics_from_unset': 'fromUnset',
@@ -380,7 +379,7 @@ const STATE_KEYS = {
   failed: 'state_failed',
 } as const;
 const TERMINAL = new Set(['completed', 'refused', 'failed']);
-const clock = (at: string) => clockTime(at, shownZone(), { seconds: true });
+const clock = (at: string) => `${new Date(at).toISOString().slice(11, 23)} UTC`;
 
 export function RunTraces({
   sessionId,

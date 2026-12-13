@@ -13,8 +13,7 @@ import { useHoldings } from './holdings';
 import { Refusal } from './CardJourney';
 import './bank-depth.css';
 import { BANK_CARDS_CATALOGUE, BANK_CARDS_ACCEPT_TERMS, BANK_CARDS_ORDER } from '@intafaced/contracts/bank-cards-procedures';
-import { dayDate } from '../../shared/time';
-import { usePreferences } from '../../shared/preferences';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const DECIMAL = /^\d+(\.\d{1,18})?$/;
@@ -22,7 +21,6 @@ const READY: RoomState = { kind: 'ready' };
 
 export function CardOrderRoom() {
   const { t } = cardOrderCopy.useCopy();
-  const { timeZone } = usePreferences();
   const { api } = useSession();
   const countries = useMemo(() => countryOptions('en'), []);
   const nameOf = (code: string) => countries.find((c) => c.code === code)?.name ?? code;
@@ -169,7 +167,7 @@ export function CardOrderRoom() {
             <p role="status">
               {t('accepted', {
                 version: accepted.version,
-                date: dayDate(accepted.acceptedAt, timeZone),
+                date: dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric' }, 'en').format(new Date(accepted.acceptedAt)),
               })}
             </p>
           ) : (

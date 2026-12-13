@@ -8,9 +8,7 @@ import { Button, Text } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignTasksCopy } from './campaign-tasks-copy';
-import { numberFormatter } from '@intafaced/i18n/display';
-import { usePreferences } from '../../shared/preferences';
-import { dayDate, stamp } from '../../shared/time';
+import { dateTimeFormatter, numberFormatter } from '@intafaced/i18n/display';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -43,17 +41,29 @@ const UNITS = [
 
 function useFormat() {
   const { renderedLocale } = campaignTasksCopy.useCopy();
-  const { timeZone } = usePreferences();
   return useMemo(() => {
+    const time = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
+    const date = dateTimeFormatter({ year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }, renderedLocale);
     return {
-      when: (isoTime: string) => stamp(isoTime, timeZone),
-      day: (ymd: string) => dayDate(ymd, timeZone),
+      when: (isoTime: string) => time.format(new Date(isoTime)),
+      day: (ymd: string) => date.format(new Date(`${ymd}T00:00:00Z`)),
       duration: (seconds: number) => {
         const [unit, size] = UNITS.find(([, s]) => seconds % s === 0)!;
         return numberFormatter({ style: 'unit', unit, unitDisplay: 'long' }, renderedLocale).format(seconds / size);
       },
     };
-  }, [renderedLocale, timeZone]);
+  }, [renderedLocale]);
 }
 
 export function CampaignTasks({ campaign }: { campaign: CampaignView }) {

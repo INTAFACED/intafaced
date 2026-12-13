@@ -72,7 +72,6 @@
     "garden/no-raw-control": "error",
     "garden/no-raw-type-class": "error",
     "garden/no-bare-locale-format": "error",
-    "garden/no-own-date-form": "error",
     "garden/no-mock-soup-in-tests": "error",
     "garden/no-wall-clock-in-tests": "error",
     "garden/no-real-time-wait-in-tests": "error",

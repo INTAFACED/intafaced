@@ -19,7 +19,7 @@ import {
   IDENTITY_ACCOUNT_SAFETY_SET_LOCATION_CONSENT,
 } from '@intafaced/contracts/identity-account-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
-import { Stamp } from '../../../shared/Stamp';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const copy = defineCopy('money.lost-phone', {
   title: 'Lost phone or compromised account',
@@ -283,10 +283,7 @@ export function LostPhoneRoom() {
               <div data-testid="lost-phone__signals">
                 {location.changedAt ? (
                   <p>
-                    {t('locationSince')}{' '}
-                    <time dateTime={location.changedAt}>
-                      <Stamp at={location.changedAt} />
-                    </time>
+                    {t('locationSince')} <time dateTime={location.changedAt}>{localeDateTime(new Date(location.changedAt))}</time>
                   </p>
                 ) : null}
                 <h3>{t('locationSignals')}</h3>
@@ -296,10 +293,7 @@ export function LostPhoneRoom() {
                   <ul>
                     {location.signals.map((s) => (
                       <li key={s.at} data-testid="lost-phone__signal" data-region={s.region}>
-                        {s.region} ·{' '}
-                        <time dateTime={s.at}>
-                          <Stamp at={s.at} />
-                        </time>
+                        {s.region} · <time dateTime={s.at}>{localeDateTime(new Date(s.at))}</time>
                       </li>
                     ))}
                   </ul>

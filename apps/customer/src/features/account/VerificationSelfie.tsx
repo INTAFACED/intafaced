@@ -22,8 +22,7 @@ import {
   IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
 import { callAs } from '../../shared/api';
-import { usePreferences } from '../../shared/preferences';
-import { clockTime } from '../../shared/time';
+import { localeTime } from '@intafaced/i18n/display';
 import { useInterval, useTimeout, useEventListener } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -93,7 +92,6 @@ export function VerificationSelfie({
 }) {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
-  const { timeZone } = usePreferences();
   const { resource, reload } = useResource(
     (signal) => api.call(IDENTITY_KYC_SELFIE_READ, undefined, { signal }),
     `verification-selfie:${userId}:${recordsKey}`,
@@ -330,7 +328,7 @@ export function VerificationSelfie({
                       </a>
                     </p>
                     <p className="lt-muted" data-testid="verification__selfie-link-until">
-                      <Copy k="phoneUntil" params={{ time: clockTime(handoff.until, timeZone) }} />
+                      <Copy k="phoneUntil" params={{ time: localeTime(new Date(handoff.until), { hour: '2-digit', minute: '2-digit' }) }} />
                     </p>
                   </>
                 )}

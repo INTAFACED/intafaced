@@ -35,7 +35,6 @@ import { dayText, readDay } from '../p2p-board/parts';
 import { AppFailure, AppState } from '../p2p-app/parts';
 import { useOrderPages } from './order-pages';
 import { num } from '../../../data';
-import { utcDay } from '../../../shared/time';
 
 const PAGE = 50;
 const TAB: Record<Exclude<OrderFilter, 'all'>, OrderTab> = {
@@ -216,9 +215,10 @@ function OrderTable({ userId, rows, unread }: { userId: string | null; rows: Row
   );
 }
 
+const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
 const lastMonthStart = (): string => {
   const now = new Date(Date.now());
-  return utcDay(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  return isoDay(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
 };
 
 export function historyRefusal(
@@ -247,7 +247,7 @@ export function ExportOrders({ pay, compact = false }: { pay: PersonalPayApi; co
   const { t } = orderHistoryCopy.useCopy();
   const board = boardCopy.useCopy();
   const [from, setFrom] = useState(() => dayText(lastMonthStart()));
-  const [to, setTo] = useState(() => dayText(utcDay(Date.now())));
+  const [to, setTo] = useState(() => dayText(isoDay(Date.now())));
   const [badDay, setBadDay] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ file: string; data: OrderExport } | Extract<ApiResult<unknown>, { ok: false }> | null>(null);
@@ -301,7 +301,7 @@ export function ExportOrders({ pay, compact = false }: { pay: PersonalPayApi; co
           </Key>
         </PanelKeys>
       </form>
-      {badDay ? <ErrLine>{board.t('dateFormat', { example: dayText(utcDay(Date.now())) })}</ErrLine> : null}
+      {badDay ? <ErrLine>{board.t('dateFormat', { example: dayText(isoDay(Date.now())) })}</ErrLine> : null}
       {result === null ? null : 'file' in result ? (
         <div role="status" data-testid="order-export">
           <PLine>{t('exportReady', { file: result.file, rows: String(result.data.rows) })}</PLine>

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { stamp } from '../../../../shared/time';
 
 vi.mock('../ui/PortalReview', async () => {
   const { ExactMoneyScope } = await import('../ui/ExactMoneyScope');
@@ -306,7 +305,7 @@ describe('statement fee lines', () => {
     expect(out).toContain('Fee taken');
   });
   it('labels every time UTC, and pads money to two places', () => {
-    expect(out).toContain(stamp('2026-10-14T23:30:00.000Z'));
+    expect(out).toMatch(/Oct 1[45], 2026, \d+:30 [AP]M/);
   });
 });
 

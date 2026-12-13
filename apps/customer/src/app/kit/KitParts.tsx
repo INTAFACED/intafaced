@@ -54,7 +54,6 @@ import { PriceChart } from '../../features/trade/screen/chart/PriceChart';
 import { BookPanel } from '../../features/trade/screen/desk/OrderBook';
 import type { DeskMarket } from '../../features/trade/screen/desk/market';
 import type { Candle, Loadable, TickerRow } from '../../data/types';
-import { stamp } from '../../shared/time';
 import '../../features/trade/screen/desk/desk.css';
 import '../../shared/price-chart.css';
 
@@ -457,7 +456,7 @@ export function SmallCandles() {
     high: c.h,
     low: c.l,
     close: c.c,
-    title: `${stamp(c.t)}: open ${c.o}, high ${c.h}, low ${c.l}, close ${c.c}, TEST`,
+    title: `${new Date(c.t).toISOString().slice(11, 16)} UTC: open ${c.o}, high ${c.h}, low ${c.l}, close ${c.c}, TEST`,
     marks: { 'data-testid': 'kit-candle' },
   }));
   return (

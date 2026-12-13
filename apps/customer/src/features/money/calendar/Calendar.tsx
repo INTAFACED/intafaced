@@ -8,7 +8,7 @@ import { calendarSources, type CalendarItem, type CalendarSource, type CalendarV
 import { BankTabs, bankRoomProps } from '../bank-frame/BankFrame';
 import { Failure, Loading, Panel } from '../bank-settings/parts';
 import { calendarCopy } from '../calendar-copy';
-import { dayIn, monthHeading, utcDay, utcMonth } from '../../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export function CalendarRoom() {
   const { t } = calendarCopy.useCopy();
@@ -37,14 +37,20 @@ const PAGE = 50;
 
 type Zone = ReturnType<typeof currentPreferences>['timeZone'];
 
+function dayIn(iso: string | Date, zone: Zone): string {
+  const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
+  return dateTimeFormatter({ timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA').format(new Date(iso));
+}
+
 function windowFor(month: string): { from: string; days: number } {
   const [y, m] = month.split('-').map(Number) as [number, number];
-  return { from: utcDay(Date.UTC(y, m - 1, 0)), days: daysIn(month) + 2 };
+  return { from: new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10), days: daysIn(month) + 2 };
 }
 
 function shift(month: string, by: number): string {
   const [y, m] = month.split('-').map(Number) as [number, number];
-  return utcMonth(Date.UTC(y, m - 1 + by, 1));
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
+  return d.toISOString().slice(0, 7);
 }
 
 function daysIn(month: string): number {
@@ -53,7 +59,8 @@ function daysIn(month: string): number {
 }
 
 function monthName(month: string): string {
-  return monthHeading(month);
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return dateTimeFormatter({ month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
 function reasonOf(t: Copy, code: string | null): string {

@@ -1,17 +1,15 @@
 import { useMemo } from 'react';
 import { UNKNOWN, direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../../data';
 import { useNow } from '../../../../shared/outside';
+import { localeTime } from '@intafaced/i18n/display';
 import type { VenueMarket } from '../../venue-api';
 import { countdown } from '../futures/ContractStrip';
 import { intervalText } from '../futures/venue-funding-logic';
 import { percentOf } from '../futures/venue-risk-logic';
 import { missingOf } from './asset-figures';
 import { perpStripCopy } from './strip-copy';
-import { clockTime } from '../../../../shared/time';
-import { usePreferences } from '../../../../shared/preferences';
 
 export function PerpStrip({ market }: { market: VenueMarket }) {
-  const { timeZone } = usePreferences();
   const { t } = perpStripCopy.useCopy();
   const read = useVenueTickers();
   const tickers = useMemo(() => venuePrices(read), [read]);
@@ -48,7 +46,9 @@ export function PerpStrip({ market }: { market: VenueMarket }) {
             <>
               {t('Rate', { percent: percentOf(funding.rate), every: intervalText(funding.intervalSeconds) })}{' '}
               <time dateTime={funding.nextFundingAt}>
-                {left === null ? clockTime(funding.nextFundingAt, timeZone) : t('Next in', { time: left })}
+                {left === null
+                  ? localeTime(new Date(funding.nextFundingAt), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+                  : t('Next in', { time: left })}
               </time>
             </>
           ) : (

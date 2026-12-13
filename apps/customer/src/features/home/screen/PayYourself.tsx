@@ -43,7 +43,7 @@ import {
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
-import { stamp } from '../../../shared/time';
+import { localeDateTime } from '@intafaced/i18n/display';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime } from './clock';
 import { RefusalReference } from '../../../shared/refusal-reference';
@@ -86,7 +86,6 @@ export default function PayYourself({
   wallet: { data: WalletRead | null };
 }) {
   const { t } = payYourselfCopy.useCopy();
-  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const wallet = useWallet();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
@@ -388,8 +387,8 @@ export default function PayYourself({
             <p>
               {t('preparedLine', {
                 amount: displayAmount(m.amount),
-                from: m.windowFrom ? stamp(m.windowFrom, timeZone) : '',
-                to: m.windowTo ? stamp(m.windowTo, timeZone) : '',
+                from: m.windowFrom ? localeDateTime(new Date(m.windowFrom)) : '',
+                to: m.windowTo ? localeDateTime(new Date(m.windowTo)) : '',
               })}
             </p>
             {!ask ? (

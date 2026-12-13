@@ -44,7 +44,7 @@ for (const [width, height] of [
     const list = page.getByTestId('perps-news');
     await expect(list).toBeVisible();
     await expect(list.getByRole('heading', { name: 'What’s new on the desk' })).toBeVisible();
-    await expect(list.locator('li').first()).toContainText(/\b4 Dec( 2026)?/);
+    await expect(list.locator('li').first()).toContainText('Dec 4, 2026');
     await expect(list.locator('li').first()).toContainText('The desk opens on its chart');
     await expect(news).not.toHaveClass(/\bhas-dot\b/);
     if (phone) await expect(more).not.toHaveClass(/\bhas-dot\b/);

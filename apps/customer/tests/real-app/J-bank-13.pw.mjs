@@ -297,13 +297,7 @@ test(`${J} #3 orders a physical card with a design and a speed: design choice, d
   await expect(delivery).toContainText('Express');
   await expect(delivery).toContainText('Ordered');
   const estimate = new Date(ordered + 2 * 86_400_000);
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' })
-      .formatToParts(estimate)
-      .map((p) => [p.type, p.value]),
-  );
-  const expected =
-    parts.year === String(new Date().getFullYear()) ? `${parts.day} ${parts.month}` : `${parts.day} ${parts.month} ${parts.year}`;
+  const expected = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(estimate);
   await expect(delivery.getByTestId('card-delivery-estimate')).toContainText(expected);
   // Tracking: the bank itself names what delivery cannot do here (no printer or courier: `hardware`), and the page
   // shows the bank's code, with no tracking number until a carrier gives one.

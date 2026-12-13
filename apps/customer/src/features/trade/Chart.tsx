@@ -40,7 +40,7 @@ import { PriceAlerts } from './PriceAlerts';
 import { utc8DailyStart } from './daily-history';
 import { currentRoute, subscribeRoute } from '../../shared/route-watch';
 import { boxColours } from '../../shared/box-colours';
-import { stamp } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const printSchema = tradePrintSchema.extend({
   price: tradePrintSchema.shape.price.refine((value) => parseAmount(value) > 0n),
@@ -654,7 +654,15 @@ export function MarketChart({
             layout: { ...appearance.chart.layout, fontFamily: 'Inter', fontSize: 11, attributionLogo: true },
             timeScale: { ...appearance.chart.timeScale, timeVisible: true },
             localization: {
-              timeFormatter: (timestamp: number) => stamp(timestamp * 1000, preferences.timeZone),
+              timeFormatter: (timestamp: number) =>
+                dateTimeFormatter(
+                  {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+                  },
+                  preferences.language,
+                ).format(new Date(timestamp * 1000)),
             },
             crosshair: { mode: 0 },
           });
@@ -1373,7 +1381,15 @@ function SecondaryChart({
             ...appearance.chart,
             timeScale: { ...appearance.chart.timeScale, timeVisible: true },
             localization: {
-              timeFormatter: (timestamp: number) => stamp(timestamp * 1000, preferences.timeZone),
+              timeFormatter: (timestamp: number) =>
+                dateTimeFormatter(
+                  {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+                  },
+                  preferences.language,
+                ).format(new Date(timestamp * 1000)),
             },
           });
           session.chart = chart;

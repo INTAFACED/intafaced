@@ -14,8 +14,7 @@ import { plainRefusal } from './quote-flow';
 import { recheckCancel } from './cancel-recheck';
 import { usePendingNote } from './order-flow';
 import { clearPending, runGuarded, type Pending } from './write-lock';
-import { stamp } from '../../../../shared/time';
-import { usePreferences } from '../../../../shared/preferences';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const ORDERS_STALE_AFTER_MS = 30_000;
 
@@ -146,7 +145,7 @@ function OrdersPanel() {
     }
   }
 
-  const { timeZone } = usePreferences();
+  const timeFormat = useMemo(() => dateTimeFormatter({ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), []);
   const words: Record<OrderStatusWord, string> = {
     open: t('Status open'),
     partly: t('Status partly'),
@@ -291,7 +290,7 @@ function OrdersPanel() {
                         {sideWord(order)} {num.exact(order.amount)} {baseOf(order.symbol)}
                       </span>
                       <span className="app-row__sub">
-                        {marketName(order.symbol)} · {stamp(order.timestamp, timeZone)}
+                        {marketName(order.symbol)} · {timeFormat.format(order.timestamp)}
                       </span>
                     </a>
                     <span className="app-row__end">{cancelKey(order) ?? stateWord(order)}</span>
@@ -308,7 +307,7 @@ function OrdersPanel() {
                 id: order.id,
                 onPress: () => navigate(ORDERS_HREF),
                 cells: {
-                  time: <span className="app-t2">{stamp(order.timestamp, timeZone)}</span>,
+                  time: <span className="app-t2">{timeFormat.format(order.timestamp)}</span>,
                   market: marketName(order.symbol),
                   side: <Tag>{sideWord(order)}</Tag>,
                   amount: `${num.exact(order.amount)} ${baseOf(order.symbol)}`,

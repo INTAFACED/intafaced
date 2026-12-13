@@ -9,7 +9,6 @@ import { Button } from '@intafaced/ui/lit';
 import { RecordListTemplate, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
-import { stamp } from '../../../shared/time';
 import { useResource } from '../../../shared/resource';
 import { useApi, useSession } from '../../session';
 import { Details, formatBpsPercent } from '../catalogue-parts';
@@ -19,6 +18,7 @@ import { MarketPurchaseRecords } from '../MarketPurchaseRecords';
 import { useKitAction } from '../volt-action';
 import { KitRead, Section } from '../volt-parts';
 import { cancelMarketSubscription, recoverMarketAction, requestMarketRefund } from '../market-room/market-calls';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   return (
@@ -49,7 +49,7 @@ export function MarketPurchasesRoom() {
     `purchases:${userId}:${limit}`,
   );
   const preferences = usePreferences();
-  const when = (at: string) => stamp(at, preferences.timeZone);
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   const titleOf = (listingId: string) =>
     listings.resource.status === 'ready' ? listings.resource.data.find((row) => row.id === listingId)?.title : undefined;
 

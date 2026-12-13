@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { type DistributionKind, type DistributionRecord } from '@intafaced/contracts/campaigns-catalogue';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
@@ -8,8 +8,7 @@ import { Coins } from 'lucide-react';
 import { dividendsCopy as copy } from './dividends-copy';
 import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
 import { CAMPAIGNS_DISTRIBUTION_MINE } from '@intafaced/contracts/campaigns-distribution-procedures';
-import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export function Dividends() {
   const api = useApi();
@@ -31,9 +30,21 @@ export function DividendsView({
   records: Resource<{ records: DistributionRecord[] }>;
   retry?: () => void;
 }) {
-  const { t, Copy, languageFor } = copy.useCopy();
-  const { timeZone } = usePreferences();
-  const when = (iso: string) => stamp(iso, timeZone);
+  const { t, Copy, languageFor, renderedLocale } = copy.useCopy();
+  const when = useMemo(() => {
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
+    return (iso: string) => format.format(new Date(iso));
+  }, [renderedLocale]);
   const headers = [t('colDate'), t('colAsset'), t('colAmount'), t('colSource'), t('colPayment')];
   const refusedQuestion =
     records.status === 'failed' && records.failure.code === 'owner.decision'

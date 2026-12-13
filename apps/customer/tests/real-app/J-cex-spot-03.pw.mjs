@@ -16,7 +16,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { otherVenueTrader, venueBook, VENUE_SPOT } from './venue-reads.mjs';
-import { localMinuteField, minuteStart, shownStamp } from './clock.mjs';
+import { localMinuteField, minuteStart } from './clock.mjs';
 import { cancelLeftovers } from './leftovers.mjs';
 
 // J-cex-spot-03 on the person's own venue account (B1, project-state #1789), in the running app against the stack's TEST
@@ -651,7 +651,7 @@ test(`${J} #7 picks good-till-date with an expiry, then a past time: the review 
   const review = reviewSheet(page);
   await expect(review).toBeVisible();
   await expect(line(review, 'tif')).toHaveText('Good till date');
-  const picked = await shownStamp(page, at);
+  const picked = await page.evaluate((ms) => new Date(ms).toLocaleString(), at);
   await expect(line(review, 'expires')).toHaveText(picked);
   await expect(line(review, 'expires')).toHaveAttribute('data-expire-at', atIso);
   await expect(line(review, 'expiry-engine')).toContainText('At the expiry INTAFACED cancels whatever is unfilled on the venue');

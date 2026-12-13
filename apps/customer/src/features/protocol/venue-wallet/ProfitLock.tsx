@@ -12,8 +12,7 @@ import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { plainDecimal } from './venue-account-api';
 import { profitLockCopy, type ProfitLockCopyKey } from './profit-lock-copy';
-import { usePreferences } from '../../../shared/preferences';
-import { stamp } from '../../../shared/time';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type View = z.infer<typeof profitLockViewSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -50,7 +49,6 @@ export function ProfitLock({
   version: string;
   onSign: (ask: ProfitLockSign) => void;
 }) {
-  const { timeZone } = usePreferences();
   const { t } = profitLockCopy.useCopy();
   const { api } = useSession();
   const lock = useResource((signal) => api.call(PROFIT_LOCK_GET, { owner }, { signal }), `profit-lock:${owner}:${version}`);
@@ -64,7 +62,7 @@ export function ProfitLock({
     share: view?.setting ? plainDecimal(view.setting.share) : '',
     coldWallet: view?.setting?.coldWallet ?? '',
   };
-  const time = (iso: string) => stamp(iso, timeZone);
+  const time = (iso: string) => localeDateTime(new Date(iso));
 
   async function save() {
     if (working) return;

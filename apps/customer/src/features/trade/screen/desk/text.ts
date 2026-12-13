@@ -1,10 +1,10 @@
-import { fmtPct, fmtPrice, num, type TickerRow } from '../../../../data';
+import { fmtAmount, fmtPct, fmtPrice, fmtUsd, type TickerRow } from '../../../../data';
 import { dec } from '../../../../data/decimal';
 import type { DeskMarket } from './market';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const DOLLAR_QUOTES = new Set(['USD', 'USDC', 'USDT']);
+export const isUsdQuote = (quote: string): boolean => quote === 'USDT' || quote === 'USDC' || quote === 'USD';
 
 export function dollarPrice(value: string | null, market: Pick<DeskMarket, 'quote' | 'tickSize'>): string {
   return fmtPrice(value, market.tickSize);
@@ -28,11 +28,11 @@ export function partialWindowStart(ticker: Pick<TickerRow, 'windowStart'>, nowMs
 }
 
 export function turnoverText(value: string | null, quote: string): string {
-  return num.volume(value, quote);
+  return isUsdQuote(quote) ? fmtUsd(value, { compact: true }) : fmtAmount(value, { places: 2 });
 }
 
 export function quotePlaces(quote: string): number {
-  return DOLLAR_QUOTES.has(quote) ? 6 : 8;
+  return isUsdQuote(quote) ? 6 : 8;
 }
 
 export function placesOf(step: string): number {

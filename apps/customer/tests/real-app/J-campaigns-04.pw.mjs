@@ -14,7 +14,6 @@ import { data, operatorPair, potFunding } from './campaign-desk.mjs';
 import { chainTransfers, chainUsd, mineBlocks, tokenUsdUnits as usdUnits } from './chain-node.mjs';
 import { rewardFunds, sumDecimal } from './reward-funds.mjs';
 import { ledgerRead } from './ledger-door.mjs';
-import { shownStamp } from './clock.mjs';
 import { connectAndSign, connectedNow, connections, sheet, userVenue, venueDoor } from './venue-room.mjs';
 
 // J-campaigns-04, in the running app (docs/roadmap/journeys.json): finish the welcome checklist. One test per step, titled
@@ -195,10 +194,22 @@ async function openChecklist(page, path = '/uc/promotion') {
 const row = (page, event) => page.locator(`[data-testid="welcome-task"][data-event="${event}"]`);
 
 /**
- * A time as the checklist writes it (WelcomeChecklist.tsx `when`): the app's one stamp, in the browser's own time zone,
- * so it is worked out in the page.
+ * A time as the checklist writes it (WelcomeChecklist.tsx `when`): the app's English date and time, in the browser's own
+ * time zone, so it is worked out in the page.
  */
-const shownTime = (page, iso) => shownStamp(page, iso);
+const shownTime = (page, iso) =>
+  page.evaluate(
+    (at) =>
+      new Intl.DateTimeFormat('en', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      }).format(new Date(at)),
+    iso,
+  );
 
 let doorTurnedOn = false;
 test.afterAll(() => {

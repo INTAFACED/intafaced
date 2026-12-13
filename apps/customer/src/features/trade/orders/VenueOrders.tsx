@@ -5,9 +5,9 @@ import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
-import { stamp } from '../../../shared/time';
 import { Button, DataTable, EmptyState, Failure, Loading, Page } from '../../../shared/ui';
 import { useSession } from '../../session';
+import { zoneName } from '../screen/desk/time';
 import { useVenueMode } from '../use-venue-mode';
 import {
   keys,
@@ -41,6 +41,7 @@ import { ordersCopy } from './orders-copy';
 import { AssistantOrders } from './AssistantOrders';
 import './orders.css';
 import { ButtonLink, DateInput, Field, Segmented } from '@intafaced/ui/lit';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const VENUE_ORIGINS: readonly VenueOrderOrigin[] = ['user', 'stop', 'take_profit', 'liquidation', 'adl'];
@@ -83,7 +84,23 @@ function originWord(t: ReturnType<typeof venueOrdersCopy.useCopy>['t'], origin: 
 
 function useDayTime(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  return (iso: string) => stamp(iso, timeZone, Date.now(), true);
+  return (iso: string) => {
+    try {
+      return dateTimeFormatter(
+        {
+          timeZone: zoneName(timeZone),
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        },
+        'en-GB',
+      ).format(new Date(iso));
+    } catch {
+      return iso;
+    }
+  };
 }
 
 interface VenueRoomContext {

@@ -21,11 +21,11 @@ import {
 } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, TxTable, txStatusWords } from './pages';
 import { classifyQuery, pathFor, type ExplorerQuery } from './search';
-import { stamp } from '../../../shared/time';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 export function ChainHome({ chain }: { chain: ChainRef }) {
   const { language } = usePreferences();
-  const { t } = explorerCopy.forLocale(language);
+  const { t, renderedLocale } = explorerCopy.forLocale(language);
   const transport = useApi();
   const api = useMemo(() => createExplorerApi(transport), [transport]);
   const chainId = chain.status === 'ready' ? chain.chainId : null;
@@ -36,7 +36,7 @@ export function ChainHome({ chain }: { chain: ChainRef }) {
         {network ? t('intachainLine', { network }) : t('intachainLineUnknown')}
       </p>
       <ExplorerSearch api={api} chain={chain} t={t} />
-      <LatestBlocks api={api} chain={chain} t={t} />
+      <LatestBlocks api={api} chain={chain} locale={renderedLocale} t={t} />
       <Panel title={t('latestTxs')}>
         <TxTable api={api} chain={chain} label={t('latestTxs')} emptyWords={t('txsNone', { network: network ?? '' })} t={t} />
       </Panel>
@@ -44,15 +44,14 @@ export function ChainHome({ chain }: { chain: ChainRef }) {
   );
 }
 
-function LatestBlocks({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; t: ExplorerTranslate }) {
-  const { timeZone } = usePreferences();
+function LatestBlocks({ api, chain, locale, t }: { api: ExplorerApi; chain: ChainRef; locale: string; t: ExplorerTranslate }) {
   const chainId = chain.status === 'ready' ? chain.chainId : null;
   const blocks = useResource<ExplorerBlocksPage | null>(
     (signal) => (chainId === null ? Promise.resolve({ ok: true, data: null }) : api.latestBlocks(chainId, signal)),
     `explorer:blocks:${chainId ?? 'none'}`,
   );
   const headers = [t('hdrBlock'), t('hdrTime'), t('hdrTxs'), t('hdrGas')];
-  const when = (date: Date) => stamp(date, timeZone);
+  const when = (date: Date) => localeDateTime(date, { dateStyle: 'medium', timeStyle: 'short' }, locale);
   const { resource } = blocks;
   let body: ReactNode;
   let asOf: string | null = null;

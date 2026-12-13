@@ -30,6 +30,7 @@ export { ChartSourceContext } from '../../trade';
 export { useVenueChartMarkets } from '../../charts';
 export { stepOf } from '../../trade';
 export { partialWindowStart, sinceLabel } from '../../trade';
+export { zoneName } from '../../trade';
 export { usePreferences } from '../../../shared/preferences';
 export { useSession } from '../../session';
 export { FILLS_PAGE, useLotBook } from '../../money';

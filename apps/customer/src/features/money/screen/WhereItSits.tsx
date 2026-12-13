@@ -57,7 +57,7 @@ import { NO_FILTERS } from './activity-filter';
 import { WhereSide, type DepositsRead } from './WhereSide';
 import { useFocusStep } from '../../../shared/focus-step';
 import type { MoneyPart, MovePart } from './money-part';
-import { Stamp } from '../../../shared/Stamp';
+import { localeDateTime } from '@intafaced/i18n/display';
 import { AppFrame } from './activity-app';
 import { MoveMoneySheet, type MoveStart } from '../move/MoveMoneySheet';
 
@@ -1173,7 +1173,7 @@ function VenueSource({
                     {num.exact(p.equity)}
                   </td>
                   <td data-cell="ends" data-label={t('Lock-up ends')} data-value={p.lockUpEndsAt}>
-                    <Stamp at={p.lockUpEndsAt} />
+                    {localeDateTime(new Date(p.lockUpEndsAt))}
                   </td>
                   <ValueCells
                     valued={valued}

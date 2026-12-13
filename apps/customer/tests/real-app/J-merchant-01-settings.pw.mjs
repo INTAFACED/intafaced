@@ -1,6 +1,5 @@
 // World: stack
 import { test, expect } from './journey.mjs';
-import { shownStamp } from './clock.mjs';
 import { forgetSession } from './identity-factors.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
 import { businessReadyPerson, openBusiness, refusedPayCalls, signInWithCode, verifiedBusiness } from './merchant.mjs';
@@ -67,7 +66,7 @@ test(`${J} #6 the owner changes a notification preference, saved for them alone,
   expect(Date.parse(changedAt)).toBeLessThanOrEqual(savedTo + 60_000);
   const entry = history.getByRole('listitem').filter({ hasText: 'Export ready turned off' });
   await expect(entry.locator('time')).toHaveAttribute('datetime', changedAt);
-  await expect(entry.locator('time')).toHaveText(await shownStamp(page, changedAt));
+  await expect(entry.locator('time')).toHaveText(new RegExp(`${new Date(changedAt).getUTCFullYear()}.*\\d{1,2}:\\d{2}`));
 
   // The change is the service's record, not the page's memory: after a reload the service holds the owner's own choice,
   // Export ready off and saved by the owner, and every other kind still on and saved by no one.

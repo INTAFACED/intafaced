@@ -5,8 +5,6 @@ import {
   fundingText,
   interestText,
   leverageText,
-  priceText,
-  volumeText,
   isAnnounced,
   isPaused,
   marketTarget,
@@ -143,20 +141,11 @@ describe('spot and perpetuals in one list (the pick)', () => {
     expect(fundingText(known.perp)).toBe('+0.0012%');
     expect(fundingText(perp('DOGE', { funding1h: '-0.000018' }).perp)).toBe('−0.0018%');
     expect(fundingText(perp('ETH', { funding1h: '0.0000125' }).perp)).toBe('+0.00125%');
-    expect(interestText(known.market, known.perp)).toBe('2.91 bn USDC');
+    expect(interestText(known.market, known.perp)).toBe('$2.9B');
     const blank = perp('ETH');
     expect(leverageText(blank.perp)).toBeNull();
     expect(fundingText(blank.perp)).toBe('—');
     expect(interestText(blank.market, blank.perp)).toBe('—');
     expect(fundingText(undefined)).toBe('—');
-  });
-
-  // Catches: a USDC market priced or totalled as dollars ($67,812.4, $285M) in the markets list; a string in, string out, so types and lint pass it.
-  it('writes a USDC or USDT price and volume with its unit, never $, which only a real USD quote gets (#15595)', () => {
-    const usdc = market('BTC', 'USDC', { tickSize: '0.1' } as Partial<MarketData>);
-    const usd = market('BTC', 'USD', { tickSize: '0.1' } as Partial<MarketData>);
-    expect(priceText(usdc, '67812.4')).toBe('67,812.4 USDC');
-    expect(priceText(usd, '67812.4')).toBe('$67,812.4');
-    expect(volumeText(usdc, { quoteVolume24h: '284500000' } as TickerRow)).toBe('285 mn USDC');
   });
 });

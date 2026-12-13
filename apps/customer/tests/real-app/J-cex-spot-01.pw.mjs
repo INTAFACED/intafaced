@@ -667,8 +667,8 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
     const { bid, ask } = await venueBook(VENUE_SPOT);
     expect(shownUnits(await market.getByTestId('venue-best-bid').innerText()), 'best bid').toBe(bid);
     expect(shownUnits(await market.getByTestId('venue-best-ask').innerText()), 'best ask').toBe(ask);
-    // The venue's as-of time, on the person's clock ("Today, 17:33").
-    await expect(market.getByTestId('venue-market-as-of')).toHaveText(/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}( \d{4})?), \d{2}:\d{2}/, {
+    // The venue's as-of time, on the person's clock ("15 Nov 2026, 17:33:51").
+    await expect(market.getByTestId('venue-market-as-of')).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}/, {
       timeout: 1_000,
     });
   }).toPass({ timeout: 30_000 });

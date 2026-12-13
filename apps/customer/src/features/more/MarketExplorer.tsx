@@ -10,7 +10,6 @@ import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
 import { Button, Field, Radio, Select, Surface, Text } from '@intafaced/ui/lit';
 import { Details } from './catalogue-parts';
 import { KitRead, Section } from './volt-parts';
@@ -18,6 +17,7 @@ import { assetsOf, isFiltered, NO_FILTER, periodUnit, type ListingFilter, type L
 import { marketExplorerCopy } from './market-explorer-copy';
 import { marketListingCopy } from './market-listing-copy';
 import type { ApiResult } from '../../shared/api';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const MARKET_DOORS = [
   { key: 'doorSpot', note: 'doorSpotNote', href: '/trade/copy?tab=spot' },
@@ -178,7 +178,7 @@ export function ListingDetail({
   const preferences = usePreferences();
   const seller = useResource((signal) => api.call(MARKET_PROFILE, { vendorId: row.vendorId }, { signal }), `market-seller:${row.vendorId}`);
   const [access, setAccess] = useState<ApiResult<MarketSubscriptionAccess> | null>(null);
-  const when = (at: string) => stamp(at, preferences.timeZone);
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   const period = row.periodSeconds ? periodUnit(row.periodSeconds) : null;
   return (
     <Section title={t('detailTitle')} className="lt-stack">

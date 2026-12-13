@@ -1,5 +1,5 @@
 import { DocPage } from '../DocPage';
-import { useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyRecord } from '@intafaced/contracts/api-keys';
 import type { LimitRequest, RateTiersOutput } from '@intafaced/contracts/api-rate-limits';
 import type { ApiResult } from '../../../shared/api';
@@ -18,8 +18,7 @@ import {
   sendLimitRequest,
   type LimitFormRefusal,
 } from './rate-limits-api';
-import { usePreferences } from '../../../shared/preferences';
-import { stamp } from '../../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const perSecond = (perMinute: number) => {
   const value = perMinute / 60;
@@ -179,8 +178,7 @@ const STATUS_KEY: Record<
 };
 
 function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tiersSet: boolean }) {
-  const { t } = rateLimitsCopy.useCopy();
-  const { timeZone } = usePreferences();
+  const { t, requestedLocale } = rateLimitsCopy.useCopy();
   const { api, userId } = useSession();
   const keys = useRead((signal) => readDeveloperKeys(api, signal), [api, userId]);
   const mine = useRead((signal) => readMyLimitRequests(api, signal), [api, userId]);
@@ -189,6 +187,10 @@ function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tie
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [sent, setSent] = useState(false);
   const submission = useRef<{ fields: string; id: string } | null>(null);
+  const when = useMemo(
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
+    [requestedLocale],
+  );
   const now = Date.now();
   const live = keys.read.status === 'ready' ? keys.read.data.keys.filter((key) => liveKey(key, now)) : [];
   const formOpen = tiersSet && live.length > 0;
@@ -287,7 +289,7 @@ function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tie
         {mine.read.status === 'ready' && (
           <>
             <p className="lt-hint">
-              {t('asOf', { at: stamp(mine.read.data.asOf, timeZone) })}{' '}
+              {t('asOf', { at: `${when.format(new Date(mine.read.data.asOf))} UTC` })}{' '}
               <Button tone="quiet" onClick={mine.reload}>
                 {t('refresh')}
               </Button>

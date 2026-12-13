@@ -20,7 +20,7 @@ import {
   AGENTS_OWN_ANALYTICS,
   AGENTS_OWN_DRY_RUN,
 } from '@intafaced/contracts/agents-own-procedures';
-import { Stamp } from '../../shared/Stamp';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Words = ReturnType<typeof agentTestRunsCopy.useCopy>['t'];
@@ -440,9 +440,7 @@ function TestRuns({ agent, focusRun }: { agent: OwnAgent; focusRun: string | nul
             >
               {rows.map((row) => (
                 <tr key={row.id} id={`test-run-${row.id}`} data-run-id={row.id} aria-current={row.id === focusRun ? 'true' : undefined}>
-                  <td>
-                    <Stamp at={row.createdAt} />
-                  </td>
+                  <td>{localeDateTime(new Date(row.createdAt))}</td>
                   <td>{t(`kind_${row.kind}`)}</td>
                   <td>
                     {row.kind === 'engine_run'

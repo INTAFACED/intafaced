@@ -244,18 +244,11 @@ test(`${J} #2 files a partial dispute with a reason: the tracker with each state
   await expect(steps).toHaveCount(1);
   await expect(steps.first()).toHaveAttribute('data-kind', 'opened');
   // Its date, as the page writes the stored time.
-  const when = await page.evaluate((iso) => {
-    const at = new Date(iso);
-    const now = new Date();
-    const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
-    const day = (d) => new Intl.DateTimeFormat('en-CA').format(d);
-    if (day(at) === day(now)) return `Today, ${time}`;
-    if (day(at) === day(new Date(now.getTime() - 86_400_000))) return `Yesterday, ${time}`;
-    const p = Object.fromEntries(
-      new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' }).formatToParts(at).map((x) => [x.type, x.value]),
-    );
-    return `${p.day} ${p.month}${p.year === String(now.getFullYear()) ? '' : ` ${p.year}`}, ${time}`;
-  }, stored.events[0].at);
+  const when = await page.evaluate(
+    (iso) =>
+      new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+    stored.events[0].at,
+  );
   await expect(steps.first()).toContainText(`Filed on ${when}, by you`);
   // The charge now reads disputed, and filing it again is the same case.
   await expect(panel.locator(`li[data-authorization="${charges.a}"]`)).toContainText('Disputed: see its tracker below.');

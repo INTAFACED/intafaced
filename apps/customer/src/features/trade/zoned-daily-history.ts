@@ -1,6 +1,6 @@
 import type { OHLCV } from '@intafaced/exchange-contract/schemas';
 import { parseAmount, formatAmount } from '../../shared/money';
-import { utcDay, validTimeZone, wallClock } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const QUARTER = 900_000,
   HOUR = 3_600_000,
@@ -41,9 +41,7 @@ function canonicalDailyZone(input: string): string {
   try {
     if (typeof input !== 'string' || input.length > 100 || !/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/.test(input.trim()))
       throw new Error();
-    const zone = validTimeZone(input);
-    if (zone === null) throw new Error();
-    return zone;
+    return dateTimeFormatter({ timeZone: input.trim() }, 'en').resolvedOptions().timeZone;
   } catch {
     throw new ZonedDailyError('invalid_zone');
   }
@@ -52,13 +50,24 @@ function validClock(value: number) {
   if (!Number.isSafeInteger(value) || value < 0 || value > Date.UTC(9999, 0, 1)) throw new ZonedDailyError('invalid_clock_window');
 }
 function calendar(ordinal: number) {
-  return utcDay(ordinal * DATE);
+  return new Date(ordinal * DATE).toISOString().slice(0, 10);
 }
 const issuedPlans = new WeakSet<DailyPlan>();
 
 export function planZonedDaily(input: string, requestedAtMs: number): DailyPlan {
   validClock(requestedAtMs);
   const zone = canonicalDailyZone(input);
+  const formatter = dateTimeFormatter(
+    {
+      timeZone: zone,
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    },
+    'en-US',
+  );
   const dates = new Map<number, number>(),
     boundaries = new Map<number, number | null>();
   let calls = 0;
@@ -66,7 +75,11 @@ export function planZonedDaily(input: string, requestedAtMs: number): DailyPlan 
     const saved = dates.get(timestamp);
     if (saved !== undefined) return saved;
     if (++calls > 10_000 || !Number.isSafeInteger(timestamp)) throw new ZonedDailyError('unrepresentable_boundary');
-    const { year, month, day } = wallClock(timestamp, zone);
+    const parts = formatter.formatToParts(timestamp),
+      part = (kind: string) => Number(parts.find((entry) => entry.type === kind)?.value);
+    const year = part('year'),
+      month = part('month'),
+      day = part('day');
     if (year < 100 || year > 9999 || !month || !day) throw new ZonedDailyError('unrepresentable_boundary');
     const value = Date.UTC(year, month - 1, day) / DATE;
     dates.set(timestamp, value);

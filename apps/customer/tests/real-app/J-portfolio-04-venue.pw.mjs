@@ -19,7 +19,6 @@ import {
   venueForThisFile,
   venueInfo,
 } from './venue.mjs';
-import { shownStamp } from './clock.mjs';
 
 // J-portfolio-04 #2 on the person's own venue account (docs/roadmap/journeys.json; project-state operation-zero/modules/
 // portfolio/acceptance/journeys.md), in the running app against the stack's TEST venue simulator: "Moves 1 TEST BTC from
@@ -93,7 +92,13 @@ function carriedByHand(lots, amount) {
 }
 
 /** A lot's acquired time as the lots list writes a date and time on this device (Pnl.tsx `stamp`). */
-const writtenTime = (page, iso) => shownStamp(page, iso);
+const writtenTime = (page, iso) =>
+  page.evaluate((at) => {
+    const text = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+      .format(Date.parse(at))
+      .replace(',', '');
+    return `${text.slice(0, text.lastIndexOf(' '))}, ${text.slice(text.lastIndexOf(' ') + 1)}`;
+  }, iso);
 
 /** The venue's own record of one account (the main account, or a sub-account of it). */
 async function venueOf(owner, subAccount, path, extra = {}) {

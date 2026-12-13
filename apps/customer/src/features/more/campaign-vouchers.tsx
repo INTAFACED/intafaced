@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { type MyVoucher, type VoucherValidation } from '@intafaced/contracts/campaigns-catalogue';
 import {
   CAMPAIGNS_VOUCHERS_CLAIM,
@@ -13,8 +13,7 @@ import { Button, Field, Text } from '@intafaced/ui/lit';
 import { FailureBox, LoadingLine, RecordTable } from '../../shared/record/record-parts';
 import { EmptyNote } from './volt-parts';
 import { campaignVouchersCopy } from './campaign-vouchers-copy';
-import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -41,8 +40,21 @@ type Code = (typeof CODES)[number];
 const codeOf = (code: string | undefined): Code | null => (CODES as readonly string[]).find((c) => c === code) as Code | null;
 
 function useWhen() {
-  const { timeZone } = usePreferences();
-  return useCallback((isoTime: string) => stamp(isoTime, timeZone), [timeZone]);
+  const { renderedLocale } = campaignVouchersCopy.useCopy();
+  return useMemo(() => {
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
+    return (isoTime: string) => format.format(new Date(isoTime));
+  }, [renderedLocale]);
 }
 
 function Refusal({ result }: { result: Failed }) {

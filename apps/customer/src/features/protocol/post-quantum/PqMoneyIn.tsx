@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { usePreferences } from '../../../shared/preferences';
-import { dayDate } from '../../../shared/time';
+import { localeDate } from '@intafaced/i18n/display';
 import { Figures, Icon, Key, Panel, PanelKeys, PLine, Sheet, Skel, TextField } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
@@ -42,7 +41,6 @@ export function PqMoneyIn(props: {
   onClose: () => void;
   onWithdraw: () => void;
 }) {
-  const { timeZone } = usePreferences();
   const { api, userId, account, moved = 0, word, limits, sheetRefusal, moving, onRefusal, onMoved, onMoveIn, onClose, onWithdraw } = props;
   const { t } = postQuantumCopy.useCopy();
   const walletCopy = embeddedWalletCopy.useCopy();
@@ -200,7 +198,11 @@ export function PqMoneyIn(props: {
             },
             {
               label: t('tradingKeyEnds'),
-              value: keyEnds ? <span data-pq-key-ends={keyEnds.toISOString()}>{dayDate(keyEnds, timeZone)}</span> : t('noTradingKey'),
+              value: keyEnds ? (
+                <span data-pq-key-ends={keyEnds.toISOString()}>{localeDate(keyEnds, { day: 'numeric', month: 'short' })}</span>
+              ) : (
+                t('noTradingKey')
+              ),
             },
           ]}
         />

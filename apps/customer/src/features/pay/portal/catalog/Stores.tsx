@@ -9,11 +9,11 @@ import { catalogCopy as c } from './copy';
 import { SettingsRoom } from '../volt/SettingsRoom';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Empty, EntityList, Failure, Freshness, Loading, MoreFooter, Section, SelectField } from '../volt/parts';
-import { deviceTimeZone } from '../../../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const browserZone = () => {
   try {
-    return deviceTimeZone() || 'UTC';
+    return dateTimeFormatter().resolvedOptions().timeZone || 'UTC';
   } catch {
     return 'UTC';
   }

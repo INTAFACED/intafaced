@@ -18,7 +18,7 @@ import { tokenAmount, toHexValue } from './transfer';
 import { transfersCopy } from './transfers-copy';
 import { usePolled } from './use-polled';
 import { useWallet } from './WalletProvider';
-import { stamp } from '../../../shared/time';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Status = 'pending' | 'confirmed' | 'failed' | 'replaced' | 'dropped' | 'unread';
 export interface ActivityRow {
@@ -109,9 +109,9 @@ type Sheet = { mode: 'speedUp' | 'cancel'; row: ActivityRow };
 type Built = { status: 'loading' } | { status: 'ready'; plan: ProtocolReplacement } | { status: 'refused'; message: string };
 
 export function ActivityPanel() {
-  const { language, timeZone } = usePreferences();
+  const { language } = usePreferences();
   const { t: tw } = walletCopy.forLocale(language);
-  const { t } = transfersCopy.forLocale(language);
+  const { t, renderedLocale } = transfersCopy.forLocale(language);
   const wallet = useWallet();
   const transport = useApi();
   const api = useMemo(() => createProtocolApi(transport), [transport]);
@@ -171,7 +171,7 @@ export function ActivityPanel() {
             : row.status === 'dropped'
               ? t('activityDropped')
               : t('activityUnread');
-  const when = (seconds: number) => stamp(seconds * 1000, timeZone);
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
 
   const exportRows = () => {
     const blob = new Blob([activityCsv(visible, statusWords)], { type: 'text/csv' });

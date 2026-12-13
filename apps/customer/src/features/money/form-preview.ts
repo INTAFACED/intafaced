@@ -1,7 +1,6 @@
 import { displayPlaces, estimateDays, estimateInterest } from './interest-estimate';
 import { formPreviewCopy } from './form-preview-copy';
 import type { Holding } from './client';
-import { dayDate, utcDay } from '../../shared/time';
 
 type Row = [string, string];
 type Format = (value: string, asset: string) => string;
@@ -17,7 +16,7 @@ export type EarnPool = { name: string; assetId: string; kind: 'flexible' | 'fixe
 
 export function maturityDate(termDays: number, now: Date): string {
   const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + termDays));
-  return dayDate(utcDay(at), undefined, now.getTime(), { year: true });
+  return at.toISOString().slice(0, 10);
 }
 
 function estimateRows(

@@ -1,4 +1,4 @@
-import { dayDate, monthLong, utcDay, yearOf } from '../../../shared/time';
+import { dateTimeFormatter, displayLocale } from '@intafaced/i18n/display';
 import { dec, roundScaled, SCALE, str, times } from '../../../data/decimal';
 import { num } from '../../../data';
 import type { ApiResult } from '../../../shared/api';
@@ -93,11 +93,14 @@ export function useArrival() {
 export const methodNames = (methods: readonly MethodSchema[]): Map<string, string> =>
   new Map(methods.map((method) => [method.methodId, method.label]));
 
-export const shortDay = (at: string): string => dayDate(at);
-const fullDay = (at: Date) => dayDate(at, 'UTC', Date.now(), { year: true });
-const longDay = (at: Date) => `${at.getUTCDate()} ${monthLong(at, 'UTC')} ${yearOf(at, 'UTC')}`;
+const DAY = { day: 'numeric', month: 'short' } as const;
+const dayLocale = () => (displayLocale() === 'en' ? 'en-GB' : undefined);
+export const shortDay = (at: string): string => dateTimeFormatter(DAY, dayLocale()).format(new Date(at));
+const fullDay = (at: Date, month: 'short' | 'long' = 'short') =>
+  dateTimeFormatter({ day: 'numeric', month, year: 'numeric', timeZone: 'UTC' }, dayLocale()).format(at);
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const isoDay = (at: Date) => at.toISOString().slice(0, 10);
 const plain = (text: string) => text.trim().toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ');
 
 export const dayText = (iso: string): string => fullDay(new Date(`${iso}T00:00:00.000Z`));
@@ -106,7 +109,7 @@ export function readDay(text: string): string | null {
   const iso = ISO_DAY.exec(text.trim());
   if (iso) {
     const at = new Date(`${iso[0]}T00:00:00.000Z`);
-    return Number.isFinite(at.getTime()) && utcDay(at) === iso[0] ? iso[0] : null;
+    return Number.isFinite(at.getTime()) && isoDay(at) === iso[0] ? iso[0] : null;
   }
   const asked = plain(text);
   const day = /^\d{1,2}/.exec(asked);
@@ -114,7 +117,7 @@ export function readDay(text: string): string | null {
   if (!day || !year) return null;
   for (let month = 0; month < 12; month++) {
     const at = new Date(Date.UTC(Number(year[0]), month, Number(day[0])));
-    if (at.getUTCMonth() === month && [plain(fullDay(at)), plain(longDay(at))].includes(asked.replace(/^0/, ''))) return utcDay(at);
+    if (at.getUTCMonth() === month && [plain(fullDay(at)), plain(fullDay(at, 'long'))].includes(asked.replace(/^0/, ''))) return isoDay(at);
   }
   return null;
 }

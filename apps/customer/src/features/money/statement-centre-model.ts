@@ -1,9 +1,9 @@
-import { utcDay } from '../../shared/time';
-
 export const STATEMENT_REPORTS = ['statement', 'ledger', 'trades', 'balances'] as const;
 export type StatementReport = (typeof STATEMENT_REPORTS)[number];
 
-export { utcDay };
+export function utcDay(at: Date): string {
+  return at.toISOString().slice(0, 10);
+}
 
 export function last30Days(now: Date): { from: string; to: string } {
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 29));

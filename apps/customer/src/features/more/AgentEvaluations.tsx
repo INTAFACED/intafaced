@@ -13,7 +13,7 @@ import {
   type OwnAgentEvals,
 } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_EVALS_GET, AGENTS_OWN_EVALS_START } from '@intafaced/contracts/agents-own-procedures';
-import { Stamp } from '../../shared/Stamp';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type RequestKeys = { visit: string; presses: number; pending: string | null };
 
@@ -269,9 +269,7 @@ function Evaluations({
       >
         {evals.runs.map((run) => (
           <tr key={run.id}>
-            <td>
-              <Stamp at={run.createdAt} />
-            </td>
+            <td>{localeDateTime(new Date(run.createdAt))}</td>
             <td>{run.cases}</td>
             <td>{run.repeats}</td>
             <td>{run.threshold}%</td>

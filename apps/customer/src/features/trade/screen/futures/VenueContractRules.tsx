@@ -7,11 +7,12 @@ import { venueSelfTrade } from '../desk/venue-desk';
 import { useApi } from '../../../session';
 import { readRateCosts } from '../../../developers';
 import { usePreferences } from '../../../../shared/preferences';
-import { clockTime, stamp } from '../../../../shared/time';
+import { stamp } from '../../../../shared/time';
 import { useResource } from '../../../../shared/resource';
 import { intervalText } from './venue-funding-logic';
 import { percentOf } from './VenueTicket';
 import { stepAt } from '../perps/price-step';
+import { localeTime } from '@intafaced/i18n/display';
 import { Stamp } from '../../../../shared/Stamp';
 
 function builderDeployed(market: VenueMarket): boolean {
@@ -19,7 +20,6 @@ function builderDeployed(market: VenueMarket): boolean {
 }
 
 export function ContractStrip({ market, test }: { market: VenueMarket; test: boolean }) {
-  const { timeZone } = usePreferences();
   const { t } = futuresVenueCopy.useCopy();
   const funding = market.funding.known ? market.funding.value : null;
   return (
@@ -76,7 +76,7 @@ export function ContractStrip({ market, test }: { market: VenueMarket; test: boo
                 </span>{' '}
                 {t('Funding next')}{' '}
                 <time dateTime={funding.nextFundingAt} data-testid="venue-funding-next">
-                  {clockTime(funding.nextFundingAt, timeZone)}
+                  {localeTime(new Date(funding.nextFundingAt), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}
                 </time>
               </>
             ) : (

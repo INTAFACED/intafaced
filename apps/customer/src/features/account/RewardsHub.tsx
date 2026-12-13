@@ -8,19 +8,27 @@ import { RecordTable } from '../../shared/record/record-parts';
 import { rewardsHubCopy } from './rewards-hub-copy';
 import { timeLeft } from './time-left';
 import { CAMPAIGNS_REWARDS_MINE } from '@intafaced/contracts/campaigns-rewards-procedures';
-import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 function useFormat() {
   const { renderedLocale } = rewardsHubCopy.useCopy();
-  const { timeZone } = usePreferences();
-  return useMemo(
-    () => ({
-      when: (isoTime: string) => stamp(isoTime, timeZone),
+  return useMemo(() => {
+    const time = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
+    return {
+      when: (isoTime: string) => time.format(new Date(isoTime)),
       left: (seconds: number) => timeLeft(seconds, renderedLocale),
-    }),
-    [renderedLocale, timeZone],
-  );
+    };
+  }, [renderedLocale]);
 }
 
 export function RewardsHub() {
