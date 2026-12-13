@@ -149,7 +149,7 @@ describe('TwapEngine.whenSaved (#7219)', () => {
     });
     const parent = engine.create(USER, baseInput(), LOT);
     const ticking = engine.tick(parent.id);
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise<void>((r) => setImmediate(r));
     expect(landed).toEqual([]);
     let done = false;
     const waiting = engine.whenSaved(parent.id).then(() => (done = true));

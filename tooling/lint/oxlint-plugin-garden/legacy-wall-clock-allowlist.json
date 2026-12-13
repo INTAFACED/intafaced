@@ -28,7 +28,7 @@
   "apps/customer/src/features/public/code-sign-in-passkey.test.tsx": 1,
   "apps/customer/src/features/session/session-restore.test.ts": 6,
   "apps/customer/src/features/session/subaccount-refresh.property.test.ts": 1,
-  "apps/customer/src/features/trade/risk/risk.render.test.tsx": 2,
+  "apps/customer/src/features/trade/risk/risk.render.test.tsx": 1,
   "apps/customer/src/features/trade/screen/buy/venue-buy.render.test.tsx": 3,
   "apps/customer/src/features/trade/screen/convert/OtcConvert.render.test.tsx": 1,
   "apps/customer/src/features/trade/screen/convert/VenueConvert.stale-quote.test.tsx": 1,
