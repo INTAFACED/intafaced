@@ -29,7 +29,7 @@
   border: 0;
   border-radius: var(--app-r-field);
   background: var(--app-e0);
-  box-shadow: var(--app-e-sunk);
+  box-shadow: var(--app-e-field);
   cursor: pointer;
   white-space: nowrap;
   font-size: var(--app-t-label);
@@ -44,7 +44,7 @@
   color: var(--app-text-3);
 }
 .app-pick:hover {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-2);
+  box-shadow: var(--app-e-field-hover);
 }
 .app-filters {
   display: flex;
@@ -62,7 +62,7 @@
 .app-searchrow .app-search,
 .app-filters .app-search {
   background: var(--app-e0);
-  box-shadow: var(--app-e-sunk);
+  box-shadow: var(--app-e-field);
 }
 .app-search--w220 {
   flex: none;
@@ -1029,7 +1029,7 @@
 }
 .app-filters > .app-actsearch {
   background: var(--app-e1);
-  box-shadow: var(--app-hair-inset);
+  box-shadow: var(--app-e-field);
 }
 .app-actsearch input:focus-visible {
   outline: none;
