@@ -7,7 +7,9 @@ export type KeyProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'
   onPress?: () => void;
   'data-testid'?: string;
 } & (
-    { variant: 'lime'; wide?: 'money-last-step' } | { variant: 'grey'; wide?: 'receipt-back' } | { variant: 'line' | 'quiet'; wide?: never }
+    | { variant: 'lime'; wide?: 'money-last-step' }
+    | { variant: 'grey'; wide?: 'receipt-back' }
+    | { variant: 'line' | 'quiet' | 'info' | 'head'; wide?: never }
   );
 
 export function AreaKey({ children, onPress, testId }: { children: ReactNode; onPress: () => void; testId?: string }) {
@@ -18,7 +20,14 @@ export function AreaKey({ children, onPress, testId }: { children: ReactNode; on
   );
 }
 
-const VARIANT = { lime: 'app-key--lime', grey: 'app-key--grey', line: 'app-key--line', quiet: 'app-key--quiet' } as const;
+const VARIANT = {
+  lime: 'app-key--lime',
+  grey: 'app-key--grey',
+  line: 'app-key--line',
+  quiet: 'app-key--quiet',
+  info: 'app-key--quiet app-key--info',
+  head: 'app-key--quiet app-key--head',
+} as const;
 
 export function Key({ variant, wide, children, href, onPress, type = 'button', 'data-testid': testId, ...rest }: KeyProps) {
   const cls = ['app-key', VARIANT[variant], wide ? 'app-key--wide' : ''].filter(Boolean).join(' ');

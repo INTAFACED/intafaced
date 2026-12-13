@@ -1,6 +1,5 @@
 import { useId, useMemo, useState } from 'react';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
-import { isVerifyFirst } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
@@ -46,6 +45,12 @@ import { localeDateTime } from '@intafaced/i18n/display';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime } from './clock';
 import { RefusalReference } from '../../../shared/refusal-reference';
+import { classifyRefusal, refusalCopy } from './deps';
+
+function VerifyAction({ code }: { code: string | undefined }) {
+  const action = code && classifyRefusal(code) === 'verify' ? refusalCopy(code).action : undefined;
+  return action ? <a href={action.href}>{action.label}</a> : null;
+}
 
 type T = ReturnType<typeof payYourselfCopy.useCopy>['t'];
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
@@ -286,18 +291,10 @@ export default function PayYourself({
       <section aria-label={t('payTitle')} data-testid="pay-yourself" className="lt-stack">
         <h2>{t('payTitle')}</h2>
         {!s && summary.failure ? (
-          isVerifyFirst(summary.failure) ? (
-            <p data-testid="pay-yourself-verify">
-              {t('payVerify')}{' '}
-              <a className="lt-link" href="/verification">
-                {t('payVerifyGo')}
-              </a>
-            </p>
-          ) : (
-            <p data-testid="pay-yourself-unread">
-              {t('payUnread')} <RefusalReference code={summary.failure.code ?? summary.failure.reason} />
-            </p>
-          )
+          <p data-testid="pay-yourself-unread">
+            {t('payUnread')} <RefusalReference code={summary.failure.code ?? summary.failure.reason} />
+            <VerifyAction code={summary.failure.code} />
+          </p>
         ) : !s ? (
           <p className="lt-hint">{t('partReading')}</p>
         ) : !payIn ? (
@@ -332,6 +329,7 @@ export default function PayYourself({
             <strong>{refusal.title}</strong>
             <p>{refusal.body}</p>
             {refusal.code ? <RefusalReference code={refusal.code} /> : null}
+            <VerifyAction code={refusal.code} />
           </div>
         ) : null}
         {ask && payIn ? (
