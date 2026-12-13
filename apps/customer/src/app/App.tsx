@@ -16,7 +16,7 @@ import { useWhenSet } from '../shared/outside';
 import { useDocumentTitle } from '../shared/document-title';
 import { betaAddressRedirect, blockedFeatureFor, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
 import { betaRooms } from './beta-volt';
-import type { LegacyArea } from './LegacyRoom';
+import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
 import { shellCopy } from './shell-copy';
@@ -34,13 +34,11 @@ import { matchMoreRoute } from '../features/more/more-room-routes';
 const loadPublic = () => import('../features/public/PublicRoutes').then((m) => ({ default: m.PublicRoutes }));
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
 const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3Shell }));
-const preloadAccountRoutes = () => import('../features/account/AccountRoutes').then((module) => ({ default: module.AccountRoutes }));
 const PublicRoutes = lazyRoom(loadPublic);
 const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
 const ProtocolRoutes = lazyRoom(loadProtocol);
 const Web3Shell = lazyRoom(loadWeb3Shell);
-const LegacyRoom = lazyRoom(() => import('./LegacyRoom').then((m) => ({ default: m.LegacyRoom })));
 const TeamDesk = lazyRoom(() => import('./TeamDesk').then((m) => ({ default: m.TeamDesk })));
 const BetaAccessSync = lazy(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })));
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
@@ -256,12 +254,7 @@ export function App() {
         <Screen path={path} search={search} params={matchPath(room.path, path) ?? {}} />
       </Suspense>
     );
-  } else if (area)
-    body = (
-      <Suspense fallback={fallback}>
-        <LegacyRoom area={area} path={current} />
-      </Suspense>
-    );
+  } else if (area) body = <LegacyRoom area={area} path={current} />;
   else if (room?.area === 'web3')
     body = (
       <Suspense fallback={fallback}>
