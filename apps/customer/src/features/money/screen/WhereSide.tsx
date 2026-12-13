@@ -9,15 +9,17 @@ import { WalletBar } from '../../trade';
 import type { Resource } from '../../../shared/resource';
 import { isHiddenPath } from './deps';
 import { whereCopy } from './where-it-sits-copy';
+import { pendingWithdrawals, type WithdrawalsRead } from './standing-data';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 
 export type DepositsRead = Resource<{ value: readonly VenueDeposit[] }>;
+export type OutRead = { data: WithdrawalsRead | null; failure: unknown };
 
-export function WhereSide({ owner, deposits, t }: { owner: string; deposits: DepositsRead; t: T }) {
+export function WhereSide({ owner, deposits, withdrawals, t }: { owner: string; deposits: DepositsRead; withdrawals: OutRead; t: T }) {
   return (
     <>
-      <MovingNow deposits={deposits} t={t} />
+      <MovingNow deposits={deposits} withdrawals={withdrawals} t={t} />
       <WithdrawTo owner={owner} t={t} />
       <OwnWallet owner={owner} t={t} />
       <Emergency t={t} />
@@ -35,19 +37,24 @@ function stagesOf(labels: readonly [string, string, string], current: number): r
   return [at(0), at(1), at(2)];
 }
 
-function MovingNow({ deposits, t }: { deposits: DepositsRead; t: T }) {
+export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead; withdrawals: OutRead; t: T }) {
   const moving = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status === 'confirming') : [];
+  const outgoing = pendingWithdrawals(withdrawals.data);
+  const outSteps = [t('Moving out signed'), t('Moving out paying'), t('Moving out arrived')] as const;
   const recent = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status !== 'confirming').slice(0, 2) : [];
   const steps = [t('Moving signed'), t('Moving on chain'), t('Moving credited')] as const;
   return (
     <section aria-labelledby="where-moving-title" data-testid="assets-moving">
       <Panel
         title={<span id="where-moving-title">{t('Moving title')}</span>}
-        action={moving.length > 0 ? <StatusWord tone="waiting">{t('Moving pending')}</StatusWord> : undefined}
+        action={moving.length + outgoing.length > 0 ? <StatusWord tone="waiting">{t('Moving pending')}</StatusWord> : undefined}
       >
         {deposits.status === 'loading' ? <p className="app-pline">{t('Moving reading')}</p> : null}
         {deposits.status === 'failed' ? <Fail name={t('Moving unread')} /> : null}
-        {deposits.status === 'ready' && moving.length === 0 ? <p className="app-pline">{t('Moving none')}</p> : null}
+        {withdrawals.data === null && withdrawals.failure && deposits.status !== 'failed' ? <Fail name={t('Moving out unread')} /> : null}
+        {deposits.status === 'ready' && moving.length === 0 && outgoing.length === 0 ? (
+          <p className="app-pline">{t('Moving none')}</p>
+        ) : null}
         {recent.length > 0 ? (
           <Lines
             lines={recent.map((d) => ({
@@ -64,6 +71,16 @@ function MovingNow({ deposits, t }: { deposits: DepositsRead; t: T }) {
             title={`${deposit.amount} ${deposit.asset}`}
             sub={`${t('Moving confirmations')}: ${t('Moving confirmations value', { n: String(deposit.confirmations), of: String(deposit.required) })}`}
             stages={stagesOf(steps, depositStep(deposit))}
+          />
+        </div>
+      ))}
+      {outgoing.map((w) => (
+        <div key={w.nonce} data-testid="assets-moving-out" data-withdrawal-status={w.status}>
+          <ArrivalCard
+            label={t('Moving out of venue')}
+            title={`${w.amount} ${w.asset}`}
+            sub={w.destination ? t('Moving out to', { address: shortAddress(w.destination) }) : undefined}
+            stages={stagesOf(outSteps, 1)}
           />
         </div>
       ))}
