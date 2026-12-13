@@ -481,6 +481,10 @@ export const NOT_GATES = {
     'not a gate: reports live Garden 2.0 metrics (active error-only oxlint rules, warning count, mock-soup count, real-time-wait test count, product useEffect count, written/runner test cases, and legacy allowlist debt) for project-state#4860 and #4594. It judges no change on its own; its tests are garden-score.test.mjs.',
   'workspace-graph.mjs':
     'not a gate: pure-Node workspace reverse-dependency graph and file-exact cross-package read selector for ci-affected.mjs (project-state#4566). Its tests are workspace-graph.test.mjs.',
+  'closure-reuse.mjs':
+    'not a gate: compositional exact-input closure reuse evaluator for ci.yml main pushes (project-state#4566). Its tests are closure-reuse.test.mjs.',
+  'run-targeted-tests.mjs':
+    'not a gate: targeted Vitest runner for interaction/affected tests in ci.yml test-targeted job (project-state#4566).',
 };
 
 function manifestCheck() {
