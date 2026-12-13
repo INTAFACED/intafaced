@@ -15,14 +15,9 @@ import {
   utxoViewSchema,
 } from './schemas.js';
 import type { CustodyUtxoService } from './service.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyUtxoToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyUtxoToTrpcError);
 
 export function createCustodyUtxoRouters(
   founder: ReturnType<typeof founderProcedure>,

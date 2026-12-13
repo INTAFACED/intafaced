@@ -272,7 +272,3 @@ export function getKb(
   }
   return { ...hit };
 }
-
-export function getKbById(id: string, catalog: readonly SupportKbArticle[] = PLATFORM_KB_SPINE): SupportKbArticle | null {
-  return getKb({ id }, catalog);
-}

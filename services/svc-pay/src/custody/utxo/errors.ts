@@ -1,21 +1,7 @@
-import { TRPCError } from '@intafaced/contracts/trpc';
+import type { TRPCError } from '@intafaced/contracts/trpc';
+import { mapPayDomainError, PayDomainError } from '../../namespaces/trpc-domain-error.js';
 
-export type CustodyUtxoErrorCode =
-  | 'rail.crypto'
-  | 'utxo.wallet_not_found'
-  | 'utxo.wallet_has_no_address'
-  | 'utxo.not_found'
-  | 'utxo.not_labellable'
-  | 'utxo.network_unknown'
-  | 'utxo.triggers_unset'
-  | 'utxo.confirmations_unset'
-  | 'utxo.not_due'
-  | 'utxo.nothing_to_consolidate'
-  | 'utxo.intent_differs'
-  | 'utxo.outcome_unknown'
-  | 'utxo.node_failed';
-
-const KIND: Record<CustodyUtxoErrorCode, TRPCError['code']> = {
+const KIND = {
   'rail.crypto': 'SERVICE_UNAVAILABLE',
   'utxo.wallet_not_found': 'NOT_FOUND',
   'utxo.wallet_has_no_address': 'PRECONDITION_FAILED',
@@ -29,22 +15,8 @@ const KIND: Record<CustodyUtxoErrorCode, TRPCError['code']> = {
   'utxo.intent_differs': 'CONFLICT',
   'utxo.outcome_unknown': 'SERVICE_UNAVAILABLE',
   'utxo.node_failed': 'SERVICE_UNAVAILABLE',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-export class CustodyUtxoError extends Error {
-  constructor(
-    readonly code: CustodyUtxoErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'CustodyUtxoError';
-  }
-}
-
-export function custodyUtxoToTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof CustodyUtxoError) {
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}`, cause: error });
-  }
-  return error;
-}
+export type CustodyUtxoErrorCode = keyof typeof KIND;
+export class CustodyUtxoError extends PayDomainError<CustodyUtxoErrorCode> {}
+export const custodyUtxoToTrpcError = mapPayDomainError(CustodyUtxoError, KIND);
