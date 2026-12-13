@@ -1,7 +1,6 @@
 import { MODULE_IDS } from './modules.js';
 
 export { MODULE_IDS };
-export type ModuleIdHonestyId = (typeof MODULE_IDS)[number];
 
 export function moduleIdCatalogBoardCard(): {
   readonly modules: number;

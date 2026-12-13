@@ -254,5 +254,3 @@ export function createMerchantPortalRouter(deps: Parameters<typeof merchantPorta
   const ext = merchantPortalExtensions(deps);
   return router({ merchant: router(ext.merchant), merchantAnalytics: ext.merchantAnalytics });
 }
-
-export type MerchantPortalRouter = ReturnType<typeof createMerchantPortalRouter>;

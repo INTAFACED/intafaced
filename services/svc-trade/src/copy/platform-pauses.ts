@@ -15,7 +15,6 @@ const COPY_BOTS_PAUSE_ACTION = 'trade.copy_bots_pause' as const;
 const COPY_BOTS_RESUME_ACTION = 'trade.copy_bots_resume' as const;
 
 const PAUSABLE_BOT_TYPES = ['grid', 'twap', 'vwap', 'pov', 'chase'] as const;
-export type PausableBotType = (typeof PAUSABLE_BOT_TYPES)[number];
 
 export type PauseScopeKind = 'lead' | 'bot_type' | 'symbol';
 export type PauseOp = 'pause' | 'resume';

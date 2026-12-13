@@ -32,7 +32,7 @@ beforeEach(() => {
   document.body.append(host);
   world.userId = 'u1';
   world.mode = { mode: 'off' };
-  world.positions = { status: 'ready', data: [], asOf: Date.now() };
+  world.positions = { status: 'ready', data: [], asOf: Date.parse('2026-10-20T00:00:00Z') };
   world.feed = {
     ok: true,
     data: {
@@ -66,7 +66,7 @@ async function show() {
     ),
   );
 }
-const wait = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+const flush = () => act(async () => void (await new Promise<void>((resolve) => setImmediate(resolve))));
 const button = (text: string) => [...document.body.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(text));
 
 const order = (id: string, symbol: string, status = 'open') => ({ id, symbol, status, recoveryRequired: false });
@@ -100,7 +100,7 @@ describe('risk control room', () => {
         : { ok: true, data: open };
     };
     await show();
-    await wait();
+    await flush();
     expect(host.textContent).toContain('3 open orders');
     expect(host.textContent).toContain('TEST-A/USDT: 2');
     expect(host.textContent).toContain('TEST-B/USDT: 1');
@@ -111,7 +111,7 @@ describe('risk control room', () => {
       .filter((candidate) => candidate.textContent === 'Cancel all orders')
       .at(-1)!;
     await act(async () => confirm.click());
-    await wait();
+    await flush();
     const deletes = calls.filter((call) => call.method === 'DELETE');
     expect(deletes).toHaveLength(1);
     expect(deletes[0]).toMatchObject({ path: '/orders' });
@@ -123,7 +123,7 @@ describe('risk control room', () => {
     world.mode = { mode: 'checking', retrying: true };
     world.rest = async () => ({ ok: true, data: open });
     await show();
-    await wait();
+    await flush();
     expect(button('Cancel all orders')).toBeDefined();
   });
 
@@ -134,13 +134,13 @@ describe('risk control room', () => {
       return options?.method === 'DELETE' ? { ok: false, reason: 'uncertain', message: 'lost' } : { ok: true, data: open };
     };
     await show();
-    await wait();
+    await flush();
     await act(async () => button('Cancel all orders')!.click());
     const confirm = [...document.body.querySelectorAll('button')]
       .filter((candidate) => candidate.textContent === 'Cancel all orders')
       .at(-1)!;
     await act(async () => confirm.click());
-    await wait();
+    await flush();
     expect(calls.filter((call) => call.startsWith('DELETE'))).toHaveLength(1);
     expect(document.body.textContent).toContain('We could not confirm the result. Nothing was sent again.');
     expect(calls.filter((call) => call.startsWith('GET')).length).toBeGreaterThanOrEqual(2);
@@ -154,7 +154,7 @@ describe('risk control room', () => {
       data: [position('p1', 'TEST-PERP-A', 'long', '2'), position('p2', 'TEST-PERP-B', 'short', '5')],
     };
     await show();
-    await wait();
+    await flush();
     expect(host.textContent).toContain('2 open positions');
     expect(host.textContent).toContain('TEST-PERP-A · long · 2');
     expect(host.textContent).toContain('Select at least one position to close.');
@@ -172,7 +172,7 @@ describe('risk control room', () => {
     world.rest = async () => ({ ok: true, data: [] });
     world.positions = { status: 'refused', code: 'trade.futures_disabled' };
     await show();
-    await wait();
+    await flush();
     expect(host.textContent).toContain('Futures are switched off');
     expect(host.textContent).not.toContain('You have no open positions.');
   });
@@ -181,7 +181,7 @@ describe('risk control room', () => {
     world.rest = async () => ({ ok: true, data: [] });
     world.feed = { ok: false, reason: 'unreachable', message: 'offline' };
     await show();
-    await wait();
+    await flush();
     expect(host.textContent).toContain('This is not an all-clear.');
     expect(host.textContent).toContain('risk.incident_feed_unset');
     expect(host.textContent).not.toContain('The status feed lists no open incident.');

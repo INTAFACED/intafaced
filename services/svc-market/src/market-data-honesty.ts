@@ -15,8 +15,6 @@ export type QuoteKind = 'native_executable' | 'implied' | 'synthetic' | 'indicat
 const NON_NATIVE_KINDS: ReadonlySet<QuoteKind> = new Set(['implied', 'synthetic', 'indicative']);
 const REFERENCE_KINDS: ReadonlySet<QuoteKind> = new Set(['index', 'mark']);
 
-export type MarketDataHonesty = ReturnType<typeof describeMarketDataHonesty>;
-
 export function describeMarketDataHonesty() {
   return {
     servedCeiling: MARKET_DATA_CEILING,

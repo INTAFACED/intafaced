@@ -1,0 +1,13 @@
+# P2pEscrowLifecycle model
+
+TLC model of P2P escrow state transitions, buyer/seller cancel guards, concurrent seller confirmation vs dispute opening, and moderator resolution.
+
+## What it covers
+
+| Step                                                                 | Code                                                                                                                                                                                                                                                                                |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LockEscrow`                                                         | `P2pService` `ensureEscrowed` (`services/svc-p2p/src/p2p-service.ts`), `advanceToEscrowed` (`services/svc-p2p/src/p2p-service.ts`)                                                                                                                                                  |
+| `BuyerMarkFiatSent`                                                  | `P2pService` `markFiatSent` (`services/svc-p2p/src/p2p-service.ts`), `assertTransition` (`services/svc-p2p/src/state.ts`)                                                                                                                                                           |
+| `CancelBeforePaid`                                                   | `P2pService` `cancelTrade` (`services/svc-p2p/src/p2p-service.ts`), `unwind` (`services/svc-p2p/src/p2p-service.ts`)                                                                                                                                                                |
+| `SellerConfirmRead`, `SellerConfirmCommit`                           | `P2pService` `confirmFiatReceived` (`services/svc-p2p/src/p2p-service.ts`), `releaseForSeller` (`services/svc-p2p/src/p2p-service.ts`), `recordDecision` (`services/svc-p2p/src/p2p-service.ts`), `p2p_trades_disputed_needs_ruling` (`services/svc-p2p/drizzle/0000_p2p_init.sql`) |
+| `OpenDispute`, `ModeratorResolveToBuyer`, `ModeratorResolveToSeller` | `P2pService` `openDispute` (`services/svc-p2p/src/p2p-service.ts`), `resolveDispute` (`services/svc-p2p/src/p2p-service.ts`)                                                                                                                                                        |

@@ -71,4 +71,3 @@ export function createWithdrawalLimitsRouter(deps: WithdrawalLimitsRouterDeps) {
       .mutation(({ ctx, input }) => wrap(() => service.change(actorOf(ctx), input))),
   });
 }
-export type WithdrawalLimitsRouter = ReturnType<typeof createWithdrawalLimitsRouter>;

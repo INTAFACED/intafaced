@@ -39,10 +39,10 @@ run_tlc() {
 }
 
 run() {
-  local name="$1" skip_flag="$2" expect="$3" d="$work/$1"
+  local name="$1" s_key="$2" s_sess="$3" s_frz="$4" s_exp="$5" expect="$6" d="$work/$1"
   mkdir -p "$d"
   cp "$here/SessionApiKeyRevocation.tla" "$d/SessionApiKeyRevocation.tla"
-  printf 'SPECIFICATION Spec\nCONSTANTS\n  SkipLiveRevokeCheck = %s\nINVARIANTS\n  RevokedKeyNeverAuthorizes\n  RevokedSessionNeverAuthorizes\n  FrozenAccountNeverAuthorizesMutation\n  ExpiredKeyNeverAuthorizes\nCHECK_DEADLOCK FALSE\n' "$skip_flag" > "$d/SessionApiKeyRevocation.cfg"
+  printf 'SPECIFICATION Spec\nCONSTANTS\n  SkipLiveRevokeCheck = %s\n  SkipSessionRevokeCheck = %s\n  SkipFreezeCheck = %s\n  SkipExpireCheck = %s\nINVARIANTS\n  RevokedKeyNeverAuthorizes\n  RevokedSessionNeverAuthorizes\n  FrozenAccountNeverAuthorizesMutation\n  ExpiredKeyNeverAuthorizes\nCHECK_DEADLOCK FALSE\n' "$s_key" "$s_sess" "$s_frz" "$s_exp" > "$d/SessionApiKeyRevocation.cfg"
   local status=0
   run_tlc "$d" SessionApiKeyRevocation.cfg SessionApiKeyRevocation.tla || status=$?
   case "$status" in 0 | 11 | 12 | 13) ;; *) echo "COULD NOT CHECK $name: TLC exit $status"; tail -n 40 "$d/out.txt"; couldnt=1; return ;; esac
@@ -56,8 +56,11 @@ run() {
   fi
 }
 
-run code-live-revoke-check FALSE pass
-run broken-skip-live-revoke-check TRUE RevokedKeyNeverAuthorizes
+run code-all-guards                FALSE FALSE FALSE FALSE pass
+run broken-skip-live-revoke-check  TRUE  FALSE FALSE FALSE RevokedKeyNeverAuthorizes
+run broken-skip-session-revoke     FALSE TRUE  FALSE FALSE RevokedSessionNeverAuthorizes
+run broken-skip-freeze-check       FALSE FALSE TRUE  FALSE FrozenAccountNeverAuthorizesMutation
+run broken-skip-expire-check       FALSE FALSE FALSE TRUE  ExpiredKeyNeverAuthorizes
 
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi
 exit "$failed"

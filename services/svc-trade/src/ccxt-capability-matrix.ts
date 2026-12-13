@@ -545,7 +545,3 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
 export function refuseArmById(id: string): CcxtRefuseArm | undefined {
   return CCXT_REFUSE_ARMS.find((a) => a.id === id);
 }
-
-const CCXT_LEVERAGE_REFUSE_IDS = ['setMarginMode'] as const;
-
-export type CcxtLeverageRefuseId = (typeof CCXT_LEVERAGE_REFUSE_IDS)[number];

@@ -177,8 +177,8 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
     card(page)
       .locator('dl > div')
       .filter({ has: page.getByText(label, { exact: true }) });
-  await expect(fact('Key kept at')).toHaveText(`Key kept at${PROVIDER}TEST`);
-  await expect(fact('Key kept at').locator('[data-embedded-provider]')).toHaveText(PROVIDER);
+  await expect(fact('Kept at')).toHaveText(`Kept at${PROVIDER}TEST`);
+  await expect(fact('Kept at').locator('[data-embedded-provider]')).toHaveText(PROVIDER);
   await expect(fact('Who can sign')).toHaveText('Who can signOnly you, after your passkey');
   await expect(fact('Who can sign')).toBeVisible();
   await expect(create(page)).toBeEnabled();

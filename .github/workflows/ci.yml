@@ -954,15 +954,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: ${{ startsWith(github.event.pull_request.head.ref, 'revert/auto-') && 0 || 1 }}
-          filter: blob:none
+          fetch-depth: ${{ startsWith(github.event.pull_request.head.ref, 'revert/auto-') && '0' || '1' }}
+          filter: ${{ startsWith(github.event.pull_request.head.ref, 'revert/auto-') && 'blob:none' || '' }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
-      - uses: ./.github/actions/journey-runner
+      - name: Stack paths and pnpm next to node
+        run: |
+          {
+            echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state"
+            echo "LOCAL_STACK_NATS_BIN=$RUNNER_TEMP/nats-server"
+          } >> "$GITHUB_ENV"
+          ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
+      - name: Get a nats-server binary
+        uses: ./.github/actions/nats-server
+        with:
+          path: ${{ runner.temp }}/nats-server
       - name: Install the pull request's stack and take main's bench
         run: |
           set -euo pipefail
@@ -996,7 +1006,14 @@ jobs:
         timeout-minutes: 15
         uses: ./.github/actions/browser
       - name: Start the pull request's stack (TEST funds only)
-        run: node tooling/scripts/local-test-stack.mjs start verify launch
+        run: |
+          set -euo pipefail
+          VITE_TEAM_URL=https://127.0.0.1:3143 INTAFACED_SOURCEMAP=hidden pnpm exec turbo run build --filter=@intafaced/customer --output-logs=errors-only
+          node tooling/scripts/local-test-stack.mjs customer-dist "$PWD/apps/customer/dist"
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          node tooling/scripts/local-test-gates.mjs futures
+          node tooling/scripts/local-test-gates.mjs charts
+          node tooling/scripts/local-test-gates.mjs assets
       - name: Phone desk cold ceiling (rules from main)
         run: |
           guard=tooling/ci/phone-cold.mjs

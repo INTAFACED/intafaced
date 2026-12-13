@@ -310,7 +310,7 @@ describe('Original storage and asynchronous admission', () => {
     });
     let reviewCurrent = true;
     const pending = f.refund.submit(input, () => reviewCurrent, current);
-    while (!f.state.gets.includes('merchant.me')) await new Promise((resolve) => setTimeout(resolve, 0));
+    while (!f.state.gets.includes('merchant.me')) await new Promise<void>((resolve) => setImmediate(resolve));
     reviewCurrent = false;
     expect(await f.create().restore(paymentId, current)).toMatchObject({ ok: true });
     release();
@@ -381,7 +381,7 @@ describe('Original storage and asynchronous admission', () => {
       release = resolve;
     });
     const pending = f.refund.checkOriginal(paymentId, current);
-    while (!f.state.gets.includes('payment.history')) await new Promise((resolve) => setTimeout(resolve, 0));
+    while (!f.state.gets.includes('payment.history')) await new Promise<void>((resolve) => setImmediate(resolve));
     expect(await f.create().submit({ ...input, refundId: 'replacement' }, current, current)).toMatchObject({ ok: false });
     expect(f.state.posts).toEqual([]);
     release();
@@ -396,7 +396,7 @@ describe('Original storage and asynchronous admission', () => {
       release = resolve;
     });
     const pending = f.refund.checkOriginal(paymentId, current);
-    while (!f.state.gets.includes('payment.history')) await new Promise((resolve) => setTimeout(resolve, 0));
+    while (!f.state.gets.includes('payment.history')) await new Promise<void>((resolve) => setImmediate(resolve));
     const replacement = JSON.stringify({ status: 'uncertain', reference: 'replacement-original' });
     f.d.values.set(operationKey, replacement);
     release();
@@ -415,7 +415,7 @@ describe('Original storage and asynchronous admission', () => {
       release = resolve;
     });
     const pending = f.refund.checkOriginal(paymentId, current);
-    while (!f.state.gets.includes('payment.history')) await new Promise((resolve) => setTimeout(resolve, 0));
+    while (!f.state.gets.includes('payment.history')) await new Promise<void>((resolve) => setImmediate(resolve));
     f.state.current = false;
     release();
     expect(await pending).toMatchObject({ ok: false, reason: 'aborted' });

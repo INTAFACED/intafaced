@@ -44,6 +44,7 @@
     "verify": "node tooling/ci/verify.mjs",
     "verify:cdp": "node tooling/verify/control-intafaced.mjs",
     "verify:map": "node tooling/verify/generate-feature-map.mjs",
+    "verify:screens": "node tooling/verify/control-intafaced.mjs --checkout verify-screens",
     "verify:verdict": "node tooling/ci/infra-verdict.mjs",
     "gate": "node tooling/ci/dod-gate.mjs",
     "scan:brand": "node tooling/ci/brand-scan.mjs",
