@@ -319,25 +319,24 @@
 </label>
 </li>
 <li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">Ask me to confirm before sending</span>
-<span class="app-row__sub">Always on. Every order shows its summary first.</span>
-</span>
-<span class="app-fixedon">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-</path>
-</svg>On</span>
-</div>
-</li>
-<li>
 <label class="app-row app-row--plain app-row--one" for="_r_9_">
 <span class="app-row__main">
-<span class="app-row__name" id="_r_9_-name">Ask me to confirm before cancelling</span>
+<span class="app-row__name" id="_r_9_-name">Ask me to confirm before sending</span>
 </span>
 <span class="app-switchbox">
 <input id="_r_9_" class="app-choice__in" aria-labelledby="_r_9_-name" type="checkbox" checked="">
+<span class="app-switch" aria-hidden="true">
+</span>
+</span>
+</label>
+</li>
+<li>
+<label class="app-row app-row--plain app-row--one" for="_r_10_">
+<span class="app-row__main">
+<span class="app-row__name" id="_r_10_-name">Ask me to confirm before cancelling</span>
+</span>
+<span class="app-switchbox">
+<input id="_r_10_" class="app-choice__in" aria-labelledby="_r_10_-name" type="checkbox" checked="">
 <span class="app-switch" aria-hidden="true">
 </span>
 </span>
@@ -348,11 +347,7 @@
 <section class="app-panel" id="settings-ways">
 <div class="app-panel__head">
 <h2 class="app-head">Notifications</h2>
-<a class="app-link" href="/notifications?view=settings">By category<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
+<a class="app-link" href="/notifications?view=settings">By category</a>
 </div>
 <ul class="app-rows">
 <li>
@@ -375,7 +370,7 @@
 </div>
 </li>
 <li>
-<label class="app-row app-row--plain" for="_r_10_">
+<label class="app-row app-row--plain" for="_r_11_">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
@@ -383,11 +378,11 @@
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name" id="_r_10_-name">Email</span>
-<span class="app-row__sub" id="_r_10_-sub">test-friend@local.test</span>
+<span class="app-row__name" id="_r_11_-name">Email</span>
+<span class="app-row__sub" id="_r_11_-sub">test-friend@local.test</span>
 </span>
 <span class="app-switchbox">
-<input id="_r_10_" class="app-choice__in" aria-label="Send me updates by Email" aria-describedby="_r_10_-sub" type="checkbox" checked="">
+<input id="_r_11_" class="app-choice__in" aria-label="Send me updates by Email" aria-describedby="_r_11_-sub" type="checkbox" checked="">
 <span class="app-switch" aria-hidden="true">
 </span>
 </span>
@@ -423,7 +418,7 @@
 </div>
 </li>
 </ul>
-<p class="app-pline">Urgent alerts, such as a liquidation, are sent even when a way of reaching you is paused.</p>
+<p class="app-pline">Urgent alerts, such as a liquidation, are sent even when a way is paused.</p>
 </section>
 </div>
 </div>

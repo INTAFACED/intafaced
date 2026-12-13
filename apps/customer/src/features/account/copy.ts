@@ -187,8 +187,6 @@ const messages = {
   'view.show.old.fills': 'Show old fills',
   'view.trading.preferences': 'Trading preferences',
   'view.confirm.before.send': 'Ask me to confirm before sending',
-  'view.confirm.before.send.always': 'Always on. Every order shows its summary first.',
-  'view.fixed.on': 'On',
   'view.confirm.before.cancel': 'Ask me to confirm before cancelling',
   'view.an.authoritative.price.fee.and.funds.review':
     'Before you send, you see the price and an estimated fee. The final amount can differ.',
@@ -461,8 +459,6 @@ const es = {
   'view.show.old.fills': 'Mostrar ejecuciones anteriores',
   'view.trading.preferences': 'Preferencias de trading',
   'view.confirm.before.send': 'Confirmar antes de enviar',
-  'view.confirm.before.send.always': 'Siempre activado. Cada orden muestra su resumen primero.',
-  'view.fixed.on': 'Activado',
   'view.confirm.before.cancel': 'Confirmar antes de cancelar',
   'view.an.authoritative.price.fee.and.funds.review':
     'Siempre se requiere una revisión del precio, las comisiones y los fondos de la fuente oficial. Una solicitud incierta queda bloqueada hasta verificar su resultado.',
@@ -735,8 +731,6 @@ const fr = {
   'view.show.old.fills': 'Afficher les exécutions passées',
   'view.trading.preferences': 'Préférences de trading',
   'view.confirm.before.send': 'Confirmer avant l’envoi',
-  'view.confirm.before.send.always': 'Toujours activé. Chaque ordre affiche d’abord son récapitulatif.',
-  'view.fixed.on': 'Activé',
   'view.confirm.before.cancel': 'Confirmer avant l’annulation',
   'view.an.authoritative.price.fee.and.funds.review':
     'Une vérification du prix, des frais et des fonds provenant de la source officielle reste obligatoire. Une demande incertaine reste bloquée jusqu’à la vérification de son résultat.',

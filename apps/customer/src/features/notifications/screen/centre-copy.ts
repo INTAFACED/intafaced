@@ -34,6 +34,7 @@ export const centreCopy = defineCopy('notifications-centre', {
   loadFailed: 'Could not load your preferences.',
   tryAgain: 'Try again',
   urgentNote: 'Urgent alerts, such as a liquidation, are sent even when a way of reaching you is paused.',
+  waysUrgentNote: 'Urgent alerts, such as a liquidation, are sent even when a way is paused.',
   addressOnFile: 'Address on file',
   confirmed: 'Confirmed',
   notConfirmed: 'Not confirmed',

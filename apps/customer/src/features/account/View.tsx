@@ -1,22 +1,6 @@
 import { copy, t as copyText, Text } from './copy';
 import { useMemo, useState } from 'react';
-import {
-  Banner,
-  Col,
-  EndRow,
-  FixedOn,
-  Grid,
-  Icon,
-  Key,
-  OptRow,
-  PageHead,
-  Panel,
-  PickRow,
-  Row,
-  Rows,
-  Seg,
-  SwitchRow,
-} from '@intafaced/ui/app';
+import { Banner, Col, Grid, Icon, Key, OptRow, PageHead, Panel, PickRow, Row, Rows, Seg, SwitchRow } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -87,6 +71,7 @@ export function View() {
   const accountStatus = useAccountViewStatus();
   const observation = usePreferenceObservation();
   const scheme = useResolvedTheme(preferences.theme);
+  const [sendStaysOn, setSendStaysOn] = useState(false);
   const [quick, setQuick] = useState(() => typeof location !== 'undefined' && location.hash === '#quick');
   const [saved, setSaved] = useState<{
     persistence: PreferencePersistence;
@@ -291,17 +276,18 @@ export function View() {
                   checked={preferences.showFills}
                   onChange={(showFills) => save({ showFills })}
                 />
-                <EndRow
-                  name={copyText('view.confirm.before.send')}
-                  sub={copyText('view.confirm.before.send.always')}
-                  end={<FixedOn words={copyText('view.fixed.on')} />}
-                />
+                <SwitchRow name={copyText('view.confirm.before.send')} checked onChange={() => setSendStaysOn(true)} />
                 <SwitchRow
                   name={copyText('view.confirm.before.cancel')}
                   checked={preferences.confirmCancel}
                   onChange={(confirmCancel) => save({ confirmCancel })}
                 />
               </Rows>
+              {sendStaysOn && (
+                <p role="status" className="app-pline" data-testid="view-confirm-send-stays">
+                  {tradingCopy.t('summaryLocked')}
+                </p>
+              )}
             </Panel>
             <SettingsWays title={copyText('view.notifications')} />
           </Col>
