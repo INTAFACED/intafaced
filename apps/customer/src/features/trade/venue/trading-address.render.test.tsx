@@ -104,7 +104,23 @@ const STATUS: VenueUp = {
   builder: null,
 };
 const run: RunAction = () => new Promise(() => undefined);
-const positionsPanel = () => <AllVenuesPositions status={STATUS} run={run} />;
+const positionsPanel = () => (
+  <TestVenueProvider
+    api={{
+      positions: async (_owner: string, _signal: AbortSignal, at?: { venueId?: string }) => positionsAsked(at),
+      fills: async () => ({ ok: true, data: { venueId: '', value: [], asOf: '2026-12-01T00:00:00.000Z' } }),
+    }}
+  >
+    <TestSessionProvider
+      value={{
+        userId: 'u-1',
+        api: { call: () => new Promise(() => undefined) },
+      }}
+    >
+      <AllVenuesPositions status={STATUS} run={run} />
+    </TestSessionProvider>
+  </TestVenueProvider>
+);
 
 describe('read-only venue rooms: one trading wallet hook (connected, else made INTAFACED wallet)', () => {
   it('the Positions panel (All venues) reads positions for a made wallet connected on another network', () => {

@@ -671,15 +671,23 @@ describe('ProtectDialog reading back a trigger order the venue gave no definite 
   });
 
   const dialog = () => (
-    <ProtectDialog
-      market={MARKET}
-      position={POSITION}
-      side="long"
-      owner={OWNER}
-      venueName="TEST Venue"
-      run={vi.fn()}
-      onClose={() => undefined}
-    />
+    <TestVenueProvider
+      read={() => ({
+        data: { protections: mockProtections.list },
+        failure: null,
+        reload: reloadProtections,
+      })}
+    >
+      <ProtectDialog
+        market={MARKET}
+        position={POSITION}
+        side="long"
+        owner={OWNER}
+        venueName="TEST Venue"
+        run={vi.fn()}
+        onClose={() => undefined}
+      />
+    </TestVenueProvider>
   );
 
   async function armUnanswered() {
