@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 
 const text = z.string().min(1);
 
@@ -23,10 +23,12 @@ export const WS_SBE_CONSUMERS = defineProcedure({
     unauthenticated: 'UNAUTHORIZED',
     forbidden: 'FORBIDDEN',
   },
+  input: NO_INPUT,
   output: z.object({
     service: z.literal('svc-ws'),
     codecLinked: z.boolean(),
     consumers: z.array(sbeConsumerSchema),
     asOf: text,
   }),
+  samples: [{ verdict: 'accept' }],
 });

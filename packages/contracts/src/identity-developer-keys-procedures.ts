@@ -23,7 +23,7 @@ import {
   eachKeyOnce,
   type ApiKeyRecord,
 } from './api-keys.js';
-import { defineProcedure, type RefusalStatus } from './procedure.js';
+import { defineProcedure, NO_INPUT, type RefusalStatus } from './procedure.js';
 
 export const DEVELOPER_KEY_REFUSALS = {
   'auth.scope_empty': 'BAD_REQUEST',
@@ -70,7 +70,7 @@ export const DEVELOPER_TEAM_REFUSAL_STATUS = {
 
 const LEAK_REFUSALS = { 'operator.denied': 'FORBIDDEN', 'mfa.required': 'FORBIDDEN' } as const satisfies Record<string, RefusalStatus>;
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'identity:read' } as const;
 const WRITE = { caller: 'scope', scope: 'identity:write' } as const;
 const COMPLIANCE = { caller: 'scope', scope: 'admin:compliance' } as const;
@@ -97,6 +97,7 @@ export const IDENTITY_DEVELOPER_KEYS_LIST = defineProcedure({
   kind: 'query',
   path: 'developerKeys.list',
   access: READ,
+  refusals: {},
   input: apiKeyListInputSchema,
   output: apiKeyListOutputSchema,
   accept: {
@@ -212,6 +213,7 @@ export const IDENTITY_DEVELOPER_KEYS_ROTATION_REQUEST = defineProcedure({
   kind: 'query',
   path: 'developerKeys.rotationRequest',
   access: READ,
+  refusals: {},
   input: z.object({ keyId: z.string().uuid() }),
   output: z.object({
     request: z.object({ requestId: z.string(), keyId: z.string(), overlapSeconds: z.number().int(), createdAt: z.string() }).nullable(),
@@ -228,7 +230,10 @@ export const IDENTITY_DEVELOPER_KEYS_SCOPES = defineProcedure({
   kind: 'query',
   path: 'developerKeys.scopes',
   access: READ,
+  refusals: {},
+  input: NO_INPUT,
   output: apiKeyScopesOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_DEVELOPER_KEYS_APPROVALS = defineProcedure({
@@ -237,6 +242,7 @@ export const IDENTITY_DEVELOPER_KEYS_APPROVALS = defineProcedure({
   kind: 'query',
   path: 'developerKeys.approvals',
   access: READ,
+  refusals: {},
   input: agentKeyApprovalListInputSchema,
   output: agentKeyApprovalListOutputSchema,
   samples: [
@@ -267,6 +273,7 @@ export const IDENTITY_DEVELOPER_KEYS_RECORD_CALL = defineProcedure({
   kind: 'mutation',
   path: 'developerKeys.recordCall',
   access: EDGE,
+  refusals: {},
   checks: { exactInstant: { at: 'input.at', says: EXACT_INSTANT_SAYS } },
   input: apiKeyCallRecordInputSchema,
   output: apiKeyCallRecordOutputSchema,

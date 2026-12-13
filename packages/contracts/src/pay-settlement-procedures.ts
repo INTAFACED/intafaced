@@ -12,7 +12,7 @@ import {
 import { assetIdSchema } from './pay-call-schemas.js';
 import { payPayoutLifecycleInputSchema, payPayoutLifecycleSchema } from './pay-portal-reads.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_SETTLEMENT_LIST = defineProcedure({
   ...base,
@@ -20,6 +20,7 @@ export const PAY_SETTLEMENT_LIST = defineProcedure({
   kind: 'query',
   path: 'settlement.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: paySettlementListInputSchema,
   output: payPageSchema(paySettlementDetailViewSchema),
   samples: [
@@ -34,6 +35,7 @@ export const PAY_SETTLEMENT_GET = defineProcedure({
   kind: 'query',
   path: 'settlement.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({ settlementId: z.string().guid() }),
   output: paySettlementDetailViewSchema,
   samples: [
@@ -48,6 +50,7 @@ export const PAY_SETTLEMENT_RELEASE = defineProcedure({
   kind: 'mutation',
   path: 'settlement.release',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({ settlementId: z.string().guid(), reason: z.string().min(1) }),
   output: paySettlementViewSchema,
   samples: [
@@ -62,6 +65,7 @@ export const PAY_SETTLEMENT_LINES = defineProcedure({
   kind: 'query',
   path: 'settlement.lines',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: paySettlementLinesInputSchema,
   output: payPageSchema(paySettlementLineSchema),
   samples: [
@@ -76,6 +80,7 @@ export const PAY_SETTLEMENT_CLEARING = defineProcedure({
   kind: 'query',
   path: 'settlement.clearing',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({ merchantId: z.string().guid(), assetId: assetIdSchema.optional() }),
   output: paySettlementClearingSchema,
   samples: [
@@ -90,6 +95,7 @@ export const PAY_SETTLEMENT_LIFECYCLE = defineProcedure({
   kind: 'query',
   path: 'settlement.lifecycle',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: payPayoutLifecycleInputSchema,
   output: payPayoutLifecycleSchema,
   outputChecks: {
@@ -127,6 +133,7 @@ export const PAY_SETTLEMENT_PAYOUT = defineProcedure({
   kind: 'mutation',
   path: 'settlement.payout',
   access: { caller: 'scope', scope: 'pay:payout', module: 'pay' },
+  refusals: {},
   input: z.object({
     settlementId: z.string().guid(),
     railId: z.string().min(1),

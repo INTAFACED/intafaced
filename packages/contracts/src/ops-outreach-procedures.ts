@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   crmRetentionStatusSchema,
   crmRetentionReviewStatusInputSchema,
@@ -60,7 +60,7 @@ import {
   crmOpportunityPageSchema,
 } from './outreach-crm.js';
 
-const base = { service: 'svc-ops', module: 'ops', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 
 export const OPS_OUTREACH_PRIVACY_RETENTION_STATUS = defineProcedure({
   ...base,
@@ -68,7 +68,10 @@ export const OPS_OUTREACH_PRIVACY_RETENTION_STATUS = defineProcedure({
   kind: 'query',
   path: 'outreach.privacyRetentionStatus',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
+  input: NO_INPUT,
   output: crmRetentionStatusSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_OUTREACH_OWNERS = defineProcedure({
@@ -77,6 +80,8 @@ export const OPS_OUTREACH_OWNERS = defineProcedure({
   kind: 'query',
   path: 'outreach.owners',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
+  input: NO_INPUT,
   output: z
     .object({
       ownerUserIds: z.array(z.string().guid()).length(2),
@@ -87,6 +92,7 @@ export const OPS_OUTREACH_OWNERS = defineProcedure({
       ]),
     })
     .strict(),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_OUTREACH_LIST_WORKFLOW_AUDIT = defineProcedure({
@@ -95,6 +101,7 @@ export const OPS_OUTREACH_LIST_WORKFLOW_AUDIT = defineProcedure({
   kind: 'query',
   path: 'outreach.listWorkflowAudit',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmWorkflowAuditListInputSchema,
   output: crmWorkflowAuditPageSchema,
   samples: [
@@ -109,6 +116,7 @@ export const OPS_OUTREACH_LIST_CAMPAIGNS = defineProcedure({
   kind: 'query',
   path: 'outreach.listCampaigns',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmCampaignListInputSchema,
   output: crmCampaignPageSchema,
   samples: [
@@ -123,6 +131,7 @@ export const OPS_OUTREACH_LIST_SOURCE_MAPPINGS = defineProcedure({
   kind: 'query',
   path: 'outreach.listSourceMappings',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmSourceMappingListInputSchema,
   output: crmSourceMappingPageSchema,
   samples: [
@@ -137,6 +146,7 @@ export const OPS_OUTREACH_LIST_TASKS = defineProcedure({
   kind: 'query',
   path: 'outreach.listTasks',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmTaskListInputSchema,
   output: crmTaskPageSchema,
   samples: [
@@ -151,6 +161,7 @@ export const OPS_OUTREACH_LIST_MESSAGES = defineProcedure({
   kind: 'query',
   path: 'outreach.listMessages',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmMessageListInputSchema,
   output: crmMessagePageSchema,
   outputChecks: {
@@ -175,7 +186,10 @@ export const OPS_OUTREACH_DOCUMENT_PROVIDER_STATUS = defineProcedure({
   kind: 'query',
   path: 'outreach.documentProviderStatus',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
+  input: NO_INPUT,
   output: crmDocumentProviderStatusSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_OUTREACH_UPSERT_CAMPAIGN = defineProcedure({
@@ -184,6 +198,7 @@ export const OPS_OUTREACH_UPSERT_CAMPAIGN = defineProcedure({
   kind: 'mutation',
   path: 'outreach.upsertCampaign',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmCampaignWriteInputSchema,
   output: crmCampaignSchema,
   samples: [
@@ -211,6 +226,7 @@ export const OPS_OUTREACH_UPSERT_SOURCE_MAPPING = defineProcedure({
   kind: 'mutation',
   path: 'outreach.upsertSourceMapping',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmSourceMappingWriteInputSchema,
   output: crmSourceMappingSchema,
   samples: [
@@ -236,6 +252,7 @@ export const OPS_OUTREACH_CREATE_TASK = defineProcedure({
   kind: 'mutation',
   path: 'outreach.createTask',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmTaskCreateInputSchema,
   output: crmTaskMutationReceiptSchema,
   outputChecks: {
@@ -268,6 +285,7 @@ export const OPS_OUTREACH_TRANSITION_TASK = defineProcedure({
   kind: 'mutation',
   path: 'outreach.transitionTask',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmTaskTransitionInputSchema,
   output: crmTaskMutationReceiptSchema,
   outputChecks: {
@@ -299,6 +317,7 @@ export const OPS_OUTREACH_RECORD_INTERACTION = defineProcedure({
   kind: 'mutation',
   path: 'outreach.recordInteraction',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmInteractionInputSchema,
   output: crmInteractionReceiptSchema,
   outputChecks: {
@@ -331,6 +350,7 @@ export const OPS_OUTREACH_QUEUE_MESSAGE = defineProcedure({
   kind: 'mutation',
   path: 'outreach.queueMessage',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmQueueMessageInputSchema,
   output: crmQueueMessageReceiptSchema,
   outputChecks: {
@@ -369,6 +389,7 @@ export const OPS_OUTREACH_ASSIGN = defineProcedure({
   kind: 'mutation',
   path: 'outreach.assign',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmAssignmentInputSchema,
   output: crmOpportunitySchema,
   outputChecks: {
@@ -397,6 +418,7 @@ export const OPS_OUTREACH_UPDATE_NEXT_ACTION = defineProcedure({
   kind: 'mutation',
   path: 'outreach.updateNextAction',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmNextActionInputSchema,
   output: crmOpportunitySchema,
   outputChecks: {
@@ -426,6 +448,7 @@ export const OPS_OUTREACH_ADD_NOTE = defineProcedure({
   kind: 'mutation',
   path: 'outreach.addNote',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmNoteInputSchema,
   output: crmActivitySchema,
   samples: [
@@ -443,6 +466,7 @@ export const OPS_OUTREACH_PRIVACY_RETENTION_REVIEW_STATUS = defineProcedure({
   kind: 'query',
   path: 'outreach.privacyRetentionReviewStatus',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmRetentionReviewStatusInputSchema,
   output: crmRetentionReviewSchema.nullable(),
   outputChecks: {
@@ -463,6 +487,7 @@ export const OPS_OUTREACH_PRIVACY_PREVIEW = defineProcedure({
   kind: 'query',
   path: 'outreach.privacyPreview',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmErasurePreviewInputSchema,
   output: crmErasurePreviewSchema,
   samples: [
@@ -477,6 +502,7 @@ export const OPS_OUTREACH_PRIVACY_STATUS = defineProcedure({
   kind: 'query',
   path: 'outreach.privacyStatus',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmErasureStatusInputSchema,
   output: crmErasureStatusSchema,
   outputChecks: {
@@ -497,6 +523,7 @@ export const OPS_OUTREACH_PRIVACY_RETENTION_REVIEW = defineProcedure({
   kind: 'mutation',
   path: 'outreach.privacyRetentionReview',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmRetentionReviewInputSchema,
   output: crmRetentionReviewSchema,
   outputChecks: {
@@ -528,6 +555,7 @@ export const OPS_OUTREACH_PRIVACY_BEGIN = defineProcedure({
   kind: 'mutation',
   path: 'outreach.privacyBegin',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmErasureBeginInputSchema,
   output: crmErasureStatusSchema,
   outputChecks: {
@@ -558,6 +586,7 @@ export const OPS_OUTREACH_PRIVACY_ADVANCE = defineProcedure({
   kind: 'mutation',
   path: 'outreach.privacyAdvance',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmErasureAdvanceInputSchema,
   output: crmErasureStatusSchema,
   outputChecks: {
@@ -581,6 +610,7 @@ export const OPS_OUTREACH_CHANGE_STAGE = defineProcedure({
   kind: 'mutation',
   path: 'outreach.changeStage',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmStageChangeInputSchema,
   checks: { crm_stage_change_input_holds: { at: 'input', says: 'Closing facts must match the stage; Next action must match the stage' } },
   output: crmOpportunitySchema,
@@ -628,6 +658,7 @@ export const OPS_OUTREACH_GET_OPPORTUNITY = defineProcedure({
   kind: 'query',
   path: 'outreach.getOpportunity',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: z.object({ opportunityId: z.string().guid() }).strict(),
   output: crmOpportunityDetailSchema,
   outputChecks: {
@@ -667,6 +698,7 @@ export const OPS_OUTREACH_GET_CONTACT_PROVENANCE = defineProcedure({
   kind: 'query',
   path: 'outreach.getContactProvenance',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmContactProvenanceInputSchema,
   output: crmContactProvenanceSchema.nullable(),
   outputChecks: {
@@ -691,6 +723,7 @@ export const OPS_OUTREACH_LIST_OPPORTUNITIES = defineProcedure({
   kind: 'query',
   path: 'outreach.listOpportunities',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmListInputSchema,
   output: crmOpportunityPageSchema,
   outputChecks: {
@@ -716,6 +749,7 @@ export const OPS_OUTREACH_METRICS = defineProcedure({
   kind: 'query',
   path: 'outreach.metrics',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmMetricsInputSchema,
   checks: { crm_metrics_input_holds: { at: 'input', says: 'Capture interval must be increasing' } },
   output: crmMetricsSchema,
@@ -736,6 +770,7 @@ export const OPS_OUTREACH_LIST_DUPLICATES = defineProcedure({
   kind: 'query',
   path: 'outreach.listDuplicates',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmDuplicateListInputSchema,
   output: crmDuplicatePageSchema,
   outputChecks: { unique_holds: { at: 'output.items[].contact.interests', says: 'Duplicate selections are not allowed' } },
@@ -751,6 +786,7 @@ export const OPS_OUTREACH_MERGE_CONTACTS = defineProcedure({
   kind: 'mutation',
   path: 'outreach.mergeContacts',
   access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
+  refusals: {},
   input: crmMergeInputSchema,
   checks: { crm_merge_input_holds: { at: 'input', says: 'Choose two distinct contacts' } },
   output: crmMergeReceiptSchema,
@@ -790,6 +826,7 @@ export const OPS_OUTREACH_EXPORT_SUBMISSIONS = defineProcedure({
   kind: 'mutation',
   path: 'outreach.exportSubmissions',
   access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
+  refusals: {},
   input: crmExportInputSchema,
   checks: { crm_export_input_holds: { at: 'input', says: 'Capture interval must be increasing' } },
   output: crmExportPageSchema,

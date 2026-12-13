@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
 
-const base = { service: 'svc-notify', module: 'notify', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'notify:read', module: 'notify' } as const;
 const WRITE = { caller: 'scope', scope: 'notify:write', module: 'notify' } as const;
 
@@ -21,7 +21,10 @@ export const NOTIFY_UNREAD_COUNT = defineProcedure({
   kind: 'query',
   path: 'notify.unreadCount',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.object({ count: z.number().int().nonnegative() }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_MARK_READ = defineProcedure({
@@ -30,6 +33,7 @@ export const NOTIFY_MARK_READ = defineProcedure({
   kind: 'mutation',
   path: 'notify.markRead',
   access: WRITE,
+  refusals: refuse(),
   input: z.object({ ids: z.array(z.string().guid()).min(1).max(100) }),
   output: marked,
   samples: [
@@ -44,7 +48,10 @@ export const NOTIFY_MARK_ALL_READ = defineProcedure({
   kind: 'mutation',
   path: 'notify.markAllRead',
   access: WRITE,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: marked,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_PUSH_KEY = defineProcedure({
@@ -53,6 +60,8 @@ export const NOTIFY_PUSH_KEY = defineProcedure({
   kind: 'query',
   path: 'notify.pushKey',
   access: { caller: 'public' },
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.union([
     z.object({ publicKey: z.string(), unsetCode: z.null() }),
     z.object({ publicKey: z.null(), unsetCode: z.literal('notify.push_key_unset') }),
@@ -66,6 +75,7 @@ export const NOTIFY_PUSH_KEY = defineProcedure({
       },
     },
   },
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_CHANNELS = defineProcedure({
@@ -74,6 +84,8 @@ export const NOTIFY_CHANNELS = defineProcedure({
   kind: 'query',
   path: 'notify.channels',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.array(
     z.object({
       channel: NOTIFY_CHANNEL,
@@ -84,6 +96,7 @@ export const NOTIFY_CHANNELS = defineProcedure({
       socket: z.string().nullable(),
     }),
   ),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_TARGETS = defineProcedure({
@@ -92,6 +105,8 @@ export const NOTIFY_TARGETS = defineProcedure({
   kind: 'query',
   path: 'notify.targets',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.array(
     z.object({ channel: NOTIFY_OUT_OF_APP_CHANNEL, address: z.string(), locale: z.string(), verifiedAt: z.string().nullable() }),
   ),
@@ -101,6 +116,7 @@ export const NOTIFY_TARGETS = defineProcedure({
       holds: (reply) => Array.isArray(reply) && reply.length <= 3,
     },
   },
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_REGISTER_TARGET = defineProcedure({
@@ -173,6 +189,7 @@ export const NOTIFY_REMOVE_TARGET = defineProcedure({
   kind: 'mutation',
   path: 'notify.removeTarget',
   access: WRITE,
+  refusals: refuse(),
   input: z.object({ channel: NOTIFY_OUT_OF_APP_CHANNEL }),
   output: z.object({ removed: z.boolean() }),
   samples: [
@@ -187,6 +204,7 @@ export const NOTIFY_DELIVERIES = defineProcedure({
   kind: 'query',
   path: 'notify.deliveries',
   access: READ,
+  refusals: refuse(),
   input: z.object({ notificationId: z.string().guid() }),
   output: z.array(
     z.object({

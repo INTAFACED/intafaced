@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   convertPairsOutput,
   decimal,
@@ -10,7 +10,7 @@ import {
 } from './trade-call-schemas.js';
 import { orderSideSchema } from './order-enums.js';
 
-const base = { service: 'svc-trade', module: 'trade', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const TRADE_CONVERT_PAIRS = defineProcedure({
   ...base,
@@ -18,7 +18,10 @@ export const TRADE_CONVERT_PAIRS = defineProcedure({
   kind: 'query',
   path: 'convert.pairs',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: convertPairsOutput,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_CONVERT_LIMITS = defineProcedure({
@@ -27,7 +30,10 @@ export const TRADE_CONVERT_LIMITS = defineProcedure({
   kind: 'query',
   path: 'convert.limits',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: z.array(limitConvertOutput),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_CONVERT_LIMIT_PLACE = defineProcedure({
@@ -57,6 +63,7 @@ export const TRADE_CONVERT_LIMIT_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'convert.limitCancel',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({ id: z.string().uuid() }),
   output: limitConvertOutput,
   samples: [
@@ -71,6 +78,7 @@ export const TRADE_CONVERT_ROUTE = defineProcedure({
   kind: 'query',
   path: 'convert.route',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z.object({ from: z.string().regex(/^[A-Z0-9]{2,12}$/), to: z.string().regex(/^[A-Z0-9]{2,12}$/) }),
   output: z.object({ kind: z.literal('direct'), symbol: z.string(), side: z.enum(['buy', 'sell']) }),
   samples: [

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { kycHistoryForOutputSchema, kycHistoryOutputSchema, kycReasonCodeSchema } from './identity-kyc-cases.js';
 import {
   kycSelfieDecideInputSchema,
@@ -19,7 +19,7 @@ import { kycTradingChecksResultSchema, kycTradingChecksRunInputSchema, kycTradin
 import { kycPendingRecordOutput, kycRecordOutput, submittableTier } from './identity-call-schemas.js';
 import { kycProfileSaveStepInputSchema, kycProfileDraftExactSchema } from './identity-kyc-profile.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_KYC_HISTORY_FOR = defineProcedure({
   ...base,
@@ -27,6 +27,7 @@ export const IDENTITY_KYC_HISTORY_FOR = defineProcedure({
   kind: 'query',
   path: 'kyc.historyFor',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: z.object({ userId: z.string().guid(), limit: z.number().int().min(1).max(200) }),
   output: kycHistoryForOutputSchema,
   samples: [
@@ -41,6 +42,7 @@ export const IDENTITY_KYC_SELFIE_LIST_FOR = defineProcedure({
   kind: 'query',
   path: 'kyc.selfie.listFor',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: z.object({ userId: z.string().uuid(), limit: z.number().int().min(1).max(50) }).strict(),
   output: z.object({ selfies: z.array(kycSelfieForComplianceSchema) }),
   samples: [
@@ -55,6 +57,7 @@ export const IDENTITY_KYC_SELFIE_DECIDE = defineProcedure({
   kind: 'mutation',
   path: 'kyc.selfie.decide',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: kycSelfieDecideInputSchema,
   output: kycSelfieForComplianceSchema,
   samples: [
@@ -69,6 +72,7 @@ export const IDENTITY_KYC_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'kyc.approve',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: z.object({
     recordId: z.string().guid(),
     expiresAt: z.string().datetime({ offset: true }).nullish(),
@@ -89,6 +93,7 @@ export const IDENTITY_KYC_PENDING = defineProcedure({
   kind: 'query',
   path: 'kyc.pending',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
   output: z.array(kycPendingRecordOutput),
   samples: [
@@ -103,6 +108,7 @@ export const IDENTITY_KYC_REJECT = defineProcedure({
   kind: 'mutation',
   path: 'kyc.reject',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: z.object({
     recordId: z.string().guid(),
     reasonCode: kycReasonCodeSchema,
@@ -125,6 +131,7 @@ export const IDENTITY_KYC_PROOF_OF_ADDRESS_LIST_FOR = defineProcedure({
   kind: 'query',
   path: 'kyc.proofOfAddress.listFor',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: z.object({ userId: z.string().uuid(), limit: z.number().int().min(1).max(50) }).strict(),
   output: z.object({ submissions: z.array(kycPoaSubmissionSchema) }),
   samples: [
@@ -139,6 +146,7 @@ export const IDENTITY_KYC_CAPABILITIES_GET_FOR = defineProcedure({
   kind: 'query',
   path: 'kyc.capabilities.getFor',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: z.object({ userId: z.string().guid() }),
   output: kycCapabilitiesOutputSchema,
   samples: [
@@ -153,6 +161,7 @@ export const IDENTITY_KYC_CAPABILITIES_SET = defineProcedure({
   kind: 'mutation',
   path: 'kyc.capabilities.set',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: z.object({
     userId: z.string().guid(),
     capability: kycCapabilitySchema,
@@ -177,6 +186,7 @@ export const IDENTITY_KYC_SUBMIT = defineProcedure({
   kind: 'mutation',
   path: 'kyc.submit',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z.object({
     tier: submittableTier,
     jurisdiction: z.string().length(2).toUpperCase(),
@@ -194,7 +204,10 @@ export const IDENTITY_KYC_ATTEMPTS_READ = defineProcedure({
   kind: 'query',
   path: 'kyc.attempts.read',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
   output: kycAttemptsSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_KYC_CAPABILITIES_GET = defineProcedure({
@@ -203,7 +216,10 @@ export const IDENTITY_KYC_CAPABILITIES_GET = defineProcedure({
   kind: 'query',
   path: 'kyc.capabilities.get',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
   output: kycCapabilitiesOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_KYC_GATES_READ = defineProcedure({
@@ -227,6 +243,7 @@ export const IDENTITY_KYC_HISTORY = defineProcedure({
   kind: 'query',
   path: 'kyc.history',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
   output: kycHistoryOutputSchema,
   samples: [
@@ -241,6 +258,7 @@ export const IDENTITY_KYC_LEVELS_DESCRIBE = defineProcedure({
   kind: 'query',
   path: 'kyc.levels.describe',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({}).strict().optional(),
   output: kycLevelsDescribeOutputSchema,
   outputChecks: { kyc_levels_describe_output_holds: { at: ['output', 'output'], says: 'one current rung; levels are in ladder order' } },
@@ -256,6 +274,7 @@ export const IDENTITY_KYC_PROOF_OF_ADDRESS_READ = defineProcedure({
   kind: 'query',
   path: 'kyc.proofOfAddress.read',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: kycPoaReadInputSchema,
   output: kycPoaReadSchema,
   samples: [
@@ -270,6 +289,7 @@ export const IDENTITY_KYC_PROOF_OF_ADDRESS_SUBMIT = defineProcedure({
   kind: 'mutation',
   path: 'kyc.proofOfAddress.submit',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: kycPoaSubmitInputSchema,
   output: kycPoaSubmissionSchema,
   samples: [
@@ -284,7 +304,10 @@ export const IDENTITY_KYC_SELFIE_READ = defineProcedure({
   kind: 'query',
   path: 'kyc.selfie.read',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
   output: kycSelfieReadSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_KYC_SELFIE_SUBMIT = defineProcedure({
@@ -293,6 +316,7 @@ export const IDENTITY_KYC_SELFIE_SUBMIT = defineProcedure({
   kind: 'mutation',
   path: 'kyc.selfie.submit',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: kycSelfieSubmitInputSchema,
   output: kycSelfieSchema,
   samples: [
@@ -307,7 +331,10 @@ export const IDENTITY_KYC_SELFIE_HANDOFF_START = defineProcedure({
   kind: 'mutation',
   path: 'kyc.selfie.handoff.start',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: NO_INPUT,
   output: kycSelfieHandoffSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_KYC_TRADING_CHECKS_READ = defineProcedure({
@@ -316,7 +343,10 @@ export const IDENTITY_KYC_TRADING_CHECKS_READ = defineProcedure({
   kind: 'query',
   path: 'kyc.tradingChecks.read',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
   output: kycTradingChecksSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_KYC_TRADING_CHECKS_RUN = defineProcedure({
@@ -325,6 +355,7 @@ export const IDENTITY_KYC_TRADING_CHECKS_RUN = defineProcedure({
   kind: 'mutation',
   path: 'kyc.tradingChecks.run',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: kycTradingChecksRunInputSchema,
   output: kycTradingChecksResultSchema,
   samples: [
@@ -354,6 +385,7 @@ export const IDENTITY_KYC_LIST_DOCUMENTS = defineProcedure({
   kind: 'query',
   path: 'kyc.listDocuments',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: z.object({ userId: z.string().guid(), limit: z.number().int().min(1).max(200) }),
   output: z.array(kycDocListOutput),
   samples: [
@@ -368,6 +400,7 @@ export const IDENTITY_KYC_GET_DOCUMENT = defineProcedure({
   kind: 'mutation',
   path: 'kyc.getDocument',
   access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {},
   input: z.object({
     documentId: z.string().guid(),
     confirmOperatorId: z.string().max(128).nullish(),
@@ -387,6 +420,7 @@ export const IDENTITY_KYC_STATUS = defineProcedure({
   kind: 'query',
   path: 'kyc.status',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
   output: z.object({
     tier: z.enum(['none', 'basic', 'full', 'institutional']),
@@ -405,6 +439,7 @@ export const IDENTITY_KYC_PROFILE_SAVE_STEP = defineProcedure({
   kind: 'mutation',
   path: 'kyc.profile.saveStep',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: kycProfileSaveStepInputSchema,
   output: kycProfileDraftExactSchema,
   outputChecks: { kyc_profile_draft_exact_holds: { at: 'output', says: 'not a valid date of birth' } },
@@ -420,6 +455,7 @@ export const IDENTITY_KYC_SELFIE_HANDOFF_CHECK = defineProcedure({
   kind: 'query',
   path: 'kyc.selfie.handoff.check',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: kycSelfieHandoffCheckInputSchema,
   output: kycSelfieHandoffCheckSchema,
   samples: [

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { NAV_METRIC_DAYS_MAX } from './notify-call-schemas.js';
 
-const base = { service: 'svc-notify', module: 'notify', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 
 export const NOTIFY_NAV_METRICS_SEARCH_MISSES = defineProcedure({
   ...base,
@@ -10,6 +10,7 @@ export const NOTIFY_NAV_METRICS_SEARCH_MISSES = defineProcedure({
   kind: 'query',
   path: 'navMetrics.searchMisses',
   access: { caller: 'scope', scope: 'admin:read', module: 'notify' },
+  refusals: {},
   input: z.object({ days: z.number().int().min(1).max(NAV_METRIC_DAYS_MAX).optional() }).optional(),
   output: z.object({
     kind: z.literal('search_miss'),
@@ -30,6 +31,7 @@ export const NOTIFY_NAV_METRICS_SEARCH_MISS = defineProcedure({
   kind: 'mutation',
   path: 'navMetrics.searchMiss',
   access: { caller: 'public' },
+  refusals: {},
   input: z.object({ kind: z.literal('search_miss') }).strict(),
   output: z.object({ counted: z.literal(true) }),
   samples: [

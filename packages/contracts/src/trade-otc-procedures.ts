@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   decimal,
   otcAcceptAnswer,
@@ -11,7 +11,7 @@ import {
 } from './trade-call-schemas.js';
 import { orderSideSchema } from './order-enums.js';
 
-const base = { service: 'svc-trade', module: 'trade', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const TRADE_OTC_MAKERS_LIST = defineProcedure({
   ...base,
@@ -19,7 +19,10 @@ export const TRADE_OTC_MAKERS_LIST = defineProcedure({
   kind: 'query',
   path: 'otc.makers.list',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: otcMakersAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_OTC_ACCEPT = defineProcedure({
@@ -68,7 +71,10 @@ export const TRADE_OTC_CONVERT_BOUNDS = defineProcedure({
   kind: 'query',
   path: 'otc.convertBounds',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: otcConvertBoundsAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_OTC_CONVERT_QUOTE = defineProcedure({
@@ -100,5 +106,8 @@ export const TRADE_OTC_DESK_STATUS = defineProcedure({
   kind: 'query',
   path: 'otc.deskStatus',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: otcDeskStatusAnswer,
+  samples: [{ verdict: 'accept' }],
 });

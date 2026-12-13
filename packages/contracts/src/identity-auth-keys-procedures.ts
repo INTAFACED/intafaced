@@ -1,8 +1,8 @@
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { stateOut, approval } from './identity-call-schemas.js';
 import { z } from 'zod';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_AUTH_KEYS_STATE = defineProcedure({
   ...base,
@@ -10,7 +10,10 @@ export const IDENTITY_AUTH_KEYS_STATE = defineProcedure({
   kind: 'query',
   path: 'authKeys.state',
   access: { caller: 'founder' },
+  refusals: {},
+  input: NO_INPUT,
   output: stateOut,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_AUTH_KEYS_ROTATE = defineProcedure({
@@ -19,6 +22,7 @@ export const IDENTITY_AUTH_KEYS_ROTATE = defineProcedure({
   kind: 'mutation',
   path: 'authKeys.rotate',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({ keyId: z.string().min(1).max(32), ...approval }).strict(),
   output: stateOut,
   samples: [
@@ -33,6 +37,7 @@ export const IDENTITY_AUTH_KEYS_REMOVE_OLD = defineProcedure({
   kind: 'mutation',
   path: 'authKeys.removeOld',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object(approval).strict(),
   output: stateOut,
   samples: [

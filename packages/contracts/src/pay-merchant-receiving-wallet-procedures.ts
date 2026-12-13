@@ -10,7 +10,7 @@ import {
   receivingWalletSavedSchema,
 } from './merchant-receiving-wallet.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_MERCHANT_RECEIVING_WALLET_GET = defineProcedure({
   ...base,
@@ -18,6 +18,7 @@ export const PAY_MERCHANT_RECEIVING_WALLET_GET = defineProcedure({
   kind: 'query',
   path: 'merchantReceivingWallet.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: receivingWalletGetInputSchema,
   output: receivingWalletSchema,
   samples: [
@@ -32,6 +33,7 @@ export const PAY_MERCHANT_RECEIVING_WALLET_OUTSIDE_FUNDS = defineProcedure({
   kind: 'query',
   path: 'merchantReceivingWallet.outsideFunds',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: outsideFundsGetInputSchema,
   output: outsideFundsSchema,
   samples: [
@@ -46,6 +48,7 @@ export const PAY_MERCHANT_RECEIVING_WALLET_SAVE = defineProcedure({
   kind: 'mutation',
   path: 'merchantReceivingWallet.save',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: receivingWalletSaveInputSchema,
   output: receivingWalletSavedSchema,
   samples: [
@@ -63,6 +66,7 @@ export const PAY_MERCHANT_RECEIVING_WALLET_CANCEL_PENDING = defineProcedure({
   kind: 'mutation',
   path: 'merchantReceivingWallet.cancelPending',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: receivingWalletCancelPendingInputSchema,
   output: receivingWalletCancelledSchema,
   samples: [

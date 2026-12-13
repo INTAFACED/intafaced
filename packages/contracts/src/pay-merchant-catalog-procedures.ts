@@ -34,7 +34,7 @@ import {
 } from './merchant-catalog.js';
 import { productAvailabilitySchema, productAvailabilitySetInputSchema } from './merchant-stores.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_MERCHANT_CATALOG_PRODUCTS_GET = defineProcedure({
   ...base,
@@ -42,6 +42,7 @@ export const PAY_MERCHANT_CATALOG_PRODUCTS_GET = defineProcedure({
   kind: 'query',
   path: 'merchantCatalog.products.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: productGetInputSchema,
   output: productSchema,
   samples: [
@@ -56,6 +57,7 @@ export const PAY_MERCHANT_CATALOG_IMAGES_RULES = defineProcedure({
   kind: 'query',
   path: 'merchantCatalog.images.rules',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({}).strict(),
   output: productImageRulesSchema,
   samples: [
@@ -70,6 +72,7 @@ export const PAY_MERCHANT_CATALOG_IMAGES_GET = defineProcedure({
   kind: 'query',
   path: 'merchantCatalog.images.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: productImageGetInputSchema,
   output: productImageFileSchema,
   samples: [
@@ -84,6 +87,7 @@ export const PAY_MERCHANT_CATALOG_PRICES_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantCatalog.prices.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: priceListInputSchema,
   output: priceListSchema,
   samples: [
@@ -98,6 +102,7 @@ export const PAY_MERCHANT_CATALOG_PRICES_USAGE = defineProcedure({
   kind: 'query',
   path: 'merchantCatalog.prices.usage',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: priceIdInputSchema,
   output: priceUsageSchema,
   samples: [
@@ -112,6 +117,7 @@ export const PAY_MERCHANT_CATALOG_PRICES_GET = defineProcedure({
   kind: 'query',
   path: 'merchantCatalog.prices.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: priceIdInputSchema,
   output: pricedProductSchema,
   samples: [
@@ -126,6 +132,7 @@ export const PAY_MERCHANT_CATALOG_AVAILABILITY_GET = defineProcedure({
   kind: 'query',
   path: 'merchantCatalog.availability.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: productIdInputSchema,
   output: productAvailabilitySchema,
   samples: [
@@ -140,6 +147,7 @@ export const PAY_MERCHANT_CATALOG_PRODUCTS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.products.create',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: productCreateInputSchema,
   checks: {
     statement_descriptor_holds: { at: 'input.statementDescriptor', says: 'trimmed, 5 to 22 characters, a letter, none of < > \\ \' " *' },
@@ -162,6 +170,7 @@ export const PAY_MERCHANT_CATALOG_IMAGES_UPLOAD = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.images.upload',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: productImageUploadInputSchema,
   output: productImageSchema,
   samples: [
@@ -176,6 +185,7 @@ export const PAY_MERCHANT_CATALOG_PRICES_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.prices.create',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: priceCreateInputSchema,
   output: z.object({ price: priceSchema, replayed: z.boolean() }).strict(),
   samples: [
@@ -199,6 +209,7 @@ export const PAY_MERCHANT_CATALOG_PRICES_SET_DEFAULT = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.prices.setDefault',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: priceSetDefaultInputSchema,
   output: priceSchema,
   samples: [
@@ -213,6 +224,7 @@ export const PAY_MERCHANT_CATALOG_PRODUCTS_ARCHIVE = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.products.archive',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: productIdInputSchema,
   output: productSchema,
   samples: [
@@ -227,6 +239,7 @@ export const PAY_MERCHANT_CATALOG_PRODUCTS_UNARCHIVE = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.products.unarchive',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: productIdInputSchema,
   output: productSchema,
   samples: [
@@ -241,6 +254,7 @@ export const PAY_MERCHANT_CATALOG_PRODUCTS_DELETE = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.products.delete',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: productIdInputSchema,
   output: productDeletedSchema,
   samples: [
@@ -255,6 +269,7 @@ export const PAY_MERCHANT_CATALOG_PRICES_REPLACE = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.prices.replace',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: priceReplaceInputSchema,
   output: priceReplaceSchema,
   samples: [
@@ -279,6 +294,7 @@ export const PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.products.import',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: productImportInputSchema,
   output: productImportSchema,
   samples: [
@@ -293,6 +309,7 @@ export const PAY_MERCHANT_CATALOG_COPY = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.copy',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: catalogCopyInputSchema,
   checks: { catalog_copy_input_holds: { at: 'input', says: 'from and to must differ' } },
   output: catalogCopySchema,
@@ -309,6 +326,7 @@ export const PAY_MERCHANT_CATALOG_AVAILABILITY_SET = defineProcedure({
   kind: 'mutation',
   path: 'merchantCatalog.availability.set',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: productAvailabilitySetInputSchema,
   output: productAvailabilitySchema,
   samples: [
@@ -331,6 +349,7 @@ export const PAY_MERCHANT_CATALOG_PRICES_QUOTE = defineProcedure({
   kind: 'query',
   path: 'merchantCatalog.prices.quote',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: priceQuoteInputSchema,
   checks: { price_quote_input_holds: { at: 'input', says: 'a store and a channel go together' } },
   output: priceQuoteSchema,
@@ -351,6 +370,7 @@ export const PAY_MERCHANT_CATALOG_PRICES_CHOICES = defineProcedure({
   kind: 'query',
   path: 'merchantCatalog.prices.choices',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: priceChoicesInputSchema,
   output: priceChoicesSchema,
   samples: [
@@ -365,6 +385,7 @@ export const PAY_MERCHANT_CATALOG_PRODUCTS_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantCatalog.products.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: productListInputSchema,
   output: productListSchema,
   samples: [

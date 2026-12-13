@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { amountSchema } from './pay-subscription-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const mandateView = z.object({
   id: z.string().guid(),
@@ -28,6 +28,7 @@ export const PAY_MANDATE_LIST = defineProcedure({
   kind: 'query',
   path: 'mandate.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({
     merchantId: z.string().guid(),
     status: z.enum(['active', 'cancelled', 'expired']).optional(),
@@ -50,6 +51,7 @@ export const PAY_MANDATE_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'mandate.cancel',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({ mandateId: z.string().guid() }),
   output: mandateView,
   samples: [
@@ -64,6 +66,7 @@ export const PAY_MANDATE_GET = defineProcedure({
   kind: 'query',
   path: 'mandate.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({ mandateId: z.string().guid() }),
   output: mandateView,
   samples: [

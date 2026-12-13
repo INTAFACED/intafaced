@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const kinds = z.object({
   platform: z.number().int(),
@@ -25,5 +25,8 @@ export const IDENTITY_FACTOR_STATUS = defineProcedure({
   kind: 'query',
   path: 'factorStatus',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
   output: status,
+  samples: [{ verdict: 'accept' }],
 });

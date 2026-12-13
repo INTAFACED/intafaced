@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { noticeCategorySchema, statusPageSchema, statusReadingInputSchema, statusPageConfigureInputSchema } from './status-page.js';
 import {
   statusSubscriptionPolicySchema,
@@ -11,7 +11,7 @@ import {
   statusSubscriptionUpdateInputSchema,
 } from './status-subscriptions.js';
 
-const base = { service: 'svc-notify', module: 'notify', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 
 export const POSTMORTEMS_LIST_MAX = 200;
 
@@ -122,6 +122,7 @@ export const NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS = defineProcedure({
   kind: 'query',
   path: 'statusPage.postmortems.forIncidents',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: z.object({ incidentIds: z.array(z.string().guid()).max(POSTMORTEMS_LIST_MAX) }).strict(),
   output: z.array(postmortemOutput),
   samples: [
@@ -136,7 +137,10 @@ export const NOTIFY_STATUS_PAGE_TEMPLATES_LIST = defineProcedure({
   kind: 'query',
   path: 'statusPage.templates.list',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
+  input: NO_INPUT,
   output: z.array(templateOutput),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_STATUS_PAGE_DEFINITION = defineProcedure({
@@ -145,7 +149,10 @@ export const NOTIFY_STATUS_PAGE_DEFINITION = defineProcedure({
   kind: 'query',
   path: 'statusPage.definition',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
+  input: NO_INPUT,
   output: definitionOutput,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_STATUS_PAGE_POSTMORTEMS_PROPOSAL = defineProcedure({
@@ -154,6 +161,7 @@ export const NOTIFY_STATUS_PAGE_POSTMORTEMS_PROPOSAL = defineProcedure({
   kind: 'query',
   path: 'statusPage.postmortems.proposal',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: incidentIdInput,
   output: postmortemProposalOutput,
   samples: [
@@ -168,6 +176,7 @@ export const NOTIFY_STATUS_PAGE_POSTMORTEMS_WRITE = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.postmortems.write',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: z
     .object({
       incidentId: z.string().guid(),
@@ -188,6 +197,7 @@ export const NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISH = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.postmortems.publish',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: z
     .object({
       incidentId: z.string().guid(),
@@ -208,6 +218,7 @@ export const NOTIFY_STATUS_PAGE_TEMPLATES_DEFINE = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.templates.define',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: templateInput,
   output: templateOutput,
   samples: [
@@ -222,6 +233,7 @@ export const NOTIFY_STATUS_PAGE_TEMPLATES_RETIRE = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.templates.retire',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: z.object({ id: z.string().regex(TEMPLATE_ID_PATTERN) }).strict(),
   output: z.object({ id: z.string(), retired: z.literal(true) }),
   samples: [
@@ -236,6 +248,7 @@ export const NOTIFY_STATUS_PAGE_MAINTENANCE_WINDOWS = defineProcedure({
   kind: 'query',
   path: 'statusPage.maintenance.windows',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: z
     .object({ limit: z.number().int().min(1).max(50).default(50) })
     .strict()
@@ -253,6 +266,7 @@ export const NOTIFY_STATUS_PAGE_MAINTENANCE_MOVE = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.maintenance.move',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: z
     .object({
       id: z.string().guid(),
@@ -273,7 +287,10 @@ export const NOTIFY_STATUS_PAGE_READ = defineProcedure({
   kind: 'query',
   path: 'statusPage.read',
   access: { caller: 'public' },
+  refusals: {},
+  input: NO_INPUT,
   output: statusPageSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_STATUS_PAGE_RECORD = defineProcedure({
@@ -282,6 +299,7 @@ export const NOTIFY_STATUS_PAGE_RECORD = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.record',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: statusReadingInputSchema,
   output: z.object({ componentId: z.string(), state: z.string(), observedAt: z.string(), source: z.string() }),
   samples: [
@@ -296,11 +314,14 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHANNELS = defineProcedure({
   kind: 'query',
   path: 'statusPage.subscriptions.channels',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
+  input: NO_INPUT,
   output: z.object({
     email: z.object({ sender: z.enum(['gateway', 'local-outbox']).nullable(), notConnected: z.literal('vendor.email').nullable() }),
     sms: z.literal('vendor.sms'),
     push: z.literal('vendor.push'),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_LIST = defineProcedure({
@@ -309,6 +330,7 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_LIST = defineProcedure({
   kind: 'query',
   path: 'statusPage.subscriptions.list',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: z.object({ state: z.enum(['unconfirmed', 'active', 'unsubscribed']).nullable(), limit: z.number().int().min(1).max(200) }),
   output: z.array(
     z.object({
@@ -339,6 +361,7 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_DELIVERIES = defineProcedure({
   kind: 'query',
   path: 'statusPage.subscriptions.deliveries',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: z.object({ noticeId: z.string().guid() }),
   output: eventRows,
   samples: [
@@ -353,6 +376,7 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.subscriptions.resend',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: z.object({ noticeId: z.string().guid() }),
   output: eventRows,
   samples: [
@@ -367,6 +391,7 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_IMPORT = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.subscriptions.import',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   input: z.object({ source: z.string().min(1).max(40), emails: z.array(z.string().max(1000)).min(1).max(STATUS_IMPORT_MAX) }),
   output: z.object({
     received: z.number().int(),
@@ -388,6 +413,7 @@ export const NOTIFY_STATUS_PAGE_CONFIGURE = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.configure',
   access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
+  refusals: {},
   checks: {
     'status.component_duplicate': { at: 'input', says: 'no two components share an id' },
     'status.category_duplicate': { at: 'input', says: 'no two notice categories share an id' },
@@ -443,6 +469,7 @@ export const NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED = defineProcedure({
   kind: 'query',
   path: 'statusPage.postmortems.published',
   access: { caller: 'public' },
+  refusals: {},
   input: z
     .object({ limit: z.number().int().min(1).max(POSTMORTEMS_LIST_MAX).default(50) })
     .strict()
@@ -460,7 +487,10 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY = defineProcedure({
   kind: 'query',
   path: 'statusPage.subscriptions.policy',
   access: { caller: 'public' },
+  refusals: {},
+  input: NO_INPUT,
   output: statusSubscriptionPolicySchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE = defineProcedure({
@@ -469,7 +499,10 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.subscriptions.challenge',
   access: { caller: 'public' },
+  refusals: {},
+  input: NO_INPUT,
   output: statusChallengeSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE = defineProcedure({
@@ -478,6 +511,7 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.subscriptions.subscribe',
   access: { caller: 'public' },
+  refusals: {},
   input: statusSubscribeInputSchema,
   output: statusSubscribeResultSchema,
   samples: [
@@ -492,6 +526,7 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.subscriptions.confirm',
   access: { caller: 'public' },
+  refusals: {},
   input: statusLinkInputSchema,
   output: linked,
   samples: [
@@ -506,6 +541,7 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET = defineProcedure({
   kind: 'query',
   path: 'statusPage.subscriptions.get',
   access: { caller: 'public' },
+  refusals: {},
   input: statusLinkInputSchema,
   output: statusSubscriptionSchema,
   samples: [
@@ -520,6 +556,7 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.subscriptions.unsubscribe',
   access: { caller: 'public' },
+  refusals: {},
   input: statusLinkInputSchema,
   output: statusSubscriptionSchema,
   samples: [
@@ -534,6 +571,7 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE = defineProcedure({
   kind: 'mutation',
   path: 'statusPage.subscriptions.update',
   access: { caller: 'public' },
+  refusals: {},
   input: statusSubscriptionUpdateInputSchema,
   checks: { webhook_url_holds: { at: 'input.webhookUrl', says: 'trimmed, an address of at most 500 characters, or null' } },
   output: statusSubscriptionSchema,

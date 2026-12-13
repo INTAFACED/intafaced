@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 
-const base = { service: 'svc-token', module: 'token', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-token', module: 'token', transport: 'trpc' } as const;
 
 export const TOKEN_NEXT_EMISSION_EPOCH = defineProcedure({
   ...base,
@@ -9,5 +9,8 @@ export const TOKEN_NEXT_EMISSION_EPOCH = defineProcedure({
   kind: 'query',
   path: 'nextEmissionEpoch',
   access: { caller: 'scope', scope: 'token:read' },
+  refusals: {},
+  input: NO_INPUT,
   output: z.object({ epoch: z.number().int().nonnegative() }),
+  samples: [{ verdict: 'accept' }],
 });

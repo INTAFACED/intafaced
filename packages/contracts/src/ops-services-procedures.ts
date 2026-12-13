@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { serviceGetInputSchema, serviceGetOutputSchema, serviceSetInputSchema } from './ops-console-services.js';
 
-const base = { service: 'svc-ops', module: 'ops', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 
 export const OPS_SERVICES_GET = defineProcedure({
   ...base,
@@ -9,6 +9,7 @@ export const OPS_SERVICES_GET = defineProcedure({
   kind: 'query',
   path: 'services.get',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
+  refusals: {},
   input: serviceGetInputSchema,
   output: serviceGetOutputSchema,
   samples: [
@@ -23,6 +24,7 @@ export const OPS_SERVICES_SET = defineProcedure({
   kind: 'mutation',
   path: 'services.set',
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
+  refusals: {},
   input: serviceSetInputSchema,
   output: serviceGetOutputSchema,
   samples: [

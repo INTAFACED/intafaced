@@ -1,7 +1,7 @@
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { serverTimeSchema } from './identity.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_SERVER_TIME = defineProcedure({
   ...base,
@@ -9,5 +9,8 @@ export const IDENTITY_SERVER_TIME = defineProcedure({
   kind: 'query',
   path: 'serverTime',
   access: { caller: 'public' },
+  refusals: {},
+  input: NO_INPUT,
   output: serverTimeSchema,
+  samples: [{ verdict: 'accept' }],
 });

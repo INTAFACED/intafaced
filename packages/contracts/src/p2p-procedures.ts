@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { P2P_DELIST_REASONS } from './p2p-delist.js';
 import { P2P_CANCEL_REASONS, P2P_CANCELLED_BY } from './p2p-cancel.js';
-import { defineProcedure, type ProcedureRecord, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, NO_INPUT, type ProcedureRecord, type Refusals, type RefusalStatus } from './procedure.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { unsignedAmountSchema } from './wire-amount.js';
 
-const base = { service: 'svc-p2p', module: 'p2p', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-p2p', module: 'p2p', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'p2p:read', module: 'p2p' } as const;
 const WRITE = { caller: 'scope', scope: 'p2p:write', module: 'p2p' } as const;
 
@@ -26,6 +26,8 @@ export const P2P_HEALTH = defineProcedure({
   kind: 'query',
   path: 'health',
   access: { caller: 'public' },
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.object({
     ok: z.boolean(),
     service: z.literal('svc-p2p'),
@@ -36,6 +38,7 @@ export const P2P_HEALTH = defineProcedure({
     instrumentKmsConfigured: z.literal(false),
     instrumentKeyProvider: z.enum(['none', 'local-test']),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_FIAT_LIST = defineProcedure({
@@ -44,7 +47,10 @@ export const P2P_FIAT_LIST = defineProcedure({
   kind: 'query',
   path: 'fiat.list',
   access: { caller: 'public' },
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.array(z.object({ code: z.string(), name: z.string(), symbol: z.string(), minorUnits: z.number().int() })),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_FEES_SCHEDULE = defineProcedure({
@@ -54,7 +60,9 @@ export const P2P_FEES_SCHEDULE = defineProcedure({
   path: 'fees.schedule',
   access: { caller: 'public' },
   refusals: refuse({ 'p2p.fee_bps_unset': 'PRECONDITION_FAILED', 'p2p.invalid_fee_bps': 'BAD_REQUEST' }),
+  input: NO_INPUT,
   output: z.object({ feeBps: z.number().int().nonnegative(), chargedOn: z.literal('release'), basis: z.literal('released_amount') }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_ELIGIBILITY_CHECK_IDS = ['verification', 'contact', 'jurisdiction', 'deposit'] as const;
@@ -71,6 +79,7 @@ export const P2P_ACCESS_ELIGIBILITY = defineProcedure({
     'p2p.contact_unverifiable': 'PRECONDITION_FAILED',
     'p2p.take_gate_unwired': 'PRECONDITION_FAILED',
   }),
+  input: NO_INPUT,
   output: z.object({
     checks: z.array(
       z.object({
@@ -82,6 +91,7 @@ export const P2P_ACCESS_ELIGIBILITY = defineProcedure({
     ),
     canTake: z.boolean(),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_ACCESS_LIMITS = defineProcedure({
@@ -91,6 +101,7 @@ export const P2P_ACCESS_LIMITS = defineProcedure({
   path: 'access.limits',
   access: READ,
   refusals: refuse({ 'p2p.config_unset': 'PRECONDITION_FAILED' }),
+  input: NO_INPUT,
   output: z.object({
     cancels: z.object({
       used: z.number().int().nonnegative(),
@@ -100,6 +111,7 @@ export const P2P_ACCESS_LIMITS = defineProcedure({
       restrictedUntil: z.string().datetime().nullable(),
     }),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_LIMITS_VERIFICATION = defineProcedure({
@@ -113,6 +125,7 @@ export const P2P_LIMITS_VERIFICATION = defineProcedure({
     'p2p.verification_limits_invalid': 'PRECONDITION_FAILED',
     'p2p.verification_level_unwired': 'PRECONDITION_FAILED',
   }),
+  input: NO_INPUT,
   output: z.object({
     tier: z.enum(['none', 'basic', 'full', 'institutional']),
     currency: z.string().length(3),
@@ -125,6 +138,7 @@ export const P2P_LIMITS_VERIFICATION = defineProcedure({
     dailyRemaining: amountString,
     lifetimeRemaining: amountString,
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_LIMITS_SECURITY_CHANGE = defineProcedure({
@@ -138,7 +152,9 @@ export const P2P_LIMITS_SECURITY_CHANGE = defineProcedure({
     'p2p.invalid_security_change_lock': 'PRECONDITION_FAILED',
     'p2p.security_change_lock_unwired': 'PRECONDITION_FAILED',
   }),
+  input: NO_INPUT,
   output: z.object({ seconds: z.number().int().positive() }),
+  samples: [{ verdict: 'accept' }],
 });
 
 const contactsOutput = z.object({ following: z.array(z.string()), blocking: z.array(z.string()) });
@@ -162,7 +178,10 @@ export const P2P_CONTACTS_LIST = defineProcedure({
   kind: 'query',
   path: 'contacts.list',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: contactsOutput,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_CONTACTS_FOLLOW = defineProcedure({
@@ -459,7 +478,10 @@ export const P2P_REPUTATION_MY_APPEAL = defineProcedure({
   kind: 'query',
   path: 'reputation.myAppeal',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: P2P_COMPLETION_APPEAL.nullable(),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_REPUTATION_APPEAL = defineProcedure({
@@ -630,6 +652,8 @@ export const P2P_MERCHANTS_PRESENCE = defineProcedure({
   kind: 'query',
   path: 'merchants.presence',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: presence,
   accept: {
     times: {
@@ -637,6 +661,7 @@ export const P2P_MERCHANTS_PRESENCE = defineProcedure({
       holds: (reply) => presenceTimes.safeParse(reply).success,
     },
   },
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_MERCHANTS_SET_PRESENCE = defineProcedure({
@@ -674,6 +699,7 @@ export const P2P_MERCHANTS_TODOS = defineProcedure({
   kind: 'query',
   path: 'merchants.todos',
   access: READ,
+  refusals: refuse(),
   input: z.object({ limit: z.number().int().min(1).max(200) }),
   output: z.object({
     items: z.array(
@@ -709,6 +735,8 @@ export const P2P_MERCHANTS_STATS = defineProcedure({
   kind: 'query',
   path: 'merchants.stats',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.object({
     ordersTotal: z.number().int().nonnegative(),
     completed: z.number().int().nonnegative(),
@@ -720,6 +748,7 @@ export const P2P_MERCHANTS_STATS = defineProcedure({
     avgPaySecs: z.number().int().nonnegative().nullable(),
     volume: z.array(z.object({ asset: z.string(), fiatCurrency: z.string(), amount: amountString, fiatAmount: amountString })),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_MERCHANTS_API_ACCESS = defineProcedure({
@@ -728,6 +757,8 @@ export const P2P_MERCHANTS_API_ACCESS = defineProcedure({
   kind: 'query',
   path: 'merchants.apiAccess',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.object({
     eligible: z.boolean(),
     credential: z.enum(['session', 'api_key']),
@@ -736,6 +767,7 @@ export const P2P_MERCHANTS_API_ACCESS = defineProcedure({
     rateLimitPlane: z.literal('edge'),
     disputeResolution: z.literal('interactive_human_only'),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_MERCHANTS_ADVERTISER_TERMS = defineProcedure({
@@ -745,7 +777,9 @@ export const P2P_MERCHANTS_ADVERTISER_TERMS = defineProcedure({
   path: 'merchants.advertiserTerms',
   access: READ,
   refusals: refuse({ 'p2p.config_unset': 'PRECONDITION_FAILED' }),
+  input: NO_INPUT,
   output: z.object({ version: z.string(), acceptedAt: z.string().nullable() }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_MERCHANTS_ACCEPT_ADVERTISER_TERMS = defineProcedure({
@@ -769,6 +803,7 @@ export const P2P_MERCHANTS_POSTING_ELIGIBILITY = defineProcedure({
   kind: 'query',
   path: 'merchants.postingEligibility',
   access: READ,
+  refusals: refuse(),
   input: z.object({ fiatCurrency: z.string().length(3) }),
   output: z.object({
     fiatCurrency: z.string(),
@@ -795,7 +830,10 @@ export const P2P_MERCHANTS_ME = defineProcedure({
   kind: 'query',
   path: 'merchants.me',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: P2P_MERCHANT.nullable(),
+  samples: [{ verdict: 'accept' }],
 });
 
 const limitMode = z.enum(['unset', 'unlimited', 'capped']);
@@ -806,6 +844,8 @@ export const P2P_MERCHANTS_OFFER_LIMITS = defineProcedure({
   kind: 'query',
   path: 'merchants.offerLimits',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.object({
     standardMax: z.string().nullable(),
     merchantMax: z.string().nullable(),
@@ -815,6 +855,7 @@ export const P2P_MERCHANTS_OFFER_LIMITS = defineProcedure({
     merchantMode: limitMode,
     summary: z.string(),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_MERCHANTS_MY_OFFER_CEILING = defineProcedure({
@@ -823,12 +864,15 @@ export const P2P_MERCHANTS_MY_OFFER_CEILING = defineProcedure({
   kind: 'query',
   path: 'merchants.myOfferCeiling',
   access: READ,
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.object({
     maxAmount: z.string().nullable(),
     band: z.enum(['standard', 'merchant']),
     limitMode,
     merchantStatus: z.enum(MERCHANT_STATUSES).nullable(),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_MERCHANTS_SUBMIT_APPLICATION = defineProcedure({
@@ -838,7 +882,9 @@ export const P2P_MERCHANTS_SUBMIT_APPLICATION = defineProcedure({
   path: 'merchants.submitApplication',
   access: WRITE,
   refusals: refuse({ 'p2p.merchant_ineligible': 'BAD_REQUEST', 'p2p.merchant_exists': 'CONFLICT' }),
+  input: NO_INPUT,
   output: P2P_MERCHANT,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_MERCHANTS_WITHDRAW = defineProcedure({
@@ -1200,8 +1246,10 @@ export const P2P_TRADES_STEP_UP_WINDOW = defineProcedure({
   path: 'trades.stepUpWindow',
   access: READ,
   refusals: refuse(REFUSALS_STEP_UP_WINDOW),
+  input: NO_INPUT,
   output: stepUpWindow,
   accept: stepUpWindowAccept,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_TRADES_RELEASE_STEP_UP_WINDOW = defineProcedure({
@@ -1211,8 +1259,10 @@ export const P2P_TRADES_RELEASE_STEP_UP_WINDOW = defineProcedure({
   path: 'trades.releaseStepUpWindow',
   access: READ,
   refusals: refuse(REFUSALS_STEP_UP_WINDOW),
+  input: NO_INPUT,
   output: stepUpWindow,
   accept: stepUpWindowAccept,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_TRADES_TAKE = defineProcedure({
@@ -1906,6 +1956,7 @@ export const P2P_OFFERS_SELL_BALANCE = defineProcedure({
   kind: 'query',
   path: 'offers.sellBalance',
   access: READ,
+  refusals: refuse(),
   input: z.object({ asset: z.string().min(1).max(16) }),
   output: z.object({ asset: z.string(), available: z.string() }),
   accept: {
@@ -2002,12 +2053,14 @@ export const P2P_OFFERS_EDIT_QUOTA = defineProcedure({
   path: 'offers.editQuota',
   access: READ,
   refusals: refuse({ 'p2p.config_unset': 'PRECONDITION_FAILED' }),
+  input: NO_INPUT,
   output: z.object({
     limit: z.number().int().positive(),
     used: z.number().int().nonnegative(),
     remaining: z.number().int().nonnegative(),
     resetsAt: z.string().datetime(),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_OFFERS_RELIST = defineProcedure({

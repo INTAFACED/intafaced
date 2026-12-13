@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { supportGuestVerifyInputSchema, supportGuestVerifyResultSchema } from './support-guest.js';
 
-const base = { service: 'svc-support', module: 'support', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
 
 export const SUPPORT_GUEST_VERIFY = defineProcedure({
   ...base,
@@ -9,6 +9,7 @@ export const SUPPORT_GUEST_VERIFY = defineProcedure({
   kind: 'mutation',
   path: 'guestVerify',
   access: { caller: 'public' },
+  refusals: {},
   input: supportGuestVerifyInputSchema,
   output: supportGuestVerifyResultSchema,
   samples: [

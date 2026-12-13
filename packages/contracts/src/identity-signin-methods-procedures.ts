@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { methodsOutput } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_SIGNIN_METHODS = defineProcedure({
   ...base,
@@ -10,6 +10,7 @@ export const IDENTITY_SIGNIN_METHODS = defineProcedure({
   kind: 'query',
   path: 'signinMethods',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({}).strict().optional(),
   output: methodsOutput,
   samples: [

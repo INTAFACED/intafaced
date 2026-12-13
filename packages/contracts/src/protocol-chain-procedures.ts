@@ -1,4 +1,4 @@
-import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
 import {
   BRIDGE_AMOUNT_INVALID,
   BRIDGE_BURN_MISMATCH,
@@ -123,7 +123,9 @@ export const PROTOCOL_ESCROW_STATUS = defineProcedure({
   path: 'escrow.status',
   access: PROTOCOL,
   refusals: refusals([[ESCROW_AUDIT_EXTERNAL], 'PRECONDITION_FAILED']),
+  input: NO_INPUT,
   output: protocolEscrowStatusOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_ESCROW_DEAL = defineProcedure({
@@ -229,7 +231,9 @@ export const PROTOCOL_VENUE_READS = defineProcedure({
   path: 'venue.reads',
   access: PROTOCOL,
   refusals: VENUE_READ,
+  input: NO_INPUT,
   output: protocolVenueReadsOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_LENDING_POSITION = defineProcedure({
@@ -306,7 +310,9 @@ export const PROTOCOL_BRIDGE_ROUTES_LIST = defineProcedure({
     [[BRIDGE_ROUTES_UNSET], 'PRECONDITION_FAILED'],
     [[BRIDGE_ROUTES_INVALID, BRIDGE_ROUTE_KIND_FORBIDDEN], 'SERVICE_UNAVAILABLE'],
   ),
+  input: NO_INPUT,
   output: bridgeRoutesListOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 const BRIDGE_TRANSFER = [
@@ -426,7 +432,9 @@ export const PROTOCOL_TOKENS_LEADERBOARD = defineProcedure({
   path: 'tokens.leaderboard',
   access: PROTOCOL,
   refusals: refusals([TOKENS_READ, 'PRECONDITION_FAILED'], [CHAIN, 'SERVICE_UNAVAILABLE']),
+  input: NO_INPUT,
   output: tokensLeaderboardOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_TOKENS_BRIEF = defineProcedure({
@@ -435,7 +443,9 @@ export const PROTOCOL_TOKENS_BRIEF = defineProcedure({
   path: 'tokens.brief',
   access: PROTOCOL,
   refusals: refusals([TOKENS_READ, 'PRECONDITION_FAILED'], [CHAIN, 'SERVICE_UNAVAILABLE']),
+  input: NO_INPUT,
   output: tokensBriefOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_PORTFOLIO_READ = defineProcedure({
@@ -463,7 +473,9 @@ export const PROTOCOL_CLAIM_LINK_CONFIG = defineProcedure({
   path: 'claimLink.config',
   access: PROTOCOL,
   refusals: CLAIM_READ,
+  input: NO_INPUT,
   output: protocolClaimLinkConfigOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_CLAIM_LINK_GET = defineProcedure({

@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { decimal, firmRfqAnswer, rfqQuoteAnswer, rfqBoardAnswer } from './trade-call-schemas.js';
 import { orderSideSchema } from './order-enums.js';
 
-const base = { service: 'svc-trade', module: 'trade', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const TRADE_RFQ_GET = defineProcedure({
   ...base,
@@ -11,6 +11,7 @@ export const TRADE_RFQ_GET = defineProcedure({
   kind: 'query',
   path: 'rfq.get',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z.object({ quoteId: z.string().guid() }).strict(),
   output: firmRfqAnswer,
   samples: [
@@ -25,6 +26,7 @@ export const TRADE_RFQ_ACCEPT = defineProcedure({
   kind: 'mutation',
   path: 'rfq.accept',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({ quoteId: z.string().guid(), assertedPrice: decimal.optional() }).strict(),
   output: firmRfqAnswer,
   samples: [
@@ -39,6 +41,7 @@ export const TRADE_RFQ_EXPIRE = defineProcedure({
   kind: 'mutation',
   path: 'rfq.expire',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({ quoteId: z.string().guid() }).strict(),
   output: firmRfqAnswer,
   samples: [
@@ -53,6 +56,7 @@ export const TRADE_RFQ_QUOTE = defineProcedure({
   kind: 'mutation',
   path: 'rfq.quote',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z
     .object({
       side: orderSideSchema,
@@ -76,6 +80,7 @@ export const TRADE_RFQ_BOARD = defineProcedure({
   kind: 'query',
   path: 'rfq.board',
   access: { caller: 'scope', scope: 'trade:read' },
+  refusals: {},
   input: z.object({
     from: z.string().optional(),
     to: z.string().optional(),

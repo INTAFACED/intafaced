@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { securityLockSchema } from './identity.js';
 import { changeSchema } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_SECURITY_LOCK_READ = defineProcedure({
   ...base,
@@ -11,7 +11,10 @@ export const IDENTITY_SECURITY_LOCK_READ = defineProcedure({
   kind: 'query',
   path: 'securityLock.read',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
   output: securityLockSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_SECURITY_LOCK_SET = defineProcedure({
@@ -20,6 +23,7 @@ export const IDENTITY_SECURITY_LOCK_SET = defineProcedure({
   kind: 'mutation',
   path: 'securityLock.set',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z.object({}).strict().optional(),
   output: changeSchema,
   samples: [
@@ -34,6 +38,7 @@ export const IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK = defineProcedure({
   kind: 'mutation',
   path: 'securityLock.requestUnlock',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z.object({ clientRequestId: z.string().min(1).max(128), stepUpApprovalId: z.string().min(1).max(128).nullish() }).strict(),
   output: changeSchema,
   samples: [

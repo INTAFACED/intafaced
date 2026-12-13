@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
-import { defineProcedure, type Refusals } from './procedure.js';
+import { defineProcedure, NO_INPUT, type Refusals } from './procedure.js';
 import {
   basisOverrideRemoveInputSchema,
   basisOverrideSetInputSchema,
@@ -85,7 +85,7 @@ const EXPORT = [
   ...BOOK_READ,
 ];
 
-const base = { service: 'svc-tax', module: 'tax', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-tax', module: 'tax', transport: 'trpc' } as const;
 
 const EXPORT_SAMPLES = [
   { verdict: 'accept', input: { lotMethod: 'HIFO' } },
@@ -100,7 +100,10 @@ export const TAX_HEALTH = defineProcedure({
   kind: 'query',
   path: 'health',
   access: { caller: 'public' },
+  refusals: refuse(),
+  input: NO_INPUT,
   output: z.object({ ok: z.literal(true), service: z.literal('svc-tax') }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TAX_LOT_BOOK = defineProcedure({

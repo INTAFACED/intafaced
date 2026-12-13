@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { P2P_MODERATION } from './p2p-procedures.js';
 import { disputeOutput, evidenceOutput, MAX_EVIDENCE_PER_CALL } from './p2p-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-const base = { service: 'svc-p2p', module: 'p2p', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-p2p', module: 'p2p', transport: 'trpc' } as const;
 
 export const P2P_DISPUTES_BACKLOG = defineProcedure({
   ...base,
@@ -12,6 +12,8 @@ export const P2P_DISPUTES_BACKLOG = defineProcedure({
   kind: 'query',
   path: 'disputes.backlog',
   access: { caller: 'scope', scope: 'p2p:read', module: 'p2p' },
+  refusals: {},
+  input: NO_INPUT,
   output: z.object({
     open: z.number().int().nonnegative(),
     overdue: z.number().int().nonnegative(),
@@ -20,6 +22,7 @@ export const P2P_DISPUTES_BACKLOG = defineProcedure({
     moderationConfigured: z.boolean(),
     moderation: P2P_MODERATION,
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const P2P_DISPUTES_LIST = defineProcedure({
@@ -28,6 +31,7 @@ export const P2P_DISPUTES_LIST = defineProcedure({
   kind: 'query',
   path: 'disputes.list',
   access: { caller: 'scope', scope: 'p2p:read', module: 'p2p', check: 'merchantApi' },
+  refusals: {},
   input: z
     .object({
       status: z.enum(['open', 'resolved']).optional(),
@@ -48,6 +52,7 @@ export const P2P_DISPUTES_ESCALATE = defineProcedure({
   kind: 'mutation',
   path: 'disputes.escalate',
   access: { caller: 'scope', scope: 'p2p:read', module: 'p2p', check: 'merchantApi' },
+  refusals: {},
   input: z.object({
     disputeId: z.string().guid(),
     reason: z.string().min(1).max(2000),
@@ -75,6 +80,7 @@ export const P2P_DISPUTES_GET = defineProcedure({
   kind: 'query',
   path: 'disputes.get',
   access: { caller: 'scope', scope: 'p2p:read', module: 'p2p', check: 'merchantApi' },
+  refusals: {},
   input: z.object({ tradeId: z.string().guid() }),
   output: disputeOutput,
   samples: [
@@ -89,6 +95,7 @@ export const P2P_DISPUTES_OPEN = defineProcedure({
   kind: 'mutation',
   path: 'disputes.open',
   access: { caller: 'scope', scope: 'p2p:write', module: 'p2p', check: 'merchantApi' },
+  refusals: {},
   input: z.object({
     tradeId: z.string().guid(),
     reason: z.string().min(1).max(2000),
@@ -115,6 +122,7 @@ export const P2P_DISPUTES_APPEND_EVIDENCE = defineProcedure({
   kind: 'mutation',
   path: 'disputes.appendEvidence',
   access: { caller: 'scope', scope: 'p2p:write', module: 'p2p', check: 'merchantApi' },
+  refusals: {},
   input: z.object({
     tradeId: z.string().guid(),
     evidence: z.array(jsonValueSchema).min(1).max(MAX_EVIDENCE_PER_CALL),

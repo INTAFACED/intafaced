@@ -23,7 +23,7 @@ import {
 } from './merchant-control.js';
 import { approvalCancelInputSchema, approvalRequestInputSchema, pricingPreviewInputSchema, usageInputSchema } from './pay-call-schemas.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_MERCHANT_CONTROL_GET = defineProcedure({
   ...base,
@@ -31,6 +31,7 @@ export const PAY_MERCHANT_CONTROL_GET = defineProcedure({
   kind: 'query',
   path: 'merchantControl.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantControlGetInputSchema,
   output: merchantControlProfileSchema,
   samples: [
@@ -45,6 +46,7 @@ export const PAY_MERCHANT_CONTROL_RESERVE = defineProcedure({
   kind: 'query',
   path: 'merchantControl.reserve',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantControlGetInputSchema,
   output: merchantReserveViewSchema,
   samples: [
@@ -59,6 +61,7 @@ export const PAY_MERCHANT_CONTROL_TOP_UP_OPTIONS = defineProcedure({
   kind: 'query',
   path: 'merchantControl.topUp.options',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantControlGetInputSchema,
   output: z.never(),
   samples: [
@@ -73,6 +76,7 @@ export const PAY_MERCHANT_CONTROL_USAGE = defineProcedure({
   kind: 'query',
   path: 'merchantControl.usage',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: usageInputSchema,
   output: payControlUsageSchema,
   samples: [
@@ -87,6 +91,7 @@ export const PAY_MERCHANT_CONTROL_PRICING_PREVIEW = defineProcedure({
   kind: 'query',
   path: 'merchantControl.pricing.preview',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: pricingPreviewInputSchema,
   output: payPricingQuoteSchema,
   samples: [
@@ -101,6 +106,7 @@ export const PAY_MERCHANT_CONTROL_APPROVALS_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'merchantControl.approvals.cancel',
   access: { caller: 'scope', scope: 'pay:payout', module: 'pay' },
+  refusals: {},
   input: approvalCancelInputSchema,
   output: payoutApprovalSchema,
   samples: [
@@ -115,6 +121,7 @@ export const PAY_MERCHANT_CONTROL_APPROVALS_REQUEST = defineProcedure({
   kind: 'mutation',
   path: 'merchantControl.approvals.request',
   access: { caller: 'scope', scope: 'pay:payout', module: 'pay' },
+  refusals: {},
   input: approvalRequestInputSchema,
   output: payoutApprovalSchema,
   samples: [
@@ -132,6 +139,7 @@ export const PAY_MERCHANT_CONTROL_LIMITS_OPEN = defineProcedure({
   kind: 'query',
   path: 'merchantControl.limits.open',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantLimitOpenInputSchema,
   output: merchantLimitOpenSchema,
   samples: [
@@ -146,6 +154,7 @@ export const PAY_MERCHANT_CONTROL_LIMITS_WITHDRAW = defineProcedure({
   kind: 'mutation',
   path: 'merchantControl.limits.withdraw',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: merchantLimitWithdrawInputSchema,
   output: merchantLimitWithdrawResultSchema,
   samples: [
@@ -163,6 +172,7 @@ export const PAY_MERCHANT_CONTROL_PRICING_HISTORY = defineProcedure({
   kind: 'query',
   path: 'merchantControl.pricing.history',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantPricingHistoryInputSchema,
   output: merchantPricingHistorySchema,
   samples: [
@@ -177,6 +187,7 @@ export const PAY_MERCHANT_CONTROL_APPROVALS_LIST = defineProcedure({
   kind: 'query',
   path: 'merchantControl.approvals.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantControlApprovalListInputSchema,
   output: merchantControlApprovalPageSchema,
   samples: [
@@ -209,6 +220,7 @@ export const PAY_MERCHANT_CONTROL_APPROVALS_DECIDE = defineProcedure({
   kind: 'mutation',
   path: 'merchantControl.approvals.decide',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: merchantControlApprovalDecideInputSchema,
   output: payoutApprovalSchema,
   samples: [
@@ -231,6 +243,7 @@ export const PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE = defineProcedure({
   kind: 'mutation',
   path: 'merchantControl.limits.requestIncrease',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: merchantLimitIncreaseInputSchema,
   checks: {
     merchant_limit_ask_caps_holds: { at: 'input.caps', says: 'duplicate cap kind and asset' },

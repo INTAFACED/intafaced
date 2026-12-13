@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const SECURITY_LOG_MAX = 100;
 
@@ -46,6 +46,7 @@ export const IDENTITY_SECURITY_LOG = defineProcedure({
   kind: 'query',
   path: 'securityLog',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(SECURITY_LOG_MAX) }).strict(),
   output: securityLog,
   samples: [

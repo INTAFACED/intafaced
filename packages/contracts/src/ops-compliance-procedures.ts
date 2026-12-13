@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   complianceCaseSchema,
   complianceCasesListInputSchema,
@@ -9,7 +9,7 @@ import {
   complianceQueueDefineInputSchema,
 } from './ops-compliance-cases.js';
 
-const base = { service: 'svc-ops', module: 'ops', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 
 export const OPS_COMPLIANCE_INBOXES_SET_FAVOURITE = defineProcedure({
   ...base,
@@ -52,7 +52,9 @@ export const OPS_COMPLIANCE_INBOXES_LIST = defineProcedure({
   path: 'compliance.inboxes.list',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'core-ops', plane: 'fiat' },
   refusals: { 'ops.compliance_storage_unconfigured': 'PRECONDITION_FAILED' },
+  input: NO_INPUT,
   output: z.object({ inboxes: z.array(complianceInboxEntrySchema) }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_COMPLIANCE_CASES_LIST = defineProcedure({
@@ -76,6 +78,7 @@ export const OPS_COMPLIANCE_INBOXES_ACCESS = defineProcedure({
   kind: 'query',
   path: 'compliance.inboxes.access',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'core-ops', plane: 'fiat' },
+  refusals: {},
   input: z.object({ inboxId: z.string().min(1).max(128) }),
   output: z.object({ inboxId: z.string(), name: z.string(), owner: z.string(), member: z.boolean() }),
   samples: [
@@ -105,6 +108,7 @@ export const OPS_COMPLIANCE_CASES_NEXT = defineProcedure({
   kind: 'query',
   path: 'compliance.cases.next',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'core-ops', plane: 'fiat' },
+  refusals: {},
   input: z.object({ inboxId: z.string().min(1).max(128) }),
   output: z.object({ case: complianceCaseSchema.nullable() }),
   samples: [

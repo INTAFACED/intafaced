@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 
 export const TRADE_VENUE_DEMO = defineProcedure({
   name: 'trade.venue.demo',
@@ -12,6 +12,7 @@ export const TRADE_VENUE_DEMO = defineProcedure({
     'trade.user_venue_off': 'NOT_FOUND',
     'trade.demo_unavailable': 'SERVICE_UNAVAILABLE',
   },
+  input: NO_INPUT,
   output: z
     .object({
       environment: z.literal('demo'),
@@ -26,4 +27,5 @@ export const TRADE_VENUE_DEMO = defineProcedure({
     })
     .strict(),
   outputChecks: { notLive: { at: 'output.proofLevel', says: 'a demo venue is never live' } },
+  samples: [{ verdict: 'accept' }],
 });

@@ -23,7 +23,7 @@ import {
 import { payRefundGetInputSchema, payRefundItemSchema, payRefundListInputSchema } from './pay-portal-reads.js';
 import { limitInput, cursorInput } from './pay-founder-admin-procedures.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_PAYMENT_GET = defineProcedure({
   ...base,
@@ -209,6 +209,7 @@ export const PAY_PAYMENT_VIEWS_LIST = defineProcedure({
   kind: 'query',
   path: 'payment.views.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({ limit: limitInput, cursor: cursorInput }).strict(),
   output: paymentViewListSchema,
   samples: [
@@ -264,6 +265,7 @@ export const PAY_PAYMENT_VIEWS_DELETE = defineProcedure({
   kind: 'mutation',
   path: 'payment.views.delete',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: paymentViewDeleteInputSchema,
   output: paymentViewDeletedSchema,
   samples: [
@@ -278,6 +280,7 @@ export const PAY_PAYMENT_UNMASK = defineProcedure({
   kind: 'mutation',
   path: 'payment.unmask',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: paymentUnmaskInputSchema,
   output: paymentUnmaskedSchema,
   samples: [
@@ -292,6 +295,7 @@ export const PAY_PAYMENT_VIEWS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'payment.views.create',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: paymentViewCreateInputSchema,
   checks: { view_columns_holds: { at: 'input.columns', says: 'a column is named twice' } },
   output: paymentViewSchema,

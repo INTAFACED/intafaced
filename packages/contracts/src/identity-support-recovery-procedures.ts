@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { supportRecoveryRedeemSchema } from './identity.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_SUPPORT_RECOVERY_REDEEM = defineProcedure({
   ...base,
@@ -10,6 +10,7 @@ export const IDENTITY_SUPPORT_RECOVERY_REDEEM = defineProcedure({
   kind: 'mutation',
   path: 'supportRecovery.redeem',
   access: { caller: 'public' },
+  refusals: {},
   input: z.object({ token: z.string().min(1).max(128) }).strict(),
   output: supportRecoveryRedeemSchema,
   samples: [

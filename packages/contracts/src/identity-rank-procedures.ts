@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { rankPerksSchema, rankStateSchema } from './identity.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_RANK_GET = defineProcedure({
   ...base,
@@ -10,6 +10,7 @@ export const IDENTITY_RANK_GET = defineProcedure({
   kind: 'query',
   path: 'rank.get',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({}).optional(),
   output: rankStateSchema,
   samples: [
@@ -24,6 +25,7 @@ export const IDENTITY_RANK_PERKS = defineProcedure({
   kind: 'query',
   path: 'rank.perks',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({}).optional(),
   output: rankPerksSchema,
   samples: [

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { recoveryViewSchema, RECOVERY_KEY_KINDS, RECOVERY_LABEL_MAX, recoveryPublicKeySchema } from './identity-recovery.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const clientRequestId = z.string().min(1).max(128);
 
@@ -14,6 +14,7 @@ export const IDENTITY_RECOVERY_KEYS_LIST = defineProcedure({
   kind: 'query',
   path: 'recovery.keys.list',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({}).strict().optional(),
   output: recoveryViewSchema,
   samples: [
@@ -28,6 +29,7 @@ export const IDENTITY_RECOVERY_PLAN_SET = defineProcedure({
   kind: 'mutation',
   path: 'recovery.plan.set',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z
     .object({
       heirHandle: z.string().min(1).max(33),
@@ -49,6 +51,7 @@ export const IDENTITY_RECOVERY_KEYS_REVOKE = defineProcedure({
   kind: 'mutation',
   path: 'recovery.keys.revoke',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z.object({ keyId: z.string().guid(), clientRequestId, stepUpApprovalId }).strict(),
   output: recoveryViewSchema,
   samples: [
@@ -71,6 +74,7 @@ export const IDENTITY_RECOVERY_KEYS_ADD = defineProcedure({
   kind: 'mutation',
   path: 'recovery.keys.add',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z
     .object({
       kind: z.enum(RECOVERY_KEY_KINDS),

@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 
-const base = { service: 'svc-notify', module: 'notify', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'notify:read', module: 'notify' } as const;
 const WRITE = { caller: 'scope', scope: 'notify:write', module: 'notify' } as const;
 
@@ -38,7 +38,10 @@ export const NOTIFY_TELEGRAM_STATUS = defineProcedure({
   kind: 'query',
   path: 'telegram.status',
   access: READ,
+  refusals: {},
+  input: NO_INPUT,
   output: notifyTelegramStatusSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_TELEGRAM_LINK_CODE = defineProcedure({
@@ -48,7 +51,9 @@ export const NOTIFY_TELEGRAM_LINK_CODE = defineProcedure({
   path: 'telegram.linkCode',
   access: WRITE,
   refusals: OFF,
+  input: NO_INPUT,
   output: z.object({ code: z.string().min(16), command: z.string(), expiresAt: z.string().datetime() }).strict(),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_TELEGRAM_UNLINK = defineProcedure({
@@ -57,7 +62,10 @@ export const NOTIFY_TELEGRAM_UNLINK = defineProcedure({
   kind: 'mutation',
   path: 'telegram.unlink',
   access: WRITE,
+  refusals: {},
+  input: NO_INPUT,
   output: z.object({ unlinked: z.boolean() }).strict(),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_TELEGRAM_SET_PROFIT_TARGET = defineProcedure({

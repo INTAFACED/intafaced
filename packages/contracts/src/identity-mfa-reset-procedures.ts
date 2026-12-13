@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { withOwnerProof } from './identity-call-schemas.js';
 import { mfaResetCancelSchema, mfaResetStatusSchema, mfaResetViewSchema } from './identity.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_MFA_RESET_STATUS = defineProcedure({
   ...base,
@@ -11,7 +11,10 @@ export const IDENTITY_MFA_RESET_STATUS = defineProcedure({
   kind: 'query',
   path: 'mfaReset.status',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
   output: mfaResetStatusSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_MFA_RESET_CANCEL = defineProcedure({
@@ -20,6 +23,7 @@ export const IDENTITY_MFA_RESET_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'mfaReset.cancel',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z.object({}).strict().optional(),
   output: mfaResetCancelSchema,
   samples: [
@@ -34,6 +38,7 @@ export const IDENTITY_MFA_RESET_CONFIRM = defineProcedure({
   kind: 'mutation',
   path: 'mfaReset.confirm',
   access: { caller: 'public' },
+  refusals: {},
   input: z.object({ resetId: z.string().guid(), code: z.string().min(1).max(16) }).strict(),
   output: mfaResetViewSchema,
   samples: [
@@ -48,6 +53,7 @@ export const IDENTITY_MFA_RESET_START = defineProcedure({
   kind: 'mutation',
   path: 'mfaReset.start',
   access: { caller: 'public' },
+  refusals: {},
   input: withOwnerProof({ identifier: z.string().min(1).max(320) }),
   output: mfaResetViewSchema,
   samples: [

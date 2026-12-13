@@ -7,7 +7,7 @@ import {
   merchantAnalyticsDeclinesSchema,
 } from './merchant-portal.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_MERCHANT_ANALYTICS_FEES = defineProcedure({
   ...base,
@@ -15,6 +15,7 @@ export const PAY_MERCHANT_ANALYTICS_FEES = defineProcedure({
   kind: 'query',
   path: 'merchantAnalytics.fees',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantAnalyticsInputSchema,
   output: merchantAnalyticsFeesSchema,
   outputChecks: {
@@ -43,6 +44,7 @@ export const PAY_MERCHANT_ANALYTICS_VOLUME = defineProcedure({
   kind: 'query',
   path: 'merchantAnalytics.volume',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantAnalyticsInputSchema,
   output: merchantAnalyticsVolumeSchema,
   samples: [

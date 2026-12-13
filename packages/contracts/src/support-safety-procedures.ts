@@ -1,4 +1,4 @@
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   supportMulePolicySchema,
   supportSafetyAcknowledgementsSchema,
@@ -8,7 +8,7 @@ import {
   supportScamReportInputSchema,
 } from './support-safety.js';
 
-const base = { service: 'svc-support', module: 'support', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
 
 export const SUPPORT_SAFETY_MINE = defineProcedure({
   ...base,
@@ -16,7 +16,10 @@ export const SUPPORT_SAFETY_MINE = defineProcedure({
   kind: 'query',
   path: 'safety.mine',
   access: { caller: 'scope', scope: 'support:read' },
+  refusals: {},
+  input: NO_INPUT,
   output: supportSafetyAcknowledgementsSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_SAFETY_MULE_POLICY = defineProcedure({
@@ -25,7 +28,10 @@ export const SUPPORT_SAFETY_MULE_POLICY = defineProcedure({
   kind: 'query',
   path: 'safety.mulePolicy',
   access: { caller: 'public' },
+  refusals: {},
+  input: NO_INPUT,
   output: supportMulePolicySchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const SUPPORT_SAFETY_COMPLAIN = defineProcedure({
@@ -34,6 +40,7 @@ export const SUPPORT_SAFETY_COMPLAIN = defineProcedure({
   kind: 'mutation',
   path: 'safety.complain',
   access: { caller: 'scope', scope: 'support:write' },
+  refusals: {},
   input: supportComplaintInputSchema,
   output: supportSafetyAcknowledgementSchema,
   samples: [
@@ -48,6 +55,7 @@ export const SUPPORT_SAFETY_REPORT_BEREAVEMENT = defineProcedure({
   kind: 'mutation',
   path: 'safety.reportBereavement',
   access: { caller: 'scope', scope: 'support:write' },
+  refusals: {},
   input: supportBereavementInputSchema,
   output: supportSafetyAcknowledgementSchema,
   samples: [
@@ -72,6 +80,7 @@ export const SUPPORT_SAFETY_REPORT_SCAM = defineProcedure({
   kind: 'mutation',
   path: 'safety.reportScam',
   access: { caller: 'scope', scope: 'support:write' },
+  refusals: {},
   input: supportScamReportInputSchema,
   checks: {
     support_scam_report_input_holds: {

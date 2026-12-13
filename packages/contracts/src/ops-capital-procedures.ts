@@ -1,4 +1,4 @@
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   opsCapitalScenarioInputSchema,
   opsCapitalScenarioSchema,
@@ -16,7 +16,9 @@ export const OPS_CAPITAL_SNAPSHOT = defineProcedure({
   path: 'capital.snapshot',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
   refusals: { 'ops.capital.storage_unconfigured': 'PRECONDITION_FAILED' },
+  input: NO_INPUT,
   output: opsCapitalSnapshotSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const OPS_CAPITAL_SCENARIO = defineProcedure({

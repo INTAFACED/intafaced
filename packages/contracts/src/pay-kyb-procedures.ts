@@ -1,4 +1,4 @@
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   kybDocumentFileInputSchema,
   kybDocumentFileSchema,
@@ -31,7 +31,7 @@ import {
   kybApplicationSaveSectionInputSchema,
 } from './kyb-application.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_KYB_DOCUMENTS_FILE = defineProcedure({
   ...base,
@@ -39,6 +39,7 @@ export const PAY_KYB_DOCUMENTS_FILE = defineProcedure({
   kind: 'mutation',
   path: 'kyb.documents.file',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'pay' },
+  refusals: {},
   input: kybDocumentFileInputSchema,
   output: kybDocumentFileSchema,
   samples: [
@@ -56,6 +57,7 @@ export const PAY_KYB_REQUESTS_FILE = defineProcedure({
   kind: 'mutation',
   path: 'kyb.requests.file',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'pay' },
+  refusals: {},
   input: kybRequestFileInputSchema,
   output: kybRequestFileBytesSchema,
   samples: [
@@ -70,6 +72,7 @@ export const PAY_KYB_REQUESTS_REVIEW_LIST = defineProcedure({
   kind: 'query',
   path: 'kyb.requests.reviewList',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'pay' },
+  refusals: {},
   input: kybRequestsListInputSchema,
   output: kybRequestsViewSchema,
   samples: [
@@ -84,6 +87,7 @@ export const PAY_KYB_DOCUMENTS_REVIEW_VIEW = defineProcedure({
   kind: 'query',
   path: 'kyb.documents.reviewView',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'pay' },
+  refusals: {},
   input: kybDocumentReviewViewInputSchema,
   output: kybDocumentReviewViewSchema,
   samples: [
@@ -98,7 +102,10 @@ export const PAY_KYB_ENTITY_TYPES_READ = defineProcedure({
   kind: 'query',
   path: 'kyb.entityTypes.read',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: {},
+  input: NO_INPUT,
   output: kybEntityTypesViewSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PAY_KYB_APPLICATION_CURRENT = defineProcedure({
@@ -155,6 +162,7 @@ export const PAY_KYB_DOCUMENTS_CHECKLIST = defineProcedure({
   kind: 'query',
   path: 'kyb.documents.checklist',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: {},
   input: kybDocumentsChecklistInputSchema,
   output: kybDocumentChecklistViewSchema,
   samples: [
@@ -202,6 +210,7 @@ export const PAY_KYB_DOCUMENTS_REVIEW = defineProcedure({
   kind: 'mutation',
   path: 'kyb.documents.review',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'pay' },
+  refusals: {},
   input: kybDocumentReviewInputSchema,
   checks: {
     kyb_document_review_input_holds: { at: 'input', says: 'a rejection needs a reason, and an acceptance takes none' },
@@ -246,6 +255,7 @@ export const PAY_KYB_REQUESTS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'kyb.requests.create',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'pay' },
+  refusals: {},
   input: kybRequestCreateInputSchema,
   checks: { text_holds: { at: 'input.text', says: '3 to 2000 characters' } },
   output: kybRequestResultSchema,
@@ -274,6 +284,7 @@ export const PAY_KYB_REQUESTS_CLOSE = defineProcedure({
   kind: 'mutation',
   path: 'kyb.requests.close',
   access: { caller: 'scope', scope: 'admin:compliance', module: 'pay' },
+  refusals: {},
   input: kybRequestCloseInputSchema,
   checks: { note_holds: { at: 'input.note', says: '3 to 1000 characters' } },
   output: kybRequestResultSchema,

@@ -10,7 +10,7 @@ import {
   merchantSettlementAssetsSchema,
 } from './merchant-metrics.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_MERCHANT_METRICS_SNAPSHOT = defineProcedure({
   ...base,
@@ -18,6 +18,7 @@ export const PAY_MERCHANT_METRICS_SNAPSHOT = defineProcedure({
   kind: 'query',
   path: 'merchantMetrics.snapshot',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantMetricsInputSchema,
   output: merchantMetricsSnapshotSchema,
   samples: [
@@ -32,6 +33,7 @@ export const PAY_MERCHANT_METRICS_SERIES = defineProcedure({
   kind: 'query',
   path: 'merchantMetrics.series',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantMetricsSeriesInputSchema,
   output: merchantMetricsSeriesSchema,
   samples: [
@@ -54,6 +56,7 @@ export const PAY_MERCHANT_METRICS_PARTNER_TERMS = defineProcedure({
   kind: 'query',
   path: 'merchantMetrics.partnerTerms',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantPartnerTermsInputSchema,
   output: merchantPartnerTermsSchema,
   samples: [
@@ -68,6 +71,7 @@ export const PAY_MERCHANT_METRICS_SETTLEMENT_ASSETS = defineProcedure({
   kind: 'query',
   path: 'merchantMetrics.settlementAssets',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantSettlementAssetsInputSchema,
   output: merchantSettlementAssetsSchema,
   samples: [

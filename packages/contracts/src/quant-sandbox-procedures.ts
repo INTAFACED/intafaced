@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   QUANT_SANDBOX_LANGUAGES,
   quantDecimalSchema,
@@ -10,7 +10,7 @@ import {
 } from './quant-wire.js';
 
 const ACCESS = { caller: 'jurisdiction', module: 'quant', plane: 'fiat' } as const;
-const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', access: ACCESS, refusals: {} } as const;
+const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', access: ACCESS } as const;
 
 export const QUANT_SANDBOX_SOURCE_ENVELOPE = 64_000;
 
@@ -19,6 +19,8 @@ export const QUANT_SANDBOX_CAPABILITIES = defineProcedure({
   name: 'quant.sandbox.capabilities',
   kind: 'query',
   path: 'sandbox.capabilities',
+  refusals: {},
+  input: NO_INPUT,
   output: z.object({
     isolate: z.enum(['wired', 'unwired']),
     languages: z.array(z.enum(QUANT_SANDBOX_LANGUAGES)),

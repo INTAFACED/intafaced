@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 
 export const IDENTITY_LIVE_SIGN_INS = defineProcedure({
   name: 'identity.liveSignIns',
@@ -15,5 +15,7 @@ export const IDENTITY_LIVE_SIGN_INS = defineProcedure({
     'identity.account_not_found': 'NOT_FOUND',
     'identity.live_sign_ins_unavailable': 'SERVICE_UNAVAILABLE',
   },
+  input: NO_INPUT,
   output: z.object({ userId: z.string().uuid(), signIns: z.array(z.string().guid()) }),
+  samples: [{ verdict: 'accept' }],
 });

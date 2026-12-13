@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
-import { defineProcedure, type Refusals } from './procedure.js';
+import { defineProcedure, NO_INPUT, type Refusals } from './procedure.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import {
   tokenAccessViewSchema,
@@ -157,6 +157,7 @@ export const TOKEN_TREASURY = defineProcedure({
   path: 'treasury',
   access: READER,
   refusals: freeze({ 'token.treasury_figure_unreadable': 'PRECONDITION_FAILED' }),
+  input: NO_INPUT,
   output: z.object({
     minted: amount.nullable(),
     burned: amount,
@@ -165,6 +166,7 @@ export const TOKEN_TREASURY = defineProcedure({
     distributed: amount.nullable(),
     lastBuyback: z.object({ bought: amount, burned: amount, toRewards: amount, executedAt: iso }).nullable(),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TOKEN_BUYBACK_RUNS = defineProcedure({
@@ -206,7 +208,9 @@ export const TOKEN_BURNED_SUPPLY = defineProcedure({
   path: 'burnedSupply',
   access: ANY_READER,
   refusals: freeze({}),
+  input: NO_INPUT,
   output: tokenBurnedSupplySchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 const proposalId = tokenProposalIdSchema;
@@ -245,11 +249,13 @@ export const TOKEN_GOVERNANCE_HOME = defineProcedure({
   path: 'governanceHome',
   access: READER,
   refusals: freeze({ 'token.stake_ledger_mismatch': 'PRECONDITION_FAILED' }),
+  input: NO_INPUT,
   output: z.object({
     spaceId: z.string(),
     following: z.boolean(),
     proposal: z.object({ code: PROPOSAL_ACCESS_CODE.nullable(), minStake: amount.nullable() }),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TOKEN_FOLLOW_SPACE = defineProcedure({
@@ -509,7 +515,9 @@ export const TOKEN_DELEGATION = defineProcedure({
   path: 'delegation',
   access: READER,
   refusals: freeze({}),
+  input: NO_INPUT,
   output: z.object({ delegateeUserId: z.null(), blocker: z.literal('no_chain_service') }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TOKEN_DELEGATE = defineProcedure({
@@ -539,7 +547,9 @@ export const TOKEN_FEE_DISCOUNT_GET = defineProcedure({
   path: 'feeDiscount.get',
   access: MEMBER_OR_OPERATOR,
   refusals: freeze({}),
+  input: NO_INPUT,
   output: z.object({ schedule: jsonValueSchema, version: z.string() }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TOKEN_GOVERNANCE_SETTINGS = defineProcedure({
@@ -549,8 +559,10 @@ export const TOKEN_GOVERNANCE_SETTINGS = defineProcedure({
   path: 'governance.settings',
   access: MEMBER_OR_OPERATOR,
   refusals: freeze({}),
+  input: NO_INPUT,
   output: tokenGovernanceSettingsSchema,
   accept: { settingsAreWholeMs },
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TOKEN_GOVERNANCE_SETTINGS_HISTORY = defineProcedure({
@@ -560,6 +572,7 @@ export const TOKEN_GOVERNANCE_SETTINGS_HISTORY = defineProcedure({
   path: 'governance.settingsHistory',
   access: OPERATOR_READ,
   refusals: freeze({}),
+  input: NO_INPUT,
   output: z.array(
     z.object({
       ordinal: z.number().int().positive(),
@@ -576,6 +589,7 @@ export const TOKEN_GOVERNANCE_SETTINGS_HISTORY = defineProcedure({
       holds: (reply) => Array.isArray(reply) && reply.every((move) => settingsAreWholeMs.holds(move)),
     },
   },
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TOKEN_GOVERNANCE_SET_SETTINGS = defineProcedure({

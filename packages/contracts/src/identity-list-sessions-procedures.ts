@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_LIST_SESSIONS = defineProcedure({
   ...base,
@@ -9,6 +9,7 @@ export const IDENTITY_LIST_SESSIONS = defineProcedure({
   kind: 'query',
   path: 'listSessions',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({ userId: z.string().guid(), limit: z.number().int().min(1).max(200), cursor: z.string().max(200).optional() }),
   output: z.object({
     userId: z.string().guid(),

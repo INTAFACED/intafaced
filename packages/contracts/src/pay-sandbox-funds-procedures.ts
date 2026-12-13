@@ -8,7 +8,7 @@ import {
   sandboxResetOutputSchema,
 } from './developer-sandboxes.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_SANDBOX_FUNDS_BALANCE = defineProcedure({
   ...base,
@@ -16,6 +16,7 @@ export const PAY_SANDBOX_FUNDS_BALANCE = defineProcedure({
   kind: 'query',
   path: 'sandboxFunds.balance',
   access: { caller: 'scope', scope: 'trade:read', person: true },
+  refusals: {},
   input: sandboxBalanceInputSchema,
   output: sandboxBalanceOutputSchema,
   samples: [
@@ -30,6 +31,7 @@ export const PAY_SANDBOX_FUNDS_FUND = defineProcedure({
   kind: 'mutation',
   path: 'sandboxFunds.fund',
   access: { caller: 'scope', scope: 'trade:write', person: true },
+  refusals: {},
   input: sandboxFundInputSchema,
   output: sandboxFundOutputSchema,
   samples: [
@@ -44,6 +46,7 @@ export const PAY_SANDBOX_FUNDS_RESET = defineProcedure({
   kind: 'mutation',
   path: 'sandboxFunds.reset',
   access: { caller: 'scope', scope: 'trade:write', person: true },
+  refusals: {},
   input: sandboxResetInputSchema,
   output: sandboxResetOutputSchema,
   samples: [

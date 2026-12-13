@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { amountSchema } from './pay-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_RESOLVE_LINK = defineProcedure({
   ...base,
@@ -11,6 +11,7 @@ export const PAY_RESOLVE_LINK = defineProcedure({
   kind: 'query',
   path: 'resolveLink',
   access: { caller: 'public' },
+  refusals: {},
   input: z.object({ token: z.string().min(8).max(200) }),
   output: z.object({
     id: z.string().guid(),

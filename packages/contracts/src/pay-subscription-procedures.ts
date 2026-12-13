@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const subscriptionView = z.object({
   id: z.string().guid(),
@@ -49,6 +49,7 @@ export const PAY_SUBSCRIPTION_LIST = defineProcedure({
   kind: 'query',
   path: 'subscription.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({
     merchantId: z.string().guid(),
     status: z.enum(['active', 'paused', 'cancelled', 'completed']).optional(),
@@ -71,6 +72,8 @@ export const PAY_SUBSCRIPTION_PRODUCT_READY = defineProcedure({
   kind: 'query',
   path: 'subscription.productReady',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: NO_INPUT,
   output: z.object({
     mountain: z.literal('pay.subscriptions'),
     boardDoneBar: z.literal('Mandates product-complete; notify gaps honest'),
@@ -115,6 +118,7 @@ export const PAY_SUBSCRIPTION_PRODUCT_READY = defineProcedure({
       code: z.literal('pay.subscription_reconsent_required'),
     }),
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PAY_SUBSCRIPTION_GET = defineProcedure({
@@ -123,6 +127,7 @@ export const PAY_SUBSCRIPTION_GET = defineProcedure({
   kind: 'query',
   path: 'subscription.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({ subscriptionId: z.string().guid() }),
   output: subscriptionView,
   samples: [
@@ -137,6 +142,7 @@ export const PAY_SUBSCRIPTION_LIST_EXECUTIONS = defineProcedure({
   kind: 'query',
   path: 'subscription.listExecutions',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({
     subscriptionId: z.string().guid(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -154,6 +160,7 @@ export const PAY_SUBSCRIPTION_PAUSE = defineProcedure({
   kind: 'mutation',
   path: 'subscription.pause',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({ subscriptionId: z.string().guid() }),
   output: subscriptionView,
   samples: [
@@ -168,6 +175,7 @@ export const PAY_SUBSCRIPTION_RESUME = defineProcedure({
   kind: 'mutation',
   path: 'subscription.resume',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({ subscriptionId: z.string().guid() }),
   output: z.object({ subscription: subscriptionView, projectedEnd: z.string().datetime({ offset: true }).nullable() }),
   samples: [
@@ -182,6 +190,7 @@ export const PAY_SUBSCRIPTION_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'subscription.cancel',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({ subscriptionId: z.string().guid() }),
   output: subscriptionView,
   samples: [
@@ -196,6 +205,7 @@ export const PAY_SUBSCRIPTION_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'subscription.create',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({
     mandateId: z.string().guid(),
     path: z.enum(['crypto_invoice', 'card', 'card_mandate']).optional(),
@@ -229,6 +239,7 @@ export const PAY_SUBSCRIPTION_CYCLES = defineProcedure({
   kind: 'query',
   path: 'subscription.cycles',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({
     subscriptionId: z.string().guid(),
     limit: z.number().int().min(1).max(200).optional(),

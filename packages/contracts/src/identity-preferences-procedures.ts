@@ -12,7 +12,7 @@ import { favoritesPreferenceSchema } from './favorites-preferences.js';
 import { socialSettingsPreferenceSchema } from './social-settings-preferences.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const TRADE_VIEWS_NAMESPACE = 'trade.views' as const;
 
@@ -61,6 +61,7 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
   kind: 'query',
   path: 'preferences.get',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({ namespace: z.string().min(1).max(64) }).strict(),
   output: preference,
   outputChecks: {
@@ -173,6 +174,7 @@ export const IDENTITY_PREFERENCES_SET = defineProcedure({
   kind: 'mutation',
   path: 'preferences.set',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z
     .object({
       namespace: z.string().min(1).max(64),

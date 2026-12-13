@@ -9,7 +9,7 @@ import {
   MLDSA65_SIGNATURE_B64URL_LENGTH,
 } from './device-signature.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 const clientRequestId = z.string().min(1).max(128);
 const stepUpApprovalId = z.string().min(1).max(128).nullish();
@@ -20,6 +20,7 @@ export const IDENTITY_DEVICE_KEY_VIEW = defineProcedure({
   kind: 'query',
   path: 'deviceKey.view',
   access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
   input: z.object({}).strict().optional(),
   output: deviceKeyViewSchema,
   samples: [
@@ -34,6 +35,7 @@ export const IDENTITY_DEVICE_KEY_CHALLENGE = defineProcedure({
   kind: 'mutation',
   path: 'deviceKey.challenge',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z.object({}).strict(),
   output: z.discriminatedUnion('required', [
     z.object({ required: z.literal(true), keyId: z.string().guid(), challengeId: z.string().guid() }).strict(),
@@ -58,6 +60,7 @@ export const IDENTITY_DEVICE_KEY_ADD = defineProcedure({
   kind: 'mutation',
   path: 'deviceKey.add',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z.object({ publicKey: hybridPublicKeySchema, proof: hybridSignatureSchema, clientRequestId, stepUpApprovalId }).strict(),
   output: deviceKeyViewSchema,
   samples: [

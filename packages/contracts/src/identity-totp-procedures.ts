@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { approvalId, requestId } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_TOTP_ENROL = defineProcedure({
   ...base,
@@ -10,6 +10,7 @@ export const IDENTITY_TOTP_ENROL = defineProcedure({
   kind: 'mutation',
   path: 'totp.enrol',
   access: { caller: 'signedIn' },
+  refusals: {},
   input: z
     .object({
       clientRequestId: requestId.optional(),
@@ -26,6 +27,7 @@ export const IDENTITY_TOTP_CONFIRM = defineProcedure({
   kind: 'mutation',
   path: 'totp.confirm',
   access: { caller: 'signedIn' },
+  refusals: {},
   input: z.object({
     secret: z.string().min(16),
     code: z.string().regex(/^\d{6}$/),

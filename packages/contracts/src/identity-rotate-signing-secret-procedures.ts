@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { optionalFactorProof } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_ROTATE_SIGNING_SECRET = defineProcedure({
   ...base,
@@ -10,6 +10,7 @@ export const IDENTITY_ROTATE_SIGNING_SECRET = defineProcedure({
   kind: 'mutation',
   path: 'rotateSigningSecret',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z.object({ keyId: z.string().guid(), factorProof: optionalFactorProof }),
   output: z.object({ id: z.string().guid(), signingSecret: z.string() }),
   samples: [

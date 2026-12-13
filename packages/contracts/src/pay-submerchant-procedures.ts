@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { subMerchantView, MAX_FEE_BPS, subMerchantSummaryView } from './pay-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_SUBMERCHANT_LIST = defineProcedure({
   ...base,
@@ -11,6 +11,7 @@ export const PAY_SUBMERCHANT_LIST = defineProcedure({
   kind: 'query',
   path: 'submerchant.list',
   access: { caller: 'scope', scope: 'pay:read', module: 'pay' },
+  refusals: {},
   input: z.object({
     merchantId: z.string().guid(),
     limit: z.number().int().min(1).max(500).optional(),
@@ -28,6 +29,7 @@ export const PAY_SUBMERCHANT_GET = defineProcedure({
   kind: 'query',
   path: 'submerchant.get',
   access: { caller: 'scope', scope: 'pay:read', module: 'pay' },
+  refusals: {},
   input: z.object({ merchantId: z.string().guid() }),
   output: subMerchantView,
   samples: [
@@ -42,6 +44,7 @@ export const PAY_SUBMERCHANT_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'submerchant.create',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({
     parentMerchantId: z.string().guid(),
     userId: z.string().min(1).max(128),
@@ -62,6 +65,7 @@ export const PAY_SUBMERCHANT_SUMMARY = defineProcedure({
   kind: 'query',
   path: 'submerchant.summary',
   access: { caller: 'scope', scope: 'pay:read', module: 'pay' },
+  refusals: {},
   input: z
     .object({
       merchantId: z.string().guid(),

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   applyToLeadAnswer,
   copyCheckVenueFollowAnswer,
@@ -33,7 +33,7 @@ import {
   refusedAlwaysAnswer,
 } from './trade-call-schemas.js';
 
-const base = { service: 'svc-trade', module: 'trade', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const TRADE_COPY_MY_LEAD_APPLICATION = defineProcedure({
   ...base,
@@ -41,7 +41,10 @@ export const TRADE_COPY_MY_LEAD_APPLICATION = defineProcedure({
   kind: 'query',
   path: 'copy.myLeadApplication',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: myLeadApplicationAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_COPY_LEAD_ELIGIBILITY = defineProcedure({
@@ -50,7 +53,10 @@ export const TRADE_COPY_LEAD_ELIGIBILITY = defineProcedure({
   kind: 'query',
   path: 'copy.leadEligibility',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: leadEligibilityAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_COPY_APPLY_TO_LEAD = defineProcedure({
@@ -59,6 +65,7 @@ export const TRADE_COPY_APPLY_TO_LEAD = defineProcedure({
   kind: 'mutation',
   path: 'copy.applyToLead',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({ displayName: z.string().max(200) }),
   output: applyToLeadAnswer,
   samples: [
@@ -73,7 +80,10 @@ export const TRADE_COPY_MY_LEAD = defineProcedure({
   kind: 'query',
   path: 'copy.myLead',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: myLeadAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_COPY_LEADER_TRADES = defineProcedure({
@@ -82,6 +92,7 @@ export const TRADE_COPY_LEADER_TRADES = defineProcedure({
   kind: 'query',
   path: 'copy.leaderTrades',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z.object({
     leaderRef: z.string().min(1).max(80),
     limit: z.number().optional(),
@@ -100,6 +111,7 @@ export const TRADE_COPY_FOLLOW = defineProcedure({
   kind: 'mutation',
   path: 'copy.follow',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: copyFollowInput,
   output: copyFollowAnswer,
   samples: [
@@ -124,6 +136,7 @@ export const TRADE_COPY_CHECK_VENUE_FOLLOW = defineProcedure({
   kind: 'mutation',
   path: 'copy.checkVenueFollow',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: copyFollowInput.omit({ agentAccountId: true }),
   output: copyCheckVenueFollowAnswer,
   samples: [
@@ -148,6 +161,7 @@ export const TRADE_COPY_AMEND_FOLLOW = defineProcedure({
   kind: 'mutation',
   path: 'copy.amendFollow',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({
     followId: z.string().min(1).max(64),
     sizingMode: z.enum(['fixed_amount', 'smart_sync', 'multiplier']).optional(),
@@ -167,6 +181,7 @@ export const TRADE_COPY_GRANT_SESSION_KEY = defineProcedure({
   kind: 'mutation',
   path: 'copy.grantSessionKey',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({ followId: z.string().min(1).max(64) }),
   output: copyGrantSessionKeyAnswer,
   samples: [
@@ -181,6 +196,7 @@ export const TRADE_COPY_KILL_SESSION_KEY = defineProcedure({
   kind: 'mutation',
   path: 'copy.killSessionKey',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({ followId: z.string().min(1).max(64) }),
   output: copyFollowAnswer,
   samples: [
@@ -195,6 +211,7 @@ export const TRADE_COPY_CLOSE_COPIED_POSITION = defineProcedure({
   kind: 'mutation',
   path: 'copy.closeCopiedPosition',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({
     followId: z.string().min(1).max(64),
     positionId: z.string().min(1).max(200),
@@ -213,6 +230,7 @@ export const TRADE_COPY_SKIP_LOG = defineProcedure({
   kind: 'query',
   path: 'copy.skipLog',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z.object({ followId: z.string().min(1).max(64) }),
   output: copySkipLogAnswer,
   samples: [
@@ -227,6 +245,7 @@ export const TRADE_COPY_LEAD_EARNINGS = defineProcedure({
   kind: 'query',
   path: 'copy.leadEarnings',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z.object({ limit: z.number() }),
   output: leadEarningsAnswer,
   samples: [
@@ -241,7 +260,10 @@ export const TRADE_COPY_LEAD_LEVEL = defineProcedure({
   kind: 'query',
   path: 'copy.leadLevel',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: leadLevelAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_COPY_LEAD_MISSIONS = defineProcedure({
@@ -250,7 +272,10 @@ export const TRADE_COPY_LEAD_MISSIONS = defineProcedure({
   kind: 'query',
   path: 'copy.leadMissions',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: leadMissionsAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_COPY_LEAD_TRADES = defineProcedure({
@@ -259,7 +284,10 @@ export const TRADE_COPY_LEAD_TRADES = defineProcedure({
   kind: 'query',
   path: 'copy.leadTrades',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: leadTradesAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_COPY_LEAD_COPIERS = defineProcedure({
@@ -268,7 +296,10 @@ export const TRADE_COPY_LEAD_COPIERS = defineProcedure({
   kind: 'query',
   path: 'copy.leadCopiers',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: leadCopiersAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_COPY_PLATFORM_PAUSES = defineProcedure({
@@ -277,7 +308,10 @@ export const TRADE_COPY_PLATFORM_PAUSES = defineProcedure({
   kind: 'query',
   path: 'copy.platformPauses',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: platformPausesAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_COPY_DESK_STATUS = defineProcedure({
@@ -286,7 +320,10 @@ export const TRADE_COPY_DESK_STATUS = defineProcedure({
   kind: 'query',
   path: 'copy.deskStatus',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
   output: copyDeskStatusOutput,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_COPY_LIST_MY_FOLLOWS = defineProcedure({
@@ -295,6 +332,7 @@ export const TRADE_COPY_LIST_MY_FOLLOWS = defineProcedure({
   kind: 'query',
   path: 'copy.listMyFollows',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z.object({ limit: z.number().optional() }).optional(),
   output: copyListMyFollowsAnswer,
   samples: [
@@ -309,6 +347,7 @@ export const TRADE_COPY_PAUSE = defineProcedure({
   kind: 'mutation',
   path: 'copy.pause',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({ followId: z.string().min(1).max(64) }),
   output: copyPauseOutput,
   samples: [
@@ -323,6 +362,7 @@ export const TRADE_COPY_STOP = defineProcedure({
   kind: 'mutation',
   path: 'copy.stop',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({ followId: z.string().min(1).max(64), closeOnly: z.boolean().optional() }),
   output: copyStopOutput,
   samples: [
@@ -337,6 +377,7 @@ export const TRADE_COPY_DETACH = defineProcedure({
   kind: 'mutation',
   path: 'copy.detach',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({ followId: z.string().min(1).max(64) }),
   output: copyDetachOutput,
   samples: [
@@ -351,6 +392,7 @@ export const TRADE_COPY_RESUME = defineProcedure({
   kind: 'mutation',
   path: 'copy.resume',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({ followId: z.string().min(1).max(64) }),
   output: copyResumeOutput,
   samples: [
@@ -365,6 +407,7 @@ export const TRADE_COPY_LIST_LEADERS = defineProcedure({
   kind: 'query',
   path: 'copy.listLeaders',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z
     .object({
       limit: z.number().optional(),
@@ -395,6 +438,7 @@ export const TRADE_COPY_LEADER_PROFILE = defineProcedure({
   kind: 'query',
   path: 'copy.leaderProfile',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z.object({ leaderRef: z.string().min(1).max(80) }),
   output: copyLeaderProfileAnswer,
   samples: [
@@ -409,6 +453,7 @@ export const TRADE_COPY_FOLLOW_POSITIONS = defineProcedure({
   kind: 'query',
   path: 'copy.followPositions',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z.object({ followId: z.string().min(1).max(64) }),
   output: copyFollowPositionsAnswer,
   samples: [
@@ -423,6 +468,7 @@ export const TRADE_COPY_COPIED_POSITIONS = defineProcedure({
   kind: 'query',
   path: 'copy.copiedPositions',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
   input: z.object({ followId: z.string().min(1).max(64) }),
   output: copyCopiedPositionsAnswer,
   samples: [
@@ -437,6 +483,7 @@ export const TRADE_COPY_FLATTEN = defineProcedure({
   kind: 'mutation',
   path: 'copy.flatten',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: {},
   input: z.object({
     followId: z.string().min(1).max(64),
     requestId: z.string().max(64).nullable().optional(),
@@ -456,7 +503,9 @@ export const TRADE_COPY_SET_PROFIT_SHARE = defineProcedure({
   path: 'copy.setProfitShare',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
   refusals: { 'trade.copy_pnl_fee_forbidden': 'FORBIDDEN' },
+  input: NO_INPUT,
   output: refusedAlwaysAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_COPY_SET_MAX_RATIO = defineProcedure({
@@ -466,5 +515,7 @@ export const TRADE_COPY_SET_MAX_RATIO = defineProcedure({
   path: 'copy.setMaxRatio',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
   refusals: { 'trade.copy_pnl_fee_forbidden': 'FORBIDDEN' },
+  input: NO_INPUT,
   output: refusedAlwaysAnswer,
+  samples: [{ verdict: 'accept' }],
 });

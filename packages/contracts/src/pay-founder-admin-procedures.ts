@@ -69,7 +69,7 @@ import { jsonValueSchema } from './procedure-strict-schema.js';
 import { payPageSchema } from './pay-merchant-reads.js';
 import { heldDepositViewSchema, founderApprovalDecideInputSchema } from './pay-call-schemas.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const assetId = z.string().min(1).max(16);
 
@@ -250,6 +250,7 @@ export const PAY_FOUNDER_ADMIN_LIMITS_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.limits.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({}).strict().optional(),
   output: z.array(limitViewSchema),
   samples: [
@@ -279,6 +280,7 @@ export const PAY_FOUNDER_ADMIN_CONTROL_TIERS_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.control.tiers.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: tierListInputSchema,
   output: z.array(tierViewSchema),
   samples: [
@@ -293,6 +295,7 @@ export const PAY_FOUNDER_ADMIN_CUSTODY_APPROVERS_PENDING = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.custody.approvers.pending',
   access: { caller: 'founder' },
+  refusals: {},
   input: pendingInputSchema,
   output: z.array(taskViewSchema),
   samples: [
@@ -307,6 +310,7 @@ export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.custody.tasks.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: listInputSchema,
   output: z.array(taskViewSchema),
   samples: [
@@ -321,6 +325,7 @@ export const PAY_FOUNDER_ADMIN_CUSTODY_APPROVERS_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.custody.approvers.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({}).strict(),
   output: z.array(approverViewSchema),
   samples: [
@@ -335,6 +340,7 @@ export const PAY_FOUNDER_ADMIN_DEPOSIT_OPEN_ITEMS_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.depositOpenItems.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: payCustodyOpenItemsInputSchema,
   output: payCustodyOpenItemsReplySchema,
   outputChecks: { signed_decimal_holds: { at: ['output.items[].signedAmount', 'output.sums[].net'], says: 'a zero is never negative' } },
@@ -350,6 +356,7 @@ export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_GET = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.custody.tasks.get',
   access: { caller: 'founder' },
+  refusals: {},
   input: taskIdInputSchema,
   output: taskDetailSchema,
   samples: [
@@ -364,6 +371,7 @@ export const PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_ADDRESSES = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.depositFreezes.addresses',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({ userId: userIdSchema }).strict(),
   output: z.array(depositAddressStateSchema),
   samples: [
@@ -378,6 +386,7 @@ export const PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_HISTORY = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.depositFreezes.history',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({ userId: userIdSchema, limit: z.number().int().min(1).max(200).default(50) }).strict(),
   output: z.array(depositFreezeViewSchema),
   samples: [
@@ -392,6 +401,7 @@ export const PAY_FOUNDER_ADMIN_CONTROL_LIMIT_REQUESTS_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.control.limitRequests.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderLimitRequestListInputSchema,
   output: founderLimitRequestListSchema,
   samples: [
@@ -421,6 +431,7 @@ export const PAY_FOUNDER_ADMIN_MERCHANTS_RECENT = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.merchants.recent',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderRecentMerchantsInputSchema,
   output: founderRecentMerchantsSchema,
   samples: [
@@ -435,6 +446,7 @@ export const PAY_FOUNDER_ADMIN_PAYOUTS_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.payouts.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderPayoutListInputSchema,
   output: founderPayoutListSchema,
   samples: [
@@ -449,6 +461,7 @@ export const PAY_FOUNDER_ADMIN_DISPUTES_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.disputes.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderDisputeListInputSchema,
   output: founderDisputeListSchema,
   samples: [
@@ -463,6 +476,7 @@ export const PAY_FOUNDER_ADMIN_LIVE_SUMMARY = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.live.summary',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({}).strict(),
   output: founderLiveSummarySchema,
   samples: [
@@ -477,6 +491,7 @@ export const PAY_FOUNDER_ADMIN_RISK_SUMMARY = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.risk.summary',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderRiskSummaryInputSchema,
   output: founderRiskSummarySchema,
   samples: [
@@ -491,6 +506,7 @@ export const PAY_FOUNDER_ADMIN_METRICS_MERCHANT = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.metrics.merchant',
   access: { caller: 'founder' },
+  refusals: {},
   input: merchantMetricsInputSchema,
   output: merchantMetricsSnapshotSchema,
   samples: [
@@ -505,6 +521,7 @@ export const PAY_FOUNDER_ADMIN_CATEGORY_POLICY_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.categoryPolicy.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: categoryPolicyListInputSchema,
   output: categoryPolicyViewSchema,
   outputChecks: { reserve_percent_holds: { at: 'output.categories[].reserve.percent', says: 'above 0' } },
@@ -520,6 +537,7 @@ export const PAY_FOUNDER_ADMIN_CATEGORY_POLICY_HISTORY = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.categoryPolicy.history',
   access: { caller: 'founder' },
+  refusals: {},
   input: categoryPolicyHistoryInputSchema,
   output: z.array(categoryPolicyEventSchema),
   outputChecks: { reserve_percent_holds: { at: ['output[].before.reserve.percent', 'output[].after.reserve.percent'], says: 'above 0' } },
@@ -535,6 +553,7 @@ export const PAY_FOUNDER_ADMIN_METRICS_GLOBAL = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.metrics.global',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderGlobalMetricsInputSchema,
   output: founderGlobalMetricsSchema,
   samples: [
@@ -549,6 +568,7 @@ export const PAY_FOUNDER_ADMIN_MERCHANTS_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.merchants.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderMerchantListInputSchema,
   output: founderMerchantListSchema,
   samples: [
@@ -563,6 +583,7 @@ export const PAY_FOUNDER_ADMIN_METRICS_MERCHANT_SERIES = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.metrics.merchantSeries',
   access: { caller: 'founder' },
+  refusals: {},
   input: merchantMetricsSeriesInputSchema,
   output: merchantMetricsSeriesSchema,
   samples: [
@@ -585,6 +606,7 @@ export const PAY_FOUNDER_ADMIN_MERCHANTS_DRILLDOWN = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.merchants.drilldown',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderMerchantDrilldownInputSchema,
   output: founderMerchantDrilldownSchema,
   samples: [
@@ -599,6 +621,7 @@ export const PAY_FOUNDER_ADMIN_REGISTRIES_HISTORY = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.registries.history',
   access: { caller: 'founder' },
+  refusals: {},
   input: registryHistoryInputSchema,
   output: z.array(registryEventViewSchema),
   samples: [
@@ -613,6 +636,7 @@ export const PAY_FOUNDER_ADMIN_TREASURY_EXPOSURE = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.treasury.exposure',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({}).strict(),
   output: founderTreasuryExposureSchema,
   samples: [
@@ -627,6 +651,7 @@ export const PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_GET = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.control.merchant.get',
   access: { caller: 'founder' },
+  refusals: {},
   input: merchantControlGetInputSchema,
   output: merchantControlProfileSchema,
   samples: [
@@ -641,6 +666,7 @@ export const PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_USAGE = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.control.merchant.usage',
   access: { caller: 'founder' },
+  refusals: {},
   input: merchantControlGetInputSchema,
   output: payControlUsageSchema,
   samples: [
@@ -655,6 +681,7 @@ export const PAY_FOUNDER_ADMIN_CONTROL_PRICING_RULES = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.control.pricing.rules',
   access: { caller: 'founder' },
+  refusals: {},
   input: pricingRuleListInputSchema,
   output: z.array(pricingRuleViewSchema),
   samples: [
@@ -669,6 +696,7 @@ export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.custody.tasks.cancel',
   access: { caller: 'founder' },
+  refusals: {},
   input: taskIdInputSchema,
   output: taskViewSchema,
   samples: [
@@ -706,6 +734,7 @@ export const PAY_FOUNDER_ADMIN_OPS_NOTES_ADD = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.ops.notes.add',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({
     merchantId: id,
     body: z.string().trim().min(1).max(4000),
@@ -725,6 +754,7 @@ export const PAY_FOUNDER_ADMIN_OPS_NOTES_RETRACT = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.ops.notes.retract',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({ noteId: id, reason: z.string().trim().min(3).max(500) }),
   output: operatorNoteSchema,
   samples: [
@@ -739,6 +769,7 @@ export const PAY_FOUNDER_ADMIN_OPS_NOTES_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.ops.notes.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({
     merchantId: id,
     limit: limitInput,
@@ -759,6 +790,7 @@ export const PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.depositTravelRule.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: z.object({ userId: userIdSchema, limit: z.number().int().min(1).max(200).default(50) }).strict(),
   output: z.array(heldDepositViewSchema),
   samples: [
@@ -773,6 +805,7 @@ export const PAY_FOUNDER_ADMIN_CHANGES_SUBMIT = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.changes.submit',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderChangeSubmitInputSchema,
   output: founderChangeSubmitResultSchema,
   samples: [
@@ -796,6 +829,7 @@ export const PAY_FOUNDER_ADMIN_CHANGES_CONFIRM = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.changes.confirm',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderChangeConfirmInputSchema,
   output: founderChangeSubmitResultSchema,
   samples: [
@@ -821,6 +855,7 @@ export const PAY_FOUNDER_ADMIN_APPROVALS_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.approvals.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderApprovalQueueInputSchema,
   output: founderApprovalQueueSchema,
   samples: [
@@ -835,6 +870,7 @@ export const PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.control.audit.list',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderControlAuditListInputSchema,
   checks: { pay_audit_cursor_holds: { at: 'input.cursor', says: 'cursor exceeds bigint max' } },
   output: founderControlAuditListSchema,
@@ -852,6 +888,7 @@ export const PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.control.approvals.decide',
   access: { caller: 'founder' },
+  refusals: {},
   input: founderApprovalDecideInputSchema,
   output: payoutApprovalSchema,
   samples: [
@@ -876,6 +913,7 @@ export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.custody.tasks.approve',
   access: { caller: 'founder' },
+  refusals: {},
   input: decideInputSchema,
   output: taskViewSchema,
   samples: [
@@ -896,6 +934,7 @@ export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.custody.tasks.reject',
   access: { caller: 'founder' },
+  refusals: {},
   input: decideInputSchema,
   output: taskViewSchema,
   samples: [
@@ -963,6 +1002,7 @@ export const PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_FREEZE = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.depositFreezes.freeze',
   access: { caller: 'founder' },
+  refusals: {},
   input: depositFreezeInputSchema,
   checks: { reason_holds: { at: 'input.reason', says: 'registries.secret_like_value: credentials are never stored in a registry' } },
   output: depositFreezeResultSchema,
@@ -983,6 +1023,7 @@ export const PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.depositFreezes.unfreeze',
   access: { caller: 'founder' },
+  refusals: {},
   input: depositUnfreezeInputSchema,
   checks: { reason_holds: { at: 'input.reason', says: 'registries.secret_like_value: credentials are never stored in a registry' } },
   output: depositUnfreezeResultSchema,
@@ -1012,6 +1053,7 @@ export const PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING = d
   kind: 'mutation',
   path: 'founderAdmin.depositTravelRule.markCounterpartyPending',
   access: { caller: 'founder' },
+  refusals: {},
   input: depositActionInputSchema,
   checks: { reason_holds: { at: 'input.reason', says: 'registries.secret_like_value: credentials are never stored in a registry' } },
   output: heldDepositViewSchema,
@@ -1032,6 +1074,7 @@ export const PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.depositTravelRule.release',
   access: { caller: 'founder' },
+  refusals: {},
   input: depositActionInputSchema,
   checks: { reason_holds: { at: 'input.reason', says: 'registries.secret_like_value: credentials are never stored in a registry' } },
   output: releaseResultSchema,
@@ -1052,6 +1095,7 @@ export const PAY_FOUNDER_ADMIN_CATEGORY_POLICY_PREVIEW = defineProcedure({
   kind: 'query',
   path: 'founderAdmin.categoryPolicy.preview',
   access: { caller: 'founder' },
+  refusals: {},
   input: categoryPolicyPreviewInputSchema,
   checks: {
     category_policy_preview_input_holds: { at: 'input', says: 'Reserve terms and extra documents belong to a restricted category only' },
@@ -1149,6 +1193,7 @@ export const PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET = defineProcedure({
   kind: 'mutation',
   path: 'founderAdmin.categoryPolicy.set',
   access: { caller: 'founder' },
+  refusals: {},
   input: categoryPolicySetInputSchema,
   checks: {
     category_policy_set_input_holds: { at: 'input', says: 'Reserve terms and extra documents belong to a restricted category only' },

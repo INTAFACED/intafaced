@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { OPS_ALERT_HEALTH, OPS_ALERT_STATES } from './ops-alert-rules.js';
 import { cursorSchema, rule, stateSchema } from './ops-call-schemas.js';
 
-const base = { service: 'svc-ops', module: 'ops', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 
 export const OPS_ALERT_RULES_STATES = defineProcedure({
   ...base,
@@ -11,6 +11,7 @@ export const OPS_ALERT_RULES_STATES = defineProcedure({
   kind: 'query',
   path: 'alertRules.states',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
+  refusals: {},
   input: z.object({
     limit: z.number().int().min(1).max(200).optional(),
     folder: z.string().optional(),

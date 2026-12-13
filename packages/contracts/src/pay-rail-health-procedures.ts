@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { RAIL_CAPABILITIES, RAIL_MODES } from './pay-call-schemas.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_RAIL_HEALTH = defineProcedure({
   ...base,
@@ -10,6 +10,8 @@ export const PAY_RAIL_HEALTH = defineProcedure({
   kind: 'query',
   path: 'railHealth',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: NO_INPUT,
   output: z.array(
     z.object({
       id: z.string(),
@@ -21,4 +23,5 @@ export const PAY_RAIL_HEALTH = defineProcedure({
       reason: z.string().optional(),
     }),
   ),
+  samples: [{ verdict: 'accept' }],
 });

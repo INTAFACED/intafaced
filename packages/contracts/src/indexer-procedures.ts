@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure, type ProcedureOutput, type RefusalStatus, type Refusals } from './procedure.js';
+import { defineProcedure, NO_INPUT, type ProcedureOutput, type RefusalStatus, type Refusals } from './procedure.js';
 
-const base = { service: 'svc-indexer', module: 'indexer', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-indexer', module: 'indexer', transport: 'trpc' } as const;
 
 const PUBLIC_CHAIN = { caller: 'jurisdiction', module: 'indexer', plane: 'protocol' } as const;
 
@@ -581,6 +581,7 @@ export const INDEXER_EXPLORER_TX_NETWORKS = defineProcedure({
   kind: 'query',
   path: 'explorer.tx.networks',
   access: PUBLIC_CHAIN,
+  refusals: {},
   input: z.object({ hash: z.string().regex(HASH) }),
   output: z.object({ networks: z.array(networkAnswerSchema) }),
   samples: [
@@ -595,6 +596,8 @@ export const INDEXER_STATUS = defineProcedure({
   kind: 'query',
   path: 'status',
   access: PUBLIC_CHAIN,
+  refusals: {},
+  input: NO_INPUT,
   output: z.object({
     chainId: z.number(),
     chainSource: z.string(),
@@ -610,6 +613,7 @@ export const INDEXER_STATUS = defineProcedure({
     lastError: z.object({ code: z.string().nullable(), message: z.string(), at: z.string() }).nullable(),
     clob: clobHonestySchema,
   }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const INDEXER_BOOK = defineProcedure({

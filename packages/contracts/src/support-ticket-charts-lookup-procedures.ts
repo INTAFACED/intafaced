@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { supportChartsLookupInputSchema, supportChartsLookupSchema } from './support-charts-lookup.js';
 
-const base = { service: 'svc-support', module: 'support', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
 
 export const SUPPORT_TICKET_CHARTS_LOOKUP = defineProcedure({
   ...base,
@@ -9,6 +9,7 @@ export const SUPPORT_TICKET_CHARTS_LOOKUP = defineProcedure({
   kind: 'query',
   path: 'ticketChartsLookup',
   access: { caller: 'scope', scope: 'support:ops' },
+  refusals: {},
   input: supportChartsLookupInputSchema,
   output: supportChartsLookupSchema,
   outputChecks: {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_REVOKE_SESSION_FAMILY = defineProcedure({
   ...base,
@@ -9,6 +9,7 @@ export const IDENTITY_REVOKE_SESSION_FAMILY = defineProcedure({
   kind: 'mutation',
   path: 'revokeSessionFamily',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z.object({ familyId: z.string().guid() }).strict(),
   output: z.object({ familyId: z.string().guid(), revoked: z.boolean() }).strict(),
   samples: [

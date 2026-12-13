@@ -1,7 +1,7 @@
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { approvalPolicyRowsReadSchema, approvalPolicySetInputSchema, approvalPolicySetResultSchema } from './action-approval-policy.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_APPROVAL_POLICY_ROWS = defineProcedure({
   ...base,
@@ -9,7 +9,10 @@ export const IDENTITY_APPROVAL_POLICY_ROWS = defineProcedure({
   kind: 'query',
   path: 'approvalPolicy.rows',
   access: { caller: 'founder' },
+  refusals: {},
+  input: NO_INPUT,
   output: approvalPolicyRowsReadSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_APPROVAL_POLICY_SET = defineProcedure({
@@ -18,6 +21,7 @@ export const IDENTITY_APPROVAL_POLICY_SET = defineProcedure({
   kind: 'mutation',
   path: 'approvalPolicy.set',
   access: { caller: 'founder' },
+  refusals: {},
   input: approvalPolicySetInputSchema,
   output: approvalPolicySetResultSchema,
   samples: [

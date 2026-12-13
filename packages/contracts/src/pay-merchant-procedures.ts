@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   merchantStarterFeeSchema,
   merchantMyAccessSchema,
@@ -49,7 +49,7 @@ import { payPageSchema } from './pay-merchant-reads.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { merchantCategoryGetInputSchema, merchantCategoryViewSchema, merchantCategoryChooseInputSchema } from './business-category.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_MERCHANT_STARTER_FEE = defineProcedure({
   ...base,
@@ -57,7 +57,10 @@ export const PAY_MERCHANT_STARTER_FEE = defineProcedure({
   kind: 'query',
   path: 'merchant.starterFee',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: NO_INPUT,
   output: z.object({ starterFee: merchantStarterFeeSchema.nullable() }),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PAY_MERCHANT_ME = defineProcedure({
@@ -66,6 +69,8 @@ export const PAY_MERCHANT_ME = defineProcedure({
   kind: 'query',
   path: 'merchant.me',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: NO_INPUT,
   output: z
     .object({
       id: z.string().guid(),
@@ -78,6 +83,7 @@ export const PAY_MERCHANT_ME = defineProcedure({
       starterFee: merchantStarterFeeSchema.nullable(),
     })
     .nullable(),
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PAY_MERCHANT_BALANCES = defineProcedure({
@@ -116,6 +122,7 @@ export const PAY_MERCHANT_DEACTIVATE_LINK = defineProcedure({
   kind: 'mutation',
   path: 'merchant.deactivateLink',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({
     merchantId: z.string().guid(),
     linkId: z.string().guid(),
@@ -186,6 +193,7 @@ export const PAY_MERCHANT_PAYOUT_DESTINATIONS_CANCEL_HOLD = defineProcedure({
   kind: 'mutation',
   path: 'merchant.payoutDestinations.cancelHold',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: payDestinationCancelHoldInputSchema,
   output: payDestinationCancelHoldOutputSchema,
   samples: [
@@ -239,6 +247,7 @@ export const PAY_MERCHANT_PROFILE = defineProcedure({
   kind: 'mutation',
   path: 'merchant.profile',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({
     merchantId: z.string().guid(),
     checkoutConfig: z.record(z.string(), jsonValueSchema).optional(),
@@ -281,7 +290,10 @@ export const PAY_MERCHANT_ONBOARDING_DRAFT = defineProcedure({
   kind: 'query',
   path: 'merchant.onboardingDraft',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: NO_INPUT,
   output: onboardingDraftSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PAY_MERCHANT_SAVE_ONBOARDING_DRAFT = defineProcedure({
@@ -290,6 +302,7 @@ export const PAY_MERCHANT_SAVE_ONBOARDING_DRAFT = defineProcedure({
   kind: 'mutation',
   path: 'merchant.saveOnboardingDraft',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: {},
   input: onboardingDraftSaveInputSchema,
   output: onboardingDraftSchema,
   samples: [
@@ -304,6 +317,7 @@ export const PAY_MERCHANT_SUBMIT_KYB = defineProcedure({
   kind: 'mutation',
   path: 'merchant.submitKyb',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: {},
   input: z.object({ merchantId: z.string().guid(), kybRef: z.string().min(1).max(128) }),
   output: z.object({
     id: z.string().guid(),
@@ -322,6 +336,7 @@ export const PAY_MERCHANT_MY_ACCESS = defineProcedure({
   kind: 'query',
   path: 'merchant.myAccess',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: z.object({}).strict(),
   output: merchantMyAccessSchema,
   samples: [
@@ -366,6 +381,7 @@ export const PAY_MERCHANT_ONBOARDING_PROGRESS = defineProcedure({
   kind: 'query',
   path: 'merchant.onboarding.progress',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantPortalMerchantInputSchema,
   output: merchantOnboardingProgressSchema,
   samples: [
@@ -380,6 +396,7 @@ export const PAY_MERCHANT_CATEGORY_GET = defineProcedure({
   kind: 'query',
   path: 'merchant.category.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantCategoryGetInputSchema,
   output: merchantCategoryViewSchema,
   outputChecks: {
@@ -400,6 +417,7 @@ export const PAY_MERCHANT_CATEGORY_CHOOSE = defineProcedure({
   kind: 'mutation',
   path: 'merchant.category.choose',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay' },
+  refusals: {},
   input: merchantCategoryChooseInputSchema,
   output: merchantCategoryViewSchema,
   outputChecks: {
@@ -420,6 +438,7 @@ export const PAY_MERCHANT_BUSINESS_PROFILE_HISTORY = defineProcedure({
   kind: 'query',
   path: 'merchant.businessProfile.history',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: merchantProfileHistoryInputSchema,
   output: merchantProfileHistorySchema,
   samples: [
@@ -434,6 +453,7 @@ export const PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM = defineProcedure({
   kind: 'mutation',
   path: 'merchant.businessProfile.confirm',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay' },
+  refusals: {},
   input: merchantBusinessProfileConfirmInputSchema,
   output: merchantBusinessProfileDecideResultSchema,
   samples: [
@@ -487,6 +507,7 @@ export const PAY_MERCHANT_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'merchant.create',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: {},
   input: z.object({
     mode: z.enum(['gateway', 'psp', 'payfac']).default('gateway'),
     pricing: z.object({ feeBps: z.number().int().min(0).max(MAX_FEE_BPS) }),
@@ -514,6 +535,7 @@ export const PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT = defineProcedure({
   kind: 'mutation',
   path: 'merchant.businessProfile.submit',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay' },
+  refusals: {},
   input: merchantBusinessProfileSubmitInputSchema,
   checks: {
     statement_descriptor_holds: {
@@ -552,6 +574,7 @@ export const PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD = defineProcedure({
   kind: 'mutation',
   path: 'merchant.payoutDestinations.add',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({
     merchantId: z.string().guid(),
     railId: z.string().min(1),
@@ -571,6 +594,7 @@ export const PAY_MERCHANT_SET_PAYOUT_DESTINATION = defineProcedure({
   kind: 'mutation',
   path: 'merchant.setPayoutDestination',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
   input: z.object({
     merchantId: z.string().guid(),
     railId: z.string().min(1),

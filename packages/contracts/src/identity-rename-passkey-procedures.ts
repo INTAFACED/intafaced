@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { row } from './identity-list-passkeys-procedures.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_RENAME_PASSKEY = defineProcedure({
   ...base,
@@ -10,6 +10,7 @@ export const IDENTITY_RENAME_PASSKEY = defineProcedure({
   kind: 'mutation',
   path: 'renamePasskey',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z
     .object({
       credentialId: z.string().min(1).max(1024),

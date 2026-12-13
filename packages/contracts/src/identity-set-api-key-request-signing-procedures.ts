@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { optionalFactorProof } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_SET_API_KEY_REQUEST_SIGNING = defineProcedure({
   ...base,
@@ -10,6 +10,7 @@ export const IDENTITY_SET_API_KEY_REQUEST_SIGNING = defineProcedure({
   kind: 'mutation',
   path: 'setApiKeyRequestSigning',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   checks: {
     'auth.signing_change_unset': { at: 'input', says: 'requireSignature or requireNonEmptyIpAllowlist is given' },
   },

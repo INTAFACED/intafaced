@@ -10,7 +10,7 @@ import {
   checkoutMethodsSavedSchema,
 } from './merchant-checkout-methods.js';
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 const RULE_BOUNDS = 'a rule asset is named exactly when a minimum or a maximum is';
 
@@ -29,6 +29,7 @@ export const PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW = defineProcedure({
   kind: 'query',
   path: 'merchantCheckoutMethods.preview',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: checkoutMethodsPreviewInputSchema,
   checks: { rule_amount_holds: { at: 'input.amount', says: 'must be greater than zero' } },
   output: checkoutMethodOfferSchema,
@@ -45,6 +46,7 @@ export const PAY_MERCHANT_CHECKOUT_METHODS_GET = defineProcedure({
   kind: 'query',
   path: 'merchantCheckoutMethods.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
   input: checkoutMethodsGetInputSchema,
   output: checkoutMethodsSchema,
   outputChecks: {
@@ -63,6 +65,7 @@ export const PAY_MERCHANT_CHECKOUT_METHODS_SAVE = defineProcedure({
   kind: 'mutation',
   path: 'merchantCheckoutMethods.save',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
   input: checkoutMethodsSaveInputSchema,
   checks: {
     every_method_once: { at: 'input', says: 'name every method exactly once' },

@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { optionsCatalogueAnswer, optionsPolicyAnswer } from './trade-call-schemas.js';
 
-const base = { service: 'svc-trade', module: 'trade', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const TRADE_OPTIONS_POLICY = defineProcedure({
   ...base,
@@ -10,7 +10,10 @@ export const TRADE_OPTIONS_POLICY = defineProcedure({
   kind: 'query',
   path: 'options.policy',
   access: { caller: 'public' },
+  refusals: {},
+  input: NO_INPUT,
   output: optionsPolicyAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const TRADE_OPTIONS_CATALOGUE = defineProcedure({
@@ -57,7 +60,9 @@ export const TRADE_OPTIONS_PAPER_ACCOUNT = defineProcedure({
   path: 'options.paperAccount',
   access: { caller: 'scope', scope: 'trade:read' },
   refusals: { 'trade.paper_options_balance_unset': 'PRECONDITION_FAILED' },
+  input: NO_INPUT,
   output: paperOptionsAccountAnswer,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const paperOptionPosition = z
@@ -89,5 +94,7 @@ export const TRADE_OPTIONS_PAPER_POSITIONS = defineProcedure({
   path: 'options.paperPositions',
   access: { caller: 'scope', scope: 'trade:read' },
   refusals: { 'trade.paper_options_balance_unset': 'PRECONDITION_FAILED' },
+  input: NO_INPUT,
   output: z.array(paperOptionPosition),
+  samples: [{ verdict: 'accept' }],
 });

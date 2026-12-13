@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { embeddedWalletPasskeySchema } from './protocol-embedded-wallet.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const identityEmbeddedWalletProvisionOutputSchema = z.object({
   walletId: z.string().regex(/^[A-Za-z0-9_/-]{1,160}$/),
@@ -40,5 +40,8 @@ export const IDENTITY_EMBEDDED_WALLET_ROUTE = defineProcedure({
   kind: 'query',
   path: 'embeddedWallet.route',
   access: { caller: 'scope', scope: 'identity:read', person: true },
+  refusals: {},
+  input: NO_INPUT,
   output: z.object({ at: z.enum(IDENTITY_EMBEDDED_WALLET_ROUTES) }),
+  samples: [{ verdict: 'accept' }],
 });

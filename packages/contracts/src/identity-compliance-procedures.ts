@@ -1,7 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { accountControlInputSchema, accountControlResultSchema, identityAccountControlInputSchema } from './account-controls.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const identityRestrictionInputSchema = accountControlInputSchema.refine(
   (input) => input.target.area === 'identity',
@@ -23,6 +23,7 @@ export const IDENTITY_COMPLIANCE_FREEZE_IDENTITY = defineProcedure({
   kind: 'mutation',
   path: 'compliance.freezeIdentity',
   access: { caller: 'signedIn' },
+  refusals: {},
   input: identityFreezeInputSchema,
   checks: { identity_freeze_input_holds: { at: 'input', says: 'Restrict action required' } },
   output: accountControlResultSchema,
@@ -64,6 +65,7 @@ export const IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY = defineProcedure({
   kind: 'mutation',
   path: 'compliance.unfreezeIdentity',
   access: { caller: 'signedIn' },
+  refusals: {},
   input: identityRestoreInputSchema,
   checks: { identity_restore_input_holds: { at: 'input', says: 'Restore action required; Identity target required' } },
   output: accountControlResultSchema,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
 import {
   PROTOCOL_FEE_POLICY_UNSET,
   PROTOCOL_NOT_FACTORY_POOL,
@@ -145,7 +145,9 @@ export const PROTOCOL_AMM_PAIRS = defineProcedure({
   kind: 'query',
   path: 'amm.pairs',
   refusals: refuse(FACTORY_UNSET, CHAIN),
+  input: NO_INPUT,
   output: protocolSwapPairsOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_AMM_PRICES = defineProcedure({
@@ -154,7 +156,9 @@ export const PROTOCOL_AMM_PRICES = defineProcedure({
   kind: 'query',
   path: 'amm.prices',
   refusals: refuse({ [PRICE_SETTINGS_UNSET]: 'PRECONDITION_FAILED' }, FACTORY_UNSET, CHAIN),
+  input: NO_INPUT,
   output: protocolTokenPricesOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_AMM_SWAP_SETTINGS = defineProcedure({
@@ -163,7 +167,9 @@ export const PROTOCOL_AMM_SWAP_SETTINGS = defineProcedure({
   kind: 'query',
   path: 'amm.swapSettings',
   refusals: refuse(SLIPPAGE_UNSET, QUOTE_TTL_UNSET),
+  input: NO_INPUT,
   output: protocolSwapSettingsOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_AMM_FEE_LEVELS = defineProcedure({
@@ -176,7 +182,9 @@ export const PROTOCOL_AMM_FEE_LEVELS = defineProcedure({
     { [GAS_PERCENTILES_UNSET]: 'PRECONDITION_FAILED' },
     CHAIN,
   ),
+  input: NO_INPUT,
   output: protocolSwapFeesOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_AMM_ROUTES = defineProcedure({
@@ -296,7 +304,9 @@ export const PROTOCOL_AMM_FEE_TOKENS = defineProcedure({
   kind: 'query',
   path: 'amm.feeTokens',
   refusals: refuse(FEE_RELAY, CHAIN),
+  input: NO_INPUT,
   output: protocolFeeTokensOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_AMM_FEE_QUOTE = defineProcedure({
@@ -416,7 +426,9 @@ export const PROTOCOL_AMM_V2_SETTINGS = defineProcedure({
   kind: 'query',
   path: 'amm.v2Settings',
   refusals: refuse(ROUTER_V2, CHAIN),
+  input: NO_INPUT,
   output: protocolSwapV2SettingsSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_AMM_APPROVAL_ROUTE = defineProcedure({
@@ -550,7 +562,9 @@ export const PROTOCOL_AMM_FEE_TIERS = defineProcedure({
   kind: 'query',
   path: 'amm.feeTiers',
   refusals: refuse({ [AMM_FEE_TIERS_UNSET]: 'PRECONDITION_FAILED' }),
+  input: NO_INPUT,
   output: liquidityFeeTiersOutputSchema,
+  samples: [{ verdict: 'accept' }],
 });
 
 export const PROTOCOL_AMM_POOL_EXISTS = defineProcedure({

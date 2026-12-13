@@ -131,7 +131,7 @@ const NOT_SEND: ReadonlySet<string> = new Set([
 ]);
 const SEND: Refusals = Object.freeze(Object.fromEntries(Object.entries(STATUS).filter(([code]) => !NOT_SEND.has(code))));
 
-const base = { service: 'svc-pay', module: 'pay', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read' } as const;
 const WRITE = { caller: 'scope', scope: 'trade:write', module: 'ledger' } as const;
 const WITHDRAW = { caller: 'scope', scope: 'trade:withdraw', module: 'ledger' } as const;
@@ -189,6 +189,7 @@ export const PAY_WITHDRAWAL_DESTINATION = defineProcedure({
   kind: 'query',
   path: 'withdrawal.destination',
   access: READ,
+  refusals: refuse(),
   input: z.object({ destination: z.object({ kind: z.string().min(1).max(32), ref: z.string().min(1).max(256) }).strict() }).strict(),
   output: payWithdrawDestinationSchema,
   samples: [

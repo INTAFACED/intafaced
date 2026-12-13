@@ -10,7 +10,7 @@ import {
 } from './api-keys.js';
 import { optionalFactorProof } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_DEVELOPER_KEYS_CREATE = defineProcedure({
   ...base,
@@ -18,6 +18,7 @@ export const IDENTITY_DEVELOPER_KEYS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'developerKeys.create',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: apiKeyCreateInputSchema.extend({ factorProof: optionalFactorProof }),
   checks: { iso_instant_holds: { at: 'input.expiresAt', says: 'ISO instant' } },
   output: apiKeyCreateOutputSchema,
@@ -35,6 +36,7 @@ export const IDENTITY_DEVELOPER_KEYS_ROTATE = defineProcedure({
   kind: 'mutation',
   path: 'developerKeys.rotate',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: apiKeyRotateInputSchema.extend({ factorProof: optionalFactorProof }),
   output: apiKeyRotateOutputSchema,
   outputChecks: {
@@ -53,6 +55,7 @@ export const IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION = defineProcedure({
   kind: 'mutation',
   path: 'developerKeys.approveRotation',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: z.object({ requestId: z.string().uuid(), factorProof: optionalFactorProof }),
   output: apiKeyRotateOutputSchema,
   outputChecks: {
@@ -71,6 +74,7 @@ export const IDENTITY_DEVELOPER_KEYS_SET_EXPIRY = defineProcedure({
   kind: 'mutation',
   path: 'developerKeys.setExpiry',
   access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
   input: apiKeySetExpiryInputSchema.extend({ factorProof: optionalFactorProof }),
   checks: { iso_instant_holds: { at: 'input.expiresAt', says: 'ISO instant' } },
   output: apiKeySetExpiryOutputSchema,

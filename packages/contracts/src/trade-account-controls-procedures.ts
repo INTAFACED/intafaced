@@ -8,7 +8,7 @@ import {
   accountControlStateSchema,
 } from './account-controls.js';
 
-const base = { service: 'svc-trade', module: 'trade', transport: 'trpc', refusals: {} } as const;
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const TRADE_ACCOUNT_CONTROLS_HISTORY = defineProcedure({
   ...base,
@@ -16,6 +16,7 @@ export const TRADE_ACCOUNT_CONTROLS_HISTORY = defineProcedure({
   kind: 'query',
   path: 'accountControls.history',
   access: { caller: 'signedIn' },
+  refusals: {},
   input: accountControlHistoryInputSchema,
   output: z.array(accountControlResultSchema),
   outputChecks: {
@@ -36,6 +37,7 @@ export const TRADE_ACCOUNT_CONTROLS_GET_STATE = defineProcedure({
   kind: 'query',
   path: 'accountControls.getState',
   access: { caller: 'signedIn' },
+  refusals: {},
   input: accountControlLookupInputSchema,
   output: accountControlStateSchema.nullable(),
   samples: [
@@ -54,6 +56,7 @@ export const TRADE_ACCOUNT_CONTROLS_CHANGE = defineProcedure({
   kind: 'mutation',
   path: 'accountControls.change',
   access: { caller: 'signedIn' },
+  refusals: {},
   input: tradeAccountControlChangeInputSchema,
   output: accountControlResultSchema,
   outputChecks: {
