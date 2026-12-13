@@ -9,7 +9,7 @@ import zlib from 'node:zlib';
 const HEAVY_LOAD_PER_CPU = 0.75;
 const HEAVY_OTHER_CPU_SHARE = 0.25;
 const NOISY_SHARE = 0.5;
-const COMPETING_PROCESS = /^(node|node-MainThread|t3|claude|codex|vite|pnpm|cargo|rustc)/;
+const COMPETING_PROCESS = /^(node|node-MainThread|vite|pnpm|cargo|rustc|esbuild|tsx|vitest|chrome|chromium|python3)/;
 const CLK_TCK = 100;
 
 export function round(value, digits = 1) {
