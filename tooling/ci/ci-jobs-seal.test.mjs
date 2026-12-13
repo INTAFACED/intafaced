@@ -160,6 +160,13 @@ test('planted: a full-suite change whose own ci.yml ran one shard fails; the who
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider.slice(1), 'Rust']), files: full }).ok, false, 'a wider matrix one short');
   const narrower = Array.from({ length: 8 }, (_, i) => `Tests (${i + 1}/8)`);
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...narrower, 'Rust']), files: full }).ok, false, 'never a narrower one');
+  const tShards = ['1/4', '2/4', '3/4', '4/4'].map((s) => `Tooling tests (${s})`);
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all, ...tShards, 'Rust']), files: full }).ok, true, 'all 4 tooling shards pass');
+  assert.equal(
+    judgeCiJobs({ run: run(1), jobs: green([...all, ...tShards.slice(1), 'Rust']), files: full }).ok,
+    false,
+    'missing tooling shard fails',
+  );
 });
 
 test('planted: a change that reaches Rust fails without a green Rust job; Rust files alone need no test shard', () => {
