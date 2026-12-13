@@ -480,25 +480,25 @@
 </a>
 </div>
 <div data-testid="assets-recent-list">
-<ul class="lt-activity-list" aria-label="Activity">
-<li class="lt-activity">
-<div data-testid="assets-recent-row" data-source="venue" data-ref="test-fill-1" data-state="completed">
-<span class="lt-activity-face" aria-hidden="true">
+<ul class="app-rows" aria-label="Activity">
+<li data-testid="assets-recent-row" data-source="venue" data-ref="test-fill-1" data-state="completed">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
 <span class="app-coin" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
 </span>
-<span class="lt-activity-what">
-<span class="lt-activity-title">Bought BTC</span>
-<span class="lt-activity-time">
-<time datetime="2026-10-21T07:00:00.000Z">Today, 07:00</time> · Your venue account on TEST venue <span class="lit-tag" data-tone="warn">TEST</span>
+<span class="app-row__main">
+<span class="app-row__name">Bought BTC</span>
+<span class="app-row__sub">
+<time datetime="2026-10-21T07:00:00.000Z">Today, 07:00</time> · Your venue account on TEST venue <span class="app-tag app-tag--test">TEST</span>
 </span>
 </span>
-<span class="lt-activity-amount">
-<span class="lt-num" data-direction="in" dir="ltr">+0.15 BTC</span>
-<span class="lt-activity-detail">
-<span class="lit-tag" data-tone="up">Completed</span>
+<span class="app-row__end">
+<span class="app-row__value app-num app-mask">
+<span class="app-gain">+0.15 BTC</span>
 </span>
+<span class="app-row__note app-num">Completed</span>
 </span>
 </div>
 </li>
