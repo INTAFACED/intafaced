@@ -4,6 +4,8 @@ import {
   AHEAD_JOB_FILES,
   affectedFilters,
   buildFilters,
+  buildsCustomer,
+  builtPackages,
   classify,
   rustCrates,
   reachesRust,
@@ -246,6 +248,13 @@ test('seal: the required jobs a classification needs', () => {
   assert(sealNeeded(none, { ...ok, rust: 'failure' }).length === 1, 'a Rust job that ran red is red when no Rust was asked');
   assert(sealNeeded(none, { ...ok, look: 'failure' }).length === 1, 'a look gate that ran red is red when no look was asked');
   assert(sealNeeded(none, { ...ok, 'tests-full': 'success', rust: 'success' }).length === 0, 'extra green jobs are fine');
+  assert(sealNeeded({ ...none, toolingTests: true }, { ...ok, 'tooling-tests': 'success' }).length === 0, 'green tooling-tests passes');
+  assert(sealNeeded({ ...none, toolingTests: true }, { ...ok, 'tooling-tests': 'failure' }).length === 1, 'red tooling-tests fails');
+  assert(sealNeeded({ ...none, toolingTests: true }, ok).length === 1, 'missing tooling-tests fails when sharded');
+  assert(
+    sealNeeded({ ...none, toolingTests: true, gatesReused: true }, { ...ok, 'tooling-tests': 'skipped' }).length === 0,
+    'reused gates skip tooling-tests on main',
+  );
 });
 
 test('reachesLook: a change a Customer room or the kit draws, or the gate itself (#9325)', () => {
@@ -327,6 +336,18 @@ test('tested packages: what turbo says a filter tests', () => {
     'turbo failing is unknown, not narrow',
   );
   assert(same(testedPackages(['./services/svc-trade']), ['@intafaced/svc-trade']), 'the real turbo names what a filter tests');
+  assert(
+    same(
+      builtPackages(['x'], () => dry),
+      ['@intafaced/ledger-client'],
+    ),
+    'only packages with a build script count',
+  );
+  assert(buildsCustomer({ full: true, affected: false }, []) === true, 'full run builds customer');
+  assert(buildsCustomer({ full: false, affected: false }, []) === false, 'docs only does not build customer');
+  assert(buildsCustomer({ full: false, affected: true }, null) === true, 'turbo failure falls back to building customer');
+  assert(buildsCustomer({ full: false, affected: true }, ['@intafaced/customer']) === true, 'customer in build set');
+  assert(buildsCustomer({ full: false, affected: true }, ['@intafaced/svc-trade']) === false, 'non-customer build skips phone-cold');
 });
 
 test('reachesRust: every file outside crates/ that the crates read with include_str! runs the Rust job', () => {

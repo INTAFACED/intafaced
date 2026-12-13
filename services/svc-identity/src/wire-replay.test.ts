@@ -74,6 +74,7 @@ import { createEnrollPasskeyRouter } from './enroll-passkey-router.js';
 import { createVerifyPasskeyRouter } from './verify-passkey-router.js';
 import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
+import { createSecurityLogRouter } from './security-log-router.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
 import { createWorkItemsRouter } from './work-items.js';
 import { createServerTimeRouter } from './server-time-router.js';
@@ -390,6 +391,7 @@ export function createReplayIdentityRouter() {
     ),
     createPasskeyManageRouter(sql, securityStepUp, { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT }),
     createFactorStatusRouter(sql),
+    createSecurityLogRouter(sql),
     createSigninMethodsRouter(sql, securityStepUp, {
       wallet: (auth as { walletConfig: () => never }).walletConfig(),
       social: stub('social'),

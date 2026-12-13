@@ -5,10 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TICKET = '7b0d7f1e-3c1a-4d2e-9f00-0000000000a1';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
   const ticket = {

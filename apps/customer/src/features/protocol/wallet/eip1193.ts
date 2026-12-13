@@ -156,11 +156,32 @@ export interface SheetFact {
     | 'nonce'
     | 'gasLimit';
   value: string;
+  own?: boolean;
 }
 const SPENDER_KEYS = ['spender', 'operator', 'delegate'];
 const AMOUNT_KEYS = ['value', 'amount', 'amountIn', 'amountOut', 'inputAmount'];
 const EXPIRY_KEYS = ['expiry', 'deadline', 'expiration', 'validBefore', 'sigDeadline'];
 const TOKEN_KEYS = ['token', 'tokenIn', 'tokenOut'];
+const DESTINATION_KEYS = ['destination', 'recipient', 'to'];
+// External: Hyperliquid's withdraw3 and usdSend move USDC; their signed data names no token because the action itself fixes it.
+const USDC_ACTIONS = new Set(['HyperliquidTransaction:Withdraw', 'HyperliquidTransaction:UsdSend']);
+// External: ERC-20 transfer(address,uint256).
+const ERC20_TRANSFER = /^0xa9059cbb0{24}([0-9a-fA-F]{40})([0-9a-fA-F]{64})$/;
+
+function sameAddress(a: string, b: string | undefined): boolean {
+  return b !== undefined && ADDRESS.test(a) && a.toLowerCase() === b.toLowerCase();
+}
+
+function etherText(wei: bigint): string {
+  const whole = wei / 10n ** 18n;
+  const fraction = (wei % 10n ** 18n).toString().padStart(18, '0').replace(/0+$/, '');
+  return `${whole}${fraction ? `.${fraction}` : ''} ETH`;
+}
+
+function typedUnit(typedData: TypedDataDocument, leaves: Leaf[]): string | undefined {
+  const token = leaves.find((leaf) => TOKEN_KEYS.includes(leaf.name))?.value.match(/^([^:\s]+):0x[0-9a-fA-F]+$/)?.[1];
+  return token ?? (USDC_ACTIONS.has(typedData.primaryType) ? 'USDC' : undefined);
+}
 
 type Leaf = { name: string; value: string };
 
@@ -217,12 +238,20 @@ export function refuseReason(request: SignRequest): string | null {
   return null;
 }
 
-export function describeRequest(request: SignRequest): SheetFact[] {
+export function describeRequest(request: SignRequest, account?: string): SheetFact[] {
   if (request.kind === 'message') return [{ label: 'message', value: request.message }];
-  if (request.kind === 'transaction')
+  if (request.kind === 'transaction') {
+    const transfer = request.data?.match(ERC20_TRANSFER);
+    const destination = transfer ? `0x${transfer[1]}` : request.to;
     return [
-      { label: 'recipient', value: request.to },
-      { label: 'value', value: request.value ?? '0x0' },
+      { label: 'recipient', value: destination, ...(sameAddress(destination, account) ? { own: true } : {}) },
+      ...(transfer
+        ? [
+            { label: 'token' as const, value: request.to },
+            { label: 'amount' as const, value: `${BigInt(`0x${transfer[2]}`).toString()} base units` },
+          ]
+        : []),
+      { label: 'value', value: request.value === undefined ? '0 ETH' : etherText(BigInt(request.value)) },
       { label: 'calldata', value: request.data && request.data !== '0x' ? request.data : 'none' },
       ...(request.maxFeePerGas !== undefined && request.maxPriorityFeePerGas !== undefined
         ? [
@@ -233,6 +262,7 @@ export function describeRequest(request: SignRequest): SheetFact[] {
       ...(request.nonce !== undefined ? [{ label: 'nonce' as const, value: BigInt(request.nonce).toString() }] : []),
       ...(request.gas !== undefined ? [{ label: 'gasLimit' as const, value: BigInt(request.gas).toString() }] : []),
     ];
+  }
   const { domain, primaryType } = request.typedData;
   const facts: SheetFact[] = [{ label: 'action', value: primaryType }];
   facts.push({ label: 'domain', value: JSON.stringify(domain) });
@@ -241,19 +271,24 @@ export function describeRequest(request: SignRequest): SheetFact[] {
   // External: An EIP-2612 permit is signed in the token's own domain, so its verifying contract is also the token being allowed.
   if (domain.verifyingContract && primaryType === 'Permit' && !leaves.some((leaf) => TOKEN_KEYS.includes(leaf.name)))
     facts.push({ label: 'token', value: domain.verifyingContract });
+  const unit = typedUnit(request.typedData, leaves);
   const labelOf = (name: string): SheetFact['label'] | undefined =>
-    TOKEN_KEYS.includes(name)
-      ? 'token'
-      : SPENDER_KEYS.includes(name)
-        ? 'spender'
-        : AMOUNT_KEYS.includes(name)
-          ? 'amount'
-          : EXPIRY_KEYS.includes(name)
-            ? 'expiry'
-            : undefined;
+    DESTINATION_KEYS.includes(name)
+      ? 'recipient'
+      : TOKEN_KEYS.includes(name)
+        ? 'token'
+        : SPENDER_KEYS.includes(name)
+          ? 'spender'
+          : AMOUNT_KEYS.includes(name)
+            ? 'amount'
+            : EXPIRY_KEYS.includes(name)
+              ? 'expiry'
+              : undefined;
   for (const leaf of leaves) {
     const label = labelOf(leaf.name);
-    if (label) facts.push({ label, value: leaf.value });
+    if (label === 'recipient') facts.push({ label, value: leaf.value, ...(sameAddress(leaf.value, account) ? { own: true } : {}) });
+    else if (label === 'amount' && unit) facts.push({ label, value: `${leaf.value} ${unit}` });
+    else if (label) facts.push({ label, value: leaf.value });
   }
   return facts;
 }

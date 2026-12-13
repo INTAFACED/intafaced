@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, api, fromUnits, fund, journeyState, json, toUnits } from './stack.mjs';
@@ -774,7 +775,7 @@ test(`${J} #7 sees cashback in USDC on card spend with the rank-linked tier: rec
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey });
   await signInPerson(page);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   await page.getByRole('button', { name: 'Connect to my account' }).click();
   await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet' }).click();

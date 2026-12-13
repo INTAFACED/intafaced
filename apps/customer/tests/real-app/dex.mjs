@@ -1,4 +1,5 @@
 import { expect } from './journey.mjs';
+import { connectBrowserWallet, walletSection as openSection } from './wallet-page.mjs';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { journeyState, tool, toUnits } from './stack.mjs';
@@ -95,9 +96,7 @@ export function oneAmount(text) {
 export async function connectWallet(page, dex, { tokens = [], chainId = CHAIN_ID } = {}) {
   const rpcUrl = dex.onChain ? testChain().gateUrl : null;
   const wallet = await installTestWallet(page, { chainId, tokens, privateKey: dex.key(), rpcUrl });
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
-  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+  await connectBrowserWallet(page);
   return wallet;
 }
 
@@ -112,9 +111,9 @@ export async function connectWhenAsked(page, connected, within = page) {
   await expect(connected).toBeVisible();
 }
 
-/** Opens one section of the wallet room (Overview, Activity, Approvals, Session keys, Accounts, Safety, ...) by its tab. */
+/** Opens one room of the wallet (Activity, Approvals, Session keys, Accounts, Safety, ...) by its name. */
 export async function walletSection(page, name) {
-  await page.getByRole('button', { name, exact: true }).click(UNBUILT);
+  await openSection(page, name, UNBUILT);
 }
 
 /**

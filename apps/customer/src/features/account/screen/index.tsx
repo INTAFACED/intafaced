@@ -6,7 +6,16 @@ import { sectionFor, sections } from './sections';
 import { isHiddenPath } from '../../../app/feature-registry';
 const clean = (path: string) => path.split('?')[0]!.replace(/\/+$/, '') || '/';
 const isAccountRoot = (path: string) => ['/uc/account', '/uc', '/account'].includes(clean(path));
-const APP_SYSTEM_PAGES = new Set(['/uc/safe/api-keys', '/uc/safe/post-quantum', '/view', '/uc/trade']);
+const APP_SYSTEM_PAGES = new Set([
+  '/uc/safe',
+  '/uc/safe/api-keys',
+  '/uc/safe/compromised',
+  '/uc/safe/post-quantum',
+  '/uc/safe/staff-access',
+  '/view',
+  '/uc/trade',
+  '/verification',
+]);
 
 export default function AccountScreen({ path, search }: ScreenProps) {
   const { t } = accountScreenCopy.useCopy();

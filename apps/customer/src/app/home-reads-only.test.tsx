@@ -1,12 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('../shared/preferences', async (original) => {
-  const real = await original<typeof import('../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { describe, expect, it } from 'vitest';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

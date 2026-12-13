@@ -1,4 +1,5 @@
 import { expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { signIn } from './desk.mjs';
 import { api } from './stack.mjs';
 import { virtualAuthenticator } from './identity-factors.mjs';
@@ -29,6 +30,6 @@ export async function device(page, credentials = []) {
 export async function openRoom(page, who) {
   await signIn(page, who);
   await page.goto('/wallet');
-  await page.getByRole('link', { name: 'Open My wallet', exact: true }).click();
+  await walletSection(page, 'My wallet');
   await expect(page).toHaveURL(/\/wallet\/embedded$/);
 }

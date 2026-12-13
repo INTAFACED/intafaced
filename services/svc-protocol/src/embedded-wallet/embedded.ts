@@ -38,11 +38,13 @@ export interface EmbeddedWalletRow {
   readonly address: Address;
   readonly test: boolean;
   readonly createdAt: Date;
+  readonly backedUpAt?: Date | null;
 }
 
 export interface EmbeddedWalletStore {
   find(userId: string): Promise<EmbeddedWalletRow | null>;
   insert(row: EmbeddedWalletRow): Promise<{ row: EmbeddedWalletRow; created: boolean }>;
+  markBackedUp(userId: string, at: Date): Promise<EmbeddedWalletRow | null>;
 }
 
 export class MemoryEmbeddedWalletStore implements EmbeddedWalletStore {
@@ -55,6 +57,13 @@ export class MemoryEmbeddedWalletStore implements EmbeddedWalletStore {
     if (existing) return { row: existing, created: false };
     this.rows.set(row.idempotencyKey, row);
     return { row, created: true };
+  }
+  async markBackedUp(userId: string, at: Date) {
+    const row = await this.find(userId);
+    if (!row) return null;
+    const marked = { ...row, backedUpAt: row.backedUpAt ?? at };
+    this.rows.set(row.idempotencyKey, marked);
+    return marked;
   }
 }
 

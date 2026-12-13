@@ -5,12 +5,16 @@ import { signUp } from './desk.mjs';
 
 // Learn (intafaced issue 14391, the redesign's S24), in the running app: the Academy's public index lists the courses
 // svc-academy publishes, each with its first items as cards, and opens one. Nothing is seeded by hand. Learn is reached
-// as a person reaches it: since the beta blueprint's fold (issue 15059) Learn is a part of Help, so from Help's
-// "Learn the basics" door; /learn opens Help at its Learn part, the address kept.
+// as a person reaches it: since the beta blueprint's fold (issue 15059) Learn is a part of Help, so from a Help
+// topic's "Learn the basics" door; /learn opens Help at its Learn part, the address kept.
 
 async function openLearn(page) {
   await page.goto('/help');
-  await page.getByTestId('help-learn').getByRole('link', { name: 'Open Learn →', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Browse by topic', exact: true })
+    .getByRole('link', { name: /^Getting started/ })
+    .click();
+  await page.getByTestId('help-learn').click();
   await expect(page).toHaveURL('/learn');
 }
 

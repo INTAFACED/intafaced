@@ -4,7 +4,7 @@ const messages = {
   title: 'Security lock',
   body: 'Lock your account if you think someone else could get in. While it is on, your password cannot be changed or reset.',
   scope:
-    'It also stops adding a withdrawal address and starting a send to one. Removing an address and verification do not read the lock, so it does not stop them. Freeze the account below to stop everything at once.',
+    'It also stops adding a withdrawal address and starting a send to one. Removing an address and verification do not read the lock, so it does not stop them. Freeze your account to stop everything at once.',
   open: 'The lock is off.',
   locked: 'The lock is on since {time}.',
   lockedBySupport: 'Support turned the lock on {time}. Support cannot turn it off; only you can ask to unlock.',

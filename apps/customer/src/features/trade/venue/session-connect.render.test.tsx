@@ -18,10 +18,6 @@ const world = vi.hoisted(() => ({
 }));
 const sign = vi.fn();
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 vi.mock('../../protocol', async (original) => ({
   ...(await original<typeof import('../../protocol')>()),

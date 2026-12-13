@@ -13,6 +13,7 @@ export function Field({
   hint,
   hintId,
   bad = false,
+  inline = false,
   children,
 }: {
   label: ReactNode;
@@ -20,10 +21,11 @@ export function Field({
   hint?: ReactNode;
   hintId?: string;
   bad?: boolean;
+  inline?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={bad ? 'app-field app-field--bad' : 'app-field'}>
+    <div className={['app-field', bad ? 'app-field--bad' : '', inline ? 'app-field--inline' : ''].filter(Boolean).join(' ')}>
       <label className="app-field__k" htmlFor={htmlFor}>
         {label}
       </label>
@@ -70,8 +72,9 @@ export function CodeField({
   cells = 6,
   bad = false,
   plain = false,
+  named = false,
   ...input
-}: { label: ReactNode; formName: string; cells?: number; bad?: boolean; plain?: boolean } & Omit<
+}: { label: ReactNode; formName: string; cells?: number; bad?: boolean; plain?: boolean; named?: boolean } & Omit<
   InputHTMLAttributes<HTMLInputElement>,
   'className' | 'id' | 'name' | 'onInput'
 >) {
@@ -81,7 +84,7 @@ export function CodeField({
   const boxed = !plain && /^\d*$/.test(digits) && digits.length <= cells;
   return (
     <div className={`app-field${bad ? ' app-field--bad' : ''}`}>
-      <label className="app-field__k" htmlFor={id} data-sr-only={boxed ? '' : undefined}>
+      <label className="app-field__k" htmlFor={id} data-sr-only={boxed && !named ? '' : undefined}>
         {label}
       </label>
       <div className={`app-code6${bad ? ' app-code6--bad' : ''}`}>
@@ -90,7 +93,7 @@ export function CodeField({
           id={id}
           name={formName}
           className={boxed ? 'app-code6__in' : FIELD_INPUT}
-          inputMode={plain ? undefined : 'numeric'}
+          inputMode={plain ? undefined : (input.inputMode ?? 'numeric')}
           aria-invalid={bad || undefined}
           onInput={(event) => setTyped(event.currentTarget.value)}
         />
@@ -205,6 +208,7 @@ export function ChooseField({
   required,
   formName,
   chevron = false,
+  inline = false,
 }: {
   label: ReactNode;
   name?: string;
@@ -216,6 +220,7 @@ export function ChooseField({
   required?: boolean;
   formName?: string;
   chevron?: boolean;
+  inline?: boolean;
 }) {
   const id = useId();
   const list = (
@@ -237,7 +242,7 @@ export function ChooseField({
     </select>
   );
   return (
-    <Field label={label} htmlFor={id} hint={hint}>
+    <Field label={label} htmlFor={id} hint={hint} inline={inline}>
       {chevron ? (
         <span className="app-selbox">
           {list}
