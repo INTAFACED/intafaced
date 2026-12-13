@@ -225,3 +225,16 @@ test('checkFeatureMap passes on synced repo and fails on planted route metadata 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+// Catches: verify-screens failing a screen for the owner's blank developer-portal setting (svc-trade answers 503 with its
+// typed trade.developer_*_unset code and the page shows "Not published", as the floor requires), or that pass widening to
+// any other 503, an untyped one or Edge's screening refusal (run 49134069410, /developers).
+test('evaluateScreenHealth passes only the typed refusal of an unpublished developer-portal setting', () => {
+  const at = (status, code) => ({ url: 'http://127.0.0.1:3210/api/trade/developer-portal/bot-policy', method: 'GET', status, code });
+  const health = (call) => evaluateScreenHealth({ bodyText: 'Developers Bot policy Not published', calls: [call], signedIn: true });
+  assert.deepEqual(health(at(503, 'trade.developer_bot_policy_unset')), []);
+  assert.equal(health(at(503, null)).length, 1);
+  assert.equal(health(at(503, 'trade.unavailable')).length, 1);
+  assert.equal(health(at(503, 'edge.screening_unset')).length, 1);
+  assert.equal(health(at(500, 'trade.developer_bot_policy_unset')).length, 1);
+});

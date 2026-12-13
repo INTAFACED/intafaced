@@ -165,7 +165,7 @@ jobs:
         run: |
           for f in .verify/proofs/screens-report-*.json; do
             [ -f "$f" ] || continue
-            jq -r '"\(.viewport): \(.verifiedSignedIn)/\(.signedInScreens) signed in, \(.verifiedScreens)/\(.totalScreens) in all", (.screens[] | "  \(if .passed then "PASS" else "FAIL" end) \(.id) \(.landedUrl // "?")\(if .passed then "" else ": " + (.violations | join("; ")) end)")' "$f" | tee -a "$GITHUB_STEP_SUMMARY"
+            jq -r '"\(.viewport): \(.verifiedSignedIn)/\(.signedInScreens) signed in, \(.verifiedScreens)/\(.totalScreens) in all", (.screens[] | "  \(if .passed then "PASS" else "FAIL" end) \(.id) \(.landedUrl // "?")\(if .passed then "" else ": " + (.violations | join("; ")) end)\(if (.unansweredCalls // []) == [] then "" else " [unanswered: " + ([.unansweredCalls[] | "\(.method) \(.path) \(.status // .error) \(.code // "")"] | join(", ")) + "]" end)")' "$f" | tee -a "$GITHUB_STEP_SUMMARY"
           done
       # The reports and the screen pictures only: the browser's profile and event log hold the TEST session, and this
       # repository's artifacts are public.

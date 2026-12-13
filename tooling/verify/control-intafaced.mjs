@@ -973,6 +973,30 @@ export function isBackendCall(url) {
   }
 }
 
+const OWNER_UNPUBLISHED_CODE = /^trade\.developer_[a-z_]+_unset$/;
+const ownerUnpublished = (c) => !c.ws && c.status === 503 && OWNER_UNPUBLISHED_CODE.test(c.code ?? '');
+
+async function readRefusalCodes(client, calls) {
+  for (const c of calls.filter((x) => !x.ws && x.status >= 400 && x.requestId)) {
+    try {
+      const { body, base64Encoded } = await client.send('Network.getResponseBody', { requestId: c.requestId });
+      const code = JSON.parse(base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body)?.code;
+      if (typeof code === 'string') c.code = code;
+    } catch {
+      c.code ??= null;
+    }
+  }
+}
+
+const callPath = (url) => {
+  try {
+    const u = new URL(url);
+    return u.pathname + u.search;
+  } catch {
+    return url;
+  }
+};
+
 export function evaluateScreenHealth({
   bodyText,
   scrollWidth,
@@ -1002,17 +1026,11 @@ export function evaluateScreenHealth({
   if (typeof scrollWidth === 'number' && typeof innerWidth === 'number' && scrollWidth > innerWidth + 2) {
     violations.push(`horizontal overflow: scrollWidth=${scrollWidth}px > innerWidth=${innerWidth}px (+${scrollWidth - innerWidth}px)`);
   }
-  const path = (url) => {
-    try {
-      const u = new URL(url);
-      return u.pathname + u.search;
-    } catch {
-      return url;
-    }
-  };
-  const broken = calls.filter((c) => c.error || (c.ws ? c.status !== 101 : c.status >= 500) || (signedIn && !c.ws && c.status === 401));
+  const broken = calls.filter(
+    (c) => !ownerUnpublished(c) && (c.error || (c.ws ? c.status !== 101 : c.status >= 500) || (signedIn && !c.ws && c.status === 401)),
+  );
   for (const c of broken.slice(0, 5)) {
-    violations.push(`${c.ws ? 'ws' : 'api'} call failed: ${c.method ?? 'GET'} ${path(c.url)} -> ${c.error ?? c.status}`);
+    violations.push(`${c.ws ? 'ws' : 'api'} call failed: ${c.method ?? 'GET'} ${callPath(c.url)} -> ${c.error ?? c.status}`);
   }
   if (broken.length > 5) violations.push(`... and ${broken.length - 5} more failed /api or /ws calls`);
   const errorState = APP_READ_FAILED_RE.exec(sample);
@@ -1048,7 +1066,7 @@ function watchBackendCalls(client) {
     }),
     client.on('Network.responseReceived', (p) => {
       const req = started.get(p.requestId);
-      if (req) calls.push({ ...req, status: p.response?.status ?? 0 });
+      if (req) calls.push({ ...req, requestId: p.requestId, status: p.response?.status ?? 0 });
     }),
     client.on('Network.loadingFailed', (p) => {
       const req = started.get(p.requestId);
@@ -1124,6 +1142,7 @@ async function driveScreen(client, screen, { baseUrl, signedIn, flags, shotDir }
       shot = path.join(shotDir, `${screen.id}.png`);
       fs.writeFileSync(shot, Buffer.from(data, 'base64'));
     }
+    await readRefusalCodes(client, net.calls);
     const violations = evaluateScreenHealth({
       bodyText: snap.bodyText,
       scrollWidth: snap.scrollWidth,
@@ -1142,6 +1161,9 @@ async function driveScreen(client, screen, { baseUrl, signedIn, flags, shotDir }
       durationMs: Date.now() - t0,
       overflowPx: Math.max(0, (snap.scrollWidth ?? 0) - (snap.innerWidth ?? 0)),
       backendCalls: net.calls.length,
+      unansweredCalls: net.calls
+        .filter((c) => c.error || (c.ws ? c.status !== 101 : c.status >= 400))
+        .map((c) => ({ method: c.method, path: callPath(c.url), status: c.status ?? null, code: c.code ?? null, error: c.error ?? null })),
       uncaughtExceptions: screenExceptions,
       screenshot: shot,
       violations,
