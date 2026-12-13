@@ -3192,6 +3192,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_SPEND,
+  m_protocol_wallet_procedures.PROTOCOL_TEST_GIFT_STATUS,
 ];
 
 const part_quant_alert_procedures: readonly ProcedureRecord[] = [

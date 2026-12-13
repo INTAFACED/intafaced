@@ -74,6 +74,16 @@ export const protocolEmbeddedWalletBackedUpOutputSchema = z.object({ backedUpAt:
 
 export const embeddedWalletKey = (personId: string) => `wallet:embedded:${personId}`;
 
+export const TEST_GIFT_STATES = ['queued', 'sent', 'accepted', 'failed'] as const;
+export type TestGiftState = (typeof TEST_GIFT_STATES)[number];
+export const protocolTestGiftSchema = z.object({
+  state: z.enum(TEST_GIFT_STATES),
+  retrying: z.boolean(),
+  at: z.string().datetime(),
+});
+export type ProtocolTestGift = z.infer<typeof protocolTestGiftSchema>;
+export const protocolTestGiftStatusOutputSchema = z.object({ gift: protocolTestGiftSchema.nullable() });
+
 export const EMBEDDED_PROVIDER_OUTCOMES = ['signed', 'quota', 'refused', 'down'] as const;
 export type EmbeddedProviderOutcome = (typeof EMBEDDED_PROVIDER_OUTCOMES)[number];
 

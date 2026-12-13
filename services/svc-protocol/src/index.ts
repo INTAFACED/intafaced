@@ -4,7 +4,7 @@ import { createDb } from '@intafaced/db';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
-import { checkAccess, edgeTrustFromEnv } from '@intafaced/config';
+import { checkAccess, edgeTrustFromEnv, isBetaPostureEnv, isExplicitDevOrTest } from '@intafaced/config';
 import { getAddress, type Address } from 'viem';
 import { env } from './env.js';
 import { protocolGasPosture, venueVaultFromKek } from './chain/policy-surface.js';
@@ -35,6 +35,8 @@ import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { walletNodesFromSetting } from './embedded-wallet/node-read.js';
 import { PostgresEmbeddedWalletStore } from './embedded-wallet/embedded.pg.js';
 import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
+import { PostgresTestGiftStore } from './test-gift/gift.pg.js';
+import { registerTestGiftDoor } from './test-gift/door.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
@@ -71,6 +73,7 @@ for (const tableName of [
   'venue_wallet_connections',
   'venue_wallet_nonces',
   'embedded_wallets',
+  'test_gifts',
 ]) {
   const [table] = await db.sql<Array<{ exists: boolean }>>`
     SELECT EXISTS (
@@ -151,6 +154,7 @@ if (paidSignatureCeiling !== null) {
     .catch(() => undefined);
 }
 const gasSponsor = gasSponsorFromSetting(env.PROTOCOL_GAS_SPONSOR);
+const testGifts = new PostgresTestGiftStore(db.sql);
 const networksRegistryPath = networksRegistryPathFromSetting(env.PROTOCOL_TEST_NETWORKS_REGISTRY, process.env.APP_ENV);
 const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
 const listingChallengeTtl = challengeTtlFromSetting(env.PROTOCOL_LISTING_CHALLENGE_TTL_SECONDS, process.env.APP_ENV);
@@ -244,6 +248,7 @@ export const appRouter = createProtocolRouter({
     paidLog: writeLine,
     nodes: () => walletNodes,
   },
+  testGifts,
   peers: createPeers({
     indexer: { url: env.INDEXER_URL, timeoutMs: env.PROTOCOL_PEER_TIMEOUT_MS },
     dex: { url: env.DEX_URL, timeoutMs: env.PROTOCOL_PEER_TIMEOUT_MS },
@@ -300,6 +305,13 @@ if (sovereignty.code !== 'allowed.permissionless') {
       `returned "${sovereignty.code}", not "allowed.permissionless". Refusing to start.`,
   );
 }
+
+registerTestGiftDoor(app, {
+  open: isExplicitDevOrTest(process.env.APP_ENV) || isBetaPostureEnv(process.env),
+  secret: env.INTERNAL_SERVICE_SECRET,
+  ...(s2s.serviceVerifier && s2s.s2sMode ? { s2s: { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } } : {}),
+  store: testGifts,
+});
 
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',

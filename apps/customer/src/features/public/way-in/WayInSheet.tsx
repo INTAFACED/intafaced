@@ -227,6 +227,7 @@ function YouAreIn({
   const { timeZone } = usePreferences();
   useWhenSet(wallet.address, onReady);
   const beta = Boolean(betaRooms());
+  const { api } = useSession();
   const desk = () =>
     onOpen(invited ? undefined : location.pathname.startsWith('/trade/') ? location.pathname + location.search : DESK_PATH);
   return (
@@ -237,7 +238,7 @@ function YouAreIn({
         </span>
         <h3 className="app-title">{t('doneTitle')}</h3>
       </div>
-      {beta && <TestMoney address={wallet.address} />}
+      {beta && <TestMoney address={wallet.address} api={api} />}
       <div className="app-box">
         <Lines
           lines={[
