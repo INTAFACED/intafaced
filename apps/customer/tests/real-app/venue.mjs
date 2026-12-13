@@ -182,7 +182,7 @@ const JOURNEY_LANE = { 'x-venue-lane': 'person' };
  */
 const WEIGHT_SPENT = /venue weight is spent for (\d+) s more/;
 const WEIGHT_RETRIES = 3;
-export function weightWaitMs(status, body) {
+function weightWaitMs(status, body) {
   if (status !== 422 || body?.refusal?.code !== 'venue_down') return null;
   const m = WEIGHT_SPENT.exec(String(body.refusal.detail ?? ''));
   return m && Number(m[1]) <= 61 ? (Number(m[1]) + 1) * 1_000 : null;
@@ -194,7 +194,10 @@ export async function testVenueAt(base, path, body) {
     const out = await testVenueOnce(base, path, body);
     const waitMs = weightWaitMs(out.status, out.body);
     if (waitMs === null || tries >= WEIGHT_RETRIES) return out;
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    const refusedAt = Date.now();
+    await expect
+      .poll(() => Date.now(), { timeout: waitMs + 15_000, intervals: [1_000], message: "the box's venue weight refusal has passed" })
+      .toBeGreaterThan(refusedAt + waitMs);
   }
 }
 
