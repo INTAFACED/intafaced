@@ -7,6 +7,7 @@ import { NotificationDispatcher } from './dispatch.js';
 import { MemoryNotifyStore, type Notification } from './store.js';
 import { NotifyService } from './notify-service.js';
 import { MemoryRecipientHealthStore } from './recipient-health.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const USER = 'user-1';
 const ADDRESS = 'ada@example.com';
@@ -42,7 +43,7 @@ function note(overrides: Partial<Notification> = {}): Notification {
     readAt: null,
     sourceSubject: 'intafaced.trade.fill.settled',
     sourceIdempotencyKey: `k-${counter}`,
-    createdAt: new Date(),
+    createdAt: new Date(TEST_NOW_MS),
     ...overrides,
   } as Notification;
 }
@@ -63,9 +64,9 @@ async function harness(threshold: number | null) {
     address: ADDRESS,
     locale: 'en',
     verifyTokenHash: 'h',
-    verifyExpiresAt: new Date(Date.now() + 60_000),
+    verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
   });
-  await targets.markVerified(USER, 'email', 'h', new Date());
+  await targets.markVerified(USER, 'email', 'h', new Date(TEST_NOW_MS));
   const health = new MemoryRecipientHealthStore(() => targets.all());
   const dispatcher = new NotificationDispatcher(registry, targets, deliveries, {
     maxAttempts: 3,
@@ -73,7 +74,7 @@ async function harness(threshold: number | null) {
     recipientHealth: {
       quarantineOf: async (userId, channel, address) => (threshold === null ? null : health.quarantineOf(userId, channel, address)),
       record: async (input) => {
-        await health.record({ ...input, code: input.code ?? undefined, threshold, now: new Date() });
+        await health.record({ ...input, code: input.code ?? undefined, threshold, now: new Date(TEST_NOW_MS) });
       },
     },
   });
@@ -98,7 +99,7 @@ describe('recipient quarantine', () => {
     const { releaseDueHolds } = await import('./preferences/release.js');
     const h = await harness(1);
     const held = note();
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     const holds = new MemoryHoldStore();
     await holds.hold({ userId: USER, notificationId: held.id, channel: 'email', holdUntil: now });
     await h.dispatcher.dispatch(note());

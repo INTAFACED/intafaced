@@ -16,7 +16,7 @@ import { AreaChart } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../../session';
 import { assetName, marketsCopy } from './copy';
 import { fmtPct, isHiddenPath } from './deps';
-import { useDayLines, withDayRange, type DayLines } from './day-lines';
+import { readsVenueDay, useDayLines, withDayRange, type DayLines } from './day-lines';
 import { Pct } from './parts';
 import {
   byVolume,
@@ -48,8 +48,8 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
     return [...bySymbol.values()];
   }, [kept, top, movers]);
   const { lines, days, spotLoading } = useDayLines(drawn);
-  const hasDay = (entry: Entry) => isPerp(entry) || (lines[entry.market.symbol]?.length ?? 0) > 1;
-  const waitsForSpotDay = spotLoading && top[0] !== undefined && !isPerp(top[0]);
+  const hasDay = (entry: Entry) => readsVenueDay(entry) || (lines[entry.market.symbol]?.length ?? 0) > 1;
+  const waitsForSpotDay = spotLoading && top[0] !== undefined && !readsVenueDay(top[0]);
   const picked = kept ?? (waitsForSpotDay ? undefined : (top.find(hasDay) ?? top[0]));
   if (picked && picked.market.symbol !== shown) setShown(picked.market.symbol);
   if (top.length === 0) return null;

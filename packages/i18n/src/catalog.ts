@@ -267,6 +267,8 @@ export const en = {
   'notify.merchant.dispute_due.body': 'Respond to dispute {disputeId} by {responseDueAt}.',
   'notify.merchant.invited.title': 'Team invite',
   'notify.merchant.invited.body': 'You were invited to a merchant team as {role}. The invite ends {expiresAt}.',
+  'notify.trade.venue.deposit.title': 'Deposit credited',
+  'notify.trade.venue.deposit.body': '{amount} {asset} to your trading account.',
   'notify.bank.deposit.credited.title': 'Deposit credited',
   'notify.bank.deposit.credited.body': '{amount} {asset} is in your available balance.',
   'notify.bank.margin_call.title': 'Margin call on your loan',

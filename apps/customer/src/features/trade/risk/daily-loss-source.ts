@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { useDataEnv, useSource, type Loadable } from '../../../data';
 import { constantSource } from '../../../data/source';
@@ -35,14 +35,34 @@ export function counted(view: DailyLossView | null): CountedDailyLoss | null {
   return { ...view, asset: view.asset, today: view.today };
 }
 
+export type RiskOverride = {
+  dailyLoss?: Loadable<DailyLossView>;
+  coolDown?: Loadable<CoolDownView>;
+  tradeLimit?: Loadable<TradeLimitView>;
+};
+
+const RiskOverrideContext = createContext<RiskOverride | null>(null);
+
+const EMPTY_RISK: RiskOverride = {
+  dailyLoss: { status: 'empty' },
+  coolDown: { status: 'empty' },
+  tradeLimit: { status: 'empty' },
+};
+
+export function TestRiskProvider({ value = EMPTY_RISK, children }: { value?: RiskOverride; children: ReactNode }) {
+  return createElement(RiskOverrideContext.Provider, { value }, children);
+}
+
 const DAILY_LOSS_INTERVAL = 5_000;
 
 const viewKey = (userId: string, owner: string) => `trade-daily-loss:${userId}:${owner.toLowerCase()}`;
 
 export function useDailyLoss(owner: string | null, { terms = false }: { terms?: boolean } = {}): Loadable<DailyLossView> {
+  const override = useContext(RiskOverrideContext);
   const env = useDataEnv();
   return useSource(
     useMemo(() => {
+      if (override?.dailyLoss) return constantSource<DailyLossView>(override.dailyLoss);
       if (!owner) return constantSource<DailyLossView>({ status: 'empty' });
       if (!env.userId) return constantSource<DailyLossView>({ status: 'refused', code: 'auth.required' });
       return env.poller.source<DailyLossView>(
@@ -50,7 +70,7 @@ export function useDailyLoss(owner: string | null, { terms = false }: { terms?: 
         (signal) => env.api.call(DAILY_LOSS_GET, terms ? { owner, terms } : { owner }, { signal }),
         { intervalMs: DAILY_LOSS_INTERVAL },
       );
-    }, [env, owner, terms]),
+    }, [env, owner, terms, override?.dailyLoss]),
   );
 }
 
@@ -84,15 +104,17 @@ export type CoolDownTerms = NonNullable<CoolDownView['active']>;
 const coolKey = (userId: string, owner: string) => `trade-cool-down:${userId}:${owner.toLowerCase()}`;
 
 export function useCoolDown(owner: string | null): Loadable<CoolDownView> {
+  const override = useContext(RiskOverrideContext);
   const env = useDataEnv();
   return useSource(
     useMemo(() => {
+      if (override?.coolDown) return constantSource<CoolDownView>(override.coolDown);
       if (!owner) return constantSource<CoolDownView>({ status: 'empty' });
       if (!env.userId) return constantSource<CoolDownView>({ status: 'refused', code: 'auth.required' });
       return env.poller.source<CoolDownView>(coolKey(env.userId, owner), (signal) => env.api.call(COOL_DOWN_GET, { owner }, { signal }), {
         intervalMs: DAILY_LOSS_INTERVAL,
       });
-    }, [env, owner]),
+    }, [env, owner, override?.coolDown]),
   );
 }
 
@@ -125,9 +147,11 @@ export type TradeLimitTerms = NonNullable<TradeLimitView['active']>;
 const tradeLimitKey = (userId: string, owner: string) => `trade-limit:${userId}:${owner.toLowerCase()}`;
 
 export function useTradeLimit(owner: string | null): Loadable<TradeLimitView> {
+  const override = useContext(RiskOverrideContext);
   const env = useDataEnv();
   return useSource(
     useMemo(() => {
+      if (override?.tradeLimit) return constantSource<TradeLimitView>(override.tradeLimit);
       if (!owner) return constantSource<TradeLimitView>({ status: 'empty' });
       if (!env.userId) return constantSource<TradeLimitView>({ status: 'refused', code: 'auth.required' });
       return env.poller.source<TradeLimitView>(
@@ -135,7 +159,7 @@ export function useTradeLimit(owner: string | null): Loadable<TradeLimitView> {
         (signal) => env.api.call(TRADE_LIMIT_GET, { owner }, { signal }),
         { intervalMs: DAILY_LOSS_INTERVAL },
       );
-    }, [env, owner]),
+    }, [env, owner, override?.tradeLimit]),
   );
 }
 

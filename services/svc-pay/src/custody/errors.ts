@@ -1,19 +1,7 @@
-import { TRPCError } from '@intafaced/contracts/trpc';
+import type { TRPCError } from '@intafaced/contracts/trpc';
+import { mapPayDomainError, PayDomainError } from '../namespaces/trpc-domain-error.js';
 
-export type CustodyErrorCode =
-  | 'custody.entity_not_found'
-  | 'custody.entity_differs'
-  | 'custody.vault_not_found'
-  | 'custody.vault_differs'
-  | 'custody.name_taken'
-  | 'custody.version_conflict'
-  | 'custody.network_unknown'
-  | 'custody.asset_not_on_network'
-  | 'custody.wallet_not_found'
-  | 'custody.address_not_found'
-  | 'custody.customer_already_has_entity';
-
-const KIND: Record<CustodyErrorCode, TRPCError['code']> = {
+const KIND = {
   'custody.entity_not_found': 'NOT_FOUND',
   'custody.entity_differs': 'CONFLICT',
   'custody.vault_not_found': 'NOT_FOUND',
@@ -25,22 +13,8 @@ const KIND: Record<CustodyErrorCode, TRPCError['code']> = {
   'custody.wallet_not_found': 'NOT_FOUND',
   'custody.address_not_found': 'NOT_FOUND',
   'custody.customer_already_has_entity': 'CONFLICT',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-export class CustodyError extends Error {
-  constructor(
-    readonly code: CustodyErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'CustodyError';
-  }
-}
-
-export function custodyToTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof CustodyError) {
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}`, cause: error });
-  }
-  return error;
-}
+export type CustodyErrorCode = keyof typeof KIND;
+export class CustodyError extends PayDomainError<CustodyErrorCode> {}
+export const custodyToTrpcError = mapPayDomainError(CustodyError, KIND);
