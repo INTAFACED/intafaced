@@ -122,7 +122,7 @@ export function EmptyState({ title, body }: { title: ReactNode; body?: ReactNode
 
 export function ServiceOffNotice({ code, sentence, role }: { code: NotConnectedCode; sentence: string; role?: 'note' | 'status' }) {
   return (
-    <p className="app-label app-t2" data-not-connected={code} role={role}>
+    <p className="service-off app-label app-t2" data-not-connected={code} role={role}>
       {sentence} <span className="app-addr">{code}</span>
     </p>
   );
