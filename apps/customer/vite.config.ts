@@ -10,6 +10,7 @@ import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
+import { copyArt } from '../../packages/ui/vite-art.mjs';
 import { stripContracts } from './scripts/strip-contracts.mjs';
 
 export function assertLocalTestBuildAllowed(mode: string, env: Record<string, string | undefined>): void {
@@ -184,6 +185,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       copyLanguages(),
       copyCoins(),
+      copyArt(),
       stripContracts(env),
       noNodeBuiltins(),
       tailwindcss(),

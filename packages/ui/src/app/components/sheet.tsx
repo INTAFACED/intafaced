@@ -28,6 +28,8 @@ export function Sheet({
   children,
   foot,
   test = true,
+  testId,
+  closeLabel = 'Close',
 }: {
   title: string;
   onClose: () => void;
@@ -35,6 +37,8 @@ export function Sheet({
   children: ReactNode;
   foot?: ReactNode;
   test?: boolean;
+  testId?: string;
+  closeLabel?: string;
 }) {
   const head = useId();
   useSheetMarkOnRoot();
@@ -42,14 +46,14 @@ export function Sheet({
   return (
     <>
       <div className="app-veil" data-layer="sheet" aria-hidden="true" onClick={onClose} />
-      <section className="app-sheet" role="dialog" aria-modal="true" aria-labelledby={head}>
+      <section className="app-sheet" role="dialog" aria-modal="true" aria-labelledby={head} data-testid={testId}>
         <div className="app-sheet__grab" aria-hidden="true" />
         <div className="app-sheet__head">
           <h2 className="app-head" id={head}>
             {title}
           </h2>
           {test && <Tag test>TEST</Tag>}
-          <button type="button" className="app-iconkey" aria-label="Close" onClick={onClose}>
+          <button type="button" className="app-iconkey" aria-label={closeLabel} onClick={onClose}>
             <Icon name="close" />
           </button>
         </div>
