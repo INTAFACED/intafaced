@@ -14,7 +14,7 @@ import {
   detectCheckout,
 } from './checkout-context.mjs';
 import { parseCliArgs } from './control-intafaced.mjs';
-import { buildFeatureMapData, writeFeatureMap } from './generate-feature-map.mjs';
+import { buildFeatureMapData, checkFeatureMap, writeFeatureMap } from './generate-feature-map.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -108,6 +108,26 @@ test('living Feature Map covers all beta routes, all launch journeys, and satisf
         prevIdx = idx;
       }
     }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+// Catches: route metadata or launch journey definitions drifting silently out of tooling/verify/features/feature-map.json without failing CI or pre-push.
+test('checkFeatureMap passes on synced repo and fails on planted route metadata drift', () => {
+  const clean = checkFeatureMap(REPO_ROOT);
+  assert.equal(clean.ok, true, `expected synced feature map, got drifts: ${clean.drifts.join('; ')}`);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'intafaced-feature-map-drift-'));
+  try {
+    writeFeatureMap(REPO_ROOT, tmpDir);
+    const jsonPath = path.join(tmpDir, 'feature-map.json');
+    const tampered = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    tampered.areas[0].routes[0].title = 'DRIFTED TITLE';
+    fs.writeFileSync(jsonPath, JSON.stringify(tampered, null, 2), 'utf8');
+    const drifted = checkFeatureMap(REPO_ROOT, tmpDir);
+    assert.equal(drifted.ok, false);
+    assert.ok(drifted.drifts.some((d) => d.includes('routes metadata drifted')));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
