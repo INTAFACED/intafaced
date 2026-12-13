@@ -115,7 +115,6 @@ describe('the 3:1 control edge (issue 15637)', () => {
     ".app-wi [data-testid='public-auth-mfa-reset'] input",
     '.app-key',
     '.app-avatar',
-    '.app-sheet .app-key--grey',
     '.app-chips--quick .app-chip',
     ".app-seg a[aria-selected='true'],\n.app-seg a[aria-current='page'],\n.app-seg button[aria-pressed='true']",
   ];

@@ -566,7 +566,7 @@
 } /* a move that can't go is not shown greyed */
 .app-sheet .app-key--grey {
   background: var(--app-e1);
-  box-shadow: var(--app-hair-inset-edge), var(--app-e2-depth);
+  box-shadow: var(--app-e2-depth);
 }
 .app-sheet .app-key--grey:hover {
   background: var(--app-row-hover);
