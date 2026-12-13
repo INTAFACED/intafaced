@@ -10,7 +10,7 @@ import type {
 } from '@intafaced/contracts';
 import { PAY_DEPOSIT_WALLET_TYPES, PAY_TRAVEL_RULE_FIELDS } from '@intafaced/contracts/pay-custody-deposit';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import type { FounderAuthority } from '../../founder-authority.js';
 import { reasonSchema } from '../../registries/schemas.js';
 import type { MessageCipher } from '../../travel-rule/cipher.js';
@@ -27,33 +27,19 @@ import {
   PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET,
   PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE,
 } from '@intafaced/contracts/pay-custody-deposit-procedures';
+import { founderActorOf as actorOf, makeTrpcWrap, mapPayDomainError, PayDomainError } from '../../namespaces/trpc-domain-error.js';
 
-export type DepositTravelRuleErrorCode =
-  | 'travel_rule.deposit_not_found'
-  | 'travel_rule.deposit_state_refused'
-  | 'travel_rule.fields_missing'
-  | 'travel_rule.cipher_unwired'
-  | 'travel_rule.wait_limit_unset'
-  | 'travel_rule.not_declared';
-
-const KIND: Record<DepositTravelRuleErrorCode, TRPCError['code']> = {
+const KIND = {
   'travel_rule.deposit_not_found': 'NOT_FOUND',
   'travel_rule.deposit_state_refused': 'CONFLICT',
   'travel_rule.fields_missing': 'PRECONDITION_FAILED',
   'travel_rule.cipher_unwired': 'SERVICE_UNAVAILABLE',
   'travel_rule.wait_limit_unset': 'PRECONDITION_FAILED',
   'travel_rule.not_declared': 'PRECONDITION_FAILED',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-class DepositTravelRuleError extends Error {
-  constructor(
-    readonly code: DepositTravelRuleErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'DepositTravelRuleError';
-  }
-}
+export type DepositTravelRuleErrorCode = keyof typeof KIND;
+class DepositTravelRuleError extends PayDomainError<DepositTravelRuleErrorCode> {}
 
 const assetIdSchema = z.string().regex(/^[A-Za-z0-9]{1,16}$/);
 const thresholdSchema = z.string().regex(/^(0|[1-9]\d{0,19})(\.\d{1,18})?$/, 'a threshold is an unsigned decimal string');
@@ -323,27 +309,7 @@ const ruleView = (r: RuleRow): InboundRuleView => ({
   setAt: r.set_at.toISOString(),
 });
 
-function toTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof DepositTravelRuleError) {
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}`, cause: error });
-  }
-  return error;
-}
-
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw toTrpcError(error);
-  }
-}
-
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+const wrap = makeTrpcWrap(mapPayDomainError(DepositTravelRuleError, KIND));
 
 export type DepositTravelRuleMountDeps = DepositTravelRuleDeps;
 

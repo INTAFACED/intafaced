@@ -12,9 +12,10 @@ import {
 } from '../../action-approval-consume.js';
 import { requireDualControl, DualControlError } from '../../dual-control.js';
 import { PayError } from '../../payment-service.js';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import type { FounderAuthority } from '../../founder-authority.js';
 import { assetCodeSchema, reasonSchema } from '../../registries/schemas.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
 const WITHDRAWAL_NETWORK_RULE_ACTION = 'pay.withdrawal_network_rule_change';
 
@@ -352,19 +353,7 @@ class WithdrawalNetworkRuleService {
   }
 }
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw withdrawalNetworkRuleToTrpcError(error);
-  }
-}
-
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+const wrap = makeTrpcWrap(withdrawalNetworkRuleToTrpcError);
 
 export type WithdrawalNetworkRulesMountDeps = WithdrawalNetworkRuleServiceDeps;
 

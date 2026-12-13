@@ -14,14 +14,9 @@ import {
   sweepViewSchema,
 } from './schemas.js';
 import type { CustodySweepService } from './service.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodySweepToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodySweepToTrpcError);
 
 export function createCustodySweepRouters(
   founder: ReturnType<typeof founderProcedure>,

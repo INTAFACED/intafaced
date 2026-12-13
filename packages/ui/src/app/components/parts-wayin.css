@@ -128,6 +128,13 @@
 .app-helphead__search input::placeholder {
   color: var(--app-text-3);
 }
+/* "Ask a person", right under the search (Nino, 13 Dec 2026): on a phone the head has no panel, so the row brings its own */
+.app-helphead__ask {
+  background: var(--app-e1);
+  border-radius: var(--app-r-panel);
+  box-shadow: var(--app-e1-depth);
+  overflow: hidden;
+}
 .app-helphead__chips .app-chips {
   justify-content: flex-start;
   flex-wrap: wrap;
@@ -420,6 +427,11 @@
   .app-helphead__figs dd {
     font-size: var(--app-t-title);
     line-height: var(--app-lh-title);
+  }
+  .app-helphead__ask {
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
   }
   .app-helphead__chips {
     grid-column: 1 / -1;

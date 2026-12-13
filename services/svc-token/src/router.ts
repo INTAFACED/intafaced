@@ -339,6 +339,131 @@ function stableJoined(pairs: ReadonlyArray<readonly [string, string]>): string {
     .join('');
 }
 
+const inlineSchema1 = z.object({ ok: z.boolean(), service: z.literal('svc-token') });
+const inlineSchema2 = z.object({}).optional();
+const inlineSchema3 = z.object({ staked: z.string() });
+const inlineSchema4 = z.object({
+  tiers: z.array(
+    z.object({
+      name: stakeTier,
+      label: z.string(),
+      lockDays: z.number().int().nonnegative(),
+      multiplierBps: z.number().int().nonnegative(),
+      minimumStake: z.null(),
+      minimumStakeReason: z.literal('stake_minimum_unpublished'),
+    }),
+  ),
+  stakingAsset: z.discriminatedUnion('published', [
+    z.object({ published: z.literal(true), assetId: z.string().min(1) }),
+    z.object({
+      published: z.literal(false),
+      assetId: z.null(),
+      reason: z.literal('staking_asset_unpublished'),
+    }),
+  ]),
+});
+const inlineSchema5 = z.object({ amount: amountString, tier: z.string().min(1).max(32) });
+const inlineSchema6 = z.object({
+  tier: stakeTier,
+  unlocksAt: z.string().nullable(),
+  multiplierBps: z.number().int().nonnegative(),
+  effectiveWeight: amountString,
+});
+const inlineSchema7 = z.object({ stakeId: z.string().guid() });
+const inlineSchema8 = z.object({
+  status: z.enum(['locked_until', 'ready', 'closing', 'pending', 'closed']),
+  unlocksAt: z.string().nullable(),
+  amount: amountString,
+  afterUnlock: z.literal('full_principal').nullable(),
+  refusal: z.enum(['token.stake_locked', 'token.stake_closed']).nullable(),
+});
+const inlineSchema9 = z.object({
+  amount: amountString,
+  tier: stakeTier,
+  stakeId: z.string().guid(),
+});
+const inlineSchema10 = z.object({ stakeId: z.string().guid() });
+const inlineSchema11 = z.object({
+  items: z.array(
+    z
+      .object({
+        proposalId: proposalIdWire,
+        title: z.string().nullable(),
+        titleReason: z.literal('proposal_title_unset').nullable(),
+        votingType,
+        weight: amountString,
+        castAt: z.string(),
+      })
+      .and(z.union([z.object({ choice: voteChoice, ballot: z.null() }), z.object({ choice: z.null(), ballot: ballotWire })])),
+  ),
+  nextCursor: z.string().nullable(),
+});
+const inlineSchema12 = z
+  .object({
+    runId: z.string().guid(),
+    revenueWindow: z.object({
+      from: z.string().datetime({ offset: true }),
+      to: z.string().datetime({ offset: true }),
+    }),
+  })
+  .strict();
+const inlineSchema13 = z.object({
+  runId: z.string().guid(),
+  tokensBought: amountString,
+  burned: amountString,
+  toRewards: amountString,
+});
+const inlineSchema14 = z.object({ windowId: z.string().min(1).max(128) }).strict();
+const inlineSchema15 = z.object({
+  windowId: z.string(),
+  distributed: amountString,
+  recipients: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  alreadyPaid: z.number().int().nonnegative(),
+});
+const inlineSchema16 = z.object({
+  schedule: z
+    .object({
+      basis: z.literal('staked'),
+      tiers: z
+        .array(z.object({ minStake: z.string().min(1).max(64), discountBps: z.number().int() }).strict())
+        .min(1)
+        .max(32),
+    })
+    .strict(),
+  expectedVersion: z.string().min(1).max(80),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema17 = z.object({
+  schedule: z.object({
+    basis: z.literal('staked'),
+    tiers: z.array(z.object({ minStake: z.string(), discountBps: z.number().int() })),
+  }),
+  version: z.string(),
+  previousVersion: z.string(),
+  confirmOperatorId: z.string(),
+});
+const inlineSchema18 = z.object({
+  runId: z.string().guid(),
+  revenueWindow: z.object({
+    from: z.string().datetime({ offset: true }),
+    to: z.string().datetime({ offset: true }),
+  }),
+  revenueTotal: z.record(z.string(), amountString),
+  tokensBought: amountString,
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema19 = z.object({
+  runId: z.string().guid(),
+  burned: amountString,
+  toRewards: amountString,
+  confirmOperatorId: z.string(),
+});
+const inlineSchema20 = z.object({ role: governanceRole.nullable() });
+
 export function createTokenRouter(token: TokenService, options: TokenRouterOptions = {}) {
   const emissionsEnabled = options.emissionsEnabled ?? true;
   const runYieldWindow = options.runYieldWindow;
@@ -350,13 +475,11 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
   const jobProcedure = serviceProcedureFor([JOB_CALLER], { forbidden: JOB_FORBIDDEN });
 
   return router({
-    health: publicProcedure
-      .output(z.object({ ok: z.boolean(), service: z.literal('svc-token') }))
-      .query(() => ({ ok: true, service: 'svc-token' as const })),
+    health: publicProcedure.output(inlineSchema1).query(() => ({ ok: true, service: 'svc-token' as const })),
 
     stakeOf: scopedProcedure('token:read', { module: 'token' })
-      .input(z.object({}).optional())
-      .output(z.object({ staked: z.string() }))
+      .input(inlineSchema2)
+      .output(inlineSchema3)
       .query(async ({ ctx }) =>
         guard(async () => {
           const userId = ctx.principal.userId;
@@ -380,43 +503,15 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
     ),
 
     terms: scopedProcedure('token:read', { module: 'token' })
-      .output(
-        z.object({
-          tiers: z.array(
-            z.object({
-              name: stakeTier,
-              label: z.string(),
-              lockDays: z.number().int().nonnegative(),
-              multiplierBps: z.number().int().nonnegative(),
-              minimumStake: z.null(),
-              minimumStakeReason: z.literal('stake_minimum_unpublished'),
-            }),
-          ),
-          stakingAsset: z.discriminatedUnion('published', [
-            z.object({ published: z.literal(true), assetId: z.string().min(1) }),
-            z.object({
-              published: z.literal(false),
-              assetId: z.null(),
-              reason: z.literal('staking_asset_unpublished'),
-            }),
-          ]),
-        }),
-      )
+      .output(inlineSchema4)
       .query(() => ({
         tiers: publishedStakeTiers(),
         stakingAsset: stakingAssetPublication(),
       })),
 
     stakePreview: scopedProcedure('token:read', { module: 'token' })
-      .input(z.object({ amount: amountString, tier: z.string().min(1).max(32) }))
-      .output(
-        z.object({
-          tier: stakeTier,
-          unlocksAt: z.string().nullable(),
-          multiplierBps: z.number().int().nonnegative(),
-          effectiveWeight: amountString,
-        }),
-      )
+      .input(inlineSchema5)
+      .output(inlineSchema6)
       .query(({ input }) =>
         guard(async () => {
           const amount = parseAmount(input.amount);
@@ -430,16 +525,8 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       ),
 
     unstakePreview: scopedProcedure('token:read', { module: 'token' })
-      .input(z.object({ stakeId: z.string().guid() }))
-      .output(
-        z.object({
-          status: z.enum(['locked_until', 'ready', 'closing', 'pending', 'closed']),
-          unlocksAt: z.string().nullable(),
-          amount: amountString,
-          afterUnlock: z.literal('full_principal').nullable(),
-          refusal: z.enum(['token.stake_locked', 'token.stake_closed']).nullable(),
-        }),
-      )
+      .input(inlineSchema7)
+      .output(inlineSchema8)
       .query(({ ctx, input }) =>
         guard(async () => {
           const userId = ctx.principal.userId;
@@ -449,13 +536,7 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       ),
 
     stake: scopedProcedure('token:stake', { module: 'token' })
-      .input(
-        z.object({
-          amount: amountString,
-          tier: stakeTier,
-          stakeId: z.string().guid(),
-        }),
-      )
+      .input(inlineSchema9)
       .output(stakeOutput)
       .mutation(async ({ ctx, input }) =>
         guard(async () => {
@@ -478,7 +559,7 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       ),
 
     unstake: scopedProcedure('token:stake', { module: 'token' })
-      .input(z.object({ stakeId: z.string().guid() }))
+      .input(inlineSchema10)
       .output(stakeOutput)
       .mutation(async ({ ctx, input }) =>
         guard(async () => {
@@ -548,23 +629,7 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
 
     myVotes: scopedProcedure('token:read', { module: 'token' })
       .input(tokenHistoryInputSchema)
-      .output(
-        z.object({
-          items: z.array(
-            z
-              .object({
-                proposalId: proposalIdWire,
-                title: z.string().nullable(),
-                titleReason: z.literal('proposal_title_unset').nullable(),
-                votingType,
-                weight: amountString,
-                castAt: z.string(),
-              })
-              .and(z.union([z.object({ choice: voteChoice, ballot: z.null() }), z.object({ choice: z.null(), ballot: ballotWire })])),
-          ),
-          nextCursor: z.string().nullable(),
-        }),
-      )
+      .output(inlineSchema11)
       .query(({ ctx, input }) =>
         guard(async () => {
           const userId = ctx.principal.userId;
@@ -575,25 +640,8 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
 
     buyback: router({
       runWindow: jobProcedure
-        .input(
-          z
-            .object({
-              runId: z.string().guid(),
-              revenueWindow: z.object({
-                from: z.string().datetime({ offset: true }),
-                to: z.string().datetime({ offset: true }),
-              }),
-            })
-            .strict(),
-        )
-        .output(
-          z.object({
-            runId: z.string().guid(),
-            tokensBought: amountString,
-            burned: amountString,
-            toRewards: amountString,
-          }),
-        )
+        .input(inlineSchema12)
+        .output(inlineSchema13)
         .mutation(async ({ input }) =>
           guard(async () => {
             if (!runBuybackWindow) {
@@ -620,16 +668,8 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
 
     yield: router({
       runWindow: jobProcedure
-        .input(z.object({ windowId: z.string().min(1).max(128) }).strict())
-        .output(
-          z.object({
-            windowId: z.string(),
-            distributed: amountString,
-            recipients: z.number().int().nonnegative(),
-            skipped: z.number().int().nonnegative(),
-            alreadyPaid: z.number().int().nonnegative(),
-          }),
-        )
+        .input(inlineSchema14)
+        .output(inlineSchema15)
         .mutation(async ({ input }) =>
           guard(async () => {
             if (!runYieldWindow) {
@@ -681,33 +721,8 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
     feeDiscount: router({
       get: mountTokenRecord(TOKEN_FEE_DISCOUNT_GET, () => guard(() => token.feeDiscountScheduleRow())),
       publish: scopedProcedure('admin:write')
-        .input(
-          z.object({
-            schedule: z
-              .object({
-                basis: z.literal('staked'),
-                tiers: z
-                  .array(z.object({ minStake: z.string().min(1).max(64), discountBps: z.number().int() }).strict())
-                  .min(1)
-                  .max(32),
-              })
-              .strict(),
-            expectedVersion: z.string().min(1).max(80),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            schedule: z.object({
-              basis: z.literal('staked'),
-              tiers: z.array(z.object({ minStake: z.string(), discountBps: z.number().int() })),
-            }),
-            version: z.string(),
-            previousVersion: z.string(),
-            confirmOperatorId: z.string(),
-          }),
-        )
+        .input(inlineSchema16)
+        .output(inlineSchema17)
         .mutation(({ ctx, input }) =>
           guard(async () => {
             feeDiscountLadderToPublish(input.schedule);
@@ -733,28 +748,8 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
     }),
 
     recordBuyback: scopedProcedure('admin:treasury')
-      .input(
-        z.object({
-          runId: z.string().guid(),
-          revenueWindow: z.object({
-            from: z.string().datetime({ offset: true }),
-            to: z.string().datetime({ offset: true }),
-          }),
-          revenueTotal: z.record(z.string(), amountString),
-          tokensBought: amountString,
-          confirmOperatorId: z.string().max(128).nullish(),
-          approvalId: z.string().max(128).nullish(),
-          operationId: z.string().max(128).nullish(),
-        }),
-      )
-      .output(
-        z.object({
-          runId: z.string().guid(),
-          burned: amountString,
-          toRewards: amountString,
-          confirmOperatorId: z.string(),
-        }),
-      )
+      .input(inlineSchema18)
+      .output(inlineSchema19)
       .mutation(async ({ ctx, input }) =>
         guard(async () => {
           const from = new Date(input.revenueWindow.from);
@@ -864,7 +859,7 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       ),
       roles: mountTokenRecord(TOKEN_GOVERNANCE_ROLES_LIST, ({ input }) => guard(async () => await token.governanceRoles(input.limit))),
       myRole: scopedProcedure('token:read', { module: 'token' })
-        .output(z.object({ role: governanceRole.nullable() }))
+        .output(inlineSchema20)
         .query(({ ctx }) => guard(async () => ({ role: await token.governanceRoleOf(ctx.principal.userId) }))),
       setRole: mountTokenRecord(TOKEN_GOVERNANCE_SET_ROLE, ({ ctx, input }) =>
         guard(async () => {

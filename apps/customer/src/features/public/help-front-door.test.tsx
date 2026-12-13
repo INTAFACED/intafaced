@@ -10,6 +10,7 @@ vi.mock('../../shared/preferences', async (original) => {
 
 const world = vi.hoisted(() => ({
   signedIn: false,
+  contact: { status: 'ready', email: null, phone: null, chatHours: null, replyTime: null } as Record<string, unknown>,
   query: undefined as unknown as (module: string, procedure: string, input?: unknown) => Promise<unknown>,
 }));
 
@@ -36,7 +37,7 @@ vi.mock('../session', () => {
   };
 });
 vi.mock('../more/support-contact', () => ({
-  useSupportContact: () => ({ status: 'ready', email: null, phone: null, chatHours: null }),
+  useSupportContact: () => world.contact,
 }));
 
 import { PublicHelp } from './PublicHelp';
@@ -53,6 +54,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   history.replaceState(null, '', '/help');
   world.signedIn = false;
+  world.contact = { status: 'ready', email: null, phone: null, chatHours: null, replyTime: null };
   world.query = async (_module, procedure) =>
     procedure === 'kbLibrary'
       ? { ok: true, data: { categories: [] } }
@@ -164,5 +166,50 @@ describe('the help centre on the app system (#13332, #15110)', () => {
     expect(send.getAttribute('href')).toBe('/support/new');
     expect(send.className).toBe('app-row');
     expect([...host.querySelectorAll('[data-testid="contact-card"] .app-key')]).toEqual([]);
+  });
+});
+
+describe('Ask a person, under the search', () => {
+  const ask = () => host.querySelector<HTMLElement>('.app-helphead [data-testid="help-ask"]');
+  const card = () => host.querySelector<HTMLElement>('[data-testid="contact-card"]')!;
+
+  // Catches: Ask a person drifting below the topics or into Talk to a person, or a made-up reply time shown before the owner sets one; the journeys accept the row anywhere on the page and types allow any string.
+  it('sits right under the search and, with no reply time set, says how a person answers and no time', async () => {
+    await mount();
+    const search = host.querySelector('form[data-testid="help-search"]')!;
+    expect(search.nextElementSibling?.classList.contains('app-helphead__ask')).toBe(true);
+    expect(ask()?.textContent).toContain('Ask a person');
+    expect(ask()?.textContent).toContain('A person answers here and by email');
+    expect(host.querySelector('[data-testid="support-reply-time"]')).toBeNull();
+  });
+
+  // Catches: the owner's reply time read but not drawn, or drawn beside the unset line; the record's schema only proves the field crosses the wire.
+  it("shows the owner's reply time once it is set", async () => {
+    world.contact = { ...world.contact, replyTime: 'Replies in about 2 hours' };
+    await mount();
+    expect(ask()?.querySelector('[data-testid="support-reply-time"]')?.textContent).toBe('Replies in about 2 hours');
+    expect(ask()?.textContent).not.toContain('A person answers here and by email');
+  });
+
+  // Catches: the row linking to a list instead of a new request, or a signed-out visitor sent away from Help; routes typecheck either way.
+  it('signed in, it opens a new request; signed out, it asks for a sign-in in place', async () => {
+    world.signedIn = true;
+    await mount();
+    expect(ask()?.closest('a')?.getAttribute('href') ?? ask()?.getAttribute('href')).toBe('/support/new');
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    world.signedIn = false;
+    await mount();
+    await act(async () => ask()!.click());
+    expect(host.querySelector('.app-helphead [data-testid="request-sign-in"]')).not.toBeNull();
+  });
+
+  // Catches: the "not set" rows or a placeholder address coming back while the owner has set neither; a blank setting renders as valid markup.
+  it('shows no "not set" row and no address or mail link while no email or phone is set', async () => {
+    await mount();
+    expect(card().textContent).not.toMatch(/not set/);
+    expect(host.querySelector('[data-testid="support-email-unset"], [data-testid="support-phone-unset"]')).toBeNull();
+    expect(host.querySelector('a[href^="mailto:"], a[href^="tel:"]')).toBeNull();
+    expect(host.textContent).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
   });
 });
