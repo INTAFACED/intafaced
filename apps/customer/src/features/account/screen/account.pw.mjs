@@ -97,7 +97,7 @@ const watch = (page) => {
 const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('layout c on the settings pages: docked panel with header bar, 13.75rem rail beside the room, current link marked, ?look=a and ?look=b draw c', async ({
+test('layout c on the settings pages: docked panel with header bar, 192.5px rail beside the room, current link marked, ?look=a and ?look=b draw c', async ({
   page,
 }) => {
   const errors = watch(page);
@@ -116,15 +116,15 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
     await body.boundingBox(),
   ];
   expect(Math.round(titleBox.width)).toBe(Math.round(frameBox.width - 2));
-  expect(Math.round(railBox.width)).toBe(Math.round(13.75 * unit));
+  expect(Math.round(railBox.width)).toBe(Math.round(12.03125 * unit));
   expect(railBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
   expect(bodyBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
   expect(bodyBox.x).toBeGreaterThanOrEqual(railBox.x + railBox.width - 1);
-  expect(bodyBox.width).toBeGreaterThan(40 * unit);
+  expect(bodyBox.width).toBeGreaterThan(35 * unit);
   const links = page.getByTestId('acct-nav').locator('a');
   expect(await links.allTextContents()).toEqual(['Account', 'Security', 'Trading permissions', 'Verification', 'Display']);
   expect(await links.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)))).toEqual(
-    Array(5).fill(Math.round(1.7143 * unit)),
+    Array(5).fill(Math.round(1.5 * unit)),
   );
   expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
     '/uc/account',
@@ -151,7 +151,7 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
   for (const variant of ['a', 'b']) {
     await open(page, `/uc/trading-permissions?look=${variant}`);
     expect(await frame.getAttribute('data-layout')).toBe(null);
-    expect(Math.round((await rail.boundingBox()).width)).toBe(Math.round(13.75 * unit));
+    expect(Math.round((await rail.boundingBox()).width)).toBe(Math.round(12.03125 * unit));
     expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
       '/uc/account',
       '/uc/safe',

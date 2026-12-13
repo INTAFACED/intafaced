@@ -6,6 +6,7 @@ import { venueStatusSchema, type VenueMarket } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import type { TicketHandle } from './VenueSideForm';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,7 +43,6 @@ vi.mock('../../venue/venue-words', async (original) => ({
   ...(await original<typeof import('../../venue/venue-words')>()),
   useVenueApi: () => venue,
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: null, api: {} }) }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: () => ({ data: null, failure: null, reload: () => undefined }),
@@ -111,28 +111,30 @@ async function ticket(
 ) {
   await act(async () =>
     root.render(
-      <VenueSideForm
-        side={over.side ?? 'buy'}
-        type={over.type ?? 'limit'}
-        tif="GTC"
-        protectionBps="500"
-        market={market}
-        status={status}
-        owner={OWNER}
-        access="verified"
-        account={ACCOUNT}
-        worst={over.worst ?? null}
-        bid={over.bid ?? null}
-        ask={over.ask ?? null}
-        sizeUnit={over.sizeUnit ?? 'quote'}
-        capSet
-        run={() => Promise.reject(new Error('TEST: nothing is sent'))}
-        onPlaced={() => undefined}
-        waiting={false}
-        settledKeys={[]}
-        rates={null}
-        handle={handle}
-      />,
+      <TestSessionProvider value={{ userId: null, api: {} }}>
+        <VenueSideForm
+          side={over.side ?? 'buy'}
+          type={over.type ?? 'limit'}
+          tif="GTC"
+          protectionBps="500"
+          market={market}
+          status={status}
+          owner={OWNER}
+          access="verified"
+          account={ACCOUNT}
+          worst={over.worst ?? null}
+          bid={over.bid ?? null}
+          ask={over.ask ?? null}
+          sizeUnit={over.sizeUnit ?? 'quote'}
+          capSet
+          run={() => Promise.reject(new Error('TEST: nothing is sent'))}
+          onPlaced={() => undefined}
+          waiting={false}
+          settledKeys={[]}
+          rates={null}
+          handle={handle}
+        />
+      </TestSessionProvider>,
     ),
   );
 }

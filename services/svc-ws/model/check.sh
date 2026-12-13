@@ -39,10 +39,10 @@ run_tlc() {
 }
 
 run() {
-  local name="$1" dedup="$2" expect="$3" d="$work/$1"
+  local name="$1" dedup="$2" note_live="$3" expect="$4" d="$work/$1"
   mkdir -p "$d"
   cp "$here/WsReconnectGapReplay.tla" "$d/WsReconnectGapReplay.tla"
-  printf 'SPECIFICATION Spec\nCONSTANTS\n  MaxSeq = 2\n  DedupFillId = %s\nINVARIANTS\n  NoDuplicateFillEvents\n  NoLostFillEvents\n  DeliveredOnlyEmitted\nCHECK_DEADLOCK FALSE\n' "$dedup" > "$d/WsReconnectGapReplay.cfg"
+  printf 'SPECIFICATION Spec\nCONSTANTS\n  MaxSeq = 2\n  DedupFillId = %s\n  ReleaseNotesLiveDuringSeed = %s\nINVARIANTS\n  NoDuplicateFillEvents\n  NoLostFillEvents\n  DeliveredOnlyEmitted\n  NoStaleSeedAfterLive\nCHECK_DEADLOCK FALSE\n' "$dedup" "$note_live" > "$d/WsReconnectGapReplay.cfg"
   local status=0
   run_tlc "$d" WsReconnectGapReplay.cfg WsReconnectGapReplay.tla || status=$?
   case "$status" in 0 | 11 | 12 | 13) ;; *) echo "COULD NOT CHECK $name: TLC exit $status"; tail -n 40 "$d/out.txt"; couldnt=1; return ;; esac
@@ -56,8 +56,9 @@ run() {
   fi
 }
 
-run code-dedup-fill-id TRUE pass
-run broken-no-fillid-dedup FALSE NoDuplicateFillEvents
+run code-dedup-and-seed-guard TRUE TRUE pass
+run broken-no-fillid-dedup FALSE TRUE NoDuplicateFillEvents
+run broken-release-skips-live-seed TRUE FALSE NoStaleSeedAfterLive
 
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi
 exit "$failed"

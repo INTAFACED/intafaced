@@ -20,7 +20,8 @@ import {
   spaces,
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
-import { utcDay } from './clock.mjs';
+import { valueOverTime } from '../demo-world/value-over-time.mjs';
+import { DAY, utcDay } from './clock.mjs';
 import { helpCalls } from './help-fixtures.mjs';
 import { helpArticleCalls } from './help-article-fixtures.mjs';
 import {
@@ -59,6 +60,21 @@ export const session = (now) => ({
   userId: owner,
   accessToken: 'look-gate-test-token',
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
+});
+
+/** TEST: three positions the venue reports in the connected trading account, the ones the drawn Home shows; the coin page shows the BTC one. */
+const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealisedPnl, margin, liquidationPrice) => ({
+  symbol,
+  side,
+  size,
+  entryPrice,
+  markPrice,
+  unrealisedPnl,
+  marginMode: 'cross',
+  margin,
+  leverageBps: leverage * 10_000,
+  liquidationPrice: liquidationPrice ? { known: true, value: liquidationPrice } : { known: false },
+  maintenanceMargin: { known: false },
 });
 
 /** TEST: how each kind of line counts in the year's tax groups, as svc-bank publishes them on a test stack. */
@@ -272,6 +288,7 @@ export const TRPC = {
       },
     ],
   }),
+  'bank:portfolio.valueOverTime': (input) => valueOverTime(input, { now: Date.now(), end: 12481.91, move: 0.0168 }),
   'bank:spaces.list': () => spaces(),
   'bank:business.list': () => [],
   // The TEST account's money is not held at a partner, so Withdraw shows no partner holds (J-wallet-01 #3).
@@ -407,6 +424,48 @@ export const TRPC = {
   'agents:own.sharedWithMe': () => [],
   'agents:own.status': (input = {}) =>
     input.id === TEST_OWN_AGENTS[1].id ? { status: 'paused', pausedAt: ago(2 * 24 * 60) } : { status: 'active' },
+  'agents:own.limits.get': () => ({
+    limits: { perCall: '5', perSession: '25', perPeriod: '400', period: 'month' },
+    agentCap: '500',
+    effectivePerSession: '25',
+    overageGrace: null,
+    assetId: 'USDC',
+  }),
+  'agents:own.usageLimits.get': () => ({
+    alertAt: '300',
+    hardLimit: '400',
+    email: true,
+    month: utcDay(Date.now()).slice(0, 7),
+    spent: '212.4',
+    alertCrossed: false,
+    alert: null,
+    hardLimitReached: false,
+    hardLimitRoom: '187.6',
+    assetId: 'USDC',
+  }),
+  'agents:own.runs': (input = {}) => (input.id === TEST_OWN_AGENTS[2].id ? [] : testOwnRuns()),
+  'agents:own.rules.list': () => [
+    { id: '44444444-4444-4444-8444-444444444441', tool: 'trade.quote', choice: 'act_on_request', updatedAt: ago(3 * 24 * 60) },
+  ],
+  'agents:own.policy.get': () => ({
+    rulesRequired: true,
+    rules: [
+      { id: '44444444-4444-4444-8444-444444444442', effect: 'deny', action: 'amend_order', scope: 'all', createdAt: ago(3 * 24 * 60) },
+      { id: '44444444-4444-4444-8444-444444444443', effect: 'allow', action: 'place_order', scope: 'main', createdAt: ago(3 * 24 * 60) },
+    ],
+    decisions: [],
+  }),
+  'agents:own.identity.get': () => ({
+    token: {
+      agentId: TEST_OWN_AGENTS[0].id,
+      ownerId: owner,
+      scopes: ['trade:read', 'trade:write'],
+      issuedAt: ago(8 * 24 * 60),
+      expiresAt: new Date(Date.now() + 6 * 86_400_000).toISOString(),
+      revokedAt: null,
+      state: 'active',
+    },
+  }),
   'agents:own.catalogue': () => ({
     templates: [
       ...['grid-trader', 'dca-buyer', 'rebalancer', 'stop-guard'].map((id) => ({ id, tools: ['trade.quote'] })),
@@ -455,6 +514,15 @@ export const REST = {
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
   'venue/status': () => ({ enabled: false }),
+  'venue/positions': () => ({
+    venueId: 'test-venue',
+    asOf: new Date(Date.now()).toISOString(),
+    value: [
+      position('BTC-PERP', 'long', '0.15', 5, '45210', '46923', '256.95', '1407.69', '37200'),
+      position('ETH-PERP', 'short', '2', 3, '1482.1', '1449.8', '64.6', '988.07'),
+      position('SOL-PERP', 'long', '40', 10, '98.75', '96.42', '-93.2', '395'),
+    ],
+  }),
   // Fees, read with the venue door off: the TEST venue's published schedule, and our own book off, as at launch.
   'venue/fees': () => testVenueFees(),
   'fees/published': () => ({
@@ -475,6 +543,9 @@ export const REST = {
   [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/allowances`]: () => ({ allowances: [testAllowance('a', '12.4', '20')] }),
   [`venue/own-agents/${TEST_OWN_AGENTS[1].id}/allowances`]: () => ({ allowances: [testAllowance('b', '10', '10')] }),
   [`venue/own-agents/${TEST_OWN_AGENTS[2].id}/allowances`]: () => ({ allowances: [] }),
+  [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/orders`]: () => ({ orders: testOwnOrders() }),
+  [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/pnl`]: () => testOwnPnl(),
+  [`venue/own-agents/${TEST_OWN_AGENTS[2].id}/orders`]: () => ({ orders: [] }),
   'venue/agent-accounts': () => ({ accounts: [testAgentAccount()] }),
   [`venue/agent-accounts/connections/${developerKeys().keys.find((one) => one.kind === 'agent').id}/activity`]: () => ({
     keyId: developerKeys().keys.find((one) => one.kind === 'agent').id,
@@ -506,25 +577,7 @@ export const REST = {
     asset: 'USDC',
     agentPermission: { venue: 'TEST venue', reach: 'own_account_only' },
   }),
-  // TEST: the trading account's open long and its opening fill, so the coin page's Your position and activity are drawn.
-  'venue/positions': () => ({
-    venueId: 'test-venue',
-    asOf: new Date(Date.now()).toISOString(),
-    value: [
-      {
-        symbol: 'BTC-PERP',
-        side: 'long',
-        size: '0.15',
-        entryPrice: '45210',
-        markPrice: '46923',
-        unrealisedPnl: '256.95',
-        marginMode: 'cross',
-        margin: '1407.69',
-        leverageBps: 50000,
-        liquidationPrice: { known: true, value: '37200' },
-      },
-    ],
-  }),
+  // TEST: the open long's opening fill, so the coin page's activity is drawn.
   'venue/fills': () => ({
     venueId: 'test-venue',
     asOf: new Date(Date.now()).toISOString(),
@@ -775,6 +828,94 @@ function testAgentResult(agentId) {
       [],
       [event('s1', 320, 'stop_set', { side: 'sell', symbol: 'SOL-PERP', size: '2', price: '92.4' })],
     ][n],
+  };
+}
+
+const TEST_ORDERS = [
+  [31, 'buy', '46880', 'filled'],
+  [52, 'sell', '46940', 'filled'],
+  [80, 'buy', '46860', 'filled'],
+  [104, 'sell', '47020', 'open'],
+  [126, 'buy', '46700', 'open'],
+  [143, 'sell', '46990', 'canceled'],
+];
+
+function testOwnOrders() {
+  return TEST_ORDERS.map(([minutes, side, price, status], i) => ({
+    orderId: `55555555-5555-4555-8555-55555555555${i}`,
+    symbol: 'BTC-USDC',
+    side,
+    size: '0.002',
+    price,
+    signedBy: `0x${'a1'.repeat(20)}`,
+    subAccount: `0x${'51ba'.repeat(10)}`,
+    state: 'accepted',
+    order: {
+      venueOrderId: `test-venue-order-${i}`,
+      venueClientOrderId: `test-client-${i}`,
+      symbol: 'BTC-USDC',
+      side,
+      type: 'limit',
+      timeInForce: 'GTC',
+      price,
+      amount: '0.002',
+      filled: status === 'filled' ? '0.002' : '0',
+      remaining: status === 'open' ? '0.002' : '0',
+      averagePrice: status === 'filled' ? price : null,
+      status,
+      locked: '0',
+      lockedAsset: 'USDC',
+      reduceOnly: false,
+    },
+    placedAt: ago(minutes),
+  }));
+}
+
+function testOwnRuns() {
+  const run = (sequence, minutes, status, cost, task) => ({
+    sessionId: '66666666-6666-4666-8666-666666666666',
+    task,
+    refusalCode: status === 'refused' ? 'agents.spend.cap_exceeded' : null,
+    cost,
+    assetId: 'USDC',
+    occurredAt: ago(minutes),
+    messageParams: {},
+    sequence,
+    status,
+    tool: null,
+    requestId: null,
+  });
+  return [
+    run(148, 30, 'executed', '0.06', 'trade.quote'),
+    run(147, 122, 'executed', '0.08', 'trade.quote'),
+    run(146, 154, 'refused', '0', 'trade.quote'),
+    run(145, 14 * 60, 'executed', '0.04', 'trade.quote'),
+    run(144, 18 * 60, 'executed', '0.1', 'trade.quote'),
+  ];
+}
+
+function testOwnPnl() {
+  const shape = [3, -2, 4, 1, 0, -2, 5, 6, 5, -3, -1, 6, 2, 1, 3, 0, -3, -2, -2, 0, 1, 6, -3, 1, 2, -1, 4, -3, 5, 2];
+  const days = shape.map((v, i) => ({
+    day: utcDay(Date.now() - (29 - i) * DAY),
+    realised: (v * 1.3).toFixed(2),
+  }));
+  const sum = (from) =>
+    days
+      .slice(from)
+      .reduce((a, d) => a + Number(d.realised), 0)
+      .toFixed(2);
+  return {
+    asset: 'USDC',
+    days,
+    today: days.at(-1).realised,
+    week: sum(23),
+    total: sum(0),
+    fills: 41,
+    best: { symbol: 'BTC-USDC', side: 'sell', amount: '0.002', price: '47310', realised: '1.24', filledAt: ago(6 * 24 * 60) },
+    worst: { symbol: 'BTC-USDC', side: 'buy', amount: '0.002', price: '47880', realised: '-0.96', filledAt: ago(10 * 24 * 60) },
+    asOf: ago(1),
+    test: true,
   };
 }
 

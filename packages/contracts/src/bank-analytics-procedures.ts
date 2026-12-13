@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const assetInput = z.object({ assetId: assetIdSchema.min(1).max(16) });
 
@@ -31,7 +31,6 @@ export const BANK_ANALYTICS_BUDGETS = defineProcedure({
   kind: 'query',
   path: 'analytics.budgets',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: assetInput,
   output: z.array(budgetOutput),
   samples: [
@@ -46,7 +45,6 @@ export const BANK_ANALYTICS_LEFT_TO_SPEND = defineProcedure({
   kind: 'query',
   path: 'analytics.leftToSpend',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: assetInput,
   output: z.object({ assetId: assetIdSchema, period: z.string(), target: z.string(), spent: z.string(), left: z.string() }),
   samples: [
@@ -61,7 +59,6 @@ export const BANK_ANALYTICS_SPEND = defineProcedure({
   kind: 'query',
   path: 'analytics.spend',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     assetId: assetIdSchema.min(1).max(16),
     from: z.string().datetime({ offset: true }),
@@ -89,7 +86,6 @@ export const BANK_ANALYTICS_BUDGET_ALERT_SHOWN = defineProcedure({
   kind: 'mutation',
   path: 'analytics.budgetAlertShown',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: assetInput.extend({ category: z.enum(BUDGET_CATEGORIES) }),
   output: budgetOutput,
   samples: [
@@ -104,7 +100,6 @@ export const BANK_ANALYTICS_SET_BUDGET = defineProcedure({
   kind: 'mutation',
   path: 'analytics.setBudget',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: assetInput.extend({
     category: z.enum(BUDGET_CATEGORIES),
     target: amountString,

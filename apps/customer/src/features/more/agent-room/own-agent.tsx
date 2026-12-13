@@ -478,10 +478,10 @@ const PAGES = [
 ] as const;
 type Page = (typeof PAGES)[number];
 
-export function OwnAgentPage({ id }: { id: string }) {
+export function OwnAgentPage({ id, initial = 'Build' }: { id: string; initial?: Page }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
-  const [page, setPage] = useState<Page>('Build');
+  const [page, setPage] = useState<Page>(initial);
   const [focusRun, setFocusRun] = useState<string | null>(null);
   const session = useState<string | null>(null);
   const [usageRuns, setUsageRuns] = useState(0);

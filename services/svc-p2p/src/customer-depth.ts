@@ -498,7 +498,7 @@ export async function listContacts(sql: Sql, ownerId: string): Promise<{ followi
   };
 }
 
-export function csvCell(value: string): string {
+function csvCell(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   if (/[",\n\r]/.test(safe) || safe !== value) return `"${safe.replace(/"/g, '""')}"`;
   return safe;

@@ -2,6 +2,7 @@ import type http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedTestVenue, startTestVenueServer } from './http-server.js';
 import type { TestVenueSimulator } from './simulator.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 let server: http.Server;
 let url: string;
@@ -78,7 +79,7 @@ describe('the TEST venue pushes its prints as they happen', () => {
     const rest = (await sim.trades('BTC-PERP', 30)).value.map((p) => p.tradeId);
     expect(held.map((p) => p.tradeId)).toEqual([...rest].reverse());
 
-    const at = new Date().toISOString();
+    const at = new Date(TEST_NOW_MS).toISOString();
     await post('/test/seed-prints', { symbol: 'BTC-PERP', entries: [{ tradedAt: at, price: '60001', amount: '0.1', takerSide: 'buy' }] });
     await s.next(2);
     const first = prints(s.events[1]!);
@@ -89,8 +90,8 @@ describe('the TEST venue pushes its prints as they happen', () => {
     await post('/test/seed-prints', {
       symbol: 'BTC-PERP',
       entries: [
-        { tradedAt: new Date().toISOString(), price: '60002', amount: '0.1', takerSide: 'sell' },
-        { tradedAt: new Date().toISOString(), price: '60003', amount: '0.1', takerSide: 'buy' },
+        { tradedAt: new Date(TEST_NOW_MS).toISOString(), price: '60002', amount: '0.1', takerSide: 'sell' },
+        { tradedAt: new Date(TEST_NOW_MS).toISOString(), price: '60003', amount: '0.1', takerSide: 'buy' },
       ],
     });
     await s.next(3);

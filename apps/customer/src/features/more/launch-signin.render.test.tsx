@@ -10,14 +10,16 @@ vi.mock('../../app/location', async (original) => {
 });
 
 const state = { userId: null as string | null, restoreFailed: false };
-vi.mock('../session/session', () => ({
-  useSession: () => ({ ...state, retryRestore: () => undefined, api: {} }),
-  useApi: () => ({}),
-}));
 
 import { Launch, type LaunchTab } from './LaunchAvailability';
+import { TestSessionProvider } from '../session';
 
-const page = (tab: LaunchTab) => renderToString(<Launch tab={tab} />);
+const page = (tab: LaunchTab) =>
+  renderToString(
+    <TestSessionProvider value={{ ...state, retryRestore: () => undefined, api: {} }}>
+      <Launch tab={tab} />
+    </TestSessionProvider>,
+  );
 const PRIVATE: [LaunchTab, string][] = [
   ['Journey', '/launch/new'],
   ['Check', '/launch/check'],

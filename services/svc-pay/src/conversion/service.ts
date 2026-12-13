@@ -56,7 +56,6 @@ const ABSENT_LOOK_GAP_MS = 5 * 60 * 1000;
 /** External: Binance accepts an order only inside recvWindow of the request. */
 const CONVERSION_VENUE_WINDOW_LEAD_MS = 60 * 1000;
 const CONVERSION_VENUE_WINDOW_TAIL_MS = 10 * 60 * 1000;
-export { CONVERSION_LATE_FILL_TICK_MS as CONVERSION_LATE_FILL_RECHECK_MS } from './late-fill-schedule.js';
 const LATE_FILL_AUDIT = 'pay.conversion_late_fill';
 const LATE_FILL_BOOKED = 'pay.conversion_late_fill_booked';
 const LATE_FILL_SHORTFALL = 'pay.conversion_late_fill_shortfall';

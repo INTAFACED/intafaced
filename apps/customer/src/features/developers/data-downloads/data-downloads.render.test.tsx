@@ -8,20 +8,8 @@ const world = vi.hoisted(() => ({
   answers: {} as Record<string, unknown>,
 }));
 
-vi.mock('../../session', () => ({
-  useSession: () => ({
-    userId: null,
-    api: {
-      rest: vi.fn(async (path: string) => {
-        const value = world.answers[path];
-        if (value && typeof value === 'object' && 'ok' in (value as Record<string, unknown>)) return value;
-        return { ok: true, data: value };
-      }),
-    },
-  }),
-}));
-
 import { DataDownloadsPart } from './DataDownloadsRoom';
+import { TestSessionProvider } from '../../session';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -40,7 +28,22 @@ afterEach(() => {
 
 async function mountAndFlush() {
   await act(async () => {
-    root.render(<DataDownloadsPart />);
+    root.render(
+      <TestSessionProvider
+        value={{
+          userId: null,
+          api: {
+            rest: vi.fn(async (path: string) => {
+              const value = world.answers[path];
+              if (value && typeof value === 'object' && 'ok' in (value as Record<string, unknown>)) return value;
+              return { ok: true, data: value };
+            }),
+          },
+        }}
+      >
+        <DataDownloadsPart />
+      </TestSessionProvider>,
+    );
     await Promise.resolve();
     await Promise.resolve();
   });

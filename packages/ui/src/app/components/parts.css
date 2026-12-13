@@ -243,13 +243,13 @@
   border-radius: var(--app-r-field);
   color: var(--app-text-3);
   font-size: var(--app-t-label);
-  box-shadow: var(--app-hair-inset);
+  box-shadow: var(--app-hair-inset-edge);
   cursor: text;
   text-align: start;
   transition: box-shadow var(--app-m-quick) var(--app-ease);
 }
 .app-search:hover {
-  box-shadow: var(--app-hair-inset-2);
+  box-shadow: var(--app-hair-inset-control-on);
 }
 .app-search kbd {
   margin-inline-start: auto;
@@ -356,7 +356,7 @@
   gap: var(--app-sp-3);
   inline-size: 100%;
   min-block-size: var(--app-row-2);
-  padding: 0 var(--app-pad);
+  padding: var(--app-sp-2) var(--app-pad);
   border: 0;
   background: transparent;
   text-align: start;
@@ -621,6 +621,7 @@
   cursor: pointer;
   position: relative;
   z-index: 1;
+  text-align: center;
   font-size: var(--app-t-label);
   font-weight: var(--app-w-body);
   color: var(--app-text-2);
@@ -696,6 +697,21 @@
 :is(.app-shell--sheet-open, [data-app-sheet='open']) .app-act--lime .app-act__disc {
   background: var(--app-e2);
   color: var(--app-text-1);
+}
+
+/* ── a press as large as the box it names: the words are the key, the whole positioned box around them takes the tap ── */
+.app-areakey {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.app-areakey::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: var(--app-r-chip);
 }
 
 /* ── figures strip ── */
@@ -803,10 +819,14 @@
   stop-color: var(--app-gain);
 }
 .app-chart__endpoint {
-  fill: var(--app-down);
+  fill: none;
+  stroke: var(--app-down);
+  stroke-width: 7;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
 .app-chart--gain .app-chart__endpoint {
-  fill: var(--app-gain);
+  stroke: var(--app-gain);
 }
 .app-chart--quiet .app-chart__line {
   stroke: var(--app-line-2);
@@ -815,7 +835,7 @@
   stop-color: var(--app-line-2);
 }
 .app-chart--quiet .app-chart__endpoint {
-  fill: var(--app-line-2);
+  stroke: var(--app-line-2);
 }
 .app-chart__base {
   stroke: var(--app-line-2);
@@ -823,6 +843,26 @@
   stroke-dasharray: 1 5;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
+}
+.app-chart__grid {
+  stroke: var(--app-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+/* the round values beside the chart, each on its own grid line */
+.app-chart__side {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(var(--app-pad) - var(--app-chart-gutter));
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+  pointer-events: none;
+}
+.app-chart__side > span {
+  position: absolute;
+  inset-inline-end: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
 }
 .app-chart__x {
   stroke: var(--app-text-3);

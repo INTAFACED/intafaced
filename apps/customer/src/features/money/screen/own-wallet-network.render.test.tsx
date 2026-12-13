@@ -31,7 +31,7 @@ import { whereCopy } from './where-it-sits-copy';
 
 function Side() {
   const { t } = whereCopy.useCopy();
-  return <WhereSide owner={OWNER} deposits={{ status: 'loading' }} t={t} />;
+  return <WhereSide owner={OWNER} deposits={{ status: 'loading' }} withdrawals={{ data: null, failure: null }} t={t} />;
 }
 
 describe('Money shows a wallet on the wrong network as such', () => {

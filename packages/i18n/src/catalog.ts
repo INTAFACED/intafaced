@@ -193,6 +193,11 @@ export const en = {
   'notify.trade.margin_use.title_test': 'TEST · Margin use at {use}%',
   'notify.trade.margin_use.body':
     'Your venue account uses {used} {asset} of margin on {value} {asset}: {use}%, at or past {level}%. The closer it gets to 100%, the nearer your positions are to liquidation. Add margin or reduce a position.',
+  'notify.trade.venue_fill.title': 'Order filled, {symbol}',
+  'notify.trade.venue_fill.title_test': 'TEST · Order filled, {symbol}',
+  'notify.wallet.received.title': 'Money received',
+  'notify.wallet.received.title_test': 'TEST · Money received',
+  'notify.wallet.received.body': '{amount} {asset} to your wallet.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
@@ -262,6 +267,8 @@ export const en = {
   'notify.merchant.dispute_due.body': 'Respond to dispute {disputeId} by {responseDueAt}.',
   'notify.merchant.invited.title': 'Team invite',
   'notify.merchant.invited.body': 'You were invited to a merchant team as {role}. The invite ends {expiresAt}.',
+  'notify.trade.venue.deposit.title': 'Deposit credited',
+  'notify.trade.venue.deposit.body': '{amount} {asset} to your trading account.',
   'notify.bank.deposit.credited.title': 'Deposit credited',
   'notify.bank.deposit.credited.body': '{amount} {asset} is in your available balance.',
   'notify.bank.margin_call.title': 'Margin call on your loan',

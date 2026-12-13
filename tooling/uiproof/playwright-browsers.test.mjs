@@ -175,11 +175,7 @@ test('headless browser gate refuses agent headless launches on darwin (#4160) an
   assert.equal(headlessBrowserGate({ env: {}, platform: 'darwin' }), null, 'human local run');
   assert.equal(headlessBrowserGate({ env: { ...agent, CI: 'true' }, platform: 'darwin' }), null, 'CI');
   assert.equal(headlessBrowserGate({ env: agent, platform: 'darwin', headed: true }), null, 'headed browser');
-  assert.equal(
-    headlessBrowserGate({ env: { ...agent, INTAFACED_ALLOW_MAC_BROWSER: '1' }, platform: 'darwin' }),
-    null,
-    'explicit override',
-  );
+  assert.equal(headlessBrowserGate({ env: { ...agent, INTAFACED_ALLOW_MAC_BROWSER: '1' }, platform: 'darwin' }), null, 'explicit override');
   assert.equal(headlessBrowserGate({ env: agent, platform: 'linux' }), null, 'linux-box');
   if (process.platform === 'darwin') {
     const r = spawnSync(process.execPath, [new URL('../verify/control-intafaced.mjs', import.meta.url).pathname, 'launch'], {

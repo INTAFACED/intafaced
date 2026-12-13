@@ -12,10 +12,6 @@ const WAITING = hex('d', 40);
 const state = vi.hoisted(() => ({ read: 'off' as 'off' | 'on' | 'failed', limit: 'ok' as 'ok' | 'failed' }));
 const failed = { ok: false, reason: 'error', code: 'TEST.down' };
 
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ userId: 'u-15109', api: { rest: async () => ({ ok: true, data: { value: [] } }) } }),
-}));
 vi.mock('../../trade', () => ({
   venueApi: () => ({
     agents: async () => ({ ok: true, data: { value: [] } }),
@@ -61,6 +57,7 @@ vi.mock('./post-quantum-api', () => ({
 }));
 
 import { PostQuantumRoom } from './PostQuantumRoom';
+import { TestSessionProvider } from '../../session';
 
 const browser = (): { setURL: (url: string) => void } => Reflect.get(window, 'happyDOM');
 
@@ -80,7 +77,13 @@ async function open(read: typeof state.read, limit: typeof state.limit = 'ok') {
   Object.assign(state, { read, limit });
   act(() => root.unmount());
   root = createRoot(host);
-  await act(async () => root.render(<PostQuantumRoom />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: 'u-15109', api: { rest: async () => ({ ok: true, data: { value: [] } }) } }}>
+        <PostQuantumRoom />
+      </TestSessionProvider>,
+    ),
+  );
   await vi.waitFor(async () => {
     await act(async () => {});
     expect(host.querySelector('[aria-busy="true"]')).toBeNull();

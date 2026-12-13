@@ -51,6 +51,7 @@ import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { HYPERLIQUID_NOT_OFFERED } from './refuses.js';
 import type { VenueWeightMinute } from './core.js';
+import { BOX_WEIGHT_BUDGET } from './budget.js';
 
 const a = parseAmount;
 const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
@@ -2189,11 +2190,11 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(w).toEqual({
       nonce: String(NOW),
       asset: PERP_COLLATERAL_ASSET,
-      amount: a('12.5'),
+      amount: a('13.5'),
       destination: null,
       status: 'done',
-      fee: { known: true, value: a('1') },
-      networkFee: { known: false },
+      fee: { known: false },
+      networkFee: { known: true, value: a('1') },
       txHash: payout,
       requestedAt: new Date(NOW),
     });
@@ -2710,7 +2711,7 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
     ];
     const w = (await venue.withdrawal(account, prepared.nonce)).value!;
     expect([w.asset, w.destination]).toEqual([PERP_COLLATERAL_ASSET, OWNER]);
-    expect(w.networkFee).toEqual({ known: false });
+    expect([w.amount, w.networkFee]).toEqual([a('13.5'), { known: true, value: a('1') }]);
   });
 });
 
@@ -3042,6 +3043,48 @@ describe("public market data: best prices, prints and candles, no account (the d
     await refusedWith(venueWith(fake).trades('DOGE-PERP', 10), 'unknown_market');
   });
 
+  // Catches: a journal's 720 one-minute bars from a trip days back asking the venue for every bar since then, each read
+  // spending ~67 of the box's minute while the answer keeps the same newest 720; types and the result's own test miss it.
+  it('candles from a time older than the limit ask only the newest limit bars', async () => {
+    const fake = fakeVenue();
+    let asked: Record<string, unknown> = {};
+    fake.info.candleSnapshot = (b) => ((asked = b), []);
+    await venueWith(fake).candles('ETH-PERP', '1m', { limit: 720, since: new Date(NOW - 2 * 86_400_000) });
+    const end = NOW + 60_000;
+    expect(asked).toEqual({
+      type: 'candleSnapshot',
+      req: { coin: 'ETH', interval: '1m', startTime: end - 720 * 60_000, endTime: end - 1 },
+    });
+  });
+
+  // Catches: a candle read admitted at its base weight though its window answers thousands of bars, so the budget lets
+  // through more than the venue's minute and every desk read after it times out; the budget's tests use flat weights.
+  it('the box admits a candle read at the weight its window can answer', async () => {
+    const fake = fakeVenue();
+    let sent = 0;
+    fake.info.candleSnapshot = () => ((sent += 1), []);
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      timeoutMs: 50,
+      readBackGapMs: 0,
+      budget: BOX_WEIGHT_BUDGET,
+      lane: () => 'background',
+    });
+    const reads = [];
+    for (let i = 0; i < 10; i += 1)
+      reads.push(
+        await venue.candles('ETH-PERP', '1m', 3_000).then(
+          () => 'sent',
+          () => 'refused',
+        ),
+      );
+    expect(sent).toBeGreaterThan(0);
+    expect(sent * 70).toBeLessThanOrEqual(BOX_WEIGHT_BUDGET.background);
+    expect(reads.filter((r) => r === 'refused')).toHaveLength(10 - sent);
+  });
+
   it('a failed read is venue_down: nothing changed', async () => {
     const fake = fakeVenue();
     await refusedWith(venueWith(fake).trades('BTC-PERP', 10), 'venue_down');
@@ -3085,6 +3128,27 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     });
     return { fake, venue };
   }
+
+  // Catches: one HIP-3 dex's failed read throwing away every perpetual's price, so BTC-PERP shows no price; each read alone passes its own test.
+  it("perpetual prices: a named DEX whose read fails is left out, and the main DEX's prices still come (intafaced#15401)", async () => {
+    const { fake, venue } = hip3Venue();
+    await venue.markets(null);
+    const listed = fake.info.metaAndAssetCtxs!;
+    fake.info.metaAndAssetCtxs = (b) => {
+      if (b.dex === 'xyz') throw new Error('xyz down');
+      return listed(b);
+    };
+    const read = await venue.perpetualPrices();
+    expect(read.value.map((p) => [p.symbol, formatAmount(p.markPrice)])).toEqual([
+      ['BTC-PERP', '60000'],
+      ['ETH-PERP', '2010'],
+      ['ISO-PERP', '1'],
+    ]);
+    fake.info.metaAndAssetCtxs = () => {
+      throw new Error('all down');
+    };
+    await expect(venue.perpetualPrices()).rejects.toBeDefined();
+  });
 
   it('lists each live market of a named DEX under its dex prefix, and no delisted or untraded one', async () => {
     const { venue } = hip3Venue();

@@ -251,6 +251,7 @@ describe('route table', () => {
     expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
     expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
     expect(opensInPlace('/learn')).toBe('/help?at=learn');
+    expect(opensInPlace('/app')).toBe('/help?at=app');
     expect(opensInPlace('/developers/hosts')).toBe('/developers?at=hosts');
     expect(opensInPlace('/developers/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');
     expect(opensInPlace('/developers/permissions')).toBe('/developers?at=permissions');

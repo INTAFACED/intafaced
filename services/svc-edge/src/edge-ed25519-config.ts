@@ -20,8 +20,8 @@ function assertEd25519PrivateKey(privateKey: string): void {
   let type: string | undefined;
   try {
     type = createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), format: 'der', type: 'pkcs8' }).asymmetricKeyType;
-  } catch {
-    throw new Error('EDGE_PRINCIPAL_PRIVATE_KEY must be a PKCS8 Ed25519 private key, base64url.');
+  } catch (cause) {
+    throw new Error('EDGE_PRINCIPAL_PRIVATE_KEY must be a PKCS8 Ed25519 private key, base64url.', { cause });
   }
   if (type !== 'ed25519') throw new Error('EDGE_PRINCIPAL_PRIVATE_KEY must be an Ed25519 key.');
 }

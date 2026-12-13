@@ -313,7 +313,7 @@ export const NOT_GATES = {
   'rust-p99.mjs':
     "the Rust p99 ceiling (project-state#4696): CI's Rust p99 job runs main's copy, with main's bench and ceilings.json, on the svc-dex the pull request builds. Not a doctrine gate: it needs a release build and a quiet runner, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
   'ci-time.mjs':
-    "the CI time ceiling (project-state#4696): CI's CI time job runs main's copy after the Doctrine gates job, reading that job's step times from GitHub, in a job that runs none of the pull request's code. Not a doctrine gate: it reads a CI run, which `pnpm verify` has none of. Proven by planted faults in its pull request, no kept test.",
+    "the CI time ceiling (project-state#4696): CI's CI time job runs main's copy after the Doctrine gates and Tooling tests jobs, reading their step times from GitHub, in a job that runs none of the pull request's code. Not a doctrine gate: it reads a CI run, which `pnpm verify` has none of. Proven by planted faults in its pull request, no kept test.",
   'phone-cold.mjs':
     "the phone desk cold ceiling (project-state#4696): CI's Phone desk cold job runs main's copy, with main's desk bench and ceilings.json, on the stack the pull request builds. Not a doctrine gate: it needs the whole LOCAL TEST stack and a browser, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
   'f2-survivors.mjs':
@@ -479,6 +479,12 @@ export const NOT_GATES = {
     'not a gate: the vitest reporter the Tests job adds (tooling/vitest/budget.mjs testResults) to write what each run failed as data for base-failures.mjs. It changes no pass or fail. Its tests are in base-failures.test.mjs.',
   'garden-score.mjs':
     'not a gate: reports live Garden 2.0 metrics (active error-only oxlint rules, warning count, mock-soup count, real-time-wait test count, product useEffect count, written/runner test cases, and legacy allowlist debt) for project-state#4860 and #4594. It judges no change on its own; its tests are garden-score.test.mjs.',
+  'workspace-graph.mjs':
+    'not a gate: pure-Node workspace reverse-dependency graph and file-exact cross-package read selector for ci-affected.mjs (project-state#4566). Its tests are workspace-graph.test.mjs.',
+  'closure-reuse.mjs':
+    'not a gate: compositional exact-input closure reuse evaluator for ci.yml main pushes (project-state#4566). Its tests are closure-reuse.test.mjs.',
+  'run-targeted-tests.mjs':
+    'not a gate: targeted Vitest runner for interaction/affected tests in ci.yml test-targeted job (project-state#4566).',
 };
 
 function manifestCheck() {
@@ -553,6 +559,7 @@ export function gateAnnotation(gate) {
 
 export const GATES_FIRST = new Set(['tooling-tests']);
 export const GATES_LAST = new Set(['money-property-mutation']);
+export const UNCHANGED_META_GATES = new Set(['empty-denominator', 'secret-scan-mutation', 'money-property-mutation']);
 /** External: How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */
 export const GATES_AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
 
@@ -600,10 +607,13 @@ export function runGate(gate) {
 async function main() {
   const changedOnly = process.argv.includes('--changed');
   const withoutTooling = process.argv.includes('--without-tooling-tests');
+  const skipUnchangedMeta = process.argv.includes('--skip-unchanged-meta');
   const baseAt = process.argv.indexOf('--base');
   const base = baseAt > 0 ? process.argv[baseAt + 1] : 'origin/main';
   const changed = changedOnly ? changedSinceMain(ROOT, base) : null;
-  const gates = gatesToRun(GATES, changed).filter((g) => !(withoutTooling && g.id === 'tooling-tests'));
+  const gates = gatesToRun(GATES, changed)
+    .filter((g) => !(withoutTooling && g.id === 'tooling-tests'))
+    .filter((g) => !(skipUnchangedMeta && UNCHANGED_META_GATES.has(g.id)));
 
   if (process.argv.includes('--list')) {
     for (const gate of gates) console.log(gate.id);

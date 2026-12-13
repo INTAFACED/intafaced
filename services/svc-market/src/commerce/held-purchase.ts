@@ -7,8 +7,8 @@ import { marketPost, postWithReceipt, requireMatchingReceipt } from './ledger-re
 import { toPurchase, type PurchaseRecord, type PurchaseRow } from './purchase-record.js';
 
 export const MARKET_REFUND_WINDOW_UNSET = 'market.refund_window_unset' as const;
-export const MARKET_RELEASE_SWEEP_UNSET = 'market.release_sweep_unset' as const;
-export const MARKET_HELD_POT_SHORT = 'market.held_pot_short' as const;
+const MARKET_RELEASE_SWEEP_UNSET = 'market.release_sweep_unset' as const;
+const MARKET_HELD_POT_SHORT = 'market.held_pot_short' as const;
 export const MARKET_PURCHASE_ALREADY_HELD = 'market.purchase_already_held' as const;
 export const MARKET_REFUND_NOT_HELD = 'market.refund_not_held' as const;
 export const MARKET_REFUND_FORBIDDEN = 'market.refund_forbidden' as const;

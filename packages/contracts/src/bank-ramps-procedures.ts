@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { destinationViewOutput, rampProgrammeOutput, amountString, onrampOutput, offrampOutput } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_RAMPS_PROGRAMME = defineProcedure({
   ...base,
@@ -11,10 +11,7 @@ export const BANK_RAMPS_PROGRAMME = defineProcedure({
   kind: 'query',
   path: 'ramps.programme',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: rampProgrammeOutput,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_RAMPS_FIAT_SETTLE = defineProcedure({
@@ -23,14 +20,11 @@ export const BANK_RAMPS_FIAT_SETTLE = defineProcedure({
   kind: 'query',
   path: 'ramps.fiatSettle',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     canSettle: z.literal(true),
     onrampRailId: z.string(),
     offrampRailId: z.string(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_RAMPS_DESTINATIONS_APPROVAL_CONFIRM_LINK = defineProcedure({
@@ -39,7 +33,6 @@ export const BANK_RAMPS_DESTINATIONS_APPROVAL_CONFIRM_LINK = defineProcedure({
   kind: 'mutation',
   path: 'ramps.destinations.approval.confirmLink',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z.object({ token: z.string().min(1).max(256) }).strict(),
   output: destinationViewOutput,
   samples: [
@@ -54,8 +47,6 @@ export const BANK_RAMPS_DESTINATIONS_NETWORKS = defineProcedure({
   kind: 'query',
   path: 'ramps.destinations.networks',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(
     z
       .object({
@@ -66,7 +57,6 @@ export const BANK_RAMPS_DESTINATIONS_NETWORKS = defineProcedure({
       })
       .strict(),
   ),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_RAMPS_DESTINATIONS_LIST = defineProcedure({
@@ -75,10 +65,7 @@ export const BANK_RAMPS_DESTINATIONS_LIST = defineProcedure({
   kind: 'query',
   path: 'ramps.destinations.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(destinationViewOutput),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_RAMPS_DESTINATIONS_READINESS = defineProcedure({
@@ -87,7 +74,6 @@ export const BANK_RAMPS_DESTINATIONS_READINESS = defineProcedure({
   kind: 'query',
   path: 'ramps.destinations.readiness',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ destinationId: z.string().guid() }).strict(),
   output: z
     .object({
@@ -110,7 +96,6 @@ export const BANK_RAMPS_DESTINATIONS_APPROVAL_ON_DEVICE = defineProcedure({
   kind: 'mutation',
   path: 'ramps.destinations.approval.onDevice',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z.object({ destinationId: z.string().guid() }).strict(),
   output: destinationViewOutput,
   samples: [
@@ -125,7 +110,6 @@ export const BANK_RAMPS_DESTINATIONS_APPROVAL_REQUEST_MAIL = defineProcedure({
   kind: 'mutation',
   path: 'ramps.destinations.approval.requestMail',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ destinationId: z.string().guid() }).strict(),
   output: z.object({ destinationId: z.string(), expiresAt: z.string() }).strict(),
   samples: [
@@ -140,7 +124,6 @@ export const BANK_RAMPS_DESTINATIONS_OWNERSHIP_START = defineProcedure({
   kind: 'mutation',
   path: 'ramps.destinations.ownership.start',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ destinationId: z.string().guid() }).strict(),
   output: z.object({ proofId: z.string().guid(), destinationId: z.string().guid(), message: z.string(), expiresAt: z.string() }).strict(),
   samples: [
@@ -155,7 +138,6 @@ export const BANK_RAMPS_DESTINATIONS_OWNERSHIP_VERIFY = defineProcedure({
   kind: 'mutation',
   path: 'ramps.destinations.ownership.verify',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ proofId: z.string().guid(), signature: z.string().min(1).max(200) }).strict(),
   output: z
     .object({
@@ -179,7 +161,6 @@ export const BANK_RAMPS_DESTINATIONS_CHECK = defineProcedure({
   kind: 'query',
   path: 'ramps.destinations.check',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ ref: z.string().min(1).max(256), network: z.string().min(2).max(32).optional() }).strict(),
   output: z
     .object({
@@ -200,7 +181,6 @@ export const BANK_RAMPS_DESTINATIONS_SAVE = defineProcedure({
   kind: 'mutation',
   path: 'ramps.destinations.save',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       assetId: assetIdSchema.min(1).max(16),
@@ -224,7 +204,6 @@ export const BANK_RAMPS_DESTINATIONS_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'ramps.destinations.remove',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z.object({ destinationId: z.string().guid(), idempotencyKey: z.string().min(1).max(128) }),
   output: z.object({ destinationId: z.string(), removed: z.literal(true) }),
   samples: [
@@ -239,7 +218,6 @@ export const BANK_RAMPS_OFFRAMP = defineProcedure({
   kind: 'mutation',
   path: 'ramps.offramp',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z.object({
     offrampId: z.string().guid(),
     assetId: assetIdSchema.min(1).max(16),
@@ -261,7 +239,6 @@ export const BANK_RAMPS_ONRAMPS = defineProcedure({
   kind: 'query',
   path: 'ramps.onramps',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().min(1).max(200).optional(),
@@ -280,7 +257,6 @@ export const BANK_RAMPS_OFFRAMPS = defineProcedure({
   kind: 'query',
   path: 'ramps.offramps',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().min(1).max(200).optional(),
@@ -310,7 +286,6 @@ export const BANK_RAMPS_PARTNER_SEND_QUOTE = defineProcedure({
   kind: 'query',
   path: 'ramps.partnerSend.quote',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object(partnerSendAsk).strict(),
   output: z.object({
     assetId: assetIdSchema,
@@ -336,7 +311,6 @@ export const BANK_RAMPS_PARTNER_SEND_START = defineProcedure({
   kind: 'mutation',
   path: 'ramps.partnerSend.start',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       requestId: z.guid(),

@@ -80,11 +80,6 @@ function customerEmailParts(deps: { readonly sql?: Sql }) {
   return { customerEmails, payments };
 }
 
-function createCustomerEmailRouter(deps: { readonly sql?: Sql }) {
-  const { customerEmails, payments } = customerEmailParts(deps);
-  return router({ merchant: router({ customerEmails }), payments });
-}
-
 export function createCustomerEmailNamespaceRouter(deps: { readonly sql?: Sql }) {
   return router({ payments: customerEmailParts(deps).payments });
 }
@@ -92,8 +87,6 @@ export function createCustomerEmailNamespaceRouter(deps: { readonly sql?: Sql })
 export function createMerchantCustomerEmails(deps: { readonly sql?: Sql }) {
   return customerEmailParts(deps).customerEmails;
 }
-
-export type CustomerEmailRouter = ReturnType<typeof createCustomerEmailRouter>;
 
 async function wrapReceipt<T>(fn: () => Promise<T>): Promise<T> {
   try {

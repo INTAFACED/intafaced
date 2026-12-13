@@ -24,8 +24,8 @@ export function parseMembershipTiers(raw: string | undefined): readonly Membersh
   let json: unknown;
   try {
     json = JSON.parse(raw);
-  } catch {
-    throw new Error('IDENTITY_MEMBERSHIP_TIERS must be a JSON list of tiers');
+  } catch (cause) {
+    throw new Error('IDENTITY_MEMBERSHIP_TIERS must be a JSON list of tiers', { cause });
   }
   const parsed = z.array(tierSchema).safeParse(json);
   if (!parsed.success) throw new Error(`IDENTITY_MEMBERSHIP_TIERS is invalid: ${parsed.error.issues[0]?.message ?? 'bad tier'}`);

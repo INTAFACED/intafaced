@@ -29,13 +29,6 @@ const world = vi.hoisted(() => ({
     call: (record: { module: string; path: string }, input: unknown) => world.api.query(record.module, record.path, input),
   },
 }));
-vi.mock('../../../session/session', () => ({
-  useSession: () => ({
-    userId: world.userId,
-    session: world.userId ? { accessToken: 'x', expiresAt: '2099-01-01T00:00:00Z', userId: world.userId } : null,
-    api: world.api,
-  }),
-}));
 vi.mock('../../../../data', async (original) => {
   const real = await original<typeof import('../../../../data')>();
   return {
@@ -46,6 +39,7 @@ vi.mock('../../../../data', async (original) => {
 
 import { PersonalRoom } from './PersonalRoom';
 import { personalRoomFor } from './rooms';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -71,7 +65,19 @@ async function open(path: string) {
   const match = personalRoomFor(path)!;
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<PersonalRoom match={match} />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider
+        value={{
+          userId: world.userId,
+          session: world.userId ? { accessToken: 'x', expiresAt: '2099-01-01T00:00:00Z', userId: world.userId } : null,
+          api: world.api,
+        }}
+      >
+        <PersonalRoom match={match} />
+      </TestSessionProvider>,
+    ),
+  );
 }
 const button = (text: string) => [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(text));
 

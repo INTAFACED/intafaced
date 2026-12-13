@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { statusChallengeMet, statusChallengeText, statusSubscribeInputSchema } from '@intafaced/contracts/status-subscriptions';
-import { failingNonce } from './status-page.mjs';
+import { failingNonce, uptimeCell } from './status-page.mjs';
 
 /** The nonce passes the subscribe input's own schema, so the service reaches the proof of work and refuses on it. */
 const accepted = (token, nonce) =>
@@ -29,5 +29,16 @@ describe('failingNonce', () => {
         expect(accepted(token, nonce)).toBe(true);
       }
     }
+  });
+});
+
+describe('uptimeCell', () => {
+  // Catches: a step that reads the strip's last cell as "today's reading" turning red whenever the run crosses midnight
+  // UTC between recording and reading; only a run at that minute shows it, so no other test or check sees it.
+  it("finds the reading's own UTC day, not the strip's last cell, across midnight (J-support-public-07 #3, run 49041306352)", () => {
+    // That run's reading was taken at 23:59:34 UTC and the page read at 00:00:06 the next day: the last cell, 2026-12-13,
+    // was empty, and the reading sat on 2026-12-12.
+    expect(uptimeCell('2026-12-12T23:59:34.000Z')).toBe('li[title^="2026-12-12:"]');
+    expect(uptimeCell('2026-12-13T00:00:06.000Z')).toBe('li[title^="2026-12-13:"]');
   });
 });

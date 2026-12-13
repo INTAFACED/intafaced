@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_ELIGIBILITY_GET = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const BANK_ELIGIBILITY_GET = defineProcedure({
   kind: 'query',
   path: 'eligibility.get',
   access: { caller: 'public' },
-  refusals: {},
   input: z
     .object({
       region: z

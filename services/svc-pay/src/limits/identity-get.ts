@@ -30,14 +30,14 @@ export function createIdentityGet(options: IdentityReadOptions, client: string):
         },
         signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch {
-      throw new Error(`identity unreachable: ${what} not read`);
+    } catch (cause) {
+      throw new Error(`identity unreachable: ${what} not read`, { cause });
     }
     if (!response.ok) throw new Error(`identity refused the ${what} read (${response.status})`);
     try {
       return await response.json();
-    } catch {
-      throw new Error(`identity answered with a body that is not JSON: ${what} not read`);
+    } catch (cause) {
+      throw new Error(`identity answered with a body that is not JSON: ${what} not read`, { cause });
     }
   };
 }

@@ -1935,6 +1935,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Your own agent’s orders, each read back from the venue by its client order id',
   },
   {
+    name: 'ownAgentPnl',
+    method: 'GET',
+    path: '/api/v1/venue/own-agents/:agentId/pnl',
+    product: 'accounts',
+
+    summary:
+      'What your own agent made or lost: the venue’s realised profit and loss on the fills of the orders it placed, day by day for 30 days, in its allowance’s asset',
+  },
+  {
     name: 'ownAgentRebalances',
     method: 'GET',
     path: '/api/v1/venue/own-agents/:agentId/rebalances',

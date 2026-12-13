@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { publicAmbassadorPayQuoteOut, residencyStatus } from './academy-call-schemas.js';
 
-const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
+const base = { service: 'svc-academy', module: 'academy', transport: 'trpc', refusals: {} } as const;
 
 export const ACADEMY_RESIDENCY_PAY_QUOTE = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const ACADEMY_RESIDENCY_PAY_QUOTE = defineProcedure({
   kind: 'query',
   path: 'residencyPayQuote',
   access: { caller: 'scope', scope: 'academy:read', module: 'academy' },
-  refusals: {},
   input: z.object({ residencyStatus: residencyStatus.optional() }).optional(),
   output: publicAmbassadorPayQuoteOut,
   samples: [

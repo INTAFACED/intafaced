@@ -172,7 +172,7 @@ export async function betaVoltDefine(env: Record<string, string | undefined> = p
 }
 
 export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
-const APP_KIT = /\/packages\/ui\/dist\/app\/.+\.js$/;
+const UI_DIST = /\/packages\/ui\/dist\/.+\.js$/;
 const EXCHANGE_CONTRACT = /\/packages\/exchange-contract\/dist\/.+\.js$/;
 
 export default defineConfig(({ mode }) => {
@@ -205,7 +205,18 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit,
       rolldownOptions: {
         treeshake: {
-          moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) || APP_KIT.test(id) || EXCHANGE_CONTRACT.test(id) ? false : undefined),
+          moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) || UI_DIST.test(id) || EXCHANGE_CONTRACT.test(id) ? false : undefined),
+        },
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'entry-core',
+                tags: ['$initial'],
+                priority: 10,
+              },
+            ],
+          },
         },
       },
     },

@@ -39,14 +39,14 @@
     }
     .pay-section > header p {
       margin-block-start: var(--if-space-2);
-      max-inline-size: 44rem;
+      max-inline-size: 38.5rem;
     }
     .pay-destination {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: var(--if-space-5);
-      min-block-size: 6rem;
+      min-block-size: 5.25rem;
       border-block-end: 1px solid var(--lit-line);
       padding-block: var(--if-space-4);
       overflow-wrap: anywhere;
@@ -81,11 +81,11 @@
       block-size: var(--if-space-1-5);
       background: var(--lit-text-2);
       border-radius: 50%;
-      margin-block-start: 0.65rem;
+      margin-block-start: 0.5703125rem;
       flex: 0 0 auto;
     }
     .pay-form {
-      max-inline-size: 38.5rem;
+      max-inline-size: 33.6875rem;
     }
     .pay-account-id {
       font-family: var(--lit-font-mono);
@@ -101,7 +101,7 @@
     }
     .pay-details > div {
       display: grid;
-      grid-template-columns: minmax(7rem, 1fr) minmax(0, 1.5fr);
+      grid-template-columns: minmax(6.125rem, 1fr) minmax(0, 1.5fr);
       gap: var(--if-space-5);
       align-items: center;
       min-block-size: var(--lit-row-h);
@@ -192,10 +192,10 @@
     }
     .pay-filters .field {
       flex: 1;
-      min-inline-size: 9rem;
+      min-inline-size: 7.875rem;
     }
     .pay-filter-select {
-      max-inline-size: 18.5rem;
+      max-inline-size: 16.1875rem;
       margin-block-end: var(--if-space-5);
     }
     .pay-action {
@@ -253,8 +253,8 @@
       min-block-size: var(--lit-control-h);
     }
     .pay-checkboxes input {
-      inline-size: 1.25rem;
-      block-size: 1.25rem;
+      inline-size: 1.09375rem;
+      block-size: 1.09375rem;
       accent-color: var(--lit-accent-fill);
     }
     .pay-return-links {
@@ -275,7 +275,7 @@
       }
       .pay-details > div {
         gap: var(--if-space-3);
-        grid-template-columns: minmax(5.75rem, 1fr) minmax(0, 1.4fr);
+        grid-template-columns: minmax(5.03125rem, 1fr) minmax(0, 1.4fr);
       }
       .pay-details > .pay-details-amount {
         grid-template-columns: minmax(0, 1fr);
@@ -327,7 +327,7 @@
   :is(.pay-room, .if-business, .pay-p2p) .text-link {
     color: var(--lit-accent-text);
     text-decoration: underline;
-    text-underline-offset: 0.25rem;
+    text-underline-offset: 0.21875rem;
   }
   :is(.pay-room, .if-business, .pay-p2p) .error-text {
     color: var(--lit-error-text);
@@ -368,7 +368,7 @@
   }
   :is(.pay-room, .if-business, .pay-p2p) .pay-business {
     display: grid;
-    grid-template-columns: 13rem minmax(0, 1fr);
+    grid-template-columns: 11.375rem minmax(0, 1fr);
     gap: var(--if-space-8);
   }
   :is(.pay-room, .if-business, .pay-p2p) .pay-section {

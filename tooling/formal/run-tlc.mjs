@@ -14,6 +14,50 @@ export function loadManifest(manifestPath = MANIFEST_PATH) {
   return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 }
 
+export function checkFormalSync(repoRoot = REPO_ROOT, manifestPath = path.join(repoRoot, 'tooling', 'formal', 'manifest.json')) {
+  const manifest = loadManifest(manifestPath);
+  const formalDir = path.dirname(manifestPath);
+  const errors = [];
+  for (const model of manifest.models ?? []) {
+    const tlaPath = path.join(repoRoot, model.file);
+    const chartPath = path.join(formalDir, model.chart);
+    const checkSh = path.join(path.dirname(tlaPath), 'check.sh');
+    if (!fs.existsSync(tlaPath)) {
+      errors.push(`${model.id}: missing TLA+ model ${model.file}`);
+    } else {
+      const tla = fs.readFileSync(tlaPath, 'utf8');
+      if (!new RegExp(`MODULE\\s+${model.module}\\b`).test(tla)) {
+        errors.push(`${model.id}: ${model.file} does not declare MODULE ${model.module}`);
+      }
+      for (const inv of model.invariants ?? []) {
+        if (!tla.includes(`${inv} ==`)) errors.push(`${model.id}: ${model.file} missing invariant ${inv}`);
+      }
+    }
+    if (!fs.existsSync(checkSh)) {
+      errors.push(`${model.id}: missing executable ${path.relative(repoRoot, checkSh)} for model-check.yml`);
+    } else if (!(fs.statSync(checkSh).mode & 0o111)) {
+      errors.push(`${model.id}: ${path.relative(repoRoot, checkSh)} is not executable`);
+    }
+    if (!fs.existsSync(chartPath)) {
+      errors.push(`${model.id}: missing Mermaid chart ${model.chart}`);
+    } else if (!/^stateDiagram-v2/m.test(fs.readFileSync(chartPath, 'utf8'))) {
+      errors.push(`${model.id}: ${model.chart} does not start with stateDiagram-v2`);
+    }
+    for (const covered of model.covers ?? []) {
+      if (!fs.existsSync(path.join(repoRoot, covered))) {
+        errors.push(`${model.id}: covers missing source file ${covered}`);
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors, modelCount: (manifest.models ?? []).length };
+}
+
+export function coveredModelsFor(changedFiles, manifestPath = MANIFEST_PATH) {
+  const manifest = loadManifest(manifestPath);
+  const changed = new Set(changedFiles);
+  return (manifest.models ?? []).filter((m) => (m.covers ?? []).some((c) => changed.has(c)));
+}
+
 export function renderTlcConfig({ constants, invariants }) {
   const lines = ['SPECIFICATION Spec'];
   const entries = Object.entries(constants ?? {});
@@ -145,6 +189,18 @@ function runTlcOnce({ runner, jarPath, tlaSourcePath, moduleName, cfgContent }) 
 
 async function main() {
   const argv = process.argv.slice(2);
+  if (argv.includes('--check-sync')) {
+    const sync = checkFormalSync(REPO_ROOT);
+    if (!sync.ok) {
+      process.stderr.write(`formal:check --check-sync FAILED (${sync.errors.length} drift(s)):\n`);
+      for (const e of sync.errors) process.stderr.write(`  - ${e}\n`);
+      process.exit(1);
+    }
+    process.stdout.write(
+      `formal:check --check-sync PASS: ${sync.modelCount} TLA+ models, check.sh scripts, charts, and covered files in sync.\n`,
+    );
+    process.exit(0);
+  }
   const onlyArgIdx = argv.indexOf('--only');
   const onlyId = onlyArgIdx >= 0 ? argv[onlyArgIdx + 1] : null;
   const jsonMode = argv.includes('--json');
@@ -178,33 +234,40 @@ async function main() {
     });
     const cleanMs = Date.now() - cleanStart;
 
-    const brokenStart = Date.now();
-    const broken = runTlcOnce({
-      runner,
-      jarPath,
-      tlaSourcePath: tlaPath,
-      moduleName: model.module,
-      cfgContent: renderTlcConfig({ constants: model.brokenVariant.constants, invariants: model.invariants }),
-    });
-    const brokenMs = Date.now() - brokenStart;
+    const variants = [model.brokenVariant, ...(model.extraBrokenVariants ?? [])];
+    const brokenRuns = [];
+    for (const v of variants) {
+      const brokenStart = Date.now();
+      const broken = runTlcOnce({
+        runner,
+        jarPath,
+        tlaSourcePath: tlaPath,
+        moduleName: model.module,
+        cfgContent: renderTlcConfig({ constants: v.constants, invariants: model.invariants }),
+      });
+      const brokenMs = Date.now() - brokenStart;
+      const brokenOk = broken.violatedInvariant === v.expectedViolation;
+      if (!brokenOk) failed = true;
+      brokenRuns.push({
+        name: v.name,
+        ok: brokenOk,
+        expected: v.expectedViolation,
+        actual: broken.violatedInvariant,
+        distinctStates: broken.distinctStates,
+        ms: brokenMs,
+        counterexample: broken.counterexample,
+      });
+    }
 
     const cleanOk = clean.noError;
-    const brokenOk = broken.violatedInvariant === model.brokenVariant.expectedViolation;
-    if (!cleanOk || !brokenOk) failed = true;
+    if (!cleanOk) failed = true;
 
     results.push({
       id: model.id,
       module: model.module,
       clean: { ok: cleanOk, distinctStates: clean.distinctStates, ms: cleanMs, violated: clean.violatedInvariant },
-      broken: {
-        name: model.brokenVariant.name,
-        ok: brokenOk,
-        expected: model.brokenVariant.expectedViolation,
-        actual: broken.violatedInvariant,
-        distinctStates: broken.distinctStates,
-        ms: brokenMs,
-        counterexample: broken.counterexample,
-      },
+      broken: brokenRuns[0],
+      extraBroken: brokenRuns.slice(1),
     });
   }
 
@@ -216,9 +279,11 @@ async function main() {
       process.stdout.write(
         `  ${r.clean.ok ? 'PASS' : 'FAIL'} ${r.module} (clean): ${r.clean.distinctStates ?? '?'} distinct states in ${r.clean.ms}ms\n`,
       );
-      process.stdout.write(
-        `  ${r.broken.ok ? 'PASS' : 'FAIL'} ${r.module} (${r.broken.name}): violated=${r.broken.actual ?? 'none'} (expected ${r.broken.expected}) in ${r.broken.ms}ms\n`,
-      );
+      for (const b of [r.broken, ...(r.extraBroken ?? [])]) {
+        process.stdout.write(
+          `  ${b.ok ? 'PASS' : 'FAIL'} ${r.module} (${b.name}): violated=${b.actual ?? 'none'} (expected ${b.expected}) in ${b.ms}ms\n`,
+        );
+      }
     }
   }
   process.exit(failed ? 1 : 0);

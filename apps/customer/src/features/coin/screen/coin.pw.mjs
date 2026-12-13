@@ -129,7 +129,7 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   expect(Math.round(recent.width)).toBe(Math.round(cols.mainCol));
   expect(recent.y).toBeGreaterThan(hero.y + hero.height);
   const side = await texts(page.locator('.coin-side > section h2'));
-  expect(side).toEqual(['Your positionLong 5x', 'About Bitcoin', 'Also moving']);
+  expect(side).toEqual(['Your positionLong 5×', 'About Bitcoin', 'Also moving']);
 
   await expectPrice(page, '67,812.40 USDT');
   const heroType = await page.getByTestId('price').evaluate((node) => {
@@ -167,11 +167,11 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   expect(await texts(strip.locator('dt'))).toEqual(['24 h high', '24 h low', '24 h volume']);
   await expect(page.getByTestId('stat-high')).toHaveText('68,100.50');
   await expect(page.getByTestId('stat-low')).toHaveText('65,800.25');
-  await expect(page.getByTestId('stat-volume')).toHaveText('83.71 m USDT');
+  await expect(page.getByTestId('stat-volume')).toHaveText('83.7 mn USDT');
   expect((await box(strip.locator('dl'))).y).toBeLessThan((await box(page.getByTestId('chart-area'))).y);
 
   const position = page.getByTestId('your-coin');
-  await expect(position.getByTestId('coin-h2')).toHaveText('Your positionLong 5x');
+  await expect(position.getByTestId('coin-h2')).toHaveText('Your positionLong 5×');
   await expect(position).toContainText('Unrealised P&L');
   await expect(position).toContainText('+$185.10');
   await expect(position.getByTestId('coin-yours__value')).toHaveText('$13,685.10');

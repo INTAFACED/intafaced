@@ -75,9 +75,11 @@ async function closeLeftover(browser) {
   if (key && (await positionOf(privateKeyToAccount(key).address.toLowerCase())) === null) return false;
   const page = await browser.newPage();
   try {
-    const { owner } = await desk(page);
+    const { owner, account: who, walletKey: signer } = await desk(page);
     if ((await positionOf(owner)) === null) return false;
     if (sessionVenue) await startVenueSession(page);
+    // The 60 s TEST venue-wallet connection desk() made can run out while a slow desk loads and the session starts.
+    await connectVenueWallet(who, signer);
     const close = row(page).getByTestId('venue-close');
     await close.getByRole('textbox').fill('100');
     await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
@@ -204,8 +206,22 @@ test.beforeAll(async ({ browser }) => {
   if ((await closeLeftover(browser)) && sessionVenue) await venueMinutePassed(began);
 });
 
-/** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */
+/**
+ * Live only: when the last step's desk closed. Each step opens the desk again, and a desk opened within the box's venue
+ * weight window of the last one has its reads refused ("the box's venue weight is spent"), so its positions room stays
+ * empty and the step after an open never sees the position.
+ */
+let lastDeskClosed = null;
+test.afterEach(() => {
+  if (venue.kind === 'hl-testnet') lastDeskClosed = Date.now();
+});
+
+/**
+ * The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. Live, the last
+ * step's weight window is waited out first.
+ */
 async function desk(page) {
+  if (lastDeskClosed !== null) await venueMinutePassed(lastDeskClosed);
   const read = run.read();
   const s = { ...read, walletKey: venue.key ?? read.walletKey };
   if (!s.account || !s.walletKey) throw new Error(`${J} setup made no account and wallet, so this step has no one to act as`);
@@ -481,7 +497,7 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   stepPicture,
 }) => {
   test.setTimeout(300_000);
-  const { owner, account, wallet, market } = await desk(page);
+  const { owner, account, walletKey, wallet, market } = await desk(page);
   const position = await positionOf(owner);
   expect(position, `the ${SYMBOL} position #8 opened`).not.toBeNull();
   const size = position.size;
@@ -545,7 +561,9 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   expect((await venueRecord(owner, '/open-orders')).value.filter((o) => o.symbol === SYMBOL)).toEqual([]);
   expect(await symbolFills(owner)).toHaveLength(fillsBefore);
 
-  // The rest.
+  // The rest. The first close, its fill and its replay take longer than the 60 s TEST venue-wallet connection desk()
+  // made, so it is refreshed first, as a trader's wallet connects again; otherwise the close asks the wallet to connect.
+  await connectVenueWallet(account, walletKey);
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
   await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();

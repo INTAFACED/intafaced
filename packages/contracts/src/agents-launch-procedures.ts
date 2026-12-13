@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_LAUNCH_ASSESS = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const AGENTS_LAUNCH_ASSESS = defineProcedure({
   kind: 'query',
   path: 'launch.assess',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({
     deployer: z.string().min(1).max(128).optional(),
     asBadge: z.boolean().optional(),

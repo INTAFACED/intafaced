@@ -58,7 +58,8 @@ export type TierRead =
   | { state: 'ready'; owner: string; made: boolean; tier: VenueFeeTier };
 
 export type PaidRead =
-  | { state: 'signed-out' | 'off' | 'no-wallet' | 'none' | 'loading' }
+  | { state: 'signed-out' | 'off' | 'no-wallet' | 'loading' }
+  | { state: 'none'; asset: string }
   | { state: 'failed'; retry: () => void }
   | { state: 'ready'; paid: Paid; asset: string };
 
@@ -268,7 +269,11 @@ function TierFigures({ account, fees, paid, t }: { account: Account; fees: Venue
           label: t('paid30', { days: String(PAID_DAYS) }),
           value: (
             <span className="app-mask">
-              {paid.state === 'ready' ? num.cents(paid.paid.total) : paid.state === 'none' ? num.cents('0') : '—'}
+              {paid.state === 'ready'
+                ? `${num.cents(paid.paid.total)} ${paid.asset}`
+                : paid.state === 'none'
+                  ? `${num.cents('0')} ${paid.asset}`
+                  : '—'}
             </span>
           ),
         },
