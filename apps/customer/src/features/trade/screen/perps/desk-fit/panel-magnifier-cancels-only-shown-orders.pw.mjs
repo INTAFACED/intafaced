@@ -21,7 +21,7 @@ test('desk at 1710x985: an order ticked, then hidden by narrowing the panel to a
   await eth.check();
   await expect(blotter.getByRole('button', { name: 'Cancel selected (1)' })).toBeEnabled();
 
-  await blotter.locator('.pd-head-search [data-part="before"] label').click();
+  await blotter.locator('.pd-head-search [data-testid="perps-market-search-open"]').click();
   await page.keyboard.type('btc');
   await page.keyboard.press('Enter');
   await expect(blotter.getByRole('button', { name: 'Showing BTC only. Show every market' })).toHaveText('BTC ×');
