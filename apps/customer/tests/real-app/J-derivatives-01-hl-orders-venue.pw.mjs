@@ -10,8 +10,10 @@ import {
   expectVenuePrice,
   continueInWallet,
   hyperliquidForThisFile,
+  expectPositionsAsOf,
   openPositionsRoom,
   openVenueDesk,
+  positionsReadTimes,
   recordPerpDesk,
   sameDecimal,
   signedByWhatSigns,
@@ -469,6 +471,8 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   stepPicture,
 }) => {
   test.setTimeout(240_000);
+  const from = Date.now();
+  const reads = positionsReadTimes(page);
   const { owner, market } = await desk(page);
   const room = page.getByTestId('venue-positions');
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
@@ -490,11 +494,9 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   expect(p.leverageBps).toBe(Number(LEVERAGE) * 10_000);
   expect(p.marginMode).toBe('isolated');
   await expect(row(page).locator('[data-cell="leverage"]')).toHaveText(`${LEVERAGE}x Isolated`);
-  // The as-of line names a time, not only the words: the day and the time to the second, as the app writes an event's
-  // time (VenueKit useAsOfText).
-  await expect(room.getByTestId('venue-as-of')).toHaveText(
-    /^As of (Today|Yesterday|\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), \d{2}:\d{2}:\d{2}(?: UTC(?:\+8)?)?$/,
-  );
+  // The as-of line names the venue's own time: the asOf of a positions read the desk made in this step, written to the
+  // second as the app writes an event's time (VenueKit useAsOfText).
+  await expectPositionsAsOf(page, room, reads, from);
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
   // The step's picture is of the positions room, every figure the step names whole in it.
   await openPositionsRoom(page, row(page), ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
