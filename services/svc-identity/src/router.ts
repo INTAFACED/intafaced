@@ -2893,8 +2893,8 @@ export function createIdentityRouter(
             let bytes: Buffer;
             try {
               bytes = Buffer.from(input.bytesBase64, 'base64');
-            } catch {
-              throw new TRPCError({ code: 'BAD_REQUEST', message: 'bytesBase64 is not valid base64' });
+            } catch (cause) {
+              throw new TRPCError({ code: 'BAD_REQUEST', message: 'bytesBase64 is not valid base64', cause });
             }
             if (bytes.toString('base64') !== input.bytesBase64) {
               throw new TRPCError({ code: 'BAD_REQUEST', message: 'bytesBase64 is not valid base64' });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
 import { parseAmount } from '../../../shared/money';
-import { lockedInTrades, payRefusal, sourceFigure, spendableNow, venueFigures } from './pay-yourself';
+import { askable, lockedInTrades, payRefusal, sourceFigure, spendableNow, trackedTimes, venueFigures } from './pay-yourself';
 
 const asOf = '2026-12-06T03:15:00.000Z';
 
@@ -100,5 +100,43 @@ describe('Pay yourself checks the balance the venue pays from (#15178)', () => {
   it('uses the USDC row when the venue reports no USDC-PERP row', () => {
     expect(venueFigures([{ asset: 'USDC', free: '40', locked: '2' }], USDC)).toEqual({ asset: 'USDC', withdrawable: '40', locked: '2' });
     expect(venueFigures([], USDC)).toEqual({ asset: 'USDC', withdrawable: '0', locked: '0' });
+  });
+});
+
+describe('Pay yourself asks at most what the venue lets leave, its fee on top', () => {
+  const USDC = venueAccountSummarySchema.shape.asset.parse('USDC');
+  const balances = [{ asset: 'USDC', free: '2130.87165', locked: '0' }];
+
+  // Catches: Max filling in the whole balance and leaving no room for the 1.00 USDC venue fee, so Pay yourself refuses it at once.
+  it('J-bank-31 #3: Max picks an amount Pay yourself then accepts', () => {
+    const fee = '1';
+    const reported = venueFigures(balances, USDC, '2129.87165');
+    expect(reported).toEqual({ asset: 'USDC', withdrawable: '2129.87165', locked: '0', feeTaken: true });
+    const max = askable(reported, fee);
+    expect(payRefusal(max, reported.withdrawable, fee, reported.feeTaken)).toBeNull();
+    expect(payRefusal('2130', reported.withdrawable, fee, reported.feeTaken)).toBe('above_withdrawable');
+
+    const unreported = venueFigures(balances, USDC);
+    const most = askable(unreported, fee);
+    expect(parseAmount(most)).toBe(parseAmount('2129.87165'));
+    expect(payRefusal(most, unreported.withdrawable, fee, unreported.feeTaken)).toBeNull();
+    expect(askable(unreported, null), 'no fee published: the free balance').toBe('2130.87165');
+  });
+});
+
+describe('Where your money is tracks each withdrawal’s own times', () => {
+  const first = { asOf: '2026-12-13T03:49:30.124Z', status: 'done', requestedAt: '2026-12-13T03:49:23.409Z' };
+
+  // Catches: a second payout, sent without reloading Home, keeping the first withdrawal's Pending and Done times.
+  it('J-bank-31 #4: a new withdrawal starts from its own request time, not the last one’s', () => {
+    const one = trackedTimes(null, '1001', first);
+    expect(one).toEqual({ nonce: '1001', pending: first.requestedAt, done: first.asOf });
+    const two = trackedTimes(one, '1002', { asOf: '2026-12-13T03:49:51.000Z', status: 'pending', requestedAt: '2026-12-13T03:49:49.493Z' });
+    expect(two).toEqual({ nonce: '1002', pending: '2026-12-13T03:49:49.493Z' });
+    const done = trackedTimes(two, '1002', { asOf: '2026-12-13T03:49:58.000Z', status: 'done', requestedAt: '2026-12-13T03:49:49.493Z' });
+    expect(done).toEqual({ nonce: '1002', pending: '2026-12-13T03:49:49.493Z', done: '2026-12-13T03:49:58.000Z' });
+    expect(trackedTimes(done, '1002', { asOf: '2026-12-13T03:50:10.000Z', status: 'done' }).done, 'the first time seen done stays').toBe(
+      '2026-12-13T03:49:58.000Z',
+    );
   });
 });

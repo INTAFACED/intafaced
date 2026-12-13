@@ -5,6 +5,7 @@ import { MoneyError, parseAmount, parseUnboundedAmount, sum } from './money.js';
 import { rewardsEngine } from './accounts.js';
 import { recipes, type RecipeName } from './recipes/index.js';
 import { BANK_TRANSFER_KEY_SPACES } from './recipes/bank.js';
+import { VENUE_FILL_ID as VENUE_FILL_ID_PATTERN } from './recipes/builder-fee.js';
 import { CAMPAIGN_REWARD_KEY_MAX } from './recipes/campaign-lock.js';
 import { REWARD_ASSET, REWARD_CEILING_EXCEEDED_CODE, REWARD_CEILING_UNSET_CODE } from './recipes/reward-owed.js';
 import { FEE_SHARE_EXCEEDED_CODE, FEE_SHARE_OVER_CLAIM_CODE, FEE_SHARE_RATE_UNSET_CODE } from './recipes/fee-share-owed.js';
@@ -488,11 +489,12 @@ const VENUE_REF = z
   .string()
   .max(128)
   .regex(/^[^\s:]+$/);
+const VENUE_FILL_ID = z.string().max(128).regex(VENUE_FILL_ID_PATTERN);
 const builderFeeEarnWire = z
   .object({
     venueId: VENUE_ID,
     venueAccount: VENUE_REF,
-    fillId: VENUE_REF,
+    fillId: VENUE_FILL_ID,
     assetId: ACCOUNT_ASSET,
     amount: AMOUNT,
     userId: z
@@ -521,7 +523,7 @@ const feeShareOweWire = z
   .object({
     venueId: VENUE_ID,
     venueAccount: VENUE_REF,
-    fillId: VENUE_REF,
+    fillId: VENUE_FILL_ID,
     recipient: z.object({ kind: z.enum(['lead-trader', 'affiliate']), userId: UUID }).strict(),
     assetId: ACCOUNT_ASSET,
     feeEarned: AMOUNT,
@@ -1545,10 +1547,15 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'marketPurchaseRefund', input: { ...sampleMarket, amount: '25', refundNo: 1 } } },
     { verdict: 'accept', input: { recipe: 'marketPurchaseRelease', input: sampleMarketRelease } },
     { verdict: 'accept', input: { recipe: 'builderFeeEarn', input: sampleBuilderEarn } },
+    {
+      verdict: 'accept',
+      input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, fillId: '1797158544158:BTC:130201961300938' } },
+    },
     { verdict: 'accept', input: { recipe: 'builderFeeReceive', input: sampleBuilderClaim } },
     { verdict: 'accept', input: { recipe: 'ownFundsMove', input: sampleOwnFundsMove } },
     { verdict: 'accept', input: { recipe: 'feeShareBudgetFund', input: sampleFeeShareFund } },
     { verdict: 'accept', input: { recipe: 'feeShareOwe', input: sampleFeeShareOwe } },
+    { verdict: 'accept', input: { recipe: 'feeShareOwe', input: { ...sampleFeeShareOwe, fillId: '1797158544158:BTC:130201961300938' } } },
     { verdict: 'accept', input: { recipe: 'feeShareOwe', input: { ...sampleFeeShareOwe, rate: { bps: null } } } },
     { verdict: 'refuse', input: { recipe: 'feeShareBudgetFund', input: { ...sampleFeeShareFund, claimId: 'claim:1' } } },
     { verdict: 'refuse', input: { recipe: 'feeShareOwe', input: { ...sampleFeeShareOwe, rate: { bps: 10_001 } } } },
@@ -1629,8 +1636,9 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'futuresInsuranceTopup', input: { topupId: 'top up 1', assetId: 'USDT', amount: '250' } } },
     { verdict: 'accept', input: { recipe: 'futuresRealizeProfit', input: sampleFuturesProfit } },
     { verdict: 'refuse', input: { recipe: 'futuresRealizeProfit', input: { ...sampleFuturesProfit, userId: 'u1' } } },
-    { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, fillId: 'fill:1' } } },
+    { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, fillId: 'fill 1' } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, venueId: 'Test-Venue' } } },
+    { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, venueAccount: `0x${'aa'.repeat(20)}:1` } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeReceive', input: { ...sampleBuilderClaim, amount: 0.25 } } },
     { verdict: 'refuse', input: { recipe: 'ownFundsMove', input: { ...sampleOwnFundsMove, reference: 'two words' } } },
     {

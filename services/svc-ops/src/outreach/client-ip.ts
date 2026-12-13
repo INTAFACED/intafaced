@@ -32,8 +32,8 @@ export function createClientIpResolver(
       }
       try {
         trusted.addSubnet(address, Number(prefix), family === 4 ? 'ipv4' : 'ipv6');
-      } catch {
-        throw new OutreachError('ops.crm.proxy_configuration_invalid');
+      } catch (cause) {
+        throw new OutreachError('ops.crm.proxy_configuration_invalid', { cause });
       }
     }
   }

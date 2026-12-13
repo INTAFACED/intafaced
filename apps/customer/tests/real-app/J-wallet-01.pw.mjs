@@ -150,7 +150,7 @@ async function openAssets(page, { via = null, fresh = true } = {}) {
   return { sources, owner };
 }
 
-/** The venue row on Assets for `asset`, once it shows exactly the venue's own free and locked figures. */
+/** The venue row on Assets for `asset`, once it shows exactly the venue's own free, locked and withdrawable figures. */
 async function venueRowAgrees(page, owner, asset) {
   const row = page.getByTestId('source-venue').locator(`tr[data-asset="${asset}"]`);
   let venue;
@@ -158,6 +158,8 @@ async function venueRowAgrees(page, owner, asset) {
     .poll(
       async () => {
         venue = await venueBalance(owner, asset);
+        const summary = (await venueRecord(owner, '/account-summary')).value;
+        const withdrawable = summary.asset === asset && summary.withdrawable !== undefined ? summary.withdrawable : venue.free;
         const cell = async (name) =>
           (
             await row
@@ -171,7 +173,7 @@ async function venueRowAgrees(page, owner, asset) {
           (await cell('free')) === shown(venue.free) &&
           (await cell('locked')) === shown(venue.locked) &&
           (await cell('total')) === shown(venue.total) &&
-          (await cell('withdrawable')) === shown(venue.free)
+          (await cell('withdrawable')) === shown(withdrawable)
         );
       },
       { timeout: 20_000 },

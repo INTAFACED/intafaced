@@ -835,7 +835,7 @@ test(`${J} #6 moves profit to spending: a signed venue withdrawal to the wallet,
 
   // Trading and spending, each as its own source reports it, side by side and never one INTAFACED balance: on Home the
   // partner's figure and the venue's withdrawable figure, each with its source; and the ledger holds nothing for either.
-  const venueNow = await venueBalance(owner, 'USDC');
+  const venueNow = (await venueRecord(owner, '/account-summary')).value.withdrawable;
   const partnerRow = part(page, 'partner');
   await expect(partnerRow.locator('[data-part-source]')).toContainText('the partner’s own figure, as of');
   await expect
@@ -845,9 +845,9 @@ test(`${J} #6 moves profit to spending: a signed venue withdrawal to the wallet,
   const venueRow = part(page, 'venue');
   await expect(venueRow.locator('[data-part-source]')).toContainText('the venue’s own figure, as of');
   await expect
-    .poll(async () => sameDecimal(await amountOf(venueRow.locator('[data-part-amount]')), venueNow.free), { timeout: 30_000 })
+    .poll(async () => sameDecimal(await amountOf(venueRow.locator('[data-part-amount]')), venueNow), { timeout: 30_000 })
     .toBe(true);
-  keepShown(6, 'trading on the venue on Home, from the venue', await amountOf(venueRow.locator('[data-part-amount]')), venueNow.free);
+  keepShown(6, 'trading on the venue on Home, from the venue', await amountOf(venueRow.locator('[data-part-amount]')), venueNow);
   // The wallet's own part, as the chain holds it now.
   const walletRow = part(page, 'wallet');
   await expect(walletRow.locator('[data-part-source]')).toContainText('read from the chain, as of');
@@ -870,7 +870,7 @@ test(`${J} #6 moves profit to spending: a signed venue withdrawal to the wallet,
   await expect(walletRow.locator('[data-part-name]')).toHaveText('Stablecoins in your wallet');
   for (const row of [partnerRow, venueRow, walletRow])
     await expect(row.locator('[data-part-source] time')).toHaveAttribute('dateTime', /^\d{4}-\d\d-\d\dT/);
-  const sourcesTotal = fromUnits(toUnits(move.amount) + toUnits(venueNow.free) + toUnits(walletNow));
+  const sourcesTotal = fromUnits(toUnits(move.amount) + toUnits(venueNow) + toUnits(walletNow));
   await expect(async () => {
     const shownParts = [];
     for (const row of [partnerRow, venueRow, walletRow]) shownParts.push(toUnits(await amountOf(row.locator('[data-part-amount]'))));
@@ -1099,15 +1099,11 @@ test(`${J} #7 sells what is left of the coin on the desk, then withdraws what is
   await expect(withdrawable.locator('[data-part-source]')).toContainText('the venue’s own figure, as of');
   const venueEnd = await venueBalance(owner, 'USDC');
   expect(toUnits(venueEnd.free), 'the venue lets the customer withdraw only what is under one unit').toBe(underUnit);
+  const venueLets = (await venueRecord(owner, '/account-summary')).value.withdrawable;
   await expect
-    .poll(async () => sameDecimal(await amountOf(withdrawable.locator('[data-part-amount]')), venueEnd.free), { timeout: 30_000 })
+    .poll(async () => sameDecimal(await amountOf(withdrawable.locator('[data-part-amount]')), venueLets), { timeout: 30_000 })
     .toBe(true);
-  keepShown(
-    7,
-    'withdrawable on the venue on Home, from the venue',
-    await amountOf(withdrawable.locator('[data-part-amount]')),
-    venueEnd.free,
-  );
+  keepShown(7, 'withdrawable on the venue on Home, from the venue', await amountOf(withdrawable.locator('[data-part-amount]')), venueLets);
   // The picture: Home, where the venue account reads what is left under one lot and one payout unit, in the venue’s own name and time.
   // The parts sit in Where you stand, opened from the total once Spendable now is closed: bring the venue part into view.
   await closeSpendable(page);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChooseField, Key, Panel, PanelKeys, TextAreaField, TextField } from '@intafaced/ui/app';
+import { ChooseField, Key, PanelKeys, TextAreaField, TextField } from '@intafaced/ui/app';
 import type { StatusPage } from '../status';
 import { statusCopy } from '../status-copy';
 
@@ -14,7 +14,7 @@ export function StatusBadgeShare({ components }: { components: StatusPage['compo
   const [copied, setCopied] = useState<boolean | 'failed'>(false);
   const origin = typeof location === 'undefined' ? '' : location.origin;
   const image = statusBadgeUrl(origin, componentId);
-  const alt = componentId ? `${components.find((c) => c.id === componentId)?.name ?? componentId} status` : copy.t('title');
+  const alt = componentId ? `${components.find((c) => c.id === componentId)?.name ?? componentId} status` : copy.t('heroLabel');
   const snippet = `<a href="${escapeAttr(`${origin}/status`)}"><img src="${escapeAttr(image)}" alt="${escapeAttr(alt)}"></a>`;
 
   async function copySnippet() {
@@ -27,7 +27,7 @@ export function StatusBadgeShare({ components }: { components: StatusPage['compo
   }
 
   return (
-    <Panel title={copy.t('shareTitle')} headingId="status-share" testId="status-share">
+    <>
       <p className="app-pline">{copy.t('shareLead')}</p>
       <div className="app-fields">
         <ChooseField
@@ -71,6 +71,6 @@ export function StatusBadgeShare({ components }: { components: StatusPage['compo
           {copy.t('shareCopyFailed')}
         </p>
       ) : null}
-    </Panel>
+    </>
   );
 }

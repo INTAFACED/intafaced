@@ -84,8 +84,8 @@ function decodeCursor(cursor: string): { expiry: string; symbol: string } {
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');
-  } catch {
-    throw new DeskError('options catalogue cursor is invalid', TRADE_OPTIONS_CATALOGUE_CURSOR_INVALID);
+  } catch (cause) {
+    throw new DeskError('options catalogue cursor is invalid', TRADE_OPTIONS_CATALOGUE_CURSOR_INVALID, { cause });
   }
   const split = raw.indexOf('\n');
   if (split <= 0 || split === raw.length - 1) {

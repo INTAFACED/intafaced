@@ -310,7 +310,7 @@ test(`${J} #2 /status shows each market's trading mode and the platform status, 
       `TEST journey ${J} #2: definition put back`,
     );
   await page.goto('/status');
-  await expect(page.getByRole('heading', { name: 'Platform status', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Status', exact: true })).toBeVisible();
 
   const drawnStatus = async () => {
     const overall = await page.getByTestId('status-overall').getAttribute('data-state');
