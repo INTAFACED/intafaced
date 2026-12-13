@@ -233,6 +233,7 @@ export const appRouter = createProtocolRouter({
     maxGroups: () => env.PROTOCOL_WALLET_GROUPS_MAX,
   },
   venueWallet: {
+    chainId: () => env.PROTOCOL_VENUE_CHAIN_ID ?? env.PROTOCOL_CHAIN_ID,
     store: new PostgresVenueConnectionStore(db.sql),
     session: () => walletSessionSetting,
     ttlSeconds: () => venueConnectionTtl,
