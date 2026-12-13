@@ -1,9 +1,18 @@
-import { formatAmount, marketMakerOrderHoldAccount, mul, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import {
+  formatAmount,
+  marketMakerOrderHoldAccount,
+  mul,
+  parseAmount,
+  refusedWith,
+  type Amount,
+  type LedgerClient,
+} from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
-import type { EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
+import type { EngineCancelResult, EngineCancellation, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import { mmSeedOrderIdFor } from '../spot/ids.js';
 import { assertTradable } from '../spot/risk.js';
 import { TradeError, type Market } from '../spot/types.js';
+import { isCloseWait } from '../spot/trade-service/fill-booking.js';
 import { classifySeedSubmitResult, MM_SEED_ORDER_SEEDED, seedSubmitShape } from './seed-honesty.js';
 import { MM_MATCHING_ACCOUNT_ID } from './fill-account.js';
 import { planSeedQuotes, type SeedLevelIntent, type SeedPlanInput } from './seed-planner.js';
@@ -34,7 +43,14 @@ export interface SeedMarketDeps {
   now?: () => Date;
   futuresEnabled?: boolean;
   orderIdFor?: (intent: SeedLevelIntent, index: number) => string;
-  recordSeededOrder?: (row: SeededOrderRecord) => Promise<void>;
+  orders: Pick<SeedOrders, 'record' | 'held' | 'refused'>;
+}
+
+export interface SeedOrders {
+  record(row: SeededOrderRecord): Promise<void>;
+  held(orderId: string): Promise<void>;
+  refused(orderId: string, reason: string): Promise<void>;
+  cancelled(cancellation: EngineCancellation): Promise<void>;
 }
 
 export interface SeededOrderRecord {
@@ -50,7 +66,7 @@ export interface SeededOrderRecord {
 }
 
 export type SeedPlacementStatus =
-  'resting' | 'rejected' | 'hold_failed' | 'submit_indeterminate' | 'released_after_reject' | 'manufactured_cross';
+  'resting' | 'rejected' | 'record_failed' | 'hold_failed' | 'submit_indeterminate' | 'released_after_reject' | 'manufactured_cross';
 
 export interface SeedPlacement {
   orderId: string;
@@ -78,6 +94,15 @@ function holdForSeed(
 
 function defaultOrderId(runId: string, marketId: string, intent: SeedLevelIntent): string {
   return mmSeedOrderIdFor(runId, marketId, intent.side, intent.level);
+}
+
+async function closeRefused(orders: Pick<SeedOrders, 'refused'>, orderId: string, reason: string): Promise<boolean> {
+  try {
+    await orders.refused(orderId, reason);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function seedMarket(spec: SeedMarketSpec, deps: SeedMarketDeps): Promise<SeedMarketResult> {
@@ -137,20 +162,40 @@ export async function seedMarket(spec: SeedMarketSpec, deps: SeedMarketDeps): Pr
     const qty = parseAmount(intent.qty);
     const hold = holdForSeed(intent.side, price, qty, spec.baseAsset, spec.quoteAsset);
 
+    const placed = {
+      orderId,
+      intent,
+      holdAsset: hold.assetId,
+      holdAmount: formatAmount(hold.amount),
+      seeded: MM_SEED_ORDER_SEEDED,
+    };
+
+    try {
+      await deps.orders.record({
+        orderId,
+        marketId: spec.marketId,
+        side: intent.side,
+        price: intent.price,
+        qty: intent.qty,
+        holdAsset: hold.assetId,
+        holdAmount: placed.holdAmount,
+        seeded: MM_SEED_ORDER_SEEDED,
+        lifecycleProof,
+      });
+    } catch {
+      placements.push({ ...placed, status: 'record_failed' });
+      continue;
+    }
+
     try {
       await deps.ledger.postRecipe({
         recipe: 'marketMakerOrderHold',
-        input: { orderId, assetId: hold.assetId, amount: formatAmount(hold.amount) },
+        input: { orderId, assetId: hold.assetId, amount: placed.holdAmount },
       });
-    } catch {
-      placements.push({
-        orderId,
-        intent,
-        holdAsset: hold.assetId,
-        holdAmount: formatAmount(hold.amount),
-        status: 'hold_failed',
-        seeded: MM_SEED_ORDER_SEEDED,
-      });
+      await deps.orders.held(orderId);
+    } catch (err) {
+      if (refusedWith(err, ['ledger.insufficient_funds'])) await closeRefused(deps.orders, orderId, 'ledger.insufficient_funds');
+      placements.push({ ...placed, status: 'hold_failed' });
       continue;
     }
 
@@ -168,73 +213,25 @@ export async function seedMarket(spec: SeedMarketSpec, deps: SeedMarketDeps): Pr
         }),
       );
     } catch {
-      placements.push({
-        orderId,
-        intent,
-        holdAsset: hold.assetId,
-        holdAmount: formatAmount(hold.amount),
-        status: 'submit_indeterminate',
-        seeded: MM_SEED_ORDER_SEEDED,
-      });
+      placements.push({ ...placed, status: 'submit_indeterminate' });
       continue;
     }
 
     const honesty = classifySeedSubmitResult(result);
-    if (!honesty.ok) {
-      try {
-        await deps.ledger.postRecipe({
-          recipe: 'marketMakerOrderHoldRelease',
-          input: { orderId, assetId: hold.assetId, amount: formatAmount(hold.amount), sequence: 0 },
-        });
-        placements.push({
-          orderId,
-          intent,
-          holdAsset: hold.assetId,
-          holdAmount: formatAmount(hold.amount),
-          status: honesty.kind === 'manufactured_cross' ? 'manufactured_cross' : 'released_after_reject',
-          seeded: MM_SEED_ORDER_SEEDED,
-          rejectCode: result.rejected?.code ?? honesty.reason,
-          rejectMessage: result.rejected?.message ?? honesty.reason,
-        });
-      } catch {
-        placements.push({
-          orderId,
-          intent,
-          holdAsset: hold.assetId,
-          holdAmount: formatAmount(hold.amount),
-          status: honesty.kind === 'manufactured_cross' ? 'manufactured_cross' : 'rejected',
-          seeded: MM_SEED_ORDER_SEEDED,
-          rejectCode: result.rejected?.code ?? honesty.reason,
-          rejectMessage: result.rejected?.message ?? honesty.reason,
-        });
-      }
+    if (honesty.ok) {
+      placements.push({ ...placed, status: 'resting' });
       continue;
     }
-
-    if (deps.recordSeededOrder) {
-      try {
-        await deps.recordSeededOrder({
-          orderId,
-          marketId: spec.marketId,
-          side: intent.side,
-          price: intent.price,
-          qty: intent.qty,
-          holdAsset: hold.assetId,
-          holdAmount: formatAmount(hold.amount),
-          seeded: MM_SEED_ORDER_SEEDED,
-          lifecycleProof,
-        });
-      } catch {}
+    const refusal = {
+      rejectCode: result.rejected?.code ?? honesty.reason,
+      rejectMessage: result.rejected?.message ?? honesty.reason,
+    };
+    if (honesty.kind === 'manufactured_cross') {
+      placements.push({ ...placed, ...refusal, status: 'manufactured_cross' });
+      continue;
     }
-
-    placements.push({
-      orderId,
-      intent,
-      holdAsset: hold.assetId,
-      holdAmount: formatAmount(hold.amount),
-      status: 'resting',
-      seeded: MM_SEED_ORDER_SEEDED,
-    });
+    const released = await closeRefused(deps.orders, orderId, refusal.rejectCode);
+    placements.push({ ...placed, ...refusal, status: released ? 'released_after_reject' : 'rejected' });
   }
 
   const anyResting = placements.some((p) => p.status === 'resting');
@@ -254,13 +251,14 @@ export interface CancelSeedSpec {
 }
 
 export interface CancelSeedDeps {
-  ledger: Pick<LedgerClient, 'balance'> & RecipePoster;
+  ledger: Pick<LedgerClient, 'balance'>;
   matching: Pick<MatchingClient, 'cancel'>;
+  orders: Pick<SeedOrders, 'cancelled'>;
   orderIdFor?: (side: 'buy' | 'sell', level: number) => string;
 }
 
 export type CancelSeedPlacementStatus =
-  'cancelled_and_released' | 'not_live_hold_kept' | 'not_live_no_hold' | 'cancelled_no_hold' | 'cancel_indeterminate' | 'release_failed';
+  'cancelled_and_closed' | 'close_waits_for_fill' | 'not_live_hold_kept' | 'not_live_no_hold' | 'cancel_indeterminate' | 'release_failed';
 
 export interface CancelSeedPlacement {
   orderId: string;
@@ -268,8 +266,6 @@ export interface CancelSeedPlacement {
   level: number;
   status: CancelSeedPlacementStatus;
   engineCancelled: boolean | null;
-  releasedAsset?: string;
-  releasedAmount?: string;
 }
 
 export type CancelSeedResult =
@@ -298,6 +294,17 @@ function seedOrderIdsForRun(
   return out;
 }
 
+async function holdsAny(ledger: CancelSeedDeps['ledger'], orderId: string, assets: readonly string[]): Promise<boolean> {
+  for (const assetId of assets) {
+    try {
+      if ((await ledger.balance(marketMakerOrderHoldAccount(assetId, orderId))).amount > 0n) return true;
+    } catch {
+      continue;
+    }
+  }
+  return false;
+}
+
 export async function cancelSeedMarket(spec: CancelSeedSpec, deps: CancelSeedDeps): Promise<CancelSeedResult> {
   if (!spec.marketId.trim() || !spec.baseAsset.trim() || !spec.quoteAsset.trim()) {
     return { ok: false, reason: 'invalid_market', placements: [] };
@@ -314,97 +321,32 @@ export async function cancelSeedMarket(spec: CancelSeedSpec, deps: CancelSeedDep
   let anyReleaseFailed = false;
 
   for (const ref of seedOrderIdsForRun(spec.runId, spec.marketId, spec.levels, deps.orderIdFor)) {
-    let engineCancelled: boolean | null = null;
+    let cancelResult: EngineCancelResult | null;
     try {
-      const cancelResult = await deps.matching.cancel(spec.marketId, ref.orderId);
-      engineCancelled = cancelResult.cancelled;
+      cancelResult = await deps.matching.cancel(spec.marketId, ref.orderId);
     } catch {
+      cancelResult = null;
+    }
+    if (cancelResult === null || (cancelResult.cancelled && cancelResult.cancellation === null)) {
       anyIndeterminate = true;
-      placements.push({
-        orderId: ref.orderId,
-        side: ref.side,
-        level: ref.level,
-        status: 'cancel_indeterminate',
-        engineCancelled: null,
-      });
+      placements.push({ ...ref, status: 'cancel_indeterminate', engineCancelled: cancelResult === null ? null : true });
       continue;
     }
 
-    const assets = ref.side === 'buy' ? [spec.quoteAsset, spec.baseAsset] : [spec.baseAsset, spec.quoteAsset];
-
-    if (engineCancelled !== true) {
-      let holdKept = false;
-      for (const assetId of assets) {
-        let amount: Amount;
-        try {
-          const bal = await deps.ledger.balance(marketMakerOrderHoldAccount(assetId, ref.orderId));
-          amount = bal.amount;
-        } catch {
-          continue;
-        }
-        if (amount > 0n) {
-          holdKept = true;
-          break;
-        }
-      }
-      placements.push({
-        orderId: ref.orderId,
-        side: ref.side,
-        level: ref.level,
-        status: holdKept ? 'not_live_hold_kept' : 'not_live_no_hold',
-        engineCancelled,
-      });
+    if (cancelResult.cancellation === null || !cancelResult.cancelled) {
+      const holdKept = await holdsAny(deps.ledger, ref.orderId, [spec.baseAsset, spec.quoteAsset]);
+      placements.push({ ...ref, status: holdKept ? 'not_live_hold_kept' : 'not_live_no_hold', engineCancelled: false });
       continue;
     }
 
-    let released: { asset: string; amount: string } | null = null;
-    let releaseFailed = false;
-
-    for (const assetId of assets) {
-      let amount: Amount;
-      try {
-        const bal = await deps.ledger.balance(marketMakerOrderHoldAccount(assetId, ref.orderId));
-        amount = bal.amount;
-      } catch {
-        continue;
-      }
-      if (amount <= 0n) continue;
-      try {
-        await deps.ledger.postRecipe({
-          recipe: 'marketMakerOrderHoldRelease',
-          input: { orderId: ref.orderId, assetId, amount: formatAmount(amount), sequence: 0 },
-        });
-        released = { asset: assetId, amount: formatAmount(amount) };
-        break;
-      } catch {
-        releaseFailed = true;
-        break;
-      }
+    let status: CancelSeedPlacementStatus = 'cancelled_and_closed';
+    try {
+      await deps.orders.cancelled(cancelResult.cancellation);
+    } catch (err) {
+      status = isCloseWait(err) ? 'close_waits_for_fill' : 'release_failed';
     }
-
-    if (releaseFailed) {
-      anyReleaseFailed = true;
-      placements.push({
-        orderId: ref.orderId,
-        side: ref.side,
-        level: ref.level,
-        status: 'release_failed',
-        engineCancelled,
-      });
-      continue;
-    }
-
-    const status: CancelSeedPlacementStatus = released ? 'cancelled_and_released' : 'cancelled_no_hold';
-
-    placements.push({
-      orderId: ref.orderId,
-      side: ref.side,
-      level: ref.level,
-      status,
-      engineCancelled,
-      releasedAsset: released?.asset,
-      releasedAmount: released?.amount,
-    });
+    if (status === 'release_failed') anyReleaseFailed = true;
+    placements.push({ ...ref, status, engineCancelled: true });
   }
 
   if (anyIndeterminate) {

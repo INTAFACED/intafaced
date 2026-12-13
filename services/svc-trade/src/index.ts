@@ -215,10 +215,9 @@ import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-sto
 import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
 import { resolveFundingMaxAbsRateForBoot } from './futures/funding-rate-bound.js';
 import { parseMmSeedTargets, startMmSeedJobs } from './mm/seed-jobs.js';
+import { seedOrdersOver } from './mm/seed-orders.js';
 import { presentMmSeedHealth } from './mm/seed-health.js';
 import { createMmMidSourceFromConfig, createVenueMmMidSource } from './mm/mid-source.js';
-import { HOUSE_MM_API_KEY_ID } from './spot/auth-attribution.js';
-import { HOUSE_MM_USER_UUID } from './spot/ids.js';
 import { parseCandleMarketIds, parseCandleTimeframes } from './spot/candles.js';
 import { startCandleJobs } from './spot/candle-jobs.js';
 import { SqlHistoryDatasets } from './spot/history-datasets.js';
@@ -1595,9 +1594,7 @@ const mmSeedJobs = startMmSeedJobs({
   operatorSeedAllows: (marketId) => readOperatorSeedAllows(sql, marketId),
   operatorConfigs: () => operatorSeedTargets(sql),
   venueMidSource: mmVenueOnlyMid,
-  recordSeededOrder: async (row) => {
-    await sql`INSERT INTO trade.orders (id, user_id, market_id, side, type, price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, seeded, lifecycle_proof, session_id, api_key_id) VALUES (${row.orderId}, ${HOUSE_MM_USER_UUID}, ${row.marketId}, ${row.side}, ${'limit'}, ${row.price}::numeric, ${row.qty}::numeric, ${'open'}, ${'PO'}, ${row.holdAsset}, ${row.holdAmount}::numeric, ${0}, ${true}, ${JSON.stringify(row.lifecycleProof)}::text::jsonb, ${null}, ${HOUSE_MM_API_KEY_ID}) ON CONFLICT (id) DO NOTHING`;
-  },
+  orders: seedOrdersOver(sql, trade),
   onError: (name, err) => app.log.error({ err, job: name }, 'mm seed job tick failed'),
   onResult: (marketId, result) => {
     if ('skipped' in result) {
