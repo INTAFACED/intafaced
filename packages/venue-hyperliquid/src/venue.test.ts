@@ -3043,6 +3043,8 @@ describe("public market data: best prices, prints and candles, no account (the d
     await refusedWith(venueWith(fake).trades('DOGE-PERP', 10), 'unknown_market');
   });
 
+  // Catches: a journal's 720 one-minute bars from a trip days back asking the venue for every bar since then, each read
+  // spending ~67 of the box's minute while the answer keeps the same newest 720; types and the result's own test miss it.
   it('candles from a time older than the limit ask only the newest limit bars', async () => {
     const fake = fakeVenue();
     let asked: Record<string, unknown> = {};
@@ -3055,6 +3057,8 @@ describe("public market data: best prices, prints and candles, no account (the d
     });
   });
 
+  // Catches: a candle read admitted at its base weight though its window answers thousands of bars, so the budget lets
+  // through more than the venue's minute and every desk read after it times out; the budget's tests use flat weights.
   it('the box admits a candle read at the weight its window can answer', async () => {
     const fake = fakeVenue();
     let sent = 0;
