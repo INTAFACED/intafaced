@@ -81,8 +81,8 @@ export function createPreferencesRouter(sql: Sql, settings?: PreferenceSettings)
           `;
           try {
             return watchlistsAnswer(parseStoredWatchlists(row?.value ?? null));
-          } catch {
-            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'identity.watchlists_record_invalid' });
+          } catch (cause) {
+            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'identity.watchlists_record_invalid', cause });
           }
         }),
     }),

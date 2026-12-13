@@ -155,8 +155,10 @@ export class VipReviewAdmin {
     let bytes: Buffer;
     try {
       bytes = openProof(key, { id: row.id, sha256: row.proof_sha256, ciphertext: row.proof_ciphertext, nonce: row.proof_nonce });
-    } catch {
-      throw new TradeOpsError('vip.proof_unreadable', 'the proof file does not open with the key set, or does not match its digest');
+    } catch (cause) {
+      throw new TradeOpsError('vip.proof_unreadable', 'the proof file does not open with the key set, or does not match its digest', {
+        cause,
+      });
     }
     await writeOperatorAudit(
       this.deps.sql,

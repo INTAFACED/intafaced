@@ -6,8 +6,9 @@ export class MerchantOpsError extends Error {
   constructor(
     readonly code: `pay.${string}`,
     readonly kind: MerchantOpsErrorKind,
+    options?: ErrorOptions,
   ) {
-    super(code);
+    super(code, options);
     this.name = 'MerchantOpsError';
   }
 }

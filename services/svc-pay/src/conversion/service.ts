@@ -1365,8 +1365,8 @@ export class ConversionService {
     if (order.remaining > 0n && OPEN_AT_VENUE.has(order.status)) {
       try {
         finalOrder = await this.deps.venue.cancelOrder(row.symbol, row.client_order_id);
-      } catch {
-        throw new ConversionError('pay.conversion_venue_unknown', 'SERVICE_UNAVAILABLE');
+      } catch (cause) {
+        throw new ConversionError('pay.conversion_venue_unknown', 'SERVICE_UNAVAILABLE', { cause });
       }
     }
     if (finalOrder.filled <= 0n) {
