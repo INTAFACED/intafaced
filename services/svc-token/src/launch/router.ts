@@ -111,6 +111,8 @@ export interface LaunchRouterOptions {
   now?: () => Date;
 }
 
+const inlineSchema1 = z.object({ id: launchId });
+
 export function createLaunchRouter(launch: LaunchService, options: LaunchRouterOptions) {
   const now = options.now ?? (() => new Date());
   const signed = (userId: string | undefined): string => {
@@ -221,7 +223,7 @@ export function createLaunchRouter(launch: LaunchService, options: LaunchRouterO
       ),
 
       event: scopedProcedure('admin:read')
-        .input(z.object({ id: launchId }))
+        .input(inlineSchema1)
         .output(eventOutput)
         .query(({ input }) => guard(async () => eventToWire(await launch.getAnyEvent(input.id)))),
 

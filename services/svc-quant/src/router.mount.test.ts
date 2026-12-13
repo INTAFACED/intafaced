@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { checkAccess } from '@intafaced/config';
 import {
   createEdgeContext,
@@ -37,6 +37,14 @@ const testQuota = () =>
     sandbox: { wall_clock_ms: 5_000n, memory_bytes: 1_000_000n, output_bytes: 1_000_000n },
   }).repository;
 import { createMemoryStrategyRepository } from './studio/memory-repository.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
@@ -52,7 +60,7 @@ function signed(userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'): ReturnType<typ
     scopes: ['trade:read'],
     tier: 'basic' as const,
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } satisfies Parameters<typeof encodePrincipal>[0];
   const raw = encodePrincipal(principal);
   return edgeContext({
@@ -535,7 +543,7 @@ describe('svc-quant mounted request screening', () => {
       scopes: ['quant:read'],
       tier: 'none',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date(TEST_NOW_MS + 60_000),
     } satisfies Parameters<typeof encodePrincipal>[0];
     const raw = encodePrincipal(principal);
 

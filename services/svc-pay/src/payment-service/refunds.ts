@@ -49,6 +49,8 @@ export async function refund(
   );
 }
 
+const inlineSchema1 = z.object({ amount: z.string().nullable() });
+
 export async function refundInner(
   svc: PayServiceInternal,
   paymentId: string,
@@ -346,7 +348,7 @@ export async function refundInner(
       capturedTxHashes: originalCapturedTxHashes ?? null,
       ...(options.keyEnv === 'sandbox' ? { sandbox: true } : {}),
     };
-    const CompletedRefundRow = z.object({ amount: z.string().nullable() });
+    const CompletedRefundRow = inlineSchema1;
     try {
       return await withPaymentAdmission(
         svc.sql,

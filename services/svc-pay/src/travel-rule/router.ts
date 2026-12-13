@@ -37,15 +37,21 @@ export interface TravelRuleRouterDeps {
 
 const wrap = makeTrpcWrap(travelRuleToTrpcError);
 
+const inlineSchema1 = z.object({}).strict();
+const inlineSchema2 = z.array(ruleViewSchema);
+const inlineSchema3 = z.object({ withdrawalId: z.string().guid() }).strict();
+const inlineSchema4 = z.array(transferDetailSchema);
+const inlineSchema5 = z.array(transferViewSchema);
+
 export function createTravelRuleRouter(deps: TravelRuleRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new TravelRuleService({ sql: deps.sql, cipher: deps.cipher, provider: deps.provider, now: deps.now });
-  const none = z.object({}).strict();
+  const none = inlineSchema1;
   return router({
     rules: router({
       list: founder
         .input(none)
-        .output(z.array(ruleViewSchema))
+        .output(inlineSchema2)
         .query(() => wrap(() => service.listRules())),
       set: founder
         .input(setRuleInputSchema)
@@ -76,12 +82,12 @@ export function createTravelRuleRouter(deps: TravelRuleRouterDeps) {
         .output(transferDetailSchema)
         .query(({ input }) => wrap(() => service.get(input.transferId))),
       listByWithdrawal: founder
-        .input(z.object({ withdrawalId: z.string().guid() }).strict())
-        .output(z.array(transferDetailSchema))
+        .input(inlineSchema3)
+        .output(inlineSchema4)
         .query(({ input }) => wrap(() => service.listByWithdrawal(input.withdrawalId))),
       list: founder
         .input(listInputSchema)
-        .output(z.array(transferViewSchema))
+        .output(inlineSchema5)
         .query(({ input }) => wrap(() => service.list(input))),
       mark: founder
         .input(markInputSchema)
