@@ -285,9 +285,9 @@ export async function otherTraderRun(name, intent) {
 
 /** The plain-words sheet that comes before every wallet prompt, answered: the wallet is then asked. */
 export async function continueInWallet(page) {
-  const sheet = page.getByRole('dialog', { name: 'Check before you sign' });
+  const sheet = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: 'Continue in wallet' }).click();
+  await sheet.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
   await expect(sheet).toHaveCount(0);
 }
 
@@ -318,7 +318,7 @@ export async function openVenueDesk(page, who, path, privateKey) {
   await signIn(page, who);
   await page.goto(path);
   await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Connect TEST Wallet' }).click();
+  await page.getByRole('button', { name: 'Connect TEST Wallet', exact: true }).click();
   await expect(page.getByTestId('venue-wallet-address')).toHaveText(wallet.address);
   return wallet;
 }
@@ -389,7 +389,7 @@ export async function startVenueSession(page) {
   await session.getByTestId('venue-session-start').click();
   await continueInWallet(page);
   const live = session.locator('[data-testid="venue-session-line"][data-session="live"]');
-  const approval = page.getByRole('dialog', { name: 'Check before you sign' });
+  const approval = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
   await expect(live.or(approval).first(), 'the session live, or its approval asked after the wallet connected again').toBeVisible({
     timeout: 60_000,
   });
