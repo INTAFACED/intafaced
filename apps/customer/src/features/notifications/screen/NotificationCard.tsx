@@ -28,12 +28,12 @@ export function NotificationCard({
       testId="nf-row"
       size="card"
       lead={<Icon name="mail" small />}
-      name={<span data-testid="nf-title">{title}</span>}
-      sub={
+      name={
         <>
-          <TestFigureTag item={item} /> {body ? <span data-testid="nf-body">{body}</span> : null}
+          <span data-testid="nf-title">{title}</span> <TestFigureTag item={item} />
         </>
       }
+      sub={body ? <span data-testid="nf-body">{body}</span> : undefined}
       trailing={
         <Key
           variant="grey"
