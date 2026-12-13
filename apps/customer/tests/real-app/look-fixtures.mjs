@@ -152,11 +152,6 @@ export const TRPC = {
     ],
     incidents: [],
   }),
-  'protocol:embeddedWallet.status': () => ({
-    provider: null,
-    wallet: null,
-    gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
-  }),
   'support:listMine': () => [
     {
       id: '66666666-6666-4666-8666-666666666666',
