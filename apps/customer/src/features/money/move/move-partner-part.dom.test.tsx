@@ -50,7 +50,7 @@ const part = () => host.querySelector('[data-testid="add-money-part"]');
 
 describe('Move money at Add money through the partner (beta blueprint fold of /bank/ramps/new, issue 15059)', () => {
   // Catches: /bank/ramps/new opening Move money at its form, so Add money (J-bank-02, J-wallet-01 #3, J-dex-protocol-05 #4)
-  // is not on the screen its address names; the part's close leaving Move money; and the part drawn while Add money is off.
+  // is not on the screen its address names; and the part's close leaving Move money instead of going back to it.
   it('opens at Add money, and closing it goes back to Move money', () => {
     hidden = false;
     act(() => root.render(<MoveMoneySheet start="deposit" at="partner" onClose={() => {}} />));
@@ -61,6 +61,7 @@ describe('Move money at Add money through the partner (beta blueprint fold of /b
     expect(part()).toBeNull();
   });
 
+  // Catches: the Add money part drawn over Move money while Add money is switched off on the build, a hidden room reached by its old address.
   it('opens at the Move money form while Add money is switched off', () => {
     hidden = true;
     act(() => root.render(<MoveMoneySheet start="deposit" at="partner" onClose={() => {}} />));
