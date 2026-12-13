@@ -2304,20 +2304,86 @@ test('pullPick keeps reached journeys even when listed in proven-steps.json belo
     'J-derivatives-34',
     'J-agents-06',
   ]);
-  const files = [
-    'J-charts-desk-06.pw.mjs',
-    'J-developer-03.pw.mjs',
-    'J-charts-desk-07.pw.mjs',
-    'J-copy-bots-otc-06.pw.mjs',
-    'J-derivatives-34.pw.mjs',
-    'J-agents-06.pw.mjs',
-    'J-wallet-01.pw.mjs',
+  const cases = [
+    ['#15688', 'apps/customer/src/features/charts/Desk.tsx', 'J-charts-desk-06.pw.mjs'],
+    ['#15546', 'apps/customer/src/features/developer/Keys.tsx', 'J-developer-03.pw.mjs'],
+    ['#15289', 'apps/customer/src/features/charts/Indicators.tsx', 'J-charts-desk-07.pw.mjs'],
+    ['#15181', 'apps/customer/src/features/bots/OtcDesk.tsx', 'J-copy-bots-otc-06.pw.mjs'],
+    ['#15018', 'apps/customer/src/features/derivatives/PerpBook.tsx', 'J-derivatives-34.pw.mjs'],
+    ['#14986', 'apps/customer/src/features/derivatives/PerpMargin.tsx', 'J-derivatives-34.pw.mjs'],
+    ['#14881', 'apps/customer/src/features/agents/AgentRun.tsx', 'J-agents-06.pw.mjs'],
   ];
-  const touch = { mode: 'files', full: [], files };
-  const pick = pullPick(['apps/customer/src/shared/time.ts'], touch, { below });
-  assert.equal(pick.mode, 'files');
-  assert.deepEqual(pick.files, files);
-  assert.equal(pick.belowBrowser, undefined);
+  const allFiles = [...new Set([...cases.map(([, , f]) => f), 'J-wallet-01.pw.mjs', ...CANARY])];
+  const customer = Object.fromEntries(cases.map(([, p, f]) => [p, [allFiles.indexOf(f)]]));
+  const map = { v: 1, mode: 'reach', runs: [{ id: 1 }, { id: 2 }, { id: 3 }], journeys: allFiles, full: {}, customer };
+  const reach = { map, behind: 0, journeyFiles: new Set(allFiles), mode: 'reach' };
+  for (const [pr, path, file] of cases) {
+    const soloTouch = { mode: 'files', full: [], files: [file] };
+    const soloPick = pullPick([path], soloTouch, { reach, below });
+    assert.equal(soloPick.mode, 'files', `${pr}: single belowBrowser journey must not collapse to mode none`);
+    assert.deepEqual(soloPick.files, [file], `${pr}: keeps ${file}`);
+    assert.equal(soloPick.belowBrowser, undefined, `${pr}: no belowBrowser note`);
+    const viaTouch = journeyTouch([path], () => true, reach);
+    const viaPick = pullPick([path], viaTouch, { reach, below });
+    assert.equal(viaPick.mode, 'files', `${pr}: journeyTouch + pullPick stays in files mode`);
+    assert.ok(viaPick.files.includes(file), `${pr}: journeyTouch + pullPick keeps reached ${file}`);
+  }
+  const combined = { mode: 'files', full: [], files: allFiles };
+  const combinedPick = pullPick(['apps/customer/src/shared/time.ts'], combined, { below });
+  assert.equal(combinedPick.mode, 'files');
+  assert.deepEqual(combinedPick.files, allFiles);
+  assert.equal(combinedPick.belowBrowser, undefined);
+
+  const overFiles = [
+    ...cases.map(([, , f]) => f),
+    ...Array.from({ length: PR_MAX_FILES + 5 }, (_, i) => `J-extra-${String(i + 1).padStart(2, '0')}.pw.mjs`),
+  ];
+  const table = 'apps/customer/src/features/trade/screen/desk/OrderTables.tsx';
+  const roomMap = {
+    v: 1,
+    mode: 'reach',
+    runs: [{ id: 1 }, { id: 2 }, { id: 3 }],
+    journeys: overFiles,
+    full: {},
+    customer: { [table]: overFiles.map((_, i) => i) },
+  };
+  const roomReachInputs = { map: roomMap, behind: 0, journeyFiles: new Set(overFiles), mode: 'reach' };
+  const roomTouch = { mode: 'files', full: [], files: overFiles };
+  const roomPick = pullPick([table], roomTouch, { reach: roomReachInputs, below });
+  assert.equal(roomPick.mode, 'files');
+  assert.ok(roomPick.room, 'room branch sets room note');
+  assert.equal(roomPick.belowBrowser, undefined);
+  assert.ok(roomPick.files.includes('J-charts-desk-06.pw.mjs'), 'room branch keeps belowBrowser journeys');
+  assert.equal(roomPick.files.length, overFiles.length);
+
+  const fullTouch = { mode: 'full', full: [{ path: 'tooling/scripts/local-stack-services/charts.mjs', why: 'shared' }], files: [] };
+  const boundedMap = { ...map, full: { 'J-developer-03.pw.mjs': 'no run speaks for it' } };
+  const boundedReach = { ...reach, map: boundedMap };
+  const named = namedInputs({ ids: ['J-agents-06'], journeyFiles: new Set(allFiles) });
+  const boundedPick = pullPick([cases[0][1], 'tooling/scripts/local-stack-services/charts.mjs'], fullTouch, {
+    reach: boundedReach,
+    named,
+    below,
+  });
+  assert.equal(boundedPick.mode, 'files');
+  assert.ok(boundedPick.bounded, 'bounded branch sets bounded note');
+  assert.equal(boundedPick.belowBrowser, undefined);
+  assert.ok(boundedPick.files.includes('J-charts-desk-06.pw.mjs'), 'bounded branch keeps reached belowBrowser journey');
+  assert.ok(boundedPick.files.includes('J-developer-03.pw.mjs'), 'bounded branch keeps always-run belowBrowser journey');
+  assert.ok(boundedPick.files.includes('J-agents-06.pw.mjs'), 'bounded branch keeps named belowBrowser journey');
+  assert.ok(boundedPick.files.includes(CANARY[0]), 'bounded branch keeps CANARY');
+
+  const directPath = ['apps/customer/tests/real-app/J-charts-desk-06.pw.mjs'];
+  const directPick = pullPick(directPath, journeyTouch(directPath), { below });
+  assert.equal(directPick.mode, 'files');
+  assert.deepEqual(directPick.files, ['J-charts-desk-06.pw.mjs']);
+  assert.equal(directPick.belowBrowser, undefined);
+
+  const docsPick = pullPick(['docs/README.md'], journeyTouch(['docs/README.md']), { below });
+  assert.equal(docsPick.mode, 'none');
+  assert.deepEqual(docsPick.files, []);
+  assert.equal(docsPick.belowBrowser, undefined);
+
   for (const [f, t] of checkoutJourneyTexts(ROOT) ?? []) {
     const id = idOfFile(f);
     if (!id) continue;
