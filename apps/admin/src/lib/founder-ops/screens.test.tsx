@@ -14,10 +14,19 @@ vi.mock('next/navigation', async (original) => ({
 }));
 import FounderOpsPage from '@/app/(console)/[...founderPath]/page';
 import DrilldownPage from '@/app/(console)/merchants/[id]/[...section]/page';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const KEY = Buffer.alloc(32, 9);
 const USER = '11111111-1111-4111-8111-111111111111';
 const MID = '22222222-2222-4222-8222-222222222222';
-const now = new Date();
+const now = new Date(TEST_NOW_MS);
 const session: FounderSession = {
   userId: USER,
   accessToken: 'TEST-token',
