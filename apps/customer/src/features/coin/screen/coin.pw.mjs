@@ -164,11 +164,11 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   await expect(page.getByTestId('trade-button')).toHaveAttribute('href', '/trade/spot/BTC-USDT');
 
   const strip = page.getByTestId('coin-price-card').getByTestId('coin-stats');
-  expect(await texts(strip.locator('dt'))).toEqual(['24 h high', '24 h low', '24 h volume']);
+  expect(await texts(strip.locator('.app-bento__label'))).toEqual(['24 h high', '24 h low', '24 h volume']);
   await expect(page.getByTestId('stat-high')).toHaveText('68,100.50');
   await expect(page.getByTestId('stat-low')).toHaveText('65,800.25');
   await expect(page.getByTestId('stat-volume')).toHaveText('83.7 mn USDT');
-  expect((await box(strip.locator('dl'))).y).toBeLessThan((await box(page.getByTestId('chart-area'))).y);
+  expect((await box(strip)).y).toBeLessThan((await box(page.getByTestId('chart-area'))).y);
 
   const position = page.getByTestId('your-coin');
   await expect(position.getByTestId('coin-h2')).toHaveText('Your positionLong 5×');
@@ -401,7 +401,7 @@ test('the keys are the drawn keys, the desk follows the quote, and the day comes
   await pickQuote(page, 'USDC');
   await expect(desk).toHaveAttribute('href', '/trade/spot/BTC-USDC');
   const keys = await box(desk);
-  expect((await box(page.getByTestId('coin-stats').locator('dl'))).y).toBeGreaterThan(keys.y + keys.height - 1);
+  expect((await box(page.getByTestId('coin-stats'))).y).toBeGreaterThan(keys.y + keys.height - 1);
 });
 
 test('USDT: counted at 1 USD, no chart, no range pills, no keys', async ({ page }) => {
