@@ -18,10 +18,7 @@ export function RecentDelivery({ items, markets }: { items: readonly Notificatio
   const copy = centreCopy.useCopy();
   if (items.length === 0) return null;
   return (
-    <Panel
-      title={copy.t('deliveryTitle')}
-      action={<PanelLink href="/notifications?view=delivery">{notifyCopy.useCopy().t('See all')}</PanelLink>}
-    >
+    <Panel title={copy.t('deliveryTitle')}>
       <ul className="app-rows">
         {items.slice(0, SHOWN).map((item) => (
           <DeliveryRow key={item.id} item={item} markets={markets} />
@@ -74,30 +71,37 @@ function DeliveryRow({ item, markets }: { item: Notification; markets: ReadonlyM
           ) : rows.length === 0 ? (
             <p className="app-pline">{copy.t('deliveryNone')}</p>
           ) : (
-            <ul className="app-rows">
-              {rows.map((row, index) => (
-                <li key={`${row.channel}-${index}`}>
-                  <Row
-                    size="one"
-                    name={copy.t(CHANNEL[row.channel])}
-                    sub={
-                      row.status === 'refused' || row.status === 'failed' || row.status === 'abandoned'
-                        ? `${copy.t('reasonLabel')}: ${copy.t(refusalKey(row.refusalCode))}`
-                        : row.attempts === 1
-                          ? copy.t('attemptsOne')
-                          : copy.t('attempts', { count: row.attempts })
-                    }
-                    trailing={
-                      <span className="app-row__end">
-                        <StatusWord tone={row.status === 'accepted' ? 'done' : row.status === 'pending' ? 'waiting' : 'plain'}>
-                          {copy.t(deliveryWords(row))}
-                        </StatusWord>
-                      </span>
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="app-rows">
+                {rows.map((row, index) => (
+                  <li key={`${row.channel}-${index}`}>
+                    <Row
+                      size="one"
+                      name={copy.t(CHANNEL[row.channel])}
+                      sub={
+                        row.status === 'refused' || row.status === 'failed' || row.status === 'abandoned'
+                          ? `${copy.t('reasonLabel')}: ${copy.t(refusalKey(row.refusalCode))}`
+                          : row.attempts === 1
+                            ? copy.t('attemptsOne')
+                            : copy.t('attempts', { count: row.attempts })
+                      }
+                      trailing={
+                        <span className="app-row__end">
+                          <StatusWord tone={row.status === 'accepted' ? 'done' : row.status === 'pending' ? 'waiting' : 'plain'}>
+                            {copy.t(deliveryWords(row))}
+                          </StatusWord>
+                        </span>
+                      }
+                    />
+                  </li>
+                ))}
+              </ul>
+              <p className="app-pline">
+                <PanelLink href="/notifications?view=delivery" plain>
+                  {copy.t('deliveryEvery')}
+                </PanelLink>
+              </p>
+            </>
           )}
         </div>
       )}

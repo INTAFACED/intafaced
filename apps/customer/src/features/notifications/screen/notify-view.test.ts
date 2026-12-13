@@ -3,6 +3,7 @@ import { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
 import { kindIcon } from './kind-icon';
 import { inboxKey } from './use-notifications';
+import { offersAllow } from './DrawnPrefs';
 import { describe as describeNotification, linkFor, type NotifyMarket } from './notify-view';
 
 const BTC_ID = '0f7bf12e-3e49-4ad6-920f-25dc5c39e860';
@@ -201,5 +202,18 @@ describe('the inbox read', () => {
     expect(inboxKey(read)).not.toBe(inboxKey({ ...read, userId: 'person-2' }));
     expect(inboxKey(read)).not.toBe(inboxKey({ ...read, unreadOnly: true }));
     expect(inboxKey(read)).not.toBe(inboxKey({ ...read, cycle: 1 }));
+  });
+});
+
+describe('the device key', () => {
+  // Catches: "Allow notifications on this device" vanishing from Ways we reach you once the browser has said no or has no
+  // push, so the room no longer matches its drawing and the person never learns how to turn it on.
+  it('is offered until this device allows notifications', () => {
+    const press = () => undefined;
+    expect(offersAllow({ permission: 'default', step: 'idle', press })).toBe(true);
+    expect(offersAllow({ permission: 'denied', step: 'idle', press })).toBe(true);
+    expect(offersAllow({ permission: 'unsupported', step: 'idle', press })).toBe(true);
+    expect(offersAllow({ permission: 'granted', step: 'idle', press })).toBe(false);
+    expect(offersAllow({ permission: 'granted', step: 'codeSent', press })).toBe(true);
   });
 });
