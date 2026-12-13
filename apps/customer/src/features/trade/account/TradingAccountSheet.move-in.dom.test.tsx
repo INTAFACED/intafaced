@@ -6,6 +6,7 @@ import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/c
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import type { VenueUp } from '../venue-api';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
+import { TestSessionProvider } from '../../session';
 import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -83,10 +84,6 @@ const STATUS = {
   venues: [],
 } as Partial<VenueUp> as VenueUp;
 
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ api, userId: 'u-1' }),
-}));
 vi.mock('./TradingStatement', () => ({ TradingStatement: () => null }));
 vi.mock('../../protocol', async (original) => ({
   ...(await original<typeof import('../../protocol')>()),
@@ -150,7 +147,9 @@ async function openTab() {
   await act(async () =>
     root.render(
       <TestVenueProvider api={venueApi} owner={OWNER} actions={{ run: vi.fn() }}>
-        <TradingAccountSheet status={STATUS} onClose={() => {}} />
+        <TestSessionProvider value={{ api, userId: 'u-1' }}>
+          <TradingAccountSheet status={STATUS} onClose={() => {}} />
+        </TestSessionProvider>
       </TestVenueProvider>,
     ),
   );

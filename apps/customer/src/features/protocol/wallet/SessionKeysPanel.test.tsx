@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionKeysPanel } from './SessionKeysPanel';
 import { parseReceipt } from './receipt';
+import { TestSessionProvider } from '../../session';
 import { TestWalletProvider } from '..';
 
 const ME = '0x1111111111111111111111111111111111111111';
@@ -46,7 +47,6 @@ const api = {
   representationAccept: vi.fn(),
 };
 vi.mock('../api', () => ({ createProtocolApi: () => api }));
-vi.mock('../../session/session', () => ({ useApi: () => ({}) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -68,7 +68,9 @@ const mount = async () => {
   await act(async () => {
     root.render(
       <TestWalletProvider value={wallet}>
-        <SessionKeysPanel />
+        <TestSessionProvider value={{ api: {} }}>
+          <SessionKeysPanel />
+        </TestSessionProvider>
       </TestWalletProvider>,
     );
   });

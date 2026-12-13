@@ -6,6 +6,7 @@ import type { VenueMarket } from '../../venue-api';
 import type { ChartHost } from '../../../charts';
 import { ChartSession, sessionBars } from './ChartSession';
 import { DeskChartAlerts } from './DeskChartAlerts';
+import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -26,7 +27,6 @@ const alert = (id: string, symbol: string, targetPrice: string, status = 'active
 });
 const ITEMS = [alert('a', 'BTC-PERP', '61000'), alert('b', 'ETH-PERP', '3100'), alert('c', 'BTC-PERP', '62000', 'fired')];
 const call = vi.fn();
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: { call }, userId: 'u-1' }) }));
 
 const MARKET = { symbol: 'BTC-PERP', quoteAsset: 'USDC', tickSize: '0.1' } as VenueMarket;
 let box: HTMLDivElement;
@@ -80,7 +80,9 @@ it('draws this market’s open alerts while Show alerts is on; off takes the lin
     act(() =>
       root.render(
         <TestVenueProvider read={() => ({ data: { items: ITEMS }, failure: null, reload: vi.fn() })}>
-          <DeskChartAlerts host={host} market={MARKET} levels={levels} />
+          <TestSessionProvider value={{ api: { call }, userId: 'u-1' }}>
+            <DeskChartAlerts host={host} market={MARKET} levels={levels} />
+          </TestSessionProvider>
         </TestVenueProvider>,
       ),
     );
@@ -109,7 +111,9 @@ it('highlights the session the venue publishes: the newest candle, and while shu
   act(() =>
     root.render(
       <TestVenueProvider read={() => ({ data: { items: ITEMS }, failure: null, reload: vi.fn() })}>
-        <ChartSession host={host} session={session} newestMs={at} stepMs={hour / 4} />
+        <TestSessionProvider value={{ api: { call }, userId: 'u-1' }}>
+          <ChartSession host={host} session={session} newestMs={at} stepMs={hour / 4} />
+        </TestSessionProvider>
       </TestVenueProvider>,
     ),
   );

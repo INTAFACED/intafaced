@@ -6,6 +6,7 @@ import { venueAccountHistorySchema } from '@intafaced/contracts/trade-venue-door
 import type { VenueUp } from '../../venue-api';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountPnl, type PnlView } from './DeskPnl';
+import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,11 +23,6 @@ const state = vi.hoisted(() => ({
   calls: [] as unknown[][],
 }));
 const answer = (a: unknown) => (a === undefined || a === 'pending' ? new Promise(() => undefined) : Promise.resolve(a));
-
-vi.mock('../../../session', () => ({
-  useSession: () => ({ userId: state.userId }),
-  useApi: () => ({ call: (...args: unknown[]) => (state.calls.push(args), answer(state.journal)) }),
-}));
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -65,7 +61,14 @@ const render = (node: React.ReactElement, hideBalances = false) =>
           fills: (_owner: string, since: string) => (state.fillsSince.push(since), answer(state.fills)),
         }}
       >
-        <DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>
+        <TestSessionProvider
+          value={{
+            userId: state.userId,
+            api: { call: (...args: unknown[]) => (state.calls.push(args), answer(state.journal)) },
+          }}
+        >
+          <DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>
+        </TestSessionProvider>
       </TestVenueProvider>,
     ),
   );

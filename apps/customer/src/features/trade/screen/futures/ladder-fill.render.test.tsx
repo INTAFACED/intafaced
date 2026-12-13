@@ -8,6 +8,7 @@ import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import type { ChartLayers } from './VenueFuturesDesk';
 import { parseAmount } from '../../../../shared/money';
 import { BookColumn } from '../perps/PerpsChart';
+import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,7 +54,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -197,7 +197,9 @@ function render() {
           return { data: null, failure: null, reload: vi.fn() };
         }}
       >
-        <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+        </TestSessionProvider>
       </TestVenueProvider>,
     ),
   );
@@ -365,7 +367,9 @@ describe('the book’s starting size', () => {
             return { data: null, failure: null, reload: vi.fn() };
           }}
         >
-          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+          </TestSessionProvider>
         </TestVenueProvider>,
       ),
     );

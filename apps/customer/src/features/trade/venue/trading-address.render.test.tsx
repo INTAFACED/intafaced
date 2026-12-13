@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../venue-api';
 import type { RunAction } from './VenueKit';
+import { TestSessionProvider } from '../../session';
 import { TestVenueProvider } from './venue.testkit';
 
 const MADE = '0x00000000000000000000000000000000000000aa';
@@ -75,11 +76,6 @@ vi.mock('../use-venue-mode', () => ({
     },
     reload: () => undefined,
   }),
-}));
-
-vi.mock('../../session/session', () => ({
-  useSession: () => ({ userId: 'u-1', api: { call: () => new Promise(() => undefined) } }),
-  useApi: () => ({ call: () => new Promise(() => undefined) }),
 }));
 
 vi.mock('../../../data/hooks', async (original) => ({
@@ -159,7 +155,14 @@ describe('read-only venue rooms: one trading wallet hook (connected, else made I
           fills: async () => ({ ok: true, data: { venueId: '', value: [], asOf: '2026-12-01T00:00:00.000Z' } }),
         }}
       >
-        <AllVenuesPositions status={two} run={run} />
+        <TestSessionProvider
+          value={{
+            userId: 'u-1',
+            api: { call: () => new Promise(() => undefined) },
+          }}
+        >
+          <AllVenuesPositions status={two} run={run} />
+        </TestSessionProvider>
       </TestVenueProvider>,
     );
     const load = walletState.loaders[`positions:${MADE}:venue-a,venue-b`]!;

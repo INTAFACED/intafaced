@@ -6,6 +6,7 @@ import { venueStatusSchema, type VenueMarket } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import type { TicketHandle } from './VenueSideForm';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,7 +35,6 @@ const { preview, venue } = vi.hoisted(() => {
     }),
   };
 });
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: null, api: {} }) }));
 vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
@@ -101,28 +101,30 @@ async function ticket(
         read={() => ({ data: null, failure: null, reload: () => undefined })}
         wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}
       >
-        <VenueSideForm
-          side={over.side ?? 'buy'}
-          type={over.type ?? 'limit'}
-          tif="GTC"
-          protectionBps="500"
-          market={market}
-          status={status}
-          owner={OWNER}
-          access="verified"
-          account={ACCOUNT}
-          worst={over.worst ?? null}
-          bid={over.bid ?? null}
-          ask={over.ask ?? null}
-          sizeUnit={over.sizeUnit ?? 'quote'}
-          capSet
-          run={() => Promise.reject(new Error('TEST: nothing is sent'))}
-          onPlaced={() => undefined}
-          waiting={false}
-          settledKeys={[]}
-          rates={null}
-          handle={handle}
-        />
+        <TestSessionProvider value={{ userId: null, api: {} }}>
+          <VenueSideForm
+            side={over.side ?? 'buy'}
+            type={over.type ?? 'limit'}
+            tif="GTC"
+            protectionBps="500"
+            market={market}
+            status={status}
+            owner={OWNER}
+            access="verified"
+            account={ACCOUNT}
+            worst={over.worst ?? null}
+            bid={over.bid ?? null}
+            ask={over.ask ?? null}
+            sizeUnit={over.sizeUnit ?? 'quote'}
+            capSet
+            run={() => Promise.reject(new Error('TEST: nothing is sent'))}
+            onPlaced={() => undefined}
+            waiting={false}
+            settledKeys={[]}
+            rates={null}
+            handle={handle}
+          />
+        </TestSessionProvider>
       </TestVenueProvider>,
     ),
   );

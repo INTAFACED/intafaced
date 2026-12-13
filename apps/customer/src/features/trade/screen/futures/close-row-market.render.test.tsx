@@ -6,6 +6,7 @@ import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -50,7 +51,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', async (original) => {
   const real = await original<typeof import('../../../../shared/resource')>();
   return {
@@ -196,7 +196,9 @@ describe('a position row closes on its own contract while the desk shows another
             return { data: null, failure: null, reload: vi.fn() };
           }}
         >
-          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
         </TestVenueProvider>,
       ),
     );
@@ -240,7 +242,9 @@ describe('a position close is sent only after its review is confirmed', () => {
             return { data: null, failure: null, reload: vi.fn() };
           }}
         >
-          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
         </TestVenueProvider>,
       ),
     );
@@ -297,7 +301,9 @@ describe('a position close is sent only after its review is confirmed', () => {
             return { data: null, failure: null, reload: vi.fn() };
           }}
         >
-          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
         </TestVenueProvider>,
       ),
     );
@@ -345,7 +351,9 @@ describe('the Close key is off, with the reason beside it, unless the percent is
             return { data: null, failure: null, reload: vi.fn() };
           }}
         >
-          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
         </TestVenueProvider>,
       ),
     );
@@ -426,7 +434,9 @@ describe('every open position offers Exit orders and Reverse, whichever contract
             return { data: null, failure: null, reload: vi.fn() };
           }}
         >
-          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
         </TestVenueProvider>,
       ),
     );

@@ -12,6 +12,7 @@ import { venueWithdrawalSchema, type VenueWithdrawal } from '@intafaced/contract
 import type { VenueIntent } from '../venue-api';
 import type { ActionResult } from '../venue/VenueKit';
 import { parseReceipt } from '../../protocol';
+import { TestSessionProvider } from '../../session';
 import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -80,21 +81,6 @@ vi.mock('@intafaced/contracts/sleep', () => ({
   sleep: async (ms: number) => {
     now += ms;
   },
-}));
-vi.mock('../../session', () => ({
-  useSession: () => ({
-    userId: 'user-1',
-    api: {
-      call: async () => ({
-        ok: true,
-        data: {
-          payIn: { address: PAY_IN, token: TOKEN, tokenDecimals: 6, chainId: 84532 },
-          partnerFee: null,
-          credits: credited ? sends.map((_, i) => ({ txHash: sentHash(i), status: 'available' })) : [],
-        },
-      }),
-    },
-  }),
 }));
 vi.mock('../../money', () => ({
   StepUpConfirm: (props: { request: () => { fields: Record<string, unknown> }; onApproved: (id: string) => void }) => (
@@ -189,7 +175,23 @@ const render = (summary: VenueAccountSummary) =>
           },
         }}
       >
-        <MoveOut owner={OWNER} venue={VENUE} summary={summary} partner="TEST partner bank" onMoved={() => undefined} />
+        <TestSessionProvider
+          value={{
+            userId: 'user-1',
+            api: {
+              call: async () => ({
+                ok: true,
+                data: {
+                  payIn: { address: PAY_IN, token: TOKEN, tokenDecimals: 6, chainId: 84532 },
+                  partnerFee: null,
+                  credits: credited ? sends.map((_, i) => ({ txHash: sentHash(i), status: 'available' })) : [],
+                },
+              }),
+            },
+          }}
+        >
+          <MoveOut owner={OWNER} venue={VENUE} summary={summary} partner="TEST partner bank" onMoved={() => undefined} />
+        </TestSessionProvider>
       </TestVenueProvider>,
     ),
   );

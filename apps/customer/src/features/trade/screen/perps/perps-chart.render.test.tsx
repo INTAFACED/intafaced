@@ -11,6 +11,7 @@ import { AccountInfo } from './DeskAccount';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
+import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -97,7 +98,6 @@ vi.mock('../../../charts/screen/owner-values', async (original) => ({
     return { status: 'loading' };
   },
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
@@ -181,19 +181,21 @@ const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =
           )
         }
       >
-        <div data-palette="lime-a">
-          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-            <DeskViewProvider value={{ hideBalances }}>
-              <PerpsChart
-                market={market}
-                test
-                venueName="TEST Venue"
-                layers={l}
-                head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-              />
-            </DeskViewProvider>
-          </DeskSettingsProvider>
-        </div>
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <div data-palette="lime-a">
+            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+              <DeskViewProvider value={{ hideBalances }}>
+                <PerpsChart
+                  market={market}
+                  test
+                  venueName="TEST Venue"
+                  layers={l}
+                  head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                />
+              </DeskViewProvider>
+            </DeskSettingsProvider>
+          </div>
+        </TestSessionProvider>
       </TestVenueProvider>,
     ),
   );
@@ -528,7 +530,9 @@ describe('the perp chart panel', () => {
               )
             }
           >
-            <AccountInfo status={STATUS} owner={OWNER} />
+            <TestSessionProvider value={{ api: {}, userId: null }}>
+              <AccountInfo status={STATUS} owner={OWNER} />
+            </TestSessionProvider>
           </TestVenueProvider>,
         ),
       );
@@ -575,7 +579,9 @@ describe('the perp chart panel', () => {
               )
             }
           >
-            <AccountInfo status={STATUS} owner={OWNER} />
+            <TestSessionProvider value={{ api: {}, userId: null }}>
+              <AccountInfo status={STATUS} owner={OWNER} />
+            </TestSessionProvider>
           </TestVenueProvider>,
         ),
       );
@@ -815,12 +821,14 @@ describe('the perp chart panel', () => {
             )
           }
         >
-          <div data-palette="lime-a">
-            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-              {panel()}
-              {panel()}
-            </DeskSettingsProvider>
-          </div>
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <div data-palette="lime-a">
+              <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+                {panel()}
+                {panel()}
+              </DeskSettingsProvider>
+            </div>
+          </TestSessionProvider>
         </TestVenueProvider>,
       ),
     );
@@ -884,18 +892,20 @@ describe('the perp chart panel', () => {
               )
             }
           >
-            <div data-palette="lime-a">
-              <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-                <PerpsChart
-                  market={XEXB}
-                  test
-                  venueId="test-venue"
-                  venueName="TEST Venue"
-                  layers={layers()}
-                  head={{ market: XEXB, perps: [XEXB], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-                />
-              </DeskSettingsProvider>
-            </div>
+            <TestSessionProvider value={{ api: {}, userId: null }}>
+              <div data-palette="lime-a">
+                <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+                  <PerpsChart
+                    market={XEXB}
+                    test
+                    venueId="test-venue"
+                    venueName="TEST Venue"
+                    layers={layers()}
+                    head={{ market: XEXB, perps: [XEXB], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                  />
+                </DeskSettingsProvider>
+              </div>
+            </TestSessionProvider>
           </TestVenueProvider>,
         ),
       );
@@ -934,24 +944,26 @@ describe('the spot desk’s chart (#12919)', () => {
             )
           }
         >
-          <div data-palette="lime-a">
-            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-              <DeskViewProvider value={{ hideBalances: false }}>
-                <PerpsChart
-                  market={BTC}
-                  test
-                  venueName="TEST Venue"
-                  layers={l}
-                  head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-                  spot={{
-                    tools: <span data-testid="test-spot-tools" />,
-                    below: <span data-testid="test-spot-below" />,
-                    onPickPrice: pickPrice,
-                  }}
-                />
-              </DeskViewProvider>
-            </DeskSettingsProvider>
-          </div>
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <div data-palette="lime-a">
+              <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+                <DeskViewProvider value={{ hideBalances: false }}>
+                  <PerpsChart
+                    market={BTC}
+                    test
+                    venueName="TEST Venue"
+                    layers={l}
+                    head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                    spot={{
+                      tools: <span data-testid="test-spot-tools" />,
+                      below: <span data-testid="test-spot-below" />,
+                      onPickPrice: pickPrice,
+                    }}
+                  />
+                </DeskViewProvider>
+              </DeskSettingsProvider>
+            </div>
+          </TestSessionProvider>
         </TestVenueProvider>,
       ),
     );

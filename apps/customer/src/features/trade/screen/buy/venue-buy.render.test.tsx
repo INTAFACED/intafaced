@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../../venue-api';
+import { TestSessionProvider } from '../../../session';
 import { TestWalletProvider } from '../../../protocol';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -51,13 +52,6 @@ const rest = vi.hoisted(() => {
   const fn: (...args: unknown[]) => Promise<unknown> = async () => undefined;
   return { fn };
 });
-vi.mock('../../../session/session', () => ({
-  useSession: () => ({
-    userId: 'u-test',
-    session: { userId: 'u-test' },
-    api: { rest: (...args: unknown[]) => rest.fn(...args), call: () => new Promise(() => undefined) },
-  }),
-}));
 vi.mock('../../use-venue-mode', () => ({
   useVenueMode: () =>
     world.venue === 'on'
@@ -130,7 +124,15 @@ const render = () =>
   act(async () =>
     root.render(
       <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }}>
-        <TradeBuyScreen search="" path="/trade/buy" params={{}} />
+        <TestSessionProvider
+          value={{
+            userId: 'u-test',
+            session: { userId: 'u-test' },
+            api: { rest: (...args: unknown[]) => rest.fn(...args), call: () => new Promise(() => undefined) },
+          }}
+        >
+          <TradeBuyScreen search="" path="/trade/buy" params={{}} />
+        </TestSessionProvider>
       </TestWalletProvider>,
     ),
   );

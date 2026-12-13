@@ -15,10 +15,6 @@ const venue = vi.hoisted(() => ({
 
 const waits = vi.hoisted(() => ({ pending: [] as (() => void)[] }));
 vi.mock('@intafaced/contracts/sleep', () => ({ sleep: () => new Promise<void>((resolve) => waits.pending.push(resolve)) }));
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ userId: '00000000-0000-4000-8000-000000000009', api: {} }),
-}));
 vi.mock('./ProfitLock', () => ({ ProfitLock: () => null }));
 vi.mock('./venue-wallet-api', async (original) => ({
   ...(await original<typeof import('./venue-wallet-api')>()),
@@ -108,6 +104,7 @@ vi.mock('./venue-account-api', async (original) => ({
 }));
 
 import { VenueWalletRoom } from './VenueWalletRoom';
+import { TestSessionProvider } from '../../session';
 import { TestWalletProvider } from '..';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -166,7 +163,9 @@ async function depositTwentyFive() {
           code: async () => '0x',
         }}
       >
-        <VenueWalletRoom />
+        <TestSessionProvider value={{ userId: '00000000-0000-4000-8000-000000000009', api: {} }}>
+          <VenueWalletRoom />
+        </TestSessionProvider>
       </TestWalletProvider>,
     ),
   );

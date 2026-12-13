@@ -36,7 +36,7 @@ export const roles: readonly AppToken[] = [
   ['hit', '44px', 'the smallest thing a thumb is asked to press'],
   ['focus-ring', `2px solid ${app('focus')}`, 'one focus ring everywhere'],
   ['focus-gap', '2px', "the ring's gap"],
-  ['r-action', '0.428571429rem', 'action keys, as the desk builds them'],
+  ['r-action', '6px', 'action keys, as the desk builds them, in px: the app root is 14px, so a rem here draws wrong'],
 ];
 
 export const tokens: readonly AppToken[] = [

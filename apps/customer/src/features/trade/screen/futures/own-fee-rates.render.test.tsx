@@ -15,6 +15,7 @@ import { sizeFromRisk } from './risk-strip';
 import { str } from '../../../../data/decimal';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import { DeskViewProvider } from './desk-view';
+import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,7 +57,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -110,16 +110,18 @@ function deskMarket(): VenueMarket {
           return { data: null, failure: null, reload: vi.fn() };
         }}
       >
-        <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
-          <VenueFuturesDesk
-            mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-            symbol="BTC-PERP"
-            frame={(p) => {
-              parts = p;
-              return null;
-            }}
-          />
-        </DeskViewProvider>
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
+            <VenueFuturesDesk
+              mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+              symbol="BTC-PERP"
+              frame={(p) => {
+                parts = p;
+                return null;
+              }}
+            />
+          </DeskViewProvider>
+        </TestSessionProvider>
       </TestVenueProvider>,
     ),
   );
