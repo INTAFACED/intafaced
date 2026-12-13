@@ -80,7 +80,9 @@
     "frontend:residual": "node tooling/frontend/residual-print.mjs",
     "frontend:preflight:craft": "SLICE_TYPE=CRAFT ORCA_REQUIRED=1 node tooling/frontend/preflight.mjs",
     "order-path-cx8": "node tooling/scripts/order-path-cx8-boot.mjs",
-    "journeys:trade": "CX8_AFTER='[\"pnpm\",\"--filter\",\"@intafaced/customer\",\"run\",\"test:journeys\"]' node tooling/scripts/order-path-cx8-boot.mjs"
+    "journeys:trade": "CX8_AFTER='[\"pnpm\",\"--filter\",\"@intafaced/customer\",\"run\",\"test:journeys\"]' node tooling/scripts/order-path-cx8-boot.mjs",
+    "report:wire": "node tooling/bench/report-wire.mjs",
+    "report:latency": "node tooling/bench/report-latency.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
