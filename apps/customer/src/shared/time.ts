@@ -1,5 +1,7 @@
 import { dateTimeFormatter, displayLocale, relativeTimeFormatter } from '@intafaced/i18n/display';
 
+const NO_TIME = '—';
+
 export type Zone = 'UTC' | 'UTC+8' | 'device';
 export type When = string | number | Date;
 
@@ -65,7 +67,7 @@ function dateText(ms: number, timeZone: string | undefined, now: number): string
 
 export function stamp(at: When, zone: Zone = shown, now: number = Date.now(), seconds = false): string {
   const ms = instant(at);
-  if (Number.isNaN(ms)) return '—';
+  if (Number.isNaN(ms)) return NO_TIME;
   if (calendarOnly(at)) return dayDate(at, zone, now);
   const p = partsOf(ms, zoneName(zone));
   const clock = `${p.hour}:${p.minute}${seconds ? `:${p.second}` : ''}`;
@@ -77,14 +79,14 @@ export function stamp(at: When, zone: Zone = shown, now: number = Date.now(), se
 
 export function clockTime(at: When, zone: Zone = shown, options: { seconds?: boolean; bare?: boolean } = {}): string {
   const ms = instant(at);
-  if (Number.isNaN(ms)) return '—';
+  if (Number.isNaN(ms)) return NO_TIME;
   const p = partsOf(ms, zoneName(zone));
   return `${p.hour}:${p.minute}${options.seconds ? `:${p.second}` : ''}${options.bare ? '' : suffix(zone)}`;
 }
 
 export function dayDate(at: When, zone: Zone = shown, now: number = Date.now(), options: { year?: boolean } = {}): string {
   const ms = instant(at);
-  if (Number.isNaN(ms)) return '—';
+  if (Number.isNaN(ms)) return NO_TIME;
   const timeZone = zoneOf(at, zone);
   if (!options.year) return dateText(ms, timeZone, now);
   const p = partsOf(ms, timeZone);
@@ -93,7 +95,7 @@ export function dayDate(at: When, zone: Zone = shown, now: number = Date.now(), 
 
 export function dayHeading(at: When, zone: Zone = shown, now: number = Date.now()): string {
   const ms = instant(at);
-  if (Number.isNaN(ms)) return '—';
+  if (Number.isNaN(ms)) return NO_TIME;
   const timeZone = zoneOf(at, zone);
   const p = partsOf(ms, timeZone);
   return partsOf(now, timeZone).year === p.year ? `${p.day} ${p.monthLong}` : `${p.day} ${p.monthLong} ${p.year}`;
@@ -101,29 +103,29 @@ export function dayHeading(at: When, zone: Zone = shown, now: number = Date.now(
 
 export function monthHeading(at: When, zone: Zone = shown): string {
   const ms = instant(at);
-  if (Number.isNaN(ms)) return '—';
+  if (Number.isNaN(ms)) return NO_TIME;
   const p = partsOf(ms, zoneOf(at, zone));
   return `${p.monthLong} ${p.year}`;
 }
 
 export function monthShort(at: When, zone: Zone = shown): string {
   const ms = instant(at);
-  return Number.isNaN(ms) ? '—' : partsOf(ms, zoneOf(at, zone)).month;
+  return Number.isNaN(ms) ? NO_TIME : partsOf(ms, zoneOf(at, zone)).month;
 }
 
 export function monthLong(at: When, zone: Zone = shown): string {
   const ms = instant(at);
-  return Number.isNaN(ms) ? '—' : partsOf(ms, zoneOf(at, zone)).monthLong;
+  return Number.isNaN(ms) ? NO_TIME : partsOf(ms, zoneOf(at, zone)).monthLong;
 }
 
 export function weekdayShort(at: When, zone: Zone = shown): string {
   const ms = instant(at);
-  return Number.isNaN(ms) ? '—' : partsOf(ms, zoneOf(at, zone)).weekday;
+  return Number.isNaN(ms) ? NO_TIME : partsOf(ms, zoneOf(at, zone)).weekday;
 }
 
 export function yearOf(at: When, zone: Zone = shown): string {
   const ms = instant(at);
-  return Number.isNaN(ms) ? '—' : partsOf(ms, zoneOf(at, zone)).year;
+  return Number.isNaN(ms) ? NO_TIME : partsOf(ms, zoneOf(at, zone)).year;
 }
 
 export function dayIn(at: When, zone: Zone = shown): string {

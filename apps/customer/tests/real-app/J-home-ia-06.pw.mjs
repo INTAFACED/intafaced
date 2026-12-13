@@ -14,6 +14,7 @@ import { expectServiceOff } from './service-off.mjs';
 import { api, ORIGIN, restartWith, tool } from './stack.mjs';
 import { answerAfterNavigation, answersAfterNavigation } from './navigation.mjs';
 import { openSecurity } from './security-room.mjs';
+import { DAY, utcDay } from './clock.mjs';
 
 // J-home-ia-06, in the running app (docs/roadmap/journeys.json): I see announcements and maintenance on Home. Tests titled
 // "J-home-ia-06 #<n>" prove a whole step. The stack's two TEST founders draft and publish through the notice board's own
@@ -115,9 +116,8 @@ const dayTime = (iso) => {
   const at = Date.parse(iso);
   const now = Date.now();
   const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(at);
-  const day = (ms) => new Date(ms).toISOString().slice(0, 10);
-  if (day(at) === day(now)) return `Today, ${time}`;
-  if (day(at) === day(now - 86_400_000)) return `Yesterday, ${time}`;
+  if (utcDay(at) === utcDay(now)) return `Today, ${time}`;
+  if (utcDay(at) === utcDay(now - DAY)) return `Yesterday, ${time}`;
   const p = Object.fromEntries(
     new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
       .formatToParts(at)
