@@ -171,7 +171,7 @@ export function evaluateClosure({
   ws,
   crossReads,
   toolingTarget = { mode: 'full', files: [] },
-  maxTargetedTests = 60,
+  maxTargetedTests = 120,
 }) {
   if (!baseSha) {
     return {
