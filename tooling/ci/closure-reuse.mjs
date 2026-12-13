@@ -413,40 +413,167 @@ export function blobDiffExcluding(cwd, fromRef, toRef, excludeFiles = []) {
     });
 }
 
+export async function decideGatesFast({ repo, id, sha, replay = false, root = ROOT, read = ghGet }) {
+  const runs = await mainRuns(repo);
+  const self = (replay ? runs.find((r) => r.head_sha === sha && (r.conclusion === 'success' || r.conclusion === 'failure')) : null) ??
+    runs.find((r) => String(r.id) === String(id)) ?? { id: Number(id) || Number.MAX_SAFE_INTEGER, created_at: new Date().toISOString() };
+  if (gitOk(root, 'cat-file', '-e', `${sha}^{commit}`) === null) {
+    gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=80', '--filter=blob:none', 'origin', 'main');
+  }
+  const contains = (s) => gitOk(root, 'merge-base', '--is-ancestor', s, sha) !== null;
+  const basePick = pickBase({ self, head: sha, runs, contains });
+  const baseSha = basePick.sha;
+  if (!baseSha) return { gatesMode: 'full', gatesReusedRun: null, why: basePick.why };
+  const diffFromBase = blobDiffExcluding(root, baseSha, sha, []) ?? [];
+  if (diffFromBase.some(isMainCiCode)) return { gatesMode: 'full', gatesReusedRun: null, why: 'changes main CI code' };
+  const metaTouched = Object.values(META_GATE_INPUTS)
+    .flat()
+    .some((p) => diffFromBase.some((f) => posixPath(f).startsWith(p)));
+  const defaultGatesMode = metaTouched ? 'full' : 'fast';
+  const parents = (gitOk(root, 'rev-list', '--parents', '-n', '1', sha) ?? '').split(' ').slice(1);
+  if (parents.length === 1 && parents[0] === baseSha) {
+    const prInfo = await inspectCommitPr(repo, sha, read).catch(() => ({ ok: false }));
+    if (prInfo.ok && prInfo.gatesOk && prInfo.gatesBase === parents[0]) {
+      if (gitOk(root, 'cat-file', '-e', `${prInfo.head}^{commit}`) === null) {
+        gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=2', '--filter=blob:none', 'origin', prInfo.head);
+      }
+      const tree = gitOk(root, 'rev-parse', `${sha}^{tree}`);
+      const mergedTree = gitOk(root, 'merge-tree', '--write-tree', prInfo.gatesBase, prInfo.head)?.split('\n')[0];
+      if (tree && mergedTree === tree) {
+        return {
+          gatesMode: 'reuse',
+          gatesReusedRun: prInfo.runId,
+          why: `PR #${prInfo.pr.number} run ${prInfo.runId} gates passed exact tree`,
+        };
+      }
+    }
+  }
+  return {
+    gatesMode: defaultGatesMode,
+    gatesReusedRun: null,
+    why: `gatesMode=${defaultGatesMode} (${diffFromBase.length} file(s) since ${baseSha.slice(0, 7)})`,
+  };
+}
+
 export async function decideClosure({ repo, id, sha, replay = false, root = ROOT, read = ghGet }) {
   const runs = await mainRuns(repo);
   const self = (replay ? runs.find((r) => r.head_sha === sha && (r.conclusion === 'success' || r.conclusion === 'failure')) : null) ??
     runs.find((r) => String(r.id) === String(id)) ?? { id: Number(id) || Number.MAX_SAFE_INTEGER, created_at: new Date().toISOString() };
   if (gitOk(root, 'cat-file', '-e', `${sha}^{commit}`) === null) {
-    gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=80', 'origin', 'main');
+    gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=80', '--filter=blob:none', 'origin', 'main');
   }
   const contains = (s) => gitOk(root, 'merge-base', '--is-ancestor', s, sha) !== null;
   const basePick = pickBase({ self, head: sha, runs, contains });
   const baseSha = basePick.sha;
 
-  const ws = loadWorkspace(root);
-  const crossReads = scanFileExactCrossReads(root, ws);
-
   if (!baseSha) {
     return {
       baseSha: null,
       baseWhy: basePick.why,
-      ...evaluateClosure({
-        sha,
-        baseSha: null,
-        commits: [],
-        diffFromBase: [],
-        graph: null,
-        ws,
-        crossReads,
-        toolingTarget: { mode: 'full', files: [] },
-      }),
+      testsMode: 'full',
+      buildMode: 'full',
+      gatesMode: 'full',
+      toolingMode: 'full',
+      reusedRun: null,
+      gatesReusedRun: null,
+      targetedTests: [],
+      toolingFiles: [],
+      why: basePick.why,
     };
   }
 
   const commitShas = (gitOk(root, 'rev-list', '--reverse', `${baseSha}..${sha}`) ?? '').split('\n').filter(Boolean);
   const diffFromBase = blobDiffExcluding(root, baseSha, sha, []) ?? [];
+
+  const ensureFullCheckout = () => {
+    if (gitOk(root, 'config', '--bool', 'core.sparseCheckout') === 'true') {
+      gitOk(root, 'sparse-checkout', 'disable');
+    }
+  };
+
+  const commits = await Promise.all(
+    commitShas.slice(0, 16).map(async (cSha) => {
+      const parents = git(root, 'rev-list', '--parents', '-n', '1', cSha).split(' ').slice(1);
+      if (parents.length !== 1)
+        return { sha: cSha, parent: parents[0] ?? null, files: [], prInfo: { ok: false, why: 'not a squash merge' }, movedFiles: null };
+      const parent = parents[0];
+      const files = blobDiffExcluding(root, parent, cSha, []) ?? [];
+      const prInfo = await inspectCommitPr(repo, cSha, read).catch((e) => ({ ok: false, why: e.message.split('\n')[0] }));
+      let movedFiles = null;
+      let exactTreeMatch = false;
+      let exactGatesTreeMatch = false;
+      if (prInfo.ok) {
+        if (gitOk(root, 'cat-file', '-e', `${prInfo.testsBase}^{commit}`) === null) {
+          gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=50', '--filter=blob:none', 'origin', prInfo.testsBase);
+        }
+        movedFiles = blobDiffExcluding(root, prInfo.testsBase, sha, files);
+        if (prInfo.testsBase === parent && prInfo.testsMerge) {
+          if (gitOk(root, 'cat-file', '-e', `${prInfo.testsMerge}^{commit}`) === null) {
+            gitOk(root, 'fetch', '--no-tags', '--quiet', '--filter=blob:none', 'origin', prInfo.testsMerge);
+          }
+          const tree = gitOk(root, 'rev-parse', `${cSha}^{tree}`);
+          exactTreeMatch =
+            gitOk(root, 'rev-parse', `${prInfo.testsMerge}^1`, `${prInfo.testsMerge}^2`, `${prInfo.testsMerge}^{tree}`) ===
+            [prInfo.testsBase, prInfo.head, tree].join('\n');
+        }
+        if (prInfo.gatesBase === parent) {
+          if (gitOk(root, 'cat-file', '-e', `${prInfo.head}^{commit}`) === null) {
+            gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=2', '--filter=blob:none', 'origin', prInfo.head);
+          }
+          const tree = gitOk(root, 'rev-parse', `${cSha}^{tree}`);
+          exactGatesTreeMatch = gitOk(root, 'merge-tree', '--write-tree', prInfo.gatesBase, prInfo.head)?.split('\n')[0] === tree;
+        }
+      }
+      return { sha: cSha, parent, files, prInfo, movedFiles, exactTreeMatch, exactGatesTreeMatch };
+    }),
+  );
+
+  const needsToolingGraph = diffFromBase.some(
+    (f) =>
+      f.startsWith('tooling/') ||
+      f.startsWith('.github/') ||
+      f === 'AGENTS.md' ||
+      f === 'CLAUDE.md' ||
+      f === 'docs/roadmap/journeys.json' ||
+      f === 'docs/roadmap/slices.json' ||
+      f.startsWith('docker-compose') ||
+      f === '.env.example',
+  );
+  const vitestProductFiles = diffFromBase.filter((f) => {
+    const p = posixPath(f);
+    if (isNonVitestFile(p)) return false;
+    return /^(apps|services|packages)\//.test(p) || isGlobalOrRust(p);
+  });
+  const isExactSingleHit =
+    !diffFromBase.some(isMainCiCode) &&
+    commits.length === 1 &&
+    commits[0].parent === baseSha &&
+    commits[0].prInfo?.ok &&
+    commits[0].prInfo.testsBase === commits[0].parent &&
+    commits[0].exactTreeMatch;
+
+  if (!needsToolingGraph && (isExactSingleHit || !vitestProductFiles.length)) {
+    const verdict = evaluateClosure({
+      baseSha,
+      commits,
+      diffFromBase,
+      graph: null,
+      ws: null,
+      crossReads: [],
+      toolingTarget: { mode: 'skip', files: [] },
+    });
+    return { baseSha, baseWhy: basePick.why, diffFromBase, commits, ...verdict };
+  }
+
+  ensureFullCheckout();
   const toolingTarget = affectedToolingTests(diffFromBase, root);
+  if (isExactSingleHit || !vitestProductFiles.length || diffFromBase.some(isMainCiCode) || diffFromBase.some(isGlobalOrRust)) {
+    const verdict = evaluateClosure({ baseSha, commits, diffFromBase, graph: null, ws: null, crossReads: [], toolingTarget });
+    return { baseSha, baseWhy: basePick.why, diffFromBase, commits, ...verdict };
+  }
+
+  const ws = loadWorkspace(root);
+  const crossReads = scanFileExactCrossReads(root, ws);
   const allTracked = git(root, 'ls-files', 'apps', 'packages', 'services').split('\n').filter(Boolean);
   const graph = buildRepoImportGraph({
     files: allTracked,
@@ -458,44 +585,8 @@ export async function decideClosure({ repo, id, sha, replay = false, root = ROOT
       }
     },
   });
-  const commits = await Promise.all(
-    commitShas.slice(0, 16).map(async (cSha) => {
-      const parents = git(root, 'rev-list', '--parents', '-n', '1', cSha).split(' ').slice(1);
-      if (parents.length !== 1)
-        return { sha: cSha, parent: parents[0] ?? null, files: [], prInfo: { ok: false, why: 'not a squash merge' }, movedFiles: null };
-      const parent = parents[0];
-      const files = (gitOk(root, 'diff', '--name-only', '--no-renames', parent, cSha) ?? '').split('\n').filter(Boolean);
-      const prInfo = await inspectCommitPr(repo, cSha, read).catch((e) => ({ ok: false, why: e.message.split('\n')[0] }));
-      let movedFiles = null;
-      let exactTreeMatch = false;
-      let exactGatesTreeMatch = false;
-      if (prInfo.ok) {
-        if (gitOk(root, 'cat-file', '-e', `${prInfo.testsBase}^{commit}`) === null) {
-          gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=50', 'origin', prInfo.testsBase);
-        }
-        movedFiles = blobDiffExcluding(root, prInfo.testsBase, sha, files);
-        if (prInfo.testsBase === parent && prInfo.testsMerge) {
-          if (gitOk(root, 'cat-file', '-e', `${prInfo.testsMerge}^{commit}`) === null) {
-            gitOk(root, 'fetch', '--no-tags', '--quiet', 'origin', prInfo.testsMerge);
-          }
-          const tree = gitOk(root, 'rev-parse', `${cSha}^{tree}`);
-          exactTreeMatch =
-            gitOk(root, 'rev-parse', `${prInfo.testsMerge}^1`, `${prInfo.testsMerge}^2`, `${prInfo.testsMerge}^{tree}`) ===
-            [prInfo.testsBase, prInfo.head, tree].join('\n');
-        }
-        if (prInfo.gatesBase === parent) {
-          if (gitOk(root, 'cat-file', '-e', `${prInfo.head}^{commit}`) === null) {
-            gitOk(root, 'fetch', '--no-tags', '--quiet', 'origin', prInfo.head);
-          }
-          const tree = gitOk(root, 'rev-parse', `${cSha}^{tree}`);
-          exactGatesTreeMatch = gitOk(root, 'merge-tree', '--write-tree', prInfo.gatesBase, prInfo.head)?.split('\n')[0] === tree;
-        }
-      }
-      return { sha: cSha, parent, files, prInfo, movedFiles, exactTreeMatch, exactGatesTreeMatch };
-    }),
-  );
 
-  const verdict = evaluateClosure({ sha, baseSha, commits, diffFromBase, graph, ws, crossReads, toolingTarget });
+  const verdict = evaluateClosure({ baseSha, commits, diffFromBase, graph, ws, crossReads, toolingTarget });
   return { baseSha, baseWhy: basePick.why, diffFromBase, commits, ...verdict };
 }
 
@@ -505,7 +596,10 @@ async function main() {
   const targetSha = REPLAY_SHA || sha;
   let answer;
   try {
-    answer = await decideClosure({ repo, id, sha: targetSha, replay: Boolean(REPLAY_SHA) });
+    answer =
+      mode === 'gates'
+        ? await decideGatesFast({ repo, id, sha: targetSha, replay: Boolean(REPLAY_SHA) })
+        : await decideClosure({ repo, id, sha: targetSha, replay: Boolean(REPLAY_SHA) });
   } catch (e) {
     answer = {
       baseSha: null,

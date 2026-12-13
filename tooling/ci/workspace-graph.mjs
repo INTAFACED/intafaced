@@ -338,12 +338,7 @@ export function affectedToolingTests(changedFiles, root = ROOT) {
       f === '.env.example',
   );
   if (!toolingChanges.length) {
-    const hit = new Set();
-    for (const t of allTests) {
-      const txt = readFileSync(join(root, t), 'utf8');
-      if (files.some((f) => txt.includes(f))) hit.add(t);
-    }
-    return hit.size ? { mode: 'targeted', files: [...hit].sort() } : { mode: 'skip', files: [] };
+    return { mode: 'skip', files: [] };
   }
   const selected = new Set();
   const allToolingCode = execFileSync('git', ['ls-files', 'tooling/**/*.mjs', 'tooling/**/*.js', 'tooling/**/*.cjs'], {

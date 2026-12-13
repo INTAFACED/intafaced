@@ -112,8 +112,15 @@ jobs:
       # reads (`git show <base>:<path>`, a rename's other side) is fetched when read. Main's whole history is a 464 MiB
       # pack, 20 of this job's 21 s of checkout on main run 48201293167 (project-state#4566).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.replay_sha != '')
         with:
-          fetch-depth: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.replay_sha != '') && 30 || 0 }}
+          fetch-depth: 20
+          filter: blob:none
+          sparse-checkout: tooling/ci
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.replay_sha == '')
+        with:
+          fetch-depth: 0
           filter: blob:none
       # Architectural proof (project-state#4566): fast parallelized closure-reuse check for Doctrine gates.
       - id: reuse
@@ -123,6 +130,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPLAY_SHA: ${{ inputs.replay_sha }}
         run: node tooling/ci/closure-reuse.mjs gates
+      - name: Populate full working tree when Doctrine gates must run
+        if: ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.replay_sha != '')) && steps.reuse.outputs.run == ''
+        run: git sparse-checkout disable
       # Main as it is now (project-state#3035): main fetched afresh and the pull request's head merged onto it again, in
       # the shape of GitHub's merge commit (main the first parent, the head the second, so the steps below that read
       # HEAD^1 as the base still see only the pull request's own change, and origin/main is that main). So this job runs
@@ -544,8 +554,15 @@ jobs:
       bare: ${{ steps.cls.outputs.bare }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.replay_sha != '')
         with:
-          fetch-depth: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.replay_sha != '') && 30 || 0 }}
+          fetch-depth: 20
+          filter: blob:none
+          sparse-checkout: tooling/ci
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.replay_sha == '')
+        with:
+          fetch-depth: 0
           filter: blob:none
       # Unified fast planner (project-state#4566): runs directly on the runner's built-in Node 22 with ZERO
       # pnpm/setup-node/turbo installation (~14 s serial critical path saved on every run).
