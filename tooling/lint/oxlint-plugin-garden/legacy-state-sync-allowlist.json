@@ -43,7 +43,7 @@
   "apps/customer/src/shared/object-url.ts": 1,
   "apps/customer/src/shared/obscuring-bars.ts": 1,
   "apps/customer/src/shared/open-write.ts": 1,
-  "apps/customer/src/shared/outside.ts": 6,
+  "apps/customer/src/shared/outside.ts": 7,
   "apps/customer/src/shared/qr-camera.ts": 1,
   "apps/customer/src/shared/resolved-colours.ts": 1,
   "apps/customer/src/shared/resource.ts": 1,
