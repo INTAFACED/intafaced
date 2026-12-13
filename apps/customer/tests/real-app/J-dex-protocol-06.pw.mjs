@@ -255,6 +255,7 @@ test(`${J} #2 opens the profit and loss view after a deposit and a price move: p
       await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toContainText(name);
       await expect(page.getByRole('main')).not.toContainText(/page not found/i);
       await page.goto(back);
+      await openWalletCard(page);
       await portfolio(page).getByRole('button', { name: 'Profit and loss', exact: true }).click();
     }
   } finally {
