@@ -72,41 +72,13 @@ async function readForm(api: ReturnType<typeof useSession>['api'], signal: Abort
   };
 }
 
-function KeySafety() {
-  const { t } = copy.useCopy();
-  return (
-    <section aria-labelledby="api-key-create-safety">
-      <h3 id="api-key-create-safety">{t('safetyTitle')}</h3>
-      <ul>
-        <li>{t('safetyOnePurpose')}</li>
-        <li>{t('safetyLeast')}</li>
-        <li>{t('safetySource')}</li>
-        <li>{t('safetyIps')}</li>
-        <li>{t('safetyAgents')}</li>
-        <li>{t('safetyWithdraw')}</li>
-      </ul>
-      <p>
-        <a className="lt-link lt-link-alone" href="/developers/permissions">
-          {t('permissionsTableLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-        </a>
-      </p>
-      <p>
-        <a className="lt-link lt-link-alone" href="/developers/idempotency">
-          {t('idempotencyGuideLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-        </a>
-      </p>
-    </section>
-  );
-}
-
-function CreateFrame({ onClose, children, safety = true }: { onClose: () => void; children: ReactNode; safety?: boolean }) {
+function CreateFrame({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const { t, languageFor } = copy.useCopy();
   return (
     <AppSheet title={t('formTitle')} test={false} onClose={onClose}>
       <div className="lt-stack" lang={languageFor('formTitle')} data-testid="api-keys__create">
         <p className="app-label app-t2">{t('formIntro')}</p>
         {children}
-        {safety && <KeySafety />}
       </div>
     </AppSheet>
   );
@@ -213,7 +185,7 @@ export function ApiKeyCreateSheet({ onClose }: { onClose: () => void }) {
     );
   if (made)
     return (
-      <CreateFrame onClose={() => leaveTo('/uc/safe/api-keys')} safety={false}>
+      <CreateFrame onClose={() => leaveTo('/uc/safe/api-keys')}>
         <ShownOnce nested made={made} onDone={() => leaveTo('/uc/safe/api-keys')} />
       </CreateFrame>
     );
