@@ -17,7 +17,7 @@ import type { CopyOwnerDay } from './follow-rules.js';
 import { LeadTrading, type LeadLimits } from './lead-trading.js';
 import type { LeaderDirectory } from './leader-directory.js';
 
-export const COPY_LEAD_APPROVE_ACTION = 'trade.copy_lead_approve' as const;
+const COPY_LEAD_APPROVE_ACTION = 'trade.copy_lead_approve' as const;
 
 export type LeadApplicationStatus = 'pending' | 'awaiting_second' | 'approved' | 'rejected';
 
@@ -169,11 +169,7 @@ interface ApplicationRow {
 const LIST_MAX = 200;
 const NAME_MAX = 80;
 
-export function leadApprovalPayload(input: {
-  applicationId: string;
-  displayName: string;
-  minTrackRecordDays: number;
-}): Record<string, unknown> {
+function leadApprovalPayload(input: { applicationId: string; displayName: string; minTrackRecordDays: number }): Record<string, unknown> {
   return {
     actionType: COPY_LEAD_APPROVE_ACTION,
     applicationId: input.applicationId,

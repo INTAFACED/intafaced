@@ -10,7 +10,7 @@ name: CI review
 # OWNER 154 (a); and the PASS comment came from the one login every agent shares.)
 #
 # Nothing here checks out, builds or runs code from the pull request: ci-review.mjs reads its diff through the compare
-# API at the event's base and head shas. The review key lives only in the `ci-review` environment, whose deployment
+# API from the head to the base branch's tip when the job runs (the event's base sha can be stale, #15497). The review key lives only in the `ci-review` environment, whose deployment
 # branch rule allows main alone, so only this default-branch workflow can read it; a pull request from a fork gets no
 # run (the key is never spent on one), so such a change can't be sealed and a member re-opens it from a branch here.
 #

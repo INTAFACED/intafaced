@@ -1,7 +1,7 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { appealSchema, appealsMineSchema, appealSubmitInputSchema, appealSubmitSignedOutInputSchema } from './identity-appeals.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_ACCOUNT_APPEAL_MINE = defineProcedure({
   ...base,
@@ -9,10 +9,7 @@ export const IDENTITY_ACCOUNT_APPEAL_MINE = defineProcedure({
   kind: 'query',
   path: 'accountAppeal.mine',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: appealsMineSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_ACCOUNT_APPEAL_SUBMIT = defineProcedure({
@@ -21,7 +18,6 @@ export const IDENTITY_ACCOUNT_APPEAL_SUBMIT = defineProcedure({
   kind: 'mutation',
   path: 'accountAppeal.submit',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: appealSubmitInputSchema,
   output: appealSchema,
   samples: [
@@ -36,7 +32,6 @@ export const IDENTITY_ACCOUNT_APPEAL_SUBMIT_SIGNED_OUT = defineProcedure({
   kind: 'mutation',
   path: 'accountAppeal.submitSignedOut',
   access: { caller: 'public' },
-  refusals: {},
   input: appealSubmitSignedOutInputSchema,
   output: appealSchema,
   samples: [

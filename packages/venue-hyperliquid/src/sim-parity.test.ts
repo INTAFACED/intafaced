@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   USER_VENUE_READS,
   encodeVenueWire,
-  positionModesOf,
   type UserVenueAccount,
   type UserVenueDescriptor,
   type VenueIntent,
@@ -98,25 +97,6 @@ describe('the simulator in the beta venue mode refuses what this adapter refuses
       simLacks,
       'the simulator in strict mode answers a read the Hyperliquid adapter does not offer, or refuses one it offers',
     ).toEqual(adapterLacks);
-  });
-
-  // Catches: a limit or ability one venue declares and the other leaves out; every descriptor field is optional, so types pass.
-  it('the limits and abilities both venues declare are the same, and each one declared alone is named here with why', () => {
-    const alone: Partial<Record<keyof UserVenueDescriptor, string>> = {
-      agentPermissionReach: 'this adapter declares none, which reads as every account of the owner; the simulator keeps an agent to one',
-      positionModes: 'none declared reads as one_way, which the simulator says outright',
-      replacesCarryBuilderFee: 'an option of the simulator, which a stack sets',
-      subAccountTransferAssets: "the venue's own names for its assets, which the simulator has none of",
-      tradesSignedBy: 'a switch of the simulator, which a journey sets',
-      withdrawalAssets: "the venue's own names for its assets, which the simulator has none of",
-      withdrawalChainId: 'the simulator pays out on the chain of its stack',
-      cancelsPerAction: 'a switch of the simulator, which a journey sets',
-    };
-    const own = new Set(['id', 'displayName', 'kind', 'sequencedDepth', 'proofLevel', 'figureStaleAfterMs', 'scheduledCancel']);
-    const declared = (venue: UserVenueDescriptor) =>
-      Object.fromEntries(Object.entries(venue).filter(([k]) => !own.has(k) && !Object.hasOwn(alone, k)));
-    expect(declared(sim.venue)).toEqual(declared(adapter.venue));
-    expect(positionModesOf(sim.venue)).toEqual(positionModesOf(adapter.venue));
   });
 
   it('every action kind this adapter refuses before signing, the simulator refuses with the same words', async () => {

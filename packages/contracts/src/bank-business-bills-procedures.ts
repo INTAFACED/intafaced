@@ -8,7 +8,7 @@ import {
 } from './bank-business-bills.js';
 import { accountInput, amountString, billInput, day, MAX_SPLIT_LINES, stepUpApprovalField, fileBase64 } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_BUSINESS_BILLS_LIST = defineProcedure({
   ...base,
@@ -16,7 +16,6 @@ export const BANK_BUSINESS_BILLS_LIST = defineProcedure({
   kind: 'query',
   path: 'businessBills.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: z.array(businessBillSchema),
   samples: [
@@ -31,7 +30,6 @@ export const BANK_BUSINESS_BILLS_SETTINGS = defineProcedure({
   kind: 'query',
   path: 'businessBills.settings',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: accountInput,
   output: businessBillSettingsSchema,
   samples: [
@@ -46,7 +44,6 @@ export const BANK_BUSINESS_BILLS_GET = defineProcedure({
   kind: 'query',
   path: 'businessBills.get',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: billInput,
   output: businessBillSchema,
   samples: [
@@ -61,7 +58,6 @@ export const BANK_BUSINESS_BILLS_SET_VENDOR = defineProcedure({
   kind: 'mutation',
   path: 'businessBills.setVendor',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId: z.string().guid(), name: z.string().min(1).max(128), cap: amountString }).strict(),
   output: businessBillVendorSchema,
   samples: [
@@ -76,7 +72,6 @@ export const BANK_BUSINESS_BILLS_SET_LIMITS = defineProcedure({
   kind: 'mutation',
   path: 'businessBills.setLimits',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId: z.string().guid(),
@@ -98,7 +93,6 @@ export const BANK_BUSINESS_BILLS_CLEAR_DUPLICATE = defineProcedure({
   kind: 'mutation',
   path: 'businessBills.clearDuplicate',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: billInput,
   output: businessBillSchema,
   samples: [
@@ -113,7 +107,6 @@ export const BANK_BUSINESS_BILLS_REVIEW = defineProcedure({
   kind: 'mutation',
   path: 'businessBills.review',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       billId: z.string().guid(),
@@ -145,7 +138,6 @@ export const BANK_BUSINESS_BILLS_SUBMIT = defineProcedure({
   kind: 'mutation',
   path: 'businessBills.submit',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: billInput,
   output: businessBillSchema,
   samples: [
@@ -160,7 +152,6 @@ export const BANK_BUSINESS_BILLS_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'businessBills.approve',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: billInput,
   output: businessBillSchema,
   samples: [
@@ -175,7 +166,6 @@ export const BANK_BUSINESS_BILLS_PAY = defineProcedure({
   kind: 'mutation',
   path: 'businessBills.pay',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       billId: z.string().guid(),
@@ -206,7 +196,6 @@ export const BANK_BUSINESS_BILLS_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'businessBills.cancel',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ paymentId: z.string().guid() }).strict(),
   output: businessBillSchema,
   samples: [
@@ -221,7 +210,6 @@ export const BANK_BUSINESS_BILLS_RESEND = defineProcedure({
   kind: 'mutation',
   path: 'businessBills.resend',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ paymentId: z.string().guid() }).strict(),
   output: businessBillSchema,
   samples: [
@@ -236,7 +224,6 @@ export const BANK_BUSINESS_BILLS_UPLOAD = defineProcedure({
   kind: 'mutation',
   path: 'businessBills.upload',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       accountId: z.string().guid(),

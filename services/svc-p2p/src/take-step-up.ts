@@ -4,8 +4,8 @@ import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up
 import type { Sql } from 'postgres';
 import { ActionApprovalConsumeError, type ActionApprovalConsumer } from './action-approval-consume.js';
 
-export const TAKE_STEP_UP_SCOPE = 'p2p.step_up.trades.take' as const;
-export const TAKE_STEP_UP_WINDOW_SECONDS = 600;
+const TAKE_STEP_UP_SCOPE = 'p2p.step_up.trades.take' as const;
+const TAKE_STEP_UP_WINDOW_SECONDS = 600;
 
 export type TakeStepUpCode = 'auth.step_up_required' | 'auth.step_up_expired' | 'auth.step_up_failed' | 'p2p.step_up_unverifiable';
 
@@ -38,7 +38,7 @@ export interface TakeStepUp {
   window(caller: TakeStepUpCaller): Promise<{ readonly confirmedUntil: Date | null }>;
 }
 
-export function takeStepUpPayloadHash(userId: string, take: TakeStepUpFields): string {
+function takeStepUpPayloadHash(userId: string, take: TakeStepUpFields): string {
   return customerStepUpPayloadHash(TAKE_STEP_UP_SCOPE, {
     actor: userId,
     offerId: take.offerId,

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_LOANS_OPEN = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const BANK_LOANS_OPEN = defineProcedure({
   kind: 'mutation',
   path: 'loans.open',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     loanId: z.string().guid(),
     productId: z.string().guid(),
@@ -39,7 +38,6 @@ export const BANK_LOANS_REPAY = defineProcedure({
   kind: 'mutation',
   path: 'loans.repay',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ loanId: z.string().guid(), amount: amountString, eventId: z.string().guid() }),
   output: z.object({
     ledgerTxId: z.string(),
@@ -64,7 +62,6 @@ export const BANK_LOANS_ADD_COLLATERAL = defineProcedure({
   kind: 'mutation',
   path: 'loans.addCollateral',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ loanId: z.string().guid(), eventId: z.string().guid(), amount: amountString }),
   output: z.object({ ledgerTxId: z.string(), sequence: z.number().int() }),
   samples: [
@@ -82,7 +79,6 @@ export const BANK_LOANS_RELEASE_EXCESS = defineProcedure({
   kind: 'mutation',
   path: 'loans.releaseExcess',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ loanId: z.string().guid(), eventId: z.string().guid(), amount: amountString }),
   output: z.object({ ledgerTxId: z.string(), sequence: z.number().int() }),
   samples: [
@@ -100,7 +96,6 @@ export const BANK_LOANS_CLOSE = defineProcedure({
   kind: 'mutation',
   path: 'loans.close',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ loanId: z.string().guid() }),
   output: z.object({ released: amountString, ledgerTxId: z.string().nullable() }),
   samples: [
