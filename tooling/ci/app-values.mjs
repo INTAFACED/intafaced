@@ -374,7 +374,12 @@ function baseOf(root, argv) {
   if (i >= 0) return argv[i + 1];
   const g = (args) => {
     try {
-      return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      return execFileSync('git', args, {
+        cwd: root,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        maxBuffer: 256 * 1024 * 1024,
+      }).trim();
     } catch {
       return null;
     }
