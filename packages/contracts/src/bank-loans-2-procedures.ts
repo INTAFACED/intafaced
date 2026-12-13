@@ -4,7 +4,7 @@ import { amountString } from './bank-ops-2-procedures.js';
 import { signedAmountString } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const projectionRow = z
   .object({
@@ -22,7 +22,6 @@ export const BANK_LOANS_QUOTE = defineProcedure({
   kind: 'query',
   path: 'loans.quote',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ productId: z.string().guid(), principal: amountString }).strict(),
   output: z
     .object({
@@ -53,7 +52,6 @@ export const BANK_LOANS_FEES = defineProcedure({
   kind: 'query',
   path: 'loans.fees',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ productId: z.string().guid(), principal: amountString.optional() }).strict(),
   output: z
     .object({
@@ -84,7 +82,6 @@ export const BANK_LOANS_TERMS = defineProcedure({
   kind: 'query',
   path: 'loans.terms',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ loanId: z.string().guid() }).strict(),
   output: z
     .object({
@@ -112,7 +109,6 @@ export const BANK_LOANS_PAYOFF_QUOTE = defineProcedure({
   kind: 'query',
   path: 'loans.payoffQuote',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ loanId: z.string().guid() }).strict(),
   output: z
     .object({
@@ -138,7 +134,6 @@ export const BANK_LOANS_PROJECTION = defineProcedure({
   kind: 'query',
   path: 'loans.projection',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       loanId: z.string().guid(),
@@ -171,7 +166,6 @@ export const BANK_LOANS_INTEREST_ROWS = defineProcedure({
   kind: 'query',
   path: 'loans.interestRows',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ loanId: z.string().guid() }).strict(),
   output: z
     .object({
@@ -198,7 +192,6 @@ export const BANK_LOANS_LEDGER_CHECK = defineProcedure({
   kind: 'query',
   path: 'loans.ledgerCheck',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ loanId: z.string().guid() }).strict(),
   output: z
     .object({
@@ -224,7 +217,6 @@ export const BANK_LOANS_STATEMENT = defineProcedure({
   kind: 'query',
   path: 'loans.statement',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       loanId: z.string().guid(),

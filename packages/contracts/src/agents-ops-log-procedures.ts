@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { actionView, readInput } from './agents-call-schemas.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_OPS_LOG_REASONS = defineProcedure({
   ...base,
@@ -10,10 +10,7 @@ export const AGENTS_OPS_LOG_REASONS = defineProcedure({
   kind: 'query',
   path: 'opsLog.reasons',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.log_read_person_only' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ reasons: z.array(z.string()) }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const AGENTS_OPS_LOG_TRANSCRIPT = defineProcedure({
@@ -22,7 +19,6 @@ export const AGENTS_OPS_LOG_TRANSCRIPT = defineProcedure({
   kind: 'mutation',
   path: 'opsLog.transcript',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.log_read_person_only' },
-  refusals: {},
   input: z.object({
     actionId: z.string().guid(),
     reason: z.string().max(200).optional(),
@@ -51,7 +47,6 @@ export const AGENTS_OPS_LOG_ACTIONS = defineProcedure({
   kind: 'mutation',
   path: 'opsLog.actions',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.log_read_person_only' },
-  refusals: {},
   input: readInput,
   output: z.object({
     items: z.array(actionView),
@@ -73,7 +68,6 @@ export const AGENTS_OPS_LOG_EXPORT = defineProcedure({
   kind: 'mutation',
   path: 'opsLog.export',
   access: { caller: 'scope', scope: 'admin:read', module: 'agents', person: true, ownSession: 'agents.log_read_person_only' },
-  refusals: {},
   input: readInput,
   output: z.object({
     csv: z.string(),

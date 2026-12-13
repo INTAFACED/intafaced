@@ -4,7 +4,7 @@ import { amountString } from './bank-earn-procedures.js';
 import { stepUpApprovalField } from './bank-cards-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const SEND_REVIEW_REASONS = ['amount_over_review_line'] as const;
 
@@ -29,7 +29,6 @@ export const BANK_TRANSFERS_EXECUTIONS = defineProcedure({
   kind: 'query',
   path: 'transfers.executions',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     scheduleId: z.string().guid(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -56,7 +55,6 @@ export const BANK_TRANSFERS_LIST_SCHEDULES = defineProcedure({
   kind: 'query',
   path: 'transfers.listSchedules',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().min(1).max(200).optional(),
@@ -90,7 +88,6 @@ export const BANK_TRANSFERS_QUOTE = defineProcedure({
   kind: 'query',
   path: 'transfers.quote',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ assetId: assetIdSchema.min(1).max(16), amount: amountString }),
   output: z.object({
     assetId: assetIdSchema,
@@ -117,7 +114,6 @@ export const BANK_TRANSFERS_HELD = defineProcedure({
   kind: 'query',
   path: 'transfers.held',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ transferId: z.string().min(8).max(64) }),
   output: heldSendOutput,
   samples: [
@@ -132,7 +128,6 @@ export const BANK_TRANSFERS_SENT = defineProcedure({
   kind: 'query',
   path: 'transfers.sent',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ transferId: z.string().min(8).max(64) }),
   output: z.object({
     transferId: z.string(),
@@ -158,7 +153,6 @@ export const BANK_TRANSFERS_TO_USER = defineProcedure({
   kind: 'mutation',
   path: 'transfers.toUser',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     transferId: z.string().min(8).max(64),
     fromSpaceId: z.string().guid(),
@@ -192,7 +186,6 @@ export const BANK_TRANSFERS_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'transfers.cancel',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ scheduleId: z.string().guid() }),
   output: z.object({ cancelled: z.literal(true) }),
   samples: [
@@ -207,7 +200,6 @@ export const BANK_TRANSFERS_RESUME = defineProcedure({
   kind: 'mutation',
   path: 'transfers.resume',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ scheduleId: z.string().guid() }),
   output: z.object({
     status: z.string(),
@@ -226,7 +218,6 @@ export const BANK_TRANSFERS_PAUSE = defineProcedure({
   kind: 'mutation',
   path: 'transfers.pause',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ scheduleId: z.string().guid() }),
   output: z.object({ status: z.string(), nextRunAt: z.string() }),
   samples: [

@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { profileField } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const assetId = z
   .string()
@@ -18,7 +18,6 @@ export const BANK_CURRENCIES_ADD = defineProcedure({
   kind: 'mutation',
   path: 'currencies.add',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ assetId, profile: profileField }).strict(),
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: currency,

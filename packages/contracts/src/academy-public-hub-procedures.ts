@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { academyPublicHubSchema } from './academy-catalogue.js';
 
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
@@ -16,7 +16,5 @@ export const ACADEMY_PUBLIC_HUB = defineProcedure({
     'academy.slug_reserved': 'BAD_REQUEST',
     'academy.window_invalid': 'BAD_REQUEST',
   },
-  input: NO_INPUT,
   output: academyPublicHubSchema,
-  samples: [{ verdict: 'accept' }],
 });
