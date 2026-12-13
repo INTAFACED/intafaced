@@ -65,7 +65,7 @@
 <div data-system="app" class="app-shell app-scope" aria-label="Bitcoin price">
 <div class="app-grid">
 <div class="app-c8">
-<section data-testid="coin-price-card" class="app-panel app-heropanel coin-hero" aria-label="Bitcoin price">
+<section data-testid="coin-price-card" class="app-panel app-heropanel app-heropanel--open coin-hero" aria-label="Bitcoin price">
 <div class="app-balance" data-testid="coin-price-card__figure">
 <div class="coin-head" data-testid="coin-head">
 <span class="app-coin app-coin--l" data-asset="BTC" aria-hidden="true">
@@ -119,26 +119,32 @@
 </svg>Trade on the desk</a>
 </div>
 <div class="coin-day" data-testid="coin-stats">
-<dl class="app-figs" aria-label="The past 24 hours" data-count="3">
-<div>
-<dt>24 h high</dt>
-<dd class="app-num">
+<div class="app-bento app-bento--3" role="group" aria-label="The past 24 hours">
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">24 h high</span>
+</span>
+<span class="app-bento__value app-num">
 <span data-testid="stat-high">67,812.40</span>
-</dd>
+</span>
 </div>
-<div>
-<dt>24 h low</dt>
-<dd class="app-num">
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">24 h low</span>
+</span>
+<span class="app-bento__value app-num">
 <span data-testid="stat-low">66,000.00</span>
-</dd>
+</span>
 </div>
-<div>
-<dt>24 h volume</dt>
-<dd class="app-num">
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">24 h volume</span>
+</span>
+<span class="app-bento__value app-num">
 <span data-testid="stat-volume">—</span>
-</dd>
+</span>
 </div>
-</dl>
+</div>
 </div>
 <div class="app-chartwrap app-chartwrap--axis app-bleed" data-testid="chart-area">
 <div class="coin-chart coin-chart--axis" data-testid="coin-chart">
