@@ -66,14 +66,14 @@ jobs:
           BEFORE: ${{ inputs.before }}
         run: |
           if [ -n "$BEFORE" ]; then sha=$(git rev-parse --verify "${BEFORE}^{commit}"); else sha=$(git rev-parse HEAD^1); fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          { echo "sha=$sha"; echo "key=look-dist-before-$RUNNER_OS-$sha"; } >> "$GITHUB_OUTPUT"
       - name: Restore cached Customer app build at the base
         id: dist-cache
         if: matrix.side == 'before'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/customer/dist
-          key: look-dist-before-${{ runner.os }}-${{ steps.base-sha.outputs.sha }}
+          key: ${{ steps.base-sha.outputs.key }}
       # From a worktree of the commit this run is for (the merge commit, or by hand the branch it was started on: an `after`
       # replayed by hand may predate the script), since it checks out each base it builds in this checkout.
       - name: Take the base builder from this run's commit
@@ -128,7 +128,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/customer/dist
-          key: look-dist-before-${{ runner.os }}-${{ steps.base-sha.outputs.sha }}
+          key: ${{ steps.base-sha.outputs.key }}
       - run: pnpm install --frozen-lockfile
         if: matrix.side != 'before'
         continue-on-error: ${{ matrix.side == 'parent' }}
