@@ -5,7 +5,7 @@
     {
       "id": "order-hold-lifecycle",
       "module": "OrderHoldLifecycle",
-      "file": "models/OrderHoldLifecycle.tla",
+      "file": "services/svc-trade/model/OrderHoldLifecycle.tla",
       "chart": "charts/OrderHoldLifecycle.mmd",
       "covers": [
         "services/svc-trade/src/spot/trade-service/holds.ts",
@@ -25,7 +25,7 @@
     {
       "id": "withdrawal-approval-step-up",
       "module": "WithdrawalApprovalStepUp",
-      "file": "models/WithdrawalApprovalStepUp.tla",
+      "file": "services/svc-pay/model/WithdrawalApprovalStepUp.tla",
       "chart": "charts/WithdrawalApprovalStepUp.mmd",
       "covers": [
         "services/svc-pay/src/approval-bindings.ts",
@@ -51,7 +51,7 @@
     {
       "id": "session-api-key-revocation",
       "module": "SessionApiKeyRevocation",
-      "file": "models/SessionApiKeyRevocation.tla",
+      "file": "services/svc-identity/model/SessionApiKeyRevocation.tla",
       "chart": "charts/SessionApiKeyRevocation.mmd",
       "covers": [
         "services/svc-identity/src/router.ts",
@@ -75,7 +75,7 @@
     {
       "id": "ws-reconnect-gap-replay",
       "module": "WsReconnectGapReplay",
-      "file": "models/WsReconnectGapReplay.tla",
+      "file": "services/svc-ws/model/WsReconnectGapReplay.tla",
       "chart": "charts/WsReconnectGapReplay.mmd",
       "covers": [
         "services/svc-ws/src/private/hub.ts",
@@ -94,7 +94,7 @@
     {
       "id": "p2p-escrow-lifecycle",
       "module": "P2pEscrowLifecycle",
-      "file": "models/P2pEscrowLifecycle.tla",
+      "file": "services/svc-p2p/model/P2pEscrowLifecycle.tla",
       "chart": "charts/P2pEscrowLifecycle.mmd",
       "covers": ["services/svc-p2p/src/p2p-service.ts"],
       "invariants": ["EscrowConservation", "NoDoubleReleaseOrRefund", "NoFundsStrandedAtTerminal", "NoCancelAfterFiatSent"],

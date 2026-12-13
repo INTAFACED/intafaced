@@ -7,7 +7,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const MANIFEST_PATH = path.join(HERE, 'models', 'manifest.json');
+const REPO_ROOT = path.resolve(HERE, '..', '..');
+const MANIFEST_PATH = path.join(HERE, 'manifest.json');
 
 export function loadManifest(manifestPath = MANIFEST_PATH) {
   return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -166,7 +167,7 @@ async function main() {
   const results = [];
   let failed = false;
   for (const model of models) {
-    const tlaPath = path.join(HERE, model.file);
+    const tlaPath = path.join(REPO_ROOT, model.file);
     const cleanStart = Date.now();
     const clean = runTlcOnce({
       runner,

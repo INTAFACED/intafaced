@@ -13,7 +13,7 @@ test('formal manifest names all 5 TLA+ state machines, their Mermaid charts, and
   const manifest = loadManifest();
   assert.equal(manifest.models.length, 5);
   for (const model of manifest.models) {
-    const tlaPath = path.join(HERE, model.file);
+    const tlaPath = path.join(REPO_ROOT, model.file);
     const chartPath = path.join(HERE, model.chart);
     assert.ok(fs.existsSync(tlaPath), `missing TLA+ model: ${model.file}`);
     assert.ok(fs.existsSync(chartPath), `missing Mermaid statechart: ${model.chart}`);
