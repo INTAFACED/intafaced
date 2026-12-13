@@ -6,7 +6,7 @@ import { useResource } from '../../../shared/resource';
 import { useDebouncedValue } from '../../../shared/use-debounced';
 import { APP_CHAIN_ID, WalletProvider } from '../../protocol';
 import { useSession } from '../../session';
-import { useVenueMode, type VenueUp } from '../../trade';
+import { useVenueMode, VenueReconnecting, type VenueMode, type VenueUp } from '../../trade';
 import { AppFrame } from './activity-app';
 import { ActivityBoard, type BoardRead } from './ActivityBoard';
 import { ActivityView } from './ActivityViews';
@@ -48,7 +48,7 @@ export default function Activity({ search }: { search: string }) {
             view ? (
               <ActivityView view={view} search={search} status={status} />
             ) : venue.mode === 'checking' ? (
-              <Reading />
+              <Reading mode={venue} />
             ) : status ? (
               <VenueActivity {...page} status={status} />
             ) : (
@@ -61,7 +61,7 @@ export default function Activity({ search }: { search: string }) {
   );
 }
 
-function Reading() {
+function Reading({ mode }: { mode: VenueMode }) {
   const { t } = activityPageCopy.useCopy();
   return (
     <>
@@ -70,6 +70,7 @@ function Reading() {
         <div className="app-panel__head">
           <h2 className="app-head">{t('All activity')}</h2>
         </div>
+        <VenueReconnecting mode={mode} />
         <Skel rows={8} label={t('Reading')} />
       </section>
     </>
