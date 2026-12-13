@@ -57,7 +57,7 @@ const draft = {
   createdAt: AT,
 };
 const template = { id: 'fees', name: 'Fees', body: 'What it costs.', revision: 1, retired: false, updatedAt: AT };
-const channels = { email: null, phone: null, chatHours: 'Mon to Fri, 09:00 to 17:00 UTC', revision: 1, updatedAt: AT };
+const channels = { email: null, phone: null, chatHours: 'Mon to Fri, 09:00 to 17:00 UTC', replyTime: null, revision: 1, updatedAt: AT };
 const file = {
   id: FILE,
   ticketId: TICKET,

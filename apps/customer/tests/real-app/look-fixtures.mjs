@@ -253,6 +253,15 @@ export const TRPC = {
   // support and the status page: what Help reads
   ...helpCalls(owner),
   ...helpArticleCalls(helpCalls(owner)),
+  // Help's "Ask a person" row: a TEST reply time, as the drawing shows it. No support email or phone is set, so neither row shows.
+  'support:contactChannels': () => ({
+    email: null,
+    phone: null,
+    chatHours: null,
+    replyTime: 'Replies in about 2 hours',
+    revision: 1,
+    updatedAt: '2026-12-13T00:00:00.000Z',
+  }),
   // notify: the screen tests' TEST inbox, owned by the TEST account, with email set up and confirmed and no number for texts yet (/notifications).
   'notify:notify.inboxPolicy': () => inboxPolicy,
   'notify:notify.unreadCount': () => ({ count: notifyInbox().filter((item) => !item.readAt).length }),
