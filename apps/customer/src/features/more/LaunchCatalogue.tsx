@@ -4,6 +4,7 @@ import { navigate } from '../../app/location';
 import { useResource, type Resource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { Button, Select, Tag, Text } from '@intafaced/ui/lit';
 import { CatalogueTemplate, FirstState } from '@intafaced/ui/lit/templates';
 import { Rocket } from 'lucide-react';
@@ -39,7 +40,8 @@ function useT(): T {
 }
 
 function When({ at }: { at: string }) {
-  return <time dateTime={at}>{`${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`}</time>;
+  const { timeZone } = usePreferences();
+  return <time dateTime={at}>{stamp(at, timeZone)}</time>;
 }
 
 function refusalWords(failure: Refusal, t: T): string {

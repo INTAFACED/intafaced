@@ -1,6 +1,6 @@
 import type { ApiResult } from '../../../shared/api';
 import type { ChatMessage, ChatPage, ChatSent, Contacts } from '../schemas';
-import { localeDateTime, localeTime } from '@intafaced/i18n/display';
+import { clockTime, dayIn, stamp } from '../../../shared/time';
 
 export type ServiceFailure =
   | 'signIn'
@@ -90,13 +90,10 @@ function firstUnreadId(messages: readonly ChatMessage[], viewer: string | null, 
   return null;
 }
 
-export function chatTime(iso: string, locale: string, now: number): string {
+export function chatTime(iso: string, _locale: string, now: number): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
-  const sameDay = new Date(now).toDateString() === date.toDateString();
-  return sameDay
-    ? localeTime(date, { hour: '2-digit', minute: '2-digit' }, locale)
-    : localeDateTime(date, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }, locale);
+  return dayIn(now) === dayIn(date) ? clockTime(date) : stamp(date, undefined, now);
 }
 
 const POLL_ACTIVE_MS = 5_000;

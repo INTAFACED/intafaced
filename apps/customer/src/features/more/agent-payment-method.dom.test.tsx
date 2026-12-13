@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
+import { stamp } from '../../shared/time';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,7 +66,7 @@ describe('the Refusal of a run paid from a wallet (J-agents-02 #4)', () => {
     const alert = host.querySelector('[role="alert"]')!;
     expect(alert.textContent).toContain('Wallet 0x0000…11ce holds 0 TESTUSD, as TEST chain 84532, block 1234 reported it at');
     expect(alert.textContent).toContain('worst case of 0.010245 USDT');
-    expect(alert.textContent).toContain(new Date(figure.asOf).toLocaleString());
+    expect(alert.textContent).toContain(stamp(figure.asOf));
     expect(alert.textContent).toContain('worst case of 0.010245 USDT');
     expect(alert.getAttribute('title')).toBe(WALLET);
     expect(alert.getAttribute('data-block')).toBe('1234');
@@ -108,7 +109,7 @@ describe('the Refusal of a run paid from a wallet (J-agents-02 #4)', () => {
     expect(alert.textContent).toContain(
       'Your payment method at TEST partner bank has 0.005 USDT available, as TEST partner bank reported it at',
     );
-    expect(alert.textContent).toContain(new Date(asOf).toLocaleString());
+    expect(alert.textContent).toContain(stamp(asOf));
     expect(alert.textContent).toContain('worst case of 0.012 USDT');
     expect(alert.getAttribute('data-as-of')).toBe(asOf);
     expect(alert.querySelector('code')?.textContent).toBe('agents.funds_insufficient');

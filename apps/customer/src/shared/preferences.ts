@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { UI_ACTIVE_PROFILE_PATTERN, UI_DISPLAY_CURRENCIES } from '@intafaced/contracts/ui-view-preferences';
-import { dateTimeFormatter, setDisplayLocale } from '@intafaced/i18n/display';
+import { setDisplayLocale } from '@intafaced/i18n/display';
 import { canonicalUiLocale } from './locale';
+import { setShownZone, validTimeZone } from './time';
 
 const fields = z.object({
   theme: z.enum(['dark', 'light', 'system']).default('dark'),
@@ -31,13 +32,10 @@ const fields = z.object({
     .max(100)
     .default('America/New_York')
     .transform((value, context) => {
-      try {
-        if (!/^[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)*$/.test(value.trim())) throw new Error();
-        return dateTimeFormatter({ timeZone: value.trim() }, 'en').resolvedOptions().timeZone;
-      } catch {
-        context.addIssue({ code: z.ZodIssueCode.custom, message: 'Unsupported time zone' });
-        return z.NEVER;
-      }
+      const zone = /^[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)*$/.test(value.trim()) ? validTimeZone(value) : null;
+      if (zone !== null) return zone;
+      context.addIssue({ code: z.ZodIssueCode.custom, message: 'Unsupported time zone' });
+      return z.NEVER;
     }),
   showOrders: z.boolean().default(true),
   showFills: z.boolean().default(false),
@@ -64,6 +62,7 @@ try {
   }
 } catch {}
 setDisplayLocale(snapshot.language);
+setShownZone(snapshot.timeZone);
 const listeners = new Set<() => void>();
 let dailyEpoch = 0;
 let preferenceObservation = 0;
@@ -127,6 +126,7 @@ if (typeof window !== 'undefined') {
     }
     snapshot = next;
     setDisplayLocale(snapshot.language);
+    setShownZone(snapshot.timeZone);
     notifyChanges();
   });
 }
@@ -135,6 +135,7 @@ export function savePreferences(patch: Partial<Preferences>): PreferencePersiste
   snapshot = schema.parse({ ...snapshot, ...patch, ...(patch.timeZone !== undefined ? { timeZoneChosen: true } : {}) });
   observeDaily(snapshot);
   setDisplayLocale(snapshot.language);
+  setShownZone(snapshot.timeZone);
   let persistence: PreferencePersistence = 'visit';
   try {
     const raw = JSON.stringify(snapshot);

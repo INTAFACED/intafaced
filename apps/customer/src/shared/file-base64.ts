@@ -1,3 +1,5 @@
+import { dayIn } from './time';
+
 export function base64Of(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -10,6 +12,5 @@ export function base64Of(file: Blob): Promise<string> {
 export const kib = (bytes: number) => Math.ceil(bytes / 1024);
 
 export function localToday(now = new Date()): string {
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 10);
+  return dayIn(now, 'device');
 }

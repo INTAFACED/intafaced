@@ -1,5 +1,5 @@
 import { dec } from '../buy/trade-math';
-import { localeTime } from '@intafaced/i18n/display';
+import { clockTime, type Zone } from '../../../../shared/time';
 
 export interface BreakdownQuote {
   inAmount?: string | null;
@@ -31,14 +31,10 @@ export function canAccept(quote: BreakdownQuote | null | undefined): boolean {
   return blankParts(quote).length === 0;
 }
 
-export function validUntilClock(expiresAt: string, options: { timeZone?: string; locale?: string } = {}): string | null {
+export function validUntilClock(expiresAt: string, zone?: Zone): string | null {
   const ms = Date.parse(expiresAt);
   if (!Number.isFinite(ms)) return null;
-  return localeTime(
-    new Date(ms),
-    { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: options.timeZone },
-    options.locale,
-  );
+  return clockTime(ms, zone, { seconds: true });
 }
 
 export function holdProgress(secondsLeft: number | null, holdLengthMs: number): { now: number; max: number } {

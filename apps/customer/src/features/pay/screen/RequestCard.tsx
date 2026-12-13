@@ -26,7 +26,8 @@ import { absoluteLink, canShare, copyText, shareLink } from './share';
 import { QrCode } from './QrCode';
 import type { IdentityState } from './identity-state';
 import { AskAPerson, RequestLists } from './ServerRequests';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { keyOf } from '../../../shared/object-key';
 import { useReadFor } from '../../../shared/read-for';
 
@@ -92,7 +93,8 @@ export function RequestCard({ identity }: { identity: IdentityState }) {
 }
 
 function CreateRequest({ userId, payeeId, assets }: { userId: string; payeeId: string; assets: string[] }) {
-  const { t, requestedLocale } = personalCopy.useCopy();
+  const { t } = personalCopy.useCopy();
+  const { timeZone } = usePreferences();
   const toast = useToast();
   const [asset, setAsset] = useState(assets[0] ?? '');
   const [amount, setAmount] = useState('');
@@ -131,7 +133,7 @@ function CreateRequest({ userId, payeeId, assets }: { userId: string; payeeId: s
     const result = await shareLink(absoluteLink(entry.path), t('shareTitle'));
     if (result === 'failed') await copy(entry);
   }
-  const when = (iso: string) => localeDateTime(new Date(iso), undefined, requestedLocale);
+  const when = (iso: string) => stamp(iso, timeZone);
 
   return (
     <>

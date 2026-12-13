@@ -13,7 +13,8 @@ import { failed, type Failure, type WriteGuard } from './guard';
 import { Badge, EmptyState, KeyValue, type BadgeTone } from './kit';
 import { InfoNote, RefusalNote } from './parts';
 import { roomRefusal } from './refusals';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 export type Algo = ProcedureOutput<typeof TRADE_ALGO_GET>;
 export type Progress = z.infer<typeof algoProgressSchema>;
@@ -93,6 +94,7 @@ export function BotDetail({
   guard: WriteGuard;
   onChanged: () => void;
 }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const [asking, setAsking] = useState<BotAction | null>(null);
   const send = (action: BotAction) => {
@@ -139,8 +141,8 @@ export function BotDetail({
             { label: t('Slices placed'), value: `${progress?.childrenEmitted ?? algo.childrenEmitted} of ${algo.slicesPlanned}` },
             { label: t('Slices missed'), value: String(progress?.missesRecorded ?? algo.missesRecorded) },
             { label: t('Next slice number'), value: String((progress?.nextSliceIndex ?? algo.nextSliceIndex) + 1) },
-            { label: t('Expected to finish'), value: localeDateTime(new Date(algo.projectedEndsAt)) },
-            { label: t('Started'), value: localeDateTime(new Date(algo.createdAt)) },
+            { label: t('Expected to finish'), value: stamp(algo.projectedEndsAt, timeZone) },
+            { label: t('Started'), value: stamp(algo.createdAt, timeZone) },
           ]}
         />
         <h3 className="cb-h3">{t('Risk limits')}</h3>

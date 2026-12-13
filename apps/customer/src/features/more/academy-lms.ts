@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AcademyCurriculumSummary } from '@intafaced/contracts/academy-catalogue';
 import type { AcademyCertDefinition, AcademyCertProgress } from '@intafaced/contracts/academy-learner-procedures';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { dayDate, stamp } from '../../shared/time';
 
 export const academyPaths = ['foundations', 'markets', 'builder', 'sovereign'] as const;
 export type AcademyPath = (typeof academyPaths)[number];
@@ -280,24 +280,12 @@ export function issueWait(delayMinutes: number): { unit: 'waitDays' | 'waitHours
   return { unit: 'waitMinutes', n: delayMinutes };
 }
 
-export function formatDay(iso: string, locale: string): string {
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) return iso;
-  try {
-    return dateTimeFormatter({ dateStyle: 'long', timeZone: 'UTC' }, locale).format(date);
-  } catch {
-    return iso.slice(0, 10);
-  }
+export function formatDay(iso: string, _locale?: string): string {
+  return Number.isFinite(new Date(iso).getTime()) ? dayDate(iso) : iso;
 }
 
-export function formatMoment(iso: string, locale: string): string {
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) return iso;
-  try {
-    return dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, locale).format(date) + ' UTC';
-  } catch {
-    return iso.slice(0, 16).replace('T', ' ') + ' UTC';
-  }
+export function formatMoment(iso: string, _locale?: string): string {
+  return Number.isFinite(new Date(iso).getTime()) ? stamp(iso) : iso;
 }
 
 export const lessonHrefFor = (slug: string, certId?: string, path?: string) => {

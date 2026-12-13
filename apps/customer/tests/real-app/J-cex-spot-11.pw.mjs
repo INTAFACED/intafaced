@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { shownStamp } from './clock.mjs';
 import { api, fromUnits, journeyState, restartService, restartWithSetting, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -686,14 +687,7 @@ test(`${J} #10 opens Recent conversions: the conversion with paid and received a
     await shows(row.locator('[data-cell="paid"]'), 'USDC', got.paid);
     await shows(row.locator('[data-cell="received"]'), base, got.received);
     // Its time: the venue's last fill, in the trader's own clock.
-    const ownClock = await page.evaluate(
-      (ms) => {
-        const at = new Date(ms);
-        const clock = [at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
-        return `${at.getDate()} ${at.toLocaleString('en-GB', { month: 'short' })}, ${clock}`;
-      },
-      Math.max(...fills.map((f) => Date.parse(f.filledAt))),
-    );
+    const ownClock = await shownStamp(page, Math.max(...fills.map((f) => Date.parse(f.filledAt))));
     await expect(row.locator('[data-cell="time"]')).toHaveText(ownClock);
   }
   // Never the quotes that were not taken (#3's and #4's).

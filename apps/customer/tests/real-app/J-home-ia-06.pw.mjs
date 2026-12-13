@@ -14,6 +14,7 @@ import { expectServiceOff } from './service-off.mjs';
 import { api, ORIGIN, restartWith, tool } from './stack.mjs';
 import { answerAfterNavigation, answersAfterNavigation } from './navigation.mjs';
 import { openSecurity } from './security-room.mjs';
+import { DAY, utcDay } from './clock.mjs';
 
 // J-home-ia-06, in the running app (docs/roadmap/journeys.json): I see announcements and maintenance on Home. Tests titled
 // "J-home-ia-06 #<n>" prove a whole step. The stack's two TEST founders draft and publish through the notice board's own
@@ -110,16 +111,20 @@ async function withNotifyStopped(run) {
   if (failure) throw failure;
 }
 
-/** "23 Oct, 05:00", as Home words an end time in the browser's own zone (UTC here). */
-const dayTime = (iso) =>
-  new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
-  }).format(Date.parse(iso));
+/** "Today, 05:00" or "23 Oct, 05:00", as Home words an end time in the browser's own zone (UTC here). */
+const dayTime = (iso) => {
+  const at = Date.parse(iso);
+  const now = Date.now();
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(at);
+  if (utcDay(at) === utcDay(now)) return `Today, ${time}`;
+  if (utcDay(at) === utcDay(now - DAY)) return `Yesterday, ${time}`;
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+      .formatToParts(at)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.day} ${p.month}${p.year === String(new Date(now).getUTCFullYear()) ? '' : ` ${p.year}`}, ${time}`;
+};
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout((NOTICE_DRAIN_MINUTES + 2) * 60_000);

@@ -34,7 +34,6 @@ import {
   type ActionResult,
 } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
-import { zoneName } from './time';
 import { spotVenueCopy } from './venue-copy';
 import { useSupportedAssets } from '../../../money';
 import {
@@ -48,7 +47,7 @@ import {
   type ListedPlaces,
 } from './venue-desk';
 import { DeskSessionLine } from '../../venue/VenueSession';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
 
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
 
@@ -78,16 +77,7 @@ function ListedRefusal({ listed, asset, action }: { listed: ListedPlaces | 'load
 
 export function useClock(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  return (iso: string) => {
-    try {
-      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
-        new Date(iso),
-      );
-      return timeZone === 'device' ? text : `${text} ${timeZone}`;
-    } catch {
-      return iso;
-    }
-  };
+  return (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
 }
 
 export function flattenSplit(free: string, lot: string): { sell: string; left: string } | null {

@@ -1,11 +1,11 @@
-import { useMemo } from 'react';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 import { type StaffAccessRow } from '@intafaced/contracts/staff-access';
 import { defineCopy } from '../../shared/i18n';
 import { useResource } from '../../shared/resource';
 import { Button, Failure, Loading } from './security-parts';
 import { useSession } from '../session';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 const copy = defineCopy('staff-access', {
   title: 'Staff access',
@@ -40,15 +40,12 @@ function kindWords(t: T, kind: string): string {
 }
 
 export function StaffAccessPart() {
-  const { t, requestedLocale } = copy.useCopy();
+  const { t } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const { resource, reload } = useResource(
     (signal) => api.call(TRADE_STAFF_ACCESS_MINE, { limit: STAFF_ACCESS_ROWS }, { signal }),
     `staff-access:${userId}`,
-  );
-  const when = useMemo(
-    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
-    [requestedLocale],
   );
   const rows: readonly StaffAccessRow[] | null = resource.status === 'ready' ? resource.data.rows : null;
   return (
@@ -73,7 +70,7 @@ export function StaffAccessPart() {
               {rows.map((row) => (
                 <tr key={row.id} data-testid="staff-access-row" data-access-id={row.id} data-kind={row.kind} data-object-id={row.objectId}>
                   <td>
-                    <time dateTime={row.occurredAt}>{`${when.format(new Date(row.occurredAt))} UTC`}</time>
+                    <time dateTime={row.occurredAt}>{stamp(row.occurredAt, timeZone, Date.now(), true)}</time>
                   </td>
                   <td>{kindWords(t, row.kind)}</td>
                   <td data-testid="staff-access-operator">

@@ -1,6 +1,7 @@
 import type { ExportJob, ExportKind } from './schemas';
 import { exportKinds } from './schemas';
 import { portalCopy } from '../../copy';
+import { utcDay } from '../../../../../shared/time';
 
 const kindColumns: Record<ExportKind, readonly string[]> = {
   payments: [
@@ -84,7 +85,7 @@ export function rangeParts(job: { filters: JobFilters }): {
   status: string | null;
   asset: string | null;
 } {
-  const to = job.filters.to ? new Date(Date.parse(job.filters.to) - 1).toISOString().slice(0, 10) : null;
+  const to = job.filters.to ? utcDay(Date.parse(job.filters.to) - 1) : null;
   return { from: job.filters.from?.slice(0, 10) ?? null, to, status: job.filters.status ?? null, asset: job.filters.assetId ?? null };
 }
 

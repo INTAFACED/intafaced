@@ -4,7 +4,8 @@ import { draftId, keys, type AsOf, type VenueAccountSummary } from '../venue-api
 import { useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { CROSS_READ_DEADLINE_MS, crossSwitchRefusal, readCrossPlan, type CrossPlan, type CrossTarget } from './margin-mode';
 import { marginModeCopy } from './margin-mode-copy';
-import { localeTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
 import { percentOf } from '../positions/positions-math';
 
 type T = ReturnType<typeof marginModeCopy.useCopy>['t'];
@@ -30,6 +31,7 @@ export function MarginModePanel({
 }) {
   const { t } = marginModeCopy.useCopy();
   const api = useVenueApi();
+  const { timeZone } = usePreferences();
   const { run } = useVenueActions(owner);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Pick | null>(null);
@@ -92,7 +94,7 @@ export function MarginModePanel({
     <section className="lt-stack" data-testid="margin-mode" aria-label={t('title')}>
       <h3>{t('title')}</h3>
       <p className="lt-hint">
-        {t('source', { venue: venue.name })} · <span data-as-of={summary.asOf}>{localeTime(new Date(summary.asOf))}</span>
+        {t('source', { venue: venue.name })} · <span data-as-of={summary.asOf}>{clockTime(summary.asOf, timeZone, { seconds: true })}</span>
       </p>
       <p data-testid="margin-mode-line" data-value={mode ?? 'unknown'}>
         {mode === undefined ? t('modeUnknown') : t('modeLine', { mode: word })}
@@ -151,6 +153,7 @@ export function MarginModePanel({
 }
 
 function CrossFigures({ t, summary }: { t: T; summary: AsOf<VenueAccountSummary> }) {
+  const { timeZone } = usePreferences();
   const s = summary.value;
   const ratio = s.marginRatio.known ? s.marginRatio.value : null;
   return (
@@ -161,7 +164,7 @@ function CrossFigures({ t, summary }: { t: T; summary: AsOf<VenueAccountSummary>
       <Line name="free" label={t('free')} value={s.free} shown={`${s.free} ${s.asset}`} />
       <div data-line="as-of">
         <dt>{t('asOfLabel')}</dt>
-        <dd data-as-of={summary.asOf}>{localeTime(new Date(summary.asOf))}</dd>
+        <dd data-as-of={summary.asOf}>{clockTime(summary.asOf, timeZone, { seconds: true })}</dd>
       </div>
     </dl>
   );

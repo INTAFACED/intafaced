@@ -40,7 +40,7 @@ import { PriceAlerts } from './PriceAlerts';
 import { utc8DailyStart } from './daily-history';
 import { currentRoute, subscribeRoute } from '../../shared/route-watch';
 import { boxColours } from '../../shared/box-colours';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { stamp } from '../../shared/time';
 
 const printSchema = tradePrintSchema.extend({
   price: tradePrintSchema.shape.price.refine((value) => parseAmount(value) > 0n),
@@ -654,15 +654,7 @@ export function MarketChart({
             layout: { ...appearance.chart.layout, fontFamily: 'Inter', fontSize: 11, attributionLogo: true },
             timeScale: { ...appearance.chart.timeScale, timeVisible: true },
             localization: {
-              timeFormatter: (timestamp: number) =>
-                dateTimeFormatter(
-                  {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-                  },
-                  preferences.language,
-                ).format(new Date(timestamp * 1000)),
+              timeFormatter: (timestamp: number) => stamp(timestamp * 1000, preferences.timeZone),
             },
             crosshair: { mode: 0 },
           });
@@ -1381,15 +1373,7 @@ function SecondaryChart({
             ...appearance.chart,
             timeScale: { ...appearance.chart.timeScale, timeVisible: true },
             localization: {
-              timeFormatter: (timestamp: number) =>
-                dateTimeFormatter(
-                  {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-                  },
-                  preferences.language,
-                ).format(new Date(timestamp * 1000)),
+              timeFormatter: (timestamp: number) => stamp(timestamp * 1000, preferences.timeZone),
             },
           });
           session.chart = chart;

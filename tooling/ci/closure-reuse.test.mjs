@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit, targetedInfra } from './closure-reuse.mjs';
 import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests } from './workspace-graph.mjs';
+import { parse } from 'yaml';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ws = loadWorkspace(ROOT);
@@ -426,4 +431,35 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts', 'services/svc-pay/src/a.test.ts']), { evm: true, java: false });
   assert.deepEqual(targetedInfra(['packages/sbe-codec/src/a.test.ts']), { evm: false, java: true });
   assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts'], '/nonexistent/'), { evm: true, java: true });
+
+  const buildStep = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs.build.steps.find(
+    (s) => s.name === 'Build & typecheck',
+  ).run;
+  const turboRuns = (env) => {
+    const dir = mkdtempSync(join(tmpdir(), 'build-step-'));
+    writeFileSync(join(dir, 'pnpm'), '#!/bin/sh\necho "$*" >> "$PNPM_LOG"\n');
+    chmodSync(join(dir, 'pnpm'), 0o755);
+    writeFileSync(join(dir, 'pnpm.log'), '');
+    execFileSync('bash', ['-c', buildStep], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH}`,
+        PNPM_LOG: join(dir, 'pnpm.log'),
+        RUNNER_TEMP: dir,
+        FULL: '',
+        AFFECTED: '',
+        BUILD_MODE: '',
+        EVENT: 'push',
+        ...env,
+      },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    return readFileSync(join(dir, 'pnpm.log'), 'utf8').trim().split('\n').filter(Boolean);
+  };
+  const warm = 'turbo run build --filter=!./apps/* --filter=@intafaced/customer';
+  assert.deepEqual(turboRuns({ BUILD_MODE: 'fallback' }), ['turbo run typecheck', warm]);
+  assert.deepEqual(turboRuns({}), [warm]);
+  assert.deepEqual(turboRuns({ FULL: 'true', BUILD_MODE: 'fallback' }), ['turbo run build typecheck', warm]);
+  assert.deepEqual(turboRuns({ FULL: 'true', EVENT: 'pull_request' }), ['turbo run build typecheck']);
 });

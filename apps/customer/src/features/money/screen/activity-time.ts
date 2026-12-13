@@ -1,19 +1,11 @@
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import type { Preferences } from '../../../shared/preferences';
-import { dayIn, stamp } from '../../../shared/time';
+import { dayIn, monthHeading, stamp, zoneLabel } from '../../../shared/time';
 
 type Zone = Preferences['timeZone'];
 
 const DAY = 24 * 60 * 60 * 1000;
-const INDONESIA: Readonly<Record<string, string>> = { 'GMT+7': 'WIB', 'GMT+8': 'WITA', 'GMT+9': 'WIT' };
 
-export function zoneWord(zone: Zone, at: number = Date.now()): string {
-  if (zone !== 'device') return zone;
-  const formatter = dateTimeFormatter({ timeZoneName: 'short' }, 'en-GB');
-  const name = formatter.formatToParts(at).find((part) => part.type === 'timeZoneName')?.value ?? 'UTC';
-  const place = formatter.resolvedOptions().timeZone;
-  return /^Asia\/(Jakarta|Pontianak|Makassar|Jayapura)$/.test(place) ? (INDONESIA[name] ?? name) : name;
-}
+export const zoneWord = (zone: Zone, at: number = Date.now()): string => zoneLabel(zone, at);
 
 const plain = (iso: string, zone: Zone, now: number) => {
   const text = stamp(iso, zone, now);
@@ -48,5 +40,5 @@ export function dayOf(iso: string, zone: Zone, now: number = Date.now()): string
 export const monthOf = (iso: string, zone: Zone): string => dayIn(iso, zone).slice(0, 7);
 
 export function monthName(month: string): string {
-  return dateTimeFormatter({ month: 'long', timeZone: 'UTC' }, 'en-GB').format(Date.parse(`${month}-15T00:00:00Z`));
+  return monthHeading(month);
 }

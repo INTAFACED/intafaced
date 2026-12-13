@@ -1,32 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Eye, EyeOff, Lock, LockOpen, Trash2 } from 'lucide-react';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { Button, Checkbox, Field, Select } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../../shared/preferences';
-import { zoneName } from '../../../trade';
+import { stamp } from '../../../../shared/time';
 import { drawingsCopy, drawingsMessages } from './copy';
 import { isVisible, SIZE_DEFAULT, TEXT_SIZES, TONES, type Drawing, type Tone } from './model';
 import type { DrawingsApi } from './useDrawings';
 
 type Translate = (key: keyof typeof drawingsMessages, vars?: Record<string, string>) => string;
-
-function barTimeText(seconds: number, timeZone: string | undefined): string {
-  const parts = dateTimeFormatter(
-    {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-      timeZoneName: 'short',
-      timeZone,
-    },
-    'en-CA',
-  ).formatToParts(seconds * 1000);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((one) => one.type === type)?.value ?? '';
-  return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')} ${part('timeZoneName')}`;
-}
 
 export function ObjectTree({ api, onIndicatorsSlot }: { api: DrawingsApi; onIndicatorsSlot?: (slot: HTMLElement | null) => void }) {
   const { t: copyT } = drawingsCopy.useCopy();
@@ -102,8 +83,8 @@ function DrawingRow({
   const name = t('Drawing name', { kind, n: String(number) });
   const selected = api.selectedId === drawing.id;
   const [levelText, setLevelText] = useState<string | null>(null);
-  const zone = zoneName(usePreferences().timeZone);
-  const points = drawing.points.map((p) => `${barTimeText(p.time, zone)} · ${p.price}`).join(' | ');
+  const { timeZone } = usePreferences();
+  const points = drawing.points.map((p) => `${stamp(p.time * 1000, timeZone)} · ${p.price}`).join(' | ');
   const figures = api.figures(drawing);
   const hasLevels = drawing.kind === 'fib' || drawing.kind === 'fibExtension';
   const hasText = drawing.kind === 'text';
