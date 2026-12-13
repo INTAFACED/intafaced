@@ -16,6 +16,9 @@ import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
 const wrap = makeTrpcWrap(custodyPolicyToTrpcError);
 
+const inlineSchema1 = z.array(policyVersionViewSchema);
+const inlineSchema2 = z.object({}).strict().optional();
+
 export function createCustodyPolicyRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyPolicyService,
@@ -25,10 +28,10 @@ export function createCustodyPolicyRouters(
     policy: router({
       list: founder
         .input(policyListInputSchema)
-        .output(z.array(policyVersionViewSchema))
+        .output(inlineSchema1)
         .query(({ input }) => wrap(() => service.list(input.limit))),
       current: founder
-        .input(z.object({}).strict().optional())
+        .input(inlineSchema2)
         .output(policyVersionViewSchema)
         .query(() => wrap(() => service.current())),
       validate: founder

@@ -88,11 +88,13 @@ const FeedRow = z.object({
   received_at: z.date(),
 });
 
+const inlineSchema1 = z.array(z.object({ event_key: z.string() }));
+
 export class SqlReconAlertFeedStore implements ReconAlertFeedStore {
   constructor(private readonly sql: Sql) {}
 
   async record(entry: ReconAlertTransition, receivedAt: Date): Promise<{ inserted: boolean }> {
-    const rows = z.array(z.object({ event_key: z.string() })).parse(
+    const rows = inlineSchema1.parse(
       await this.sql`
       INSERT INTO notify.reconciliation_alert_feed (event_key, alert_id, sequence, kind, team, state, actor, occurred_at, received_at)
       VALUES (${entry.eventKey}, ${entry.alertId}, ${entry.sequence}, ${entry.kind}, ${entry.team}, ${entry.state}, ${entry.actor},

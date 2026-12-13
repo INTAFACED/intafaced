@@ -492,6 +492,19 @@ function throwParamsUnset(config: string): never {
 
 const BUYBACK_QUIET_SECONDS = 120;
 
+const inlineSchema1 = z.object({
+  status: z.enum(['pending', 'settled']),
+  last_post_at: z.string().nullable(),
+});
+const inlineSchema2 = z.object({ status: z.enum(['pending', 'settled']) });
+const inlineSchema3 = z.object({
+  id: z.string(),
+  status: z.enum(['pending', 'settled']),
+  tokens_burned: z.string(),
+  tokens_to_rewards: z.string(),
+});
+const inlineSchema4 = z.object({ last_post_at: z.string() });
+
 export class TokenService {
   private readonly assetId: string;
   private readonly feeScheduleTtlMs: number;
@@ -1576,10 +1589,7 @@ export class TokenService {
       }
     } catch (err) {
       if (claimed.fresh && refusedWith(err, ['ledger.insufficient_funds'])) {
-        const buybackStampRow = z.object({
-          status: z.enum(['pending', 'settled']),
-          last_post_at: z.string().nullable(),
-        });
+        const buybackStampRow = inlineSchema1;
         await claimRow(this.sql, {
           lock: (tx) => tx`
             SELECT status, last_post_at::text AS last_post_at
@@ -1600,7 +1610,7 @@ export class TokenService {
       throw err;
     }
 
-    const buybackStatusRow = z.object({ status: z.enum(['pending', 'settled']) });
+    const buybackStatusRow = inlineSchema2;
     await claimRow(this.sql, {
       lock: (tx) => tx`
         SELECT status FROM token.buyback_runs WHERE id = ${claimed.id} FOR UPDATE
@@ -1624,13 +1634,8 @@ export class TokenService {
     | { outcome: 'settled'; burned: Amount; toRewards: Amount }
     | { outcome: 'gone' }
   > {
-    const buybackAttemptRow = z.object({
-      id: z.string(),
-      status: z.enum(['pending', 'settled']),
-      tokens_burned: z.string(),
-      tokens_to_rewards: z.string(),
-    });
-    const stampedRow = z.object({ last_post_at: z.string() });
+    const buybackAttemptRow = inlineSchema3;
+    const stampedRow = inlineSchema4;
     return claimRow(this.sql, {
       lock: (tx) => tx`
         SELECT id, status, tokens_burned, tokens_to_rewards

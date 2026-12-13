@@ -18,12 +18,15 @@ export interface WithdrawalQuoteRouterDeps {
 
 const wrap = makeTrpcWrap(withdrawalQuoteToTrpcError);
 
+const inlineSchema1 = z.object({}).strict();
+const inlineSchema2 = z.array(adminQuoteViewSchema);
+
 export function createWithdrawalQuoteRouter(deps: WithdrawalQuoteRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new WithdrawalQuoteService({ sql: deps.sql, now: deps.now });
   return router({
     policy: founder
-      .input(z.object({}).strict())
+      .input(inlineSchema1)
       .output(policyViewSchema)
       .query(() => wrap(() => service.policy())),
     setPolicy: founder
@@ -32,7 +35,7 @@ export function createWithdrawalQuoteRouter(deps: WithdrawalQuoteRouterDeps) {
       .mutation(({ ctx, input }) => wrap(() => service.setPolicy(actorOf(ctx), input))),
     list: founder
       .input(listInputSchema)
-      .output(z.array(adminQuoteViewSchema))
+      .output(inlineSchema2)
       .query(({ input }) => wrap(() => service.list(input))),
   });
 }

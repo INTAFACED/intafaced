@@ -29,19 +29,19 @@ function preferenceError(error: unknown): never {
   throw error;
 }
 
+const inlineSchema1 = z
+  .object({
+    locales: z.array(z.string()),
+    displayCurrencies: z.array(z.string()),
+    defaultDisplayCurrency: z.literal('USD'),
+  })
+  .strict();
+
 export function createPreferencesRouter(sql: Sql, settings?: PreferenceSettings) {
   return router({
     preferences: router({
       options: scopedProcedure('identity:read')
-        .output(
-          z
-            .object({
-              locales: z.array(z.string()),
-              displayCurrencies: z.array(z.string()),
-              defaultDisplayCurrency: z.literal('USD'),
-            })
-            .strict(),
-        )
+        .output(inlineSchema1)
         .query(() => ({
           locales: SUPPORTED_LOCALES.map((entry) => entry.code as string),
           displayCurrencies: [...(settings?.displayCurrencies ?? [])],

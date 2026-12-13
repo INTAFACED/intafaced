@@ -17,6 +17,8 @@ import { makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
 const wrap = makeTrpcWrap(screeningDeskToTrpcError);
 
+const inlineSchema1 = z.object({}).strict().optional();
+
 export function createScreeningRouter(desk: ScreeningDeskService) {
   const compliance = scopedProcedure('admin:compliance', { module: 'pay' });
   return router({
@@ -51,7 +53,7 @@ export function createScreeningRouter(desk: ScreeningDeskService) {
       }),
       sanctions: router({
         status: compliance
-          .input(z.object({}).strict().optional())
+          .input(inlineSchema1)
           .output(listStatusSchema)
           .query(() => desk.listStatus()),
       }),

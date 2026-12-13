@@ -94,6 +94,12 @@ export function createAllowlistRouter(service: AllowlistService) {
 
 export type AllowlistMountDeps = { readonly service: AllowlistService };
 
+const inlineSchema1 = z.object({ userId: z.string().guid() }).strict();
+const inlineSchema2 = z.object({ userId: z.string().guid() }).strict();
+const inlineSchema3 = z.object({ userId: z.string().guid() }).strict();
+const inlineSchema4 = z.array(payAllowlistEntrySchema);
+const inlineSchema5 = z.array(payAllowlistChangeSchema);
+
 export function createAllowlistFounderRouter(deps: AllowlistMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   return router({
@@ -102,24 +108,24 @@ export function createAllowlistFounderRouter(deps: AllowlistMountDeps & { founde
       .output(quorumViewSchema)
       .mutation(({ ctx, input }) => wrap(() => deps.service.setQuorum(actorOf(ctx), input))),
     quorum: founder
-      .input(z.object({ userId: z.string().guid() }).strict())
+      .input(inlineSchema1)
       .output(quorumViewSchema.nullable())
       .query(({ input }) => wrap(() => deps.service.quorum(input.userId))),
     mode: founder
-      .input(z.object({ userId: z.string().guid() }).strict())
+      .input(inlineSchema2)
       .output(payAllowlistModeSchema)
       .query(({ input }) => wrap(() => deps.service.mode(input.userId))),
     policy: founder
-      .input(z.object({ userId: z.string().guid() }).strict())
+      .input(inlineSchema3)
       .output(payAllowlistPolicySchema)
       .query(({ input }) => wrap(() => deps.service.policy(input.userId))),
     entries: founder
       .input(userQueryInputSchema)
-      .output(z.array(payAllowlistEntrySchema))
+      .output(inlineSchema4)
       .query(({ input }) => wrap(() => deps.service.listEntries(input.userId, input, true))),
     changes: founder
       .input(userQueryInputSchema)
-      .output(z.array(payAllowlistChangeSchema))
+      .output(inlineSchema5)
       .query(({ input }) => wrap(() => deps.service.listChanges(input.userId, input))),
     suspend: founder
       .input(suspendInputSchema)

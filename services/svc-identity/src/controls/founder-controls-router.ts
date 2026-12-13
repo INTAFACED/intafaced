@@ -127,6 +127,31 @@ function limitsDesk(limits: AccountLimitsPort | undefined): AccountLimitsPort {
   throw new FounderControlError('identity.controls_unconfigured', 'identity.controls_unconfigured');
 }
 
+const inlineSchema1 = z
+  .object({
+    area: z.enum(['identity', 'trading']).optional(),
+    limit: z.number().nullable().optional(),
+    cursor: z.string().min(1).max(500).optional(),
+  })
+  .strict();
+const inlineSchema2 = z
+  .object({
+    rows: z.array(
+      z
+        .object({
+          accountId: z.string().guid(),
+          area: z.enum(['identity', 'trading']),
+          since: z.string().datetime({ offset: true }),
+          reason: z.string(),
+          actor: z.string().guid(),
+        })
+        .strict(),
+    ),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+const inlineSchema3 = z.object({ userId: z.string().guid() }).strict();
+
 export function createFounderControlsRouter(controls: FounderControlsPort, details?: CustomerDetailsPort, limits?: AccountLimitsPort) {
   return router({
     accountControls: router({
@@ -238,33 +263,8 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         codedRefusal,
       ),
       listRestricted: scopedProcedure('admin:read')
-        .input(
-          z
-            .object({
-              area: z.enum(['identity', 'trading']).optional(),
-              limit: z.number().nullable().optional(),
-              cursor: z.string().min(1).max(500).optional(),
-            })
-            .strict(),
-        )
-        .output(
-          z
-            .object({
-              rows: z.array(
-                z
-                  .object({
-                    accountId: z.string().guid(),
-                    area: z.enum(['identity', 'trading']),
-                    since: z.string().datetime({ offset: true }),
-                    reason: z.string(),
-                    actor: z.string().guid(),
-                  })
-                  .strict(),
-              ),
-              nextCursor: z.string().nullable(),
-            })
-            .strict(),
-        )
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .query(({ ctx, input }) => listRestrictedCall(controls, ctx, input)),
       changeOperatorEntitlement: protectedProcedure
         .input(founderEntitlementChangeSchema)
@@ -275,7 +275,7 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         codedRefusal,
       ),
       operatorEntitlement: serviceProcedure
-        .input(z.object({ userId: z.string().guid() }).strict())
+        .input(inlineSchema3)
         .output(accountOperatorEntitlementSchema)
         .mutation(({ ctx, input }) => controlCall(() => controls.operatorEntitlement(ctx, input.userId))),
       serviceOperatorEntitlement: serviceProcedure

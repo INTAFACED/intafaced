@@ -19,6 +19,12 @@ import { supportRefusal } from './record-refusal.js';
 
 const guid = z.string().guid();
 
+const inlineSchema1 = z.object({ ticketId: guid });
+const inlineSchema2 = z.object({ subject: z.string().min(1).max(200).optional() }).optional();
+const inlineSchema3 = z.array(
+  z.object({ action: z.string(), subject: z.string(), value: z.string().nullable(), by: z.string(), at: z.string() }),
+);
+
 export function routingProcedures(routing: DeskRouting, support: SupportService) {
   const run = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
@@ -82,7 +88,7 @@ export function routingProcedures(routing: DeskRouting, support: SupportService)
       supportRefusal,
     ),
     routingRun: scopedProcedure('support:ops')
-      .input(z.object({ ticketId: guid }))
+      .input(inlineSchema1)
       .output(supportRouteOutcomeSchema)
       .mutation(({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
@@ -90,8 +96,8 @@ export function routingProcedures(routing: DeskRouting, support: SupportService)
       }),
 
     routingLog: scopedProcedure('support:ops')
-      .input(z.object({ subject: z.string().min(1).max(200).optional() }).optional())
-      .output(z.array(z.object({ action: z.string(), subject: z.string(), value: z.string().nullable(), by: z.string(), at: z.string() })))
+      .input(inlineSchema2)
+      .output(inlineSchema3)
       .query(({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
         return run(() => routing.log(ctx.principal!.userId, input?.subject));
