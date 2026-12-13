@@ -93,6 +93,12 @@ describe('the 3:1 control edge (issue 15637)', () => {
       expect(contrast(over(key, over(key, g, 0.1), pct / 100), g), ground).toBeGreaterThanOrEqual(3);
     }
   });
+  // Catches: the way-in doors back at an 8px row gap, where the waiting door's 44 tap band reached the next door's.
+  it("the way-in sheet's doors stand a 24 step apart", () => {
+    const at = partsCss.indexOf('\n.app-wi__doors {');
+    expect(at).toBeGreaterThan(-1);
+    expect(partsCss.slice(at, partsCss.indexOf('}', at))).toMatch(/gap: var\(--app-sp-5\);/);
+  });
   it('--app-control-edge is opaque and 3:1 or more on the page, a panel and raised', () => {
     const edge = darkRgb('control-edge');
     for (const ground of ['page', 'panel', 'raised']) {
