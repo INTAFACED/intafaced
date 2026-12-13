@@ -15,7 +15,7 @@ export {
 } from './components/shell.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
-export { Key, type KeyProps } from './components/key.js';
+export { AreaKey, Key, type KeyProps } from './components/key.js';
 export { Door } from './components/door.js';
 export { ChipGroup } from './components/chip-group.js';
 export { QuickActions, type QuickAction } from './components/quick-actions.js';
@@ -30,11 +30,12 @@ export { StatusWord, Tag } from './components/status-word.js';
 export { AppScope } from './components/scope.js';
 export { Grid, Col, PageHead, PhoneHead, Lede, OnlyOn, BackBesideSearch, type Span } from './components/layout.js';
 export { Note, Fail, Skel, Banner, EmptyPreview } from './components/note.js';
-export { PFoot, PanelKeys, PLine, PanelLink, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
+export { PFoot, PanelKeys, PLine, PanelLink, TextKey, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
 export { Field, Fields, FIELD_INPUT, TextField, CodeField, TextAreaField, UnitField, ChooseField, FileField } from './components/field.js';
 export { Switch, Tick, TickRow, Choice, ChoiceRow, Mark, Seg } from './components/controls.js';
 export {
   Pick,
+  PickSelect,
   Filters,
   RemoveChip,
   DayLabel,
@@ -46,8 +47,9 @@ export {
   PnlChart,
   type PnlPoint,
 } from './components/money-parts.js';
+export { SearchBox, DayField, KeyedField, SmallIconKey, RowName, LinkKey } from './components/activity-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
-export { DeadEnd, CardNote, ShortAddress, DoneSoFar } from './components/wayin.js';
+export { DeadEnd, CardNote, ShortAddress, DoneSoFar, HelpSearch } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';
 export { PickRow, SwitchRow, FixedOn, EndRow } from './components/settings-rows.js';
 export { OptRow, Secret, Matrix, Unread, Origin, LevelHead, KeyRow, type MatrixCell } from './components/account.js';
@@ -64,6 +66,7 @@ export {
   Contents,
   TierProgress,
   DayBars,
+  GainBars,
   CostLines,
   Example,
   StateCard,

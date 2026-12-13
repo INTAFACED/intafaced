@@ -97,7 +97,7 @@ export function CoinHead({ asset, name, market }: { asset: string; name: string 
   const { t } = coinCopy.useCopy();
   return (
     <div className="coin-head" data-testid="coin-head">
-      <Coin asset={asset} />
+      <Coin asset={asset} large />
       <div className="coin-head__words">
         <h1 className="coin-said">{t('{name} price', { name: name ?? asset })}</h1>
         {name ? (
@@ -202,11 +202,11 @@ export function PriceCard({
         />
       </div>
 
-      {keys ? <div className="coin-keys">{keys}</div> : null}
+      {keys ? <div className="app-heropanel__keys">{keys}</div> : null}
 
       <DayFigures ticker={tickerRow} day={day} quote={quote} />
 
-      <div className="app-chartwrap app-bleed" data-testid="chart-area">
+      <div className="app-chartwrap app-chartwrap--axis app-bleed" data-testid="chart-area">
         <ChartBody asset={asset} candles={candles} range={rangeId} onScrub={setScrub} />
       </div>
     </section>
@@ -228,7 +228,7 @@ function DayFigures({ ticker, day, quote }: { ticker: TickerRow | null; day: Loa
           { label: t('24h low'), value: <span data-testid="stat-low">{num.price(low)}</span> },
           {
             label: t('24h volume'),
-            value: <span data-testid="stat-volume">{volume === null ? UNKNOWN : `${num.sized(volume)} ${quote}`}</span>,
+            value: <span data-testid="stat-volume">{volume === null ? UNKNOWN : num.volume(volume, quote)}</span>,
           },
         ]}
       />

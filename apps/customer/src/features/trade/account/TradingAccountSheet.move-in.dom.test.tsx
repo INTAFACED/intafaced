@@ -6,6 +6,7 @@ import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/c
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import type { VenueUp } from '../venue-api';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
+import { TestSessionProvider } from '../../session';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const HASH = `0x${'ab'.repeat(32)}`;
@@ -82,10 +83,6 @@ const STATUS = {
   venues: [],
 } as Partial<VenueUp> as VenueUp;
 
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ api, userId: 'u-1' }),
-}));
 vi.mock('../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../venue/VenueKit')>()),
   useVenueApi: () => venueApi,
@@ -104,10 +101,6 @@ vi.mock('../../protocol', async (original) => ({
     },
   }),
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -156,7 +149,13 @@ async function openTab() {
   document.body.append(host);
   const root = createRoot(host);
   tabs.push({ host, root });
-  await act(async () => root.render(<TradingAccountSheet status={STATUS} onClose={() => {}} />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ api, userId: 'u-1' }}>
+        <TradingAccountSheet status={STATUS} onClose={() => {}} />
+      </TestSessionProvider>,
+    ),
+  );
   await advance(10);
   return host;
 }

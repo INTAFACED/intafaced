@@ -24,6 +24,7 @@ export {
   useAsOfText,
   useEventTime,
   useOwner,
+  useOwnMadeWalletConnectedOnEveryDevice,
   useTradingAddress,
   useTradingWallet,
   useVenueApi,
@@ -42,6 +43,8 @@ export {
   type TradingWallet,
 } from './venue/VenueKit';
 export { WalletBar } from './venue/WalletBar';
+export { useAccountHistoryOf } from './venue/account-history';
+export { READ_OF, cutRange, type AccountRange } from './screen/perps/account-ranges';
 export { VenueFrame as VoltVenueFrame } from './venue/volt/VoltVenue';
 export { venueCopy } from './venue/venue-copy';
 export { TradingPermissions } from './permissions/TradingPermissions';

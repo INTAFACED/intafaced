@@ -12,10 +12,6 @@ const WAITING = hex('d', 40);
 const state = vi.hoisted(() => ({ read: 'off' as 'off' | 'on' | 'failed', limit: 'ok' as 'ok' | 'failed' }));
 const failed = { ok: false, reason: 'error', code: 'TEST.down' };
 
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ userId: 'u-15109', api: { rest: async () => ({ ok: true, data: { value: [] } }) } }),
-}));
 vi.mock('../../trade', () => ({
   venueApi: () => ({
     agents: async () => ({ ok: true, data: { value: [] } }),
@@ -52,12 +48,18 @@ vi.mock('./post-quantum-api', () => ({
           },
   }),
   createPqMoneyApi: () => ({
-    balances: async () => ({ ok: true, data: { value: [{ asset: 'USDC', total: '78' }] } }),
-    arrivals: async () => ({ ok: true, data: { value: [{ arrivalId: 'a1', kind: 'transfer_in', amount: '99', accountFee: '1' }] } }),
+    balances: async () => ({ ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [{ asset: 'USDC', total: '78' }] } }),
+    arrivals: async () => ({
+      ok: true,
+      data: { value: [{ arrivalId: 'a1', kind: 'transfer_in', amount: '99', accountFee: '1', arrivedAt: '2026-11-30T10:00:00.000Z' }] },
+    }),
   }),
 }));
 
 import { PostQuantumRoom } from './PostQuantumRoom';
+import { TestSessionProvider } from '../../session';
+
+const browser = (): { setURL: (url: string) => void } => Reflect.get(window, 'happyDOM');
 
 let host: HTMLDivElement;
 let root: Root;
@@ -75,7 +77,13 @@ async function open(read: typeof state.read, limit: typeof state.limit = 'ok') {
   Object.assign(state, { read, limit });
   act(() => root.unmount());
   root = createRoot(host);
-  await act(async () => root.render(<PostQuantumRoom />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: 'u-15109', api: { rest: async () => ({ ok: true, data: { value: [] } }) } }}>
+        <PostQuantumRoom />
+      </TestSessionProvider>,
+    ),
+  );
   await vi.waitFor(async () => {
     await act(async () => {});
     expect(host.querySelector('[aria-busy="true"]')).toBeNull();
@@ -90,35 +98,61 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
   it('is drawn in the app system off, on and unread, its journey words whole and every failed read named with Try again', async () => {
     const off = await open('off');
     expect(off.scope?.querySelector('h1')?.textContent).toBe('Post-quantum account');
-    expect(off.panels).toEqual(['What it does', 'What it protects, and what it does not', 'How it works', 'Whose account it is']);
+    expect(off.panels).toEqual(['Post-quantum account', 'What it protects, and what it does not', 'Your passkeys', 'How it works']);
     expect(words('[data-pq-status="off"]')).toBe('Status: Off');
     expect(host.querySelectorAll('[data-pq-about] li')).toHaveLength(4);
     expect(words('button')).toBe('Turn it on with my passkey');
 
     const on = await open('on');
-    expect(on.panels).toEqual([
-      'Your account',
-      'Withdraw',
-      'HyperEVM side',
-      'Passkeys that can approve',
-      'Withdrawal addresses',
-      'Trading',
-      'What it does',
-      'Whose account it is',
-    ]);
+    expect(on.panels).toEqual(['Post-quantum account', 'Activity', 'Can approve', 'Withdrawal addresses', 'Rules on money out']);
     expect(words('[data-pq-balance]')).toBe('TEST 78 USDC');
-    expect(words('[data-pq-address]')).toBe(ACCOUNT.address);
-    expect(words('[data-pq-arrived]')).toBe('TEST 99 USDC');
+    expect(host.querySelector('[data-pq-address]')?.getAttribute('data-pq-address')).toBe(ACCOUNT.address);
+    expect(words('[data-pq-address]')).toBe(`${ACCOUNT.address.slice(0, 6)}…${ACCOUNT.address.slice(-4)}`);
+    expect(words('[data-pq-out-today]')).toMatch(/^20\.00 of 50$/);
+    expect(words('[data-pq-arrival="transfer_in"] [data-pq-arrived]')).toBe('TEST 99 USDC');
+    expect(words('[data-pq-account-fee]')).toBe('TEST 1 USDC');
+    expect(words(`[data-pq-departure="${WAITED}"] [data-pq-sent]`)).toBe('TEST 20 USDC');
+    expect(words(`[data-pq-departure="${WAITED}"] [data-pq-send-fee]`)).toBe('TEST 1 USDC');
+    expect(words('[data-pq-rule-left]')).toBe('30.00 left');
+    expect(host.querySelector('[data-pq-money] .app-figs')?.textContent).toContain('No trading key yet');
+    expect(words(`[data-pq-withdrawal-address="${WAITING}"] button`)).toBe('Cancel');
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+
+    await press('Withdraw');
     expect(words(`[data-pq-withdraw-to="${WAITED}"] button`)).toBe('Withdraw to this address');
     expect(host.querySelector(`[data-pq-withdraw-to="${WAITING}"]`)).toBeNull();
-    expect(words(`[data-pq-withdrawal-address="${WAITING}"] button`)).toBe('Cancel this address');
+    await press('HyperEVM side');
+    expect(host.querySelector('[data-pq-evm] [role="dialog"] h2')?.textContent).toBe('HyperEVM side');
+    expect(host.querySelector('[data-pq-withdraw]')).toBeNull();
 
     await open('on', 'failed');
-    for (const part of ['[data-pq-withdraw]', '[data-pq-evm]', '[data-pq-addresses]'])
-      expect(words(`${part} .app-fail button`), part).toBe('Try again');
+    expect(words('[data-pq-rules] .app-fail button')).toBe('Try again');
+    expect(words('[data-pq-addresses] .app-fail button')).toBe('Try again');
+    await press('Withdraw');
+    expect(words('[data-pq-withdraw] .app-fail button')).toBe('Try again');
+    await press('HyperEVM side');
+    expect(words('[data-pq-evm] .app-fail button')).toBe('Try again');
+
+    const served = window.location.href;
+    browser().setURL('http://127.0.0.1:47300/uc/safe/post-quantum');
+    const fromIp = await open('off').catch(() => null);
+    browser().setURL(served);
+    expect(fromIp?.panels[0], 'the off page opens on an app served from an IP address').toBe('Post-quantum account');
+    expect(host.textContent).toContain('Opens our signing page, sign.127.0.0.1:47300');
 
     const unread = await open('failed');
     expect(words('[data-refusal="unreachable"] h3')).toBe('Your post-quantum account could not be read');
     expect(unread.panels).toEqual([]);
   });
 });
+
+async function press(name: string) {
+  const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name);
+  if (!button) throw new Error(`no ${name} button`);
+  await act(async () => button.click());
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(host.querySelector('[role="dialog"] [aria-busy="true"], [role="dialog"] .app-skel')).toBeNull();
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+}

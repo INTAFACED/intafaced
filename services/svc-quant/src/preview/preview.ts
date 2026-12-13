@@ -24,8 +24,6 @@ const PREVIEW_ACTIONS = {
   },
 } as const satisfies Record<string, Record<string, string>>;
 
-export type PreviewRoom = keyof typeof PREVIEW_ACTIONS;
-
 export type PreviewActInput = z.infer<typeof previewActInputSchema>;
 
 function previewEngineOf(input: PreviewActInput): string {

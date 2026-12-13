@@ -11,7 +11,7 @@ import { useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
 import { useSession } from '../../session';
 import { validAuthSession } from '../public-auth-guards';
-import { countryOptions, signUpCode, todayIso } from '../sign-up';
+import { birthDateIso, countryOptions, signUpCode } from '../sign-up';
 import { signUpCopy } from '../sign-up-copy';
 import { subdivisionOptions } from '../subdivisions';
 import { homeCountry } from './home-country';
@@ -25,27 +25,41 @@ function blockReason(refusal: Refusal | null): string | undefined {
   return reason && reason !== GENERAL_BLOCK ? reason : undefined;
 }
 
+export type AboutAnswers = {
+  legalName: string;
+  dateOfBirth: string;
+  country: string;
+  subdivision: string;
+  nationality: string;
+  usPerson: '' | 'no' | 'yes';
+};
+
 export function AboutYou({
   signUp,
   invite,
   settled,
   onOpened,
+  kept,
+  onForward,
 }: {
   signUp: SignUpTicket;
   invite: string | undefined;
   settled: readonly { label: string; done: string }[];
-  onOpened: (cleared: boolean) => void;
+  onOpened: (cleared: boolean, answers: AboutAnswers) => void;
+  kept?: AboutAnswers | undefined;
+  onForward?: () => void;
 }) {
   const { t } = wayInCopy.useCopy();
   const words = signUpCopy.useCopy();
   const { api, commit } = useSession();
   const countries = useMemo(() => countryOptions(words.requestedLocale), [words.requestedLocale]);
-  const [country, setCountry] = useState(() => homeCountry(countries.map((entry) => entry.code)));
-  const [subdivision, setSubdivision] = useState('');
-  const [nationality, setNationality] = useState('');
-  const [usPerson, setUsPerson] = useState<'' | 'no' | 'yes'>('');
-  const [longEnough, setLongEnough] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [country, setCountry] = useState(() => kept?.country ?? homeCountry(countries.map((entry) => entry.code)));
+  const [subdivision, setSubdivision] = useState(kept?.subdivision ?? '');
+  const [nationality, setNationality] = useState(kept?.nationality ?? '');
+  const [usPerson, setUsPerson] = useState<'' | 'no' | 'yes'>(kept?.usPerson ?? '');
+  const [longEnough, setLongEnough] = useState(kept !== undefined);
+  const [sending, setBusy] = useState(false);
+  const busy = sending || kept !== undefined;
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const flight = useRef(singleFlight()).current;
   const form = useRef<HTMLFormElement>(null);
@@ -60,8 +74,25 @@ export function AboutYou({
 
   async function open(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (kept) return onForward?.();
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
+    const dateOfBirth = birthDateIso(field('dateOfBirth'));
+    if (!dateOfBirth)
+      return setRefusal({
+        ok: false,
+        reason: 'error',
+        code: 'identity.date_of_birth_invalid',
+        message: words.t('identity.date_of_birth_invalid'),
+      });
+    const answers: AboutAnswers = {
+      legalName: field('legalName'),
+      dateOfBirth: field('dateOfBirth'),
+      country,
+      subdivision,
+      nationality,
+      usPerson,
+    };
     await flight.run(async () => {
       setBusy(true);
       setRefusal(null);
@@ -73,7 +104,7 @@ export function AboutYou({
         ...(subdivision ? { subdivision } : {}),
         ...(nationality ? { nationality } : {}),
         ...(usPerson ? { usPerson: usPerson === 'yes' } : {}),
-        dateOfBirth: field('dateOfBirth'),
+        dateOfBirth,
         accountType: 'individual',
         ...(invite ? { inviteToken: invite } : {}),
       });
@@ -87,7 +118,7 @@ export function AboutYou({
       const session = { accessToken, expiresAt, userId };
       if (!validAuthSession(session)) return setRefusal({ ok: false, reason: 'uncertain', message: words.t('identity.signup_code_used') });
       commit(session);
-      onOpened(trading.state === 'cleared');
+      onOpened(trading.state === 'cleared', answers);
     });
   }
 
@@ -117,16 +148,20 @@ export function AboutYou({
           minLength={2}
           maxLength={200}
           required
+          defaultValue={kept?.legalName}
           disabled={busy}
         />
         <Fields two>
           <TextField
             label={t('dateOfBirth')}
             formName="dateOfBirth"
-            type="date"
             autoComplete="bday"
-            max={todayIso()}
+            inputMode="numeric"
+            placeholder={t('dateOfBirthPlaceholder')}
+            maxLength={10}
             required
+            bad={code === 'identity.date_of_birth_invalid'}
+            defaultValue={kept?.dateOfBirth}
             disabled={busy}
           />
           <ChooseField
@@ -154,18 +189,20 @@ export function AboutYou({
             }}
             options={[{ value: '', label: words.t('countryPick'), disabled: true }, ...pick]}
           />
-          {provinces.length > 0 && (
-            <ChooseField
-              chevron
-              key={country}
-              label={words.t('subdivision')}
-              formName="subdivision"
-              disabled={busy}
-              value={subdivision}
-              onChange={setSubdivision}
-              options={[{ value: '', label: words.t('subdivisionPick') }, ...provinces.map((p) => ({ value: p.code, label: p.name }))]}
-            />
-          )}
+          <ChooseField
+            chevron
+            key={country}
+            label={words.t('subdivision')}
+            formName="subdivision"
+            disabled={busy || provinces.length === 0}
+            value={subdivision}
+            onChange={setSubdivision}
+            options={
+              provinces.length === 0
+                ? [{ value: '', label: t('subdivisionNone') }]
+                : [{ value: '', label: words.t('subdivisionPick') }, ...provinces.map((p) => ({ value: p.code, label: p.name }))]
+            }
+          />
         </Fields>
       </Fields>
       <div className="app-box">
@@ -214,8 +251,8 @@ export function AboutYou({
       )}
       <SoFar title={t('soFar')} steps={settled} />
       <WayInFoot label={t('cardOf', { n: 3, of: 4 })}>
-        <Key variant="lime" type="submit" aria-disabled={busy || undefined} aria-describedby={refusal ? problemId : undefined}>
-          {busy ? t('opening') : t('continue')}
+        <Key variant="lime" type="submit" aria-disabled={sending || undefined} aria-describedby={refusal ? problemId : undefined}>
+          {sending ? t('opening') : t('continue')}
         </Key>
       </WayInFoot>
     </form>

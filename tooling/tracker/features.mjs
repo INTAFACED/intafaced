@@ -316,7 +316,6 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['trade.spot', 'token.staking'],
     requires: [
-      'services/svc-trade/src/otc/otc-rfq-settle-donebar.test.ts',
       'services/svc-trade/src/otc/otc-mount.reachable.test.ts',
       'services/svc-trade/src/otc/otc-policy.ts',
       'services/svc-trade/src/otc/desk-law.ts',
@@ -405,9 +404,7 @@ export const FEATURES = [
     dependsOn: ['trade.spot'],
     requires: [
       'packages/venue-adapter/src/fabric/venues/factory.ts',
-      'packages/venue-adapter/src/fabric/venues/factory.test.ts',
       'packages/venue-adapter/src/fabric/venues/trading-half-policy.ts',
-      'packages/venue-adapter/src/fabric/venues/aggregation-trading-door.test.ts',
       'packages/venue-contracts/src/latency.ts',
     ],
     note:
@@ -512,7 +509,6 @@ export const FEATURES = [
       'packages/execution-mm/src/market-making.ts',
       'packages/execution-mm/src/mm-policy.ts',
       'packages/execution-mm/src/mm-spread-skew-bands.ts',
-      'packages/execution-mm/src/mm-spread-skew-bands.test.ts',
     ],
     note:
       '**Done 2026-08-22:** External-only MM half on SOR cost model; OMS mm.quote/mm.hedge wired; owner spread/skew bands env refuse-closed. ' +
@@ -2153,11 +2149,7 @@ export const FEATURES = [
     phase: '2',
     status: 'done',
     dependsOn: ['trade.otc'],
-    requires: [
-      'services/svc-trade/src/otc/mid-feed.ts',
-      'services/svc-trade/src/otc/venue-mid-source.ts',
-      'services/svc-trade/src/otc/otc-mid-feed-donebar.test.ts',
-    ],
+    requires: ['services/svc-trade/src/otc/mid-feed.ts', 'services/svc-trade/src/otc/venue-mid-source.ts'],
     note:
       'DONE 2026-08-14 — venue public book observation (same TRADE_VENUE_MARK_VENUE adapter) refreshes asOf when TRADE_OTC_MID_FROM_VENUE is on. ' +
       'Default OFF. Empty TRADE_OTC_VENUE_SYMBOLS never invents pairs. Boot TRADE_OTC_MIDS is not mixed in while venue is on. ' +

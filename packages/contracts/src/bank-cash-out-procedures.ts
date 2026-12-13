@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const CASH_OUT_STATUSES = ['refused', 'processing', 'completed', 'failed', 'cancelled', 'returned'] as const;
 
@@ -70,7 +70,6 @@ export const BANK_CASH_OUT_REQUESTS = defineProcedure({
   kind: 'query',
   path: 'cashOut.requests',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(50) }).strict(),
   output: z.array(request),
   samples: [
@@ -85,7 +84,6 @@ export const BANK_CASH_OUT_RECEIPT = defineProcedure({
   kind: 'query',
   path: 'cashOut.receipt',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ requestId: z.string().guid() }).strict(),
   output: z
     .object({
@@ -109,7 +107,6 @@ export const BANK_CASH_OUT_QUOTE = defineProcedure({
   kind: 'query',
   path: 'cashOut.quote',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object(ask).strict(),
   output: z
     .object({
@@ -138,7 +135,6 @@ export const BANK_CASH_OUT_START = defineProcedure({
   kind: 'mutation',
   path: 'cashOut.start',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z.object({ requestId: z.string().guid(), ...ask }).strict(),
   output: request,
   samples: [

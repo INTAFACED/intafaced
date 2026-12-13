@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rea
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { refusalDetail } from './refusal.mjs';
@@ -256,11 +257,8 @@ function downloadRecords(repo, runId) {
   const dir = mkdtempSync(join(tmpdir(), 'base-failures-'));
   const records = new Map();
   try {
-    countCall();
     try {
-      execFileSync('gh', ['run', 'download', String(runId), '-R', repo, '-p', 'test-results-*', '-D', dir], {
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      runGh(['run', 'download', String(runId), '-R', repo, '-p', 'test-results-*', '-D', dir]);
     } catch (e) {
       const err = String(e.stderr ?? e.message);
       if (!/no artifact matches|no valid artifacts/i.test(err)) throw new Error(`gh run download ${runId}: ${err.trim().split('\n')[0]}`);

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Icon, type IconName } from './icon.js';
 
 export function ToolsPage({ label, children }: { label?: string; children: ReactNode }) {
@@ -243,6 +243,29 @@ export function DayBars({ shares, label }: { shares: readonly number[]; label: s
     <div className="app-daybars" role="img" aria-label={label}>
       {shares.map((share, i) => (
         <i key={i} style={{ blockSize: `${Math.round(Math.min(1, Math.max(0, share)) * 1000) / 10}%` }} />
+      ))}
+    </div>
+  );
+}
+
+function zeroAt(pct: number): CSSProperties & { '--app-zero': string } {
+  return { '--app-zero': `${pct}%` };
+}
+
+export function GainBars({ values, label }: { values: readonly number[]; label: string }) {
+  const up = Math.max(0, ...values);
+  const down = -Math.min(0, ...values);
+  const span = up + down || 1;
+  const zero = Math.round((up / span) * 1000) / 10;
+  return (
+    <div className="app-gainbars" role="img" aria-label={label} style={zeroAt(zero)}>
+      {values.map((v, i) => (
+        <b key={i}>
+          <i
+            className={v < 0 ? 'app-gainbars__down' : 'app-gainbars__up'}
+            style={{ blockSize: `${v === 0 ? 0 : Math.max(2, Math.round((Math.abs(v) / span) * 1000) / 10)}%` }}
+          />
+        </b>
       ))}
     </div>
   );

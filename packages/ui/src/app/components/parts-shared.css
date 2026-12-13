@@ -84,6 +84,32 @@
 .app-heropanel .app-figs > div {
   padding-inline: var(--app-margin-phone) var(--app-sp-2);
 }
+.app-heropanel .app-figs dt {
+  white-space: normal;
+}
+/* a hero's own keys (the coin page's Buy or sell): under the chart on a phone, under the price on a laptop */
+.app-heropanel__keys {
+  order: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) 0 var(--app-sp-1);
+}
+/* a figures strip whose long figure wraps under itself instead of running into the next column */
+.app-figs--wrap dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* a lines list whose term carries an info key: the term's answer opens under its line */
+.app-lines--tips > div {
+  flex-wrap: wrap;
+}
+.app-lines--tips dt {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+}
 .app-chartwrap {
   order: 3;
   position: relative;
@@ -165,6 +191,10 @@ button.app-door:hover {
   display: block;
   inline-size: 100%;
   block-size: 100%;
+}
+.app-coin--l {
+  inline-size: var(--app-mark-l);
+  block-size: var(--app-mark-l);
 }
 
 /* ── a status word at a row's end; the chosen row ── */
@@ -311,6 +341,12 @@ button.app-door:hover {
   flex: none;
   white-space: nowrap;
 }
+/* a field whose label sits beside its control */
+.app-field--inline {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
 .app-field__in {
   min-block-size: var(--app-field-h);
   inline-size: 100%;
@@ -321,7 +357,7 @@ button.app-door:hover {
   border: 0;
   border-radius: var(--app-r-field);
   background: var(--app-e0);
-  box-shadow: var(--app-e-sunk);
+  box-shadow: var(--app-e-field);
   outline: none;
   font-family: inherit;
   font-size: var(--app-t-body);
@@ -334,16 +370,16 @@ button.app-door:hover {
   color: var(--app-text-3);
 }
 .app-field__in:hover {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-2);
+  box-shadow: var(--app-e-field-hover);
 }
 .app-field__in:focus,
 .app-field__in:focus-within {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control);
+  box-shadow: var(--app-e-field-focus);
   outline: none;
 }
 /* a refused value: a brighter rim and a plain line, never the loss colour */
 .app-field--bad .app-field__in {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control-on);
+  box-shadow: var(--app-e-field-hover);
 }
 .app-field__in--tall {
   min-block-size: var(--app-field-tall);
@@ -396,7 +432,7 @@ select.app-field__in {
   cursor: pointer;
   border-radius: var(--app-r-round);
   background: var(--app-e2);
-  box-shadow: var(--app-hair-inset-2);
+  box-shadow: var(--app-hair-inset-edge);
   transition:
     background var(--app-m-tab) var(--app-ease),
     box-shadow var(--app-m-tab) var(--app-ease);
@@ -521,7 +557,7 @@ select.app-field__in {
   border-radius: var(--app-r-round);
   display: grid;
   place-items: center;
-  box-shadow: var(--app-ring-tick);
+  box-shadow: var(--app-ring-mark);
   color: var(--app-page);
 }
 .app-mark--done {
@@ -917,10 +953,10 @@ select.app-field__in {
 /* ── keys that are not the one: a line key and a quiet key ── */
 .app-key--line {
   background: transparent;
-  box-shadow: var(--app-hair-inset-2);
+  box-shadow: var(--app-hair-inset-edge);
 }
 .app-key--line:hover {
-  box-shadow: var(--app-hair-inset-control);
+  box-shadow: var(--app-hair-inset-control-on);
   background: transparent;
 }
 .app-key--quiet {
@@ -931,6 +967,45 @@ select.app-field__in {
 .app-key--quiet:hover {
   color: var(--app-text-1);
   background: var(--app-e2);
+}
+/* an info key: a small quiet mark beside a term, pressed through a --hit band */
+.app-key--info {
+  position: relative;
+  inline-size: var(--app-mark-s);
+  block-size: var(--app-mark-s);
+  padding: 0;
+  color: var(--app-text-2);
+}
+.app-key--info:hover {
+  color: var(--app-text-2);
+}
+.app-key--info::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(50% - var(--app-hit) / 2);
+  inset-block-start: calc(50% - var(--app-hit) / 2);
+  inline-size: var(--app-hit);
+  block-size: var(--app-hit);
+}
+/* a heading that opens more: it reads as the heading, and a press opens what it names */
+.app-key--head {
+  display: inline;
+  block-size: auto;
+  min-block-size: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  background: transparent;
+}
+.app-key--head:hover,
+.app-key--head:active {
+  color: inherit;
+  background: transparent;
+}
+.app-key--head:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 /* ── what a thing can and cannot do: two short lists, each line with its mark ── */
@@ -1089,7 +1164,18 @@ select.app-field__in {
     grid-area: chart;
   }
   .app-heropanel .app-chart {
-    margin-inline-end: 72px;
+    margin-inline-end: var(--app-chart-gutter);
+  }
+  .app-heropanel:has(> .app-heropanel__keys) {
+    grid-template-areas: 'bal chips' 'keys keys' 'figs figs' 'chart chart';
+  }
+  .app-heropanel .app-heropanel__keys {
+    grid-area: keys;
+    padding: 0 var(--app-pad) var(--app-sp-3);
+  }
+  /* a chart with its own price axis keeps the axis's room beside it */
+  .app-heropanel .app-chartwrap--axis .app-chart {
+    margin-inline-end: calc(var(--app-sp-7) + var(--app-sp-6));
   }
   .app-fields--two-l {
     grid-template-columns: 1fr 1fr;

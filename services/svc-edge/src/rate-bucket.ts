@@ -7,8 +7,8 @@ export function parseRouteCosts(raw: string | undefined): readonly RouteCost[] {
   if (!text) return [];
   try {
     return z.array(routeCostSchema).min(1).parse(JSON.parse(text));
-  } catch {
-    throw new Error('EDGE_RATE_ROUTE_COSTS must be a JSON list of {"route":"METHOD /path","cost":n} (n a whole number above 0)');
+  } catch (cause) {
+    throw new Error('EDGE_RATE_ROUTE_COSTS must be a JSON list of {"route":"METHOD /path","cost":n} (n a whole number above 0)', { cause });
   }
 }
 

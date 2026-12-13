@@ -38,8 +38,8 @@ export interface PrivateBalanceUpdate {
   readonly ts: string;
 }
 
-const BALANCE_SEEN_PER_USER = 4096;
-const BALANCE_SEEN_USERS = 10_000;
+const SEEN_PER_USER = 4096;
+const SEEN_USERS = 10_000;
 
 function encodePrivateBalanceFrame(update: PrivateBalanceUpdate): string {
   return JSON.stringify({ channel: 'balances', type: 'balance', ...update });
@@ -146,6 +146,12 @@ function ordersEngineUnavailableFrame(userId: string, channel: 'orders' | 'fills
   return JSON.stringify(frame);
 }
 
+interface PendingFrame {
+  readonly frame: string;
+  readonly channel: PrivateStreamChannel | null;
+  readonly liveId: string | null;
+}
+
 interface Subscription {
   readonly userId: string;
   readonly sink: PrivateSink;
@@ -153,7 +159,7 @@ interface Subscription {
   lagTicks: number;
   closed: boolean;
   hydrated: boolean;
-  pending: string[];
+  pending: PendingFrame[];
   liveDuringSeed: { orders: Set<string>; positions: Set<string> } | null;
 }
 
@@ -173,6 +179,7 @@ export class PrivateOrderHub {
   #engineUnavailable = false;
   readonly #trading = new Map<string, OrdersMatchingTradingCode>();
   readonly #balanceSeen = new Map<string, Set<string>>();
+  readonly #fillSeen = new Map<string, Set<string>>();
 
   constructor(options: PrivateOrderHubOptions, log: HubLogger = NO_LOG) {
     this.#options = options;
@@ -287,7 +294,11 @@ export class PrivateOrderHub {
       sub.hydrated = true;
       const queued = sub.pending;
       sub.pending = [];
-      for (const frame of queued) this.#write(sub, frame);
+      for (const item of queued) {
+        if (this.#write(sub, item.frame) && item.channel !== null) {
+          this.#noteLiveDuringSeed(sub, item.channel, item.liveId);
+        }
+      }
       return;
     }
   }
@@ -445,7 +456,7 @@ export class PrivateOrderHub {
     const channel = sub.channel === 'fills' ? 'fills' : 'orders';
     const frame = ordersMatchingTradingFrame(sub.userId, code, marketId, channel);
     if (!sub.hydrated) {
-      sub.pending.push(frame);
+      sub.pending.push({ frame, channel: null, liveId: null });
       return;
     }
     this.#write(sub, frame);
@@ -456,7 +467,7 @@ export class PrivateOrderHub {
     const channel = sub.channel === 'fills' ? 'fills' : 'orders';
     const frame = ordersSubmitsResumedFrame(sub.userId, channel, marketId);
     if (!sub.hydrated) {
-      sub.pending.push(frame);
+      sub.pending.push({ frame, channel: null, liveId: null });
       return;
     }
     this.#write(sub, frame);
@@ -472,7 +483,7 @@ export class PrivateOrderHub {
     const frame = this.#engineUnavailableFrame(sub);
     if (frame === null) return;
     if (!sub.hydrated) {
-      sub.pending.push(frame);
+      sub.pending.push({ frame, channel: null, liveId: null });
       return;
     }
     this.#write(sub, frame);
@@ -483,6 +494,7 @@ export class PrivateOrderHub {
   }
 
   publishFill(update: PrivateFillUpdate): void {
+    if (!this.#recordSeen(this.#fillSeen, update.userId, update.fillId)) return;
     this.#fanout(update.userId, 'fills', encodePrivateFillFrame(update), null);
   }
 
@@ -492,30 +504,37 @@ export class PrivateOrderHub {
   }
 
   publishBalance(update: PrivateBalanceUpdate): void {
-    let seen = this.#balanceSeen.get(update.userId);
-    if (seen?.has(update.changeId)) return;
-    if (seen) this.#balanceSeen.delete(update.userId);
+    if (!this.#recordSeen(this.#balanceSeen, update.userId, update.changeId)) return;
+    this.#fanout(update.userId, 'balances', encodePrivateBalanceFrame(update), null);
+  }
+
+  #recordSeen(store: Map<string, Set<string>>, userId: string, eventId: string): boolean {
+    let seen = store.get(userId);
+    if (seen?.has(eventId)) return false;
+    if (seen) store.delete(userId);
     else seen = new Set();
-    seen.add(update.changeId);
-    if (seen.size > BALANCE_SEEN_PER_USER)
+    seen.add(eventId);
+    if (seen.size > SEEN_PER_USER) {
       for (const oldest of seen) {
         seen.delete(oldest);
         break;
       }
-    this.#balanceSeen.set(update.userId, seen);
-    if (this.#balanceSeen.size > BALANCE_SEEN_USERS)
-      for (const oldest of this.#balanceSeen.keys()) {
-        this.#balanceSeen.delete(oldest);
+    }
+    store.set(userId, seen);
+    if (store.size > SEEN_USERS) {
+      for (const oldest of store.keys()) {
+        store.delete(oldest);
         break;
       }
-    this.#fanout(update.userId, 'balances', encodePrivateBalanceFrame(update), null);
+    }
+    return true;
   }
 
   #overHighWater(sub: Subscription): boolean {
     const limit = this.#options.highWaterBytes;
     if (!isPublishedHighWaterBytes(limit)) return false;
     let bytes = sub.sink.bufferedBytes;
-    for (const frame of sub.pending) bytes += Buffer.byteLength(frame);
+    for (const item of sub.pending) bytes += Buffer.byteLength(item.frame);
     return bytes > limit;
   }
 
@@ -532,7 +551,7 @@ export class PrivateOrderHub {
 
       sub.lagTicks = 0;
       if (!sub.hydrated) {
-        sub.pending.push(frame);
+        sub.pending.push({ frame, channel, liveId });
         continue;
       }
       if (this.#write(sub, frame)) this.#noteLiveDuringSeed(sub, channel, liveId);

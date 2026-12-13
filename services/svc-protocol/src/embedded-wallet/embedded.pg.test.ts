@@ -11,7 +11,9 @@ import type { EmbeddedWalletRow } from './embedded.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
-const migration = join(here, '..', '..', 'drizzle', '20261109084145_protocol_embedded_wallets.sql');
+const migrations = ['20261109084145_protocol_embedded_wallets.sql', '20261213020000_protocol_embedded_wallet_backed_up.sql'].map((file) =>
+  join(here, '..', '..', 'drizzle', file),
+);
 if (!(await postgresAvailable(URL))) throw new Error('postgres unavailable');
 const db = createDb({ url: URL, schema: 'protocol', max: 8 }, {});
 const sql: Sql = db.sql;
@@ -36,7 +38,7 @@ describe('embedded wallet store (Postgres)', () => {
   beforeAll(async () => {
     await assertTestDatabase(sql, 'svc-protocol embedded.pg.test');
     await sql`CREATE SCHEMA IF NOT EXISTS protocol`;
-    await sql.unsafe(readFileSync(migration, 'utf8'));
+    for (const migration of migrations) await sql.unsafe(readFileSync(migration, 'utf8'));
     await cleanup();
   });
   afterAll(async () => {

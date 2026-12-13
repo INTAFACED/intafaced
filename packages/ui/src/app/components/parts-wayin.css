@@ -88,25 +88,62 @@
   color: var(--app-text-2);
 }
 
-/* ── Help: the search on top ── */
+/* ── Help: the search on top; on a phone it sits on the page, as Home's balance does ── */
 .app-helphead {
   display: grid;
   gap: var(--app-sp-3);
   padding-block-start: var(--app-sp-2);
 }
+.app-helphead ~ .app-c4 .app-row {
+  padding-block: var(--app-sp-2);
+}
 .app-helphead__search {
   display: flex;
-  align-items: end;
+  align-items: center;
+  gap: var(--app-sp-2);
+  block-size: var(--app-field-h);
+  padding-inline: var(--app-sp-3);
+  border-radius: var(--app-r-field);
+  background: var(--app-e1);
+  box-shadow: var(--app-e-field);
+  color: var(--app-text-2);
+  cursor: text;
+}
+.app-helphead__search:focus-within {
+  outline: var(--app-focus-ring);
+  outline-offset: var(--app-focus-gap);
+}
+.app-helphead__search input {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: var(--app-t-body);
+  color: var(--app-text-1);
+}
+.app-helphead__search input::placeholder {
+  color: var(--app-text-3);
+}
+.app-helphead__chips .app-chips {
+  justify-content: flex-start;
+  flex-wrap: wrap;
   gap: var(--app-sp-2);
 }
-.app-helphead__search > .app-field {
-  flex: 1;
-}
-.app-helphead__search .app-field__in {
+.app-helphead__chips .app-chip {
+  flex: none;
   background: var(--app-e1);
+  box-shadow: var(--app-e2-depth);
+  color: var(--app-text-1);
+}
+.app-helphead__chips .app-chip:hover {
+  background: var(--app-raised-hover);
 }
 
-/* ── Help: topics, a list on a phone ── */
+/* ── Help: topics, a list on a phone and tiles on a laptop ── */
 .app-topics {
   list-style: none;
   margin: 0;
@@ -115,8 +152,11 @@
 }
 .app-topic {
   display: grid;
-  gap: 2px;
-  padding: var(--app-sp-3) var(--app-pad);
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-2);
+  padding: var(--app-sp-2) var(--app-pad);
   position: relative;
 }
 .app-topics > li + li > .app-topic::before {
@@ -127,24 +167,57 @@
   block-size: var(--app-hairline);
   background: var(--app-line);
 }
+.app-topic:hover {
+  background: var(--app-row-hover);
+}
+.app-topic:hover .app-row__chev {
+  transform: translateX(var(--app-nudge));
+  color: var(--app-text-1);
+}
+.app-topic__main {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
 .app-topic__name {
   font-size: var(--app-t-body);
   line-height: var(--app-lh-body);
   font-weight: var(--app-w-body);
 }
-.app-topic__sections {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 2px;
+.app-topic__tops > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-topic__sub,
+.app-topic__tops > span {
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
   color: var(--app-text-2);
 }
-.app-topic a:hover {
-  color: var(--app-text-1);
-  text-decoration: underline;
+.app-topic__n {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-3);
+}
+
+/* ── Help: check a domain or a sender ── */
+.app-checkdomain {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad) var(--app-pad);
+}
+.app-checkdomain p {
+  margin: 0;
+}
+.app-checkdomain__form {
+  display: flex;
+  align-items: end;
+  gap: var(--app-sp-2);
+}
+.app-checkdomain__form > .app-field {
+  flex: 1;
+  min-inline-size: 0;
 }
 
 /* ── an answer: crumbs, its words, and the vote ── */
@@ -302,39 +375,6 @@
   gap: var(--app-sp-2);
 }
 
-/* ── answer rows: a title, its first line, and the way in ── */
-.app-answers {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.app-answer {
-  display: grid;
-  gap: var(--app-sp-1);
-  padding: var(--app-sp-3) var(--app-pad);
-  position: relative;
-}
-.app-answers > .app-answer + .app-answer::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: var(--app-pad);
-  block-size: var(--app-hairline);
-  background: var(--app-line);
-}
-.app-answer h2 {
-  margin: 0;
-  font-size: var(--app-t-body);
-  line-height: var(--app-lh-body);
-  font-weight: var(--app-w-body);
-}
-.app-answer p {
-  margin: 0;
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
-  color: var(--app-text-2);
-}
-
 @media (min-width: 1024px) {
   .app-cols {
     grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -353,20 +393,68 @@
     grid-column: span 4;
   }
   .app-helphead {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    gap: var(--app-sp-3) var(--app-sp-6);
     padding: var(--app-pad);
     background: var(--app-e1);
     border-radius: var(--app-r-panel);
     box-shadow: var(--app-e1-depth);
+  }
+  .app-helphead > .app-title {
+    grid-column: 1;
+  }
+  .app-helphead > .app-title:only-child {
+    grid-column: 1 / -1;
+  }
+  .app-helphead__figs {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: stretch;
+    display: grid;
+    align-content: center;
+    margin-block: calc(var(--app-pad) * -1);
+    margin-inline-end: calc(var(--app-pad) * -1);
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .app-helphead__figs dd {
+    font-size: var(--app-t-title);
+    line-height: var(--app-lh-title);
+  }
+  .app-helphead__chips {
+    grid-column: 1 / -1;
   }
   .app-topics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--app-sp-2);
     padding: 0 var(--app-sp-2) var(--app-sp-2);
   }
+  .app-topics > li {
+    display: grid;
+  }
   .app-topic {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    align-content: start;
+    gap: var(--app-sp-1) var(--app-sp-3);
+    min-block-size: 0;
     padding: var(--app-sp-4);
     border-radius: var(--app-r-tile);
     box-shadow: var(--app-hair-inset);
+  }
+  .app-topic > .app-row__lead {
+    grid-row: 1 / span 2;
+  }
+  .app-topic__n {
+    grid-column: 2;
+  }
+  .app-topic__tops {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 2px;
+    margin-block-start: var(--app-sp-2);
+    padding-block-start: var(--app-sp-2);
+    border-block-start: var(--app-hairline) solid var(--app-line);
   }
   .app-topics > li + li > .app-topic::before {
     display: none;
@@ -385,44 +473,74 @@
     padding: var(--app-sp-3) var(--app-sp-6) 0;
   }
 }
-/* ── Get back in: the page head, the three-step track, and the handle form in its panel ── */
-.app-gbi-head .app-link {
-  justify-self: start;
+/* ── Get back in (get-back-in.html): the card in hand, its three-step track, and the dead link ── */
+.app-gbi__lede {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-2);
+}
+.app-gbi__doors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-2) var(--app-sp-5);
+}
+.app-gbi .app-sheet__body {
+  overflow: visible;
+}
+.app-gbi .app-row__chev {
+  display: grid;
+}
+.app-gbi .app-receipt__mark .app-ic {
+  inline-size: var(--app-done-check);
+  block-size: var(--app-done-check);
+  stroke-width: 2;
+}
+.app-gbi__dead > .app-rows {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-gbi__locked {
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
 }
 .app-gbi-track {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: var(--app-sp-1) 0;
 }
 .app-gbi-track > li {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--app-sp-3);
-  min-block-size: var(--app-row-1);
-  padding-inline: var(--app-pad);
-}
-.app-gbi-track > li + li {
-  border-block-start: var(--app-hairline) solid var(--app-line);
-}
-.app-gbi-track__n {
-  inline-size: var(--app-sp-5);
-  color: var(--app-text-3);
-  font-variant-numeric: tabular-nums;
+  min-block-size: var(--app-row-receipt);
+  padding: 0 var(--app-pad);
 }
 .app-gbi-track__name {
-  flex: 1;
-  min-inline-size: 0;
-}
-.app-gbi-track > li[data-step='upcoming'] .app-gbi-track__name {
+  font-size: var(--app-t-label);
   color: var(--app-text-2);
 }
-.app-gbi-handle {
-  display: grid;
-  gap: var(--app-sp-2);
+/* signed out there is no tab bar to clear */
+.app-gbi > .app-main {
+  padding-block-end: var(--app-sp-6);
 }
-.app-gbi-handle .app-head,
-.app-gbi-handle p {
-  margin: 0;
+@media (min-width: 1024px) {
+  .app-gbi__card,
+  .app-gbi__card .app-sheet__head {
+    padding-block-start: var(--app-sp-2);
+  }
+  .app-grid > .app-gbi__dead {
+    grid-column: 4 / span 6;
+  }
+  /* signed out the bar holds no Trade key, so the card's own key is the screen's one lime key */
+  .app-gbi .app-c7 .app-key--lime {
+    background: var(--app-key);
+    color: var(--app-on-key);
+  }
+  .app-gbi .app-c7 .app-key--lime:hover {
+    background: var(--app-key-hover);
+  }
 }
 
 .app-pre-line {
@@ -617,6 +735,12 @@ dialog.app-sheet.app-wi::backdrop {
   background: var(--app-veil-light);
   backdrop-filter: none;
 }
+/* while the sheet is open the page behind ends at the screen's edge, as drawn: a desk taller than a phone would
+   otherwise run on under the sheet as a dark strip */
+body:has(dialog.app-sheet.app-wi[open]) > #root {
+  position: fixed;
+  inset: var(--if-banner-offset, 0px) 0 0 0;
+}
 .app-wi .app-sheet__head > .app-key--quiet:first-child {
   margin-inline-start: calc(var(--app-sp-2) * -1);
 }
@@ -799,6 +923,10 @@ dialog.app-sheet.app-wi::backdrop {
   position: absolute;
   inset: 0;
 }
+/* a key beside the name stays its own key, above the row's press */
+.app-row:has(> .app-row__main > .app-row__press) > :not(.app-row__main, .app-row__lead) {
+  position: relative;
+}
 .app-row__press:focus-visible {
   outline: none;
 }
@@ -871,18 +999,17 @@ dialog.app-sheet.app-wi::backdrop {
   place-items: center;
   border-radius: var(--app-r-field);
   background: var(--app-e1);
-  box-shadow: var(--app-e-sunk);
+  box-shadow: var(--app-e-field);
   font-size: var(--app-t-title);
   line-height: var(--app-lh-title);
   font-weight: var(--app-w-figure);
   font-variant-numeric: var(--app-numerals);
 }
 .app-code6__cell--now {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control);
+  box-shadow: var(--app-e-field-focus);
 }
-.app-code6__in:focus-visible + .app-code6__cells > .app-code6__cell--now,
 .app-code6--bad .app-code6__cell {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control-on);
+  box-shadow: var(--app-e-field-hover);
 }
 .app-code6__in:disabled + .app-code6__cells {
   color: var(--app-text-2);
@@ -958,5 +1085,5 @@ dialog.app-sheet.app-wi::backdrop {
 /* the second-step reset is still drawn by the older kit: its boxes take this sheet's field, or they vanish on it */
 .app-wi [data-testid='public-auth-mfa-reset'] input {
   background: var(--app-e1);
-  box-shadow: var(--app-e-sunk);
+  box-shadow: var(--app-e-field);
 }

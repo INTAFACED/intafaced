@@ -159,7 +159,6 @@ export interface PoolVolumeFact {
 }
 
 export const CANDLE_SECONDS: Readonly<Record<IndexerCandleInterval, number>> = { '5m': 300, '1h': 3600 };
-export type CandleInterval = IndexerCandleInterval;
 
 export const POOL_WINDOW_SECONDS = 86_400;
 

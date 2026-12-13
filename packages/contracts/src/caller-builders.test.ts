@@ -13,6 +13,7 @@ import {
   type Context,
   type OperatorAuthority,
 } from './trpc.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -24,7 +25,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: [...SESSION_SCOPES],
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }

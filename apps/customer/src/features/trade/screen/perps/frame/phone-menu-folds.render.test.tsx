@@ -6,12 +6,12 @@ import type { DeskParts } from '../../futures/VenueFuturesDesk';
 import { DeskSettingsProvider, type DeskSettingsRecord } from '../desk-settings';
 import { TopBar } from './TopBar';
 import { preloadSettingsDialogs } from '../DeskSettings';
+import { TestSessionProvider } from '../../../../session';
 
 await preloadSettingsDialogs();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('../../../../session/session', () => ({ useSession: () => ({ api: {}, userId: 'u-1' }) }));
 vi.mock('../DeskNews', () => ({ DeskNews: () => null }));
 vi.mock('../desk-news', () => ({ useNewsUnseen: () => false }));
 
@@ -44,21 +44,23 @@ beforeEach(() => {
   root = createRoot(host);
   act(() =>
     root.render(
-      <div className="pd" ref={layer}>
-        <DeskSettingsProvider value={record}>
-          <TopBar
-            parts={parts}
-            alertsOpen={false}
-            galleryOpen={false}
-            toggleAlerts={() => undefined}
-            bell={createRef()}
-            tabs={<nav data-testid="part-tabs" />}
-            gallery={null}
-            layer={layer}
-            keyMarket="BTC-PERP"
-          />
-        </DeskSettingsProvider>
-      </div>,
+      <TestSessionProvider value={{ api: {}, userId: 'u-1' }}>
+        <div className="pd" ref={layer}>
+          <DeskSettingsProvider value={record}>
+            <TopBar
+              parts={parts}
+              alertsOpen={false}
+              galleryOpen={false}
+              toggleAlerts={() => undefined}
+              bell={createRef()}
+              tabs={<nav data-testid="part-tabs" />}
+              gallery={null}
+              layer={layer}
+              keyMarket="BTC-PERP"
+            />
+          </DeskSettingsProvider>
+        </div>
+      </TestSessionProvider>,
     ),
   );
 });

@@ -15,11 +15,11 @@ import {
   setVisibilityInput,
   shareIdInput,
 } from './blueprint.js';
-import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 
 const READ = { caller: 'scope', scope: 'blueprint:read', module: 'blueprint' } as const;
 const WRITE = { caller: 'scope', scope: 'blueprint:write', module: 'blueprint' } as const;
-const base = { service: 'svc-blueprint', module: 'blueprint', transport: 'trpc' } as const;
+const base = { service: 'svc-blueprint', module: 'blueprint', transport: 'trpc', refusals: {} } as const;
 
 const refuse = (codes: Readonly<Record<string, RefusalStatus>> = {}): Refusals => Object.freeze({ ...codes });
 const NOT_FOUND = { 'blueprint.not_found': 'NOT_FOUND' } as const;
@@ -33,10 +33,7 @@ export const BLUEPRINT_HEALTH = defineProcedure({
   kind: 'query',
   path: 'health',
   access: { caller: 'public' },
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.object({ ok: z.boolean(), service: z.literal('svc-blueprint') }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BLUEPRINT_ONBOARD = defineProcedure({
@@ -69,10 +66,7 @@ export const BLUEPRINT_ME = defineProcedure({
   kind: 'query',
   path: 'me',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: blueprintSchema.nullable(),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BLUEPRINT_CARD = defineProcedure({
@@ -134,10 +128,7 @@ export const BLUEPRINT_SHARES_LIST = defineProcedure({
   kind: 'query',
   path: 'shares.list',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.array(cardShareSchema),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BLUEPRINT_SHARES_REVOKE = defineProcedure({
@@ -191,10 +182,7 @@ export const BLUEPRINT_MENTORS = defineProcedure({
   kind: 'query',
   path: 'mentors',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.array(mentorMatchSchema),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BLUEPRINT_EXPORT = defineProcedure({
@@ -203,10 +191,7 @@ export const BLUEPRINT_EXPORT = defineProcedure({
   kind: 'query',
   path: 'export',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: blueprintExportSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BLUEPRINT_ERASE = defineProcedure({
@@ -215,10 +200,7 @@ export const BLUEPRINT_ERASE = defineProcedure({
   kind: 'mutation',
   path: 'erase',
   access: WRITE,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: eraseReceiptSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BLUEPRINT_PROCEDURES = [

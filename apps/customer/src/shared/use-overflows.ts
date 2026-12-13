@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
+import { observeResize } from './outside';
 
 export function useOverflows(region: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>, key: unknown): boolean {
   const [overflows, setOverflows] = useState(false);
@@ -7,12 +8,10 @@ export function useOverflows(region: RefObject<HTMLElement | null>, content: Ref
     const inner = content.current;
     if (!box || !inner) return;
     const measure = () => setOverflows(box.scrollWidth > box.clientWidth);
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    observer.observe(inner);
+    const stop = observeResize([box, inner], measure);
     box.scrollLeft = 0;
     measure();
-    return () => observer.disconnect();
+    return stop;
   }, [region, content, key]);
   return overflows;
 }

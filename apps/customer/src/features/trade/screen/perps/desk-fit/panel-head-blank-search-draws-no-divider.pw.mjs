@@ -54,7 +54,7 @@ for (const [width, height] of [
     await layouts.getByRole('button', { name: 'Trade', exact: true }).click();
     const positions = page.locator('.pd-panel[data-type="positions"]').first();
     const field = positions.locator('.pd-head-search input');
-    await positions.locator('.pd-head-search [data-part="before"] label').click();
+    await positions.locator('.pd-head-search [data-testid="perps-market-search-open"]').click();
     await field.fill('ETH');
     await field.press('Enter');
     await expect(positions.locator('.pd-narrowed')).toBeVisible();

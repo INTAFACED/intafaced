@@ -172,8 +172,8 @@ export function archiveReceiverConfiguration(environment: NodeJS.ProcessEnv) {
   let publicUrl: URL;
   try {
     publicUrl = new URL(environment.OPS_ERASURE_ARCHIVE_URL ?? '');
-  } catch {
-    throw new Error('ops.crm.archive_configuration_invalid');
+  } catch (cause) {
+    throw new Error('ops.crm.archive_configuration_invalid', { cause });
   }
   if (
     !environment.OPS_ERASURE_ARCHIVE_DATABASE_URL ||

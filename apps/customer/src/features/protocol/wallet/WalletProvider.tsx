@@ -30,14 +30,17 @@ import {
 
 export const RESTORE_TIMEOUT_MS = 5_000;
 const REMEMBER_KEY = 'if.web3.wallet';
+let rememberedInPageForBlockedStorage: string | null = null;
 function remembered(store: Pick<Storage, 'getItem'> | undefined): string | null {
+  if (!store) return rememberedInPageForBlockedStorage;
   try {
-    return store?.getItem(REMEMBER_KEY) ?? null;
+    return store.getItem(REMEMBER_KEY);
   } catch {
-    return null;
+    return rememberedInPageForBlockedStorage;
   }
 }
 function remember(store: Pick<Storage, 'setItem' | 'removeItem'> | undefined, rdns: string | null) {
+  rememberedInPageForBlockedStorage = rdns;
   try {
     if (rdns) store?.setItem(REMEMBER_KEY, rdns);
     else store?.removeItem(REMEMBER_KEY);
@@ -51,13 +54,22 @@ function browserStore(): Storage | undefined {
   }
 }
 
-export type ReadMethod = 'eth_blockNumber' | 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call' | 'eth_getTransactionCount';
+export type ReadMethod =
+  | 'eth_blockNumber'
+  | 'eth_getBlockByNumber'
+  | 'eth_getBalance'
+  | 'eth_call'
+  | 'eth_getTransactionCount'
+  | 'eth_estimateGas'
+  | 'eth_gasPrice';
 const READ_METHODS: ReadonlySet<string> = new Set<ReadMethod>([
   'eth_blockNumber',
   'eth_getBlockByNumber',
   'eth_getBalance',
   'eth_call',
   'eth_getTransactionCount',
+  'eth_estimateGas',
+  'eth_gasPrice',
 ]);
 type TransactionRequest = Extract<SignRequest, { kind: 'transaction' }>;
 export type SequenceStep =
@@ -590,7 +602,7 @@ function SignSheet({
 }) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
-  const facts = describeRequest(request);
+  const facts = describeRequest(request, account);
   return (
     <Dialog
       sheet="sign"
@@ -621,7 +633,7 @@ function SignSheet({
         {facts.map((fact, index) => (
           <div key={`${fact.label}:${index}`}>
             <dt>{t(`fact_${fact.label}`)}</dt>
-            <dd className="lt-mono">{fact.value}</dd>
+            <dd className="lt-mono">{fact.own ? `${fact.value} (${t('fact_ownWallet')})` : fact.value}</dd>
           </div>
         ))}
       </dl>

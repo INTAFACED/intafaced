@@ -15,7 +15,14 @@ const accept = (source: WorkItemSource) => ({
   },
 });
 
-const base = { transport: 'trpc', kind: 'query', path: 'workItems.list', input: NO_INPUT, output: workItemsReplySchema } as const;
+const base = {
+  transport: 'trpc',
+  kind: 'query',
+  path: 'workItems.list',
+  input: NO_INPUT,
+  output: workItemsReplySchema,
+  refusals: {},
+} as const;
 
 export const IDENTITY_WORK_ITEMS = defineProcedure({
   ...base,
@@ -23,7 +30,6 @@ export const IDENTITY_WORK_ITEMS = defineProcedure({
   service: 'svc-identity',
   module: 'identity',
   access: { caller: 'signedIn' },
-  refusals: {},
   accept: accept('identity'),
   samples: [{ verdict: 'accept' }],
 });
@@ -34,7 +40,6 @@ export const BANK_WORK_ITEMS = defineProcedure({
   service: 'svc-bank',
   module: 'bank',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   accept: accept('bank'),
   samples: [{ verdict: 'accept' }],
 });
@@ -45,7 +50,6 @@ export const PAY_WORK_ITEMS = defineProcedure({
   service: 'svc-pay',
   module: 'pay',
   access: { caller: 'signedIn' },
-  refusals: {},
   accept: accept('pay'),
   samples: [{ verdict: 'accept' }],
 });

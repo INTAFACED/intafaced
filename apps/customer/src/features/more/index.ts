@@ -12,6 +12,7 @@ export {
   supportMailto,
   supportNewHref,
   supportRequestHref,
+  ticketReference,
 } from './support-desk';
 export { preservePaperHref } from './trade-context';
 export { EmptyNote, FailureNote, KitRead, ScrollTable, Section, Waiting } from './volt-parts';
@@ -22,6 +23,7 @@ export {
   canonical,
   createAgentAccount,
   createStepUp,
+  readAgentConnections,
   readAgentTerms,
   submitAgentAction,
 } from './agent-connect-api';

@@ -11,6 +11,7 @@ import { AccountInfo } from './DeskAccount';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -110,7 +111,6 @@ vi.mock('../../../charts/screen/owner-values', async (original) => ({
     return { status: 'loading' };
   },
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
@@ -183,19 +183,21 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
 const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =>
   act(() =>
     root.render(
-      <div data-palette="lime-a">
-        <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-          <DeskViewProvider value={{ hideBalances }}>
-            <PerpsChart
-              market={market}
-              test
-              venueName="TEST Venue"
-              layers={l}
-              head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-            />
-          </DeskViewProvider>
-        </DeskSettingsProvider>
-      </div>,
+      <TestSessionProvider value={{ api: {}, userId: null }}>
+        <div data-palette="lime-a">
+          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+            <DeskViewProvider value={{ hideBalances }}>
+              <PerpsChart
+                market={market}
+                test
+                venueName="TEST Venue"
+                layers={l}
+                head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+              />
+            </DeskViewProvider>
+          </DeskSettingsProvider>
+        </div>
+      </TestSessionProvider>,
     ),
   );
 const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
@@ -504,7 +506,13 @@ describe('the perp chart panel', () => {
       act(() => root.render(null));
       draw(layers());
       const column = byId('perps-book-day-pnl').textContent;
-      act(() => root.render(<AccountInfo status={STATUS} owner={OWNER} />));
+      act(() =>
+        root.render(
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <AccountInfo status={STATUS} owner={OWNER} />
+          </TestSessionProvider>,
+        ),
+      );
       return [column, byId('perps-account-today').textContent];
     };
     expect(both('0')).toEqual(['+0.00 USDC', '+0 USDC Today']);
@@ -523,7 +531,13 @@ describe('the perp chart panel', () => {
       act(() => root.render(null));
       draw(layers());
       const column = byId('perps-book-day-pnl').textContent;
-      act(() => root.render(<AccountInfo status={STATUS} owner={OWNER} />));
+      act(() =>
+        root.render(
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <AccountInfo status={STATUS} owner={OWNER} />
+          </TestSessionProvider>,
+        ),
+      );
       return [column, byId('perps-account-today').textContent];
     };
     const yesterday = { at: '2026-11-30T07:00:00.000Z', value: '0' };
@@ -737,12 +751,14 @@ describe('the perp chart panel', () => {
     );
     act(() =>
       root.render(
-        <div data-palette="lime-a">
-          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-            {panel()}
-            {panel()}
-          </DeskSettingsProvider>
-        </div>,
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <div data-palette="lime-a">
+            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+              {panel()}
+              {panel()}
+            </DeskSettingsProvider>
+          </div>
+        </TestSessionProvider>,
       ),
     );
     const ids = [...host.querySelectorAll('[id]')].map((el) => el.id);
@@ -782,18 +798,20 @@ describe('the perp chart panel', () => {
       chartMarketsRead = next;
       act(() =>
         root.render(
-          <div data-palette="lime-a">
-            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-              <PerpsChart
-                market={XEXB}
-                test
-                venueId="test-venue"
-                venueName="TEST Venue"
-                layers={layers()}
-                head={{ market: XEXB, perps: [XEXB], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-              />
-            </DeskSettingsProvider>
-          </div>,
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <div data-palette="lime-a">
+              <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+                <PerpsChart
+                  market={XEXB}
+                  test
+                  venueId="test-venue"
+                  venueName="TEST Venue"
+                  layers={layers()}
+                  head={{ market: XEXB, perps: [XEXB], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                />
+              </DeskSettingsProvider>
+            </div>
+          </TestSessionProvider>,
         ),
       );
       const enabled = ownerReads.filter((read) => read.enabled);
@@ -808,24 +826,26 @@ describe('the spot desk’s chart (#12919)', () => {
   const drawSpot = (l: ChartLayers) =>
     act(() =>
       root.render(
-        <div data-palette="lime-a">
-          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-            <DeskViewProvider value={{ hideBalances: false }}>
-              <PerpsChart
-                market={BTC}
-                test
-                venueName="TEST Venue"
-                layers={l}
-                head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-                spot={{
-                  tools: <span data-testid="test-spot-tools" />,
-                  below: <span data-testid="test-spot-below" />,
-                  onPickPrice: pickPrice,
-                }}
-              />
-            </DeskViewProvider>
-          </DeskSettingsProvider>
-        </div>,
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <div data-palette="lime-a">
+            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+              <DeskViewProvider value={{ hideBalances: false }}>
+                <PerpsChart
+                  market={BTC}
+                  test
+                  venueName="TEST Venue"
+                  layers={l}
+                  head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                  spot={{
+                    tools: <span data-testid="test-spot-tools" />,
+                    below: <span data-testid="test-spot-below" />,
+                    onPickPrice: pickPrice,
+                  }}
+                />
+              </DeskViewProvider>
+            </DeskSettingsProvider>
+          </div>
+        </TestSessionProvider>,
       ),
     );
   const count = (id: string) => host.querySelectorAll(`[data-testid="${id}"]`).length;

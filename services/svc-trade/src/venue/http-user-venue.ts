@@ -83,6 +83,8 @@ export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
     typeof r.confirmations === 'number' && Number.isSafeInteger(r.confirmations) && r.confirmations > 0 ? r.confirmations : null;
   const network = typeof r.network === 'string' && r.network.trim() !== '' ? r.network : null;
   const warning = typeof r.warning === 'string' && r.warning.trim() !== '' ? r.warning : null;
+  const arrivalSeconds =
+    typeof r.arrivalSeconds === 'number' && Number.isSafeInteger(r.arrivalSeconds) && r.arrivalSeconds > 0 ? r.arrivalSeconds : null;
   return {
     chainId: r.chainId,
     token,
@@ -94,6 +96,7 @@ export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
     network,
     warning,
     ...(r.credits === 'sender' || r.credits === 'account' ? { credits: r.credits } : {}),
+    arrivalSeconds,
   };
 }
 

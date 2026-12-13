@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 import { startH2Front } from './h2-front.mjs';
+import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -166,6 +167,7 @@ export function parseArgs(argv) {
   const out = {
     runs: 5,
     sizes: ['phone', 'computer'],
+    modes: ['cold', 'warm'],
     path: '/trade/futures',
     label: 'run',
     json: null,
@@ -178,17 +180,18 @@ export function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
-    const num = () => {
+    const num = (min = 1) => {
       const n = Number(value);
-      if (!Number.isSafeInteger(n) || n < 1) throw new Error(`${flag} takes a whole number above zero, not ${JSON.stringify(value)}`);
+      if (!Number.isSafeInteger(n) || n < min)
+        throw new Error(`${flag} takes a whole number ${min === 0 ? 'zero or above' : 'above zero'}, not ${JSON.stringify(value)}`);
       i++;
       return n;
     };
     try {
       if (flag === '--runs') out.runs = num();
       else if (flag === '--timeout-ms') out.timeoutMs = num();
-      else if (flag === '--settle-ms') out.settleMs = num();
-      else if (flag === '--pause-ms') out.pauseMs = num();
+      else if (flag === '--settle-ms') out.settleMs = num(0);
+      else if (flag === '--pause-ms') out.pauseMs = num(0);
       else if (flag === '--no-throttle') out.throttle = false;
       else if (flag === '--protocol') {
         if (value !== 'h1' && value !== 'h2') throw new Error(`--protocol takes h2 or h1, not ${JSON.stringify(value)}`);
@@ -198,6 +201,11 @@ export function parseArgs(argv) {
         out.sizes = String(value ?? '').split(',');
         if (!out.sizes.length || out.sizes.some((s) => !SIZES[s]))
           throw new Error(`--sizes takes ${Object.keys(SIZES).join(',')}, not ${JSON.stringify(value)}`);
+        i++;
+      } else if (flag === '--modes') {
+        out.modes = String(value ?? '').split(',');
+        if (!out.modes.length || out.modes.some((m) => m !== 'cold' && m !== 'warm'))
+          throw new Error(`--modes takes cold,warm, not ${JSON.stringify(value)}`);
         i++;
       } else if (flag === '--path') {
         if (!String(value ?? '').startsWith('/'))
@@ -359,7 +367,7 @@ async function openDesk(page, m, opts, origin) {
       open.miss = `the chart's legend showed no live price in ${opts.timeoutMs} ms (${String(e.message).split('\n')[0]})`;
     }
   }
-  const settleLeft = opts.settleMs - (Date.now() - t0);
+  const settleLeft = opts.settleMs > 0 ? opts.settleMs - (Date.now() - t0) : 0;
   if (settleLeft > 0) await pause(settleLeft);
   open.settled = m.read();
   return open;
@@ -398,22 +406,24 @@ async function main(opts) {
   const say = (line) => console.error(`desk-phone-bench ${opts.label}: ${line}`);
   const tag = crypto.randomBytes(3).toString('hex');
   const total = opts.runs * opts.sizes.length;
-  const people = [];
-  for (let i = 0; i < total; i++) people.push(await makePerson(t, tag, i));
+  const people = await Promise.all(Array.from({ length: total }, (_, i) => makePerson(t, tag, i)));
   const ctx = await gates.makeContext({ log: () => {}, shareSessions: true });
   const approved = await gates.approvePending(ctx, null, { userIds: people.map((p) => p.userId) });
   const refused = approved.filter((r) => !r.ok);
   if (refused.length) throw new Error(`TEST verification refused: ${JSON.stringify(refused.slice(0, 3))}`);
   say(`${people.length} TEST people made and verified`);
 
+  assertHeadlessBrowserAllowed();
   const front = opts.protocol === 'h2' ? await startH2Front(t.origin) : null;
   const app = front?.origin ?? t.origin;
   const browser = await chromium.launch(front ? { args: [`--ignore-certificate-errors-spki-list=${front.spki}`] } : {});
   const sizes = {};
   let largest = [];
+  const runCold = opts.modes.includes('cold');
+  const runWarm = opts.modes.includes('warm');
   try {
     for (const size of opts.sizes) {
-      const opens = { cold: [], warm: [] };
+      const opens = { ...(runCold ? { cold: [] } : {}), ...(runWarm ? { warm: [] } : {}) };
       for (let run = 0; run < opts.runs; run++) {
         const who = people.shift();
         const context = await browser.newContext({ ...SIZES[size], storageState: facts.localTestDeviceState(['127.0.0.1']) });
@@ -435,22 +445,34 @@ async function main(opts) {
               uploadThroughput: PHONE_THROTTLE.uploadBps,
             });
           }
-          await seedVenue(t.venue);
-          const cold = await openDesk(page, m, opts, app);
-          if (size === opts.sizes[0] && run === 0) largest = m.largest();
-          opens.cold.push(cold);
-          await page.goto('about:blank');
-          await pause(opts.pauseMs);
-          await seedVenue(t.venue);
-          opens.warm.push(await openDesk(page, m, opts, app));
-          say(
-            `${size} run ${run + 1}: cold usable ${Math.round(cold.usableMs ?? -1)} ms, warm usable ${Math.round(opens.warm.at(-1).usableMs ?? -1)} ms`,
-          );
+          const parts = [];
+          if (runCold) {
+            await seedVenue(t.venue);
+            const cold = await openDesk(page, m, opts, app);
+            if (size === opts.sizes[0] && run === 0) largest = m.largest();
+            opens.cold.push(cold);
+            parts.push(`cold usable ${Math.round(cold.usableMs ?? -1)} ms`);
+          }
+          if (runWarm) {
+            if (runCold) {
+              await page.goto('about:blank');
+              if (opts.pauseMs > 0) await pause(opts.pauseMs);
+            }
+            await seedVenue(t.venue);
+            const warm = await openDesk(page, m, opts, app);
+            opens.warm.push(warm);
+            parts.push(`warm usable ${Math.round(warm.usableMs ?? -1)} ms`);
+          }
+          say(`${size} run ${run + 1}: ${parts.join(', ')}`);
         } finally {
           await context.close();
         }
       }
-      sizes[size] = { cold: summarize(opens.cold), warm: summarize(opens.warm), raw: opens };
+      sizes[size] = {
+        ...(runCold ? { cold: summarize(opens.cold) } : {}),
+        ...(runWarm ? { warm: summarize(opens.warm) } : {}),
+        raw: opens,
+      };
     }
   } finally {
     await browser.close();
@@ -477,10 +499,16 @@ async function main(opts) {
     throttle: opts.throttle
       ? `phone under Lighthouse's mobile throttling (CPU ${PHONE_THROTTLE.cpuRate}x, ${PHONE_THROTTLE.latencyMs} ms round trip, 1.6 Mb/s down); computer unthrottled`
       : 'no throttling',
-    sizes: Object.fromEntries(Object.entries(sizes).map(([k, s]) => [k, { cold: s.cold, warm: s.warm }])),
+    sizes: Object.fromEntries(
+      Object.entries(sizes).map(([k, s]) => [k, { ...(s.cold ? { cold: s.cold } : {}), ...(s.warm ? { warm: s.warm } : {}) }]),
+    ),
     raw: Object.fromEntries(Object.entries(sizes).map(([k, s]) => [k, s.raw])),
     largest,
-    verdict: verdict(sizes.phone ? { cold: sizes.phone.cold, warm: sizes.phone.warm } : null),
+    verdict: verdict(
+      sizes.phone
+        ? { ...(sizes.phone.cold ? { cold: sizes.phone.cold } : {}), ...(sizes.phone.warm ? { warm: sizes.phone.warm } : {}) }
+        : null,
+    ),
     notes: [
       'Each open is a signed-in, verified TEST person with no TEST wallet connected; the desk asks the venue for what that person sees.',
     ],

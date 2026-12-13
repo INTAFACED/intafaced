@@ -193,4 +193,3 @@ export function createCustodyRouter(deps: CustodyRouterDeps) {
     }),
   });
 }
-export type CustodyRouter = ReturnType<typeof createCustodyRouter>;

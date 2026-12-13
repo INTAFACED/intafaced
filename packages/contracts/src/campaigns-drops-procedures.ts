@@ -1,7 +1,7 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { dropClaimInputSchema, dropClaimResultSchema, dropRoomSchema } from './campaigns-drops.js';
 
-const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc' } as const;
+const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc', refusals: {} } as const;
 
 export const CAMPAIGNS_DROPS_ROOM = defineProcedure({
   ...base,
@@ -9,10 +9,7 @@ export const CAMPAIGNS_DROPS_ROOM = defineProcedure({
   kind: 'query',
   path: 'drops.room',
   access: { caller: 'scope', scope: 'campaigns:read', module: 'campaigns', plane: 'fiat' },
-  refusals: {},
-  input: NO_INPUT,
   output: dropRoomSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const CAMPAIGNS_DROPS_CLAIM = defineProcedure({
@@ -21,7 +18,6 @@ export const CAMPAIGNS_DROPS_CLAIM = defineProcedure({
   kind: 'mutation',
   path: 'drops.claim',
   access: { caller: 'scope', scope: 'campaigns:write', module: 'campaigns', plane: 'fiat' },
-  refusals: {},
   input: dropClaimInputSchema,
   output: dropClaimResultSchema,
   samples: [

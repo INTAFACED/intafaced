@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { ownMoveMessageSchema, ownMoveViewSchema } from './bank-trading-account-reads.js';
 import { amountString } from './bank-earn-procedures.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const ownMoveView = ownMoveViewSchema;
 
@@ -19,7 +19,6 @@ export const BANK_OWN_MOVES_LIST = defineProcedure({
   kind: 'query',
   path: 'ownMoves.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(100) }).strict(),
   output: z.array(ownMoveView),
   samples: [
@@ -34,7 +33,6 @@ export const BANK_OWN_MOVES_MESSAGE = defineProcedure({
   kind: 'query',
   path: 'ownMoves.message',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ moveId, assetId: asset, amount: amountString, wallet }).strict(),
   output: ownMoveMessageSchema,
   samples: [
@@ -57,7 +55,6 @@ export const BANK_OWN_MOVES_RECORD_DEPOSIT = defineProcedure({
   kind: 'mutation',
   path: 'ownMoves.recordDeposit',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ moveId, depositTx: z.string().regex(/^0x[0-9a-fA-F]{64}$/) }).strict(),
   output: ownMoveView,
   samples: [
