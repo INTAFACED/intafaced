@@ -255,6 +255,7 @@ if (muxIdleMs === undefined) {
     },
     maxConnections: env.WS_MAX_CONNECTIONS,
     heartbeatMs: env.WS_HEARTBEAT_MS,
+    compression: env.WS_COMPRESSION_ENABLED,
     log: app.log,
   });
 }
@@ -452,6 +453,7 @@ registerRoutes(app, {
   dropCopyBus: busLifecycle.dropCopyBus,
   pollMs: env.WS_POLL_INTERVAL_MS,
   timing: { heartbeatMs: env.WS_HEARTBEAT_MS, muxIdleMs },
+  compression: () => env.WS_COMPRESSION_ENABLED,
   sbe,
 });
 registerTapeLabelDoor(app);
@@ -490,6 +492,7 @@ const gateway = createWebSocketGateway({
   trustedProxies: env.WS_TRUST_PROXY,
   sbeConsumers,
   sbe,
+  compression: env.WS_COMPRESSION_ENABLED,
 });
 
 const customerOrigins = customerOriginsFromEnv(env);

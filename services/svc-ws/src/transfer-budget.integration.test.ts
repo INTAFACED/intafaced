@@ -71,12 +71,12 @@ interface TransferBudgetReport {
 }
 
 const WIRE_CEILINGS: Readonly<Record<string, number>> = {
-  'compressed:http.depthSnapshot': 2_500,
-  'compressed:http.tradesSnapshot': 9_000,
-  'compressed:http.streamsInventory': 2_000,
-  'compressed:ws.muxColdOpen': 21_000,
-  'compressed:ws.muxLiveBurst': 92_000,
-  'compressed:ws.depthDeltaResume': 6_500,
+  'compressed:http.depthSnapshot': 950,
+  'compressed:http.tradesSnapshot': 1_300,
+  'compressed:http.streamsInventory': 750,
+  'compressed:ws.muxColdOpen': 4_500,
+  'compressed:ws.muxLiveBurst': 13_500,
+  'compressed:ws.depthDeltaResume': 2_200,
   'uncompressed:http.depthSnapshot': 2_500,
   'uncompressed:http.tradesSnapshot': 9_000,
   'uncompressed:http.streamsInventory': 2_000,
@@ -499,9 +499,9 @@ describe('svc-ws HTTP + WebSocket transfer budget', () => {
           await client.until(
             () =>
               client.frames.some((f) => isObjectRecord(f) && f.ch === 'book') &&
-              client.frames.some((f) => isObjectRecord(f) && f.ch === 'trades') &&
+              client.frames.filter((f) => isObjectRecord(f) && f.ch === 'trades').length >= INITIAL_TRADES &&
               client.frames.some((f) => isObjectRecord(f) && f.ch === 'ticker') &&
-              client.frames.some((f) => isObjectRecord(f) && f.ch === 'candles'),
+              client.frames.filter((f) => isObjectRecord(f) && f.ch === 'candles').length >= 2,
           );
           const coldTotals = client.totals();
           const coldElapsed = Math.round((performance.now() - coldStart) * 1000) / 1000;
@@ -550,8 +550,9 @@ describe('svc-ws HTTP + WebSocket transfer budget', () => {
             const hasTrade = client.frames.some(
               (f) => isObjectRecord(f) && f.ch === 'trades' && isObjectRecord(f.data) && f.data.sequence === finalTradeSeq,
             );
+            const tickerFrames = client.frames.filter((f) => isObjectRecord(f) && f.ch === 'ticker').length;
             const candleFrames = client.frames.filter((f) => isObjectRecord(f) && f.ch === 'candles').length;
-            return hasDepth && hasTrade && candleFrames >= 1 + BURST_CANDLE_TICKS;
+            return hasDepth && hasTrade && tickerFrames >= 1 + BURST_TICKER_TICKS && candleFrames >= 2 + BURST_CANDLE_TICKS * 2;
           });
           const afterBurst = client.totals();
           const burstElapsed = Math.round((performance.now() - burstStart) * 1000) / 1000;
@@ -638,7 +639,13 @@ describe('svc-ws HTTP + WebSocket transfer budget', () => {
     }
 
     expect(report.totals.totalErrors).toBe(0);
+    expect(report.totals.compressedDecodedBytes).toBe(report.totals.uncompressedDecodedBytes);
     for (const entry of scenarios) {
+      if (entry.mode === 'compressed') {
+        expect(entry.encoding).toContain(entry.transport === 'http' ? 'gzip' : 'permessage-deflate');
+      } else {
+        expect(entry.encoding).toBe(entry.transport === 'http' ? 'identity' : 'none');
+      }
       const ceiling = WIRE_CEILINGS[`${entry.mode}:${entry.scenario}`];
       expect(ceiling, `missing wire ceiling for ${entry.mode}:${entry.scenario}`).toBeDefined();
       expect(
