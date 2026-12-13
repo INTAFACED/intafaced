@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { evaluateClosure, isMainCiCode, isMovedGlobalForCommit } from './closure-reuse.mjs';
+import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit } from './closure-reuse.mjs';
 import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests } from './workspace-graph.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -180,6 +180,183 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   assert.equal(isMovedGlobalForCommit('crates/svc-bank/src/lib.rs', ['crates/svc-ledger/src/lib.rs']), true);
   assert.equal(isMainCiCode('tooling/ci/proven-steps.json'), false);
   assert.equal(isMainCiCode('.github/workflows/ci.yml'), true);
+  assert.equal(isMetaGateInput('tooling/ci/proven-steps.json'), false);
+  assert.equal(isMetaGateInput('tooling/ci/ceilings.json'), false);
+  assert.equal(isMetaGateInput('tooling/ci/gates.mjs'), true);
+
+  const okToolingPr = { ok: true, pr: { number: 43 }, runId: 1000, testsBase: 'b0', gatesBase: 'b0', gatesOk: true, toolingOk: true };
+  const provenPlusProduct = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h4a',
+        parent: 'p0',
+        files: ['tooling/ci/proven-steps.json'],
+        prInfo: okToolingPr,
+        movedFiles: ['apps/customer/src/a.ts'],
+        toolingMovedFiles: ['apps/customer/src/a.ts'],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+      {
+        sha: 'h4b',
+        parent: 'h4a',
+        files: ['apps/customer/src/a.ts'],
+        prInfo: okPr,
+        movedFiles: ['tooling/ci/proven-steps.json'],
+        toolingMovedFiles: ['tooling/ci/proven-steps.json'],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/proven-steps.json', 'apps/customer/src/a.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+    toolingTarget: { mode: 'targeted', files: ['tooling/ci/journey-verdict.test.mjs'] },
+  });
+  assert.equal(provenPlusProduct.testsMode, 'reuse');
+  assert.equal(provenPlusProduct.buildMode, 'reuse');
+  assert.equal(provenPlusProduct.gatesMode, 'fast');
+  assert.equal(provenPlusProduct.toolingMode, 'skip');
+
+  const twoToolingPrs = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h5a',
+        parent: 'p0',
+        files: ['tooling/ci/proven-steps.json'],
+        prInfo: okToolingPr,
+        movedFiles: ['tooling/ci/ceilings.json'],
+        toolingMovedFiles: ['tooling/ci/ceilings.json'],
+        prBlobsVerified: true,
+      },
+      {
+        sha: 'h5b',
+        parent: 'h5a',
+        files: ['tooling/ci/ceilings.json'],
+        prInfo: okToolingPr,
+        movedFiles: ['tooling/ci/proven-steps.json'],
+        toolingMovedFiles: ['tooling/ci/proven-steps.json'],
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/proven-steps.json', 'tooling/ci/ceilings.json'],
+    classification: { full: false, affected: false, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+    toolingTarget: { mode: 'targeted', files: ['tooling/ci/journey-verdict.test.mjs'] },
+  });
+  assert.equal(twoToolingPrs.toolingMode, 'targeted');
+
+  const unverifiedToolingPr = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h5c',
+        parent: 'p0',
+        files: ['tooling/ci/proven-steps.json'],
+        prInfo: { ...okToolingPr, toolingOk: false },
+        movedFiles: [],
+        toolingMovedFiles: [],
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/proven-steps.json'],
+    classification: { full: false, affected: false, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+    toolingTarget: { mode: 'targeted', files: ['tooling/ci/journey-verdict.test.mjs'] },
+  });
+  assert.equal(unverifiedToolingPr.toolingMode, 'targeted');
+
+  const movedRust = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h6',
+        parent: 'p0',
+        files: ['apps/customer/src/a.test.ts'],
+        prInfo: okPr,
+        movedFiles: ['crates/svc-bank/src/lib.rs'],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['apps/customer/src/a.test.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+  });
+  assert.equal(movedRust.testsMode, 'reuse');
+  assert.equal(movedRust.buildMode, 'reuse');
+
+  const fullTriggerDisjoint = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h7a',
+        parent: 'p0',
+        files: ['packages/config/src/x.ts'],
+        prInfo: okPr,
+        movedFiles: ['apps/customer/src/b.ts'],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['packages/config/src/x.ts'],
+    classification: { full: true, affected: false, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+  });
+  assert.equal(fullTriggerDisjoint.testsMode, 'reuse');
+
+  const fullTriggerUnverified = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h7b',
+        parent: 'p0',
+        files: ['packages/config/src/x.ts'],
+        prInfo: { ok: false, why: 'no PR run' },
+        movedFiles: null,
+        prBlobsVerified: false,
+      },
+    ],
+    diffFromBase: ['packages/config/src/x.ts'],
+    classification: { full: true, affected: false, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+  });
+  assert.equal(fullTriggerUnverified.testsMode, 'fallback');
+
+  const aheadEdit = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h8',
+        parent: 'p0',
+        files: ['tooling/ci/clock-ahead.sh'],
+        prInfo: okPr,
+        movedFiles: [],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/clock-ahead.sh'],
+    classification: { full: true, affected: false, rust: true },
+    graph,
+    ws,
+    crossReads: [],
+  });
+  assert.equal(aheadEdit.testsMode, 'fallback');
 
   assert.equal(disjoint.gatesMode, 'fast');
   assert.equal(ciEdit.gatesMode, 'full');

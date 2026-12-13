@@ -285,9 +285,9 @@ export function buildRepoImportGraph({ files, read }) {
   return { importers, readers, pkgTests };
 }
 
-export function reachTests(graph, changedFiles, { crossReads = [] } = {}) {
+export function reachTests(graph, changedFiles, { crossReads = [], ignoreFiles = null } = {}) {
   const list = (changedFiles || []).map(posixPath).filter(Boolean);
-  const vitestChanged = list.filter((f) => !isNonVitestFile(f));
+  const vitestChanged = list.filter((f) => !isNonVitestFile(f) && !(ignoreFiles && ignoreFiles.has(f)));
   if (!vitestChanged.length) return { fallback: false, tests: [], packages: [] };
 
   const seen = new Set();
