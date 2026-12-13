@@ -927,70 +927,74 @@ async function axeSerious(page, scope, { forced = false } = {}) {
   return violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
 }
 
+const VARIANT_SETUPS = [
+  ['rtl', { css: '', attr: true }],
+  ['text-200', { css: 'html { font-size: 200% !important; }' }],
+  ['forced-colors', { forced: true }],
+  ['copy-130', { pseudo: true }],
+];
+
+async function checkVariant(browser, origin, target, name, setup, opts) {
+  const context = await browser.newContext({
+    viewport: VIEWPORTS.phone,
+    reducedMotion: 'reduce',
+    forcedColors: setup.forced ? 'active' : 'none',
+    timezoneId: 'UTC',
+    locale: 'en-GB',
+  });
+  const page = await context.newPage();
+  const row = { target: target.name, viewport: `phone ${name}`, findings: {}, notes: [] };
+  try {
+    await prepare(page, target);
+    await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
+    await landed(page, target);
+    await page.addStyleTag({ content: FREEZE_CSS });
+    if (setup.attr) await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
+    if (!(await roomLoaded(page, row))) return row;
+    if (setup.pseudo) row.notes.push(`${await pseudoCopy(page)} strings at 130%`);
+    if (setup.css) await page.addStyleTag({ content: setup.css });
+    if (!(await settle(page))) row.notes.push('layout still moving after 6 s');
+    if (setup.pseudo && (await pseudoCopy(page)) && !(await settle(page))) row.notes.push('layout still moving after 6 s');
+    const serious = await axeSerious(page, target.scope, { forced: !!setup.forced });
+    if (serious.length) row.findings.axe = serious.map((v) => `${v.id} ×${v.nodes.length}`);
+    const overflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth));
+    if (overflow > 0) row.findings.overflow = [`${overflow}px wider than the screen`];
+    if (setup.pseudo) {
+      const clipped = await page.evaluate(CLIPPED_COPY, GENERATED_ID);
+      if (clipped.length) row.findings.copy = clipped.map(([box, how]) => `${box} ${how} at 130%`);
+      const dir = join(opts.out, 'shots', target.room);
+      mkdirSync(dir, { recursive: true });
+      if (target.scope) await settle(page);
+      else await fitToPage(page);
+      const path = join(dir, 'phone-copy-130.png');
+      const shotOpts = { path, animations: 'disabled', caret: 'hide', timeout: 30_000 };
+      await (target.scope ? page.locator(target.scope).screenshot(shotOpts) : page.screenshot(shotOpts));
+      await page.setViewportSize(VIEWPORTS.phone);
+    }
+    const focus = [];
+    if (!target.scope)
+      for (let i = 0; i < 15; i++) {
+        await page.keyboard.press('Tab');
+        const f = await page.evaluate(focusState, GENERATED_ID);
+        if (f?.covered) focus.push(`${f.name} is under a fixed bar`);
+      }
+    if (focus.length) row.findings.focus = [...new Set(focus)];
+  } catch (error) {
+    row.findings.error = [
+      String(error?.message ?? error)
+        .split('\n')[0]
+        .slice(0, 200),
+    ];
+  } finally {
+    await context.close();
+  }
+  return row;
+}
+
 async function variants(browser, origin, target, opts) {
   const out = [];
-  for (const [name, setup] of [
-    ['rtl', { css: '', attr: true }],
-    ['text-200', { css: 'html { font-size: 200% !important; }' }],
-    ['forced-colors', { forced: true }],
-    ['copy-130', { pseudo: true }],
-  ]) {
-    const context = await browser.newContext({
-      viewport: VIEWPORTS.phone,
-      reducedMotion: 'reduce',
-      forcedColors: setup.forced ? 'active' : 'none',
-      timezoneId: 'UTC',
-      locale: 'en-GB',
-    });
-    const page = await context.newPage();
-    const row = { target: target.name, viewport: `phone ${name}`, findings: {}, notes: [] };
-    try {
-      await prepare(page, target);
-      await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-      await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
-      await landed(page, target);
-      await page.addStyleTag({ content: FREEZE_CSS });
-      if (setup.attr) await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
-      if (!(await roomLoaded(page, row))) continue;
-      if (setup.pseudo) row.notes.push(`${await pseudoCopy(page)} strings at 130%`);
-      if (setup.css) await page.addStyleTag({ content: setup.css });
-      if (!(await settle(page))) row.notes.push('layout still moving after 6 s');
-      if (setup.pseudo && (await pseudoCopy(page)) && !(await settle(page))) row.notes.push('layout still moving after 6 s');
-      const serious = await axeSerious(page, target.scope, { forced: !!setup.forced });
-      if (serious.length) row.findings.axe = serious.map((v) => `${v.id} ×${v.nodes.length}`);
-      const overflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth));
-      if (overflow > 0) row.findings.overflow = [`${overflow}px wider than the screen`];
-      if (setup.pseudo) {
-        const clipped = await page.evaluate(CLIPPED_COPY, GENERATED_ID);
-        if (clipped.length) row.findings.copy = clipped.map(([box, how]) => `${box} ${how} at 130%`);
-        const dir = join(opts.out, 'shots', target.room);
-        mkdirSync(dir, { recursive: true });
-        if (target.scope) await settle(page);
-        else await fitToPage(page);
-        const path = join(dir, 'phone-copy-130.png');
-        const shotOpts = { path, animations: 'disabled', caret: 'hide', timeout: 30_000 };
-        await (target.scope ? page.locator(target.scope).screenshot(shotOpts) : page.screenshot(shotOpts));
-        await page.setViewportSize(VIEWPORTS.phone);
-      }
-      const focus = [];
-      if (!target.scope)
-        for (let i = 0; i < 15; i++) {
-          await page.keyboard.press('Tab');
-          const f = await page.evaluate(focusState, GENERATED_ID);
-          if (f?.covered) focus.push(`${f.name} is under a fixed bar`);
-        }
-      if (focus.length) row.findings.focus = [...new Set(focus)];
-    } catch (error) {
-      row.findings.error = [
-        String(error?.message ?? error)
-          .split('\n')[0]
-          .slice(0, 200),
-      ];
-    } finally {
-      await context.close();
-      out.push(row);
-    }
-  }
+  for (const [name, setup] of VARIANT_SETUPS) out.push(await checkVariant(browser, origin, target, name, setup, opts));
   return out;
 }
 
@@ -1273,38 +1277,83 @@ async function prMain(opts) {
   ].filter((_, i) => i % n === k - 1);
   const browser = await launchBrowser(chromium, process.env);
   const started = Date.now();
-  const onSide = async (side, fn) => {
-    const { server, origin } = await serve(sides[side], [], PORT_BASE);
+  const withSides = async (sideNames, fn) => {
+    const opened = {};
     try {
-      return await fn(origin);
+      for (let i = 0; i < sideNames.length; i++) opened[sideNames[i]] = await serve(sides[sideNames[i]], [], PORT_BASE + i);
+      return await fn(Object.fromEntries(Object.entries(opened).map(([s, v]) => [s, v.origin])));
     } finally {
-      server.close();
+      for (const v of Object.values(opened)) v.server.close();
     }
   };
+  const checkTasks = (sideOrigins, rooms) => {
+    const tasks = [];
+    for (const [side, origin] of Object.entries(sideOrigins)) {
+      const sideOpts = { ...opts, out: join(opts.out, side) };
+      for (const t of rooms) {
+        for (const [vpName, viewport] of Object.entries(VIEWPORTS))
+          tasks.push({
+            side,
+            run: async () => {
+              const context = await browser.newContext({
+                viewport,
+                deviceScaleFactor: 1,
+                reducedMotion: 'reduce',
+                timezoneId: 'UTC',
+                locale: 'en-GB',
+              });
+              try {
+                return await check(context, origin, t, vpName, sideOpts);
+              } finally {
+                await context.close();
+              }
+            },
+          });
+        for (const [name, setup] of VARIANT_SETUPS)
+          tasks.push({ side, run: () => checkVariant(browser, origin, t, name, setup, sideOpts) });
+      }
+    }
+    return tasks;
+  };
+  const checkSides = async (sideNames, rooms) => {
+    const out = Object.fromEntries(sideNames.map((s) => [s, []]));
+    if (!rooms.length) return out;
+    await withSides(sideNames, async (origins) => {
+      const tasks = checkTasks(origins, rooms);
+      const results = await pool(tasks, (task) => task.run());
+      tasks.forEach((task, i) => out[task.side].push(results[i]));
+    });
+    return out;
+  };
 
-  const shots = {};
-  for (const side of ['before', 'after'])
-    shots[side] = await onSide(side, (origin) =>
-      pool(targets, async (t) =>
-        Object.fromEntries(await Promise.all(Object.keys(VIEWPORTS).map(async (vp) => [vp, await picture(browser, origin, t, vp)]))),
-      ),
+  let shots, again, pictured;
+  await withSides(['before', 'after'], async (origins) => {
+    const shotTasks = ['before', 'after'].flatMap((side) => targets.map((t, i) => ({ side, i, t })));
+    const shotOut = await pool(shotTasks, async ({ side, t }) =>
+      Object.fromEntries(await Promise.all(Object.keys(VIEWPORTS).map(async (vp) => [vp, await picture(browser, origins[side], t, vp)]))),
     );
-  const candidates = targets.flatMap((t, i) => {
-    const vps = Object.keys(VIEWPORTS).filter((vp) => picturesDiffer(shots.before[i][vp], shots.after[i][vp]).differ);
-    return vps.length ? [{ t, i, vps }] : [];
+    shots = { before: Array.from({ length: targets.length }), after: Array.from({ length: targets.length }) };
+    shotTasks.forEach((task, idx) => (shots[task.side][task.i] = shotOut[idx]));
+    const candidates = targets.flatMap((t, i) => {
+      const vps = Object.keys(VIEWPORTS).filter((vp) => picturesDiffer(shots.before[i][vp], shots.after[i][vp]).differ);
+      return vps.length ? [{ t, i, vps }] : [];
+    });
+    again = { before: Array.from({ length: candidates.length }), after: Array.from({ length: candidates.length }) };
+    if (candidates.length) {
+      const againTasks = ['before', 'after'].flatMap((side) => candidates.map((c, idx) => ({ side, idx, ...c })));
+      const againOut = await pool(againTasks, async ({ side, t, vps }) =>
+        Object.fromEntries(await Promise.all(vps.map(async (vp) => [vp, await picture(browser, origins[side], t, vp)]))),
+      );
+      againTasks.forEach((task, kIdx) => (again[task.side][task.idx] = againOut[kIdx]));
+    }
+    const confirmed = new Set();
+    candidates.forEach(({ i, vps }, c) => {
+      for (const vp of vps) if (picturesDiffer(again.before[c][vp], again.after[c][vp]).differ) confirmed.add(`${i}|${vp}`);
+    });
+    pictured = Date.now();
+    shots._confirmed = confirmed;
   });
-  const again = {};
-  for (const side of ['before', 'after'])
-    again[side] = await onSide(side, (origin) =>
-      pool(candidates, async ({ t, vps }) =>
-        Object.fromEntries(await Promise.all(vps.map(async (vp) => [vp, await picture(browser, origin, t, vp)]))),
-      ),
-    );
-  const confirmed = new Set();
-  candidates.forEach(({ i, vps }, c) => {
-    for (const vp of vps) if (picturesDiffer(again.before[c][vp], again.after[c][vp]).differ) confirmed.add(`${i}|${vp}`);
-  });
-  const pictured = Date.now();
+  const confirmed = shots._confirmed;
 
   const reached = [];
   const manifest = [];
@@ -1341,29 +1390,7 @@ async function prMain(opts) {
     }
   });
 
-  const checkSide = async (side, rooms) =>
-    (
-      await onSide(side, (origin) =>
-        pool(rooms, async (t) => {
-          const out = [];
-          for (const [vpName, viewport] of Object.entries(VIEWPORTS)) {
-            const context = await browser.newContext({
-              viewport,
-              deviceScaleFactor: 1,
-              reducedMotion: 'reduce',
-              timezoneId: 'UTC',
-              locale: 'en-GB',
-            });
-            out.push(await check(context, origin, t, vpName, { ...opts, out: join(opts.out, side) }));
-            await context.close();
-          }
-          out.push(...(await variants(browser, origin, t, { ...opts, out: join(opts.out, side) })));
-          return out;
-        }),
-      )
-    ).flat();
-  const rows = {};
-  for (const side of ['before', 'after']) rows[side] = await checkSide(side, reached);
+  const rows = await checkSides(['before', 'after'], reached);
   for (const { route, views } of manifest)
     for (const v of views) {
       const on = (side) => rows[side].find((r) => r.target === route && r.viewport === v.viewport && r.drawn)?.drawn;
@@ -1377,7 +1404,7 @@ async function prMain(opts) {
   if (revert?.why) console.log(`::notice::${revert.why}`);
   if (revert?.culprit) {
     const rooms = reached.filter((t) => fresh.some((f) => f.target === t.name && litTargets.has(f.target)));
-    rows.parent = rooms.length ? await checkSide('parent', rooms) : [];
+    rows.parent = rooms.length ? (await checkSides(['parent'], rooms)).parent : [];
     ({ kept: fresh, restored } = policy.restoredFindings(fresh, rows.parent));
   }
   await browser.close();

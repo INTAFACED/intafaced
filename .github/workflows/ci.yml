@@ -1357,7 +1357,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           if [ -f apps/customer/dist/index.html ]; then
-            { echo "ready=true"; echo "key=look-dist-before-$RUNNER_OS-$GITHUB_SHA"; } >> "$GITHUB_OUTPUT"
+            inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | sha256sum | cut -c1-24)
+            { echo "ready=true"; echo "key=look-dist-before-$RUNNER_OS-$inputs"; } >> "$GITHUB_OUTPUT"
           fi
       - name: Save main's Customer app build for Look
         if: steps.look-dist-key.outputs.ready == 'true'

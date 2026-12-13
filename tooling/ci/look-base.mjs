@@ -76,7 +76,8 @@ function buildAt(commit) {
       sh('git', ['clean', '-ffdxq']) &&
       sh('git', ['log', '-1', '--oneline']) &&
       sh('pnpm', ['install', '--frozen-lockfile']) &&
-      sh('pnpm', ['turbo', 'run', 'build', '--filter=@intafaced/customer'])
+      sh('pnpm', ['turbo', 'run', 'build', '--filter=@intafaced/customer^...']) &&
+      sh('pnpm', ['--filter', '@intafaced/customer', 'exec', 'vite', 'build'])
     );
   } finally {
     console.log('::endgroup::');
