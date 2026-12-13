@@ -112,14 +112,6 @@ export const TRPC = {
     cannot: [],
   }),
   'identity:securityLog': ({ limit = 100 } = {}) => ({ events: testSecurityLog().slice(0, limit), more: false }),
-  'protocol:pqAccount.status': () => ({
-    available: true,
-    account: {
-      address: '0x00000000000000000000000000000000000000B2',
-      mainKey: `0x${'11'.repeat(32)}`,
-      backupKey: `0x${'22'.repeat(32)}`,
-    },
-  }),
   'notify:statusPage.read': () => ({
     asOf: ago(1),
     revision: 1,
@@ -144,10 +136,6 @@ export const TRPC = {
     provider: null,
     wallet: null,
     gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
-  }),
-  'pay:withdrawal.tierLimits': () => ({
-    enforced: true,
-    limits: [{ tier: 'basic', assetId: 'USDC', perTx: '5000', rolling24h: '10000' }],
   }),
   'support:listMine': () => [
     {
