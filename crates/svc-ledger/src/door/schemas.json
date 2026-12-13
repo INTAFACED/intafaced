@@ -2526,18 +2526,6 @@
         { "k": "regex", "src": "/^[a-z0-9][a-z0-9_-]*$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [
-        ["venueId", 625],
-        ["venueAccount", 296],
-        ["fillId", 296],
-        ["assetId", 419],
-        ["amount", 276],
-        ["userId", 289]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["builderFeeReceive"] },
     {
       "t": "object",
@@ -2554,14 +2542,14 @@
     {
       "t": "object",
       "shape": [
-        ["kind", 630],
+        ["kind", 629],
         ["paidTo", 281],
         ["amount", 276]
       ],
       "catchall": "strict"
     },
-    { "t": "array", "el": 631, "checks": [{ "k": "max_length", "n": 4 }] },
-    { "t": "optional", "in": 632 },
+    { "t": "array", "el": 630, "checks": [{ "k": "max_length", "n": 4 }] },
+    { "t": "optional", "in": 631 },
     {
       "t": "object",
       "shape": [
@@ -2570,7 +2558,7 @@
         ["assetId", 419],
         ["amount", 276],
         ["reference", 484],
-        ["costs", 633]
+        ["costs", 632]
       ],
       "catchall": "strict"
     },
@@ -2591,29 +2579,14 @@
     {
       "t": "object",
       "shape": [
-        ["kind", 638],
+        ["kind", 637],
         ["userId", 273]
       ],
       "catchall": "strict"
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }, { "k": "lt", "v": 10000, "incl": true }] },
-    { "t": "nullable", "in": 640 },
-    { "t": "object", "shape": [["bps", 641]], "catchall": "strict" },
-    {
-      "t": "object",
-      "shape": [
-        ["venueId", 625],
-        ["venueAccount", 296],
-        ["fillId", 296],
-        ["recipient", 639],
-        ["assetId", 419],
-        ["feeEarned", 276],
-        ["rate", 642],
-        ["amount", 276],
-        ["sharedSoFarOnFill", 276]
-      ],
-      "catchall": "strict"
-    },
+    { "t": "nullable", "in": 639 },
+    { "t": "object", "shape": [["bps", 640]], "catchall": "strict" },
     { "t": "literal", "values": ["orderHold"] },
     {
       "t": "object",
@@ -2649,7 +2622,7 @@
     { "t": "literal", "values": ["marketMakerMakerFill"] },
     { "t": "enum", "values": ["buy", "sell"] },
     { "t": "literal", "values": ["convert"] },
-    { "t": "optional", "in": 652 },
+    { "t": "optional", "in": 650 },
     {
       "t": "object",
       "shape": [
@@ -2661,10 +2634,10 @@
         ["quoteAsset", 419],
         ["qty", 276],
         ["quoteAmount", 276],
-        ["takerSide", 651],
+        ["takerSide", 649],
         ["makerFeeBps", 611],
         ["takerFeeBps", 611],
-        ["product", 653]
+        ["product", 651]
       ],
       "catchall": "strict"
     },
@@ -2702,7 +2675,7 @@
     {
       "t": "object",
       "shape": [
-        ["profitId", 660],
+        ["profitId", 658],
         ["positionId", 484],
         ["userId", 273],
         ["assetId", 419],
@@ -2722,7 +2695,7 @@
     {
       "t": "object",
       "shape": [
-        ["lossId", 663],
+        ["lossId", 661],
         ["positionId", 484],
         ["userId", 273],
         ["assetId", 419],
@@ -2744,12 +2717,12 @@
     {
       "t": "object",
       "shape": [
-        ["releaseId", 666],
+        ["releaseId", 664],
         ["positionId", 594],
         ["userId", 273],
         ["assetId", 419],
         ["amount", 276],
-        ["fee", 667]
+        ["fee", 665]
       ],
       "catchall": "strict"
     },
@@ -2786,9 +2759,9 @@
         ["userId", 273],
         ["assetId", 419],
         ["positionId", 484],
-        ["fillId", 663],
+        ["fillId", 661],
         ["amount", 276],
-        ["fee", 667]
+        ["fee", 665]
       ],
       "catchall": "strict"
     },
@@ -2804,7 +2777,7 @@
     {
       "t": "object",
       "shape": [
-        ["fundingId", 678],
+        ["fundingId", 676],
         ["payerUserId", 273],
         ["payerPositionId", 484],
         ["payeeUserId", 273],
@@ -2822,12 +2795,12 @@
         { "k": "regex", "src": "/^[^\\s]+$/" }
       ]
     },
-    { "t": "nullable", "in": 680 },
+    { "t": "nullable", "in": 678 },
     {
       "t": "object",
       "shape": [
-        ["sessionId", 680],
-        ["apiKeyId", 681]
+        ["sessionId", 678],
+        ["apiKeyId", 679]
       ],
       "catchall": "strict"
     },
@@ -2835,12 +2808,12 @@
     {
       "t": "object",
       "shape": [
-        ["sessionId", 683],
-        ["apiKeyId", 680]
+        ["sessionId", 681],
+        ["apiKeyId", 678]
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [682, 684] },
+    { "t": "union", "options": [680, 682] },
     { "t": "literal", "values": ["buybackOrderHold"] },
     {
       "t": "object",
@@ -2865,19 +2838,19 @@
     {
       "t": "object",
       "shape": [
-        ["maker", 685],
-        ["taker", 685]
+        ["maker", 683],
+        ["taker", 683]
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [685, 690] },
-    { "t": "optional", "in": 691 },
+    { "t": "union", "options": [683, 688] },
+    { "t": "optional", "in": 689 },
     {
       "t": "object",
       "shape": [
         ["recipe", 270],
         ["input", 271],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2886,7 +2859,7 @@
       "shape": [
         ["recipe", 286],
         ["input", 287],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2895,7 +2868,7 @@
       "shape": [
         ["recipe", 294],
         ["input", 295],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2904,7 +2877,7 @@
       "shape": [
         ["recipe", 299],
         ["input", 300],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2913,7 +2886,7 @@
       "shape": [
         ["recipe", 416],
         ["input", 428],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2922,7 +2895,7 @@
       "shape": [
         ["recipe", 429],
         ["input", 431],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2931,7 +2904,7 @@
       "shape": [
         ["recipe", 432],
         ["input", 433],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2940,7 +2913,7 @@
       "shape": [
         ["recipe", 434],
         ["input", 435],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2949,7 +2922,7 @@
       "shape": [
         ["recipe", 439],
         ["input", 440],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2958,7 +2931,7 @@
       "shape": [
         ["recipe", 441],
         ["input", 440],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2967,7 +2940,7 @@
       "shape": [
         ["recipe", 442],
         ["input", 443],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2976,7 +2949,7 @@
       "shape": [
         ["recipe", 444],
         ["input", 448],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2985,7 +2958,7 @@
       "shape": [
         ["recipe", 449],
         ["input", 450],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -2994,7 +2967,7 @@
       "shape": [
         ["recipe", 451],
         ["input", 450],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3003,7 +2976,7 @@
       "shape": [
         ["recipe", 452],
         ["input", 453],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3012,7 +2985,7 @@
       "shape": [
         ["recipe", 454],
         ["input", 455],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3021,7 +2994,7 @@
       "shape": [
         ["recipe", 456],
         ["input", 457],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3030,7 +3003,7 @@
       "shape": [
         ["recipe", 458],
         ["input", 463],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3039,7 +3012,7 @@
       "shape": [
         ["recipe", 464],
         ["input", 465],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3048,7 +3021,7 @@
       "shape": [
         ["recipe", 466],
         ["input", 467],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3057,7 +3030,7 @@
       "shape": [
         ["recipe", 468],
         ["input", 467],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3066,7 +3039,7 @@
       "shape": [
         ["recipe", 469],
         ["input", 470],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3075,7 +3048,7 @@
       "shape": [
         ["recipe", 471],
         ["input", 475],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3084,7 +3057,7 @@
       "shape": [
         ["recipe", 476],
         ["input", 478],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3093,7 +3066,7 @@
       "shape": [
         ["recipe", 482],
         ["input", 587],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3102,7 +3075,7 @@
       "shape": [
         ["recipe", 483],
         ["input", 565],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3111,7 +3084,7 @@
       "shape": [
         ["recipe", 566],
         ["input", 567],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3120,7 +3093,7 @@
       "shape": [
         ["recipe", 568],
         ["input", 575],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3129,7 +3102,7 @@
       "shape": [
         ["recipe", 576],
         ["input", 577],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3138,7 +3111,7 @@
       "shape": [
         ["recipe", 578],
         ["input", 580],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3147,7 +3120,7 @@
       "shape": [
         ["recipe", 581],
         ["input", 580],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3156,7 +3129,7 @@
       "shape": [
         ["recipe", 582],
         ["input", 583],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3165,7 +3138,7 @@
       "shape": [
         ["recipe", 584],
         ["input", 585],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3174,7 +3147,7 @@
       "shape": [
         ["recipe", 588],
         ["input", 590],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3183,7 +3156,7 @@
       "shape": [
         ["recipe", 591],
         ["input", 590],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3192,7 +3165,7 @@
       "shape": [
         ["recipe", 592],
         ["input", 590],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3201,7 +3174,7 @@
       "shape": [
         ["recipe", 593],
         ["input", 596],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3210,7 +3183,7 @@
       "shape": [
         ["recipe", 597],
         ["input", 603],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3219,7 +3192,7 @@
       "shape": [
         ["recipe", 604],
         ["input", 605],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3228,7 +3201,7 @@
       "shape": [
         ["recipe", 606],
         ["input", 607],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3237,7 +3210,7 @@
       "shape": [
         ["recipe", 608],
         ["input", 609],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3246,7 +3219,7 @@
       "shape": [
         ["recipe", 610],
         ["input", 612],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3255,7 +3228,7 @@
       "shape": [
         ["recipe", 613],
         ["input", 614],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3264,7 +3237,7 @@
       "shape": [
         ["recipe", 615],
         ["input", 616],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3273,7 +3246,7 @@
       "shape": [
         ["recipe", 617],
         ["input", 618],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3282,7 +3255,7 @@
       "shape": [
         ["recipe", 619],
         ["input", 621],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3291,52 +3264,52 @@
       "shape": [
         ["recipe", 622],
         ["input", 623],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 624],
-        ["input", 626],
-        ["attribution", 692]
+        ["recipe", 626],
+        ["input", 627],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 627],
-        ["input", 628],
-        ["attribution", 692]
+        ["recipe", 628],
+        ["input", 633],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 629],
-        ["input", 634],
-        ["attribution", 692]
+        ["recipe", 634],
+        ["input", 635],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 635],
-        ["input", 636],
-        ["attribution", 692]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 637],
+        ["recipe", 642],
         ["input", 643],
-        ["attribution", 692]
+        ["attribution", 690]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 653],
+        ["input", 654],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3345,16 +3318,7 @@
       "shape": [
         ["recipe", 644],
         ["input", 645],
-        ["attribution", 692]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 655],
-        ["input", 656],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3363,7 +3327,7 @@
       "shape": [
         ["recipe", 646],
         ["input", 647],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3371,17 +3335,17 @@
       "t": "object",
       "shape": [
         ["recipe", 648],
-        ["input", 649],
-        ["attribution", 692]
+        ["input", 652],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 650],
-        ["input", 654],
-        ["attribution", 692]
+        ["recipe", 655],
+        ["input", 656],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3389,35 +3353,35 @@
       "t": "object",
       "shape": [
         ["recipe", 657],
-        ["input", 658],
-        ["attribution", 692]
+        ["input", 659],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 659],
-        ["input", 661],
-        ["attribution", 692]
+        ["recipe", 660],
+        ["input", 662],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 662],
-        ["input", 664],
-        ["attribution", 692]
+        ["recipe", 663],
+        ["input", 666],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 665],
+        ["recipe", 667],
         ["input", 668],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3426,7 +3390,7 @@
       "shape": [
         ["recipe", 669],
         ["input", 670],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3434,8 +3398,17 @@
       "t": "object",
       "shape": [
         ["recipe", 671],
-        ["input", 672],
-        ["attribution", 692]
+        ["input", 643],
+        ["attribution", 690]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 672],
+        ["input", 654],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3443,17 +3416,8 @@
       "t": "object",
       "shape": [
         ["recipe", 673],
-        ["input", 645],
-        ["attribution", 692]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 674],
-        ["input", 656],
-        ["attribution", 692]
+        ["input", 674],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3461,17 +3425,17 @@
       "t": "object",
       "shape": [
         ["recipe", 675],
-        ["input", 676],
-        ["attribution", 692]
+        ["input", 677],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 677],
-        ["input", 679],
-        ["attribution", 692]
+        ["recipe", 684],
+        ["input", 685],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3480,16 +3444,7 @@
       "shape": [
         ["recipe", 686],
         ["input", 687],
-        ["attribution", 692]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 688],
-        ["input", 689],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3506,7 +3461,7 @@
         ["quoteAsset", 419],
         ["qty", 276],
         ["quoteAmount", 276],
-        ["takerSide", 651],
+        ["takerSide", 649],
         ["makerFeeBps", 611],
         ["takerFeeBps", 611]
       ],
@@ -3515,9 +3470,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 762],
-        ["input", 763],
-        ["attribution", 692]
+        ["recipe", 758],
+        ["input", 759],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3534,7 +3489,7 @@
         ["quoteAsset", 419],
         ["qty", 276],
         ["quoteAmount", 276],
-        ["takerSide", 651],
+        ["takerSide", 649],
         ["makerFeeBps", 611],
         ["takerFeeBps", 611],
         ["makerRebateBps", 611]
@@ -3544,9 +3499,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 765],
-        ["input", 766],
-        ["attribution", 692]
+        ["recipe", 761],
+        ["input", 762],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3569,9 +3524,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 768],
-        ["input", 769],
-        ["attribution", 692]
+        ["recipe", 764],
+        ["input", 765],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3596,20 +3551,20 @@
         ["userId", 273],
         ["module", 290],
         ["reason", 292],
-        ["mode", 772],
+        ["mode", 768],
         ["tokenAssetId", 275],
         ["grossTokenAmount", 276],
         ["discountBps", 611]
       ],
       "catchall": "strict"
     },
-    { "t": "dunion", "disc": "mode", "options": [771, 773] },
+    { "t": "dunion", "disc": "mode", "options": [767, 769] },
     {
       "t": "object",
       "shape": [
         ["recipe", 288],
-        ["input", 774],
-        ["attribution", 692]
+        ["input", 770],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3622,16 +3577,16 @@
         ["amount", 276],
         ["rail", 477],
         ["railRef", 47],
-        ["depositId", 678]
+        ["depositId", 676]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 776],
-        ["input", 777],
-        ["attribution", 692]
+        ["recipe", 772],
+        ["input", 773],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3643,7 +3598,7 @@
         ["amount", 276],
         ["rail", 477],
         ["withdrawalId", 430],
-        ["fee", 667]
+        ["fee", 665]
       ],
       "catchall": "strict"
     },
@@ -3651,8 +3606,8 @@
       "t": "object",
       "shape": [
         ["recipe", 479],
-        ["input", 779],
-        ["attribution", 692]
+        ["input", 775],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3660,8 +3615,8 @@
       "t": "object",
       "shape": [
         ["recipe", 480],
-        ["input", 779],
-        ["attribution", 692]
+        ["input", 775],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3669,8 +3624,8 @@
       "t": "object",
       "shape": [
         ["recipe", 481],
-        ["input", 779],
-        ["attribution", 692]
+        ["input", 775],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3690,28 +3645,28 @@
       ]
     },
     { "t": "enum", "values": ["proceeds", "user"] },
-    { "t": "optional", "in": 786 },
+    { "t": "optional", "in": 782 },
     {
       "t": "object",
       "shape": [
-        ["disputeId", 784],
+        ["disputeId", 780],
         ["paymentId", 484],
-        ["merchantId", 785],
+        ["merchantId", 781],
         ["assetId", 419],
         ["rail", 477],
         ["merchantUserId", 273],
         ["fromClearing", 276],
         ["fromMerchantBalance", 276],
-        ["settledPot", 787]
+        ["settledPot", 783]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 783],
-        ["input", 788],
-        ["attribution", 692]
+        ["recipe", 779],
+        ["input", 784],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3719,9 +3674,9 @@
     {
       "t": "object",
       "shape": [
-        ["disputeId", 784],
+        ["disputeId", 780],
         ["paymentId", 484],
-        ["merchantId", 785],
+        ["merchantId", 781],
         ["assetId", 419],
         ["rail", 477],
         ["amount", 276]
@@ -3731,9 +3686,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 790],
-        ["input", 791],
-        ["attribution", 692]
+        ["recipe", 786],
+        ["input", 787],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3741,9 +3696,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 793],
-        ["input", 788],
-        ["attribution", 692]
+        ["recipe", 789],
+        ["input", 784],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3751,9 +3706,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 795],
-        ["input", 791],
-        ["attribution", 692]
+        ["recipe", 791],
+        ["input", 787],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3769,8 +3724,8 @@
     {
       "t": "object",
       "shape": [
-        ["conversionId", 798],
-        ["merchantId", 785],
+        ["conversionId", 794],
+        ["merchantId", 781],
         ["fromAsset", 419],
         ["amount", 276]
       ],
@@ -3779,9 +3734,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 797],
-        ["input", 799],
-        ["attribution", 692]
+        ["recipe", 793],
+        ["input", 795],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3790,20 +3745,20 @@
     {
       "t": "object",
       "shape": [
-        ["conversionId", 798],
-        ["merchantId", 785],
+        ["conversionId", 794],
+        ["merchantId", 781],
         ["fromAsset", 419],
         ["amount", 276],
-        ["sequence", 802]
+        ["sequence", 798]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 801],
-        ["input", 803],
-        ["attribution", 692]
+        ["recipe", 797],
+        ["input", 799],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3818,10 +3773,10 @@
     {
       "t": "object",
       "shape": [
-        ["conversionId", 798],
-        ["merchantId", 785],
+        ["conversionId", 794],
+        ["merchantId", 781],
         ["merchantUserId", 273],
-        ["venueId", 806],
+        ["venueId", 802],
         ["fromAsset", 419],
         ["toAsset", 419],
         ["fromAmount", 276],
@@ -3834,9 +3789,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 805],
-        ["input", 807],
-        ["attribution", 692]
+        ["recipe", 801],
+        ["input", 803],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3844,9 +3799,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 809],
-        ["input", 807],
-        ["attribution", 692]
+        ["recipe", 805],
+        ["input", 803],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3863,27 +3818,27 @@
     {
       "t": "object",
       "shape": [
-        ["conversionId", 798],
-        ["merchantId", 785],
+        ["conversionId", 794],
+        ["merchantId", 781],
         ["merchantUserId", 273],
-        ["venueId", 806],
+        ["venueId", 802],
         ["fromAsset", 419],
         ["toAsset", 419],
         ["fromAmount", 276],
         ["toAmount", 276],
         ["feeAmount", 276],
         ["spreadAmount", 276],
-        ["auditId", 812],
-        ["funding", 813]
+        ["auditId", 808],
+        ["funding", 809]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 811],
-        ["input", 814],
-        ["attribution", 692]
+        ["recipe", 807],
+        ["input", 810],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3892,7 +3847,7 @@
       "t": "object",
       "shape": [
         ["paymentId", 484],
-        ["merchantId", 785],
+        ["merchantId", 781],
         ["assetId", 419],
         ["amount", 276],
         ["rail", 477],
@@ -3903,9 +3858,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 816],
-        ["input", 817],
-        ["attribution", 692]
+        ["recipe", 812],
+        ["input", 813],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3918,16 +3873,16 @@
         ["paymentId", 296],
         ["assetId", 419],
         ["grossAmount", 276],
-        ["rate", 642]
+        ["rate", 641]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 819],
-        ["input", 820],
-        ["attribution", 692]
+        ["recipe", 815],
+        ["input", 816],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3940,16 +3895,16 @@
         ["paymentId", 296],
         ["assetId", 419],
         ["grossAmount", 276],
-        ["rate", 642]
+        ["rate", 641]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 822],
-        ["input", 823],
-        ["attribution", 692]
+        ["recipe", 818],
+        ["input", 819],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3958,24 +3913,24 @@
     {
       "t": "object",
       "shape": [
-        ["refundId", 784],
+        ["refundId", 780],
         ["paymentId", 484],
-        ["merchantId", 785],
+        ["merchantId", 781],
         ["merchantUserId", 273],
         ["assetId", 419],
         ["amount", 276],
         ["rail", 477],
-        ["source", 826],
-        ["settledPot", 787]
+        ["source", 822],
+        ["settledPot", 783]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 825],
-        ["input", 827],
-        ["attribution", 692]
+        ["recipe", 821],
+        ["input", 823],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3983,9 +3938,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 829],
-        ["input", 827],
-        ["attribution", 692]
+        ["recipe", 825],
+        ["input", 823],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -3993,7 +3948,7 @@
     {
       "t": "object",
       "shape": [
-        ["merchantId", 785],
+        ["merchantId", 781],
         ["window", 484],
         ["assetId", 419],
         ["gross", 276],
@@ -4004,9 +3959,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 831],
-        ["input", 832],
-        ["attribution", 692]
+        ["recipe", 827],
+        ["input", 828],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -4014,7 +3969,7 @@
     {
       "t": "object",
       "shape": [
-        ["merchantId", 785],
+        ["merchantId", 781],
         ["assetId", 419],
         ["amount", 276],
         ["rail", 477],
@@ -4025,9 +3980,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 834],
-        ["input", 835],
-        ["attribution", 692]
+        ["recipe", 830],
+        ["input", 831],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -4035,9 +3990,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 837],
-        ["input", 835],
-        ["attribution", 692]
+        ["recipe", 833],
+        ["input", 831],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -4045,9 +4000,9 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 839],
-        ["input", 835],
-        ["attribution", 692]
+        ["recipe", 835],
+        ["input", 831],
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -4066,9 +4021,54 @@
     {
       "t": "object",
       "shape": [
-        ["recipe", 841],
+        ["recipe", 837],
+        ["input", 838],
+        ["attribution", 690]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["venueId", 625],
+        ["venueAccount", 296],
+        ["fillId", 289],
+        ["assetId", 419],
+        ["amount", 276],
+        ["userId", 289]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 624],
+        ["input", 840],
+        ["attribution", 690]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["venueId", 625],
+        ["venueAccount", 296],
+        ["fillId", 289],
+        ["recipient", 638],
+        ["assetId", 419],
+        ["feeEarned", 276],
+        ["rate", 641],
+        ["amount", 276],
+        ["sharedSoFarOnFill", 276]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 636],
         ["input", 842],
-        ["attribution", 692]
+        ["attribution", 690]
       ],
       "catchall": "strict"
     },
@@ -4076,10 +4076,10 @@
       "t": "dunion",
       "disc": "recipe",
       "options": [
-        693, 694, 775, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 778,
-        780, 781, 782, 789, 792, 794, 796, 800, 804, 808, 810, 815, 818, 821, 824, 828, 830, 833, 836, 838, 840, 843, 717, 718, 719, 720,
-        721, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731, 732, 733, 734, 735, 736, 737, 738, 739, 740, 741, 742, 743, 744, 745, 746,
-        747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757, 758, 759, 760, 761, 764, 767, 770
+        691, 692, 771, 693, 694, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 774,
+        776, 777, 778, 785, 788, 790, 792, 796, 800, 804, 806, 811, 814, 817, 820, 824, 826, 829, 832, 834, 836, 839, 715, 716, 717, 718,
+        719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731, 732, 733, 734, 735, 736, 737, 841, 738, 739, 740, 843, 741, 742,
+        743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757, 760, 763, 766
       ]
     }
   ],
