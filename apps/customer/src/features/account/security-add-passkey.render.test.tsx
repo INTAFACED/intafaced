@@ -10,7 +10,7 @@ const { api, none } = vi.hoisted(() => {
     familyId: id,
     isCurrent,
     createdAt: '2026-12-12T08:00:00.000Z',
-    lastUsedAt: new Date().toISOString(),
+    lastUsedAt: '2026-12-12T09:00:00.000Z',
     device: null,
     userAgent: null,
     ip: null,
@@ -89,6 +89,8 @@ const button = (scope: ParentNode, name: string) =>
   [...scope.querySelectorAll('button')].find((each) => each.textContent?.trim() === name) ?? null;
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-12T09:00:00.000Z'));
   localStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
@@ -98,6 +100,7 @@ beforeEach(async () => {
   await settle();
 });
 afterEach(() => {
+  vi.useRealTimers();
   act(() => root?.unmount());
   root = null;
   host.remove();

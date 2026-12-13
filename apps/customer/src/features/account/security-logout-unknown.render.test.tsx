@@ -10,7 +10,7 @@ const { api, none } = vi.hoisted(() => {
     familyId: id,
     isCurrent,
     createdAt: '2026-12-12T08:00:00.000Z',
-    lastUsedAt: new Date().toISOString(),
+    lastUsedAt: '2026-12-12T09:00:00.000Z',
     device: null,
     userAgent: null,
     ip: null,
@@ -108,6 +108,8 @@ async function signOutEverywhere() {
 const tooMany = { ok: false, reason: 'refused', status: 429, code: 'gateway.rate_limited', message: 'Too many requests' };
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-12T09:00:00.000Z'));
   localStorage.clear();
   Object.defineProperty(navigator, 'locks', {
     configurable: true,
@@ -116,6 +118,7 @@ beforeEach(async () => {
   await mount();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   unmount();
 });
