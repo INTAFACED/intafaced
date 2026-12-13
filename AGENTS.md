@@ -8,10 +8,10 @@ Wins over repo files; acceptance criteria win (report conflicts).
 2. **No `number` money:** wire decimal strings, in-memory scaled bigint (`garden/no-number-money`).
 3. **Business idempotency keys** (`deposit:crypto-native:0xabc`), never `randomUUID()` (`garden/no-random-request-key`). Test failure branches and invariants.
 4. **Money state:** [`docs/agents/shape.md`](docs/agents/shape.md) rule 3.
-5. **`main` stays protected/green.** Never push `main` (`.githooks/pre-push`). Never bypass required checks or alter `main` ruleset. Breaking commits revert/fix immediately (`main-bisect.yml`, `tooling/ci/journeys-revert.mjs`); PRs adding no new red merge past main's, money too (project-state decision PR #4578; merge seal).
-6. **Never skip, disable, quarantine or weaken tests/safeguards.** Fix wrong tests with PR evidence. Only the machine sets aside flaky non-money steps on main (`tooling/ci/journey-verdict.mjs`); never proven.
+5. **`main` stays protected/green.** Never push `main` (`.githooks/pre-push`). Never bypass required checks or alter `main` ruleset (empty bypass list). Breaking commits revert/fix immediately (`main-bisect.yml`, `tooling/ci/journeys-revert.mjs`); PRs adding no new red merge past main's, money too (project-state decision PR #4578; merge seal).
+6. **Never skip, disable, quarantine or weaken tests/safeguards.** Fix wrong tests with PR evidence. Only the machine sets aside flaky non-money steps on main (fail→pass same commit, time-limited, owned; `tooling/ci/journey-verdict.mjs`); never proven.
 7. **Owner alone:** deploys, real funds, live credentials, secrets/keys, purchases, outside contact. Public repo: zero private-repo details. Merge ≠ launch.
-8. **Honest product/claims.** No fake balances/books/prices/limits/metrics; illustrative values say TEST (`tooling/ci/fabricated-money-scan.mjs`). Blank owner settings refuse with typed errors (TEST on test stacks only). PR claims carry output.
+8. **Honest product/claims.** No fake balances/books/prices/limits/metrics; illustrative values say TEST (`tooling/ci/fabricated-money-scan.mjs`). Blank owner settings (price, limit, fee, sanctions, provider) stay blank and refuse with typed errors (TEST on test stacks only). PR claims carry output.
 
 ## Owner decisions
 
