@@ -57,7 +57,7 @@ export default function NotificationsPage() {
           title={copy.t('Inbox')}
           action={
             <>
-              {unreadWords ? <span className="app-panel__count app-only-l">{unreadWords}</span> : null}
+              {unreadWords ? <span className="app-panel__count">{unreadWords}</span> : null}
               <Key
                 variant="quiet"
                 aria-disabled={!anyUnread || undefined}
