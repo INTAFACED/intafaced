@@ -7,6 +7,7 @@ import { api, fromUnits, ORIGIN, restartWithSetting, stackUrl, toUnits } from '.
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
+import { shownStamp } from './clock.mjs';
 import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs';
 
 // What the venue journeys (J-derivatives-01-venue; J-cex-spot-01 had one until its own file covered its venue steps) share: svc-trade's user-venue door switched on
@@ -474,6 +475,38 @@ export async function openPositionsRoom(page, row, cells) {
     return out;
   };
   await expect.poll(outside, { message: "the step's figures whole inside the positions room" }).toEqual([]);
+}
+
+/**
+ * Every venue time the desk's positions read answered with (J-derivatives-01 #9): the asOf of each GET of our door's
+ * /api/v1/venue/positions from now on. Start it before the desk opens, so the read the positions room shows is in it.
+ */
+export function positionsReadTimes(page) {
+  const times = [];
+  page.on('response', (r) => {
+    if (r.request().method() !== 'GET' || new URL(r.url()).pathname !== '/api/v1/venue/positions') return;
+    void r
+      .json()
+      .catch(() => null)
+      .then((body) => typeof body?.asOf === 'string' && times.push(body.asOf));
+  });
+  return times;
+}
+
+/**
+ * The positions room's as-of line names the time the venue stamped on one of the positions reads the desk made after
+ * `from` (ms), written as the app writes an event's time to the second: never only a time-shaped text.
+ */
+export async function expectPositionsAsOf(page, room, times, from) {
+  const line = room.getByTestId('venue-as-of');
+  const unmatched = async () => {
+    const shown = (await line.textContent())?.trim() ?? '';
+    for (const at of times.filter((t) => Date.parse(t) >= from - 1_000)) {
+      if (shown === `As of ${await shownStamp(page, at, { seconds: true })}`) return null;
+    }
+    return `"${shown}" names no time of the ${times.length} positions reads since ${new Date(from).toISOString()}`;
+  };
+  await expect.poll(unmatched, { timeout: 15_000 }).toBeNull();
 }
 
 export function sameDecimal(a, b) {
