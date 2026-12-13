@@ -10536,6 +10536,38 @@
         }
       ]
     },
+    "protocol.embeddedWallet.backedUp": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "embeddedWallet.backedUp",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "backedUpAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["backedUpAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "protocol.embeddedWallet.create": {
       "service": "svc-protocol",
       "module": "protocol",
@@ -11142,6 +11174,9 @@
             },
             "required": ["set", "code"],
             "additionalProperties": false
+          },
+          "backedUpAt": {
+            "type": "string"
           }
         },
         "required": ["provider", "wallet", "gasSponsor"],

@@ -43,11 +43,12 @@ import {
   passkeys,
   perks,
   rank,
-  sessions,
+  securityRoom,
+  settled,
 } from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
-export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email'];
+export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email', '/findPwd'];
 
 /** The view a first visit lands on (shared/preferences.ts), stated so a change of default is a visible baseline change. */
 export const VIEW = { theme: 'dark' };
@@ -58,6 +59,26 @@ export const session = (now) => ({
   accessToken: 'look-gate-test-token',
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
 });
+
+/** TEST: how each kind of line counts in the year's tax groups, as svc-bank publishes them on a test stack. */
+const taxEffects = {
+  deposit: 'neutral',
+  welcome_funds: 'income',
+  transfer_in: 'neutral',
+  transfer_out: 'neutral',
+  trade: 'disposal',
+  convert: 'disposal',
+  fee: 'neutral',
+  payment: 'disposal',
+  withdrawal: 'neutral',
+  space_move: 'neutral',
+  order_hold: 'neutral',
+  order_release: 'neutral',
+  earn: 'income',
+  staking: 'neutral',
+  reward: 'income',
+  other: 'neutral',
+};
 
 /** The product agents that open a session, each with the one task it runs. */
 const TEST_AGENT_TASKS = {
@@ -77,11 +98,35 @@ export const TRPC = {
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
   'identity:webauthn.list': () => passkeys(),
+  // TEST: the reset's limits, as the Get back in page reads them signed out, and the drawing's 72-hour wait.
+  'identity:auth.passwordResetLimits': () => ({ requestMax: 10, windowSeconds: 3600, codeSeconds: 600, secondStepWaitSeconds: 259200 }),
+  // TEST: what a link with no token can say, signed out.
+  'identity:auth.deadLink': () => ({ sentAt: null, worksSeconds: 1800, newGoesTo: null, verified: false }),
   'identity:rank.get': () => rank(),
   'identity:rank.perks': () => perks(),
   'identity:subAccounts.list': () => [],
   'identity:me': () => ({ userId: owner, handle: 'test_friend' }),
-  'identity:listSessions': ({ userId = owner } = {}) => ({ ...sessions(), userId }),
+  // Security: the person's own sign-in, devices, recovery and log, and who on the staff looked.
+  ...Object.fromEntries(
+    [
+      'factorStatus',
+      'signinMethods',
+      'listPasskeys',
+      'listSessions',
+      'totpManage.status',
+      'trustedDevices.list',
+      'deviceKey.view',
+      'profile.antiPhishing.get',
+      'recovery.keys.list',
+      'securityLock.read',
+      'sessionSettings',
+      'securityLog',
+      'mfaReset.status',
+      'account.compromised.mine',
+      'auth.selfFreezeStatus',
+    ].map((call) => [`identity:${call}`, securityRoom[call] ?? settled[call]]),
+  ),
+  'trade:staffAccess.mine': () => ({ rows: [] }),
   'identity:apiKeys.list': () => apiKeys(),
   'identity:developerKeys.list': () => developerKeys(),
   'identity:developerKeys.calls': (input) => developerKeyCalls(input),
@@ -237,6 +282,10 @@ export const TRPC = {
     );
     return { ...page, items: input.limit ? items.slice(0, input.limit) : items };
   },
+  // Activity: no notes written yet, nothing on its way, and the TEST groups the server keeps.
+  'bank:activity.notes': () => ({ notes: [] }),
+  'bank:deposits.pending': () => ({ items: [] }),
+  'bank:activity.taxEffects': () => ({ label: 'TEST', effects: taxEffects }),
   // quant: a new developer, as J-algo-dev-01 #1 starts: none of the three quick start steps done, no strategy saved,
   // none shared with them; the sharing ID is the TEST account's own id.
   'quant:quickStart': () => ({ strategy: false, backtest: false, paperRun: false }),
@@ -309,6 +358,12 @@ export const TRPC = {
       source: 'INTAFACED exchange public market data',
     };
   },
+  // protocol: this person has made no wallet yet, so Wallet shows its drawn empty state (demo-world/wallet.mjs has the full one).
+  'protocol:embeddedWallet.status': () => ({
+    provider: { id: 'test', displayName: 'TEST passkey provider', test: true, capabilities: { export: true, recovery: true } },
+    wallet: null,
+    gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
+  }),
   'trade:ownAgents.results': ({ agentIds = [] } = {}) => ({
     asOf: new Date().toISOString(),
     dayStart: `${today()}T00:00:00.000Z`,
@@ -317,6 +372,9 @@ export const TRPC = {
   }),
   // protocol: the one TEST wallet the account connected; the venue account it owns is its trading account (row d115).
   'protocol:venueWallet.status': () => ({ connections: [venueConnection()] }),
+  // The post-quantum account (/uc/safe/post-quantum) on a network that offers it, for a person who has not turned it on:
+  // the room's empty state, as protocol.pqAccount.status answers it.
+  'protocol:pqAccount.status': () => ({ available: true, account: null }),
   // agents: TEST person with three agents of their own, the product agents the stack stores, and today's log.
   'agents:agent.catalogue': () =>
     ['navigator', 'support', 'scanner', 'merchant', 'copy-intel', 'coach', 'portfolio'].map((agentId) => ({
@@ -395,6 +453,22 @@ export const REST = {
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
   'venue/status': () => ({ enabled: false }),
+  // Fees, read with the venue door off: the TEST venue's published schedule, and our own book off, as at launch.
+  'venue/fees': () => testVenueFees(),
+  'fees/published': () => ({
+    version: 'TEST',
+    groups: [
+      {
+        pairGroup: 'all',
+        isDefault: true,
+        symbols: ['BTC/USDT'],
+        rows: [{ tierId: 'regular', zeroFee: false, makerBps: 8, takerBps: 10, makerRebateBps: null }],
+      },
+    ],
+    tiers: ['regular'],
+    feeToken: null,
+    ownBook: false,
+  }),
   // TEST: two of the person's agents trade a sub-account under an allowance, and their own assistant has one account.
   [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/allowances`]: () => ({ allowances: [testAllowance('a', '12.4', '20')] }),
   [`venue/own-agents/${TEST_OWN_AGENTS[1].id}/allowances`]: () => ({ allowances: [testAllowance('b', '10', '10')] }),
@@ -798,4 +872,48 @@ function testAgentLog() {
     row(2, 52, 'navigator', 'session_open', 'executed'),
     row(1, 90, TEST_OWN_AGENTS[2].id, 'session_open', 'executed'),
   ];
+}
+
+const bps = (value) => ({ known: true, value });
+const tierRates = (name, fromVolume, [spotMaker, spotTaker, perpMaker, perpTaker]) => ({
+  name,
+  fromVolume,
+  spot: { makerFeeBps: bps(spotMaker), takerFeeBps: bps(spotTaker) },
+  perpetual: { makerFeeBps: bps(perpMaker), takerFeeBps: bps(perpTaker) },
+});
+const testMarket = (symbol, kind, cap) => ({
+  symbol,
+  kind,
+  makerFeeBps: { known: false },
+  takerFeeBps: { known: false },
+  builderFeeCapBps: bps(cap),
+  builderFeeBps: bps('0.5'),
+});
+
+/** The TEST venue's public fee schedule: four tiers and three markets, each rate set by tier as the TEST venue sets it. */
+function testVenueFees() {
+  return {
+    venueId: 'test-venue',
+    value: {
+      venue: { id: 'test-venue', displayName: 'TEST venue' },
+      schedule: {
+        tiers: [
+          tierRates('Tier 0', '0', ['4', '7', '1.5', '4.5']),
+          tierRates('Tier 1', '5000000', ['3', '6', '1.2', '4']),
+          tierRates('Tier 2', '25000000', ['2', '5', '0.8', '3.5']),
+          tierRates('Tier 3', '100000000', ['1', '4', '0.4', '3']),
+        ],
+        volumeAsset: 'USDC',
+        volumeDays: 14,
+      },
+      markets: [
+        testMarket('BTC-PERP', 'perpetual', '10'),
+        testMarket('ETH-PERP', 'perpetual', '10'),
+        testMarket('PURR-USDC', 'spot', '100'),
+      ],
+      test: true,
+      label: 'TEST',
+    },
+    asOf: new Date(Date.now()).toISOString(),
+  };
 }

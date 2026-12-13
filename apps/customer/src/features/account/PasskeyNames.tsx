@@ -2,8 +2,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Checkbox, EmptyState, Field } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Button, Checkbox, EmptyState, Failure, Field, Loading } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { passkeyNamesCopy as copy } from './passkey-names-copy';
@@ -28,11 +27,11 @@ import { useMounted } from '../../shared/outside';
 
 type Editing = { kind: 'rename' | 'purposes'; credentialId: string } | { kind: 'secondStep' } | null;
 
-export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
+export function PasskeyNames({ revision = 0, secondStep: startSecondStep = false }: { revision?: number; secondStep?: boolean } = {}) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
-  const [editing, setEditing] = useState<Editing>(null);
+  const [editing, setEditing] = useState<Editing>(startSecondStep ? { kind: 'secondStep' } : null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [problem, setProblem] = useState<'invalidName' | 'invalidCode' | null>(null);
@@ -145,11 +144,11 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
           data-security-sensitive="true"
         />
         {problemText && (
-          <p className="lt-hint" role="alert">
+          <p className="app-label app-t2" role="alert">
             {problemText}
           </p>
         )}
-        <div className="lt-actions">
+        <div className="app-safe__acts">
           <Button tone="primary" type="submit" disabled={busy}>
             {busy ? t('working') : t('save')}
           </Button>
@@ -176,9 +175,9 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
     >
       <h2>{t('title')}</h2>
       <p>{t('body')}</p>
-      <p className="lt-hint">{list.maxPerAccount === null ? t('noLimit') : t('limit', { count: list.maxPerAccount })}</p>
+      <p className="app-label app-t2">{list.maxPerAccount === null ? t('noLimit') : t('limit', { count: list.maxPerAccount })}</p>
       {note && (
-        <p className="lt-hint" role="status">
+        <p className="app-label app-t2" role="status">
           {note}
         </p>
       )}
@@ -205,17 +204,13 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
               data-editing={editing && 'credentialId' in editing && editing.credentialId === key.credentialId ? '' : undefined}
             >
               <div>
-                <strong>{key.label ?? t('unnamed')}</strong>{' '}
-                <span data-testid="security__ref" className="lt-ref">
-                  {t(key.kind)}
-                </span>
-                <span className="lt-hint">
-                  {' · '}
+                <strong>{key.label ?? t('unnamed')}</strong> <span data-testid="security__ref">{t(key.kind)} · </span>
+                <span>
                   {t('added', { time: stamp(key.createdAt, timeZone) })}
                   {' · '}
                   {key.lastUsedAt ? t('lastUsed', { time: stamp(key.lastUsedAt, timeZone) }) : t('neverUsed')}
                 </span>
-                <span>{usedFor(key.purposes)}</span>
+                <p>{usedFor(key.purposes)}</p>
               </div>
               {editing?.kind === 'rename' && editing.credentialId === key.credentialId ? (
                 confirmForm(
@@ -227,7 +222,7 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
                   (method, element) => void choose(key.credentialId, method, element),
                   <fieldset>
                     <legend>{t('purposesLegend')}</legend>
-                    <p className="lt-hint">{t('purposesHint')}</p>
+                    <p className="app-label app-t2">{t('purposesHint')}</p>
                     {PASSKEY_PURPOSES.map((purpose) => (
                       <Checkbox key={purpose} name={`purpose-${purpose}`} defaultChecked={key.purposes.includes(purpose)} disabled={busy}>
                         {t(purpose)}
@@ -257,7 +252,7 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
           ))}
         </ul>
       )}
-      <div className="lt-actions">
+      <div className="app-safe__acts">
         <Button tone="secondary" onClick={reload}>
           {t('refresh')}
         </Button>

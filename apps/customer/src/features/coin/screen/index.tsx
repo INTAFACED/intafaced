@@ -24,7 +24,7 @@ import {
   type PortfolioSummary,
   type TickerRow,
 } from './deps';
-import { coinMarkets, pickMarket } from './coin-math';
+import { coinMarkets, heldEverywhere, pickMarket } from './coin-math';
 import { CoinPrices, useVenueTickerStates, VenueChartScope } from './coin-prices';
 import { Empty, Problem } from './parts';
 import { QuotePicker } from './QuotePicker';
@@ -152,7 +152,11 @@ function CoinPage({
     : null;
 
   const holding = holdingOf(portfolio, asset);
-  const holds = holding !== null && holding !== 'unknown' && (dec(holding.total) ?? 0n) > 0n ? holding : null;
+  const ledgerHolds = holding !== null && holding !== 'unknown' && (dec(holding.total) ?? 0n) > 0n ? holding : null;
+  const marketState = market ? (venueStates ?? ownStates)[market.symbol] : undefined;
+  const dollarPrice =
+    market && !perpetual && PAR_ASSETS.has(market.quote) && marketState?.status === 'ready' ? (marketState.data.last ?? null) : null;
+  const holds = heldEverywhere(asset, ledgerHolds, account?.status === 'ready' ? account.data.held : null, dollarPrice);
   const perpSet = useMemo(() => new Set(perpetuals.map((m) => m.symbol)), [perpetuals]);
   const allMarkets = useMemo(() => [...spot, ...perpetuals], [spot, perpetuals]);
 
@@ -223,7 +227,7 @@ function CoinPage({
       </div>
       {account ? (
         <div className="app-c8 coin-activity">
-          <CoinActivity asset={asset} name={name ?? asset} account={account} />
+          <CoinActivity asset={asset} name={name ?? asset} account={account} own={!venue} />
         </div>
       ) : null}
       {details ? (

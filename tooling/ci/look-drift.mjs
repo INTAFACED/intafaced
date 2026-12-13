@@ -190,7 +190,7 @@ export function oldTokenRole(name) {
   if (name === '--font-sans') return FONT_ROLE.sans;
   if ((m = /^--text-(14|15|18)$/.exec(name)))
     return { 14: '--lit-type-body-size', 15: '--lit-type-notice-size', 18: '--lit-type-heading-size' }[m[1]];
-  if (name.startsWith('--spacing-')) return 'a --lit-gap-* or --lit-pad-* role, or --if-space-*';
+  if (name.startsWith('--spacing-')) return 'a --lit-gap-* or --lit-pad-* role';
   if (!(m = /^--if-(.+)$/.exec(name))) return null;
   const n = m[1];
   if ((m = /^(text|leading|weight)-(.+)$/.exec(n)) && TYPE_ROLE_OF[m[2]])
@@ -453,7 +453,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       );
   }
   console.error(
-    "\n  Use the kit's role tokens (var(--lit-*) from packages/ui/src/lit/contracts.ts; spacing var(--if-space-*)) and logical sides" +
+    "\n  Use the kit's role tokens (var(--lit-*) from packages/ui/src/lit/contracts.ts; spacing a --lit-gap-* or --lit-pad-* role) and logical sides" +
       ' (margin-inline-start, ms-*, text-end; in the new look also margin-block-start, mbs-*, inset-bs-*). A raw value that' +
       ' must stay ends its line with "look-drift-allow: <reason>".',
   );

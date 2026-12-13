@@ -821,7 +821,7 @@ test(`${J} #8 opens Activity, Trades: one row per venue fill with price, total a
   const s = state();
   const fills = (await venueRecord(ownerOf(s), '/fills', { since: new Date(0).toISOString() })).value;
   expect(fills.length).toBeGreaterThan(0);
-  await openWithWallet(page, s, '/money/activity?tab=trades');
+  await openWithWallet(page, s, '/money/activity?view=trades');
   const rows = page.getByTestId('money-venue-trades').getByTestId('venue-fills').locator('tbody tr');
   await expect(rows).toHaveCount(fills.length, { timeout: 20_000 });
   for (const f of fills) {

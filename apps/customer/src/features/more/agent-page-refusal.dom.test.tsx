@@ -8,10 +8,6 @@ import { describe, expect, it, vi } from 'vitest';
 type Answer = { ok: false; reason: string; message: string };
 let answer: Answer;
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session/session', () => {
   const api = {
     query: async () => answer,

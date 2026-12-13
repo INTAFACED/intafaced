@@ -60,11 +60,23 @@ test.describe.configure({ mode: 'default' });
  */
 test.afterAll(async ({ browser }) => {
   test.setTimeout(240_000);
-  if (!run.read().account) return;
+  await closeLeftover(browser);
+});
+
+/**
+ * A BTC-PERP position on the run's account closed in full, reduce-only, confirmed on the venue's own record; false when
+ * there was none. The funded TEST wallet is the same every day, so a position an earlier run's teardown could not close
+ * is still open when the next run starts.
+ */
+async function closeLeftover(browser) {
+  const { account, walletKey } = run.read();
+  if (!account) return false;
+  const key = venue.key ?? walletKey;
+  if (key && (await positionOf(privateKeyToAccount(key).address.toLowerCase())) === null) return false;
   const page = await browser.newPage();
   try {
     const { owner } = await desk(page);
-    if ((await positionOf(owner)) === null) return;
+    if ((await positionOf(owner)) === null) return false;
     if (sessionVenue) await startVenueSession(page);
     const close = row(page).getByTestId('venue-close');
     await close.getByRole('textbox').fill('100');
@@ -72,10 +84,11 @@ test.afterAll(async ({ browser }) => {
     await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
     await signed(page);
     await expect.poll(async () => positionOf(owner), { timeout: 30_000, message: 'the position closed' }).toBeNull();
+    return true;
   } finally {
     await page.close();
   }
-});
+}
 
 const venue = hyperliquidForThisFile(test, 'J-derivatives-01-hl-orders-venue');
 /** On Hyperliquid (live or replayed) the trading session key signs every order: the wallet signs only the session. */
@@ -178,6 +191,17 @@ test.beforeAll(async ({ browser }) => {
   } finally {
     await page.close();
   }
+});
+
+/**
+ * TEST setup, not a journey step: the journey starts with no BTC-PERP position, so one an earlier day's run left open is
+ * closed first, as the teardown would have closed it. Live, the box's venue weight window is then waited out, so #6's
+ * desk is not refused its reads.
+ */
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(300_000);
+  const began = Date.now();
+  if ((await closeLeftover(browser)) && sessionVenue) await venueMinutePassed(began);
 });
 
 /** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */
@@ -355,7 +379,9 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const total = lock > marginAndFees ? lock : marginAndFees;
   const [shownTotal, settle] = (await text('total')).split(' ');
   expect(sameDecimal(shownTotal, fromUnits(total)), `total ${shownTotal}, from the venue ${fromUnits(total)}`).toBe(true);
-  expect(settle).toBe(market.quoteAsset);
+  // The total is named in the asset the venue locks for it, as the lock line above (on Hyperliquid `USDC-PERP`, its
+  // perpetual account's USDC; on the simulator the contract's settle asset).
+  expect(settle).toBe(p.lock.asset);
   await expect(line(sheet, 'leverage')).toHaveText(`${LEVERAGE}x, Isolated`);
   await expect(sheet.getByTestId('venue-test').first()).toHaveText('TEST');
   await stepPicture();

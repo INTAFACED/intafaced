@@ -526,14 +526,19 @@ pub fn close_when_used_up(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
     })
 }
 
-fn release_claimed(m: &Moves<'_>, card_id: &str, authorization_ref: &str) -> Result<bool, Refusal> {
+fn release_claimed(
+    m: &Moves<'_>,
+    card_id: &str,
+    authorization_ref: &str,
+    sequence: i32,
+) -> Result<bool, Refusal> {
     with(m.store(), |c| {
         let n: i64 = c
             .query_one(
                 "SELECT count(*)::int8 FROM bank.card_settlements s \
                    JOIN bank.card_authorizations a ON a.id = s.authorization_id \
-                  WHERE a.card_id = $1::text::uuid AND a.authorization_ref = $2 AND s.sequence = 0",
-                &[&card_id, &authorization_ref],
+                  WHERE a.card_id = $1::text::uuid AND a.authorization_ref = $2 AND s.sequence = $3",
+                &[&card_id, &authorization_ref, &sequence],
             )
             .map_err(|e| pg(&e))?
             .get(0);
@@ -541,7 +546,43 @@ fn release_claimed(m: &Moves<'_>, card_id: &str, authorization_ref: &str) -> Res
     })
 }
 
+fn return_kept_remainders(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
+    let kept: Vec<(String, String)> = with(m.store(), |c| {
+        Ok(c.query(
+            "SELECT a.authorization_ref, (a.amount - s.amount)::text FROM bank.card_authorizations a \
+               JOIN bank.card_settlements s ON s.authorization_id = a.id AND s.sequence = 0 \
+              WHERE a.card_id = $1::text::uuid \
+                AND s.kind = 'capture' AND s.status = 'settled' AND s.amount < a.amount \
+                AND NOT EXISTS (SELECT 1 FROM bank.card_settlements r \
+                                 WHERE r.authorization_id = a.id AND r.sequence = 1 AND r.status = 'settled') \
+              ORDER BY a.decided_at",
+            &[&card.id],
+        )
+        .map_err(|e| pg(&e))?
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect())
+    })?;
+    for (authorization_ref, raw) in kept {
+        let authorization = require_approved(m, card, &authorization_ref)?;
+        let remainder = parse_amount(&raw).map_err(Refusal::Other)?;
+        if authorization.held_by == "partner" {
+            if let Err(e) = super::partner::release_partner_remainder(m, &authorization, remainder)
+                && !release_claimed(m, &card.id, &authorization_ref, 1)?
+            {
+                return Err(e);
+            }
+            continue;
+        }
+        settlement(m, &authorization, 1, "reversal", remainder, || {
+            post_withdraw(m, "withdrawReverse", card, &authorization.id, remainder)
+        })?;
+    }
+    Ok(())
+}
+
 pub fn reverse_open_holds(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
+    return_kept_remainders(m, card)?;
     let open: Vec<(String, String)> = with(m.store(), |c| {
         Ok(c.query(
             "SELECT a.authorization_ref, a.money_book FROM bank.card_authorizations a \
@@ -562,7 +603,7 @@ pub fn reverse_open_holds(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
             continue;
         }
         if let Err(e) = reverse(m, &card.id, &authorization_ref)
-            && !release_claimed(m, &card.id, &authorization_ref)?
+            && !release_claimed(m, &card.id, &authorization_ref, 0)?
         {
             return Err(e);
         }

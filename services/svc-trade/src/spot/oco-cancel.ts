@@ -3,7 +3,7 @@ import { requireScope, type Principal } from '@intafaced/auth';
 import { TradeError, type OrderRecord } from './types.js';
 import { TradeService } from './trade-service.js';
 import type { MatchingClient } from './matching-client.js';
-import type { CancelEvidence } from './trade-service/holds.js';
+import type { CancelEvidence } from './trade-service/hold-release.js';
 
 const OCO_SIBLING_TERMINAL = 'oco_sibling_terminal' as const;
 

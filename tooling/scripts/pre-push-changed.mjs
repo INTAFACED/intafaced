@@ -89,6 +89,50 @@ export function plan({
       cmd: ['node', 'tooling/ci/dead-code.mjs', '--changed', ...(base ? ['--base', base] : [])],
       fix: 'delete each file or export named above, or drop its `export` (its line says which); check again: node tooling/ci/dead-code.mjs --changed',
     });
+  if (has('tooling/ci/test-delta.mjs') && under(present, /\.(?:test|spec)\.[cm]?[jt]sx?$|\.(?:rs|t\.sol)$/))
+    checks.push({
+      id: 'test keep bar',
+      cmd: ['node', 'tooling/ci/test-delta.mjs', 'guard', ...(base ? [base] : [])],
+      fix: `add a \`Catches:\` comment above each added test case named above, or delete it if it does not clear docs/agents/testing.md; check again: node tooling/ci/test-delta.mjs guard ${base ?? 'origin/main'}`,
+    });
+  if (
+    has('tooling/ci/ceilings.mjs') &&
+    has('tooling/ci/ceilings.json') &&
+    (under(present, /\.(?:[cm]?[jt]sx?|rs|md)$/) || changed.includes('tooling/ci/ceilings.json'))
+  )
+    checks.push({
+      id: 'ceilings',
+      cmd: ['node', 'tooling/ci/ceilings.mjs', ...(base ? ['--base', base] : [])],
+      fix: 'bring each count named above under its ceiling in tooling/ci/ceilings.json (ceilings never rise); check again: node tooling/ci/ceilings.mjs',
+    });
+  if (has('tooling/ci/look-drift.mjs') && under(present, /^(?:apps\/customer\/|packages\/ui\/src\/lit\/).+\.(?:css|tsx?|mjs)$/))
+    checks.push({
+      id: 'look drift',
+      cmd: ['node', 'tooling/ci/look-drift.mjs'],
+      env: base ? { GUARD_BASE: base } : undefined,
+      fix: 'replace each raw colour, pixel size, physical side or old token named above with its role token; check again: node tooling/ci/look-drift.mjs',
+    });
+  if (has('tooling/ci/app-values.mjs') && under(present, /^(?:apps\/customer\/src\/|packages\/ui\/src\/app\/)/))
+    checks.push({
+      id: 'app values',
+      cmd: ['node', 'tooling/ci/app-values.mjs'],
+      fix: 'replace each raw colour, font size, radius or shadow named above with an APP token; check again: node tooling/ci/app-values.mjs',
+    });
+  if (has('tooling/ci/conflict-keys.mjs') && under(present, /^(?:services\/|crates\/|tooling\/ci\/conflict-keys)/))
+    checks.push({
+      id: 'conflict keys',
+      cmd: ['node', 'tooling/ci/conflict-keys.mjs'],
+      fix: 'absorb every unique key on each INSERT ... ON CONFLICT named above (or comment conflict-keys-ok); check again: node tooling/ci/conflict-keys.mjs',
+    });
+  if (
+    has('tooling/ci/published-routes.mjs') &&
+    under(changed, /^(?:services\/svc-trade\/src\/|apps\/customer\/src\/features\/developers\/served-routes\.generated\.ts$)/)
+  )
+    checks.push({
+      id: 'published routes',
+      cmd: ['node', 'tooling/ci/published-routes.mjs'],
+      fix: 'node tooling/ci/published-routes.mjs --write, then commit the generated routes file',
+    });
   for (const r of registries)
     if (has('node_modules/.bin/prettier') && changed.some((f) => f.startsWith(`${r.dir}/src/`)))
       checks.push({
@@ -383,7 +427,12 @@ function renderPlan(git, base, changed) {
     const known = new Set([...recordings.keys()].map(partOfFile));
     unrecorded = routes.filter((r) => !known.has(r));
   } catch {}
-  return [...new Set([...unrecorded, ...picked.map(partOfFile)])];
+  const direct = changed
+    .filter((f) => f.startsWith(`${RENDER_DIR}/`) && f.endsWith('.html'))
+    .map((f) => f.slice(RENDER_DIR.length + 1))
+    .filter((f) => recordings.has(f))
+    .slice(0, MAX_PARTS);
+  return [...new Set([...unrecorded, ...direct.map(partOfFile), ...picked.map(partOfFile)])];
 }
 
 export function ownLimit(ms) {
@@ -652,7 +701,8 @@ async function main() {
       cmd = VITEST.concat('run', '--config', 'vitest.render.config.ts', '-t', renderPattern(parts));
     }
     const until = Math.min(Date.now() + limitSeconds * 1000, total);
-    const r = await run(c.vitest ? cmd.concat(ownLimit(until - Date.now())) : cmd, { cwd: c.cwd, deadline: until, env });
+    const checkEnv = c.env ? { ...env, ...c.env } : env;
+    const r = await run(c.vitest ? cmd.concat(ownLimit(until - Date.now())) : cmd, { cwd: c.cwd, deadline: until, env: checkEnv });
     if (c.vitest && r.verdict === 'fail' && onlyTimedOut(r.out)) Object.assign(r, { verdict: 'timeout', testLimit: true });
     if (c.vitest && r.verdict === 'fail' && !env.TEST_DATABASE_URL?.trim()) {
       const db = databaseSuites(r.out, (f) => {

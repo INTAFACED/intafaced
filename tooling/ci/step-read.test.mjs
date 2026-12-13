@@ -335,13 +335,11 @@ test("the workflow: the read is a job of its own after the review, never fails a
   const reads = job.slice(job.indexOf('- name: Read the steps (proof v2)'), job.indexOf('- name: Post the proof read status'));
   for (const cmd of reads.match(/^ {10}(node|had=|for pid) .*$/gm)) assert.match(cmd, /\|\| no "/, cmd);
   assert.match(job, /\|\| echo "::warning::the proof read status wasn't posted"/);
-  const models = [...review.matchAll(/--model (\S+) --effort medium/g)].map((m) => m[1]);
-  assert.equal(models.length, 3, "the review's two CLI calls and its credit call (project-state#4724)");
-  assert.ok(
-    models.every((m) => m === models[0]),
-    models.join(' '),
-  );
-  assert.equal(/\n {6}READER_MODEL: (\S+)\n/.exec(job)[1], models[0]);
+  const calls = [...review.matchAll(/--model "\$REVIEW_MODEL" --effort "\$REVIEW_EFFORT"/g)];
+  assert.equal(calls.length, 3, "the review's two CLI calls and its credit call (project-state#4724)");
+  const deepModel = /deep\) REVIEW_MODEL=(\S+) ;;/.exec(review)?.[1];
+  assert.ok(deepModel, 'deep tier pins a model');
+  assert.equal(/\n {6}READER_MODEL: (\S+)\n/.exec(job)[1], deepModel);
 });
 
 test('in a serial file, a change to one step reads it and every step below it; not one above, not in a parallel file', async () => {

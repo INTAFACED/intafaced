@@ -2,8 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Button, Failure, Field, Loading } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { confirmWithStepUp, type StepUpMethod } from './security-step-up';
@@ -23,11 +22,11 @@ const named = (label: string) => deviceName({ userAgent: label, device: label })
 type Pending = { kind: 'remove'; id: string; label: string } | { kind: 'approve'; id: string; label: string };
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
+export function TrustedDevices({ remove = null, onChanged }: { remove?: { id: string; label: string } | null; onChanged?: () => void }) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [pending, setPending] = useState<Pending | null>(remove && { kind: 'remove', ...remove });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Refusal | null>(null);
   const [problem, setProblem] = useState<'invalidOtp' | null>(null);
@@ -121,7 +120,7 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
     <section data-testid="security__card" data-card="trusted-devices" aria-label={t('title')} lang={languageFor('title')}>
       <h2>{t('title')}</h2>
       <p>{t('body')}</p>
-      <p className="lt-hint" role="status">
+      <p className="app-label app-t2" role="status">
         {state.check === 'on' ? t('checkOn') : t('checkOff')}
       </p>
       {note && <p role="status">{note}</p>}
@@ -129,7 +128,7 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
       {state.waiting.length > 0 && (
         <div>
           <h3>{t('waitingTitle')}</h3>
-          <p className="lt-hint">{t('waitingBody')}</p>
+          <p className="app-label app-t2">{t('waitingBody')}</p>
           <ul data-testid="security__rows">
             {state.waiting.map((row) => (
               <li key={row.flowId} data-testid="security__row">
@@ -148,20 +147,14 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
         </div>
       )}
       {state.devices.length === 0 ? (
-        <p className="lt-hint">{t('empty')}</p>
+        <p className="app-label app-t2">{t('empty')}</p>
       ) : (
         <ul data-testid="security__rows">
           {state.devices.map((device) => (
             <li key={device.id} data-testid="security__row">
               <div>
-                <strong>{named(device.label)}</strong>{' '}
-                {device.current && (
-                  <span data-testid="security__ref" className="lt-ref">
-                    {t('thisDevice')}
-                  </span>
-                )}
-                <span className="lt-hint">
-                  {' · '}
+                <strong>{named(device.label)}</strong> {device.current && <span data-testid="security__ref">{t('thisDevice')} · </span>}
+                <span>
                   {t('firstSeen', { time: stamp(device.firstSeenAt, timeZone) })}
                   {' · '}
                   {t('lastSeen', { time: stamp(device.lastSeenAt, timeZone) })}
@@ -222,7 +215,7 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
             data-security-sensitive="true"
           />
           {problem && <p role="alert">{t(problem)}</p>}
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('withCode')}
             </Button>

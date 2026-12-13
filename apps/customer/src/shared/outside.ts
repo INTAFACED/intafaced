@@ -94,3 +94,24 @@ export function useResizeObserver(ref: RefObject<Element | null>, onResize: () =
     return () => observer.disconnect();
   }, [ref, latest]);
 }
+
+export function useContainerQueryWidth(from: Element | null, containerName: string): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    let box: Element | null = from;
+    while (box && !(getComputedStyle(box).containerName ?? '').split(/\s+/).includes(containerName)) box = box.parentElement;
+    if (!box || typeof ResizeObserver === 'undefined') return setWidth(box ? null : Infinity);
+    const container = box;
+    const read = () => {
+      const style = getComputedStyle(container);
+      const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
+      const border = parseFloat(style.borderInlineStartWidth) + parseFloat(style.borderInlineEndWidth);
+      setWidth(container.getBoundingClientRect().width - padding - border);
+    };
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(container);
+    return () => watch.disconnect();
+  }, [from, containerName]);
+  return width;
+}

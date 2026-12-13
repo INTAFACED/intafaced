@@ -2,8 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Button, Failure, Field, Loading } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { closeAccountCopy as copy } from './close-account-copy';
@@ -103,7 +102,7 @@ export function CloseAccount() {
         error={problem ? t('invalidCode') : undefined}
         data-security-sensitive="true"
       />
-      <div className="lt-actions">
+      <div className="app-safe__acts">
         <Button tone="primary" type="submit" disabled={busy}>
           {busy ? t('working') : intent === 'request' ? t('askClose') : t('cancelAsk')}
         </Button>
@@ -145,7 +144,7 @@ export function CloseAccount() {
           {asking === 'cancel' ? (
             confirmForm('cancel')
           ) : (
-            <div className="lt-actions">
+            <div className="app-safe__acts">
               <Button tone="primary" onClick={() => setAsking('cancel')}>
                 {t('cancelAsk')}
               </Button>
@@ -155,13 +154,13 @@ export function CloseAccount() {
       ) : (
         <>
           {closure?.status === 'blocked' && (
-            <div data-testid="failure" className="lt-refusal" role="status">
+            <div data-testid="failure" className="app-label" role="status">
               <h3>{t('blockedTitle')}</h3>
               <p>{t('blockedBody')}</p>
             </div>
           )}
           <h3>{t('checkTitle')}</h3>
-          {check.resource.status === 'loading' && <p className="lt-hint">{t('checking')}</p>}
+          {check.resource.status === 'loading' && <p className="app-label app-t2">{t('checking')}</p>}
           {check.resource.status === 'failed' &&
             (check.resource.failure.code && CLOSE_REFUSAL_KEYS[check.resource.failure.code] ? (
               <p role="status">{t(CLOSE_REFUSAL_KEYS[check.resource.failure.code] as 'refusedCheck')}</p>
@@ -199,7 +198,7 @@ export function CloseAccount() {
               {asking === 'request' && check.resource.data.blockers.length === 0 ? (
                 confirmForm('request')
               ) : (
-                <div className="lt-actions">
+                <div className="app-safe__acts">
                   <Button tone="primary" disabled={check.resource.data.blockers.length > 0} onClick={() => setAsking('request')}>
                     {t('askClose')}
                   </Button>
