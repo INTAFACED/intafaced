@@ -76,7 +76,7 @@ export function ReferencePage({ title }: { title: string }) {
             <h2 id={`dev-ref-${product}`}>{t(productKey(product))}</h2>
             {routes.length === 0 && streams.length === 0 ? <p>{t('fundingNone')}</p> : null}
             {routes.length ? (
-              <div>
+              <div className="lt-table-scroll">
                 <table className="lt-table">
                   <thead>
                     <tr>
@@ -109,7 +109,7 @@ export function ReferencePage({ title }: { title: string }) {
               </div>
             ) : null}
             {streams.length ? (
-              <div>
+              <div className="lt-table-scroll">
                 <table className="lt-table">
                   <thead>
                     <tr>

@@ -95,3 +95,13 @@ describe("the portal on the desk's kit (#13328)", () => {
     expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].filter(([, href]) => !/^\/[a-z]/.test(href!))).toEqual([]);
   });
 });
+
+describe('the API reference on a phone (#15774)', () => {
+  it('scrolls each route and stream table inside its own box, so the page does not widen past the screen', () => {
+    const page = portal('/developers/reference');
+    const tables = page.split('<table').slice(1);
+    expect(tables.length).toBeGreaterThan(0);
+    const before = page.split('<table').slice(0, -1);
+    for (const lead of before) expect(lead.slice(lead.lastIndexOf('<div'))).toMatch(/^<div class="lt-table-scroll">\s*$/);
+  });
+});
