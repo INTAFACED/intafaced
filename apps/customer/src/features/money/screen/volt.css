@@ -108,6 +108,3 @@
   display: grid;
   gap: var(--app-gap-panel);
 }
-:root .money-where__sheet .app-moneytiles {
-  grid-template-columns: minmax(0, 1fr);
-}

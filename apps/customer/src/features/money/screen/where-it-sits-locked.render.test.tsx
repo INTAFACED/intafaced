@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import type { VenueRead } from './standing-data';
 import { venueRows } from './where-it-sits';
+import { TestSessionProvider } from '../../session';
 
 const state = vi.hoisted(() => ({
   rows: [] as VenueRead['rows'],
@@ -13,7 +14,6 @@ vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-vi.mock('../../session', () => ({ useSession: () => ({ api: {} }) }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'ready', data: { value: [] } } }) }));
 vi.mock('..', () => ({
   PartnerHolds: () => null,
@@ -86,7 +86,11 @@ function renderVenue(rows: VenueRead['rows'], url = 'https://example.test/money?
   const prevLocation = globalThis.location;
   Object.defineProperty(globalThis, 'location', { value: win.location, configurable: true });
   try {
-    win.document.body.innerHTML = renderToString(<WhereItSits status={STATUS} />);
+    win.document.body.innerHTML = renderToString(
+      <TestSessionProvider>
+        <WhereItSits status={STATUS} />
+      </TestSessionProvider>,
+    );
   } finally {
     Object.defineProperty(globalThis, 'location', { value: prevLocation, configurable: true });
   }

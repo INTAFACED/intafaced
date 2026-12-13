@@ -1817,6 +1817,16 @@ dialog.app-sheet::backdrop {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* data-stack: one tile a line at every width, as in a sheet */
+.app-moneytiles[data-stack] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.app-moneytiles[data-stack] > div + div::before {
+  inset-block: 0 auto;
+  inset-inline: var(--app-pad);
+  inline-size: auto;
+  block-size: var(--app-hairline);
+}
 @media (max-width: 1023.98px) {
   .app-moneytiles {
     grid-template-columns: minmax(0, 1fr);

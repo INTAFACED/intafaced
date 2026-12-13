@@ -259,7 +259,7 @@ function TotalSplit({ standing, hidden, t, onOpen }: { standing: Standing; hidde
       name: t(SPLIT_NAME[part.id]),
       share,
       figure: part.valueUsd === null ? t('Not valued') : hidden ? '••••' : num.money(part.valueUsd),
-      shareText: value === null || total <= 0n ? '—' : num.share(String(share)),
+      shareText: value === null || total <= 0n ? '' : num.share(String(share)),
     };
   });
   return <Split parts={parts} label={t('Split open')} onPress={onOpen} testId="assets-where-open" />;
