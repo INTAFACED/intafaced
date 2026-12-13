@@ -1,7 +1,32 @@
+import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localWorkerHeap, localWorkers } from '../scripts/local-jobs.mjs';
 import { RESULTS_ENV } from '../ci/test-results-reporter.mjs';
 import { TimedShardSequencer } from './timed-shard.mjs';
+
+const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const MOCKED_DIST_BY_PKG = Object.freeze({
+  'apps/customer': ['ui/dist/lit', 'contracts/dist/sleep'],
+  'services/svc-execution': ['ledger-client/dist/'],
+  'services/svc-p2p': ['events/dist/'],
+  'services/svc-pay': ['auth/dist/', 'contracts/dist/', 'service-kit/dist/'],
+  'services/svc-quant': ['events/dist/'],
+  'services/svc-ws': ['telemetry/dist/'],
+});
+const ALL_MOCKED_DIST = [...new Set(Object.values(MOCKED_DIST_BY_PKG).flat())];
+
+export function workspaceExternalDeps(cwd = process.cwd()) {
+  const rel = relative(REPO_ROOT, cwd).replace(/\\/g, '/');
+  const skip = Object.hasOwn(MOCKED_DIST_BY_PKG, rel)
+    ? MOCKED_DIST_BY_PKG[rel]
+    : /^(?:apps|services|packages|tooling)\//.test(rel)
+      ? []
+      : ALL_MOCKED_DIST;
+  const pat = skip.length
+    ? new RegExp(`/packages/(?!(?:${skip.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}))[^/]+/dist/`)
+    : /\/packages\/[^/]+\/dist\//;
+  return { server: { deps: { external: [pat, /\/node_modules\//] } } };
+}
 
 /** External: Node 25+ enables Web Storage by default; without --localstorage-file its `localStorage` global shadows the DOM environment's. */
 export function nodeStorageOff(version = process.versions.node) {
@@ -24,6 +49,7 @@ export const TEST_BUDGET = Object.freeze({
   ...localWorkers(),
   ...(EXEC_ARGV.length ? { execArgv: EXEC_ARGV } : {}),
   ...testResults(),
+  ...workspaceExternalDeps(),
   sequence: { sequencer: TimedShardSequencer },
 });
 

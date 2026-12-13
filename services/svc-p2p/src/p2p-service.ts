@@ -1164,13 +1164,134 @@ function toMismatch(row: MismatchRow): MismatchReport {
   };
 }
 
+const inlineSchema1 = z.object({ now: z.date() }).array();
+
 async function txNow(tx: Queryable): Promise<Date> {
-  const rows = z
-    .object({ now: z.date() })
-    .array()
-    .parse(await tx`SELECT now() AS now`);
+  const rows = inlineSchema1.parse(await tx`SELECT now() AS now`);
   return rows[0]!.now;
 }
+
+const inlineSchema2 = z.object({ open: z.coerce.number().int() }).array();
+const inlineSchema3 = z.object({ daily: z.string(), lifetime: z.string() }).array();
+const inlineSchema4 = z.object({ id: z.string(), ends_at: z.date().nullable(), total: z.string() }).array();
+const inlineSchema5 = z.object({ until: z.date() }).array();
+const inlineSchema6 = z.object({ until: z.date() }).array();
+const inlineSchema7 = z.object({ subject_id: z.string().nullable() }).array();
+const inlineSchema8 = z.object({ id: z.string() }).array();
+const inlineSchema9 = z.object({ n: z.number() }).array();
+const inlineSchema10 = z.object({ follower_id: z.string(), posted_at: z.date() }).array();
+const inlineSchema11 = z.object({ offer_id: z.string(), follower_id: z.string(), posted_at: z.date() }).array();
+const inlineSchema12 = z.object({ used: z.number(), resets_at: z.date() }).array();
+const inlineSchema13 = z.object({ id: z.string() }).array();
+const inlineSchema14 = z.object({ id: z.string() }).array();
+const inlineSchema15 = z.object({ on_board: z.boolean() }).array();
+const inlineSchema16 = z.object({ expired: z.boolean(), revoked_at: z.date().nullable() }).array();
+const inlineSchema17 = z.object({ id: z.string(), total: z.number() }).array();
+const inlineSchema18 = z.object({ method_id: z.string(), fiat_currency: z.string() }).array();
+const inlineSchema19 = z.object({ id: z.string() }).array();
+const inlineSchema20 = z
+  .object({
+    instrument_id: z.string(),
+    maker_id: z.string(),
+    method_id: z.string(),
+    offer_ids: z.array(z.string()),
+    removed_at: z.date(),
+  })
+  .array();
+const inlineSchema21 = z.object({ stale: z.boolean() }).array();
+const inlineSchema22 = z.object({ attempts: z.string().nullable(), attempted_at_text: z.string().nullable() }).array();
+const inlineSchema23 = z.object({ past_bound: z.boolean(), read_at: z.date() }).array();
+const inlineSchema24 = z.object({ has_attempted_at: z.boolean() }).array();
+const inlineSchema25 = z.object({ attempts: z.string().nullable() }).array();
+const inlineSchema26 = z
+  .object({
+    attempts: z.string().nullable(),
+    attempted_at_text: z.string().nullable(),
+    read_at: z.date(),
+    past_bound: z.boolean(),
+  })
+  .array();
+const inlineSchema27 = z.object({ attempts: z.string().nullable(), attempted_at_text: z.string().nullable() }).array();
+const inlineSchema28 = z.object({ attempted_at_text: z.string().nullable() }).array();
+const inlineSchema29 = z.object({ id: z.string() }).array();
+const inlineSchema30 = z.object({ trade_id: z.string(), buyer_id: z.string(), seller_id: z.string(), marked_at: z.date() }).array();
+const inlineSchema31 = z.object({ n: z.number(), reminded_at: z.date() }).array();
+const inlineSchema32 = z.object({ count: z.number(), last_at: z.date().nullable() }).array();
+const inlineSchema33 = z
+  .object({ trade_id: z.string(), n: z.number(), buyer_id: z.string(), seller_id: z.string(), reminded_at: z.date() })
+  .array();
+const inlineSchema34 = z.object({ buyer_id: z.string(), seller_id: z.string() }).array();
+const inlineSchema35 = z.object({ open: z.string(), overdue: z.string(), escalated: z.string(), never_seen: z.string() }).array();
+const inlineSchema36 = z.object({ original_terms_claimed_at: z.date().nullable() }).array();
+const inlineSchema37 = z
+  .object({
+    fee_event_id: z.string(),
+    trade_id: z.string(),
+    user_id: z.string(),
+    fee_amount: z.string(),
+    fee_asset: z.string(),
+  })
+  .array();
+const inlineSchema38 = z.object({ fee_event_id: z.string() }).array();
+const inlineSchema39 = z
+  .object({
+    fee_event_id: z.string(),
+    trade_id: z.string(),
+    user_id: z.string(),
+    fee_amount: z.string(),
+    fee_asset: z.string(),
+  })
+  .array();
+const inlineSchema40 = z.object({ id: z.string(), status: z.enum(TRADE_STATUSES) }).array();
+const inlineSchema41 = z.object({ deadline_at: z.date() }).array();
+const inlineSchema42 = z.object({ id: z.string(), status: z.enum(TRADE_STATUSES) }).array();
+const inlineSchema43 = z
+  .object({
+    id: z.string(),
+    status: z.enum(TRADE_STATUSES),
+    resolution: z.enum(TRADE_RESOLUTIONS).nullable(),
+    resolution_reason: z.string().nullable(),
+    resolved_at: z.date(),
+    last_settle_error: z.string().nullable(),
+    last_settle_error_at: z.date().nullable(),
+  })
+  .array();
+const inlineSchema44 = z.object({ status: z.string(), n: z.number() }).array();
+const inlineSchema45 = z
+  .object({
+    trades_total: z.number(),
+    completed: z.number(),
+    cancelled: z.number(),
+    disputed: z.number(),
+    disputes_lost: z.number(),
+    total_release_secs: z.string(),
+    release_samples: z.number(),
+  })
+  .array();
+const inlineSchema46 = z
+  .object({
+    id: z.string(),
+    seller_id: z.string(),
+    asset: z.string(),
+    amount: z.string(),
+    escrow_kind: z.enum(['ledger', 'contract']),
+  })
+  .array();
+const inlineSchema47 = z.object({ n: z.number() }).array();
+const inlineSchema48 = z.object({ asset: z.string(), fiat_currency: z.string(), amount: z.string(), fiat_amount: z.string() }).array();
+const inlineSchema49 = z.object({ today: z.number() }).array();
+const inlineSchema50 = z.object({ today: z.number(), this_trade: z.number() }).array();
+const inlineSchema51 = z
+  .object({
+    trades_total: z.number(),
+    completed: z.number(),
+    cancelled: z.number(),
+    disputed: z.number(),
+    disputes_lost: z.number(),
+    total_release_secs: z.string(),
+    release_samples: z.number(),
+  })
+  .array();
 
 export class P2pService {
   private readonly feeBps: number | null;
@@ -1283,14 +1404,11 @@ export class P2pService {
   }
 
   private async openAdsIn(makerId: string, fiatCurrency: string, db: Queryable = this.sql): Promise<number> {
-    const [row] = z
-      .object({ open: z.coerce.number().int() })
-      .array()
-      .parse(
-        await db`
+    const [row] = inlineSchema2.parse(
+      await db`
       SELECT count(*)::int AS open FROM p2p.offers
        WHERE maker_id = ${makerId} AND fiat_currency = ${fiatCurrency} AND status IN ('active', 'paused')`,
-      );
+    );
     return row?.open ?? 0;
   }
 
@@ -1439,11 +1557,8 @@ export class P2pService {
     sql: Queryable,
     input: { buyerId: string; currency: string; excludeTradeId: string | null },
   ): Promise<{ daily: Amount; lifetime: Amount }> {
-    const [row] = z
-      .object({ daily: z.string(), lifetime: z.string() })
-      .array()
-      .parse(
-        await sql`
+    const [row] = inlineSchema3.parse(
+      await sql`
       SELECT COALESCE(SUM(fiat_amount) FILTER (
                WHERE created_at >= date_trunc('day', timezone('UTC', now())) AT TIME ZONE 'UTC'
              ), 0)::text AS daily,
@@ -1454,7 +1569,7 @@ export class P2pService {
          AND status IN ('created', 'escrowed', 'fiat_sent', 'released', 'disputed')
          AND (${input.excludeTradeId}::uuid IS NULL OR id <> ${input.excludeTradeId}::uuid)
     `,
-      );
+    );
     return {
       daily: parseAmount(row?.daily ?? '0'),
       lifetime: parseAmount(row?.lifetime ?? '0'),
@@ -1465,11 +1580,8 @@ export class P2pService {
     if (!this.takeLimits) return;
     const cap = this.takeLimits.activeOrderCap;
     if (cap === null) throw new P2pError('The most ongoing orders one person may hold is not set', 'p2p.config_unset');
-    const open = z
-      .object({ id: z.string(), ends_at: z.date().nullable(), total: z.string() })
-      .array()
-      .parse(
-        await sql`
+    const open = inlineSchema4.parse(
+      await sql`
       SELECT id,
              CASE WHEN status IN ('created', 'escrowed') AND deadline_at > now() THEN deadline_at END AS ends_at,
              count(*) OVER () AS total
@@ -1481,7 +1593,7 @@ export class P2pService {
        ORDER BY ends_at ASC NULLS LAST, created_at ASC, id ASC
        LIMIT 50
     `,
-      );
+    );
     if (Number(open[0]?.total ?? 0) < cap) return;
     const soonest = open[0]?.ends_at ?? null;
     throw new P2pError(`You already have ${cap} ongoing orders, the most one person may hold at once`, 'p2p.active_order_cap', {
@@ -1512,11 +1624,8 @@ export class P2pService {
   }
 
   private async recentBuyerCancels(sql: Queryable, buyerId: string, limit: number | null, windowHours: number): Promise<{ until: Date }[]> {
-    return z
-      .object({ until: z.date() })
-      .array()
-      .parse(
-        await sql`
+    return inlineSchema5.parse(
+      await sql`
       SELECT resolved_at + make_interval(hours => ${windowHours}) AS until
         FROM p2p.p2p_trades
        WHERE buyer_id = ${buyerId}
@@ -1526,7 +1635,7 @@ export class P2pService {
        ORDER BY resolved_at DESC
        LIMIT ${limit}
     `,
-      );
+    );
   }
 
   async buyerCancelCount(
@@ -1688,14 +1797,11 @@ export class P2pService {
       return { until: null, remaining: formatAmount(remaining(caps.lifetimeMax, used.lifetime)), currency };
     }
     if (code !== 'p2p.verification_daily_limit') return undefined;
-    const [row] = z
-      .object({ until: z.date() })
-      .array()
-      .parse(
-        await sql`
+    const [row] = inlineSchema6.parse(
+      await sql`
       SELECT (date_trunc('day', timezone('UTC', now())) + interval '1 day') AT TIME ZONE 'UTC' AS until
     `,
-      );
+    );
     return { until: row ? row.until.toISOString() : null, remaining: formatAmount(remaining(caps.dailyMax, used.daily)), currency };
   }
 
@@ -1730,23 +1836,17 @@ export class P2pService {
     const floatingFiat = content.floating ? content.posting?.fiatCurrency : undefined;
     if (!this.advertiserTerms && !checkBalance && !content.buyRange && !checkContent && !posting && !floatingFiat) return;
     if (retry.idempotencyKey) {
-      const published = z
-        .object({ subject_id: z.string().nullable() })
-        .array()
-        .parse(
-          await this.sql`
+      const published = inlineSchema7.parse(
+        await this.sql`
         SELECT subject_id FROM p2p.write_keys
          WHERE actor_id = ${makerId} AND scope = 'offer.create' AND idempotency_key = ${retry.idempotencyKey}`,
-        );
+      );
       if (published[0]?.subject_id) return;
     } else if (retry.offerId) {
-      const published = z
-        .object({ id: z.string() })
-        .array()
-        .parse(
-          await this.sql`
+      const published = inlineSchema8.parse(
+        await this.sql`
         SELECT id FROM p2p.offers WHERE id = ${retry.offerId} AND maker_id = ${makerId}`,
-        );
+      );
       if (published[0]) return;
     }
     this.assertAdContent(content.terms);
@@ -2059,16 +2159,13 @@ export class P2pService {
     if (perDay === undefined || !Number.isInteger(perDay) || perDay < 1) return 0;
     if ((row.visibility ?? 'public') !== 'public') return 0;
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`p2p.follower_notices:${row.maker_id}`}, 0))`;
-    const today = z
-      .object({ n: z.number() })
-      .array()
-      .parse(
-        await tx`
+    const today = inlineSchema9.parse(
+      await tx`
       SELECT count(DISTINCT offer_id)::int AS n
         FROM p2p.follower_notices
        WHERE trader_id = ${row.maker_id} AND posted_at > now() - interval '1 day'
     `,
-      );
+    );
     if (Number(today[0]?.n ?? 0) >= perDay) return 0;
     const written = await tx`
       INSERT INTO p2p.follower_notices (offer_id, follower_id, trader_id, posted_at)
@@ -2089,17 +2186,14 @@ export class P2pService {
   }
 
   private async handOverFollowerNotices(offerId: string): Promise<number> {
-    const owed = z
-      .object({ follower_id: z.string(), posted_at: z.date() })
-      .array()
-      .parse(
-        await this.sql`
+    const owed = inlineSchema10.parse(
+      await this.sql`
       SELECT follower_id, posted_at FROM p2p.follower_notices
        WHERE offer_id = ${offerId} AND handed_at IS NULL AND dropped_at IS NULL
        ORDER BY posted_at ASC, follower_id ASC
        LIMIT ${FOLLOWER_FAST_PATH}
     `,
-      );
+    );
     if (owed.length === 0) return 0;
     const offer = await this.loadOfferRaw(offerId);
     let sent = 0;
@@ -2142,17 +2236,14 @@ export class P2pService {
     failures: FollowerNoticeSweepFailure[];
   }> {
     const lim = assertSweepSettlementsLimit(limit);
-    const owed = z
-      .object({ offer_id: z.string(), follower_id: z.string(), posted_at: z.date() })
-      .array()
-      .parse(
-        await this.sql`
+    const owed = inlineSchema11.parse(
+      await this.sql`
       SELECT offer_id, follower_id, posted_at FROM p2p.follower_notices
        WHERE handed_at IS NULL AND dropped_at IS NULL
        ORDER BY posted_at ASC
        LIMIT ${lim}
     `,
-      );
+    );
     const handed: { offerId: string; followerId: string }[] = [];
     const failures: FollowerNoticeSweepFailure[] = [];
     const offers = new Map<string, Promise<OfferRecord>>();
@@ -2240,16 +2331,13 @@ export class P2pService {
     if (limit === null || limit === undefined) {
       throw new P2pError('P2P_OFFER_EDITS_PER_DAY is not published; ads cannot be edited', 'p2p.config_unset');
     }
-    const [row] = z
-      .object({ used: z.number(), resets_at: z.date() })
-      .array()
-      .parse(
-        await db`
+    const [row] = inlineSchema12.parse(
+      await db`
       SELECT (SELECT count(*)::int FROM p2p.offer_edits
                WHERE maker_id = ${makerId} AND edit_day = (now() AT TIME ZONE 'UTC')::date) AS used,
              (((now() AT TIME ZONE 'UTC')::date + 1)::timestamp AT TIME ZONE 'UTC') AS resets_at
     `,
-      );
+    );
     const used = row?.used ?? 0;
     return { limit, used, remaining: Math.max(0, limit - used), resetsAt: row!.resets_at };
   }
@@ -2294,19 +2382,13 @@ export class P2pService {
     if (closed.status !== 'closed') {
       throw new P2pError(`Offer ${closed.id} is ${closed.status}; only a closed ad is relisted`, 'p2p.offer_not_active');
     }
-    const [already] = z
-      .object({ id: z.string() })
-      .array()
-      .parse(
-        await this.sql`
+    const [already] = inlineSchema13.parse(
+      await this.sql`
       SELECT id FROM p2p.offers WHERE relisted_from = ${closed.id}
     `,
-      );
+    );
     if (already) return this.loadOfferRaw(already.id);
-    const [taken] = z
-      .object({ id: z.string() })
-      .array()
-      .parse(await this.sql`SELECT id FROM p2p.offers WHERE id = ${newOfferId}`);
+    const [taken] = inlineSchema14.parse(await this.sql`SELECT id FROM p2p.offers WHERE id = ${newOfferId}`);
     return this.createOffer({
       makerId: input.makerId,
       side: closed.side,
@@ -2351,10 +2433,7 @@ export class P2pService {
 
   private async assertMakerPresent(db: Queryable, makerId: string, takerId: string | null): Promise<void> {
     if (takerId !== null && takerId === makerId) return;
-    const [row] = z
-      .object({ on_board: z.boolean() })
-      .array()
-      .parse(await db`SELECT p2p.maker_on_board(${makerId}, now()) AS on_board`);
+    const [row] = inlineSchema15.parse(await db`SELECT p2p.maker_on_board(${makerId}, now()) AS on_board`);
     if (row?.on_board !== false) return;
     const presence = await readPresence(db, makerId);
     throw new P2pError('This ad’s maker is away; it takes orders again in their hours', 'p2p.maker_offline', {
@@ -2373,15 +2452,12 @@ export class P2pService {
       if (open) return { sharedFrom: false };
       throw new P2pError('This ad is private: it opens only from a link its maker shared', 'p2p.offer_private');
     }
-    const [link] = z
-      .object({ expired: z.boolean(), revoked_at: z.date().nullable() })
-      .array()
-      .parse(
-        await db`
+    const [link] = inlineSchema16.parse(
+      await db`
       SELECT expires_at <= now() AS expired, revoked_at FROM p2p.offer_share_links
        WHERE token_hash = ${shareTokenHash(shareToken)} AND offer_id = ${offer.id}
     `,
-      );
+    );
     if (link && !link.revoked_at && !link.expired) return { sharedFrom: true };
     if (open) return { sharedFrom: false };
     if (!link) throw new P2pError('This ad is private: it opens only from a link its maker shared', 'p2p.offer_private');
@@ -2531,17 +2607,14 @@ export class P2pService {
         if (!locked) throw new P2pError(`Offer ${offerId} not found`, 'p2p.offer_not_found');
         if (locked.maker_id !== makerId) throw new P2pError('Only the maker can close an offer', 'p2p.not_a_party');
         if (locked.status === 'closed') return locked;
-        const open = z
-          .object({ id: z.string(), total: z.number() })
-          .array()
-          .parse(
-            await tx`
+        const open = inlineSchema17.parse(
+          await tx`
           SELECT id, count(*) OVER ()::int AS total FROM p2p.p2p_trades
            WHERE offer_id = ${offerId} AND status IN ('created', 'escrowed', 'fiat_sent', 'disputed')
            ORDER BY created_at, id
            LIMIT 50
         `,
-          );
+        );
         if (open.length > 0) {
           const count = open[0]!.total;
           throw new P2pError(
@@ -2652,16 +2725,13 @@ export class P2pService {
     ownerId: string,
     lock: boolean,
   ): Promise<{ impact: MethodRemovalImpact; stranded: string[] }> {
-    const [instrument] = z
-      .object({ method_id: z.string(), fiat_currency: z.string() })
-      .array()
-      .parse(
-        await db`
+    const [instrument] = inlineSchema18.parse(
+      await db`
       SELECT method_id, fiat_currency FROM p2p.payment_instruments
        WHERE id = ${instrumentId} AND owner_id = ${ownerId} AND status = 'active'
        ${lock ? db`FOR UPDATE` : db``}
     `,
-      );
+    );
     if (!instrument) {
       throw new InstrumentError(`No payment instrument is available for ${instrumentId}`, 'p2p.instrument_not_found');
     }
@@ -2705,16 +2775,13 @@ export class P2pService {
             `;
           }
           if (pausing.length === 0) return { header, notice: null };
-          const paused = z
-            .object({ id: z.string() })
-            .array()
-            .parse(
-              await tx`
+          const paused = inlineSchema19.parse(
+            await tx`
             UPDATE p2p.offers SET status = 'paused', pause_reason = 'method_removed', updated_at = now()
              WHERE id = ANY(${pausing}::uuid[]) AND maker_id = ${input.ownerId} AND status = 'active'
             RETURNING id
           `,
-            );
+          );
           const offerIds = paused.map((r) => r.id).sort();
           const pausedAt = await txNow(tx);
           await tx`
@@ -2765,24 +2832,15 @@ export class P2pService {
 
   async sweepOfferPauses(limit?: number): Promise<{ sent: number; failures: OfferPauseSweepFailure[] }> {
     const lim = assertSweepSettlementsLimit(limit);
-    const owed = z
-      .object({
-        instrument_id: z.string(),
-        maker_id: z.string(),
-        method_id: z.string(),
-        offer_ids: z.array(z.string()),
-        removed_at: z.date(),
-      })
-      .array()
-      .parse(
-        await this.sql`
+    const owed = inlineSchema20.parse(
+      await this.sql`
       SELECT instrument_id, maker_id, method_id, offer_ids, removed_at
         FROM p2p.method_removal_pauses
        WHERE handed_at IS NULL
        ORDER BY removed_at ASC
        LIMIT ${lim}
     `,
-      );
+    );
     let sent = 0;
     const failures: OfferPauseSweepFailure[] = [];
     for (const row of owed) {
@@ -3072,18 +3130,15 @@ export class P2pService {
           await this.requireOriginalTermsClaim(trade.id, tx);
 
           if (pass === 0 && attempt.hasAttemptedAt) {
-            const [before] = z
-              .object({ stale: z.boolean() })
-              .array()
-              .parse(
-                await tx`
+            const [before] = inlineSchema21.parse(
+              await tx`
                   SELECT (
                     escrow_lock_attempted_at IS NULL
                     OR escrow_lock_attempted_at < now() - interval '5 seconds'
                   ) AS stale
                     FROM p2p.p2p_trades WHERE id = ${trade.id} FOR UPDATE
                 `,
-              );
+            );
             if (before?.stale) {
               return { kind: 'refresh_needed' as const };
             }
@@ -3104,22 +3159,19 @@ export class P2pService {
             if (!refusedWith(err, ['ledger.insufficient_funds'])) {
               throw err;
             }
-            const [history] = z
-              .object({ attempts: z.string().nullable(), attempted_at_text: z.string().nullable() })
-              .array()
-              .parse(
-                attempt.hasAttemptedAt
-                  ? await tx`
+            const [history] = inlineSchema22.parse(
+              attempt.hasAttemptedAt
+                ? await tx`
                       SELECT escrow_lock_attempts::text AS attempts,
                              escrow_lock_attempted_at::text AS attempted_at_text
                         FROM p2p.p2p_trades WHERE id = ${trade.id} FOR UPDATE
                     `
-                  : await tx`
+                : await tx`
                       SELECT escrow_lock_attempts::text AS attempts,
                              NULL::text AS attempted_at_text
                         FROM p2p.p2p_trades WHERE id = ${trade.id} FOR UPDATE
                     `,
-              );
+            );
             if (attempt.ordinal === '1' && history?.attempts === '1') {
               await this.writeDecision(tx, {
                 trade,
@@ -3140,11 +3192,8 @@ export class P2pService {
               throw uncertain;
             }
 
-            const [bound] = z
-              .object({ past_bound: z.boolean(), read_at: z.date() })
-              .array()
-              .parse(
-                await tx`
+            const [bound] = inlineSchema23.parse(
+              await tx`
                   UPDATE p2p.p2p_trades
                      SET escrow_lock_attempted_at = ${attempt.priorAttemptedAtText}::timestamptz
                    WHERE id = ${trade.id}
@@ -3153,7 +3202,7 @@ export class P2pService {
                   RETURNING (escrow_lock_attempted_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})) AS past_bound,
                             now() AS read_at
                 `,
-              );
+            );
             if (bound?.past_bound) {
               const lockKey = `p2p.escrow.lock:${trade.id}`;
               const booked = await this.ledger.getTxByKey(lockKey);
@@ -3241,26 +3290,20 @@ export class P2pService {
         const trade = await this.lockTrade(tx, tradeId);
         if (trade.status !== 'created') return { kind: 'already_moved' as const, trade };
         await this.requireOriginalTermsClaim(trade.id, tx);
-        const [meta] = z
-          .object({ has_attempted_at: z.boolean() })
-          .array()
-          .parse(
-            await tx`
+        const [meta] = inlineSchema24.parse(
+          await tx`
               SELECT (to_jsonb(t) ? 'escrow_lock_attempted_at') AS has_attempted_at
                 FROM p2p.p2p_trades t WHERE t.id = ${trade.id}
             `,
-          );
+        );
         const hasAttemptedAt = meta?.has_attempted_at === true;
         if (!hasAttemptedAt) {
-          const [row] = z
-            .object({ attempts: z.string().nullable() })
-            .array()
-            .parse(
-              await tx`
+          const [row] = inlineSchema25.parse(
+            await tx`
                 UPDATE p2p.p2p_trades SET escrow_lock_attempts = escrow_lock_attempts + 1
                  WHERE id = ${trade.id} RETURNING escrow_lock_attempts::text AS attempts
               `,
-            );
+          );
           return {
             kind: 'claimed' as const,
             ordinal: row?.attempts ?? null,
@@ -3269,16 +3312,8 @@ export class P2pService {
             priorAttemptedAtText: null,
           };
         }
-        const [current] = z
-          .object({
-            attempts: z.string().nullable(),
-            attempted_at_text: z.string().nullable(),
-            read_at: z.date(),
-            past_bound: z.boolean(),
-          })
-          .array()
-          .parse(
-            await tx`
+        const [current] = inlineSchema26.parse(
+          await tx`
               SELECT escrow_lock_attempts::text AS attempts,
                      escrow_lock_attempted_at::text AS attempted_at_text,
                      now() AS read_at,
@@ -3288,7 +3323,7 @@ export class P2pService {
                      ) AS past_bound
                 FROM p2p.p2p_trades WHERE id = ${trade.id}
             `,
-          );
+        );
         if (current && current.attempts !== '0' && current.past_bound) {
           const lockKey = `p2p.escrow.lock:${trade.id}`;
           const booked = await this.ledger.getTxByKey(lockKey);
@@ -3307,11 +3342,8 @@ export class P2pService {
           });
           return { kind: 'voided' as const, trade: await this.lockTrade(tx, trade.id) };
         }
-        const [row] = z
-          .object({ attempts: z.string().nullable(), attempted_at_text: z.string().nullable() })
-          .array()
-          .parse(
-            await tx`
+        const [row] = inlineSchema27.parse(
+          await tx`
               UPDATE p2p.p2p_trades
                  SET escrow_lock_attempts = escrow_lock_attempts + 1,
                      escrow_lock_attempted_at = now()
@@ -3319,7 +3351,7 @@ export class P2pService {
               RETURNING escrow_lock_attempts::text AS attempts,
                         escrow_lock_attempted_at::text AS attempted_at_text
             `,
-          );
+        );
         return {
           kind: 'claimed' as const,
           ordinal: row?.attempts ?? null,
@@ -3340,17 +3372,14 @@ export class P2pService {
       async (tx) => {
         const trade = await this.lockTrade(tx, tradeId);
         if (trade.status !== 'created') return { kind: 'already_moved' as const, trade };
-        const [row] = z
-          .object({ attempted_at_text: z.string().nullable() })
-          .array()
-          .parse(
-            await tx`
+        const [row] = inlineSchema28.parse(
+          await tx`
               UPDATE p2p.p2p_trades
                  SET escrow_lock_attempted_at = now()
                WHERE id = ${trade.id} AND status = 'created'
               RETURNING escrow_lock_attempted_at::text AS attempted_at_text
             `,
-          );
+        );
         return { kind: 'refreshed' as const, claimedAtText: row?.attempted_at_text ?? null };
       },
       { isolation: 'read committed', maxAttempts: 5 },
@@ -3413,15 +3442,12 @@ export class P2pService {
               'p2p.escrow_deal_mismatch',
             );
           }
-          const [taken] = z
-            .object({ id: z.string() })
-            .array()
-            .parse(
-              await tx`
+          const [taken] = inlineSchema29.parse(
+            await tx`
             SELECT id FROM p2p.p2p_trades
              WHERE contract_chain_id = ${terms.chainId} AND contract_deal_id = ${deal.dealId}::numeric AND id <> ${trade.id}
           `,
-            );
+          );
           if (taken) throw new P2pError(`Deal ${deal.dealId} already holds another order`, 'p2p.escrow_deal_mismatch');
           await tx`
             UPDATE p2p.p2p_trades
@@ -3575,18 +3601,15 @@ export class P2pService {
         FROM p2p.p2p_trades t
        WHERE t.id = n.trade_id AND n.handed_at IS NULL AND n.dropped_at IS NULL AND t.status <> 'fiat_sent'
     `;
-    const owed = z
-      .object({ trade_id: z.string(), buyer_id: z.string(), seller_id: z.string(), marked_at: z.date() })
-      .array()
-      .parse(
-        await this.sql`
+    const owed = inlineSchema30.parse(
+      await this.sql`
       SELECT n.trade_id, n.buyer_id, n.seller_id, n.marked_at
         FROM p2p.fiat_sent_notices n
        WHERE n.handed_at IS NULL AND n.dropped_at IS NULL
        ORDER BY n.marked_at ASC
        LIMIT ${lim}
     `,
-      );
+    );
     const handed: string[] = [];
     const failures: SweepFailure[] = [];
     for (const row of owed) {
@@ -3625,14 +3648,11 @@ export class P2pService {
           if (waitSeconds === null || max === null) {
             throw new P2pError('P2P_REMIND_WAIT_SECONDS and P2P_REMIND_MAX are not published; no reminder was sent', 'p2p.config_unset');
           }
-          const [last] = z
-            .object({ n: z.number(), reminded_at: z.date() })
-            .array()
-            .parse(
-              await tx`
+          const [last] = inlineSchema31.parse(
+            await tx`
             SELECT n, reminded_at FROM p2p.trade_reminders WHERE trade_id = ${tradeId} ORDER BY n DESC LIMIT 1
           `,
-            );
+          );
           const count = last?.n ?? 0;
           if (count >= max) {
             throw new P2pError(
@@ -3670,14 +3690,11 @@ export class P2pService {
   }
 
   async reminderState(trade: TradeRecord): Promise<ReminderState> {
-    const [row] = z
-      .object({ count: z.number(), last_at: z.date().nullable() })
-      .array()
-      .parse(
-        await this.sql`
+    const [row] = inlineSchema32.parse(
+      await this.sql`
       SELECT count(*)::int AS count, max(reminded_at) AS last_at FROM p2p.trade_reminders WHERE trade_id = ${trade.id}
     `,
-      );
+    );
     const count = row?.count ?? 0;
     const lastAt = row?.last_at ? new Date(row.last_at) : null;
     const { max } = this.reminders;
@@ -3710,11 +3727,8 @@ export class P2pService {
         FROM p2p.p2p_trades t
        WHERE t.id = r.trade_id AND r.handed_at IS NULL AND r.dropped_at IS NULL AND t.status <> 'fiat_sent'
     `;
-    const owed = z
-      .object({ trade_id: z.string(), n: z.number(), buyer_id: z.string(), seller_id: z.string(), reminded_at: z.date() })
-      .array()
-      .parse(
-        await this.sql`
+    const owed = inlineSchema33.parse(
+      await this.sql`
       SELECT r.trade_id, r.n, r.buyer_id, r.seller_id, r.reminded_at
         FROM p2p.trade_reminders r
         JOIN p2p.p2p_trades t ON t.id = r.trade_id AND t.status = 'fiat_sent'
@@ -3722,7 +3736,7 @@ export class P2pService {
        ORDER BY r.reminded_at ASC
        LIMIT ${lim}
     `,
-      );
+    );
     let sent = 0;
     const failures: SweepFailure[] = [];
     for (const row of owed) {
@@ -3856,14 +3870,11 @@ export class P2pService {
     tradeId: string,
     userId: string,
   ): Promise<{ mine: RemarkCase | null; againstMe: { caseId: string; openedAt: Date } | null }> {
-    const [trade] = z
-      .object({ buyer_id: z.string(), seller_id: z.string() })
-      .array()
-      .parse(
-        await this.sql`
+    const [trade] = inlineSchema34.parse(
+      await this.sql`
       SELECT buyer_id, seller_id FROM p2p.p2p_trades WHERE id = ${tradeId}
     `,
-      );
+    );
     if (!trade || (trade.buyer_id !== userId && trade.seller_id !== userId)) throw unknownTrade(tradeId);
     const rows = RemarkCaseRow.array().parse(
       await this.sql`
@@ -4300,11 +4311,8 @@ export class P2pService {
   }
 
   async moderationBacklog(): Promise<{ open: number; overdue: number; escalated: number; neverSeen: number }> {
-    const rows = z
-      .object({ open: z.string(), overdue: z.string(), escalated: z.string(), never_seen: z.string() })
-      .array()
-      .parse(
-        await this.sql`
+    const rows = inlineSchema35.parse(
+      await this.sql`
       SELECT
         count(*) AS open,
         count(*) FILTER (WHERE deadline_at <= now()) AS overdue,
@@ -4312,7 +4320,7 @@ export class P2pService {
         count(*) FILTER (WHERE last_seen_by_moderator_at IS NULL) AS never_seen
       FROM p2p.p2p_disputes WHERE status = 'open'
     `,
-      );
+    );
     const row = rows[0]!;
     return {
       open: Number(row.open),
@@ -4506,14 +4514,11 @@ export class P2pService {
   }
 
   private async requireOriginalTermsClaim(tradeId: string, sql: Queryable = this.sql): Promise<void> {
-    const [row] = z
-      .object({ original_terms_claimed_at: z.date().nullable() })
-      .array()
-      .parse(
-        await sql`
+    const [row] = inlineSchema36.parse(
+      await sql`
       SELECT original_terms_claimed_at FROM p2p.p2p_trades WHERE id = ${tradeId}
     `,
-      );
+    );
     if (!row?.original_terms_claimed_at) {
       throw new P2pError(
         'Original escrow terms are unproven; legacy rows are preserved without fabricated backfill',
@@ -4597,22 +4602,13 @@ export class P2pService {
         VALUES (${leg.feeEventId}, ${trade.id}, ${leg.userId}, ${formatAmount(leg.feeAmount)}::numeric, ${leg.feeAsset})
         ON CONFLICT DO NOTHING
       `;
-      const rows = z
-        .object({
-          fee_event_id: z.string(),
-          trade_id: z.string(),
-          user_id: z.string(),
-          fee_amount: z.string(),
-          fee_asset: z.string(),
-        })
-        .array()
-        .parse(
-          await this.sql`
+      const rows = inlineSchema37.parse(
+        await this.sql`
             SELECT fee_event_id, trade_id, user_id, fee_amount::text AS fee_amount, fee_asset
               FROM p2p.affiliate_accruals
              WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
           `,
-        );
+      );
       if (rows[0]) {
         await this.deliverP2pAffiliateAccrualRow(rows[0]);
       }
@@ -4651,11 +4647,8 @@ export class P2pService {
     }
     let marked: Array<{ fee_event_id: string }>;
     try {
-      marked = z
-        .object({ fee_event_id: z.string() })
-        .array()
-        .parse(
-          await this.sql`
+      marked = inlineSchema38.parse(
+        await this.sql`
             UPDATE p2p.affiliate_accruals
                SET accrued_at = GREATEST(now(), created_at),
                    attempts = attempts + 1,
@@ -4664,7 +4657,7 @@ export class P2pService {
              WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
             RETURNING fee_event_id
           `,
-        );
+      );
     } catch (err) {
       return { delivered: false, error: err };
     }
@@ -4680,24 +4673,15 @@ export class P2pService {
     failures: SweepFailure[];
   }> {
     const lim = assertSweepSettlementsLimit(limit);
-    const owed = z
-      .object({
-        fee_event_id: z.string(),
-        trade_id: z.string(),
-        user_id: z.string(),
-        fee_amount: z.string(),
-        fee_asset: z.string(),
-      })
-      .array()
-      .parse(
-        await this.sql`
+    const owed = inlineSchema39.parse(
+      await this.sql`
           SELECT fee_event_id, trade_id, user_id, fee_amount::text AS fee_amount, fee_asset
             FROM p2p.affiliate_accruals
            WHERE accrued_at IS NULL
            ORDER BY created_at ASC, fee_event_id ASC
            LIMIT ${lim}
         `,
-      );
+    );
     const handed: string[] = [];
     const failures: SweepFailure[] = [];
     for (const row of owed) {
@@ -4788,11 +4772,8 @@ export class P2pService {
     const lim = assertSweepDeadlinesLimit(limit);
     const at = now ?? (await txNow(this.sql));
 
-    const due = z
-      .object({ id: z.string(), status: z.enum(TRADE_STATUSES) })
-      .array()
-      .parse(
-        await this.sql`
+    const due = inlineSchema40.parse(
+      await this.sql`
       SELECT id, status FROM p2p.p2p_trades
        WHERE deadline_at IS NOT NULL AND deadline_at <= ${at} AND resolution IS NULL
          -- RC-p2p-02: past \`created\` a contract order's clock is the contract's; the sweep never touches it.
@@ -4800,7 +4781,7 @@ export class P2pService {
        ORDER BY deadline_at ASC
        LIMIT ${lim}
     `,
-      );
+    );
 
     let swept = 0;
     let escalated = 0;
@@ -4970,16 +4951,13 @@ export class P2pService {
     `,
     );
     const dispute = disputes[0];
-    const trades = z
-      .object({ deadline_at: z.date() })
-      .array()
-      .parse(
-        await tx`
+    const trades = inlineSchema41.parse(
+      await tx`
       UPDATE p2p.p2p_trades SET deadline_at = ${nextCheck}
        WHERE id = ${tradeId} AND resolution IS NULL
       RETURNING deadline_at
     `,
-      );
+    );
     const deadlineAt = trades[0]?.deadline_at;
     if (actor && (!dispute?.escalated_at || !deadlineAt)) {
       throw new P2pError(`Trade ${tradeId} has no open dispute`, 'p2p.dispute_not_found');
@@ -5002,17 +4980,14 @@ export class P2pService {
 
   async sweepSettlements(limit?: number): Promise<{ settled: number; failed: number; failures: SweepFailure[] }> {
     const lim = assertSweepSettlementsLimit(limit);
-    const pending = z
-      .object({ id: z.string(), status: z.enum(TRADE_STATUSES) })
-      .array()
-      .parse(
-        await this.sql`
+    const pending = inlineSchema42.parse(
+      await this.sql`
       SELECT id, status FROM p2p.p2p_trades
        WHERE resolved_at IS NOT NULL AND settled_at IS NULL
        ORDER BY resolved_at ASC
        LIMIT ${lim}
     `,
-      );
+    );
 
     let settled = 0;
     const failures: SweepFailure[] = [];
@@ -5045,19 +5020,8 @@ export class P2pService {
     }>
   > {
     const lim = assertLateSettlementsListLimit(limit);
-    const rows = z
-      .object({
-        id: z.string(),
-        status: z.enum(TRADE_STATUSES),
-        resolution: z.enum(TRADE_RESOLUTIONS).nullable(),
-        resolution_reason: z.string().nullable(),
-        resolved_at: z.date(),
-        last_settle_error: z.string().nullable(),
-        last_settle_error_at: z.date().nullable(),
-      })
-      .array()
-      .parse(
-        await this.sql`
+    const rows = inlineSchema43.parse(
+      await this.sql`
       SELECT id, status, resolution, resolution_reason, resolved_at,
              last_settle_error, last_settle_error_at
         FROM p2p.p2p_trades
@@ -5065,7 +5029,7 @@ export class P2pService {
        ORDER BY resolved_at ASC
        LIMIT ${lim}
     `,
-      );
+    );
     const nowMs = now.getTime();
     return rows.map((r) => {
       const resolvedAt = r.resolved_at instanceof Date ? r.resolved_at : new Date(r.resolved_at);
@@ -5155,14 +5119,11 @@ export class P2pService {
     const page = rows.slice(0, lim);
     const last = page[page.length - 1];
     const nextCursor = rows.length > lim && last ? encodeTradeCursor(last.created_us, last.id) : null;
-    const countRows = z
-      .object({ status: z.string(), n: z.number() })
-      .array()
-      .parse(
-        await sql`
+    const countRows = inlineSchema44.parse(
+      await sql`
       SELECT status::text AS status, count(*)::int AS n FROM p2p.p2p_trades WHERE ${common} GROUP BY status
     `,
-      );
+    );
     const counts = Object.fromEntries(ORDER_TABS.map((t) => [t, 0])) as Record<OrderTab, number>;
     for (const r of countRows) {
       for (const t of ORDER_TABS) if ((TAB_STATUSES[t] as readonly string[]).includes(r.status)) counts[t] += Number(r.n);
@@ -5178,23 +5139,12 @@ export class P2pService {
   }
 
   async reputationOf(userId: string): Promise<ReputationSnapshot> {
-    const rows = z
-      .object({
-        trades_total: z.number(),
-        completed: z.number(),
-        cancelled: z.number(),
-        disputed: z.number(),
-        disputes_lost: z.number(),
-        total_release_secs: z.string(),
-        release_samples: z.number(),
-      })
-      .array()
-      .parse(
-        await this.sql`
+    const rows = inlineSchema45.parse(
+      await this.sql`
       SELECT trades_total, completed, cancelled, disputed, disputes_lost, total_release_secs, release_samples
         FROM p2p.p2p_reputation WHERE user_id = ${userId}
     `,
-      );
+    );
 
     const row = rows[0];
     if (!row) return snapshotOf(EMPTY_COUNTERS);
@@ -5217,23 +5167,14 @@ export class P2pService {
         drift: Array<{ tradeId: string; sellerId: string; asset: string; expected: string; actual: string }>;
       }
   > {
-    const rows = z
-      .object({
-        id: z.string(),
-        seller_id: z.string(),
-        asset: z.string(),
-        amount: z.string(),
-        escrow_kind: z.enum(['ledger', 'contract']),
-      })
-      .array()
-      .parse(
-        await this.sql`
+    const rows = inlineSchema46.parse(
+      await this.sql`
       SELECT id, seller_id, asset, amount, escrow_kind
         FROM p2p.p2p_trades
        WHERE status IN ('escrowed', 'fiat_sent', 'disputed')
           OR (resolution IN ('released', 'refunded') AND settled_at IS NULL)
     `,
-      );
+    );
 
     const drift: Array<{ tradeId: string; sellerId: string; asset: string; expected: string; actual: string }> = [];
     for (const row of rows) {
@@ -5918,42 +5859,33 @@ export class P2pService {
         throw new P2pError('p2p.export_range_invalid', 'p2p.export_range_invalid');
       }
       assertRangeWithinCap(from, to, maxRangeDays);
-      const counted = z
-        .object({ n: z.number() })
-        .array()
-        .parse(
-          await this.sql`
+      const counted = inlineSchema47.parse(
+        await this.sql`
         SELECT count(*)::int AS n FROM p2p.p2p_trades
          WHERE (seller_id = ${input.userId} OR buyer_id = ${input.userId})
            AND created_at >= ${from} AND created_at <= ${to}
       `,
-        );
+      );
       assertRowsWithinCap(Number(counted[0]?.n ?? 0), maxRows);
       const file = await this.renderTradesCsv({ userId: input.userId, from: input.from, to: input.to });
       assertRowsWithinCap(file.rows, maxRows);
-      const totals = z
-        .object({ asset: z.string(), fiat_currency: z.string(), amount: z.string(), fiat_amount: z.string() })
-        .array()
-        .parse(
-          await this.sql`
+      const totals = inlineSchema48.parse(
+        await this.sql`
         SELECT asset, fiat_currency, sum(amount)::text AS amount, sum(fiat_amount)::text AS fiat_amount
           FROM p2p.p2p_trades
          WHERE (seller_id = ${input.userId} OR buyer_id = ${input.userId})
            AND created_at >= ${from} AND created_at <= ${to}
          GROUP BY asset, fiat_currency ORDER BY asset, fiat_currency
       `,
-        );
+      );
       await transaction(this.sql, async (tx) => {
         await tx`SELECT pg_advisory_xact_lock(${EXPORT_QUOTA_LOCK_CLASS}, hashtext(${input.userId}))`;
-        const used = z
-          .object({ today: z.number() })
-          .array()
-          .parse(
-            await tx`
+        const used = inlineSchema49.parse(
+          await tx`
           SELECT count(*)::int AS today FROM p2p.export_audit
            WHERE user_id = ${input.userId} AND kind = 'export' AND created_at >= ${startOfUtcDay(now)}
         `,
-          );
+        );
         if (Number(used[0]?.today ?? 0) >= daily) {
           throw new P2pError(
             `p2p.export_quota_reached: daily quota ${daily} used; resets at ${nextUtcMidnight(now).toISOString()}`,
@@ -6012,16 +5944,13 @@ export class P2pService {
       }
       return await transaction(this.sql, async (tx) => {
         await tx`SELECT pg_advisory_xact_lock(${RECEIPT_QUOTA_LOCK_CLASS}, hashtext(${input.userId}))`;
-        const used = z
-          .object({ today: z.number(), this_trade: z.number() })
-          .array()
-          .parse(
-            await tx`
+        const used = inlineSchema50.parse(
+          await tx`
           SELECT count(*) FILTER (WHERE created_at >= ${startOfUtcDay(now)})::int AS today,
                  count(*) FILTER (WHERE trade_id = ${trade.id})::int AS this_trade
             FROM p2p.export_audit WHERE user_id = ${input.userId} AND kind = 'receipt'
         `,
-          );
+        );
         const today = Number(used[0]?.today ?? 0);
         const thisTrade = Number(used[0]?.this_trade ?? 0);
         if (today >= daily) {
@@ -6133,23 +6062,12 @@ export class P2pService {
   }
 
   private async bumpReputation(tx: Queryable, userId: string, outcome: TradeOutcome, releaseSecs?: number): Promise<void> {
-    const rows = z
-      .object({
-        trades_total: z.number(),
-        completed: z.number(),
-        cancelled: z.number(),
-        disputed: z.number(),
-        disputes_lost: z.number(),
-        total_release_secs: z.string(),
-        release_samples: z.number(),
-      })
-      .array()
-      .parse(
-        await tx`
+    const rows = inlineSchema51.parse(
+      await tx`
       SELECT trades_total, completed, cancelled, disputed, disputes_lost, total_release_secs, release_samples
         FROM p2p.p2p_reputation WHERE user_id = ${userId} FOR UPDATE
     `,
-      );
+    );
 
     const current: ReputationCounters = rows[0]
       ? {

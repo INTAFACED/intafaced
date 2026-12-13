@@ -7,7 +7,7 @@
 #    merge commit, or `after`). When main's tip does not build, the base is the newest commit of main before it that
 #    builds, at most 64 back, with a notice naming it (tooling/ci/look-base.mjs, #12150): a red main is not the pull
 #    request's fault, and the fix for it must still be judged. The head is never searched: a head that does not build fails.
-# 2. `look`: tooling/ci/look-gate/look-gate.mjs --pr, in twenty-four shards, in the pinned Playwright image the daily gate uses.
+# 2. `look`: tooling/ci/look-gate/look-gate.mjs --pr, in twenty-four shards, with ./.github/actions/browser's cached Chromium.
 #    Every room is shot on both sides; a room whose pictures differ (twice) is reached and gets every check of the daily
 #    gate on both sides (axe, worst-pixel contrast, 130% copy, obscured focus, font, targets, money on glass, CSP, the
 #    phone's right-to-left, 200% text and forced colours). The run fails when the head adds a finding on a new-look page
@@ -153,9 +153,6 @@ jobs:
     needs: [build]
     runs-on: ubuntu-24.04
     timeout-minutes: 40 # healthy run: about 2 min with a few rooms reached; a kit change that reaches every room takes longer
-    container:
-      # mcr.microsoft.com/playwright:v1.65.2-noble, the version in the lockfile (as look-gate.yml).
-      image: mcr.microsoft.com/playwright@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
     strategy:
       fail-fast: false
       matrix:
@@ -184,14 +181,12 @@ jobs:
           restore-keys: turbo-main-${{ runner.os }}-
       - name: Install
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           pnpm install --frozen-lockfile
-          bash tooling/ci/test-env.sh > "$RUNNER_TEMP/test-env"
-          set -a
-          . "$RUNNER_TEMP/test-env"
-          set +a
-          rm -f "$RUNNER_TEMP/test-env"
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           pnpm turbo run build --filter=@intafaced/i18n
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: look-dist-before
@@ -239,10 +234,9 @@ jobs:
           PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
           PR_COMMITS: ${{ github.event.pull_request.commits }}
         run: |
-          # This job's container runs sh, not bash: no arrays.
-          set --
-          if [ -f "$RUNNER_TEMP/parent/index.html" ]; then set -- --parent "$RUNNER_TEMP/parent"; fi
-          node "$GATE" --pr --before "$RUNNER_TEMP/before" --after "$RUNNER_TEMP/after" "$@" --shard ${{ matrix.shard }}/24 --out look-pr-out
+          args=()
+          if [ -f "$RUNNER_TEMP/parent/index.html" ]; then args+=(--parent "$RUNNER_TEMP/parent"); fi
+          node "$GATE" --pr --before "$RUNNER_TEMP/before" --after "$RUNNER_TEMP/after" "${args[@]}" --shard ${{ matrix.shard }}/24 --out look-pr-out
 
       - name: Keep the pictures and the report
         if: success() || failure()
@@ -267,6 +261,7 @@ jobs:
         with:
           ref: ${{ inputs.after || github.sha }}
           fetch-depth: 1
+          filter: blob:none
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
