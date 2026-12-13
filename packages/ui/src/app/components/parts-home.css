@@ -1,0 +1,73 @@
+/*
+ * Home's restyle of the APP system's parts (the drawn Home, project-state design/new-look, app-2026-12-11): the grid, the
+ * hero panel, rows, figures and the market list as Home draws them. Tokens only. Load after parts.css; Home's own
+ * hm-* classes stay in apps/customer/src/features/home/screen/command.css.
+ */
+.hm-app .app-grid > :empty {
+  display: none;
+}
+.hm-where .app-iconkey,
+.hm-where [data-slot='state-block'] {
+  position: relative;
+  z-index: 1;
+}
+/* What's moving: every line starts at one place, whatever the price beside it is wide. */
+.hm-app [data-testid='hp-markets'] .app-row__end {
+  min-inline-size: var(--app-price-col);
+}
+.hm-app .app-row__sub .hm-side {
+  margin-inline-end: var(--app-sp-1);
+}
+/* A longer language wraps its label in its own column; the figures stay level. */
+.hm-app .app-figs > div {
+  align-content: space-between;
+}
+.hm-app .app-figs dt {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hm-app .app-row {
+  padding-block: var(--app-sp-2);
+}
+.hm-app .app-row .app-key {
+  flex: none;
+}
+.hm-app .app-table .app-label {
+  color: inherit;
+}
+.app-heropanel > .hm-steps {
+  order: 5;
+}
+.hm-app .app-heropanel > [data-testid='home-arriving'] {
+  order: 3;
+}
+@media (max-width: 1023.98px) {
+  /* Drawn on a phone, the balance starts right under the search. */
+  :root .app-main--host .hm-app > .app-shell.app-scope {
+    padding-block-start: 0;
+  }
+  /* The wallet's own name can be long: its key goes under the words, level with them. */
+  .hm-app [data-testid='home-standing-connect'] .app-row {
+    flex-wrap: wrap;
+  }
+}
+@media (min-width: 1024px) {
+  .hm-app .app-heropanel {
+    --app-chart-h-l: var(--app-chart-h-home);
+  }
+  .app-heropanel > .hm-steps {
+    grid-column: 1 / -1;
+    margin: 0;
+    border-block-start: var(--app-hairline) solid var(--app-line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .hm-app .app-heropanel > [data-testid='home-arriving'] {
+    grid-column: 1 / -1;
+    margin: 0 var(--app-pad) var(--app-pad);
+  }
+  .hm-app .app-heropanel .app-arrival {
+    background: var(--app-e0);
+    box-shadow: var(--app-e-sunk);
+  }
+}

@@ -6,7 +6,7 @@ export function Figures({
   big = false,
   wrap = false,
 }: {
-  items: readonly { label: string; value: ReactNode }[];
+  items: readonly { label: string; phoneLabel?: string; value: ReactNode }[];
   label?: string;
   big?: boolean;
   wrap?: boolean;
@@ -19,7 +19,16 @@ export function Figures({
     >
       {items.map((f) => (
         <div key={f.label}>
-          <dt>{f.label}</dt>
+          <dt>
+            {f.phoneLabel === undefined ? (
+              f.label
+            ) : (
+              <>
+                <span className="app-only-l">{f.label}</span>
+                <span className="app-only-p">{f.phoneLabel}</span>
+              </>
+            )}
+          </dt>
           <dd className="app-num">{f.value}</dd>
         </div>
       ))}

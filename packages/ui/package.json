@@ -50,6 +50,7 @@
     "./app/parts.css": "./src/app/components/parts.css",
     "./app/parts-shared.css": "./src/app/components/parts-shared.css",
     "./app/parts-money.css": "./src/app/components/parts-money.css",
+    "./app/parts-home.css": "./src/app/components/parts-home.css",
     "./app/parts-wayin.css": "./src/app/components/parts-wayin.css",
     "./app/parts-account.css": "./src/app/components/parts-account.css",
     "./app/parts-tools.css": "./src/app/components/parts-tools.css"
