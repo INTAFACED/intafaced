@@ -38,7 +38,7 @@ vi.mock('../../money', () => ({
   standingCopy: { useCopy: () => ({ t: (key: string) => key }) },
 }));
 vi.mock('../../../shared/preferences', () => ({ usePreferences: () => ({ displayCurrency: 'USD' }) }));
-vi.mock('../../../shared/lazy-room', () => ({ lazyRoom: () => () => null }));
+vi.mock('../../../shared/lazy-room', () => ({ lazyRoom: () => () => null, lazyPart: () => () => null }));
 
 let host: HTMLDivElement;
 let root: Root;
