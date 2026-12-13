@@ -341,7 +341,7 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
       : fill(20 + i, 5 + i * 20, i < 2 ? null : new Date().toISOString()),
   );
   many.push(fill(99, 60 * 24 * 3, new Date().toISOString()));
-  const api = await mock(page, { items: many });
+  const api = await mock(page, { items: many, channels: channelsEmail });
   await page.goto('/notifications');
   await expect(title(page)).toHaveText('Notifications');
   await expect(page.locator('[data-room="notifications"][data-system="app"]')).toHaveCount(1);
