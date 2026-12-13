@@ -9,3 +9,8 @@ export function movePart(search: string): MovePart | undefined {
   const at = new URLSearchParams(search).get('at');
   return at === 'assets' || at === 'partner' ? at : undefined;
 }
+
+export function moveOpensAt(at: MovePart | undefined, addMoneyOff: boolean): MovePart | 'form' {
+  if (at === 'partner' && addMoneyOff) return 'form';
+  return at ?? 'form';
+}

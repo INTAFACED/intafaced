@@ -58,7 +58,7 @@ import { SupportedAssets } from '../SupportedAssets';
 import { supportedAssetsCopy } from '../supported-assets-copy';
 import { AddMoneyPart } from '../add-money/AddMoneyRoom';
 import { addMoneyCopy } from '../add-money-copy';
-import type { MovePart } from '../screen/money-part';
+import { moveOpensAt, type MovePart } from '../screen/money-part';
 import {
   MOVE_PLACES,
   belowMinimum,
@@ -200,13 +200,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const [tab, setTab] = useState<MoveTab>(tabs.some((k) => k.id === start) ? start : 'deposit');
   const [from, setFrom] = useState<DepositFrom>('wallet');
   const [typed, setTyped] = useState('0');
-  const [step, setStep] = useState<Step>(() =>
-    at === 'assets'
-      ? { kind: 'assets' }
-      : at === 'partner' && !isHiddenPath(ADD_MONEY_THROUGH_PARTNER)
-        ? { kind: 'partner' }
-        : { kind: 'form' },
-  );
+  const [step, setStep] = useState<Step>(() => ({ kind: moveOpensAt(at, isHiddenPath(ADD_MONEY_THROUGH_PARTNER)) }));
   const [problem, setProblem] = useState<string | null>(null);
   const [sendTo, setSendTo] = useState('');
   const payTyped = useRef(false);
