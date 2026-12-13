@@ -20,6 +20,7 @@ import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { readFit } from './layout-fit.mjs';
 import { drawnFindings, readDrawn } from './drawn-rules.mjs';
+import { assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
 export { LOADING };
 
@@ -31,7 +32,8 @@ const VIEWPORTS = { phone: { width: 390, height: 844 }, computer: { width: 1440,
  * in software: on the GPU path a chart's dotted last-price line, where it crosses the candles' tops, came out up to 4
  * levels apart between two runs of one build (/charts, #11479); in software it is the same picture every run.
  */
-export function launchBrowser(chromium, env) {
+export function launchBrowser(chromium, env = process.env) {
+  assertHeadlessBrowserAllowed({ env });
   return chromium.launch({
     ...(env.LOOK_GATE_CHROMIUM ? { executablePath: env.LOOK_GATE_CHROMIUM } : {}),
     args: ['--disable-accelerated-2d-canvas'],

@@ -30,14 +30,17 @@ import {
 
 export const RESTORE_TIMEOUT_MS = 5_000;
 const REMEMBER_KEY = 'if.web3.wallet';
+let rememberedInPageForBlockedStorage: string | null = null;
 function remembered(store: Pick<Storage, 'getItem'> | undefined): string | null {
+  if (!store) return rememberedInPageForBlockedStorage;
   try {
-    return store?.getItem(REMEMBER_KEY) ?? null;
+    return store.getItem(REMEMBER_KEY);
   } catch {
-    return null;
+    return rememberedInPageForBlockedStorage;
   }
 }
 function remember(store: Pick<Storage, 'setItem' | 'removeItem'> | undefined, rdns: string | null) {
+  rememberedInPageForBlockedStorage = rdns;
   try {
     if (rdns) store?.setItem(REMEMBER_KEY, rdns);
     else store?.removeItem(REMEMBER_KEY);

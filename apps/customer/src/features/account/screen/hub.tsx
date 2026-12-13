@@ -1,3 +1,4 @@
+import { SECURITY_LOG_MAX } from '@intafaced/contracts/identity-security-log-procedures';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Fail,
@@ -440,7 +441,7 @@ export function LogPanel({ hub }: { hub: Hub }) {
       {all && lines ? (
         <InSheet title={t('Security log')} onClose={() => setAll(false)}>
           <LogRows lines={lines} />
-          {log?.more ? <PLine>{t('Log window', { count: log.events.length })}</PLine> : null}
+          {log && log.events.length >= SECURITY_LOG_MAX ? <PLine>{t('Log window', { count: log.events.length })}</PLine> : null}
         </InSheet>
       ) : null}
     </Panel>

@@ -43,7 +43,8 @@ import {
   passkeys,
   perks,
   rank,
-  sessions,
+  securityRoom,
+  settled,
 } from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
@@ -104,25 +105,29 @@ export const TRPC = {
   'identity:rank.get': () => rank(),
   'identity:rank.perks': () => perks(),
   'identity:subAccounts.list': () => [],
+  // Security: the person's own sign-in, devices, recovery and log, and who on the staff looked.
+  ...Object.fromEntries(
+    [
+      'factorStatus',
+      'signinMethods',
+      'listPasskeys',
+      'listSessions',
+      'totpManage.status',
+      'trustedDevices.list',
+      'deviceKey.view',
+      'profile.antiPhishing.get',
+      'recovery.keys.list',
+      'securityLock.read',
+      'sessionSettings',
+      'securityLog',
+      'mfaReset.status',
+      'account.compromised.mine',
+      'auth.selfFreezeStatus',
+    ].map((call) => [`identity:${call}`, securityRoom[call] ?? settled[call]]),
+  ),
+  'trade:staffAccess.mine': () => ({ rows: [] }),
   'identity:me': () => ({ userId: owner, handle: 'test_friend', emailVerified: true, createdAt: ago(53 * 24 * 60) }),
-  'identity:listSessions': ({ userId = owner } = {}) => ({ ...sessions(), userId, sessions: testSeats() }),
   'identity:profile.get': () => ({ displayName: 'Tester 4821', locale: 'en', region: null, version: 1 }),
-  'identity:signinMethods': () => ({
-    password: true,
-    emailCode: { on: true, address: 'tester4821@example.com', proved: true },
-    passkeys: 1,
-    wallets: [],
-    providers: [],
-    phone: null,
-  }),
-  'identity:factorStatus': () => ({
-    password: true,
-    authenticator: { on: true, label: 'TEST' },
-    passkeys: { count: 1, kinds: { platform: 1, cross_device: 0, security_key: 0, unknown: 0 } },
-    recoveryCodesLeft: 8,
-    secondStepRequired: { floor: [], policy: null },
-    checklist: [],
-  }),
   'identity:accountStatus.mine': () => ({
     state: 'active',
     reasonCode: null,
@@ -131,7 +136,6 @@ export const TRPC = {
     canStill: ['sign_in', 'trade'],
     cannot: [],
   }),
-  'identity:securityLog': ({ limit = 100 } = {}) => ({ events: testSecurityLog().slice(0, limit), more: false }),
   'notify:statusPage.read': () => ({
     asOf: ago(1),
     revision: 1,
@@ -955,34 +959,4 @@ function testVenueFees() {
     },
     asOf: new Date(Date.now()).toISOString(),
   };
-}
-
-function testSeats() {
-  const seat = (id, minutes, userAgent, isCurrent) => ({
-    id,
-    familyId: id,
-    createdAt: ago(minutes + 60),
-    lastUsedAt: ago(minutes),
-    device: null,
-    userAgent,
-    ip: null,
-    country: null,
-    isCurrent,
-    revoked: false,
-  });
-  return [seat('11111111-1111-4111-8111-111111111111', 0, LAPTOP, true), seat('22222222-2222-4222-8222-222222222222', 125, PHONE, false)];
-}
-
-const LAPTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36';
-const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1 Version/18.0 Mobile Safari/604.1';
-
-function testSecurityLog() {
-  const event = (id, kind, minutes, rest = {}) => ({ id, kind, at: ago(minutes), method: null, subject: null, userAgent: null, ...rest });
-  return [
-    event('signed_in:1', 'signed_in', 60, { method: 'passkey', userAgent: LAPTOP }),
-    event('signed_in:2', 'signed_in', 185, { method: 'passkey', userAgent: PHONE }),
-    event('key_created:1', 'api_key_created', 4 * 24 * 60, { subject: 'Tax export' }),
-    event('factor:1', 'totp_added', 53 * 24 * 60),
-    event('signed_in:3', 'signed_in', 53 * 24 * 60 + 5, { method: 'sign_up', userAgent: LAPTOP }),
-  ];
 }

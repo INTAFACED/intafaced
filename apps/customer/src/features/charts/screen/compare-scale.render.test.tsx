@@ -7,10 +7,6 @@ import type { DeskMarket } from '../../trade';
 import type { ChartHost, ChartLib, ChartSeries } from './chart-host';
 
 const world = vi.hoisted(() => ({ candles: new Map<string, unknown>() }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../trade/screen/chart/candles', async (original) => ({
   ...(await original<typeof import('../../trade')>()),
   useChartCandles: (symbol: string) => world.candles.get(symbol),

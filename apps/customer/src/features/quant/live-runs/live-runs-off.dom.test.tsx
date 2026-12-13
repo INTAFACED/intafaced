@@ -7,10 +7,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 const RAW = 'the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset)';
 const rest = vi.fn();
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../session/session', () => {
   const api = { rest };
   return { useApi: () => api, useSession: () => ({ userId: 'u-test' }) };

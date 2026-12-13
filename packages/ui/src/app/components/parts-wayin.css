@@ -923,6 +923,10 @@ body:has(dialog.app-sheet.app-wi[open]) > #root {
   position: absolute;
   inset: 0;
 }
+/* a key beside the name stays its own key, above the row's press */
+.app-row:has(> .app-row__main > .app-row__press) > :not(.app-row__main, .app-row__lead) {
+  position: relative;
+}
 .app-row__press:focus-visible {
   outline: none;
 }

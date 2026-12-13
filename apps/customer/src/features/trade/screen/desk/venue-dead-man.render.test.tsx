@@ -19,10 +19,6 @@ vi.mock('../../venue/shared-read', () => ({
   }),
 }));
 vi.mock('./VenueOrderChanges', () => ({ useAsk: () => [vi.fn(), false] }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 import { venueStatusSchema, type VenueUp } from '../../venue-api';
 import { VenueDeadMan } from './VenueDeadMan';

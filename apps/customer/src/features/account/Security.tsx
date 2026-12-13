@@ -1,17 +1,20 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { StaffAccessLink, StaffAccessPart } from './StaffAccess';
-import { useFocusStep } from '../../shared/focus-step';
-import { PostQuantumLink } from '../protocol';
+import '@intafaced/ui/app/parts-account.css';
+import '@intafaced/ui/app/parts-wayin.css';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Col, Grid, Note } from '@intafaced/ui/app';
+import { AppScope } from '../../shared/app-system';
+import { OfficialChannels } from '../public';
+import { SecurityLog, SecurityPanels, type SecuritySheet } from './SecurityPanels';
+import { securityPanelsCopy } from './security-panels-copy';
+import { StaffAccessPart } from './StaffAccess';
 import { flushSync } from 'react-dom';
 import { passkeyRegisteredSchema, totpConfirmedSchema } from '@intafaced/contracts/identity-account-room';
 import { useSession } from '../session';
-import { currentReturnLocation, navigate } from '../../app/location';
+import { currentReturnLocation, navigate, useReturnLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Checkbox, Field } from '@intafaced/ui/lit';
-import { SettingsTemplate, Sheet } from '@intafaced/ui/lit/templates';
-import { Failure, Loading } from './kit-parts';
+import { Button, Checkbox, Failure, Field, Loading, Sheet } from './security-parts';
 import { IdentitySessions } from './IdentitySessions';
 import { ApiKeyRecords } from './ApiKeyRecords';
 import { ChangePassword } from './ChangePassword';
@@ -26,7 +29,6 @@ import { SessionLimits } from './SessionLimits';
 import { CloseAccount } from './CloseAccount';
 import { FreezeAccount } from './FreezeAccount';
 import { CompromiseDeviceReview } from './CompromiseDeviceReview';
-import { CompromisedEntry } from './CompromisedEntry';
 import { CompromisedSheet } from './Compromised';
 import { SecurityLock } from './SecurityLock';
 import { MfaResetWaiting } from './MfaResetWaiting';
@@ -98,6 +100,12 @@ type Response = {
   guardRetained?: boolean;
   unconfirmed?: boolean;
 };
+const HASH_SHEETS: Readonly<Record<string, SecuritySheet>> = {
+  password: { name: 'password' },
+  devices: { name: 'devices' },
+  authenticator: { name: 'authenticator' },
+  passkeys: { name: 'passkeys' },
+};
 const emptyJournal: SecurityJournal = { records: [], failed: false };
 
 export type SecurityPart = 'staff-access' | 'compromised';
@@ -108,11 +116,15 @@ export function securityPart(search: string): SecurityPart | undefined {
 }
 
 export function Security({ at }: { at?: SecurityPart } = {}) {
-  const part = useRef<HTMLHeadingElement | null>(null);
-  useFocusStep([at], () => part.current);
   const { api, userId, clear } = useSession();
   const { t, Copy, languageFor, requestedLocale } = copy.useCopy();
+  const p = securityPanelsCopy.useCopy().t;
   const { timeZone } = usePreferences();
+  const [sheet, setSheet] = useState<SecuritySheet | null>(null);
+  const [{ revision, checkedAt }, setRead] = useState(() => ({ revision: 0, checkedAt: Date.now() }));
+  const refresh = () => setRead((read) => ({ revision: read.revision + 1, checkedAt: Date.now() }));
+  const hash = useReturnLocation().split('#')[1] ?? null;
+  useWhenSet((hash && HASH_SHEETS[hash]) || null, setSheet);
   const [limit, setLimit] = useState(50),
     [busy, setBusy] = useState(false),
     [review, setReview] = useState<Original | null>(null);
@@ -142,7 +154,10 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
   const [stepUp, setStepUp] = useState<Response | null>(null);
   const [passkeyRevision, setPasskeyRevision] = useState(0);
   const [methodsRevision, setMethodsRevision] = useState(0);
-  const methodsChanged = () => setMethodsRevision((value) => value + 1);
+  const methodsChanged = () => {
+    setMethodsRevision((value) => value + 1);
+    refresh();
+  };
   const setupFocus = useRef<{
     intent: Original;
     origin: Element | null;
@@ -154,12 +169,13 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
   const clientVersion = useRef({ api, value: 0 });
   if (clientVersion.current.api !== api) clientVersion.current = { api, value: clientVersion.current.value + 1 };
   current.current = { userId, api };
+  const listOpen = sheet?.name === 'passkeys';
   const { resource, reload } = useResource(
     (signal) =>
-      userId
+      userId && listOpen
         ? callAs(api, IDENTITY_WEBAUTHN_LIST, { limit }, passkeysIn(limit), { signal })
         : Promise.resolve({ ok: true as const, data: [] }),
-    `security-credentials:${userId}:${clientVersion.current.value}:${limit}`,
+    `security-credentials:${listOpen}:${userId}:${clientVersion.current.value}:${limit}`,
   );
   const passkeysChanged = () => {
     reload();
@@ -173,6 +189,10 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
   useEventListener<FocusEvent>(document, 'focusin', (event) => {
     const waiting = setupFocus.current;
     if (waiting?.pending && event.target !== waiting.origin && event.target !== document.body) waiting.moved = true;
+  });
+  useWhenSet(sheet, () => {
+    const waiting = setupFocus.current;
+    if (waiting?.pending) setupFocus.current = { ...waiting, origin: document.activeElement, moved: false };
   });
   useEventListener(document, 'pointerdown', () => {
     if (setupFocus.current?.pending) setupFocus.current.moved = true;
@@ -552,12 +572,14 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     const intent = review;
     if (!intent) return;
     if (setupFocus.current?.intent === intent) setupFocus.current.pending = true;
+    if (intent.kind === 'options') setSheet({ name: 'passkeys' });
+    if (intent.kind === 'setup') setSheet({ name: 'authenticator' });
     void coordinated(intent, () => dispatch(intent));
   }
   function references(owner: string | undefined, request?: string, credential?: string) {
     if (!owner && !request && !credential) return null;
     return (
-      <dl className="lt-kv">
+      <dl>
         {owner && (
           <div>
             <dt>
@@ -591,404 +613,506 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
   const secondFactor = refusalCopy('auth.mfa_required');
   const sessionBlocked = familyBlocked(journal, 'sessions');
   const uncertainty = journal.records.filter((row) => row.state === 'sent');
-  return (
-    <div lang={languageFor('title')}>
-      <SettingsTemplate
-        title={t('title')}
-        description={t('description')}
-        state={{ kind: 'ready' }}
-        roomAction={<StaffAccessLink />}
-        explain={<p>{t('explain')}</p>}
-        sections={
-          <>
-            {at === 'staff-access' ? <StaffAccessPart headingRef={part} /> : null}
-            <VerifyEmail />
-            <SecurityChecklist revision={methodsRevision} />
-            <MfaResetWaiting />
-            <PostQuantumLink />
-            {uncertainty.map((record) => {
-              const preparation = record.kind === 'options' || record.kind === 'setup';
-              const retained = currentResponse?.guardRetained && currentResponse.record?.requestId === record.requestId;
-              const sending =
-                busy &&
-                activeStage !== null &&
-                sameActor(activeStage.intent) &&
-                activeStage.record.owner === record.owner &&
-                activeStage.record.requestId === record.requestId &&
-                activeStage.record.kind === record.kind;
-              const heading = sending ? 'sent' : retained ? 'guardRetained' : preparation ? 'preparationUnknown' : 'unknown';
-              return (
-                <section key={record.requestId} data-testid="security__unknown" aria-label={t(heading)}>
-                  <h2>
-                    <Copy k={heading} />
-                  </h2>
-                  <p>
-                    <Copy k={kindLabel(record.kind)} />
-                  </p>
-                  <p>
-                    <Copy
-                      k={
-                        retained
-                          ? 'guardBody'
-                          : record.kind === 'options'
-                            ? 'optionsBoundary'
-                            : record.kind === 'setup'
-                              ? 'setupBoundary'
-                              : record.kind === 'logout'
-                                ? 'logoutUnknownBody'
-                                : 'unknownBody'
-                      }
-                    />
-                  </p>
-                  {references(record.owner, record.requestId, record.credential)}
-                  {!preparation && (
-                    <p className="lt-hint">
-                      <Copy k="lookup" />
-                    </p>
-                  )}
-                  <a href="/support" className="lt-link">
-                    <Copy k="support" />
-                  </a>
-                </section>
-              );
-            })}
-            {(problem || journal.failed) && (
-              <p data-testid="notice" className="lt-hint" role="status">
-                <Copy k={journal.failed ? 'storage' : problem!} />
-              </p>
-            )}
-            <section data-testid="security__passkeys" id="security-passkeys" aria-label={t('passkeys')}>
-              <div className="lt-toolbar">
-                <h2>
-                  <Copy k="passkeys" />
-                </h2>
-                <Button tone="secondary" disabled={blocked('options')} onClick={() => open('options')}>
-                  <Copy k="add" />
-                </Button>
-              </div>
-              {resource.status === 'ready' && resource.data.length >= limit && (
-                <p className="lt-hint">
-                  <Copy k="window" params={{ limit }} />
-                </p>
-              )}
-              {resource.status === 'loading' ? (
-                <Loading />
-              ) : resource.status === 'failed' ? (
-                <div lang="und">
-                  <Failure result={resource.failure} retry={reload} />
-                </div>
-              ) : resource.data.length === 0 ? (
-                <div>
-                  <h3>
-                    <Copy k="empty" />
-                  </h3>
-                  <p className="lt-hint">
-                    <Copy k="emptyBody" />
-                  </p>
-                </div>
-              ) : (
-                <ul data-testid="security__rows">
-                  {resource.data.map((key) => (
-                    <li key={key.credentialId} data-testid="security__row">
-                      <div>
-                        <time dateTime={key.createdAt} lang={requestedLocale}>
-                          {t('added', { time: stamp(key.createdAt, timeZone) })}
-                        </time>
-                        <span data-testid="security__ref" className="lt-ref" lang="zxx">
-                          {key.credentialId}
-                        </span>
-                        {key.transports && (
-                          <span data-testid="security__ref" className="lt-ref" lang="zxx">
-                            {key.transports.join(', ')}
-                          </span>
-                        )}
-                      </div>
-                      <Button
-                        tone="secondary"
-                        disabled={blocked('remove')}
-                        aria-label={t('reviewCredential', { id: key.credentialId })}
-                        onClick={() => open('remove', key)}
-                      >
-                        <Copy k="reviewRemoval" />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="lt-actions">
-                <Button tone="secondary" onClick={reload}>
-                  <Copy k="refresh" />
-                </Button>
-                {resource.status === 'ready' && resource.data.length >= limit ? (
-                  limit < 200 ? (
-                    <Button tone="quiet" onClick={() => setLimit((value) => Math.min(200, value + 50))}>
-                      <Copy k="expand" />
-                    </Button>
-                  ) : (
-                    <p className="lt-hint">
-                      <Copy k="maximum" />
-                    </p>
-                  )
-                ) : null}
-              </div>
-            </section>
-            <section data-testid="security__authenticator" id="security-authenticator" aria-label={t('authenticator')}>
-              <h2 ref={authenticatorHeading} tabIndex={-1}>
-                <Copy k="authenticator" />
+  const closeSheet = () => {
+    setSheet(null);
+    refresh();
+    if (hash) navigate('/uc/safe', true);
+  };
+  const sessionsChanged = () => setSeatVersion((value) => value + 1);
+  const outcome =
+    uncertainty.length > 0 || problem || journal.failed || (currentResponse && (!currentResponse.answer.ok || currentResponse.receipt)) ? (
+      <>
+        {uncertainty.map((record) => {
+          const preparation = record.kind === 'options' || record.kind === 'setup';
+          const retained = currentResponse?.guardRetained && currentResponse.record?.requestId === record.requestId;
+          const sending =
+            busy &&
+            activeStage !== null &&
+            sameActor(activeStage.intent) &&
+            activeStage.record.owner === record.owner &&
+            activeStage.record.requestId === record.requestId &&
+            activeStage.record.kind === record.kind;
+          const heading = sending ? 'sent' : retained ? 'guardRetained' : preparation ? 'preparationUnknown' : 'unknown';
+          return (
+            <section key={record.requestId} data-testid="security__unknown" aria-label={t(heading)}>
+              <h2>
+                <Copy k={heading} />
               </h2>
               <p>
-                <Copy k="authenticatorBody" />
+                <Copy k={kindLabel(record.kind)} />
               </p>
-              <p className="lt-sr" data-testid="security__announcement" role="status" aria-live="polite" aria-atomic="true">
-                {visibleSetup && !codesShown ? <Copy k="setupReady" /> : null}
-              </p>
-              {visibleSetup ? (
-                <div>
-                  <div>
-                    <h3 ref={setupHeading} tabIndex={-1}>
-                      <Copy k="continue" />
-                    </h3>
-                    {!codesShown && (
-                      <p className="lt-hint" aria-hidden="true">
-                        <Copy k="setupReady" />
-                      </p>
-                    )}
-                  </div>
-                  {!codesShown && (
-                    <>
-                      <p>
-                        <Copy k="setupBody" />
-                      </p>
-                      <Button tone="secondary" onClick={() => setShowKey((value) => !value)}>
-                        <Copy k={showKey ? 'hideKey' : 'showKey'} />
-                      </Button>
-                      {showKey && (
-                        <div data-security-sensitive="true">
-                          <Field label={t('setupKey')} lang="zxx" readOnly autoComplete="off" value={visibleSetup.data.secret} />
-                          <details>
-                            <summary>
-                              <Copy k="uri" />
-                            </summary>
-                            <code data-testid="security__ref" className="lt-ref" lang="zxx">
-                              {visibleSetup.data.uri}
-                            </code>
-                          </details>
-                        </div>
-                      )}
-                      <form onSubmit={(event) => void confirmSetup(event)}>
-                        <Field
-                          label={t('code')}
-                          name="security-totp-confirm"
-                          inputMode="numeric"
-                          pattern="[0-9]{6}"
-                          required
-                          autoComplete="one-time-code"
-                          value={code}
-                          onChange={(event) => setCode(event.target.value)}
-                          data-security-sensitive="true"
-                        />
-                        <Button tone="primary" type="submit" disabled={blocked('confirm')}>
-                          <Copy k="confirm" />
-                        </Button>
-                      </form>
-                    </>
-                  )}
-                  {visibleSetup.confirmed && (
-                    <p data-testid="notice" className="lt-hint" role="status">
-                      <Copy k="confirmationAccepted" />
-                    </p>
-                  )}
-                  {codesShown && (
-                    <div data-testid="security__recovery" data-security-sensitive="true">
-                      <h3>
-                        <Copy k="recoveryTitle" />
-                      </h3>
-                      {!visibleSetup.confirmed && (
-                        <p data-testid="notice" className="lt-hint" role="status">
-                          <Copy k="recoveryUnknown" />
-                        </p>
-                      )}
-                      <p>
-                        <Copy k="recoveryOnce" />
-                      </p>
-                      <ul data-testid="recovery-codes" className="lt-mono">
-                        {visibleSetup.data.recoveryCodes.map((value) => (
-                          <li key={value} lang="zxx">
-                            {value}
-                          </li>
-                        ))}
-                      </ul>
-                      <Checkbox checked={codesKept} onCheckedChange={setCodesKept}>
-                        <Copy k="recoveryCheck" />
-                      </Checkbox>
-                      <Button tone="primary" disabled={!codesKept} onClick={codesSaved}>
-                        <Copy k="recoverySaved" />
-                      </Button>
-                    </div>
-                  )}
-                  <Button tone="secondary" disabled={blocked('setup')} onClick={() => open('setup')}>
-                    <Copy k="newSetup" />
-                  </Button>
-                </div>
-              ) : (
-                <Button tone="primary" disabled={blocked('setup')} onClick={() => open('setup')}>
-                  <Copy k="start" />
-                </Button>
-              )}
-              <p className="lt-hint">
-                <Copy k="memory" />
-              </p>
-            </section>
-            <Devices onChanged={() => setSeatVersion((value) => value + 1)} />
-            <CompromiseDeviceReview />
-            <SessionLimits />
-            <TrustedDevices onChanged={() => setSeatVersion((value) => value + 1)} />
-            <DeviceSigningKey />
-            <PasskeyNames revision={passkeyRevision} />
-            <SigninMethods revision={passkeyRevision} onChanged={methodsChanged} />
-            <AntiPhishing />
-            <Authenticator
-              onChanged={(change) => {
-                methodsChanged();
-                if (change?.sessionsEnded) setSeatVersion((value) => value + 1);
-              }}
-            />
-            <ChangePassword onChanged={() => setSeatVersion((value) => value + 1)} />
-            <RecoveryKeys />
-            <SecurityLock />
-            <CompromisedEntry />
-            {at === 'compromised' ? <CompromisedSheet /> : null}
-            <FreezeAccount />
-            <CloseAccount />
-            <section data-testid="security__card" id="security-sessions">
-              {sessionBlocked && (
-                <p className="lt-hint">
-                  <Copy k="blockedSessions" />
-                </p>
-              )}
-              <fieldset data-testid="security__session-inspection" disabled={sessionBlocked}>
-                <IdentitySessions key={`${userId}:${seatVersion}:${sessionBlocked ? 'readonly' : 'writable'}`} />
-              </fieldset>
-              {sessionBlocked && (
-                <Button tone="secondary" onClick={() => setSeatVersion((value) => value + 1)}>
-                  <Copy k="inspectSessions" />
-                </Button>
-              )}
-              <div>
-                <p className="lt-hint">
-                  <Copy k="globalBody" />
-                </p>
-                <Button tone="secondary" disabled={blocked('logout')} onClick={() => open('logout')}>
-                  <Copy k="globalReview" />
-                </Button>
-              </div>
-            </section>
-            {currentResponse &&
-              (currentResponse.answer.ok ? (
-                currentResponse.receipt && (
-                  <section data-testid="notice" aria-label={t('receipt')}>
-                    <h2>
-                      <Copy k="receipt" />
-                    </h2>
-                    <p role="status">
-                      <Copy k={currentResponse.receipt} />
-                    </p>
-                    {references(currentResponse.original.owner, currentResponse.record?.requestId, currentResponse.record?.credential)}
-                  </section>
-                )
-              ) : (
-                <div lang="und">
-                  {(currentResponse.answer.code === 'identity.step_up_required' || currentResponse.answer.code === 'auth.mfa_required') &&
-                  currentResponse.record &&
-                  isPreEffectRefusal(currentResponse.record.kind, currentResponse.answer) ? (
-                    <div data-testid="failure" className="lt-refusal" role="status">
-                      <h3 className="lt-refusal-title">{secondFactor.title}</h3>
-                      {stepUpKind(currentResponse.record?.kind) ? (
-                        <p lang={languageFor('stepUpBody')}>{t('stepUpBody')}</p>
-                      ) : (
-                        <p>{secondFactor.body}</p>
-                      )}
-                      {stepUpKind(currentResponse.record?.kind) && (
-                        <Button tone="primary" onClick={() => setStepUp(currentResponse)}>
-                          <Copy k="stepUpConfirm" />
-                        </Button>
-                      )}
-                      <a className="lt-link" href={`${secondFactor.action?.href ?? '/login'}?redirect=${encodeURIComponent('/uc/safe')}`}>
-                        {secondFactor.action?.label}
-                      </a>
-                    </div>
-                  ) : (
-                    <Failure
-                      result={currentResponse.unconfirmed ? { ...currentResponse.answer, reason: 'uncertain' } : currentResponse.answer}
-                    />
-                  )}
-                  {currentResponse.answer.code && <RefusalReference code={currentResponse.answer.code} />}
-                </div>
-              ))}
-            {stepUp && sameActor(stepUp.original) && (
-              <SecurityStepUpSheet
-                why={t('stepUpWhy')}
-                requestId={stepUp.original.requestId}
-                buildRequest={(id) => stepUpRequestFor(stepUp, id)}
-                run={(approval) => afterStepUp(stepUp, approval)}
-                onDone={() => setStepUp(null)}
-                onCancel={() => setStepUp(null)}
-              />
-            )}
-            <ApiKeyRecords />
-            {review && sameActor(review) && (
-              <Sheet
-                open
-                title={t(
-                  review.kind === 'remove'
-                    ? 'removeTitle'
-                    : review.kind === 'setup'
-                      ? 'startReview'
-                      : review.kind === 'logout'
-                        ? 'globalTitle'
-                        : 'add',
-                )}
-                onClose={() => {
-                  if (!busy) {
-                    original.current = null;
-                    setReview(null);
+              <p>
+                <Copy
+                  k={
+                    retained
+                      ? 'guardBody'
+                      : record.kind === 'options'
+                        ? 'optionsBoundary'
+                        : record.kind === 'setup'
+                          ? 'setupBoundary'
+                          : record.kind === 'logout'
+                            ? 'logoutUnknownBody'
+                            : 'unknownBody'
                   }
-                }}
-              >
-                <div>
-                  <p>
-                    <Copy
-                      k={
-                        review.kind === 'remove'
-                          ? 'removeBody'
-                          : review.kind === 'setup'
-                            ? 'replacement'
-                            : review.kind === 'logout'
-                              ? 'globalConsequence'
-                              : 'addBody'
-                      }
-                    />
-                  </p>
-                  {references(undefined, undefined, review.credential?.credentialId)}
-                  <Button tone="primary" disabled={blocked(review.kind)} onClick={confirmReview}>
-                    <Copy
-                      k={
-                        review.kind === 'remove'
-                          ? 'remove'
-                          : review.kind === 'setup'
-                            ? 'start'
-                            : review.kind === 'logout'
-                              ? 'logout'
-                              : 'add'
-                      }
-                    />
-                  </Button>
+                />
+              </p>
+              {references(record.owner, record.requestId, record.credential)}
+              {!preparation && (
+                <p className="app-label app-t2">
+                  <Copy k="lookup" />
+                </p>
+              )}
+              <a href="/support" className="app-safe__link">
+                <Copy k="support" />
+              </a>
+            </section>
+          );
+        })}
+
+        {(problem || journal.failed) && (
+          <p data-testid="notice" className="app-label app-t2" role="status">
+            <Copy k={journal.failed ? 'storage' : problem!} />
+          </p>
+        )}
+
+        {currentResponse &&
+          (currentResponse.answer.ok ? (
+            currentResponse.receipt && (
+              <section data-testid="notice" aria-label={t('receipt')}>
+                <h2>
+                  <Copy k="receipt" />
+                </h2>
+                <p role="status">
+                  <Copy k={currentResponse.receipt} />
+                </p>
+                {references(currentResponse.original.owner, currentResponse.record?.requestId, currentResponse.record?.credential)}
+              </section>
+            )
+          ) : (
+            <div lang="und">
+              {(currentResponse.answer.code === 'identity.step_up_required' || currentResponse.answer.code === 'auth.mfa_required') &&
+              currentResponse.record &&
+              isPreEffectRefusal(currentResponse.record.kind, currentResponse.answer) ? (
+                <div data-testid="failure" className="app-label" role="status">
+                  <h3>{secondFactor.title}</h3>
+                  {stepUpKind(currentResponse.record?.kind) ? (
+                    <p lang={languageFor('stepUpBody')}>{t('stepUpBody')}</p>
+                  ) : (
+                    <p>{secondFactor.body}</p>
+                  )}
+                  {stepUpKind(currentResponse.record?.kind) && (
+                    <Button tone="primary" onClick={() => setStepUp(currentResponse)}>
+                      <Copy k="stepUpConfirm" />
+                    </Button>
+                  )}
+                  <a
+                    className="app-safe__link"
+                    href={`${secondFactor.action?.href ?? '/login'}?redirect=${encodeURIComponent('/uc/safe')}`}
+                  >
+                    {secondFactor.action?.label}
+                  </a>
                 </div>
-              </Sheet>
+              ) : (
+                <Failure
+                  result={currentResponse.unconfirmed ? { ...currentResponse.answer, reason: 'uncertain' } : currentResponse.answer}
+                />
+              )}
+              {currentResponse.answer.code && <RefusalReference code={currentResponse.answer.code} />}
+            </div>
+          ))}
+      </>
+    ) : null;
+  const inSheet = sheet?.name === 'passkeys' || sheet?.name === 'authenticator' ? outcome : null;
+  const passkeysPart = (
+    <section data-testid="security__passkeys" id="security-passkeys" aria-label={t('passkeys')}>
+      <div className="app-safe__acts">
+        <Button tone="secondary" disabled={blocked('options')} onClick={() => open('options')}>
+          <Copy k="add" />
+        </Button>
+      </div>
+      {resource.status === 'ready' && resource.data.length >= limit && (
+        <p className="app-label app-t2">
+          <Copy k="window" params={{ limit }} />
+        </p>
+      )}
+      {resource.status === 'loading' ? (
+        <Loading />
+      ) : resource.status === 'failed' ? (
+        <div lang="und">
+          <Failure result={resource.failure} retry={reload} />
+        </div>
+      ) : resource.data.length === 0 ? (
+        <div>
+          <h3>
+            <Copy k="empty" />
+          </h3>
+          <p className="app-label app-t2">
+            <Copy k="emptyBody" />
+          </p>
+        </div>
+      ) : (
+        <ul data-testid="security__rows">
+          {resource.data.map((key) => (
+            <li key={key.credentialId} data-testid="security__row">
+              <div>
+                <time dateTime={key.createdAt} lang={requestedLocale}>
+                  {t('added', { time: stamp(key.createdAt, timeZone) })}
+                </time>
+                <p data-testid="security__ref" data-sr-only="" lang="zxx">
+                  {key.credentialId}
+                </p>
+                {key.transports && (
+                  <p data-testid="security__ref" data-sr-only="" lang="zxx">
+                    {key.transports.join(', ')}
+                  </p>
+                )}
+              </div>
+              <Button
+                tone="secondary"
+                disabled={blocked('remove')}
+                aria-label={t('reviewCredential', { id: key.credentialId })}
+                onClick={() => open('remove', key)}
+              >
+                <Copy k="reviewRemoval" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="app-safe__acts">
+        <Button tone="secondary" onClick={reload}>
+          <Copy k="refresh" />
+        </Button>
+        {resource.status === 'ready' && resource.data.length >= limit ? (
+          limit < 200 ? (
+            <Button tone="quiet" onClick={() => setLimit((value) => Math.min(200, value + 50))}>
+              <Copy k="expand" />
+            </Button>
+          ) : (
+            <p className="app-label app-t2">
+              <Copy k="maximum" />
+            </p>
+          )
+        ) : null}
+      </div>
+    </section>
+  );
+  const setupPart = (
+    <section data-testid="security__authenticator" id="security-authenticator" aria-label={t('authenticator')}>
+      <p>
+        <Copy k="authenticatorBody" />
+      </p>
+      <p data-sr-only="" data-testid="security__announcement" role="status" aria-live="polite" aria-atomic="true">
+        {visibleSetup && !codesShown ? <Copy k="setupReady" /> : null}
+      </p>
+      {visibleSetup ? (
+        <div>
+          <div>
+            <h3 ref={setupHeading} tabIndex={-1}>
+              <Copy k="continue" />
+            </h3>
+            {!codesShown && (
+              <p className="app-label app-t2" aria-hidden="true">
+                <Copy k="setupReady" />
+              </p>
             )}
-          </>
+          </div>
+          {!codesShown && (
+            <>
+              <p>
+                <Copy k="setupBody" />
+              </p>
+              <Button tone="secondary" onClick={() => setShowKey((value) => !value)}>
+                <Copy k={showKey ? 'hideKey' : 'showKey'} />
+              </Button>
+              {showKey && (
+                <div data-security-sensitive="true">
+                  <Field label={t('setupKey')} lang="zxx" readOnly autoComplete="off" value={visibleSetup.data.secret} />
+                  <details>
+                    <summary>
+                      <Copy k="uri" />
+                    </summary>
+                    <code data-testid="security__ref" className="app-addr" lang="zxx">
+                      {visibleSetup.data.uri}
+                    </code>
+                  </details>
+                </div>
+              )}
+              <form onSubmit={(event) => void confirmSetup(event)}>
+                <Field
+                  label={t('code')}
+                  name="security-totp-confirm"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  required
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value)}
+                  data-security-sensitive="true"
+                />
+                <Button tone="primary" type="submit" disabled={blocked('confirm')}>
+                  <Copy k="confirm" />
+                </Button>
+              </form>
+            </>
+          )}
+          {visibleSetup.confirmed && (
+            <p data-testid="notice" className="app-label app-t2" role="status">
+              <Copy k="confirmationAccepted" />
+            </p>
+          )}
+          {codesShown && (
+            <div data-testid="security__recovery" data-security-sensitive="true">
+              <h3>
+                <Copy k="recoveryTitle" />
+              </h3>
+              {!visibleSetup.confirmed && (
+                <p data-testid="notice" className="app-label app-t2" role="status">
+                  <Copy k="recoveryUnknown" />
+                </p>
+              )}
+              <p>
+                <Copy k="recoveryOnce" />
+              </p>
+              <ul data-testid="recovery-codes" className="app-addr">
+                {visibleSetup.data.recoveryCodes.map((value) => (
+                  <li key={value} lang="zxx">
+                    {value}
+                  </li>
+                ))}
+              </ul>
+              <Checkbox checked={codesKept} onCheckedChange={setCodesKept}>
+                <Copy k="recoveryCheck" />
+              </Checkbox>
+              <Button tone="primary" disabled={!codesKept} onClick={codesSaved}>
+                <Copy k="recoverySaved" />
+              </Button>
+            </div>
+          )}
+          <Button tone="secondary" disabled={blocked('setup')} onClick={() => open('setup')}>
+            <Copy k="newSetup" />
+          </Button>
+        </div>
+      ) : (
+        <Button tone="primary" disabled={blocked('setup')} onClick={() => open('setup')}>
+          <Copy k="start" />
+        </Button>
+      )}
+      <p className="app-label app-t2">
+        <Copy k="memory" />
+      </p>
+    </section>
+  );
+  const sessionsPart = (
+    <section data-testid="security__card" id="security-sessions">
+      {sessionBlocked && (
+        <p className="app-label app-t2">
+          <Copy k="blockedSessions" />
+        </p>
+      )}
+      <fieldset data-testid="security__session-inspection" disabled={sessionBlocked}>
+        <IdentitySessions key={`${userId}:${seatVersion}:${sessionBlocked ? 'readonly' : 'writable'}`} />
+      </fieldset>
+      {sessionBlocked && (
+        <Button tone="secondary" onClick={() => setSeatVersion((value) => value + 1)}>
+          <Copy k="inspectSessions" />
+        </Button>
+      )}
+      <div>
+        <p className="app-label app-t2">
+          <Copy k="globalBody" />
+        </p>
+        <Button tone="secondary" disabled={blocked('logout')} onClick={() => open('logout')}>
+          <Copy k="globalReview" />
+        </Button>
+      </div>
+    </section>
+  );
+  const parts: Record<SecuritySheet['name'], () => ReactNode> = {
+    methods: () => (
+      <>
+        <SigninMethods
+          revision={passkeyRevision}
+          start={sheet?.name === 'methods' ? (sheet.start ?? null) : null}
+          onChanged={methodsChanged}
+        />
+        <VerifyEmail />
+      </>
+    ),
+    passkeys: () => (
+      <>
+        {inSheet}
+        {passkeysPart}
+        <PasskeyNames revision={passkeyRevision} secondStep={sheet?.name === 'passkeys' && sheet.secondStep === true} />
+        <p className="app-label app-t2">{t('explain')}</p>
+      </>
+    ),
+    authenticator: () => (
+      <>
+        {inSheet}
+        <h2 ref={authenticatorHeading} tabIndex={-1} data-sr-only="">
+          <Copy k="authenticator" />
+        </h2>
+        {visibleSetup && setupPart}
+        <Authenticator
+          key={visibleSetup ? 'setup' : 'settled'}
+          empty={visibleSetup ? null : setupPart}
+          onChanged={(change) => {
+            methodsChanged();
+            if (change?.sessionsEnded) sessionsChanged();
+          }}
+        />
+      </>
+    ),
+    codes: () => (
+      <Authenticator
+        help
+        empty={
+          <Note
+            name={p('noAuthenticator')}
+            sub={p('noAuthenticatorWords')}
+            keys={
+              <Button tone="secondary" disabled={blocked('setup')} onClick={() => open('setup')}>
+                {p('setUp')}
+              </Button>
+            }
+          />
         }
+        onChanged={(change) => {
+          methodsChanged();
+          if (change?.sessionsEnded) sessionsChanged();
+        }}
       />
+    ),
+    password: () => <ChangePassword onChanged={sessionsChanged} />,
+    phishing: () => <AntiPhishing start={(sheet?.name === 'phishing' && sheet.start) || 'view'} />,
+    recoveryKeys: () => <RecoveryKeys />,
+    idle: () => <SessionLimits />,
+    devices: () => (
+      <>
+        <Devices onChanged={sessionsChanged} />
+        <CompromiseDeviceReview />
+        <TrustedDevices remove={(sheet?.name === 'devices' && sheet.remove) || null} onChanged={sessionsChanged} />
+        <DeviceSigningKey />
+        {sessionsPart}
+      </>
+    ),
+    lock: () => <SecurityLock start={(sheet?.name === 'lock' && sheet.start) || 'view'} />,
+    freeze: () => (
+      <>
+        <FreezeAccount lift={sheet?.name === 'freeze' && sheet.lift === true} onChanged={refresh} />
+        <CloseAccount />
+      </>
+    ),
+    checklist: () => <SecurityChecklist revision={methodsRevision} />,
+    events: () => (
+      <>
+        <SecurityLog />
+        <ApiKeyRecords />
+      </>
+    ),
+    channels: () => <OfficialChannels />,
+  };
+  return (
+    <div lang={languageFor('title')}>
+      <AppScope>
+        <div data-room="security">
+          <Grid>
+            <SecurityPanels
+              revision={revision}
+              checkedAt={checkedAt}
+              refresh={refresh}
+              blocked={blocked}
+              openSheet={setSheet}
+              onSetup={() => open('setup')}
+              onAddPasskey={() => open('options')}
+              onSignOutEverywhere={() => open('logout')}
+            >
+              <MfaResetWaiting />
+              {outcome && !inSheet && (
+                <Col span={12}>
+                  <div className="app-panel app-safe app-safe__panel">{outcome}</div>
+                </Col>
+              )}
+            </SecurityPanels>
+          </Grid>
+          {sheet && (
+            <Sheet title={sheetTitle(sheet.name, p)} onClose={closeSheet}>
+              {parts[sheet.name]()}
+            </Sheet>
+          )}
+          {at === 'staff-access' && (
+            <Sheet title={p('staff')} onClose={() => navigate('/uc/safe')}>
+              <StaffAccessPart />
+            </Sheet>
+          )}
+          {at === 'compromised' && <CompromisedSheet />}
+          {stepUp && sameActor(stepUp.original) && (
+            <SecurityStepUpSheet
+              why={t('stepUpWhy')}
+              requestId={stepUp.original.requestId}
+              buildRequest={(id) => stepUpRequestFor(stepUp, id)}
+              run={(approval) => afterStepUp(stepUp, approval)}
+              onDone={() => setStepUp(null)}
+              onCancel={() => setStepUp(null)}
+            />
+          )}
+
+          {review && sameActor(review) && (
+            <Sheet
+              open
+              title={t(
+                review.kind === 'remove'
+                  ? 'removeTitle'
+                  : review.kind === 'setup'
+                    ? 'startReview'
+                    : review.kind === 'logout'
+                      ? 'globalTitle'
+                      : 'add',
+              )}
+              onClose={() => {
+                if (!busy) {
+                  original.current = null;
+                  setReview(null);
+                }
+              }}
+            >
+              <section>
+                <p>
+                  <Copy
+                    k={
+                      review.kind === 'remove'
+                        ? 'removeBody'
+                        : review.kind === 'setup'
+                          ? 'replacement'
+                          : review.kind === 'logout'
+                            ? 'globalConsequence'
+                            : 'addBody'
+                    }
+                  />
+                </p>
+                {references(undefined, undefined, review.credential?.credentialId)}
+                <Button tone="primary" disabled={blocked(review.kind)} onClick={confirmReview}>
+                  <Copy
+                    k={
+                      review.kind === 'remove' ? 'remove' : review.kind === 'setup' ? 'start' : review.kind === 'logout' ? 'logout' : 'add'
+                    }
+                  />
+                </Button>
+              </section>
+            </Sheet>
+          )}
+        </div>
+      </AppScope>
     </div>
   );
+}
+
+function sheetTitle(name: SecuritySheet['name'], p: ReturnType<typeof securityPanelsCopy.useCopy>['t']): string {
+  if (name === 'password') return p('changePassword');
+  if (name === 'events') return p('log');
+  if (name === 'codes') return p('codesHelp');
+  if (name === 'recoveryKeys') return p('keys');
+  if (name === 'freeze') return p('wrong');
+  return p(name);
 }

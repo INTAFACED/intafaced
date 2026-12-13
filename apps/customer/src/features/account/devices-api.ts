@@ -43,3 +43,6 @@ export function byFamily(sessions: readonly Device[]): Device[] {
     a.isCurrent === b.isCurrent ? Date.parse(b.lastUsedAt) - Date.parse(a.lastUsedAt) : a.isCurrent ? -1 : 1,
   );
 }
+
+export const countryName = (code: string | null, language: string): string | null =>
+  code && (new Intl.DisplayNames([language, 'en'], { type: 'region', fallback: 'code' }).of(code) ?? code);

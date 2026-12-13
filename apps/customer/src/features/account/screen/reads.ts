@@ -4,7 +4,7 @@ import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-sta
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { IDENTITY_LIST_SESSIONS } from '@intafaced/contracts/identity-list-sessions-procedures';
 import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-procedures';
-import { IDENTITY_SECURITY_LOG } from '@intafaced/contracts/identity-security-log-procedures';
+import { IDENTITY_SECURITY_LOG, SECURITY_LOG_MAX } from '@intafaced/contracts/identity-security-log-procedures';
 import { IDENTITY_SIGNIN_METHODS } from '@intafaced/contracts/identity-signin-methods-procedures';
 import { NOTIFY_STATUS_PAGE_READ } from '@intafaced/contracts/notify-status-page-procedures';
 import { PAY_WITHDRAWAL_TIER_LIMITS } from '@intafaced/contracts/pay-withdrawal-procedures';
@@ -22,7 +22,7 @@ import { verificationStatus } from '../verification-guards';
 
 const REQUESTS = 50;
 const SESSIONS = 100;
-const LOG_EVENTS = 100;
+const LOG_EVENTS = SECURITY_LOG_MAX;
 
 const nothing = <T>(): Promise<ApiResult<T | null>> => Promise.resolve({ ok: true, data: null });
 

@@ -1,10 +1,12 @@
-import type { SecurityLogEvent } from '@intafaced/contracts/identity-security-log-procedures';
+import type { IDENTITY_SECURITY_LOG } from '@intafaced/contracts/identity-security-log-procedures';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { IconName } from '@intafaced/ui/app';
 import { num } from '../../../data';
 import { compareDecimal } from '../../../data/decimal';
 import type { FleetAgent } from '../../more';
 import type { accountScreenCopy } from './copy';
 
+export type SecurityLogEvent = ProcedureOutput<typeof IDENTITY_SECURITY_LOG>['events'][number];
 type T = ReturnType<typeof accountScreenCopy.useCopy>['t'];
 export type LogLine = { id: string; at: string; icon: IconName; name: string; device: string | null; extra: string | null };
 
@@ -14,43 +16,44 @@ const SIGNED_IN = {
   password: 'Signed in password',
   email_code: 'Signed in email',
   passkey: 'Signed in passkey',
-  linked: 'Signed in linked',
-  new_device: 'Signed in new device',
-  sign_up: 'Account opened',
+  device: 'Signed in new device',
+  wallet: 'Signed in wallet',
+  social: 'Signed in linked',
 } as const;
 
 const CHANGED = {
+  account_made: ['laptop', 'Account opened'],
+  email_verified: ['mail', 'Email verified'],
   totp_added: ['shield', 'Two-factor on'],
   totp_removed: ['shield', 'Two-factor off'],
   totp_replaced: ['shield', 'Two-factor changed'],
   passkey_added: ['key', 'Passkey added'],
   passkey_removed: ['key', 'Passkey removed'],
   password_changed: ['lock', 'Password changed'],
-  new_device: ['phone', 'New device approved'],
+  anti_phishing_set: ['shield', 'Anti-phishing code set'],
+  anti_phishing_cleared: ['shield', 'Anti-phishing code cleared'],
   account_frozen: ['lock', 'Account frozen'],
-  account_unfrozen: ['lock', 'Account unfrozen'],
+  account_reactivated: ['lock', 'Account unfrozen'],
 } as const;
 
 const KEYS = {
   api_key_created: ['key', 'API key created'],
   api_key_revoked: ['key', 'API key ended'],
-  agent_key_created: ['agent', 'Agent connected'],
-  agent_key_revoked: ['agent', 'Agent disconnected'],
 } as const;
 
 function lineOf(event: SecurityLogEvent, t: T): LogLine {
-  const base = { id: event.id, at: event.at, device: null, extra: null };
+  const base = { id: `${event.kind}:${event.at}:${event.label ?? ''}`, at: event.at, device: null, extra: null };
   const { kind } = event;
   if (kind === 'signed_in')
     return {
       ...base,
       icon: onPhone(event.userAgent) ? 'phone' : 'laptop',
-      name: t(event.method ? SIGNED_IN[event.method] : 'Signed in plain'),
+      name: t(event.label && event.label in SIGNED_IN ? SIGNED_IN[event.label as keyof typeof SIGNED_IN] : 'Signed in plain'),
       device: event.userAgent ? t(onPhone(event.userAgent) ? 'Phone' : 'Laptop') : null,
     };
   if (kind in KEYS) {
     const [icon, words] = KEYS[kind as keyof typeof KEYS];
-    return { ...base, icon, name: t(words, { name: event.subject ?? '' }) };
+    return { ...base, icon, name: t(words, { name: event.label ?? '' }) };
   }
   const [icon, words] = CHANGED[kind as keyof typeof CHANGED];
   return { ...base, icon, name: t(words) };

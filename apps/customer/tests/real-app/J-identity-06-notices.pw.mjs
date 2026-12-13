@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { mailedCodes, mailedLines, nextMailedCode, signUpInBrowser } from './stack.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-identity-06 #7, in the running app (docs/roadmap/journeys.json): I open Notifications and see a "new device
 // sign-in" notice and a "password changed" notice, each sent once, and the email still goes while text messages are
@@ -53,6 +54,7 @@ test(`${J} #7 Notifications holds a "new device sign-in" notice and a "password 
   // The password changes in Security, on the first browser.
   const next = `TEST-${randomBytes(9).toString('base64url')}-7n`;
   await page.goto('/uc/safe');
+  await openSecurity(page, 'password');
   const password = page.getByTestId('security__password');
   await password.getByLabel('Current password').fill(who.password);
   await password.getByLabel('New password', { exact: true }).fill(next);

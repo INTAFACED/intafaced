@@ -1,4 +1,3 @@
-import type { SigninLogMethod } from '@intafaced/contracts/identity-security-log-procedures';
 import type { KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
 import type { ApiVersion } from '@intafaced/contracts/api-versions';
 import { ApiVersionDefaults } from '../api-version-default.js';
@@ -693,6 +692,8 @@ export interface RegisterInput {
   deviceKey?: string | null;
 }
 
+type SignedInWith = 'sign_up' | 'password' | 'passkey' | 'email_code' | 'device' | 'wallet' | 'social';
+
 export interface SessionTokens {
   accessToken: string;
   refreshToken: string;
@@ -1117,7 +1118,7 @@ export class AuthService {
       ip: input.ip,
       mfa: done.mfa,
       trustedDeviceId: done.trustedDeviceId,
-      method: 'new_device',
+      signedInWith: 'device',
     });
     return { ...session, deviceKey: done.deviceKey };
   }
@@ -1191,7 +1192,7 @@ export class AuthService {
       ip: input.ip,
       mfa,
       trustedDeviceId: device.trustedDeviceId,
-      method: 'email_code',
+      signedInWith: 'email_code',
     });
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
@@ -1483,7 +1484,7 @@ export class AuthService {
       ip: input.ip,
       mfa: false,
       trustedDeviceId: device.id,
-      method: 'sign_up',
+      signedInWith: 'sign_up',
     });
     return { ...session, deviceKey: device.key };
   }
@@ -1578,7 +1579,7 @@ export class AuthService {
       ip: input.ip,
       mfa,
       trustedDeviceId: device.trustedDeviceId,
-      method: 'password',
+      signedInWith: 'password',
     });
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
@@ -1696,14 +1697,14 @@ export class AuthService {
       ip: input.ip,
       mfa: true,
       trustedDeviceId: device.trustedDeviceId,
-      method: 'passkey',
+      signedInWith: 'password',
     });
     return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
 
   async signInVerifiedIdentity(
     userId: string,
-    input: { totpCode?: string; device?: string; ip?: string; deviceKey?: string | null },
+    input: { signedInWith?: 'wallet'; totpCode?: string; device?: string; ip?: string; deviceKey?: string | null },
   ): Promise<SessionTokens> {
     const [user] = SecondStepUserRow.array().parse(
       await this.sql`SELECT id, status, totp_secret, passkey_second_step, webauthn_creds FROM users WHERE id = ${userId}`,
@@ -1717,7 +1718,7 @@ export class AuthService {
       ip: input.ip,
       mfa,
       trustedDeviceId: device.trustedDeviceId,
-      method: 'linked',
+      signedInWith: input.signedInWith ?? 'social',
     });
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
@@ -1742,6 +1743,7 @@ export class AuthService {
     const userId = await walletSigninAccount(this.sql, this.walletConfig(), input);
     if (!userId) throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
     return this.signInVerifiedIdentity(userId, {
+      signedInWith: 'wallet',
       ...(input.totpCode === undefined ? {} : { totpCode: input.totpCode }),
       ...(input.device === undefined ? {} : { device: input.device }),
       ...(input.ip === undefined ? {} : { ip: input.ip }),
@@ -1768,7 +1770,7 @@ export class AuthService {
       ip?: string | undefined;
       mfa: boolean;
       trustedDeviceId?: string | null;
-      method: SigninLogMethod;
+      signedInWith: SignedInWith;
     },
   ): Promise<SessionTokens> {
     this.assertCountryListSet();
@@ -1781,7 +1783,7 @@ export class AuthService {
         if (!user || user.status !== 'active') throw new AuthError('Account is unavailable', 'auth.account_frozen');
         const endedIds = await endOldestBeyondLimit(tx, userId, this.sessionLimits.maxConcurrent);
         const rows = NewSessionRow.array().parse(
-          await tx`INSERT INTO sessions (user_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, signin_method) VALUES (${userId}, ${hashToken(refreshToken)}, ${options.device ?? null}, ${options.ip ?? currentRequestIp()}, ${currentUserAgent()}, ${options.mfa}, ${expiresAt}, ${options.trustedDeviceId ?? null}, ${options.method}) RETURNING id, family_id`,
+          await tx`INSERT INTO sessions (user_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, signed_in_with, country) VALUES (${userId}, ${hashToken(refreshToken)}, ${options.device ?? null}, ${options.ip ?? currentRequestIp()}, ${currentUserAgent()}, ${options.mfa}, ${expiresAt}, ${options.trustedDeviceId ?? null}, ${options.signedInWith}, ${currentRequestRegion()}) RETURNING id, family_id`,
         );
         return { rows, endedIds };
       },
@@ -1898,7 +1900,7 @@ export class AuthService {
         const nextToken = generateToken(48);
         const expiresAt = new Date(Math.min(Date.now() + this.tokens.refreshTtlSeconds * 1000, session.expires_at.getTime()));
         const nextSession = IdRow.array().parse(
-          await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}) RETURNING id`,
+          await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at, country) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}, coalesce(${currentRequestRegion()}, (SELECT country FROM sessions WHERE id = ${session.id}))) RETURNING id`,
         );
         const sessionId = nextSession[0]!.id;
         await tx`UPDATE sessions SET successor_id = ${sessionId}, successor_refresh = ${sealRefreshToken(this.tokens.secret, nextToken)} WHERE id = ${session.id}`;
@@ -2611,7 +2613,7 @@ export class AuthService {
       ip: options.ip,
       mfa: true,
       trustedDeviceId: device.trustedDeviceId,
-      method: 'passkey',
+      signedInWith: 'passkey',
     });
     return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
