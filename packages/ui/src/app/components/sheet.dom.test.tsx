@@ -27,6 +27,7 @@ afterEach(() => {
 });
 
 describe('Sheet', () => {
+  // Catches: a sheet that stays open on Escape, its veil then blocking the page under it; types cannot see a key handler.
   it('closes on Escape, as a modal dialog does', () => {
     const onClose = vi.fn();
     draw(
@@ -38,6 +39,7 @@ describe('Sheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: one Escape closing every open sheet at once instead of the one on top.
   it('closes only the newest of two open sheets', () => {
     const under = vi.fn();
     const over = vi.fn();

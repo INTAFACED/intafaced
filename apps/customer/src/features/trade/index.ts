@@ -43,7 +43,6 @@ export {
   type TradingWallet,
 } from './venue/VenueKit';
 export { WalletBar } from './venue/WalletBar';
-export { useOwnMadeWalletConnectedOnEveryDevice } from './venue/own-wallet';
 export { VenueFrame as VoltVenueFrame } from './venue/volt/VoltVenue';
 export { venueCopy } from './venue/venue-copy';
 export { TradingPermissions } from './permissions/TradingPermissions';
