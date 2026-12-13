@@ -178,33 +178,40 @@ async function main() {
     });
     const cleanMs = Date.now() - cleanStart;
 
-    const brokenStart = Date.now();
-    const broken = runTlcOnce({
-      runner,
-      jarPath,
-      tlaSourcePath: tlaPath,
-      moduleName: model.module,
-      cfgContent: renderTlcConfig({ constants: model.brokenVariant.constants, invariants: model.invariants }),
-    });
-    const brokenMs = Date.now() - brokenStart;
+    const variants = [model.brokenVariant, ...(model.extraBrokenVariants ?? [])];
+    const brokenRuns = [];
+    for (const v of variants) {
+      const brokenStart = Date.now();
+      const broken = runTlcOnce({
+        runner,
+        jarPath,
+        tlaSourcePath: tlaPath,
+        moduleName: model.module,
+        cfgContent: renderTlcConfig({ constants: v.constants, invariants: model.invariants }),
+      });
+      const brokenMs = Date.now() - brokenStart;
+      const brokenOk = broken.violatedInvariant === v.expectedViolation;
+      if (!brokenOk) failed = true;
+      brokenRuns.push({
+        name: v.name,
+        ok: brokenOk,
+        expected: v.expectedViolation,
+        actual: broken.violatedInvariant,
+        distinctStates: broken.distinctStates,
+        ms: brokenMs,
+        counterexample: broken.counterexample,
+      });
+    }
 
     const cleanOk = clean.noError;
-    const brokenOk = broken.violatedInvariant === model.brokenVariant.expectedViolation;
-    if (!cleanOk || !brokenOk) failed = true;
+    if (!cleanOk) failed = true;
 
     results.push({
       id: model.id,
       module: model.module,
       clean: { ok: cleanOk, distinctStates: clean.distinctStates, ms: cleanMs, violated: clean.violatedInvariant },
-      broken: {
-        name: model.brokenVariant.name,
-        ok: brokenOk,
-        expected: model.brokenVariant.expectedViolation,
-        actual: broken.violatedInvariant,
-        distinctStates: broken.distinctStates,
-        ms: brokenMs,
-        counterexample: broken.counterexample,
-      },
+      broken: brokenRuns[0],
+      extraBroken: brokenRuns.slice(1),
     });
   }
 
@@ -216,9 +223,11 @@ async function main() {
       process.stdout.write(
         `  ${r.clean.ok ? 'PASS' : 'FAIL'} ${r.module} (clean): ${r.clean.distinctStates ?? '?'} distinct states in ${r.clean.ms}ms\n`,
       );
-      process.stdout.write(
-        `  ${r.broken.ok ? 'PASS' : 'FAIL'} ${r.module} (${r.broken.name}): violated=${r.broken.actual ?? 'none'} (expected ${r.broken.expected}) in ${r.broken.ms}ms\n`,
-      );
+      for (const b of [r.broken, ...(r.extraBroken ?? [])]) {
+        process.stdout.write(
+          `  ${b.ok ? 'PASS' : 'FAIL'} ${r.module} (${b.name}): violated=${b.actual ?? 'none'} (expected ${b.expected}) in ${b.ms}ms\n`,
+        );
+      }
     }
   }
   process.exit(failed ? 1 : 0);
