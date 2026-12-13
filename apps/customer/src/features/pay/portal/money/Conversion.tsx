@@ -22,6 +22,8 @@ import { settlementName } from './Settlements';
 import { isConversionOff } from './refusals';
 import { leaveTo } from '../../../../app/location';
 
+export { ConversionChip } from './ConversionOrders';
+
 export const conversionRequestScope = (settlementId: string | null) => `conversion:${settlementId ?? 'none'}`;
 const orderHref = (id: string) => `/pay/conversion/${encodeURIComponent(id)}`;
 

@@ -8,6 +8,7 @@ import { DeskViewProvider } from '../futures/desk-view';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -85,7 +86,6 @@ vi.mock('../../../charts/screen/owner-values', async (original) => ({
     return { status: 'loading' };
   },
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
@@ -207,21 +207,23 @@ const onAlertAt = vi.fn();
 const draw = (testId = 'perps-chart') =>
   act(() =>
     root.render(
-      <div data-palette="lime-a">
-        <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-          <DeskViewProvider value={{ hideBalances: false }}>
-            <PerpsChart
-              market={BTC}
-              test
-              venueName="TEST Venue"
-              layers={layers()}
-              testId={testId}
-              onAlertAt={onAlertAt}
-              head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-            />
-          </DeskViewProvider>
-        </DeskSettingsProvider>
-      </div>,
+      <TestSessionProvider value={{ api: {}, userId: null }}>
+        <div data-palette="lime-a">
+          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+            <DeskViewProvider value={{ hideBalances: false }}>
+              <PerpsChart
+                market={BTC}
+                test
+                venueName="TEST Venue"
+                layers={layers()}
+                testId={testId}
+                onAlertAt={onAlertAt}
+                head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+              />
+            </DeskViewProvider>
+          </DeskSettingsProvider>
+        </div>
+      </TestSessionProvider>,
     ),
   );
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;

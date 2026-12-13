@@ -51,7 +51,6 @@ vi.mock('../../../protocol', async (original) => {
   return { ...real, useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }) };
 });
 const SESSION = { userId: 'u-fees', api: { rest: refused, call: refused } };
-vi.mock('../../../session/session', () => ({ useSession: () => SESSION }));
 const ENV = { poller: { recordExternalRequest: () => undefined } };
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ENV }));
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
@@ -63,6 +62,7 @@ vi.mock('../perps/desk-settings', () => ({
 
 import { venueStatusSchema, type VenueMarket } from '../../venue-api';
 import { VenueSpotDesk } from './VenueSpotDesk';
+import { TestSessionProvider } from '../../../session';
 
 const MARKET: VenueMarket = {
   symbol: 'PURR-USDC',
@@ -125,7 +125,13 @@ describe('the spot desk reads the venue’s fee page once', () => {
     const status = STATUS;
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(<VenueSpotDesk status={status} market={MARKET} />));
+    await act(async () =>
+      mounted.render(
+        <TestSessionProvider value={SESSION}>
+          <VenueSpotDesk status={status} market={MARKET} />
+        </TestSessionProvider>,
+      ),
+    );
     const line = 'Venue fees: maker 0.04%, taker 0.07%, a new account’s rate. Your own tier’s rate shows at review.';
     await vi.waitFor(() => expect(host.querySelectorAll('[data-testid="dk-form"]')).toHaveLength(2));
     await vi.waitFor(() => {

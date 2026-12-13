@@ -10,7 +10,10 @@ import { HeroTotal, Shown, btcParts, usdParts } from './money-parts';
 
 type T = ReturnType<typeof standingCopy.useCopy>['t'];
 
-const PART_LABEL = { wallet: 'Part wallet', venue: 'Part venue', partner: 'Part partner' } as const satisfies Record<PartId, string>;
+const PART_LABEL = { wallet: 'Part wallet', venue: 'Part venue', partner: 'Part partner', moving: 'Part moving' } as const satisfies Record<
+  PartId,
+  string
+>;
 function partName(part: ValuedPart, t: T): string {
   return part.id === 'partner' && !part.label ? t('Part partner unnamed') : t(PART_LABEL[part.id], { name: part.label });
 }
@@ -53,7 +56,12 @@ function Held({
   );
 }
 
-const PART_SOURCE = { wallet: 'Source wallet', venue: 'Source venue', partner: 'Source partner' } as const satisfies Record<PartId, string>;
+const PART_SOURCE = {
+  wallet: 'Source wallet',
+  venue: 'Source venue',
+  partner: 'Source partner',
+  moving: 'Source moving',
+} as const satisfies Record<PartId, string>;
 
 export function StandingTotal({
   standing,
@@ -179,7 +187,10 @@ export function StandingTotal({
   );
 }
 
-const LINE_NAME = { wallet: 'Line wallet', venue: 'Line venue', partner: 'Line partner' } as const satisfies Record<PartId, string>;
+const LINE_NAME = { wallet: 'Line wallet', venue: 'Line venue', partner: 'Line partner', moving: 'Line moving' } as const satisfies Record<
+  PartId,
+  string
+>;
 
 function PartsLine({ standing, hidden, t, start, end }: { standing: Standing; hidden: boolean; t: T; start?: ReactNode; end?: ReactNode }) {
   if (standing.parts.length === 0) return null;

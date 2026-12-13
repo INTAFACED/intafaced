@@ -33,7 +33,7 @@ export function InvoiceNewRoom({ portal }: { portal: PortalApi }) {
   return <FlowRoom need="invoices.write">{({ merchantId }) => <InvoiceCreate portal={portal} merchantId={merchantId} />}</FlowRoom>;
 }
 
-function InvoiceCreate({ portal, merchantId }: { portal: PortalApi; merchantId?: string }) {
+export function InvoiceCreate({ portal, merchantId }: { portal: PortalApi; merchantId?: string }) {
   const { t } = c.useCopy();
   const [draft, setDraft] = useState<InvoiceDraft>(() => blankDraft(DEFAULT_ASSET));
   const [touched, setTouched] = useState<Partial<Record<DraftField, boolean>>>({});

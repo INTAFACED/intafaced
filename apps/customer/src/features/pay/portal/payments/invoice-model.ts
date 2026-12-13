@@ -5,7 +5,7 @@ import { newRequestId } from '../model';
 import type { Invoice, InvoiceDisplayStatus, InvoiceStatus } from './schemas';
 
 export type AmountProblem = 'empty' | 'format' | 'places' | 'zero';
-function amountProblem(raw: string): AmountProblem | null {
+export function amountProblem(raw: string): AmountProblem | null {
   const value = raw.trim();
   if (value === '') return 'empty';
   if (!/^\d+(\.\d+)?$/.test(value)) return 'format';
@@ -166,7 +166,7 @@ export function matchingPayments<T extends { status: string; assetId: string; am
   );
 }
 const trimZeros = (v: string) => (v.includes('.') ? v.replace(/0+$/, '').replace(/\.$/, '') : v);
-const sameAmount = (a: string, b: string) => trimZeros(a) === trimZeros(b);
+export const sameAmount = (a: string, b: string) => trimZeros(a) === trimZeros(b);
 
 export function useRequestId(scope: string): { id: string; renew: () => void } {
   const read = () => {
@@ -219,7 +219,7 @@ export function invoiceBody(draft: InvoiceDraft) {
   };
 }
 
-function digestOf(text: string): string {
+export function digestOf(text: string): string {
   const mix = (seed: number) => {
     let h1 = 0xdeadbeef ^ seed;
     let h2 = 0x41c6ce57 ^ seed;
@@ -236,7 +236,7 @@ function digestOf(text: string): string {
 }
 
 type KeyStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
-function storedBodyRequestId(store: KeyStore, scope: string, digest: string): string | null {
+export function storedBodyRequestId(store: KeyStore, scope: string, digest: string): string | null {
   const key = `portal:request:${scope}`;
   for (let i = store.length - 1; i >= 0; i--) {
     const name = store.key(i);
@@ -249,7 +249,7 @@ function storedBodyRequestId(store: KeyStore, scope: string, digest: string): st
   return null;
 }
 
-function rememberBodyRequestId(store: KeyStore, scope: string, digest: string, id: string): void {
+export function rememberBodyRequestId(store: KeyStore, scope: string, digest: string, id: string): void {
   store.setItem(`portal:request:${scope}`, JSON.stringify({ digest, id }));
 }
 

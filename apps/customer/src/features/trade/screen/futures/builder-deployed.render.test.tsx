@@ -3,12 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../session', () => ({ useApi: () => ({}) }));
 vi.mock('../../../developers', () => ({ readRateCosts: () => new Promise(() => undefined) }));
 
 import { stamp } from '../../../../shared/time';
 import { venueMarketSchema, type VenueMarket } from '../../venue-api';
 import { ContractStrip, MarketRules } from './VenueContractRules';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,10 +60,12 @@ function render(market: VenueMarket) {
   const mounted = root;
   act(() =>
     mounted.render(
-      <>
-        <ContractStrip market={market} test />
-        <MarketRules market={market} venueName="TEST Venue" test />
-      </>,
+      <TestSessionProvider value={{ api: {} }}>
+        <>
+          <ContractStrip market={market} test />
+          <MarketRules market={market} venueName="TEST Venue" test />
+        </>
+      </TestSessionProvider>,
     ),
   );
 }

@@ -103,7 +103,7 @@ function clearingWords<R>(t: T, result: Extract<ApiResult<R>, { ok: false }>): A
   return result.code === 'pay.payout_clearing_pending' ? { ...result, message: t('rClearingPending') } : result;
 }
 
-function NoPayable({ waitingN }: { waitingN: number }) {
+export function NoPayable({ waitingN }: { waitingN: number }) {
   const { t } = mc.useCopy();
   return waitingN > 0 ? (
     <Empty title={t('pnWaitingTitle')} action={<LinkButton href="/pay/approvals?status=pending">{t('pnWaitingAction')}</LinkButton>}>

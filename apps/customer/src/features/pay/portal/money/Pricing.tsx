@@ -231,7 +231,7 @@ function EffectiveRates({ resource, fallback, note }: { resource: Resource<Effec
   );
 }
 
-function calculatorAssets(priced: readonly string[], ownTier: TierSummary | null): string[] {
+export function calculatorAssets(priced: readonly string[], ownTier: TierSummary | null): string[] {
   const named = [
     ...(ownTier?.fees ?? []).map((fee) => fee.assetCode),
     ...(ownTier?.caps ?? []).flatMap((cap) => ('assetCode' in cap ? [cap.assetCode] : [])),
@@ -239,7 +239,7 @@ function calculatorAssets(priced: readonly string[], ownTier: TierSummary | null
   return [...new Set([...priced, ...named])].sort();
 }
 
-function TierFeeTable({
+export function TierFeeTable({
   tiers,
   retry,
   feeOnly = false,

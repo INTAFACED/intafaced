@@ -190,19 +190,11 @@
   display: flex;
   margin-inline-start: 4.2857rem;
 }
-/* Signed out, Log in and Sign up sit in the room the lone Log in and its lead had: the bar's end takes its width from the
-   layout tabs, so a wider pair would push the last tab under the strip's fade (issue 14462). */
-:where(.rd) .topbar-account:has(.tb-signup) {
+/* Signed out, the app's Sign in and Sign up sit in the room the lone sign-in and its lead had: the bar's end takes its
+   width from the layout tabs, so a wider pair would push the last tab under the strip's fade (issue 14462). */
+:where(.rd) .topbar-account:not(:has(.tb-account)) {
   gap: var(--if-space-1);
   margin-inline-start: var(--if-space-1);
-}
-:where(.rd) .topbar .topbar-account :is(.tb-login, .tb-signup) {
-  padding-inline: var(--if-space-2);
-}
-:where(.rd) .topbar .topbar-account svg {
-  inline-size: 1.4286rem;
-  block-size: 1.4286rem;
-  fill: currentColor;
 }
 /* Something unread is the redesign's dot; the count is in the key's name. */
 :where(.rd) .topbar .tb-badge {
@@ -213,17 +205,6 @@
   padding: 0;
   background: var(--green);
   font-size: 0;
-}
-:where(.rd) .topbar .topbar-account .tb-icon-button {
-  inline-size: 2.2857rem;
-  block-size: 2.2857rem;
-  background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
-  color: var(--lit-text-3);
-}
-/* Under the pointer and while pressed the account changes its fill alone, as the redesign's does: its icon and edge stay. */
-:where(.rd) .topbar .topbar-account .tb-account > .tb-icon-button:is(:hover, :active, [aria-expanded='true']) {
-  background-color: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
-  color: var(--lit-text-3);
 }
 :where(.rd) .topbar .tb-links-key {
   display: flex;

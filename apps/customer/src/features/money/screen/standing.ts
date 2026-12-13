@@ -16,7 +16,7 @@ export function collateralPar(asset: string): string | null {
 const DAY_MS = 86_400_000;
 const ONE: Amount = SCALE;
 
-export type PartId = 'wallet' | 'venue' | 'partner';
+export type PartId = 'wallet' | 'venue' | 'partner' | 'moving';
 
 export interface VenueQuote {
   symbol: string;

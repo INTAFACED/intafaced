@@ -244,7 +244,7 @@ function InvoiceDetail({ portal, invoiceId }: { portal: PortalApi; invoiceId: st
   );
 }
 
-function InvoiceDetailView({
+export function InvoiceDetailView({
   portal,
   invoice,
   minted,

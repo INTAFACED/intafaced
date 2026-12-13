@@ -1,6 +1,6 @@
 export const PAY_CHECKOUT_PATH = '/api/pay/checkout';
 
-const checkoutAddressFor = (origin: string, token: string) => `${origin}${PAY_CHECKOUT_PATH}?token=${encodeURIComponent(token)}`;
+export const checkoutAddressFor = (origin: string, token: string) => `${origin}${PAY_CHECKOUT_PATH}?token=${encodeURIComponent(token)}`;
 
 const isWebAddress = (value: string) => /^https?:\/\//i.test(value);
 
