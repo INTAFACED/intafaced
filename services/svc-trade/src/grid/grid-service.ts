@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { div, formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
@@ -13,6 +12,7 @@ import { orderIdFor } from '../spot/ids.js';
 import { floorTo, levelsBelowMark, markInRange, planGrid, type GridLevelPlan } from './plan.js';
 import type { GridPolicy } from './policy.js';
 import { NO_PAUSES, botOrdersHalted, newBotPausedReason, type PauseSnapshot } from '../copy/platform-pauses.js';
+import { REQUEST_KEY, sha256Hex, sha256UuidV5 } from '../venue/venue-bot-runtime.js';
 import type { GridStore } from './store.js';
 import {
   gridBusinessId,
@@ -176,28 +176,33 @@ export interface GridSetupView {
   readonly boundsMaxDistanceBps: number | null;
 }
 
-const REQUEST_KEY = /^[A-Za-z0-9:._-]{8,120}$/;
 const STEP_UP_REQUEST_ID_MAX = 128;
 const TICK_AUTHORITY_MS = 60_000;
 
-export function gridBotIdFor(userId: string, clientRequestId: string): string {
-  if (!REQUEST_KEY.test(clientRequestId)) {
-    throw new GridError('clientRequestId must be 8 to 120 letters, digits or : . _ -', 'trade.grid_request_key_invalid');
+function requireRequestKey(value: string, field: string): void {
+  if (!REQUEST_KEY.test(value)) {
+    throw new GridError(`${field} must be 8 to 120 letters, digits or : . _ -`, 'trade.grid_request_key_invalid');
   }
-  const hex = createHash('sha256').update(`bots.grid\0${userId}\0${clientRequestId}`).digest('hex');
-  const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function gridBotIdFor(userId: string, clientRequestId: string): string {
+  requireRequestKey(clientRequestId, 'clientRequestId');
+  return sha256UuidV5('bots.grid', userId, clientRequestId);
+}
+
+function tryParseAmount(raw: string): Amount | null {
+  try {
+    return parseAmount(raw);
+  } catch {
+    return null;
+  }
 }
 
 function positiveAmount(raw: string | null | undefined, code: GridError['code'], label: string): Amount {
   const value = typeof raw === 'string' ? raw.trim() : '';
   if (value === '') throw new GridError(`${label} is required`, code, { field: label });
-  let amount: Amount;
-  try {
-    amount = parseAmount(value);
-  } catch {
-    throw new GridError(`${label} must be a decimal number`, code, { field: label });
-  }
+  const amount = tryParseAmount(value);
+  if (amount === null) throw new GridError(`${label} must be a decimal number`, code, { field: label });
   if (amount <= 0n) throw new GridError(`${label} must be above zero`, code, { field: label });
   return amount;
 }
@@ -224,15 +229,11 @@ export function checkGridFields(
   return { lower, upper, investment, count };
 }
 
-const withdrawHash = (botId: string, asset: string, amount: Amount): string =>
-  createHash('sha256')
-    .update(['bots.grid.withdraw', botId, asset, formatAmount(amount)].join('\0'))
-    .digest('hex');
-
-const topUpHash = (botId: string, asset: string, amount: Amount): string =>
-  createHash('sha256')
-    .update(['bots.grid.topup', botId, asset, formatAmount(amount)].join('\0'))
-    .digest('hex');
+const withdrawHash = (botId: string, asset: string, amount: Amount) =>
+  sha256Hex(['bots.grid.withdraw', botId, asset, formatAmount(amount)]);
+const topUpHash = (botId: string, asset: string, amount: Amount) => sha256Hex(['bots.grid.topup', botId, asset, formatAmount(amount)]);
+const requestHash = (input: GridCreateInput) =>
+  sha256Hex([input.symbol, input.lowerPrice ?? '', input.upperPrice ?? '', String(input.gridCount ?? ''), input.investment ?? '']);
 
 const withdrawalView = (w: GridWithdrawal): GridWithdrawalView => ({
   withdrawalId: w.withdrawalId,
@@ -249,11 +250,6 @@ const withdrawalView = (w: GridWithdrawal): GridWithdrawalView => ({
   stepUpEventId: w.stepUpEventId,
   appliedAt: w.appliedAt.toISOString(),
 });
-
-function requestHash(input: GridCreateInput): string {
-  const body = [input.symbol, input.lowerPrice ?? '', input.upperPrice ?? '', String(input.gridCount ?? ''), input.investment ?? ''];
-  return createHash('sha256').update(body.join('\0')).digest('hex');
-}
 
 function markOf(depth: Awaited<ReturnType<GridPorts['depth']>>): Amount | null {
   const bid = depth.bids[0]?.[0];
@@ -357,16 +353,12 @@ export class GridService {
 
     const asset = market.quoteAsset;
     const fits = async (gridUnused: Amount) => {
-      const free = await this.ports.freeBalance(principal.userId, asset);
-      const left = free - (await this.ports.copyUnusedReserves(principal.userId, asset)) - gridUnused;
+      const left = await this.freeForTopUp(principal.userId, asset, gridUnused);
       if (investment > left) {
         throw new GridError(
-          `Investment ${formatAmount(investment)} ${asset} is more than the ${formatAmount(left > 0n ? left : 0n)} ${asset} free`,
+          `Investment ${formatAmount(investment)} ${asset} is more than the ${formatAmount(left)} ${asset} free`,
           'trade.grid_reserve_exceeds_balance',
-          {
-            asset,
-            free: formatAmount(left > 0n ? left : 0n),
-          },
+          { asset, free: formatAmount(left) },
         );
       }
     };
@@ -443,6 +435,17 @@ export class GridService {
     return bot;
   }
 
+  private async own(principal: Principal, botId: string): Promise<GridBot> {
+    const bot = await this.ports.store.findBot(botId);
+    if (!bot || bot.userId !== principal.userId) throw new GridError('Grid bot not found', 'trade.grid_not_found');
+    return bot;
+  }
+
+  private verifiedOwn(principal: Principal, botId: string): Promise<GridBot> {
+    assertBotVerification(this.ports.verification(), principal.tier);
+    return this.own(principal, botId);
+  }
+
   private async sameRequest(bot: GridBot, hash: string): Promise<GridBotView> {
     if (bot.requestHash !== hash) {
       throw new GridError('This request key already made a different grid bot', 'trade.grid_request_conflict');
@@ -517,16 +520,12 @@ export class GridService {
   }
 
   async get(principal: Principal, botId: string): Promise<GridBotView> {
-    const bot = await this.ports.store.findBot(botId);
-    if (!bot || bot.userId !== principal.userId) throw new GridError('Grid bot not found', 'trade.grid_not_found');
-    return this.view(bot);
+    return this.view(await this.own(principal, botId));
   }
 
   async withdrawProfit(principal: Principal, input: GridWithdrawInput): Promise<GridWithdrawalView> {
     assertBotVerification(this.ports.verification(), principal.tier);
-    if (!REQUEST_KEY.test(input.requestId)) {
-      throw new GridError('requestId must be 8 to 120 letters, digits or : . _ -', 'trade.grid_request_key_invalid');
-    }
+    requireRequestKey(input.requestId, 'requestId');
     const amount = positiveAmount(input.amount, 'trade.bots_withdraw_amount_invalid', 'Amount');
     const asset = input.asset;
     const cap = this.ports.policy.withdrawDailyCap.get(asset);
@@ -546,8 +545,7 @@ export class GridService {
       requestId: withdrawalId,
     });
 
-    const bot = await this.ports.store.findBot(input.botId);
-    if (!bot || bot.userId !== principal.userId) throw new GridError('Grid bot not found', 'trade.grid_not_found');
+    const bot = await this.own(principal, input.botId);
     if (bot.quoteAsset !== asset) {
       throw new GridError(`This bot's profit is in ${bot.quoteAsset}, not ${asset}`, 'trade.bots_withdraw_asset_mismatch', {
         asset: bot.quoteAsset,
@@ -627,11 +625,8 @@ export class GridService {
 
   async topUp(principal: Principal, input: GridTopUpInput): Promise<GridTopUpView> {
     assertBotVerification(this.ports.verification(), principal.tier);
-    if (!REQUEST_KEY.test(input.requestId)) {
-      throw new GridError('requestId must be 8 to 120 letters, digits or : . _ -', 'trade.grid_request_key_invalid');
-    }
-    const bot = await this.ports.store.findBot(input.botId);
-    if (!bot || bot.userId !== principal.userId) throw new GridError('Grid bot not found', 'trade.grid_not_found');
+    requireRequestKey(input.requestId, 'requestId');
+    const bot = await this.own(principal, input.botId);
     const asset = (input.asset ?? '').trim().toUpperCase();
     if (asset !== bot.quoteAsset) {
       throw new GridError(`A grid is topped up in ${bot.quoteAsset} only`, 'trade.bots_grid_topup_quote_only', {
@@ -699,9 +694,7 @@ export class GridService {
   }
 
   async topUpFree(principal: Principal, botId: string): Promise<{ readonly asset: string; readonly free: string }> {
-    assertBotVerification(this.ports.verification(), principal.tier);
-    const bot = await this.ports.store.findBot(botId);
-    if (!bot || bot.userId !== principal.userId) throw new GridError('Grid bot not found', 'trade.grid_not_found');
+    const bot = await this.verifiedOwn(principal, botId);
     const asset = bot.quoteAsset;
     const unused = await this.ports.store.sumUnusedReserves(principal.userId, asset);
     return { asset, free: formatAmount(await this.freeForTopUp(principal.userId, asset, unused)) };
@@ -729,9 +722,7 @@ export class GridService {
   }
 
   async modify(principal: Principal, input: GridModifyInput): Promise<GridBotView> {
-    assertBotVerification(this.ports.verification(), principal.tier);
-    const bot = await this.ports.store.findBot(input.botId);
-    if (!bot || bot.userId !== principal.userId) throw new GridError('Grid bot not found', 'trade.grid_not_found');
+    const bot = await this.verifiedOwn(principal, input.botId);
     if (!isLive(bot.status)) throw new GridError('This grid bot is not running', 'trade.grid_not_running');
     if (input.trailing) {
       const raw = (input.shiftLimitPercent ?? '').trim();
@@ -740,12 +731,7 @@ export class GridService {
           field: 'Shift limit',
         });
       }
-      let limit: Amount | null = null;
-      try {
-        limit = parseAmount(raw);
-      } catch {
-        limit = null;
-      }
+      const limit = tryParseAmount(raw);
       if (limit === null || limit <= 0n || limit > parseAmount('100')) {
         throw new GridError('Shift limit must be a percent above 0 and at most 100', 'trade.bots_grid_trailing_shift_limit_invalid', {
           field: 'Shift limit',
@@ -778,26 +764,16 @@ export class GridService {
   }
 
   async setExits(principal: Principal, input: GridExitsInput): Promise<GridExitsView> {
-    assertBotVerification(this.ports.verification(), principal.tier);
-    const bot = await this.ports.store.findBot(input.botId);
-    if (!bot || bot.userId !== principal.userId) throw new GridError('Grid bot not found', 'trade.grid_not_found');
-    for (const [raw, field] of [
-      [input.rsiBelow, 'RSI exit'],
-      [input.rsiAbove, 'RSI exit'],
-    ] as const) {
-      if ((raw ?? '').trim() !== '') {
-        throw new GridError('No RSI source is connected, so an RSI exit can’t be saved', 'trade.bots_grid_rsi_source_not_set', { field });
-      }
+    const bot = await this.verifiedOwn(principal, input.botId);
+    if ((input.rsiBelow ?? '').trim() !== '' || (input.rsiAbove ?? '').trim() !== '') {
+      throw new GridError('No RSI source is connected, so an RSI exit can’t be saved', 'trade.bots_grid_rsi_source_not_set', {
+        field: 'RSI exit',
+      });
     }
     const price = (raw: string | null | undefined, field: string): Amount | null => {
       const value = (raw ?? '').trim();
       if (value === '') return null;
-      let amount: Amount | null = null;
-      try {
-        amount = parseAmount(value);
-      } catch {
-        amount = null;
-      }
+      const amount = tryParseAmount(value);
       if (amount === null || amount <= 0n)
         throw new GridError(`${field} must be a price above zero`, 'trade.bots_grid_exit_price_invalid', { field });
       return amount;
@@ -816,23 +792,18 @@ export class GridService {
   }
 
   async setIdleYield(principal: Principal, input: { botId: string; on: boolean }): Promise<{ on: false }> {
-    assertBotVerification(this.ports.verification(), principal.tier);
-    const bot = await this.ports.store.findBot(input.botId);
-    if (!bot || bot.userId !== principal.userId) throw new GridError('Grid bot not found', 'trade.grid_not_found');
+    const bot = await this.verifiedOwn(principal, input.botId);
     if (!isLive(bot.status)) throw new GridError('This grid bot is not running', 'trade.grid_not_running');
     if (!input.on) return { on: false };
     throw new GridError(
       'Idle-fund yield goes through the bank earn door, which is not connected; nothing was moved',
       'trade.bots_grid_idle_yield_unwired',
-      {
-        door: 'bank.earn',
-      },
+      { door: 'bank.earn' },
     );
   }
 
   async stop(principal: Principal, botId: string): Promise<GridBotView> {
-    const bot = await this.ports.store.findBot(botId);
-    if (!bot || bot.userId !== principal.userId) throw new GridError('Grid bot not found', 'trade.grid_not_found');
+    const bot = await this.own(principal, botId);
     await this.ports.store.setStatus(botId, 'stopped', 'owner_stop', this.now(), STOPPABLE);
     await this.windDown(principal, bot);
     return this.view(await this.stored(botId));
@@ -872,14 +843,17 @@ export class GridService {
     if (left === 0) await this.ports.store.releaseReserve(bot.botId, this.now());
   }
 
+  private async cancelIfOpen(principal: Principal, orderId: string): Promise<OrderRecord | null> {
+    const record = await this.ports.findOrder(orderId);
+    if (!record || ORDER_FINAL[record.status]) return record;
+    await this.ports.cancelOrder(principal, orderId);
+    return this.ports.findOrder(orderId);
+  }
+
   private async closeOne(principal: Principal, bot: GridBot, order: GridOrder): Promise<boolean> {
-    let record = await this.ports.findOrder(order.orderId);
+    const record = await this.cancelIfOpen(principal, order.orderId);
     if (!record) return true;
-    if (!ORDER_FINAL[record.status]) {
-      await this.ports.cancelOrder(principal, order.orderId);
-      record = await this.ports.findOrder(order.orderId);
-    }
-    if (!record || !ORDER_FINAL[record.status]) return false;
+    if (!ORDER_FINAL[record.status]) return false;
     await this.settle(principal, bot, null, order, record);
     return true;
   }
@@ -994,11 +968,7 @@ export class GridService {
       if (order.status !== 'open' || order.side !== 'buy') continue;
       const level = bot.levels[order.levelIndex];
       if (!level || level.qty === order.qty) continue;
-      let record = await this.ports.findOrder(order.orderId);
-      if (record && !ORDER_FINAL[record.status]) {
-        await this.ports.cancelOrder(principal, order.orderId);
-        record = await this.ports.findOrder(order.orderId);
-      }
+      const record = await this.cancelIfOpen(principal, order.orderId);
       if (record && ORDER_FINAL[record.status]) await this.settle(principal, bot, market, order, record);
     }
   }

@@ -17,7 +17,8 @@ import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import { engineActor } from './protections.js';
 import { freezePrincipal } from './self-freeze.js';
-import { InMemoryServerAgentKeyStore, ServerAgentKeys, type ServerAgentKeyStore } from './server-agent-keys.js';
+import type { ServerAgentKeyStore } from './server-agent-keys.js';
+import { VenueBotRuntime } from './venue-bot-runtime.js';
 import type { SpotConditional, SpotConditionalKind, SpotConditionalStatus, SpotConditionalStore } from './spot-conditional-store.js';
 import {
   assertTradingLevel,
@@ -62,7 +63,6 @@ const MOVED_ON_RETRIES = 3;
 const LIVE: readonly SpotConditionalStatus[] = ['entry', 'placing', 'open', 'armed', 'firing', 'cancelling'];
 
 export const SPOT_ENGINE_LABEL = 'Run by INTAFACED on our engine under your agent permission';
-const SPOT_AGENT_NAME = 'spot-orders';
 
 const KINDS: readonly SpotConditionalKind[] = ['stop_limit', 'stop_market', 'oco', 'bracket', 'oto', 'gtd'];
 const ENTRY_KINDS: ReadonlySet<SpotConditionalKind> = new Set(['bracket', 'oto', 'gtd']);
@@ -376,110 +376,75 @@ const sameTerms = (row: SpotConditional, p: Parsed, symbol: string) =>
   (row.expireAt?.getTime() ?? null) === (p.expireAt?.getTime() ?? null);
 
 export class VenueSpotConditionals {
-  private readonly keys: ServerAgentKeys;
+  private readonly rt: VenueBotRuntime;
 
   constructor(private readonly deps: SpotConditionalsDeps) {
-    this.keys = new ServerAgentKeys({
-      store: deps.keys ?? new InMemoryServerAgentKeyStore(),
+    this.rt = new VenueBotRuntime({
+      kind: 'spot-orders',
+      door: deps.door,
+      ...(deps.keys ? { keys: deps.keys } : {}),
       keySeed: deps.keySeed,
+      freeze: deps.freeze,
       now: deps.now,
+      seedUnsetError: () =>
+        new SpotConditionalError(
+          'trade.spot_agent_key_unset',
+          'no key seed is set for spot-order agent keys (owner value blank), so no order runs on our engine',
+          503,
+        ),
     });
+  }
+
+  private get keys() {
+    return this.rt.keys;
   }
 
   private requireSeed(): void {
-    if (this.deps.keySeed.trim() === '') {
-      throw new SpotConditionalError(
-        'trade.spot_agent_key_unset',
-        'no key seed is set for spot-order agent keys (owner value blank), so no order runs on our engine',
-        503,
-      );
-    }
+    this.rt.requireSeed();
   }
 
   spotKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
-    this.requireSeed();
-    return this.keys.derive({ kind: 'spot-orders', userId, owner, generation });
+    return this.rt.deriveKey(userId, owner, generation);
   }
 
-  async agent(principal: Principal, owner: string) {
-    this.requireSeed();
-    const account = await this.deps.door.account(owner);
-    const venue = await this.deps.door.venue();
-    const status = await this.keys.statusOnVenue({ userId: principal.userId, kind: 'spot-orders', venue, account });
-    const liveCond = (await this.deps.store.listForOwner(principal.userId, account.owner)).filter((r) => LIVE.includes(r.status)).length;
-    const liveAlgo = this.deps.activeAlgoCount ? await this.deps.activeAlgoCount(principal.userId, account.owner) : 0;
-    const nextGen = status.active
-      ? status.active.generation
-      : await this.keys.nextGeneration({
-          userId: principal.userId,
-          venueId: account.venueId,
-          owner: account.owner,
-          kind: 'spot-orders',
-        });
-    const address = status.active?.agentAddress ?? this.spotKey(principal.userId, account.owner, nextGen).address.toLowerCase();
-    return {
-      agentAddress: address,
-      agentName: SPOT_AGENT_NAME,
-      approved: status.approved && status.active !== null,
-      validUntil: status.validUntil,
-      renewBefore: status.renewBefore,
-      needsRenewal: status.needsRenewal,
-      activeUses: liveCond + liveAlgo,
-      revokePending: status.active === null && status.pendingRevoke !== null,
-    };
-  }
-
-  async prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
-    this.requireSeed();
-    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
-      throw new SpotConditionalError(
-        'trade.spot_agent_unapproved',
-        'your account is frozen, so no spot-order agent permission is prepared',
-        409,
-      );
-    }
-    const { answer } = await this.keys.prepareApproval({
-      door: this.deps.door,
+  agent(principal: Principal, owner: string) {
+    return this.rt.agentSummary({
       principal,
-      kind: 'spot-orders',
       owner,
-      retryRefused: true,
+      activeUses: async (account) => {
+        const liveCond = (await this.deps.store.listForOwner(principal.userId, account.owner)).filter((r) =>
+          LIVE.includes(r.status),
+        ).length;
+        const liveAlgo = this.deps.activeAlgoCount ? await this.deps.activeAlgoCount(principal.userId, account.owner) : 0;
+        return liveCond + liveAlgo;
+      },
     });
-    return answer;
   }
 
-  async revokeAgent(
-    principal: Principal,
-    owner: string,
-  ): Promise<{
-    readonly revoked: true;
-    readonly agentAddress: string | null;
-    readonly revoke: PreparedAnswer | null;
-  }> {
-    this.requireSeed();
-    const account = await this.deps.door.account(owner);
-    const venue = await this.deps.door.venue();
-    const stopped = await this.keys.stopKey(
-      { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind: 'spot-orders' },
-      'user_revoke',
-    );
-    if (this.deps.cancelAlgosForOwner) {
-      await this.deps.cancelAlgosForOwner(principal.userId, account.owner, 'agent_revoked');
-    }
-    const rows = await this.deps.store.listForOwner(principal.userId, account.owner);
-    await this.cancelRowsForStop(rows, 'agent_revoked');
-    const rev = await this.keys.prepareRevokeIfListed({
-      door: this.deps.door,
+  prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
+    return this.rt.prepareAgentApproval({
       principal,
-      kind: 'spot-orders',
-      venue,
-      account,
+      owner,
+      frozenError: () =>
+        new SpotConditionalError(
+          'trade.spot_agent_unapproved',
+          'your account is frozen, so no spot-order agent permission is prepared',
+          409,
+        ),
     });
-    return {
-      revoked: true,
-      agentAddress: rev?.key.agentAddress ?? stopped.at(-1)?.agentAddress ?? null,
-      revoke: rev?.answer ?? null,
-    };
+  }
+
+  revokeAgent(principal: Principal, owner: string) {
+    return this.rt.revokeAgent({
+      principal,
+      owner,
+      afterStop: async (account) => {
+        if (this.deps.cancelAlgosForOwner) {
+          await this.deps.cancelAlgosForOwner(principal.userId, account.owner, 'agent_revoked');
+        }
+        await this.cancelRowsForStop(await this.deps.store.listForOwner(principal.userId, account.owner), 'agent_revoked');
+      },
+    });
   }
 
   async freezeOwners(userId: string, extraOwners: readonly { readonly venueId: string; readonly owner: string }[]): Promise<void> {
