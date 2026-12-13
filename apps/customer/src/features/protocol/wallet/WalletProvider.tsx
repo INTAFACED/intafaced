@@ -51,13 +51,22 @@ function browserStore(): Storage | undefined {
   }
 }
 
-export type ReadMethod = 'eth_blockNumber' | 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call' | 'eth_getTransactionCount';
+export type ReadMethod =
+  | 'eth_blockNumber'
+  | 'eth_getBlockByNumber'
+  | 'eth_getBalance'
+  | 'eth_call'
+  | 'eth_getTransactionCount'
+  | 'eth_estimateGas'
+  | 'eth_gasPrice';
 const READ_METHODS: ReadonlySet<string> = new Set<ReadMethod>([
   'eth_blockNumber',
   'eth_getBlockByNumber',
   'eth_getBalance',
   'eth_call',
   'eth_getTransactionCount',
+  'eth_estimateGas',
+  'eth_gasPrice',
 ]);
 type TransactionRequest = Extract<SignRequest, { kind: 'transaction' }>;
 export type SequenceStep =

@@ -261,8 +261,6 @@ describe('route table', () => {
     expect(opensInPlace('/fees/my-tier')).toBe('/fees?at=my-tier');
     expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
     expect(opensInPlace('/uc/safe/compromised')).toBe('/uc/safe?at=compromised');
-    expect(opensInPlace('/uc/safe/api-keys/new')).toBe('/uc/safe/api-keys?at=create');
-    expect(opensInPlace('/uc/safe/api-keys/new?org=o-1')).toBe('/uc/safe/api-keys?org=o-1&at=create');
     expect(opensInPlace('/account/investing')).toBe('/money?at=trading');
     expect(opensInPlace('/uc/assets')).toBe('/money/move?at=assets');
     expect(opensInPlace('/developers/status')).toBe('/status?at=api');

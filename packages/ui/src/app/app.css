@@ -91,6 +91,7 @@
   --app-tabbar-h: 64px; /* the floating tab bar */
   --app-tabbar-inset: 12px; /* the tab bar's distance from the screen's sides and foot */
   --app-sheet-w: 480px; /* Move money on a laptop */
+  --app-sheet-tallest: 960px; /* a sheet with a keypad on a screen taller than a phone */
   --app-r-panel: 12px; /* a panel */
   --app-r-sheet: 16px; /* a sheet's top corners */
   --app-r-tile: 8px; /* a tile */

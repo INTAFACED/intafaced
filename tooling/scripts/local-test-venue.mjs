@@ -69,6 +69,7 @@ const TEST_VENUE_DEPOSIT_TERMS = {
   credits: 'sender',
   minimum: '5',
   confirmations: 3,
+  arrivalSeconds: 60,
   network: 'TEST chain',
   warning:
     'TEST: send only TEST USDC on TEST chain to this address. A transfer on any other chain, or of any other token, is not credited.',
