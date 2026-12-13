@@ -148,7 +148,7 @@ export function WithVenueTier({ mode, children }: { mode: VenueMode; children: (
             : fills.status !== 'ready' || !fills.data
               ? { state: 'loading' }
               : fills.data.fills.length === 0
-                ? { state: 'none' }
+                ? { state: 'none', asset }
                 : {
                     state: 'ready',
                     asset,
