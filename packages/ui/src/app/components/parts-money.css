@@ -1011,6 +1011,7 @@
 }
 /* an entry's name that opens it: plain words, underlined on hover */
 .app-actlink {
+  position: relative;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1643,6 +1644,7 @@ dialog.app-sheet::backdrop {
 }
 /* the limit's words open the quote desk and the questions: words first, so they keep the line's own look */
 .app-textkey {
+  position: relative;
   padding: 0;
   border: 0;
   background: transparent;

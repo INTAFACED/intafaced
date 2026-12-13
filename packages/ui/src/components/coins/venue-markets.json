@@ -212,7 +212,7 @@
     "XPL",
     "XTEN"
   ],
-  "coveredHip3": ["BRENTOIL", "CL", "COPPER", "EUR", "GBP", "GOLD", "JPY", "NATGAS", "PALLADIUM", "PLATINUM", "SILVER", "STX"],
+  "coveredHip3": ["BRENTOIL", "CL", "COPPER", "EUR", "GBP", "GOLD", "JPY", "NATGAS", "PALLADIUM", "PLATINUM", "SILVER", "STX", "XYZ100"],
   "uncoveredHip3EquitiesAndIndices": [
     "10Y",
     "2Y",
@@ -380,6 +380,7 @@
     "JPY",
     "PIP",
     "PUMP",
+    "PURR",
     "PYUSD",
     "SOL",
     "TUSD",
