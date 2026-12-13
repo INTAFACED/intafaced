@@ -366,6 +366,7 @@ test(`${J} #5 reads recent activity for the coin: this person's BTC fills, newes
     await expect(empty).toContainText('Older BTC activity may be under All.');
     await expect(recent.locator('[data-row="fill"]')).toHaveCount(0);
     await expect(recent.getByTestId('coin-recent__all')).toHaveAttribute('href', '/money/activity?asset=BTC');
+    await expect(recent.getByRole('link', { name: 'All', exact: true })).toHaveAttribute('href', '/money/activity?asset=BTC');
   } finally {
     await context.close();
   }
@@ -386,22 +387,31 @@ test(`${J} #6 presses Buy, then Trade on the desk: the Buy card with the coin ch
     await expect(page).toHaveURL((url) => url.pathname === '/trade/buy' && url.searchParams.get('asset') === 'BTC');
     const buy = page.getByTestId('buy-card');
     await expect(buy).toBeVisible();
-    await expect(buy.getByTestId('coin-row').first()).toContainText('BTC');
+    // BTC is the chosen coin: the coin row reads Buy, BTC.
+    const coinRow = buy.getByTestId('buy-row').first();
+    await expect(coinRow).toContainText('Buy');
+    await expect(coinRow.getByTestId('coin-row')).toHaveText(/^\s*(Bitcoin · )?BTC\s*$/);
     const fillsBefore = (await (await api(who)).get('/api/v1/account/trades?limit=100')).body.length;
     await buy.getByLabel('Amount in USD').fill('10');
     await buy.getByRole('button', { name: 'Review buy' }).click();
     const review = page.getByRole('alertdialog');
     await expect(review).toContainText('Review your buy');
     await expect(review.getByTestId('review-get')).toContainText(/BTC/);
-    // The review shows the book's best bid and best ask, ask not under bid, the spread between them to the cent, and
-    // the fee in its own unit.
-    const bid = dollars(await review.getByTestId('review-bid').innerText());
-    const ask = dollars(await review.getByTestId('review-ask').innerText());
-    expect(bid).toBeGreaterThan(0);
-    expect(ask).toBeGreaterThanOrEqual(bid);
+    await expect(review).toContainText(/per BTC/);
+    // The review shows the book's best bid and best ask, the spread between them, and the fee in its own unit with its
+    // dollars beside it. A buy is priced at the ask, so the price per BTC is the ask shown.
+    const bidText = await review.getByTestId('review-bid').innerText();
+    const askText = await review.getByTestId('review-ask').innerText();
+    expect(bidText).toMatch(/^\$[\d,]+\.\d{2,}$/);
+    expect(askText).toMatch(/^\$[\d,]+\.\d{2,}$/);
+    expect(dollars(askText)).toBeGreaterThanOrEqual(dollars(bidText));
+    await expect(review).toContainText(`${askText} per BTC`);
     const spreadText = await review.getByTestId('review-spread').innerText();
-    expect(Math.round(dollars(spreadText.split(' ')[0]) * 100)).toBe(Math.round((ask - bid) * 100));
-    await expect(review.getByTestId('review-fee')).toContainText(/(BTC|USDT)$/);
+    expect(spreadText).toMatch(/^\$[\d,]+\.\d{2,} \(<?\d+(\.\d+)?%\)$/);
+    // The spread is the ask less the bid, to the cent.
+    expect(Math.round(dollars(spreadText.split(' ')[0]) * 100)).toBe(Math.round((dollars(askText) - dollars(bidText)) * 100));
+    await expect(review.getByTestId('review-fee')).toHaveText(/^[\d.]+ (BTC|USDT)$/);
+    await expect(review.getByTestId('review-fee-usd')).toHaveText(/^ ?\(about \$[\d,.]+\)$/);
     // The step's picture: the Buy card with BTC chosen, at its review (the half below ends on the desk).
     await stepPicture(page);
     // Leaving the review places nothing.
