@@ -484,7 +484,7 @@ export const NOT_GATES = {
   'closure-reuse.mjs':
     'not a gate: compositional exact-input closure reuse evaluator for ci.yml main pushes (project-state#4566). Its tests are closure-reuse.test.mjs.',
   'run-targeted-tests.mjs':
-    'not a gate: targeted Vitest runner for interaction/affected tests in ci.yml test-targeted job (project-state#4566).',
+    'not a gate: targeted Vitest runner for interaction/affected tests in the ci.yml Affected tests and test-targeted jobs (project-state#4566).',
 };
 
 function manifestCheck() {

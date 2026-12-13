@@ -62,7 +62,7 @@
 <div class="app-c12 app-stack">
 </div>
 <div class="app-c8 app-stack app-stack--col">
-<section class="app-panel app-heropanel" data-testid="home-hero" aria-label="Your balance">
+<section class="app-panel app-heropanel app-heropanel--open" data-testid="home-hero" aria-label="Your balance">
 <div class="app-balance">
 <div class="hm-where">
 <div data-testid="home-label" class="app-balance__label">
@@ -86,17 +86,12 @@
 <span data-slot="change-text" class="app-num app-gain">▲ $206.26 (1.68%)</span>
 <span class="app-balance__when">today</span>
 </p>
-<dialog class="lt-sheet" data-testid="home-where" aria-label="Where you stand">
-<header class="lt-sheet-head">
-<h2 class="lt-sheet-title">Where you stand</h2>
-<button type="button" class="lt-button lt-button-secondary">Close</button>
-</header>
-<div class="lt-sheet-body">
-<div class="lt-stack">
-<section class="lt-stack lt-stack-tight" aria-label="How this is worked out">
-<p data-testid="home-unpriced-note" class="lt-hint">Excludes 1 coin (no USD price) Not counted: ZED</p>
-<p class="lt-hint">USDT and USDC count as 1 USD. Other assets are valued at their last price against USDT, or USDC if there is no USDT market. Assets without a price are not counted.</p>
-<a class="lt-link" href="/money">Money</a>
+<div data-testid="home-where" hidden="">
+<div class="app-grid">
+<section class="app-grid" aria-label="How this is worked out">
+<p data-testid="home-unpriced-note" class="app-label app-t2">Excludes 1 coin (no USD price) Not counted: ZED</p>
+<p class="app-label app-t2">USDT and USDC count as 1 USD. Other assets are valued at their last price against USDT, or USDC if there is no USDT market. Assets without a price are not counted.</p>
+<a class="app-link" href="/money">Money</a>
 </section>
 <section class="lt-stack" aria-labelledby="home-work-title">
 <h2 id="home-work-title">Needs you</h2>
@@ -127,7 +122,6 @@
 </svg>Customise Home</button>
 </div>
 </div>
-</dialog>
 </div>
 </div>
 <div class="app-chips" role="group" aria-label="Range">
@@ -397,7 +391,7 @@
 </div>
 <div class="app-c4 app-stack app-stack--col">
 <div data-testid="home-actions" data-count="4">
-<div class="app-panel app-actions" role="group" aria-label="Quick actions" data-count="4" style="--app-n: 4;">
+<div class="app-actions app-actions--bare" role="group" aria-label="Quick actions" data-count="4" style="--app-n: 4;">
 <button type="button" class="app-act app-act--lime">
 <span class="app-act__disc">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

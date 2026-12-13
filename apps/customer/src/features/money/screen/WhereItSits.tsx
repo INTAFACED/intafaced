@@ -15,11 +15,11 @@ import {
   QuickActions,
   Row,
   Rows,
+  Sheet,
   Split,
   Tag,
   type SplitPart,
 } from '@intafaced/ui/app';
-import { Sheet } from '@intafaced/ui/lit/templates';
 import { PartnerHolds, PartnerSend, usePartnerWithdrawable } from '..';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { mul } from '@intafaced/money-math';
@@ -122,20 +122,18 @@ function Sources({
       ) : (
         <BeforeWallet t={t} onWithdraw={openWithdraw} onMove={setMoving} />
       )}
-      <Sheet
-        open={withdrawOpen}
-        title={t('Partner withdraw')}
-        onClose={closeWithdraw}
-        closeLabel={t('Partner withdraw close')}
-        testId="partner-withdraw-sheet"
-      >
-        {withdrawOpen ? (
-          <>
-            <PartnerHolds />
-            <PartnerSend />
-          </>
-        ) : null}
-      </Sheet>
+      {withdrawOpen ? (
+        <Sheet
+          title={t('Partner withdraw')}
+          onClose={closeWithdraw}
+          closeLabel={t('Partner withdraw close')}
+          testId="partner-withdraw-sheet"
+          test={false}
+        >
+          <PartnerHolds />
+          <PartnerSend />
+        </Sheet>
+      ) : null}
       {moving ? <MoveMoneySheet start={moving} at={onLeaveMove ? moveAt : undefined} onClose={closeMove} /> : null}
     </div>
   );
@@ -202,7 +200,7 @@ function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) => void; 
         </Key>
       </div>
       <OnlyOn on="laptop">
-        <QuickActions actions={actions} lime="deposit" />
+        <QuickActions bare actions={actions} lime="deposit" />
       </OnlyOn>
     </div>
   );

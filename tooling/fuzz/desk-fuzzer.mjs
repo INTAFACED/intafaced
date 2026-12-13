@@ -26,7 +26,7 @@ const FUNDING = [
 const HELP = `Usage: pnpm fuzz:desk [options]
 
 Runs real Bombadil ${BOMBADIL_VERSION} against this checkout's running stack (pnpm local:stack verify launch), signed in
-as a new funded TEST person per segment, and writes fuzz-report.json.
+as a new verified, funded TEST person per segment, and writes fuzz-report.json.
 
 Options:
   --minutes <n>          Bombadil minutes in all (default 10)
@@ -95,6 +95,9 @@ async function signedInPerson(origin, index) {
     const page = await context.newPage();
     const who = stack.testPerson(`fuzz${index}`);
     const trading = await stack.signUpInBrowser(page, who, { landing: '/trade/spot/BTC-USDT' });
+    const desk = await import('../../apps/customer/tests/real-app/desk.mjs');
+    await desk.verify(page, who);
+    await desk.signIn(page, who);
     const funded = FUNDING.map(([asset, amount]) => {
       const { tx } = stack.fund(who.email, asset, amount);
       if (!tx) throw new Error(`funding ${amount} ${asset} for ${who.handle} posted no ledger tx`);
