@@ -58,7 +58,7 @@ async function expectContactCard(page) {
   if (owner.email === null && !process.env.VITE_SUPPORT_EMAIL) {
     await expect(card.getByTestId('support-email'), 'a blank email draws no email row, project-state decision PR #4840').toHaveCount(0);
     await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
-    expect(await card.innerText()).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
+    await expect(card).not.toHaveText(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
   } else {
     await expect(card.locator('a[href^="mailto:"]')).toHaveCount(1);
   }
