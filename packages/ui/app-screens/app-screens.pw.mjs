@@ -82,7 +82,7 @@ test.describe('Home on a phone', () => {
     await page.goto('/#/home');
     expect(await limeKeys(page), 'one lime key on Home').toBe(1);
     // Catches: the hero's unit drawn at the balance's 32px instead of the drawing's 17px head size, so Fees' USDC ran into
-    // the line under it (#15596); app-values.mjs judges that a size is a token, not which token.
+    // the line under it; app-values.mjs judges that a size is a token, not which token.
     const unit = page.locator('[data-hero] .app-hero__cur').first();
     await expect(unit).toHaveText('USDC');
     expect(await unit.evaluate((node) => getComputedStyle(node).fontSize), "the hero's unit is the head size").toBe('17px');
