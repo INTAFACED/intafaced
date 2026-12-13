@@ -224,8 +224,8 @@ export function parseLedgerPostAck(request: PostRequest, raw: unknown): LedgerTx
         balanceAfter: parseAmount(e.balanceAfter),
       };
     });
-  } catch {
-    throw new Error(LEDGER_ACK_INVALID_MESSAGE);
+  } catch (cause) {
+    throw new Error(LEDGER_ACK_INVALID_MESSAGE, { cause });
   }
   return {
     id: ack.txId,

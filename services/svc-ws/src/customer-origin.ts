@@ -22,8 +22,8 @@ export function customerOriginsFromEnv(env: {
     let url: URL;
     try {
       url = new URL(entry);
-    } catch {
-      throw new Error(`Invalid EDGE_ALLOWED_ORIGINS entry "${entry}"`);
+    } catch (cause) {
+      throw new Error(`Invalid EDGE_ALLOWED_ORIGINS entry "${entry}"`, { cause });
     }
     if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.origin !== entry) {
       throw new Error(`Invalid EDGE_ALLOWED_ORIGINS entry "${entry}" — use the exact origin a browser sends`);

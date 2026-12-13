@@ -24,8 +24,8 @@ export function parseLeadPairHolding(raw: string | undefined): ReadonlyMap<strin
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
-  } catch {
-    throw new Error('TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS must be a JSON object of pair to decimal string, or blank');
+  } catch (cause) {
+    throw new Error('TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS must be a JSON object of pair to decimal string, or blank', { cause });
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS must be a JSON object of pair to decimal string, or blank');

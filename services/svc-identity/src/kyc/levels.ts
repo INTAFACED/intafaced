@@ -39,8 +39,8 @@ export function parseKycRequirementsByLevel(raw: string | undefined): ReadonlyMa
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    throw new Error(`${setting} must be a JSON object of level -> requirement keys`);
+  } catch (cause) {
+    throw new Error(`${setting} must be a JSON object of level -> requirement keys`, { cause });
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`${setting} must be a JSON object`);
   for (const tier of KYC_TIERS)

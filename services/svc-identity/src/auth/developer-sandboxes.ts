@@ -68,8 +68,8 @@ export function parseSandboxBaseUrl(raw: string | undefined): string | null {
   let url: URL;
   try {
     url = new URL(raw.trim());
-  } catch {
-    throw new Error('IDENTITY_SANDBOX_BASE_URL must be an http(s) URL');
+  } catch (cause) {
+    throw new Error('IDENTITY_SANDBOX_BASE_URL must be an http(s) URL', { cause });
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('IDENTITY_SANDBOX_BASE_URL must be an http(s) URL');
   return url.origin;

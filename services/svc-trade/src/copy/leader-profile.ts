@@ -19,8 +19,8 @@ export function parseCopyMetricDefinitionsJson(raw: string | null | undefined): 
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
-  } catch {
-    throw new Error('TRADE_COPY_METRIC_DEFINITIONS is not valid JSON');
+  } catch (cause) {
+    throw new Error('TRADE_COPY_METRIC_DEFINITIONS is not valid JSON', { cause });
   }
   if (!parsed || typeof parsed !== 'object') throw new Error('TRADE_COPY_METRIC_DEFINITIONS must be an object');
   const obj = parsed as Record<string, unknown>;

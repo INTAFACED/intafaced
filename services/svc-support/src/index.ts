@@ -66,69 +66,77 @@ const sql = postgres(env.DATABASE_URL, {
   onnotice: () => undefined,
 });
 
-await sql`SELECT 1 FROM support.tickets LIMIT 1`.catch(() => {
-  throw new Error('support schema is missing — run migrations before starting svc-support');
+await sql`SELECT 1 FROM support.tickets LIMIT 1`.catch((cause) => {
+  throw new Error('support schema is missing — run migrations before starting svc-support', { cause });
 });
 
-await sql`SELECT 1 FROM support.ticket_events LIMIT 1`.catch(() => {
-  throw new Error('support.ticket_events is missing — apply migration 0001 before starting svc-support');
+await sql`SELECT 1 FROM support.ticket_events LIMIT 1`.catch((cause) => {
+  throw new Error('support.ticket_events is missing — apply migration 0001 before starting svc-support', { cause });
 });
 
-await sql`SELECT 1 FROM support.kb_articles LIMIT 1`.catch(() => {
-  throw new Error('support.kb_articles is missing — apply migration 0003 before starting svc-support');
+await sql`SELECT 1 FROM support.kb_articles LIMIT 1`.catch((cause) => {
+  throw new Error('support.kb_articles is missing — apply migration 0003 before starting svc-support', { cause });
 });
 
-await sql`SELECT 1 FROM support.staff LIMIT 1`.catch(() => {
-  throw new Error('support.staff is missing — apply migration 0012 before starting svc-support');
+await sql`SELECT 1 FROM support.staff LIMIT 1`.catch((cause) => {
+  throw new Error('support.staff is missing — apply migration 0012 before starting svc-support', { cause });
 });
 
-await sql`SELECT 1 FROM support.contact_channels LIMIT 1`.catch(() => {
-  throw new Error('support.contact_channels is missing — apply migration 0020 before starting svc-support');
+await sql`SELECT 1 FROM support.contact_channels LIMIT 1`.catch((cause) => {
+  throw new Error('support.contact_channels is missing — apply migration 0020 before starting svc-support', { cause });
 });
 
-await sql`SELECT audience FROM support.kb_article_versions LIMIT 1`.catch(() => {
-  throw new Error('support.kb_article_versions.audience is missing — apply migration 0022 before starting svc-support');
+await sql`SELECT audience FROM support.kb_article_versions LIMIT 1`.catch((cause) => {
+  throw new Error('support.kb_article_versions.audience is missing — apply migration 0022 before starting svc-support', { cause });
 });
 
-await sql`SELECT scan_state FROM support.ticket_attachments LIMIT 1`.catch(() => {
-  throw new Error('support.ticket_attachments.scan_state is missing — apply migration 0024 before starting svc-support');
+await sql`SELECT scan_state FROM support.ticket_attachments LIMIT 1`.catch((cause) => {
+  throw new Error('support.ticket_attachments.scan_state is missing — apply migration 0024 before starting svc-support', { cause });
 });
 
-await sql`SELECT uploaded_by FROM support.ticket_attachments LIMIT 1`.catch(() => {
-  throw new Error('support.ticket_attachments.uploaded_by is missing — apply migration 0025 before starting svc-support');
+await sql`SELECT uploaded_by FROM support.ticket_attachments LIMIT 1`.catch((cause) => {
+  throw new Error('support.ticket_attachments.uploaded_by is missing — apply migration 0025 before starting svc-support', { cause });
 });
 
-await sql`SELECT 1 FROM support.attachment_settings_log LIMIT 1`.catch(() => {
-  throw new Error('support.attachment_settings_log is missing — apply migration 0023 before starting svc-support');
+await sql`SELECT 1 FROM support.attachment_settings_log LIMIT 1`.catch((cause) => {
+  throw new Error('support.attachment_settings_log is missing — apply migration 0023 before starting svc-support', { cause });
 });
-await sql`SELECT 1 FROM support.survey_log LIMIT 1`.catch(() => {
-  throw new Error('support.survey_log is missing — apply migration 0027 before starting svc-support');
+await sql`SELECT 1 FROM support.survey_log LIMIT 1`.catch((cause) => {
+  throw new Error('support.survey_log is missing — apply migration 0027 before starting svc-support', { cause });
 });
-await sql`SELECT 1 FROM support.help_centre_log LIMIT 1`.catch(() => {
-  throw new Error('support.help_centre_log is missing — apply migration 0031 before starting svc-support');
+await sql`SELECT 1 FROM support.help_centre_log LIMIT 1`.catch((cause) => {
+  throw new Error('support.help_centre_log is missing — apply migration 0031 before starting svc-support', { cause });
 });
-await sql`SELECT 1 FROM support.request_definitions LIMIT 1`.catch(() => {
-  throw new Error('support.request_definitions is missing — apply migration 20261024072429_request_forms before starting svc-support');
+await sql`SELECT 1 FROM support.request_definitions LIMIT 1`.catch((cause) => {
+  throw new Error('support.request_definitions is missing — apply migration 20261024072429_request_forms before starting svc-support', {
+    cause,
+  });
 });
-await sql`SELECT 1 FROM support.kb_library_log LIMIT 1`.catch(() => {
-  throw new Error('support.kb_library_log is missing — apply migration 0032 before starting svc-support');
-});
-
-await sql`SELECT shortcode, title FROM support.desk_macros LIMIT 1`.catch(() => {
-  throw new Error('support.desk_macros is missing — apply migration 20261029161000_desk_macros before starting svc-support');
-});
-await sql`SELECT 1 FROM support.desk_macro_log LIMIT 1`.catch(() => {
-  throw new Error('support.desk_macro_log is missing — apply migration 20261029161000_desk_macros before starting svc-support');
-});
-await sql`SELECT 1 FROM support.staff_signatures LIMIT 1`.catch(() => {
-  throw new Error('support.staff_signatures is missing — apply migration 20261029161000_desk_macros before starting svc-support');
-});
-await sql`SELECT visibility FROM support.comments LIMIT 1`.catch(() => {
-  throw new Error('support.comments.visibility is missing — apply migration 20261029180000_internal_notes before starting svc-support');
+await sql`SELECT 1 FROM support.kb_library_log LIMIT 1`.catch((cause) => {
+  throw new Error('support.kb_library_log is missing — apply migration 0032 before starting svc-support', { cause });
 });
 
-await sql`SELECT 1 FROM support.guest_requests LIMIT 1`.catch(() => {
-  throw new Error('support.guest_requests is missing — apply migration 20261031000000_guest_requests before starting svc-support');
+await sql`SELECT shortcode, title FROM support.desk_macros LIMIT 1`.catch((cause) => {
+  throw new Error('support.desk_macros is missing — apply migration 20261029161000_desk_macros before starting svc-support', { cause });
+});
+await sql`SELECT 1 FROM support.desk_macro_log LIMIT 1`.catch((cause) => {
+  throw new Error('support.desk_macro_log is missing — apply migration 20261029161000_desk_macros before starting svc-support', { cause });
+});
+await sql`SELECT 1 FROM support.staff_signatures LIMIT 1`.catch((cause) => {
+  throw new Error('support.staff_signatures is missing — apply migration 20261029161000_desk_macros before starting svc-support', {
+    cause,
+  });
+});
+await sql`SELECT visibility FROM support.comments LIMIT 1`.catch((cause) => {
+  throw new Error('support.comments.visibility is missing — apply migration 20261029180000_internal_notes before starting svc-support', {
+    cause,
+  });
+});
+
+await sql`SELECT 1 FROM support.guest_requests LIMIT 1`.catch((cause) => {
+  throw new Error('support.guest_requests is missing — apply migration 20261031000000_guest_requests before starting svc-support', {
+    cause,
+  });
 });
 if (
   env.NOTIFY_SUPPORT_SERVICE_SECRET &&
@@ -136,8 +144,8 @@ if (
 )
   throw new Error("NOTIFY_SUPPORT_SERVICE_SECRET must be svc-support's own secret for svc-notify, not a shared one");
 
-await sql`SELECT 1 FROM support.rating_requests LIMIT 1`.catch(() => {
-  throw new Error('support.rating_requests is missing — apply migration 0021 before starting svc-support');
+await sql`SELECT 1 FROM support.rating_requests LIMIT 1`.catch((cause) => {
+  throw new Error('support.rating_requests is missing — apply migration 0021 before starting svc-support', { cause });
 });
 
 let bus: JetStreamEventBus | null = null;

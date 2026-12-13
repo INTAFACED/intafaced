@@ -26,8 +26,8 @@ export function readMerchantTerms(env: Record<string, string | undefined>): Merc
   let parsed: URL;
   try {
     parsed = new URL(url);
-  } catch {
-    throw new Error(`${TERMS_URL_ENV} must be an absolute URL. Refusing to boot.`);
+  } catch (cause) {
+    throw new Error(`${TERMS_URL_ENV} must be an absolute URL. Refusing to boot.`, { cause });
   }
   if (parsed.protocol !== 'https:') throw new Error(`${TERMS_URL_ENV} must be an https URL. Refusing to boot.`);
   if (/^test/i.test(version) && env.APP_ENV !== 'dev' && env.APP_ENV !== 'test')
