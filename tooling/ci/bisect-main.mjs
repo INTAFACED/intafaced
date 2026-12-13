@@ -15,6 +15,10 @@ export const redIssueTitle = (tests) => (tests.some((t) => BROWSER_CHECK.test(t)
 export const MAX_COMMITS = 200;
 export const JOB_PROBES = {
   'Doctrine gates': ['pnpm', 'gates'],
+  'Tooling tests (1/4)': ['node', 'tooling/scripts/tooling-tests.mjs', '--shard', '1/4'],
+  'Tooling tests (2/4)': ['node', 'tooling/scripts/tooling-tests.mjs', '--shard', '2/4'],
+  'Tooling tests (3/4)': ['node', 'tooling/scripts/tooling-tests.mjs', '--shard', '3/4'],
+  'Tooling tests (4/4)': ['node', 'tooling/scripts/tooling-tests.mjs', '--shard', '4/4'],
   'Typecheck & build': ['sh', '-c', 'pnpm build && pnpm typecheck'],
 };
 export const RED_LABELS = { untraced: 'main-unknown-red', traced: 'regression' };
