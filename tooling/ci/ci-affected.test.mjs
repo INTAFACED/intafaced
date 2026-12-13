@@ -275,15 +275,12 @@ test('shards: how many test jobs a run takes', () => {
   const holding = (names) => all.filter((_, i) => SHARD_LIST_FOR_TEST[i].names.some((n) => names.includes(n)));
   const wide = shardMatrix({ full: false, affected: true }, [...narrow, '@intafaced/svc-trade']);
   assert(
-    same(wide, holding([...narrow, '@intafaced/svc-trade', '@intafaced/svc-protocol'])),
-    'an affected run that tests a SPLIT package takes the shards holding what it tests and svc-protocol',
+    same(wide, holding([...narrow, '@intafaced/svc-trade'])),
+    'an affected run that tests a SPLIT package takes only the shards holding what it tests',
   );
   assert(wide.length < all.length, 'a wide run of a few packages leaves out the shards that test none of them');
   assert(
-    same(
-      shardMatrix({ full: false, affected: true }, [...narrow, '@intafaced/customer']),
-      holding([...narrow, '@intafaced/customer', '@intafaced/svc-protocol']),
-    ),
+    same(shardMatrix({ full: false, affected: true }, [...narrow, '@intafaced/customer']), holding([...narrow, '@intafaced/customer'])),
     "an affected run that tests the Customer app takes every one of the Customer app's pieces",
   );
   assert(
@@ -305,7 +302,7 @@ test('shards: a wide affected run runs every test of what it tests, on any teste
     for (let k = Math.floor(next() * 9); k > 0; k -= 1) tested.push(names[Math.floor(next() * names.length)]);
     const picked = new Set(shardMatrix({ full: false, affected: true }, tested));
     const ran = SHARD_LIST_FOR_TEST.filter((_, i) => picked.has(`${i + 1}/${SHARD_COUNT}`));
-    for (const name of [...tested, '@intafaced/svc-protocol']) {
+    for (const name of tested) {
       const whole = ran.some((s) => !s.piece && s.names.includes(name));
       const pieces = ran.filter((s) => s.piece && s.names[0] === name).length;
       assert(whole || pieces === SPLIT[name], `${name} runs whole or in all ${SPLIT[name]} pieces (tested ${tested.join(' ')})`);
