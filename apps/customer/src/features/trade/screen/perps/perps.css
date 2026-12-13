@@ -662,8 +662,8 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.5rem;
   }
-  /* A phone draws the app's dock at the foot: the bar stands over it. */
-  @media (max-width: 767px) {
+  /* Below 1024px the APP tab bar floats at the foot (app/shell.css, .app-bare): the bar stands over it. */
+  @media (max-width: 1023.98px) {
     .pd-room > .pd-foot-pair {
       inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem);
     }
@@ -719,7 +719,7 @@
     inset-block-end: env(safe-area-inset-bottom, 0rem);
     z-index: 1;
   }
-  @media (max-width: 767px) {
+  @media (max-width: 1023.98px) {
     .pd-phone-part [data-type='order-entry'] .xd-ticket-go {
       inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem));
     }

@@ -34,7 +34,7 @@
   --app-hit: 44px; /* the smallest thing a thumb is asked to press */
   --app-focus-ring: 2px solid var(--app-focus); /* one focus ring everywhere */
   --app-focus-gap: 2px; /* the ring's gap */
-  --app-r-action: 0.428571429rem; /* action keys, as the desk builds them */
+  --app-r-action: 6px; /* action keys, as the desk builds them, in px: the app root is 14px, so a rem here draws wrong */
 
   --app-glow: color-mix(in srgb, var(--app-key) 12%, var(--app-page)); /* the page's one light from above */
   --app-glow-reach: 280px; /* how far down the glow fades */
