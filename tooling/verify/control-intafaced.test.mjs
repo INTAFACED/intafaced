@@ -13,7 +13,7 @@ import {
   deriveCheckoutEndpoints,
   detectCheckout,
 } from './checkout-context.mjs';
-import { evaluateScreenHealth, parseCliArgs } from './control-intafaced.mjs';
+import { chromeArgs, evaluateScreenHealth, parseCliArgs } from './control-intafaced.mjs';
 import { BETA_36_SCREENS, buildFeatureMapData, checkFeatureMap, writeFeatureMap } from './generate-feature-map.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -110,6 +110,15 @@ test('evaluateScreenHealth flags real UI crashes, invalid values, and overflow w
     uncaughtExceptions: ['TypeError: cannot read property'],
   });
   assert.equal(bad.length, 4);
+});
+
+// Catches: Chrome dying at start on the linux box (kernel.apparmor_restrict_unprivileged_userns=1: "FATAL credentials.cc:131
+// Permission denied"), so the CDP port never opens and no screen is driven (project-state#4861).
+test('chromeArgs runs Chrome without its own sandbox on linux only, as Playwright does', () => {
+  const endpoints = { cdpPort: 9460, userDataDir: '/tmp/p' };
+  const viewport = { width: 390, height: 844 };
+  assert.ok(chromeArgs({ endpoints, viewport, baseUrl: 'http://x', platform: 'linux' }).includes('--no-sandbox'));
+  assert.ok(!chromeArgs({ endpoints, viewport, baseUrl: 'http://x', platform: 'darwin' }).includes('--no-sandbox'));
 });
 
 // Catches: a newly added beta route or launch journey drifting out of the living Feature Map, or generated feature files breaking the 4-H2 entry contract.

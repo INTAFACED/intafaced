@@ -474,6 +474,24 @@ function emit(payload, flags, humanFormatter) {
   }
 }
 
+// External: Chrome's own sandbox dies at start (FATAL credentials.cc:131 Permission denied) where Ubuntu restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns=1); Playwright's chromium.launch passes --no-sandbox as well.
+export function chromeArgs({ endpoints, viewport, headed, baseUrl, platform = process.platform }) {
+  return [
+    `--remote-debugging-port=${endpoints.cdpPort}`,
+    '--remote-debugging-address=127.0.0.1',
+    `--user-data-dir=${endpoints.userDataDir}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-networking',
+    '--disable-default-apps',
+    '--disable-sync',
+    `--window-size=${viewport.width},${viewport.height}`,
+    ...(platform === 'linux' ? ['--no-sandbox'] : []),
+    ...(headed ? [] : ['--headless=new']),
+    baseUrl,
+  ];
+}
+
 async function cmdLaunch(endpoints, stack, flags) {
   assertHeadlessBrowserAllowed({ headed: Boolean(flags.headed) });
   const existing = readJsonFile(endpoints.sessionFile, null);
@@ -505,20 +523,11 @@ async function cmdLaunch(endpoints, stack, flags) {
   }
 
   const chromeBin = resolveChromiumBinary(endpoints.root);
-  const chromeArgs = [
-    `--remote-debugging-port=${endpoints.cdpPort}`,
-    '--remote-debugging-address=127.0.0.1',
-    `--user-data-dir=${endpoints.userDataDir}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-background-networking',
-    '--disable-default-apps',
-    '--disable-sync',
-    `--window-size=${viewport.width},${viewport.height}`,
-    ...(flags.headed ? [] : ['--headless=new']),
-    baseUrl,
-  ];
-  const browser = spawn(chromeBin, chromeArgs, { cwd: endpoints.root, detached: true, stdio: 'ignore' });
+  const browser = spawn(chromeBin, chromeArgs({ endpoints, viewport, headed: flags.headed, baseUrl }), {
+    cwd: endpoints.root,
+    detached: true,
+    stdio: 'ignore',
+  });
   browser.unref();
   let collector = null;
   try {
