@@ -779,7 +779,7 @@ test(`${J} #5 jumps to a date on the launch model and sees it, or is told there 
   // Two years back: the chart reads back to the venue's first candle and says there is no data that far back, naming it.
   await go(Date.now() - 730 * 86_400_000);
   await expect(note).toContainText('There’s no data that far back', { timeout: 30_000 });
-  await expect(note).toContainText(String(new Date(earliest).getFullYear()));
+  await expect(note).toContainText(`no candles before ${await shownStamp(page, earliest)}.`);
   await expect.poll(async () => Number(await host.getAttribute('data-first')), { timeout: 30_000 }).toBe(earliest);
   // Two hours before the venue's first trade: no data that far back either, and nothing older is drawn. Closing Go to date
   // first clears the last answer, so the note read is this date's own.

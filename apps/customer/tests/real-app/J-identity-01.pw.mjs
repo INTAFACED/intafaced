@@ -785,7 +785,9 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   const deadPage = async (why, token) => {
     await expect(page.getByRole('heading', { name: 'This link doesn’t work', exact: true })).toBeVisible();
     await expect(page.getByRole('alert')).toContainText(why);
-    await expect(page.getByRole('alert')).toContainText(/Confirm your email · sent \d/);
+    await expect(page.getByRole('alert')).toContainText(
+      /Confirm your email · sent (?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2}/,
+    );
     await expect(page.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('href', '/uc/account');
     await expect(page.locator('[data-room="get-back-in"]')).not.toContainText(/auth\.|email_confirm|\b(400|404|409|410|500)\b/);
     await expect(page.locator('[lang="zxx"]')).toHaveCount(0);
