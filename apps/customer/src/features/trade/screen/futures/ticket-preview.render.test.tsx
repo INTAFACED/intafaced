@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -88,7 +89,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ActionLimitWarning: () => null,
 }));
 const quietApi = { call: () => new Promise(() => {}) };
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: quietApi, userId: 'u1' }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -163,11 +163,13 @@ function render() {
   const mounted = root;
   act(() =>
     mounted.render(
-      <VenueFuturesDesk
-        mode={{ mode: 'on', status: { ...STATUS, builder: world.builder }, reload: vi.fn() }}
-        symbol="BTC-PERP"
-        frame={flatFrame}
-      />,
+      <TestSessionProvider value={{ api: quietApi, userId: 'u1' }}>
+        <VenueFuturesDesk
+          mode={{ mode: 'on', status: { ...STATUS, builder: world.builder }, reload: vi.fn() }}
+          symbol="BTC-PERP"
+          frame={flatFrame}
+        />
+      </TestSessionProvider>,
     ),
   );
 }
@@ -187,24 +189,26 @@ function renderFramed() {
   const mounted = root;
   act(() =>
     mounted.render(
-      <VenueFuturesDesk
-        mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-        symbol="BTC-PERP"
-        frame={(parts) => (
-          <>
-            {parts.ticket}
-            <button
-              type="button"
-              data-testid="ladder-ask"
-              onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
-            />
-            <button type="button" data-testid="ladder-short" onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })} />
-            <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
-            <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
-            <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
-          </>
-        )}
-      />,
+      <TestSessionProvider value={{ api: quietApi, userId: 'u1' }}>
+        <VenueFuturesDesk
+          mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+          symbol="BTC-PERP"
+          frame={(parts) => (
+            <>
+              {parts.ticket}
+              <button
+                type="button"
+                data-testid="ladder-ask"
+                onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
+              />
+              <button type="button" data-testid="ladder-short" onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })} />
+              <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
+              <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
+              <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
+            </>
+          )}
+        />
+      </TestSessionProvider>,
     ),
   );
 }

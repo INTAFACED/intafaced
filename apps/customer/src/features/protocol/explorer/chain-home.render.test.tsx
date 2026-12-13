@@ -20,8 +20,8 @@ const query = vi.fn((_module: string, procedure: string, input: { hash?: string;
 const call = vi.fn((record: { module: string; path: string }, input: { hash?: string; symbol?: string }) =>
   query(record.module, record.path, input),
 );
-vi.mock('../../session/session', () => ({ useApi: () => ({ query, call }) }));
 import { ChainHome } from './ChainHome';
+import { TestSessionProvider } from '../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const A = `0x${'a'.repeat(64)}`;
@@ -52,7 +52,13 @@ beforeEach(async () => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root.render(<ChainHome chain={{ status: 'ready', chainId: 84532 }} />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ api: { query, call } }}>
+        <ChainHome chain={{ status: 'ready', chainId: 84532 }} />
+      </TestSessionProvider>,
+    ),
+  );
 });
 afterEach(() => {
   act(() => root.unmount());

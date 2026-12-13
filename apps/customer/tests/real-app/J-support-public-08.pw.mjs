@@ -167,7 +167,10 @@ test(`${J} #5 /app with nothing set: the honest state, no store link and no vers
   const page = await visitor(browser);
   await page.goto('/app');
   const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Get the app' })).toBeVisible();
+  // /app opens Help at its Get the app part, in place: the address stays /app.
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(main.getByRole('heading', { level: 1, name: 'How can we help?', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2, name: 'Get the app', exact: true })).toBeVisible();
   await expect(main.getByRole('heading', { name: 'There is no store app' })).toBeVisible();
   await expect(main.locator('a[href*="apps.apple.com"], a[href*="play.google.com"]')).toHaveCount(0);
   await expect(main.getByText(/\bv?\d+\.\d+\.\d+\b/)).toHaveCount(0);
