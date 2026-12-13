@@ -1,7 +1,1 @@
-{
-  "apps/admin/src/lib/founder-page.ts": 1,
-  "apps/customer/src/features/protocol/post-quantum/PqTrading.tsx": 1,
-  "apps/customer/src/features/session/session-restore.ts": 1,
-  "packages/venue-hyperliquid/src/budget.ts": 1,
-  "services/svc-trade/src/futures/reverse.ts": 1
-}
+{}

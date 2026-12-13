@@ -37,15 +37,18 @@ const signAs = async (key: PqLiveKey, prepared: TradingPrepared['prepared']): Pr
 };
 
 const LISTED_WITHIN_MS = 20_000;
+const LISTED_POLL_MS = 1_000;
+const MAX_LISTED_ATTEMPTS = Math.ceil(LISTED_WITHIN_MS / LISTED_POLL_MS) + 2;
 
 async function listedBy(read: () => Promise<ApiResult<{ value: readonly { address: string }[] }>>, key: string): Promise<boolean> {
   const until = Date.now() + LISTED_WITHIN_MS;
-  for (;;) {
+  for (let attempt = 0; attempt < MAX_LISTED_ATTEMPTS; attempt += 1) {
     const listed = await read();
     if (listed.ok && listed.data.value.some((a) => a.address.toLowerCase() === key)) return true;
     if (Date.now() > until) return false;
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await new Promise((resolve) => setTimeout(resolve, LISTED_POLL_MS));
   }
+  return false;
 }
 
 const statusOf = (raw: string): Placed['status'] => (raw === 'open' || raw === 'resting' || raw === 'accepted' ? 'resting' : raw);

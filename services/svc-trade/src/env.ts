@@ -31,6 +31,14 @@ const schema = serviceEnvSchema
       /** External: Hyperliquid's test network limits reads to 1200 weight a minute per IP. */
       TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: z.string().default(''),
       TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
+      /** NO DEFAULT trade.wallet_watch_unset */
+      TRADE_WALLET_WATCH_RPC_URL: z.string().default(''),
+      /** NO DEFAULT trade.wallet_watch_unset */
+      TRADE_WALLET_WATCH_CHAIN_ID: z.string().default(''),
+      /** NO DEFAULT trade.wallet_watch_unset */
+      TRADE_WALLET_WATCH_TOKENS: z.string().default(''),
+      /** NO DEFAULT trade.wallet_watch_unset */
+      TRADE_WALLET_WATCH_CONFIRMATIONS: z.string().default(''),
       /** NO DEFAULT trade.margin_use_levels_unset */
       TRADE_MARGIN_USE_WARN_LEVELS: z.string().default(''),
       /** NO DEFAULT agents.order_bound_unset */

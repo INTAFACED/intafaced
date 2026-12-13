@@ -31,8 +31,8 @@ export function parseKycCapabilitiesByLevel(raw: string | undefined): KycCapabil
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    throw new Error(`${setting} must be a JSON object of level -> capabilities`);
+  } catch (cause) {
+    throw new Error(`${setting} must be a JSON object of level -> capabilities`, { cause });
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length === 0)
     throw new Error(`${setting} must map at least one level`);

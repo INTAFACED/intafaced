@@ -204,8 +204,8 @@ export function assertHttpsWebhookUrl(url: string): void {
   let parsed: URL;
   try {
     parsed = new URL(url);
-  } catch {
-    throw new Error(`pay.plugins: webhook url must be a valid https URL, got ${JSON.stringify(url)}`);
+  } catch (cause) {
+    throw new Error(`pay.plugins: webhook url must be a valid https URL, got ${JSON.stringify(url)}`, { cause });
   }
   if (parsed.protocol !== 'https:') {
     throw new Error(`pay.plugins: webhook url must be https, got ${JSON.stringify(url)}`);

@@ -75,8 +75,8 @@ export function parseKycDocumentTypes(raw: string | undefined): KycDocumentTypeL
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    throw new Error(`${setting} must be JSON: {"<country>": [{"type", "label", "originalRequired"}]}`);
+  } catch (cause) {
+    throw new Error(`${setting} must be JSON: {"<country>": [{"type", "label", "originalRequired"}]}`, { cause });
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`${setting} must be a JSON object`);
   const out = new Map<string, KycDocumentTypes['types']>();

@@ -190,8 +190,8 @@ const sql = postgres(env.DATABASE_URL, {
   onnotice: () => undefined,
 });
 
-await sql`SELECT 1 FROM pay.merchants LIMIT 1`.catch(() => {
-  throw new Error('pay schema is missing — run migrations before starting svc-pay');
+await sql`SELECT 1 FROM pay.merchants LIMIT 1`.catch((cause) => {
+  throw new Error('pay schema is missing — run migrations before starting svc-pay', { cause });
 });
 
 const s2s = s2sFromEnv(env, 'svc-pay');

@@ -1,11 +1,5 @@
 {
-  "apps/customer/src/features/charts/screen/studies/PaneLabels.tsx": 1,
-  "apps/customer/src/features/trade/screen/futures/ExitLines.tsx": 1,
-  "apps/customer/src/features/trade/screen/perps/frame/LayoutTabs.tsx": 2,
-  "apps/customer/src/features/trade/screen/perps/frame/frame-fit.ts": 2,
-  "apps/customer/src/shared/chart-overlay.ts": 1,
-  "apps/customer/src/shared/outside.ts": 2,
-  "apps/customer/src/shared/use-overflows.ts": 1,
+  "apps/customer/src/shared/outside.ts": 1,
   "apps/invitation/src/components/living-backdrop.tsx": 1,
   "packages/ui/src/a11y/focus.ts": 1
 }

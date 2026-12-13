@@ -84,14 +84,20 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
+export function observeResize(targets: Element | readonly Element[], onResize: () => void): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => {};
+  const observer = new ResizeObserver(() => onResize());
+  const list = Array.isArray(targets) ? targets : [targets];
+  for (const target of list) observer.observe(target);
+  return () => observer.disconnect();
+}
+
 export function useResizeObserver(ref: RefObject<Element | null>, onResize: () => void): void {
   const latest = useLatest(onResize);
   useEffect(() => {
     const node = ref.current;
-    if (!node || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => latest.current());
-    observer.observe(node);
-    return () => observer.disconnect();
+    if (!node) return;
+    return observeResize(node, () => latest.current());
   }, [ref, latest]);
 }
 
@@ -109,9 +115,7 @@ export function useContainerQueryWidth(from: Element | null, containerName: stri
       setWidth(container.getBoundingClientRect().width - padding - border);
     };
     read();
-    const watch = new ResizeObserver(read);
-    watch.observe(container);
-    return () => watch.disconnect();
+    return observeResize(container, read);
   }, [from, containerName]);
   return width;
 }
