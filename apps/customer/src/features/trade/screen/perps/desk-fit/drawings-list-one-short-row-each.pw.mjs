@@ -49,7 +49,9 @@ test('desk at 1440x900: each drawing is one short row with its keys, and its tim
   expect(await menuEnd()).toBe(end);
 
   await expect(rows.first().getByTestId('drawing-points')).toBeVisible();
-  await expect(rows.first().getByTestId('drawing-points')).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} GMT\+8 · /);
+  await expect(rows.first().getByTestId('drawing-points')).toHaveText(
+    /^(?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2} · /,
+  );
   await rows.first().scrollIntoViewIfNeeded();
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/drawings-list-1440.png` });
   await rows
