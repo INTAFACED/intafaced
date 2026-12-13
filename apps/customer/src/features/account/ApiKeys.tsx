@@ -410,9 +410,9 @@ export function ApiKeys({ part }: { part?: ApiKeysPart } = {}) {
                           <td>
                             {!key.revoked && (
                               <span className="app-keys__acts">
-                                <a className="app-door" href={`/uc/safe/api-keys/${key.id}`}>
+                                <Key variant="quiet" href={`/uc/safe/api-keys/${key.id}`}>
                                   {t('rotate')}
-                                </a>
+                                </Key>
                                 <Key
                                   variant="quiet"
                                   aria-disabled={sheet !== null || undefined}
