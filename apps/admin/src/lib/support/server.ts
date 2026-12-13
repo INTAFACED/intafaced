@@ -487,6 +487,7 @@ export async function runSupportAction(ctx: FounderCallContext, request: Support
     case 'signature_set':
       return founderRecordCall(ctx, SUPPORT_DESK_SIGNATURE_SET, {
         signature: request.signature,
+        publicName: request.publicName,
         expectedRevision: request.expectedRevision,
       });
     case 'kb_unpublish':
