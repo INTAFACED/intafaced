@@ -1,8 +1,8 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { FounderAuthority } from '../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../namespaces/founder-procedure.js';
+import { founderProcedure } from '../namespaces/founder-procedure.js';
 import type { MessageCipher } from './cipher.js';
 import { travelRuleToTrpcError } from './errors.js';
 import {
@@ -23,6 +23,7 @@ import {
   waitLimitsViewSchema,
 } from './schemas.js';
 import { TravelRuleService, type TravelRuleProvider } from './service.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
 export type TravelRuleMountDeps = Omit<TravelRuleRouterDeps, 'founderAuthority'>;
 
@@ -34,29 +35,23 @@ export interface TravelRuleRouterDeps {
   readonly now?: () => Date;
 }
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+const wrap = makeTrpcWrap(travelRuleToTrpcError);
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw travelRuleToTrpcError(error);
-  }
-}
+const inlineSchema1 = z.object({}).strict();
+const inlineSchema2 = z.array(ruleViewSchema);
+const inlineSchema3 = z.object({ withdrawalId: z.string().guid() }).strict();
+const inlineSchema4 = z.array(transferDetailSchema);
+const inlineSchema5 = z.array(transferViewSchema);
 
 export function createTravelRuleRouter(deps: TravelRuleRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new TravelRuleService({ sql: deps.sql, cipher: deps.cipher, provider: deps.provider, now: deps.now });
-  const none = z.object({}).strict();
+  const none = inlineSchema1;
   return router({
     rules: router({
       list: founder
         .input(none)
-        .output(z.array(ruleViewSchema))
+        .output(inlineSchema2)
         .query(() => wrap(() => service.listRules())),
       set: founder
         .input(setRuleInputSchema)
@@ -87,12 +82,12 @@ export function createTravelRuleRouter(deps: TravelRuleRouterDeps) {
         .output(transferDetailSchema)
         .query(({ input }) => wrap(() => service.get(input.transferId))),
       listByWithdrawal: founder
-        .input(z.object({ withdrawalId: z.string().guid() }).strict())
-        .output(z.array(transferDetailSchema))
+        .input(inlineSchema3)
+        .output(inlineSchema4)
         .query(({ input }) => wrap(() => service.listByWithdrawal(input.withdrawalId))),
       list: founder
         .input(listInputSchema)
-        .output(z.array(transferViewSchema))
+        .output(inlineSchema5)
         .query(({ input }) => wrap(() => service.list(input))),
       mark: founder
         .input(markInputSchema)

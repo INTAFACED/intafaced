@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SocialAccountPage, SocialPanel } from './DeskSocial';
+import { TestSessionProvider } from '../../../session';
 
 type Reply = { ok: true; data: unknown } | { ok: false; reason: string; message: string; status?: number; code?: string };
 
@@ -47,9 +48,6 @@ const call = vi.fn(async (record: { name: string }, input: Record<string, unknow
   throw new Error(`unexpected call ${record.name}`);
 });
 
-vi.mock('../../../session', () => ({ useSession: () => ({ api: { call }, userId }) }));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: { call }, userId }) }));
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
@@ -62,7 +60,13 @@ const settle = () =>
   });
 
 async function draw(node: React.ReactNode) {
-  act(() => root.render(<div data-palette="lime-a">{node}</div>));
+  act(() =>
+    root.render(
+      <TestSessionProvider value={{ api: { call }, userId }}>
+        <div data-palette="lime-a">{node}</div>
+      </TestSessionProvider>,
+    ),
+  );
   await settle();
   await settle();
 }

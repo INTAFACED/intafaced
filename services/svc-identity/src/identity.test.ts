@@ -10,6 +10,7 @@ import { checkAccess, screeningFailClosedFromEnv, UNSET_SCREENING_LIST } from '@
 import { createHash, generateKeyPairSync, randomBytes, sign as cryptoSign, type KeyObject } from 'node:crypto';
 import { createTestDb } from './fixture-truncate.testkit.js';
 import { AuthService, AuthError } from './auth/auth-service.js';
+import { TRADING_CHECKS_REVIEWER } from './kyc/trading-checks.js';
 import { bindApiKeyOriginAllowlist } from './auth/auth-service-origin.js';
 import { mintApiKeyWithOriginAllowlist } from './auth/mint-api-key-origin.js';
 import { bindApiKeyProductScope, installApiKeyProductExchange, requestProductAls } from './auth/auth-service-product.js';
@@ -1693,8 +1694,18 @@ if (!available) {
           userId: session.userId,
           status: 'active',
           kycTier: 'none',
+          tradingCleared: false,
           archived: false,
         });
+      });
+
+      // Catches: account state dropping the trading-checks clearance, so every engine order for that person is refused at tier none; the field is optional on the wire.
+      it('reports a person cleared by the trading checks alone, so an engine trading for them trades at basic (#15697)', async () => {
+        const session = await register();
+        await db.sql`
+          INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_by, reviewed_at)
+          VALUES (${session.userId}, 'basic', 'DE', 'approved', ${TRADING_CHECKS_REVIEWER}, now())`;
+        expect(await auth.accountState(session.userId)).toMatchObject({ kycTier: 'none', tradingCleared: true });
       });
 
       it('reports a freeze — the fact a desk exists to be able to see', async () => {
@@ -1715,10 +1726,10 @@ if (!available) {
         expect(await auth.accountState(session.userId)).toMatchObject({ kycTier: 'basic' });
       });
 
-      it('carries no balance, no document and no name — four keys and no more', async () => {
+      it('carries no balance, no document and no name — five keys and no more', async () => {
         const session = await register();
         const state = await auth.accountState(session.userId);
-        expect(Object.keys(state!).sort()).toEqual(['archived', 'kycTier', 'status', 'userId']);
+        expect(Object.keys(state!).sort()).toEqual(['archived', 'kycTier', 'status', 'tradingCleared', 'userId']);
       });
 
       it('a closed account reads as closed, not as missing', async () => {

@@ -43,10 +43,9 @@ function rest(path: string): Promise<unknown> {
   }
   return Promise.resolve(refused);
 }
-vi.mock('../../session/session', () => ({ useSession: () => ({ userId: USER, api: { rest, call: () => Promise.resolve(refused) } }) }));
-
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
+import { TestSessionProvider } from '../../session';
 
 const STATUS = {
   enabled: true,
@@ -81,9 +80,11 @@ async function show() {
   const mounted = root;
   await act(async () =>
     mounted.render(
-      <DeskSessionProvider owner={OWNER} status={STATUS as never}>
-        <DeskSessionLine />
-      </DeskSessionProvider>,
+      <TestSessionProvider value={{ userId: USER, api: { rest, call: () => Promise.resolve(refused) } }}>
+        <DeskSessionProvider owner={OWNER} status={STATUS as never}>
+          <DeskSessionLine />
+        </DeskSessionProvider>
+      </TestSessionProvider>,
     ),
   );
   await vi.waitFor(() => expect(host.querySelector('[data-testid="venue-session-start"]')).not.toBeNull());

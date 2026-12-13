@@ -84,6 +84,8 @@ function settingsBook(book: PublicSettingsBook | undefined): PublicSettingsBook 
 const storageRefusal: RefusalOf = (err) =>
   err instanceof TRPCError && err.message === 'ops.crm.storage_unconfigured' ? { code: err.message, error: err } : undefined;
 
+const inlineSchema1 = z.object({ status: z.literal('disabled'), reason: z.literal('api_access_unavailable') });
+
 export function createOutreachRouter(crm: OutreachCrm, authority: FounderAuthority, publicSettings?: PublicSettingsBook) {
   const staffRead = scopedProcedure('ops:read').use(async ({ ctx, next }) =>
     mapped(async () => {
@@ -461,9 +463,7 @@ export function createOutreachRouter(crm: OutreachCrm, authority: FounderAuthori
       .input(crmDocumentProviderReadInputSchema)
       .output(crmDocumentProviderReadResultSchema)
       .query(({ input }) => papermarkFreeAdapter.readViews(input)),
-    engagement: staffRead
-      .output(z.object({ status: z.literal('disabled'), reason: z.literal('api_access_unavailable') }))
-      .query(() => ({ status: 'disabled' as const, reason: 'api_access_unavailable' as const })),
+    engagement: staffRead.output(inlineSchema1).query(() => ({ status: 'disabled' as const, reason: 'api_access_unavailable' as const })),
     publicSettings: mountRecord(OPS_OUTREACH_PUBLIC_SETTINGS, () => mapped(() => settingsBook(publicSettings).get()), storageRefusal),
     setPublicSettings: staffWrite
       .input(outreachPublicSettingsSetInputSchema)

@@ -133,6 +133,9 @@ async function readWrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+const inlineSchema1 = z.object({}).strict();
+const inlineSchema2 = z.object({}).strict();
+
 export function createFounderAdminRouter(founderAuthority: FounderAuthority, mounts: FounderAdminMounts = {}) {
   const {
     metrics,
@@ -308,7 +311,7 @@ export function createFounderAdminRouter(founderAuthority: FounderAuthority, mou
         }),
         holds: router({
           sweep: founder
-            .input(z.object({}).strict())
+            .input(inlineSchema1)
             .output(conversionHoldSweepResultSchema)
             .mutation(async ({ ctx }) => {
               if (!conversion) return notBuilt('founderAdmin.conversion.holds.sweep');
@@ -343,7 +346,7 @@ export function createFounderAdminRouter(founderAuthority: FounderAuthority, mou
               }
             }),
           sweep: founder
-            .input(z.object({}).strict())
+            .input(inlineSchema2)
             .output(conversionLateFillSweepResultSchema)
             .mutation(async ({ ctx }) => {
               if (!conversion) return notBuilt('founderAdmin.conversion.lateFill.sweep');

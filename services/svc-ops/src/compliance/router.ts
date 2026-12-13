@@ -55,11 +55,11 @@ function complianceError(err: unknown): never {
 }
 
 const encodeCursor = (c: CaseCursor) => Buffer.from(JSON.stringify(c), 'utf8').toString('base64url');
+const inlineSchema1 = z.object({ createdAt: z.string().datetime({ offset: true }), id: z.string() });
+
 function decodeCursor(raw: string): CaseCursor {
   try {
-    return z
-      .object({ createdAt: z.string().datetime({ offset: true }), id: z.string() })
-      .parse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
+    return inlineSchema1.parse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
   } catch {
     throw new TRPCError({ code: 'BAD_REQUEST', message: 'cursor is not one this list returned' });
   }
@@ -80,6 +80,8 @@ const openInputSchema = z.object({
   tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   openedAt: z.string().datetime({ offset: true }).optional(),
 });
+
+const inlineSchema2 = z.object({ case: complianceCaseSchema, created: z.boolean() });
 
 export function createComplianceRouter(store: ComplianceStore | undefined, now: () => string) {
   const need = (): ComplianceStore => {
@@ -234,7 +236,7 @@ export function createComplianceRouter(store: ComplianceStore | undefined, now: 
 
     open: reader
       .input(openInputSchema)
-      .output(z.object({ case: complianceCaseSchema, created: z.boolean() }))
+      .output(inlineSchema2)
       .mutation(({ input, ctx }) =>
         guarded(async () => {
           const s = need();

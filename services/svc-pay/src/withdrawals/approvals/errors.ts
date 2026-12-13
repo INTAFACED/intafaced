@@ -1,22 +1,7 @@
-import { TRPCError } from '@intafaced/contracts/trpc';
+import type { TRPCError } from '@intafaced/contracts/trpc';
+import { mapPayDomainError, PayDetailedDomainError } from '../../namespaces/trpc-domain-error.js';
 
-export type WithdrawalApprovalErrorCode =
-  | 'withdrawal_approval.policy_unset'
-  | 'withdrawal_approval.not_required'
-  | 'withdrawal_approval.required'
-  | 'withdrawal_approval.conflict'
-  | 'withdrawal_approval.not_found'
-  | 'withdrawal_approval.not_pending'
-  | 'withdrawal_approval.expired'
-  | 'withdrawal_approval.initiator_cannot_approve'
-  | 'withdrawal_approval.approver_not_eligible'
-  | 'withdrawal_approval.eligibility_unavailable'
-  | 'withdrawal_approval.eligibility_unwired'
-  | 'withdrawal_approval.list_limit_unset'
-  | 'withdrawal_approval.amount_invalid'
-  | 'withdrawal_approval.insufficient_funds';
-
-const KIND: Record<WithdrawalApprovalErrorCode, TRPCError['code']> = {
+const KIND = {
   'withdrawal_approval.policy_unset': 'PRECONDITION_FAILED',
   'withdrawal_approval.not_required': 'PRECONDITION_FAILED',
   'withdrawal_approval.required': 'PRECONDITION_FAILED',
@@ -31,23 +16,8 @@ const KIND: Record<WithdrawalApprovalErrorCode, TRPCError['code']> = {
   'withdrawal_approval.list_limit_unset': 'BAD_REQUEST',
   'withdrawal_approval.amount_invalid': 'BAD_REQUEST',
   'withdrawal_approval.insufficient_funds': 'PRECONDITION_FAILED',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-export class WithdrawalApprovalError extends Error {
-  constructor(
-    readonly code: WithdrawalApprovalErrorCode,
-    message: string,
-    readonly detail: Record<string, unknown> = {},
-  ) {
-    super(message);
-    this.name = 'WithdrawalApprovalError';
-  }
-}
-
-export function withdrawalApprovalToTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof WithdrawalApprovalError) {
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}`, cause: error });
-  }
-  return error;
-}
+export type WithdrawalApprovalErrorCode = keyof typeof KIND;
+export class WithdrawalApprovalError extends PayDetailedDomainError<WithdrawalApprovalErrorCode> {}
+export const withdrawalApprovalToTrpcError = mapPayDomainError(WithdrawalApprovalError, KIND);

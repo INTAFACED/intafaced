@@ -86,6 +86,7 @@ test('classify: a lint rule or a baseline file runs only the product tests that 
     },
     { files: ['tooling/lint/oxlint-plugin-garden/copy-rules.js'], edges: lintRead, expected: { full: false, affected: true } },
     { files: ['tooling/lint/oxlint-plugin-garden/copy-rules.js'], edges: {}, expected: none },
+    { files: ['tooling/lint/oxlint-plugin-garden/legacy-inline-schema-compile-allowlist.json'], edges: lintRead, expected: none },
     { files: ['tooling/ci/conflict-keys.mjs'], edges: {}, expected: { full: true, affected: false } },
     { files: ['tooling/ci/conflict-keys-baseline.json', 'tooling/ci/gates.mjs'], edges: {}, expected: { full: true, affected: false } },
     { files: ['tooling/ci/nested/x-baseline.json'], edges: {}, expected: { full: true, affected: false } },
