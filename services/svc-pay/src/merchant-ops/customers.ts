@@ -262,8 +262,8 @@ function customerRange(from: string, to: string) {
 function customerCursor(raw: string) {
   try {
     return decodeSeriesCursor(raw);
-  } catch {
-    throw new MerchantOpsError('pay.cursor_invalid', 'bad_request');
+  } catch (cause) {
+    throw new MerchantOpsError('pay.cursor_invalid', 'bad_request', { cause });
   }
 }
 

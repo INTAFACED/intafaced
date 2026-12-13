@@ -32,8 +32,8 @@ export function readExtendedPublicKey(raw: string): HDKey {
   let key: HDKey;
   try {
     key = HDKey.fromExtendedKey(text);
-  } catch {
-    throw new MerchantOpsError('pay.receiving_wallet_invalid', 'bad_request');
+  } catch (cause) {
+    throw new MerchantOpsError('pay.receiving_wallet_invalid', 'bad_request', { cause });
   }
   if (key.privateKey) throw new MerchantOpsError('pay.receiving_wallet_private_key', 'bad_request');
   if (!key.publicKey) throw new MerchantOpsError('pay.receiving_wallet_invalid', 'bad_request');

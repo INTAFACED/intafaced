@@ -144,8 +144,8 @@ function parseListingAmount(value: string, label: string): Amount {
     const parsed = parseAmount(value);
     if (parsed < 0n) throw new Error('negative');
     return parsed;
-  } catch {
-    throw new TradeOpsError('listing_terms_invalid', `${label} must be an exact unsigned decimal string`);
+  } catch (cause) {
+    throw new TradeOpsError('listing_terms_invalid', `${label} must be an exact unsigned decimal string`, { cause });
   }
 }
 
@@ -617,8 +617,8 @@ function validateFlatFundingRate(value: string | null): string | null {
   }
   try {
     return formatAmount(parseAmount(trimmed));
-  } catch {
-    throw new TradeOpsError('premarket_param_invalid', 'flatFundingRate does not fit the ledger decimal range');
+  } catch (cause) {
+    throw new TradeOpsError('premarket_param_invalid', 'flatFundingRate does not fit the ledger decimal range', { cause });
   }
 }
 
