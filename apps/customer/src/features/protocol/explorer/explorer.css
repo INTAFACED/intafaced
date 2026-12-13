@@ -10,7 +10,7 @@
   gap: var(--if-space-2);
 }
 .protocol-room .explorer-search input {
-  flex: 1 1 18rem;
+  flex: 1 1 15.75rem;
   min-inline-size: 0;
 }
 .protocol-room .explorer-results,

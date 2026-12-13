@@ -32,7 +32,7 @@
 }
 .trade-modes a[aria-current] {
   color: var(--lit-text-1);
-  border-block-end: 0.1429rem solid var(--lit-text-1);
+  border-block-end: 0.125rem solid var(--lit-text-1);
 }
 .trade-simulation {
   display: flex;
@@ -100,7 +100,7 @@
   min-height: 32px;
   margin-left: auto;
   padding: 3px var(--if-space-1-5);
-  font-size: 1.2143rem;
+  font-size: 1.0625rem;
 }
 .trade-chart-toolbar .trade-inline {
   gap: 5px;
@@ -286,7 +286,7 @@
 }
 .trade-root .tabs button.selected {
   color: var(--lit-text-1);
-  border-block-end: 0.1429rem solid var(--lit-text-1);
+  border-block-end: 0.125rem solid var(--lit-text-1);
 }
 .trade-ticket-body {
   min-height: 508px;
@@ -631,8 +631,8 @@
 }
 [data-zoned-source] {
   overflow-wrap: anywhere;
-  font-size: 0.9286rem;
-  line-height: 1.4286rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 .trade-secondary-view {
   display: flex;
@@ -677,11 +677,11 @@
   margin: var(--if-space-4);
   padding: var(--if-space-4);
   border: 1px solid var(--lit-line-strong);
-  border-radius: 0.5714rem;
+  border-radius: 0.5rem;
   background: var(--lit-solid-bg);
   overflow-wrap: anywhere;
   font-size: var(--lit-type-label-size);
-  line-height: 1.4286rem;
+  line-height: 1.25rem;
 }
 .trade-holding-close > strong {
   font-size: 26px;

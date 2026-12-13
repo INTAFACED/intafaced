@@ -13,11 +13,12 @@
   color: var(--lit-text-1);
   background: var(--lit-page);
   color-scheme: dark;
-  /* The rem every size in the app is written in: 14px. Text's own size is the body's. */
-  font-size: 0.875rem;
+  /* The rem every size in the app is written in is the browser's 16px, as the drawings and @media rules read it (issue
+     15594). Text's own size is the body's. */
+  font-size: 100%;
   line-height: 1.5;
   /* The older Page's width and gutter, named once: the shell's note above a blocked room takes them too (issue 13728). */
-  --page-max: 88rem;
+  --page-max: 77rem;
   --page-gutter: var(--if-space-12);
 }
 :where(.legacy-room, .public-shell),
@@ -104,7 +105,7 @@ body {
 .text-link {
   color: var(--lit-accent-text);
   text-decoration: underline;
-  text-underline-offset: 0.2rem;
+  text-underline-offset: 0.171875rem;
 }
 .negative {
   color: var(--lit-down-text);
@@ -170,7 +171,7 @@ body {
 }
 .page-heading p {
   margin-block-start: var(--if-space-2);
-  max-inline-size: 48rem;
+  max-inline-size: 42rem;
 }
 .page-heading .eyebrow {
   margin: 0 0 var(--if-space-2);
@@ -182,7 +183,7 @@ body {
 }
 .split {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(20rem, 1fr);
+  grid-template-columns: minmax(0, 1.8fr) minmax(17.5rem, 1fr);
   gap: var(--lit-gap-section);
 }
 .stack {
@@ -236,8 +237,8 @@ body {
   color: var(--lit-text-1);
 }
 .loading-dot {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
   background: var(--lit-accent);
   border-radius: 50%;
   animation: breathe 1.3s var(--lit-ease) infinite;
@@ -314,7 +315,7 @@ body {
 }
 /* The shared dialog (ui.tsx) is the kit's lt-dialog: it keeps clear of the screen's edges and scrolls inside itself. */
 .lt-dialog {
-  inline-size: min(38.5rem, calc(100vw - var(--if-space-8)));
+  inline-size: min(33.6875rem, calc(100vw - var(--if-space-8)));
   max-block-size: calc(100dvh - var(--if-space-10));
   overflow: auto;
   /* a line brought into view inside the dialog (shared/reveal.ts) stops clear of its edge, never cut by it */
@@ -379,7 +380,7 @@ body {
   position: fixed;
   z-index: 100;
   inset-inline-start: var(--if-space-3);
-  inset-block-start: -7rem;
+  inset-block-start: -6.125rem;
   background: var(--lit-primary-bg);
   color: var(--lit-primary-fg);
   padding: var(--if-space-3);
@@ -401,7 +402,7 @@ body {
   }
   .split {
     gap: var(--if-space-6);
-    grid-template-columns: minmax(0, 1.4fr) minmax(18.5rem, 1fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(16.1875rem, 1fr);
   }
 }
 @media (max-width: 800px) {

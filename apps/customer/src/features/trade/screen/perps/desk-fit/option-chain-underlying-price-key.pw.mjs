@@ -49,7 +49,7 @@ for (const { width, height } of [
     const table = chain.locator('.chain-table');
     await table.evaluate((el) => {
       el.style.flex = '0 0 auto';
-      el.style.blockSize = '11rem';
+      el.style.blockSize = '9.625rem';
     });
     const where = () =>
       table.evaluate((el) => {

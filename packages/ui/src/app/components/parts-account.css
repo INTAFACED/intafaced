@@ -481,7 +481,7 @@
   flex-wrap: wrap;
 }
 [data-room='security'] .app-pfoot > .app-label {
-  flex: 1 1 5rem;
+  flex: 1 1 4.375rem;
 }
 [data-room='security'] .app-pfoot > .app-key {
   flex: none;

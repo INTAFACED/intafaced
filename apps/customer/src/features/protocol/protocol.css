@@ -1,6 +1,6 @@
 .protocol-room .protocol-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13.75rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(12.03125rem, 1fr));
   gap: var(--if-space-4) var(--if-space-6);
   margin: 0;
 }
@@ -38,7 +38,7 @@
 .protocol-room .protocol-quote {
   display: grid;
   gap: var(--if-space-4);
-  max-inline-size: 26.25rem;
+  max-inline-size: 22.96875rem;
   margin-block: var(--if-space-4);
 }
 .protocol-room .protocol-venue-funds label {
@@ -52,13 +52,13 @@
 .protocol-room .protocol-venue-funds input[type='radio'] {
   appearance: auto;
   flex: none;
-  inline-size: 1rem;
-  block-size: 1rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
   accent-color: var(--lit-text-1);
 }
 .protocol-room .protocol-rails {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13.75rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(12.03125rem, 1fr));
   gap: var(--if-space-6);
 }
 .protocol-room .protocol-refuse__title {
@@ -84,7 +84,7 @@
 /* The wallet room's address code: a scanner needs dark on light in every theme. */
 .protocol-qr {
   inline-size: 100%;
-  max-inline-size: 13rem;
+  max-inline-size: 11.375rem;
   padding: var(--if-space-2);
   border-radius: var(--lit-radius-tile);
   background: white; /* look-drift-allow: a QR code needs fixed dark-on-light contrast for scanners in every theme */
@@ -98,7 +98,7 @@
 }
 .protocol-scan video {
   inline-size: 100%;
-  max-inline-size: 20rem;
+  max-inline-size: 17.5rem;
   border-radius: var(--lit-radius-tile);
 }
 /* The app resets native inputs to appearance: none, which leaves a checkbox with no size, and a tick inside a .field
@@ -107,8 +107,8 @@
 .protocol-room input[type='checkbox'] {
   appearance: auto;
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: 0.765625rem;
+  block-size: 0.765625rem;
   min-block-size: 0;
   margin: 0;
   padding: 0;

@@ -20,7 +20,7 @@
 }
 .money-loan-risk h4 {
   color: var(--lit-text-2);
-  font-size: 0.9286rem;
+  font-size: 0.8125rem;
   line-height: var(--leading-22);
   font-weight: var(--font-weight-regular);
 }
@@ -31,16 +31,16 @@
   overflow-wrap: anywhere;
 }
 .money-loan-risk .money-loan-risk-message {
-  font-size: 1.2143rem;
-  line-height: 1.5714rem;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
 }
 .money-loan-risk-detail {
   min-width: 0;
   font-size: var(--lit-type-notice-size);
-  line-height: 1.4286rem;
+  line-height: 1.25rem;
 }
 .money-loan-status {
-  font-size: 0.9286rem;
+  font-size: 0.8125rem;
   line-height: var(--leading-22);
 }
 @media (max-width: 600px) {

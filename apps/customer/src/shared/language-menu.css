@@ -6,15 +6,15 @@
 .language-menu label {
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
-  line-height: 1.4286rem;
+  line-height: 1.25rem;
 }
 .language-menu select {
   min-height: 40px;
   max-width: 100%;
-  border-radius: 0.5714rem;
+  border-radius: 0.5rem;
   padding: var(--if-space-2) var(--if-space-2-5);
   font-size: var(--lit-type-label-size);
-  line-height: 1.4286rem;
+  line-height: 1.25rem;
 }
 .language-menu small {
   color: var(--lit-text-2);

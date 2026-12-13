@@ -7,20 +7,20 @@
 /* The whole window: the desk keeps a slim gutter of its own instead of the page column. */
 :root :is(.if-app, .public-shell) > main .xd .lt-room:not(.lt-room .lt-room) {
   max-inline-size: none;
-  padding-inline: 0.75rem;
-  padding-block-start: 0.5rem;
+  padding-inline: 0.65625rem;
+  padding-block-start: 0.4375rem;
 }
 .xd .lt-desk {
-  gap: 0.5rem;
-  --lit-pad-panel: 0.875rem;
-  --lit-gap-item: 0.5rem;
+  gap: 0.4375rem;
+  --lit-pad-panel: 0.765625rem;
+  --lit-gap-item: 0.4375rem;
 }
 
 /* A computer: the instrument strip and the market (chart beside book and tape) on the left, the orders under them, and
    the ticket down the right at its full height: it never scrolls on its own, so nothing is drawn over its fields. */
 @container room (min-width: 1024px) {
   .xd .lt-desk[data-desk='pro']:not([data-arranged]) {
-    grid-template-columns: minmax(0, 1fr) 22.5rem;
+    grid-template-columns: minmax(0, 1fr) 19.6875rem;
     grid-template-rows: auto auto 1fr;
     grid-template-areas:
       'instrument ticket'
@@ -33,18 +33,18 @@
 /* The market: the chart takes what the book leaves; the book and the tape share one column beside it. */
 .xd-market-split {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.65625rem;
   grid-template-columns: minmax(0, 1fr);
 }
 @container room (min-width: 1024px) {
   .xd-market-split {
-    grid-template-columns: minmax(0, 1fr) 17.5rem;
+    grid-template-columns: minmax(0, 1fr) 15.3125rem;
   }
   .xd-market-split .lt-canvas {
-    min-block-size: 30rem;
+    min-block-size: 26.25rem;
   }
   .xd-book-tape {
-    max-block-size: 36rem;
+    max-block-size: 31.5rem;
     overflow-y: auto;
     scrollbar-width: thin;
   }
@@ -52,10 +52,10 @@
 /* A wide screen: the book and the tape side by side, both always in view. */
 @container room (min-width: 2000px) {
   .xd-market-split {
-    grid-template-columns: minmax(0, 1fr) 36rem;
+    grid-template-columns: minmax(0, 1fr) 31.5rem;
   }
   .xd-market-split .lt-canvas {
-    min-block-size: 40rem;
+    min-block-size: 35rem;
   }
   .xd-book-tape {
     max-block-size: none;
@@ -66,14 +66,14 @@
 .xd [data-testid='venue-ticker'] {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.75rem;
+  gap: 0.4375rem 1.53125rem;
 }
 .xd [data-testid='venue-ticker'] dd {
   font-family: var(--lit-font-figure);
   font-variant-numeric: tabular-nums;
 }
 .xd [data-testid='dk-ticker'] {
-  padding-inline: 0.25rem;
+  padding-inline: 0.21875rem;
   color: var(--lit-text-3);
   font-size: var(--lit-type-micro-size);
 }
@@ -86,19 +86,19 @@
 /* Under the market: the orders, and the venue account beside them on a computer. */
 .xd-under {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
 @container room (min-width: 2000px) {
   .xd-under {
-    grid-template-columns: minmax(0, 1fr) 26rem;
+    grid-template-columns: minmax(0, 1fr) 22.75rem;
   }
 }
 /* A wide screen: the buy and the sell side by side in the ticket. */
 @container room (min-width: 2000px) {
   .xd .lt-desk[data-desk='pro'] {
-    grid-template-columns: minmax(0, 1fr) 40rem;
+    grid-template-columns: minmax(0, 1fr) 35rem;
   }
   .xd [data-testid='dk-order'] [role='tabpanel'] > .lt-stack {
     display: grid;
@@ -112,7 +112,7 @@
    screen and is one click away (the pair picker) below that. */
 @container room (min-width: 1024px) {
   .xd .lt-desk[data-desk='pro']:not([data-arranged]):has(> [data-region='book']) {
-    grid-template-columns: 15rem minmax(0, 1fr) 18rem 22.5rem;
+    grid-template-columns: 13.125rem minmax(0, 1fr) 15.75rem 19.6875rem;
     grid-template-rows: auto auto auto 1fr;
     grid-template-areas:
       'pairs instrument instrument ticket'
@@ -123,7 +123,7 @@
 }
 @container room (min-width: 2000px) {
   .xd .lt-desk[data-desk='pro']:not([data-arranged]):has(> [data-region='book']) {
-    grid-template-columns: 17.5rem minmax(0, 1fr) 20rem 20rem 26rem;
+    grid-template-columns: 15.3125rem minmax(0, 1fr) 17.5rem 17.5rem 22.75rem;
     grid-template-rows: auto auto 1fr;
     grid-template-areas:
       'pairs instrument instrument instrument ticket'
@@ -141,5 +141,5 @@
 }
 .xd .lt-desk > [data-region='instrument'] > .lt-panel,
 .xd .lt-desk > [data-region='instrument'] .lt-stack-tight {
-  gap: 0.25rem;
+  gap: 0.21875rem;
 }

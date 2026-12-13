@@ -20,7 +20,7 @@ function draw(el: React.ReactElement): HTMLElement {
   sheet.textContent = css;
   document.head.append(sheet);
   host = document.createElement('div');
-  host.style.inlineSize = '22.5rem';
+  host.style.inlineSize = '19.6875rem';
   document.body.append(host);
   root = createRoot(host);
   act(() => root!.render(el));
@@ -49,8 +49,8 @@ describe('DecimalInput with a unit in a narrow column', () => {
     expect(style.display).toBe('flex');
     expect(style.flexWrap).toBe('wrap');
     const box = getComputedStyle(input);
-    expect(box.flexBasis).toBe('6rem');
-    expect((box.minInlineSize || box.minWidth).replace(/\s/g, '')).toBe('min(6rem,100%)');
+    expect(box.flexBasis).toBe('5.25rem');
+    expect((box.minInlineSize || box.minWidth).replace(/\s/g, '')).toBe('min(5.25rem,100%)');
     expect(box.flexGrow).toBe('1');
   });
 
