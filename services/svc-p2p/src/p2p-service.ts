@@ -715,11 +715,11 @@ function toShareLink(row: ShareLinkRow): ShareLinkRecord {
   return { id: row.id, offerId: row.offer_id, createdAt: row.created_at, expiresAt: row.expires_at, revokedAt: row.revoked_at };
 }
 
-export function shareTokenHash(token: string): string {
+function shareTokenHash(token: string): string {
   return createHash('sha256').update(`p2p.offer.share:${token}`).digest('hex');
 }
 
-export function relistedOfferId(offerId: string): string {
+function relistedOfferId(offerId: string): string {
   const hex = createHash('sha256').update(`p2p.offer.relist:${offerId.toLowerCase()}`).digest('hex');
   const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
