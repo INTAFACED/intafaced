@@ -21,7 +21,6 @@ import type { VenueRow, WalletRead } from '../../money';
 import { payYourselfCopy } from './pay-yourself-copy';
 import {
   PAY_ASSET,
-  askable,
   creditFor,
   lockedInTrades,
   manualMoveKey,
@@ -129,7 +128,9 @@ export default function PayYourself({
       if (why === 'above_withdrawable')
         return setRefusal({
           title: t('aboveTitle'),
-          body: t('aboveBody', { withdrawable: displayAmount(askable(figures, fee)) }),
+          body: figures.feeTaken
+            ? t('aboveBody', { withdrawable: displayAmount(figures.withdrawable) })
+            : t('aboveBodyFree', { withdrawable: displayAmount(figures.withdrawable) }),
           code: 'bank.above_withdrawable',
         });
       setAsk({ moveKey, amount: canonicalAmount(value) ?? value, asset, terms: published, phase: 'review' });
