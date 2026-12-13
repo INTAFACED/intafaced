@@ -528,6 +528,58 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
       assert.deepEqual(waited.out, ['tests_mode=targeted'], `${job}: the waiting step hands on the decision outputs`);
     }
   }
+  const expr = (src, ctx) => {
+    const js = String(src)
+      .replace(/^\s*\$\{\{|\}\}\s*$/g, '')
+      .replace(/'[^']*'|[A-Za-z_][\w.-]*(?=\s*\()|[A-Za-z_][\w.-]*|==|!=/g, (tok) => {
+        if (tok.startsWith("'")) return JSON.stringify(tok.slice(1, -1));
+        if (tok === '==' || tok === '!=') return `${tok}=`;
+        if (tok === 'always') return '(() => true)';
+        if (tok === 'cancelled') return '(() => false)';
+        if (tok === 'startsWith') return '((a, b) => String(a).startsWith(b))';
+        return `(ctx[${JSON.stringify(tok)}] ?? '')`;
+      });
+    return new Function('ctx', `return (${js});`)(ctx);
+  };
+  const modes = (keys) => keys.reduce((all, [k, vals]) => all.flatMap((m) => vals.map((v) => ({ ...m, [k]: v }))), [{}]);
+  const scenarios = modes([
+    ['reused', ['', '123']],
+    ['build_mode', ['reuse', 'none', 'targeted', 'fallback']],
+    ['tests_mode', ['targeted', 'reuse', 'none']],
+    ['targeted_bare', ['true', 'false']],
+    ['tooling_mode', ['targeted', 'full', 'skip']],
+  ]);
+  const inlineStep = ciJobs.changes.steps.find((s) => s.id === 'inline');
+  for (const out of scenarios) {
+    const ctx = { 'github.event_name': 'push', 'github.ref': 'refs/heads/main' };
+    for (const [k, v] of Object.entries(out)) ctx[`steps.reuse.outputs.${k}`] = v;
+    const inlineOut = String(expr(ciJobs.changes.outputs.inline, ctx));
+    for (const [k, v] of Object.entries(out)) ctx[`needs.changes.outputs.${k}`] = v;
+    ctx['needs.changes.outputs.inline'] = inlineOut;
+    const inlineRuns = expr(inlineStep.if, ctx);
+    const runs = Object.entries(ciJobs)
+      .filter(([, j]) => [].concat(j.needs ?? []).includes('changes') && expr(j.if ?? 'true', ctx))
+      .map(([name]) => name);
+    const what = JSON.stringify(out);
+    if (inlineRuns)
+      assert.deepEqual(
+        runs.filter((j) => !['merge-seal', 'seal-start'].includes(j)),
+        [],
+        `${what}: tests in Affected tests hold back no job that waits on it`,
+      );
+    const vitestInline = inlineRuns && expr(inlineStep.env.VITEST, ctx);
+    const toolingInline = inlineRuns && expr(inlineStep.env.TOOLING, ctx);
+    if (out.tests_mode === 'targeted')
+      assert.equal(Number(vitestInline) + Number(runs.includes('test-targeted')), 1, `${what}: targeted tests run exactly once`);
+    else assert(!vitestInline && !runs.includes('test-targeted'), `${what}: no targeted tests`);
+    if (out.tooling_mode === 'targeted')
+      assert.equal(
+        Number(toolingInline) + Number(runs.includes('tooling-targeted')),
+        1,
+        `${what}: targeted tooling tests run exactly once`,
+      );
+    else assert(!toolingInline && !runs.includes('tooling-targeted'), `${what}: no targeted tooling tests`);
+  }
   const inline = (env) =>
     runStep('Targeted tests', { TOOLING: 'true', VITEST: 'true', TOOLING_FILES: '["tooling/a.test.mjs"]', ...env }, stubDir());
   const both = inline({});
