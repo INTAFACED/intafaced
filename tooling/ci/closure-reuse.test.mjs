@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit } from './closure-reuse.mjs';
+import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit, targetedInfra } from './closure-reuse.mjs';
 import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests } from './workspace-graph.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -418,4 +418,12 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   const realAppTool = affectedToolingTests(['apps/customer/tests/real-app/J-home-ia-01.pw.mjs'], ROOT);
   assert.equal(realAppTool.mode, 'targeted');
   assert.ok(realAppTool.files.length > 0, 'journey-file edit runs journey-scan tooling tests');
+
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts', 'apps/admin/src/lib/admin-bff-gate.test.ts']), {
+    evm: false,
+    java: false,
+  });
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts', 'services/svc-pay/src/a.test.ts']), { evm: true, java: false });
+  assert.deepEqual(targetedInfra(['packages/sbe-codec/src/a.test.ts']), { evm: false, java: true });
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts'], '/nonexistent/'), { evm: true, java: true });
 });
