@@ -27,6 +27,16 @@ describe('dayTurnWait', () => {
     expect(dayStart(resumed + need)).toBe(dayStart(resumed));
   });
 
+  it("keeps a fill and the next steps' read of its day in one UTC day (J-charts-desk-21 #2 at 23:58:35Z, run 49042240616, #15553)", () => {
+    // #2 filled at 23:59:10Z and #4 read today's P&L at 00:00:41Z, a day with no trades; #2 to #4 may take 20 minutes.
+    const need = 20 * MINUTE;
+    const at = Date.parse('2026-12-12T23:58:34.636Z');
+    expect(dayStart(Date.parse('2026-12-13T00:00:41.177Z'))).not.toBe(dayStart(at));
+    const resumed = at + dayTurnWait(at, need);
+    expect(dayStart(resumed)).toBe(Date.parse('2026-12-13T00:00:00Z'));
+    expect(dayStart(resumed + need)).toBe(dayStart(resumed));
+  });
+
   it('never waits longer than the window plus the settle, and accepts a Date', () => {
     const at = new Date(Date.parse('2026-11-28T00:00:00Z') - 1);
     const wait = dayTurnWait(at, need);
