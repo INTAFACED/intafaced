@@ -2,7 +2,7 @@ import type { IconName } from '@intafaced/ui/app';
 
 const KIND_ICON: readonly (readonly [RegExp, IconName])[] = [
   [/^(trade\.venue\.deposit|bank\.deposit\.credited)$/, 'deposit'],
-  [/^pay\.(transfer_received|request_paid)$/, 'receive'],
+  [/^(pay\.(transfer_received|request_paid)|wallet\.received)$/, 'receive'],
   [/^pay\.(transfer_sent|request_created)$/, 'send'],
   [/^identity\.security\.password_changed$/, 'lock'],
   [/^identity\.security\.api_key/, 'key'],

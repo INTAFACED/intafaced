@@ -1,10 +1,32 @@
+import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { useWallet } from '../../protocol';
 import { venueCopy } from './venue-copy';
 
-export function WalletBar() {
+type WalletKey = { id: string; label: string; href?: string; onPress?: () => void; busy?: boolean };
+
+export function WalletBar({ drawKey }: { drawKey?: (key: WalletKey) => ReactNode }) {
   const { t } = venueCopy.useCopy();
   const wallet = useWallet();
+  if (drawKey) {
+    const keys: WalletKey[] =
+      wallet.status === 'connected' && wallet.guard && !wallet.guard.ok
+        ? [{ id: 'switch', label: t('Switch network'), onPress: () => void wallet.switchNetwork() }]
+        : wallet.wallets.length === 0
+          ? [{ id: 'make', label: t('Make wallet short'), href: '/wallet/embedded' }]
+          : wallet.wallets.map((entry) => ({
+              id: entry.info.uuid,
+              label: t('Connect wallet', { name: entry.info.name }),
+              onPress: () => void wallet.connect(entry),
+              busy: wallet.status === 'connecting',
+            }));
+    return (
+      <>
+        {keys.map(drawKey)}
+        {wallet.problem ? <span role="alert">{wallet.problem}</span> : null}
+      </>
+    );
+  }
   return (
     <section className="lt-stack" aria-label={t('Your wallet')} data-testid="venue-wallet">
       <h2>{t('Your wallet')}</h2>

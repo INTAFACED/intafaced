@@ -204,8 +204,22 @@ test.beforeAll(async ({ browser }) => {
   if ((await closeLeftover(browser)) && sessionVenue) await venueMinutePassed(began);
 });
 
-/** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */
+/**
+ * Live only: when the last step's desk closed. Each step opens the desk again, and a desk opened within the box's venue
+ * weight window of the last one has its reads refused ("the box's venue weight is spent"), so its positions room stays
+ * empty and the step after an open never sees the position.
+ */
+let lastDeskClosed = null;
+test.afterEach(() => {
+  if (venue.kind === 'hl-testnet') lastDeskClosed = Date.now();
+});
+
+/**
+ * The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. Live, the last
+ * step's weight window is waited out first.
+ */
 async function desk(page) {
+  if (lastDeskClosed !== null) await venueMinutePassed(lastDeskClosed);
   const read = run.read();
   const s = { ...read, walletKey: venue.key ?? read.walletKey };
   if (!s.account || !s.walletKey) throw new Error(`${J} setup made no account and wallet, so this step has no one to act as`);

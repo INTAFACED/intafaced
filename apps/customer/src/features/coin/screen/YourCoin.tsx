@@ -60,6 +60,7 @@ function PerpPosition({ asset, positions }: { asset: string; positions: VenuePos
         return (
           <div key={`${position.symbol}:${position.side}`} data-testid="coin-perp-position">
             <Figures
+              wrap
               items={[
                 {
                   label: t('Unrealised P&L'),
@@ -103,6 +104,7 @@ function SpotPosition({ asset, holding }: { asset: string; holding: Holding }) {
   return (
     <div data-testid="coin-position">
       <Figures
+        wrap
         items={[
           {
             label: t('Your balance'),

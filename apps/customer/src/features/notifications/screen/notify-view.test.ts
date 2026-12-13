@@ -177,6 +177,7 @@ describe('the row mark and the deposit words', () => {
     expect(kindIcon('identity.security.password_changed')).toBe('lock');
     expect(kindIcon('identity.kyc.approved')).toBe('shield');
     expect(kindIcon('pay.transfer_received')).toBe('receive');
+    expect(kindIcon('wallet.received')).toBe('receive');
     expect(kindIcon('trade.fill')).toBe('trade');
     expect(kindIcon('alert.price.crossed')).toBe('pulse');
     expect(kindIcon('something.new')).toBe('bell');

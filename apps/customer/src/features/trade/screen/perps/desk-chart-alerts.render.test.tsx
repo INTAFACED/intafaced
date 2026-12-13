@@ -6,6 +6,7 @@ import type { VenueMarket } from '../../venue-api';
 import type { ChartHost } from '../../../charts';
 import { ChartSession, sessionBars } from './ChartSession';
 import { DeskChartAlerts } from './DeskChartAlerts';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,7 +26,6 @@ const alert = (id: string, symbol: string, targetPrice: string, status = 'active
 });
 const ITEMS = [alert('a', 'BTC-PERP', '61000'), alert('b', 'ETH-PERP', '3100'), alert('c', 'BTC-PERP', '62000', 'fired')];
 const call = vi.fn();
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: { call }, userId: 'u-1' }) }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: () => ({ data: { items: ITEMS }, failure: null, reload: vi.fn() }),
@@ -79,7 +79,14 @@ afterEach(() => {
 });
 
 it('draws this market’s open alerts while Show alerts is on; off takes the lines away and changes no alert', () => {
-  const draw = (levels: boolean) => act(() => root.render(<DeskChartAlerts host={host} market={MARKET} levels={levels} />));
+  const draw = (levels: boolean) =>
+    act(() =>
+      root.render(
+        <TestSessionProvider value={{ api: { call }, userId: 'u-1' }}>
+          <DeskChartAlerts host={host} market={MARKET} levels={levels} />
+        </TestSessionProvider>,
+      ),
+    );
   const handles = () => [...box.querySelectorAll<HTMLElement>('[data-testid="chart-alert-line"]')].map((el) => el.dataset.price);
   draw(true);
   expect(handles()).toEqual(['61000']);
@@ -102,7 +109,13 @@ it('highlights the session the venue publishes: the newest candle, and while shu
   expect(sessionBars({ state: 'closed', reopensAt: null }, at, hour / 4)).toBe(1);
   expect(sessionBars(shut, at, hour / 4)).toBe(4);
   const session = { ...shut, homeMarket: 'TEST home exchange' } as Parameters<typeof ChartSession>[0]['session'];
-  act(() => root.render(<ChartSession host={host} session={session} newestMs={at} stepMs={hour / 4} />));
+  act(() =>
+    root.render(
+      <TestSessionProvider value={{ api: { call }, userId: 'u-1' }}>
+        <ChartSession host={host} session={session} newestMs={at} stepMs={hour / 4} />
+      </TestSessionProvider>,
+    ),
+  );
   expect(primitives).toHaveLength(1);
   expect(box.querySelector('[data-testid="perps-chart-session"]')!.textContent).toContain('TEST home exchange: off hours (reopens');
 });

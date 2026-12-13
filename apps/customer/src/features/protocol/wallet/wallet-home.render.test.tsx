@@ -13,11 +13,6 @@ const state = vi.hoisted(() => ({
   connect: vi.fn(async () => {}),
 }));
 
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ userId: 'u-15266', api: {} }),
-  useApi: () => ({}),
-}));
 vi.mock('./WalletProvider', () => ({
   WalletProvider: ({ children }: { children: unknown }) => children,
   useWallet: () =>
@@ -171,6 +166,7 @@ vi.mock('../../money', () => ({
 }));
 
 import { WalletHomeRoom } from './WalletHomeRoom';
+import { TestSessionProvider } from '../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -192,7 +188,13 @@ afterEach(() => {
 async function mount(ready: (host: HTMLDivElement) => void) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<WalletHomeRoom />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u-15266', api: {} }}>
+        <WalletHomeRoom />
+      </TestSessionProvider>,
+    ),
+  );
   await vi.waitFor(() => ready(host), { timeout: 4000 });
 }
 const heads = () => [...host.querySelectorAll('h2')].map((h) => h.childNodes[0]?.textContent?.trim());

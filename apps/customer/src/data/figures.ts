@@ -88,6 +88,8 @@ export const num = {
   price: (value: Maybe) => read(value, (v) => `${sign(v, false)}${priced(v)}`),
   sized: (value: Maybe) => read(value, sized),
   priceUsd: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${priced(v)}`),
+  tickUsd: (value: Maybe) =>
+    read(value, (v) => (v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}$${digits(abs(v), 0, 0)}` : num.priceUsd(value))),
   priceIn: (value: Maybe, quote: string) =>
     isUsdQuote(quote) || dec(value) === null ? num.priceUsd(value) : `${num.price(value)} ${quote}`,
   priceChange: (value: Maybe, ratio?: Maybe) =>
@@ -126,7 +128,12 @@ export const num = {
       return `${sign(v, false)}${digits((scaled * SCALE) / 100n, 2, 2)}${TOTAL_UNITS[at]}`;
     }),
   share: (ratio: Maybe) => read(ratio, (v) => percentOf(v, false)),
-  times: (bps: number) => `${digits((BigInt(Math.round(bps)) * SCALE) / 10_000n, 0, 2)}x`,
+  move: (ratio: Maybe) =>
+    read(ratio, (v) => {
+      const text = percentOf(abs(v), false);
+      return roundScaled(abs(v), 4) === 0n ? text : `${v < 0n ? '▼' : '▲'} ${text}`;
+    }),
+  times: (bps: number) => `${digits((BigInt(Math.round(bps)) * SCALE) / 10_000n, 0, 2)}×`,
   count: (value: number) => digits(BigInt(Math.trunc(value)) * SCALE, 0, 0),
 };
 export function splitNumber(text: string): { text: string; whole: string; cents: string } {
