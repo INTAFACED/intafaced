@@ -47,29 +47,34 @@ async function settled(main) {
   return reads.at(-1);
 }
 
-/** The contact card says "not set" for each detail the owner has not published, and no mailto link is drawn for a blank address. */
+/** The contact card offers a request to a person, shows each detail the owner has published, and draws no address or mailto
+ *  link for a blank one. */
 async function expectContactCard(page) {
   const owner = await contactChannels();
   const card = page.locator('aside[data-testid="contact-card"]');
   await expect(card).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Talk to a person', exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: /^Send a request/ })).toBeVisible();
   if (owner.email === null && !process.env.VITE_SUPPORT_EMAIL) {
-    await expect(card.getByTestId('support-email-unset')).toContainText('Support email is not set.');
+    await expect(card.getByTestId('support-email'), 'a blank email draws no email row, project-state decision PR #4840').toHaveCount(0);
     await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+    await expect(card).not.toHaveText(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
   } else {
     await expect(card.locator('a[href^="mailto:"]')).toHaveCount(1);
   }
-  if (owner.phone === null) await expect(card.getByTestId('support-phone-unset')).toHaveText('Support phone is not set.');
+  if (owner.phone === null) await expect(card.getByTestId('support-phone')).toHaveCount(0);
   else await expect(card.getByTestId('support-phone')).toContainText(owner.phone);
 }
 
-test(`${J} #1 /help is one front door: search, categories, the request button and a contact card that says "not set"`, async ({
+test(`${J} #1 /help is one front door: search, "Ask a person" under it, categories and a contact card; with no email or phone set, "not set" is one tap away and no address or mail link appears anywhere`, async ({
   browser,
 }) => {
-  // The owner's contact details are cleared for this step, so "not set" is what the card must say, then put back.
-  if (process.env.VITE_SUPPORT_EMAIL) throw new Error('this build carries VITE_SUPPORT_EMAIL, so the "not set" state cannot be shown');
+  // The owner's contact details are cleared for this step, so the unset state is what the page must show, then put back.
+  if (process.env.VITE_SUPPORT_EMAIL) throw new Error('this build carries VITE_SUPPORT_EMAIL, so the unset state cannot be shown');
   const found = await contactChannels();
-  const hadDetails = found.email !== null || found.phone !== null || found.chatHours !== null;
-  if (hadDetails) await setContact({ email: null, phone: null, chatHours: null }, `TEST ${J} #1 clear the contact details`);
+  const hadDetails = found.email !== null || found.phone !== null || found.chatHours !== null || found.replyTime !== null;
+  if (hadDetails)
+    await setContact({ email: null, phone: null, chatHours: null, replyTime: null }, `TEST ${J} #1 clear the contact details`);
   try {
     const page = await visitor(browser);
     await page.goto('/help');
@@ -77,22 +82,43 @@ test(`${J} #1 /help is one front door: search, categories, the request button an
     await expect(main.getByRole('heading', { level: 1, name: 'How can we help?' })).toBeVisible();
     await expect(main.getByLabel('Search answers')).toBeVisible();
     await expect(main.getByRole('navigation', { name: 'Browse by topic' })).toBeVisible();
-    await expect(main.getByRole('button', { name: 'Send a request' })).toBeVisible();
+    // "Ask a person" sits right under the search; with no reply time set it says how a person answers, and no time.
+    const ask = main.getByTestId('help-ask');
+    await expect(ask).toContainText('Ask a person');
+    await expect(ask).toContainText('A person answers here and by email');
+    await expect(main.getByTestId('support-reply-time')).toHaveCount(0);
+    await expect(main.getByRole('button', { name: /^Send a request/ })).toBeVisible();
+    // Neither detail is set: no address anywhere and no mail link.
     const card = page.locator('aside[data-testid="contact-card"]');
-    await expect(card.getByTestId('support-email-unset')).toContainText('Support email is not set.');
-    await expect(card.getByTestId('support-phone-unset')).toHaveText('Support phone is not set.');
-    // No address anywhere: no mail link, and no address text on the page, the old one included.
-    await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+    await expect(card).toBeVisible();
+    await expectContactCard(page);
+    await expect(page.locator('a[href^="mailto:"], a[href^="tel:"]')).toHaveCount(0);
     const text = `${await main.innerText()}\n${await card.innerText()}`;
     expect(text).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
     if (found.email) expect(text).not.toContain(found.email);
-    // Signed out, the request button asks for a sign-in in place; no mail draft stands in for the form.
-    await main.getByRole('button', { name: 'Send a request' }).click();
+    // Signed out, asking a person asks for a sign-in in place; no mail draft stands in for the form.
+    await ask.click();
     await expect(main.getByTestId('request-sign-in')).toBeVisible();
+    // One tap from Help, the official channels say each detail is not set, still with no address or mail link.
+    await main.getByTestId('help-official').getByRole('link', { name: 'Official channels and scam guides', exact: true }).click();
+    await expect(page).toHaveURL(/\/help\/official-channels$/);
+    const support = page.getByTestId('official-support');
+    await expect(
+      support.getByTestId('support-email-unset'),
+      '"not set" moved one tap from Help and stays proven, project-state decision PR #4840',
+    ).toHaveText('Support email is not set.');
+    await expect(support.getByTestId('support-phone-unset')).toHaveText('Support phone is not set.');
+    await expect(page.locator('a[href^="mailto:"], a[href^="tel:"]')).toHaveCount(0);
+    const there = await support.innerText();
+    expect(there).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
+    if (found.email) expect(there).not.toContain(found.email);
     await page.context().close();
   } finally {
     if (hadDetails)
-      await setContact({ email: found.email, phone: found.phone, chatHours: found.chatHours }, `TEST ${J} #1 put the contact details back`);
+      await setContact(
+        { email: found.email, phone: found.phone, chatHours: found.chatHours, replyTime: found.replyTime },
+        `TEST ${J} #1 put the contact details back`,
+      );
   }
 });
 

@@ -48,13 +48,56 @@ import {
 } from '@intafaced/contracts/quant-ops-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 
+const inlineSchema1 = z.object({ symbol: z.string(), capturing: z.boolean(), reason: z.string(), actor: z.string(), at: z.string() });
+const inlineSchema2 = z.object({ strategyId: z.string().min(1).max(128), ownerId: z.string().guid() });
+const inlineSchema3 = z
+  .object({
+    from: z.string().optional().nullable(),
+    to: z.string().optional().nullable(),
+    kind: z.enum(['backtest', 'sandbox', 'paper']).optional().nullable(),
+    userId: z.string().guid().optional().nullable(),
+    limit: z.number().int().optional(),
+    cursor: z.string().optional().nullable(),
+  })
+  .optional();
+const inlineSchema4 = z.object({
+  runs: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(['backtest', 'sandbox', 'paper']),
+      userId: z.string().guid().nullable(),
+      started: z.string(),
+      duration: z.number().int().nullable(),
+      outcome: z.string().nullable(),
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+});
+const inlineSchema5 = z
+  .object({
+    from: z.string().optional().nullable(),
+    to: z.string().optional().nullable(),
+  })
+  .optional();
+const inlineSchema6 = z.object({
+  byKind: z.object({ backtest: z.number().int(), sandbox: z.number().int(), paper: z.number().int() }),
+  byOutcome: z.array(z.object({ outcome: z.string(), count: z.number().int() })),
+  asOf: z.string(),
+});
+const inlineSchema7 = z.object({
+  name: z.enum(QUANT_OWNER_CRITERIA),
+  value: z.string().nullable(),
+  setAt: z.string(),
+  toBoot: z.boolean().optional(),
+});
+
 export function opsRoutes(core: QuantCore) {
   const { deps, strategies, runs, now, judgement, disclosure, templates, quota, lifecycle, runDeps, quotaReason, team, library } = core;
   return router({
     lake: router({
       capture: scopedProcedure('admin:write', { module: 'quant', plane: 'fiat' })
         .input(quantLakeCaptureInputSchema)
-        .output(z.object({ symbol: z.string(), capturing: z.boolean(), reason: z.string(), actor: z.string(), at: z.string() }))
+        .output(inlineSchema1)
         .mutation(async ({ input, ctx }) => {
           try {
             const lake = deps.dataLake;
@@ -83,7 +126,7 @@ export function opsRoutes(core: QuantCore) {
     }),
     strategy: router({
       source: scopedProcedure('admin:read', { module: 'quant', plane: 'fiat' })
-        .input(z.object({ strategyId: z.string().min(1).max(128), ownerId: z.string().guid() }))
+        .input(inlineSchema2)
         .output(quantSupportSourceSchema)
         .query(async ({ input, ctx }) => {
           try {
@@ -107,33 +150,8 @@ export function opsRoutes(core: QuantCore) {
     }),
 
     runs: scopedProcedure('admin:read', { module: 'quant', plane: 'fiat' })
-      .input(
-        z
-          .object({
-            from: z.string().optional().nullable(),
-            to: z.string().optional().nullable(),
-            kind: z.enum(['backtest', 'sandbox', 'paper']).optional().nullable(),
-            userId: z.string().guid().optional().nullable(),
-            limit: z.number().int().optional(),
-            cursor: z.string().optional().nullable(),
-          })
-          .optional(),
-      )
-      .output(
-        z.object({
-          runs: z.array(
-            z.object({
-              id: z.string(),
-              kind: z.enum(['backtest', 'sandbox', 'paper']),
-              userId: z.string().guid().nullable(),
-              started: z.string(),
-              duration: z.number().int().nullable(),
-              outcome: z.string().nullable(),
-            }),
-          ),
-          nextCursor: z.string().nullable(),
-        }),
-      )
+      .input(inlineSchema3)
+      .output(inlineSchema4)
       .query(async ({ input }) => {
         try {
           const limit = assertOpsRunsLimit(input?.limit);
@@ -163,21 +181,8 @@ export function opsRoutes(core: QuantCore) {
       }),
 
     runCounts: scopedProcedure('admin:read', { module: 'quant', plane: 'fiat' })
-      .input(
-        z
-          .object({
-            from: z.string().optional().nullable(),
-            to: z.string().optional().nullable(),
-          })
-          .optional(),
-      )
-      .output(
-        z.object({
-          byKind: z.object({ backtest: z.number().int(), sandbox: z.number().int(), paper: z.number().int() }),
-          byOutcome: z.array(z.object({ outcome: z.string(), count: z.number().int() })),
-          asOf: z.string(),
-        }),
-      )
+      .input(inlineSchema5)
+      .output(inlineSchema6)
       .query(async ({ input }) => {
         try {
           const counts = await runs.counts({
@@ -307,14 +312,7 @@ export function opsRoutes(core: QuantCore) {
 
       set: scopedProcedure('admin:write', { module: 'quant', plane: 'fiat' })
         .input(quantCriteriaSetInputSchema)
-        .output(
-          z.object({
-            name: z.enum(QUANT_OWNER_CRITERIA),
-            value: z.string().nullable(),
-            setAt: z.string(),
-            toBoot: z.boolean().optional(),
-          }),
-        )
+        .output(inlineSchema7)
         .mutation(async ({ input, ctx }) => {
           try {
             const reason = input.reason.trim();

@@ -1,8 +1,8 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { FounderAuthority } from '../../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import { purchaseHoldToTrpcError } from './errors.js';
 import {
   holdViewSchema,
@@ -14,6 +14,7 @@ import {
   setPolicyInputSchema,
 } from './schemas.js';
 import { PurchaseHoldService } from './service.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
 export type PurchaseHoldMountDeps = Omit<PurchaseHoldRouterDeps, 'founderAuthority'>;
 
@@ -23,19 +24,10 @@ export interface PurchaseHoldRouterDeps {
   readonly now?: () => Date;
 }
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+const wrap = makeTrpcWrap(purchaseHoldToTrpcError);
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw purchaseHoldToTrpcError(error);
-  }
-}
+const inlineSchema1 = z.array(holdViewSchema);
+const inlineSchema2 = z.object({}).strict();
 
 export function createPurchaseHoldRouter(deps: PurchaseHoldRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
@@ -47,10 +39,10 @@ export function createPurchaseHoldRouter(deps: PurchaseHoldRouterDeps) {
       .mutation(({ ctx, input }) => wrap(() => service.record(actorOf(ctx), input))),
     list: founder
       .input(listInputSchema)
-      .output(z.array(holdViewSchema))
+      .output(inlineSchema1)
       .query(({ input }) => wrap(() => service.list(input))),
     policy: founder
-      .input(z.object({}).strict())
+      .input(inlineSchema2)
       .output(policyViewSchema)
       .query(() => wrap(() => service.policy())),
     setPolicy: founder

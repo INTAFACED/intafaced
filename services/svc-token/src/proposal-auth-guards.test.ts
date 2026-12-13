@@ -1,9 +1,17 @@
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { createTokenRouter } from './router.js';
 import type { TokenService } from './token-service.js';
 import { partial } from '@intafaced/service-kit/testing';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'e'.repeat(32);
 const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -18,7 +26,7 @@ function ctxFor(overrides: Partial<Principal>, region = 'DE') {
     scopes: ['token:stake'],
     tier: 'basic',
     mfa: true,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date(TEST_NOW_MS + 600_000),
     ...overrides,
   };
   const raw = encodePrincipal(principal);

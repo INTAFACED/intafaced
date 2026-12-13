@@ -13,7 +13,7 @@ import { helpCentreSwitchedOff, useHelpCentre } from '../help-centre';
 import { helpHref } from '../help-guards';
 import { helpCategoryHref } from '../help-library';
 import { HostDispatch } from '../HostDispatch';
-import { AskUs, MyRequests, OfficialCheck, TalkToAPerson, useMyRequests, useServiceStatus } from './HelpPanels';
+import { AskAPerson, AskUs, MyRequests, OfficialCheck, TalkToAPerson, useMyRequests, useServiceStatus } from './HelpPanels';
 import { GetAppPart } from './GetAppPart';
 import { MulePolicyPart } from './MulePolicyRoom';
 import { OfficialChannelsPart } from './OfficialChannelsRoom';
@@ -316,6 +316,7 @@ export function HelpBrowse({ topic }: { topic?: (reads: HelpReads) => ReactNode 
           testId="help-search"
         />
       )}
+      {!off && <AskAPerson query={query} found={!missed} />}
       <div className="app-helphead__figs app-only-l">{figures}</div>
       {!off && (
         <div className="app-helphead__chips">

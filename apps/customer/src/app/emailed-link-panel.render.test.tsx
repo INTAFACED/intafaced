@@ -3,26 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../features/session/session', async (original) => {
-  const real = await original<typeof import('../features/session/session')>();
-  const never = () => new Promise(() => undefined);
-  const api = { query: never, mutate: never, call: never, rest: never, canWrite: () => false };
-  const value = {
-    session: null,
-    userId: null,
-    api,
-    restoring: false,
-    restoreFailed: false,
-    retryRestore: () => undefined,
-    notice: null,
-    subAccountWaiting: false,
-    mode: 'Personal',
-    profiles: { list: [], business: null, select: () => undefined },
-  };
-  return { ...real, useSession: () => value as never, useApi: () => api as never };
-});
-
 import { App } from './App';
+import { TestSessionProvider } from '../features/session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -49,7 +31,23 @@ describe('an emailed link keeps its own panel once its token has left the addres
     ['/findPwd?at=recovery-link&token=abc', '/findPwd?at=recovery-link', '#recovery-link'],
   ])('%s', { timeout: 60_000 }, async (link, left, panel) => {
     history.replaceState(null, '', link);
-    await act(async () => root.render(<App />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider
+          value={{
+            api: {
+              query: () => new Promise(() => undefined),
+              mutate: () => new Promise(() => undefined),
+              call: () => new Promise(() => undefined),
+              rest: () => new Promise(() => undefined),
+              canWrite: () => false,
+            },
+          }}
+        >
+          <App />
+        </TestSessionProvider>,
+      ),
+    );
     const settled = (check: () => void) =>
       vi.waitFor(
         async () => {

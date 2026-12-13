@@ -486,12 +486,26 @@ test(`${J} #4 asks for a run when the payment method's available amount, as the 
   const poorBefore = await ledgerBalances(poor);
   const poorBook = await partnerBook(poor);
   const short = session(page).getByRole('alert');
+  const partnerFigure = fromUnits(await partnerUsdt(poor));
+  const askedAt = Date.now();
   await withEngineHeld(async (engineCalls) => {
     await session(page).getByRole('button', { name: 'Run', exact: true }).click();
-    await expect(short).toContainText('Your available balance is below this run’s worst case, so it did not start.');
     await expect(short.locator('code')).toHaveText('agents.funds_insufficient');
     await stillCalls(engineCalls, 0);
   });
+  const answeredAt = Date.now();
+  await expect(short).toHaveAttribute('data-method', 'partner');
+  const partnerAsOf = (await short.getAttribute('data-as-of')) ?? '';
+  const partnerAt = Date.parse(partnerAsOf);
+  expect(
+    partnerAt >= askedAt - 5_000 && partnerAt <= answeredAt + 5_000,
+    `the partner's as-of time ${partnerAsOf} is the read made for this run (${new Date(askedAt).toISOString()}..${new Date(answeredAt).toISOString()})`,
+  ).toBe(true);
+  const partnerShown = await page.evaluate((iso) => new Date(iso).toLocaleString(), partnerAsOf);
+  await expect(short).toContainText(
+    `Your payment method at TEST partner bank has ${partnerFigure} USDT available, as TEST partner bank reported it at ${partnerShown}. That is below this run’s worst case of `,
+  );
+  await expect(short).toContainText('so it did not start. Nothing was charged.');
   await expect(session(page).getByRole('region', { name: 'Reply' })).toHaveCount(0);
   const poorRuns = tableIn(main(page), 'Runs').getByRole('row');
   await expect(poorRuns).toHaveCount(2);

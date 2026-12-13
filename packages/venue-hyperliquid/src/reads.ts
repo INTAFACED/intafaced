@@ -619,7 +619,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const span = (openBefore ? Math.max(limit, OLDER_CANDLES_SPAN) : limit) * stepMs;
     let rows: VenueCandle[] = [];
     for (let reads = 0; reads < OLDER_CANDLES_READS; reads += 1) {
-      const startTime = since ? since.getTime() : Math.max(0, end - span);
+      const startTime = Math.max(since ? since.getTime() : 0, end - span);
       const held = arr(
         await this.info({ type: 'candleSnapshot', req: { coin: m.coin, interval, startTime, endTime: end - 1 } }),
         'candleSnapshot',

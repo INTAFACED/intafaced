@@ -30,6 +30,12 @@ export const SessionReactContext = createContext<SessionContext | null>(null);
 const Context = SessionReactContext;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
+  const inherited = useContext(Context);
+  if (inherited) return <>{children}</>;
+  return <SessionProviderLive>{children}</SessionProviderLive>;
+}
+
+function SessionProviderLive({ children }: { children: ReactNode }) {
   const [controller] = useState(createSessionController);
   const { session, restoring, restoreFailed, notice, subAccountWaiting } = useSyncExternalStore(
     controller.subscribe,

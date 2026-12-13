@@ -11,37 +11,24 @@ import {
   type ActionApprovalConsumer,
 } from '../../action-approval-consume.js';
 import { requireDualControl, DualControlError } from '../../dual-control.js';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import type { FounderAuthority } from '../../founder-authority.js';
 import { parseAmount } from '@intafaced/ledger-client';
 import { assetCodeSchema, reasonSchema } from '../../registries/schemas.js';
+import { founderActorOf as actorOf, makeTrpcWrap, mapPayDomainError, PayDomainError } from '../../namespaces/trpc-domain-error.js';
 
 const DEPOSIT_SETTING_ACTION = 'pay.deposit_setting_change';
 
-export type DepositSettingErrorCode =
-  | 'deposit_settings.not_found'
-  | 'deposit_settings.already_exists'
-  | 'deposit_settings.version_conflict'
-  | 'deposit_settings.create_must_be_inert'
-  | 'deposit_settings.minimum_invalid';
-
-const KIND: Record<DepositSettingErrorCode, TRPCError['code']> = {
+const KIND = {
   'deposit_settings.not_found': 'NOT_FOUND',
   'deposit_settings.already_exists': 'CONFLICT',
   'deposit_settings.version_conflict': 'CONFLICT',
   'deposit_settings.create_must_be_inert': 'BAD_REQUEST',
   'deposit_settings.minimum_invalid': 'BAD_REQUEST',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-class DepositSettingError extends Error {
-  constructor(
-    readonly code: DepositSettingErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'DepositSettingError';
-  }
-}
+export type DepositSettingErrorCode = keyof typeof KIND;
+class DepositSettingError extends PayDomainError<DepositSettingErrorCode> {}
 
 const networkIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 const labelSchema = z.string().trim().min(1).max(64);
@@ -330,43 +317,35 @@ class DepositSettingService {
   }
 }
 
-function toTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof DepositSettingError) {
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}`, cause: error });
-  }
+const mapSettingError = mapPayDomainError(DepositSettingError, KIND);
+const wrap = makeTrpcWrap((error) => {
+  const mapped = mapSettingError(error);
+  if (mapped !== error) return mapped;
   if (error instanceof DualControlError || error instanceof ActionApprovalConsumeError) {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: error.message, cause: error });
   }
   return error;
-}
-
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw toTrpcError(error);
-  }
-}
-
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+});
 
 export interface DepositSettingsMountDeps {
   readonly sql: Sql;
   readonly approvals: ActionApprovalConsumer;
 }
 
+const inlineSchema1 = z.object({}).strict().optional();
+const inlineSchema2 = z.array(depositSettingViewSchema);
+const inlineSchema3 = z
+  .object({ assetId: z.string().optional(), networkId: z.string().optional(), limit: z.number().int().min(1).max(200).default(50) })
+  .strict();
+const inlineSchema4 = z.array(depositSettingEventViewSchema);
+
 export function createDepositSettingsRouter(deps: DepositSettingsMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new DepositSettingService({ sql: deps.sql, approvals: deps.approvals });
   return router({
     list: founder
-      .input(z.object({}).strict().optional())
-      .output(z.array(depositSettingViewSchema))
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .query(() => wrap(() => service.list())),
     preview: founder
       .input(depositSettingSaveInputSchema)
@@ -377,12 +356,8 @@ export function createDepositSettingsRouter(deps: DepositSettingsMountDeps & { f
       .output(depositSettingViewSchema)
       .mutation(({ ctx, input }) => wrap(() => service.save(actorOf(ctx), input))),
     history: founder
-      .input(
-        z
-          .object({ assetId: z.string().optional(), networkId: z.string().optional(), limit: z.number().int().min(1).max(200).default(50) })
-          .strict(),
-      )
-      .output(z.array(depositSettingEventViewSchema))
+      .input(inlineSchema3)
+      .output(inlineSchema4)
       .query(({ input }) => wrap(() => service.history(input.assetId, input.networkId, input.limit))),
   });
 }

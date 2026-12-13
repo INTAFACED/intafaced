@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const amountString = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amount must be an unsigned decimal string (max 18dp)');
 
@@ -23,7 +23,6 @@ export const BANK_EARN_POOLS = defineProcedure({
   kind: 'query',
   path: 'earn.pools',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     assetId: assetIdSchema.min(1).max(16).optional(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -52,7 +51,6 @@ export const BANK_EARN_POOL = defineProcedure({
   kind: 'query',
   path: 'earn.pool',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ poolId: z.string().guid() }),
   output: z.object({
     id: z.string(),
@@ -78,7 +76,6 @@ export const BANK_EARN_RATE_HISTORY = defineProcedure({
   kind: 'query',
   path: 'earn.rateHistory',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     poolId: z.string().guid(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -102,7 +99,6 @@ export const BANK_EARN_POSITIONS = defineProcedure({
   kind: 'query',
   path: 'earn.positions',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().min(1).max(200).optional(),
@@ -141,10 +137,7 @@ export const BANK_EARN_RISK_DISCLOSURE = defineProcedure({
   kind: 'query',
   path: 'earn.riskDisclosure',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ slashing: z.string(), ownership: z.string() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_EARN_INTEREST_HISTORY = defineProcedure({
@@ -153,7 +146,6 @@ export const BANK_EARN_INTEREST_HISTORY = defineProcedure({
   kind: 'query',
   path: 'earn.interestHistory',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     poolId: z.string().guid(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -176,7 +168,6 @@ export const BANK_EARN_SET_AUTO_RENEW = defineProcedure({
   kind: 'mutation',
   path: 'earn.setAutoRenew',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ positionId: z.string().guid(), on: z.boolean() }),
   output: z.object({ positionId: z.string(), autoRenew: z.boolean(), maturesAt: z.string().nullable() }),
   samples: [

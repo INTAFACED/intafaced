@@ -1,58 +1,21 @@
-import { createHash } from 'node:crypto';
-import type { ActionApproval, ActionApprovalConsumeInput, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
-import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts/action-approval';
-import { createIdentityApprovalClient as createSharedIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import {
+  ActionApprovalConsumeError,
+  actionPayloadHash,
+  createIdentityApprovalClient as createSharedIdentityApprovalClient,
+  readApprovalIds,
+  stubApprovalConsumer,
+  unwiredApprovalConsumer as sharedUnwiredApprovalConsumer,
+  type ActionApprovalConsumer,
+} from '@intafaced/contracts/action-approval-client';
 
-export const ACTION_APPROVAL_UNWIRED = 'action_approval.identity_unwired' as const;
-export const ACTION_APPROVAL_MISSING = 'action_approval.missing' as const;
+export { ActionApprovalConsumeError, stubApprovalConsumer, readApprovalIds };
+export type { ActionApprovalConsumer };
 
-export class ActionApprovalConsumeError extends Error {
-  constructor(
-    message: string,
-    readonly code: typeof ACTION_APPROVAL_UNWIRED | typeof ACTION_APPROVAL_MISSING | 'action_approval.consume_failed',
-  ) {
-    super(message);
-    this.name = 'ActionApprovalConsumeError';
-  }
-}
+export const p2pActionPayloadHash = actionPayloadHash;
 
-export interface ActionApprovalConsumer {
-  consume(input: ActionApprovalConsumeInput): Promise<ActionApproval>;
-}
-
-export function p2pActionPayloadHash(actionType: string, fields: Record<string, string>): string {
-  const payload = JSON.stringify({ actionType, ...fields });
-  return `sha256:${createHash('sha256').update(payload).digest('hex')}`;
-}
-
-export function unwiredApprovalConsumer(): ActionApprovalConsumer {
-  return {
-    async consume() {
-      throw new ActionApprovalConsumeError(
-        'IDENTITY_URL is unpublished; operator mutate does not invent a second person',
-        ACTION_APPROVAL_UNWIRED,
-      );
-    },
-  };
-}
-
-export function stubApprovalConsumer(approverId: string): ActionApprovalConsumer {
-  return {
-    async consume(input) {
-      const parsed = actionApprovalConsumeInputSchema.parse(input);
-      return actionApprovalSchema.parse({
-        ...parsed,
-        actionType: parsed.targetId,
-        requesterId: 'requester',
-        approverId,
-        policyVersion: 'v1',
-        createdAt: '2026-09-09T12:00:00.000Z',
-        expiresAt: '2026-09-09T12:10:00.000Z',
-        status: 'CONSUMED',
-      });
-    },
-  };
-}
+export const unwiredApprovalConsumer = (): ActionApprovalConsumer =>
+  sharedUnwiredApprovalConsumer('IDENTITY_URL is unpublished; operator mutate does not invent a second person');
 
 export function createIdentityApprovalClient(
   baseUrl: string,
@@ -90,10 +53,11 @@ export async function consumeDisputeResolveApproval(
   approvals: ActionApprovalConsumer,
   input: DisputeResolveApproval,
 ): Promise<{ approverId: string; requesterId: string }> {
+  const hash = disputeResolvePayloadHash(input);
   const consumed = await approvals.consume({
     approvalId: input.approvalId,
     operationId: input.operationId,
-    payloadHash: disputeResolvePayloadHash(input),
+    payloadHash: hash,
     targetService: 'svc-p2p',
     targetId: input.disputeId,
     expectedVersion: '1',
@@ -101,7 +65,7 @@ export async function consumeDisputeResolveApproval(
   if (consumed.actionType !== DISPUTE_RESOLVE_ACTION) {
     throw new ActionApprovalConsumeError('approval is not p2p.dispute_resolve for this dispute', 'action_approval.consume_failed');
   }
-  if (consumed.targetId !== input.disputeId || consumed.payloadHash !== disputeResolvePayloadHash(input)) {
+  if (consumed.targetId !== input.disputeId || consumed.payloadHash !== hash) {
     throw new ActionApprovalConsumeError('payload hash does not match the approved action', 'action_approval.consume_failed');
   }
   const approverId = consumed.approverId?.trim() ?? '';
@@ -113,19 +77,4 @@ export async function consumeDisputeResolveApproval(
     );
   }
   return { approverId, requesterId };
-}
-
-export function readApprovalIds(cmd: { readonly approvalId?: string | null; readonly operationId?: string | null }): {
-  readonly approvalId: string;
-  readonly operationId: string;
-} {
-  const approvalId = cmd.approvalId?.trim() ?? '';
-  const operationId = cmd.operationId?.trim() ?? '';
-  if (!approvalId || !operationId) {
-    throw new ActionApprovalConsumeError(
-      'approvalId and operationId are required; a typed-in second name is not approval',
-      ACTION_APPROVAL_MISSING,
-    );
-  }
-  return { approvalId, operationId };
 }

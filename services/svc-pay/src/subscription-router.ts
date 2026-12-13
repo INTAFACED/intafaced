@@ -144,6 +144,14 @@ function toTrpcError(err: unknown): unknown {
   return new TRPCError({ code, message: `${err.code}: ${err.message}`, cause: err });
 }
 
+const inlineSchema1 = z.object({
+  mandateId: z.string().guid(),
+  amount: amountSchema,
+  ceiling: amountSchema.nullable().optional(),
+});
+const inlineSchema2 = z.object({ subscriptionId: z.string().guid(), method: z.enum(COLLECTION_METHODS) });
+const inlineSchema3 = z.object({ subscription: subscriptionView, collectionMethod: z.enum(COLLECTION_METHODS) });
+
 export function createSubscriptionRouter(subscriptions: SubscriptionService, pay: PayService, trees: MerchantAreaFence | null = null) {
   const wrap = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
@@ -229,13 +237,7 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
       ),
 
       proposeTerms: scopedProcedure('pay:write', { module: 'pay' })
-        .input(
-          z.object({
-            mandateId: z.string().guid(),
-            amount: amountSchema,
-            ceiling: amountSchema.nullable().optional(),
-          }),
-        )
+        .input(inlineSchema1)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             const existing = await subscriptions.getMandate(input.mandateId);
@@ -350,8 +352,8 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
       ),
 
       setCollectionMethod: scopedProcedure('pay:write', { module: 'pay' })
-        .input(z.object({ subscriptionId: z.string().guid(), method: z.enum(COLLECTION_METHODS) }))
-        .output(z.object({ subscription: subscriptionView, collectionMethod: z.enum(COLLECTION_METHODS) }))
+        .input(inlineSchema2)
+        .output(inlineSchema3)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             const existing = await subscriptions.getSubscription(input.subscriptionId);
