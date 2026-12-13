@@ -19,10 +19,6 @@ const world = vi.hoisted(() => ({
     asOf: 0,
   } as unknown,
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const { session } = vi.hoisted(() => ({
   session: {
     userId: 'u1',

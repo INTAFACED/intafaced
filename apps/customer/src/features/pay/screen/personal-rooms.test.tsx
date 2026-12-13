@@ -1,9 +1,5 @@
 import { renderToString } from 'react-dom/server';
 import { beforeAll, expect, it, vi } from 'vitest';
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('@intafaced/ui/lit', async (original) => {
   const real = await original<typeof import('@intafaced/ui/lit')>();
   return { ...real, useToast: () => ({ add: () => '', close: () => {} }) };

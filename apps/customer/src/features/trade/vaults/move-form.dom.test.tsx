@@ -23,10 +23,6 @@ vi.mock('../venue/VenueKit', async (actual) => ({
   useVenueApi: () => api,
   useVenueActions: () => ({ run }),
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
