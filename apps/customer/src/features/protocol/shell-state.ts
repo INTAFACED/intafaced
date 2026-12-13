@@ -5,12 +5,7 @@ const keys: Record<ShellName, string> = { exchange: 'if.shell.exchange', web3: '
 const SHELL_DEFAULT: Record<ShellName, string> = { exchange: '/', web3: '/dex' };
 
 export function inExchangeFrame(path: string): boolean {
-  return (
-    path === WALLET_SECTIONS.venue ||
-    path === WALLET_SECTIONS.overview ||
-    path === WALLET_SECTIONS.embedded ||
-    path === WALLET_SECTIONS.send
-  );
+  return path === WALLET_SECTIONS.venue || path === WALLET_SECTIONS.overview;
 }
 
 function shellOf(path: string): ShellName {
