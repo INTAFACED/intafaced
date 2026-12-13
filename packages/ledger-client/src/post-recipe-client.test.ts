@@ -80,6 +80,7 @@ describe("postRecipeRequest: a Hyperliquid fill's builder fee is keyed by the ve
   // Catches: every Hyperliquid builder fee refused on our ledger because its `<time>:<coin>:<tid>` fill id held a colon;
   // the record samples check only the wire schema, and the recipe's own check sits behind it.
   it('posts the earned fee and its lead-trader share under the fill id, colons and all; a spaced fill id or a colon in the account is refused', () => {
+    expect(() => postRecipeRequest({ recipe: 'builderFeeEarn', input: earn })).not.toThrow();
     expect(postRecipeRequest({ recipe: 'builderFeeEarn', input: earn }).request.idempotencyKey).toBe(
       `builder-fee:${VENUE}:${OWNER}:${FILL}`,
     );
