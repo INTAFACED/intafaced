@@ -67,6 +67,22 @@ export const keyUsageOutputSchema = z.discriminatedUnion('state', [
 ]);
 export type KeyUsageOutput = z.infer<typeof keyUsageOutputSchema>;
 
+export const accountUsageOutputSchema = z.discriminatedUnion('state', [
+  z
+    .object({
+      state: z.literal('counted'),
+      asOf: isoInstant,
+      day: isoDay,
+      callsToday: z.number().int().min(0),
+      remaining: z.number().int().min(0),
+      burst: count,
+      refillPerMinute: count,
+    })
+    .strict(),
+  z.object({ state: z.literal('none'), asOf: isoInstant }).strict(),
+]);
+export type AccountUsageOutput = z.infer<typeof accountUsageOutputSchema>;
+
 export const LIMIT_REQUEST_STATUSES = ['waiting', 'granted', 'granted_in_part', 'refused'] as const;
 export type LimitRequestStatus = (typeof LIMIT_REQUEST_STATUSES)[number];
 
