@@ -322,7 +322,7 @@ test('scrubbing the chart writes the hovered price into the header, leaving rest
   const scrubbed = await scrub.locator('[role="img"]').getAttribute('aria-label');
   expect(scrubbed).toMatch(/^[\d,]+\.\d{2} USDT$/);
   expect(scrubbed).not.toBe('67,812.40 USDT');
-  await expect(page.getByTestId('change')).toContainText(/\d{1,2} \w{3}, \d{2}:\d{2}/);
+  await expect(page.getByTestId('change')).toContainText(/(?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2}/);
   await expect(page.getByTestId('change')).not.toContainText('past 24 h');
   await page.waitForTimeout(150);
   await shot(page, 'simple-scrubbing');
