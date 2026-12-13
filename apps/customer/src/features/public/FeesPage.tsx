@@ -9,7 +9,7 @@ import { clockTime } from '../../shared/time';
 import { useLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
 import { useDataEnv, useSource } from '../../data/hooks';
-import { refusalCopy } from '../../data';
+import { refusalCopy, venueDoorOff } from '../../data';
 import type { Loadable } from '../../data/types';
 import type { VenueStaking } from '@intafaced/contracts/trade-venue-door';
 import { useSession } from '../session';
@@ -212,7 +212,7 @@ export function FeesView({
           ) : (
             <PageHead title={t('title')} words={t('lead')} aside={scheduleLine} />
           )}
-          {fees.status === 'error' || fees.status === 'refused' || fees.status === 'empty' ? (
+          {fees.status === 'error' || (fees.status === 'refused' && !venueDoorOff(fees)) || fees.status === 'empty' ? (
             <Notice
               icon="refresh"
               name={t('unreadTitle')}
