@@ -21,6 +21,8 @@ export const CI_JOBS = {
   rust: 'Rust',
 };
 export const TEST_JOB = /^Tests \(.+\)$/;
+export const TOOLING_TEST_JOB = /^Tooling tests \(.+\)$/;
+export const TOOLING_TEST_SHARDS = ['1/4', '2/4', '3/4', '4/4'];
 export const LOOK_JOB = /^Look( \/ .+)?$/;
 const SEAL_JOBS = ['CI merge seal', 'CI jobs'];
 const NOT_RED = ['success', 'skipped', 'neutral'];
@@ -44,11 +46,13 @@ export function jobResults(jobs) {
     return results.length ? (bad ?? 'success') : undefined;
   };
   out['tests-full'] = oneResult(TEST_JOB);
+  out['tooling-tests'] = oneResult(TOOLING_TEST_JOB);
   out.look = oneResult(LOOK_JOB);
   return out;
 }
 
-const sealRead = (name) => Object.values(CI_JOBS).includes(name) || TEST_JOB.test(name) || LOOK_JOB.test(name);
+const sealRead = (name) =>
+  Object.values(CI_JOBS).includes(name) || TEST_JOB.test(name) || TOOLING_TEST_JOB.test(name) || LOOK_JOB.test(name);
 
 export function otherRedJobs(jobs) {
   const newest = new Map();
@@ -70,6 +74,7 @@ export function judgeCiJobs({ run, jobs, files, tree = null, betaPull = false })
   flags.look = files === null || reachesLook(files);
   flags.rules = true;
   const results = jobResults(jobs);
+  if (results['tooling-tests'] !== undefined) flags.toolingTests = true;
   const advisory = [];
   if (betaPull && BETA_GATE === 'lane') {
     if (results.look !== undefined && results.look !== 'success' && results.look !== 'skipped')
@@ -78,6 +83,14 @@ export function judgeCiJobs({ run, jobs, files, tree = null, betaPull = false })
     delete results.look;
   }
   const problems = [...sealNeeded(flags, results), ...otherRedJobs(jobs)];
+  if (flags.toolingTests) {
+    const names = new Set((jobs ?? []).map((j) => j?.name));
+    const missing = TOOLING_TEST_SHARDS.filter((sh) => !names.has(`Tooling tests (${sh})`));
+    if (missing.length)
+      problems.push(
+        `tooling tests are sharded, but ${missing.length} of ${TOOLING_TEST_SHARDS.length} shards never ran (Tooling tests (${missing[0]}))`,
+      );
+  }
   if (flags.full) {
     const names = new Set((jobs ?? []).map((j) => j?.name));
     const missing = shardMatrix(flags).filter((sh) => !names.has(`Tests (${sh})`));

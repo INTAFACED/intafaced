@@ -500,12 +500,21 @@ function manifestCheck() {
   }
 
   const workflow = join(ROOT, '.github', 'workflows', 'ci.yml');
-  if (existsSync(workflow) && !/pnpm\s+gates\b/.test(readFileSync(workflow, 'utf8'))) {
-    problems.push(
-      '.github/workflows/ci.yml no longer runs `pnpm gates`.\n' +
-        '      CI and verify are drifting apart again — that is how someone runs verify green and lands red.\n' +
-        '      Put the `pnpm gates` step back, rather than re-listing individual scans as steps.',
-    );
+  if (existsSync(workflow)) {
+    const ci = readFileSync(workflow, 'utf8');
+    if (!/pnpm\s+gates\b/.test(ci)) {
+      problems.push(
+        '.github/workflows/ci.yml no longer runs `pnpm gates`.\n' +
+          '      CI and verify are drifting apart again — that is how someone runs verify green and lands red.\n' +
+          '      Put the `pnpm gates` step back, rather than re-listing individual scans as steps.',
+      );
+    }
+    if (/--without-tooling-tests\b/.test(ci) && !/tooling\/scripts\/tooling-tests\.mjs\s+--shard\b/.test(ci)) {
+      problems.push(
+        '.github/workflows/ci.yml skips tooling-tests in `pnpm gates` without running `tooling/scripts/tooling-tests.mjs --shard`.\n' +
+          '      Every tooling test must still run on every PR.',
+      );
+    }
   }
 
   return problems;
@@ -585,10 +594,11 @@ export function runGate(gate) {
 
 async function main() {
   const changedOnly = process.argv.includes('--changed');
+  const withoutTooling = process.argv.includes('--without-tooling-tests');
   const baseAt = process.argv.indexOf('--base');
   const base = baseAt > 0 ? process.argv[baseAt + 1] : 'origin/main';
   const changed = changedOnly ? changedSinceMain(ROOT, base) : null;
-  const gates = gatesToRun(GATES, changed);
+  const gates = gatesToRun(GATES, changed).filter((g) => !(withoutTooling && g.id === 'tooling-tests'));
 
   if (process.argv.includes('--list')) {
     for (const gate of gates) console.log(gate.id);
@@ -604,6 +614,7 @@ async function main() {
 
   console.log(`\n══ DOCTRINE GATES (${gates.length}) ══\n`);
   if (changedOnly && changed === null) console.log(`  --changed: the diff against ${base} is unreadable, so every gate runs\n`);
+  else if (withoutTooling) console.log('  --without-tooling-tests: tooling tests run in their own sharded job\n');
   else if (gates.length < GATES.length)
     console.log('  --changed: nothing under tooling/ or .github/ changed, so the tooling tests are left to CI\n');
 
