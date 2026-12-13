@@ -793,3 +793,57 @@ test("check 8: provenByProperty reads the replay on main after the close, its gr
   );
   assert.deepEqual([...(await provenByProperty([], 'R', api))], []);
 });
+
+// Catches: project-state decision PR #4868 mock-soup / real-time-wait migration letting deletions, empty tests, non-soup files, money tests, or dropped J-* journey cases pass check 8
+test('check 8: declared mock-soup/real-time-wait migration passes for non-money/non-journey files and refuses planted faults (project-state decision PR #4868)', async () => {
+  const { MIGRATION_DECLARED, migratedFromSoupOrWait, stillCatching } = await import('./test-diff-guard.mjs');
+  assert.equal(MIGRATION_DECLARED.test('Test-change: migrate mock-soup cases to real-flow story (#4816)'), true);
+  assert.equal(MIGRATION_DECLARED.test('Test-change: remove old snapshot'), false);
+  const now = Date.parse('2026-12-13T04:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-13T00:00:00Z',
+    catches: {
+      'a.test.ts': '2026-12-01T00:00:00Z caught #1 run 2',
+      'a.pw.mjs': '2026-12-01T00:00:00Z caught #1 run 2',
+    },
+    cases: { 'a.test.ts': ['handles retry'] },
+  });
+  const baseSoup =
+    "vi.mock('./dep');\nit('handles retry', async () => { await new Promise((r) => setTimeout(r, 10)); expect(x).toBe(1); });\nit('extra', () => { expect(y).toBe(2); });\n";
+  const goodStory = "it('handles retry via real flow', () => { expect(x).toBe(1); });\n";
+  const run = (path, head, base, { money = false, migrationDeclared = true } = {}) =>
+    stillCatching(
+      [path],
+      list,
+      list,
+      now,
+      [],
+      () => ({ head, base }),
+      () => money,
+      new Set(),
+      { migrationDeclared },
+    );
+
+  assert.deepEqual(run('a.test.ts', goodStory, baseSoup), [], 'declared mock-soup migration passes');
+  assert.equal(migratedFromSoupOrWait('a.test.ts', goodStory, baseSoup), true);
+
+  assert.equal(run('a.test.ts', null, baseSoup).length, 1, 'whole-file deletion without replacement still fails');
+  assert.equal(run('a.test.ts', "it('handles retry', () => {});\n", baseSoup).length, 1, 'zero-assertion test still fails');
+  const cleanBase = "it('handles retry', () => { expect(x).toBe(1); });\nit('extra', () => { expect(y).toBe(2); });\n";
+  assert.equal(run('a.test.ts', goodStory, cleanBase).length, 1, 'non-soup/non-wait file cannot use migration route');
+  assert.equal(
+    run('a.test.ts', "vi.mock('./a');\nvi.mock('./b');\nit('handles retry', () => { expect(x).toBe(1); });\n", baseSoup).length,
+    1,
+    'not strictly reducing soup/waits still fails',
+  );
+  assert.equal(run('a.test.ts', goodStory, baseSoup, { migrationDeclared: false }).length, 1, 'undeclared migration still fails');
+  assert.equal(run('a.test.ts', goodStory, baseSoup, { money: true }).length, 1, 'money test cannot use migration route');
+  assert.equal(run('a.pw.mjs', goodStory, baseSoup).length, 1, 'journey .pw.mjs file cannot use migration route');
+  const baseWithJourney = `${baseSoup}it('J-pay-01 #2 settles', () => { expect(z).toBe(3); });\n`;
+  assert.equal(run('a.test.ts', goodStory, baseWithJourney).length, 1, 'dropping a J-* journey case still fails');
+  assert.deepEqual(
+    run('a.test.ts', `${goodStory}it('J-pay-01 #2 settles', () => { expect(z).toBe(3); });\n`, baseWithJourney),
+    [],
+    'preserving the J-* journey case intact passes',
+  );
+});

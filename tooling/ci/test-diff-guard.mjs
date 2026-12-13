@@ -38,6 +38,9 @@ const BROWSER_TOLERANCE = /\b(maxDiffPixels|maxDiffPixelRatio|threshold)\s*:\s*(
 export const UNDECLARED_HINT =
   'If a change is intended, say why in the PR description on a line starting "Test-change:", then re-run the Rules from main job: an edit to the description starts no CI run.';
 export const DECLARED = /^\s*Test-change:\s*\S.{7,}$/m;
+export const MIGRATION_DECLARED = /^\s*Test-change:.*\b(?:migrat(?:e|ed|ing|ion)|mock[- ]?soup|real[- ]?time[- ]?wait|#4816)\b/im;
+const SOUP_OR_WAIT = /\b(?:(?:vi|jest)\.(?:mock|doMock|spyOn)|Layer\.mock|setTimeout|setInterval|waitForTimeout|sleep|delay)\s*\(/g;
+const JOURNEY_CASE_TITLE = /\bJ-[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+\b/;
 
 const count = (lines) => lines.reduce((n, l) => n + (l.match(ASSERT)?.length ?? 0), 0);
 
@@ -219,6 +222,19 @@ export function titleMatches(title, name) {
 
 export const isMoneyTest = (path, dirs) => /\.money\.test\./.test(path) || [...dirs].some((d) => path.startsWith(`${d}/`));
 
+export function migratedFromSoupOrWait(path, head, base) {
+  if (JOURNEY_FILE.test(path) || typeof head !== 'string' || typeof base !== 'string') return false;
+  const baseSoup = base.match(SOUP_OR_WAIT)?.length ?? 0;
+  const headSoup = head.match(SOUP_OR_WAIT)?.length ?? 0;
+  if (baseSoup === 0 || headSoup >= baseSoup) return false;
+  const was = caseSources(path, base);
+  const now = caseSources(path, head);
+  if (!was || !now || now.length === 0) return false;
+  if (count(head.split('\n')) === 0) return false;
+  const journeyCases = was.filter((c) => c.title !== null && JOURNEY_CASE_TITLE.test([...c.path, c.title].join(' > ')));
+  return journeyCases.every((h) => now.some((c) => c.text === h.text && c.title === h.title && c.path.join('\0') === h.path.join('\0')));
+}
+
 export function stillCatching(
   cut,
   head,
@@ -228,6 +244,7 @@ export function stillCatching(
   texts = () => ({ head: null, base: null }),
   money = () => false,
   proven = new Set(),
+  { migrationDeclared = false } = {},
 ) {
   if (!cut.length) return [];
   let list;
@@ -279,6 +296,7 @@ export function stillCatching(
       const t = texts(path);
       if (JOURNEY_FILE.test(path)) return true;
       const swap = !money(path);
+      if (swap && migrationDeclared && migratedFromSoupOrWait(path, t.head, t.base)) return false;
       if (swap && !cases[path] && proven.has(catchBug(caught[path]))) return false;
       const keep = swap ? cases[path]?.filter((n) => !bugsOf(n).some((b) => proven.has(b))) : cases[path];
       if (cases[path]?.length && !keep.length) return false;
@@ -555,6 +573,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       return (path) => isMoneyTest(path, dirs);
     })(),
     proven,
+    { migrationDeclared: MIGRATION_DECLARED.test(body) },
   );
   if (cut.length) console.log(`90-day list: ${cut.length} test file(s) cut by the d76 route, ${caught.length} of them still catching`);
   green = [...green, ...caught];
