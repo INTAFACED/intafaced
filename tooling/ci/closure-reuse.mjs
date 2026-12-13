@@ -525,6 +525,44 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
     };
   }
 
+  const toolingTarget = affectedToolingTests(diffFromBase, root);
+  const ciTouched = diffFromBase.filter(isMainCiCode);
+  if (ciTouched.length > 0) {
+    return {
+      baseSha,
+      baseWhy: basePick.why,
+      testsMode: 'fallback',
+      buildMode: 'fallback',
+      gatesMode: 'full',
+      toolingMode: toolingTarget.mode,
+      reusedRun: null,
+      gatesReusedRun: null,
+      targetedTests: [],
+      targetedBuildDirs: [],
+      toolingFiles: toolingTarget.files,
+      why: `changes main CI code (${ciTouched.slice(0, 3).join(', ')})`,
+    };
+  }
+
+  const classification = classify(diffFromBase);
+  if (commitShas.length > 1 && (diffFromBase.some(isGlobalOrRust) || classification.full || classification.rust)) {
+    const defaultGatesMode = diffFromBase.some(isMetaGateInput) ? 'full' : 'fast';
+    return {
+      baseSha,
+      baseWhy: basePick.why,
+      testsMode: 'fallback',
+      buildMode: 'fallback',
+      gatesMode: defaultGatesMode,
+      toolingMode: toolingTarget.mode,
+      reusedRun: null,
+      gatesReusedRun: null,
+      targetedTests: [],
+      targetedBuildDirs: [],
+      toolingFiles: toolingTarget.files,
+      why: classification.rust ? 'touches Rust' : 'global or full-suite change',
+    };
+  }
+
   const commits = await Promise.all(
     commitShas.slice(0, 16).map(async (cSha) => {
       const parents = (gitOk(root, 'rev-list', '--parents', '-n', '1', cSha) ?? '').split(' ').slice(1);
@@ -590,8 +628,6 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
     }),
   );
 
-  const toolingTarget = affectedToolingTests(diffFromBase, root);
-  const classification = classify(diffFromBase);
   const needsGraph =
     !(
       commits.length === 1 &&

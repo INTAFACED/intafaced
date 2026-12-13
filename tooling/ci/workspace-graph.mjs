@@ -345,7 +345,11 @@ export function affectedToolingTests(changedFiles, root = ROOT) {
     return { mode: 'full', files: [] };
   }
 
-  const allTests = execFileSync('git', ['ls-files', 'tooling/**/*.test.mjs'], { cwd: root, encoding: 'utf8' })
+  const allTests = execFileSync('git', ['ls-files', 'tooling/**/*.test.mjs'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter(Boolean)
     .filter(
@@ -375,6 +379,7 @@ export function affectedToolingTests(changedFiles, root = ROOT) {
   const allToolingCode = execFileSync('git', ['ls-files', 'tooling/**/*.mjs', 'tooling/**/*.js', 'tooling/**/*.cjs'], {
     cwd: root,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter(Boolean);
