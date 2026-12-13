@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER = '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f';
-const { api, none } = vi.hoisted(() => {
+const { api, none, makeApi, sessionState } = vi.hoisted(() => {
   const seat = (id: string, isCurrent: boolean) => ({
     id,
     familyId: id,
@@ -40,10 +40,13 @@ const { api, none } = vi.hoisted(() => {
     'totpManage.status': { enabled: false, label: null, enrolledAt: null, recoveryCodesLeft: 0 },
     listSessions: { sessions: [seat('TEST-here', true), seat('TEST-other', false)], nextCursor: null },
   };
-  return {
-    none: () => null,
-    api: {
-      canWrite: () => true,
+  const makeApi = (writable = true) => {
+    let can = writable;
+    return {
+      setWritable(next: boolean) {
+        can = next;
+      },
+      canWrite: () => can,
       query: (path?: string) =>
         Promise.resolve(
           path && path in reads ? { ok: true, data: reads[path] } : { ok: false, reason: 'error', message: 'not in this test' },
@@ -52,10 +55,30 @@ const { api, none } = vi.hoisted(() => {
       call(this: { query: (path: string) => unknown; mutate: () => unknown }, record: { kind: string; path: string }) {
         return record.kind === 'query' ? this.query(record.path) : this.mutate();
       },
-    },
+    };
+  };
+  const api = makeApi(true);
+  const sessionState: {
+    userId: string | null;
+    api: ReturnType<typeof makeApi>;
+    session?: { userId: string; subAccountId?: string } | null;
+    subAccountWaiting?: boolean;
+    clear: () => void;
+  } = {
+    userId: '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f',
+    api,
+    session: { userId: '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f' },
+    subAccountWaiting: false,
+    clear: () => undefined,
+  };
+  return {
+    none: () => null,
+    makeApi,
+    api,
+    sessionState,
   };
 });
-vi.mock('../session', () => ({ useSession: () => ({ userId: USER, api, clear: () => undefined }) }));
+vi.mock('../session', () => ({ useSession: () => sessionState }));
 vi.mock('./IdentitySessions', () => ({ IdentitySessions: none }));
 vi.mock('./ApiKeyRecords', () => ({ ApiKeyRecords: none }));
 vi.mock('./ChangePassword', () => ({ ChangePassword: none }));
@@ -89,6 +112,11 @@ const button = (scope: ParentNode, name: string) =>
   [...scope.querySelectorAll('button')].find((each) => each.textContent?.trim() === name) ?? null;
 
 beforeEach(async () => {
+  api.setWritable(true);
+  sessionState.userId = USER;
+  sessionState.api = api;
+  sessionState.session = { userId: USER };
+  sessionState.subAccountWaiting = false;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-12T09:00:00.000Z'));
   localStorage.clear();
@@ -184,5 +212,80 @@ describe('Security is the drawn page (#15403, #15626)', () => {
       'Security log',
     ]);
     expect(host.querySelector('form, input')).toBeNull();
+  });
+});
+
+describe('Security: setup sheet survives same-actor token refresh (#13868, #13501, #13029, #14276, project-state#4915)', () => {
+  // Catches: routine background token refresh rotating SessionProvider api reference for the same userId and closing the open authenticator/passkey sheet or dropping the click in the 1-frame refresh gap; types, lint, and static-api render tests miss api identity rotation.
+  it('keeps the authenticator setup sheet open across same-actor api rotation and closes on actor or sub-account change', async () => {
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) },
+    });
+    const setUp = button(host, 'Set up');
+    expect(setUp).not.toBeNull();
+    await act(async () => setUp!.click());
+    expect(button(host.querySelector('dialog')!, 'Start authenticator setup')).not.toBeNull();
+
+    const api2 = makeApi(true);
+    const oldMutate = vi.spyOn(api, 'mutate');
+    const newMutate = vi.spyOn(api2, 'mutate').mockResolvedValue({
+      ok: true,
+      data: { secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/test', recoveryCodes: ['1111-2222'] },
+    } as never);
+    api.setWritable(false);
+    sessionState.api = api2;
+    await act(async () => root!.render(<Security />));
+    await settle();
+
+    const dialog = host.querySelector('dialog');
+    expect(dialog, 'same-actor token refresh must not close the review sheet').not.toBeNull();
+    const start = button(dialog!, 'Start authenticator setup');
+    expect(start).not.toBeNull();
+    await act(async () => start!.click());
+    await settle();
+    expect(oldMutate).not.toHaveBeenCalled();
+    expect(newMutate).toHaveBeenCalledTimes(1);
+    oldMutate.mockRestore();
+    newMutate.mockRestore();
+
+    await act(async () => host.querySelector<HTMLButtonElement>('dialog button[aria-label="Close dialog"]')!.click());
+    expect(host.querySelector('dialog')).toBeNull();
+
+    const api3 = makeApi(true);
+    sessionState.api = api3;
+    await act(async () => root!.render(<Security />));
+    await settle();
+    api3.setWritable(false);
+    await act(async () => button(host, 'Add passkey')!.click());
+    const api4 = makeApi(true);
+    sessionState.api = api4;
+    await act(async () => root!.render(<Security />));
+    await settle();
+    expect(
+      button(host.querySelector('dialog')!, 'Add passkey'),
+      'click during the 1-frame token rotation gap must still open the sheet once the refreshed api commits',
+    ).not.toBeNull();
+
+    sessionState.session = { userId: USER, subAccountId: '22222222-2222-4222-8222-222222222222' };
+    await act(async () => root!.render(<Security />));
+    expect(host.querySelector('dialog'), 'sub-account switch must close the sheet').toBeNull();
+
+    sessionState.session = { userId: USER };
+    await act(async () => root!.render(<Security />));
+    await act(async () => button(host, 'Add passkey')!.click());
+    expect(host.querySelector('dialog')).not.toBeNull();
+    sessionState.subAccountWaiting = true;
+    await act(async () => root!.render(<Security />));
+    expect(host.querySelector('dialog'), 'subAccountWaiting must close the sheet').toBeNull();
+
+    sessionState.subAccountWaiting = false;
+    await act(async () => root!.render(<Security />));
+    await act(async () => button(host, 'Add passkey')!.click());
+    expect(host.querySelector('dialog')).not.toBeNull();
+    sessionState.userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    sessionState.session = { userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };
+    await act(async () => root!.render(<Security />));
+    expect(host.querySelector('dialog'), 'userId switch must close the sheet').toBeNull();
   });
 });
