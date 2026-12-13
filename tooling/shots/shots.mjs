@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { DEMO_NOW } from '../../apps/customer/tests/demo-world/index.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../apps/customer/tests/demo-world/page.mjs';
+import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DIST = join(ROOT, 'apps/customer/dist');
@@ -86,6 +87,7 @@ const EMPTY_PROBE = () => {
 };
 
 async function main() {
+  assertHeadlessBrowserAllowed();
   const o = args(process.argv.slice(2));
   if (o.build || !existsSync(join(DIST, 'index.html')))
     execFileSync('pnpm', ['exec', 'turbo', 'run', 'build', '--filter', '@intafaced/customer'], { cwd: ROOT, stdio: 'inherit' });

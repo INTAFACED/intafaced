@@ -7,7 +7,17 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
-import { NEEDS_BUILD, RUN_CONTEXT, failedTests, failureSummary, runFiles, runsFirst, testFiles } from './tooling-tests.mjs';
+import {
+  NEEDS_BUILD,
+  RUN_CONTEXT,
+  failedTests,
+  failureSummary,
+  parseShard,
+  runFiles,
+  runsFirst,
+  shardFiles,
+  testFiles,
+} from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
@@ -208,6 +218,14 @@ test('a file starts first only by its own mark in its first lines; the slowest f
   assert.equal(runsFirst(`const s = '${mark}';\n`), false);
   const marked = testFiles().filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
   for (const f of ['tooling/ci/look-gate/look-gate.test.mjs']) assert.ok(marked.includes(f), `${f} (about 100 s on CI) starts first`);
+  assert.deepEqual(parseShard(['--shard', '2/4']), { index: 2, total: 4 });
+  assert.equal(parseShard([]), null);
+  assert.throws(() => parseShard(['--shard', '0/4']));
+  assert.throws(() => parseShard(['--shard', '5/4']));
+  const all = testFiles();
+  const sharded = [1, 2, 3, 4].map((i) => shardFiles(all, i, 4, { first: marked }));
+  assert.deepEqual(sharded.flat().sort(), all, '4 shards partition testFiles() disjointly with zero drops');
+  assert.equal(new Set(sharded.flat()).size, all.length, 'no tooling test runs in two shards');
 });
 
 test('end to end: a planted hang turns the gate red and names the file', () => {

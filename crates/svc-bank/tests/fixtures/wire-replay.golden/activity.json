@@ -4,19 +4,38 @@
       "sample": "{\"id\":\"placeholder\",\"reason\":\"placeholder\",\"disputeId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"id\":null,\"reason\":null,\"disputeId\":null}"
     },
-    "activity.get": { "sample": "{\"id\":\"placeholder\"}", "sample-nulls": "{\"id\":null}" },
-    "activity.list": { "sample": "{}", "sample-nulls": "{}" },
+    "activity.get": {
+      "sample": "{\"id\":\"placeholder\"}",
+      "sample-nulls": "{\"id\":null}"
+    },
+    "activity.list": {
+      "sample": "{}",
+      "sample-nulls": "{}"
+    },
     "activity.note.set": {
       "sample": "{\"id\":\"placeholder\",\"commandId\":\"placeholder\"}",
       "sample-nulls": "{\"id\":null,\"commandId\":null}"
     },
-    "activity.savedFilters.list": { "sample": "{}", "sample-nulls": "{}" },
-    "activity.savedFilters.remove": { "sample": "{\"name\":\"placeholder\"}", "sample-nulls": "{\"name\":null}" },
+    "activity.notes": {
+      "sample": "{}",
+      "sample-nulls": "{}"
+    },
+    "activity.savedFilters.list": {
+      "sample": "{}",
+      "sample-nulls": "{}"
+    },
+    "activity.savedFilters.remove": {
+      "sample": "{\"name\":\"placeholder\"}",
+      "sample-nulls": "{\"name\":null}"
+    },
     "activity.savedFilters.save": {
       "sample": "{\"name\":\"placeholder\",\"filter\":{}}",
       "sample-nulls": "{\"name\":null,\"filter\":null}"
     },
-    "activity.taxEffects": { "sample": "{}", "sample-nulls": "{}" }
+    "activity.taxEffects": {
+      "sample": "{}",
+      "sample-nulls": "{}"
+    }
   },
   "bodies": [
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"activity.dispute.open\",\"requestId\":\"replay-request\"}}}",
@@ -84,7 +103,14 @@
     "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"activity.taxEffects\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"activity.taxEffects\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"activity.taxEffects\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The tax effect of each kind of line is not set (portfolio.tax_effect_map_unset)\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"stack\":\"<stack>\",\"path\":\"activity.taxEffects\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"portfolio.tax_effect_map_unset\"}}}}"
+    "{\"error\":{\"message\":\"The tax effect of each kind of line is not set (portfolio.tax_effect_map_unset)\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"stack\":\"<stack>\",\"path\":\"activity.taxEffects\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"portfolio.tax_effect_map_unset\"}}}}",
+    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"activity.notes\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"Scope \\\"bank:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"activity.notes\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"activity.notes\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"activity.notes\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"activity.notes\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"activity.notes\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"Something went wrong. Please try again.\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"activity.notes\",\"requestId\":\"replay-request\"}}}"
   ],
   "answers": {
     "activity.dispute.open": {
@@ -382,6 +408,80 @@
       "sample-nulls svc-pay": [401, 25],
       "sample-nulls svc-support": [401, 25],
       "sample-nulls svc-tax": [401, 25]
+    },
+    "activity.notes": {
+      "absent anon": [401, 66],
+      "absent no-scope": [403, 67],
+      "absent customer": [400, 68],
+      "absent all": [400, 68],
+      "absent all-US": [403, 69],
+      "null anon": [401, 66],
+      "null no-scope": [403, 67],
+      "null customer": [400, 70],
+      "null all": [400, 70],
+      "null all-US": [403, 69],
+      "wrong-type anon": [401, 66],
+      "wrong-type no-scope": [403, 67],
+      "wrong-type customer": [400, 71],
+      "wrong-type all": [400, 71],
+      "wrong-type all-US": [403, 69],
+      "empty anon": [401, 66],
+      "empty no-scope": [403, 67],
+      "empty customer": [500, 72],
+      "empty all": [500, 72],
+      "empty all-US": [403, 69],
+      "sample anon": [401, 66],
+      "sample no-scope": [403, 67],
+      "sample customer": [500, 72],
+      "sample all": [500, 72],
+      "sample all-US": [403, 69],
+      "sample-nulls anon": [401, 66],
+      "sample-nulls no-scope": [403, 67],
+      "sample-nulls customer": [500, 72],
+      "sample-nulls all": [500, 72],
+      "sample-nulls all-US": [403, 69],
+      "absent svc-bank": [401, 66],
+      "absent svc-ops": [401, 66],
+      "absent svc-identity": [401, 66],
+      "absent svc-agents": [401, 66],
+      "absent svc-pay": [401, 66],
+      "absent svc-support": [401, 66],
+      "absent svc-tax": [401, 66],
+      "null svc-bank": [401, 66],
+      "null svc-ops": [401, 66],
+      "null svc-identity": [401, 66],
+      "null svc-agents": [401, 66],
+      "null svc-pay": [401, 66],
+      "null svc-support": [401, 66],
+      "null svc-tax": [401, 66],
+      "wrong-type svc-bank": [401, 66],
+      "wrong-type svc-ops": [401, 66],
+      "wrong-type svc-identity": [401, 66],
+      "wrong-type svc-agents": [401, 66],
+      "wrong-type svc-pay": [401, 66],
+      "wrong-type svc-support": [401, 66],
+      "wrong-type svc-tax": [401, 66],
+      "empty svc-bank": [401, 66],
+      "empty svc-ops": [401, 66],
+      "empty svc-identity": [401, 66],
+      "empty svc-agents": [401, 66],
+      "empty svc-pay": [401, 66],
+      "empty svc-support": [401, 66],
+      "empty svc-tax": [401, 66],
+      "sample svc-bank": [401, 66],
+      "sample svc-ops": [401, 66],
+      "sample svc-identity": [401, 66],
+      "sample svc-agents": [401, 66],
+      "sample svc-pay": [401, 66],
+      "sample svc-support": [401, 66],
+      "sample svc-tax": [401, 66],
+      "sample-nulls svc-bank": [401, 66],
+      "sample-nulls svc-ops": [401, 66],
+      "sample-nulls svc-identity": [401, 66],
+      "sample-nulls svc-agents": [401, 66],
+      "sample-nulls svc-pay": [401, 66],
+      "sample-nulls svc-support": [401, 66],
+      "sample-nulls svc-tax": [401, 66]
     },
     "activity.savedFilters.list": {
       "absent anon": [401, 34],

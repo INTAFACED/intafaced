@@ -2,7 +2,9 @@ import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { applyPlaywrightBrowsersEnv } from '../../uiproof/playwright-browsers.mjs';
+import { applyPlaywrightBrowsersEnv, assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
+
+assertHeadlessBrowserAllowed();
 
 const repo = resolve(import.meta.dirname, '../../..');
 const shots = resolve(process.argv[2] ?? join(tmpdir(), 'intafaced-preview-shots'));

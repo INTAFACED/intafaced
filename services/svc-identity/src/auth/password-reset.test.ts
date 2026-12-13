@@ -199,7 +199,7 @@ if (!available) {
         newPassword: NEW,
       });
 
-      expect(done).toEqual({ ok: true });
+      expect(done).toEqual({ ok: true, sessionsEnded: 2, noticeTo: null, changedAt: new Date(T0).toISOString() });
       expect(done).not.toHaveProperty('accessToken');
       expect(done).not.toHaveProperty('refreshToken');
       expect(await hashOf(user.userId)).not.toBe(before);

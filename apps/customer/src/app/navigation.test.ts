@@ -262,6 +262,9 @@ describe('route table', () => {
     expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
     expect(opensInPlace('/uc/safe/compromised')).toBe('/uc/safe?at=compromised');
     expect(opensInPlace('/account/investing')).toBe('/money?at=trading');
+    expect(opensInPlace('/uc/assets')).toBe('/money/move?at=assets');
+    expect(opensInPlace('/bank/ramps/new')).toBe('/money/move?at=partner');
+    expect(opensInPlace('/bank/ramps/new?request=r-1')).toBe('/money/move?request=r-1&at=partner');
     expect(opensInPlace('/developers/status')).toBe('/status?at=api');
     expect(opensInPlace('/announcement')).toBe('/notice');
     expect(opensInPlace('/announcement/n-1')).toBe('/notice/n-1');

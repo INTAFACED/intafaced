@@ -7,10 +7,6 @@ import betaScreens from '../../../../app/beta-screens.json';
 import { appPath } from '../../../../app/beta-links';
 import type { Entry } from './select';
 
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../session/session', () => ({ useSession: () => ({ session: null }) }));
 
 import { MarketsTable } from './MarketsTable';

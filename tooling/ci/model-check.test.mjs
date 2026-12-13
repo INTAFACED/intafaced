@@ -32,8 +32,11 @@ test("the repo's own tree: every model is found, none unwired", () => {
   assert.deepEqual(models.map((m) => `${m.dir}:${m.name}`).sort(), [
     'crates/svc-bank/model:CashOutLock+ReceivedHold',
     'services/svc-campaigns/model:RewardPay',
-    'services/svc-pay/model:PayoutQuery',
-    'services/svc-trade/model:OneHold',
+    'services/svc-identity/model:SessionApiKeyRevocation',
+    'services/svc-p2p/model:P2pEscrowLifecycle',
+    'services/svc-pay/model:PayoutQuery+WithdrawalApprovalStepUp',
+    'services/svc-trade/model:OneHold+OrderHoldLifecycle',
+    'services/svc-ws/model:WsReconnectGapReplay',
   ]);
 });
 
@@ -41,12 +44,15 @@ test('a change to a modelled service runs every model', () => {
   for (const path of [
     'crates/svc-bank/src/transfers/holds.rs',
     'services/svc-campaigns/src/reward-payer.ts',
+    'services/svc-identity/src/router.ts',
+    'services/svc-p2p/src/p2p-service.ts',
     'services/svc-pay/src/rails/evm-chain.ts',
     'services/svc-trade/src/index.ts',
+    'services/svc-ws/src/private/hub.ts',
   ]) {
     const p = plan(ROOT, [path]);
     assert.equal(p.run, true, path);
-    assert.equal(p.models.length, 4, path);
+    assert.equal(p.models.length, 7, path);
   }
 });
 
@@ -150,7 +156,7 @@ test('the command line writes the matrix for the workflow', () => {
         .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
     );
     assert.equal(lines.run, 'true');
-    assert.equal(JSON.parse(lines.models).length, 4);
+    assert.equal(JSON.parse(lines.models).length, 7);
     const none = spawnSync('node', [SCRIPT, 'plan'], {
       cwd: ROOT,
       input: 'docs/ARCHITECTURE.md\n',

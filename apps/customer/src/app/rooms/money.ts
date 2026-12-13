@@ -512,6 +512,9 @@ const bankTable = {
     title: 'Add money',
     description: 'Pay in by bank transfer, bank or card',
     feature: 'bank-add-money',
+    screen: 'money',
+    alias: '/money/move?at=partner',
+    inPlace: true,
   },
   'ramps-accounts': {
     path: '/bank/ramps/accounts',
@@ -777,6 +780,9 @@ type BankRoomRow = {
   hidden?: true;
   feature?: keyof typeof bankFeatureRows;
   kit?: true;
+  screen?: 'money';
+  alias?: string;
+  inPlace?: true;
 };
 
 export type BankRoomId = keyof typeof bankTable;
@@ -792,7 +798,7 @@ export function bankRoomAt(path: string): BankRoomId | undefined {
 }
 
 const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; description: MoneyCopyKey })[] = rows.map(
-  ({ path, title, description, business, hidden, kit }) => ({
+  ({ path, title, description, business, hidden, kit, screen, alias, inPlace }) => ({
     path,
     title,
     description,
@@ -801,6 +807,8 @@ const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; des
     ...(business ? { business } : {}),
     ...(hidden ? { hidden } : {}),
     ...(kit ? { kit } : {}),
+    ...(screen ? { screen } : {}),
+    ...(alias ? { alias, inPlace } : {}),
   }),
 );
 
@@ -920,7 +928,9 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     description: 'What you can deposit and withdraw',
     door: 'Money',
     area: 'money',
-    kit: true,
+    screen: 'money',
+    alias: '/money/move?at=assets',
+    inPlace: true,
   },
   {
     path: '/approveAddress',

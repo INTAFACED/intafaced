@@ -75,7 +75,11 @@ beforeEach(async () => {
   answers = {
     'auth.refresh': () => refusal('auth.session_invalid'),
     'auth.loginCodeRequest': () =>
-      new Response(JSON.stringify({ result: { data: { accepted: true, flowId: FLOW, resendAfterSeconds: 60 } } })),
+      new Response(
+        JSON.stringify({
+          result: { data: { accepted: true, flowId: FLOW, resendAfterSeconds: 60, expiresAt: '2027-01-01T00:10:00.000Z' } },
+        }),
+      ),
     'auth.loginSecondStepPasskey': session,
   };
   fetcher.mockReset().mockImplementation(async (url: string) => {
