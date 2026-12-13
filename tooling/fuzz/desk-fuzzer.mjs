@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import fc from 'fast-check';
 import { securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { evaluatePageInvariants, renderBombadilSpec } from './desk-invariants.mjs';
+import { assertHeadlessBrowserAllowed } from '../scripts/stack-rule.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -247,6 +248,7 @@ async function runBombadilCli(targetUrl, outDir) {
 }
 
 async function runBuiltinFuzzer(opts, baseUrl) {
+  assertHeadlessBrowserAllowed();
   const req = createRequire(path.join(REPO_ROOT, 'package.json'));
   const { chromium } = req('@playwright/test');
   const browser = await chromium.launch({ headless: true });

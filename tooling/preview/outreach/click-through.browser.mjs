@@ -3,6 +3,9 @@ import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { applyPlaywrightBrowsersEnv } from '../../uiproof/playwright-browsers.mjs';
+import { assertHeadlessBrowserAllowed } from '../../scripts/stack-rule.mjs';
+
+assertHeadlessBrowserAllowed();
 
 const repo = resolve(import.meta.dirname, '../../..');
 const shots = resolve(process.argv[2] ?? join(tmpdir(), 'intafaced-preview-shots'));

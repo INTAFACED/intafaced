@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 import { startH2Front } from './h2-front.mjs';
+import { assertHeadlessBrowserAllowed } from '../scripts/stack-rule.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -406,6 +407,7 @@ async function main(opts) {
   if (refused.length) throw new Error(`TEST verification refused: ${JSON.stringify(refused.slice(0, 3))}`);
   say(`${people.length} TEST people made and verified`);
 
+  assertHeadlessBrowserAllowed();
   const front = opts.protocol === 'h2' ? await startH2Front(t.origin) : null;
   const app = front?.origin ?? t.origin;
   const browser = await chromium.launch(front ? { args: [`--ignore-certificate-errors-spki-list=${front.spki}`] } : {});
