@@ -1,16 +1,52 @@
 import type { VenueFill } from '@intafaced/contracts/trade-venue-door';
+import type { Trade } from '@intafaced/exchange-contract/schemas';
 import { Fail, Icon, Note, Row, Rows, Skel } from '@intafaced/ui/app';
 import { coinCopy } from './copy';
 import type { CoinAccount } from './coin-account';
-import { add, dec, marketName, Money, num, str, usePreferences } from './deps';
+import { add, dec, FILLS_PAGE, marketName, Money, num, PAR_ASSETS, str, useFills, usePreferences } from './deps';
 import { dayAndTime } from './time';
 import type { Resource } from '../../../shared/resource';
 
 const SHOWN = 5;
 
-export function CoinActivity({ asset, name, account }: { asset: string; name: string; account: Resource<CoinAccount> }) {
+type Activity = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; fills: VenueFill[]; full: boolean };
+
+const deskFill = (trade: Trade): VenueFill => ({
+  fillId: trade.id,
+  venueClientOrderId: trade.order,
+  symbol: trade.symbol,
+  side: trade.side,
+  price: trade.price,
+  amount: trade.amount,
+  role: trade.takerOrMaker ?? 'taker',
+  venueFee: trade.fee?.cost ?? '0',
+  builderFee: '0',
+  feeAsset: trade.fee?.currency ?? marketName(trade.symbol).split('/')[1] ?? '',
+  realisedPnl: null,
+  filledAt: trade.datetime,
+});
+
+function useActivity(asset: string, account: Resource<CoinAccount>, own: boolean): Activity {
+  const onDesk = own && account.status === 'ready' && account.data.wallets === 0;
+  const desk = useFills(false, onDesk);
+  if (!onDesk) {
+    if (account.status === 'loading') return { status: 'loading' };
+    if (account.status === 'failed') return { status: 'failed' };
+    return { status: 'ready', fills: account.data.fills, full: false };
+  }
+  if (desk.status === 'loading' || desk.status === 'empty') return { status: 'loading' };
+  if (desk.status !== 'ready') return { status: 'failed' };
+  const fills = desk.data
+    .filter((trade) => marketName(trade.symbol).split('/').includes(asset))
+    .sort((a, b) => b.timestamp - a.timestamp)
+    .map(deskFill);
+  return { status: 'ready', fills, full: desk.data.length >= FILLS_PAGE };
+}
+
+export function CoinActivity({ asset, name, account, own }: { asset: string; name: string; account: Resource<CoinAccount>; own: boolean }) {
   const { t } = coinCopy.useCopy();
   const all = `/money/activity?asset=${encodeURIComponent(asset)}`;
+  const activity = useActivity(asset, account, own);
   return (
     <section className="app-panel coin-recent" aria-labelledby="coin-recent-title" data-testid="recent">
       <div className="app-panel__head">
@@ -21,20 +57,24 @@ export function CoinActivity({ asset, name, account }: { asset: string; name: st
           <span>{t('All')}</span>
         </a>
       </div>
-      {account.status === 'loading' ? (
+      {activity.status === 'loading' ? (
         <Skel rows={2} label={t('Your {name} activity', { name })} />
-      ) : account.status === 'failed' ? (
+      ) : activity.status === 'failed' ? (
         <div data-state="failed">
           <Fail name={t('Couldn’t load your trades')} />
         </div>
-      ) : account.data.fills.length === 0 ? (
+      ) : activity.fills.length === 0 ? (
         <div data-testid="coin-recent__empty" data-state="none">
-          <Note name={t('No activity yet', { asset })} sub={t('No activity body', { asset })} />
+          {activity.full ? (
+            <Note name={t('No latest activity', { asset, count: FILLS_PAGE })} sub={t('No latest activity body', { asset })} />
+          ) : (
+            <Note name={t('No activity yet', { asset })} sub={t('No activity body', { asset })} />
+          )}
         </div>
       ) : (
         <Rows label={t('Your {name} activity', { name })}>
-          {account.data.fills.slice(0, SHOWN).map((fill) => (
-            <li key={fill.fillId} data-row="fill">
+          {activity.fills.slice(0, SHOWN).map((fill) => (
+            <li key={fill.fillId} data-row="fill" data-fill={fill.fillId}>
               <FillRow fill={fill} asset={asset} />
             </li>
           ))}
@@ -50,6 +90,7 @@ function FillRow({ fill, asset }: { fill: VenueFill; asset: string }) {
   const fee = add(dec(fill.venueFee) ?? 0n, dec(fill.builderFee) ?? 0n);
   const result = dec(fill.realisedPnl);
   const closed = result !== null && result !== 0n;
+  const paid = PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
   return (
     <Row
       lead={<Icon name="trade" small />}
@@ -63,10 +104,7 @@ function FillRow({ fill, asset }: { fill: VenueFill; asset: string }) {
         </>
       }
       value={
-        <Money
-          value={closed ? `${num.cents(fill.realisedPnl)} ${fill.feeAsset}` : `${num.cents(str(-fee))} ${fill.feeAsset}`}
-          hidden={hideBalances}
-        />
+        <Money value={closed ? `${num.cents(fill.realisedPnl)} ${fill.feeAsset}` : `${paid} ${fill.feeAsset}`} hidden={hideBalances} />
       }
       trend={closed ? (result > 0n ? 'gain' : 'loss') : undefined}
       note={closed ? t('Result') : t('Fee paid')}

@@ -129,10 +129,11 @@ async function freezeOwn(page, who) {
 }
 
 /** Signs in again through /login to an account its owner froze; the sign-in lands on that freeze. */
-async function signInFrozen(page, who) {
+async function signInFrozen(page, who, totpCode) {
   await page.goto('about:blank');
   await signOutBrowser(page.context());
   await page.goto('/login');
+  if (totpCode) await page.fill('input[name=totp]', totpCode);
   await page.fill('input[name=identifier]', who.email);
   await page.fill('input[name=password]', who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
@@ -536,19 +537,23 @@ test(`${J} #4 Asking to reactivate before the wait is over is refused with the s
   stepPicture,
 }) => {
   // The stack's waiting time is the TEST owner value IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS=20; a blank one refuses
-  // (svc-identity self-freeze-lift tests). The lift needs a second factor, so the person adds an authenticator app.
+  // (svc-identity self-freeze-lift tests). The lift needs a second factor, and a frozen account cannot add one, so the
+  // person starts as the step does: with an authenticator app on.
   test.setTimeout(240_000);
   const who = person('jr');
   await signUpInBrowser(page, who);
   await verifiedAgain(page, who);
   const venueAcct = await ownVenueAccount();
   expect(sameDecimal((await deskAgreesWithVenue(browser, who, venueAcct)).total, HELD)).toBe(true);
+  const { totp } = await totpLib();
+  const { secret, step: added } = await addAuthenticator(page, totp);
 
   // The person freezes their own account from Security; every session ends.
   const frozenAt = await freezeOwn(page, who);
 
-  // They sign in again and Account status names their own freeze.
-  await signInFrozen(page, who);
+  // They sign in again, with their code, and Account status names their own freeze.
+  const signIn = await nextCode(totp, secret, added);
+  await signInFrozen(page, who, signIn.code);
   await page.goto('/uc/account');
   const status = page.getByTestId('account-status');
   await expect(status.getByTestId('account-status__state')).toHaveAttribute('data-state', 'frozen_self');
@@ -567,9 +572,7 @@ test(`${J} #4 Asking to reactivate before the wait is over is refused with the s
   expect(left + elapsed).toBeGreaterThanOrEqual(20);
   await expect(frozen.getByTestId('step-up-confirm')).toHaveCount(0);
 
-  // The person adds an authenticator app (a freeze stops only new API keys), then waits out the rest.
-  const { totp } = await totpLib();
-  const { secret, step } = await addAuthenticator(page, totp);
+  // The person waits out the rest.
   const due = frozenAt + 21_000;
   if (Date.now() < due) await page.waitForTimeout(due - Date.now());
 
@@ -578,7 +581,7 @@ test(`${J} #4 Asking to reactivate before the wait is over is refused with the s
   await frozen.getByRole('button', { name: 'Reactivate my account' }).click();
   const confirm = frozen.getByTestId('step-up-confirm');
   await expect(confirm).toBeVisible();
-  const next = await nextCode(totp, secret, step);
+  const next = await nextCode(totp, secret, signIn.step);
   await confirm.getByLabel('Authenticator code').fill(next.code);
   await confirm.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByText('Your account is active again.')).toBeVisible();
