@@ -6,6 +6,7 @@ import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
+import { minuteStart } from './clock.mjs';
 import { signInWithWallet, walletPerson } from './sources.mjs';
 import {
   connectVenueWallet,
@@ -101,6 +102,20 @@ test.beforeAll(async ({ browser }) => {
       amount: '1',
       depositRef: `seed:${seller}:BTC`,
     });
+    // TEST price history on BTC-USDC, so the chart has a past to draw: one print a day for 100 days, and one every half
+    // hour over the past day.
+    const minute = minuteStart(Date.now());
+    const prints = [];
+    for (let day = 100; day >= 1; day -= 1)
+      prints.push({ tradedAt: new Date(minute - day * DAY_MS).toISOString(), price: String(59000 + ((day * 37) % 2000)), amount: '0.001' });
+    for (let half = 46; half >= 1; half -= 1)
+      prints.push({
+        tradedAt: new Date(minute - half * 1_800_000).toISOString(),
+        price: String(59800 + ((half * 23) % 400)),
+        amount: '0.001',
+      });
+    const seeded = await testVenue('/test/seed-prints', { symbol: SYMBOL, entries: prints });
+    expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
     for (const [i, buy] of BUYS.entries()) {
       const rested = await otherTraderRun(seller, order(otherTraderKey(seller).address.toLowerCase(), 'sell', 'GTC', buy, `ask${i}`));
       expect(rested.definite && rested.accepted, JSON.stringify(rested)).toBe(true);
@@ -378,7 +393,7 @@ test(`${J} #6 presses Buy, then Trade on the desk: the Buy card with the coin ch
   const { owner } = state();
   await openCoin(page);
   // Buy or sell opens the Trade sheet at its Buy card with this coin chosen. The drawn sheet keeps one coin row a person
-  // may change (#15398), so what this step holds is that BTC is the one chosen on arrival.
+  // may change, so what this step holds is that BTC is the one chosen on arrival.
   await page.getByTestId('buy-button').click();
   await expect(page).toHaveURL((url) => url.pathname === '/trade/buy' && url.searchParams.get('asset') === 'BTC');
   const sheet = page.getByRole('dialog', { name: 'Trade' });
@@ -409,7 +424,7 @@ test(`${J} #6 presses Buy, then Trade on the desk: the Buy card with the coin ch
   await review.getByRole('button', { name: 'Back' }).click();
   await expect(review).toHaveCount(0);
   expect((await btcFills(owner)).length).toBe(fillsBefore);
-  await page.goto('/coin/BTC');
+  await page.goBack();
   await expect(page.getByTestId('pair')).toHaveText('BTC/USDC, spot');
   // Trade on the desk opens the spot desk for the pair the coin page priced.
   await page.getByTestId('trade-button').click();

@@ -82,7 +82,7 @@ describe('heldEverywhere (J-portfolio-10 #4): a coin bought on the venue counts 
     priceUsd: '60000',
   };
   it('shows the venue holding alone, valued at the page price, when the ledger holds none', () => {
-    // Catches: a coin bought on the desk at launch sits on the venue account, not the ledger, and the coin page said "No BTC position" for it (#15527).
+    // Catches: a coin bought on the desk at launch sits on the venue account, not the ledger, and the coin page said "No BTC position" for it.
     expect(heldEverywhere('BTC', null, { total: '0.003', free: '0.002' }, '65000')).toMatchObject({
       asset: 'BTC',
       total: '0.003',
