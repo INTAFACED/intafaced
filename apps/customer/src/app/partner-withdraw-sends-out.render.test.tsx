@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../shared/api';
 
 const ADDRESS = '0x00000000000000000000000000000000000000b0';
@@ -92,10 +92,6 @@ import { screens } from './screens';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-beforeAll(async () => {
-  await import('../features/money/screen');
-}, 60_000);
-
 let root: Root | null = null;
 afterEach(() => {
   act(() => root?.unmount());
@@ -150,6 +146,7 @@ async function openWithdraw(): Promise<HTMLElement> {
   const host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  await import('../features/money/screen');
   const Money = screens.money;
   await act(async () => {
     root!.render(
