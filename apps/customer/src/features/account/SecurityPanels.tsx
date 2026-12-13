@@ -189,6 +189,52 @@ export function SecurityPanels({
       )}
       {children}
       <Col span={4} stack>
+        <Panel title={t('wrong')}>
+          {compromise.failure && <Failure result={compromise.failure} retry={compromise.reload} />}
+          <Rows>
+            <li>
+              <Row
+                lead={lead('freeze')}
+                name={t('freeze')}
+                sub={frozenSince ? t('frozenBy', { time: at(frozenSince) }) : t(freeze.failure ? 'unread' : 'freezeWhy')}
+                trailing={frozenSince ? <StatusWord tone="waiting">{t('frozen')}</StatusWord> : undefined}
+                chevron
+                onPress={() => openSheet({ name: 'freeze' })}
+              />
+            </li>
+            <li>
+              <LockRow {...{ t, lock, at, openSheet }} />
+            </li>
+            <li>
+              <Row lead={lead('shield')} name={t('compromised')} sub={t('compromisedWhy')} chevron href="/uc/safe/compromised" />
+            </li>
+            <li>
+              <Row
+                lead={lead('globe')}
+                name={t('channels')}
+                sub={t('channelsWhy')}
+                chevron
+                onPress={() => openSheet({ name: 'channels' })}
+              />
+            </li>
+            <li>
+              <Row
+                lead={lead('people')}
+                testId="staff-access-link"
+                name={t('staff')}
+                sub={
+                  staff.data
+                    ? staff.data.rows[0]
+                      ? t('staffLooks', { count: staff.data.rows.length, time: at(staff.data.rows[0].occurredAt) })
+                      : t('staffNone')
+                    : t(staff.failure ? 'unread' : 'staffUnread')
+                }
+                chevron
+                href="/uc/safe/staff-access"
+              />
+            </li>
+          </Rows>
+        </Panel>
         {open && <AfterCompromise open={open} t={t} at={at} />}
         <Checklist {...{ t, factors, phishing, blocked, onSetup, onAddPasskey }} openSheet={openSheet} />
         <Panel title={t('methods')}>
@@ -300,52 +346,6 @@ export function SecurityPanels({
       </Col>
       <Col span={4} stack>
         <PostQuantum {...{ t, pq, revision }} />
-        <Panel title={t('wrong')}>
-          {compromise.failure && <Failure result={compromise.failure} retry={compromise.reload} />}
-          <Rows>
-            <li>
-              <Row
-                lead={lead('freeze')}
-                name={t('freeze')}
-                sub={frozenSince ? t('frozenBy', { time: at(frozenSince) }) : t(freeze.failure ? 'unread' : 'freezeWhy')}
-                trailing={frozenSince ? <StatusWord tone="waiting">{t('frozen')}</StatusWord> : undefined}
-                chevron
-                onPress={() => openSheet({ name: 'freeze' })}
-              />
-            </li>
-            <li>
-              <LockRow {...{ t, lock, at, openSheet }} />
-            </li>
-            <li>
-              <Row lead={lead('shield')} name={t('compromised')} sub={t('compromisedWhy')} chevron href="/uc/safe/compromised" />
-            </li>
-            <li>
-              <Row
-                lead={lead('globe')}
-                name={t('channels')}
-                sub={t('channelsWhy')}
-                chevron
-                onPress={() => openSheet({ name: 'channels' })}
-              />
-            </li>
-            <li>
-              <Row
-                lead={lead('people')}
-                testId="staff-access-link"
-                name={t('staff')}
-                sub={
-                  staff.data
-                    ? staff.data.rows[0]
-                      ? t('staffLooks', { count: staff.data.rows.length, time: at(staff.data.rows[0].occurredAt) })
-                      : t('staffNone')
-                    : t(staff.failure ? 'unread' : 'staffUnread')
-                }
-                chevron
-                href="/uc/safe/staff-access"
-              />
-            </li>
-          </Rows>
-        </Panel>
         <Panel
           title={t('log')}
           action={
