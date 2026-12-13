@@ -21,6 +21,76 @@ const LAUNCH_NAMED_IDS = [
   'J-wallet-27',
 ];
 
+export const BETA_36_SCREENS = [
+  { id: 'home', blueprintRow: '/home', sampleUrl: '/home', area: 'home-and-navigation' },
+  { id: 'money', blueprintRow: '/money', sampleUrl: '/money', area: 'money-and-portfolio' },
+  { id: 'coin-btc', blueprintRow: '/coin/BTC', sampleUrl: '/coin/BTC', area: 'money-and-portfolio' },
+  { id: 'coin-asset', blueprintRow: '/coin/:asset', sampleUrl: '/coin/ETH', area: 'money-and-portfolio' },
+  { id: 'money-move', blueprintRow: '/money/move', sampleUrl: '/money/move', area: 'money-and-portfolio' },
+  { id: 'uc-account', blueprintRow: '/uc/account', sampleUrl: '/uc/account', area: 'security-and-api-keys' },
+  {
+    id: 'search-overlay',
+    blueprintRow: '(search overlay)',
+    sampleUrl: '/trade',
+    area: 'home-and-navigation',
+    action: { kind: 'press', chord: 'Control+KeyK' },
+  },
+  { id: 'developers', blueprintRow: '/developers', sampleUrl: '/developers', area: 'developers-fees-and-support' },
+  { id: 'fees', blueprintRow: '/fees', sampleUrl: '/fees', area: 'developers-fees-and-support' },
+  { id: 'notifications', blueprintRow: '/notifications', sampleUrl: '/notifications', area: 'home-and-navigation' },
+  { id: 'wayin-email', blueprintRow: '(the way-in sheet) Sign in to trade: email', sampleUrl: '/login', area: 'landing-and-auth' },
+  {
+    id: 'wayin-code',
+    blueprintRow: '(the way-in sheet) Sign in to trade: the mailed code',
+    sampleUrl: '/login?step=code',
+    area: 'landing-and-auth',
+  },
+  {
+    id: 'wayin-about',
+    blueprintRow: '(the way-in sheet) Sign in to trade: about you',
+    sampleUrl: '/login?step=about',
+    area: 'landing-and-auth',
+  },
+  {
+    id: 'wayin-wallet',
+    blueprintRow: '(the way-in sheet) Sign in to trade: your wallet',
+    sampleUrl: '/login?step=wallet',
+    area: 'landing-and-auth',
+  },
+  { id: 'wayin-in', blueprintRow: "(the way-in sheet) You're in", sampleUrl: '/', area: 'landing-and-auth' },
+  { id: 'find-pwd', blueprintRow: '/findPwd', sampleUrl: '/findPwd', area: 'landing-and-auth' },
+  {
+    id: 'state-bad-link',
+    blueprintRow: "(state) This link doesn't work",
+    sampleUrl: '/completePasswordReset',
+    area: 'landing-and-auth',
+  },
+  { id: 'state-updating', blueprintRow: '(state) Updating the beta', sampleUrl: '/notice', area: 'developers-fees-and-support' },
+  { id: 'state-not-found', blueprintRow: '(state) Not found', sampleUrl: '/not-found-verify-probe', area: 'home-and-navigation' },
+  { id: 'trade-buy', blueprintRow: '/trade/buy', sampleUrl: '/trade/buy', area: 'trade-spot-and-markets' },
+  { id: 'trade-convert', blueprintRow: '/trade/convert', sampleUrl: '/trade/convert', area: 'trade-spot-and-markets' },
+  { id: 'agents', blueprintRow: '/agents', sampleUrl: '/agents', area: 'agents-learn-and-mining' },
+  { id: 'agent-detail', blueprintRow: '/agents/:agentId', sampleUrl: '/agents/sample-agent', area: 'agents-learn-and-mining' },
+  { id: 'uc-safe', blueprintRow: '/uc/safe', sampleUrl: '/uc/safe', area: 'security-and-api-keys' },
+  { id: 'api-keys', blueprintRow: '/uc/safe/api-keys', sampleUrl: '/uc/safe/api-keys', area: 'security-and-api-keys' },
+  { id: 'post-quantum', blueprintRow: '/uc/safe/post-quantum', sampleUrl: '/uc/safe/post-quantum', area: 'security-and-api-keys' },
+  { id: 'verification', blueprintRow: '/verification', sampleUrl: '/verification', area: 'landing-and-auth' },
+  { id: 'view', blueprintRow: '/view', sampleUrl: '/view', area: 'home-and-navigation' },
+  { id: 'money-activity', blueprintRow: '/money/activity', sampleUrl: '/money/activity', area: 'money-and-portfolio' },
+  { id: 'money-pnl', blueprintRow: '/money/pnl', sampleUrl: '/money/pnl', area: 'money-and-portfolio' },
+  { id: 'wallet', blueprintRow: '/wallet', sampleUrl: '/wallet', area: 'wallet-and-p2p' },
+  { id: 'p2p', blueprintRow: '/p2p', sampleUrl: '/p2p', area: 'wallet-and-p2p' },
+  { id: 'help', blueprintRow: '/help', sampleUrl: '/help', area: 'developers-fees-and-support' },
+  { id: 'helpdetail', blueprintRow: '/helpdetail', sampleUrl: '/helpdetail?id=kb-deposit-trading', area: 'developers-fees-and-support' },
+  {
+    id: 'support-ticket',
+    blueprintRow: '/support/tickets/:ticketId',
+    sampleUrl: '/support/tickets/sample-ticket',
+    area: 'developers-fees-and-support',
+  },
+  { id: 'status', blueprintRow: '/status', sampleUrl: '/status', area: 'developers-fees-and-support' },
+];
+
 const FEATURE_AREAS = [
   {
     slug: 'landing-and-auth',
@@ -337,7 +407,7 @@ export function buildFeatureMapData(repoRoot = REPO_ROOT) {
     return { ...area, routes, journeys: areaJourneys };
   });
 
-  return { betaRoutes, launchJourneys, areas };
+  return { betaRoutes, betaScreens36: BETA_36_SCREENS, launchJourneys, areas };
 }
 
 function renderAreaMarkdown(area) {
@@ -440,7 +510,7 @@ function renderReadme(data) {
   return [
     '# INTAFACED Living Feature Map',
     '',
-    `Covers all ${totalRoutes} beta routes (\`apps/customer/src/app/beta-screens.json\`) and ${totalJourneys} launch journeys (\`docs/roadmap/journeys.json\`).`,
+    `Covers all ${data.betaScreens36.length} blueprint beta screens, ${totalRoutes} beta routes (\`apps/customer/src/app/beta-screens.json\`), and ${totalJourneys} launch journeys (\`docs/roadmap/journeys.json\`).`,
     'Canonical structured inventory lives in `feature-map.json`; run `pnpm verify:map` to render all 10 4-H2 markdown area files locally.',
     '',
     'Areas: ' +
@@ -460,8 +530,10 @@ export function writeFeatureMap(repoRoot = REPO_ROOT, outDir = path.join(repoRoo
   }
   fs.writeFileSync(path.join(outDir, 'multi-surface-journeys.md'), renderMultiSurfaceMarkdown(), 'utf8');
   const featureMap = {
+    betaScreenCount: data.betaScreens36.length,
     betaRouteCount: data.betaRoutes.length,
     launchJourneyCount: data.launchJourneys.length,
+    betaScreens36: data.betaScreens36,
     featureFiles: [...data.areas.map((a) => `${a.slug}.md`), 'multi-surface-journeys.md'],
     areas: data.areas.map((a) => ({
       slug: a.slug,
