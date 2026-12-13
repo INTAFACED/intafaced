@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { amountSchema, signedAmountSchema, EVENT_CATALOG } from './catalog.js';
 import { EventValidationError, validatePayload } from './bus.js';
 import type { PayloadOf } from './catalog.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 export const POSITION_UPDATED_REQUIRED_KEYS = [
   'positionId',
@@ -70,7 +71,7 @@ function legalPayload(): PayloadOf<'positionUpdated'> {
     liquidationPrice: '52000',
     marginMode: 'cross',
     fundingPaid: '-0.004000000000000000',
-    ts: new Date().toISOString(),
+    ts: new Date(TEST_NOW_MS).toISOString(),
   };
 }
 

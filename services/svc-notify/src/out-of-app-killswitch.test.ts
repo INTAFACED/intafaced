@@ -9,6 +9,7 @@ import { MemoryTemplateStore, MessageTemplates } from './ops-config/templates.js
 import { MemoryCommandLog } from './preferences/account.js';
 import { openStatusMailer } from './status-page/mailer.js';
 import { MemoryNotifyStore } from './store.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 class RecordingEmail implements NotificationChannel {
   readonly channel = 'email' as const;
@@ -62,7 +63,7 @@ describe('NOTIFY_OUT_OF_APP_ENABLED=false kill-switch', () => {
       body: 'TEST code {{code}}',
       authorId: 'op-1',
       approvalId: 'appr-1',
-      now: new Date(),
+      now: new Date(TEST_NOW_MS),
     } as never);
     const templates = new MessageTemplates(templateStore, null as never, new MemoryCommandLog(), {
       verifiedAddress: async () => ({ address: 'op@example.com', locale: 'en' }),

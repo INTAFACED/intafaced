@@ -3,7 +3,7 @@ import { effectivePrice, type PriceType } from './pricing.js';
 
 const PRICE_GUARD_SETTING = 'P2P_PRICE_MAX_DEVIATION_BPS';
 
-export class PriceGuardBootError extends Error {
+class PriceGuardBootError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'PriceGuardBootError';
@@ -23,7 +23,7 @@ export function resolvedAdPrice(ad: { priceType: PriceType; price: Amount }, ref
   return effectivePrice({ priceType: ad.priceType, price: ad.price, referencePrice: reference });
 }
 
-export function outsideBand(price: Amount, reference: Amount, maxBps: number): boolean {
+function outsideBand(price: Amount, reference: Amount, maxBps: number): boolean {
   if (reference <= 0n) return false;
   const gap = price > reference ? price - reference : reference - price;
   return gap * 10_000n > BigInt(maxBps) * reference;

@@ -168,5 +168,6 @@ describe('top-bar menus link rooms that open', () => {
     expect(appTab(undefined, '/fees')).toBe('account');
     expect(appTab(undefined, '/notifications')).toBeUndefined();
     expect(appTab('Trade', '/coin/BTC')).toBe('home');
+    expect(appTab(findRoom('/notifications')?.door, '/notifications'), 'drawn with no tab lit (#15402)').toBeUndefined();
   });
 });
