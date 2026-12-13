@@ -118,7 +118,7 @@ export default function NotificationsPage() {
                 sub={copy.t(tab === 'unread' ? 'Nothing unread body' : 'Caught up body')}
               />
             ) : (
-              <ul className="app-rows app-rows--clip">
+              <ul className="app-rows">
                 {state.items.map((item) => (
                   <li key={item.id}>
                     <InboxRow item={item} markets={markets} now={now} onOpen={(row) => inbox.read(row.id)} />

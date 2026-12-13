@@ -356,7 +356,7 @@
   gap: var(--app-sp-3);
   inline-size: 100%;
   min-block-size: var(--app-row-2);
-  padding: 0 var(--app-pad);
+  padding: var(--app-sp-2) var(--app-pad);
   border: 0;
   background: transparent;
   text-align: start;
@@ -406,14 +406,6 @@
   line-height: var(--app-lh-label);
   color: var(--app-text-2);
   overflow-wrap: anywhere;
-}
-.app-rows--clip .app-row__name,
-.app-rows--clip .app-row__sub {
-  min-inline-size: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow-wrap: normal;
 }
 .app-row__end {
   display: grid;

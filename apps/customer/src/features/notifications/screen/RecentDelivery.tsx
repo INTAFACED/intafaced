@@ -22,7 +22,7 @@ export function RecentDelivery({ items, markets }: { items: readonly Notificatio
       title={copy.t('deliveryTitle')}
       action={<PanelLink href="/notifications?view=delivery">{notifyCopy.useCopy().t('See all')}</PanelLink>}
     >
-      <ul className="app-rows app-rows--clip">
+      <ul className="app-rows">
         {items.slice(0, SHOWN).map((item) => (
           <DeliveryRow key={item.id} item={item} markets={markets} />
         ))}
