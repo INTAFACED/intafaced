@@ -18,6 +18,15 @@ export async function pnlPage(page, query = '') {
   return main;
 }
 
+/** The sheet the address names, read as the page reads it: a page loaded or reloaded on that address opens it itself. */
+function namedSheet(page) {
+  const params = new URL(page.url()).searchParams;
+  const named = Object.keys(SHEETS).find((name) => name === params.get('sheet'));
+  if (named) return { name: named, asset: params.get('asset') };
+  if (params.has('asset')) return { name: 'lots', asset: params.get('asset') };
+  return params.has('view') || params.has('by') ? { name: 'detail', asset: null } : null;
+}
+
 async function closePnlSheet(page) {
   const open = page.locator('main [role="dialog"]');
   if ((await open.count()) === 0) return;
@@ -28,7 +37,12 @@ async function closePnlSheet(page) {
 /** Opens one sheet by its control on the page, as a person does: the lots by the coin's own row. */
 export async function pnlSheet(page, name, asset) {
   const dialog = dialogOf(page, name);
-  if (await dialog.isVisible()) return dialog;
+  // A sheet the address names opens as the page draws: wait for it, or a press on the page lands as the page goes inert.
+  const named = namedSheet(page);
+  if (named !== null) await expect(dialogOf(page, named.name)).toBeVisible({ timeout: 30_000 });
+  if (await dialog.isVisible()) {
+    if (name !== 'lots' || named === null || named.asset === null || named.asset === asset) return dialog;
+  }
   await closePnlSheet(page);
   const main = page.locator('main').first();
   const control = name === 'lots' ? main.locator(`tr[data-asset="${asset}"] th a`).first() : main.locator(`[data-opens="${name}"]`);
