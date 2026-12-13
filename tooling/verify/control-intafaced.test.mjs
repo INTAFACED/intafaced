@@ -13,8 +13,8 @@ import {
   deriveCheckoutEndpoints,
   detectCheckout,
 } from './checkout-context.mjs';
-import { parseCliArgs } from './control-intafaced.mjs';
-import { buildFeatureMapData, checkFeatureMap, writeFeatureMap } from './generate-feature-map.mjs';
+import { evaluateScreenHealth, parseCliArgs } from './control-intafaced.mjs';
+import { BETA_36_SCREENS, buildFeatureMapData, checkFeatureMap, writeFeatureMap } from './generate-feature-map.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -82,6 +82,34 @@ test('parseCliArgs and parseChord handle CDP commands and keyboard chords', () =
   const enter = parseChord('Enter');
   assert.equal(enter.windowsVirtualKeyCode, 13);
   assert.equal(enter.modifiers, 0);
+
+  const sweep = parseCliArgs(['--checkout', '--serve', '--viewport', '390x844', '--filter', 'home,money', 'verify-screens', '--json']);
+  assert.equal(sweep.command, 'verify-screens');
+  assert.equal(sweep.flags.checkout, true);
+  assert.equal(sweep.flags.serve, true);
+  assert.equal(sweep.flags.viewport, '390x844');
+  assert.equal(sweep.flags.filter, 'home,money');
+  assert.equal(sweep.flags.json, true);
+});
+
+// Catches: verify-screens health evaluation missing blank renders, uncaught errors, NaN/undefined tokens, or horizontal overflow.
+test('evaluateScreenHealth flags real UI crashes, invalid values, and overflow while passing healthy screens', () => {
+  assert.deepEqual(
+    evaluateScreenHealth({
+      bodyText: 'INTAFACED Markets BTC-USDT 100,000.00 Buy Sell Orderbook',
+      scrollWidth: 390,
+      innerWidth: 390,
+      uncaughtExceptions: [],
+    }),
+    [],
+  );
+  const bad = evaluateScreenHealth({
+    bodyText: 'Price: NaN Something went wrong',
+    scrollWidth: 430,
+    innerWidth: 390,
+    uncaughtExceptions: ['TypeError: cannot read property'],
+  });
+  assert.equal(bad.length, 4);
 });
 
 // Catches: a newly added beta route or launch journey drifting out of the living Feature Map, or generated feature files breaking the 4-H2 entry contract.
@@ -90,6 +118,11 @@ test('living Feature Map covers all beta routes, all launch journeys, and satisf
   const featuresDir = path.join(HERE, 'features');
   const tracked = JSON.parse(fs.readFileSync(path.join(featuresDir, 'feature-map.json'), 'utf8'));
 
+  assert.equal(tracked.betaScreenCount, 36);
+  assert.equal(tracked.betaScreens36.length, 36);
+  assert.equal(BETA_36_SCREENS.length, 36);
+  assert.equal(new Set(BETA_36_SCREENS.map((s) => s.id)).size, 36);
+  assert.equal(new Set(BETA_36_SCREENS.map((s) => s.blueprintRow)).size, 36);
   assert.equal(tracked.betaRouteCount, data.betaRoutes.length);
   assert.equal(tracked.launchJourneyCount, data.launchJourneys.length);
   assert.ok(tracked.betaRouteCount >= 36, `expected at least 36 beta routes, got ${tracked.betaRouteCount}`);
