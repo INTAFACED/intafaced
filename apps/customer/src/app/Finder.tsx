@@ -2,8 +2,7 @@ import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-tools.css';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useApi, useSession } from '../features/session/session';
-import { DateOrInput } from '@intafaced/ui/lit';
-import { ChipGroup, Coin, Door, Icon, IconKey, Key, Lines, PanelLink, Sparkline, type IconName } from '@intafaced/ui/app';
+import { ChipGroup, Coin, DateOrInput, Door, Icon, IconKey, Key, Lines, PanelLink, Sparkline, type IconName } from '@intafaced/ui/app';
 import {
   everyMarket,
   marketCoin,
