@@ -8,7 +8,7 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ]) {
-  test(`desk at ${width}x${height}: the order ticket over the desk holds the order alone, its wallet, session and margin under one key`, async ({
+  test(`desk at ${width}x${height}: the order ticket over the desk holds the order and its leverage, its wallet and session under one key (issue 15813)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -28,8 +28,10 @@ for (const [width, height] of [
     const ticket = card.getByTestId('perps-ticket');
     await expect(ticket.getByRole('button', { name: 'Review long' })).toBeVisible();
 
-    const parts = ['venue-wallet', 'venue-session', 'venue-margin', 'venue-balances'];
+    const parts = ['venue-wallet', 'venue-session', 'venue-balances'];
     for (const part of parts) await expect(card.getByTestId(part), `${part} is folded`).toBeHidden();
+    await expect(ticket.getByTestId('venue-margin'), 'the leverage and margin mode sit in the ticket itself').toBeAttached();
+    await expect(ticket.getByRole('textbox', { name: 'Leverage (times)', exact: true })).toBeVisible();
     const more = card.getByRole('button', { name: 'Wallet and margin', exact: true });
     await expect(more).toHaveAttribute('aria-expanded', 'false');
 
@@ -51,11 +53,11 @@ for (const [width, height] of [
 
     await more.click();
     await expect(more).toHaveAttribute('aria-expanded', 'true');
-    for (const part of ['venue-wallet', 'venue-margin']) await expect(card.getByTestId(part), `${part} opens`).toBeAttached();
-    await card.getByTestId('venue-margin').scrollIntoViewIfNeeded();
-    await expect(card.getByTestId('venue-margin')).toBeVisible();
+    await expect(card.getByTestId('venue-wallet'), 'venue-wallet opens').toBeAttached();
+    await card.getByTestId('venue-wallet').scrollIntoViewIfNeeded();
+    await expect(card.getByTestId('venue-wallet')).toBeVisible();
     await more.click();
-    await expect(card.getByTestId('venue-margin')).toBeHidden();
+    await expect(card.getByTestId('venue-wallet')).toBeHidden();
 
     await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);

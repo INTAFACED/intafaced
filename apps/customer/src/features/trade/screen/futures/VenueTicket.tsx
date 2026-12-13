@@ -1,5 +1,7 @@
 import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
+import { MarginStep, NO_LEVERAGE_DRAFT, leverageDraftOf, type LeverageDraft } from './MarginStep';
+import { stopPastLiquidation } from './stop-past-liquidation';
 import { useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
@@ -309,6 +311,8 @@ export function Ticket({
   const shortId = useId();
   const heldPosition = account.positions.data?.value.find((x) => x.symbol === market.symbol);
   const inForce = heldPosition ?? leverageSet.data?.value ?? undefined;
+  const [leverageDraft, setLeverageDraft] = useState<LeverageDraft>(NO_LEVERAGE_DRAFT);
+  const chosenLeverage = leverageDraftOf(market, leverageSet.data?.value ?? null, leverageSet.data !== null, leverageDraft).unsignedSetting;
   const summary = ticketSummary({
     market,
     side,
@@ -316,12 +320,14 @@ export function Ticket({
     book: best.data ? { bestBid: best.data.value.bid, bestAsk: best.data.value.ask } : null,
     size,
     entry,
-    position: inForce,
+    position: chosenLeverage ?? inForce,
     held: heldPosition,
     reduceOnly,
     builderFeeBps: status.builder?.feeBps ?? null,
   });
   const fundingRow = useTicketFundingRow(market, side);
+  const liquidationEstimate = summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationMarginAlone) : null;
+  const stopPast = stopPastLiquidation({ side, stop: stopLoss, liquidation: liquidationEstimate, reduceOnly });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
   const priced = (value: string | null) => (value === null ? t('At review') : fmtPrice(value, market.tickSize));
   const smallSize =
@@ -1004,6 +1010,16 @@ export function Ticket({
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
       <TicketFields>
         <LeverageInForce symbol={market.symbol} inForce={inForce ?? null} read={leverageSet.data !== null} />
+        <MarginStep
+          market={market}
+          owner={owner}
+          run={run}
+          test={status.test}
+          disabled={false}
+          held={heldPosition !== undefined}
+          draft={leverageDraft}
+          onDraft={setLeverageDraft}
+        />
         {!review && attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
         <DeskDailyLoss view={dailyLoss} />
         <Segmented
@@ -1234,6 +1250,14 @@ export function Ticket({
             clearChecks();
           }}
         />
+        {stopPast && liquidationEstimate !== null ? (
+          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-stop-past-liquidation">
+            {t(side === 'buy' ? 'Stop past liquidation long' : 'Stop past liquidation short', {
+              stop: displayAmount(canonicalDecimal(stopLoss)),
+              liquidation: fmtPrice(liquidationEstimate, market.tickSize),
+            })}
+          </p>
+        ) : null}
         <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
           {p('Reduce-only')}
         </Checkbox>
@@ -1276,7 +1300,9 @@ export function Ticket({
                 fundingRow,
                 { label: t('Order value'), value: quoted(summary.value) },
                 {
-                  label: summary.leverage ? t('Margin at', { times: summary.leverage }) : t('Margin'),
+                  label: summary.leverage
+                    ? t(chosenLeverage ? 'Margin at unsigned' : 'Margin at', { times: summary.leverage })
+                    : t('Margin'),
                   value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
                 },
                 ...feeRows(summary, t, market.quoteAsset, summary.feeRole === null ? t('At review') : t('Not published')),
@@ -1286,7 +1312,12 @@ export function Ticket({
                     summary.liquidationGap !== null
                       ? t(`Liquidation gap ${summary.liquidationGap}`)
                       : priced(summary.liquidation ?? summary.liquidationMarginAlone),
-                  note: summary.liquidationMarginAlone === null ? undefined : t('Liquidation margin alone'),
+                  note:
+                    summary.liquidationMarginAlone !== null
+                      ? t('Liquidation margin alone')
+                      : chosenLeverage && summary.leverage && summary.liquidationGap === null
+                        ? t('Liquidation at unsigned', { times: summary.leverage })
+                        : undefined,
                 },
               ]}
             />
