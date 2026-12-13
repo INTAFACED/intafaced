@@ -244,12 +244,12 @@ test(`${J} #1 opens the swap form as a new viewer: Simple mode, no advanced cont
         });
     });
     await connectWallet(away, dex, { tokens: [TOKEN_A, TOKEN_B] });
-    // /wallet sits in the app's Shell (#15501), which has no Web3 bar: the person searches for the DEX room and opens it.
+    // /wallet sits in the app's Shell, which has no Web3 bar: the person searches for the DEX room and opens it.
     await away
       .getByRole('button', { name: /^Search( markets and screens)?$/ })
       .filter({ visible: true })
       .click();
-    await away.getByRole('combobox', { name: 'Search markets' }).fill('DEX');
+    await away.getByRole('combobox', { name: 'Search markets', exact: true }).fill('DEX');
     await away.getByTestId('tb-search-panel').getByRole('option', { name: 'DEX', exact: true }).click();
     await expect(away).toHaveURL(/\/dex$/);
     await expect(swap(away).getByRole('radio', { name: 'Simple' })).toBeChecked();
