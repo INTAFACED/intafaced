@@ -62,7 +62,7 @@ describe('embedded wallet store (Postgres)', () => {
     }
   });
 
-  // Catches: the wallet backup time moving on each later backup, or a backup marked for a person with no wallet (#15392); only a real database shows the conditional update.
+  // Catches: the wallet backup time moving on each later backup, or a backup marked for a person with no wallet; only a real database shows the conditional update.
   it('marks the wallet backed up once, keeps the first time, and marks nothing for a person without one (#15392)', async () => {
     const store = new PostgresEmbeddedWalletStore(sql);
     await store.insert(row(PERSON, 'testw_backup', '0x00000000000000000000000000000000000000a1'));

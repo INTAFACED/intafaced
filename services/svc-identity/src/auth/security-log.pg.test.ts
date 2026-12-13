@@ -46,7 +46,7 @@ const auth = new AuthService(
 describe('the security log (#15392)', () => {
   afterAll(() => db.drop());
 
-  // Catches: the Account screen's security log leaking another person's events, or a revoked key shown twice (#15392); only a real database shows the union of sessions, factors, keys and freezes.
+  // Catches: the Account screen's security log leaking another person's events, or a revoked key shown twice; only a real database shows the union of sessions, factors, keys and freezes.
   it('lists one row a sign-in, with how it was made, then factor, key and freeze changes, newest first, for one person only', async () => {
     await rank.seedTiers();
     const password = randomBytes(12).toString('hex');

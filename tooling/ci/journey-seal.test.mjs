@@ -1125,6 +1125,34 @@ test('#10825: retitling the last numbered steps out of a companion file judges t
   assert.match(gone.lines.join('\n'), /J-x-04#1: no finished Real-app journeys run on this head reports it/);
 });
 
+// Catches: a journey file whose tests each prove only part of a step failing closed on any edit, so its journey can never change.
+test('a file whose tests each prove part of a step changes none, and a file with no readable test still fails closed', async () => {
+  const at = {
+    [HEAD]: { [X04]: pwText('${J}, part of #2: a refusal reads plainly') },
+    [OLD]: { [X04]: pwText('${J}, part of #2: a refusal') },
+  };
+  const touched = await touchedSteps({
+    paths: [X04],
+    head: HEAD,
+    base: OLD,
+    text: xText(at),
+    journeyFiles: async () => new Set(['J-x-04.pw.mjs']),
+  });
+  assert.deepEqual(touched, [{ file: X04, journey: 'J-x-04', steps: [], siblings: [], parts: ['J-x-04#2'] }]);
+  const v = judgeTouched({ title: 'x', body: '', touched });
+  assert.equal(v.ok, true);
+  assert.match(v.lines.join('\n'), /proves only part of J-x-04 #2, never a whole step, so it changes none/);
+  const plain = { [HEAD]: { [X04]: pwText('a refusal reads plainly') }, [OLD]: { [X04]: pwText('a refusal') } };
+  const unread = await touchedSteps({
+    paths: [X04],
+    head: HEAD,
+    base: OLD,
+    text: xText(plain),
+    journeyFiles: async () => new Set(['J-x-04.pw.mjs']),
+  });
+  assert.equal(judgeTouched({ title: 'x', body: '', touched: unread }).ok, false, 'a file whose tests name no step stays refused');
+});
+
 test('a companion file with no numbered step at the head or the base passes when another file of its journey holds them', async () => {
   const at = { [HEAD]: { [X04]: CUSTODIAL_HEAD, [X04_VENUE]: VENUE }, [OLD]: { [X04]: CUSTODIAL_HEAD.replace('refused', 'no') } };
   const touched = await touchedSteps({ paths: [X04], head: HEAD, base: OLD, text: xText(at), journeyFiles: xFiles });

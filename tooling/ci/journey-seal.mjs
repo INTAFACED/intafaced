@@ -1036,6 +1036,14 @@ export function fileSteps(journey, text) {
   return [...out].sort(byStep);
 }
 
+export function fileParts(journey, text) {
+  const out = new Set();
+  const id = journey.replace(/[-]/g, '\\-');
+  const re = new RegExp(`\\btest(?:\\.[a-z]+)*\\(\\s*[\`'"](?:\\$\\{J\\}|${id}),\\s*part of #(\\d+)\\b`, 'g');
+  for (const m of String(text ?? '').matchAll(re)) if (Number(m[1]) <= STEP_MAX) out.add(`${journey}#${Number(m[1])}`);
+  return [...out].sort(byStep);
+}
+
 export function judgeTouched({ title, body, touched, repo }) {
   if (!touched.length) return { ok: true, lines: [] };
   const reverts = revertOf({ title, body, repo });
@@ -1045,8 +1053,14 @@ export function judgeTouched({ title, body, touched, repo }) {
   const lines = [];
   const derived = new Set();
   let ok = true;
-  for (const { file, journey, steps, from, siblings = [] } of touched) {
+  for (const { file, journey, steps, from, siblings = [], parts = [] } of touched) {
     if (steps.some((k) => named.has(k))) continue;
+    if (!steps.length && parts.length) {
+      lines.push(
+        `${file} proves only part of ${parts.map((k) => k.replace('#', ' #')).join(', ')}, never a whole step, so it changes none, and its run on this head must still be clean`,
+      );
+      continue;
+    }
     if (!steps.length && siblings.length) {
       lines.push(
         `${file} holds no \`test(\` titled \`${journey} #n\` at the head or the base; ${journey}'s steps live in ${siblings.join(', ')}, so it changes none, and its run on this head must still be clean`,
@@ -1267,7 +1281,8 @@ export async function touchedSteps({ paths, head, base, text, journeyFiles = nul
         if (fileSteps(m[1], await text(f, head)).length) siblings.push(f);
       }
     }
-    out.push({ file, journey: m[1], steps: [], siblings });
+    const parts = fileParts(m[1], atHead ?? atBase);
+    out.push({ file, journey: m[1], steps: [], siblings, ...(parts.length ? { parts } : {}) });
   }
   return out;
 }
