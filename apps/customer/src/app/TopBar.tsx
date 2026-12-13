@@ -1,4 +1,4 @@
-import { Suspense, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { BrandMark, Button } from '@intafaced/ui/lit';
@@ -9,15 +9,16 @@ import { useResource } from '../shared/resource';
 import { useBarSlots } from '../shared/bar-slots';
 import { useEventListener } from '../shared/outside';
 import { useBannerOffset } from '../shared/banner-offset';
-import { BellPopover } from '../features/notifications/screen/BellPopover';
 import { currentReturnLocation } from './location';
 import { safeReturnTo, type Door } from './navigation';
 import { ShellIcon } from './icons';
 import { shellCopy } from './shell-copy';
-import { AccountMenuBody } from './AccountMenu';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { lazyRoom } from '../shared/lazy-room';
 import { APP_LINKS } from './app-links';
+
+const AccountMenuBody = lazy(() => import('./AccountMenu').then((m) => ({ default: m.AccountMenuBody })));
+const BellPopover = lazy(() => import('../features/notifications/screen/BellPopover').then((m) => ({ default: m.BellPopover })));
 
 export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
 const MerchantTopBar = lazyRoom(preloadMerchantChrome);
@@ -71,7 +72,9 @@ export function AccountButton({ avatar = false, onSignOut }: { avatar?: boolean;
       </Button>
       {open && (
         <div className="tb-popover tb-account-menu" id={id}>
-          <AccountMenuBody close={() => setOpen(false)} onSignOut={onSignOut} />
+          <Suspense fallback={null}>
+            <AccountMenuBody close={() => setOpen(false)} onSignOut={onSignOut} />
+          </Suspense>
         </div>
       )}
     </div>
@@ -170,7 +173,14 @@ export function TopBar({ path, onSignOut }: { door?: Door; path: string; onSignO
   return (
     <>
       {createPortal(<DeskMenu onSignOut={onSignOut} />, slots.links)}
-      {createPortal(session ? <BellPopover path={path} icon={<Sparkle />} /> : null, slots.notices)}
+      {createPortal(
+        session ? (
+          <Suspense fallback={null}>
+            <BellPopover path={path} icon={<Sparkle />} />
+          </Suspense>
+        ) : null,
+        slots.notices,
+      )}
       {createPortal(
         session ? (
           <AccountButton onSignOut={onSignOut} />
