@@ -6,14 +6,15 @@ import {
   Key,
   Mark,
   Note,
-  PageHead,
   Panel,
   PanelLink,
   PFoot,
   PLine,
+  QuickActions,
   Row,
   Rows,
   StatusWord,
+  StudioHero,
   Tag,
   type IconName,
 } from '@intafaced/ui/app';
@@ -35,6 +36,7 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 import { num } from '../../data';
 import { betaDropsLink } from '../../app/beta-links';
+import { navigate } from '../../app/location';
 import type { ApiResult } from '../../shared/api';
 import { useMounted } from '../../shared/outside';
 import { usePreferences } from '../../shared/preferences';
@@ -146,7 +148,43 @@ export function SecurityPanels({
 
   return (
     <>
-      <PageHead title={t('security')} words={t('words')} aside={t('checked', { time: clockTime(checkedAt, timeZone) })} />
+      <Col span={12}>
+        <StudioHero
+          art="security-shield"
+          title={t('security')}
+          status={open ? t('secured') : frozenSince ? t('frozen') : t('checked', { time: clockTime(checkedAt, timeZone) })}
+          statusTone={open || frozenSince ? 'waiting' : 'done'}
+          actions={
+            <QuickActions
+              bare
+              label={t('wrong')}
+              actions={[
+                {
+                  id: 'freeze',
+                  label: t('actFreeze'),
+                  icon: 'freeze',
+                  tone: 'danger',
+                  onPress: () => openSheet({ name: 'freeze' }),
+                },
+                {
+                  id: 'lock',
+                  label: t('actLock'),
+                  icon: 'lock',
+                  tone: 'danger',
+                  onPress: () => openSheet({ name: 'lock' }),
+                },
+                {
+                  id: 'compromised',
+                  label: t('actCompromised'),
+                  icon: 'shield',
+                  tone: 'danger',
+                  onPress: () => navigate('/uc/safe/compromised'),
+                },
+              ]}
+            />
+          }
+        />
+      </Col>
       {open && (
         <Col span={12}>
           <Banner
