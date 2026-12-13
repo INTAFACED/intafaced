@@ -128,6 +128,11 @@ export const num = {
       return `${sign(v, false)}${digits((scaled * SCALE) / 100n, 2, 2)}${TOTAL_UNITS[at]}`;
     }),
   share: (ratio: Maybe) => read(ratio, (v) => percentOf(v, false)),
+  move: (ratio: Maybe) =>
+    read(ratio, (v) => {
+      const text = percentOf(abs(v), false);
+      return roundScaled(abs(v), 4) === 0n ? text : `${v < 0n ? '▼' : '▲'} ${text}`;
+    }),
   times: (bps: number) => `${digits((BigInt(Math.round(bps)) * SCALE) / 10_000n, 0, 2)}×`,
   count: (value: number) => digits(BigInt(Math.trunc(value)) * SCALE, 0, 0),
 };
