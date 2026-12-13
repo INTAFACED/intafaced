@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import {
   ChooseField,
   Col,
@@ -23,7 +22,7 @@ import {
 import '@intafaced/ui/app/parts-account.css';
 import { AppScope } from '../../shared/app-system';
 import { useSession } from '../session';
-import { Empty, Failure } from './kit-parts';
+import { Failure } from './kit-parts';
 import { ShortReference } from '../../shared/ShortReference';
 import type { ApiClient } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -346,22 +345,24 @@ export function Verification() {
   }
   if (!userId)
     return (
-      <FlowTemplate
-        title={t('title')}
-        state={{ kind: 'ready' }}
-        step={
-          <Empty
-            title={t('signIn')}
-            action={
-              <a data-testid="text-link" className="lt-link" href="/login?redirect=%2Fverification">
-                <Copy k="signIn" />
-              </a>
-            }
-          >
-            <Copy k="guest" />
-          </Empty>
-        }
-      />
+      <AppScope>
+        <div data-route="verification" className="app-grid">
+          <PageHead title={t('title')} />
+          <Col span={12}>
+            <Panel>
+              <Note
+                name={t('signIn')}
+                sub={<Copy k="guest" />}
+                keys={
+                  <Key variant="lime" href="/login?redirect=%2Fverification">
+                    <Copy k="signIn" />
+                  </Key>
+                }
+              />
+            </Panel>
+          </Col>
+        </div>
+      </AppScope>
     );
   const support = (
     <a className="app-link" href="/support">

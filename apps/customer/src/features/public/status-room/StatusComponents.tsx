@@ -1,7 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import {
+  BentoGrid,
+  BentoTile,
   BigState,
-  Figures,
   Icon,
   Key,
   Note,
@@ -145,21 +146,19 @@ export function StatusHero({
       </div>
       <div className="app-feehero__where">
         {none ? null : (
-          <Figures
-            label={copy.t('figuresLabel')}
-            items={[
-              {
-                label: days === null ? copy.t('figUpUnset') : copy.t('figUp', { days: String(days) }),
-                value: days === null || up.read === 0 ? copy.t('upUnset') : copy.t('upDays', { up: String(up.up), days: String(up.read) }),
-              },
-              { label: copy.t('figOpenIncidents'), value: String(open) },
-              { label: copy.t('figNextMaintenance'), value: nextWindow(maintenance, copy.t) },
-              {
-                label: copy.t('figNotices'),
-                value: notices.status === 'ready' ? String(notices.data.length) : notices.status === 'empty' ? '0' : copy.t('nextNotRead'),
-              },
-            ]}
-          />
+          <BentoGrid cols={4} label={copy.t('figuresLabel')}>
+            <BentoTile
+              label={days === null ? copy.t('figUpUnset') : copy.t('figUp', { days: String(days) })}
+              value={days === null || up.read === 0 ? copy.t('upUnset') : copy.t('upDays', { up: String(up.up), days: String(up.read) })}
+              trend={days !== null && up.read > 0 && up.up === up.read ? 'gain' : undefined}
+            />
+            <BentoTile label={copy.t('figOpenIncidents')} value={String(open)} trend={open > 0 ? 'loss' : undefined} />
+            <BentoTile label={copy.t('figNextMaintenance')} value={nextWindow(maintenance, copy.t)} />
+            <BentoTile
+              label={copy.t('figNotices')}
+              value={notices.status === 'ready' ? String(notices.data.length) : notices.status === 'empty' ? '0' : copy.t('nextNotRead')}
+            />
+          </BentoGrid>
         )}
       </div>
       <div className="app-feehero__actions">

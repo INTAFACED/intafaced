@@ -181,7 +181,9 @@ describe('/status components', () => {
     expect(html.match(/data-state="empty"/g)).toHaveLength(3);
     const said = html.replace(/<!-- -->/g, '');
     expect(said).toContain('2 of 3 days up');
-    expect(said).toContain('<dt>Up, 3 days</dt><dd class="app-num">2 of 3 days</dd>');
+    expect(said).toContain(
+      '<span class="app-bento__label">Up, 3 days</span></span><span class="app-bento__value app-num">2 of 3 days</span>',
+    );
     const { ComponentDetail } = await import('./status-room/StatusComponents');
     const alpha = renderToString(
       <ComponentDetail

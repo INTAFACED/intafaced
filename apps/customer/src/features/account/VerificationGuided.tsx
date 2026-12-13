@@ -20,10 +20,8 @@ import type { ApiResult } from '../../shared/api';
 import { base64Of, kib } from '../../shared/file-base64';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
-import { SelectField } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
-import { Key, Mark, Panel, PFoot, PLine, Row, Sheet, Skel, StatusWord } from '@intafaced/ui/app';
+import { ChooseField, FileField, Key, Mark, Panel, PFoot, PLine, Row, Sheet, Skel, StatusWord, TextField } from '@intafaced/ui/app';
 import { verificationPageCopy as pageCopy } from './verification-page-copy';
 import { verificationGuidedCopy as copy } from './verification-guided-copy';
 import { callAs } from '../../shared/api';
@@ -138,11 +136,11 @@ export function VerificationGuided({
               <Copy k="manualReview" />
             </p>
           )}
-          <p className="lt-muted">
+          <p className="app-label app-t2">
             <Copy k="startLevel" params={{ level: t(tier) }} />
           </p>
-          <Button
-            tone="primary"
+          <Key
+            variant="lime"
             disabled={disabled || busy}
             onClick={() => {
               setSent(false);
@@ -150,7 +148,7 @@ export function VerificationGuided({
             }}
           >
             <Copy k={draft?.recordId ? 'again' : 'start'} />
-          </Button>
+          </Key>
         </div>
       );
     const shown = Math.min(view ?? open.step, open.step);
@@ -162,15 +160,13 @@ export function VerificationGuided({
           {open.tier !== tier && (
             <>
               {' '}
-              <Button
-                tone="bare"
-                type="button"
-                className="lt-link"
+              <Key
+                variant="quiet"
                 disabled={busy || disabled}
                 onClick={() => void run(() => api.call(IDENTITY_KYC_PROFILE_START, { tier }), uploadCaps)}
               >
                 <Copy k="switchLevel" params={{ level: t(tier) }} />
-              </Button>
+              </Key>
             </>
           )}
         </p>
@@ -327,10 +323,10 @@ function GuidedStep({
         : Promise.resolve({ ok: true as const, data: { country: country || 'XX', published: false, types: [] } }),
     `verification-guided-types:${step}:${country}`,
   ).resource;
-  const field = (key: keyof KycProfileFields, label: string, extra: Partial<Parameters<typeof Field>[0]> = {}) => (
-    <Field
+  const field = (key: keyof KycProfileFields, label: string, extra: Partial<Parameters<typeof TextField>[0]> = {}) => (
+    <TextField
       label={label}
-      name={`kyc-${key}`}
+      formName={`kyc-${key}`}
       value={values[key] ?? ''}
       disabled={busy}
       onChange={(event) => setValues((v) => ({ ...v, [key]: event.target.value }))}
@@ -344,9 +340,9 @@ function GuidedStep({
     onSave(step as KycProfileFieldStep, fields);
   };
   const saveButton = (
-    <Button tone="primary" type="submit" disabled={busy}>
+    <Key variant="lime" type="submit" disabled={busy}>
       <Copy k={busy ? 'saving' : 'save'} />
-    </Button>
+    </Key>
   );
 
   if (step === 'residence')
@@ -391,7 +387,7 @@ function GuidedStep({
         data-published="true"
         onSubmit={(e) => submit(e, { documentType: trimmed('documentType'), documentNumber: trimmed('documentNumber') })}
       >
-        <SelectField
+        <ChooseField
           label={<Copy k="documentTypeField" />}
           required
           value={values.documentType ?? ''}
@@ -450,10 +446,9 @@ function GuidedStep({
             <Copy k="fileStored" />
           </p>
         )}
-        <Field
+        <FileField
           label={t('fileField')}
           name="kyc-document-file"
-          type="file"
           accept={caps.contentTypes.join(',')}
           required
           disabled={busy}
@@ -465,9 +460,9 @@ function GuidedStep({
             setFile(event.target.files?.[0] ?? null);
           }}
         />
-        <Button tone="primary" type="submit" disabled={busy || !file}>
+        <Key variant="lime" type="submit" disabled={busy || !file}>
           <Copy k="uploadButton" />
-        </Button>
+        </Key>
       </form>
     );
   }
@@ -496,10 +491,10 @@ function GuidedStep({
           </div>
         ))}
       </dl>
-      <p className="lt-muted">{f.documentId ? <Copy k="fileStored" /> : <Copy k="notEntered" />}</p>
-      <Button tone="primary" disabled={busy} onClick={onSend}>
+      <p className="app-label app-t2">{f.documentId ? <Copy k="fileStored" /> : <Copy k="notEntered" />}</p>
+      <Key variant="lime" disabled={busy} onClick={onSend}>
         <Copy k="send" />
-      </Button>
+      </Key>
     </div>
   );
 }
