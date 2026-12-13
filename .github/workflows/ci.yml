@@ -962,7 +962,17 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - uses: ./.github/actions/journey-runner
+      - name: Stack paths and pnpm next to node
+        run: |
+          {
+            echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state"
+            echo "LOCAL_STACK_NATS_BIN=$RUNNER_TEMP/nats-server"
+          } >> "$GITHUB_ENV"
+          ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
+      - name: Get a nats-server binary
+        uses: ./.github/actions/nats-server
+        with:
+          path: ${{ runner.temp }}/nats-server
       - name: Install the pull request's stack and take main's bench
         run: |
           set -euo pipefail
@@ -996,7 +1006,10 @@ jobs:
         timeout-minutes: 15
         uses: ./.github/actions/browser
       - name: Start the pull request's stack (TEST funds only)
-        run: node tooling/scripts/local-test-stack.mjs start verify launch
+        run: |
+          set -euo pipefail
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          node tooling/scripts/local-test-gates.mjs apply
       - name: Phone desk cold ceiling (rules from main)
         run: |
           guard=tooling/ci/phone-cold.mjs
