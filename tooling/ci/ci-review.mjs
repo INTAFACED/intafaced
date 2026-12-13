@@ -1096,8 +1096,20 @@ export function eventPull(payload, repo) {
     userType: pr.user?.type,
     commits: pr.commits,
     ref: pr.head?.ref,
+    baseRef: pr.base?.ref,
     body: String(pr.body ?? ''),
   };
+}
+
+export async function reviewPull(payload, repo, get = getText) {
+  const pull = eventPull(payload, repo);
+  if (!pull) return null;
+  const r = await get(`/repos/${repo}/commits/${encodeURIComponent(pull.baseRef)}`, 'application/vnd.github.sha');
+  const tip = String(r.text ?? '')
+    .trim()
+    .toLowerCase();
+  if (r.status !== 200 || !SHA40.test(tip)) throw new Error(`could not read the tip of ${pull.baseRef}: HTTP ${r.status}`);
+  return { ...pull, eventBase: pull.base, base: tip };
 }
 
 async function getText(path, accept, token = process.env.GH_TOKEN) {
@@ -1238,7 +1250,10 @@ async function stillStands({ sha, h, briefsDate, baseAtOf }) {
   return Number.isFinite(baseAt) && baseAt <= h.first;
 }
 
-export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
+const CARRY_LINE = /^the (?:CI review|test part) FAILed on [0-9a-f]{40}, whose diff against main is byte for byte/;
+const judgedCode = (f) => !CARRY_LINE.test(f) && findingClass(f) !== 'unreviewable';
+
+export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt, failRead }) {
   if (!everyFileIndexed(diff)) return null;
   const read = await reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt });
   if (!read) return null;
@@ -1249,17 +1264,31 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
     if (!v) continue;
     const review = { state: v.review },
       tests = { state: v.tests };
-    if ((await diffOf(sha)) !== diff) continue;
+    const before = await diffOf(sha);
+    if (before !== diff) continue;
     const stands = await stillStands({ sha, h, briefsDate, baseAtOf });
     if (stands === undefined) return null;
     if (!stands) continue;
-    matched.push({ from: sha, review: review.state === 'pass' ? 'PASS' : 'FAIL', tests: tests.state === 'pass' ? 'PASS' : 'FAIL' });
+    const read = review.state === 'pass' && tests.state === 'pass' ? null : typeof failRead === 'function' ? await failRead(sha, h) : null;
+    if (read?.read && read.read !== diffReadLine(before).split(' ').pop()) continue;
+    if (review.state !== 'pass' && read?.findings?.length && !read.findings.some(judgedCode)) continue;
+    matched.push({
+      from: sha,
+      review: review.state === 'pass' ? 'PASS' : 'FAIL',
+      tests: tests.state === 'pass' ? 'PASS' : 'FAIL',
+      findings: review.state === 'pass' ? [] : (read?.findings ?? []),
+    });
   }
   if (matched.length === 0) return null;
   const failed = (part) => matched.find((m) => m[part] === 'FAIL');
   if (failed('review') && citedRows(diff).some((r) => r.startsWith('#'))) return null;
-  const from = (failed('review') ?? failed('tests') ?? matched[0]).from;
-  return { from, review: failed('review') ? 'FAIL' : 'PASS', tests: failed('tests') ? 'FAIL' : 'PASS' };
+  const { from, findings } = failed('review') ?? failed('tests') ?? matched[0];
+  return {
+    from,
+    review: failed('review') ? 'FAIL' : 'PASS',
+    tests: failed('tests') ? 'FAIL' : 'PASS',
+    ...(findings.length ? { findings } : {}),
+  };
 }
 
 export const NARROW_MIN_BYTES = 8_000;
@@ -1299,8 +1328,15 @@ export function narrowNote({ from, carried }, bytes) {
   ].join('\n');
 }
 
+export const diffReadLine = (diff) => `ci-review read the diff: sha256 ${createHash('sha256').update(String(diff)).digest('hex')}`;
+
+export function failReadOf(log) {
+  const read = /ci-review read the diff: sha256 ([0-9a-f]{64})/.exec(String(log ?? ''))?.[1] ?? null;
+  return { read, findings: findingsInLog(log) };
+}
+
 export function writeCarried(dir, { head, carried }) {
-  const { from, review, tests } = carried;
+  const { from, review, tests, findings = [] } = carried;
   const said = (part, v) =>
     v === 'PASS'
       ? `note: carried: ${from}, whose diff against main is byte for byte this head's, passed the ${part}; the same patch is not reviewed again (ci-review.mjs carriedVerdict)`
@@ -1311,7 +1347,8 @@ export function writeCarried(dir, { head, carried }) {
   writeFileSync(join(t, 'head.txt'), head);
   writeFileSync(join(t, 'verdict.json'), JSON.stringify({ head, verdict: tests, lines: [], findings: [said('test part', tests)] }));
   writeFileSync(join(t, 'skip-judge'), '1');
-  writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: review, findings: [said('CI review', review)] }));
+  const why = review === 'FAIL' ? findings : [];
+  writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: review, findings: [said('CI review', review), ...why] }));
   writeFileSync(join(dir, 'skip-reviewer'), '1');
   return `carried from ${from}: review ${review}, test part ${tests}, without asking the reviewer`;
 }
@@ -1351,7 +1388,29 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     const seen = new Map();
     return (k) => (seen.has(k) ? seen.get(k) : (seen.set(k, f(k)), seen.get(k)));
   };
-  const io = { pull, diff, runs, attempts: once(attempts), diffOf: once(diffOf), baseAtOf: once(baseAtOf), briefsAt: once(briefsAt) };
+  const failRead = async (sha, h) => {
+    const failedIn = (job) =>
+      job?.name === 'CI review' &&
+      (job.steps ?? []).some((st) => ['Verdict', 'Test verdict'].includes(st?.name) && st?.conclusion === 'failure');
+    for (const run of [...h.runs].sort((a, b) => Date.parse(b.created_at ?? '') - Date.parse(a.created_at ?? '')))
+      for (const jobs of [...(await io.attempts(run))].reverse()) {
+        const job = (jobs ?? []).find(failedIn);
+        if (!job) continue;
+        const r = await get(`/repos/${repo}/actions/jobs/${job.id}/logs`, 'application/vnd.github+json');
+        return r.status === 200 ? failReadOf(r.text) : null;
+      }
+    return null;
+  };
+  const io = {
+    pull,
+    diff,
+    runs,
+    attempts: once(attempts),
+    diffOf: once(diffOf),
+    baseAtOf: once(baseAtOf),
+    briefsAt: once(briefsAt),
+    failRead,
+  };
   const carried = await carriedVerdict(io);
   return { carried, narrowed: carried ? null : await narrowedReview(io) };
 }
@@ -1528,11 +1587,13 @@ async function sourcesAsText(diff, pull, repo) {
 
 async function cmdDiff(dir) {
   const { GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH: path } = process.env;
-  const pull = eventPull(JSON.parse(readFileSync(path, 'utf8')), repo);
+  const pull = await reviewPull(JSON.parse(readFileSync(path, 'utf8')), repo);
   if (!pull) throw new Error('not a pull_request_target event with a base and head sha');
+  console.log(`base: ${pull.baseRef} at ${pull.base}${pull.base === pull.eventBase ? '' : ` (the event recorded ${pull.eventBase})`}`);
   if (!pull.inRepo) throw new Error('a pull request from a fork gets no CI review (the job never spends the review key on one)');
   const r = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}`, 'application/vnd.github.v3.diff');
   if (r.status !== 200) throw new Error(`could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status}`);
+  console.log(diffReadLine(r.text));
   readableDiff(r.text, pull);
   const diff = await sourcesAsText(r.text, pull, repo);
   const { carried, narrowed } = await readCarry({ repo, pull, diff }).catch((e) => {
