@@ -1,8 +1,8 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { FounderAuthority } from '../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../namespaces/founder-procedure.js';
+import { founderProcedure } from '../namespaces/founder-procedure.js';
 import { custodyToTrpcError } from './errors.js';
 import {
   accountKeyInputSchema,
@@ -40,6 +40,7 @@ import { CustodyFeesService, type FeeEstimator } from './fees/service.js';
 import { CustodyService } from './service.js';
 import { createCustodyUtxoRouters } from './utxo/router.js';
 import { CustodyUtxoService, type UtxoNode } from './utxo/service.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
 export type CustodyMountDeps = Omit<CustodyRouterDeps, 'founderAuthority'>;
 
@@ -59,19 +60,7 @@ export interface CustodyRouterDeps {
   readonly configAppliers?: ConstructorParameters<typeof CustodyApprovalService>[0]['configAppliers'];
 }
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
-
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyToTrpcError);
 
 export function createCustodyRouter(deps: CustodyRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
