@@ -24,6 +24,7 @@ export const DEMO_ROOMS = [
   { path: '/fees/my-tier', signedIn: true },
   { path: '/helpdetail?id=kb-deposit-trading', signedIn: true },
   { path: '/uc/safe/post-quantum', signedIn: true },
+  { path: '/uc/account', signedIn: true },
 ];
 
 const DEMO_CHAIN_ID = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signedIn: true })?.json?.chainId ?? null;
