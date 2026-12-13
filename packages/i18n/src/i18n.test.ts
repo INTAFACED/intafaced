@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MESSAGE_KEYS, coverage, en, type PartialCatalog } from './catalog.js';
 import { catalogFor, hasCatalog } from './catalogs.js';
 import { intlTagFor, isRtl, isSupportedLocale, negotiateLocale, parseAcceptLanguage } from './locales.js';
@@ -201,9 +201,10 @@ describe('missing key policy', () => {
     const original = process.env.NODE_ENV;
     try {
       process.env.NODE_ENV = 'production';
-      const { reports, onMissing } = collect();
-      expect(createTranslator('en', en, { onMissing }).tUnsafe('never.keyed')).toBe('never.keyed');
-      expect(reports).toHaveLength(1);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(createTranslator('en', en).tUnsafe('never.keyed')).toBe('never.keyed');
+      expect(warn).toHaveBeenCalledOnce();
+      warn.mockRestore();
 
       process.env.NODE_ENV = 'development';
       expect(() => createTranslator('en', en).tUnsafe('never.keyed')).toThrow(MissingMessageError);

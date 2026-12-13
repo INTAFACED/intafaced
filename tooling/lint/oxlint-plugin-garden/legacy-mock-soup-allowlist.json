@@ -328,6 +328,7 @@
   "packages/db/src/postgres-available-probe.test.ts": 1,
   "packages/events/src/events.test.ts": 1,
   "packages/events/src/jetstream-bus-setup.test.ts": 3,
+  "packages/i18n/src/i18n.test.ts": 1,
   "packages/sbe-codec/src/java-bridge.test.ts": 1,
   "packages/sdk-ts/src/client.test.ts": 1,
   "packages/ui/src/components/table-logic.test.ts": 2,
