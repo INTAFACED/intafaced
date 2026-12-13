@@ -173,21 +173,39 @@ test('planted fault 2: a tooling file a package test reads still runs that test;
   });
 });
 
-test("a change that touches a journey path, product code or the unit-test jobs keeps today's tests", () => {
+test('a change that reaches journeys or the unit-test jobs keeps full tests; an unreached tooling file narrows even beside product, journey or Rust files', () => {
   const reach = scan();
   for (const files of [
     ['tooling/ci/journey-touch.mjs'],
     ['tooling/scripts/local-test-stack.mjs'],
-    ['tooling/ci/gates.mjs', 'services/svc-bank/src/a.ts'],
-    ['tooling/ci/gates.mjs', 'apps/customer/tests/real-app/J-bank-13.pw.mjs'],
-    ['tooling/ci/gates.mjs', 'crates/svc-tax/src/lib.rs'],
     ['.github/workflows/ci.yml'],
     ['tooling/ci/test-shards.mjs'],
+    ['tooling/ci/test-shards.mjs', 'services/svc-bank/src/a.ts'],
     ['tooling/pay-sim/src/simulator.ts'],
   ]) {
     assert.deepEqual(narrowed(files, { reach }), [], JSON.stringify(files));
     assert.deepEqual(classify(files, { reach }), classify(files, { reach: null }), `${JSON.stringify(files)}: as with no scan`);
   }
+  assert.deepEqual(narrowed(['tooling/ci/gates.mjs', 'services/svc-bank/src/a.ts'], { reach }), ['tooling/ci/gates.mjs']);
+  assert.deepEqual(classify(['tooling/ci/gates.mjs', 'services/svc-bank/src/a.ts'], { reach }), {
+    full: false,
+    affected: true,
+    rust: true,
+  });
+  assert.deepEqual(narrowed(['tooling/ci/gates.mjs', 'apps/customer/tests/real-app/J-bank-13.pw.mjs'], { reach }), [
+    'tooling/ci/gates.mjs',
+  ]);
+  assert.deepEqual(classify(['tooling/ci/gates.mjs', 'apps/customer/tests/real-app/J-bank-13.pw.mjs'], { reach }), {
+    full: false,
+    affected: true,
+    rust: false,
+  });
+  assert.deepEqual(narrowed(['tooling/ci/gates.mjs', 'crates/svc-tax/src/lib.rs'], { reach }), ['tooling/ci/gates.mjs']);
+  assert.deepEqual(classify(['tooling/ci/gates.mjs', 'crates/svc-tax/src/lib.rs'], { reach }), {
+    full: false,
+    affected: false,
+    rust: true,
+  });
   assert.deepEqual(narrowed(['tooling/ci/gates.mjs'], { reach: null }), []);
   assert.equal(classify(['tooling/ci/gates.mjs'], { reach: null }).full, true);
 });

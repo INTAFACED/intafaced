@@ -7,7 +7,13 @@ import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { SPLIT, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
-import { affectedPackagesForTask, exactCrossReadEdgesForFiles, loadWorkspace, scanFileExactCrossReads } from './workspace-graph.mjs';
+import {
+  affectedPackagesForTask,
+  exactCrossReadEdgesForFiles,
+  isNonVitestFile,
+  loadWorkspace,
+  scanFileExactCrossReads,
+} from './workspace-graph.mjs';
 
 export const FULL_TRIGGERS = [
   'tooling/',
@@ -38,7 +44,7 @@ const GATE_BASENAMES = new Set(['AGENTS.md', 'CLAUDE.md', 'SKILL.md']);
 
 const PRODUCT_DIRS = /^(apps|services|packages)\//;
 
-export const GATE_ONLY_TOOLING = ['tooling/lint/'];
+export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/ceilings.json', 'tooling/ci/proven-steps.json'];
 const BASELINE = /^tooling\/ci\/[^/]*baseline[^/]*\.json$/;
 export const isGateOnlyTooling = (file) => BASELINE.test(posix(file)) || GATE_ONLY_TOOLING.some((d) => matchesPrefix(file, d));
 function gateOnlyReads(root = fileURLToPath(new URL('../..', import.meta.url))) {
@@ -54,15 +60,16 @@ export function narrowed(files, { reach, tree } = {}) {
   if (!candidates.length) return [];
   if (reach === undefined) reach = reachOf(tree ?? rootTree());
   if (!reach) return [];
-  if (journeyTouch(list, undefined, null, null, reach.journeys).mode !== 'none') return [];
-  return candidates.filter((f) => !covers(reach.tests, f));
+  return candidates.filter((f) => !covers(reach.tests, f) && journeyTouch([f], undefined, null, null, reach.journeys).mode === 'none');
 }
 
 export function narrowCandidates(files) {
   const list = (files || []).map(posix).filter(Boolean);
-  if (!list.length || list.some((f) => PRODUCT_DIRS.test(f) || isRustFile(f))) return [];
+  if (!list.length) return [];
   return list.filter(
     (f) =>
+      !PRODUCT_DIRS.test(f) &&
+      !isRustFile(f) &&
       !isGateOnlyTooling(f) &&
       (isGateFile(f) || FULL_TRIGGERS.some((t) => matchesPrefix(f, t))) &&
       (f.startsWith('tooling/') || f.startsWith('.github/') || isGateFile(f)),
@@ -190,6 +197,7 @@ export function classify(files, { forceFull = false, crates = rustCrates(), edge
     }
     if (isGateFile(file)) return { full: true, affected: false, rust };
     if (isDoc(file)) continue;
+    if (isNonVitestFile(file)) continue;
     if (FULL_TRIGGERS.some((t) => matchesPrefix(file, t))) return { full: true, affected: false, rust };
     if (isRustFile(file) && !PRODUCT_DIRS.test(file)) continue;
     if (PRODUCT_DIRS.test(file)) affected = true;
