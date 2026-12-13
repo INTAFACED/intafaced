@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { account } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_LINKED_ACCOUNTS_LIST = defineProcedure({
   ...base,
@@ -10,10 +10,7 @@ export const BANK_LINKED_ACCOUNTS_LIST = defineProcedure({
   kind: 'query',
   path: 'linkedAccounts.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ accounts: z.array(account) }).strict(),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_LINKED_ACCOUNTS_LINK = defineProcedure({
@@ -22,7 +19,6 @@ export const BANK_LINKED_ACCOUNTS_LINK = defineProcedure({
   kind: 'mutation',
   path: 'linkedAccounts.link',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       label: z.string().min(1).max(64),
@@ -43,7 +39,6 @@ export const BANK_LINKED_ACCOUNTS_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'linkedAccounts.remove',
   access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId: z.string().guid() }).strict(),
   output: z.object({ accountId: z.string(), removed: z.literal(true) }).strict(),
   samples: [

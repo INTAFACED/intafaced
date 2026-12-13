@@ -6,7 +6,7 @@ import { researchProvenanceSchema } from './agents-research.js';
 import { runTraceSchema } from './agents-review.js';
 import { actionOutput, byId } from './agents-call-schemas.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_RUN_BACKGROUND_GET = defineProcedure({
   ...base,
@@ -14,7 +14,6 @@ export const AGENTS_RUN_BACKGROUND_GET = defineProcedure({
   kind: 'query',
   path: 'run.background.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: byId,
   output: sessionRunSchema,
   samples: [
@@ -29,7 +28,6 @@ export const AGENTS_RUN_BACKGROUND_PAUSE = defineProcedure({
   kind: 'mutation',
   path: 'run.background.pause',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: byId,
   output: sessionRunSchema,
   samples: [
@@ -44,7 +42,6 @@ export const AGENTS_RUN_BACKGROUND_RESUME = defineProcedure({
   kind: 'mutation',
   path: 'run.background.resume',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: byId,
   output: sessionRunSchema,
   samples: [
@@ -59,7 +56,6 @@ export const AGENTS_RUN_BACKGROUND_STOP = defineProcedure({
   kind: 'mutation',
   path: 'run.background.stop',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: byId,
   output: sessionRunStopSchema,
   samples: [
@@ -74,7 +70,6 @@ export const AGENTS_RUN_BACKGROUND_ASK_MORE = defineProcedure({
   kind: 'mutation',
   path: 'run.background.askMore',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: z.object({ runId: z.string().guid(), text: z.string().trim().min(1).max(20_000) }).strict(),
   output: sessionRunSchema,
   samples: [
@@ -89,7 +84,6 @@ export const AGENTS_RUN_BACKGROUND_START = defineProcedure({
   kind: 'mutation',
   path: 'run.background.start',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: z
     .object({
       sessionId: z.string().guid(),
@@ -123,7 +117,6 @@ export const AGENTS_RUN_COMPLETE = defineProcedure({
   kind: 'mutation',
   path: 'run.complete',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: z.object({
     sessionId: z.string().guid(),
     requestId: z.string().min(8).max(200),
@@ -166,7 +159,6 @@ export const AGENTS_RUN_TRACE = defineProcedure({
   kind: 'query',
   path: 'run.trace',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({ sessionId: z.string().guid(), requestId: z.string().min(1).max(200) }).strict(),
   output: runTraceSchema,
   samples: [
