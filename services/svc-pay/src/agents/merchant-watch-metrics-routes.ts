@@ -44,8 +44,6 @@ export type MerchantWatchMetricsOk = {
   }[];
 };
 
-export type MerchantWatchMetricsBody = MerchantWatchMetricsRefuse | MerchantWatchMetricsOk;
-
 export type MerchantWatchMetricsRouteDeps = {
   readonly internalSecret: string;
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };

@@ -225,6 +225,19 @@ MSG
   fi
 fi
 
+if git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null 2>&1; then
+  MERGE_OUT=$(git merge-tree --write-tree refs/remotes/origin/main HEAD 2>/dev/null)
+  MERGE_RC=$?
+  if [ "$MERGE_RC" -eq 1 ]; then
+    echo >&2
+    echo "  ✖ merge conflict with origin/main — push refused." >&2
+    printf '%s\n' "$MERGE_OUT" | grep '^CONFLICT ' >&2 || true
+    echo "    Merge origin/main locally, resolve conflicts, and push once." >&2
+    echo >&2
+    refuse 'merge conflict with origin/main'
+  fi
+fi
+
 if [ -n "${CHANGED_PID:-}" ]; then
   wait "$CHANGED_PID"
   cat "$CHANGED_OUT"

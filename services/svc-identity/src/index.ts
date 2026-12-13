@@ -256,89 +256,105 @@ const sql = postgres(env.DATABASE_URL, {
   onnotice: () => undefined,
 });
 
-await sql`SELECT 1 FROM users LIMIT 1`.catch(() => {
-  throw new Error('identity schema is missing — run migrations before starting svc-identity');
+await sql`SELECT 1 FROM users LIMIT 1`.catch((cause) => {
+  throw new Error('identity schema is missing — run migrations before starting svc-identity', { cause });
 });
-await sql`SELECT consecutive_failures FROM auth_attempts LIMIT 0`.catch(() => {
+await sql`SELECT consecutive_failures FROM auth_attempts LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: auth_attempts (with consecutive_failures) is missing — apply drizzle/0027_auth_attempt_lockouts.sql before starting svc-identity',
+    { cause },
   );
 });
 
-await sql`SELECT hits FROM handle_lookup_budget LIMIT 0`.catch(() => {
+await sql`SELECT hits FROM handle_lookup_budget LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: handle_lookup_budget is missing — apply drizzle/20261113152845_handle_lookup_budget.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT source_hash FROM mail_source_attempts LIMIT 0`.catch(() => {
+await sql`SELECT source_hash FROM mail_source_attempts LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: mail_source_attempts is missing — apply drizzle/20261202045506_mail_source_attempts.sql before starting svc-identity',
+    { cause },
   );
 });
 
-await sql`SELECT hash FROM founder_invites_used LIMIT 0`.catch(() => {
+await sql`SELECT hash FROM founder_invites_used LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: founder_invites_used is missing — apply drizzle/0028_founder_invites_used.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT require_signature FROM api_keys LIMIT 0`.catch(() => {
+await sql`SELECT require_signature FROM api_keys LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: api_keys.require_signature is missing — apply drizzle/0030_api_keys_request_sign.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT code_hash FROM password_reset_proofs LIMIT 0`.catch(() => {
+await sql`SELECT code_hash FROM password_reset_proofs LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: password_reset_proofs is missing — apply drizzle/0031_password_reset_proofs.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT successor_refresh FROM sessions LIMIT 0`.catch(() => {
+await sql`SELECT successor_refresh FROM sessions LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: sessions.successor_refresh is missing — apply drizzle/0032_session_refresh_grace.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT challenge_id FROM customer_step_ups LIMIT 0`.catch(() => {
+await sql`SELECT challenge_id FROM customer_step_ups LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: customer_step_ups is missing — apply drizzle/0033_customer_step_up.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT email_verified_at FROM users LIMIT 0`.catch(() => {
+await sql`SELECT email_verified_at FROM users LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: users.email_verified_at is missing — apply drizzle/0034_email_confirmation.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT consumed_by_service, consumed_by_principal, consumed_request_id FROM action_approvals LIMIT 0`.catch(() => {
+await sql`SELECT consumed_by_service, consumed_by_principal, consumed_request_id FROM action_approvals LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: action_approvals consume provenance is missing — apply drizzle/0038_action_approval_consume_provenance.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT user_id, restricted, version FROM trading_restrictions LIMIT 0`.catch(() => {
+await sql`SELECT user_id, restricted, version FROM trading_restrictions LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: trading_restrictions is missing — apply drizzle/0038_action_approval_consume_provenance.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT reason_code FROM trading_restrictions LIMIT 0`.catch(() => {
+await sql`SELECT reason_code FROM trading_restrictions LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: trading_restrictions.reason_code is missing — apply drizzle/20261030013000_trading_restriction_reason.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT id FROM account_appeals LIMIT 0`.catch(() => {
+await sql`SELECT id FROM account_appeals LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: account_appeals is missing — apply drizzle/20261030140000_account_appeals.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT version FROM profiles LIMIT 0`.catch(() => {
+await sql`SELECT version FROM profiles LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: profiles.version is missing — apply drizzle/0042_profile_version.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT code_hash FROM contact_change_proofs LIMIT 0`.catch(() => {
+await sql`SELECT code_hash FROM contact_change_proofs LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: contact_change_proofs is missing — apply drizzle/0043_contact_change.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT phone FROM user_phones LIMIT 0`.catch(() => {
+await sql`SELECT phone FROM user_phones LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: user_phones is missing — apply drizzle/0043_contact_change.sql before starting svc-identity',
+    { cause },
   );
 });
 
@@ -642,19 +658,22 @@ const securityStepUp = new SecurityStepUp({ sql, approvals: actionApprovals, sec
 const kycCapabilityReasons = parseKycRejectReasons(env.IDENTITY_KYC_CAPABILITY_REASONS, 'IDENTITY_KYC_CAPABILITY_REASONS');
 const selfFreezeLift = new SelfFreezeLift(sql, env.IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS);
 const securityLock = new SecurityLock(sql, env.IDENTITY_SECURITY_LOCK_UNLOCK_WAIT_SECONDS);
-await sql`SELECT frozen FROM sub_accounts LIMIT 0`.catch(() => {
+await sql`SELECT frozen FROM sub_accounts LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: sub_accounts.frozen is missing — apply drizzle/0044_sub_account_frozen.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT id FROM account_security_locks LIMIT 0`.catch(() => {
+await sql`SELECT id FROM account_security_locks LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: account_security_locks is missing — apply drizzle/0072_account_security_locks.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT id FROM account_closures LIMIT 0`.catch(() => {
+await sql`SELECT id FROM account_closures LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: account_closures is missing — apply drizzle/0048_account_closures.sql before starting svc-identity',
+    { cause },
   );
 });
 const profile = new ProfileService(sql);

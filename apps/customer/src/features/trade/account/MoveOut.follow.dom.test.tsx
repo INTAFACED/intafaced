@@ -234,7 +234,7 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
 
   it('sends nothing on for money reaching the wallet that is not the venue’s payout, then sends the payout the venue names, once (#13280)', async () => {
     const recorded = (await recordedWithdrawal())!;
-    expect(recorded).toMatchObject({ nonce: NONCE, amount: '9', status: 'done', networkFee: { known: false } });
+    expect(recorded).toMatchObject({ nonce: NONCE, amount: '10', status: 'done', networkFee: { known: true, value: '1' } });
     expect(recorded.txHash).toBe(PAID_TX);
     withdrawals = { [NONCE]: null };
     balances = [3_000_000n, 8_000_000n];
@@ -260,7 +260,7 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
   });
 
   it('waits on a payout the venue names until its receipt pays the wallet the pay-in token, and counts nothing else in it', async () => {
-    const recorded = (await recordedWithdrawal())!;
+    const recorded = { ...(await recordedWithdrawal())!, networkFee: { known: false as const } };
     withdrawals = { [NONCE]: recorded };
     const other = '0x5555555555555555555555555555555555555555';
     render(await recordedSummary());
@@ -366,7 +366,7 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     expect(sends).toEqual([{ to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${units(9)}` }]);
     expect(onItsWay()).toEqual([NONCE_2]);
 
-    withdrawals = { ...withdrawals, [NONCE_2]: { ...recorded, nonce: NONCE_2, amount: '4', txHash: PAID_TX_2 } };
+    withdrawals = { ...withdrawals, [NONCE_2]: { ...recorded, nonce: NONCE_2, amount: '5', txHash: PAID_TX_2 } };
     receipts = { ...receipts, [PAID_TX_2]: payout(4_000_000n) };
     await checkAgain(NONCE_2);
     await vi.waitFor(() => expect(sends).toHaveLength(2), { timeout: 5_000 });

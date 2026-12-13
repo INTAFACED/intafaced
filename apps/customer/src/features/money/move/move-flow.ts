@@ -54,6 +54,13 @@ export function feeRow(read: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null)
   return { label: 'network', amount: networkFee ?? fee };
 }
 
+export function receiptFees(
+  record: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null,
+  terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null,
+): Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null {
+  return record ?? terms;
+}
+
 export function belowMinimum(amount: string, minimum: string | null | undefined): boolean {
   if (!minimum) return false;
   const a = canonicalAmount(amount);

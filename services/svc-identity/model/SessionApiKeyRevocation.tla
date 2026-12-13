@@ -1,29 +1,36 @@
 --------------------- MODULE SessionApiKeyRevocation ---------------------
-\* Models session & API key issuance, expiry, account self-freeze, revocation, and live authorization
+\* Models session & API key issuance, expiry, account self-freeze, revocation,
+\* PrivateAuthorityLease renewal/expiry, and live credential authorization.
 \* Code: services/svc-identity/src/{router.ts,auth/revoke-all-api-keys.ts},
 \*       services/svc-ws/src/private/{live-credential.ts,authority-lease.ts}
 EXTENDS Integers
-CONSTANTS SkipLiveRevokeCheck
+CONSTANTS SkipLiveRevokeCheck, SkipSessionRevokeCheck, SkipFreezeCheck, SkipExpireCheck
 
-ASSUME SkipLiveRevokeCheck \in BOOLEAN
+ASSUME
+  /\ SkipLiveRevokeCheck \in BOOLEAN
+  /\ SkipSessionRevokeCheck \in BOOLEAN
+  /\ SkipFreezeCheck \in BOOLEAN
+  /\ SkipExpireCheck \in BOOLEAN
 
 VARIABLES
   sessionState,
   keyState,
   accountState,
+  leaseState,
   keyAuthAfterRevoke,
   sessionAuthAfterRevoke,
   mutationAuthWhileFrozen,
   keyAuthAfterExpire,
   authCount
 
-vars == <<sessionState, keyState, accountState, keyAuthAfterRevoke,
+vars == <<sessionState, keyState, accountState, leaseState, keyAuthAfterRevoke,
           sessionAuthAfterRevoke, mutationAuthWhileFrozen, keyAuthAfterExpire, authCount>>
 
 Init ==
   /\ sessionState = "active"
   /\ keyState = "active"
   /\ accountState = "active"
+  /\ leaseState = "valid"
   /\ keyAuthAfterRevoke = FALSE
   /\ sessionAuthAfterRevoke = FALSE
   /\ mutationAuthWhileFrozen = FALSE
@@ -33,48 +40,58 @@ Init ==
 RevokeApiKey ==
   /\ keyState = "active"
   /\ keyState' = "revoked"
-  /\ UNCHANGED <<sessionState, accountState, keyAuthAfterRevoke,
+  /\ UNCHANGED <<sessionState, accountState, leaseState, keyAuthAfterRevoke,
                  sessionAuthAfterRevoke, mutationAuthWhileFrozen, keyAuthAfterExpire, authCount>>
 
 ExpireApiKey ==
   /\ keyState = "active"
   /\ keyState' = "expired"
-  /\ UNCHANGED <<sessionState, accountState, keyAuthAfterRevoke,
+  /\ UNCHANGED <<sessionState, accountState, leaseState, keyAuthAfterRevoke,
                  sessionAuthAfterRevoke, mutationAuthWhileFrozen, keyAuthAfterExpire, authCount>>
 
 LogoutAll ==
   /\ sessionState = "active"
   /\ sessionState' = "revoked"
-  /\ UNCHANGED <<keyState, accountState, keyAuthAfterRevoke,
+  /\ UNCHANGED <<keyState, accountState, leaseState, keyAuthAfterRevoke,
                  sessionAuthAfterRevoke, mutationAuthWhileFrozen, keyAuthAfterExpire, authCount>>
 
 SelfFreezeAccount ==
   /\ accountState = "active"
   /\ accountState' = "frozen"
-  /\ UNCHANGED <<sessionState, keyState, keyAuthAfterRevoke,
+  /\ UNCHANGED <<sessionState, keyState, leaseState, keyAuthAfterRevoke,
+                 sessionAuthAfterRevoke, mutationAuthWhileFrozen, keyAuthAfterExpire, authCount>>
+
+ExpireOrRenewLease ==
+  /\ leaseState = "valid"
+  /\ leaseState' = IF keyState = "active" /\ sessionState = "active" /\ accountState = "active"
+                   THEN "valid"
+                   ELSE "revoked"
+  /\ UNCHANGED <<sessionState, keyState, accountState, keyAuthAfterRevoke,
                  sessionAuthAfterRevoke, mutationAuthWhileFrozen, keyAuthAfterExpire, authCount>>
 
 AuthorizeWithApiKey ==
   /\ authCount < 3
-  /\ IF SkipLiveRevokeCheck
-     THEN /\ keyState \in {"active", "revoked"}
-          /\ accountState = "active"
-          /\ keyAuthAfterRevoke' = (keyAuthAfterRevoke \/ keyState = "revoked")
-          /\ authCount' = authCount + 1
-     ELSE /\ keyState = "active"
-          /\ accountState = "active"
-          /\ authCount' = authCount + 1
-          /\ UNCHANGED keyAuthAfterRevoke
-  /\ UNCHANGED <<sessionState, keyState, accountState, sessionAuthAfterRevoke,
-                 mutationAuthWhileFrozen, keyAuthAfterExpire>>
+  /\ LET keyOk ==
+           \/ keyState = "active"
+           \/ (SkipLiveRevokeCheck /\ keyState = "revoked")
+           \/ (SkipExpireCheck /\ keyState = "expired")
+         acctOk == accountState = "active" \/ SkipFreezeCheck
+     IN /\ keyOk /\ acctOk
+        /\ keyAuthAfterRevoke' = (keyAuthAfterRevoke \/ keyState = "revoked")
+        /\ keyAuthAfterExpire' = (keyAuthAfterExpire \/ keyState = "expired")
+        /\ mutationAuthWhileFrozen' = (mutationAuthWhileFrozen \/ accountState = "frozen")
+        /\ authCount' = authCount + 1
+  /\ UNCHANGED <<sessionState, keyState, accountState, leaseState, sessionAuthAfterRevoke>>
 
 AuthorizeWithSessionMutation ==
   /\ authCount < 3
-  /\ sessionState = "active"
-  /\ accountState = "active"
-  /\ authCount' = authCount + 1
-  /\ UNCHANGED <<sessionState, keyState, accountState, keyAuthAfterRevoke,
-                 sessionAuthAfterRevoke, mutationAuthWhileFrozen, keyAuthAfterExpire>>
+  /\ LET sessOk == sessionState = "active" \/ SkipSessionRevokeCheck
+         acctOk == accountState = "active" \/ SkipFreezeCheck
+     IN /\ sessOk /\ acctOk
+        /\ sessionAuthAfterRevoke' = (sessionAuthAfterRevoke \/ sessionState = "revoked")
+        /\ mutationAuthWhileFrozen' = (mutationAuthWhileFrozen \/ accountState = "frozen")
+        /\ authCount' = authCount + 1
+  /\ UNCHANGED <<sessionState, keyState, accountState, leaseState, keyAuthAfterRevoke, keyAuthAfterExpire>>
 
 Done ==
   /\ keyState \in {"revoked", "expired"} /\ sessionState = "revoked"
@@ -82,6 +99,7 @@ Done ==
 
 Next ==
   \/ RevokeApiKey \/ ExpireApiKey \/ LogoutAll \/ SelfFreezeAccount
+  \/ ExpireOrRenewLease
   \/ AuthorizeWithApiKey \/ AuthorizeWithSessionMutation \/ Done
 
 Spec == Init /\ [][Next]_vars

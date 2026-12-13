@@ -206,8 +206,8 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
   await expect(page.getByTestId('money-label')).toContainText('Est. total value');
   await expectHero(page, '$12,481.91');
   await expect(root).toHaveAttribute('data-source', 'server');
-  await expect(page.getByTestId('money-change')).toContainText('+$206.26');
-  await expect(page.getByTestId('money-change')).toContainText('+1.68%');
+  await expect(page.getByTestId('money-change')).toContainText('up $206.26 (1.68%)');
+  await expect(page.getByTestId('money-change').locator('.lit-change')).toHaveAttribute('data-dir', 'up');
   await expect(page.getByTestId('money-change')).toContainText('Today');
   await expect(page.getByTestId('money-change')).not.toContainText('from price moves');
 
@@ -229,7 +229,7 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
     expect(height).toBe(await token(page, '--lit-control-h'));
 
   const bar = page.getByTestId('money-alloc').locator('.lt-parts-bar');
-  expect(Math.round((await bar.boundingBox()).height)).toBe(Math.round(0.75 * (await rem(page))));
+  expect(Math.round((await bar.boundingBox()).height)).toBe(Math.round(0.65625 * (await rem(page))));
   expect(await texts(page.getByTestId('money-alloc__legend').locator('li'))).toEqual([
     'BTC54.33%',
     'USDT32.85%',
@@ -253,7 +253,7 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
   expect(await seen(btc.locator('td').nth(1))).toEqual(['0.1 BTC']);
   expect(await texts(btc.locator('td').nth(2))).toEqual(['$67,812.40']);
   expect(await texts(btc.locator('td').nth(3))).toEqual(['$6,781.24']);
-  expect(await texts(btc.locator('td').nth(4))).toEqual(['up +$181.24 (+2.75%)']);
+  expect(await texts(btc.locator('td').nth(4))).toEqual(['up $181.24 (2.75%)']);
   expect(
     await btc
       .locator('td')
@@ -394,7 +394,8 @@ test('an older bank without the summary: falls back to the data layer and shows 
   await open(page);
   await expectHero(page, '$12,481.29');
   await expect(page.getByTestId('if-money')).toHaveAttribute('data-source', 'derived');
-  await expect(page.getByTestId('money-change')).toContainText('+$206.29');
+  await expect(page.getByTestId('money-change')).toContainText('up $206.29');
+  await expect(page.getByTestId('money-change').locator('.lit-change')).toHaveAttribute('data-dir', 'up');
   await expect(page.getByTestId('money-change')).toContainText('Today, from price moves');
   expect(await texts(page.locator('#crypto > [data-testid="money-table"] tbody tr [data-testid="money-coin__text"]'))).toEqual([
     'BTC· 54.3%Bitcoin',

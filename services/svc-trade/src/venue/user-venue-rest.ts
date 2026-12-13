@@ -782,7 +782,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return venue.departures(a);
     },
     '/api/v1/venue/withdrawal-terms': async (d, q) => {
-      if (!q.asset || !/^[A-Z0-9]{2,12}$/.test(q.asset)) throw new VenueWireError('asset is required');
+      if (!q.asset || !/^[A-Z0-9]{2,12}(?:-[A-Z0-9]{2,12})?$/.test(q.asset)) throw new VenueWireError('asset is required');
       const venue = await d.venue();
       if (!venue.withdrawalTerms)
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no withdrawal terms' });

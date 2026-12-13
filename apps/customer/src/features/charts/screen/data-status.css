@@ -12,8 +12,8 @@
     color: var(--lit-text-1);
   }
   .cw-status-dot {
-    width: 0.5rem;
-    height: 0.5rem;
+    width: 0.4375rem;
+    height: 0.4375rem;
     border-radius: 50%;
     background: var(--lit-text-2);
   }

@@ -10,7 +10,7 @@ export type { VenueRow, WalletRead } from './screen/where-it-sits';
 export { AccountDetailsByCurrency } from './AccountDetails';
 export { DerivedTotalTag } from './screen/total-note';
 export { FILLS_PAGE, groupActivity } from './screen/activity-view';
-export { StandingTotal } from './screen/StandingTotal';
+export { type DrawnFace, StandingTotal } from './screen/StandingTotal';
 export { detailHref } from './screen/activity-detail';
 export { pendingKey, pendingOutcomes } from './pending-outcomes';
 export { personSendStepUp } from './person-send-terms';

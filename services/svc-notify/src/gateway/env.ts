@@ -41,8 +41,8 @@ export function readRelayEnvironment(environment: NodeJS.ProcessEnv) {
         relay = new URL(parsed.NOTIFY_RELAY_DATABASE_URL);
       if (guest.hostname === relay.hostname && (guest.port || '5432') === (relay.port || '5432') && guest.pathname === relay.pathname)
         throw new Error('same database');
-    } catch {
-      throw new Error('notify.relay.configuration_invalid');
+    } catch (cause) {
+      throw new Error('notify.relay.configuration_invalid', { cause });
     }
   }
   return {

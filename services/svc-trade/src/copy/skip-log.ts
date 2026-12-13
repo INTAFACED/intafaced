@@ -250,8 +250,6 @@ export function recordCopySkip(
   return events.append({ followId: input.followId, leaderFillId: input.leaderFillId, kind: 'skipped', code: input.reason, at: input.at });
 }
 
-export type CopySkipRow = { readonly leaderFillId: string; readonly reason: CopySkipReason; readonly at: Date };
-
 export const COPY_SKIP_LOG_LIMIT = 100;
 
 export function asCopySkipReason(code: string | null): CopySkipReason {

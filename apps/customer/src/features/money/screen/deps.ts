@@ -1,4 +1,4 @@
-export { marketCoin, marketName, num, sharedNames, venueNote } from '../../../data';
+export { besideArrow, marketCoin, marketName, num, sharedNames, venueNote } from '../../../data';
 export { fmtAmount, fmtChangeLine, fmtPct, fmtUsd, refusalCopy, useMarkets, useTickers } from '../../../data';
 export type { Decimal, Loadable, MarketRow } from '../../../data';
 export type { BalanceEntry } from '../../../data/derive';

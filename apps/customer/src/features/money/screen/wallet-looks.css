@@ -5,15 +5,15 @@
  * panels in a rail at the end. Two columns on a laptop (the end rail joins the middle), one on a phone.
  */
 :root .lt-page-grid[data-template='assets'] {
-  gap: 0.5rem;
+  gap: 0.4375rem;
 }
 :root .lt-page-grid[data-template='assets'] > .lt-page-col {
-  gap: 0.5rem;
+  gap: 0.4375rem;
 }
 :root .lt-page-grid[data-template='assets'] > .lt-page-col > *,
 :root .lt-page-grid[data-template='assets'] .money-where__sections > :not(.lt-hint),
 :root .lt-page-grid[data-template='assets'] .money-where__side > * {
-  padding: 0.875rem 1rem;
+  padding: 0.765625rem 0.875rem;
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg);
@@ -24,7 +24,7 @@
   padding: 0;
   border: 0;
   background: none;
-  gap: 0.5rem;
+  gap: 0.4375rem;
 }
 :root .lt-page-grid[data-template='assets'] .money-where__head {
   flex-direction: column;
@@ -38,9 +38,9 @@
   justify-content: center;
 }
 
-@container lt-page (min-width: 64rem) {
+@container lt-page (min-width: 56rem) {
   :root .lt-page-grid[data-template='assets'] {
-    grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
+    grid-template-columns: minmax(15.75rem, 19.25rem) minmax(0, 1fr);
   }
   :root .lt-page-grid[data-template='assets'] > .lt-page-col[data-span='all'] {
     grid-column: 1;
@@ -50,9 +50,9 @@
     grid-column: 2;
   }
 }
-@container lt-page (min-width: 80rem) {
+@container lt-page (min-width: 70rem) {
   :root .lt-page-grid[data-template='assets'] {
-    grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr) minmax(17rem, 21rem);
+    grid-template-columns: minmax(15.75rem, 19.25rem) minmax(0, 1fr) minmax(14.875rem, 18.375rem);
   }
   :root .lt-page-grid[data-template='assets'] > .lt-page-col[data-span='all'] {
     grid-row: 1;

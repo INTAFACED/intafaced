@@ -24,8 +24,8 @@ export function readAssetCaps(env: Record<string, string | undefined>, key: stri
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    throw new Error(`${key} must be a JSON map of asset to decimal string; refusing to boot`);
+  } catch (cause) {
+    throw new Error(`${key} must be a JSON map of asset to decimal string; refusing to boot`, { cause });
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error(`${key} must be a JSON map of asset to decimal string; refusing to boot`);

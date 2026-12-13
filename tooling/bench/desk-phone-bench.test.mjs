@@ -97,6 +97,12 @@ const open = (usableMs, js, miss = null) => {
   assert.match(parseArgs(['--path', 'trade']).error, /--path/);
   assert.match(parseArgs(['--what']).error, /unknown argument --what/);
   assert.equal(d.protocol, 'h2');
+  assert.deepEqual(d.modes, ['cold', 'warm']);
+  assert.deepEqual(parseArgs(['--modes', 'cold', '--settle-ms', '0']).modes, ['cold']);
+  assert.equal(parseArgs(['--settle-ms', '0']).settleMs, 0);
+  assert.equal(parseArgs(['--pause-ms', '0']).pauseMs, 0);
+  assert.match(parseArgs(['--modes', 'hot']).error, /--modes/);
+  assert.match(parseArgs(['--settle-ms', '-1']).error, /--settle-ms/);
   assert.equal(parseArgs(['--protocol', 'h1']).protocol, 'h1');
   assert.match(parseArgs(['--protocol', 'h3']).error, /--protocol/);
 }

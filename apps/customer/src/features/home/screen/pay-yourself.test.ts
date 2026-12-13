@@ -55,10 +55,14 @@ describe('Spendable now (J-bank-31)', () => {
     expect(parseAmount(venue.amount!)).toBe(parseAmount('31227.4'));
   });
 
+  // Catches: Home showing "Spendable now $0.00" while the venue's balance could not be read; both are plain decimal strings.
   it('J-bank-31 #1: no total when no source could be read', () => {
     const spendable = spendableNow([sourceFigure('partner', { state: 'unread' }), sourceFigure('wallet', { state: 'unread' })]);
     expect(spendable.total).toBeNull();
     expect(spendable.notCounted).toEqual(['partner', 'wallet']);
+    const empty = sourceFigure('wallet', { state: 'read', asOf, rows: [] });
+    expect(spendableNow([sourceFigure('venue', { state: 'unread' }), empty]).total, 'an unread venue beside an empty wallet').toBeNull();
+    expect(parseAmount(spendableNow([empty]).total!)).toBe(0n);
   });
 });
 

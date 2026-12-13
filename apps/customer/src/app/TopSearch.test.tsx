@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Storage } from 'happy-dom';
 import { SessionProvider } from '../features/session/session';
 import { TopSearch, useHeldSearch } from './TopSearch';
@@ -55,6 +55,10 @@ async function mount(helpCap?: number | null) {
     );
   });
 }
+
+beforeAll(async () => {
+  await import('./Finder');
+});
 
 beforeEach(() => {
   helpCap = null;
@@ -278,5 +282,71 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     )!;
     await act(async () => perp.click());
     expect(window.location.pathname).toBe('/trade/futures/BTC-PERP');
+  });
+
+  // Catches: a venue market's row showing the venue's dex code ("xyz:GOLD"), a "+" move without its triangle, or the own book's day line, which venue markets never have, so the row goes blank; the types allow all three.
+  it("a venue market's row reads as drawn: its coin's plain name, the venue's own day line, and the move with its triangle (intafaced#15401)", async () => {
+    const answer = fetcher.getMockImplementation()!;
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    const candle = (hour: number, close: string) => ({
+      openAt: `2026-12-01T${String(hour).padStart(2, '0')}:00:00.000Z`,
+      openPrice: close,
+      highPrice: close,
+      lowPrice: close,
+      closePrice: close,
+      baseVolume: '1',
+    });
+    fetcher.mockImplementation(async (url: string) => {
+      const at = String(url);
+      if (at.includes('venue/market-states'))
+        return json({
+          venueId: 'test',
+          asOf: '2026-12-01T00:00:00.000Z',
+          value: {
+            venue: { id: 'test', displayName: 'TEST venue' },
+            markets: [{ ...venueMarket('xyz:GOLD-PERP', 'perpetual'), baseAsset: 'xyz:GOLD' }],
+            test: true,
+          },
+        });
+      if (at.includes('venue/tickers'))
+        return json({
+          venueId: 'test',
+          asOf: '2026-12-01T00:00:00.000Z',
+          test: true,
+          value: {
+            'xyz:GOLD-PERP': {
+              symbol: 'xyz:GOLD-PERP',
+              last: '4012.8',
+              high: null,
+              low: null,
+              baseVolume: null,
+              quoteVolume: null,
+              bid: null,
+              ask: null,
+              spread: null,
+              changePct: '-0.0084',
+            },
+          },
+        });
+      if (at.includes('venue/chart-candles'))
+        return json({
+          venueId: 'test',
+          asOf: '2026-12-01T03:00:00.000Z',
+          test: true,
+          depth: 24,
+          value: [candle(1, '4040'), candle(2, '4030'), candle(3, '4012.8')],
+        });
+      return answer(url);
+    });
+    await mount();
+    await type('gold');
+    const row = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find(
+        (one) => one.querySelector('.app-row__name')?.textContent === 'GOLD-PERP',
+      );
+    await vi.waitFor(() => expect(row()?.querySelector('.app-row__note')?.textContent).toBe('▼ 0.84%'));
+    expect(row()!.querySelector('.app-row__sub')?.textContent).toBe('GOLD');
+    expect(row()!.textContent).not.toContain('xyz:');
+    await vi.waitFor(() => expect(row()!.querySelector('svg.app-spark')).not.toBeNull());
   });
 });

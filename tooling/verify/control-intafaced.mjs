@@ -15,6 +15,7 @@ import {
   detectCheckout,
   discoverCheckoutStack,
 } from './checkout-context.mjs';
+import { BETA_36_SCREENS } from './generate-feature-map.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -60,6 +61,7 @@ Commands:
   network-summary     Summarize captured HTTP/API responses & failures (--failed-only --clear)
   perf-metrics        Read CDP Performance metrics + navigation/paint timings
   trace [file]        Capture Chrome DevTools trace JSON (--duration <ms>)
+  verify-screens      Drive & health-check all 36 beta screens in an isolated checkout (--filter <csv>)
   cleanup             Stop tracked PIDs & scratch profile while keeping .verify/proofs/
 `;
 
@@ -86,6 +88,7 @@ export function parseCliArgs(argv) {
     quiet: 400,
     duration: 2000,
     categories: 'devtools.timeline,blink.user_timing,v8.execute',
+    filter: null,
     keepProfile: false,
     internal: null,
   };
@@ -114,6 +117,7 @@ export function parseCliArgs(argv) {
     else if (arg === '--quiet') flags.quiet = Number(argv[++i] ?? 400);
     else if (arg === '--duration') flags.duration = Number(argv[++i] ?? 2000);
     else if (arg === '--categories') flags.categories = argv[++i] ?? flags.categories;
+    else if (arg === '--filter') flags.filter = argv[++i] ?? null;
     else if (arg === '--collector-internal') flags.internal = 'collector';
     else if (arg === '--serve-internal') flags.internal = 'serve';
     else if (arg.startsWith('--')) throw new Error(`Unknown option: ${arg}`);
@@ -942,6 +946,198 @@ async function cmdTrace(cdpUrl, endpoints, outArg, flags) {
   emit(res, flags, (r) => `trace: ${r.path} (${r.events} events, ${r.bytes} bytes, ${r.durationMs}ms)`);
 }
 
+const BAD_VALUE_RE = /(?:^|[\s:($€£¥])(?:NaN|undefined|-?Infinity)(?:$|[\s),.%])|\[object Object\]/;
+const CRASH_BANNER_RE = /\b(Something went wrong|Unexpected Application Error|Uncaught Error)\b/i;
+
+export function evaluateScreenHealth({ bodyText, scrollWidth, innerWidth, uncaughtExceptions = [] }) {
+  const violations = [];
+  const sample = String(bodyText ?? '');
+  if (sample.trim().length < 20) {
+    violations.push(`empty render (${sample.trim().length} chars)`);
+  }
+  if (Array.isArray(uncaughtExceptions) && uncaughtExceptions.length > 0) {
+    violations.push(`uncaught exception(s): ${uncaughtExceptions.slice(0, 3).join(' | ')}`);
+  }
+  const crash = CRASH_BANNER_RE.exec(sample);
+  if (crash) {
+    violations.push(`error boundary banner: "${crash[0]}"`);
+  }
+  const bad = BAD_VALUE_RE.exec(sample);
+  if (bad) {
+    violations.push(`invalid token "${bad[0].trim()}"`);
+  }
+  if (typeof scrollWidth === 'number' && typeof innerWidth === 'number' && scrollWidth > innerWidth + 2) {
+    violations.push(`horizontal overflow: scrollWidth=${scrollWidth}px > innerWidth=${innerWidth}px (+${scrollWidth - innerWidth}px)`);
+  }
+  return violations;
+}
+
+async function cmdVerifyScreens(checkout, endpoints, stack, flags) {
+  const existing = readJsonFile(endpoints.sessionFile, null);
+  const ownedSession = !(existing && pidAlive(existing.browserPid));
+  const quietLaunchFlags = { ...flags, json: true };
+  if (ownedSession) {
+    const origWrite = process.stdout.write.bind(process.stdout);
+    process.stdout.write = () => true;
+    try {
+      await cmdLaunch(endpoints, stack, { ...quietLaunchFlags, serve: flags.serve || (!flags.url && !stack.customerUrl) });
+    } finally {
+      process.stdout.write = origWrite;
+    }
+  }
+
+  const session = readJsonFile(endpoints.sessionFile, null);
+  const cdpUrl = flags.cdp ?? endpoints.cdpUrl;
+  const baseUrl = flags.url ?? session?.baseUrl ?? stack.customerUrl ?? endpoints.serveUrl;
+  const filterSet = flags.filter
+    ? new Set(
+        flags.filter
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean),
+      )
+    : null;
+  const screens = filterSet
+    ? BETA_36_SCREENS.filter((s) => filterSet.has(s.id.toLowerCase()) || filterSet.has(s.blueprintRow.toLowerCase()))
+    : BETA_36_SCREENS;
+
+  const startedAt = Date.now();
+  const results = [];
+
+  try {
+    await withPageClient(cdpUrl, async (client) => {
+      await client.send('Page.enable');
+      await client.send('Runtime.enable');
+      await client.send('Performance.enable');
+
+      for (const screen of screens) {
+        const t0 = Date.now();
+        const screenExceptions = [];
+        const offEx = client.on('Runtime.exceptionThrown', (p) => {
+          const detail = p.exceptionDetails ?? {};
+          screenExceptions.push(detail.exception?.description ?? detail.text ?? 'Uncaught exception');
+        });
+        try {
+          const dest = new URL(screen.sampleUrl, baseUrl).toString();
+          await client.send('Page.navigate', { url: dest });
+          const settled = await waitForSettle(client, { timeoutMs: flags.timeout, quietMs: Math.min(flags.quiet, 250) });
+
+          if (screen.action?.kind === 'press') {
+            const spec = parseChord(screen.action.chord);
+            await client.send('Input.dispatchKeyEvent', {
+              type: spec.text ? 'keyDown' : 'rawKeyDown',
+              key: spec.key,
+              code: spec.code,
+              windowsVirtualKeyCode: spec.windowsVirtualKeyCode,
+              modifiers: spec.modifiers,
+              text: spec.text,
+            });
+            await client.send('Input.dispatchKeyEvent', {
+              type: 'keyUp',
+              key: spec.key,
+              code: spec.code,
+              windowsVirtualKeyCode: spec.windowsVirtualKeyCode,
+              modifiers: spec.modifiers,
+            });
+            await waitForSettle(client, { timeoutMs: 4000, quietMs: 200 });
+          }
+
+          const snap = await evalInPage(
+            client,
+            `({
+              url: location.href,
+              pathname: location.pathname,
+              title: document.title,
+              readyState: document.readyState,
+              innerWidth: window.innerWidth,
+              innerHeight: window.innerHeight,
+              scrollWidth: document.documentElement.scrollWidth,
+              bodyText: document.body?.innerText ?? '',
+            })`,
+          );
+          const violations = evaluateScreenHealth({
+            bodyText: snap.bodyText,
+            scrollWidth: snap.scrollWidth,
+            innerWidth: snap.innerWidth,
+            uncaughtExceptions: screenExceptions,
+          });
+          results.push({
+            id: screen.id,
+            blueprintRow: screen.blueprintRow,
+            sampleUrl: screen.sampleUrl,
+            landedUrl: snap.pathname,
+            title: snap.title,
+            settled: settled.settled,
+            durationMs: Date.now() - t0,
+            overflowPx: Math.max(0, (snap.scrollWidth ?? 0) - (snap.innerWidth ?? 0)),
+            uncaughtExceptions: screenExceptions,
+            violations,
+            passed: violations.length === 0,
+          });
+        } catch (err) {
+          results.push({
+            id: screen.id,
+            blueprintRow: screen.blueprintRow,
+            sampleUrl: screen.sampleUrl,
+            landedUrl: null,
+            title: null,
+            settled: false,
+            durationMs: Date.now() - t0,
+            overflowPx: null,
+            uncaughtExceptions: [...screenExceptions, err.message],
+            violations: [`drive failed: ${err.message}`],
+            passed: false,
+          });
+        } finally {
+          offEx();
+        }
+      }
+    });
+  } finally {
+    if (ownedSession) {
+      const origWrite = process.stdout.write.bind(process.stdout);
+      process.stdout.write = () => true;
+      try {
+        cmdCleanup(endpoints, quietLaunchFlags);
+      } finally {
+        process.stdout.write = origWrite;
+      }
+    }
+  }
+
+  const passed = results.filter((r) => r.passed).length;
+  const failed = results.length - passed;
+  const report = {
+    checkout: checkout.root,
+    isWorktree: checkout.isWorktree,
+    slug: endpoints.slug,
+    cdpPort: endpoints.cdpPort,
+    viewport: flags.viewport,
+    baseUrl,
+    totalScreens: results.length,
+    verifiedScreens: passed,
+    failedScreens: failed,
+    durationMs: Date.now() - startedAt,
+    screens: results,
+  };
+  fs.mkdirSync(endpoints.proofDir, { recursive: true });
+  const reportPath = path.join(endpoints.proofDir, 'screens-report.json');
+  writeJsonFile(reportPath, report);
+  report.reportPath = reportPath;
+
+  emit(report, flags, (r) => {
+    const lines = [
+      `verify-screens: ${r.verifiedScreens}/${r.totalScreens} passed (failed=${r.failedScreens}) viewport=${r.viewport} cdpPort=${r.cdpPort} in ${r.durationMs}ms`,
+      `  report: ${r.reportPath}`,
+    ];
+    for (const s of r.screens.filter((x) => !x.passed)) {
+      lines.push(`  FAIL ${s.id} (${s.blueprintRow} -> ${s.sampleUrl}): ${s.violations.join('; ')}`);
+    }
+    return lines.join('\n');
+  });
+  if (failed > 0) process.exitCode = 1;
+}
+
 function cmdCleanup(endpoints, flags) {
   const session = readJsonFile(endpoints.sessionFile, null);
   const stopped = [];
@@ -1043,6 +1239,9 @@ async function main() {
       break;
     case 'trace':
       await cmdTrace(cdpUrl, endpoints, parsed.args[0], parsed.flags);
+      break;
+    case 'verify-screens':
+      await cmdVerifyScreens(checkout, endpoints, stack, parsed.flags);
       break;
     case 'cleanup':
       cmdCleanup(endpoints, parsed.flags);

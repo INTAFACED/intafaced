@@ -6,6 +6,7 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   spendableTotal: '{amount} USD',
   spendableNoTotalTitle: 'No total',
   spendableNoTotalBody: 'No source below could be read, so there is nothing to add up.',
+  spendableNoneReadHolds: 'What could be read holds nothing to spend, and the rest couldn’t be read.',
   spendableNotCounted: 'Not counted, because it couldn’t be read: {names}.',
   partNotCounted: 'Couldn’t be read right now, so not counted.',
   spendableNote:
@@ -16,6 +17,7 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   partWallet: 'Stablecoins in your wallet',
   sourcePartner: 'the partner’s own figure',
   sourceVenue: 'the venue’s own figure',
+  sourceLocked: 'what you hold there less what you can withdraw, each the venue’s own figure',
   sourceWallet: 'read from the chain',
   asOf: 'as of',
   partReading: 'Reading…',
