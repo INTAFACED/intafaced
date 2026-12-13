@@ -10,12 +10,6 @@ const world = vi.hoisted(() => ({
   feed: { ok: true } as unknown,
   mode: { mode: 'off' } as unknown,
 }));
-vi.mock('../../session/session', () => ({
-  useSession: () => ({
-    userId: world.userId,
-    api: { rest: (path: string, _schema: unknown, options: never) => world.rest(path, options) },
-  }),
-}));
 vi.mock('../use-venue-mode', () => ({ useVenueMode: () => world.mode }));
 vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 vi.mock('../screen/futures/data', async (original) => {
@@ -28,6 +22,7 @@ vi.mock('../../../shared/notify-reads', async (original) => {
 });
 
 import { RiskControl } from './RiskControl';
+import { TestSessionProvider } from '../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -58,7 +53,18 @@ afterEach(() => {
 async function show() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<RiskControl />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider
+        value={{
+          userId: world.userId,
+          api: { rest: (path: string, _schema: unknown, options: never) => world.rest(path, options) },
+        }}
+      >
+        <RiskControl />
+      </TestSessionProvider>,
+    ),
+  );
 }
 const wait = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
 const button = (text: string) => [...document.body.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(text));

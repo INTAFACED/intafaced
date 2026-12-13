@@ -12,6 +12,7 @@ import { venueWithdrawalSchema, type VenueWithdrawal } from '@intafaced/contract
 import type { VenueIntent } from '../venue-api';
 import type { ActionResult } from '../venue/VenueKit';
 import { parseReceipt } from '../../protocol';
+import { TestSessionProvider } from '../../session';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: OWNER, subAccount: null };
@@ -79,21 +80,6 @@ vi.mock('@intafaced/contracts/sleep', () => ({
   sleep: async (ms: number) => {
     now += ms;
   },
-}));
-vi.mock('../../session', () => ({
-  useSession: () => ({
-    userId: 'user-1',
-    api: {
-      call: async () => ({
-        ok: true,
-        data: {
-          payIn: { address: PAY_IN, token: TOKEN, tokenDecimals: 6, chainId: 84532 },
-          partnerFee: null,
-          credits: credited ? sends.map((_, i) => ({ txHash: sentHash(i), status: 'available' })) : [],
-        },
-      }),
-    },
-  }),
 }));
 vi.mock('../../money', () => ({
   StepUpConfirm: (props: { request: () => { fields: Record<string, unknown> }; onApproved: (id: string) => void }) => (
@@ -186,7 +172,27 @@ afterEach(() => {
 });
 
 const render = (summary: VenueAccountSummary) =>
-  act(() => root.render(<MoveOut owner={OWNER} venue={VENUE} summary={summary} partner="TEST partner bank" onMoved={() => undefined} />));
+  act(() =>
+    root.render(
+      <TestSessionProvider
+        value={{
+          userId: 'user-1',
+          api: {
+            call: async () => ({
+              ok: true,
+              data: {
+                payIn: { address: PAY_IN, token: TOKEN, tokenDecimals: 6, chainId: 84532 },
+                partnerFee: null,
+                credits: credited ? sends.map((_, i) => ({ txHash: sentHash(i), status: 'available' })) : [],
+              },
+            }),
+          },
+        }}
+      >
+        <MoveOut owner={OWNER} venue={VENUE} summary={summary} partner="TEST partner bank" onMoved={() => undefined} />
+      </TestSessionProvider>,
+    ),
+  );
 
 async function moveOut(amount: string) {
   const input = host.querySelector('input[name="move-out-amount"]') as HTMLInputElement;
