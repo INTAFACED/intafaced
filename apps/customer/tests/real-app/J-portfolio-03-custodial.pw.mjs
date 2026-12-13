@@ -421,7 +421,8 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
   // Asset: a removable chip; a coin the person never held reads as empty, not as an error.
   await openActivity(page, '?tab=all&asset=BTC');
   await expect(list).not.toHaveCount(0);
-  for (const line of await list.allInnerTexts()) expect(line).toContain('BTC');
+  // Each row moved BTC: a signed BTC amount, in the amount column or beside the money it took.
+  for (const line of await list.allTextContents()) expect(line).toMatch(/[+−][\d,.]+ BTC/);
   await page.getByRole('button', { name: 'Remove the BTC filter' }).click();
   await expect(page).not.toHaveURL(/asset=/);
   await openActivity(page, '?tab=all&asset=ZZZ');
@@ -672,6 +673,19 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
     const buys = (kind === 'trade' || kind === 'convert') && out;
     expect(effect, `${kind}${out ? ' out' : ''}`).toBe(effects[kind] === 'disposal' && buys ? 'neutral' : effects[kind]);
   }
+  // Each group is named for its effect, none is unset, and every kind the person has on its own line (one with no order
+  // to fold it into) shows, in the group the bank named.
+  const named = { income: 'Income', disposal: 'Disposal', neutral: 'Neutral' };
+  const groups = activity(page).getByTestId('money-tax-group');
+  await expect(activity(page).locator('[data-testid="money-tax-group"][data-effect="unset"]')).toHaveCount(0);
+  for (const [effect, word] of Object.entries(named)) {
+    const group = activity(page).locator(`[data-testid="money-tax-group"][data-effect="${effect}"]`);
+    if ((await group.count()) > 0) await expect(group).toHaveText(new RegExp(`^${word}`));
+  }
+  expect(await groups.count()).toBe(new Set(placed.map((p) => p.effect)).size);
+  const alone = new Set((await allLines(who)).filter((l) => !l.orderId).map((l) => l.kind));
+  const shown = new Set(placed.map((p) => p.kind));
+  for (const kind of alone) expect(shown.has(kind), `${kind} shows`).toBe(true);
   // The list stays below the groups.
   await expect(rows(page)).not.toHaveCount(0);
 });
@@ -700,7 +714,9 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await expect(empty).toContainText('No activity yet');
   // The way forward is a deposit.
   await empty.getByRole('button', { name: 'Deposit', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  const move = page.getByRole('dialog', { name: 'Move money', exact: true });
+  await expect(move).toBeVisible();
+  await expect(move.getByRole('tab', { name: 'Deposit', exact: true })).toHaveAttribute('aria-selected', 'true');
   await signOutBrowser(page.context());
 
   const who = account();
