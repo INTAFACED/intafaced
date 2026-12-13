@@ -457,9 +457,22 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
     });
     return readFileSync(join(dir, 'pnpm.log'), 'utf8').trim().split('\n').filter(Boolean);
   };
-  const warm = 'turbo run build --filter=!./apps/* --filter=@intafaced/customer';
+  const warm = 'turbo run build --filter=./packages/* --filter=./services/* --filter=./tooling/* --filter=@intafaced/customer';
   assert.deepEqual(turboRuns({ BUILD_MODE: 'fallback' }), ['turbo run typecheck', warm]);
   assert.deepEqual(turboRuns({}), [warm]);
   assert.deepEqual(turboRuns({ FULL: 'true', BUILD_MODE: 'fallback' }), ['turbo run build typecheck', warm]);
   assert.deepEqual(turboRuns({ FULL: 'true', EVENT: 'pull_request' }), ['turbo run build typecheck']);
+  const dry = (filters) =>
+    JSON.parse(
+      execFileSync('pnpm', ['turbo', 'run', 'build', ...filters, '--dry=json'], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        maxBuffer: 1 << 28,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }),
+    )
+      .packages.filter((p) => p !== '//')
+      .sort();
+  assert.deepEqual(dry(warm.split(' ').slice(3)), [...dry(['--filter=!./apps/*']), '@intafaced/customer'].sort());
+  assert.deepEqual(dry(['--filter=!./apps/*', '--filter=@intafaced/customer']), []);
 });

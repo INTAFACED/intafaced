@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react';
 import { Col, Grid, Icon, Mark, Panel, PFoot, PLine, Row, Rows, Sheet, Skel, StatusWord, type IconName } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount, ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
 import { num } from '../../../data';
 import { leaveTo } from '../../../app/location';

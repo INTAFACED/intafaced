@@ -93,9 +93,94 @@ export function readDrawn({ root = 'main' } = {}) {
     const hit = blocks.map((e) => clean(e.textContent).match(new RegExp(`${re}.{0,12}`))).find(Boolean);
     if (hit) dates.push({ style, example: hit[0] });
   }
-  return { headings, sizes: [...sizes], dates };
+
+  const isTabular = (tok) =>
+    /^[+\-−]?\p{Sc}?\d[\d.,:]*%?$/u.test(tok) ||
+    /^[A-Z0-9]{2,10}(?:[-/:][A-Z0-9]{2,10})?$/.test(tok) ||
+    /^0x[0-9a-fA-F]{6,}$/.test(tok) ||
+    /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|UTC|WITA|AM|PM)$/i.test(tok);
+  const proseWordsOf = (str) =>
+    clean(str)
+      .split(/\s+/)
+      .filter((tok) => tok && /[a-z]{2,}/i.test(tok) && !isTabular(tok)).length;
+
+  const missingLogos = [];
+  for (const el of all('[data-fallback="lettered"]')) {
+    const asset = el.getAttribute('data-asset') || clean(el.textContent).slice(0, 12);
+    missingLogos.push(`lettered logo fallback (${asset || 'unknown'})`);
+  }
+  for (const img of all('img')) {
+    if (img.complete && img.naturalWidth === 0) missingLogos.push(`broken image (${img.getAttribute('src') || 'img'})`);
+  }
+
+  const rowPills = [];
+  for (const row of all('.app-row, .app-rows > li, tbody tr, [role="listitem"]')) {
+    for (const pill of all('span, div, small', row)) {
+      if (pill.closest('button, a, input, select, .app-coin, .app-avatar, .app-spark, svg')) continue;
+      if (pill.querySelector('button, a, input, img, svg')) continue;
+      const txt = clean(pill.textContent);
+      if (!txt || txt.length > 28) continue;
+      const r = pill.getBoundingClientRect();
+      if (r.height < 14 || r.height > 30 || r.width < 20) continue;
+      const s = getComputedStyle(pill);
+      const bordered = parseFloat(s.borderTopWidth) > 0 && !/rgba?\(0,\s*0,\s*0,\s*0\)|transparent/.test(s.borderTopColor);
+      const filled = !/^(transparent|rgba\(0,\s*0,\s*0,\s*0\))$/.test(s.backgroundColor);
+      const rounded = parseFloat(s.borderTopLeftRadius) >= 6;
+      if (
+        rounded &&
+        (bordered || filled) &&
+        (pill.matches('.app-tag, .lt-tag, .badge, [class*="pill"], [class*="badge"], [class*="tag"]') || bordered)
+      ) {
+        rowPills.push(`row status pill "${txt}"`);
+        break;
+      }
+    }
+  }
+
+  const proseWalls = [];
+  for (const p of all('p, dd, .app-lede, .app-note, .app-sub')) {
+    if (p.closest('table, pre, code, [role="alert"]')) continue;
+    const n = proseWordsOf(p.textContent);
+    if (n > 24) proseWalls.push(`${n} prose words in "${clean(p.textContent).slice(0, 40)}…"`);
+  }
+
+  let foldProse = 0;
+  if (innerWidth <= 430) {
+    const seenEl = new Set();
+    for (const t of textsIn(scope)) {
+      const el = t.parentElement;
+      if (!el || seenEl.has(el) || el.closest('nav, header, footer, code, pre, [data-slot="money"], .app-num')) continue;
+      seenEl.add(el);
+      const r = el.getBoundingClientRect();
+      if (r.top < innerHeight && r.bottom > 0) foldProse += proseWordsOf(el.textContent);
+    }
+  }
+
+  return {
+    headings,
+    sizes: [...sizes],
+    dates,
+    missingLogos: [...new Set(missingLogos)].slice(0, 12),
+    rowPills: [...new Set(rowPills)].slice(0, 12),
+    proseWalls: [...new Set(proseWalls)].slice(0, 12),
+    foldProse,
+  };
 }
 
 export function drawnFindings({ sizes, dates }) {
   return { sizes, dates: dates.length > 1 ? [`${dates.length} date styles on one page: ${dates.map((d) => d.style).join(' and ')}`] : [] };
+}
+
+const ARTICLE_ROUTE = /^\/(?:helpdetail|terms|privacy|rulebook|developers|notice|about-us|partner|kit)(?:\/|$)/;
+
+export function antiSlopFindings(drawn, { route = '', viewport = 'computer' } = {}) {
+  const out = {};
+  if (!route.startsWith('/kit') && drawn?.missingLogos?.length) out.logos = drawn.missingLogos;
+  if (drawn?.rowPills?.length) out['row-pills'] = drawn.rowPills;
+  if (!ARTICLE_ROUTE.test(route)) {
+    if (drawn?.proseWalls?.length) out['prose-wall'] = drawn.proseWalls;
+    if (viewport === 'phone' && (drawn?.foldProse ?? 0) > 65)
+      out['fold-prose'] = [`${drawn.foldProse} prose words above the fold on phone (ceiling 65)`];
+  }
+  return out;
 }

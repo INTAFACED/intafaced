@@ -1247,11 +1247,12 @@ jobs:
             # what moved since the cached entries, and its dependents, runs (project-state#4566).
             pnpm turbo run typecheck
           else echo "docs only: nothing to build or typecheck"; fi
-          # On main, every package the test jobs build ('!./apps/*', as they filter) plus @intafaced/customer for Look's
+          # On main, every package the test jobs build (all but ./apps/*, as they filter) plus @intafaced/customer for Look's
           # base cache, so main's saved entry holds them all: each test job and Look build restores main's entry and builds
           # only what the pull request changed (#14586, project-state#4859). One turbo run, so the Customer app's build
-          # overlaps the other packages' instead of waiting for them (project-state#4566).
-          if [ "$EVENT" = push ]; then pnpm turbo run build '--filter=!./apps/*' --filter=@intafaced/customer; fi
+          # overlaps the other packages' instead of waiting for them (project-state#4566). Positive filters only: next to one,
+          # turbo reads '--filter=!./apps/*' as a subtraction and this ran 0 packages (49116810313, 49118040269).
+          if [ "$EVENT" = push ]; then pnpm turbo run build '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer; fi
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
       # Keeps only the cache entries this run's tasks named (.turbo/runs: every task's hash, hit or miss), then saves them
       # under this commit. A docs-only run ran no task and saves nothing.

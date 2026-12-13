@@ -686,6 +686,9 @@
 }
 
 /* The shell fills the screen the TEST banner leaves, as .if-app does: never the screen and the banner. */
+:root {
+  --app-banner-offset: var(--if-banner-offset, 0px);
+}
 :root [data-system='app'] {
   --app-screen: calc(100dvh - var(--if-banner-offset, 0rem));
 }

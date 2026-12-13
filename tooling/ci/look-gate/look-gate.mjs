@@ -19,7 +19,7 @@ import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
 import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { readFit } from './layout-fit.mjs';
-import { drawnFindings, readDrawn } from './drawn-rules.mjs';
+import { antiSlopFindings, drawnFindings, readDrawn } from './drawn-rules.mjs';
 import { assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
 export { LOADING };
@@ -730,9 +730,10 @@ async function check(context, origin, target, vpName, opts) {
 
     add('font', await fontFindings(page, m));
 
-    if (target.customer && (await page.locator('[data-system="app"]').count())) {
+    if (target.customer && (await page.locator('[data-system="app"]:not(.app-bare)').count())) {
       row.drawn = await page.evaluate(readDrawn, {});
       for (const [kind, items] of Object.entries(drawnFindings(row.drawn))) add(kind, items);
+      for (const [kind, items] of Object.entries(antiSlopFindings(row.drawn, { route: target.path, viewport: vpName }))) add(kind, items);
     }
 
     if (target.customer) {
@@ -1467,6 +1468,11 @@ async function selfTestBrowser(eq) {
       'two key sizes in a row and two date styles are findings; a panel goes by its own heading, h2 or not, never an item in it',
     );
     eq(await drawn('13px', '21 Oct, 11:58'), [['Keys'], { sizes: [], dates: [] }], 'one key size and one date style find nothing');
+    await page.setContent(
+      '<main><div class="app-row"><span data-fallback="lettered" data-asset="TSLA">T</span><span class="app-tag" style="display:inline-block;padding:2px 8px;border:1px solid #fff;border-radius:999px">Active</span></div><p>This is a long explanatory SaaS paragraph that repeats obvious things the interface already shows and exceeds twenty four prose words in a single block on screen.</p></main>',
+    );
+    const slop = antiSlopFindings(await page.evaluate(readDrawn, {}), { route: '/home', viewport: 'phone' });
+    eq(Object.keys(slop).sort(), ['logos', 'prose-wall', 'row-pills'], 'anti-slop catches missing logos, row pills, and prose walls');
     await cut(`<div inert data-look-gate-picture><div class="row" style="${box}">%</div></div>`);
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'the gallery picture of a page is not copy that is cut');
     await cut(`<div inert><div class="row" style="${box}">%</div></div>`);

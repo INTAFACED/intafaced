@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Icon, Key, Lines, Origin, Panel, PFoot, PLine, Row, Rows } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import { approvalDigest, approvalOf, expiryOf, signedReturnLink, signerOf, type PqApproval, type PqSigner } from '../pq-approval';
 import { addressApprovalDigest, addressApprovalOf, type PqAddressApproval } from '../pq-address-approval';
 import { passkeyApprovalDigest, passkeyApprovalOf, type PqPasskeyApproval } from '../pq-passkey-approval';

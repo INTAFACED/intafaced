@@ -18,7 +18,7 @@ import {
   JUDGE_BRIEF,
   JUDGE_SCHEMA,
 } from './test-judge.mjs';
-import { drawnImages, lookImages, waitForLook } from './look-pictures.mjs';
+import { lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { drawsRoom } from './review-marker.mjs';
@@ -1632,13 +1632,6 @@ async function cmdDiff(dir) {
       );
     return t;
   };
-  const readDrawing = async (path, optional = false) => {
-    const headers = { accept: 'application/vnd.github.raw+json', authorization: `Bearer ${psToken("the owner's drawings")}` };
-    const res = await githubFetch(`/repos/INTAFACED/project-state/contents/${path}`, { headers }, { timeoutMs: 60_000 });
-    if (optional && res.status === 404) return null;
-    if (!res.ok) throw new Error(`could not read the drawing ${path}: HTTP ${res.status}`);
-    return Buffer.from(await res.arrayBuffer());
-  };
   let images = [];
   if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) {
     const dir2 = join(process.env.RUNNER_TEMP ?? dir, 'look-pictures');
@@ -1659,15 +1652,7 @@ async function cmdDiff(dir) {
         maxBytes: MAX_IMAGES_TOTAL_BYTES,
       });
       console.log(`look pictures: ${got2.why}`);
-      const used = got2.images.reduce((n, i) => n + (i.data?.length ?? 0), 0);
-      const drawn = await drawnImages(dir2, {
-        head: pull.head,
-        read: readDrawing,
-        notes: pull.body,
-        maxBytes: MAX_IMAGES_TOTAL_BYTES - used,
-      });
-      console.log(`drawings: ${drawn.filter((i) => i.data).length} picture(s) of drawings and their real rooms`);
-      images = [...got2.images, ...drawn];
+      images = got2.images;
     } else console.log(`look pictures: none (${look.why})`);
   }
   const loadWords = async () => readWordsApi(psToken('the step words'));
