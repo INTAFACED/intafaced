@@ -40,7 +40,7 @@ const settingsFor = (ceiling) =>
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
-const PASS = { ok: true, lines: ['ok   the Customer page carries the TEST banner ("TEST FUNDS")'] };
+const PASS = { ok: true, lines: ['ok   the Customer page carries the TEST banner ("not real money")'] };
 
 function home() {
   const dir = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-round-')));
@@ -297,7 +297,7 @@ async function withFront(fn) {
     if (req.url.startsWith('/api/')) return res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
     res
       .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-      .end('<html><head><title>app</title></head><body>TEST FUNDS</body></html>');
+      .end('<html><head><title>app</title></head><body>TEST network Test prices, test USDC, not real money</body></html>');
   });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   const front = frontApp({ upstream: app.address().port, dir, statusFile, cacheMs: 0 });

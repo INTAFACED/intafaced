@@ -1,3 +1,5 @@
+export declare const BANNER_NAME: string;
+export declare const BANNER_WORDS: string;
 export declare const BANNER_TEXT: string;
 export declare const BANNER_ID: string;
 export declare const BANNER_HTML: string;
