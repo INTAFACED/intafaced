@@ -206,17 +206,50 @@ test(`${J} #2 the code step: three wrong codes lock the reset, and a used code i
   expect(right.ok).toBe(false);
   expect(await right.text()).toContain('auth.too_many_attempts');
 
-  // A second reset, used once, then refused.
+  // A second reset, used once, then refused. No newer code is asked for after it, so the only reason the code can be
+  // refused is that it was used.
   const other = await account(browser);
   await other.device.close();
   const before = resetCodes(other.who.email).length;
   await askReset(page, other.who.email);
   const good = await nextResetCode(other.who.email, before);
+  const goodLink = resetLinks(other.who.email).at(-1);
+  expect(decodeURIComponent(goodLink.split('code=')[1])).toBe(good);
   await submitReset(page, good, fresh);
   await expect(page.getByRole('status').filter({ hasText: 'Your password has been changed' })).toBeVisible();
-  await askReset(page, other.who.email);
-  await submitReset(page, good, `${fresh}-again`);
-  await expect(page.getByRole('alert')).toContainText('That code is not valid');
+  const mailed = resetCodes(other.who.email).length;
+  const again = `${fresh}-again`;
+
+  // The used code, sent again as the code page sends it: refused, typed.
+  const reused = await fetch(`${EDGE}/api/identity/trpc/auth.completePasswordReset`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: other.who.email, code: good, newPassword: again }),
+  });
+  expect(reused.ok).toBe(false);
+  expect(await reused.text()).toContain('auth.reset_proof_invalid');
+
+  // The mailed link of the used code, opened again as the mail app opens it: saving refuses it as a dead link.
+  const tab = await (await browser.newContext()).newPage();
+  expect(goodLink).toMatch(/^completePasswordReset\?code=/);
+  await tab.goto('/' + goodLink);
+  await tab.getByLabel('New password', { exact: true }).fill(again);
+  await tab.getByLabel('Repeat the new password', { exact: true }).fill(again);
+  await tab.getByRole('button', { name: 'Save new password', exact: true }).click();
+  await expect(tab.getByRole('heading', { name: 'This link doesn’t work', exact: true })).toBeVisible();
+  await expect(tab.getByLabel('New password', { exact: true })).toHaveCount(0);
+  await tab.context().close();
+  expect(resetCodes(other.who.email)).toHaveLength(mailed);
+
+  // Nothing was reset by the refused code: the password it would have set fails, the one set by its use signs in.
+  await page.goto('/login');
+  await page.fill('input[name=identifier]', other.who.email);
+  await page.fill('input[name=password]', again);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page.getByTestId('failure')).toContainText('Those details did not work');
+  await page.fill('input[name=password]', fresh);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).not.toHaveURL(/\/login/);
 });
 
 /** The reset links mailed to `email`, oldest first, as the person would open them from the mail. */
@@ -261,9 +294,10 @@ test(`${J} #2 opening the mailed link opens the code page with its code, and the
   // A fresh tab, as a mail app opens it: the link alone carries the person to the code page.
   const tab = await (await browser.newContext()).newPage();
   await tab.goto(`/${link}`);
+  // The link carries the code itself: the page opens on the new password, with no code left to type.
   await expect(tab.getByLabel('New password', { exact: true })).toBeVisible();
-  const field = tab.getByLabel('Code from the email');
-  if (await field.count()) await expect(field).toHaveValue(code);
+  await expect(tab.getByLabel('Code from the email', { exact: true })).toHaveCount(0);
+  expect(decodeURIComponent(link.split('code=')[1])).toBe(code);
   const fresh = `TEST-${randomBytes(9).toString('base64url')}-new`;
   await tab.getByLabel('New password', { exact: true }).fill(fresh);
   await tab.getByLabel('Repeat the new password').fill(fresh);
