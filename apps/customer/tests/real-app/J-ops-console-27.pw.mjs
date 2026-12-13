@@ -870,7 +870,7 @@ test(`${J} #6 moves profit to spending: a signed venue withdrawal to the wallet,
   await expect(walletRow.locator('[data-part-name]')).toHaveText('Stablecoins in your wallet');
   for (const row of [partnerRow, venueRow, walletRow])
     await expect(row.locator('[data-part-source] time')).toHaveAttribute('dateTime', /^\d{4}-\d\d-\d\dT/);
-  const sourcesTotal = fromUnits(toUnits(move.amount) + toUnits(venueNow.free) + toUnits(walletNow));
+  const sourcesTotal = fromUnits(toUnits(move.amount) + toUnits(venueNow) + toUnits(walletNow));
   await expect(async () => {
     const shownParts = [];
     for (const row of [partnerRow, venueRow, walletRow]) shownParts.push(toUnits(await amountOf(row.locator('[data-part-amount]'))));
