@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, EmptyState } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Button as FlushButton } from '@intafaced/ui/lit';
+import { Button, EmptyState, Failure, Loading } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { devicesCopy as copy } from './devices-copy';
-import { byFamily, deviceName } from './devices-api';
+import { byFamily, countryName, deviceName } from './devices-api';
 import { idleSince } from './identity-session-guards';
 import { IDENTITY_REVOKE_SESSION_FAMILY } from '@intafaced/contracts/identity-revoke-session-family-procedures';
 import { IDENTITY_REVOKE_OTHER_SESSIONS } from '@intafaced/contracts/identity-revoke-other-sessions-procedures';
@@ -19,7 +19,7 @@ const LIMIT = 100;
 export function Devices({ onChanged }: { onChanged?: () => void }) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
-  const { timeZone } = usePreferences();
+  const { timeZone, language } = usePreferences();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
@@ -61,7 +61,6 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
   const shown = showIdle ? devices : devices.filter((device) => !idle(device));
   return (
     <section data-testid="security__card" aria-label={t('title')} lang={languageFor('title')}>
-      <h2>{t('title')}</h2>
       <p>{t('body')}</p>
       {note && <p role="status">{note}</p>}
       {failure && <Failure result={failure} />}
@@ -74,18 +73,12 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
             return (
               <li key={device.familyId} data-testid="security__row">
                 <div>
-                  <strong>{name}</strong>{' '}
-                  {device.isCurrent && (
-                    <span data-testid="security__ref" className="lt-ref">
-                      {t('thisDevice')}
-                    </span>
-                  )}
-                  <span className="lt-hint">
-                    {' · '}
+                  <strong>{name}</strong> {device.isCurrent && <span data-testid="security__ref">{t('thisDevice')} · </span>}
+                  <span>
                     {t('lastActive', { time: stamp(device.lastUsedAt, timeZone) })}
                     {' · '}
                     {t('signedIn', { time: stamp(device.createdAt, timeZone) })}
-                    {device.country ? ` · ${t('country', { country: device.country })}` : ''}
+                    {device.country ? ` · ${countryName(device.country, language)}` : ''}
                   </span>
                 </div>
                 {!device.isCurrent && (
@@ -109,12 +102,12 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
         </ul>
       )}
       {folded > 0 && (
-        <Button tone="quiet" flush aria-expanded={showIdle} onClick={() => setShowIdle((value) => !value)}>
+        <FlushButton tone="quiet" flush aria-expanded={showIdle} onClick={() => setShowIdle((value) => !value)}>
           {showIdle ? t('showFewer') : t('showMore', { count: folded })}
-        </Button>
+        </FlushButton>
       )}
-      {devices.length >= LIMIT && <p className="lt-hint">{t('window', { limit: LIMIT })}</p>}
-      <div className="lt-actions">
+      {devices.length >= LIMIT && <p className="app-label app-t2">{t('window', { limit: LIMIT })}</p>}
+      <div className="app-safe__acts">
         {asking ? (
           <>
             <p>{t('confirmOthers')}</p>

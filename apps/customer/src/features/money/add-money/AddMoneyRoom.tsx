@@ -607,3 +607,19 @@ export function AddMoneyRoom() {
     />
   );
 }
+
+export function AddMoneyPart() {
+  const { t } = addMoneyCopy.useCopy();
+  const [revision, setRevision] = useState(0);
+  const asked = () => setRevision((n) => n + 1);
+  return (
+    <div className="lt-stack" data-testid="add-money-part">
+      <p className="app-label app-t2">{t('description')}</p>
+      <WalletProvider>
+        <AddMoney onAsked={asked} />
+      </WalletProvider>
+      <IncomingPayments key={`in-${revision}`} />
+      <Requests key={revision} />
+    </div>
+  );
+}

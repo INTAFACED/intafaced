@@ -1,9 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ApiClient } from '../../shared/api';
 import type { JournalRead } from '../../shared/minimal-original-journal';
-import { Button } from '@intafaced/ui/lit';
-import { Sheet } from '@intafaced/ui/lit/templates';
-import { Loading } from './kit-parts';
+import { Button, Loading, Sheet } from './security-parts';
 import { currentRoute } from '../../shared/route-watch';
 import { useMounted, useTimeout } from '../../shared/outside';
 import { useRouteDeparture } from '../../shared/route-departure';
@@ -472,18 +470,18 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
             />
           </p>
           {known.proof === 'marked-revoked' && (
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.token.limit" />
             </p>
           )}
           {known.proof === 'no-matching-change' && (
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.no.change.limit" />
             </p>
           )}
           {refs(known.original)}
           {action.refreshRequired && (
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.refresh.next" />
             </p>
           )}
@@ -492,7 +490,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
               <h4>
                 <Copy k="api.revoke.cleanup.title" />
               </h4>
-              <p className="lt-hint">
+              <p className="app-label app-t2">
                 <Copy k="api.revoke.cleanup.body" />
               </p>
               <Button tone="secondary" onClick={() => void action.cleanup()}>
@@ -511,7 +509,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
             <Copy k="api.revoke.unknown.body" />
           </p>
           {refs(saved.read.value)}
-          <p className="lt-hint">
+          <p className="app-label app-t2">
             <Copy k="api.revoke.blocked.body" />
           </p>
           <div data-testid="api-key-revoke__current">
@@ -537,7 +535,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
                 />
               </p>
             )}
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.current.limit" />
             </p>
           </div>
@@ -548,7 +546,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
           <h3 ref={known ? undefined : outcome} data-testid="api-key-revoke__outcome-heading" tabIndex={-1}>
             <Copy k="api.revoke.unavailable" />
           </h3>
-          <p className="lt-hint">
+          <p className="app-label app-t2">
             <Copy k="api.revoke.unavailable.body" />
           </p>
           <Button tone="secondary" onClick={action.retryRead}>
@@ -564,7 +562,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
       {dialog && (
         <Sheet open title={t('api.revoke.review.title')} onClose={action.close}>
           <div data-testid="api-key-revoke__review">
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.review.source" />
             </p>
             <h3>{dialog.review.target.name ? <bdi lang="und">{dialog.review.target.name}</bdi> : <Copy k="api.records.unnamed" />}</h3>
@@ -610,7 +608,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
             <p>
               <Copy k="api.revoke.consequence" />
             </p>
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="api.revoke.token.limit" />
             </p>
             {dialog.phase === 'sending' && <Loading label={<Copy k="api.revoke.sending" />} />}
@@ -619,7 +617,7 @@ export function ApiKeyRevocation({ action }: { action: ReturnType<typeof useApiK
                 <Copy k={known ? proofTitle : saved?.read.status === 'present' ? 'api.revoke.unknown' : 'api.revoke.admission.refused'} />
               </p>
             )}
-            <div className="lt-actions" data-testid="api-key-revoke__actions">
+            <div className="app-safe__acts" data-testid="api-key-revoke__actions">
               {dialog.phase === 'review' && (
                 <Button tone="primary" onClick={() => void action.confirm()}>
                   <Copy k="api.revoke.confirm" />
