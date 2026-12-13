@@ -464,19 +464,59 @@ export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): Record
   return Object.assign(fetch, { streamed });
 }
 
+function dedupeRecordedCalls(calls: readonly HlRecordedCall[]): HlRecordedCall[] {
+  const seen = new Set<string>();
+  let epoch = 0;
+  const tagged = calls.map((call, index) => {
+    const key = requestKey(call.path, call.request, (c) => (seen.has(c) ? c : undefined));
+    if (call.path === '/exchange') {
+      const entry = { index, epoch, kind: 'write' as const, key, call };
+      cloidsIn(call.request, seen);
+      epoch += 1;
+      return entry;
+    }
+    const rtype = isRecord(call.request) ? call.request.type : undefined;
+    const kind = call.journey === true ? ('journey' as const) : rtype === 'l2Book' ? ('book' as const) : ('read' as const);
+    return { index, epoch, kind, key, call };
+  });
+  const lastRead = new Map<string, number>();
+  const lastBook = new Map<string, number>();
+  for (const t of tagged) {
+    if (t.kind === 'read') lastRead.set(`${t.epoch}\0${t.key}`, t.index);
+    else if (t.kind === 'book') lastBook.set(`${t.epoch}\0${t.key}\0${canonicalJson(t.call.answer)}`, t.index);
+  }
+  const prevSig = new Map<string, string>();
+  const out: HlRecordedCall[] = [];
+  for (const t of tagged) {
+    if (t.kind === 'write' || t.kind === 'journey') {
+      out.push(t.call);
+    } else if (t.kind === 'book') {
+      if (lastBook.get(`${t.epoch}\0${t.key}\0${canonicalJson(t.call.answer)}`) === t.index) out.push(t.call);
+    } else if (lastRead.get(`${t.epoch}\0${t.key}`) === t.index) {
+      const sig = canonicalJson([t.call.status, t.call.source, t.call.answer]);
+      if (prevSig.get(t.key) !== sig) {
+        prevSig.set(t.key, sig);
+        out.push(t.call);
+      }
+    }
+  }
+  return out;
+}
+
 export function traderRecording(calls: readonly HlRecordedCall[], trader: string, note: string): HlRecording {
   if (!ADDRESS_RE.test(trader)) throw new Error(`hl-recorded: the trader must be an address, got ${JSON.stringify(trader)}`);
   const unsigned = (request: unknown) =>
     isRecord(request) ? Object.fromEntries(Object.entries(request).filter(([k]) => k !== 'signature')) : request;
+  const cleaned = calls.map((c) => ({
+    ...c,
+    request: hideTrader(unsigned(c.request), trader),
+    answer: hideTrader(withoutTokenIds(c.request, c.answer), trader),
+  }));
   return {
     label: 'TEST',
     note,
     trader: TRADER,
-    calls: calls.map((c) => ({
-      ...c,
-      request: hideTrader(unsigned(c.request), trader),
-      answer: hideTrader(withoutTokenIds(c.request, c.answer), trader),
-    })),
+    calls: dedupeRecordedCalls(cleaned),
   };
 }
 
