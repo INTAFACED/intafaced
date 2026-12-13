@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Eye, EyeOff, Lock, LockOpen, Trash2 } from 'lucide-react';
 import { Button, Checkbox, Field, Select } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../../shared/preferences';
@@ -84,7 +84,16 @@ function DrawingRow({
   const selected = api.selectedId === drawing.id;
   const [levelText, setLevelText] = useState<string | null>(null);
   const { timeZone } = usePreferences();
-  const points = drawing.points.map((p) => `${stamp(p.time * 1000, timeZone)} · ${p.price}`).join(' | ');
+  const points = drawing.points.map((p, i) => {
+    const price = ` · ${p.price}`;
+    return (
+      <Fragment key={i}>
+        {i > 0 ? ' | ' : null}
+        <time dateTime={new Date(p.time * 1000).toISOString()}>{stamp(p.time * 1000, timeZone)}</time>
+        {price}
+      </Fragment>
+    );
+  });
   const figures = api.figures(drawing);
   const hasLevels = drawing.kind === 'fib' || drawing.kind === 'fibExtension';
   const hasText = drawing.kind === 'text';
