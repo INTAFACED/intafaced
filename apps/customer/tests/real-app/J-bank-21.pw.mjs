@@ -366,9 +366,10 @@ test(`${J} #2 funds and confirms the batch: a funding step; at or above the thre
   await expect(page.getByRole('button', { name: 'Approve run' })).toHaveCount(0);
   const big = ok(await own.query('businessPayouts.runs', { accountId }))[0];
   expect(big).toMatchObject({ status: 'awaiting_approval', total: '500', approvalsNeeded: 1, partnerMoveId: null });
+  // The owner's own call without a fresh confirmation is refused before any approval is written.
   expect(await own.mutate('businessPayouts.approveRun', { runId: big.id })).toMatchObject({
     ok: false,
-    code: 'bank.business_self_approve',
+    code: 'bank.step_up_required',
   });
   expect(await held(own, accountId)).toBe('700');
   // Nothing has reached the partner under the run waiting for approval.
@@ -377,6 +378,7 @@ test(`${J} #2 funds and confirms the batch: a funding step; at or above the thre
   await inBusiness(page, w.approver, name);
   await expect(page.getByTestId('bulk-run')).toHaveAttribute('data-id', big.id);
   await page.getByRole('button', { name: 'Approve run' }).click();
+  await stepUp(page, w.approver);
   await expect(page.getByTestId('bulk-run')).toHaveAttribute('data-status', 'sent');
   const sent = ok(await own.query('businessPayouts.run', { runId: big.id }));
   expect(sent.partnerKey).toBe(`bank.business.bulk-pay:${big.id}`);
