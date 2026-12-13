@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { evaluateClosure, isMainCiCode, isMovedGlobalForCommit } from './closure-reuse.mjs';
-import { buildRepoImportGraph, loadWorkspace, reachTests } from './workspace-graph.mjs';
+import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests } from './workspace-graph.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ws = loadWorkspace(ROOT);
@@ -180,4 +180,17 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   assert.equal(isMovedGlobalForCommit('crates/svc-bank/src/lib.rs', ['crates/svc-ledger/src/lib.rs']), true);
   assert.equal(isMainCiCode('tooling/ci/proven-steps.json'), false);
   assert.equal(isMainCiCode('.github/workflows/ci.yml'), true);
+
+  assert.equal(disjoint.gatesMode, 'fast');
+  assert.equal(ciEdit.gatesMode, 'full');
+  assert.equal(daily.gatesMode, 'full');
+  assert.equal(daily.toolingMode, 'full');
+  assert.deepEqual(affectedToolingTests(['apps/customer/src/app/shell.css'], ROOT), { mode: 'skip', files: [] });
+  assert.equal(affectedToolingTests(['tooling/ci/gates.mjs'], ROOT).mode, 'full');
+  const ceilTool = affectedToolingTests(['tooling/ci/ceilings.json'], ROOT);
+  assert.equal(ceilTool.mode, 'targeted');
+  assert.ok(ceilTool.files.length > 0 && ceilTool.files.length <= 80);
+  const realAppTool = affectedToolingTests(['apps/customer/tests/real-app/J-home-ia-01.pw.mjs'], ROOT);
+  assert.equal(realAppTool.mode, 'targeted');
+  assert.ok(realAppTool.files.length > 0, 'journey-file edit runs journey-scan tooling tests');
 });

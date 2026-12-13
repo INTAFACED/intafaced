@@ -244,7 +244,9 @@ async function main() {
     console.error(e.message);
     process.exit(2);
   }
-  const allFiles = testFiles();
+  const filesIdx = process.argv.indexOf('--files');
+  const explicit = filesIdx >= 0 ? process.argv.slice(filesIdx + 1).filter(Boolean) : null;
+  const allFiles = explicit?.length ? explicit : testFiles();
   if (allFiles.length === 0) {
     console.error(`TOOLING TESTS FAILED — no tooling/**/*.test.mjs under ${ROOT}. NOTHING WAS RUN.`);
     process.exit(1);
@@ -253,7 +255,7 @@ async function main() {
   const started = Date.now();
   const allAlone = allFiles.filter((f) => runsAlone(readFileSync(join(ROOT, f), 'utf8')));
   const allFirst = allFiles.filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
-  const files = shard ? shardFiles(allFiles, shard.index, shard.total, { alone: allAlone, first: allFirst }) : allFiles;
+  const files = shard && !explicit ? shardFiles(allFiles, shard.index, shard.total, { alone: allAlone, first: allFirst }) : allFiles;
   const alone = files.filter((f) => allAlone.includes(f));
   const first = files.filter((f) => allFirst.includes(f));
   const results = await runFiles(files, { alone, first });
