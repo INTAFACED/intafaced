@@ -1,56 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Tag } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
-import { clientRefusal, codeOf, embeddedRefusal, providerName, useEmbeddedWallet } from './use-embedded-wallet';
+import { clientRefusal, codeOf, embeddedRefusal, useEmbeddedWallet } from './use-embedded-wallet';
+import { useWalletBackup } from './use-wallet-backup';
 import { VenueDeposit } from './VenueDeposit';
 import { TradingSession } from './TradingSession';
 import { localeDateTime } from '@intafaced/i18n/display';
 
 export function EmbeddedWalletRoom() {
   const { t } = embeddedWalletCopy.useCopy();
-  const {
-    api,
-    userId,
-    status,
-    provider,
-    wallet,
-    client,
-    connection,
-    live,
-    busy,
-    refusal,
-    setRefusal,
-    notice,
-    setNotice,
-    gasSponsorCode,
-    once,
-    create,
-    connect,
-  } = useEmbeddedWallet();
-  const [exported, setExported] = useState<string | null>(null);
-  const name = providerName(provider, t);
-
-  const exportKey = () =>
-    once(async () => {
-      if (!wallet || !client) return;
-      const result = await client.exportKey(wallet.providerWalletId);
-      if (!result.ok) {
-        setExported(null);
-        return setRefusal(clientRefusal(result.failure, provider, t, result.nothingSent));
-      }
-      setExported(result.data.privateKey);
-    });
-
-  const addRecovery = () =>
-    once(async () => {
-      if (!wallet || !client) return;
-      const result = await client.addRecoveryPasskey(wallet.providerWalletId);
-      if (!result.ok) return setRefusal(clientRefusal(result.failure, provider, t, result.nothingSent));
-      setNotice(t('recoveryAdded', { provider: name, count: String(result.data.passkeys) }));
-    });
+  const own = useEmbeddedWallet();
+  const { api, userId, status, provider, wallet, client, connection, live, busy, refusal, notice, gasSponsorCode, create, connect } = own;
+  const { name, exported, hideExported, exportKey, addRecovery } = useWalletBackup(own);
 
   const state: RoomState = useMemo(() => {
     if (!userId)
@@ -178,7 +142,7 @@ export function EmbeddedWalletRoom() {
                       <h3>{t('exportTitle', { provider: name })}</h3>
                       <p>{t('exportWarning')}</p>
                       <pre data-exported-key>{exported}</pre>
-                      <Button tone="primary" onClick={() => setExported(null)}>
+                      <Button tone="primary" onClick={hideExported}>
                         {t('exportHide')}
                       </Button>
                     </section>

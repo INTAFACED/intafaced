@@ -323,6 +323,15 @@ export function measure({ maxText }) {
     const s = getComputedStyle(document.documentElement);
     return s.overflowX !== 'visible' || s.overflowY !== 'visible';
   })();
+  const pinned = (el) => {
+    let pin = false;
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (pin && n !== el && holdsFixed(s)) pin = false;
+      if (s.position === 'fixed') pin = true;
+    }
+    return pin;
+  };
   const drawnBox = (el) => {
     const r = el.getBoundingClientRect();
     let { left, top, right, bottom } = r;
@@ -347,19 +356,30 @@ export function measure({ maxText }) {
   };
   const controls = [...document.querySelectorAll(CONTROL)]
     .filter((el) => visible(el) && !el.closest('[inert][data-look-gate-picture]'))
-    .map((el) => ({ el, r: el.getBoundingClientRect(), d: drawnBox(el) }))
+    .map((el) => ({ el, r: el.getBoundingClientRect(), d: drawnBox(el), pinned: pinned(el) }))
     .filter(({ d }) => d);
+  const scrollTop = document.scrollingElement?.scrollTop ?? scrollY;
+  const roomBelow = document.documentElement.scrollHeight - innerHeight - scrollTop > 1;
+  const roomAbove = scrollTop > 1;
+  const scrollsApart = (a, b) => {
+    if (a.pinned === b.pinned) return false;
+    const [bar, flow] = a.pinned ? [a.d, b.d] : [b.d, a.d];
+    return bar.top + bar.height / 2 >= flow.top + flow.height / 2 ? roomBelow : roomAbove;
+  };
   const inText = (el) =>
     el.tagName === 'A' && [...el.parentElement.childNodes].some((n) => n !== el && n.nodeType === 3 && n.textContent.trim());
   const small = [];
-  for (const { el, r, d } of controls) {
+  for (const c of controls) {
+    const { el, r, d } = c;
     if (r.width >= 24 && r.height >= 24) continue;
     if (r.width <= 2 || r.height <= 2) continue;
     if (inText(el)) continue;
     const cx = d.left + d.width / 2;
     const cy = d.top + d.height / 2;
-    const clash = controls.some(({ el: other, d: o }) => {
+    const clash = controls.some((oc) => {
+      const { el: other, d: o } = oc;
       if (other === el || other.contains(el) || el.contains(other)) return false;
+      if (scrollsApart(c, oc)) return false;
       const dx = Math.max(o.left - cx, 0, cx - o.right);
       const dy = Math.max(o.top - cy, 0, cy - o.bottom);
       return Math.hypot(dx, dy) < 12;
@@ -1505,6 +1525,28 @@ async function selfTestBrowser(eq) {
       `<body style="margin:40px"><div style="height:40px;overflow:hidden"><div style="height:40px"></div><button style="position:fixed;top:96px;left:40px;width:20px;height:16px;padding:0">+</button></div><button style="display:block;width:20px;height:16px;padding:0">-</button></body>`,
     );
     eq((await page.evaluate(measure, { maxText: 50 })).small.length, 2, 'a fixed button escapes the clipping box around it');
+    const bar = (below) =>
+      `<body style="margin:0"><p style="height:350px;margin:0"></p><a href="#l" style="display:block;width:24px;height:20px">l</a><nav style="position:fixed;left:0;bottom:0;width:400px;height:30px"><button style="display:block;width:20px;height:16px;padding:0">+</button></nav><p style="height:${below}px;margin:0"></p></body>`;
+    await page.setContent(bar(0));
+    eq(
+      (await page.evaluate(measure, { maxText: 50 })).small.length,
+      2,
+      'at the end of the page, a link stuck beside the fixed bar clashes',
+    );
+    await page.setContent(bar(600));
+    eq(
+      (await page.evaluate(measure, { maxText: 50 })).small,
+      [],
+      'on a page cut short, a link the page scrolls on past the fixed bar crowds nothing',
+    );
+    await page.setContent(
+      `<body style="margin:0"><nav style="position:fixed;left:0;top:0;width:400px;height:30px"><button style="display:block;width:20px;height:16px;padding:0">+</button></nav><p style="height:14px;margin:0"></p><a href="#l" style="display:block;width:24px;height:20px">l</a><p style="height:900px;margin:0"></p></body>`,
+    );
+    eq(
+      (await page.evaluate(measure, { maxText: 50 })).small.length,
+      2,
+      'at the top of a page, a link beside a fixed top bar clashes: scrolling on only moves it under the bar',
+    );
 
     const details = (open) =>
       page.setContent(

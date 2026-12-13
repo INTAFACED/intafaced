@@ -2,7 +2,10 @@ import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { SelfFreezeLiftError, type SelfFreezeLift } from './auth/self-freeze-lift.js';
 import { toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
 import { userCopy } from './user-copy.js';
-import { IDENTITY_SELF_FREEZE_MANAGE_LIFT } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
+import {
+  IDENTITY_SELF_FREEZE_MANAGE_LIFT,
+  IDENTITY_SELF_FREEZE_MANAGE_WAIT,
+} from '@intafaced/contracts/identity-self-freeze-manage-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 
@@ -26,6 +29,7 @@ function mapError(err: unknown): never {
 export function createSelfFreezeLiftRouter(lift: SelfFreezeLift, stepUp: SecurityStepUp) {
   return router({
     selfFreezeManage: router({
+      wait: mountRecord(IDENTITY_SELF_FREEZE_MANAGE_WAIT, () => ({ waitSeconds: lift.wait() }), codedRefusal),
       lift: mountRecord(
         IDENTITY_SELF_FREEZE_MANAGE_LIFT,
         async ({ ctx, input }) => {

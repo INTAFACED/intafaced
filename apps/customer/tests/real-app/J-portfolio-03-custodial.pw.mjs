@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, bestPrices, fromUnits, journeyState, otherTrader, signOutBrowser, toUnits, tool } from './stack.mjs';
 import { awayBid, confirm, deskPath, fundedTrader, held, openOrders, reviewLimit, signIn, signUp, verify } from './desk.mjs';
+import { activityList, activityRows, openActivityFilters, openTradeLines, showActivity, taxPlaces } from './activity-lines.mjs';
 
 // J-portfolio-03, in the running app (docs/roadmap/journeys.json): "I find any movement of my money, open its detail, and
 // annotate it". One test per step, titled "J-portfolio-03 #<n>", run in order on one TEST account funded with TEST 1000
@@ -110,8 +111,11 @@ async function allLines(who, input = {}) {
   throw new Error('activity.list did not end in 20 pages');
 }
 
-const activity = (page) => page.getByRole('region', { name: 'Activity' }).last();
-const rows = (page) => activity(page).locator('tbody tr[data-testid="money-act"]');
+const activity = activityList;
+const rows = activityRows;
+const titled = (page, title) => rows(page).filter({ has: page.getByTestId('money-act__title').getByText(title, { exact: true }) });
+const amountOf = (row) => row.getByTestId('money-act__amount');
+const atOf = (row) => row.getByTestId('money-act__time').locator('time');
 
 /** A TEST conversion of USDT into `qty` BTC through the customer's own Convert API: a firm quote, then accept it. */
 async function convertNow(who, qty) {
@@ -236,48 +240,39 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await openActivity(page);
   const list = rows(page);
   // Each movement is one row, in plain words.
-  await expect(list.filter({ hasText: 'Welcome test funds' })).toHaveCount(1);
-  await expect(list.filter({ hasText: /^Trade/ })).toHaveCount(1);
+  await expect(titled(page, 'Welcome test funds')).toHaveCount(1);
+  const bought = titled(page, 'Bought BTC');
+  await expect(bought).toHaveCount(1);
   // The conversion is its own row, called a conversion, with the coin it brought in: never a second desk trade.
   const converted = lines.filter((l) => l.kind === 'convert');
   expect(converted.map((l) => [l.direction, l.amount, l.asset])).toEqual([['in', CONVERTED, 'BTC']]);
-  await expect(list.filter({ hasText: /^Convert/ })).toHaveCount(1);
-  await expect(
-    list
-      .filter({ hasText: /^Convert/ })
-      .locator('td')
-      .nth(2),
-  ).toHaveText(`+${CONVERTED} BTC`);
-  await expect(list.filter({ hasText: /^Convert/ }).getByTestId('money-act__time')).toHaveText(local(converted[0].postedAt));
-  await expect(list.filter({ hasText: 'Set aside for an order' })).toHaveCount(1);
-  await expect(list.filter({ hasText: 'Order cancelled · nothing spent' })).toHaveCount(1);
+  const conversion = page.locator('[data-testid="money-act"][data-kind="convert"]');
+  await expect(conversion).toHaveCount(1);
+  // Signed: the coin it brought in, plus; the row's own amount is that coin in, or the money it took out.
+  await expect(conversion).toContainText(`+${CONVERTED} BTC`);
+  await expect(amountOf(conversion)).toHaveText(/^(\+[\d,.]+ BTC|−[\d,.]+)$/);
+  await expect(atOf(conversion)).toHaveAttribute('datetime', new Date(converted[0].postedAt).toISOString());
+  await expect(titled(page, 'Set aside for an order')).toHaveCount(1);
+  await expect(titled(page, 'Order cancelled')).toHaveCount(1);
   await expect(list.filter({ hasText: /Transfer|Moved/ })).not.toHaveCount(0);
   // Earn and withdrawal, each in its own words with its signed amount, as the bank's lines hold them.
   const earned = lines.filter((l) => l.kind === 'earn');
   expect(earned.map((l) => [l.direction, l.amount, l.asset])).toEqual([['out', SAVED, 'USDT']]);
   await expect(list.filter({ hasText: 'Moved to savings' })).toHaveCount(1);
-  await expect(list.filter({ hasText: 'Moved to savings' }).locator('td').nth(2)).toHaveText(`−${SAVED} USDT`);
+  await expect(amountOf(list.filter({ hasText: 'Moved to savings' }))).toHaveText(`−${SAVED}.00`);
   const withdrawn = lines.filter((l) => l.kind === 'withdrawal');
   expect(withdrawn.map((l) => [l.direction, l.amount, l.asset])).toEqual([['out', WITHDRAWN, 'USDT']]);
-  await expect(list.filter({ hasText: /^Withdrawal/ })).toHaveCount(1);
-  await expect(
-    list
-      .filter({ hasText: /^Withdrawal/ })
-      .locator('td')
-      .nth(2),
-  ).toHaveText(`−${WITHDRAWN} USDT`);
+  await expect(titled(page, 'Withdrawal')).toHaveCount(1);
+  await expect(amountOf(titled(page, 'Withdrawal'))).toHaveText(`−${WITHDRAWN}.00`);
   // Signed amounts and local time, from the bank's own lines.
   const funds = lines.find((l) => l.kind === 'welcome_funds');
   const fundsRow = list.filter({ hasText: 'Welcome test funds' });
-  await expect(fundsRow.locator('td').nth(2)).toHaveText('+1,000 USDT');
-  await expect(fundsRow.getByTestId('money-act__time')).toHaveText(local(funds.postedAt));
+  await expect(amountOf(fundsRow)).toHaveText('+1,000.00');
+  await expect(atOf(fundsRow)).toHaveAttribute('datetime', new Date(funds.postedAt).toISOString());
+  await expect(fundsRow.getByTestId('money-act__time')).toHaveText(new RegExp(`, ${local(funds.postedAt).split(', ')[1]}$`));
   const trade = lines.find((l) => l.kind === 'trade' && l.direction === 'in');
-  await expect(
-    list
-      .filter({ hasText: /^Trade/ })
-      .locator('td')
-      .nth(2),
-  ).toHaveText(`+${trade.amount} BTC`);
+  await expect(bought).toContainText(`+${trade.amount} BTC`);
+  await expect(amountOf(bought)).toHaveText(/^(\+[\d,.]+ BTC|−[\d,.]+)$/);
   await expect(list.filter({ hasText: 'Set aside for an order' }).getByTestId('money-act__status')).toHaveText('Set aside');
   await expect(fundsRow.getByTestId('money-act__status')).toHaveText('Completed');
 });
@@ -312,17 +307,22 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
   const all = await list.count();
   expect(all).toBeGreaterThan(4);
 
-  // Type: the Deposits tab keeps only the deposit; Money out keeps only lines that went out.
-  await page.getByRole('tab', { name: 'Deposits' }).click();
-  await expect(list).toHaveCount(1);
-  await expect(list.first()).toContainText('Welcome test funds');
-  await page.getByRole('tab', { name: 'All' }).click();
+  // Type: Deposits keeps only the deposit and the withdrawal; Money out keeps only lines that went out.
+  const kind = (name) => page.getByTestId('money-tabs').getByRole('button', { name, exact: true });
+  await kind('Deposits').click();
+  await expect(list).toHaveCount(2);
+  await expect(titled(page, 'Welcome test funds')).toHaveCount(1);
+  await expect(titled(page, 'Withdrawal')).toHaveCount(1);
+  await kind('All').click();
   await expect(list).toHaveCount(all);
   const bar = page.getByRole('search', { name: 'Search activity' });
-  await bar.getByRole('combobox', { name: 'Money in or out' }).selectOption('out');
+  const clear = async () => {
+    await (await openActivityFilters(page)).getByRole('button', { name: 'Clear', exact: true }).click();
+  };
+  await bar.getByRole('combobox', { name: 'In or out' }).selectOption('out');
   await expect(list.filter({ hasText: 'Welcome test funds' })).toHaveCount(0);
-  for (const amount of await list.locator('td:nth-child(3)').allInnerTexts()) expect(amount).not.toMatch(/^\+/);
-  await bar.getByRole('button', { name: 'Clear filters' }).click();
+  for (const amount of await list.getByTestId('money-act__amount').allInnerTexts()) expect(amount).toMatch(/^−/);
+  await clear();
   await expect(list).toHaveCount(all);
 
   // Date: from tomorrow, nothing; from the newest line's local day, exactly the lines dated that day in the zone. The
@@ -334,23 +334,26 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
   expect(days, 'every line carries its posting time').toHaveLength(all);
   const newestDay = days.reduce((max, day) => (day > max ? day : max));
   const onNewestDay = days.filter((day) => day === newestDay).length;
-  await bar.getByLabel('From', { exact: true }).fill(dayFromToday(1));
+  const dates = await openActivityFilters(page);
+  await dates.getByLabel('From', { exact: true }).fill(dayFromToday(1));
   await expect(activity(page)).toContainText('Nothing matches');
-  await bar.getByLabel('From', { exact: true }).fill(newestDay);
+  await dates.getByLabel('From', { exact: true }).fill(newestDay);
   await expect(list).toHaveCount(onNewestDay);
-  await bar.getByRole('button', { name: 'Clear filters' }).click();
+  await dates.getByRole('button', { name: 'Clear', exact: true }).click();
 
   // Sort: oldest first puts the deposit at the top.
-  await bar.getByRole('combobox', { name: 'Order', exact: true }).selectOption('asc');
+  const newest = (await openActivityFilters(page)).getByRole('switch', { name: 'Newest first', exact: true });
+  await newest.click();
   await expect(list.first()).toContainText('Welcome test funds');
-  await bar.getByRole('combobox', { name: 'Order', exact: true }).selectOption('desc');
+  await newest.click();
   await expect(list.last()).toContainText('Welcome test funds');
+  await showActivity(page);
 
   // Account: the space holds only what was moved into it.
   await bar.getByRole('combobox', { name: 'Account', exact: true }).selectOption(space);
   await expect(list).toHaveCount(1);
-  await expect(list.first()).toContainText(`Account: ${SPACE}`);
-  await expect(list.first().locator('td').nth(2)).toHaveText('+20 USDT');
+  await expect(list.first()).toContainText(`In ${SPACE}`);
+  await expect(amountOf(list.first())).toHaveText('+20.00');
   await bar.getByRole('combobox', { name: 'Account', exact: true }).selectOption('');
 
   // Year: a UTC calendar year. The screen offers UTC years and asks the bank for one by number; the bank keeps exactly
@@ -386,7 +389,7 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
   await expect(list).toHaveCount(0);
   // The tax year is offered and refused by name while its start date is unset: disabled on the screen, and the bank
   // refuses it by name, so the screen's disabled option is not the only guard.
-  await expect(year.locator('option', { hasText: 'Tax year (not set up)' })).toHaveAttribute('disabled', '');
+  await expect(year.locator('option', { hasText: 'Tax year: not set up' })).toHaveAttribute('disabled', '');
   const taxYear = await bankRead(who, 'activity.list', { limit: 10, taxYear: thisYear });
   expect(taxYear.status).toBe(412);
   expect(JSON.stringify(taxYear.body)).toContain('portfolio.tax_year_start_unset');
@@ -404,23 +407,26 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
   expect(byAddress.map((l) => [l.kind, l.direction, l.amount, l.asset, l.address])).toEqual([
     ['withdrawal', 'out', WITHDRAWN, 'USDT', address],
   ]);
-  await bar.getByLabel('Withdrawal address').fill(part.toUpperCase());
+  const to = (await openActivityFilters(page)).getByLabel('Withdrawal address');
+  await to.fill(part.toUpperCase());
   await expect(list).toHaveCount(1);
   await expect(list.first()).toContainText('Withdrawal');
-  await expect(list.first().locator('td').nth(2)).toHaveText(`−${WITHDRAWN} USDT`);
-  await bar.getByLabel('Withdrawal address').fill('0xabcdef0123456789');
+  await expect(amountOf(list.first())).toHaveText(`−${WITHDRAWN}.00`);
+  await to.fill('0xabcdef0123456789');
   await expect(activity(page)).toContainText('Nothing matches');
-  await bar.getByRole('button', { name: 'Clear filters' }).click();
+  await showActivity(page);
+  await clear();
   await expect(list).toHaveCount(all);
 
   // Asset: a removable chip; a coin the person never held reads as empty, not as an error.
   await openActivity(page, '?tab=all&asset=BTC');
   await expect(list).not.toHaveCount(0);
-  for (const amount of await list.locator('td:nth-child(3)').allInnerTexts()) expect(amount).toContain('BTC');
-  await page.getByRole('button', { name: 'Remove BTC filter' }).click();
+  // Each row moved BTC: a signed BTC amount, in the amount column or beside the money it took.
+  for (const line of await list.allTextContents()) expect(line).toMatch(/[+−][\d,.]+ BTC/);
+  await page.getByRole('button', { name: 'Remove the BTC filter' }).click();
   await expect(page).not.toHaveURL(/asset=/);
   await openActivity(page, '?tab=all&asset=ZZZ');
-  await expect(activity(page)).toContainText('No ZZZ activity');
+  await expect(activity(page)).toContainText('Nothing matches these filters.');
 });
 
 test(`${J}, with the user-venue door off, on our own ledger (the custodial branch): reads a traded order: its lines share one row, a cancelled order is one row, a resting order is set aside`, async ({
@@ -493,10 +499,12 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await openActivity(page);
   const list = rows(page);
   // One row for the sale, however many fills and holds it had.
-  const sale = list.filter({ hasText: /^Trade/ }).filter({ has: page.locator('td:nth-child(3)', { hasText: /^\+.* USDT$/ }) });
+  const sale = list.and(page.locator(`[data-order="${sell.id}"]`));
   await expect(sale).toHaveCount(1);
-  await expect(list.filter({ hasText: 'Order cancelled · nothing spent' })).toHaveCount(1);
-  const resting = list.filter({ hasText: 'Set aside for an order' });
+  await expect(sale.getByTestId('money-act__title')).toHaveText('Sold BTC');
+  await expect(amountOf(sale)).toHaveText(/^\+[\d,.]+$/);
+  await expect(titled(page, 'Order cancelled')).toHaveCount(1);
+  const resting = titled(page, 'Set aside for an order');
   await expect(resting).toHaveCount(1);
   await expect(resting.getByTestId('money-act__status')).toHaveText('Set aside');
 });
@@ -538,9 +546,12 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
 
   await openActivity(page);
   await rows(page)
-    .filter({ hasText: `+${bought.amount} BTC` })
-    .getByRole('link')
+    .and(page.locator(`[data-order="${bought.orderId}"]`))
+    .getByRole('button', { name: 'Bought BTC', exact: true })
     .click();
+  await expect(page.getByTestId('money-entry')).toContainText(`${bought.amount} BTC`);
+  // Its full record, behind the entry's reference.
+  await page.getByTestId('money-entry-ref').getByRole('link').click();
   await expect(page).toHaveURL(/\/money\/activity\//);
   const parts = page.getByRole('region', { name: 'Parts of this transaction' });
   await expect(parts.locator('tbody tr')).toHaveCount(group.length);
@@ -561,7 +572,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await signIn(page, who);
   const fills = (await (await api(who)).get('/api/v1/account/trades?limit=100')).body;
   const ofSale = fills.filter((f) => f.order === partial);
-  await openActivity(page, '?tab=trades');
+  await openTradeLines(page, '/money/activity?tab=trades');
   const table = activity(page).locator('table[data-testid="dk-table"]');
   // Each fill is a row with its price, total and fee.
   await expect(table.locator('tbody tr[data-fill]')).toHaveCount(fills.length);
@@ -601,7 +612,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   const lines = await allLines(who);
   const funds = lines.find((l) => l.kind === 'welcome_funds');
   await openActivity(page);
-  await rows(page).filter({ hasText: 'Welcome test funds' }).getByRole('link').click();
+  await titled(page, 'Welcome test funds').getByTestId('money-act__title').click();
   const note = page.getByLabel('Your note');
   const save = page.locator('form[data-testid="money-note-form"]').first().getByRole('button');
   // Whitespace alone cannot be sent.
@@ -616,15 +627,17 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await expect(page.getByText('Note saved.')).toBeVisible();
   expect(sent.length).toBe(1);
   await page.reload();
+  await titled(page, 'Welcome test funds').getByTestId('money-act__title').click();
   await expect(page.getByLabel('Your note')).toHaveValue('TEST note: first funds');
   // The bank keeps one note on the line.
   const after = (await allLines(who)).find((l) => l.id === funds.id);
   expect(after.privateNote).toBe('TEST note: first funds');
 
   await openActivity(page);
-  const bar = page.getByRole('search', { name: 'Search activity' });
-  await bar.getByText('Only lines with a note').click();
-  await expect(bar.getByLabel('Only lines with a note')).toBeChecked();
+  const noted = (await openActivityFilters(page)).getByRole('switch', { name: 'Only lines with a note', exact: true });
+  await noted.click();
+  await expect(noted).toBeChecked();
+  await showActivity(page);
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText('Welcome test funds');
 });
@@ -643,39 +656,36 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   for (const kind of kinds) expect(['income', 'disposal', 'neutral'], `${kind}: ${effects[kind]}`).toContain(effects[kind]);
   for (const [kind, effect] of Object.entries(effects)) expect(['income', 'disposal', 'neutral'], kind).toContain(effect);
 
-  // On the screen: the types grouped under Income, Disposal and Neutral, each type in exactly the group the bank named,
-  // and none left without a group.
-  await openActivity(page);
-  await page.getByRole('button', { name: 'Group by tax effect' }).click();
-  const groups = page.locator('[data-label="tax-effects"]');
-  await expect(groups).toBeVisible();
-  await expect(groups.locator('[data-effect="unset"]')).toHaveCount(0);
-  const named = { income: 'Income', disposal: 'Disposal', neutral: 'Neutral' };
-  for (const [effect, word] of Object.entries(named)) {
-    const group = groups.locator(`[data-effect="${effect}"]`);
-    await expect(group).toHaveCount(1);
-    await expect(group.locator('dt')).toHaveText(word);
-  }
-  // A few kinds the person has, by their row words, each in its bank-named group and in no other.
-  const words = { welcome_funds: 'Welcome test funds', trade: 'Trade', convert: 'Convert', withdrawal: 'Withdrawal' };
-  for (const [kind, word] of Object.entries(words)) {
-    if (!kinds.includes(kind)) continue;
-    await expect(groups.locator(`[data-effect="${effects[kind]}"] dd`)).toContainText(word);
-    for (const other of Object.keys(named).filter((e) => e !== effects[kind])) {
-      expect((await groups.locator(`[data-effect="${other}"] dd`).innerText()).split(', ')).not.toContain(word);
-    }
-  }
-  // Grouped by whether they are income, disposal or neutral: each of the three holds at least one kind the bank named,
-  // so a map that puts everything under one effect does not pass. Every kind the bank answered is in exactly its own
-  // group on the screen, and in no other.
-  for (const effect of Object.keys(named)) {
+  // Each of the three holds at least one kind the bank named, so a map that puts everything under one effect does not pass.
+  for (const effect of ['income', 'disposal', 'neutral']) {
     expect(Object.values(effects).filter((e) => e === effect).length, `${effect} holds a kind`).toBeGreaterThan(0);
   }
-  for (const [kind, effect] of Object.entries(effects)) {
-    await expect(groups.locator(`[data-effect="${effect}"] [data-kind="${kind}"]`), kind).toHaveCount(1);
-    await expect(groups.locator(`[data-kind="${kind}"]`), `${kind} in one group`).toHaveCount(1);
+
+  // On the screen: every row under Income, Disposal or Neutral, in the group the bank named for its kind; a trade or a
+  // conversion that spends money sold nothing, so it reads Neutral. None is left without a group.
+  await openActivity(page);
+  await expect(titled(page, 'Welcome test funds')).toHaveCount(1);
+  await page.getByRole('switch', { name: 'Group by tax effect' }).click();
+  await expect(activity(page).getByTestId('money-tax-group')).not.toHaveCount(0);
+  const placed = await taxPlaces(page);
+  expect(placed.length).toBe(await rows(page).count());
+  for (const { kind, out, effect } of placed) {
+    const buys = (kind === 'trade' || kind === 'convert') && out;
+    expect(effect, `${kind}${out ? ' out' : ''}`).toBe(effects[kind] === 'disposal' && buys ? 'neutral' : effects[kind]);
   }
-  await expect(groups.locator('[data-kind]')).toHaveCount(Object.keys(effects).length);
+  // Each group is named for its effect, none is unset, and every kind the person has on its own line (one with no order
+  // to fold it into) shows, in the group the bank named.
+  const named = { income: 'Income', disposal: 'Disposal', neutral: 'Neutral' };
+  const groups = activity(page).getByTestId('money-tax-group');
+  await expect(activity(page).locator('[data-testid="money-tax-group"][data-effect="unset"]')).toHaveCount(0);
+  for (const [effect, word] of Object.entries(named)) {
+    const group = activity(page).locator(`[data-testid="money-tax-group"][data-effect="${effect}"]`);
+    if ((await group.count()) > 0) await expect(group).toHaveText(new RegExp(`^${word}`));
+  }
+  expect(await groups.count()).toBe(new Set(placed.map((p) => p.effect)).size);
+  const alone = new Set((await allLines(who)).filter((l) => !l.orderId).map((l) => l.kind));
+  const shown = new Set(placed.map((p) => p.kind));
+  for (const kind of alone) expect(shown.has(kind), `${kind} shows`).toBe(true);
   // The list stays below the groups.
   await expect(rows(page)).not.toHaveCount(0);
 });
@@ -689,6 +699,9 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await openActivity(page);
   const refused = activity(page).locator('[data-slot="state-block"][data-kind="refused"]');
   await expect(refused).toContainText('Verify your identity first');
+  // The support reference is one tap away, never on the list itself.
+  await expect(page.getByText(/Ref [A-Z]+-\d+/)).toHaveCount(0);
+  await refused.getByRole('button', { name: 'For support', exact: true }).click();
   await expect(refused).toContainText(/Ref [A-Z]+-\d+/);
   await expect(refused.getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
   await expect(rows(page)).toHaveCount(0);
@@ -697,13 +710,13 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await verify(page, fresh);
   await signIn(page, fresh);
   await openActivity(page);
-  const empty = activity(page).locator('[data-slot="state-block"][data-kind="empty"]');
+  const empty = page.getByTestId('money-state');
   await expect(empty).toContainText('No activity yet');
-  // The way forward is the Buy crypto link to the simple buy screen (Simple is a new account's view).
-  const forward = empty.getByRole('link', { name: 'Buy crypto', exact: true });
-  await expect(forward).toHaveAttribute('href', '/trade/buy?side=buy');
-  await forward.click();
-  await expect(page).toHaveURL((url) => url.pathname === '/trade/buy');
+  // The way forward is a deposit.
+  await empty.getByRole('button', { name: 'Deposit', exact: true }).click();
+  const move = page.getByRole('dialog', { name: 'Move money', exact: true });
+  await expect(move).toBeVisible();
+  await expect(move.getByRole('tab', { name: 'Deposit', exact: true })).toHaveAttribute('aria-selected', 'true');
   await signOutBrowser(page.context());
 
   const who = account();
@@ -716,7 +729,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
     tool('local-test-stack.mjs', 'stop', 'bank');
     await openActivity(page);
     const failed = activity(page).locator('[data-slot="state-block"][data-kind="error"]');
-    await expect(failed).toContainText('Couldn’t load your activity.', { timeout: 30_000 });
+    await expect(failed).toContainText('Couldn’t load your activity', { timeout: 30_000 });
     await expect(failed.getByRole('button', { name: 'Try again' })).toBeVisible();
   } finally {
     tool('local-test-stack.mjs', 'start', '--only', 'bank');
@@ -744,6 +757,13 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   }
   const lineCount = (await allLines(who)).length;
   await openActivity(page);
+  // Asked for this year, the bank answers a page at a time; unfiltered, the screen reads this month's pages by itself.
+  const ofYear = page.waitForResponse((r) => r.url().includes('activity.list') && decodeURIComponent(r.url()).includes('"year":'));
+  await page
+    .getByRole('search', { name: 'Search activity' })
+    .getByRole('combobox', { name: 'Year', exact: true })
+    .selectOption(String(new Date().getUTCFullYear()));
+  await ofYear;
   const more = activity(page).getByRole('button', { name: 'Load more' });
   await expect(more).toBeVisible();
   const firstPage = await rows(page).count();
@@ -752,7 +772,9 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   try {
     tool('local-test-stack.mjs', 'stop', 'bank');
     await more.click();
-    await expect(activity(page).getByTestId('money-more__note')).toHaveText('Couldn’t load more.', { timeout: 30_000 });
+    await expect(activity(page).getByTestId('money-more__note')).toHaveText('Couldn’t load more. The rows above are kept.', {
+      timeout: 30_000,
+    });
     // The rows already on screen stay, every one as it was.
     await expect(rows(page)).toHaveCount(firstPage);
     expect(await rows(page).allInnerTexts()).toEqual(shown);

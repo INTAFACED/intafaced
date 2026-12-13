@@ -955,6 +955,13 @@
   background: var(--app-metal);
   box-shadow: var(--app-e1-depth);
 }
+.app-metal--press {
+  inline-size: 100%;
+  border: 0;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+}
 .app-metal__engrave {
   position: absolute;
   z-index: -1;
@@ -1293,6 +1300,15 @@
 .app-topbar-p:has(.app-topbar__link) {
   flex-wrap: wrap;
   gap: var(--app-sp-1);
+}
+/* a visitor's bar has no room for the page's title beside its keys, so the title takes the row under them */
+.app-topbar-p:has(.app-topbar__link):has(.app-title) {
+  padding-block-start: var(--app-sp-2);
+}
+.app-topbar-p:has(.app-topbar__link) .app-title {
+  order: 1;
+  flex-basis: 100%;
+  padding-block-end: var(--app-sp-2);
 }
 .app-topbar-p .app-topbar__link {
   flex: none;

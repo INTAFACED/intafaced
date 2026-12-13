@@ -166,3 +166,19 @@ for (const phone of PHONES) {
     });
   }
 }
+
+test('/helpdetail at 390x844: the first panel starts where the phone bar ends', async ({ page }) => {
+  await page.setViewportSize(PHONES[0]);
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'help_article_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/helpdetail?id=kb-deposit-trading');
+  const panel = page.locator('[data-room="help"] .app-panel').first();
+  await expect(panel).toBeVisible();
+  await expect(page.locator('[data-room="help"] [aria-busy="true"]')).toHaveCount(0);
+  const barEnd = await page.locator('header.app-topbar-p').evaluate((el) => el.getBoundingClientRect().bottom);
+  const top = (await panel.boundingBox()).y;
+  expect(Math.abs(top - barEnd), `the first panel starts at ${top}, the phone bar ends at ${barEnd}`).toBeLessThanOrEqual(SLACK);
+});
