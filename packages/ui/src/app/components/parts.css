@@ -191,7 +191,7 @@
   font-size: var(--app-t-label);
   font-weight: var(--app-w-strong);
   color: var(--app-text-1);
-  box-shadow: var(--app-hair-inset-rim);
+  box-shadow: var(--app-hair-inset-edge);
   transition: background var(--app-m-quick) var(--app-ease);
 }
 button.app-avatar {
@@ -537,6 +537,7 @@ button.app-avatar {
   font-weight: var(--app-w-strong);
   background: var(--app-e2);
   color: var(--app-text-1);
+  box-shadow: var(--app-hair-inset-edge); /* a grey key's resting edge at 3:1 (#4911: control edges 3:1 or more) */
   transition:
     background var(--app-m-quick) var(--app-ease),
     transform var(--app-m-quick) var(--app-ease),
@@ -555,6 +556,7 @@ button.app-avatar {
 .app-key--lime {
   background: var(--app-key);
   color: var(--app-on-key);
+  box-shadow: none;
 }
 .app-key--lime:hover {
   background: var(--app-key-hover);
@@ -579,6 +581,7 @@ button.app-avatar {
 :is(.app-shell--sheet-open, [data-app-sheet='open']) .app-key--lime:not(.app-sheet .app-key--lime) {
   background: var(--app-e2);
   color: var(--app-text-1);
+  box-shadow: var(--app-hair-inset-edge);
 }
 :is(.app-shell--sheet-open, [data-app-sheet='open']) .app-tabbar {
   display: none;
@@ -1514,6 +1517,9 @@ html[data-app-sheet='open'] {
   .app-main .app-key--lime:not(.app-sheet .app-key--lime) {
     background: var(--app-e2);
     color: var(--app-text-1);
+  }
+  .app-main .app-key--lime:not(.app-sheet .app-key--lime) {
+    box-shadow: var(--app-hair-inset-edge);
   }
   .app-main .app-key--lime:not(.app-sheet .app-key--lime):hover {
     background: var(--app-raised-hover);
