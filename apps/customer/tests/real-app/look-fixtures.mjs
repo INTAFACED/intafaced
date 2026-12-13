@@ -313,6 +313,12 @@ export const TRPC = {
       source: 'INTAFACED exchange public market data',
     };
   },
+  // protocol: this person has made no wallet yet, so Wallet shows its drawn empty state (demo-world/wallet.mjs has the full one).
+  'protocol:embeddedWallet.status': () => ({
+    provider: { id: 'test', displayName: 'TEST passkey provider', test: true, capabilities: { export: true, recovery: true } },
+    wallet: null,
+    gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
+  }),
   'trade:ownAgents.results': ({ agentIds = [] } = {}) => ({
     asOf: new Date().toISOString(),
     dayStart: `${today()}T00:00:00.000Z`,

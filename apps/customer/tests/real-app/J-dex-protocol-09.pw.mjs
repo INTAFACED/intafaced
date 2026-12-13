@@ -1,5 +1,6 @@
 // World: book, gates
 import { test, expect } from './journey.mjs';
+import { connectBrowserWallet, openBrowserWallet } from './wallet-page.mjs';
 import { signIn, signUp } from './desk.mjs';
 import { EDGE, ORIGIN, api, signOutBrowser, tool } from './stack.mjs';
 import { tableIn, bodyRows } from './tables.mjs';
@@ -18,7 +19,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { TOKEN_A, TOKEN_B, acceptRepresentation, fundOnTestChain, testChain } from './dex.mjs';
 import { chainRecordPath } from '../../../../tooling/scripts/local-test-chain.mjs';
-import { installTestWallet, testWalletKey, TEST_WALLET } from './test-wallet.mjs';
+import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 
 // J-dex-protocol-09, in the running app (docs/roadmap/journeys.json): explore the chain signed out: blocks,
 // transactions, addresses, contracts and pools. One test per step, titled "J-dex-protocol-09 #<n>". The explorer is
@@ -869,10 +870,8 @@ test(`${J} #8 opens a contract's source status and the Read tab: exact, similar 
   await expect(write.getByTestId('contract-write-connect')).toHaveText(
     'Connect a wallet to write. A Write call is signed and sent by your own wallet, never by this platform. Connect a wallet',
   );
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
-  // leave the wallet page only once it shows the wallet connected, or the next page loads with none
-  await expect(page.locator('[data-wallet-address]')).toBeVisible();
+  // leaves the wallet page only once it shows the wallet connected, or the next page loads with none
+  await connectBrowserWallet(page);
   await page.goto(`/protocol/contracts/${proxy}`);
   await page.getByRole('tab', { name: 'Write' }).click();
   const mint = write.getByRole('form', { name: 'mint(address,uint256)' });
@@ -1063,10 +1062,9 @@ test(`${J} #11 requests a token info update with the token owner's signature: th
   ).toBe(owner);
 
   const wallet = await installTestWallet(page, { chainId: chain.chainId, privateKey: ownerKey });
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   // leave the wallet page only once it shows the owner connected, or the token page loads with no wallet to sign
-  await expect(page.locator('[data-wallet-address]')).toHaveText(owner, { ignoreCase: true });
+  await connectBrowserWallet(page);
+  await expect((await openBrowserWallet(page)).locator('[data-wallet-address]')).toHaveText(owner, { ignoreCase: true });
   const dialog = page.getByRole('dialog', { name: 'Request an info update' });
   const challengeOf = async () => {
     const text = await dialog.getByTestId('token-update-challenge').innerText();

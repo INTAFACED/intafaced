@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { amountText, scaled, typeKey, type PadKey } from '../amount.js';
 import { ChipGroup } from './chip-group.js';
 import { Icon, type IconName } from './icon.js';
@@ -22,6 +22,7 @@ export function Sheet({
   test?: boolean;
 }) {
   const head = useId();
+  useEscapeCloses(onClose);
   return (
     <>
       <div className="app-veil" data-layer="sheet" aria-hidden="true" onClick={onClose} />
@@ -42,6 +43,27 @@ export function Sheet({
       </section>
     </>
   );
+}
+
+const openSheetsOldestFirst: { current: () => void }[] = [];
+
+function useEscapeCloses(onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const mine = close;
+    openSheetsOldestFirst.push(mine);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || openSheetsOldestFirst.at(-1) !== mine) return;
+      event.preventDefault();
+      mine.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      openSheetsOldestFirst.splice(openSheetsOldestFirst.indexOf(mine), 1);
+    };
+  }, []);
 }
 
 export type Place = { name: string; sub: string; icon: IconName; available?: string };

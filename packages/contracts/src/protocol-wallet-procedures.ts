@@ -42,6 +42,7 @@ import {
   protocolTokenTiersOutputSchema,
 } from './protocol-address-risk.js';
 import {
+  protocolEmbeddedWalletBackedUpOutputSchema,
   protocolEmbeddedWalletCreateInputSchema,
   protocolEmbeddedWalletOutcomeInputSchema,
   protocolEmbeddedWalletOutcomeOutputSchema,
@@ -678,6 +679,18 @@ export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
   ],
 });
 
+export const PROTOCOL_EMBEDDED_WALLET_BACKED_UP = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.backedUp',
+  kind: 'mutation',
+  path: 'embeddedWallet.backedUp',
+  access: PERSON,
+  refusals: join(),
+  input: NO_INPUT,
+  output: protocolEmbeddedWalletBackedUpOutputSchema,
+  samples: [{ verdict: 'accept' }],
+});
+
 export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({
   ...serviceBase,
   name: 'protocol.embeddedWallet.outcome',
@@ -749,6 +762,7 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
 ] as const;
