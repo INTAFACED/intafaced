@@ -29,7 +29,7 @@
   .st-price-labels {
     position: absolute;
     inset-block-start: var(--if-space-1);
-    inset-inline: 5rem 5.5rem;
+    inset-inline: 4.375rem 4.8125rem;
     overflow: hidden;
   }
   .st-price-labels > .st-pane-label {
@@ -234,13 +234,13 @@
       background: var(--lit-solid-bg-raised);
     }
     .st-colours select option {
-      min-block-size: 2rem;
+      min-block-size: 1.75rem;
     }
     .st-colours select::before,
     .st-colours select option::before {
       content: '';
-      inline-size: 1rem;
-      block-size: 1rem;
+      inline-size: 0.875rem;
+      block-size: 0.875rem;
       border-radius: var(--lit-radius-control);
       background: currentColor;
     }

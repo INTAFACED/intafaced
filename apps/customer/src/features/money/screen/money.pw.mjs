@@ -229,7 +229,7 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
     expect(height).toBe(await token(page, '--lit-control-h'));
 
   const bar = page.getByTestId('money-alloc').locator('.lt-parts-bar');
-  expect(Math.round((await bar.boundingBox()).height)).toBe(Math.round(0.75 * (await rem(page))));
+  expect(Math.round((await bar.boundingBox()).height)).toBe(Math.round(0.65625 * (await rem(page))));
   expect(await texts(page.getByTestId('money-alloc__legend').locator('li'))).toEqual([
     'BTC54.33%',
     'USDT32.85%',

@@ -9,7 +9,6 @@ import { useResource } from '../shared/resource';
 import { useBarSlots } from '../shared/bar-slots';
 import { useEventListener } from '../shared/outside';
 import { useBannerOffset } from '../shared/banner-offset';
-import { BellPopover } from '../features/notifications/screen/BellPopover';
 import { currentReturnLocation } from './location';
 import { safeReturnTo, type Door } from './navigation';
 import { ShellIcon } from './icons';
@@ -18,6 +17,7 @@ import { AccountMenuBody } from './AccountMenu';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { lazyRoom } from '../shared/lazy-room';
 import { APP_LINKS } from './app-links';
+import { LazyBell } from './LazyBell';
 
 export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
 const MerchantTopBar = lazyRoom(preloadMerchantChrome);
@@ -163,7 +163,7 @@ export function TopBar({ path, onSignOut }: { door?: Door; path: string; onSignO
   return (
     <>
       {createPortal(<DeskMenu onSignOut={onSignOut} />, slots.links)}
-      {createPortal(session ? <BellPopover path={path} /> : null, slots.notices)}
+      {createPortal(session ? <LazyBell path={path} /> : null, slots.notices)}
       {createPortal(
         session ? (
           <AccountButton avatar onSignOut={onSignOut} />

@@ -1,34 +1,35 @@
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
-import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
+import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { GRID_SET_EXITS, GRID_SET_IDLE_YIELD, GRID_SUBMIT_PERMISSION } from '@intafaced/contracts/trade-grid-procedures';
-import { answerKeys } from '../answer-keys.js';
-import { TradeError } from '../spot/types.js';
-import { TradingControlError } from '../controls/trading-controls.js';
-import { GRID_CONFLICT_CODES, GRID_NOT_FOUND_CODES, GridError } from './errors.js';
-import type { GridBotView, GridPresetsView, GridService, GridSetupView, GridTopUpView, GridWithdrawalView } from './grid-service.js';
-import type { VenueGrid, VenueGridView } from './venue-grid.js';
 import {
-  gridSetupAnswer,
-  gridPresetsAnswer,
-  ownGridAnswer,
   gridAnswer,
-  gridTopUpFreeAnswer,
+  gridPresetsAnswer,
+  gridSetupAnswer,
   gridTopUpAnswer,
+  gridTopUpFreeAnswer,
   gridWithdrawalAnswer,
+  ownGridAnswer,
 } from '@intafaced/contracts/trade-call-schemas';
 import {
-  TRADE_BOTS_GRID_SETUP,
-  TRADE_BOTS_GRID_PRESETS,
-  TRADE_BOTS_GRID_STOP,
-  TRADE_BOTS_GRID_TOP_UP_FREE,
-  TRADE_BOTS_GRID_TOP_UP,
-  TRADE_BOTS_GRID_MODIFY,
-  TRADE_BOTS_GRID_WITHDRAW_PROFIT,
   TRADE_BOTS_GRID_CREATE,
   TRADE_BOTS_GRID_GET,
   TRADE_BOTS_GRID_LIST,
+  TRADE_BOTS_GRID_MODIFY,
+  TRADE_BOTS_GRID_PRESETS,
+  TRADE_BOTS_GRID_SETUP,
+  TRADE_BOTS_GRID_STOP,
+  TRADE_BOTS_GRID_TOP_UP,
+  TRADE_BOTS_GRID_TOP_UP_FREE,
+  TRADE_BOTS_GRID_WITHDRAW_PROFIT,
 } from '@intafaced/contracts/trade-bots-procedures';
+import { answerKeys } from '../answer-keys.js';
+import { TradeError } from '../spot/types.js';
+import { TradingControlError } from '../controls/trading-controls.js';
+import { trpcRefusalOf } from './bot-rest.js';
+import { GRID_CONFLICT_CODES, GRID_NOT_FOUND_CODES, GridError } from './errors.js';
+import type { GridBotView, GridPresetsView, GridService, GridSetupView, GridTopUpView, GridWithdrawalView } from './grid-service.js';
+import type { VenueGrid, VenueGridView } from './venue-grid.js';
 
 const VERIFICATION_CODES = new Set(['trade.bots_verification_insufficient', 'trade.bots_verification_level_not_set']);
 
@@ -47,48 +48,38 @@ export function gridTrpcError(error: unknown): unknown {
     return new TRPCError({ code, message: error.message, cause: error });
   }
   if (error instanceof StepUpCheckError) {
-    const code = error.code === 'identity.step_up_required' ? 'FORBIDDEN' : 'SERVICE_UNAVAILABLE';
-    return new TRPCError({ code, message: error.message, cause: error });
+    return new TRPCError({
+      code: error.code === 'identity.step_up_required' ? 'FORBIDDEN' : 'SERVICE_UNAVAILABLE',
+      message: error.message,
+      cause: error,
+    });
   }
-  if (error instanceof TradeError && VERIFICATION_CODES.has(error.code)) {
-    return new TRPCError({ code: 'FORBIDDEN', message: error.message, cause: error });
+  if (error instanceof TradeError) {
+    return new TRPCError({ code: VERIFICATION_CODES.has(error.code) ? 'FORBIDDEN' : 'BAD_REQUEST', message: error.message, cause: error });
   }
-  if (error instanceof TradeError) return new TRPCError({ code: 'BAD_REQUEST', message: error.message, cause: error });
   if (error instanceof TradingControlError) return new TRPCError({ code: 'FORBIDDEN', message: error.message, cause: error });
   return error;
 }
 
-const gridRefusalOf: RefusalOf = (err) => {
-  const wire = gridTrpcError(err);
-  if (!(wire instanceof TRPCError)) return undefined;
-  const cause: unknown = wire.cause;
-  const code = typeof cause === 'object' && cause !== null && 'code' in cause ? cause.code : undefined;
-  return typeof code === 'string' ? { code, error: wire } : undefined;
-};
+const gridRefusalOf = trpcRefusalOf(gridTrpcError);
 
 answerKeys<GridSetupView>()(gridSetupAnswer);
-
 answerKeys<GridPresetsView>()(gridPresetsAnswer);
-
 answerKeys<GridBotView>()(ownGridAnswer);
-
 answerKeys<VenueGridView | GridBotView>()(gridAnswer);
-
 answerKeys<GridWithdrawalView>()(gridWithdrawalAnswer);
-
 answerKeys<Awaited<ReturnType<GridService['topUpFree']>>>()(gridTopUpFreeAnswer);
-
 answerKeys<GridTopUpView>()(gridTopUpAnswer);
 
 export function gridRouter(grid?: GridService, venueGrid?: VenueGrid | null) {
-  async function call<T>(fn: (grid: GridService) => Promise<T> | T): Promise<T> {
+  const call = async <T>(fn: (g: GridService) => Promise<T> | T): Promise<T> => {
     try {
       if (!grid) throw new GridError('The grid bot service is not mounted', 'trade.grid_unavailable');
       return await fn(grid);
     } catch (error) {
       throw gridTrpcError(error);
     }
-  }
+  };
   return router({
     setup: mountRecord(TRADE_BOTS_GRID_SETUP, ({ ctx }) => call((g) => g.setup(ctx.principal)), gridRefusalOf),
     presets: mountRecord(TRADE_BOTS_GRID_PRESETS, () => call((g) => g.presets()), gridRefusalOf),
