@@ -56,6 +56,7 @@ const messages = {
   'Wallet failed': 'Your wallet couldn’t sign: {detail}. Nothing was sent.',
   'Wallet waiting': 'Another prompt for this conversion is open in your wallet. Finish it there.',
   'Convert refused': 'Not converted: {detail}',
+  'Approval unknown': 'We couldn’t confirm the fee approval. Nothing was sold. Press again to check it.',
   'Receipt title': 'Converted {from} to {to}',
   Paid: 'Paid',
   Received: 'Received',

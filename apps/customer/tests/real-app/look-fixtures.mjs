@@ -47,7 +47,7 @@ import {
 } from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
-export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email'];
+export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email', '/findPwd'];
 
 /** The view a first visit lands on (shared/preferences.ts), stated so a change of default is a visible baseline change. */
 export const VIEW = { theme: 'dark' };
@@ -77,6 +77,10 @@ export const TRPC = {
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
   'identity:webauthn.list': () => passkeys(),
+  // TEST: the reset's limits, as the Get back in page reads them signed out, and the drawing's 72-hour wait.
+  'identity:auth.passwordResetLimits': () => ({ requestMax: 10, windowSeconds: 3600, codeSeconds: 600, secondStepWaitSeconds: 259200 }),
+  // TEST: what a link with no token can say, signed out.
+  'identity:auth.deadLink': () => ({ sentAt: null, worksSeconds: 1800, newGoesTo: null, verified: false }),
   'identity:rank.get': () => rank(),
   'identity:rank.perks': () => perks(),
   'identity:subAccounts.list': () => [],
@@ -317,6 +321,9 @@ export const TRPC = {
   }),
   // protocol: the one TEST wallet the account connected; the venue account it owns is its trading account (row d115).
   'protocol:venueWallet.status': () => ({ connections: [venueConnection()] }),
+  // The post-quantum account (/uc/safe/post-quantum) on a network that offers it, for a person who has not turned it on:
+  // the room's empty state, as protocol.pqAccount.status answers it.
+  'protocol:pqAccount.status': () => ({ available: true, account: null }),
   // agents: TEST person with three agents of their own, the product agents the stack stores, and today's log.
   'agents:agent.catalogue': () =>
     ['navigator', 'support', 'scanner', 'merchant', 'copy-intel', 'coach', 'portfolio'].map((agentId) => ({
@@ -395,6 +402,22 @@ export const REST = {
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
   'venue/status': () => ({ enabled: false }),
+  // Fees, read with the venue door off: the TEST venue's published schedule, and our own book off, as at launch.
+  'venue/fees': () => testVenueFees(),
+  'fees/published': () => ({
+    version: 'TEST',
+    groups: [
+      {
+        pairGroup: 'all',
+        isDefault: true,
+        symbols: ['BTC/USDT'],
+        rows: [{ tierId: 'regular', zeroFee: false, makerBps: 8, takerBps: 10, makerRebateBps: null }],
+      },
+    ],
+    tiers: ['regular'],
+    feeToken: null,
+    ownBook: false,
+  }),
   // TEST: two of the person's agents trade a sub-account under an allowance, and their own assistant has one account.
   [`venue/own-agents/${TEST_OWN_AGENTS[0].id}/allowances`]: () => ({ allowances: [testAllowance('a', '12.4', '20')] }),
   [`venue/own-agents/${TEST_OWN_AGENTS[1].id}/allowances`]: () => ({ allowances: [testAllowance('b', '10', '10')] }),
@@ -798,4 +821,48 @@ function testAgentLog() {
     row(2, 52, 'navigator', 'session_open', 'executed'),
     row(1, 90, TEST_OWN_AGENTS[2].id, 'session_open', 'executed'),
   ];
+}
+
+const bps = (value) => ({ known: true, value });
+const tierRates = (name, fromVolume, [spotMaker, spotTaker, perpMaker, perpTaker]) => ({
+  name,
+  fromVolume,
+  spot: { makerFeeBps: bps(spotMaker), takerFeeBps: bps(spotTaker) },
+  perpetual: { makerFeeBps: bps(perpMaker), takerFeeBps: bps(perpTaker) },
+});
+const testMarket = (symbol, kind, cap) => ({
+  symbol,
+  kind,
+  makerFeeBps: { known: false },
+  takerFeeBps: { known: false },
+  builderFeeCapBps: bps(cap),
+  builderFeeBps: bps('0.5'),
+});
+
+/** The TEST venue's public fee schedule: four tiers and three markets, each rate set by tier as the TEST venue sets it. */
+function testVenueFees() {
+  return {
+    venueId: 'test-venue',
+    value: {
+      venue: { id: 'test-venue', displayName: 'TEST venue' },
+      schedule: {
+        tiers: [
+          tierRates('Tier 0', '0', ['4', '7', '1.5', '4.5']),
+          tierRates('Tier 1', '5000000', ['3', '6', '1.2', '4']),
+          tierRates('Tier 2', '25000000', ['2', '5', '0.8', '3.5']),
+          tierRates('Tier 3', '100000000', ['1', '4', '0.4', '3']),
+        ],
+        volumeAsset: 'USDC',
+        volumeDays: 14,
+      },
+      markets: [
+        testMarket('BTC-PERP', 'perpetual', '10'),
+        testMarket('ETH-PERP', 'perpetual', '10'),
+        testMarket('PURR-USDC', 'spot', '100'),
+      ],
+      test: true,
+      label: 'TEST',
+    },
+    asOf: new Date(Date.now()).toISOString(),
+  };
 }

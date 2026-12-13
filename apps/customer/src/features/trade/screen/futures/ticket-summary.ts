@@ -12,6 +12,37 @@ export interface TicketSummary {
   readonly liquidationGap: 'leverage' | 'opens-nothing' | 'not-published' | null;
   readonly fee: string | null;
   readonly feeRole: 'maker' | 'taker' | null;
+  readonly venueFee: FeePart | null;
+  readonly builderFee: FeePart | null;
+}
+
+export interface FeePart {
+  readonly bps: string;
+  readonly amount: string;
+}
+
+const BPS = 10_000n;
+
+function upTo(value: bigint, step: bigint): bigint {
+  return value > 0n ? ((value + step - 1n) / step) * step : (value / step) * step;
+}
+
+function partOf(notional: string, bps: string): FeePart | null {
+  const n = amountOrNull(notional);
+  const r = amountOrNull(bps);
+  if (n === null || r === null) return null;
+  const per = parseAmount('1') * BPS;
+  return { bps, amount: formatAmount(upTo(n * r, per) / per) };
+}
+
+export function feeDrawn(amount: string): string {
+  const [whole = '0', fraction = ''] = formatAmount(upTo(parseAmount(amount), parseAmount('0.0001'))).split('.');
+  return `${whole}.${fraction.padEnd(2, '0')}`;
+}
+
+export function ratePercent(bps: string): string {
+  const [whole = '0', fraction = ''] = formatAmount(parseAmount(bps) / 100n).split('.');
+  return `${whole}.${fraction.padEnd(3, '0')}`;
 }
 
 export interface BookTop {
@@ -75,6 +106,8 @@ export function ticketSummary(input: {
         ? calc.liquidationPrice
         : (figures(formatAmount(opens))?.liquidationPrice ?? null);
   const isolated = input.position?.marginMode === 'isolated';
+  const venueFee = rate.known ? partOf(calc.notional, rate.value) : null;
+  const builderFee = input.builderFeeBps === null ? null : partOf(calc.notional, input.builderFeeBps);
   return {
     value: calc.notional,
     leverage,
@@ -84,5 +117,7 @@ export function ticketSummary(input: {
     liquidationGap: !leverage ? 'leverage' : opens === null || opens === 0n ? 'opens-nothing' : opened === null ? 'not-published' : null,
     fee,
     feeRole,
+    venueFee,
+    builderFee,
   };
 }

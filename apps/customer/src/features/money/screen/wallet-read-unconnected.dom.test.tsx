@@ -62,6 +62,7 @@ vi.mock('../../trade', async (original) => {
   return { ...real, useVenueApi: () => venue as never };
 });
 
+import { APP_CHAIN_ID } from '../../protocol';
 import { StandingTotal } from './StandingTotal';
 import { useStanding } from './standing-data';
 
@@ -96,14 +97,16 @@ function stubProviderNode() {
 
 let seen: ReturnType<typeof useStanding>['wallet'] | null = null;
 let deposit: typeof PAYOUT | null = null;
+let chainId = PAYOUT.chainId;
 function Probe() {
-  const { wallet, standing } = useStanding(OWNER, 421614, { network: 'TEST chain', venue: 'TEST venue', venueTest: true, deposit }, 'USD');
+  const { wallet, standing } = useStanding(OWNER, chainId, { network: 'TEST chain', venue: 'TEST venue', venueTest: true, deposit }, 'USD');
   seen = wallet;
   return <StandingTotal standing={standing} pricesFailed={false} displayCurrency="USD" hidden={false} testId="total" face="headline" />;
 }
 
-async function render(route: typeof PAYOUT | null = null) {
+async function render(route: typeof PAYOUT | null = null, on = PAYOUT.chainId) {
   seen = null;
+  chainId = on;
   deposit = route;
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => root!.render(<Probe />));
@@ -137,7 +140,7 @@ it('the token the venue pays out in is read in the wallet by the address the ven
   expect(await render(PAYOUT)).toMatchObject({ rows: [{ symbol: 'ETH' }, usdc], unread: [] });
   act(() => root?.unmount());
   chain.listed = [{ address: PAYOUT.token.toUpperCase().replace('0X', '0x'), symbol: 'USDC', decimals: 6 }];
-  const once = await render(PAYOUT);
+  const once = await render({ ...PAYOUT, chainId: APP_CHAIN_ID }, APP_CHAIN_ID);
   expect(once).toMatchObject({ rows: [{ symbol: 'ETH' }, { symbol: 'USDC', amount: '11.48' }], unread: [] });
 });
 
@@ -148,6 +151,18 @@ it('a payout token that could not be read is named as not known beside the total
   stubProviderNode();
   expect(await render(PAYOUT)).toMatchObject({ unread: ['USDC'] });
   expect(document.querySelector('[data-testid="standing-missing"]')?.textContent).toContain('USDC');
+});
+
+// Catches: the swap pools' TEST tokens, which live on the app's own network, asked for on the venue's and named to a customer as not known.
+it('tokens of pools on another network are neither read nor named, and what was read is shown', async () => {
+  chain.up = true;
+  chain.listed = [{ address: '0x00000000000000000000000000000000000000e1', symbol: 'TESTA', decimals: 6 }];
+  stubProviderNode();
+  expect(await render(PAYOUT)).toMatchObject({ rows: [{ symbol: 'ETH' }, { symbol: 'USDC', amount: '11.48' }], unread: [] });
+  expect(document.body.textContent).not.toContain('TESTA');
+  act(() => root?.unmount());
+  chain.token = null;
+  expect(await render(PAYOUT)).toMatchObject({ rows: [{ symbol: 'ETH' }], unread: ['USDC'] });
 });
 
 // Catches: the venue's token address asked for on a network where it names some other contract, and that balance shown as USDC.

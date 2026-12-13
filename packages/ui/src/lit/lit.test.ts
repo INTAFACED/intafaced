@@ -315,7 +315,7 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
     for (const family of ['Manrope Variable', 'Inter Variable', 'Geist Variable', 'Geist Mono Variable']) {
       const own = faces.filter((f) => f.includes(`font-family: '${family}'`));
       const ranges = own.map((f) => /unicode-range:\s*([^;]+);/.exec(f)?.[1] ?? '').join(',');
-      for (const ch of '→↗←↔↙↘↕↻▲▼▾▸○●✓✕') {
+      for (const ch of '→↗←↔↙↘↕↻≈≤≥▲▼▾▸○●✓✕') {
         const cp = ch.codePointAt(0)!;
         const covered = ranges.split(',').some((r) => {
           const [a = '', b = a] = r.trim().replace(/^U\+/, '').split('-');
