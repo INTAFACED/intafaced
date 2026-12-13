@@ -106,6 +106,15 @@ jobs:
       # reads (`git show <base>:<path>`, a rename's other side) is fetched when read. Main's whole history is a 464 MiB
       # pack, 20 of this job's 21 s of checkout on main run 48201293167 (project-state#4566).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         with:
           fetch-depth: 0
           filter: blob:none
@@ -118,6 +127,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tooling/ci/main-reuse.mjs gates
+      - name: Populate full working tree when Doctrine gates must run
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.reuse.outputs.run == ''
+        run: git sparse-checkout disable
       # Main as it is now (project-state#3035): main fetched afresh and the pull request's head merged onto it again, in
       # the shape of GitHub's merge commit (main the first parent, the head the second, so the steps below that read
       # HEAD^1 as the base still see only the pull request's own change, and origin/main is that main). So this job runs
@@ -501,25 +513,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tooling/ci/main-reuse.mjs tests
-      # The two scripts below import only node's own modules and run one package, turbo, for its dry run
-      # (ci-affected.mjs testedPackages): turbo alone, at the lockfile's version, instead of restoring the pnpm store and
-      # installing the workspace, 16 of this job's 35 s on main run 48201293167, while every test job waits on it
-      # (project-state#4566). A turbo that cannot answer makes the run wide (more tests, never fewer).
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: steps.reuse.outputs.run == ''
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.reuse.outputs.run == ''
-        with:
-          node-version-file: .node-version
-      - name: turbo alone, at the lockfile's version
-        if: steps.reuse.outputs.run == ''
-        run: |
-          version=$(sed -nE 's/^  turbo@([0-9]+\.[0-9]+\.[0-9]+):$/\1/p' pnpm-lock.yaml | head -n 1)
-          if [ -z "$version" ]; then echo "::error::no turbo@<version> in pnpm-lock.yaml"; exit 1; fi
-          npm install --global --no-audit --no-fund "turbo@$version"
-          # The call ci-affected.mjs makes, answered without the workspace installed: a run that classifies wide never
-          # makes it, so it is made here on every run.
-          pnpm -s turbo run test --dry-run=json --filter=@intafaced/config | node -e "let s='';process.stdin.on('data',(d)=>(s+=d)).on('end',()=>{if(!JSON.parse(s).tasks.some((t)=>t.task==='test'&&t.package==='@intafaced/config'))process.exit(1)})"
+      # Pure-Node workspace reverse-dependency graph (tooling/ci/workspace-graph.mjs) runs on the runner's built-in
+      # Node with no pnpm/setup-node/turbo install (~14 s off the serial critical path of every run, project-state#4566).
       - id: cls
         name: Classify changed paths
         if: steps.reuse.outputs.run == ''
@@ -906,6 +901,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -1603,6 +1603,15 @@ jobs:
     needs: [changes, gates, tooling-tests, rules, build, test-full, rust, look]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
       - name: Require needed jobs
         id: needed
         # On a pull request this only repeats a red job of this run, which is the builder's wake already, and merge-seal.yml
