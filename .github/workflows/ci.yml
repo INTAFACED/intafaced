@@ -1935,16 +1935,16 @@ jobs:
         look,
       ]
     steps:
+      # Only the seal's scripts: the PR's tooling/ci (Require needed jobs) and the default branch's copy (the worktree
+      # below). A full checkout of the pull request's merge was 11–12 s of this job on every pull request
+      # (project-state#4566, runs 49160630166 and 49159365813); a push to main already checked out only these.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           fetch-depth: 1
           filter: blob:none
           sparse-checkout: |
             tooling/ci
             tooling/scripts
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
       - name: Require needed jobs
         id: needed
         # On a pull request this only repeats a red job of this run, which is the builder's wake already, and merge-seal.yml
