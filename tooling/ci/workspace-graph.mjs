@@ -19,6 +19,16 @@ export function packageDirOf(file) {
   return m ? m[1] : null;
 }
 
+export function isNonVitestFile(file) {
+  const f = posixPath(file);
+  return (
+    f.endsWith('.md') ||
+    f.startsWith('apps/customer/look-baselines/') ||
+    f.startsWith('apps/admin/look-baselines/') ||
+    (f.endsWith('.pw.mjs') && !f.startsWith('apps/customer/tests/real-app/'))
+  );
+}
+
 export function loadWorkspace(root = ROOT) {
   const byDir = new Map();
   const byName = new Map();
@@ -149,12 +159,14 @@ export function affectedPackagesForTask(
   const exactReaderFiles = new Set();
 
   for (const f of files) {
+    if (isNonVitestFile(f)) continue;
     const dir = packageDirOf(f);
     if (dir && ws.byDir.has(dir)) directSeeds.add(dir);
   }
   const reads = crossReads ?? scanFileExactCrossReads(root, ws);
+  const vitestFiles = files.filter((f) => !isNonVitestFile(f));
   for (const edge of reads) {
-    if (!edgeMatchesFiles(edge, files)) continue;
+    if (!edgeMatchesFiles(edge, vitestFiles)) continue;
     if (edge.readerFile) exactReaderFiles.add(edge.readerFile);
     readerDirs.add(edge.readerPkg);
   }

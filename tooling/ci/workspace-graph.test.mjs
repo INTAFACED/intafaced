@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { shardMatrix } from './ci-affected.mjs';
+import { classify, shardMatrix } from './ci-affected.mjs';
 import { affectedPackagesForTask, exactCrossReadEdgesForFiles, loadWorkspace, scanFileExactCrossReads } from './workspace-graph.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -66,4 +66,18 @@ test('shardMatrix skips svc-protocol shard when unaffected and keeps it when svc
   const dbDep = affectedPackagesForTask(['packages/db/src/index.ts'], { root: ROOT, ws, task: 'test', crossReads });
   assert.equal(dbDep.packages.includes('@intafaced/svc-protocol'), true, 'packages/db change reaches @intafaced/svc-protocol');
   assert.equal(shardMatrix({ full: false, affected: true }, dbDep.packages).includes('3/34'), true);
+});
+
+// Catches: CI data files (proven-steps.json, ceilings.json), look-baselines, or non-real-app .pw.mjs exploding into full/affected Vitest runs, while keeping real-app .pw.mjs covered for cited-paths.test.mjs.
+test('classify narrows CI-data, look-baselines, and non-real-app .pw.mjs without skipping real-app journey Vitest readers', () => {
+  assert.deepEqual(classify(['tooling/ci/proven-steps.json']), { full: false, affected: false, rust: false });
+  assert.deepEqual(classify(['tooling/ci/ceilings.json']), { full: false, affected: false, rust: false });
+  assert.deepEqual(classify(['apps/customer/src/app/shell.css', 'tooling/ci/ceilings.json']), {
+    full: false,
+    affected: true,
+    rust: false,
+  });
+  assert.deepEqual(classify(['apps/customer/look-baselines/home/phone.png']), { full: false, affected: false, rust: false });
+  assert.deepEqual(classify(['apps/customer/src/app/boot-frame.pw.mjs']), { full: false, affected: false, rust: false });
+  assert.deepEqual(classify(['apps/customer/tests/real-app/J-home-ia-01.pw.mjs']), { full: false, affected: true, rust: false });
 });
