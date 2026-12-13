@@ -88,12 +88,19 @@ export function ErrLine({
   );
 }
 
-export function Held({ left, children }: { left: number; children?: ReactNode }) {
+export function Held({ left, children, label }: { left: number; children?: ReactNode; label?: string }) {
   const pct = Math.max(0, Math.min(1, left)) * 100;
   return (
     <div className="app-held">
       {children !== undefined && <div className="app-heldrow app-label app-t2">{children}</div>}
-      <div className="app-held__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+      <div
+        className="app-held__bar"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pct)}
+      >
         <i style={barLeft(pct)} />
       </div>
     </div>
