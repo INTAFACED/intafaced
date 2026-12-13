@@ -217,7 +217,11 @@ export const parts: readonly AppToken[] = [
   ['hair-inset-control', `inset 0 0 0 ${app('hairline')} ${app('control-rim')}`, 'a line key, hovered'],
   ['hair-inset-edge', `inset 0 0 0 ${app('hairline')} ${app('control-edge')}`, 'an off switch, a search field or an outline key at rest'],
   ['hair-ring-warn', `0 0 0 ${app('hairline')} ${mix(app('warn'), 45, 'transparent')}`, "the TEST tag's edge, outside its box"],
-  ['chosen-rim', `inset 0 0 0 ${app('hairline')} ${mix(app('key'), 28, 'transparent')}`, "the chosen chip's pill edge"],
+  [
+    'chosen-rim',
+    `inset 0 0 0 ${app('hairline')} ${mix(app('key'), 45, 'transparent')}`,
+    "the chosen chip's pill edge, 3:1 or more on page, panel and raised",
+  ],
   ['screen', '100vh', 'the shell fills the screen'],
   ['sheet-gap', '96px', 'the room a laptop sheet leaves above and below'],
   ['ring-wait', `inset 0 0 0 1.5px ${app('text-2')}`, 'a waiting status: a hollow grey dot'],

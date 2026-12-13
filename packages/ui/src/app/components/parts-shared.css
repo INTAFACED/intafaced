@@ -608,7 +608,7 @@ select.app-field__in {
 .app-seg button[aria-pressed='true'] {
   background: var(--app-e2);
   color: var(--app-text-1);
-  box-shadow: var(--app-e2-depth);
+  box-shadow: var(--app-hair-inset-edge), var(--app-e2-depth);
 }
 
 /* ── chips that scroll sideways on a phone, never wrap; a chip's count; a chip that removes its filter ── */
@@ -963,6 +963,7 @@ select.app-field__in {
 }
 .app-key--quiet {
   background: transparent;
+  box-shadow: none;
   color: var(--app-text-2);
   padding: 0 var(--app-sp-3);
 }
@@ -1205,6 +1206,9 @@ select.app-field__in {
   .app-scope .app-act--lime .app-act__disc {
     background: var(--app-e2);
     color: var(--app-text-1);
+  }
+  .app-scope .app-key--lime:not(.app-sheet .app-key--lime) {
+    box-shadow: var(--app-hair-inset-edge);
   }
   .app-scope .app-key--lime:not(.app-sheet .app-key--lime):hover {
     background: var(--app-raised-hover);

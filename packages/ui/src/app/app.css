@@ -197,7 +197,7 @@
   --app-hair-inset-control: inset 0 0 0 var(--app-hairline) var(--app-control-rim); /* a line key, hovered */
   --app-hair-inset-edge: inset 0 0 0 var(--app-hairline) var(--app-control-edge); /* an off switch, a search field or an outline key at rest */
   --app-hair-ring-warn: 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-warn) 45%, transparent); /* the TEST tag's edge, outside its box */
-  --app-chosen-rim: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-key) 28%, transparent); /* the chosen chip's pill edge */
+  --app-chosen-rim: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-key) 45%, transparent); /* the chosen chip's pill edge, 3:1 or more on page, panel and raised */
   --app-screen: 100vh; /* the shell fills the screen */
   --app-sheet-gap: 96px; /* the room a laptop sheet leaves above and below */
   --app-ring-wait: inset 0 0 0 1.5px var(--app-text-2); /* a waiting status: a hollow grey dot */

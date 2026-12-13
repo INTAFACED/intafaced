@@ -83,6 +83,16 @@ const appReadsDeep = (v: string, seen = new Set<string>()): Set<string> => {
 
 describe('the 3:1 control edge (issue 15637)', () => {
   // Catches: the edge token dimmed below 3:1, or made see-through so the field's fill changes it.
+  // Catches: the chosen chip's lime edge dimmed back under 3:1 (28% read 2.3 to 2.4 over its wash).
+  it("--app-chosen-rim's lime edge is 3:1 or more over its wash on the page, a panel and raised", () => {
+    const pct = Number(/var\(--app-key\) (\d+)%/.exec(all.get('chosen-rim') ?? '')?.[1]);
+    const key = darkRgb('key'),
+      over = (a: number[], b: number[], t: number) => a.map((v, i) => v * t + (b[i] ?? 0) * (1 - t));
+    for (const ground of ['page', 'panel', 'raised']) {
+      const g = darkRgb(ground);
+      expect(contrast(over(key, over(key, g, 0.1), pct / 100), g), ground).toBeGreaterThanOrEqual(3);
+    }
+  });
   it('--app-control-edge is opaque and 3:1 or more on the page, a panel and raised', () => {
     const edge = darkRgb('control-edge');
     for (const ground of ['page', 'panel', 'raised']) {
@@ -103,6 +113,11 @@ describe('the 3:1 control edge (issue 15637)', () => {
     '.app-helphead__search',
     '.app-code6__cell',
     ".app-wi [data-testid='public-auth-mfa-reset'] input",
+    '.app-key',
+    '.app-avatar',
+    '.app-sheet .app-key--grey',
+    '.app-chips--quick .app-chip',
+    ".app-seg a[aria-selected='true'],\n.app-seg a[aria-current='page'],\n.app-seg button[aria-pressed='true']",
   ];
   // Catches: a field, switch, tick box, outline key, picker or search field drawing its resting edge in --line or
   // --line-2 again (1.0 to 1.6:1, the sign-in email box nearly invisible).
