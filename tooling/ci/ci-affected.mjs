@@ -299,14 +299,14 @@ export function sealNeeded(flags, results) {
   if (testsNeeded && !flags.targetedTests && results['tests-full'] !== 'success') {
     problems.push(`tests-full was ${results['tests-full'] || 'missing'} (${flags.full ? 'full run' : 'affected run'} required)`);
   }
-  if (flags.targetedTests && results['tests-targeted'] !== 'success') {
+  if (flags.targetedTests && !flags.targetedInline && results['tests-targeted'] !== 'success') {
     problems.push(`tests-targeted was ${results['tests-targeted'] || 'missing'} (targeted interaction/affected run required)`);
   }
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
   if (flags.toolingTests && !flags.gatesReused && !flags.toolingSkipped && results['tooling-tests'] !== 'success')
     problems.push(`tooling-tests was ${results['tooling-tests'] || 'missing'} (every tooling test shard is required)`);
-  if (flags.toolingTargeted && results['tooling-targeted'] !== 'success')
+  if (flags.toolingTargeted && !flags.toolingInline && results['tooling-targeted'] !== 'success')
     problems.push(`tooling-targeted was ${results['tooling-targeted'] || 'missing'} (targeted tooling tests required)`);
   if (flags.rules && results.rules !== 'success')
     problems.push(
@@ -315,8 +315,8 @@ export function sealNeeded(flags, results) {
   const ranRed = (r) => r !== undefined && r !== 'success' && r !== 'skipped';
   for (const [name, needed] of [
     ['tests-full', testsNeeded && !flags.targetedTests],
-    ['tests-targeted', Boolean(flags.targetedTests)],
-    ['tooling-targeted', Boolean(flags.toolingTargeted)],
+    ['tests-targeted', Boolean(flags.targetedTests && !flags.targetedInline)],
+    ['tooling-targeted', Boolean(flags.toolingTargeted && !flags.toolingInline)],
     ['rust', flags.rust],
     ['look', flags.look],
     ['rules', flags.rules],
@@ -407,6 +407,8 @@ function runSeal() {
     toolingTests: Boolean(process.env.TOOLING_TESTS),
     toolingSkipped: process.env.TOOLING_MODE === 'skip' || process.env.TOOLING_MODE === 'targeted',
     toolingTargeted: process.env.TOOLING_MODE === 'targeted',
+    toolingInline: process.env.TOOLING_INLINE === 'true',
+    targetedInline: process.env.TARGETED_INLINE === 'true',
     targetedTests: process.env.TESTS_MODE === 'targeted',
     buildSkipped: process.env.BUILD_MODE === 'reuse' || process.env.BUILD_MODE === 'none' || process.env.BUILD_MODE === 'targeted',
     reused: Boolean(process.env.REUSED),

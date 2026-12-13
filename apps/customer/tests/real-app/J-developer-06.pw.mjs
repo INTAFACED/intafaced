@@ -200,7 +200,8 @@ test(`${J} #3 opens the key detail: used and remaining with an as-of time that m
   expect(first.remaining).toBeGreaterThanOrEqual(0);
   expect(first.remaining).toBeLessThanOrEqual(burst);
   await expect(page.getByRole('region', { name: 'Usage' }).getByTestId('api-keys__remaining')).toContainText(`of ${burst} tokens`);
-  expect(first.asOf).toMatch(/^As of .+ UTC$/);
+  // Written to the second, so a Refresh a few seconds later shows a new time.
+  expect(first.asOf).toMatch(/^As of .+, \d{2}:\d{2}:\d{2}( UTC(\+8)?)?$/);
 
   // One more call once a token is back, then Refresh: the as-of time moves and used counts the call.
   await page.waitForTimeout(3_000);

@@ -1,4 +1,4 @@
-/* Home as drawn (project-state design/new-look, app-2026-12-11). */
+/* Home layout on the APP system (Pure Direction B, project-state decision PR 4911). */
 /* The label, the figure and the change are one press: it opens Where you stand. The eye stays its own key. */
 .hm-where {
   position: relative;
@@ -63,7 +63,7 @@
   align-items: baseline;
   column-gap: var(--app-sp-3);
   padding-block: var(--app-sp-2);
-  border-block-start: 1px solid var(--lit-line);
+  border-block-start: var(--app-hairline) solid var(--app-line);
 }
 [data-testid='home-spendable-sheet'] [data-spendable] > :is([data-part-source], [data-part-name] + .lt-hint) {
   grid-column: 1 / -1;

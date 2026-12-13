@@ -1,7 +1,6 @@
 /*
- * The tools and states family's parts (project-state#4760, design/new-look/app-2026-12-11/system/app/parts-tools.css):
- * Agents, Agent detail, Developers, Fees, Status and the three whole-app states build from these and parts.css.
- * Tokens only, as parts.css: a raw number is a layout fact. Status is white or grey, never lime and never amber.
+ * The tools and states family's parts (Pure Direction B, project-state decision PR 4911): Agents, Agent detail,
+ * Developers, Fees, Status and the three whole-app states build from these and parts.css. Tokens only, as parts.css.
  * Load after parts.css.
  */
 
@@ -1119,7 +1118,7 @@ dialog.app-sheet .app-sheet__body > p {
 }
 .app-finder {
   position: fixed;
-  inset-block: var(--if-banner-offset, 0px) 0;
+  inset-block: var(--app-banner-offset, 0px) 0;
   inset-inline: 0;
   display: flex;
   flex-direction: column;
@@ -1461,5 +1460,130 @@ html:has(.app-finder) {
   }
   .app-finder__space {
     flex: 1;
+  }
+}
+
+/* ── Status: the subscribe form, its other channels one tap away, and each market's trading mode ── */
+.app-panelform {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-pad);
+}
+.app-panelmore {
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-panelmore > summary {
+  cursor: pointer;
+  min-block-size: var(--app-row-1);
+  display: flex;
+  align-items: center;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-panelmore .app-row {
+  padding-inline: 0;
+}
+.app-uptrow .app-row__press {
+  padding: 0;
+  margin: 0;
+  font: inherit;
+}
+.app-modes__head {
+  display: none;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--app-sp-3);
+  align-items: center;
+  min-block-size: var(--app-row-receipt);
+  padding: 0 var(--app-pad);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-modes__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'market mode' 'effect mode';
+  column-gap: var(--app-sp-3);
+  align-items: center;
+  min-block-size: var(--app-row-2);
+  padding: var(--app-sp-2) var(--app-pad) var(--app-sp-2) calc(var(--app-pad) + var(--app-mark) + var(--app-sp-3));
+}
+.app-modes__row + .app-modes__row::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--app-pad);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-modes__market {
+  grid-area: market;
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  margin-inline-start: calc((var(--app-mark) + var(--app-sp-3)) * -1);
+  min-inline-size: 0;
+}
+.app-modes__mode {
+  grid-area: mode;
+}
+.app-modes__effect {
+  grid-area: effect;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+@media (min-width: 1024px) {
+  .app-modes__head {
+    display: grid;
+  }
+  .app-modes__row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-areas: 'market mode effect';
+    gap: var(--app-sp-3);
+    min-block-size: var(--app-row-1);
+    padding: 0 var(--app-pad);
+  }
+  .app-modes__row::before,
+  .app-modes__row + .app-modes__row::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: var(--app-hairline);
+    background: var(--app-line);
+  }
+  .app-modes__market {
+    margin-inline-start: 0;
+  }
+  .app-modes__effect {
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+  }
+}
+/* the Status hero's four figures: two by two on a phone, one row beside its words on a laptop */
+.app-statushero .app-figs {
+  --app-n: 2;
+}
+.app-statushero .app-figs > div:nth-child(3)::before {
+  content: none;
+}
+.app-statushero .app-figs dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1024px) {
+  .app-statushero .app-figs {
+    --app-n: 4;
+  }
+  .app-statushero .app-figs > div:nth-child(3)::before {
+    content: '';
+  }
+}
+@media (max-width: 1023.98px) {
+  [data-room='status'] .app-panel__head:has(> [data-testid='status-modes-asof']) .app-panel__count {
+    display: none;
   }
 }

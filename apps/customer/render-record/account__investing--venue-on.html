@@ -145,7 +145,7 @@
 </svg>Withdraw</button>
 </div>
 <div class="app-only-l">
-<div class="app-panel app-actions" role="group" aria-label="Quick actions" data-count="3" style="--app-n: 3;">
+<div class="app-actions app-actions--bare" role="group" aria-label="Quick actions" data-count="3" style="--app-n: 3;">
 <button type="button" class="app-act app-act--lime">
 <span class="app-act__disc">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -363,23 +363,27 @@
 </div>
 </section>
 </div>
-<section aria-label="What you can withdraw now, what is locked and what is moving" data-testid="assets-tiles">
-<section class="app-panel">
-<dl class="app-figs app-moneytiles" data-count="3">
-<div data-testid="assets-tile" data-tile="withdrawable" data-value-usd="">
-<dt>Withdrawable now</dt>
-<dd class="app-pline">Not known: none of your accounts answered, so no figure is shown.</dd>
+<section aria-label="What you can withdraw now, what is locked and what is moving" data-testid="assets-tiles" class="app-grid">
+<div class="app-bento app-bento--3" role="group" aria-label="What you can withdraw now, what is locked and what is moving">
+<div class="app-bento__tile" data-testid="assets-tile" data-tile="withdrawable" data-value-usd="">
+<span class="app-bento__top">
+<span class="app-bento__label">Withdrawable now</span>
+</span>
+<span class="app-bento__meta">Not known: none of your accounts answered, so no figure is shown.</span>
 </div>
-<div data-testid="assets-tile" data-tile="locked" data-value-usd="">
-<dt>Locked</dt>
-<dd class="app-pline">Not known: your venue account did not answer, so no figure is shown.</dd>
+<div class="app-bento__tile" data-testid="assets-tile" data-tile="locked" data-value-usd="">
+<span class="app-bento__top">
+<span class="app-bento__label">Locked</span>
+</span>
+<span class="app-bento__meta">Not known: your venue account did not answer, so no figure is shown.</span>
 </div>
-<div data-testid="assets-tile" data-tile="moving" data-value-usd="">
-<dt>Moving</dt>
-<dd class="app-pline">Not known: the venue did not say what is on its way, so no figure is shown.</dd>
+<div class="app-bento__tile" data-testid="assets-tile" data-tile="moving" data-value-usd="">
+<span class="app-bento__top">
+<span class="app-bento__label">Moving</span>
+</span>
+<span class="app-bento__meta">Not known: the venue did not say what is on its way, so no figure is shown.</span>
 </div>
-</dl>
-</section>
+</div>
 </section>
 <section data-testid="source-venue" data-source="venue" aria-label="In your venue account on TEST venue">
 <section class="app-panel">
@@ -476,32 +480,25 @@
 </a>
 </div>
 <div data-testid="assets-recent-list">
-<ul class="lt-activity-list" aria-label="Activity">
-<li class="lt-activity">
-<div data-testid="assets-recent-row" data-source="venue" data-ref="test-fill-1" data-state="completed">
-<span class="lt-activity-face" aria-hidden="true">
-<span class="app-coin" aria-hidden="true">
-<span aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#F7931A">
-</path>
-<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
-</path>
-</svg>
+<ul class="app-rows" aria-label="Activity">
+<li data-testid="assets-recent-row" data-source="venue" data-ref="test-fill-1" data-state="completed">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
 </span>
+<span class="app-row__main">
+<span class="app-row__name">Bought BTC</span>
+<span class="app-row__sub">
+<time datetime="2026-10-21T07:00:00.000Z">Today, 07:00</time> · Your venue account on TEST venue</span>
 </span>
-<span class="lt-activity-what">
-<span class="lt-activity-title">Bought BTC</span>
-<span class="lt-activity-time">
-<time datetime="2026-10-21T07:00:00.000Z">21 Oct, 07:00</time> · Your venue account on TEST venue <span class="lit-tag" data-tone="warn">TEST</span>
+<span class="app-tag app-tag--test">TEST</span>
+<span class="app-row__end">
+<span class="app-row__value app-num app-mask">
+<span class="app-gain">+0.15 BTC</span>
 </span>
-</span>
-<span class="lt-activity-amount">
-<span class="lt-num" data-direction="in" dir="ltr">+0.15 BTC</span>
-<span class="lt-activity-detail">
-<span class="lit-tag" data-tone="up">Completed</span>
-</span>
+<span class="app-row__note app-num">Completed</span>
 </span>
 </div>
 </li>
@@ -512,14 +509,6 @@
 <p class="app-label app-t2" data-testid="assets-no-price-note">No price is published for these assets here, so none is valued and nothing is totalled.</p>
 </div>
 </div>
-<dialog class="lt-sheet" data-testid="partner-withdraw-sheet" aria-label="Withdraw">
-<header class="lt-sheet-head">
-<h2 class="lt-sheet-title">Withdraw</h2>
-<button type="button" class="lt-button lt-button-secondary" aria-label="Close">Close</button>
-</header>
-<div class="lt-sheet-body">
-</div>
-</dialog>
 </div>
 </div>
 </div>

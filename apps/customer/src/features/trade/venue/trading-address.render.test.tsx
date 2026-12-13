@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../venue-api';
 import type { RunAction } from './VenueKit';
 import { TestSessionProvider } from '../../session';
+import { TestVenueProvider } from './venue.testkit';
 
 const MADE = '0x00000000000000000000000000000000000000aa';
 const walletState = vi.hoisted(() => ({
@@ -18,13 +19,6 @@ const positionsAsked = vi.hoisted(() => (at: { venueId?: string } = {}) => {
   const venueId = at.venueId ?? 'venue-a';
   return { ok: true, data: { venueId, value: [{ symbol: `${venueId}:BTC-PERP` }], asOf: '2026-12-01T00:00:00.000Z' } };
 });
-vi.mock('./venue-words', async (original) => ({
-  ...(await original<object>()),
-  useVenueApi: () => ({
-    positions: async (_owner: string, _signal: AbortSignal, at?: { venueId?: string }) => positionsAsked(at),
-    fills: async () => ({ ok: true, data: { venueId: '', value: [], asOf: '2026-12-01T00:00:00.000Z' } }),
-  }),
-}));
 
 vi.mock('../../protocol', async (original) => {
   const real = await original<typeof import('../../protocol')>();
@@ -110,7 +104,23 @@ const STATUS: VenueUp = {
   builder: null,
 };
 const run: RunAction = () => new Promise(() => undefined);
-const positionsPanel = () => <AllVenuesPositions status={STATUS} run={run} />;
+const positionsPanel = () => (
+  <TestVenueProvider
+    api={{
+      positions: async (_owner: string, _signal: AbortSignal, at?: { venueId?: string }) => positionsAsked(at),
+      fills: async () => ({ ok: true, data: { venueId: '', value: [], asOf: '2026-12-01T00:00:00.000Z' } }),
+    }}
+  >
+    <TestSessionProvider
+      value={{
+        userId: 'u-1',
+        api: { call: () => new Promise(() => undefined) },
+      }}
+    >
+      <AllVenuesPositions status={STATUS} run={run} />
+    </TestSessionProvider>
+  </TestVenueProvider>
+);
 
 describe('read-only venue rooms: one trading wallet hook (connected, else made INTAFACED wallet)', () => {
   it('the Positions panel (All venues) reads positions for a made wallet connected on another network', () => {
@@ -155,14 +165,21 @@ describe('read-only venue rooms: one trading wallet hook (connected, else made I
       ],
     };
     renderToString(
-      <TestSessionProvider
-        value={{
-          userId: 'u-1',
-          api: { call: () => new Promise(() => undefined) },
+      <TestVenueProvider
+        api={{
+          positions: async (_owner: string, _signal: AbortSignal, at?: { venueId?: string }) => positionsAsked(at),
+          fills: async () => ({ ok: true, data: { venueId: '', value: [], asOf: '2026-12-01T00:00:00.000Z' } }),
         }}
       >
-        <AllVenuesPositions status={two} run={run} />
-      </TestSessionProvider>,
+        <TestSessionProvider
+          value={{
+            userId: 'u-1',
+            api: { call: () => new Promise(() => undefined) },
+          }}
+        >
+          <AllVenuesPositions status={two} run={run} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     );
     const load = walletState.loaders[`positions:${MADE}:venue-a,venue-b`]!;
     const read = (await load(new AbortController().signal)) as {

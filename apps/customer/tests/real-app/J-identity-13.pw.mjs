@@ -217,8 +217,14 @@ test(`${J} #2 a phishing report signed in or out is a ticket in the phishing cat
   await field.fill(headers);
   await page.getByRole('button', { name: 'Review request' }).click();
   await page.getByRole('button', { name: 'Send request' }).click();
-  // The new request opens on its own page; the ticket's history starts with it.
-  await expect(page.getByRole('main').getByRole('heading', { name: 'Request opened' })).toBeVisible();
+  // The new request opens on its own page; the ticket's history, one tap away behind its status, starts with it.
+  const main = page.getByRole('main');
+  await expect(page).toHaveURL(/\/support\/tickets\/[0-9a-f-]{36}$/);
+  await expect(main.getByRole('heading', { name: 'TEST a mail asked for my password' })).toBeVisible();
+  await main.getByTestId('support-detail-head').getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'About this request', exact: true }).getByText('Request opened', { exact: true }),
+  ).toBeVisible();
   const mine = await session.get(query('/api/support/trpc/listMine', { limit: 100 }));
   expect(mine.status).toBe(200);
   const reported = mine.body.result.data.filter((ticket) => ticket.subject === 'TEST a mail asked for my password');

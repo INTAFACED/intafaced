@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ChipGroup, Coin, Figures, Skel } from '@intafaced/ui/app';
+import { BentoGrid, BentoTile, ChipGroup, Coin, Skel } from '@intafaced/ui/app';
 import { useCoinTicker } from './coin-prices';
 import { CoinChart } from './CoinChart';
 import { coinCopy } from './copy';
@@ -173,7 +173,7 @@ export function PriceCard({
   return (
     <section
       data-testid="coin-price-card"
-      className="app-panel app-heropanel coin-hero"
+      className="app-panel app-heropanel app-heropanel--open coin-hero"
       aria-label={t('{name} price', { name: name ?? asset })}
     >
       <div className="app-balance" data-testid="coin-price-card__figure">
@@ -221,17 +221,14 @@ function DayFigures({ ticker, day, quote }: { ticker: TickerRow | null; day: Loa
   const volume = ticker?.quoteVolume24h ?? null;
   return (
     <div className="coin-day" data-testid="coin-stats">
-      <Figures
-        label={t('The past 24 hours')}
-        items={[
-          { label: t('24h high'), value: <span data-testid="stat-high">{num.price(high)}</span> },
-          { label: t('24h low'), value: <span data-testid="stat-low">{num.price(low)}</span> },
-          {
-            label: t('24h volume'),
-            value: <span data-testid="stat-volume">{volume === null ? UNKNOWN : num.volume(volume, quote)}</span>,
-          },
-        ]}
-      />
+      <BentoGrid cols={3} label={t('The past 24 hours')}>
+        <BentoTile label={t('24h high')} value={<span data-testid="stat-high">{num.price(high)}</span>} />
+        <BentoTile label={t('24h low')} value={<span data-testid="stat-low">{num.price(low)}</span>} />
+        <BentoTile
+          label={t('24h volume')}
+          value={<span data-testid="stat-volume">{volume === null ? UNKNOWN : num.volume(volume, quote)}</span>}
+        />
+      </BentoGrid>
     </div>
   );
 }

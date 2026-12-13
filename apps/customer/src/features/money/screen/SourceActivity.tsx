@@ -4,8 +4,7 @@ import { APP_CHAIN_ID, usePolled, WalletProvider } from '../../protocol';
 import { WalletBar, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
-import { ActivityList, ActivityRow, Tag } from '@intafaced/ui/lit';
-import { Coin, Door, Icon, Key, PLine, Tag as AppTag, type IconName } from '@intafaced/ui/app';
+import { Coin, Door, Icon, Key, PLine, Row, Rows, Tag as AppTag, type IconName } from '@intafaced/ui/app';
 import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
 import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
 import { buyHref } from './links';
@@ -112,14 +111,14 @@ function Sources({
 
   if (recent !== undefined) {
     const newest = shown.slice(0, recent);
-    if (newest.length === 0) return <p className="lt-hint">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
+    if (newest.length === 0) return <p className="app-label app-t2">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
     return (
       <div data-testid="assets-recent-list">
-        <ActivityList label={t('Activity')}>
+        <Rows label={t('Activity')}>
           {newest.map((line) => (
             <RecentRow key={line.id} line={line} t={t} hidden={hidden} zone={timeZone} test={line.source === 'venue' && status.test} />
           ))}
-        </ActivityList>
+        </Rows>
       </div>
     );
   }
@@ -389,16 +388,6 @@ function sourceLabel(line: SourceLine, t: T): string {
   return t('From partner', { name: line.sourceName });
 }
 
-const STATE_TONE = {
-  completed: 'up',
-  confirming: 'warn',
-  not_credited: 'warn',
-  failed: 'down',
-  set_aside: 'neutral',
-  cancelled: 'neutral',
-  pending: 'warn',
-} as const satisfies Record<SourceLine['state'], 'up' | 'warn' | 'down' | 'neutral'>;
-
 function stateWord(line: SourceLine, t: T): string {
   switch (line.state) {
     case 'completed':
@@ -435,27 +424,23 @@ function RecentRow({
 }) {
   const signed = line.state === 'completed' || line.state === 'set_aside';
   const amount = lineAmount(line, t, signed ? (line.direction === 'in' ? '+' : '−') : '');
+  const trend = !hidden && line.state === 'completed' && line.direction === 'in' ? ('gain' as const) : ('flat' as const);
   return (
-    <ActivityRow
-      icon={<Coin asset={line.asset} />}
-      title={titleOf(line, t)}
-      time={
-        <>
-          <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
-          {test ? (
-            <>
-              {' '}
-              <Tag tone="warn">{t('TEST')}</Tag>
-            </>
-          ) : null}
-        </>
-      }
-      amount={amount}
-      direction={line.direction}
-      hidden={hidden}
-      detail={<Tag tone={STATE_TONE[line.state]}>{stateWord(line, t)}</Tag>}
-      marks={{ row: { 'data-testid': 'assets-recent-row', 'data-source': line.source, 'data-ref': line.ref, 'data-state': line.state } }}
-    />
+    <li data-testid="assets-recent-row" data-source={line.source} data-ref={line.ref} data-state={line.state}>
+      <Row
+        lead={<Coin asset={line.asset} />}
+        name={titleOf(line, t)}
+        sub={
+          <>
+            <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
+          </>
+        }
+        trailing={test ? <AppTag test>{t('TEST')}</AppTag> : undefined}
+        value={<span className={trend === 'gain' ? 'app-gain' : undefined}>{hidden ? '••••' : amount}</span>}
+        note={stateWord(line, t)}
+        masked
+      />
+    </li>
   );
 }
 

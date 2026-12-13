@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { MemoryLedger, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { CopyService } from '../controls/test-admission.js';
 import type { LookupLeaderFillPort } from './copy-service.js';
@@ -6,6 +6,14 @@ import type { PlaceFollowerOrderInput } from './auto-mirror-place.js';
 import type { CopiedPosition } from './copied-positions.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './fee-share-law.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const FOLLOWER = '00000000-0000-4000-8000-0000000000a1';
 const LEADER = '00000000-0000-4000-8000-0000000000a2';
@@ -112,7 +120,7 @@ describe('concurrency cap holds new buys only (#12975)', () => {
       open: parseAmount('0.01'),
       closing: 0n,
       status: 'open',
-      placedAt: new Date(),
+      placedAt: new Date(TEST_NOW_MS),
     });
 
     await expect(

@@ -6,12 +6,14 @@ import type { AsOf, VenueAccountSummary } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { Known, useVenueApi } from '../venue/VenueKit';
 import { crossAccountCopy } from './cross-account-copy';
-import { localeTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
 
 type Venue = { id: string | undefined; name: string };
 
 export function CrossCollateral({ summary, venue }: { summary: AsOf<VenueAccountSummary> | null; venue: Venue }) {
   const { t } = crossAccountCopy.useCopy();
+  const { timeZone } = usePreferences();
   const [open, setOpen] = useState(false);
   const s = summary?.value ?? null;
   if (!s || s.collateral === undefined) return null;
@@ -26,7 +28,7 @@ export function CrossCollateral({ summary, venue }: { summary: AsOf<VenueAccount
           <h3>{t('collateralTitle')}</h3>
           <p className="lt-hint">
             {t('collateralSource', { venue: venue.name })} ·{' '}
-            <span data-as-of={summary?.asOf}>{summary ? localeTime(new Date(summary.asOf)) : ''}</span>
+            <span data-as-of={summary?.asOf}>{summary ? clockTime(summary.asOf, timeZone, { seconds: true }) : ''}</span>
           </p>
           {rows === null ? (
             <p data-testid="cross-collateral-unpublished">{t('collateralUnpublished', { venue: venue.name })}</p>

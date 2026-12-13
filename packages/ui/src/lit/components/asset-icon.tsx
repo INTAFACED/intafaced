@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { clsx } from 'clsx';
-import { CoinArt, hasCoinArt } from '../../components/coins/coin-art.js';
+import { CoinArt, hasCoinArt, normalizeCoinKey } from '../../components/coins/coin-art.js';
 
 export type AssetIconProps = Omit<React.HTMLAttributes<HTMLSpanElement>, 'children'> & {
   asset: string;
@@ -11,7 +11,7 @@ export type AssetIconProps = Omit<React.HTMLAttributes<HTMLSpanElement>, 'childr
 export const hasAssetArt = hasCoinArt;
 
 export function AssetIcon({ asset, size = 'md', label, className, ...rest }: AssetIconProps) {
-  const key = asset.trim().toUpperCase();
+  const key = normalizeCoinKey(asset);
   const art = hasCoinArt(asset);
   const named = label ? { role: 'img' as const, 'aria-label': label } : { 'aria-hidden': true as const };
   return (

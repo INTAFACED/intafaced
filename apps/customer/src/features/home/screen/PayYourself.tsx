@@ -32,6 +32,8 @@ import {
   type SourceFigure,
   type PayMove,
   type PayYourselfSummary,
+  type TrackedTimes,
+  trackedTimes,
 } from './pay-yourself';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
 import {
@@ -41,7 +43,7 @@ import {
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime } from './clock';
 import { RefusalReference } from '../../../shared/refusal-reference';
@@ -84,6 +86,7 @@ export default function PayYourself({
   wallet: { data: WalletRead | null };
 }) {
   const { t } = payYourselfCopy.useCopy();
+  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const wallet = useWallet();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
@@ -116,16 +119,19 @@ export default function PayYourself({
     try {
       const drawn = await venueReads.accountSummary(owner);
       if (!drawn.ok) return setRefusal({ title: t('refusedTitle'), body: t('refusedBody', { detail: drawn.message }), code: drawn.code });
-      const { asset, withdrawable } = venueFigures(venueRows, drawn.data.value.asset);
+      const figures = venueFigures(venueRows, drawn.data.value.asset, drawn.data.value.withdrawable);
+      const asset = figures.asset;
       const terms = await account.withdrawalTerms(owner, asset);
       const published = terms.ok ? terms.data.value : null;
       const fee = published && published.fee.known ? published.fee.value : null;
-      const why = payRefusal(value, withdrawable, fee);
+      const why = payRefusal(value, figures.withdrawable, fee, figures.feeTaken);
       if (why === 'amount') return setRefusal({ title: t('amountTitle'), body: t('amountBody') });
       if (why === 'above_withdrawable')
         return setRefusal({
           title: t('aboveTitle'),
-          body: t('aboveBody', { withdrawable: displayAmount(withdrawable) }),
+          body: figures.feeTaken
+            ? t('aboveBody', { withdrawable: displayAmount(figures.withdrawable) })
+            : t('aboveBodyFree', { withdrawable: displayAmount(figures.withdrawable) }),
           code: 'bank.above_withdrawable',
         });
       setAsk({ moveKey, amount: canonicalAmount(value) ?? value, asset, terms: published, phase: 'review' });
@@ -382,8 +388,8 @@ export default function PayYourself({
             <p>
               {t('preparedLine', {
                 amount: displayAmount(m.amount),
-                from: m.windowFrom ? localeDateTime(new Date(m.windowFrom)) : '',
-                to: m.windowTo ? localeDateTime(new Date(m.windowTo)) : '',
+                from: m.windowFrom ? stamp(m.windowFrom, timeZone) : '',
+                to: m.windowTo ? stamp(m.windowTo, timeZone) : '',
               })}
             </p>
             {!ask ? (
@@ -575,19 +581,16 @@ function Tracker({
   account: ReturnType<typeof createVenueAccountApi>;
 }) {
   const { api, userId } = useSession();
-  const [seen, setSeen] = useState<{ pending?: string; done?: string }>({});
+  const [tracked, setTracked] = useState<TrackedTimes | null>(null);
   const withdrawal = usePolled(
     async (signal) => {
       if (!move.venueNonce) return null;
       const read = await account.withdrawal(move.owner ?? owner, move.venueNonce, signal);
       if (read.ok && read.data.value) {
         onVenueRecord(move.venueNonce);
-        const at = read.data.asOf;
-        const state = read.data.value.status;
-        setSeen((before) => ({
-          pending: before.pending ?? read.data.value!.requestedAt ?? at,
-          done: state === 'done' ? (before.done ?? at) : before.done,
-        }));
+        const nonce = move.venueNonce;
+        const value = read.data.value;
+        setTracked((before) => trackedTimes(before, nonce, { asOf: read.data.asOf, status: value.status, requestedAt: value.requestedAt }));
       }
       return read;
     },
@@ -595,6 +598,7 @@ function Tracker({
     READ_EVERY_MS,
   );
   const record: VenueWithdrawal | null = withdrawal.data?.value ?? null;
+  const seen = tracked !== null && tracked.nonce === move.venueNonce ? tracked : null;
   const credit = creditFor(summary.credits, record?.txHash);
   const card = usePolled<{ held: ProcedureOutput<typeof BANK_CARDS_PARTNER_HELD> | null }>(
     async (signal) => {
@@ -631,12 +635,12 @@ function Tracker({
         <dt>{t('trackVenue')}</dt>
         <dd data-track="venue">
           <span data-track-state>{venueState}</span> {displayAmount(move.amount)} USDC{' '}
-          {seen.pending ? (
+          {seen ? (
             <span data-track-pending-at>
               {t('statePending')} <At iso={seen.pending} />
             </span>
           ) : null}{' '}
-          {seen.done ? (
+          {seen?.done ? (
             <span data-track-done-at>
               {t('stateDone')} <At iso={seen.done} />
             </span>

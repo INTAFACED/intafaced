@@ -1,12 +1,13 @@
 import { useState, type ReactNode, type Ref } from 'react';
 import {
   Amount,
+  BentoGrid,
+  BentoTile,
   ChipGroup,
   CostLines,
   DayBars,
   Example,
   Fail,
-  Figures,
   Icon,
   Key,
   Note,
@@ -22,7 +23,7 @@ import {
   Tag,
   TierProgress,
 } from '@intafaced/ui/app';
-import { marketName, num } from '../../data';
+import { marketName, num, venueDoorOff } from '../../data';
 import { dec } from '../../data/decimal';
 import type { Loadable } from '../../data/types';
 import { navigate } from '../../app/location';
@@ -261,24 +262,21 @@ function TierFigures({ account, fees, paid, t }: { account: Account; fees: Venue
   const { rates } = venueRates(account, market, 'perpetual', fees?.value ?? null);
   const ours: Rate = market?.builderFeeBps ?? { known: false };
   return (
-    <Figures
-      items={[
-        { label: t('perpsMaker'), value: <RateText rate={addRates(rates.makerFeeBps, ours)} /> },
-        { label: t('perpsTaker'), value: <RateText rate={addRates(rates.takerFeeBps, ours)} /> },
-        {
-          label: t('paid30', { days: String(PAID_DAYS) }),
-          value: (
-            <span className="app-mask">
-              {paid.state === 'ready'
-                ? `${num.cents(paid.paid.total)} ${paid.asset}`
-                : paid.state === 'none'
-                  ? `${num.cents('0')} ${paid.asset}`
-                  : '—'}
-            </span>
-          ),
-        },
-      ]}
-    />
+    <BentoGrid cols={3}>
+      <BentoTile label={t('perpsMaker')} value={<RateText rate={addRates(rates.makerFeeBps, ours)} />} />
+      <BentoTile label={t('perpsTaker')} value={<RateText rate={addRates(rates.takerFeeBps, ours)} />} />
+      <BentoTile
+        label={t('paid30', { days: String(PAID_DAYS) })}
+        value={
+          paid.state === 'ready'
+            ? `${num.cents(paid.paid.total)} ${paid.asset}`
+            : paid.state === 'none'
+              ? `${num.cents('0')} ${paid.asset}`
+              : '—'
+        }
+        masked
+      />
+    </BentoGrid>
   );
 }
 
@@ -286,7 +284,8 @@ export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePub
   const { t } = feesRoomCopy.useCopy();
   const [chosen, setChosen] = useState<Product>('perpetual');
   const fees = load.status === 'ready' ? load.data : null;
-  const kinds = (['perpetual', 'spot'] as const).filter((kind) => !fees || fees.value.markets.some((m) => m.kind === kind));
+  const off = venueDoorOff(load);
+  const kinds = off ? [] : (['perpetual', 'spot'] as const).filter((kind) => !fees || fees.value.markets.some((m) => m.kind === kind));
   const product = kinds.includes(chosen) ? chosen : (kinds[0] ?? chosen);
   const account = accountOf(tier);
   const loading = load.status === 'loading';
@@ -308,7 +307,12 @@ export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePub
         }
       >
         {loading ? <Skel rows={3} label={t('tierLoading')} /> : null}
-        {!loading && !fees ? (
+        {off ? (
+          <div data-fees="venue-off">
+            <Note name={t('venueOff')} sub={t('costOffSub')} />
+          </div>
+        ) : null}
+        {!loading && !fees && !off ? (
           <div data-fees="venue-unread">
             <Fail name={t('costUnread')} sub={t('costUnreadSub')} action={retryKey(load, t)} />
           </div>
@@ -322,7 +326,8 @@ export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePub
         action={onMarkets ? <PanelLink onPress={onMarkets}>{t('learnMore')}</PanelLink> : undefined}
       >
         {loading ? <Skel rows={4} label={t('tierLoading')} /> : null}
-        {!loading && !fees ? <Fail name={t('scheduleUnread')} sub={t('unreadSub')} action={retryKey(load, t)} /> : null}
+        {off ? <Note name={t('venueOff')} sub={t('scheduleOffSub')} /> : null}
+        {!loading && !fees && !off ? <Fail name={t('scheduleUnread')} sub={t('unreadSub')} action={retryKey(load, t)} /> : null}
         {fees ? <Ladder schedule={fees.value.schedule} account={account} product={product} t={t} /> : null}
       </Panel>
     </div>

@@ -5,10 +5,9 @@ export function useBannerOffset() {
     const apply = () => {
       const banner = document.getElementById('local-test-stack-banner');
       if (banner && !banner.hasAttribute('data-obscures')) banner.setAttribute('data-obscures', 'top');
-      document.documentElement.style.setProperty(
-        '--if-banner-offset',
-        banner ? `${Math.round(banner.getBoundingClientRect().height)}px` : '0px',
-      );
+      const offset = banner ? `${Math.round(banner.getBoundingClientRect().height)}px` : '0px';
+      document.documentElement.style.setProperty('--if-banner-offset', offset);
+      document.documentElement.style.setProperty('--app-banner-offset', offset);
     };
     apply();
     const observer = new MutationObserver(apply);

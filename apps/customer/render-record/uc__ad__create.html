@@ -52,6 +52,13 @@
 </div>
 </header>
 <header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/money" aria-label="Back to Money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Create offer</h1>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
@@ -105,10 +112,14 @@
 <label for="_r_2_">Asset</label>
 <input autocomplete="off" maxlength="16" aria-invalid="false" id="_r_2_" data-slot="input" value="">
 </div>
-<div class="lit-field-control">
-<label for="_r_3_">Fiat currency</label>
-<input maxlength="3" autocomplete="off" aria-invalid="false" id="_r_3_" data-slot="input" value="">
-</div>
+<label class="lt-field">
+<span id="_r_3_-label">Fiat currency</span>
+<select aria-labelledby="_r_3_-label" aria-invalid="false">
+<option value="">Choose a currency</option>
+<option value="IDR">IDR · Indonesian rupiah</option>
+<option value="NGN">NGN · Nigerian naira</option>
+</select>
+</label>
 </div>
 <div class="lt-stack" data-testid="posting-checklist">
 <p class="lt-muted">Pick a fiat currency to see what posting an ad in it needs.</p>
@@ -150,14 +161,31 @@
 </div>
 <div class="lt-stack-tight">
 <span class="lt-label">Payment methods</span>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
+<div class="lt-stack-tight">
+<label class="lt-field">
+<input type="checkbox">
+<span>
+<span lang="und">Bank transfer</span>
+</span>
+</label>
+<label class="lt-field">
+<input type="checkbox">
+<span>
+<span lang="und">DANA</span>
+</span>
+</label>
+<label class="lt-field">
+<input type="checkbox">
+<span>
+<span lang="und">GoPay</span>
+</span>
+</label>
+<label class="lt-field">
+<input type="checkbox">
+<span>
+<span lang="und">OVO</span>
+</span>
+</label>
 </div>
 </div>
 <label class="lt-field">
@@ -214,14 +242,54 @@
 </section>
 <section data-testid="pay-section">
 <h2>Registered payment methods</h2>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<div class="lt-stack">
+<div class="lt-row lt-row-between">
+<span class="lt-stack-tight">
+<span>Bank transfer</span>
+<small class="lt-hint">ID</small>
+</span>
+<span lang="zxx">
+<span class="lt-chip" data-status="unknown">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>enabled</span>
+</span>
 </div>
+<div class="lt-row lt-row-between">
+<span class="lt-stack-tight">
+<span>DANA</span>
+<small class="lt-hint">ID</small>
+</span>
+<span lang="zxx">
+<span class="lt-chip" data-status="unknown">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>enabled</span>
+</span>
+</div>
+<div class="lt-row lt-row-between">
+<span class="lt-stack-tight">
+<span>GoPay</span>
+<small class="lt-hint">ID</small>
+</span>
+<span lang="zxx">
+<span class="lt-chip" data-status="unknown">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>enabled</span>
+</span>
+</div>
+<div class="lt-row lt-row-between">
+<span class="lt-stack-tight">
+<span>OVO</span>
+<small class="lt-hint">ID</small>
+</span>
+<span lang="zxx">
+<span class="lt-chip" data-status="unknown">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>enabled</span>
+</span>
+</div>
+<p class="lt-muted">
+<span lang="en" dir="ltr" data-i18n="pay.surface.recordsWindow">4 shown · up to 200</span>
+</p>
 </div>
 </section>
 </div>

@@ -164,11 +164,11 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   await expect(page.getByTestId('trade-button')).toHaveAttribute('href', '/trade/spot/BTC-USDT');
 
   const strip = page.getByTestId('coin-price-card').getByTestId('coin-stats');
-  expect(await texts(strip.locator('dt'))).toEqual(['24 h high', '24 h low', '24 h volume']);
+  expect(await texts(strip.locator('.app-bento__label'))).toEqual(['24 h high', '24 h low', '24 h volume']);
   await expect(page.getByTestId('stat-high')).toHaveText('68,100.50');
   await expect(page.getByTestId('stat-low')).toHaveText('65,800.25');
   await expect(page.getByTestId('stat-volume')).toHaveText('83.7 mn USDT');
-  expect((await box(strip.locator('dl'))).y).toBeLessThan((await box(page.getByTestId('chart-area'))).y);
+  expect((await box(strip.locator('.app-bento'))).y).toBeLessThan((await box(page.getByTestId('chart-area'))).y);
 
   const position = page.getByTestId('your-coin');
   await expect(position.getByTestId('coin-h2')).toHaveText('Your positionLong 5×');
@@ -322,7 +322,7 @@ test('scrubbing the chart writes the hovered price into the header, leaving rest
   const scrubbed = await scrub.locator('[role="img"]').getAttribute('aria-label');
   expect(scrubbed).toMatch(/^[\d,]+\.\d{2} USDT$/);
   expect(scrubbed).not.toBe('67,812.40 USDT');
-  await expect(page.getByTestId('change')).toContainText(/\d{1,2} \w{3}, \d{2}:\d{2}/);
+  await expect(page.getByTestId('change')).toContainText(/(?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2}/);
   await expect(page.getByTestId('change')).not.toContainText('past 24 h');
   await page.waitForTimeout(150);
   await shot(page, 'simple-scrubbing');
@@ -401,7 +401,7 @@ test('the keys are the drawn keys, the desk follows the quote, and the day comes
   await pickQuote(page, 'USDC');
   await expect(desk).toHaveAttribute('href', '/trade/spot/BTC-USDC');
   const keys = await box(desk);
-  expect((await box(page.getByTestId('coin-stats').locator('dl'))).y).toBeGreaterThan(keys.y + keys.height - 1);
+  expect((await box(page.getByTestId('coin-stats').locator('.app-bento'))).y).toBeGreaterThan(keys.y + keys.height - 1);
 });
 
 test('USDT: counted at 1 USD, no chart, no range pills, no keys', async ({ page }) => {
@@ -485,7 +485,7 @@ test('a market younger than a day: the change says since when, the stats say the
 }) => {
   const api = await mock(page, {}, { history: 'young', young: true });
   await open(page);
-  await expect(page.getByTestId('change')).toContainText(/Since \d{1,2} \w{3}, \d{2}:\d{2}/);
+  await expect(page.getByTestId('change')).toContainText(/Since (Today|Yesterday), \d{2}:\d{2}/);
   await page.getByTestId('coin-ranges').locator('button', { hasText: '1Y' }).click();
   await expect(page.getByTestId('coin-chart').locator('[data-chart]').first()).toBeAttached();
   expect(await page.getByTestId('chart-empty').count()).toBe(0);
@@ -499,7 +499,7 @@ test('a market younger than a day: the change says since when, the stats say the
       asked.some((call) => call.timeframe === timeframe && call.limit === limit),
       `${timeframe}x${limit}`,
     ).toBe(true);
-  await expect(page.getByTestId('change')).toContainText(/Since \d{1,2} \w{3}, \d{2}:\d{2}/);
+  await expect(page.getByTestId('change')).toContainText(/Since (Today|Yesterday), \d{2}:\d{2}/);
   await page.getByTestId('coin-details-open').click();
   await expect(page.getByTestId('stat-young')).toContainText('This market is less than a day old, so these figures start at');
   await shot(page, 'young-market');

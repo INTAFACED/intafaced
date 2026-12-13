@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseSiweMessage } from 'viem/siwe';
@@ -23,6 +23,14 @@ import {
   walletSanctionsFromSetting,
   type VenueConnectionDeps,
 } from './connection.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const CHAIN_ID = 84532;
 const ORIGIN = 'http://127.0.0.1:3210';
@@ -238,7 +246,7 @@ function signedIn(userId: string, region = 'DE') {
     scopes: ['protocol:read'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal);
   return edge({
     headers: {

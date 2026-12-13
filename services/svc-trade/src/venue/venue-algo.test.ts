@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex, type TypedDataDefinition } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -17,6 +17,14 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
 import { VenueAlgoOrders, triggerReached, venueAlgoKey } from './venue-algo.js';
 import { TradeError } from '../spot/types.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-11111111a156';
@@ -27,7 +35,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue algo')));
 const owner = wallet.address.toLowerCase();
@@ -146,10 +154,10 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
       slippageCapBps: 500,
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     } as never);
     freeze = new MemoryFreezeRead();
-    clock = Date.now();
+    clock = TEST_NOW_MS;
     const now = () => new Date(clock);
     spot = new VenueSpotConditionals({
       door,
@@ -394,7 +402,7 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
         approverId: 'TEST fixture approval',
         executorId: 'TEST fixture',
         reason: 'TEST fixture routing stop',
-        recordedAt: new Date(),
+        recordedAt: new Date(TEST_NOW_MS),
       }),
     ).toBe('written');
   }

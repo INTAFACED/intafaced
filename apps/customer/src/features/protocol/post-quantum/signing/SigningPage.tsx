@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { localeDateTime } from '@intafaced/i18n/display';
 import { Icon, Key, Lines, Origin, Panel, PFoot, PLine, Row, Rows } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import { approvalDigest, approvalOf, expiryOf, signedReturnLink, signerOf, type PqApproval, type PqSigner } from '../pq-approval';
 import { addressApprovalDigest, addressApprovalOf, type PqAddressApproval } from '../pq-address-approval';
 import { passkeyApprovalDigest, passkeyApprovalOf, type PqPasskeyApproval } from '../pq-passkey-approval';
@@ -11,6 +10,8 @@ import { postQuantumCopy, waitText } from '../post-quantum-copy';
 import { Addr, PressKey, RefusalWords, UsdcFigure } from '../pq-parts';
 import { appLink, returnLink, visitOf } from '../signing-link';
 import { makePqPasskey, signWithPqPasskey, type PasskeyFailure } from './pq-passkey';
+import { usePreferences } from '../../../../shared/preferences';
+import { stamp } from '../../../../shared/time';
 
 type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
 
@@ -137,6 +138,7 @@ interface Shown {
 
 function ApprovalSigning({ visit, approval }: { visit: string; approval: PqApproval }) {
   const { t } = postQuantumCopy.useCopy();
+  const { timeZone } = usePreferences();
   const until = expiryOf(approval.name);
   return (
     <PqSigning
@@ -148,11 +150,11 @@ function ApprovalSigning({ visit, approval }: { visit: string; approval: PqAppro
       what={t('approveWhat')}
       lines={[
         { label: t('tradingKey'), field: 'key', value: approval.key, mono: true },
-        { label: t('keyUntil'), field: 'until', value: until === null ? '' : localeDateTime(new Date(until)) },
+        { label: t('keyUntil'), field: 'until', value: until === null ? '' : stamp(until, timeZone) },
         { label: t('address'), field: 'account', value: approval.account, mono: true },
         { label: t('network'), field: 'chain', value: String(approval.chainId) },
         { label: t('approvalNumber'), field: 'nonce', value: approval.nonce },
-        { label: t('approvalUntil'), field: 'deadline', value: localeDateTime(new Date(Number(approval.deadline) * 1000)) },
+        { label: t('approvalUntil'), field: 'deadline', value: stamp(Number(approval.deadline) * 1000, timeZone) },
       ]}
     />
   );
@@ -160,6 +162,7 @@ function ApprovalSigning({ visit, approval }: { visit: string; approval: PqAppro
 
 function AddressSigning({ visit, approval }: { visit: string; approval: PqAddressApproval }) {
   const { t } = postQuantumCopy.useCopy();
+  const { timeZone } = usePreferences();
   const adding = approval.action === 'add';
   return (
     <PqSigning
@@ -175,7 +178,7 @@ function AddressSigning({ visit, approval }: { visit: string; approval: PqAddres
         { label: t('address'), field: 'account', value: approval.account, mono: true },
         { label: t('network'), field: 'chain', value: String(approval.chainId) },
         { label: t('approvalNumber'), field: 'nonce', value: approval.nonce },
-        { label: t('approvalUntil'), field: 'deadline', value: localeDateTime(new Date(Number(approval.deadline) * 1000)) },
+        { label: t('approvalUntil'), field: 'deadline', value: stamp(Number(approval.deadline) * 1000, timeZone) },
       ]}
     />
   );
@@ -183,6 +186,7 @@ function AddressSigning({ visit, approval }: { visit: string; approval: PqAddres
 
 function WithdrawSigning({ visit, approval }: { visit: string; approval: PqWithdrawApproval }) {
   const { t } = postQuantumCopy.useCopy();
+  const { timeZone } = usePreferences();
   const usdc = (figure: string) => (approval.test ? `TEST ${figure} USDC` : `${figure} USDC`);
   const evm = approval.from === 'evm';
   return (
@@ -201,7 +205,7 @@ function WithdrawSigning({ visit, approval }: { visit: string; approval: PqWithd
         { label: t('address'), field: 'account', value: approval.account, mono: true },
         { label: t('network'), field: 'chain', value: String(approval.chainId) },
         { label: t('approvalNumber'), field: 'nonce', value: approval.nonce },
-        { label: t('approvalUntil'), field: 'deadline', value: localeDateTime(new Date(Number(approval.deadline) * 1000)) },
+        { label: t('approvalUntil'), field: 'deadline', value: stamp(Number(approval.deadline) * 1000, timeZone) },
       ]}
     />
   );
@@ -209,6 +213,7 @@ function WithdrawSigning({ visit, approval }: { visit: string; approval: PqWithd
 
 function EvmMoveSigning({ visit, approval }: { visit: string; approval: PqEvmMoveApproval }) {
   const { t } = postQuantumCopy.useCopy();
+  const { timeZone } = usePreferences();
   return (
     <PqSigning
       visit={visit}
@@ -223,7 +228,7 @@ function EvmMoveSigning({ visit, approval }: { visit: string; approval: PqEvmMov
         { label: t('evmTitle'), field: 'to', value: approval.account, mono: true },
         { label: t('network'), field: 'chain', value: String(approval.chainId) },
         { label: t('approvalNumber'), field: 'nonce', value: approval.nonce },
-        { label: t('approvalUntil'), field: 'deadline', value: localeDateTime(new Date(Number(approval.deadline) * 1000)) },
+        { label: t('approvalUntil'), field: 'deadline', value: stamp(Number(approval.deadline) * 1000, timeZone) },
       ]}
     />
   );
@@ -231,6 +236,7 @@ function EvmMoveSigning({ visit, approval }: { visit: string; approval: PqEvmMov
 
 function PasskeySigning({ visit, approval }: { visit: string; approval: PqPasskeyApproval }) {
   const { t } = postQuantumCopy.useCopy();
+  const { timeZone } = usePreferences();
   return (
     <PqSigning
       visit={visit}
@@ -250,7 +256,7 @@ function PasskeySigning({ visit, approval }: { visit: string; approval: PqPasske
         { label: t('address'), field: 'account', value: approval.account, mono: true },
         { label: t('network'), field: 'chain', value: String(approval.chainId) },
         { label: t('approvalNumber'), field: 'nonce', value: approval.nonce },
-        { label: t('approvalUntil'), field: 'deadline', value: localeDateTime(new Date(Number(approval.deadline) * 1000)) },
+        { label: t('approvalUntil'), field: 'deadline', value: stamp(Number(approval.deadline) * 1000, timeZone) },
       ]}
     />
   );

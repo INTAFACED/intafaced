@@ -155,6 +155,7 @@ async function signAndSend(intent, actionKey) {
 }
 
 const bestAsk = async (symbol) => (await testVenue('/book', { symbol, depth: 1 })).body.value.asks[0];
+const venueWithdrawable = async (owner) => (await venueRecord(owner, '/account-summary')).value.withdrawable;
 const positionOf = async (owner, symbol) => (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === symbol) ?? null;
 const since = () => new Date(Date.now() - 6 * 3_600_000).toISOString();
 const closingFills = async (owner) => (await venueRecord(owner, '/fills', { since: since() })).value.filter((f) => f.realisedPnl !== null);
@@ -325,7 +326,9 @@ test(`${J} #1 opens Home: Spendable now is the partner balance, the venue's with
   await expect(spendable.getByRole('heading', { name: 'Spendable now', exact: true })).toBeVisible();
   // Each part: its own source's figure, named, with that source's time.
   const venue = await venueBalance(owner, 'USDC');
-  const expected = { partner: PARTNER_USDC, venue: venue.free, wallet: '100' };
+  const withdrawable = await venueWithdrawable(owner);
+  expect(toUnits(withdrawable) < toUnits(venue.free), 'the venue keeps its fee out of what it lets leave').toBe(true);
+  const expected = { partner: PARTNER_USDC, venue: withdrawable, wallet: '100' };
   const names = {
     partner: `At ${PARTNER_BANK}`,
     venue: `Withdrawable on ${(await venueInfo()).displayName}`,
@@ -341,7 +344,7 @@ test(`${J} #1 opens Home: Spendable now is the partner balance, the venue's with
     await expect(row.locator('[data-part-source]')).toContainText(`${sources[id]}, as of`);
     await expect(row.locator('[data-part-source] time')).toHaveAttribute('dateTime', /^\d{4}-\d\d-\d\dT/);
   }
-  const total = fromUnits(toUnits(PARTNER_USDC) + toUnits(venue.free) + toUnits('100'));
+  const total = fromUnits(toUnits(PARTNER_USDC) + toUnits(withdrawable) + toUnits('100'));
   await expect
     .poll(async () => sameDecimal((await page.getByTestId('spendable-total').innerText()).replace(/,/g, '').replace(' USD', ''), total))
     .toBe(true);
@@ -507,7 +510,7 @@ test(`${J} #5 asks for more than the venue reports withdrawable: refused naming 
   test.setTimeout(180_000);
   const { owner } = state();
   const wallet = await openHome(page);
-  const free = (await venueBalance(owner, 'USDC')).free;
+  const free = await venueWithdrawable(owner);
   const before = (await bankGet('payYourself.summary')).moves.length;
   await expect(part(page, 'venue').locator('[data-part-amount]')).toBeVisible({ timeout: 30_000 });
   await page
@@ -530,7 +533,7 @@ test(`${J} #5 asks for more than the venue reports withdrawable: refused naming 
   await page.waitForTimeout(1_500);
   expect(wallet.requests.length).toBe(signed);
   expect((await bankGet('payYourself.summary')).moves.length).toBe(before);
-  expect((await venueBalance(owner, 'USDC')).free).toBe(free);
+  expect(await venueWithdrawable(owner)).toBe(free);
 });
 
 test(`${J} #6 the partner's answer is held (TEST switch): "On its way", with where the money was as the last source reported; not counted in Spendable now`, async ({
@@ -544,7 +547,7 @@ test(`${J} #6 the partner's answer is held (TEST switch): "On its way", with whe
     await expect.poll(async () => (await part(page, id).locator('[data-part-amount]').count()) > 0, { timeout: 30_000 }).toBe(true);
   }
   await expect(page.getByTestId('spendable-total')).toHaveText(/^[0-9,]+(?:\.[0-9]+)? USD$/, { timeout: 30_000 });
-  const venueBefore = (await venueBalance(owner, 'USDC')).free;
+  const venueBefore = await venueWithdrawable(owner);
   const terms = (await testVenue('/withdrawal-terms', { asset: 'USDC' })).body.value;
   expect(terms.fee.known, 'the TEST venue publishes its withdrawal fee').toBe(true);
   const venueFee = terms.fee.value;
@@ -570,7 +573,7 @@ test(`${J} #6 the partner's answer is held (TEST switch): "On its way", with whe
     await expect(review(page, 'amount')).toHaveText('10 USDC');
     await approveAndSign(page, wallet);
     await expect(track(page, 'venue').locator('[data-track-state]')).toHaveText('Done', { timeout: 60_000 });
-    const venueAfter = (await venueBalance(owner, 'USDC')).free;
+    const venueAfter = await venueWithdrawable(owner);
     expect(fromUnits(toUnits(venueBefore) - toUnits(venueAfter))).toBe(fromUnits(toUnits('10') + toUnits(venueFee)));
     // Past its confirmations: only the partner's held answer keeps it from the balance.
     const required = (await bankGet('payYourself.summary')).payIn.confirmations;

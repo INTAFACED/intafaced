@@ -1,12 +1,13 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { SUPPORT_KB_SEARCH_CLICK } from '@intafaced/contracts/support-customer-procedures';
-import { ChipGroup, DeadEnd, Figures, HelpSearch, Icon, Key, Panel, PhoneHead, Row, Rows } from '@intafaced/ui/app';
+import { BentoGrid, BentoTile, ChipGroup, DeadEnd, HelpSearch, Icon, Key, Panel, PhoneHead, Row, Rows } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-wayin.css';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useTimeout } from '../../../shared/outside';
+import { utcDay } from '../../../shared/time';
 import { useSession } from '../../session';
 import { FailureNote, LearnPart, Waiting } from '../../more';
 import { helpCentreSwitchedOff, useHelpCentre } from '../help-centre';
@@ -289,17 +290,15 @@ export function HelpBrowse({ topic }: { topic?: (reads: HelpReads) => ReactNode 
     void api.call(SUPPORT_KB_SEARCH_CLICK, {
       articleId: id,
       query,
-      clientRequestId: `kb-click:${new Date().toISOString().slice(0, 10)}:${id}:${query.toLocaleLowerCase()}`.slice(0, QUERY_MAX),
+      clientRequestId: `kb-click:${utcDay(Date.now())}:${id}:${query.toLocaleLowerCase()}`.slice(0, QUERY_MAX),
     });
   };
   const figures = (
-    <Figures
-      items={[
-        { label: t('publishedAnswers'), value: !off && read.status === 'ready' ? answers.length : '—' },
-        { label: t('myRequests'), value: requests.openCount === null ? '—' : t('openCount', { count: requests.openCount }) },
-        { label: t('status'), value: status.word },
-      ]}
-    />
+    <BentoGrid cols={3}>
+      <BentoTile label={t('publishedAnswers')} value={!off && read.status === 'ready' ? String(answers.length) : '\u2014'} />
+      <BentoTile label={t('myRequests')} value={requests.openCount === null ? '\u2014' : t('openCount', { count: requests.openCount })} />
+      <BentoTile label={t('status')} value={status.word} />
+    </BentoGrid>
   );
   const chips = CHIPS[person ?? 'funded'];
   const head = (

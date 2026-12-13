@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
 import { withdrawalChainOf } from '@intafaced/venue-contracts';
 import { TestSessionProvider } from '../../session';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const APP_CHAIN = 84532;
@@ -43,7 +44,6 @@ vi.mock('../../protocol', async (actual) => ({
   useWallet: () => ({ sign }),
   usePolled: () => ({ data: payYourself, failure: null, reload: () => undefined }),
 }));
-vi.mock('../venue/VenueKit', () => ({ useVenueActions: () => ({ run }) }));
 vi.mock('../../money', () => ({
   StepUpConfirm: () => {
     stepUp();
@@ -78,9 +78,11 @@ afterEach(() => {
 function review(venue: { id: string | undefined; name: string; withdrawalChainId: number | null }, amount: string) {
   act(() =>
     root.render(
-      <TestSessionProvider value={{ api: { call: vi.fn() }, userId: 'TEST-user' }}>
-        <MoveOut owner={OWNER} venue={venue} summary={summary as never} partner="TEST partner" onMoved={() => undefined} />
-      </TestSessionProvider>,
+      <TestVenueProvider actions={{ run }}>
+        <TestSessionProvider value={{ api: { call: vi.fn() }, userId: 'TEST-user' }}>
+          <MoveOut owner={OWNER} venue={venue} summary={summary as never} partner="TEST partner" onMoved={() => undefined} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   const input = host.querySelector('input[name="move-out-amount"]') as HTMLInputElement;

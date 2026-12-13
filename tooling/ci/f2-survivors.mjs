@@ -11,6 +11,7 @@ const NAME = 'F2 survivors';
 const DIR = 'apps/customer/tests/real-app/';
 const PLANTS = 'tooling/ci/f2-plants.json';
 const WAIT_MIN = 90;
+const POLL_MS = 15e3;
 
 export function steps(src, file) {
   const J = /^const J = '([^']+)'/m.exec(src)?.[1] ?? /^(J-[a-z][a-z-]*?-\d+)/.exec(file)?.[1];
@@ -102,10 +103,13 @@ function journeyFiles(ref, step) {
     .filter((f) => step in steps(show(ref, DIR + f) ?? '', f));
 }
 
-function dispatch(repo, name, sha, files) {
-  git(...auth(), 'push', '-q', '--no-verify', 'origin', `${sha}:refs/heads/${name}`);
-  gh('workflow', 'run', 'real-app-journeys.yml', '-R', repo, '--ref', name, '-f', `journeys=${files.join(' ')}`);
-  return { name, sha, files, since: Date.now() };
+function dispatchAll(repo, items) {
+  if (!items.length) return [];
+  git(...auth(), 'push', '-q', '--no-verify', 'origin', ...items.map((x) => `${x.sha}:refs/heads/${x.name}`));
+  return items.map((x) => {
+    gh('workflow', 'run', 'real-app-journeys.yml', '-R', repo, '--ref', x.name, '-f', `journeys=${x.files.join(' ')}`);
+    return { name: x.name, sha: x.sha, files: x.files, since: Date.now() };
+  });
 }
 
 async function finish(repo, runs) {
@@ -135,7 +139,7 @@ async function finish(repo, runs) {
       r.done = true;
     }
     if (runs.every((r) => r.done) || Date.now() > end) return;
-    await new Promise((ok) => setTimeout(ok, 60e3));
+    await new Promise((ok) => setTimeout(ok, POLL_MS));
   }
 }
 
@@ -180,6 +184,7 @@ async function main(argv) {
   git('fetch', '--no-tags', '-q', 'origin', ...new Set(changed.values()));
   clean(pr, head, 'leftover replay');
   const replays = [];
+  const headQueue = [];
   for (const [step, sha] of changed) {
     const on = plantOn(head, sha);
     const where = journeyFiles(head, step);
@@ -187,19 +192,32 @@ async function main(argv) {
       console.log(
         `${step}: not replayed (${on ? 'no journey file holds its test' : `plant ${sha.slice(0, 10)} does not apply on this head`})`,
       );
-    else replays.push({ step, sha, head: dispatch(repo, branch(pr, head, step, 'head'), on, where) });
+    else {
+      const entry = { step, sha, head: null };
+      replays.push(entry);
+      headQueue.push({ entry, name: branch(pr, head, step, 'head'), sha: on, files: where });
+    }
   }
+  const headRuns = dispatchAll(repo, headQueue);
+  headQueue.forEach((q, idx) => {
+    q.entry.head = headRuns[idx];
+  });
   await finish(
     repo,
     replays.map((r) => r.head),
   );
   for (const r of replays) Object.assign(r, verdict(r.step, r.head.report));
   const suspects = replays.filter((r) => r.state === 'survived');
+  const baseQueue = [];
   for (const r of suspects) {
     const on = plantOn(base, r.sha);
     const where = journeyFiles(base, r.step);
-    if (on && where.length) r.base = dispatch(repo, branch(pr, head, r.step, 'base'), on, where);
+    if (on && where.length) baseQueue.push({ entry: r, name: branch(pr, head, r.step, 'base'), sha: on, files: where });
   }
+  const baseRuns = dispatchAll(repo, baseQueue);
+  baseQueue.forEach((q, idx) => {
+    q.entry.base = baseRuns[idx];
+  });
   await finish(repo, suspects.map((r) => r.base).filter(Boolean));
   for (const r of suspects) {
     const v = r.base ? verdict(r.step, r.base.report) : { state: 'unread' };

@@ -166,6 +166,25 @@ const CrewRow = z.object({
 
 type MentorMatchRow = z.infer<typeof MentorMatchRow>;
 
+const inlineSchema1 = z.object({ capacity: z.number() }).array();
+const inlineSchema2 = z.object({ user_id: z.string() }).array();
+const inlineSchema3 = z.object({ user_id: z.string(), profile: StoredProfile }).array();
+const inlineSchema4 = z.object({ name: z.string(), season: z.number() }).array();
+const inlineSchema5 = z.object({ crew_id: z.string(), user_id: z.string(), role: crewRoleSchema, joined_at: z.date() }).array();
+const inlineSchema6 = z.object({ user_id: z.string(), role: crewRoleSchema, joined_at: z.date() }).array();
+const inlineSchema7 = z
+  .object({
+    id: z.string(),
+    candidates: z.array(z.object({ crewId: z.string(), size: z.number() })),
+    scores: z.record(z.string(), z.number()),
+    placed_crew_id: z.string().nullable(),
+    ts: z.date(),
+  })
+  .array();
+const inlineSchema8 = z.object({ revoked_at: z.date().nullable() }).array();
+const inlineSchema9 = z.object({ share_id: z.string(), first_opened: z.date(), last_opened: z.date(), open_count: z.number() }).array();
+const inlineSchema10 = z.object({ count: z.number(), role: crewRoleSchema.nullable() }).array();
+
 export class BlueprintService implements BlueprintContract {
   private readonly crewCapacity: number | undefined;
   private readonly mentorShortlistSize: number | undefined;
@@ -370,14 +389,11 @@ export class BlueprintService implements BlueprintContract {
   }
 
   private async insertMembership(tx: Queryable, crewId: string, userId: string, role: CrewRole): Promise<void> {
-    const crews = z
-      .object({ capacity: z.number() })
-      .array()
-      .parse(
-        await tx`
+    const crews = inlineSchema1.parse(
+      await tx`
       SELECT capacity FROM blueprint.crews WHERE id = ${crewId} FOR UPDATE
     `,
-      );
+    );
     const crew = crews[0];
     if (!crew) throw new BlueprintError(`Crew ${crewId} does not exist`, 'blueprint.crew_not_found');
 
@@ -388,14 +404,11 @@ export class BlueprintService implements BlueprintContract {
     );
     const size = counted[0]?.count ?? 0;
 
-    const mine = z
-      .object({ user_id: z.string() })
-      .array()
-      .parse(
-        await tx`
+    const mine = inlineSchema2.parse(
+      await tx`
       SELECT user_id FROM blueprint.crew_members WHERE crew_id = ${crewId} AND user_id = ${userId}
     `,
-      );
+    );
     if (mine[0]) return;
 
     if (size >= crew.capacity) {
@@ -480,17 +493,14 @@ export class BlueprintService implements BlueprintContract {
   }
 
   private async writeMentorShortlist(tx: Queryable, studentId: string, profile: BlueprintProfile): Promise<MentorMatch[]> {
-    const rows = z
-      .object({ user_id: z.string(), profile: StoredProfile })
-      .array()
-      .parse(
-        await tx`
+    const rows = inlineSchema3.parse(
+      await tx`
       SELECT user_id, profile
         FROM blueprint.blueprints
        WHERE mentor_available = true AND user_id <> ${studentId}
        ORDER BY user_id
     `,
-      );
+    );
 
     const candidates: MentorCandidate[] = rows.map((r) => ({ userId: r.user_id, profile: r.profile }));
     const shortlist = shortlistMentors(studentId, profile, candidates, publishedMentorShortlistSize(this.mentorShortlistSize));
@@ -711,17 +721,14 @@ export class BlueprintService implements BlueprintContract {
 
   private async renderCard(blueprint: BlueprintRecord, size: CardSize, sql?: Sql): Promise<CardRender> {
     const db = sql ?? this.sql;
-    const placed = z
-      .object({ name: z.string(), season: z.number() })
-      .array()
-      .parse(
-        await db`
+    const placed = inlineSchema4.parse(
+      await db`
       SELECT c.name, c.season
         FROM blueprint.crew_members m
         JOIN blueprint.crews c ON c.id = m.crew_id
        WHERE m.user_id = ${blueprint.userId}
     `,
-      );
+    );
     const crew = placed[0] ?? null;
 
     const svg = composeCard({ profile: blueprint.profile, crewName: crew?.name ?? null, season: crew?.season ?? null }, size);
@@ -751,14 +758,11 @@ export class BlueprintService implements BlueprintContract {
     return withBlueprintSpan('blueprint.export', { stage: 'export', userId: input.userId }, async () => {
       const blueprint = await this.get(input);
 
-      const memberships = z
-        .object({ crew_id: z.string(), user_id: z.string(), role: crewRoleSchema, joined_at: z.date() })
-        .array()
-        .parse(
-          await this.sql`
+      const memberships = inlineSchema5.parse(
+        await this.sql`
         SELECT crew_id, user_id, role, joined_at FROM blueprint.crew_members WHERE user_id = ${input.userId}
       `,
-        );
+      );
       const membership = memberships[0] ?? null;
 
       const crews = membership
@@ -772,34 +776,22 @@ export class BlueprintService implements BlueprintContract {
       const crew = crews[0] ?? null;
 
       const crewmates = membership
-        ? z
-            .object({ user_id: z.string(), role: crewRoleSchema, joined_at: z.date() })
-            .array()
-            .parse(
-              await this.sql`
+        ? inlineSchema6.parse(
+            await this.sql`
             SELECT user_id, role, joined_at
               FROM blueprint.crew_members
              WHERE crew_id = ${membership.crew_id} AND user_id <> ${input.userId}
              ORDER BY user_id
           `,
-            )
+          )
         : [];
 
-      const runs = z
-        .object({
-          id: z.string(),
-          candidates: z.array(z.object({ crewId: z.string(), size: z.number() })),
-          scores: z.record(z.string(), z.number()),
-          placed_crew_id: z.string().nullable(),
-          ts: z.date(),
-        })
-        .array()
-        .parse(
-          await this.sql`
+      const runs = inlineSchema7.parse(
+        await this.sql`
         SELECT id, candidates, scores, placed_crew_id, ts
           FROM blueprint.match_runs WHERE user_id = ${input.userId} ORDER BY ts ASC
       `,
-        );
+      );
 
       const asStudent = MentorMatchRow.array().parse(
         await this.sql`
@@ -1045,17 +1037,14 @@ export class BlueprintService implements BlueprintContract {
         }
       }
 
-      const again = z
-        .object({ revoked_at: z.date().nullable() })
-        .array()
-        .parse(
-          await tx`
+      const again = inlineSchema8.parse(
+        await tx`
         SELECT revoked_at
           FROM blueprint.card_shares
          WHERE id = ${share.id}
          FOR UPDATE
       `,
-        );
+      );
       if (!again[0] || again[0].revoked_at !== null) throw new BlueprintError(CARD_NOT_FOUND, 'blueprint.not_found');
 
       if (viewerId === share.owner_user_id && render.raster.status === 'rendered' && share.size === 'portrait') {
@@ -1086,17 +1075,14 @@ export class BlueprintService implements BlueprintContract {
   }
 
   private async opensForExport(userId: string): Promise<BlueprintExport['cardsOpened']> {
-    const rows = z
-      .object({ share_id: z.string(), first_opened: z.date(), last_opened: z.date(), open_count: z.number() })
-      .array()
-      .parse(
-        await this.sql`
+    const rows = inlineSchema9.parse(
+      await this.sql`
       SELECT share_id, first_opened, last_opened, open_count
         FROM blueprint.card_opens
        WHERE viewer_user_id = ${userId}
        ORDER BY last_opened DESC, share_id
     `,
-      );
+    );
     return rows.map((row) => ({
       shareId: row.share_id,
       firstOpened: row.first_opened.toISOString(),
@@ -1187,15 +1173,12 @@ export class BlueprintService implements BlueprintContract {
       { idempotencyKey: `blueprint.created:${blueprint.id}` },
     );
 
-    const sized = z
-      .object({ count: z.number(), role: crewRoleSchema.nullable() })
-      .array()
-      .parse(
-        await this.sql`
+    const sized = inlineSchema10.parse(
+      await this.sql`
       SELECT (SELECT COUNT(*)::int FROM blueprint.crew_members WHERE crew_id = ${placement.crewId}) AS count,
              (SELECT role FROM blueprint.crew_members WHERE crew_id = ${placement.crewId} AND user_id = ${userId}) AS role
     `,
-      );
+    );
     const row = sized[0];
     if (!row?.role) return;
 

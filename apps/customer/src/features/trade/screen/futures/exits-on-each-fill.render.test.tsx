@@ -7,6 +7,7 @@ import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -49,31 +50,6 @@ vi.mock('../../risk/daily-loss-source', async (original) => ({
   useDailyLoss: () => ({ status: 'empty' }),
   useCoolDown: () => ({ status: 'empty' }),
   useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key.startsWith('entry-exits:')) return { data: { exits: held.exits }, failure: null, reload: vi.fn() };
-    if (key.startsWith('protection-agent:')) return { data: { approved: held.approved }, failure: null, reload: vi.fn() };
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list')
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
-      return {
-        data: {
-          asOf: ASOF,
-          value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
-          slippageCapBps: { known: true, value: '50' },
-        },
-        failure: null,
-        reload: vi.fn(),
-      };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
 }));
 
 vi.mock('../../venue/VenueKit', async (original) => {
@@ -209,9 +185,34 @@ function render(status: VenueUp = STATUS) {
   const mounted = root;
   act(() =>
     mounted.render(
-      <TestSessionProvider value={{ api: {}, userId: null }}>
-        <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
-      </TestSessionProvider>,
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (key.startsWith('entry-exits:')) return { data: { exits: held.exits }, failure: null, reload: vi.fn() };
+          if (key.startsWith('protection-agent:')) return { data: { approved: held.approved }, failure: null, reload: vi.fn() };
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list')
+            return {
+              data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
+            return {
+              data: {
+                asOf: ASOF,
+                value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
+                slippageCapBps: { known: true, value: '50' },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 }

@@ -139,6 +139,17 @@ const empty: WalletApi = {
 const Context = createContext<WalletApi>(empty);
 export const useWallet = (): WalletApi => useContext(Context);
 
+export function TestWalletProvider({
+  value = {},
+  children,
+}: {
+  value?: Partial<WalletApi> | Record<string, unknown>;
+  children: ReactNode;
+}) {
+  const merged: WalletApi = Object.assign({}, empty, value);
+  return <Context.Provider value={merged}>{children}</Context.Provider>;
+}
+
 export function WalletGate({ children }: { children: ReactNode }) {
   const { status } = useWallet();
   const { language } = usePreferences();

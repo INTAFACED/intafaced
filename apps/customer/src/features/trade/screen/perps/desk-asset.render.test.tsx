@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
 import { DeskAsset } from './DeskAsset';
 import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,24 +21,11 @@ vi.mock('../../../../data', async (original) => ({
   useVenueDays: () => reads.days,
   useVenueYear: () => reads.year,
 }));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    best.reads.push(key);
-    return key === 'best:BTC-PERP' && best.value
-      ? { data: { asOf: '2026-12-04T00:00:00Z', value: { symbol: 'BTC-PERP', ...best.value } }, failure: null, reload: vi.fn() }
-      : { data: null, failure: null, reload: vi.fn() };
-  },
-}));
 const facts = vi.hoisted(() => ({
   answer: null as unknown,
   headlines: null as unknown,
   optionsVolume: null as unknown,
   asked: [] as unknown[],
-}));
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => ({}),
 }));
 
 const BTC: VenueMarket = {
@@ -80,22 +68,32 @@ describe("the asset panel's figures say what they are (#12978)", () => {
   const render = (market: VenueMarket = BTC) =>
     act(() =>
       root.render(
-        <TestSessionProvider
-          value={{
-            api: {
-              call: (record: { name: string }, input: unknown) => {
-                facts.asked.push([record.name, input]);
-                if (record.name === 'trade.facts.headlines')
-                  return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
-                if (record.name === 'trade.facts.optionsVolume')
-                  return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
-                return Promise.resolve(facts.answer);
-              },
-            },
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            best.reads.push(key);
+            return key === 'best:BTC-PERP' && best.value
+              ? { data: { asOf: '2026-12-04T00:00:00Z', value: { symbol: 'BTC-PERP', ...best.value } }, failure: null, reload: vi.fn() }
+              : { data: null, failure: null, reload: vi.fn() };
           }}
+          api={{}}
         >
-          <DeskAsset test={false} market={market} toTicket={vi.fn()} />
-        </TestSessionProvider>,
+          <TestSessionProvider
+            value={{
+              api: {
+                call: (record: { name: string }, input: unknown) => {
+                  facts.asked.push([record.name, input]);
+                  if (record.name === 'trade.facts.headlines')
+                    return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
+                  if (record.name === 'trade.facts.optionsVolume')
+                    return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
+                  return Promise.resolve(facts.answer);
+                },
+              },
+            }}
+          >
+            <DeskAsset test={false} market={market} toTicket={vi.fn()} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
   const press = (name: string) =>
@@ -159,22 +157,32 @@ describe("the asset panel's Fundamentals: the coin's market cap, supply and desc
     root = createRoot(host);
     act(() =>
       root.render(
-        <TestSessionProvider
-          value={{
-            api: {
-              call: (record: { name: string }, input: unknown) => {
-                facts.asked.push([record.name, input]);
-                if (record.name === 'trade.facts.headlines')
-                  return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
-                if (record.name === 'trade.facts.optionsVolume')
-                  return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
-                return Promise.resolve(facts.answer);
-              },
-            },
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            best.reads.push(key);
+            return key === 'best:BTC-PERP' && best.value
+              ? { data: { asOf: '2026-12-04T00:00:00Z', value: { symbol: 'BTC-PERP', ...best.value } }, failure: null, reload: vi.fn() }
+              : { data: null, failure: null, reload: vi.fn() };
           }}
+          api={{}}
         >
-          <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
-        </TestSessionProvider>,
+          <TestSessionProvider
+            value={{
+              api: {
+                call: (record: { name: string }, input: unknown) => {
+                  facts.asked.push([record.name, input]);
+                  if (record.name === 'trade.facts.headlines')
+                    return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
+                  if (record.name === 'trade.facts.optionsVolume')
+                    return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
+                  return Promise.resolve(facts.answer);
+                },
+              },
+            }}
+          >
+            <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
     press('Fundamentals');
@@ -186,22 +194,32 @@ describe("the asset panel's Fundamentals: the coin's market cap, supply and desc
   it("has the redesign's three summary tabs in its order, then the contract and who is trading", () => {
     act(() =>
       root.render(
-        <TestSessionProvider
-          value={{
-            api: {
-              call: (record: { name: string }, input: unknown) => {
-                facts.asked.push([record.name, input]);
-                if (record.name === 'trade.facts.headlines')
-                  return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
-                if (record.name === 'trade.facts.optionsVolume')
-                  return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
-                return Promise.resolve(facts.answer);
-              },
-            },
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            best.reads.push(key);
+            return key === 'best:BTC-PERP' && best.value
+              ? { data: { asOf: '2026-12-04T00:00:00Z', value: { symbol: 'BTC-PERP', ...best.value } }, failure: null, reload: vi.fn() }
+              : { data: null, failure: null, reload: vi.fn() };
           }}
+          api={{}}
         >
-          <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
-        </TestSessionProvider>,
+          <TestSessionProvider
+            value={{
+              api: {
+                call: (record: { name: string }, input: unknown) => {
+                  facts.asked.push([record.name, input]);
+                  if (record.name === 'trade.facts.headlines')
+                    return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
+                  if (record.name === 'trade.facts.optionsVolume')
+                    return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
+                  return Promise.resolve(facts.answer);
+                },
+              },
+            }}
+          >
+            <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
     expect([...host.querySelectorAll('.scan-tab')].map((b) => b.textContent)).toEqual([
@@ -276,22 +294,32 @@ describe("the asset panel's Recent headlines: the latest headlines naming the co
     root = createRoot(host);
     act(() =>
       root.render(
-        <TestSessionProvider
-          value={{
-            api: {
-              call: (record: { name: string }, input: unknown) => {
-                facts.asked.push([record.name, input]);
-                if (record.name === 'trade.facts.headlines')
-                  return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
-                if (record.name === 'trade.facts.optionsVolume')
-                  return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
-                return Promise.resolve(facts.answer);
-              },
-            },
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            best.reads.push(key);
+            return key === 'best:BTC-PERP' && best.value
+              ? { data: { asOf: '2026-12-04T00:00:00Z', value: { symbol: 'BTC-PERP', ...best.value } }, failure: null, reload: vi.fn() }
+              : { data: null, failure: null, reload: vi.fn() };
           }}
+          api={{}}
         >
-          <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
-        </TestSessionProvider>,
+          <TestSessionProvider
+            value={{
+              api: {
+                call: (record: { name: string }, input: unknown) => {
+                  facts.asked.push([record.name, input]);
+                  if (record.name === 'trade.facts.headlines')
+                    return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
+                  if (record.name === 'trade.facts.optionsVolume')
+                    return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
+                  return Promise.resolve(facts.answer);
+                },
+              },
+            }}
+          >
+            <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
     await act(async () => {
@@ -385,22 +413,32 @@ describe("the asset panel's Options today: the coin's option contracts traded in
     root = createRoot(host);
     act(() =>
       root.render(
-        <TestSessionProvider
-          value={{
-            api: {
-              call: (record: { name: string }, input: unknown) => {
-                facts.asked.push([record.name, input]);
-                if (record.name === 'trade.facts.headlines')
-                  return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
-                if (record.name === 'trade.facts.optionsVolume')
-                  return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
-                return Promise.resolve(facts.answer);
-              },
-            },
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            best.reads.push(key);
+            return key === 'best:BTC-PERP' && best.value
+              ? { data: { asOf: '2026-12-04T00:00:00Z', value: { symbol: 'BTC-PERP', ...best.value } }, failure: null, reload: vi.fn() }
+              : { data: null, failure: null, reload: vi.fn() };
           }}
+          api={{}}
         >
-          <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
-        </TestSessionProvider>,
+          <TestSessionProvider
+            value={{
+              api: {
+                call: (record: { name: string }, input: unknown) => {
+                  facts.asked.push([record.name, input]);
+                  if (record.name === 'trade.facts.headlines')
+                    return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
+                  if (record.name === 'trade.facts.optionsVolume')
+                    return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
+                  return Promise.resolve(facts.answer);
+                },
+              },
+            }}
+          >
+            <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
     await act(async () => {

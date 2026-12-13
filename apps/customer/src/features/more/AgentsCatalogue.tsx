@@ -25,12 +25,12 @@ import { agentsHomeCopy } from './agents-room/agents-home-copy';
 import { DetailSheet, rateLines } from './agents-room/AgentSheets';
 import { downloadCsv, toCsv } from './depth-csv';
 import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { RAW_CODE } from '../../shared/failure-words';
 import type { UiLocale } from '../../shared/i18n';
 import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedures';
 import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from '@intafaced/contracts/agents-agent-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type CatalogueKind = Exclude<AgentKind, 'staff'> | 'all';
 const BEHIND_SEARCH = new Set(['merchant', 'launch', 'growth', 'risk-compliance']);
@@ -379,7 +379,7 @@ export function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: 
   const { Copy, t } = agentsCatalogueCopy.useCopy();
   const preferences = usePreferences();
   const [exported, setExported] = useState<'done' | 'fail' | 'none' | null>(null);
-  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
+  const when = (at: string) => stamp(at, preferences.timeZone);
   return (
     <Panel title={t('mineTitle')}>
       <PLine>

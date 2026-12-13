@@ -7,6 +7,7 @@ import type { ChartHost } from '../../../charts';
 import { ChartSession, sessionBars } from './ChartSession';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,10 +27,6 @@ const alert = (id: string, symbol: string, targetPrice: string, status = 'active
 });
 const ITEMS = [alert('a', 'BTC-PERP', '61000'), alert('b', 'ETH-PERP', '3100'), alert('c', 'BTC-PERP', '62000', 'fired')];
 const call = vi.fn();
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: () => ({ data: { items: ITEMS }, failure: null, reload: vi.fn() }),
-}));
 
 const MARKET = { symbol: 'BTC-PERP', quoteAsset: 'USDC', tickSize: '0.1' } as VenueMarket;
 let box: HTMLDivElement;
@@ -82,9 +79,11 @@ it('draws this market’s open alerts while Show alerts is on; off takes the lin
   const draw = (levels: boolean) =>
     act(() =>
       root.render(
-        <TestSessionProvider value={{ api: { call }, userId: 'u-1' }}>
-          <DeskChartAlerts host={host} market={MARKET} levels={levels} />
-        </TestSessionProvider>,
+        <TestVenueProvider read={() => ({ data: { items: ITEMS }, failure: null, reload: vi.fn() })}>
+          <TestSessionProvider value={{ api: { call }, userId: 'u-1' }}>
+            <DeskChartAlerts host={host} market={MARKET} levels={levels} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
   const handles = () => [...box.querySelectorAll<HTMLElement>('[data-testid="chart-alert-line"]')].map((el) => el.dataset.price);
@@ -111,9 +110,11 @@ it('highlights the session the venue publishes: the newest candle, and while shu
   const session = { ...shut, homeMarket: 'TEST home exchange' } as Parameters<typeof ChartSession>[0]['session'];
   act(() =>
     root.render(
-      <TestSessionProvider value={{ api: { call }, userId: 'u-1' }}>
-        <ChartSession host={host} session={session} newestMs={at} stepMs={hour / 4} />
-      </TestSessionProvider>,
+      <TestVenueProvider read={() => ({ data: { items: ITEMS }, failure: null, reload: vi.fn() })}>
+        <TestSessionProvider value={{ api: { call }, userId: 'u-1' }}>
+          <ChartSession host={host} session={session} newestMs={at} stepMs={hour / 4} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   expect(primitives).toHaveLength(1);

@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { currentReturnLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
@@ -13,7 +13,8 @@ import { readApiKeyRecords, type ApiKeyReadWindow, type ApiKeyRecord } from './a
 import { copy } from './copy';
 import { ApiKeyRevocation, useApiKeyRevocation } from './ApiKeyRevocation';
 import { canReviewApiKeyRevoke } from './api-key-revoke-contract';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp, stampLanguage } from '../../shared/time';
 
 type Lease = Readonly<{
   api: ApiClient;
@@ -32,10 +33,7 @@ type View =
 export function ApiKeyRecords() {
   const { api, userId: owner, session } = useSession();
   const { t, Copy, requestedLocale, languageFor } = copy.useCopy();
-  const dateTime = useMemo(() => {
-    const formatter = dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale);
-    return { formatter, language: formatter.resolvedOptions().locale };
-  }, [requestedLocale]);
+  const { timeZone } = usePreferences();
   const heading = useId();
   const [limit, setLimit] = useState<ApiKeyReadWindow>(50);
   const [view, setView] = useState<View>({ status: 'idle' });
@@ -253,8 +251,8 @@ export function ApiKeyRecords() {
                           <Copy k="api.records.last.used" />
                         </dt>
                         <dd>
-                          <time dateTime={record.lastUsedAt} lang={dateTime.language} dir="auto">
-                            {dateTime.formatter.format(new Date(record.lastUsedAt))} UTC
+                          <time dateTime={record.lastUsedAt} lang={stampLanguage()} dir="auto">
+                            {stamp(record.lastUsedAt, timeZone)}
                           </time>
                         </dd>
                       </>

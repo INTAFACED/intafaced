@@ -70,7 +70,7 @@ import { ChangeInValueCard, ValueOverTimeCard, useValueTime } from './ValueOverT
 import { PERP_WINDOW_DAYS, plusKnown, plusPerps, type PerpBook, type PerpClosed, type PerpOpen } from '../pnl-perps';
 import { useVenuePerps } from '../pnl-perps-source';
 import { useMoneyPortfolio } from '../portfolio-source';
-import { stamp } from '../../../../shared/time';
+import { stamp, utcDay } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
@@ -201,7 +201,7 @@ function useChoiceSaver(copy: Copy): { save: Save; busy: boolean; message: strin
   return { save, busy, message };
 }
 
-const utcToday = () => new Date().toISOString().slice(0, 10);
+const utcToday = () => utcDay(Date.now());
 
 function usd(value: string | null, copy: Copy, signed = false): string {
   return value === null ? copy.t('Not known') : signed ? num.moneyChange(value) : num.money(value);
@@ -287,7 +287,7 @@ function ResultHero({
   const figure = figures === null ? null : view === 'last' ? figures.last.figure : figures[view];
   const trade = figures === null ? null : figures.last.trade;
   return (
-    <section data-testid="money-card" className="app-panel app-heropanel app-pnlhero" aria-label={t('Result view')}>
+    <section data-testid="money-card" className="app-panel app-heropanel app-heropanel--open app-pnlhero" aria-label={t('Result view')}>
       <div className="app-balance">
         <div data-testid="money-card__head" className="app-balance__label">
           <h2 className="app-label">{t('Result view')}</h2>

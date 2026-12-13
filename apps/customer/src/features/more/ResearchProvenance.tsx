@@ -1,19 +1,12 @@
 import { Text } from '@intafaced/ui/lit';
 import type { ResearchProvenance as Provenance } from '@intafaced/contracts/agents-research';
 import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { Details } from './catalogue-parts';
 import { researchProvenanceCopy } from './research-provenance-copy';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 function observed(at: string, preferences: ReturnType<typeof usePreferences>) {
-  return dateTimeFormatter(
-    {
-      dateStyle: 'medium',
-      timeStyle: 'medium',
-      ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-    },
-    preferences.language,
-  ).format(new Date(at));
+  return stamp(at, preferences.timeZone, Date.now(), true);
 }
 
 export function ResearchReply({ text, provenance }: { text: string; provenance: Provenance }) {

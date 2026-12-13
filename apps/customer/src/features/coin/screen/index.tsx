@@ -52,7 +52,7 @@ export default function CoinScreen({ params }: ScreenProps) {
     return (
       <Room asset={asset}>
         <Col span={8}>
-          <section className="app-panel app-heropanel coin-hero" data-testid="coin-markets-failed">
+          <section className="app-panel app-heropanel app-heropanel--open coin-hero" data-testid="coin-markets-failed">
             <div className="app-balance">
               <HeadOnly asset={asset} />
             </div>
@@ -100,7 +100,7 @@ function PageSkeleton({ asset }: { asset: string }) {
     <div aria-busy="true" data-testid="coin-loading">
       <Room asset={asset}>
         <Col span={8}>
-          <section className="app-panel app-heropanel coin-hero" data-region="chart">
+          <section className="app-panel app-heropanel app-heropanel--open coin-hero" data-region="chart">
             <div className="app-balance">
               <HeadOnly asset={asset} />
               <Skel rows={1} label={t('Last trade price')} />

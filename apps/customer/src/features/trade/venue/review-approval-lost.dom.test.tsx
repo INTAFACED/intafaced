@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderIntent, VenuePreview, VenueUp } from '../venue-api';
 import type { ActionResult, VenueAccount } from './VenueKit';
+import { TestVenueProvider } from './venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -93,7 +94,6 @@ const venue = {
   }),
 };
 const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: `0xsig${wallet.sign.mock.calls.length}` })) };
-vi.mock('./venue-words', async (actual) => ({ ...(await actual<typeof import('./venue-words')>()), useVenueApi: () => venue }));
 const connect = async () => ({ ok: true });
 vi.mock('../../protocol', async (actual) => ({
   ...(await actual<typeof import('../../protocol')>()),
@@ -146,7 +146,13 @@ beforeEach(async () => {
   venue.prepare.mockClear();
   venue.submit.mockClear();
   wallet.sign.mockClear();
-  await act(async () => root.render(<Desk />));
+  await act(async () =>
+    root.render(
+      <TestVenueProvider api={venue}>
+        <Desk />
+      </TestVenueProvider>,
+    ),
+  );
 });
 afterEach(() => {
   act(() => root.unmount());

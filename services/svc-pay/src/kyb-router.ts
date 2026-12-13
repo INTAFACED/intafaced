@@ -146,6 +146,78 @@ function toTrpcError(err: unknown): unknown {
   return err;
 }
 
+const inlineSchema1 = z.object({
+  merchantId: z.string().guid(),
+  kybRef: z.string().trim().min(1).max(128),
+  reason: z.string().trim().min(3).max(500).optional(),
+});
+const inlineSchema2 = z.object({
+  changed: z.boolean(),
+  kybStatus: kybStatusSchema,
+  kybRef: z.string(),
+  event: kybEventView.nullable(),
+});
+const inlineSchema3 = z.object({ merchantId: z.string().guid() });
+const inlineSchema4 = z.object({
+  merchantId: z.string().guid(),
+  decision: z.enum(['approved', 'rejected']),
+  reason: z.string().trim().min(3).max(500),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema5 = z.object({
+  changed: z.boolean(),
+  kybStatus: kybStatusSchema,
+  event: kybEventView.nullable(),
+  confirmOperatorId: z.string(),
+});
+const inlineSchema6 = z.object({
+  merchantId: z.string().guid(),
+  limit: z.number().int().min(1).max(200).optional(),
+});
+const inlineSchema7 = z.array(kybEventView);
+const inlineSchema8 = z.object({ merchantId: z.string().guid() });
+const inlineSchema9 = z.object({
+  kybStatus: kybStatusSchema,
+  kybRef: z.string().nullable(),
+  mode: z.enum(['gateway', 'psp', 'payfac']),
+});
+const inlineSchema10 = z.object({
+  merchantId: z.string().guid(),
+  feeBps: z.number().int().min(0).max(MAX_FEE_BPS),
+  reason: z.string().trim().min(3).max(500),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema11 = z.object({
+  changed: z.boolean(),
+  feeBps: z.number().int(),
+  event: pricingEventView.nullable(),
+  confirmOperatorId: z.string(),
+});
+const inlineSchema12 = z.object({
+  merchantId: z.string().guid(),
+  limit: z.number().int().min(1).max(200).optional(),
+});
+const inlineSchema13 = z.array(pricingEventView);
+const inlineSchema14 = z.object({
+  merchantId: z.string().guid(),
+  reason: z.string().trim().min(3).max(500),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema15 = z.object({
+  mode: z.literal('psp'),
+  feeBps: z.number().int(),
+  changed: z.boolean(),
+  reason: z.string(),
+  actorId: z.string(),
+  confirmOperatorId: z.string(),
+});
+
 export function createKybPspRouter(
   kyb: KybService,
   psp: PspModeService,
@@ -401,21 +473,8 @@ export function createKybPspRouter(
       }),
 
       submit: scopedProcedure('pay:onboard', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            kybRef: z.string().trim().min(1).max(128),
-            reason: z.string().trim().min(3).max(500).optional(),
-          }),
-        )
-        .output(
-          z.object({
-            changed: z.boolean(),
-            kybStatus: kybStatusSchema,
-            kybRef: z.string(),
-            event: kybEventView.nullable(),
-          }),
-        )
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             await assertMerchantOwnership(merchants, ctx.principal.userId, input.merchantId);
@@ -434,7 +493,7 @@ export function createKybPspRouter(
         ),
 
       decisionBinding: scopedProcedure('admin:compliance', { module: 'pay' })
-        .input(z.object({ merchantId: z.string().guid() }))
+        .input(inlineSchema3)
         .output(kybDecisionBindingSchema)
         .query(({ ctx, input }) =>
           wrap(async () => {
@@ -446,24 +505,8 @@ export function createKybPspRouter(
         ),
 
       decide: scopedProcedure('admin:compliance', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            decision: z.enum(['approved', 'rejected']),
-            reason: z.string().trim().min(3).max(500),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            changed: z.boolean(),
-            kybStatus: kybStatusSchema,
-            event: kybEventView.nullable(),
-            confirmOperatorId: z.string(),
-          }),
-        )
+        .input(inlineSchema4)
+        .output(inlineSchema5)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             requireMfa(ctx.principal);
@@ -501,13 +544,8 @@ export function createKybPspRouter(
         ),
 
       history: scopedProcedure('admin:read', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            limit: z.number().int().min(1).max(200).optional(),
-          }),
-        )
-        .output(z.array(kybEventView))
+        .input(inlineSchema6)
+        .output(inlineSchema7)
         .query(({ input }) =>
           wrap(async () =>
             (await kyb.history(input.merchantId, input.limit)).map((e) => ({
@@ -518,37 +556,15 @@ export function createKybPspRouter(
         ),
 
       current: scopedProcedure('admin:read', { module: 'pay' })
-        .input(z.object({ merchantId: z.string().guid() }))
-        .output(
-          z.object({
-            kybStatus: kybStatusSchema,
-            kybRef: z.string().nullable(),
-            mode: z.enum(['gateway', 'psp', 'payfac']),
-          }),
-        )
+        .input(inlineSchema8)
+        .output(inlineSchema9)
         .query(({ input }) => wrap(() => kyb.currentStatus(input.merchantId))),
     }),
 
     psp: router({
       setPricing: scopedProcedure('admin:write', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            feeBps: z.number().int().min(0).max(MAX_FEE_BPS),
-            reason: z.string().trim().min(3).max(500),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            changed: z.boolean(),
-            feeBps: z.number().int(),
-            event: pricingEventView.nullable(),
-            confirmOperatorId: z.string(),
-          }),
-        )
+        .input(inlineSchema10)
+        .output(inlineSchema11)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             requireMfa(ctx.principal);
@@ -574,13 +590,8 @@ export function createKybPspRouter(
         ),
 
       pricingHistory: scopedProcedure('admin:read', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            limit: z.number().int().min(1).max(200).optional(),
-          }),
-        )
-        .output(z.array(pricingEventView))
+        .input(inlineSchema12)
+        .output(inlineSchema13)
         .query(({ input }) =>
           wrap(async () =>
             (await psp.pricingHistory(input.merchantId, input.limit)).map((e) => ({
@@ -591,25 +602,8 @@ export function createKybPspRouter(
         ),
 
       enableMode: scopedProcedure('admin:write', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            reason: z.string().trim().min(3).max(500),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            mode: z.literal('psp'),
-            feeBps: z.number().int(),
-            changed: z.boolean(),
-            reason: z.string(),
-            actorId: z.string(),
-            confirmOperatorId: z.string(),
-          }),
-        )
+        .input(inlineSchema14)
+        .output(inlineSchema15)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             requireMfa(ctx.principal);

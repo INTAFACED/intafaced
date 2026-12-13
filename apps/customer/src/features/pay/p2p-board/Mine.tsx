@@ -15,7 +15,7 @@ export function P2PMine({ pay, userId }: { pay: PersonalPayApi; userId: string |
           <P2PTabs look="app" current="/uc/ad" />
         </Col>
         <Col span={12} stack="col">
-          <P2POffers pay={pay} userId={userId} mine />
+          <P2POffers pay={pay} userId={userId} />
         </Col>
       </Grid>
     </AppScope>

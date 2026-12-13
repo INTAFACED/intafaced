@@ -6,11 +6,11 @@ import { useBankRecord } from '../components';
 import type { cardSchema } from '../contracts';
 import { Panel, ResourceView } from '../bank-settings/parts';
 import { cardFeedCopy } from '../card-feed-copy';
-import { localeDate } from '@intafaced/i18n/display';
+import { dayDate } from '../../../shared/time';
 
 type CardRecord = z.infer<typeof cardSchema>;
 
-const dateOf = (iso: string) => localeDate(new Date(iso), { year: 'numeric', month: 'short', day: 'numeric' });
+const dateOf = (iso: string) => dayDate(iso);
 
 export function CardRecurringPanel({ card }: { card: CardRecord }) {
   const { t } = cardFeedCopy.useCopy();

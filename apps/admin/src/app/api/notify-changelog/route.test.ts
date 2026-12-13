@@ -1,6 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { GET, POST } from './route';
 import { founderCookie, sealFounderSession, type FounderSession } from '../../../lib/founder-session';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const ORIGINAL_ENV = { ...process.env };
 const ORIGIN = 'https://admin.example';
@@ -8,7 +16,7 @@ const EDGE = 'http://edge:4000';
 const KEY = Buffer.alloc(32, 4);
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const NOTICE_ID = '33333333-3333-4333-8333-333333333333';
-const NOW = new Date();
+const NOW = new Date(TEST_NOW_MS);
 const URL_ = `${ORIGIN}/api/notify-changelog`;
 
 function configure() {

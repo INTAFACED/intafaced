@@ -33,7 +33,7 @@ import {
 import { boxColours } from '../../../../shared/box-colours';
 import { tickClearance } from '../../../charts';
 import { viewKeys } from '../../../charts';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { clockTime, dayDate, monthShort, stamp, yearOf, type Zone as ShownZone } from '../../../../shared/time';
 
 type SeriesApi = ChartSeries;
 interface CrosshairParam {
@@ -169,17 +169,18 @@ interface Zone {
   language: string;
   timeZone: string | undefined;
 }
-const stamp = (seconds: number, zone: Zone, options: Intl.DateTimeFormatOptions) =>
-  dateTimeFormatter({ ...options, ...(zone.timeZone ? { timeZone: zone.timeZone } : {}) }, zone.language).format(seconds * 1000);
+const shownZoneOf = (timeZone: string | undefined): ShownZone =>
+  timeZone === 'UTC' ? 'UTC' : timeZone === 'Etc/GMT-8' ? 'UTC+8' : 'device';
 
-export const axisTime = (seconds: number, zone: Zone): string =>
-  stamp(seconds, zone, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export const axisTime = (seconds: number, zone: Zone): string => stamp(seconds * 1000, shownZoneOf(zone.timeZone));
 
 export function tickMark(seconds: number, kind: number, zone: Zone): string {
-  if (kind === 0) return stamp(seconds, zone, { year: 'numeric' });
-  if (kind === 1) return stamp(seconds, zone, { month: 'short' });
-  if (kind === 2) return stamp(seconds, zone, { day: 'numeric' });
-  return stamp(seconds, zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const at = seconds * 1000;
+  const shown = shownZoneOf(zone.timeZone);
+  if (kind === 0) return yearOf(at, shown);
+  if (kind === 1) return monthShort(at, shown);
+  if (kind === 2) return dayDate(at, shown);
+  return clockTime(at, shown, { bare: true });
 }
 
 export function PriceChart({
@@ -223,21 +224,7 @@ export function PriceChart({
   const [hover, setHover] = useState<number | null>(null);
   const [viewKey] = useState(() => viewKeys((run) => void requestAnimationFrame(run)));
 
-  const formatTime = useMemo(
-    () => (seconds: number) =>
-      dateTimeFormatter(
-        {
-          day: 'numeric',
-          month: 'short',
-          hour: '2-digit',
-          minute: '2-digit',
-          hourCycle: 'h23',
-          ...(timeZone ? { timeZone } : {}),
-        },
-        language === 'en' ? 'en-GB' : language,
-      ).format(seconds * 1000),
-    [language, timeZone],
-  );
+  const formatTime = (seconds: number) => stamp(seconds * 1000, shownZoneOf(timeZone));
   const zone = useRef({ language, timeZone });
   zone.current = { language, timeZone };
   const opening = useRef({ bare, opensAt });

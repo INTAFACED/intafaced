@@ -56,12 +56,14 @@ export function PageHead({
   phoneTitle = title,
   words,
   aside,
+  tag,
   lede,
 }: {
   title: ReactNode;
   phoneTitle?: ReactNode;
   words?: ReactNode;
   aside?: ReactNode;
+  tag?: ReactNode;
   lede?: ReactNode;
 }) {
   return (
@@ -71,6 +73,7 @@ export function PageHead({
         <h1 className="app-title">{title}</h1>
         {words !== undefined && <span className="app-label app-t2">{words}</span>}
         {aside !== undefined && <span className="app-label app-t3">{aside}</span>}
+        {tag}
       </div>
       {lede !== undefined && <Lede>{lede}</Lede>}
     </>

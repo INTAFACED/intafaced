@@ -1,6 +1,6 @@
 /*
- * The way in and help family's parts (project-state design/new-look/app-2026-12-11/system/app/parts-wayin.css, #15110):
- * Help and its answers. Built only from --app- tokens, like parts.css; load after it and parts-shared.css (fields, notes and links are there). A raw number is a layout fact.
+ * The way in and help family's parts (Pure Direction B, project-state decision PR 4911): Help and its answers.
+ * Built only from --app- tokens, like parts.css; load after it and parts-shared.css. A raw number is a layout fact.
  */
 
 /* ── a screen's columns: one on a phone; eight and four of twelve on a laptop ── */
@@ -598,12 +598,6 @@
   font-weight: var(--app-w-label);
   color: var(--app-text-1);
 }
-.app-reqhead__help {
-  margin: 0;
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
-  color: var(--app-text-2);
-}
 .app-thread {
   list-style: none;
   margin: 0;
@@ -618,12 +612,27 @@
   max-inline-size: 88%;
 }
 .app-msg__who {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
   color: var(--app-text-2);
 }
 .app-msg__who b {
   font-weight: var(--app-w-body);
+  color: var(--app-text-1);
+}
+.app-msg__av {
+  inline-size: var(--app-step-mark);
+  block-size: var(--app-step-mark);
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--app-r-round);
+  background: var(--app-e2);
+  box-shadow: var(--app-hair-inset-rim);
+  font-weight: var(--app-w-strong);
   color: var(--app-text-1);
 }
 .app-msg__bubble {
@@ -641,9 +650,146 @@
   justify-self: end;
   justify-items: end;
 }
+.app-msg__bubble p {
+  margin: 0;
+}
+.app-msg__bubble p + p {
+  margin-block-start: var(--app-sp-2);
+}
 .app-msg--me .app-msg__bubble {
   background: var(--app-e1);
   box-shadow: var(--app-e-sunk);
+}
+/* a file sent or about to be sent: its clip, its name, and its size or where its check stands */
+.app-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+}
+.app-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  max-inline-size: 100%;
+  min-block-size: var(--app-key-h);
+  padding: 0 var(--app-sp-3);
+  border: 0;
+  border-radius: var(--app-r-field);
+  background: var(--app-e1);
+  box-shadow: var(--app-hair-inset-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-1);
+  text-align: start;
+}
+.app-file > * {
+  flex: none;
+}
+.app-file > .app-file__name {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+button.app-file {
+  cursor: pointer;
+}
+button.app-file:hover {
+  background: var(--app-row-hover);
+}
+/* the money record a request is about, as the venue has it now */
+.app-linked {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-1);
+  padding: var(--app-sp-2) var(--app-sp-3);
+  border-radius: var(--app-r-field);
+  box-shadow: var(--app-hair-inset);
+}
+.app-linked__lead {
+  flex: none;
+  display: grid;
+}
+[data-room='support-request'] .app-panel > .app-lines {
+  border-block-start: 0;
+}
+[data-room='support-request'] [data-status] {
+  display: contents;
+}
+.app-linked__main {
+  flex: 1;
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--app-sp-1);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-linked__name {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-1);
+}
+.app-rate {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-rate__name {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-rate .app-chips {
+  gap: var(--app-sp-2);
+}
+.app-rate .app-chip {
+  text-align: center;
+  min-inline-size: var(--app-hit);
+}
+.app-rate .app-chip[aria-pressed='false'] {
+  background: var(--app-e1);
+  box-shadow: var(--app-e2-depth);
+  color: var(--app-text-1);
+}
+/* a status word that opens what is known about the request */
+.app-statuskey {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.app-statuskey::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(50% - var(--app-hit) / 2);
+  block-size: var(--app-hit);
+}
+.app-statuskey:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.app-iconkey[aria-disabled='true'] {
+  color: var(--app-text-3);
+  cursor: not-allowed;
+}
+.app-reads {
+  margin: 0;
+}
+.app-reads .app-lines {
+  margin-inline: calc(var(--app-pad) * -1);
 }
 .app-sysline {
   display: flex;
@@ -665,6 +811,7 @@
   gap: var(--app-sp-2);
   padding: var(--app-sp-3) var(--app-pad) var(--app-pad);
   border-block-start: var(--app-hairline) solid var(--app-line);
+  background: color-mix(in srgb, var(--app-e2) 35%, var(--app-e1));
 }
 .app-composer p {
   margin: 0;
@@ -675,16 +822,17 @@
 .app-composer__bar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--app-sp-2);
-  justify-content: flex-end;
+}
+.app-composer__bar > .app-key:last-child {
+  margin-inline-start: auto;
 }
 .app-composer__bar > p {
   flex: 1;
-  min-inline-size: 16ch;
+  min-inline-size: 0;
 }
 .app-composer textarea {
-  resize: vertical;
+  resize: none;
 }
 @media (min-width: 1024px) {
   .app-reqhead {
@@ -696,36 +844,12 @@
   .app-composer {
     padding: var(--app-sp-3) var(--app-sp-5) var(--app-sp-4);
   }
+  .app-rate {
+    padding: var(--app-pad) var(--app-sp-5);
+  }
   .app-msg {
     max-inline-size: 72%;
   }
-}
-
-/* ── a request's side actions: close, rate, attach, each with its reason line ── */
-.app-reqacts {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--app-sp-4);
-}
-.app-reqacts > li,
-.app-reqfiles {
-  display: grid;
-  gap: var(--app-sp-2);
-  justify-items: start;
-}
-.app-reqacts > li > .app-field,
-.app-reqacts > li > .app-fields {
-  justify-self: stretch;
-}
-.app-reqfiles ul {
-  margin: 0;
-  padding-inline-start: var(--app-sp-5);
-  display: grid;
-  gap: var(--app-sp-1);
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
 }
 
 /* ── the way in: the system's sheet in the browser's modal dialog (way-in.html) ── */
@@ -751,7 +875,7 @@ dialog.app-sheet.app-wi::backdrop {
    otherwise run on under the sheet as a dark strip */
 body:has(dialog.app-sheet.app-wi[open]) > #root {
   position: fixed;
-  inset: var(--if-banner-offset, 0px) 0 0 0;
+  inset: var(--app-banner-offset, 0px) 0 0 0;
 }
 .app-wi .app-sheet__head > .app-key--quiet:first-child {
   margin-inline-start: calc(var(--app-sp-2) * -1);

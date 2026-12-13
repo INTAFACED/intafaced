@@ -68,7 +68,7 @@ const messages = {
   'Change 24h': '24 hours ago',
   'Change 7d': '7 days ago',
   'Change 30d': '30 days ago',
-  'Holdings change table': 'What you held on {from} and on {to}',
+  'Holdings change table': 'What you held, {from} and {to}',
   'Change then': 'Then',
   'Change now': 'Now',
   'Change amount': 'Rose or fell',

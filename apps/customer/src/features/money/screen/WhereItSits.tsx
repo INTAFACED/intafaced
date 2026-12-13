@@ -15,11 +15,11 @@ import {
   QuickActions,
   Row,
   Rows,
+  Sheet,
   Split,
   Tag,
   type SplitPart,
 } from '@intafaced/ui/app';
-import { Sheet } from '@intafaced/ui/lit/templates';
 import { PartnerHolds, PartnerSend, usePartnerWithdrawable } from '..';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { mul } from '@intafaced/money-math';
@@ -57,7 +57,7 @@ import { NO_FILTERS } from './activity-filter';
 import { WhereSide, type DepositsRead } from './WhereSide';
 import { useFocusStep } from '../../../shared/focus-step';
 import type { MoneyPart, MovePart } from './money-part';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../../shared/Stamp';
 import { AppFrame } from './activity-app';
 import { MoveMoneySheet, type MoveStart } from '../move/MoveMoneySheet';
 
@@ -122,20 +122,18 @@ function Sources({
       ) : (
         <BeforeWallet t={t} onWithdraw={openWithdraw} onMove={setMoving} />
       )}
-      <Sheet
-        open={withdrawOpen}
-        title={t('Partner withdraw')}
-        onClose={closeWithdraw}
-        closeLabel={t('Partner withdraw close')}
-        testId="partner-withdraw-sheet"
-      >
-        {withdrawOpen ? (
-          <>
-            <PartnerHolds />
-            <PartnerSend />
-          </>
-        ) : null}
-      </Sheet>
+      {withdrawOpen ? (
+        <Sheet
+          title={t('Partner withdraw')}
+          onClose={closeWithdraw}
+          closeLabel={t('Partner withdraw close')}
+          testId="partner-withdraw-sheet"
+          test={false}
+        >
+          <PartnerHolds />
+          <PartnerSend />
+        </Sheet>
+      ) : null}
       {moving ? <MoveMoneySheet start={moving} at={onLeaveMove ? moveAt : undefined} onClose={closeMove} /> : null}
     </div>
   );
@@ -202,7 +200,7 @@ function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) => void; 
         </Key>
       </div>
       <OnlyOn on="laptop">
-        <QuickActions actions={actions} lime="deposit" />
+        <QuickActions bare actions={actions} lime="deposit" />
       </OnlyOn>
     </div>
   );
@@ -1173,7 +1171,7 @@ function VenueSource({
                     {num.exact(p.equity)}
                   </td>
                   <td data-cell="ends" data-label={t('Lock-up ends')} data-value={p.lockUpEndsAt}>
-                    {localeDateTime(new Date(p.lockUpEndsAt))}
+                    <Stamp at={p.lockUpEndsAt} />
                   </td>
                   <ValueCells
                     valued={valued}

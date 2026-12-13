@@ -258,6 +258,23 @@ test('seal: the required jobs a classification needs', () => {
     sealNeeded({ ...none, toolingTests: true, gatesReused: true }, { ...ok, 'tooling-tests': 'skipped' }).length === 0,
     'reused gates skip tooling-tests on main',
   );
+  const targeted = { ...none, targetedTests: true };
+  assert(sealNeeded({ ...targeted, targetedInline: true }, ok).length === 0, 'targeted tests that passed in the Affected tests job');
+  assert(sealNeeded(targeted, { ...ok, 'tests-targeted': 'success' }).length === 0, 'targeted tests that passed in their own job');
+  assert(sealNeeded(targeted, { ...ok, 'tests-targeted': 'skipped' }).length === 1, 'targeted tests that ran nowhere');
+  assert(sealNeeded(targeted, ok).length === 1, 'targeted tests with no job and no inline pass');
+  assert(
+    sealNeeded({ ...targeted, targetedInline: true }, { ...ok, 'tests-targeted': 'failure' }).length === 1,
+    'a targeted test job that ran red stays red',
+  );
+  const tooling = { ...none, toolingTargeted: true, toolingSkipped: true };
+  assert(sealNeeded({ ...tooling, toolingInline: true }, ok).length === 0, 'targeted tooling tests that passed in the Affected tests job');
+  assert(sealNeeded(tooling, ok).length === 1, 'targeted tooling tests that did not pass');
+  assert(sealNeeded(tooling, { ...ok, 'tooling-targeted': 'success' }).length === 0, 'targeted tooling tests that passed in their own job');
+  assert(
+    sealNeeded({ ...tooling, toolingInline: true }, { ...ok, 'tooling-targeted': 'failure' }).length === 1,
+    'a targeted tooling job that ran red stays red',
+  );
 });
 
 test('reachesLook: a change a Customer room or the kit draws, or the gate itself (#9325)', () => {

@@ -95,3 +95,13 @@ describe("the portal on the desk's kit (#13328)", () => {
     expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].filter(([, href]) => !/^\/[a-z]/.test(href!))).toEqual([]);
   });
 });
+
+describe('the API reference on a phone (#15774)', () => {
+  // Catches: a reference cell without data-label, which the kit's phone rule keeps as a column, so at 390px names break into 4-letter chunks and the page widens 37px; jsdom has no layout, so types, lint and the render record never see it.
+  it('labels every route and stream cell so each row stacks on a narrow screen', () => {
+    const page = portal('/developers/reference');
+    const cells = page.match(/<td[^>]*>/g) ?? [];
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell).toMatch(/ data-label="[^"]+"/);
+  });
+});

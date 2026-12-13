@@ -120,8 +120,8 @@ export function createArchiveClient(config: {
       const text = await response.text();
       if (text.length > 16 * 1024 * 1024) throw new Error('archive too large');
       return JSON.parse(text);
-    } catch {
-      throw new OutreachError('ops.crm.storage_unavailable');
+    } catch (cause) {
+      throw new OutreachError('ops.crm.storage_unavailable', { cause });
     } finally {
       clearTimeout(timer);
     }

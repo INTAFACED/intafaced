@@ -14,6 +14,9 @@ import type { CampaignServices } from '../router.js';
 import { CAMPAIGNS_REWARDS_MINE } from '@intafaced/contracts/campaigns-rewards-procedures';
 import { CAMPAIGNS_TASKS_WELCOME_LIST, CAMPAIGNS_TASKS_WELCOME_CLAIM } from '@intafaced/contracts/campaigns-tasks-procedures';
 
+const inlineSchema1 = z.object({ campaignId: z.string().min(1).max(128).optional() }).strict();
+const inlineSchema2 = z.array(potFundingSchema);
+
 export function taskRoutes({ tasks }: CampaignServices) {
   return {
     customer: {
@@ -85,7 +88,7 @@ export function taskRoutes({ tasks }: CampaignServices) {
           refusalOf,
         ),
         list: opsProcedure
-          .input(z.object({ campaignId: z.string().min(1).max(128).optional() }).strict())
+          .input(inlineSchema1)
           .output(payoutRecordListSchema)
           .query(async ({ input }) => {
             try {
@@ -96,7 +99,7 @@ export function taskRoutes({ tasks }: CampaignServices) {
           }),
       }),
       pot: router({
-        list: opsProcedure.output(z.array(potFundingSchema)).query(async () => {
+        list: opsProcedure.output(inlineSchema2).query(async () => {
           try {
             return await tasks.fundings();
           } catch (err) {

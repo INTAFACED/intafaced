@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { betaRoomList } from '../../app/beta-volt';
@@ -7,6 +7,7 @@ import { betaHidden } from '../../app/feature-registry';
 import { rooms } from '../../app/navigation';
 import betaScreens from '../../app/beta-screens.json';
 import type { PersonalPayApi } from './pay-api';
+import { P2PBoard } from './p2p-board/Board';
 import { P2POffers } from './P2POffers';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,23 +25,47 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const payOf = (fake: Partial<PersonalPayApi>): PersonalPayApi => fake as PersonalPayApi;
+const unread = () => new Promise<never>(() => {});
+const part = <T,>(fake: Partial<T>): T => fake as T;
+const payOf = (fake: Partial<PersonalPayApi>): PersonalPayApi =>
+  new Proxy(fake as PersonalPayApi, { get: (target, key) => Reflect.get(target, key) ?? unread });
 const emptyPay = payOf({
   offerPage: async () => ({ ok: true as const, data: { offers: [], nextCursor: null } }),
   fiat: async () => ({ ok: true as const, data: [] }),
   methods: async () => ({ ok: true as const, data: [] }),
+  guard: part<PersonalPayApi['guard']>({ status: () => null, restore: unread }),
 });
 
-async function renderBoard() {
+const trader = 'a0000000-0000-4000-8000-000000000001';
+
+async function render(page: ReactNode) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<P2POffers pay={emptyPay} userId="a0000000-0000-4000-8000-000000000001" mine={false} />));
+  await act(async () => mounted.render(page));
   return host;
 }
+async function renderBoard() {
+  const page = await render(
+    <>
+      <P2PBoard pay={emptyPay} userId={trader} />
+      <P2POffers pay={emptyPay} userId={trader} />
+    </>,
+  );
+  expect(page.textContent, 'the empty board').toContain('No offers right now');
+  const door = page.querySelector<HTMLButtonElement>('button[data-testid="p2p-verification"]');
+  expect(door, 'the next steps the empty board used to list are one tap behind its Verification row').not.toBeNull();
+  await act(async () => door!.click());
+  return page;
+}
 const nextSteps = (page: HTMLElement) => {
-  const notice = page.querySelector('section[aria-label="No offers match"]');
-  expect(notice, 'the empty board notice').not.toBeNull();
-  return [...notice!.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent]);
+  const steps = page.querySelector('[role="dialog"] [data-testid="p2p-moves"]');
+  expect(steps, 'the next steps open on the board itself (project-state decision PR #4839)').not.toBeNull();
+  const links = [...steps!.querySelectorAll('a')].map((a) => [a.getAttribute('href')!, a.textContent]);
+  expect(
+    links.filter(([href]) => betaHidden(href!)),
+    'next steps to rooms the beta hides',
+  ).toEqual([]);
+  return links.filter(([href]) => href !== '/p2p/access');
 };
 
 describe('J-p2p empty offer board (issue 14896)', () => {
@@ -71,5 +96,22 @@ describe('J-p2p empty offer board (issue 14896)', () => {
     expect(picker, 'Asset is a picker').toBeTruthy();
     expect(picker?.tagName).toBe('SELECT');
     expect([...(picker as HTMLSelectElement).options].map((option) => option.value)).toEqual(['', 'USDT', 'USDC']);
+  });
+
+  // Catches: the drawn board's Asset pick opening an empty list or a blank box when no offer names a coin; the choices are built at render from the offers read, so no type or schema holds them.
+  it('the drawn board offers USDC and USDT in its Asset list, not a blank text box', async () => {
+    history.replaceState(null, '', '/p2p?side=sell');
+    const page = await render(<P2PBoard pay={emptyPay} userId={trader} />);
+    expect([...page.querySelectorAll('button')].map((one) => one.textContent)).toContain('Refresh');
+    const row = page.querySelector<HTMLButtonElement>('[data-testid="p2p-verification"]')!;
+    await act(async () => row.click());
+    expect(page.querySelector('[role="dialog"]')?.textContent).toContain('Open a specific offer');
+    await act(async () => page.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Close"]')!.click());
+    const pick = [...page.querySelectorAll<HTMLButtonElement>('[data-testid="pay-filters"] button')].find((one) =>
+      one.textContent?.startsWith('Asset'),
+    );
+    await act(async () => pick!.click());
+    const choices = [...page.querySelectorAll('[role="dialog"] li')].map((one) => one.textContent);
+    expect(choices.slice(0, 3)).toEqual(['Any', 'USDC', 'USDT']);
   });
 });

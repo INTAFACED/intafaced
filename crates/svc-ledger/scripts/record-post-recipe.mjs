@@ -129,12 +129,8 @@ const CAMPAIGNS_RECIPES = [
 ];
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
-const TRADE_RECIPES = [
-  'builderFeeEarn',
-  'builderFeeReceive',
-  'ownFundsMove',
-  'feeShareBudgetFund',
-  'feeShareOwe',
+const TRADE_RECIPES = ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove', 'feeShareBudgetFund', 'feeShareOwe'];
+const TRADE_RECIPES_6 = [
   'orderHold',
   'orderHoldRelease',
   'marketMakerOrderHold',
@@ -189,6 +185,7 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
         ...P2P_RECIPES,
         ...MARKET_RECIPES,
         ...TRADE_RECIPES,
+        ...TRADE_RECIPES_6,
         ...TRADE_RECIPES_2,
         ...TRADE_RECIPES_3,
         ...TRADE_RECIPES_4,
@@ -2102,7 +2099,13 @@ const token = recording(TOKEN_RECIPES, TOKEN_BODIES, TOKEN_CALLERS);
 const campaigns = recording(CAMPAIGNS_RECIPES, CAMPAIGNS_BODIES, CAMPAIGNS_CALLERS);
 const p2p = recording(P2P_RECIPES, P2P_BODIES, P2P_CALLERS);
 const market = recording(MARKET_RECIPES, MARKET_BODIES, MARKET_CALLERS);
-const trade = recording(TRADE_RECIPES, TRADE_BODIES, TRADE_CALLERS);
+const inTrade6 = (body) => isRecord(body) && TRADE_RECIPES_6.includes(body.recipe);
+const trade = recording(
+  TRADE_RECIPES,
+  TRADE_BODIES.filter((b) => !inTrade6(b)),
+  TRADE_CALLERS,
+);
+const trade6 = recording(TRADE_RECIPES_6, TRADE_BODIES.filter(inTrade6), TRADE_CALLERS);
 const trade2 = recording(TRADE_RECIPES_2, TRADE_BODIES_2, TRADE_CALLERS);
 const trade3 = recording(TRADE_RECIPES_3, TRADE_BODIES_3, TRADE_CALLERS);
 const trade4 = recording(TRADE_RECIPES_4, TRADE_BODIES_4, TRADE_CALLERS);
@@ -2319,6 +2322,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-trade-3.golden.jsonl`, trade3.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-4.golden.jsonl`, trade4.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-5.golden.jsonl`, trade5.text],
+  [`${CRATE}tests/fixtures/post-recipe-trade-6.golden.jsonl`, trade6.text],
   [`${CRATE}tests/fixtures/post-recipe-pay.golden.jsonl`, pay.text],
   [`${CRATE}tests/fixtures/post-recipe-pay-chargebacks.golden.jsonl`, payChargebacks.text],
   [`${CRATE}tests/fixtures/post-recipe-pay-fx.golden.jsonl`, payFx.text],
@@ -2339,6 +2343,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} + ${payChargebacks.cases} + ${payFx.cases} + ${pay2.cases} + ${pay3.cases} svc-pay bodies (${pay.posts} + ${payChargebacks.posts} + ${payFx.posts} + ${pay2.posts} + ${pay3.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade6.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade6.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} + ${payChargebacks.cases} + ${payFx.cases} + ${pay2.cases} + ${pay3.cases} svc-pay bodies (${pay.posts} + ${payChargebacks.posts} + ${payFx.posts} + ${pay2.posts} + ${pay3.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

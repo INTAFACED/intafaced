@@ -18,6 +18,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { doorCalls, ledgerView } from './venue-door.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-derivatives-31, "I put money in a venue vault, see it counted, and take it out after its lock-up", in the running app
 // against the stack's TEST venue simulator. One test per step, titled "J-derivatives-31 #<n>", run in order on one TEST
@@ -156,7 +157,7 @@ test(`${J} #2 deposits TEST 100 USDC into the protocol vault and signs: one sign
   expect(toUnits(freeBefore) - toUnits(freeAfter)).toBe(toUnits(DEPOSIT));
   // The room shows the venue's figures: the position, its lock-up end, and free USDC before and after.
   await expect(form(page).getByTestId('vault-result-line')).toHaveText(
-    `Deposited ${DEPOSIT} USDC into ${vault.name}: your position there is ${position.equity} USDC and its lock-up ends ${await page.evaluate((iso) => new Date(iso).toLocaleString(), position.lockUpEndsAt)}. Free USDC ${freeBefore} → ${freeAfter}, as ${(await venueInfo()).displayName} reports them.`,
+    `Deposited ${DEPOSIT} USDC into ${vault.name}: your position there is ${position.equity} USDC and its lock-up ends ${await shownStamp(page, position.lockUpEndsAt)}. Free USDC ${freeBefore} → ${freeAfter}, as ${(await venueInfo()).displayName} reports them.`,
   );
   const row = positionRow(page, vault.address);
   await expect

@@ -69,19 +69,57 @@ export function spendableFrom(reads: {
   ]);
 }
 
+export interface VenueFigures {
+  readonly asset: VenueWithdrawalAsset;
+  readonly withdrawable: string;
+  readonly locked: string;
+  readonly feeTaken?: true;
+}
+
 export function venueFigures(
   rows: readonly { asset: string; free: string; locked: string }[],
   asset: VenueWithdrawalAsset,
-): { asset: VenueWithdrawalAsset; withdrawable: string; locked: string } {
+  reported?: string,
+): VenueFigures {
   const row = rows.find((r) => r.asset === asset);
-  return { asset, withdrawable: row?.free ?? '0', locked: row?.locked ?? '0' };
+  const locked = row?.locked ?? '0';
+  return reported !== undefined
+    ? { asset, withdrawable: reported, locked, feeTaken: true }
+    : { asset, withdrawable: row?.free ?? '0', locked };
+}
+
+export function askable(figures: Pick<VenueFigures, 'withdrawable' | 'feeTaken'>, fee: string | null): string {
+  if (figures.feeTaken || !fee) return figures.withdrawable;
+  const left = parseAmount(figures.withdrawable) - parseAmount(fee);
+  return formatAmount(left > 0n ? left : 0n);
+}
+
+export interface TrackedTimes {
+  readonly nonce: string;
+  readonly pending: string;
+  readonly done?: string;
+}
+
+export function trackedTimes(
+  before: TrackedTimes | null,
+  nonce: string,
+  read: { asOf: string; status: string; requestedAt?: string | null },
+): TrackedTimes {
+  const same = before?.nonce === nonce ? before : null;
+  const done = read.status === 'done' ? (same?.done ?? read.asOf) : same?.done;
+  return { nonce, pending: same?.pending ?? read.requestedAt ?? read.asOf, ...(done ? { done } : {}) };
 }
 
 export function lockedInTrades(rows: readonly { asset: string; locked: string }[]): string {
   return formatAmount(rows.filter((r) => isSpendable(r.asset)).reduce((sum, r) => sum + parseAmount(r.locked), 0n));
 }
 
-export function payRefusal(amount: string, withdrawable: string, fee: string | null): 'amount' | 'above_withdrawable' | null {
+export function payRefusal(
+  amount: string,
+  withdrawable: string,
+  fee: string | null,
+  feeTaken = false,
+): 'amount' | 'above_withdrawable' | null {
   let asked: bigint;
   try {
     asked = parseAmount(amount.trim());
@@ -89,7 +127,7 @@ export function payRefusal(amount: string, withdrawable: string, fee: string | n
     return 'amount';
   }
   if (asked <= 0n) return 'amount';
-  const needed = asked + (fee ? parseAmount(fee) : 0n);
+  const needed = asked + (fee && !feeTaken ? parseAmount(fee) : 0n);
   return needed > parseAmount(withdrawable) ? 'above_withdrawable' : null;
 }
 

@@ -7,6 +7,7 @@ import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit'
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import { DeskViewProvider } from './desk-view';
 import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,34 +24,6 @@ vi.mock('../../risk/daily-loss-source', async (original) => ({
   useDailyLoss: () => ({ status: 'empty' }),
   useCoolDown: () => ({ status: 'empty' }),
   useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list') {
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'XEXB-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    if (key.startsWith('best:')) {
-      return {
-        data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', bid: '59990', ask: '60010' }, slippageCapBps: { known: true, value: '50' } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    if (key.startsWith('lev:')) {
-      return {
-        data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', leverageBps: 100_000, marginMode: 'isolated' as const } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    return { data: null, failure: null, reload: vi.fn() };
-  },
 }));
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -175,18 +148,50 @@ async function sell(size: string, value: VenuePreview) {
   const mounted = root;
   act(() =>
     mounted.render(
-      <TestSessionProvider value={{ api: {}, userId: null }}>
-        <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
-          <VenueFuturesDesk
-            mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-            symbol="XEXB-PERP"
-            frame={(p) => {
-              parts = p;
-              return p.ticket;
-            }}
-          />
-        </DeskViewProvider>
-      </TestSessionProvider>,
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list') {
+            return {
+              data: { asOf: ASOF, value: [{ symbol: 'XEXB-PERP', open: true, code: null, message: null, blockers: [] }] },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          if (key.startsWith('best:')) {
+            return {
+              data: {
+                asOf: ASOF,
+                value: { symbol: 'XEXB-PERP', bid: '59990', ask: '60010' },
+                slippageCapBps: { known: true, value: '50' },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          if (key.startsWith('lev:')) {
+            return {
+              data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', leverageBps: 100_000, marginMode: 'isolated' as const } },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
+            <VenueFuturesDesk
+              mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+              symbol="XEXB-PERP"
+              frame={(p) => {
+                parts = p;
+                return p.ticket;
+              }}
+            />
+          </DeskViewProvider>
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   await act(async () => {

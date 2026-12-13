@@ -8,9 +8,11 @@ import { clientRefusal, codeOf, embeddedRefusal, useEmbeddedWallet } from './use
 import { useWalletBackup } from './use-wallet-backup';
 import { VenueDeposit } from './VenueDeposit';
 import { TradingSession } from './TradingSession';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 
 export function EmbeddedWalletRoom() {
+  const { timeZone } = usePreferences();
   const { t } = embeddedWalletCopy.useCopy();
   const own = useEmbeddedWallet();
   const { api, userId, status, provider, wallet, client, connection, live, busy, refusal, notice, gasSponsorCode, create, connect } = own;
@@ -47,7 +49,7 @@ export function EmbeddedWalletRoom() {
     return { kind: 'ready' };
   }, [userId, status.resource, status.reload, refusal, t]);
 
-  const time = (iso: string) => localeDateTime(new Date(iso));
+  const time = (iso: string) => stamp(iso, timeZone);
   const current = wallet ? 2 : busy ? 1 : 0;
 
   return (

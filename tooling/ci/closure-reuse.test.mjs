@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit } from './closure-reuse.mjs';
+import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit, targetedInfra } from './closure-reuse.mjs';
 import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests } from './workspace-graph.mjs';
+import { parse } from 'yaml';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ws = loadWorkspace(ROOT);
@@ -418,4 +423,178 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   const realAppTool = affectedToolingTests(['apps/customer/tests/real-app/J-home-ia-01.pw.mjs'], ROOT);
   assert.equal(realAppTool.mode, 'targeted');
   assert.ok(realAppTool.files.length > 0, 'journey-file edit runs journey-scan tooling tests');
+
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts', 'apps/admin/src/lib/admin-bff-gate.test.ts']), {
+    evm: false,
+    java: false,
+  });
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts', 'services/svc-pay/src/a.test.ts']), { evm: true, java: false });
+  assert.deepEqual(targetedInfra(['packages/sbe-codec/src/a.test.ts']), { evm: false, java: true });
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts'], '/nonexistent/'), { evm: true, java: true });
+
+  const buildStep = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs.build.steps.find(
+    (s) => s.name === 'Build & typecheck',
+  ).run;
+  const turboRuns = (env) => {
+    const dir = mkdtempSync(join(tmpdir(), 'build-step-'));
+    writeFileSync(join(dir, 'pnpm'), '#!/bin/sh\necho "$*" >> "$PNPM_LOG"\n');
+    chmodSync(join(dir, 'pnpm'), 0o755);
+    writeFileSync(join(dir, 'pnpm.log'), '');
+    execFileSync('bash', ['-c', buildStep], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH}`,
+        PNPM_LOG: join(dir, 'pnpm.log'),
+        RUNNER_TEMP: dir,
+        FULL: '',
+        AFFECTED: '',
+        BUILD_MODE: '',
+        EVENT: 'push',
+        ...env,
+      },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    return readFileSync(join(dir, 'pnpm.log'), 'utf8').trim().split('\n').filter(Boolean);
+  };
+  const warm = 'turbo run build --filter=./packages/* --filter=./services/* --filter=./tooling/* --filter=@intafaced/customer';
+  assert.deepEqual(turboRuns({ BUILD_MODE: 'fallback' }), ['turbo run typecheck', warm]);
+  assert.deepEqual(turboRuns({}), [warm]);
+  assert.deepEqual(turboRuns({ FULL: 'true', BUILD_MODE: 'fallback' }), ['turbo run build typecheck', warm]);
+  assert.deepEqual(turboRuns({ FULL: 'true', EVENT: 'pull_request' }), ['turbo run build typecheck']);
+  const dry = (filters) =>
+    JSON.parse(
+      execFileSync('pnpm', ['turbo', 'run', 'build', ...filters, '--dry=json'], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        maxBuffer: 1 << 28,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }),
+    )
+      .packages.filter((p) => p !== '//')
+      .sort();
+  assert.deepEqual(dry(warm.split(' ').slice(3)), [...dry(['--filter=!./apps/*']), '@intafaced/customer'].sort());
+  assert.deepEqual(dry(['--filter=!./apps/*', '--filter=@intafaced/customer']), []);
+
+  const ciJobs = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs;
+  const stepOf = (name, job) => ciJobs[job].steps.find((s) => s.name === name).run;
+  const realNode = process.execPath;
+  const runStep = (name, env, dir, job = 'changes') => {
+    const out = join(dir, `out-${name.length}`);
+    writeFileSync(out, '');
+    let status = 0;
+    let stdout = '';
+    try {
+      stdout = execFileSync('bash', ['-e', '-c', stepOf(name, job)], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: out, REAL_NODE: realNode, ...env },
+        stdio: ['ignore', name.startsWith('Start the') ? 'ignore' : 'pipe', 'ignore'],
+        timeout: 60_000,
+      });
+    } catch (e) {
+      status = e.status;
+      stdout = e.stdout ?? '';
+    }
+    return { status, stdout, out: readFileSync(out, 'utf8').trim().split('\n').filter(Boolean).sort() };
+  };
+  const stubDir = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'changes-steps-'));
+    writeFileSync(
+      join(dir, 'node'),
+      [
+        '#!/bin/bash',
+        'case "$*" in',
+        '  *closure-reuse.mjs*) echo "decided $*"; echo tests_mode=targeted >> "$GITHUB_OUTPUT"; exit "${DECIDE:-0}" ;;',
+        '  *tooling-tests.mjs*) echo "tooling $*"; exit "${TOOLING_EXIT:-0}" ;;',
+        '  *run-targeted-tests.mjs*) echo "vitest $REQUIRE_POSTGRES"; exit "${VITEST_EXIT:-0}" ;;',
+        '  *) exec "$REAL_NODE" "$@" ;;',
+        'esac',
+      ].join('\n'),
+    );
+    chmodSync(join(dir, 'node'), 0o755);
+    return dir;
+  };
+  for (const [job, start, wait, mode] of [
+    ['changes', 'Start the closure decision', 'Compositional exact-input closure & base', /closure-reuse\.mjs$/m],
+    ['gates', 'Start the gates reuse decision', "A pull request's Doctrine gates passed this exact tree", /closure-reuse\.mjs gates$/m],
+  ]) {
+    for (const decide of ['0', '3']) {
+      const dir = stubDir();
+      runStep(start, { DECIDE: decide }, dir, job);
+      const waited = runStep(wait, {}, dir, job);
+      assert.equal(waited.status, Number(decide), `${job}: the waiting step ends with the decision exit code`);
+      assert.match(waited.stdout, mode, `${job}: the waiting step prints the decision log`);
+      assert.deepEqual(waited.out, ['tests_mode=targeted'], `${job}: the waiting step hands on the decision outputs`);
+    }
+  }
+  const expr = (src, ctx) => {
+    const js = String(src)
+      .replace(/^\s*\$\{\{|\}\}\s*$/g, '')
+      .replace(/'[^']*'|[A-Za-z_][\w.-]*(?=\s*\()|[A-Za-z_][\w.-]*|==|!=/g, (tok) => {
+        if (tok.startsWith("'")) return JSON.stringify(tok.slice(1, -1));
+        if (tok === '==' || tok === '!=') return `${tok}=`;
+        if (tok === 'always') return '(() => true)';
+        if (tok === 'cancelled') return '(() => false)';
+        if (tok === 'startsWith') return '((a, b) => String(a).startsWith(b))';
+        return `(ctx[${JSON.stringify(tok)}] ?? '')`;
+      });
+    return new Function('ctx', `return (${js});`)(ctx);
+  };
+  const modes = (keys) => keys.reduce((all, [k, vals]) => all.flatMap((m) => vals.map((v) => ({ ...m, [k]: v }))), [{}]);
+  const scenarios = modes([
+    ['reused', ['', '123']],
+    ['build_mode', ['reuse', 'none', 'targeted', 'fallback']],
+    ['tests_mode', ['targeted', 'reuse', 'none']],
+    ['targeted_bare', ['true', 'false']],
+    ['tooling_mode', ['targeted', 'full', 'skip']],
+  ]);
+  const inlineStep = ciJobs.changes.steps.find((s) => s.id === 'inline');
+  for (const out of scenarios) {
+    const ctx = { 'github.event_name': 'push', 'github.ref': 'refs/heads/main' };
+    for (const [k, v] of Object.entries(out)) ctx[`steps.reuse.outputs.${k}`] = v;
+    const inlineOut = String(expr(ciJobs.changes.outputs.inline, ctx));
+    for (const [k, v] of Object.entries(out)) ctx[`needs.changes.outputs.${k}`] = v;
+    ctx['needs.changes.outputs.inline'] = inlineOut;
+    const inlineRuns = expr(inlineStep.if, ctx);
+    const runs = Object.entries(ciJobs)
+      .filter(([, j]) => [].concat(j.needs ?? []).includes('changes') && expr(j.if ?? 'true', ctx))
+      .map(([name]) => name);
+    const what = JSON.stringify(out);
+    if (inlineRuns)
+      assert.deepEqual(
+        runs.filter((j) => !['merge-seal', 'seal-start'].includes(j)),
+        [],
+        `${what}: tests in Affected tests hold back no job that waits on it`,
+      );
+    const vitestInline = inlineRuns && expr(inlineStep.env.VITEST, ctx);
+    const toolingInline = inlineRuns && expr(inlineStep.env.TOOLING, ctx);
+    if (out.tests_mode === 'targeted')
+      assert.equal(Number(vitestInline) + Number(runs.includes('test-targeted')), 1, `${what}: targeted tests run exactly once`);
+    else assert(!vitestInline && !runs.includes('test-targeted'), `${what}: no targeted tests`);
+    if (out.tooling_mode === 'targeted')
+      assert.equal(
+        Number(toolingInline) + Number(runs.includes('tooling-targeted')),
+        1,
+        `${what}: targeted tooling tests run exactly once`,
+      );
+    else assert(!toolingInline && !runs.includes('tooling-targeted'), `${what}: no targeted tooling tests`);
+  }
+  const inline = (env) =>
+    runStep('Targeted tests', { TOOLING: 'true', VITEST: 'true', TOOLING_FILES: '["tooling/a.test.mjs"]', ...env }, stubDir());
+  const both = inline({});
+  assert.deepEqual([both.status, both.out], [0, ['tooling=true', 'vitest=true']], 'both parts pass');
+  assert.match(both.stdout, /tooling-tests\.mjs --files tooling\/a\.test\.mjs/, 'the tooling part runs the named files');
+  assert.match(both.stdout, /vitest 1/, 'the Vitest part runs with the test environment');
+  assert.deepEqual(
+    Object.values(inline({ VITEST_EXIT: '1' })).filter((v) => typeof v !== 'string'),
+    [1, ['tooling=true']],
+  );
+  assert.deepEqual(
+    Object.values(inline({ TOOLING_EXIT: '1' })).filter((v) => typeof v !== 'string'),
+    [1, ['vitest=true']],
+  );
+  const alone = inline({ TOOLING: 'false' });
+  assert.deepEqual([alone.status, alone.out], [0, ['vitest=true']], 'the Vitest part alone');
+  assert.doesNotMatch(alone.stdout, /tooling-tests\.mjs/, 'no tooling tests when none are targeted');
 });

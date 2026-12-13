@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { type CampaignView, type CompetitionBoard } from '@intafaced/contracts/campaigns-catalogue';
 import { CAMPAIGNS_COMPETITION_BOARD } from '@intafaced/contracts/campaigns-procedures';
 import { useApi } from '../session';
@@ -6,30 +5,18 @@ import { useResource } from '../../shared/resource';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { EmptyNote, FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignCompetitionCopy } from './campaign-competition-copy';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 export function CampaignCompetition({ campaign, version }: { campaign: CampaignView; version: string }) {
   const api = useApi();
-  const { t, renderedLocale } = campaignCompetitionCopy.useCopy();
+  const { t } = campaignCompetitionCopy.useCopy();
+  const { timeZone } = usePreferences();
+  const when = (iso: string) => stamp(iso, timeZone);
   const board = useResource(
     (signal) => api.call(CAMPAIGNS_COMPETITION_BOARD, { campaignId: campaign.id }, { signal }),
     `competition-${campaign.id}-${version}`,
   );
-  const when = useMemo(() => {
-    const format = dateTimeFormatter(
-      {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        timeZoneName: 'short',
-      },
-      renderedLocale,
-    );
-    return (iso: string) => format.format(new Date(iso));
-  }, [renderedLocale]);
   if (board.resource.status === 'loading') {
     return (
       <Section title={t('title')}>

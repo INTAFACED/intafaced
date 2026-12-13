@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 import { Fail, Key, Panel } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import { postQuantumCopy } from './post-quantum-copy';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
@@ -9,7 +9,7 @@ import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-account.css';
 import '@intafaced/ui/app/parts-wayin.css';
 
-export const when = (at: Date) => localeDateTime(at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+export const when = (at: Date) => stamp(at);
 
 type Marks = Record<`data-${string}`, string | boolean | undefined>;
 

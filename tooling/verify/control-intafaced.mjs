@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -39,7 +40,8 @@ Global flags:
   --checkout          Derive isolated CDP port, serve port & user-data-dir for this worktree
   --cdp <url>         Explicit CDP HTTP endpoint (e.g. http://127.0.0.1:9342)
   --url <url>         Target Customer app base URL (defaults to checkout's own stack or --serve)
-  --serve             Serve this checkout's real apps/customer/dist on its isolated port
+  --serve             Serve this checkout's apps/customer/dist on its isolated port (/api and /ws answer 503
+                      without a stack; verify-screens refuses it)
   --headed            Launch Chromium visibly instead of headless
   --viewport <WxH>    Viewport size on launch (default 1440x900)
   --json              Emit machine-readable JSON output
@@ -61,7 +63,8 @@ Commands:
   network-summary     Summarize captured HTTP/API responses & failures (--failed-only --clear)
   perf-metrics        Read CDP Performance metrics + navigation/paint timings
   trace [file]        Capture Chrome DevTools trace JSON (--duration <ms>)
-  verify-screens      Drive & health-check all 36 beta screens in an isolated checkout (--filter <csv>)
+  verify-screens      Drive & health-check the 36 beta screens on this checkout's own stack (pnpm local:stack),
+                      signed in as a new verified, funded TEST person; way-in screens signed out (--filter <csv>)
   cleanup             Stop tracked PIDs & scratch profile while keeping .verify/proofs/
 `;
 
@@ -474,6 +477,24 @@ function emit(payload, flags, humanFormatter) {
   }
 }
 
+// External: Chrome's own sandbox dies at start (FATAL credentials.cc:131 Permission denied) where Ubuntu restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns=1); Playwright's chromium.launch passes --no-sandbox as well.
+export function chromeArgs({ endpoints, viewport, headed, baseUrl, platform = process.platform }) {
+  return [
+    `--remote-debugging-port=${endpoints.cdpPort}`,
+    '--remote-debugging-address=127.0.0.1',
+    `--user-data-dir=${endpoints.userDataDir}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-networking',
+    '--disable-default-apps',
+    '--disable-sync',
+    `--window-size=${viewport.width},${viewport.height}`,
+    ...(platform === 'linux' ? ['--no-sandbox'] : []),
+    ...(headed ? [] : ['--headless=new']),
+    baseUrl,
+  ];
+}
+
 async function cmdLaunch(endpoints, stack, flags) {
   assertHeadlessBrowserAllowed({ headed: Boolean(flags.headed) });
   const existing = readJsonFile(endpoints.sessionFile, null);
@@ -505,20 +526,11 @@ async function cmdLaunch(endpoints, stack, flags) {
   }
 
   const chromeBin = resolveChromiumBinary(endpoints.root);
-  const chromeArgs = [
-    `--remote-debugging-port=${endpoints.cdpPort}`,
-    '--remote-debugging-address=127.0.0.1',
-    `--user-data-dir=${endpoints.userDataDir}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-background-networking',
-    '--disable-default-apps',
-    '--disable-sync',
-    `--window-size=${viewport.width},${viewport.height}`,
-    ...(flags.headed ? [] : ['--headless=new']),
-    baseUrl,
-  ];
-  const browser = spawn(chromeBin, chromeArgs, { cwd: endpoints.root, detached: true, stdio: 'ignore' });
+  const browser = spawn(chromeBin, chromeArgs({ endpoints, viewport, headed: flags.headed, baseUrl }), {
+    cwd: endpoints.root,
+    detached: true,
+    stdio: 'ignore',
+  });
   browser.unref();
   let collector = null;
   try {
@@ -948,8 +960,53 @@ async function cmdTrace(cdpUrl, endpoints, outArg, flags) {
 
 const BAD_VALUE_RE = /(?:^|[\s:($€£¥])(?:NaN|undefined|-?Infinity)(?:$|[\s),.%])|\[object Object\]/;
 const CRASH_BANNER_RE = /\b(Something went wrong|Unexpected Application Error|Uncaught Error)\b/i;
+const APP_READ_FAILED_RE =
+  /\b(?:Couldn[’']t (?:load|check|read)\b[^\n]{0,60}|Could not (?:load|read|be read|check)\b[^\n]{0,60}|We could not check\b[^\n]{0,60})/i;
+const SIGN_IN_PANEL_RE = /\b(?:Sign in to continue|We could not check your sign-in)\b/i;
 
-export function evaluateScreenHealth({ bodyText, scrollWidth, innerWidth, uncaughtExceptions = [] }) {
+export function isBackendCall(url) {
+  try {
+    const { pathname } = new URL(url);
+    return pathname.startsWith('/api/') || pathname === '/ws' || pathname.startsWith('/ws/');
+  } catch {
+    return false;
+  }
+}
+
+const OWNER_UNPUBLISHED_CODE = /^trade\.developer_[a-z_]+_unset$/;
+const ownerUnpublished = (c) => !c.ws && c.status === 503 && OWNER_UNPUBLISHED_CODE.test(c.code ?? '');
+
+async function readRefusalCodes(client, calls) {
+  for (const c of calls.filter((x) => !x.ws && x.status >= 400 && x.requestId)) {
+    try {
+      const { body, base64Encoded } = await client.send('Network.getResponseBody', { requestId: c.requestId });
+      const code = JSON.parse(base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body)?.code;
+      if (typeof code === 'string') c.code = code;
+    } catch {
+      c.code ??= null;
+    }
+  }
+}
+
+const callPath = (url) => {
+  try {
+    const u = new URL(url);
+    return u.pathname + u.search;
+  } catch {
+    return url;
+  }
+};
+
+export function evaluateScreenHealth({
+  bodyText,
+  scrollWidth,
+  innerWidth,
+  uncaughtExceptions = [],
+  calls = [],
+  signedIn = false,
+  landedPath = null,
+  signInControls = 0,
+}) {
   const violations = [];
   const sample = String(bodyText ?? '');
   if (sample.trim().length < 20) {
@@ -969,26 +1026,205 @@ export function evaluateScreenHealth({ bodyText, scrollWidth, innerWidth, uncaug
   if (typeof scrollWidth === 'number' && typeof innerWidth === 'number' && scrollWidth > innerWidth + 2) {
     violations.push(`horizontal overflow: scrollWidth=${scrollWidth}px > innerWidth=${innerWidth}px (+${scrollWidth - innerWidth}px)`);
   }
+  const broken = calls.filter(
+    (c) => !ownerUnpublished(c) && (c.error || (c.ws ? c.status !== 101 : c.status >= 500) || (signedIn && !c.ws && c.status === 401)),
+  );
+  for (const c of broken.slice(0, 5)) {
+    violations.push(`${c.ws ? 'ws' : 'api'} call failed: ${c.method ?? 'GET'} ${callPath(c.url)} -> ${c.error ?? c.status}`);
+  }
+  if (broken.length > 5) violations.push(`... and ${broken.length - 5} more failed /api or /ws calls`);
+  const errorState = APP_READ_FAILED_RE.exec(sample);
+  if (errorState) {
+    violations.push(`error state shown: "${errorState[0].trim()}"`);
+  }
+  if (signedIn) {
+    const signedOut = SIGN_IN_PANEL_RE.exec(sample);
+    if (signedOut) violations.push(`signed-out state shown to a signed-in person: "${signedOut[0]}"`);
+    if (landedPath && /^\/(?:login|register)\b/.test(landedPath)) violations.push(`sent to the way-in sheet: ${landedPath}`);
+    if (signInControls > 0) violations.push(`signed-out bar: ${signInControls} visible Sign in / Sign up control(s)`);
+  }
   return violations;
+}
+
+function sessionClient(session) {
+  return {
+    send: (method, params = {}) => session.send(method, params),
+    on(eventName, fn) {
+      session.on(eventName, fn);
+      return () => session.off(eventName, fn);
+    },
+  };
+}
+
+function watchBackendCalls(client) {
+  const started = new Map();
+  const calls = [];
+  const offs = [
+    client.on('Network.requestWillBeSent', (p) => {
+      const url = p.request?.url ?? '';
+      if (isBackendCall(url)) started.set(p.requestId, { url, method: p.request?.method ?? 'GET' });
+    }),
+    client.on('Network.responseReceived', (p) => {
+      const req = started.get(p.requestId);
+      if (req) calls.push({ ...req, requestId: p.requestId, status: p.response?.status ?? 0 });
+    }),
+    client.on('Network.loadingFailed', (p) => {
+      const req = started.get(p.requestId);
+      if (req && !p.canceled) calls.push({ ...req, error: p.errorText ?? 'loadingFailed' });
+    }),
+    client.on('Network.webSocketCreated', (p) => {
+      if (isBackendCall(p.url ?? '')) started.set(p.requestId, { url: p.url, method: 'WS', ws: true });
+    }),
+    client.on('Network.webSocketHandshakeResponseReceived', (p) => {
+      const req = started.get(p.requestId);
+      if (req?.ws) calls.push({ ...req, status: p.response?.status ?? 0 });
+    }),
+    client.on('Network.webSocketFrameError', (p) => {
+      const req = started.get(p.requestId);
+      if (req?.ws) calls.push({ ...req, error: p.errorMessage ?? 'frame error' });
+    }),
+  ];
+  return { calls, stop: () => offs.forEach((off) => off()) };
+}
+
+async function pressChord(client, chord) {
+  const spec = parseChord(chord);
+  await client.send('Input.dispatchKeyEvent', {
+    type: spec.text ? 'keyDown' : 'rawKeyDown',
+    key: spec.key,
+    code: spec.code,
+    windowsVirtualKeyCode: spec.windowsVirtualKeyCode,
+    modifiers: spec.modifiers,
+    text: spec.text,
+  });
+  await client.send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: spec.key,
+    code: spec.code,
+    windowsVirtualKeyCode: spec.windowsVirtualKeyCode,
+    modifiers: spec.modifiers,
+  });
+}
+
+async function driveScreen(client, screen, { baseUrl, signedIn, flags, shotDir }) {
+  const t0 = Date.now();
+  const screenExceptions = [];
+  const offEx = client.on('Runtime.exceptionThrown', (p) => {
+    const detail = p.exceptionDetails ?? {};
+    screenExceptions.push(detail.exception?.description ?? detail.text ?? 'Uncaught exception');
+  });
+  const net = watchBackendCalls(client);
+  const base = { id: screen.id, blueprintRow: screen.blueprintRow, sampleUrl: screen.sampleUrl, signedIn };
+  try {
+    await client.send('Page.navigate', { url: new URL(screen.sampleUrl, baseUrl).toString() });
+    const settled = await waitForSettle(client, { timeoutMs: flags.timeout, quietMs: Math.min(flags.quiet, 250) });
+    if (screen.action?.kind === 'press') {
+      await pressChord(client, screen.action.chord);
+      await waitForSettle(client, { timeoutMs: 4000, quietMs: 200 });
+    }
+    const snap = await evalInPage(
+      client,
+      `({
+        pathname: location.pathname + location.search,
+        title: document.title,
+        innerWidth: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        bodyText: document.body?.innerText ?? '',
+        signInControls: [...document.querySelectorAll('a, button')].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && /^(sign in|sign up|log in)$/i.test((el.innerText || '').trim());
+        }).length,
+      })`,
+    );
+    let shot = null;
+    if (shotDir) {
+      const { data } = await client.send('Page.captureScreenshot', { format: 'png' });
+      shot = path.join(shotDir, `${screen.id}.png`);
+      fs.writeFileSync(shot, Buffer.from(data, 'base64'));
+    }
+    await readRefusalCodes(client, net.calls);
+    const violations = evaluateScreenHealth({
+      bodyText: snap.bodyText,
+      scrollWidth: snap.scrollWidth,
+      innerWidth: snap.innerWidth,
+      uncaughtExceptions: screenExceptions,
+      calls: net.calls,
+      signedIn,
+      landedPath: snap.pathname,
+      signInControls: snap.signInControls,
+    });
+    return {
+      ...base,
+      landedUrl: snap.pathname,
+      title: snap.title,
+      settled: settled.settled,
+      durationMs: Date.now() - t0,
+      overflowPx: Math.max(0, (snap.scrollWidth ?? 0) - (snap.innerWidth ?? 0)),
+      backendCalls: net.calls.length,
+      unansweredCalls: net.calls
+        .filter((c) => c.error || (c.ws ? c.status !== 101 : c.status >= 400))
+        .map((c) => ({ method: c.method, path: callPath(c.url), status: c.status ?? null, code: c.code ?? null, error: c.error ?? null })),
+      uncaughtExceptions: screenExceptions,
+      screenshot: shot,
+      violations,
+      passed: violations.length === 0,
+    };
+  } catch (err) {
+    return {
+      ...base,
+      landedUrl: null,
+      title: null,
+      settled: false,
+      durationMs: Date.now() - t0,
+      overflowPx: null,
+      backendCalls: net.calls.length,
+      uncaughtExceptions: [...screenExceptions, err.message],
+      violations: [`drive failed: ${err.message}`],
+      passed: false,
+    };
+  } finally {
+    net.stop();
+    offEx();
+  }
+}
+
+export function verifyScreensRefusal({ flags, stack, session }) {
+  const start = 'start this checkout’s own stack first: pnpm local:stack (it takes a free slot)';
+  if (flags.serve)
+    return `refusing: verify-screens drives this checkout’s own real stack; --serve answers every /api and /ws call with 503 and verifies nothing. Drop --serve and ${start}.`;
+  if (flags.url)
+    return `refusing: verify-screens drives this checkout’s own real stack only, not --url ${flags.url}. Drop --url and ${start}.`;
+  if (!stack.owned)
+    return `refusing: this checkout owns no live stack slot (other live slots: ${stack.otherLiveSlots.join(', ') || 'none'}); ${start}.`;
+  if (session && session.baseUrl !== stack.customerUrl)
+    return `refusing: this checkout's browser session drives ${session.baseUrl}, not its stack at ${stack.customerUrl}. Run cleanup, then verify-screens again.`;
+  return null;
 }
 
 async function cmdVerifyScreens(checkout, endpoints, stack, flags) {
   const existing = readJsonFile(endpoints.sessionFile, null);
-  const ownedSession = !(existing && pidAlive(existing.browserPid));
+  const live = existing && pidAlive(existing.browserPid) ? existing : null;
+  const refusal = verifyScreensRefusal({ flags, stack, session: live });
+  if (refusal) {
+    process.stderr.write(`${refusal}\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const ownedSession = !live;
   const quietLaunchFlags = { ...flags, json: true };
   if (ownedSession) {
     const origWrite = process.stdout.write.bind(process.stdout);
     process.stdout.write = () => true;
     try {
-      await cmdLaunch(endpoints, stack, { ...quietLaunchFlags, serve: flags.serve || (!flags.url && !stack.customerUrl) });
+      await cmdLaunch(endpoints, stack, { ...quietLaunchFlags, serve: false, url: stack.customerUrl });
     } finally {
       process.stdout.write = origWrite;
     }
   }
 
-  const session = readJsonFile(endpoints.sessionFile, null);
   const cdpUrl = flags.cdp ?? endpoints.cdpUrl;
-  const baseUrl = flags.url ?? session?.baseUrl ?? stack.customerUrl ?? endpoints.serveUrl;
+  const baseUrl = stack.customerUrl;
+  const viewport = parseViewport(flags.viewport);
   const filterSet = flags.filter
     ? new Set(
         flags.filter
@@ -1003,97 +1239,70 @@ async function cmdVerifyScreens(checkout, endpoints, stack, flags) {
 
   const startedAt = Date.now();
   const results = [];
+  let person = null;
+  const shotDir = path.join(endpoints.proofDir, 'screens', flags.viewport);
+  fs.mkdirSync(shotDir, { recursive: true });
 
+  const { chromium } = createRequire(path.join(endpoints.root, 'package.json'))('@playwright/test');
+  const real = await import('../../apps/customer/tests/real-app/stack.mjs');
+  const desk = await import('../../apps/customer/tests/real-app/desk.mjs');
+  const { localTestDeviceState } = await import('../scripts/local-test-facts.mjs');
+  if (real.ORIGIN !== baseUrl)
+    throw new Error(`the journeys' stack is ${real.ORIGIN}, this checkout's is ${baseUrl}: set no LOCAL_STACK_SLOT of another slot`);
+  const phone = viewport.width < 600;
+  const contextOptions = {
+    baseURL: baseUrl,
+    viewport,
+    deviceScaleFactor: 1,
+    isMobile: phone,
+    hasTouch: phone,
+    colorScheme: 'dark',
+    storageState: localTestDeviceState(),
+  };
+  const browser = await chromium.connectOverCDP(cdpUrl);
   try {
-    await withPageClient(cdpUrl, async (client) => {
-      await client.send('Page.enable');
-      await client.send('Runtime.enable');
-      await client.send('Performance.enable');
+    const signedInContext = await browser.newContext(contextOptions);
+    const page = await signedInContext.newPage();
+    const who = real.testPerson('verify');
+    const trading = await real.signUpInBrowser(page, who);
+    await desk.verify(page, who);
+    await desk.signIn(page, who);
+    const ref = `verify-screens-${who.handle}`.slice(0, 64);
+    const funded = real.fund(who.email, 'USDT', '1000', ref);
+    person = {
+      handle: who.handle,
+      email: who.email,
+      trading: trading?.state ?? null,
+      verified: 'Full (TEST operators)',
+      funded: 'USDT 1000 (TEST)',
+      ledgerTx: funded.tx ?? null,
+      ref,
+    };
+    const signedInClient = sessionClient(await signedInContext.newCDPSession(page));
+    await signedInClient.send('Page.enable');
+    await signedInClient.send('Runtime.enable');
+    await signedInClient.send('Network.enable');
 
-      for (const screen of screens) {
-        const t0 = Date.now();
-        const screenExceptions = [];
-        const offEx = client.on('Runtime.exceptionThrown', (p) => {
-          const detail = p.exceptionDetails ?? {};
-          screenExceptions.push(detail.exception?.description ?? detail.text ?? 'Uncaught exception');
-        });
-        try {
-          const dest = new URL(screen.sampleUrl, baseUrl).toString();
-          await client.send('Page.navigate', { url: dest });
-          const settled = await waitForSettle(client, { timeoutMs: flags.timeout, quietMs: Math.min(flags.quiet, 250) });
-
-          if (screen.action?.kind === 'press') {
-            const spec = parseChord(screen.action.chord);
-            await client.send('Input.dispatchKeyEvent', {
-              type: spec.text ? 'keyDown' : 'rawKeyDown',
-              key: spec.key,
-              code: spec.code,
-              windowsVirtualKeyCode: spec.windowsVirtualKeyCode,
-              modifiers: spec.modifiers,
-              text: spec.text,
-            });
-            await client.send('Input.dispatchKeyEvent', {
-              type: 'keyUp',
-              key: spec.key,
-              code: spec.code,
-              windowsVirtualKeyCode: spec.windowsVirtualKeyCode,
-              modifiers: spec.modifiers,
-            });
-            await waitForSettle(client, { timeoutMs: 4000, quietMs: 200 });
-          }
-
-          const snap = await evalInPage(
-            client,
-            `({
-              url: location.href,
-              pathname: location.pathname,
-              title: document.title,
-              readyState: document.readyState,
-              innerWidth: window.innerWidth,
-              innerHeight: window.innerHeight,
-              scrollWidth: document.documentElement.scrollWidth,
-              bodyText: document.body?.innerText ?? '',
-            })`,
-          );
-          const violations = evaluateScreenHealth({
-            bodyText: snap.bodyText,
-            scrollWidth: snap.scrollWidth,
-            innerWidth: snap.innerWidth,
-            uncaughtExceptions: screenExceptions,
-          });
-          results.push({
-            id: screen.id,
-            blueprintRow: screen.blueprintRow,
-            sampleUrl: screen.sampleUrl,
-            landedUrl: snap.pathname,
-            title: snap.title,
-            settled: settled.settled,
-            durationMs: Date.now() - t0,
-            overflowPx: Math.max(0, (snap.scrollWidth ?? 0) - (snap.innerWidth ?? 0)),
-            uncaughtExceptions: screenExceptions,
-            violations,
-            passed: violations.length === 0,
-          });
-        } catch (err) {
-          results.push({
-            id: screen.id,
-            blueprintRow: screen.blueprintRow,
-            sampleUrl: screen.sampleUrl,
-            landedUrl: null,
-            title: null,
-            settled: false,
-            durationMs: Date.now() - t0,
-            overflowPx: null,
-            uncaughtExceptions: [...screenExceptions, err.message],
-            violations: [`drive failed: ${err.message}`],
-            passed: false,
-          });
-        } finally {
-          offEx();
+    let signedOutClient = null;
+    for (const screen of screens) {
+      const signedIn = !screen.signedOut;
+      let client = signedInClient;
+      if (!signedIn) {
+        if (!signedOutClient) {
+          const ctx = await browser.newContext(contextOptions);
+          const p = await ctx.newPage();
+          signedOutClient = sessionClient(await ctx.newCDPSession(p));
+          await signedOutClient.send('Page.enable');
+          await signedOutClient.send('Runtime.enable');
+          await signedOutClient.send('Network.enable');
         }
+        client = signedOutClient;
       }
-    });
+      results.push(await driveScreen(client, screen, { baseUrl, signedIn, flags, shotDir }));
+    }
   } finally {
+    for (const ctx of browser.contexts()) await ctx.close().catch(() => {});
+    await browser.close().catch(() => {});
     if (ownedSession) {
       const origWrite = process.stdout.write.bind(process.stdout);
       process.stdout.write = () => true;
@@ -1107,31 +1316,39 @@ async function cmdVerifyScreens(checkout, endpoints, stack, flags) {
 
   const passed = results.filter((r) => r.passed).length;
   const failed = results.length - passed;
+  const signedInResults = results.filter((r) => r.signedIn);
   const report = {
     checkout: checkout.root,
     isWorktree: checkout.isWorktree,
     slug: endpoints.slug,
     cdpPort: endpoints.cdpPort,
+    stackSlot: stack.slot,
     viewport: flags.viewport,
     baseUrl,
+    person,
     totalScreens: results.length,
     verifiedScreens: passed,
     failedScreens: failed,
+    signedInScreens: signedInResults.length,
+    verifiedSignedIn: signedInResults.filter((r) => r.passed).length,
     durationMs: Date.now() - startedAt,
     screens: results,
   };
   fs.mkdirSync(endpoints.proofDir, { recursive: true });
-  const reportPath = path.join(endpoints.proofDir, 'screens-report.json');
+  const reportPath = path.join(endpoints.proofDir, `screens-report-${flags.viewport}.json`);
   writeJsonFile(reportPath, report);
   report.reportPath = reportPath;
 
   emit(report, flags, (r) => {
     const lines = [
-      `verify-screens: ${r.verifiedScreens}/${r.totalScreens} passed (failed=${r.failedScreens}) viewport=${r.viewport} cdpPort=${r.cdpPort} in ${r.durationMs}ms`,
+      `verify-screens: ${r.verifiedScreens}/${r.totalScreens} passed (failed=${r.failedScreens}) on stack slot ${r.stackSlot} ${r.baseUrl} viewport=${r.viewport} cdpPort=${r.cdpPort} in ${r.durationMs}ms`,
+      `  signed in as TEST ${r.person?.handle} (${r.person?.verified}, ${r.person?.funded}, ledger tx ${r.person?.ledgerTx ?? 'n/a'}): ${r.verifiedSignedIn}/${r.signedInScreens} signed-in screens passed; way-in screens driven signed out`,
       `  report: ${r.reportPath}`,
     ];
-    for (const s of r.screens.filter((x) => !x.passed)) {
-      lines.push(`  FAIL ${s.id} (${s.blueprintRow} -> ${s.sampleUrl}): ${s.violations.join('; ')}`);
+    for (const s of r.screens) {
+      lines.push(
+        `  ${s.passed ? 'PASS' : 'FAIL'} ${s.id} (${s.signedIn ? 'signed in' : 'signed out'}, ${s.sampleUrl} -> ${s.landedUrl ?? '?'}, ${s.backendCalls} api/ws calls)${s.passed ? '' : `: ${s.violations.join('; ')}`}`,
+      );
     }
     return lines.join('\n');
   });
