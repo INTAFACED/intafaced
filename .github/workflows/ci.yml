@@ -106,30 +106,21 @@ jobs:
       # reads (`git show <base>:<path>`, a rename's other side) is fetched when read. Main's whole history is a 464 MiB
       # pack, 20 of this job's 21 s of checkout on main run 48201293167 (project-state#4566).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          sparse-checkout: |
-            tooling/ci
-            tooling/scripts
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         with:
           fetch-depth: 0
           filter: blob:none
       # A push to main runs no gate when its pull request's CI ran them on this exact tree, merged onto this commit's
       # parent, and passed (Nino, 11 Dec 2026, project-state#4586: "Yes, same code only"; tooling/ci/main-reuse.mjs says
-      # every condition). It runs on the runner's own node, before the install it may save.
-      - id: reuse
-        name: A pull request's Doctrine gates passed this exact tree
+      # every condition). It runs on the runner's own node, in the background while pnpm and node install, and the step
+      # after the install waits for it, prints its log and hands on its outputs and exit code: its 12 s and the install's
+      # 14 s overlap (project-state#4566). When it reuses, the install was spent for nothing; the gates do not run.
+      - name: Start the gates reuse decision
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node tooling/ci/closure-reuse.mjs gates
-      - name: Populate full working tree when Doctrine gates must run
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.reuse.outputs.run == ''
-        run: git sparse-checkout disable
+        run: |
+          d="$RUNNER_TEMP/gates-decision" && mkdir -p "$d"
+          (set +e; GITHUB_OUTPUT="$d/out" node tooling/ci/closure-reuse.mjs gates > "$d/log" 2>&1; echo $? > "$d/exit.tmp"; mv "$d/exit.tmp" "$d/exit") < /dev/null > /dev/null 2>&1 &
       # Main as it is now (project-state#3035): main fetched afresh and the pull request's head merged onto it again, in
       # the shape of GitHub's merge commit (main the first parent, the head the second, so the steps below that read
       # HEAD^1 as the base still see only the pull request's own change, and origin/main is that main). So this job runs
@@ -161,14 +152,20 @@ jobs:
           fi
           echo "judging $head merged onto main $(git rev-parse HEAD^1)"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: steps.reuse.outputs.run == ''
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.reuse.outputs.run == ''
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-        if: steps.reuse.outputs.run == ''
+      - id: reuse
+        name: A pull request's Doctrine gates passed this exact tree
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          d="$RUNNER_TEMP/gates-decision"
+          while [ ! -f "$d/exit" ]; do sleep 0.2; done
+          cat "$d/log"
+          cat "$d/out" >> "$GITHUB_OUTPUT"
+          exit "$(cat "$d/exit")"
 
       # ONE STEP, ON PURPOSE — and this is the point of the change.
       #
