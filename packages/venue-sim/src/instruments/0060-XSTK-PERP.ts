@@ -1,27 +1,11 @@
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { type TestInstrument } from './shared.js';
+import { HIP3_FEES, perpInstrument } from './shared.js';
 
-const instrument: TestInstrument = {
-  market: {
-    symbol: 'XSTK-PERP',
-    kind: 'perpetual',
-    baseAsset: 'XSTK',
-    quoteAsset: 'USDC',
-    orderTypes: ['limit', 'market'],
-    timeInForce: ['GTC', 'IOC'],
-    marginModes: ['isolated'],
-    maxLeverageBps: 100_000,
-    tickSize: parseAmount('0.01'),
-    lotSize: parseAmount('0.1'),
-    makerFeeBps: { known: true, value: parseAmount('1') },
-    takerFeeBps: { known: true, value: parseAmount('3') },
-    builderFeeCapBps: { known: true, value: parseAmount('10') },
-    maintenanceMarginRate: parseAmount('0.02'),
+export default perpInstrument(
+  'XSTK',
+  {
+    ...HIP3_FEES,
     markPrice: parseAmount('200'),
-    contractSize: parseAmount('1'),
-    status: 'trading',
-    maxOrderQty: parseAmount('1000'),
-    maxOrderNotional: parseAmount('1000000'),
     listedBy: { kind: 'hip3', name: 'TEST stock deployer' },
     oracleRule:
       "TEST price feed: one XSTK/USD price for a TEST stock, set by the simulator's TEST control; it reads no outside share price.",
@@ -42,7 +26,5 @@ const instrument: TestInstrument = {
       reopensAfterMs: 3_600_000,
     },
   },
-  ladder: { mid: parseAmount('200'), step: parseAmount('0.1') },
-};
-
-export default instrument;
+  { mid: parseAmount('200'), step: parseAmount('0.1') },
+);

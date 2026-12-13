@@ -1,32 +1,17 @@
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VENUE_LISTED, type TestInstrument } from './shared.js';
+import { perpInstrument } from './shared.js';
 
-const instrument: TestInstrument = {
-  market: {
-    symbol: 'BTC-PERP',
-    kind: 'perpetual',
-    baseAsset: 'BTC',
-    quoteAsset: 'USDC',
-    orderTypes: ['limit', 'market'],
-    timeInForce: ['GTC', 'IOC'],
-    marginModes: ['isolated'],
+export default perpInstrument(
+  'BTC',
+  {
     maxLeverageBps: 200_000,
     tickSize: parseAmount('1'),
     lotSize: parseAmount('0.0001'),
-    makerFeeBps: { known: true, value: parseAmount('1.5') },
-    takerFeeBps: { known: true, value: parseAmount('4.5') },
-    // External: Hyperliquid caps a builder fee at 0.1% on perpetuals.
-    builderFeeCapBps: { known: true, value: parseAmount('10') },
     maintenanceMarginRate: parseAmount('0.005'),
     markPrice: parseAmount('60000'),
-    contractSize: parseAmount('1'),
     funding: { rate: parseAmount('0.0000125'), intervalSeconds: 3600 },
-    status: 'trading',
-    maxOrderQty: parseAmount('1000'),
     maxOrderNotional: parseAmount('100000000'),
-    listedBy: VENUE_LISTED,
+    oracle: undefined,
   },
-  ladder: { mid: parseAmount('60000'), step: parseAmount('10') },
-};
-
-export default instrument;
+  { mid: parseAmount('60000'), step: parseAmount('10') },
+);
