@@ -263,7 +263,10 @@ export const GATES = [
       'height, radius, shadow and duration from the APP tokens (packages/ui/src/app/app.css) or a lit role, and lime only on ' +
       'the lime key, the chosen tab or chip, and gains. Judges whole files: the APP system, its built screens and every ' +
       'Customer file that imports @intafaced/ui/app, with the stylesheets it imports. Its tests plant a #A6D94E and a ' +
-      'font-size: 14px. Under a second.',
+      'font-size: 14px. Since the audit of 13 Dec (project-state#4760) it also holds a backlog that only falls, counted at ' +
+      "main's merge base: spacing, weight and Tailwind sizes in the APP system and raw values in every file its screens import, " +
+      'files built from both systems, .app-* parts restyled outside packages/ui, stylesheets nothing imports, CSS in ' +
+      'index.html and var(--if-*)/var(--color-*) reads; its tests plant one of each. About fifteen seconds.',
   },
   {
     id: 'lint-ratchet',

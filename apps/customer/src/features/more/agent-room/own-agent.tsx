@@ -432,20 +432,20 @@ function fieldsOf(fields: Readonly<Record<string, string>>): string {
     .join('; ');
 }
 
-function ProtectionCheck({ agent }: { agent: OwnAgent }) {
+export function ProtectionCheck({ agent }: { agent: OwnAgent }) {
   const { t } = agentBuilderCopy.useCopy();
   return (
     <Panel title={t('checkTitle')} role="region" aria-label={t('checkTitle')}>
       {agent.findings.length ? (
         <ul>
           {agent.findings.map((finding) => (
-            <li key={finding.code}>
+            <li key={finding.code} data-code={finding.code}>
               {finding.code === 'agents.spend.cap_unset'
                 ? t('finding_cap')
                 : finding.code === 'agents.own.name_unset'
                   ? t('finding_name')
                   : t('code_other')}{' '}
-              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')} <code lang="zxx">{finding.code}</code>
+              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')}
             </li>
           ))}
         </ul>

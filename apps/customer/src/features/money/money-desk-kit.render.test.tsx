@@ -41,7 +41,6 @@ describe('money in and out (ramps, deposit and withdraw) sits on the desk kit, o
     '/bank/ramps',
     '/bank/ramps/accounts',
     '/bank/ramps/cash-out',
-    '/bank/ramps/new',
     '/uc/recharge',
     '/uc/recharge?coin=USDT',
     '/uc/withdraw',

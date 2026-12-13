@@ -62,7 +62,9 @@ import { manualMoveKey, payRefusal, venueFigures } from '../screen/deps';
 import { moveCopy } from './move-copy';
 import { SupportedAssets } from '../SupportedAssets';
 import { supportedAssetsCopy } from '../supported-assets-copy';
-import type { MovePart } from '../screen/money-part';
+import { AddMoneyPart } from '../add-money/AddMoneyRoom';
+import { addMoneyCopy } from '../add-money-copy';
+import { moveOpensAt, type MovePart } from '../screen/money-part';
 import {
   MOVE_PLACES,
   balanceAfter,
@@ -81,6 +83,8 @@ import {
 import { num } from '../../../data';
 
 export type MoveStart = MoveTab;
+
+const ADD_MONEY_THROUGH_PARTNER = '/bank/ramps/new';
 
 type T = ReturnType<typeof moveCopy.useCopy>['t'];
 
@@ -105,6 +109,7 @@ type Done =
 type Step =
   | { kind: 'form' }
   | { kind: 'assets' }
+  | { kind: 'partner' }
   | { kind: 'pick'; side: 'from' | 'to' }
   | { kind: 'account' }
   | { kind: 'stepUp'; tab: 'withdraw' | 'pay'; ask: WithdrawAsk }
@@ -235,7 +240,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const [tab, setTab] = useState<MoveTab>(tabs.some((k) => k.id === start) ? start : 'deposit');
   const [from, setFrom] = useState<DepositFrom>('wallet');
   const [typed, setTyped] = useState('0');
-  const [step, setStep] = useState<Step>(at === 'assets' ? { kind: 'assets' } : { kind: 'form' });
+  const [step, setStep] = useState<Step>(() => ({ kind: moveOpensAt(at, isHiddenPath(ADD_MONEY_THROUGH_PARTNER)) }));
   const [problem, setProblem] = useState<string | null>(null);
   const [sendTo, setSendTo] = useState('');
   const payTyped = useRef(false);
@@ -520,13 +525,19 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         <SupportedAssets />
       </Sheet>
     );
+  if (step.kind === 'partner')
+    return (
+      <Sheet title={addMoneyCopy.t('title')} onClose={() => setStep({ kind: 'form' })}>
+        <AddMoneyPart />
+      </Sheet>
+    );
   if (step.kind === 'pick') {
     const options: { id: string; place: Place; pick: () => void }[] =
       tab === 'deposit' && step.side === 'from'
         ? [
             { id: 'wallet', place: places.wallet, pick: () => setFrom('wallet') },
             { id: 'address', place: places.address, pick: () => setFrom('address') },
-            ...(partner.state === 'none' || isHiddenPath('/bank/ramps/new')
+            ...(partner.state === 'none' || isHiddenPath(ADD_MONEY_THROUGH_PARTNER)
               ? []
               : [{ id: 'partner', place: places.partner, pick: () => setFrom('partner') }]),
           ]
@@ -620,7 +631,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
           decimals={MOVE_PLACES}
           onFrom={() => setStep({ kind: 'pick', side: 'from' })}
         />,
-        <Key variant="lime" href="/bank/ramps/new">
+        <Key variant="lime" href={ADD_MONEY_THROUGH_PARTNER} onPress={() => setStep({ kind: 'partner' })}>
           {t('Place partner')}
         </Key>,
       );
