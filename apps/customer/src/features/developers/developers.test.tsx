@@ -1,9 +1,5 @@
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 import betaScreens from '../../app/beta-screens.json';
 import { betaRoomList } from '../../app/beta-volt';
 import { rooms } from '../../app/navigation';

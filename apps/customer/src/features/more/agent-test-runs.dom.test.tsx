@@ -124,10 +124,6 @@ const analytics = (includeTest: boolean): OwnAgentAnalytics => ({
   assetId: asAssetId('USDT'),
 });
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session/session', () => {
   const api = {
     query: async (_service: string, procedure: string, input: Record<string, unknown>) => {
