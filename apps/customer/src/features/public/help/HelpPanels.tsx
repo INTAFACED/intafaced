@@ -3,10 +3,11 @@ import { NOTIFY_STATUS_PAGE_READ } from '@intafaced/contracts/notify-status-page
 import { SUPPORT_LIST_MINE } from '@intafaced/contracts/support-customer-procedures';
 import { checkOfficialChannel } from '@intafaced/contracts/support-official-channels';
 import { SUPPORT_OFFICIAL_CHANNELS } from '@intafaced/contracts/support-official-channels-procedures';
-import { CardNote, Icon, Key, Panel, Row, Rows, StatusWord, TextField, type IconName } from '@intafaced/ui/app';
+import { CardNote, Icon, Key, Panel, Row, Rows, StatusWord, Tag, TextField, type IconName } from '@intafaced/ui/app';
 import { safeReturnTo } from '../../../app/navigation';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
+import { isTestBuild } from '../../../shared/test-build';
 import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
 import {
@@ -228,29 +229,24 @@ export function TalkToAPerson({
           {session ? <Row {...send} href={supportNewHref(found ? '' : query)} /> : <Row {...send} onPress={() => setAsking(true)} />}
           {asking && !session && <SignInToAsk id={prompt} query={query} found={found} close={() => setAsking(false)} />}
         </li>
-        {contact.email ? (
+        {contact.email && (
           <li>
             <Row
               lead={lead('mail')}
               name={t('email')}
               sub={<span lang="zxx">{contact.email}</span>}
               href={supportMailto(contact.email, mail.t('mailSubjectGeneral'), mail.t('mailBody'))}
+              testId="support-email"
               chevron
             />
           </li>
-        ) : (
+        )}
+        {contact.status === 'unread' && !contact.email && (
           <li>
-            <Row
-              size="one"
-              lead={lead('mail')}
-              name={t(contact.status === 'loading' ? 'loadingContact' : contact.status === 'unread' ? 'contactUnread' : 'emailUnset')}
-              testId={
-                contact.status === 'ready' ? 'support-email-unset' : contact.status === 'unread' ? 'support-contact-unread' : undefined
-              }
-            />
+            <Row size="one" lead={lead('mail')} name={t('contactUnread')} testId="support-contact-unread" />
           </li>
         )}
-        {contact.phone ? (
+        {contact.phone && (
           <li>
             <Row
               lead={lead('phone')}
@@ -261,12 +257,6 @@ export function TalkToAPerson({
               chevron
             />
           </li>
-        ) : (
-          contact.status === 'ready' && (
-            <li>
-              <Row size="one" lead={lead('phone')} name={t('phoneUnset')} testId="support-phone-unset" />
-            </li>
-          )
         )}
         {contact.chatHours && (
           <li data-testid="support-chat-link">
@@ -285,6 +275,38 @@ export function TalkToAPerson({
         </li>
       </Rows>
     </aside>
+  );
+}
+
+export function AskAPerson({ query = '', found = true }: { query?: string; found?: boolean }) {
+  const { t } = copy.useCopy();
+  const { session } = useSession();
+  const contact = useSupportContact();
+  const [asking, setAsking] = useState(false);
+  const prompt = useId();
+  const sub = contact.replyTime ? (
+    <>
+      <span lang="und" data-testid="support-reply-time">
+        {contact.replyTime}
+      </span>
+      {isTestBuild() ? (
+        <>
+          {' '}
+          <Tag test>TEST</Tag>
+        </>
+      ) : null}
+    </>
+  ) : (
+    t('sendRequestSub')
+  );
+  const ask = { name: t('askPerson'), sub, lead: lead('chat'), testId: 'help-ask', chevron: true };
+  return (
+    <ul className="app-rows app-helphead__ask" aria-label={t('askPerson')}>
+      <li>
+        {session ? <Row {...ask} href={supportNewHref(found ? '' : query)} /> : <Row {...ask} onPress={() => setAsking(true)} />}
+        {asking && !session && <SignInToAsk id={prompt} query={query} found={found} close={() => setAsking(false)} />}
+      </li>
+    </ul>
   );
 }
 

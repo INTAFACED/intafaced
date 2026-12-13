@@ -31,11 +31,12 @@ test("TEST_BUDGET, which every package's vitest config spreads, carries the boun
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
-  const { execArgv: unsetArgv = [], sequence: unsetSequence, ...unset } = read({});
+  const { execArgv: unsetArgv = [], sequence: unsetSequence, server: unsetServer, ...unset } = read({});
   assert.deepEqual(unset, { testTimeout: 30_000, hookTimeout: 30_000 });
   assert.ok(unsetSequence, 'TEST_BUDGET names its sequencer');
+  assert.ok(unsetServer, 'TEST_BUDGET externalizes prebuilt workspace dists');
   assert.ok(!unsetArgv.some((a) => a.startsWith('--max-old-space-size')), JSON.stringify(unsetArgv));
-  const { execArgv: setArgv = [], sequence: _sequence, ...set } = read({ INTAFACED_LOCAL_JOBS: '3' });
+  const { execArgv: setArgv = [], sequence: _sequence, server: _server, ...set } = read({ INTAFACED_LOCAL_JOBS: '3' });
   assert.deepEqual(set, { testTimeout: 30_000, hookTimeout: 30_000, maxWorkers: 3 });
   assert.ok(setArgv.includes('--max-old-space-size=1024'), JSON.stringify(setArgv));
 });

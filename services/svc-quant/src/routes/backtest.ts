@@ -44,6 +44,8 @@ import { withQuantSpan } from '../tracing.js';
 import { z } from 'zod';
 import { quantRefusal, toTrpc, runDetailOutput, accountField, missingStrategy, type QuantCore } from './core.js';
 
+const inlineSchema1 = z.object({ runId: z.string().min(1), ...accountField });
+
 export function backtestRoutes(core: QuantCore) {
   const {
     deps,
@@ -129,7 +131,7 @@ export function backtestRoutes(core: QuantCore) {
     ),
 
     get: publicJurisdictionProcedure('quant', 'fiat')
-      .input(z.object({ runId: z.string().min(1), ...accountField }))
+      .input(inlineSchema1)
       .output(runDetailOutput)
       .query(async ({ input, ctx }) => {
         try {

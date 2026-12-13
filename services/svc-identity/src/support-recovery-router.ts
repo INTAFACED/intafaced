@@ -31,20 +31,22 @@ function mapError(err: unknown): never {
   throw toTrpcError(err);
 }
 
+const inlineSchema1 = z.object({ caseId: z.string().guid() }).strict();
+const inlineSchema2 = z
+  .object({
+    userId: z.string().guid(),
+    reason: z.string().trim().min(1).max(500),
+    requestId: z.string().trim().min(1).max(128),
+  })
+  .strict();
+const inlineSchema3 = z.object({ caseId: z.string().guid(), approvalId: z.string().trim().min(1).max(128) }).strict();
+
 export function createSupportRecoveryRouter(deps: () => SupportRecoveryDeps) {
-  const caseId = z.object({ caseId: z.string().guid() }).strict();
+  const caseId = inlineSchema1;
   return router({
     supportRecovery: router({
       open: protectedProcedure
-        .input(
-          z
-            .object({
-              userId: z.string().guid(),
-              reason: z.string().trim().min(1).max(500),
-              requestId: z.string().trim().min(1).max(128),
-            })
-            .strict(),
-        )
+        .input(inlineSchema2)
         .output(supportRecoveryCaseSchema)
         .mutation(async ({ ctx, input }) => {
           try {
@@ -64,7 +66,7 @@ export function createSupportRecoveryRouter(deps: () => SupportRecoveryDeps) {
           }
         }),
       sendLink: protectedProcedure
-        .input(z.object({ caseId: z.string().guid(), approvalId: z.string().trim().min(1).max(128) }).strict())
+        .input(inlineSchema3)
         .output(supportRecoveryCaseSchema)
         .mutation(async ({ ctx, input }) => {
           try {

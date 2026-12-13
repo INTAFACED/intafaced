@@ -19,12 +19,14 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { z } from 'zod';
 import { quantRefusal, toTrpc, accountField, missingStrategy, type QuantCore } from './core.js';
 
+const inlineSchema1 = z.object({ ...accountField }).optional();
+
 export function approvalRoutes(core: QuantCore) {
   const { strategies, now, approvals, approvalHashOf, approvalStrategy, approvalStateOf, accountOf } = core;
   return router({
     policy: router({
       get: publicJurisdictionProcedure('quant', 'fiat')
-        .input(z.object({ ...accountField }).optional())
+        .input(inlineSchema1)
         .output(quantApprovalPolicySchema)
         .query(async ({ input, ctx }) => {
           try {

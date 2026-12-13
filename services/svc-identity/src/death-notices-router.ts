@@ -27,27 +27,31 @@ function mapError(err: unknown): never {
   throw toTrpcError(err);
 }
 
+const inlineSchema1 = z.object({ noticeId: z.string().guid() }).strict();
+const inlineSchema2 = z
+  .object({
+    userId: z.string().guid(),
+    caseRef: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^[A-Za-z0-9._:/-]+$/),
+    reporterKind: z.enum(DEATH_NOTICE_REPORTERS),
+    evidenceDocumentIds: z.array(z.string().guid()).max(20),
+    receivedAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+const inlineSchema3 = z.object({ userId: z.string().guid() }).strict();
+const inlineSchema4 = z.array(deathNoticeViewSchema);
+const inlineSchema5 = z.object({ noticeId: z.string().guid(), approvalId: z.string().trim().min(1).max(128) }).strict();
+
 export function createDeathNoticesRouter(deps: () => DeathNoticeDeps) {
-  const noticeId = z.object({ noticeId: z.string().guid() }).strict();
+  const noticeId = inlineSchema1;
   return router({
     deathNotice: router({
       record: scopedProcedure('admin:compliance')
-        .input(
-          z
-            .object({
-              userId: z.string().guid(),
-              caseRef: z
-                .string()
-                .trim()
-                .min(1)
-                .max(64)
-                .regex(/^[A-Za-z0-9._:/-]+$/),
-              reporterKind: z.enum(DEATH_NOTICE_REPORTERS),
-              evidenceDocumentIds: z.array(z.string().guid()).max(20),
-              receivedAt: z.string().datetime({ offset: true }),
-            })
-            .strict(),
-        )
+        .input(inlineSchema2)
         .output(deathNoticeViewSchema)
         .mutation(async ({ ctx, input }) => {
           try {
@@ -57,8 +61,8 @@ export function createDeathNoticesRouter(deps: () => DeathNoticeDeps) {
           }
         }),
       forAccount: scopedProcedure('admin:compliance')
-        .input(z.object({ userId: z.string().guid() }).strict())
-        .output(z.array(deathNoticeViewSchema))
+        .input(inlineSchema3)
+        .output(inlineSchema4)
         .query(async ({ ctx, input }) => {
           try {
             return await listDeathNotices(deps(), ctx, input.userId);
@@ -77,7 +81,7 @@ export function createDeathNoticesRouter(deps: () => DeathNoticeDeps) {
           }
         }),
       confirm: scopedProcedure('admin:compliance')
-        .input(z.object({ noticeId: z.string().guid(), approvalId: z.string().trim().min(1).max(128) }).strict())
+        .input(inlineSchema5)
         .output(deathNoticeViewSchema)
         .mutation(async ({ ctx, input }) => {
           try {

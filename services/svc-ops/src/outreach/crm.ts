@@ -138,6 +138,10 @@ function normalizeIds<
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 type SubmissionRow = { id: string; contact_id: string; capability_hash: string; expires_at: Date; revision: number; record: unknown };
 
+const inlineSchema1 = z
+  .object({ sourceHint: z.string().nullable(), campaign: z.unknown().nullable(), recipientLinkage: z.literal('unknown') })
+  .passthrough();
+
 export class OutreachCrm {
   readonly privacy: OutreachPrivacy;
   constructor(
@@ -684,10 +688,7 @@ export class OutreachCrm {
     return canonical(filters);
   }
   private attribution(raw: unknown, capturedAt: string) {
-    const value = z
-      .object({ sourceHint: z.string().nullable(), campaign: z.unknown().nullable(), recipientLinkage: z.literal('unknown') })
-      .passthrough()
-      .parse(raw);
+    const value = inlineSchema1.parse(raw);
     return crmAttributionSchema.parse({
       ...value,
       sourceMappingId: value.sourceMappingId ?? null,

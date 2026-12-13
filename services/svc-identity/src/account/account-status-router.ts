@@ -22,6 +22,8 @@ function refuseSubAccount(ctx: Context): void {
     });
 }
 
+const inlineSchema1 = z.object({ userId: z.string().guid() }).strict();
+
 export function createAccountStatusRouter(desk: AccountStatusDesk) {
   const read = async (userId: string, view: 'owner' | 'staff') => {
     const status = await desk.read(userId, view);
@@ -39,7 +41,7 @@ export function createAccountStatusRouter(desk: AccountStatusDesk) {
         codedRefusal,
       ),
       of: scopedProcedure('admin:read', { person: true })
-        .input(z.object({ userId: z.string().guid() }).strict())
+        .input(inlineSchema1)
         .output(accountStatusSchema)
         .query(({ ctx, input }) => {
           refuseNonOperator(ctx);

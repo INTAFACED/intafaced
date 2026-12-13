@@ -23,6 +23,7 @@ const record = (over: Record<string, unknown> = {}) => ({
   email: null,
   phone: null,
   chatHours: null,
+  replyTime: null,
   revision: 0,
   updatedAt: null,
   ...over,

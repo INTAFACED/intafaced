@@ -26,6 +26,9 @@ export interface PurchaseHoldRouterDeps {
 
 const wrap = makeTrpcWrap(purchaseHoldToTrpcError);
 
+const inlineSchema1 = z.array(holdViewSchema);
+const inlineSchema2 = z.object({}).strict();
+
 export function createPurchaseHoldRouter(deps: PurchaseHoldRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new PurchaseHoldService({ sql: deps.sql, now: deps.now });
@@ -36,10 +39,10 @@ export function createPurchaseHoldRouter(deps: PurchaseHoldRouterDeps) {
       .mutation(({ ctx, input }) => wrap(() => service.record(actorOf(ctx), input))),
     list: founder
       .input(listInputSchema)
-      .output(z.array(holdViewSchema))
+      .output(inlineSchema1)
       .query(({ input }) => wrap(() => service.list(input))),
     policy: founder
-      .input(z.object({}).strict())
+      .input(inlineSchema2)
       .output(policyViewSchema)
       .query(() => wrap(() => service.policy())),
     setPolicy: founder
