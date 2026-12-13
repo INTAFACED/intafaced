@@ -551,8 +551,14 @@ export async function decideClosure({ repo, id, sha, replay = false, root = ROOT
     commits[0].prInfo?.ok &&
     commits[0].prInfo.testsBase === commits[0].parent &&
     commits[0].exactTreeMatch;
+  const prToolingCovered =
+    commits.length === 1 &&
+    commits[0].prInfo?.ok &&
+    commits[0].prInfo.toolingOk &&
+    ((commits[0].prInfo.gatesBase === commits[0].parent && commits[0].exactGatesTreeMatch) ||
+      commits[0].movedFiles?.every((f) => !f.startsWith('tooling/') && !f.startsWith('.github/')));
 
-  if (!needsToolingGraph && (isExactSingleHit || !vitestProductFiles.length)) {
+  if ((!needsToolingGraph || prToolingCovered) && (isExactSingleHit || !vitestProductFiles.length)) {
     const verdict = evaluateClosure({
       baseSha,
       commits,
