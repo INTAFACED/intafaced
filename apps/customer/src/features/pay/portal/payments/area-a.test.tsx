@@ -1,9 +1,5 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: 'TEST-user' }) }));
 import type { Resource } from '../../../../shared/resource';
 import type { MerchantRecord } from '../schemas';

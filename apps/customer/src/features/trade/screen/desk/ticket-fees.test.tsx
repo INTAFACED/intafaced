@@ -49,10 +49,6 @@ vi.mock('../../../protocol', async (original) => {
   const real = await original<typeof import('../../../protocol')>();
   return { ...real, useWallet: () => ({ status: 'disconnected', address: null, guard: null }) };
 });
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: 'u-fees', api: { rest: refused, call: refused } }) }));
 

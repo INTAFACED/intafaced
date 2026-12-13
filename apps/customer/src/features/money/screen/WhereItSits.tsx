@@ -129,8 +129,12 @@ function Sources({
         closeLabel={t('Partner withdraw close')}
         testId="partner-withdraw-sheet"
       >
-        <PartnerHolds />
-        <PartnerSend />
+        {withdrawOpen ? (
+          <>
+            <PartnerHolds />
+            <PartnerSend />
+          </>
+        ) : null}
       </Sheet>
       {moving ? <MoveMoneySheet start={moving} at={onLeaveMove ? moveAt : undefined} onClose={closeMove} /> : null}
     </div>

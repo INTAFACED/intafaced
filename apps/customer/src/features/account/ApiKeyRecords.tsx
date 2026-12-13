@@ -3,8 +3,7 @@ import { flushSync } from 'react-dom';
 import { currentReturnLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
-import { Button } from '@intafaced/ui/lit';
-import { Loading } from './kit-parts';
+import { Button, Loading } from './security-parts';
 import { uiCopy, uiMessage } from '../../shared/ui-copy';
 import { useSession } from '../session';
 import { currentRoute as currentReadRoute } from '../../shared/route-watch';
@@ -133,7 +132,7 @@ export function ApiKeyRecords() {
         <h2 id={heading}>
           <Copy k="api.records.title" />
         </h2>
-        <p className="lt-hint">
+        <p className="app-label app-t2">
           <Copy k="api.records.intro" />
         </p>
       </header>
@@ -152,7 +151,7 @@ export function ApiKeyRecords() {
               }
             />
           </h3>
-          <p className="lt-hint">
+          <p className="app-label app-t2">
             <Copy k="api.records.failed.body" />
           </p>
           <p lang={failure.messageCopy ? uiCopy.forLocale(requestedLocale).languageFor(failure.messageCopy.key) : 'und'}>
@@ -160,7 +159,7 @@ export function ApiKeyRecords() {
           </p>
           {failure.reason === 'unauthorized' && (
             <a
-              className="lt-link"
+              className="app-safe__link"
               href={`/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`}
               onClick={(event) => {
                 if (!actionCurrent()) {
@@ -199,7 +198,7 @@ export function ApiKeyRecords() {
               <li key={record.id} data-testid="api-key-records__row">
                 <div>
                   <h3>{record.name ? <bdi lang="und">{record.name}</bdi> : <Copy k="api.records.unnamed" />}</h3>
-                  <p className="lt-hint">
+                  <p className="app-label app-t2">
                     <Copy k={record.revoked ? 'api.records.revoked' : 'api.records.not.revoked'} />
                   </p>
                 </div>
@@ -245,7 +244,7 @@ export function ApiKeyRecords() {
                   </div>
                   <div>
                     {record.lastUsedAt === null ? (
-                      <dd className="lt-hint">
+                      <dd className="app-label app-t2">
                         <Copy k="api.records.no.last.use" />
                       </dd>
                     ) : (
@@ -277,7 +276,7 @@ export function ApiKeyRecords() {
           </ul>
         ))}
       {rendered.status === 'ready' && rendered.rows.length >= limit && (
-        <p className="lt-hint">
+        <p className="app-label app-t2">
           <Copy k="api.records.window.scope" params={{ count: limit }} />
         </p>
       )}

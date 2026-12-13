@@ -355,7 +355,9 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const total = lock > marginAndFees ? lock : marginAndFees;
   const [shownTotal, settle] = (await text('total')).split(' ');
   expect(sameDecimal(shownTotal, fromUnits(total)), `total ${shownTotal}, from the venue ${fromUnits(total)}`).toBe(true);
-  expect(settle).toBe(market.quoteAsset);
+  // The total is named in the asset the venue locks for it, as the lock line above (on Hyperliquid `USDC-PERP`, its
+  // perpetual account's USDC; on the simulator the contract's settle asset).
+  expect(settle).toBe(p.lock.asset);
   await expect(line(sheet, 'leverage')).toHaveText(`${LEVERAGE}x, Isolated`);
   await expect(sheet.getByTestId('venue-test').first()).toHaveText('TEST');
   await stepPicture();

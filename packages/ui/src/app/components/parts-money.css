@@ -452,10 +452,13 @@
 
 /* ── a sheet with no keypad is as tall as what it holds, its foot under the last line ── */
 @media (max-width: 1023.98px) {
+  .app-veil + .app-sheet {
+    inset-block-start: max(var(--app-sp-6), 100% - var(--app-sheet-tallest));
+  }
   .app-wallet a.app-panel__head .app-panel__count {
     display: none;
   }
-  .app-sheet:not(:has(.app-pad)) {
+  .app-sheet:not(:has(.app-pad, .app-receipt)) {
     inset-block-start: auto;
     max-block-size: calc(100% - var(--app-sp-6));
   }
@@ -1403,6 +1406,12 @@ dialog.app-sheet::backdrop {
 .app-sheet .app-seg button:focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-focus-gap);
+}
+/* the head's icon key draws its ring inside itself, so the ring never covers the words under the head */
+.app-sheet__head > .app-key--quiet:focus-visible,
+.app-sheet__head > .app-iconkey:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: calc(-2 * var(--app-focus-gap));
 }
 /* the new sheet's amount shows its caret, as drawn, and no ring; the page panel's keeps its ring */
 .app-tradesheet--dialog .app-tradeentry .app-field__in:focus-visible {

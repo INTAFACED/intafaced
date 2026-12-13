@@ -7,7 +7,7 @@ const { OWNER, USER, AT, server, id } = vi.hoisted(() => ({
   OWNER: '0x1111111111111111111111111111111111111111',
   USER: '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f',
   AT: '2026-12-13T00:00:00.000Z',
-  server: { passkeys: 0, prepared: [] as unknown[], asked: [] as unknown[] },
+  server: { asset: 'USDC', passkeys: 0, prepared: [] as unknown[], asked: [] as unknown[] },
   id: (text: string) => btoa(text).replace(/=+$/, ''),
 }));
 const bytes = (text: string) => new TextEncoder().encode(text).buffer;
@@ -40,7 +40,10 @@ vi.mock('../../session/session', async (original) => {
         : { ok: false, reason: 'error', message: `unread ${record.name}` },
     rest: async (path: string, _schema: unknown, opts: { body?: { stepUpApprovalId?: string } }) => {
       if (path === '/venue/balances')
-        return { ok: true, data: { asOf: AT, value: [{ asset: 'USDC', free: '500', locked: '0', total: '500', withdrawable: '500' }] } };
+        return {
+          ok: true,
+          data: { asOf: AT, value: [{ asset: server.asset, free: '500', locked: '0', total: '500', withdrawable: '500' }] },
+        };
       if (path === '/venue/prepare') {
         server.prepared.push(opts.body);
         return { ok: false, reason: 'forbidden', message: 'TEST stops here', code: 'test.stop' };
@@ -53,7 +56,7 @@ vi.mock('../../session/session', async (original) => {
 });
 vi.mock('../../trade', async (original) => {
   const status = { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } };
-  const reads = { accountSummary: async () => ({ ok: true, data: { asOf: AT, value: { asset: 'USDC' } } }) };
+  const reads = { accountSummary: async () => ({ ok: true, data: { asOf: AT, value: { asset: server.asset } } }) };
   return {
     ...(await original<object>()),
     useOwner: () => OWNER,
@@ -128,4 +131,23 @@ it('a first withdrawal with no second factor adds a passkey in the sheet, then g
   ]);
   act(() => root.unmount());
   vi.useRealTimers();
+});
+
+// Catches: the withdraw sheet writing the venue's own name for its account ("USDC-PERP") where a person reads a coin, and a laptop with no way to type an amount; both are text and a missing listener, so types and the pad's own test pass them.
+it('the withdraw sheet names the coin, not the venue account, and takes an amount typed on a keyboard', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  server.asset = 'USDC-PERP';
+  const root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => root.render(<MoveMoneySheet start="withdraw" onClose={() => undefined} />));
+  await act(async () => {
+    for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+  });
+  for (const key of ['1', '2', '5', '.', '5'])
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  const says = document.body.textContent ?? '';
+  expect(says).toContain('Withdraw 125.50 USDC');
+  expect(says).toContain('500.00 available in your trading account');
+  expect(says).not.toContain('USDC-PERP');
+  act(() => root.unmount());
+  server.asset = 'USDC';
 });

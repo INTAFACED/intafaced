@@ -10,10 +10,6 @@ vi.mock('../venue/VenueKit', async (actual) => ({
   useVenueApi: () => ({ accountMode: vi.fn() }),
   useVenueActions: () => ({ run: vi.fn() }),
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { SpotShortOffer } = await import('./AccountMode');

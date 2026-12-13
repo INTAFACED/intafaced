@@ -48,6 +48,8 @@ import {
   BANK_BUSINESS_PAYOUTS_JOIN_AS_CONTRACTOR,
 } from '@intafaced/contracts/bank-business-payouts-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
+import { StepUpInline } from '../bank-settings/StepUpInline';
+import type { StepUpBegin } from '../../account';
 
 const copy = defineCopy('money.business-payouts', {
   title: 'Bulk payments',
@@ -84,6 +86,11 @@ const copy = defineCopy('money.business-payouts', {
   confirm: 'Confirm and send',
   confirmForApproval: 'Confirm and send for approval',
   confirmed: 'Run confirmed.',
+  stepUpWhy: 'Sending the business’s money needs a fresh check that it’s you.',
+  stepUpCode: 'Authenticator code',
+  stepUpHint: 'The six digits your authenticator app shows now.',
+  stepUpShort: 'Enter all six digits.',
+  stepUpNoFactor: 'Add an authenticator app or a passkey under Security first: sending the business’s money needs one.',
   approveRun: 'Approve run',
   runApproved: 'Approval recorded.',
   run_draft: 'Imported: not sent',
@@ -420,6 +427,33 @@ function Parts({
 
 type Change = ReturnType<typeof useChange>;
 
+function StepUp({
+  request,
+  change,
+  t,
+  onApproved,
+}: {
+  request: () => StepUpBegin;
+  change: Change;
+  t: T;
+  onApproved: (id: string) => void;
+}) {
+  return (
+    <StepUpInline
+      request={request}
+      words={{
+        why: t('stepUpWhy'),
+        code: t('stepUpCode'),
+        codeHint: t('stepUpHint'),
+        codeShort: t('stepUpShort'),
+        noFactor: t('stepUpNoFactor'),
+      }}
+      disabled={change.busy}
+      onApproved={onApproved}
+    />
+  );
+}
+
 function RunView({
   run,
   label,
@@ -436,6 +470,7 @@ function RunView({
   t: T;
 }) {
   const status = run.status === 'sent' ? t('run_sent', { label }) : t(`run_${run.status}`);
+  const [confirming, setConfirming] = useState(false);
   return (
     <div data-testid="bulk-run" data-id={run.id} data-status={run.status}>
       <p data-testid="bulk-status">{status}</p>
@@ -473,15 +508,27 @@ function RunView({
             {t('runTotal', { amount: run.total, asset: run.assetId })}
           </p>
           <p>{partnerAmount === null ? t('balanceNotKnown', { label }) : `${t('balance', { label })}: ${partnerAmount} ${run.assetId}`}</p>
-          <Button
-            tone="primary"
-            disabled={change.busy}
-            onClick={() =>
-              void change.run(BANK_BUSINESS_PAYOUTS_CONFIRM_RUN, { runId: run.id }, businessBulkRunSchema, () => t('confirmed'))
-            }
-          >
+          <Button tone="primary" disabled={change.busy || confirming} onClick={() => setConfirming(true)}>
             {t('confirm')}
           </Button>
+          {confirming ? (
+            <StepUp
+              request={() => ({
+                scope: 'bank.step_up.businessPayouts.confirmRun',
+                purpose: 'businessPayouts.confirmRun',
+                target: run.id,
+                fields: { runId: run.id },
+              })}
+              change={change}
+              t={t}
+              onApproved={(stepUpApprovalId) => {
+                setConfirming(false);
+                void change.run(BANK_BUSINESS_PAYOUTS_CONFIRM_RUN, { runId: run.id, stepUpApprovalId }, businessBulkRunSchema, () =>
+                  t('confirmed'),
+                );
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
       {run.threshold !== null ? (
@@ -528,6 +575,7 @@ function ContractorParts({ accountId, people, change, t }: { accountId: string; 
   const [form, setForm] = useState({ name: '', email: '', iban: '', wallet: '' });
   const [picked, setPicked] = useState<string[]>([]);
   const batchId = useHeldId();
+  const [paying, setPaying] = useState(false);
   const open = people.flatMap((c) => c.invoices.filter((i) => i.status === 'open').map((i) => ({ ...i, who: c.name })));
   return (
     <>
@@ -574,17 +622,7 @@ function ContractorParts({ accountId, people, change, t }: { accountId: string; 
           aria-label={t('payBatch')}
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
-            void change
-              .run(
-                BANK_BUSINESS_PAYOUTS_PAY_BATCH,
-                { accountId, batchId: batchId.id, invoiceIds: picked },
-                businessContractorBatchSchema,
-                () => t('batchMade'),
-                batchId,
-              )
-              .then((b) => {
-                if (b) setPicked([]);
-              });
+            setPaying(true);
           }}
         >
           {open.map((i) => (
@@ -596,10 +634,36 @@ function ContractorParts({ accountId, people, change, t }: { accountId: string; 
               {t('pick', { number: i.number })} · {i.who} · {i.amount} {i.assetId}
             </Checkbox>
           ))}
-          <Button type="submit" tone="primary" disabled={change.busy || picked.length === 0}>
+          <Button type="submit" tone="primary" disabled={change.busy || paying || picked.length === 0}>
             {t('payBatch')}
           </Button>
         </form>
+      ) : null}
+      {paying && picked.length > 0 ? (
+        <StepUp
+          request={() => ({
+            scope: 'bank.step_up.businessPayouts.payBatch',
+            purpose: 'businessPayouts.payBatch',
+            target: batchId.id,
+            fields: { accountId, batchId: batchId.id },
+          })}
+          change={change}
+          t={t}
+          onApproved={(stepUpApprovalId) => {
+            setPaying(false);
+            void change
+              .run(
+                BANK_BUSINESS_PAYOUTS_PAY_BATCH,
+                { accountId, batchId: batchId.id, invoiceIds: picked, stepUpApprovalId },
+                businessContractorBatchSchema,
+                () => t('batchMade'),
+                batchId,
+              )
+              .then((b) => {
+                if (b) setPicked([]);
+              });
+          }}
+        />
       ) : null}
     </>
   );
