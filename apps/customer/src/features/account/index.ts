@@ -7,6 +7,7 @@ export { useAddPasskey } from './use-add-passkey';
 export { confirmWithStepUp, type StepUpBegin, type StepUpMethod } from './security-step-up';
 export { selfFreezeCopy } from './self-freeze-copy';
 export { OwnFreezeNotice } from './OwnFreezeNotice';
+export { FreezeSheet } from './FreezeSheet';
 export { useAccountViewStatus } from './ViewSync';
 export { VerificationTradingChecks } from './VerificationTradingChecks';
 export { EmailProofNotice } from './EmailProofNotice';

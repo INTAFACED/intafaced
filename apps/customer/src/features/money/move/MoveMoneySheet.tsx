@@ -133,6 +133,7 @@ function backLabel(t: T): string {
   if (path.startsWith('/home')) return t('Back to Home');
   if (path.startsWith('/trade')) return t('Back to the desk');
   if (path.startsWith('/money')) return t('Back to Money');
+  if (path === '/wallet') return t('Back to your wallet');
   return t('Done');
 }
 

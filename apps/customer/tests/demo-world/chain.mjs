@@ -1,5 +1,6 @@
 import { privateKeyToAccount } from 'viem/accounts';
-import { DEMO_DEPOSIT_ROUTE, DEMO_WALLET_USDC, demoWalletKey } from './seed.mjs';
+import { DEMO_DEPOSIT_ROUTE, demoWalletKey } from './seed.mjs';
+import { DEMO_USDC, DEMO_WALLET_USDC } from './wallet.mjs';
 
 const DEMO_GAS_WEI = 420_000_000_000_000_000n;
 const DEMO_BLOCK = 98_765_432n;
@@ -36,6 +37,7 @@ export function demoChain(method, params = [], { chainId, now }) {
         return {
           result: `0x${(String(params[0].data).toLowerCase().endsWith(owner.slice(2)) ? DEMO_WALLET_USDC : 0n).toString(16).padStart(64, '0')}`,
         };
+      if (String(params[0]?.to).toLowerCase() === DEMO_USDC) return { result: `0x${DEMO_WALLET_USDC.toString(16).padStart(64, '0')}` };
       return refused(-32000, 'execution reverted');
     default:
       return refused(-32601, `The demo chain does not answer ${method}`);

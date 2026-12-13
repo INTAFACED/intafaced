@@ -2,8 +2,6 @@ import { keccak256, toHex } from 'viem';
 
 export const demoWalletKey = () => keccak256(toHex('intafaced TEST demo wallet'));
 
-export const DEMO_WALLET_USDC = 4_210_000_000n;
-
 export const DEMO_DEPOSIT_ROUTE = {
   chainId: 421614,
   token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',

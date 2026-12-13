@@ -699,6 +699,10 @@
   :root .app-main--host .app-shell.app-scope {
     padding-block-start: var(--app-sp-4);
   }
+  /* the wallet's card is drawn directly under the bar */
+  :root .app-main--host .app-shell.app-scope:has(> .app-wallet) {
+    padding-block-start: 0;
+  }
   :root .if-app:has(.app-main--host) {
     padding-block-end: 0;
   }

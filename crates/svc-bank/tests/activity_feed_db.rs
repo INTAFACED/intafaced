@@ -844,6 +844,40 @@ fn takes_a_description_alone_and_refuses_a_write_with_neither_a_note_nor_a_descr
     assert_eq!(stranger.trpc(), "NOT_FOUND");
 }
 
+// Catches: a note on a wallet or venue line (ids outside the bank's own feed) stored or read under another person's
+// user_id, or activity.notes answering someone else's notes; the ids are free text the feed never checks, and no other
+// case sets a note on a line the bank did not post.
+#[test]
+fn keeps_a_note_on_a_wallet_or_a_venue_line_for_the_person_who_wrote_it_alone() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, vec![]);
+    let line = "venue:fill:0x93fa:7";
+    let set = format!(r#"{{"id":"{line}","text":"TEST took profit","commandId":"cmd-00000011"}}"#);
+    assert_eq!(
+        s(&call(&b, ALICE, "activity.note.set", &set).ok(), "text"),
+        "TEST took profit"
+    );
+    let notes = |user: &str| match call(&b, user, "activity.notes", "{}").ok().get("notes") {
+        Some(Json::Array(rows)) => rows
+            .iter()
+            .map(|n| (s(n, "id"), s(n, "text")))
+            .collect::<Vec<_>>(),
+        _ => panic!("no notes"),
+    };
+    assert_eq!(
+        notes(ALICE),
+        [(line.to_owned(), "TEST took profit".to_owned())]
+    );
+    assert_eq!(notes(BOB), []);
+    for id in ["wallet:", "outside:1"] {
+        let body = format!(r#"{{"id":"{id}","text":"x","commandId":"cmd-00000012"}}"#);
+        assert_eq!(
+            call(&b, ALICE, "activity.note.set", &body).trpc(),
+            "NOT_FOUND"
+        );
+    }
+}
+
 #[test]
 fn a_note_or_a_dispute_on_an_order_id_answers_as_activity_failure_answers_a_thrown_trpc_error() {
     let Some(db) = db() else { return };

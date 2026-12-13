@@ -145,6 +145,7 @@ export const moveCopy = defineCopy('money.move', {
   'Status sent': 'Sent, waiting for the venue',
   'See activity': 'See it in Activity',
   'Back to Money': 'Back to Money',
+  'Back to your wallet': 'Back to your wallet',
   'Back to Home': 'Back to Home',
   'Back to the desk': 'Back to the desk',
   Done: 'Done',
