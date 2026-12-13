@@ -880,19 +880,20 @@ jobs:
         if: always()
         run: node "$GITHUB_WORKSPACE/tooling/ci/f2-survivors.mjs" --clean --pr "$PR" --head "$PR_HEAD_SHA"
 
-  # CI time (tooling/ci/ci-time.mjs, project-state#4696): the Doctrine gates step, the fixed part of every run's critical
-  # path, keeps its time in this run under its ceiling in main's tooling/ci/ceilings.json. It reads the step's times from
+  # CI time (tooling/ci/ci-time.mjs, project-state#4696): the Doctrine gates step and the Tooling tests shards' steps, the
+  # gates' fixed work in every run, keep their summed time in this run under its ceiling in main's
+  # tooling/ci/ceilings.json, however the work is split. It reads the steps' times from
   # GitHub and runs none of the pull request's code; the pull request's own copy judges only while main has none. Also on
   # a push to main that ran the gates (no reuse), so main holds a reading project-state's scorer checks the ceiling against.
   ci-time:
     name: CI time
-    needs: [gates]
+    needs: [gates, tooling-tests]
     if: ${{ !cancelled() && needs.gates.result != 'skipped' && needs.gates.outputs.reused == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 61 minutes for a spent API budget's reset (tooling/ci/api-budget.mjs)
     permissions:
       contents: read
-      actions: read # this run's Doctrine gates job and its step times
+      actions: read # this run's Doctrine gates and Tooling tests jobs and their step times
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
