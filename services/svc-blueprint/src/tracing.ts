@@ -1,4 +1,5 @@
-import { trace, SpanStatusCode, type Span } from '@opentelemetry/api';
+import { trace, type Span } from '@opentelemetry/api';
+import { runActiveSpan, type SpanAttrValue } from '@intafaced/telemetry';
 
 const tracer = trace.getTracer('svc-blueprint');
 
@@ -24,29 +25,10 @@ export function setBlueprintSpanAttribute<K extends keyof BlueprintSpanAttribute
   span.setAttribute(`intafaced.${key}`, value as string | number);
 }
 
-export async function withBlueprintSpan<T>(name: string, attributes: BlueprintSpanAttributes, fn: (span: Span) => Promise<T>): Promise<T> {
-  return tracer.startActiveSpan(name, async (span) => {
-    span.setAttribute('intafaced.module', 'blueprint');
-    span.setAttribute('intafaced.stage', attributes.stage);
-
-    for (const [key, value] of Object.entries(attributes)) {
-      if (key === 'stage' || value === undefined) continue;
-      span.setAttribute(`intafaced.${key}`, value as string | number);
-    }
-
-    try {
-      const result = await fn(span);
-      span.setStatus({ code: SpanStatusCode.OK });
-      return result;
-    } catch (err) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: err instanceof Error ? err.message : 'failed' });
-      if (err instanceof Error) {
-        span.recordException(err);
-        span.setAttribute('intafaced.error_code', (err as { code?: string }).code ?? err.name);
-      }
-      throw err;
-    } finally {
-      span.end();
-    }
-  });
+export function withBlueprintSpan<T>(name: string, attributes: BlueprintSpanAttributes, fn: (span: Span) => Promise<T>): Promise<T> {
+  const attrs: Record<string, SpanAttrValue | undefined> = { 'intafaced.module': 'blueprint', 'intafaced.stage': attributes.stage };
+  for (const [key, value] of Object.entries(attributes)) {
+    if (key !== 'stage' && value !== undefined) attrs[`intafaced.${key}`] = value as SpanAttrValue;
+  }
+  return runActiveSpan({ tracer, name, attributes: attrs, errorFallbackMessage: 'failed' }, fn);
 }

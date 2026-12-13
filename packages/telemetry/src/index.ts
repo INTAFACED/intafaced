@@ -19,3 +19,5 @@ export type { HttpRequestLabels } from './metrics.js';
 
 export { parseExposition, metricNamesIn } from './exposition.js';
 export type { ParsedExposition, ParsedSample } from './exposition.js';
+export { runActiveSpan, createMoneySpan } from './span.js';
+export type { RunSpanSpec, SpanAttrValue } from './span.js';

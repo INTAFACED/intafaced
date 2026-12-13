@@ -1,4 +1,5 @@
-import { SpanStatusCode, trace } from '@opentelemetry/api';
+import { trace } from '@opentelemetry/api';
+import { runActiveSpan } from '@intafaced/telemetry';
 
 const tracer = trace.getTracer('svc-edge');
 
@@ -8,23 +9,19 @@ export interface EdgeSpanAttributes {
   auth: string;
 }
 
-export async function withEdgeSpan<T>(name: string, attributes: EdgeSpanAttributes, fn: () => Promise<T>): Promise<T> {
-  return tracer.startActiveSpan(name, async (span) => {
-    span.setAttribute('intafaced.money_path', false);
-    span.setAttribute('intafaced.upstream', attributes.upstream);
-    span.setAttribute('http.request.method', attributes.method);
-    span.setAttribute('intafaced.auth_outcome', attributes.auth);
-
-    try {
-      const result = await fn();
-      span.setStatus({ code: SpanStatusCode.OK });
-      return result;
-    } catch (err) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: (err as Error).message });
-      span.recordException(err as Error);
-      throw err;
-    } finally {
-      span.end();
-    }
-  });
+export function withEdgeSpan<T>(name: string, attributes: EdgeSpanAttributes, fn: () => Promise<T>): Promise<T> {
+  return runActiveSpan(
+    {
+      tracer,
+      name,
+      attributes: {
+        'intafaced.money_path': false,
+        'intafaced.upstream': attributes.upstream,
+        'http.request.method': attributes.method,
+        'intafaced.auth_outcome': attributes.auth,
+      },
+      recordErrorCode: false,
+    },
+    fn,
+  );
 }
