@@ -70,6 +70,7 @@ import {
   balanceAfter,
   belowMinimum,
   feeRow,
+  receiptFees,
   floorPlaces,
   followDeposit,
   followWithdrawal,
@@ -440,6 +441,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         readReceipt={wallet.receipt}
         tradingNow={venue?.withdrawable ?? null}
         walletNow={walletHeld}
+        terms={termsNow}
         test={test}
         back={back}
         onClose={onClose}
@@ -1017,6 +1019,7 @@ function MoveReceipt({
   readReceipt,
   tradingNow,
   walletNow,
+  terms,
   test,
   back,
   onClose,
@@ -1028,6 +1031,7 @@ function MoveReceipt({
   readReceipt: ReturnType<typeof useWallet>['receipt'];
   tradingNow: string | null;
   walletNow: string | null;
+  terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null;
   test: boolean;
   back: string;
   onClose: () => void;
@@ -1106,7 +1110,7 @@ function MoveReceipt({
       { label: t('Line from'), value: t('Place trading') },
       { label: t('Line to'), value: done.tab === 'pay' ? t('Place spending') : t('Place wallet') },
       { label: t('Line amount'), value: `${num.exactPrice(amount)} ${asset}` },
-      feeLine(r, asset, test, t),
+      feeLine(receiptFees(r, terms), asset, test, t),
       ...(done.tab === 'pay' ? [] : [{ label: t('Line wallet now'), value: balance(walletNow, asset) }]),
       ...(typeof done.saved === 'string' ? [{ label: t('Line record'), value: t('Line record failed', { detail: done.saved }) }] : []),
     ];
