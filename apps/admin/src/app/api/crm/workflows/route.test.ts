@@ -3,8 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from './route';
 import { GET as detailGet, POST as crmPost } from '../route';
 import { adminSessionConfig, ADMIN_COOKIE, sealFounderSession, type FounderSession } from '@/lib/founder-session';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const original = { ...process.env },
-  now = new Date().toISOString();
+  now = new Date(TEST_NOW_MS).toISOString();
 const userId = randomUUID(),
   originalId = randomUUID(),
   canonicalId = randomUUID(),
@@ -15,7 +24,7 @@ const session: FounderSession = {
   accessToken: 'actual-founder-access-token',
   refreshToken: 'private-refresh',
   issuedAt: now,
-  expiresAt: new Date(Date.now() + 600000).toISOString(),
+  expiresAt: new Date(TEST_NOW_MS + 600000).toISOString(),
   csrf: randomBytes(32).toString('base64url'),
 };
 const contact = (id: string, name = 'Original Person') => ({
