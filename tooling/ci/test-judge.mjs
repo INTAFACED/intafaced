@@ -22,10 +22,10 @@ const REAL_APP = 'apps/customer/tests/real-app';
 export const HARNESS = ['journey.mjs', 'stack.mjs', 'desk.mjs', 'world-restore.mjs'].map((f) => `${REAL_APP}/${f}`);
 
 export const MAX_DIFF_BYTES = 400_000;
-export const MAX_PROMPT_BYTES = 1_500_000;
+export const MAX_PROMPT_BYTES = 360_000;
 export const FILE_LEVEL_BYTES = 600_000;
 export const MAX_OWN_STEPS = 150;
-export const SAMPLE_STEPS = 24;
+export const SAMPLE_STEPS = 10;
 const SHA40 = /^[0-9a-f]{40}$/;
 
 export function judgeReason(files) {

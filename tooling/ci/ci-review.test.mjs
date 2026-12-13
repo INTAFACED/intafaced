@@ -16,7 +16,10 @@ import {
 } from './review-marker.mjs';
 import {
   buildPrompt,
+  composeBrief,
   readAnswer,
+  relevantOwnerDecisions,
+  reviewTier,
   eventPull,
   indexHead,
   summarizeGenerated,
@@ -1279,7 +1282,11 @@ test('a review-only call with images: input.jsonl carries prompt.txt whole, and 
   const { dir, said } = await inputs(images);
   assert.match(said, /1 image\(s\) attached$/);
   const prompt = fs.readFileSync(path.join(dir, 'prompt.txt'), 'utf8');
-  assert.equal(prompt, buildPrompt({ brief: briefs.reviewBrief, diff: docs, pr: 7, head: HEAD }), 'prompt.txt as before');
+  assert.equal(
+    prompt,
+    buildPrompt({ brief: composeBrief(briefs.reviewBrief, docs), diff: docs, pr: 7, head: HEAD }),
+    'prompt.txt as before',
+  );
   const content = JSON.parse(fs.readFileSync(path.join(dir, 'input.jsonl'), 'utf8')).message.content;
   assert.equal(content[0].text, prompt);
   assert.equal(content[2].source.data, images[0].data);
@@ -1392,8 +1399,19 @@ function reviewerCallFaults(wf) {
     const hit = banned.exec(call);
     if (hit) faults.push(`${at} names ${hit[0]}`);
     const caps = /--max-turns (\d+) --max-budget-usd (\d+)\b/.exec(call);
-    if (!caps) faults.push(`${at} has no --max-turns N --max-budget-usd N`);
-    else if (Number(caps[1]) > 40 || Number(caps[2]) > 15) faults.push(`${at} caps at ${caps[1]} turns and $${caps[2]}, above 40 and $15`);
+    const varCaps = /--max-turns "\$REVIEW_MAX_TURNS" --max-budget-usd "\$REVIEW_MAX_BUDGET"(?=\s|$)/.test(call);
+    if (caps) {
+      if (Number(caps[1]) > 40 || Number(caps[2]) > 15) faults.push(`${at} caps at ${caps[1]} turns and $${caps[2]}, above 40 and $15`);
+    } else if (varCaps && !reader) {
+      const maxTurns = /\[ "\$REVIEW_MAX_TURNS" -ge 1 \] && \[ "\$REVIEW_MAX_TURNS" -le (\d+) \]/.exec(wf);
+      const maxBudget = /\[ "\$REVIEW_MAX_BUDGET" -ge 1 \] && \[ "\$REVIEW_MAX_BUDGET" -le (\d+) \]/.exec(wf);
+      const modelAllow = /case "\$REVIEW_MODEL" in claude-opus-5-5\|claude-sonnet-5-5\|claude-haiku-5-5\)/.test(wf);
+      if (!maxTurns || Number(maxTurns[1]) > 40) faults.push(`${at} REVIEW_MAX_TURNS not clamped <= 40`);
+      if (!maxBudget || Number(maxBudget[1]) > 15) faults.push(`${at} REVIEW_MAX_BUDGET not clamped <= 15`);
+      if (!modelAllow) faults.push(`${at} REVIEW_MODEL not allowlisted`);
+    } else {
+      faults.push(`${at} has no --max-turns N --max-budget-usd N`);
+    }
   });
   return faults;
 }
@@ -1410,6 +1428,28 @@ test('every reviewer call reads only the default branch checkout, with Read, Gre
     )?.length,
     checkouts,
   );
+  assert.equal(reviewTier({ files: ['.github/workflows/ci.yml'] }).name, 'deep');
+  assert.equal(reviewTier({ files: ['services/svc-ledger/src/x.ts'] }).name, 'deep');
+  assert.equal(reviewTier({ files: ['packages/ledger-client/src/x.ts'] }).name, 'deep');
+  assert.equal(reviewTier({ files: ['crates/svc-dex/src/lib.rs'] }).name, 'deep');
+  assert.equal(reviewTier({ files: [] }).name, 'deep');
+  assert.equal(reviewTier({ files: ['apps/customer/src/features/home/Home.tsx'] }).name, 'ui-room');
+  assert.equal(reviewTier({ files: ['services/svc-ws/src/hub.test.ts'] }).name, 'test-signal');
+  assert.equal(reviewTier({ files: ['docs/roadmap/proven-steps.json'] }).name, 'skip');
+  assert.equal(reviewTier({ files: ['docs/architecture.md'] }).name, 'docs-only');
+  assert.equal(reviewTier({ files: ['services/svc-ws/src/hub.ts'] }).name, 'standard');
+  assert.equal(
+    reviewTier({
+      files: ['services/svc-ws/src/hub.test.ts'],
+      diff: 'diff --git a/services/svc-ws/src/hub.test.ts b/services/svc-ws/src/hub.test.ts\ndeleted file mode 100644\n',
+    }).name,
+    'deep',
+  );
+  assert.equal(relevantOwnerDecisions('diff --git a/services/svc-ws/src/hub.ts b/services/svc-ws/src/hub.ts\n+const x = 1;\n').length, 0);
+  assert.ok(
+    relevantOwnerDecisions('diff --git a/services/svc-bank/src/cards.ts b/services/svc-bank/src/cards.ts\n+admin:read\n').length >= 1,
+  );
+  assert.ok(composeBrief('BRIEF', 'diff --git a/tooling/ci/ci-review/REVIEW.md b/tooling/ci/ci-review/REVIEW.md\n').includes('2026-11-09'));
 });
 
 test('the reviewer-call check fails on each planted fault', async () => {
@@ -1442,8 +1482,12 @@ test('the reviewer-call check fails on each planted fault', async () => {
     'an allow rule': once('--append-system-prompt "$reads"', '--allowedTools "Bash(*)" --append-system-prompt "$reads"'),
     'inline settings': once('--append-system-prompt "$reads"', `--settings '{}' --append-system-prompt "$reads"`),
     'settings sources back': once(`--setting-sources "" --strict`, `--setting-sources "user,project" --strict`),
-    'no turn cap': once('--max-turns 40 --max-budget-usd 15', '--max-budget-usd 15'),
-    'a raised cap': once('--max-turns 40', '--max-turns 400'),
+    'no turn cap': once('--max-turns "$REVIEW_MAX_TURNS" --max-budget-usd "$REVIEW_MAX_BUDGET"', '--max-budget-usd "$REVIEW_MAX_BUDGET"'),
+    'a raised cap': wf.replace('-le 40 ]', '-le 400 ]'),
+    'unpinned model': wf.replace(
+      'case "$REVIEW_MODEL" in claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5)',
+      'case "$REVIEW_MODEL" in *)',
+    ),
     'a call through npx': once(
       'node "$GITHUB_WORKSPACE/tooling/ci/ci-review.mjs" read "$dir"\n',
       'node "$GITHUB_WORKSPACE/tooling/ci/ci-review.mjs" read "$dir"\n          npx --yes some-cli -p "hi"\n',
