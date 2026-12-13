@@ -13,7 +13,7 @@ import {
   deriveCheckoutEndpoints,
   detectCheckout,
 } from './checkout-context.mjs';
-import { chromeArgs, evaluateScreenHealth, parseCliArgs } from './control-intafaced.mjs';
+import { chromeArgs, evaluateScreenHealth, isBackendCall, parseCliArgs, verifyScreensRefusal } from './control-intafaced.mjs';
 import { BETA_36_SCREENS, buildFeatureMapData, checkFeatureMap, writeFeatureMap } from './generate-feature-map.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -119,6 +119,57 @@ test('chromeArgs runs Chrome without its own sandbox on linux only, as Playwrigh
   const viewport = { width: 390, height: 844 };
   assert.ok(chromeArgs({ endpoints, viewport, baseUrl: 'http://x', platform: 'linux' }).includes('--no-sandbox'));
   assert.ok(!chromeArgs({ endpoints, viewport, baseUrl: 'http://x', platform: 'darwin' }).includes('--no-sandbox'));
+});
+
+// Catches: a screen passing while its back end is down or the person is signed out: the --serve stub answered every /api
+// and /ws call with 503 and all 36 screens passed as signed-out shells (project-state#4861 re-read, 13 Dec).
+test('evaluateScreenHealth fails 5xx, failed and refused /api and /ws calls, error states and signed-out states', () => {
+  const text = 'INTAFACED Money Total balance 1,000.00 USDT TEST';
+  const ok = { bodyText: text, scrollWidth: 1440, innerWidth: 1440, signedIn: true, landedPath: '/money' };
+  assert.deepEqual(
+    evaluateScreenHealth({
+      ...ok,
+      calls: [
+        { url: 'http://h/api/v1/balances', status: 200 },
+        { url: 'ws://h/ws', ws: true, status: 101 },
+      ],
+    }),
+    [],
+  );
+  const stub = evaluateScreenHealth({ ...ok, calls: [{ url: 'http://h/api/identity/trpc/auth.refresh', method: 'POST', status: 503 }] });
+  assert.match(stub.join(), /api call failed: POST \/api\/identity\/trpc\/auth\.refresh -> 503/);
+  assert.match(
+    evaluateScreenHealth({ ...ok, calls: [{ url: 'http://h/api/v1/x', error: 'net::ERR_CONNECTION_REFUSED' }] }).join(),
+    /ERR_CONNECTION_REFUSED/,
+  );
+  assert.match(
+    evaluateScreenHealth({ ...ok, calls: [{ url: 'ws://h/ws', ws: true, status: 503 }] }).join(),
+    /ws call failed: GET \/ws -> 503/,
+  );
+  assert.match(evaluateScreenHealth({ ...ok, calls: [{ url: 'http://h/api/v1/me', status: 401 }] }).join(), /-> 401/);
+  assert.deepEqual(evaluateScreenHealth({ ...ok, signedIn: false, calls: [{ url: 'http://h/api/v1/me', status: 401 }] }), []);
+  assert.match(
+    evaluateScreenHealth({ ...ok, bodyText: `${text} Couldn’t load your balance` }).join(),
+    /error state shown: "Couldn’t load your balance/,
+  );
+  assert.match(evaluateScreenHealth({ ...ok, bodyText: `${text} Sign in to continue` }).join(), /signed-out state/);
+  assert.match(evaluateScreenHealth({ ...ok, landedPath: '/login?returnTo=%2Fmoney' }).join(), /way-in sheet/);
+  assert.match(evaluateScreenHealth({ ...ok, signInControls: 2 }).join(), /signed-out bar/);
+  assert.deepEqual(evaluateScreenHealth({ ...ok, signedIn: false, signInControls: 2, landedPath: '/login' }), []);
+  assert.equal(isBackendCall('http://127.0.0.1:3210/ws?x=1'), true);
+  assert.equal(isBackendCall('http://127.0.0.1:3210/wallet'), false);
+});
+
+// Catches: verify-screens counting screens against the --serve 503 stub, a --url of anything, or no stack at all.
+test('verifyScreensRefusal lets verify-screens drive only this checkout’s own live stack', () => {
+  const owned = { owned: true, slot: 1, customerUrl: 'http://127.0.0.1:4210', otherLiveSlots: [3] };
+  const none = { owned: false, slot: null, customerUrl: null, otherLiveSlots: [3] };
+  assert.match(verifyScreensRefusal({ flags: { serve: true }, stack: owned, session: null }), /--serve answers every \/api/);
+  assert.match(verifyScreensRefusal({ flags: { url: 'http://elsewhere' }, stack: owned, session: null }), /not --url/);
+  assert.match(verifyScreensRefusal({ flags: {}, stack: none, session: null }), /owns no live stack slot \(other live slots: 3\)/);
+  assert.match(verifyScreensRefusal({ flags: {}, stack: owned, session: { baseUrl: 'http://127.0.0.1:15445' } }), /Run cleanup/);
+  assert.equal(verifyScreensRefusal({ flags: {}, stack: owned, session: null }), null);
+  assert.equal(verifyScreensRefusal({ flags: {}, stack: owned, session: { baseUrl: owned.customerUrl } }), null);
 });
 
 // Catches: a newly added beta route or launch journey drifting out of the living Feature Map, or generated feature files breaking the 4-H2 entry contract.
