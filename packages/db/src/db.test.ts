@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { threadId } from 'node:worker_threads';
 import { createTestDatabase, createTestDb, postgresAvailable, sweepStaleTestSchemas, type TestDatabase } from './testing.js';
-const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const ADMIN = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const live = await postgresAvailable(ADMIN);
@@ -548,9 +547,9 @@ describe.skipIf(!live)('createTestDatabase setup failure cleanup', () => {
             },
           );
 
-          const deadline = TEST_NOW_MS + 4_000;
+          const deadline = Date.now() + 4_000;
           let cancelled = false;
-          while (TEST_NOW_MS < deadline && !opened && thrown === undefined) {
+          while (Date.now() < deadline && !opened && thrown === undefined) {
             const waiting = await probe<{ pid: number }[]>`
             SELECT pid
               FROM pg_stat_activity
@@ -567,8 +566,8 @@ describe.skipIf(!live)('createTestDatabase setup failure cleanup', () => {
           }
 
           if (cancelled) {
-            const quiet = TEST_NOW_MS + 2_000;
-            while (TEST_NOW_MS < quiet) {
+            const quiet = Date.now() + 2_000;
+            while (Date.now() < quiet) {
               const still = await probe<{ pid: number }[]>`
               SELECT pid
                 FROM pg_stat_activity

@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const entry = fileURLToPath(new URL('../../dist/outreach/archive-receiver.js', import.meta.url));
 const fixtureEnvironment = (url: string, port: number) => ({
@@ -80,9 +79,9 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('compiled archive receive
       let live = false;
       let lastStatus: number | null = null;
       let lastError = 'none';
-      const deadline = TEST_NOW_MS + CHILD_KILL_MS - 1_000;
+      const deadline = Date.now() + CHILD_KILL_MS - 1_000;
       const childAlive = () => run.process.exitCode === null && run.process.signalCode === null;
-      while (!live && TEST_NOW_MS < deadline && childAlive()) {
+      while (!live && Date.now() < deadline && childAlive()) {
         try {
           const response = await fetch(url, {
             method: 'POST',

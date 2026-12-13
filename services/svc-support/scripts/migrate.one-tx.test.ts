@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { postgresAvailable } from '@intafaced/db';
 import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
-const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TSX = join(PKG, 'node_modules', '.bin', 'tsx');
@@ -173,7 +172,7 @@ async function installBookkeepingTripwire(sql: postgres.Sql, event: 'INSERT' | '
 }
 
 async function waitForLockWaits(sql: postgres.Sql, want: number): Promise<void> {
-  const deadline = TEST_NOW_MS + 30_000;
+  const deadline = Date.now() + 30_000;
   for (;;) {
     const rows = await sql<{ n: number }[]>`
       SELECT count(*)::int AS n
@@ -182,7 +181,7 @@ async function waitForLockWaits(sql: postgres.Sql, want: number): Promise<void> 
         AND wait_event_type = 'Lock'
     `;
     if ((rows[0]?.n ?? 0) >= want) return;
-    if (TEST_NOW_MS >= deadline) {
+    if (Date.now() >= deadline) {
       throw new Error(`timed out waiting for ${want} lock waits, saw ${rows[0]?.n ?? 0}`);
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
