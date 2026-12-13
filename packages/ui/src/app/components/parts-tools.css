@@ -1082,6 +1082,11 @@ dialog.app-sheet .app-sheet__body > p {
 .app-shell:has(.app-finder) > .app-tabbar {
   z-index: 41; /* the phone's tab bar stays over its full-screen search, as drawn */
 }
+@media (max-width: 1023.98px) {
+  .app-shell:has(.app-finder) .app-main {
+    display: none; /* on a phone search is the page: the page under it is not drawn, so nothing shows past its foot */
+  }
+}
 .app-finder__bar {
   display: flex;
   align-items: center;

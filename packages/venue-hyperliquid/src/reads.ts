@@ -481,7 +481,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async perpetualPrices(): Promise<AsOf<readonly VenuePerpetualPrice[]>> {
     const { byCoin } = await this.loadMarkets();
-    const dexes = await this.perDex(async (dex) => arr(await this.info({ type: 'metaAndAssetCtxs', ...dex }), 'metaAndAssetCtxs'));
+    const failed: unknown[] = [];
+    const read = await this.perDex(async (dex) => {
+      try {
+        return arr(await this.info({ type: 'metaAndAssetCtxs', ...dex }), 'metaAndAssetCtxs');
+      } catch (error) {
+        failed.push(error);
+        this.warn(`perpetual prices: ${typeof dex.dex === 'string' ? dex.dex : 'main'} dex left out: ${messageOf(error)}`);
+        return null;
+      }
+    });
+    const dexes = read.filter((both): both is Json[] => both !== null);
+    if (dexes.length === 0 && failed.length > 0) throw failed[0];
     const optional = (value: Json | undefined, what: string): Amount | undefined =>
       typeof value === 'string' ? amt(value, what) : undefined;
     const list: VenuePerpetualPrice[] = [];

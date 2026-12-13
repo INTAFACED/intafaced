@@ -169,10 +169,11 @@ describe('Security: the Add passkey dialog (#13099)', () => {
     }
   });
 });
-describe('Security is the drawn page (#15403)', () => {
-  // Catches: Security going back to a stack of open forms, or losing a panel the drawing has.
+describe('Security is the drawn page (#15403, #15626)', () => {
+  // Catches: Security going back to a stack of open forms, losing a panel the drawing has, or "If something is wrong" leaving the top.
   it('draws each panel with its own heading, and no form stands open on the page', () => {
     expect([...host.querySelectorAll('h2')].map((each) => each.textContent)).toEqual([
+      'If something is wrong',
       'Your checklist',
       'Sign-in methods',
       'Your devices',
@@ -180,7 +181,6 @@ describe('Security is the drawn page (#15403)', () => {
       'Anti-phishing code',
       'Idle sign-out',
       'Post-quantum account',
-      'If something is wrong',
       'Security log',
     ]);
     expect(host.querySelector('form, input')).toBeNull();
