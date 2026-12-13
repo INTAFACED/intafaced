@@ -3,6 +3,7 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
+import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -108,6 +109,7 @@ export async function executeScenario({ scenario, appDir, resultsDir, repoRoot }
   }
 
   try {
+    assertHeadlessBrowserAllowed();
     const req = createRequire(path.join(repoRoot, 'package.json'));
     const { chromium } = req('@playwright/test');
     browser = await chromium.launch({ headless: true });

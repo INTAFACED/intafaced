@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { CdpClient, getVersion, parseChord, pickPageTarget, resolveChromiumBinary } from './cdp-client.mjs';
+import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 import {
   assertCheckoutGuard,
   bundleFreshness,
@@ -470,6 +471,7 @@ function emit(payload, flags, humanFormatter) {
 }
 
 async function cmdLaunch(endpoints, stack, flags) {
+  assertHeadlessBrowserAllowed({ headed: Boolean(flags.headed) });
   const existing = readJsonFile(endpoints.sessionFile, null);
   if (existing && pidAlive(existing.browserPid)) {
     throw new Error(`Session already running for this checkout (pid ${existing.browserPid} on ${existing.cdpUrl}). Run cleanup first.`);
