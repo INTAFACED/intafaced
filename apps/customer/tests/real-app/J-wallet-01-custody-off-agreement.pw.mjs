@@ -249,23 +249,30 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey, rpcUrl: testChain().gateUrl });
   await signIn(page, who);
 
-  // Home: total $1,000.00 and Spendable now 1,000 USD.
+  // Home: total $1,000.00; Spendable now is what the venue lets leave, its withdrawal fee kept out.
+  const venueLets = (await venueRecord(owner, '/account-summary')).value.withdrawable;
+  expect(toUnits(venueLets) < toUnits(AMOUNT), 'the venue keeps its withdrawal fee out of what it lets leave').toBe(true);
+  const shownUnits = (text) => toUnits(text.replace(/,/g, '').replace(/ USD$/, ''));
   await page.goto('/home');
   const homeStanding = page.getByTestId('home-standing');
   await connectWhenAsked(page, homeStanding);
   await expect(homeStanding.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   await expect(spokenHero(homeStanding)).toHaveAttribute('aria-label', DOLLARS, { timeout: 30_000 });
   await openSpendable(page);
-  await expect(page.getByTestId('spendable-total')).toHaveText('1,000 USD', { timeout: 30_000 });
+  await expect
+    .poll(async () => shownUnits(await page.getByTestId('spendable-total').innerText()), { timeout: 30_000 })
+    .toBe(toUnits(venueLets));
 
-  // Money: same total $1,000.00 and Withdrawable now $1,000.00.
+  // Money: same total $1,000.00, and Withdrawable now the venue's own withdrawable figure.
   await page.goto('/money');
   const assetsTotal = page.getByTestId('assets-total');
   await connectWhenAsked(page, assetsTotal);
   await expect(assetsTotal.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   await expect(spokenHero(assetsTotal)).toHaveAttribute('aria-label', DOLLARS, { timeout: 30_000 });
   const withdrawableTile = page.locator('[data-testid="assets-tile"][data-tile="withdrawable"]');
-  await expect(withdrawableTile).toHaveAttribute('data-value-usd', AMOUNT, { timeout: 30_000 });
+  await expect
+    .poll(async () => toUnits((await withdrawableTile.getAttribute('data-value-usd')) ?? 'none'), { timeout: 30_000 })
+    .toBe(toUnits(venueLets));
 
   // Venue Withdraw: Money's Withdraw opens Move money at Withdraw, from the trading account; the trading account's
   // venue room holds 1000 TEST USDC with live withdraw controls.
