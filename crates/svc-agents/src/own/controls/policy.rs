@@ -270,6 +270,9 @@ pub fn policy_refused(code: &str) -> Option<&'static str> {
             | "agents.policy_no_match"
             | "agents.access_account_denied"
             | "agents.access_expired"
+            | "agents.agent.quarantined"
+            | "agents.agent.paused"
+            | "agents.agent.disabled_by_kind"
     )
     .then_some("FORBIDDEN")
 }

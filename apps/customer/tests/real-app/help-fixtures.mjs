@@ -113,10 +113,30 @@ export const helpCalls = (owner) => ({
     revision: 0,
     updatedAt: null,
   }),
-  'support:contactChannels': () => ({ email: null, phone: null, chatHours: null, revision: 0, updatedAt: null }),
+  'support:contactChannels': () => ({ email: null, phone: null, chatHours: null, replyTime: null, revision: 0, updatedAt: null }),
   'support:officialChannels': () => ({ published: true, test: true, domains: ['intafaced.com'], senders: [], channels: [] }),
   'support:listMine': () => [
     request(owner, '7a2c4821', 'Deposit not showing', 'pending', 'awaiting_reply', 25),
     request(owner, '3b8d4821', 'Change the email on my account', 'resolved', 'solved', 60 * 24 * 10),
   ],
+  'notify:statusPage.read': () => ({
+    asOf: ago(0),
+    revision: 1,
+    settings: { componentCap: null, stalenessSeconds: 300, uptimeDays: null, challengeBits: null, subscribeRatePerHour: null },
+    overall: 'operational',
+    components: [
+      {
+        id: 'app',
+        name: 'TEST App',
+        group: null,
+        source: 'TEST probe',
+        state: 'operational',
+        basis: 'reading',
+        reading: { state: 'operational', observedAt: ago(1), source: 'TEST probe' },
+        incidentId: null,
+        uptime: [],
+      },
+    ],
+    incidents: [],
+  }),
 });

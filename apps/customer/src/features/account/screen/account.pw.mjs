@@ -97,12 +97,12 @@ const watch = (page) => {
 const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('layout c on the settings pages: docked panel with header bar, 13.75rem rail beside the room, current link marked, ?look=a and ?look=b draw c', async ({
+test('layout c on the settings pages: docked panel with header bar, 192.5px rail beside the room, current link marked, ?look=a and ?look=b draw c', async ({
   page,
 }) => {
   const errors = watch(page);
   await mock(page);
-  await open(page, '/uc/safe');
+  await open(page, '/uc/trading-permissions');
   const frame = page.getByTestId('acct');
   expect(await frame.getAttribute('data-layout')).toBe(null);
   const unit = await rem(page);
@@ -116,15 +116,15 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
     await body.boundingBox(),
   ];
   expect(Math.round(titleBox.width)).toBe(Math.round(frameBox.width - 2));
-  expect(Math.round(railBox.width)).toBe(Math.round(13.75 * unit));
+  expect(Math.round(railBox.width)).toBe(Math.round(12.03125 * unit));
   expect(railBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
   expect(bodyBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
   expect(bodyBox.x).toBeGreaterThanOrEqual(railBox.x + railBox.width - 1);
-  expect(bodyBox.width).toBeGreaterThan(40 * unit);
+  expect(bodyBox.width).toBeGreaterThan(35 * unit);
   const links = page.getByTestId('acct-nav').locator('a');
   expect(await links.allTextContents()).toEqual(['Account', 'Security', 'Trading permissions', 'Verification', 'Display']);
   expect(await links.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)))).toEqual(
-    Array(5).fill(Math.round(1.7143 * unit)),
+    Array(5).fill(Math.round(1.5 * unit)),
   );
   expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
     '/uc/account',
@@ -133,15 +133,15 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
     '/verification',
     '/view',
   ]);
-  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
-  await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Security');
+  await expect(page.getByRole('heading', { level: 1, name: 'Trading permissions' })).toBeVisible();
+  await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Trading permissions');
   await links.nth(4).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await expect(page.getByTestId('acct-nav'), 'a page in the app system has no settings frame, project-state decision PR #4818').toHaveCount(
     0,
   );
   expect(await noOverflow(page)).toBe(true);
-  await open(page, '/uc/safe');
+  await open(page, '/uc/trading-permissions');
   await links.nth(0).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').getByRole('link', { name: 'Trading permissions', exact: true })).toHaveAttribute(
@@ -149,9 +149,9 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
     '/uc/trading-permissions',
   );
   for (const variant of ['a', 'b']) {
-    await open(page, `/uc/safe?look=${variant}`);
+    await open(page, `/uc/trading-permissions?look=${variant}`);
     expect(await frame.getAttribute('data-layout')).toBe(null);
-    expect(Math.round((await rail.boundingBox()).width)).toBe(Math.round(13.75 * unit));
+    expect(Math.round((await rail.boundingBox()).width)).toBe(Math.round(12.03125 * unit));
     expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
       '/uc/account',
       '/uc/safe',
@@ -161,7 +161,7 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
     ]);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await open(page, '/uc/safe?look=a');
+  await open(page, '/uc/trading-permissions?look=a');
   await expect(title).toBeVisible();
   const [phoneTitle, phoneRail, phoneBody] = [await title.boundingBox(), await rail.boundingBox(), await body.boundingBox()];
   expect(phoneRail.y).toBeGreaterThanOrEqual(phoneTitle.y + phoneTitle.height - 1);
@@ -280,32 +280,41 @@ test('account hub: a failed security read shows one designed refusal in its pane
   await snap(page, 'account-hub-security-failed');
 });
 
-test('security: passkeys visible, sessions with Sign out, Sign out everywhere, no empty two-factor status line', async ({ page }) => {
+const panel = (page, title) => page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: title, exact: true }) });
+
+test('security: passkeys and devices on the page, their sign-outs and removal one tap away, no raw id', async ({ page }) => {
   const errors = watch(page);
   await mock(page);
   await open(page, '/uc/safe');
-  const keys = page.getByRole('region', { name: 'Passkeys', exact: true });
-  await expect(keys.getByRole('button', { name: 'Add passkey', exact: true })).toBeVisible();
-  await expect(keys).toContainText('Added');
-  await expect(keys.getByRole('button', { name: /^Remove passkey / })).toHaveCount(1);
-  const seats = page.getByRole('region', { name: 'Where you’re signed in', exact: true });
-  await expect(seats.getByRole('button', { name: /^Sign out the session last active / })).toHaveCount(2);
-  await expect(page.getByRole('button', { name: 'Sign out everywhere', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Authenticator app', exact: true })).toBeVisible();
+  const methods = panel(page, 'Sign-in methods');
+  await expect(methods.getByRole('button', { name: 'Passkeys', exact: true })).toBeVisible();
+  await expect(methods.getByRole('button', { name: 'Add passkey', exact: true })).toBeVisible();
+  await expect(methods.getByRole('button', { name: 'An authenticator app', exact: true })).toBeVisible();
+  const devices = panel(page, 'Your devices');
+  await expect(devices).toContainText('2 signed in');
+  await expect(devices.getByRole('button', { name: 'Sign out everywhere', exact: true })).toBeVisible();
   await expect(page.getByTestId('acct')).not.toContainText('Status is not available here');
   expect(await pageWords(page)).not.toMatch(forbidden);
-  const visibleIds = await page
-    .locator('[data-testid="identity-sessions__ref"], [data-testid="security__rows"] [data-testid="security__ref"]')
+  expect(await pageWords(page)).not.toMatch(/11111111|22222222/);
+  await shootBoth(page, 'security-loaded');
+  const sheet = page.getByRole('dialog');
+  await methods.getByRole('button', { name: 'Passkeys', exact: true }).click();
+  const keys = sheet.getByRole('region', { name: 'Passkeys', exact: true });
+  await expect(keys).toContainText('Added');
+  await expect(keys.getByRole('button', { name: /^Remove passkey / })).toHaveCount(1);
+  const visibleIds = await keys
+    .locator('[data-testid="security__rows"] [data-testid="security__ref"]')
     .evaluateAll((nodes) => nodes.filter((node) => node.getBoundingClientRect().width > 2).length);
   expect(visibleIds).toBe(0);
+  await sheet.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await devices.getByRole('listitem').getByRole('button').first().click();
+  const seats = sheet.getByRole('region', { name: 'Where you’re signed in', exact: true });
+  const signOut = seats.getByRole('button', { name: /^Sign out the session last active / });
+  await expect(signOut).toHaveCount(2);
   expect(await seats.innerText()).not.toMatch(/11111111|22222222/);
-  await shootBoth(page, 'security-loaded');
-  await seats
-    .getByRole('button', { name: /^Sign out the session last active / })
-    .first()
-    .click();
-  await expect(page.getByRole('dialog')).toContainText('Sign out this session?');
-  await page.getByRole('dialog').getByRole('button', { name: 'Sign out this session' }).waitFor();
+  await signOut.first().click();
+  await expect(sheet.last()).toContainText('Sign out this session?');
+  await sheet.last().getByRole('button', { name: 'Sign out this session', exact: true }).waitFor();
   await snap(page, 'security-dialog');
   expect(errors).toEqual([]);
 });
@@ -314,33 +323,40 @@ test('security: empty and error states', async ({ page }) => {
   const errors = watch(page);
   await mock(page, {
     'webauthn.list': () => [],
+    listPasskeys: () => ({ ...settled.listPasskeys(), passkeys: [] }),
     listSessions: () => noSessions(),
     'apiKeys.list': () => [],
   });
   await open(page, '/uc/safe');
-  const keys = page.getByRole('region', { name: 'Passkeys', exact: true });
-  await expect(keys).toContainText('No passkeys yet');
-  await expect(keys.getByRole('button', { name: 'Add passkey', exact: true })).toBeVisible();
-  await expect(page.getByTestId('identity-sessions')).toContainText('No active sessions');
+  const methods = panel(page, 'Sign-in methods');
+  await expect(methods.getByRole('listitem').filter({ hasText: 'Passkeys' })).toContainText('None yet');
+  await expect(methods.getByRole('button', { name: 'Add passkey', exact: true })).toBeVisible();
+  await expect(panel(page, 'Security log')).toContainText('Nothing has happened on this account yet.');
   await shootBoth(page, 'security-empty');
+  await methods.getByRole('button', { name: 'Passkeys', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('region', { name: 'Passkeys', exact: true })).toContainText('No passkeys yet');
+  await open(page, '/uc/safe#devices');
+  await expect(page.getByRole('dialog').getByTestId('identity-sessions')).toContainText('No active sessions');
   const failed = await page.context().newPage();
-  await mock(failed, { 'webauthn.list': 'refuse', listSessions: 'refuse' });
+  await mock(failed, { listPasskeys: 'refuse', listSessions: 'refuse' });
   await failed.goto('/uc/safe');
   await failed.getByTestId('acct').waitFor();
-  await expect(
-    failed.getByRole('region', { name: 'Passkeys', exact: true }).getByRole('button', { name: /try again|retry/i }),
-  ).toBeVisible();
+  await expect(panel(failed, 'Sign-in methods').getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+  await expect(failed.getByRole('alert').filter({ hasText: 'We couldn’t read your devices' })).toBeVisible();
   await shootBoth(failed, 'security-error');
   expect(errors).toEqual([]);
 });
 
 test('security: loading state', async ({ page }) => {
-  const api = await mock(page, { 'webauthn.list': null, listSessions: null });
+  const api = await mock(page, { listPasskeys: null, listSessions: null });
   await open(page, '/uc/safe');
-  await expect(page.getByRole('region', { name: 'Passkeys', exact: true })).toBeVisible();
+  const methods = panel(page, 'Sign-in methods');
+  await expect(methods.getByRole('status')).toBeVisible();
+  await expect(panel(page, 'Your devices').getByRole('status')).toBeVisible();
   await shootBoth(page, 'security-loading');
   await api.release();
-  await expect(page.getByRole('region', { name: 'Passkeys', exact: true })).toContainText('Added');
+  await expect(methods.getByRole('button', { name: 'Passkeys', exact: true })).toBeVisible();
+  await expect(panel(page, 'Your devices')).toContainText('2 signed in');
 });
 
 for (const [tier, tag, status] of [
@@ -348,23 +364,28 @@ for (const [tier, tag, status] of [
   ['basic', 'Basic', 'filled'],
   ['full', 'Full', 'filled'],
 ]) {
-  test(`verification: level "${tag}" as a big figure, then the request form, in plain words`, async ({ page }) => {
+  test(`verification: level "${tag}" as a big figure, then the request form one tap away, in plain words`, async ({ page }) => {
     const errors = watch(page);
     await mock(page, { 'kyc.status': () => kyc(tier, tier === 'none' ? [] : [kycRecord()]) });
     await open(page, '/verification');
     const level = page.getByTestId('verification__level-tag');
     await expect(level).toHaveText(tag);
     await expect(level).toHaveAttribute('data-status', status);
+    const bank = page.getByRole('region', { name: 'Verification for the bank', exact: true });
+    const ladder = page.getByRole('region', { name: 'What each level unlocks', exact: true });
     const sizeOf = (locator) => locator.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
-    expect(await sizeOf(level)).toBeGreaterThan(await sizeOf(page.getByTestId('verification__request')));
-    const box = (selector) => page.locator(selector).boundingBox();
-    const [tierBox, formBox, recordsBox] = [
-      await box('[data-testid="verification__tier"]'),
-      await box('[data-testid="verification__request"]'),
-      await box('[data-testid="verification__records"]'),
+    expect(await sizeOf(level)).toBeGreaterThan(await sizeOf(bank.locator('.app-pline').first()));
+    const [bankBox, capsBox, ladderBox] = [
+      await bank.boundingBox(),
+      await page.getByRole('region', { name: 'Capabilities', exact: true }).boundingBox(),
+      await ladder.boundingBox(),
     ];
-    expect(Math.round(tierBox.y)).toBeLessThan(Math.round(formBox.y));
-    expect(Math.round(recordsBox.x)).toBeGreaterThanOrEqual(Math.round(formBox.x + formBox.width));
+    expect(Math.round(bankBox.y)).toBeLessThan(Math.round(capsBox.y));
+    expect(Math.round(ladderBox.x)).toBeGreaterThanOrEqual(Math.round(bankBox.x + bankBox.width));
+    await page
+      .getByRole('region', { name: 'Your documents', exact: true })
+      .getByRole('button', { name: /^What we keep/ })
+      .click();
     await expect(page.getByTestId('verification__request')).toContainText(
       'Sending this asks for a review. It doesn’t change your level unless it’s approved.',
     );
@@ -416,28 +437,39 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(size);
-    await open(page, '/verification');
-    await expect(page.getByTestId('verification__level-tag')).toHaveText('Basic');
+    await open(page, '/uc/trading-permissions');
+    await expect(
+      page.getByTestId('acct-body'),
+      'Security is drawn by the app system now; the settings frame still holds Trading permissions',
+    ).toBeVisible();
     const look = await deskLook(page);
     expect(look.frameEdge).toBe('rgba(0, 0, 0, 0)');
     expect(look.frameFill).toBe(look.panelFill);
     expect(look.openBars).toEqual(['0px', '0px']);
     expect(look.openFill).not.toBe('rgba(0, 0, 0, 0)');
-    expect(look.surfaces).toBeGreaterThan(0);
     expect(look.rimmed).toBe(0);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, '/verification');
+  await page
+    .getByRole('region', { name: 'Your documents', exact: true })
+    .getByRole('button', { name: /^What we keep/ })
+    .click();
   await page.getByTestId('verification__request').getByLabel('Country code').fill('DE');
   await page.getByRole('button', { name: 'Review request' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Review your request');
+  const dialog = page.getByRole('dialog', { name: 'Review your request' });
+  await expect(dialog).toContainText('Submit this request');
   const dialogLook = await dialog.evaluate((node) => {
     const css = getComputedStyle(node);
-    const title = getComputedStyle(node.querySelector('.lt-sheet-title'));
-    return { edge: css.borderTopColor, title: [Math.round(parseFloat(title.fontSize)), title.fontWeight] };
+    return {
+      edge: css.borderTopStyle === 'none' || parseFloat(css.borderTopWidth) === 0 ? 'rgba(0, 0, 0, 0)' : css.borderTopColor,
+      sheet: node.classList.contains('app-sheet'),
+    };
   });
+  expect(dialogLook.sheet).toBe(true);
   expect(dialogLook.edge).toBe('rgba(0, 0, 0, 0)');
-  expect(dialogLook.title).toEqual([13, '700']);
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await expect(dialog.locator('.app-head').first()).toHaveText('Review your request');
   await snap(page, 'verification-review-1440x900');
   expect(errors).toEqual([]);
 });
@@ -445,6 +477,10 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
 test('verification: empty and error states', async ({ page }) => {
   await mock(page, { 'kyc.status': () => kyc('none', []) });
   await open(page, '/verification');
+  await page
+    .getByRole('region', { name: 'Your documents', exact: true })
+    .getByRole('button', { name: /^What we keep/ })
+    .click();
   await expect(page.getByTestId('verification__records')).toContainText('No requests yet');
   await shootBoth(page, 'verification-empty');
   const failed = await page.context().newPage();
@@ -511,7 +547,7 @@ test('settings: the drawn screen, dark only, each choice saves to this device, n
 
 test('keyboard: Tab reaches the sub-nav links first and the focus ring shows', async ({ page }) => {
   await mock(page);
-  await open(page, '/uc/safe');
+  await open(page, '/uc/trading-permissions');
   await page.locator('[data-testid="harness-bar"] a').last().focus();
   await page.keyboard.press('Tab');
   const focused = await page.evaluate(() => ({

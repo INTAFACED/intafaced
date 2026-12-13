@@ -55,8 +55,6 @@ export async function completionRates(sql: Sql, userId: string): Promise<Complet
   };
 }
 
-export type AppealStatus = 'available' | 'submitted' | 'accepted' | 'rejected';
-
 export interface AppealRecord {
   readonly id: string;
   readonly userId: string;

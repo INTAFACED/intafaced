@@ -19,6 +19,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Connect wallet': 'Connect {name}',
   'No wallet': 'No wallet found in this browser. Open a wallet that supports browser connections, then reload.',
   'Make wallet': 'Make your INTAFACED wallet: a passkey on this device, no seed phrase.',
+  'Make wallet short': 'Make a wallet',
   'Connected address': 'Connected address',
   Network: 'Network',
   'Switch network': 'Switch network',

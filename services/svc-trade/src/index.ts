@@ -50,6 +50,8 @@ import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccou
 import { FUTURES_PRICE_BAND_UNSET, parsePriceBand, perpetualFeeRates } from './futures/matched-order-plan.js';
 import { MATCHED_FILL_RETRY_BATCH } from './futures/matched-orders.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
+import { OwnAgentPlans } from './venue/own-agent-plans.js';
+import type { OwnAgentsDoor } from './venue/own-agents-router.js';
 import { identityApprovalBook } from './admin/identity-approval.js';
 import { LeadDesk, parseLeadMinVenueUsdc, parseLeadReapplyWait } from './copy/lead-applications.js';
 import { parseLeadDailyBuyCap, parseLeadPairHolding } from './copy/lead-trading.js';
@@ -139,6 +141,7 @@ import { SqlAutoTopUpStore } from './venue/auto-top-up-store.js';
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
 import { installPersonLane } from './venue/venue-lane.js';
 import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
+import { WalletArrivalWatch, walletWatchFromEnv } from './venue/wallet-arrival-watch.js';
 import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
@@ -213,10 +216,9 @@ import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-sto
 import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
 import { resolveFundingMaxAbsRateForBoot } from './futures/funding-rate-bound.js';
 import { parseMmSeedTargets, startMmSeedJobs } from './mm/seed-jobs.js';
+import { seedOrdersOver } from './mm/seed-orders.js';
 import { presentMmSeedHealth } from './mm/seed-health.js';
 import { createMmMidSourceFromConfig, createVenueMmMidSource } from './mm/mid-source.js';
-import { HOUSE_MM_API_KEY_ID } from './spot/auth-attribution.js';
-import { HOUSE_MM_USER_UUID } from './spot/ids.js';
 import { parseCandleMarketIds, parseCandleTimeframes } from './spot/candles.js';
 import { startCandleJobs } from './spot/candle-jobs.js';
 import { SqlHistoryDatasets } from './spot/history-datasets.js';
@@ -359,8 +361,8 @@ const sql = postgres(env.DATABASE_URL, {
   connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
 });
-await sql`SELECT 1 FROM trade.markets LIMIT 1`.catch(() => {
-  throw new Error('trade schema is missing — run migrations before starting svc-trade');
+await sql`SELECT 1 FROM trade.markets LIMIT 1`.catch((cause) => {
+  throw new Error('trade schema is missing — run migrations before starting svc-trade', { cause });
 });
 await assertNoLocalTestLifecycleRows(sql, process.env);
 
@@ -606,14 +608,24 @@ registerSupportVenueLinks(app, {
   secret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
 });
-const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } =
-  wireVenueAgents({
-    sql,
-    userVenue,
-    stepUp,
-    outS2s,
-    agentConnectionStore,
-  });
+const {
+  agentAccountStore,
+  agentAccountValues,
+  agentAccounts,
+  agentOrders,
+  agentActivity,
+  agentDesk,
+  ownAgentTrading,
+  ownAgentRebalance,
+  ownAgentPlanStore,
+  ownAgentAllowances,
+} = wireVenueAgents({
+  sql,
+  userVenue,
+  stepUp,
+  outS2s,
+  agentConnectionStore,
+});
 const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const protectionFreeze = createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
@@ -688,6 +700,9 @@ const venueBalanceWatch = userVenue
       ),
       publish: async (userId, change) => {
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
+      },
+      publishFill: async (userId, fill) => {
+        await bus.publish('venueOrderFilled', { ...fill, userId }, { idempotencyKey: `${fill.fillKey}:${userId}` });
       },
       now: () => new Date(),
     })
@@ -773,6 +788,40 @@ if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
       .tick()
       .catch((err: unknown) =>
         process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.venue_balance_watch.tick_failed', message: String(err) })}\n`),
+      )
+      .finally(() => {
+        busy = false;
+      });
+  }, balanceWatchMs).unref();
+}
+const walletWatchSource = walletWatchFromEnv(env);
+if (walletWatchSource === null)
+  process.stderr.write(
+    `${JSON.stringify({ level: 'warn', msg: 'trade.wallet_watch_unset', message: 'TRADE_WALLET_WATCH_* blank: money reaching a person own wallet sends no notice' })}\n`,
+  );
+const walletArrivalWatch =
+  userVenue && walletWatchSource
+    ? new WalletArrivalWatch({
+        source: walletWatchSource,
+        wallets: async () => {
+          const venue = await userVenue.venue();
+          return { test: isTestVenue(venue.venue), wallets: await userVenueStore.ownerSignedAccountsAll(venue.venue.id) };
+        },
+        publish: async (userId, notice) => {
+          await bus.publish('walletArrivalConfirmed', { ...notice, userId }, { idempotencyKey: `${notice.transferKey}:${userId}` });
+        },
+        maxBlocks: 2_000n,
+      })
+    : null;
+if (walletArrivalWatch && balanceWatchMs > 0) {
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    walletArrivalWatch
+      .tick()
+      .catch((err: unknown) =>
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.wallet_arrival_watch.tick_failed', message: String(err) })}\n`),
       )
       .finally(() => {
         busy = false;
@@ -1098,6 +1147,29 @@ const leadDesk = new LeadDesk({
   },
   ownerDay: copyOwnerDay,
 });
+const ownAgentsDoor: OwnAgentsDoor | null =
+  userVenue && ownAgentTrading && ownAgentRebalance
+    ? {
+        plans: new OwnAgentPlans({
+          store: ownAgentPlanStore,
+          events: ownAgentPlanStore,
+          trading: ownAgentTrading,
+          rebalance: ownAgentRebalance,
+          protections: venueProtections,
+          venue: () => userVenue.venue(),
+          gates: { liveTier: (userId) => protectionTier.tierOf(userId), freeze: protectionFreeze },
+          platformPauses: readPlatformPauses,
+          now: () => new Date(),
+        }),
+        results: {
+          venue: () => userVenue.venue(),
+          allowances: ownAgentAllowances,
+          plans: ownAgentPlanStore,
+          events: ownAgentPlanStore,
+          now: () => new Date(),
+        },
+      }
+    : null;
 export const appRouter = createTradeRouter(
   trade,
   otc,
@@ -1186,6 +1258,7 @@ export const appRouter = createTradeRouter(
   },
   venueCoolDowns,
   venueTradeLimits,
+  ownAgentsDoor,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -1559,9 +1632,7 @@ const mmSeedJobs = startMmSeedJobs({
   operatorSeedAllows: (marketId) => readOperatorSeedAllows(sql, marketId),
   operatorConfigs: () => operatorSeedTargets(sql),
   venueMidSource: mmVenueOnlyMid,
-  recordSeededOrder: async (row) => {
-    await sql`INSERT INTO trade.orders (id, user_id, market_id, side, type, price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, seeded, lifecycle_proof, session_id, api_key_id) VALUES (${row.orderId}, ${HOUSE_MM_USER_UUID}, ${row.marketId}, ${row.side}, ${'limit'}, ${row.price}::numeric, ${row.qty}::numeric, ${'open'}, ${'PO'}, ${row.holdAsset}, ${row.holdAmount}::numeric, ${0}, ${true}, ${JSON.stringify(row.lifecycleProof)}::text::jsonb, ${null}, ${HOUSE_MM_API_KEY_ID}) ON CONFLICT (id) DO NOTHING`;
-  },
+  orders: seedOrdersOver(sql, trade),
   onError: (name, err) => app.log.error({ err, job: name }, 'mm seed job tick failed'),
   onResult: (marketId, result) => {
     if ('skipped' in result) {
@@ -1590,6 +1661,7 @@ if (env.TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS !== null) {
     });
   });
 }
+const ownAgentPlans = ownAgentsDoor?.plans;
 const gridJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'grid tick failed') });
 const gridPasses = serialPasses(() => grid.tickAll());
 const algoPasses = serialPasses(() => trade.tickAllAlgos());
@@ -1604,6 +1676,8 @@ if (env.TRADE_ALGO_JOBS_ENABLED && venueGrid)
   gridJobs.every('trade.venue_grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => venueGrid.tickAll());
 if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
   gridJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
+if (env.TRADE_ALGO_JOBS_ENABLED && ownAgentPlans)
+  gridJobs.every('trade.own_agent_plan_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => ownAgentPlans.tick());
 const algoJobs = startAlgoJobs({
   trade: { tickAllAlgos: () => algoPasses.tick() },
   config: { enabled: env.TRADE_ALGO_JOBS_ENABLED, intervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS },

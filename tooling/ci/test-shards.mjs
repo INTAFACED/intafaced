@@ -11,9 +11,9 @@ export function readSeconds(root = ROOT) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).seconds : {};
 }
 
-export const PIECE_SECONDS = 150;
+export const PIECE_SECONDS = 70;
 
-export const WHOLE_SHARD_SECONDS = Math.round(PIECE_SECONDS * 1.5);
+export const WHOLE_SHARD_SECONDS = Math.round(PIECE_SECONDS * 1.2);
 
 export function splitOf(seconds, limit = PIECE_SECONDS) {
   const out = {};
@@ -57,9 +57,22 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
   return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? Math.round(p.files * perFile) }));
 }
 
-export const NO_SERVICES = new Set(['@intafaced/customer']);
+export const NO_SERVICES = new Set(['@intafaced/customer', '@intafaced/admin']);
 
 export const needsServices = (shard, free = NO_SERVICES) => shard.names.some((name) => !free.has(name));
+
+export const EVM_PACKAGES = new Set([
+  '@intafaced/svc-protocol',
+  '@intafaced/svc-indexer',
+  '@intafaced/svc-pay',
+  '@intafaced/svc-campaigns',
+]);
+
+export const needsEvm = (shard, evm = EVM_PACKAGES) => shard.names.some((name) => evm.has(name));
+
+export const JAVA_PACKAGES = new Set(['@intafaced/sbe-codec']);
+
+export const needsJava = (shard, java = JAVA_PACKAGES) => shard.names.some((name) => java.has(name));
 
 export function plan(packages, count) {
   const shards = Array.from({ length: count }, () => ({ weight: 0, names: [] }));

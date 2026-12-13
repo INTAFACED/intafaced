@@ -1,10 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.stubGlobal('location', new URL('https://app.example.com/'));
 vi.stubGlobal('history', { state: null, replaceState: () => undefined, pushState: () => undefined });
 vi.mock('../../app/location', async (original) => {

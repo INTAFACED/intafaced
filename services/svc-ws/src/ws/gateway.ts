@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { sbeCodec, type SbeCodec } from '@intafaced/sbe-codec';
+import { PUBLIC_WS_DEFLATE_OPTIONS } from '../compression.js';
 import { resolveWsCopy, WS_COPY } from '../copy.js';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, CLOSE_TRY_LATER, type DepthHub, type DepthSink, type HubLogger } from '../depth/hub.js';
 import type { NativeL3Hub, NativeL3Probe } from '../depth/l3-hub.js';
@@ -66,6 +67,7 @@ export interface WebSocketGatewayOptions {
   readonly admitAddress?: (address: string | null) => PerIpAdmission;
   readonly trustedProxies?: readonly string[];
   readonly sbeConsumers?: SbeConsumers;
+  readonly compression?: boolean;
 }
 
 export interface WebSocketGateway {
@@ -110,7 +112,7 @@ function sbeSink(socket: WebSocket, codec: SbeCodec, consumer?: SbeConsumerHandl
       }
       if (encoded.skip) return;
       for (const payload of encoded.payloads) {
-        socket.send(Buffer.from(payload));
+        socket.send(Buffer.from(payload), { compress: false });
       }
       consumer?.sent(encoded.sequence);
     },
@@ -153,12 +155,13 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
     admitAddress,
     trustedProxies = [],
     sbeConsumers,
+    compression = true,
   } = options;
 
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: 1024,
-    perMessageDeflate: false,
+    perMessageDeflate: compression === false ? false : PUBLIC_WS_DEFLATE_OPTIONS,
   });
 
   const alive = new WeakSet<WebSocket>();

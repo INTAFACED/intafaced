@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { openOnBuilder } from './agent-room/fresh-draft';
 import { Button } from '@intafaced/ui/lit';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
@@ -62,6 +63,7 @@ export function AssistantPanel() {
     setBusy(false);
     if (res.ok) {
       carryWords('');
+      openOnBuilder(res.data.id);
       navigate(`/agents/${res.data.id}`, true);
     } else setRefused(res);
   }

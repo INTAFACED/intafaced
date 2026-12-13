@@ -54,6 +54,13 @@ describe('Settings (/view)', () => {
       ['Light', true],
       ['Match device', true],
     ]);
+    // Catches: "Ask me to confirm before sending" drawn as a greyed dead switch: it is the drawn on switch, and pressing it
+    // keeps it on and says why.
+    const send = named('Ask me to confirm before sending') as HTMLInputElement | undefined;
+    expect([send?.type, send?.checked, send?.disabled]).toEqual(['checkbox', true, false]);
+    act(() => send?.click());
+    expect(send?.checked).toBe(true);
+    expect(scope?.querySelector('[data-testid="view-confirm-send-stays"]')?.textContent).toContain('Always on.');
     expect(host.querySelector('[role="dialog"]')).toBeNull();
     const quickRow = scope?.querySelector<HTMLButtonElement>('[data-testid="view-quick-sizes-row"]');
     expect(quickRow).toBeTruthy();

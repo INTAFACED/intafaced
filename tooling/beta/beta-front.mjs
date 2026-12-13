@@ -431,6 +431,20 @@ const LOCKUP = (() => {
   }
 })();
 
+const MANROPE = new URL(
+  '../../packages/ui/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2',
+  import.meta.url,
+);
+let holdFace = '';
+function manropeOnceInstalled() {
+  if (holdFace) return holdFace;
+  try {
+    const woff2 = fs.readFileSync(MANROPE).toString('base64');
+    holdFace = `@font-face{font-family:'Manrope Variable';font-weight:200 800;src:url(data:font/woff2;base64,${woff2}) format('woff2')}`;
+  } catch {}
+  return holdFace;
+}
+
 const instant = (text) => {
   const at = typeof text === 'string' ? Date.parse(text) : NaN;
   return Number.isFinite(at) ? new Date(at) : null;
@@ -458,13 +472,13 @@ const HOLD_SCRIPT =
 const HOLD_SCRIPT_HASH = `sha256-${createHash('sha256').update(HOLD_SCRIPT).digest('base64')}`;
 
 const HOLD_STYLE = `:root{color-scheme:dark;--page:#07080c;--panel:#0f1117;--raised:#1a1d26;--line:#232734;--text-1:#edf0f7;--text-2:#aab1c2;--text-3:#8d95a8;--warn:#f2c14e;--key:#a6d94e;
---rim:color-mix(in srgb,var(--text-1) 6%,transparent);--rim-hi:color-mix(in srgb,var(--text-1) 10%,transparent);--edge:color-mix(in srgb,var(--text-1) 3.5%,transparent);--shade:color-mix(in srgb,var(--page) 55%,transparent);--shade-2:color-mix(in srgb,var(--page) 80%,transparent);
---line-2:color-mix(in srgb,var(--text-1) 14%,var(--panel));--ease:cubic-bezier(0.2,0.8,0.2,1);--font:'Manrope Variable',Manrope,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
-*{box-sizing:border-box}html{background:var(--page)}body{margin:0;min-block-size:100vh;color:var(--text-1);font:500 15px/20px var(--font);font-variant-numeric:tabular-nums;
-background:linear-gradient(180deg,color-mix(in srgb,var(--key) 12%,var(--page)),var(--page) 280px) no-repeat var(--page)}
-.testbar{display:flex;justify-content:center;align-items:center;gap:8px;block-size:28px;padding-inline:16px;font-size:13px;line-height:18px;font-weight:400;color:var(--warn);border-block-end:1px solid color-mix(in srgb,var(--warn) 30%,transparent);white-space:nowrap;overflow:hidden}
-.testbar i{inline-size:6px;block-size:6px;border-radius:999px;background:var(--warn)}.testbar b{font-weight:500}
-.brand{display:flex;justify-content:center;padding:24px 16px 16px;color:var(--text-1)}.lockup{block-size:16px;inline-size:auto}
+--rim:color-mix(in srgb,var(--text-1) 6%,transparent);--rim-hi:color-mix(in srgb,var(--text-1) 10%,transparent);--edge:color-mix(in srgb,var(--text-1) 3.5%,transparent);--shade:color-mix(in srgb,black 55%,transparent);--shade-2:color-mix(in srgb,black 80%,transparent);
+--line-2:#323848;--ease:cubic-bezier(0.2,0.8,0.2,1);--font:'Manrope Variable',Manrope,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box}html{background:var(--page)}body{margin:0;min-block-size:100vh;color:var(--text-1);font:400 15px/20px var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+background:radial-gradient(120% 280px at 50% 0,color-mix(in srgb,var(--key) 9%,var(--page)),transparent) no-repeat var(--page)}
+.testbar{display:flex;justify-content:center;align-items:center;gap:8px;block-size:28px;padding-inline:16px;font-size:13px;line-height:18px;font-weight:400;color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--page));border-block-end:1px solid color-mix(in srgb,var(--warn) 22%,transparent);white-space:nowrap;overflow:hidden}
+.testbar i{inline-size:6px;block-size:6px;border-radius:999px;background:var(--warn)}.testbar b{font-weight:500}.testbar span{color:color-mix(in srgb,var(--warn) 70%,var(--text-2))}
+.brand{display:flex;justify-content:center;padding:24px 16px 8px;color:var(--text-1)}.lockup{block-size:16px;inline-size:auto}
 main{display:grid;padding:0 16px 48px}
 .panel{inline-size:100%;max-inline-size:684px;margin-inline:auto;background:var(--panel);border-radius:12px;overflow:hidden;
 box-shadow:inset 0 1px 0 var(--rim),0 0 0 1px var(--edge),0 1px 2px var(--shade),0 12px 28px -18px var(--shade-2)}
@@ -480,18 +494,18 @@ h1{margin:0;font-size:24px;line-height:30px;font-weight:400;max-inline-size:22ch
 .track .now::before{background:linear-gradient(90deg,var(--text-1) 0 40%,var(--line-2) 40%) 100% 0/250% 100%;animation:fill 2.4s var(--ease) infinite}
 .track .done,.track .now{color:var(--text-1)}@keyframes fill{to{background-position:0 0}}
 .live{display:inline-flex;align-items:center;gap:6px;margin-block-start:12px;font-size:13px;line-height:18px;font-weight:400;color:var(--text-1)}
-.live i{inline-size:6px;block-size:6px;border-radius:999px;background:var(--text-3)}
-.lines{margin:0;padding:8px 16px;border-block-start:1px solid var(--line)}
+.live i{inline-size:6px;block-size:6px;border-radius:999px;background:var(--text-1);animation:live 2s var(--ease) infinite}@keyframes live{50%{opacity:.35}}
+.lines{margin:0;padding:4px 16px;border-block-start:1px solid var(--line)}
 .lines div{display:flex;justify-content:space-between;align-items:center;gap:16px;min-block-size:40px}
 .lines dt{color:var(--text-2);font-size:13px;line-height:18px;font-weight:400}.lines dd{margin:0;text-align:end;font-weight:400}
 .rows{margin:0;padding:0 16px;list-style:none;border-block-start:1px solid var(--line)}
-.rows li+li{border-block-start:1px solid var(--line)}
+.rows li+li{box-shadow:inset 0 1px 0 var(--line)}
 .rows a{display:flex;align-items:center;gap:12px;min-block-size:52px;color:var(--text-1);text-decoration:none}
 .rows a:hover .name{color:var(--text-1)}.rows a:focus-visible{outline:2px solid var(--text-1);outline-offset:2px;border-radius:8px}
 .lead{display:grid;place-items:center;inline-size:32px;block-size:32px;border-radius:999px;background:var(--raised);color:var(--text-2)}
-.name{flex:1}.chev{display:grid;color:var(--text-3)}.mark .ic{inline-size:24px;block-size:24px}
-@media (min-width:1024px){.brand{padding-block:32px 24px}main{padding-block-end:64px}.card{padding:48px 32px 32px}}
-@media (prefers-reduced-motion:reduce){.track .now::before{animation:none}}`;
+.name{flex:1;font-weight:500}.chev{display:grid;color:var(--text-3)}.mark .ic{inline-size:28px;block-size:28px;stroke-width:2}
+@media (min-width:1024px){.brand{padding-block-end:32px}main{padding-block-end:64px}.card{padding:48px 32px 32px}}
+@media (prefers-reduced-motion:reduce){.track .now::before{animation:none;background-position:32% 0}.live i{animation:none}}`;
 
 export function holdPage(kind, status = null) {
   const copy = HOLD_COPY[kind] ?? HOLD_COPY.closed;
@@ -511,12 +525,12 @@ export function holdPage(kind, status = null) {
   const row = (href, lead, name) =>
     `<li><a href="${href}"><span class="lead">${icon(lead, 'ic s')}</span><span class="name">${name}</span><span class="chev">${icon('chev', 'ic s')}</span></a></li>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="refresh" content="${HOLD_RECHECK_S}"><meta name="color-scheme" content="dark"><title>${copy.title} · INTAFACED</title><style>${HOLD_STYLE}</style></head>
-<body><div class="testbar" role="note"><i aria-hidden="true"></i><b>TEST network</b><span>Test prices, test USDC, not real money</span></div>
+<meta http-equiv="refresh" content="${HOLD_RECHECK_S}"><meta name="color-scheme" content="dark"><title>${copy.title} · INTAFACED</title><style>${manropeOnceInstalled()}${HOLD_STYLE}</style></head>
+<body data-system="app"><div class="testbar" role="note"><i aria-hidden="true"></i><b>TEST network</b><span>Test prices, test USDC, not real money</span></div>
 <div class="brand">${LOCKUP || '<b>INTAFACED</b>'}</div>
 <main><section class="panel" data-hold="${updating ? 'updating' : 'closed'}" aria-labelledby="hold-title">
 <div class="card"><span class="mark">${icon(copy.icon)}</span><h1 id="hold-title">${copy.title}</h1><p class="line">${copy.line}</p>${steps}
-<span class="live" role="status"><i aria-hidden="true"></i>Checking again in&nbsp;<span data-count>${HOLD_RECHECK_S}</span>&nbsp;s</span></div>
+<span class="live" role="status"><i aria-hidden="true"></i>Checking again in <span data-count>${HOLD_RECHECK_S}</span> s</span></div>
 <dl class="lines">${lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
 <ul class="rows">${row('/status', 'pulse', 'Status, every component')}${row('/help', 'help', 'Help')}</ul>
 </section></main><script>${HOLD_SCRIPT}</script></body></html>`;
@@ -616,7 +630,7 @@ function send(res, status, type, body, extra = {}) {
 const sendHold = (req, res, kind, status = null) =>
   send(res, 503, 'text/html; charset=utf-8', req.method === 'HEAD' ? '' : holdPage(kind, status), {
     'retry-after': String(HOLD_RECHECK_S),
-    'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; script-src '${HOLD_SCRIPT_HASH}'; frame-ancestors 'none'`,
+    'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; font-src data:; script-src '${HOLD_SCRIPT_HASH}'; frame-ancestors 'none'`,
     'x-frame-options': 'DENY',
   });
 

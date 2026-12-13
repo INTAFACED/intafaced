@@ -196,7 +196,10 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
   const all = [...portal.values()].flatMap((audience) => audience.sections);
   expect(new Set(all.map((section) => section.title)).size).toBe(all.length);
 
+  // The home is the drawn screen; every section, with who may use it, is one press away.
   await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'All developer sections', level: 2, exact: true })).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Developers', level: 1, exact: true })).toBeVisible();
   await expect(card(page, 'Who gets access')).toContainText(
     'Access follows your account and the permissions on your API key. No separate access tiers are published.',
@@ -233,7 +236,7 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
     }
   }
 
-  // The step's screen is the portal home with every audience's sections: its picture is taken here, before the step opens
+  // The step's screen is the portal with every audience's sections: its picture is taken here, before the step opens
   // each section.
   await stepPicture();
 
@@ -283,7 +286,7 @@ test(`${J} #2 opens the base-URL table: one row per protocol, environment and re
 }) => {
   test.setTimeout(240_000);
   await page.goto('/developers');
-  await page.getByRole('link', { name: /Open the table of base addresses/ }).click();
+  await page.getByRole('navigation', { name: 'Contents', exact: true }).getByRole('link', { name: 'Base addresses', exact: true }).click();
   await expect(page).toHaveURL(/\/developers\/hosts$/);
   // The address opens Developers at its Base addresses part (beta blueprint fold), focus on the part's heading.
   await expect(page.getByRole('heading', { name: 'Developers', level: 1, exact: true })).toBeVisible();
@@ -640,7 +643,7 @@ test(`${J} #5 downloads the OpenAPI file and a collection, and opens the agent d
   );
 
   // The agent index lists every portal docs page exactly once, each beside its markdown variant. The portal's docs pages
-  // are the home page, its base-address table, and each section /developers marks `data-section-state="page"`; the two of
+  // are the home page, its base-address table, and each section /developers?at=sections marks `data-section-state="page"`; the two of
   // those that read live notices (status, changelog) are listed once by their own address instead.
   const index = await page.request.get('/developers/llms.txt');
   expect(index.ok()).toBe(true);
@@ -648,6 +651,8 @@ test(`${J} #5 downloads the OpenAPI file and a collection, and opens the agent d
   // The stack answers a missing file with the app shell, so a 200 alone proves nothing: the file itself must come back.
   expect(indexText).not.toMatch(/<!doctype html/i);
   await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'All developer sections', level: 2, exact: true })).toBeFocused();
   // evaluateAll does not wait, so wait for the rendered list first.
   const portalLinks = page.getByRole('main').locator('li[data-section-state="page"]').getByRole('link');
   await expect(portalLinks.first()).toBeVisible();
@@ -733,6 +738,8 @@ test(`${J} #6 reads which data products I may use and on what terms: redistribut
 
 test(`${J} #7 searches the docs for something that does not exist: the empty search state`, async ({ page }) => {
   await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'All developer sections', level: 2, exact: true })).toBeFocused();
   const search = page.getByRole('searchbox', { name: /Search the developer docs/ });
   await expect(search).toBeVisible();
   await search.fill('zz-no-such-developer-topic');

@@ -33,6 +33,7 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type CatalogueKind = Exclude<AgentKind, 'staff'> | 'all';
+const BEHIND_SEARCH = new Set(['merchant', 'launch', 'growth', 'risk-compliance']);
 const KINDS: readonly CatalogueKind[] = ['all', 'session', 'room', 'unwired'];
 const SORTS: readonly CatalogueSort[] = ['catalogue', 'name'];
 
@@ -93,7 +94,8 @@ export function AgentsCatalogue({
   const label = (id: string) => (known(id) ? t(`name_${id}` as 'name_navigator') : (row(id)?.name ?? id));
   const about = (id: string) => (known(id) ? t(`about_${id}` as 'about_navigator') : (row(id)?.purpose ?? null));
   const line = (id: string) => (known(id) ? t(`line_${id}` as 'line_navigator') : about(id));
-  const shown = sortCatalogue(filterCatalogue(catalogue, { query, kind }, label), sort, label);
+  const listed = finding ? catalogue : catalogue.filter((agent) => !BEHIND_SEARCH.has(agent.id));
+  const shown = sortCatalogue(filterCatalogue(listed, { query, kind }, label), sort, label);
   const chosen = catalogue.find((agent) => agent.id === selected) ?? null;
   const pair = [...comparing, ...metered.filter((id) => !comparing.includes(id))].slice(0, Math.max(2, comparing.length));
   const opened = compared ?? (compareAsked && pair.length > 1 ? pair : null);
@@ -108,7 +110,7 @@ export function AgentsCatalogue({
     <>
       <Panel
         title={t('catalogueTitle')}
-        count={catalogue.length || undefined}
+        count={listed.length || undefined}
         action={<span className="app-label app-t2 app-only-l">{home.t('catalogueAside')}</span>}
       >
         <div className="app-agentsort">

@@ -27,14 +27,9 @@ import {
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../../record-refusal.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyApprovalToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyApprovalToTrpcError);
 
 export function createCustodyApprovalRouters(
   founder: ReturnType<typeof founderProcedure>,

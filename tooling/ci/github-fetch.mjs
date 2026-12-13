@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { BUDGET_TITLE, afterReset, budgetLine, isBudgetResponse } from './api-budget.mjs';
-import { countCall } from './api-count.mjs';
+import { countCall, fetchFailure } from './api-count.mjs';
 
 const API = 'https://api.github.com/';
 
@@ -25,15 +25,27 @@ export async function githubFetch(
   const url = String(address).startsWith('/') ? `${API}${String(address).slice(1)}` : address;
   const ask = () => fetchOnce(url, timeoutMs ? { ...init, signal: AbortSignal.timeout(timeoutMs) } : init);
   const read = ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase());
-  let res = await ask();
-  for (let i = 0; read && res.status >= 500 && i < waits.length; i++) {
-    await sleep(waits[i]);
-    res = await ask();
-  }
+  const res = read ? await askRead(ask, address, { sleep, waits }) : await ask();
   const answer = await afterReset(res, ask, { sleep, now });
   if (isBudgetResponse(answer)) console.error(`::warning title=${BUDGET_TITLE}::${budgetLine(answer.headers.get('x-ratelimit-reset'))}`);
   return answer;
 }
+
+async function askRead(ask, address, { sleep, waits }) {
+  for (let i = 0; ; i++) {
+    const last = i >= waits.length;
+    try {
+      const res = await ask();
+      if (res.status < 500 || last) return res;
+    } catch (e) {
+      if (!connectionFailed(e)) throw e;
+      if (last) throw new Error(fetchFailure(address, e), { cause: e.cause });
+    }
+    await sleep(waits[i]);
+  }
+}
+
+const connectionFailed = (e) => e?.name === 'TypeError' && typeof e.cause?.code === 'string';
 
 async function fetchOnce(url, init) {
   const res = await fetchVia(url, init);

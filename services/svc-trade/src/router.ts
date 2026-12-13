@@ -20,6 +20,7 @@ import { tradeJournalRouter } from './venue/trade-journal-router.js';
 import type { TradeJournalDeps } from './venue/trade-journal.js';
 import type { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
 import { dailyLossRouter } from './venue/daily-loss-router.js';
+import { ownAgentsRouter, type OwnAgentsDoor } from './venue/own-agents-router.js';
 import type { VenueCoolDowns } from './venue/cool-down.js';
 import { coolDownRouter } from './venue/cool-down-router.js';
 import type { VenueTradeLimits } from './venue/trade-limit.js';
@@ -737,6 +738,167 @@ export interface DeskFacts {
   readonly optionsVolume: OptionsVolumeReader;
 }
 
+const inlineSchema1 = z.object({ kind: z.enum(['lead', 'bot_type', 'symbol']), value: z.string().trim().min(1).max(80) }).strict();
+const inlineSchema2 = z.object({ ok: z.boolean(), service: z.literal('svc-trade') });
+const inlineSchema3 = z.object({ limit: z.number().int().min(1).max(500) });
+const inlineSchema4 = z.array(marketOutput);
+const inlineSchema5 = z.object({ symbol: z.string().min(3) });
+const inlineSchema6 = z
+  .object({
+    symbol: z.string().min(3),
+    side: orderSideSchema,
+    type: z.enum(['market', 'limit']),
+    qty: decimal,
+    price: decimal.optional(),
+    timeInForce: timeInForceSchema.optional(),
+    clientOrderId: z.string().min(1).max(64),
+    subAccountId: z.string().guid().optional(),
+  })
+  .superRefine((order, ctx) => {
+    if (order.type === 'limit' && order.price === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['price'], message: 'a limit order requires a price' });
+    }
+    if (order.type === 'market' && order.price !== undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['price'], message: 'a market order must not carry a price' });
+    }
+  });
+const inlineSchema7 = z.object({ clientOrderId: z.string().min(1).max(64) }).strict();
+const inlineSchema8 = z.object({ orderId: z.string().guid() });
+const inlineSchema9 = z.object({ marketId: z.string().guid().optional() }).optional();
+const inlineSchema10 = z.array(orderOutput);
+const inlineSchema11 = z.object({ marketId: z.string().guid() });
+const inlineSchema12 = z.array(orderOutput);
+const inlineSchema13 = z.object({ orderId: z.string().guid() });
+const inlineSchema14 = z
+  .object({
+    marketId: z.string().guid().optional(),
+    limit: z.number().int().min(1).max(500).optional(),
+  })
+  .optional();
+const inlineSchema15 = z.array(orderOutput);
+const inlineSchema16 = z.object({
+  marketId: z.string().guid().optional(),
+  limit: z.number().int().min(1).max(500),
+});
+const inlineSchema17 = z.array(orderOutput);
+const inlineSchema18 = z.object({ limit: z.number().int().min(1).max(500) });
+const inlineSchema19 = z.array(fillOutput);
+const inlineSchema20 = z.object({
+  orderId: z.string().guid(),
+  limit: z.number().int().min(1).max(500).optional(),
+});
+const inlineSchema21 = z.array(fillOutput);
+const inlineSchema22 = z.object({ makerIds: z.array(z.string().max(120)).max(50) }).strict();
+const inlineSchema23 = z
+  .object({
+    side: orderSideSchema,
+    baseAsset: z.string().min(1).max(32),
+    quoteAsset: z.string().min(1).max(32),
+    qty: decimal,
+    makerId: z.string().min(1).max(120).optional(),
+    makerIds: z.array(z.string().max(120)).max(50).optional(),
+  })
+  .strict();
+const inlineSchema24 = z.object({ quoteId: z.string().guid(), allocations: z.array(z.unknown()).min(1) }).strict();
+const inlineSchema25 = z
+  .object({
+    quoteId: z.string().guid(),
+    carryingAccount: z.string().min(1).max(120).optional(),
+  })
+  .strict();
+const inlineSchema26 = z.object({
+  assetClass: z.enum(['crypto', 'commodity', 'forex']),
+  status: z.enum(['active', 'pending', 'halted', 'delisted']),
+  paper: z.boolean(),
+});
+const inlineSchema27 = z.object({ followId: z.string().min(1).max(64) });
+const inlineSchema28 = z.object({ followId: z.string().min(1).max(64) });
+const inlineSchema29 = z.object({
+  followId: z.string().min(1).max(64),
+  limit: z.number().optional(),
+  cursor: z.string().max(500).optional(),
+});
+const inlineSchema30 = z.object({ requestId: z.string().uuid() }).strict();
+const inlineSchema31 = z.object({ requestId: z.string().uuid(), operationId: z.string().trim().min(1).max(128) }).strict();
+const inlineSchema32 = z
+  .object({ minTrackRecordDays: z.number().int().min(0).max(3650), clientRequestId: z.string().trim().min(1).max(128) })
+  .strict();
+const inlineSchema33 = z.object({ applicationId: z.string().uuid(), approvalId: z.string().trim().min(1).max(128) }).strict();
+const inlineSchema34 = z
+  .object({
+    applicationId: z.string().uuid(),
+    approvalId: z.string().trim().min(1).max(128),
+    operationId: z.string().trim().min(1).max(128),
+  })
+  .strict();
+const inlineSchema35 = z.object({ applicationId: z.string().uuid(), reason: z.string().min(3).max(500) }).strict();
+const inlineSchema36 = z.object({ window: z.string().max(16).nullable() }).strict();
+const inlineSchema37 = z.object({ followId: z.string().min(1).max(64) }).strict();
+const inlineSchema38 = z.object({
+  clientRequestId: z.string().min(1).max(200),
+  leaderUserId: z.string().min(1).max(120),
+  displayName: z.string().min(1).max(200),
+  marketMode: z.enum(['spot', 'futures', 'bot', 'signal']).optional(),
+  recordKind: z.enum(['verified_live', 'paper', 'backtest', 'imported', 'self_reported']),
+  state: z.enum(['unlisted', 'listed', 'suspended', 'delisted']).optional(),
+  tenureStart: z.string().max(40).nullable().optional(),
+  assets: z.array(z.string().min(1).max(32)).max(64).optional(),
+  capacity: z.number().int().nonnegative().nullable().optional(),
+  strategyVersion: z.string().max(120).nullable().optional(),
+  publishedReturn: z.string().max(80).nullable().optional(),
+  maximumDrawdown: z.string().max(80).nullable().optional(),
+  windowStart: z.string().max(40).nullable().optional(),
+  windowEnd: z.string().max(40).nullable().optional(),
+  netOfCosts: z.boolean().nullable().optional(),
+  evidenceRef: z.string().max(500).nullable().optional(),
+});
+const inlineSchema39 = z.object({
+  leaderRef: z.string().min(1).max(80),
+  state: z.enum(['listed', 'suspended', 'delisted']),
+  reason: z.string().min(1).max(500),
+  clientRequestId: z.string().min(1).max(200),
+});
+const inlineSchema40 = z.object({
+  followId: z.string().min(1).max(64),
+  fillId: z.string().min(1).max(120),
+  marketId: z.string().min(1).max(64),
+  side: z.enum(['buy', 'sell']),
+  qty: decimal,
+  notional: decimal,
+  sessionLoss: decimal.optional(),
+  leaderSettings: z
+    .object({
+      maxAllocation: decimal.optional(),
+      permittedInstruments: z.array(z.string().min(1).max(64)).max(64).optional(),
+      maxLoss: decimal.optional(),
+      maxSlippageBps: z.number().int().min(1).max(10_000).optional(),
+      maxConcurrent: z.number().int().min(1).max(2_147_483_647).optional(),
+      maxDrawdown: decimal.optional(),
+    })
+    .optional(),
+});
+const inlineSchema41 = z.object({
+  followId: z.string().min(1).max(64),
+  fillId: z.string().min(1).max(120),
+  leaderPaper: z.boolean(),
+});
+const inlineSchema42 = z.object({
+  followId: z.string().min(1).max(64),
+  fillId: z.string().min(1).max(120),
+  followerFillId: z.string().min(1).max(120).optional(),
+  assetId: z.string().min(1).max(32),
+  followerFillNotional: decimal,
+  protocolFeeBps: z.number().int().min(0).max(10_000),
+});
+const inlineSchema43 = z.object({ followId: z.string().min(1).max(64) });
+const inlineSchema44 = z.object({
+  followId: z.string().min(1).max(64),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  limit: z.number().optional(),
+  cursor: z.string().optional(),
+});
+
 export function createTradeRouter(
   trade: TradeService,
   otc?: OtcDeskService,
@@ -767,6 +929,7 @@ export function createTradeRouter(
   facts?: DeskFacts | null,
   coolDowns?: VenueCoolDowns | null,
   tradeLimits?: VenueTradeLimits | null,
+  ownAgents?: OwnAgentsDoor | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   const lead = async <T>(fn: (desk: LeadDesk) => Promise<T>): Promise<T> => {
@@ -806,7 +969,7 @@ export function createTradeRouter(
       throw toTrpcError(err);
     }
   };
-  const pauseScope = z.object({ kind: z.enum(['lead', 'bot_type', 'symbol']), value: z.string().trim().min(1).max(80) }).strict();
+  const pauseScope = inlineSchema1;
   return router({
     accountControls: tradingControlsRouter(controls),
     admin: mergeRouters(
@@ -845,20 +1008,19 @@ export function createTradeRouter(
     dailyLoss: dailyLossRouter(dailyLoss),
     coolDown: coolDownRouter(coolDowns),
     tradeLimit: tradeLimitRouter(tradeLimits),
+    ownAgents: ownAgentsRouter(ownAgents),
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
     entryExits: entryExitsRouter(entryExits),
-    health: publicProcedure
-      .output(z.object({ ok: z.boolean(), service: z.literal('svc-trade') }))
-      .query(() => ({ ok: true, service: 'svc-trade' as const })),
+    health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 
     markets: router({
       list: publicProcedure
-        .input(z.object({ limit: z.number().int().min(1).max(500) }))
-        .output(z.array(marketOutput))
+        .input(inlineSchema3)
+        .output(inlineSchema4)
         .query(async ({ input }) => (await trade.markets(input.limit)).map(presentMarket)),
 
       get: publicProcedure
-        .input(z.object({ symbol: z.string().min(3) }))
+        .input(inlineSchema5)
         .output(marketOutput)
         .query(async ({ input }) => {
           const market = await trade.marketBySymbol(input.symbol);
@@ -869,65 +1031,38 @@ export function createTradeRouter(
 
     orders: router({
       create: scopedProcedure('trade:write')
-        .input(
-          z
-            .object({
-              symbol: z.string().min(3),
-              side: orderSideSchema,
-              type: z.enum(['market', 'limit']),
-              qty: decimal,
-              price: decimal.optional(),
-              timeInForce: timeInForceSchema.optional(),
-              clientOrderId: z.string().min(1).max(64),
-              subAccountId: z.string().guid().optional(),
-            })
-            .superRefine((order, ctx) => {
-              if (order.type === 'limit' && order.price === undefined) {
-                ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['price'], message: 'a limit order requires a price' });
-              }
-              if (order.type === 'market' && order.price !== undefined) {
-                ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['price'], message: 'a market order must not carry a price' });
-              }
-            }),
-        )
+        .input(inlineSchema6)
         .output(orderOutput)
         .mutation(({ ctx, input }) => guard(() => placeAttributedOrder(ctx, input, trade, placeAttempts))),
 
       placeAttempt: scopedProcedure('admin:read')
-        .input(z.object({ clientOrderId: z.string().min(1).max(64) }).strict())
+        .input(inlineSchema7)
         .output(placeAttemptOutput)
         .query(({ input }) => presentPlaceAttempt(placeAttempts.lookup(input.clientOrderId))),
 
       cancel: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ orderId: z.string().guid() }))
+        .input(inlineSchema8)
         .output(orderOutput)
         .mutation(({ ctx, input }) => guard(async () => presentOrder(await trade.cancelOrder(ctx.principal, input.orderId)))),
 
       cancelAll: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ marketId: z.string().guid().optional() }).optional())
-        .output(z.array(orderOutput))
+        .input(inlineSchema9)
+        .output(inlineSchema10)
         .mutation(({ ctx, input }) => guard(async () => (await trade.cancelAllOrders(ctx.principal, input?.marketId)).map(presentOrder))),
 
       massCancel: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ marketId: z.string().guid() }))
-        .output(z.array(orderOutput))
+        .input(inlineSchema11)
+        .output(inlineSchema12)
         .mutation(({ ctx, input }) => guard(async () => (await trade.massCancelOrders(ctx.principal, input.marketId)).map(presentOrder))),
 
       get: scopedProcedure('trade:read')
-        .input(z.object({ orderId: z.string().guid() }))
+        .input(inlineSchema13)
         .output(orderOutput)
         .query(({ ctx, input }) => guard(async () => presentOrder(await trade.getOrder(ctx.principal, input.orderId)))),
 
       open: scopedProcedure('trade:read')
-        .input(
-          z
-            .object({
-              marketId: z.string().guid().optional(),
-              limit: z.number().int().min(1).max(500).optional(),
-            })
-            .optional(),
-        )
-        .output(z.array(orderOutput))
+        .input(inlineSchema14)
+        .output(inlineSchema15)
         .query(({ ctx, input }) =>
           guard(async () =>
             (await trade.openOrders(ctx.principal, input?.marketId, publishedOpenOrdersLimit(input?.limit))).map(presentOrder),
@@ -935,13 +1070,8 @@ export function createTradeRouter(
         ),
 
       history: scopedProcedure('trade:read')
-        .input(
-          z.object({
-            marketId: z.string().guid().optional(),
-            limit: z.number().int().min(1).max(500),
-          }),
-        )
-        .output(z.array(orderOutput))
+        .input(inlineSchema16)
+        .output(inlineSchema17)
         .query(({ ctx, input }) =>
           guard(async () => (await trade.orderHistory(ctx.principal, { marketId: input.marketId, limit: input.limit })).map(presentOrder)),
         ),
@@ -949,18 +1079,13 @@ export function createTradeRouter(
 
     fills: router({
       mine: scopedProcedure('trade:read')
-        .input(z.object({ limit: z.number().int().min(1).max(500) }))
-        .output(z.array(fillOutput))
+        .input(inlineSchema18)
+        .output(inlineSchema19)
         .query(({ ctx, input }) => guard(async () => (await trade.myFills(ctx.principal, input.limit)).map(presentFill))),
 
       forOrder: scopedProcedure('trade:read')
-        .input(
-          z.object({
-            orderId: z.string().guid(),
-            limit: z.number().int().min(1).max(500).optional(),
-          }),
-        )
-        .output(z.array(fillOutput))
+        .input(inlineSchema20)
+        .output(inlineSchema21)
         .query(({ ctx, input }) =>
           guard(async () =>
             (await trade.fillsForOrder(ctx.principal, input.orderId, publishedFillsMineLimit(input.limit))).map(presentFill),
@@ -1127,7 +1252,7 @@ export function createTradeRouter(
           tradeRefusal,
         ),
         select: scopedProcedure('trade:read', { module: 'trade' })
-          .input(z.object({ makerIds: z.array(z.string().max(120)).max(50) }).strict())
+          .input(inlineSchema22)
           .query(({ input }) =>
             guard(async () => {
               if (!otc) {
@@ -1139,18 +1264,7 @@ export function createTradeRouter(
       }),
 
       quote: scopedProcedure('trade:read', { module: 'trade' })
-        .input(
-          z
-            .object({
-              side: orderSideSchema,
-              baseAsset: z.string().min(1).max(32),
-              quoteAsset: z.string().min(1).max(32),
-              qty: decimal,
-              makerId: z.string().min(1).max(120).optional(),
-              makerIds: z.array(z.string().max(120)).max(50).optional(),
-            })
-            .strict(),
-        )
+        .input(inlineSchema23)
         .mutation(({ ctx, input }) =>
           guard(async () => {
             if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
@@ -1258,7 +1372,7 @@ export function createTradeRouter(
       ),
 
       allocate: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ quoteId: z.string().guid(), allocations: z.array(z.unknown()).min(1) }).strict())
+        .input(inlineSchema24)
         .mutation(({ ctx, input }) =>
           guard(async () => {
             if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
@@ -1267,14 +1381,7 @@ export function createTradeRouter(
         ),
 
       giveUp: scopedProcedure('trade:write', { module: 'trade' })
-        .input(
-          z
-            .object({
-              quoteId: z.string().guid(),
-              carryingAccount: z.string().min(1).max(120).optional(),
-            })
-            .strict(),
-        )
+        .input(inlineSchema25)
         .mutation(({ ctx, input }) =>
           guard(async () => {
             if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
@@ -1382,13 +1489,7 @@ export function createTradeRouter(
       productStatus: scopedProcedure('trade:read', { module: 'trade' }).query(() => fxNamedDegrade()),
 
       assertProductionListing: scopedProcedure('trade:write', { module: 'trade' })
-        .input(
-          z.object({
-            assetClass: z.enum(['crypto', 'commodity', 'forex']),
-            status: z.enum(['active', 'pending', 'halted', 'delisted']),
-            paper: z.boolean(),
-          }),
-        )
+        .input(inlineSchema26)
         .mutation(({ input }) =>
           guard(async () => {
             assertProductionUnsettledAssetClassListing(input);
@@ -1477,7 +1578,7 @@ export function createTradeRouter(
       ),
 
       unfollow: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
+        .input(inlineSchema27)
         .mutation(({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
@@ -1488,7 +1589,7 @@ export function createTradeRouter(
         ),
 
       killFeeShare: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
+        .input(inlineSchema28)
         .mutation(({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
@@ -1690,13 +1791,7 @@ export function createTradeRouter(
       ),
 
       followEvents: scopedProcedure('trade:read', { module: 'trade' })
-        .input(
-          z.object({
-            followId: z.string().min(1).max(64),
-            limit: z.number().optional(),
-            cursor: z.string().max(500).optional(),
-          }),
-        )
+        .input(inlineSchema29)
         .query(({ ctx, input }) =>
           guard(async () => {
             if (!copy) throw new CopyError('Follow not found', 'trade.copy_not_following');
@@ -1728,7 +1823,7 @@ export function createTradeRouter(
         pauses: router({
           desk: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => pauses((desk) => desk.desk(ctx.principal))),
           request: scopedProcedure('admin:read', { module: 'trade' })
-            .input(z.object({ requestId: z.string().uuid() }).strict())
+            .input(inlineSchema30)
             .query(({ ctx, input }) => pauses((desk) => desk.request(ctx.principal, input.requestId))),
           propose: scopedProcedure('admin:write', { module: 'trade' })
             .input(
@@ -1743,7 +1838,7 @@ export function createTradeRouter(
             )
             .mutation(({ ctx, input }) => pauses((desk) => desk.propose(ctx.principal, input))),
           confirm: scopedProcedure('admin:write', { module: 'trade' })
-            .input(z.object({ requestId: z.string().uuid(), operationId: z.string().trim().min(1).max(128) }).strict())
+            .input(inlineSchema31)
             .mutation(({ ctx, input }) => pauses((desk) => desk.confirm(ctx.principal, input))),
         }),
 
@@ -1752,28 +1847,16 @@ export function createTradeRouter(
           leads: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => lead((desk) => desk.leads(ctx.principal))),
           audit: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => lead((desk) => desk.audit(ctx.principal))),
           setCriteria: scopedProcedure('admin:write', { module: 'trade' })
-            .input(
-              z
-                .object({ minTrackRecordDays: z.number().int().min(0).max(3650), clientRequestId: z.string().trim().min(1).max(128) })
-                .strict(),
-            )
+            .input(inlineSchema32)
             .mutation(({ ctx, input }) => lead((desk) => desk.setCriteria(ctx.principal, input))),
           propose: scopedProcedure('admin:write', { module: 'trade' })
-            .input(z.object({ applicationId: z.string().uuid(), approvalId: z.string().trim().min(1).max(128) }).strict())
+            .input(inlineSchema33)
             .mutation(({ ctx, input }) => lead((desk) => desk.propose(ctx.principal, input))),
           approve: scopedProcedure('admin:write', { module: 'trade' })
-            .input(
-              z
-                .object({
-                  applicationId: z.string().uuid(),
-                  approvalId: z.string().trim().min(1).max(128),
-                  operationId: z.string().trim().min(1).max(128),
-                })
-                .strict(),
-            )
+            .input(inlineSchema34)
             .mutation(({ ctx, input }) => lead((desk) => desk.approve(ctx.principal, input))),
           reject: scopedProcedure('admin:write', { module: 'trade' })
-            .input(z.object({ applicationId: z.string().uuid(), reason: z.string().min(3).max(500) }).strict())
+            .input(inlineSchema35)
             .mutation(({ ctx, input }) => lead((desk) => desk.reject(ctx.principal, input))),
         }),
 
@@ -1785,7 +1868,7 @@ export function createTradeRouter(
             }),
           ),
           reconcile: scopedProcedure('admin:read', { module: 'trade' })
-            .input(z.object({ window: z.string().max(16).nullable() }).strict())
+            .input(inlineSchema36)
             .query(({ input }) =>
               guard(async () => {
                 if (!copy) throw new CopyError('Copy trading is not available', 'trade.copy_unavailable');
@@ -1793,7 +1876,7 @@ export function createTradeRouter(
               }),
             ),
           follow: scopedProcedure('admin:read', { module: 'trade' })
-            .input(z.object({ followId: z.string().min(1).max(64) }).strict())
+            .input(inlineSchema37)
             .query(({ input }) =>
               guard(async () => {
                 if (!copy) throw new CopyError('Copy trading is not available', 'trade.copy_unavailable');
@@ -1803,26 +1886,7 @@ export function createTradeRouter(
         }),
 
         upsertListing: scopedProcedure('admin:write', { module: 'trade' })
-          .input(
-            z.object({
-              clientRequestId: z.string().min(1).max(200),
-              leaderUserId: z.string().min(1).max(120),
-              displayName: z.string().min(1).max(200),
-              marketMode: z.enum(['spot', 'futures', 'bot', 'signal']).optional(),
-              recordKind: z.enum(['verified_live', 'paper', 'backtest', 'imported', 'self_reported']),
-              state: z.enum(['unlisted', 'listed', 'suspended', 'delisted']).optional(),
-              tenureStart: z.string().max(40).nullable().optional(),
-              assets: z.array(z.string().min(1).max(32)).max(64).optional(),
-              capacity: z.number().int().nonnegative().nullable().optional(),
-              strategyVersion: z.string().max(120).nullable().optional(),
-              publishedReturn: z.string().max(80).nullable().optional(),
-              maximumDrawdown: z.string().max(80).nullable().optional(),
-              windowStart: z.string().max(40).nullable().optional(),
-              windowEnd: z.string().max(40).nullable().optional(),
-              netOfCosts: z.boolean().nullable().optional(),
-              evidenceRef: z.string().max(500).nullable().optional(),
-            }),
-          )
+          .input(inlineSchema38)
           .mutation(({ ctx, input }) =>
             guard(async () => {
               if (!copy) throw new CopyError('Copy trading is not available', 'trade.copy_law_blank');
@@ -1831,14 +1895,7 @@ export function createTradeRouter(
           ),
 
         setLeaderState: scopedProcedure('admin:write', { module: 'trade' })
-          .input(
-            z.object({
-              leaderRef: z.string().min(1).max(80),
-              state: z.enum(['listed', 'suspended', 'delisted']),
-              reason: z.string().min(1).max(500),
-              clientRequestId: z.string().min(1).max(200),
-            }),
-          )
+          .input(inlineSchema39)
           .mutation(({ ctx, input }) =>
             guard(async () => {
               if (!copy) throw new CopyError('Copy trading is not available', 'trade.copy_law_blank');
@@ -1868,27 +1925,7 @@ export function createTradeRouter(
       ),
 
       planMirror: scopedProcedure('trade:write', { module: 'trade' })
-        .input(
-          z.object({
-            followId: z.string().min(1).max(64),
-            fillId: z.string().min(1).max(120),
-            marketId: z.string().min(1).max(64),
-            side: z.enum(['buy', 'sell']),
-            qty: decimal,
-            notional: decimal,
-            sessionLoss: decimal.optional(),
-            leaderSettings: z
-              .object({
-                maxAllocation: decimal.optional(),
-                permittedInstruments: z.array(z.string().min(1).max(64)).max(64).optional(),
-                maxLoss: decimal.optional(),
-                maxSlippageBps: z.number().int().min(1).max(10_000).optional(),
-                maxConcurrent: z.number().int().min(1).max(2_147_483_647).optional(),
-                maxDrawdown: decimal.optional(),
-              })
-              .optional(),
-          }),
-        )
+        .input(inlineSchema40)
         .mutation(({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
@@ -1899,13 +1936,7 @@ export function createTradeRouter(
         ),
 
       placeMirror: scopedProcedure('trade:write', { module: 'trade' })
-        .input(
-          z.object({
-            followId: z.string().min(1).max(64),
-            fillId: z.string().min(1).max(120),
-            leaderPaper: z.boolean(),
-          }),
-        )
+        .input(inlineSchema41)
         .mutation(({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
@@ -1916,16 +1947,7 @@ export function createTradeRouter(
         ),
 
       settleFeeShare: scopedProcedure('trade:write', { module: 'trade' })
-        .input(
-          z.object({
-            followId: z.string().min(1).max(64),
-            fillId: z.string().min(1).max(120),
-            followerFillId: z.string().min(1).max(120).optional(),
-            assetId: z.string().min(1).max(32),
-            followerFillNotional: decimal,
-            protocolFeeBps: z.number().int().min(0).max(10_000),
-          }),
-        )
+        .input(inlineSchema42)
         .mutation(({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
@@ -1937,7 +1959,7 @@ export function createTradeRouter(
         ),
 
       result: scopedProcedure('trade:read', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
+        .input(inlineSchema43)
         .output(copyResultOutput)
         .query(({ ctx, input }) =>
           guard(async () => {
@@ -1947,15 +1969,7 @@ export function createTradeRouter(
         ),
 
       mirrorTrail: scopedProcedure('trade:read', { module: 'trade' })
-        .input(
-          z.object({
-            followId: z.string().min(1).max(64),
-            from: z.string().optional(),
-            to: z.string().optional(),
-            limit: z.number().optional(),
-            cursor: z.string().optional(),
-          }),
-        )
+        .input(inlineSchema44)
         .output(copyTrailOutput)
         .query(({ ctx, input }) =>
           guard(async () => {

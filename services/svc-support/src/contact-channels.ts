@@ -28,8 +28,8 @@ export interface ContactBook {
   set(change: ContactChange): Promise<SupportContactChannels>;
 }
 
-const blank = (): SupportContactChannels => ({ email: null, phone: null, chatHours: null, revision: 0, updatedAt: null });
-const SETTINGS: readonly SupportContactSetting[] = ['email', 'phone', 'chatHours'];
+const blank = (): SupportContactChannels => ({ email: null, phone: null, chatHours: null, replyTime: null, revision: 0, updatedAt: null });
+const SETTINGS: readonly SupportContactSetting[] = ['email', 'phone', 'chatHours', 'replyTime'];
 
 export function contactChangesOf(input: SupportContactSetInput): Partial<ContactValues> {
   const out: { -readonly [K in keyof ContactValues]?: string | null } = {};
@@ -45,14 +45,16 @@ function applyChanges(prior: SupportContactChannels, changes: Partial<ContactVal
     email: changes.email === undefined ? prior.email : changes.email,
     phone: changes.phone === undefined ? prior.phone : changes.phone,
     chatHours: changes.chatHours === undefined ? prior.chatHours : changes.chatHours,
+    replyTime: changes.replyTime === undefined ? prior.replyTime : changes.replyTime,
   };
 }
 
 const sameValues = (a: ContactValues, b: ContactValues): boolean =>
-  a.email === b.email && a.phone === b.phone && a.chatHours === b.chatHours;
+  a.email === b.email && a.phone === b.phone && a.chatHours === b.chatHours && a.replyTime === b.replyTime;
 
 export function contactFingerprint(changes: Partial<ContactValues>, reason: string): string {
   const parts = SETTINGS.map((setting) => (changes[setting] === undefined ? null : [setting, changes[setting]]));
+  if (changes.replyTime === undefined) parts.pop();
   return createHash('sha256')
     .update(JSON.stringify([parts, reason]))
     .digest('hex');
@@ -105,6 +107,7 @@ type Row = {
   email: string | null;
   phone: string | null;
   chat_hours: string | null;
+  reply_time: string | null;
   revision: number;
   updated_at: Date | string | null;
 };
@@ -115,6 +118,7 @@ const fromRow = (row: Row | undefined): SupportContactChannels =>
         email: row.email,
         phone: row.phone,
         chatHours: row.chat_hours,
+        replyTime: row.reply_time,
         revision: row.revision,
         updatedAt: row.updated_at === null ? null : new Date(row.updated_at).toISOString(),
       }
@@ -124,7 +128,7 @@ export class SqlContactBook implements ContactBook {
   constructor(private readonly sql: Sql) {}
 
   async get(): Promise<SupportContactChannels> {
-    const rows = await this.sql<Row[]>`SELECT email, phone, chat_hours, revision, updated_at FROM support.contact_channels`;
+    const rows = await this.sql<Row[]>`SELECT email, phone, chat_hours, reply_time, revision, updated_at FROM support.contact_channels`;
     return fromRow(rows[0]);
   }
 
@@ -134,7 +138,7 @@ export class SqlContactBook implements ContactBook {
     return this.sql.begin(async (tx) => {
       await tx`INSERT INTO support.contact_channels (singleton) VALUES (true) ON CONFLICT DO NOTHING`;
       const [locked] = await tx<Row[]>`
-        SELECT email, phone, chat_hours, revision, updated_at FROM support.contact_channels WHERE singleton FOR UPDATE
+        SELECT email, phone, chat_hours, reply_time, revision, updated_at FROM support.contact_channels WHERE singleton FOR UPDATE
       `;
       const prior = fromRow(locked);
       if (change.expectedRevision !== prior.revision) {
@@ -147,7 +151,8 @@ export class SqlContactBook implements ContactBook {
       const after: SupportContactChannels = { ...next, revision: prior.revision + 1, updatedAt: change.at };
       await tx`
         UPDATE support.contact_channels
-        SET email = ${after.email}, phone = ${after.phone}, chat_hours = ${after.chatHours}, revision = ${after.revision},
+        SET email = ${after.email}, phone = ${after.phone}, chat_hours = ${after.chatHours}, reply_time = ${after.replyTime},
+            revision = ${after.revision},
             updated_by = ${change.by}, updated_at = ${change.at}
         WHERE singleton
       `;

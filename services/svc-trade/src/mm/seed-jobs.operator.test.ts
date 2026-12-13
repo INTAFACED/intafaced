@@ -5,7 +5,7 @@ import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-cli
 import type { EngineCancelResult, EngineDepth, EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import { startMmSeedJobs, type MmSeedJobsDeps, type OperatorSeedTarget } from './seed-jobs.js';
 import { AcceptedMmMid } from './accepted-mid.js';
-import { MM_MATCHING_ACCOUNT_ID } from './seed-market.js';
+import { MM_MATCHING_ACCOUNT_ID, type SeedOrders } from './seed-market.js';
 import { READY_MARKET_LIFECYCLE, READY_MARKET_NOW, readyMarket } from '../spot/testing.js';
 
 class Book implements Pick<MatchingClient, 'submit' | 'depth' | 'cancel'> {
@@ -55,6 +55,9 @@ class Book implements Pick<MatchingClient, 'submit' | 'depth' | 'cancel'> {
 
 const results_has_not_configured = (n: number) => n >= 3;
 
+const nothing = async () => undefined;
+const SEED_ORDERS: SeedOrders = { record: nothing, held: nothing, refused: nothing, cancelled: nothing };
+
 const ROW: OperatorSeedTarget = {
   marketId: 'btc-usdt',
   baseAsset: 'BTC',
@@ -82,6 +85,7 @@ function ticks(
       marketFor: () => readyMarket('btc-usdt'),
       marketLifecycle: READY_MARKET_LIFECYCLE,
       now: READY_MARKET_NOW,
+      orders: SEED_ORDERS,
       config: { enabled: false, intervalMs: 15, halfSpreadBps: null, stepBps: null, levels: 1, qtyPerLevel: '1', targets: [] },
       ...deps,
       onResult: (marketId, result) => {
@@ -257,6 +261,7 @@ describe('seed job from the operator configuration (J-cex-spot-20 #5)', () => {
     const matching = new Book();
     const h = startMmSeedJobs({
       ledger: await funded(),
+      orders: SEED_ORDERS,
       matching,
       midSource: () => AcceptedMmMid.configured('100'),
       marketFor: () => readyMarket('btc-usdt'),

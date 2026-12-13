@@ -1,10 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('./p2p-view', () => ({
   useP2PView: () => ({ api: {}, userId: 'a0000000-0000-4000-8000-000000000001', epoch: 0, current: () => true }),
 }));

@@ -21,6 +21,7 @@ import {
   withBankSetting,
 } from './withdraw-addresses.mjs';
 import { usePassword } from './way-in.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-wallet-04, in the running app (docs/roadmap/journeys.json): I save a withdrawal address. One test per step, titled
 // "J-wallet-04 #<n>", run in order on one verified TEST account with an authenticator app, because saving and removing
@@ -428,6 +429,7 @@ test(`${J} #7 (the bank's half): with the security lock on, the bank refuses add
   test.setTimeout(420_000);
   await signInWithCode(page);
   await page.goto('/uc/safe');
+  await openSecurity(page, 'lock');
   const card = page.getByTestId('security__lock');
   await card.getByRole('button', { name: 'Turn on the lock' }).click();
   await card.getByRole('button', { name: 'Turn it on now' }).click();
@@ -459,6 +461,7 @@ test(`${J} #7 (the bank's half): with the security lock on, the bank refuses add
 
   // Asking to unlock fixes an end time; the bank's refusal then names it, and still nothing can be withdrawn.
   await page.goto('/uc/safe');
+  await openSecurity(page, 'lock');
   await card.getByRole('button', { name: 'Ask to unlock' }).click();
   const state = account();
   const { totp } = await totpLib();
@@ -478,8 +481,10 @@ test(`${J} #7 (the bank's half): with the security lock on, the bank refuses add
   const { account: who } = account();
   expect(tool('local-test-stack.mjs', 'end-security-lock-wait', who.email)).toContain('1 security lock(s)');
   await page.goto('/uc/safe');
+  await openSecurity(page, 'lock');
   await expect(card).toContainText('The lock is off.');
   // The password changes again.
+  await openSecurity(page, 'password');
   const password = page.getByTestId('security__password');
   const next = `${who.password}-2`;
   await password.getByLabel('Current password').fill(who.password);

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_EARN_DEPOSIT = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const BANK_EARN_DEPOSIT = defineProcedure({
   kind: 'mutation',
   path: 'earn.deposit',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ poolId: z.string().guid(), amount: amountString, positionId: z.string().guid() }),
   output: z.object({ positionId: z.string(), maturesAt: z.string().nullable() }),
   samples: [
@@ -28,7 +27,6 @@ export const BANK_EARN_WITHDRAW = defineProcedure({
   kind: 'mutation',
   path: 'earn.withdraw',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ positionId: z.string().guid(), unbond: z.boolean().optional() }),
   output: z.object({
     positionId: z.string(),

@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 import { potStateOutput } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_SPACES_UNNAMED = defineProcedure({
   ...base,
@@ -12,10 +12,7 @@ export const BANK_SPACES_UNNAMED = defineProcedure({
   kind: 'query',
   path: 'spaces.unnamed',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(z.object({ assetId: assetIdSchema, balance: amountString })),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_SPACES_SET_BILLS_POT = defineProcedure({
@@ -24,7 +21,6 @@ export const BANK_SPACES_SET_BILLS_POT = defineProcedure({
   kind: 'mutation',
   path: 'spaces.setBillsPot',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid(), fallback: z.boolean() }),
   output: z.object({ spaceId: z.string(), assetId: assetIdSchema, fallback: z.boolean() }),
   samples: [
@@ -39,7 +35,6 @@ export const BANK_SPACES_CLEAR_BILLS_POT = defineProcedure({
   kind: 'mutation',
   path: 'spaces.clearBillsPot',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid() }),
   output: z.object({ spaceId: z.string(), billsPot: z.null() }),
   samples: [
@@ -54,7 +49,6 @@ export const BANK_SPACES_SET_LOCK = defineProcedure({
   kind: 'mutation',
   path: 'spaces.setLock',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid(), lockedUntil: z.string().datetime({ offset: true }) }),
   output: potStateOutput,
   samples: [
@@ -69,7 +63,6 @@ export const BANK_SPACES_REQUEST_UNLOCK = defineProcedure({
   kind: 'mutation',
   path: 'spaces.requestUnlock',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid() }),
   output: potStateOutput,
   samples: [
@@ -84,7 +77,6 @@ export const BANK_SPACES_CANCEL_UNLOCK = defineProcedure({
   kind: 'mutation',
   path: 'spaces.cancelUnlock',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid() }),
   output: potStateOutput,
   samples: [
@@ -99,7 +91,6 @@ export const BANK_SPACES_ARCHIVE = defineProcedure({
   kind: 'mutation',
   path: 'spaces.archive',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ spaceId: z.string().guid() }),
   output: z.object({ archived: z.literal(true) }),
   samples: [

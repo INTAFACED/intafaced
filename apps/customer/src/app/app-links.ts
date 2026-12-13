@@ -9,10 +9,14 @@ export function appMenuLinks(): string[] {
 }
 
 export function appTab(door: Door | undefined, path: string): AppTab | undefined {
+  if ((path.split(/[?#]/)[0] ?? path) === '/notifications') return undefined;
   if (door === 'Home') return 'home';
   if (door === 'Money' || door === 'Pay') return 'money';
   if (door === 'Trade') return 'trade';
   if (door === 'More') return 'account';
   const room = findRoom(path.split(/[?#]/)[0] ?? path);
-  return room && (room.area === 'person' || ['/fees', '/fees/my-tier', '/helpdetail'].includes(room.path)) ? 'account' : undefined;
+  const account =
+    room !== undefined &&
+    (room.area === 'person' || ['/fees', '/fees/my-tier'].includes(room.path) || /^\/(help|developers)/.test(room.path));
+  return account ? 'account' : undefined;
 }

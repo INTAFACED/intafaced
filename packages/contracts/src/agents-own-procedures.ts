@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   OWN_AGENT_DATA_CLASSES,
   OWN_AGENT_RULE_CHOICES,
@@ -70,7 +70,7 @@ import {
 import { ownAgentUsageLimitsInputSchema, ownAgentUsageLimitsSchema } from './agents-usage-limits.js';
 import { idInput, ownBackgroundRunSchema } from './agents-call-schemas.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_OWN_POLICY_GET = defineProcedure({
   ...base,
@@ -78,7 +78,6 @@ export const AGENTS_OWN_POLICY_GET = defineProcedure({
   kind: 'query',
   path: 'own.policy.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentPolicySchema,
   samples: [
@@ -93,7 +92,6 @@ export const AGENTS_OWN_ACCESS_GET = defineProcedure({
   kind: 'query',
   path: 'own.access.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentAccessSchema,
   samples: [
@@ -108,7 +106,6 @@ export const AGENTS_OWN_ACCESS_GRANT = defineProcedure({
   kind: 'mutation',
   path: 'own.access.grant',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({
     grantKey: z.string().uuid(),
     venueId: z.string().min(1).max(64),
@@ -139,7 +136,6 @@ export const AGENTS_OWN_TRADE_DRAFT = defineProcedure({
   kind: 'mutation',
   path: 'own.trade.draft',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ ask: z.string().min(1).max(500) }),
   output: ownAgentOrderDraftSchema,
   samples: [
@@ -154,7 +150,6 @@ export const AGENTS_OWN_SCHEDULES_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'own.schedules.create',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: ownAgentScheduleCreateSchema,
   output: ownAgentScheduleSchema,
   samples: [
@@ -172,7 +167,6 @@ export const AGENTS_OWN_TRIGGERS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'own.triggers.create',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: ownAgentTriggerCreateSchema,
   output: ownAgentTriggerSchema,
   samples: [
@@ -187,10 +181,7 @@ export const AGENTS_OWN_CATALOGUE = defineProcedure({
   kind: 'query',
   path: 'own.catalogue',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
-  input: NO_INPUT,
   output: ownAgentCatalogueSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const AGENTS_OWN_CREATE = defineProcedure({
@@ -199,7 +190,6 @@ export const AGENTS_OWN_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'own.create',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({ template: z.string().min(1).max(64), createKey: z.string().min(8).max(128) }),
   output: ownAgentSchema,
   samples: [
@@ -214,7 +204,6 @@ export const AGENTS_OWN_SAVE = defineProcedure({
   kind: 'mutation',
   path: 'own.save',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({
     id: z.string().min(1).max(64),
     name: z.string().max(200),
@@ -235,7 +224,6 @@ export const AGENTS_OWN_GET = defineProcedure({
   kind: 'query',
   path: 'own.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({ id: z.string().min(1).max(64) }),
   output: ownAgentSchema,
   samples: [
@@ -244,17 +232,35 @@ export const AGENTS_OWN_GET = defineProcedure({
   ],
 });
 
+const ownAgentStatusSchema = z.object({
+  status: z.enum(['active', 'paused', 'quarantined', 'disabled_by_kind']),
+  pausedAt: z.string().optional(),
+});
+
 export const AGENTS_OWN_STATUS = defineProcedure({
   ...base,
   name: 'agents.own.status',
   kind: 'query',
   path: 'own.status',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
-  output: z.object({ status: z.enum(['active', 'quarantined', 'disabled_by_kind']) }),
+  output: ownAgentStatusSchema,
   samples: [
     { verdict: 'accept', input: { id: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const AGENTS_OWN_PAUSE = defineProcedure({
+  ...base,
+  name: 'agents.own.pause',
+  kind: 'mutation',
+  path: 'own.pause',
+  access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
+  input: idInput.extend({ paused: z.boolean() }),
+  output: ownAgentStatusSchema,
+  samples: [
+    { verdict: 'accept', input: { id: 'USDC', paused: true } },
     { verdict: 'refuse', input: 42 },
   ],
 });
@@ -265,7 +271,6 @@ export const AGENTS_OWN_LIMITS_GET = defineProcedure({
   kind: 'query',
   path: 'own.limits.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentLimitsSchema,
   samples: [
@@ -280,7 +285,6 @@ export const AGENTS_OWN_LIMITS_SET = defineProcedure({
   kind: 'mutation',
   path: 'own.limits.set',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({
     perCall: z.string().max(64).nullable(),
     perSession: z.string().max(64).nullable(),
@@ -299,7 +303,6 @@ export const AGENTS_OWN_USAGE_LIMITS_GET = defineProcedure({
   kind: 'query',
   path: 'own.usageLimits.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({ id: z.string().min(1).max(64) }),
   output: ownAgentUsageLimitsSchema,
   samples: [
@@ -314,7 +317,6 @@ export const AGENTS_OWN_USAGE_LIMITS_SET = defineProcedure({
   kind: 'mutation',
   path: 'own.usageLimits.set',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentUsageLimitsInputSchema,
   output: ownAgentUsageLimitsSchema,
   samples: [
@@ -329,7 +331,6 @@ export const AGENTS_OWN_PAYMENT_METHOD_GET = defineProcedure({
   kind: 'query',
   path: 'own.paymentMethod.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentPaymentMethodSchema,
   samples: [
@@ -344,7 +345,6 @@ export const AGENTS_OWN_PAYMENT_METHOD_SET = defineProcedure({
   kind: 'mutation',
   path: 'own.paymentMethod.set',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentPaymentMethodInputSchema,
   output: ownAgentPaymentMethodSchema,
   samples: [
@@ -359,7 +359,6 @@ export const AGENTS_OWN_SESSION_OPEN = defineProcedure({
   kind: 'mutation',
   path: 'own.session.open',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: idInput,
   output: ownAgentSessionSchema,
   samples: [
@@ -374,7 +373,6 @@ export const AGENTS_OWN_RUN = defineProcedure({
   kind: 'mutation',
   path: 'own.run',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: idInput.extend({
     sessionId: z.string().uuid(),
     requestId: z.string().min(8).max(200),
@@ -393,7 +391,6 @@ export const AGENTS_OWN_RUNS = defineProcedure({
   kind: 'query',
   path: 'own.runs',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ limit: z.number().int().min(1).max(200) }),
   output: z.array(ownAgentRunRowSchema),
   samples: [
@@ -408,7 +405,6 @@ export const AGENTS_OWN_SESSION_CLOSE = defineProcedure({
   kind: 'mutation',
   path: 'own.session.close',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: idInput.extend({ sessionId: z.string().uuid() }),
   output: ownAgentSessionClosedSchema,
   samples: [
@@ -423,7 +419,6 @@ export const AGENTS_OWN_BACKGROUND_RUNS = defineProcedure({
   kind: 'query',
   path: 'own.backgroundRuns',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ limit: z.number().int().min(1).max(200) }),
   output: z.array(ownBackgroundRunSchema),
   samples: [
@@ -438,7 +433,6 @@ export const AGENTS_OWN_USAGE = defineProcedure({
   kind: 'query',
   path: 'own.usage',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ limit: z.number().int().min(1).max(200) }),
   output: z.array(ownAgentUsageWindowSchema),
   samples: [
@@ -453,10 +447,7 @@ export const AGENTS_OWN_USAGE_BY_DAY = defineProcedure({
   kind: 'query',
   path: 'own.usageByDay',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(ownAgentUsageDaySchema),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const AGENTS_OWN_PUBLICATION = defineProcedure({
@@ -465,7 +456,6 @@ export const AGENTS_OWN_PUBLICATION = defineProcedure({
   kind: 'query',
   path: 'own.publication',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentPublicationSchema,
   samples: [
@@ -480,7 +470,6 @@ export const AGENTS_OWN_PUBLISH = defineProcedure({
   kind: 'mutation',
   path: 'own.publish',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentPublishSchema,
   output: ownAgentPublicationSchema,
   samples: [
@@ -495,7 +484,6 @@ export const AGENTS_OWN_CO_OWNERS_LIST = defineProcedure({
   kind: 'query',
   path: 'own.coOwners.list',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: z.array(ownAgentCoOwnerSchema),
   samples: [
@@ -510,7 +498,6 @@ export const AGENTS_OWN_CO_OWNERS_ADD = defineProcedure({
   kind: 'mutation',
   path: 'own.coOwners.add',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ coOwner: z.string().max(200) }),
   output: z.array(ownAgentCoOwnerSchema),
   samples: [
@@ -525,7 +512,6 @@ export const AGENTS_OWN_CO_OWNERS_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'own.coOwners.remove',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ coOwner: z.string().max(200) }),
   output: z.array(ownAgentCoOwnerSchema),
   samples: [
@@ -540,7 +526,6 @@ export const AGENTS_OWN_LIST = defineProcedure({
   kind: 'query',
   path: 'own.list',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
   output: z.array(ownAgentSchema),
   samples: [
@@ -555,7 +540,6 @@ export const AGENTS_OWN_SHARED_WITH_ME = defineProcedure({
   kind: 'query',
   path: 'own.sharedWithMe',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
   output: z.array(ownAgentSharedSchema),
   samples: [
@@ -570,7 +554,6 @@ export const AGENTS_OWN_DELETE = defineProcedure({
   kind: 'mutation',
   path: 'own.delete',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentDeleteSchema,
   output: ownAgentDeletedSchema,
   samples: [
@@ -585,7 +568,6 @@ export const AGENTS_OWN_EVALS_GET = defineProcedure({
   kind: 'query',
   path: 'own.evals.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ limit: z.number().int().min(1).max(50) }),
   output: ownAgentEvalsSchema,
   samples: [
@@ -600,7 +582,6 @@ export const AGENTS_OWN_EVALS_START = defineProcedure({
   kind: 'mutation',
   path: 'own.evals.start',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentEvalStartSchema,
   output: ownAgentEvalRunSchema,
   samples: [
@@ -615,7 +596,6 @@ export const AGENTS_OWN_RULES_LIST = defineProcedure({
   kind: 'query',
   path: 'own.rules.list',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: z.array(ownAgentRuleSchema),
   samples: [
@@ -630,7 +610,6 @@ export const AGENTS_OWN_RULES_SAVE = defineProcedure({
   kind: 'mutation',
   path: 'own.rules.save',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ tool: z.string().min(1).max(120), choice: z.enum(OWN_AGENT_RULE_CHOICES) }),
   output: ownAgentRuleSchema,
   samples: [
@@ -645,7 +624,6 @@ export const AGENTS_OWN_CONSENTS_LIST = defineProcedure({
   kind: 'query',
   path: 'own.consents.list',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: z.array(ownAgentConsentSchema),
   samples: [
@@ -660,7 +638,6 @@ export const AGENTS_OWN_CONSENTS_REVOKE = defineProcedure({
   kind: 'mutation',
   path: 'own.consents.revoke',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ dataClass: z.enum(OWN_AGENT_DATA_CLASSES) }),
   output: ownAgentConsentSchema,
   samples: [
@@ -675,7 +652,6 @@ export const AGENTS_OWN_CONSENTS_GRANT = defineProcedure({
   kind: 'mutation',
   path: 'own.consents.grant',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ dataClass: z.enum(OWN_AGENT_DATA_CLASSES) }),
   output: ownAgentConsentSchema,
   samples: [
@@ -690,7 +666,6 @@ export const AGENTS_OWN_IDENTITY_GET = defineProcedure({
   kind: 'query',
   path: 'own.identity.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentIdentitySchema,
   samples: [
@@ -705,7 +680,6 @@ export const AGENTS_OWN_IDENTITY_ISSUE = defineProcedure({
   kind: 'mutation',
   path: 'own.identity.issue',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentIssuedTokenSchema,
   samples: [
@@ -720,7 +694,6 @@ export const AGENTS_OWN_IDENTITY_REVOKE = defineProcedure({
   kind: 'mutation',
   path: 'own.identity.revoke',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentTokenSchema,
   samples: [
@@ -735,10 +708,7 @@ export const AGENTS_OWN_ASSISTANT_STATE = defineProcedure({
   kind: 'query',
   path: 'own.assistant.state',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
-  input: NO_INPUT,
   output: ownAgentAssistantSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const AGENTS_OWN_ASSISTANT_DRAFT = defineProcedure({
@@ -747,7 +717,6 @@ export const AGENTS_OWN_ASSISTANT_DRAFT = defineProcedure({
   kind: 'mutation',
   path: 'own.assistant.draft',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentDraftRequestSchema,
   output: ownAgentProposalSchema,
   samples: [
@@ -762,7 +731,6 @@ export const AGENTS_OWN_ASSISTANT_ACCEPT = defineProcedure({
   kind: 'mutation',
   path: 'own.assistant.accept',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentAcceptSchema,
   output: ownAgentSchema,
   samples: [
@@ -777,7 +745,6 @@ export const AGENTS_OWN_MEMORY_GET = defineProcedure({
   kind: 'query',
   path: 'own.memory.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ limit: z.number().int().min(1).max(200) }),
   output: ownAgentMemorySchema,
   samples: [
@@ -792,7 +759,6 @@ export const AGENTS_OWN_MEMORY_SET_ENABLED = defineProcedure({
   kind: 'mutation',
   path: 'own.memory.setEnabled',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentMemorySetEnabledSchema,
   output: ownAgentMemorySchema,
   samples: [
@@ -807,7 +773,6 @@ export const AGENTS_OWN_MEMORY_CLEAR = defineProcedure({
   kind: 'mutation',
   path: 'own.memory.clear',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentMemoryClearSchema,
   output: ownAgentMemorySchema,
   samples: [
@@ -822,7 +787,6 @@ export const AGENTS_OWN_PRIVACY_GET = defineProcedure({
   kind: 'query',
   path: 'own.privacy.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentPrivacySchema,
   samples: [
@@ -837,7 +801,6 @@ export const AGENTS_OWN_PRIVACY_KEEP_TRANSCRIPTS = defineProcedure({
   kind: 'mutation',
   path: 'own.privacy.keepTranscripts',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentKeepTranscriptsSchema,
   output: ownAgentPrivacySchema,
   samples: [
@@ -852,7 +815,6 @@ export const AGENTS_OWN_SHARE_GET = defineProcedure({
   kind: 'query',
   path: 'own.share.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentShareSchema,
   samples: [
@@ -867,7 +829,6 @@ export const AGENTS_OWN_SHARE_CHECK = defineProcedure({
   kind: 'query',
   path: 'own.share.check',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentShareCheckInputSchema,
   output: ownAgentShareCheckSchema,
   samples: [
@@ -882,7 +843,6 @@ export const AGENTS_OWN_SHARE_SET = defineProcedure({
   kind: 'mutation',
   path: 'own.share.set',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentShareSetSchema,
   output: ownAgentShareSchema,
   samples: [
@@ -897,7 +857,6 @@ export const AGENTS_OWN_REVIEWER_GET = defineProcedure({
   kind: 'query',
   path: 'own.reviewer.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentReviewerSchema,
   samples: [
@@ -912,7 +871,6 @@ export const AGENTS_OWN_REVIEW_LIST = defineProcedure({
   kind: 'query',
   path: 'own.review.list',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ limit: z.number().int().min(1).max(200) }),
   output: z.array(ownAgentReviewRowSchema),
   samples: [
@@ -927,7 +885,6 @@ export const AGENTS_OWN_REVIEWER_SET = defineProcedure({
   kind: 'mutation',
   path: 'own.reviewer.set',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ on: z.boolean() }),
   output: ownAgentReviewerSchema,
   samples: [
@@ -942,7 +899,6 @@ export const AGENTS_OWN_TEST_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'own.testApprove',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentTestApproveSchema,
   output: ownAgentTestRunSchema,
   samples: [
@@ -960,7 +916,6 @@ export const AGENTS_OWN_BACKGROUND_RUN = defineProcedure({
   kind: 'mutation',
   path: 'own.backgroundRun',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({ id: z.string().min(1).max(64), requestId: z.string().min(8).max(200), ask: z.string().max(4000) }),
   output: ownBackgroundRunSchema,
   samples: [
@@ -975,7 +930,6 @@ export const AGENTS_OWN_TEST_RUN = defineProcedure({
   kind: 'mutation',
   path: 'own.testRun',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentTestRunStartSchema,
   output: ownAgentTestRunSchema,
   samples: [
@@ -990,7 +944,6 @@ export const AGENTS_OWN_TOOL_TEST = defineProcedure({
   kind: 'mutation',
   path: 'own.toolTest',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentToolTestStartSchema,
   output: ownAgentTestRunSchema,
   samples: [
@@ -1005,7 +958,6 @@ export const AGENTS_OWN_TEST_RUNS = defineProcedure({
   kind: 'query',
   path: 'own.testRuns',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ limit: z.number().int().min(1).max(200) }),
   output: z.array(ownAgentTestRunSchema),
   samples: [
@@ -1020,7 +972,6 @@ export const AGENTS_OWN_ANALYTICS = defineProcedure({
   kind: 'query',
   path: 'own.analytics',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ includeTest: z.boolean().optional() }),
   output: ownAgentAnalyticsSchema,
   samples: [
@@ -1035,7 +986,6 @@ export const AGENTS_OWN_POLICY_ADD = defineProcedure({
   kind: 'mutation',
   path: 'own.policy.add',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({
     effect: z.enum(OWN_AGENT_POLICY_EFFECTS),
     action: z.enum(OWN_AGENT_POLICY_ACTIONS),
@@ -1054,7 +1004,6 @@ export const AGENTS_OWN_POLICY_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'own.policy.remove',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ ruleId: z.string().uuid() }),
   output: ownAgentPolicySchema,
   samples: [
@@ -1069,7 +1018,6 @@ export const AGENTS_OWN_POLICY_REQUIRE = defineProcedure({
   kind: 'mutation',
   path: 'own.policy.require',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ rulesRequired: z.boolean() }),
   output: ownAgentPolicySchema,
   samples: [
@@ -1084,7 +1032,6 @@ export const AGENTS_OWN_SCHEDULES_LIST = defineProcedure({
   kind: 'query',
   path: 'own.schedules.list',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: ownAgentSchedulesSchema,
   samples: [
@@ -1099,7 +1046,6 @@ export const AGENTS_OWN_SCHEDULES_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'own.schedules.cancel',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: idInput.extend({ scheduleId: z.string().min(1).max(64) }),
   output: ownAgentScheduleSchema,
   samples: [
@@ -1114,7 +1060,6 @@ export const AGENTS_OWN_TRIGGERS_LIST = defineProcedure({
   kind: 'query',
   path: 'own.triggers.list',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput,
   output: z.array(ownAgentTriggerSchema),
   samples: [
@@ -1129,7 +1074,6 @@ export const AGENTS_OWN_INBOX = defineProcedure({
   kind: 'query',
   path: 'own.inbox',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
   output: z.array(ownAgentInboxRowSchema),
   samples: [
@@ -1144,7 +1088,6 @@ export const AGENTS_OWN_APPROVAL_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'own.approval.approve',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: z.object({ requestId: z.string().uuid() }),
   output: ownAgentApprovalApprovedSchema,
   samples: [
@@ -1159,7 +1102,6 @@ export const AGENTS_OWN_APPROVAL_REJECT = defineProcedure({
   kind: 'mutation',
   path: 'own.approval.reject',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({ requestId: z.string().uuid() }),
   output: ownAgentApprovalRequestSchema,
   samples: [
@@ -1174,7 +1116,6 @@ export const AGENTS_OWN_APPROVALS = defineProcedure({
   kind: 'query',
   path: 'own.approvals',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({ limit: z.number().int().min(1).max(200) }),
   output: z.array(ownAgentApprovalRequestSchema),
   samples: [
@@ -1189,7 +1130,6 @@ export const AGENTS_OWN_APPROVAL_EDIT = defineProcedure({
   kind: 'mutation',
   path: 'own.approval.edit',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: z.object({
     requestId: z.string().uuid(),
     input: z.record(z.string().max(64), z.string().max(4000)).refine((args) => Object.keys(args).length <= 8),
@@ -1216,7 +1156,6 @@ export const AGENTS_OWN_TOOL_TRY = defineProcedure({
   kind: 'mutation',
   path: 'own.tool.try',
   access: { caller: 'scope', scope: 'agents:execute', module: 'agents', person: true, ownSession: 'agents.execute_person_only' },
-  refusals: {},
   input: idInput.extend({
     sessionId: z.string().uuid(),
     requestId: z.string().min(8).max(200),
@@ -1251,7 +1190,6 @@ export const AGENTS_OWN_REVIEW_CHECK = defineProcedure({
   kind: 'query',
   path: 'own.review.check',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: idInput.extend({
     tool: z.string().min(1).max(120),
     input: z.record(z.string().max(64), z.string().max(4000)).refine((args) => Object.keys(args).length <= 8),
@@ -1275,7 +1213,6 @@ export const AGENTS_OWN_DRY_RUN = defineProcedure({
   kind: 'mutation',
   path: 'own.dryRun',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
-  refusals: {},
   input: ownAgentDryRunStartSchema,
   checks: { at_most_eight_keys: { at: 'input.input', says: 'at most eight keys' } },
   output: ownAgentTestRunSchema,

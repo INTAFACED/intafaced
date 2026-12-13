@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 import { plainWords } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const ACTIVITY_MAX_LIMIT = 200;
 
@@ -81,7 +81,6 @@ export const BANK_ACTIVITY_LIST = defineProcedure({
   kind: 'query',
   path: 'activity.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: activityListInput,
   output: activityListOutput,
   samples: [
@@ -96,9 +95,22 @@ export const BANK_ACTIVITY_TAX_EFFECTS = defineProcedure({
   kind: 'query',
   path: 'activity.taxEffects',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({}).strict(),
   output: z.object({ effects: z.record(z.string(), z.string()), label: z.literal('TEST').nullable() }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_ACTIVITY_NOTES = defineProcedure({
+  ...base,
+  name: 'bank.activity.notes',
+  kind: 'query',
+  path: 'activity.notes',
+  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
+  input: z.object({}).strict(),
+  output: z.object({ notes: z.array(z.object({ id: z.string(), text: z.string() })) }),
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 42 },
@@ -111,7 +123,6 @@ export const BANK_ACTIVITY_NOTE_SET = defineProcedure({
   kind: 'mutation',
   path: 'activity.note.set',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       id: z.string().min(1).max(512),

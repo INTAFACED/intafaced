@@ -12,6 +12,7 @@ import {
   priceFromTicker,
 } from './trade-http-mark.js';
 import { TEST_ALERT_LIMITS } from './test-limits.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const MARKET_ID = '11111111-1111-1111-1111-111111111111';
 const SYMBOL = 'BTC/USDT';
@@ -205,7 +206,7 @@ describe('createTradeHttpMarkSource', () => {
     });
     expect(watch.status).toBe('active');
 
-    const report = await alerts.evaluateDueAlerts(new Date());
+    const report = await alerts.evaluateDueAlerts(new Date(TEST_NOW_MS));
     expect(report.fired).toBe(1);
     expect(report.refused).toBe(0);
     expect(await notifyStore.unreadCount('u1')).toBe(1);

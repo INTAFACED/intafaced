@@ -35,35 +35,35 @@ const sql = postgres(env.DATABASE_URL, {
   onnotice: () => undefined,
 });
 
-await sql`SELECT 1 FROM market.vendors LIMIT 1`.catch(() => {
-  throw new Error('market schema is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.vendors LIMIT 1`.catch((cause) => {
+  throw new Error('market schema is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.vendor_slots LIMIT 1`.catch(() => {
-  throw new Error('market.vendor_slots is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.vendor_slots LIMIT 1`.catch((cause) => {
+  throw new Error('market.vendor_slots is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.listings LIMIT 1`.catch(() => {
-  throw new Error('market.listings is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.listings LIMIT 1`.catch((cause) => {
+  throw new Error('market.listings is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.purchases LIMIT 1`.catch(() => {
-  throw new Error('market.purchases is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.purchases LIMIT 1`.catch((cause) => {
+  throw new Error('market.purchases is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.subscription_state LIMIT 1`.catch(() => {
-  throw new Error('market.subscription_state is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.subscription_state LIMIT 1`.catch((cause) => {
+  throw new Error('market.subscription_state is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.perp_proposals LIMIT 1`.catch(() => {
-  throw new Error('market.perp_proposals is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.perp_proposals LIMIT 1`.catch((cause) => {
+  throw new Error('market.perp_proposals is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.perp_proposal_status_events LIMIT 1`.catch(() => {
-  throw new Error('market.perp_proposal_status_events is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.perp_proposal_status_events LIMIT 1`.catch((cause) => {
+  throw new Error('market.perp_proposal_status_events is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.listing_takedowns LIMIT 1`.catch(() => {
-  throw new Error('market.listing_takedowns is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.listing_takedowns LIMIT 1`.catch((cause) => {
+  throw new Error('market.listing_takedowns is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.reviews LIMIT 1`.catch(() => {
-  throw new Error('market.reviews is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.reviews LIMIT 1`.catch((cause) => {
+  throw new Error('market.reviews is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.listing_category_events LIMIT 1`.catch(() => {
-  throw new Error('market.listing_category_events is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.listing_category_events LIMIT 1`.catch((cause) => {
+  throw new Error('market.listing_category_events is missing — run migrations before starting svc-market', { cause });
 });
 
 const s2s = s2sFromEnv(env, 'svc-market');

@@ -10,8 +10,8 @@ export function parseRequest(input: string): StratumRequest {
   let value: unknown;
   try {
     value = JSON.parse(input);
-  } catch {
-    throw new Error('stratum_malformed');
+  } catch (cause) {
+    throw new Error('stratum_malformed', { cause });
   }
   if (!value || typeof value !== 'object') throw new Error('stratum_malformed');
   const v = value as Record<string, unknown>;

@@ -80,13 +80,16 @@ export class WeightBudget {
     const startMs = this.clock().getTime();
     let waits = false;
     try {
-      for (;;) {
+      const maxAttempts = Math.ceil(this.budget.waitMs / 50) + 2;
+      let lastRefusal: BudgetRefusal | null = null;
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         const refusal = this.check(lane, who, weight);
         if (refusal === null) {
           const entry: Spent = { atMs: this.clock().getTime(), weight, user: who, lane };
           this.spent.push(entry);
           return { ok: true, entry };
         }
+        lastRefusal = refusal;
         const waited = this.clock().getTime() - startMs;
         if (lane === 'background' || waited + refusal.retryInMs > this.budget.waitMs) return { ok: false, refusal };
         if (who !== null && !waits) {
@@ -95,6 +98,7 @@ export class WeightBudget {
         }
         await this.sleep(Math.max(refusal.retryInMs, 50));
       }
+      return { ok: false, refusal: lastRefusal ?? { reason: 'box_limit', retryInMs: 50 } };
     } finally {
       if (who !== null && waits) {
         const left = (this.waiting.get(who) ?? 1) - 1;

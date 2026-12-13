@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countCall } from './api-count.mjs';
+import { runGh } from './api-budget.mjs';
 import { runJobsSync } from './run-jobs.mjs';
 
 export const RUN_BAR_MINUTES = 17;
@@ -46,10 +45,7 @@ export function verdict(rows) {
   };
 }
 
-const gh = (...args) => {
-  countCall();
-  return JSON.parse(execFileSync('gh', ['api', ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }));
-};
+const gh = (...args) => JSON.parse(runGh(['api', ...args]));
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);

@@ -34,7 +34,7 @@ import { RefusalWords, SoFar, WayInFailure, WayInFoot, WayInLede, WayInRefusal }
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 export type SignInCard = 'start' | 'code' | 'second' | 'device';
 type Way = 'code' | 'passkey' | 'wallet';
-type Sent = { flowId: string; name: string; sentAt: number; resendAt: number };
+type Sent = { flowId: string; name: string; sentAt: number; resendAt: number; expiresAt: string };
 const kindOf = (name: string) => (name.includes('@') ? 'email' : /^\+?[\d\s()-]+$/.test(name) ? 'phone' : 'handle');
 type Second = { way: Way; code: string; options: SecondStep | undefined };
 
@@ -135,7 +135,13 @@ export function SignInStep({
       if (!answer.ok) return refuse(answer);
       setResent(false);
       setNow(Date.now());
-      setSent({ flowId: answer.data.flowId, name, sentAt: Date.now(), resendAt: Date.now() + answer.data.resendAfterSeconds * 1000 });
+      setSent({
+        flowId: answer.data.flowId,
+        name,
+        sentAt: Date.now(),
+        resendAt: Date.now() + answer.data.resendAfterSeconds * 1000,
+        expiresAt: answer.data.expiresAt,
+      });
       onCard('code');
     });
   };
@@ -213,7 +219,12 @@ export function SignInStep({
       if (!answer.ok) return refuse(answer);
       setResent(true);
       setNow(Date.now());
-      setSent({ ...sent, sentAt: Date.now(), resendAt: Date.now() + answer.data.resendAfterSeconds * 1000 });
+      setSent({
+        ...sent,
+        sentAt: Date.now(),
+        resendAt: Date.now() + answer.data.resendAfterSeconds * 1000,
+        expiresAt: answer.data.expiresAt,
+      });
     });
 
   const startOver = () => {
@@ -391,6 +402,7 @@ export function SignInStep({
           lines={[
             { label: t('sentTo'), value: sent.name },
             { label: t('sentAt'), value: clockTime(sent.sentAt, timeZone) },
+            { label: t('worksUntil'), value: t('worksUntilOnce', { time: clockTime(Date.parse(sent.expiresAt), timeZone) }) },
           ]}
         />
       </div>

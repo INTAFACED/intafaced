@@ -1385,11 +1385,11 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
         w !== null &&
           w.status === 'done' &&
           w.txHash !== undefined &&
-          w.fee.known &&
-          add(w.amount, w.fee.value) === withdrawAmount &&
+          w.networkFee.known &&
+          w.amount === withdrawAmount &&
           w.destination === trader.address,
         w
-          ? `nonce ${w.nonce}, ${fmt(w.amount)} ${w.asset} to ${w.destination}, ${w.status} in ${w.txHash ?? 'no transaction'}, fee ${w.fee.known ? fmt(w.fee.value) : 'not known'} (as of ${record.asOf.toISOString()})`
+          ? `nonce ${w.nonce}, ${fmt(w.amount)} ${w.asset} to ${w.destination}, ${w.status} in ${w.txHash ?? 'no transaction'}, fee ${w.networkFee.known ? fmt(w.networkFee.value) : 'not known'} (as of ${record.asOf.toISOString()})`
           : 'no record',
       );
       const after = await balancesOf(trader);
@@ -1397,7 +1397,9 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       s.check('free balance fell by it', compare(dFree, withdrawAmount) >= 0, `${PERP_COLLATERAL_ASSET} free -${fmt(dFree)}`);
       s.skip('refused without step-up', "the app's own refusal, before the wallet is asked");
       s.summary(
-        w ? `nonce ${w.nonce}, ${fmt(w.amount)} ${w.asset}, ${w.status}, fee ${w.fee.known ? fmt(w.fee.value) : 'not known'}` : 'no record',
+        w
+          ? `nonce ${w.nonce}, ${fmt(w.amount)} ${w.asset}, ${w.status}, fee ${w.networkFee.known ? fmt(w.networkFee.value) : 'not known'}`
+          : 'no record',
       );
     });
 

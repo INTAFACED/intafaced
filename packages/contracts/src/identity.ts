@@ -8,6 +8,7 @@ export const accountStateSchema = z.object({
   userId: z.string().guid(),
   status: z.enum(['active', 'frozen', 'closed']),
   kycTier: kycTierSchema,
+  tradingCleared: z.boolean().optional(),
   archived: z.boolean().optional(),
 });
 export type AccountState = z.infer<typeof accountStateSchema>;

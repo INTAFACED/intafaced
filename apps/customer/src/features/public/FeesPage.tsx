@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Column, Key, Notice, PageHead, Panel, PanelLink, PLine, Skel, ToolsPage } from '@intafaced/ui/app';
+import { Column, Key, Notice, PageHead, Panel, PanelLink, PLine, Sheet, ToolsPage } from '@intafaced/ui/app';
 import { AppScope } from '../../shared/app-system';
 import { useFocusStep } from '../../shared/focus-step';
 import { usePreferences } from '../../shared/preferences';
@@ -23,17 +23,30 @@ import {
   type VenueMode,
   type VenuePublicFees,
 } from '../trade';
-import { Markets, OtherFees, PaidPanel, PayLess, TierHero, VenuePanels, type PaidRead, type StakeRead, type TierRead } from './FeesPanels';
+import {
+  Markets,
+  OtherFees,
+  PaidPanel,
+  PayLess,
+  PlacedLine,
+  TierHero,
+  VenuePanels,
+  type PaidRead,
+  type StakeRead,
+  type TierRead,
+} from './FeesPanels';
 import { DAY_MS, PAID_DAYS, paidIn } from './fees-math';
 import { bpsAsPercent, publicFeesFetcher, rowFor, scheduleCharges, type PublicFeeRow, type PublicFeeSchedule } from './fees';
 import { feesCopy } from './fees-copy';
 import { feesRoomCopy } from './fees-room-copy';
 import { MyTier, OwnBookOff } from './MyTierPage';
-import { StakingPanel } from './VenueFees';
+import { StakingSheet } from './VenueFees';
 import { FeesVenueFrame } from './venue-fees-kit';
 import { VipApply } from './VipApply';
 
 type FeesPart = 'my-tier';
+
+export type FeesSheet = 'vip' | 'markets' | 'staking';
 
 export function feesPart(search: string): FeesPart | undefined {
   return new URLSearchParams(search).get('at') === 'my-tier' ? 'my-tier' : undefined;
@@ -56,11 +69,10 @@ export function FeesPage({ at }: { at?: FeesPart } = {}) {
     () => env.poller.source<VenuePublicFees>('venue-public-fees', (signal) => venueApi(env.api).publicFees(signal), { intervalMs: 60_000 }),
     [env],
   );
-  const reads = { load: useSource(own), fees: useSource(venue), headingRef: part };
+  const reads: Reads = { load: useSource(own), fees: useSource(venue), headingRef: part };
   if (session) return <SignedIn {...reads} />;
   const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(location))}`;
-  const tier: TierRead = { state: 'signed-out', signIn };
-  return <FeesView {...reads} tier={tier} venue={<VenuePanels load={reads.fees} tier={tier} />} />;
+  return <FeesView {...reads} tier={{ state: 'signed-out', signIn }} />;
 }
 
 type Reads = {
@@ -71,27 +83,12 @@ type Reads = {
 
 function SignedIn(reads: Reads) {
   const mode = useVenueMode();
-  const [applying, setApplying] = useState(false);
-  const close = useCallback(() => setApplying(false), []);
   const charges = chargesOf(reads.load);
   return (
     <FeesVenueFrame mode={mode}>
       <WithVenueTier mode={mode}>
-        {(account) => (
-          <FeesView
-            {...reads}
-            {...account}
-            venue={<VenuePanels load={reads.fees} tier={account.tier} />}
-            onVip={() => setApplying(true)}
-            programme={<MyTier ownBook={charges} />}
-          />
-        )}
+        {(account) => <FeesView {...reads} {...account} programme={<MyTier ownBook={charges} />} />}
       </WithVenueTier>
-      {applying ? (
-        <AppScope>
-          <VipApply onClose={close} />
-        </AppScope>
-      ) : null}
     </FeesVenueFrame>
   );
 }
@@ -151,7 +148,7 @@ export function WithVenueTier({ mode, children }: { mode: VenueMode; children: (
             : fills.status !== 'ready' || !fills.data
               ? { state: 'loading' }
               : fills.data.fills.length === 0
-                ? { state: 'none' }
+                ? { state: 'none', asset }
                 : {
                     state: 'ready',
                     asset,
@@ -173,22 +170,18 @@ function chargesOf(load: Loadable<PublicFeeSchedule | null>): boolean {
   return load.status === 'ready' && load.data ? scheduleCharges(load.data) : true;
 }
 
-const NO_VIP = () => undefined;
-
 export function FeesView({
   load,
-  venue,
   fees = { status: 'loading' },
   tier = { state: 'signed-out', signIn: '/login' },
   paid = { state: 'signed-out' },
   stake = null,
-  onVip = NO_VIP,
   programme,
   headingRef,
+  sheet,
 }: Pick<Reads, 'load' | 'headingRef'> &
   Partial<Pick<Reads, 'fees'> & AccountReads> & {
-    venue?: ReactNode;
-    onVip?: () => void;
+    sheet?: FeesSheet;
     programme?: ReactNode;
   }) {
   const own = feesCopy.useCopy();
@@ -201,6 +194,11 @@ export function FeesView({
     published !== null && published.value.markets.length > 0 && published.value.markets.every((m) => !m.builderFeeBps.known);
   const scheduleLine = published ? t('readAt', { time: clockTime(Date.parse(published.asOf), timeZone) }) : undefined;
   const discount = tier.state === 'ready' ? (tier.tier.value.account?.stakingDiscount ?? null) : null;
+  const test = tier.state === 'ready' && tier.tier.test;
+  const [open, setOpen] = useState<FeesSheet | null>(sheet ?? null);
+  const close = useCallback(() => setOpen(null), []);
+  const vip = useCallback(() => setOpen('vip'), []);
+  const ownBook = load.status === 'ready' && load.data && charges ? load.data : null;
   return (
     <AppScope label={t('title')}>
       <div data-room="fees" className={hideBalances ? 'app-hidden' : undefined}>
@@ -247,46 +245,64 @@ export function FeesView({
               <Notice name={own.t('blankTitle')} sub={own.t('blankBody')} />
             </div>
           ) : null}
-          <TierHero read={tier} fees={published} paid={paid} onVip={onVip} headingRef={headingRef} />
-          <Column span={8}>{venue}</Column>
+          <TierHero read={tier} fees={published} paid={paid} onVip={vip} headingRef={headingRef} />
+          <Column span={8}>
+            <VenuePanels load={fees} tier={tier} onMarkets={published || ownBook ? () => setOpen('markets') : undefined} />
+          </Column>
           <Column span={4}>
             <PaidPanel read={paid} />
-            <PayLess tier={tier} fees={published} stake={stake} onVip={onVip} />
+            <PayLess tier={tier} fees={published} stake={stake} onVip={vip} onStaking={discount ? () => setOpen('staking') : undefined} />
             <OtherFees fees={published} />
-            {load.status === 'ready' && load.data && charges ? (
-              <>
-                <Panel title={own.t('makerTakerTitle')} headingId="fees-maker-taker">
-                  <PLine>{own.t('makerTakerBody')}</PLine>
-                  <div className="app-pline">
-                    <PanelLink href="/exchange">{own.t('tradeLink')}</PanelLink>
+          </Column>
+          {open === 'markets' ? (
+            <Sheet title={t('marketsTitle')} onClose={close} test={false}>
+              {published ? <Markets fees={published} /> : null}
+              {programme || charges ? null : <OwnBookOff />}
+              {ownBook ? <OwnBook schedule={ownBook} /> : null}
+            </Sheet>
+          ) : null}
+          {open === 'staking' && discount ? (
+            <StakingSheet discount={discount} builder={published?.value.markets ?? null} test={test} onClose={close} />
+          ) : null}
+          {open === 'vip' ? (
+            <AppScope>
+              <VipApply
+                onClose={close}
+                details={
+                  <div data-fees="tier-details">
+                    {tier.state === 'ready' ? <PlacedLine tier={tier} /> : null}
+                    {programme}
                   </div>
-                </Panel>
-                <div data-fees="network">
-                  <Panel title={own.t('networkTitle')} headingId="fees-network">
-                    <PLine>
-                      <strong>{own.t('networkLine')}</strong>
-                    </PLine>
-                    <PLine>{own.t('networkBody')}</PLine>
-                  </Panel>
-                </div>
-              </>
-            ) : null}
-          </Column>
-          <Column>
-            {published ? <Markets fees={published} /> : null}
-            {discount ? <StakingPanel discount={discount} builder={published?.value.markets ?? null} /> : null}
-            {programme}
-            {load.status === 'loading' ? (
-              <Panel title={own.t('scheduleTitle')}>
-                <Skel rows={3} label={own.t('loading')} />
-              </Panel>
-            ) : null}
-            {load.status === 'ready' && load.data && charges ? <Groups schedule={load.data} /> : null}
-            {charges || programme ? null : <OwnBookOff />}
-          </Column>
+                }
+              />
+            </AppScope>
+          ) : null}
         </ToolsPage>
       </div>
     </AppScope>
+  );
+}
+
+function OwnBook({ schedule }: { schedule: PublicFeeSchedule }) {
+  const own = feesCopy.useCopy();
+  return (
+    <>
+      <Panel title={own.t('makerTakerTitle')} headingId="fees-maker-taker">
+        <PLine>{own.t('makerTakerBody')}</PLine>
+        <div className="app-pline">
+          <PanelLink href="/exchange">{own.t('tradeLink')}</PanelLink>
+        </div>
+      </Panel>
+      <div data-fees="network">
+        <Panel title={own.t('networkTitle')} headingId="fees-network">
+          <PLine>
+            <strong>{own.t('networkLine')}</strong>
+          </PLine>
+          <PLine>{own.t('networkBody')}</PLine>
+        </Panel>
+      </div>
+      <Groups schedule={schedule} />
+    </>
   );
 }
 

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMainRun, manifestsAt, moneyCodeDirs, rootInputs, stepOf, testPassed } from './journey-verdict.mjs';
-import { countCall } from './api-count.mjs';
+import { runGh } from './api-budget.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 
 export const REACH_MAP_MODE = 'reach';
@@ -929,10 +929,7 @@ export function reachSelect({ map, paths, behind, atHead, subscribes = () => fal
   return { mode: 'files', files, because };
 }
 
-const gh = (args) => {
-  countCall();
-  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 2 ** 20 });
-};
+const gh = (args) => runGh(args);
 
 export const filesAt = (sha, root = ROOT) =>
   new Set(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { num } from './figures';
+import { besideArrow, num } from './figures';
 import { marketCoin, marketName, sharedNames, venueNote } from './market-name';
 
 // Catches: the same value drawn four ways on one screen, an amount of USDC under a dollar sign's rounding, a small holding
@@ -13,17 +13,12 @@ describe('one number part', () => {
   });
 
   // Catches: a cheap coin priced in cents, so $0.00001234 reads $0.00 and its price looks like nothing, or a day's traded value
-  // written as a 13-digit figure or with its size word lost (2.84 bn reading 2.84); every result is a string, so types pass it.
-  it('writes a price in cents from 1 up and in four significant digits below, and a day’s traded value with its size word', () => {
-    expect(typeof num.sized).toBe('function');
-    expect(['2840000000', '512300000', '8100', '999.5', '1234567890123', null].map((v) => num.sized(v))).toEqual([
-      '2.84 bn',
-      '512.30 m',
-      '8.10 k',
-      '999.50',
-      '1.23 tn',
-      '—',
-    ]);
+  // written as a 13-digit figure, with its size word lost (2.84 bn reading 2.84) or without its unit (284.50 m, issue 15595);
+  // every result is a string, so types pass it.
+  it('writes a price in cents from 1 up and in four significant digits below, and a day’s traded value in three digits with its size word and unit', () => {
+    expect(['2840000000', '284500000', '999600000', '8100', '1234567890123', '-512300000', null].map((v) => num.volume(v, 'USDC'))).toEqual(
+      ['2.84 bn USDC', '285 mn USDC', '1.00 bn USDC', '8,100 USDC', '1.23 tn USDC', '−512 mn USDC', '—'],
+    );
 
     expect(['67812.4', '1', '0.99996', '0.5', '0.00001234567', '0'].map((v) => num.priceUsd(v))).toEqual([
       '$67,812.40',
@@ -51,27 +46,35 @@ describe('one number part', () => {
   });
 
   // Catches: a ratio shown without its times-100, or a small loss shown as 0.00%; both are strings, so types pass it.
-  it('writes a percentage with two decimals, signed only when it has a direction, a small rate to four and a large total in short words', () => {
+  it('writes a percentage with two decimals, signed only when it has a direction, and a small rate to four', () => {
     expect([num.percent('0.0275'), num.percent('-0.00001'), num.percent('0'), num.share('0.5333')]).toEqual([
       '+2.75%',
       '−<0.01%',
       '0.00%',
       '53.33%',
     ]);
-    // Catches: a day's volume written in full, or an hourly funding rate rounded to <0.01%, in the search's preview (issue 15401).
-    expect([num.total('2840000000'), num.total('412000000'), num.total('999'), num.total(null)]).toEqual([
-      '2.84 bn',
-      '412.00 m',
-      '999.00',
-      '—',
-    ]);
     expect([num.rate('0.000042'), num.rate('-0.0001'), num.rate('0')]).toEqual(['+0.0042%', '−0.01%', '0.00%']);
+  });
+
+  // Catches: a USDC price under a dollar sign, and a change drawn beside its ▲ or ▼ with a sign of its own as well
+  // (▲ +$1,847.00 (+3.95%), issue 15595); both are strings, so types pass it.
+  it('keeps a USDC price in USDC, and leaves the sign to the arrow', () => {
+    expect([num.priceIn('67812.4', 'USDC'), num.priceIn('0.5', 'USDT'), num.priceIn('67812.4', 'USD')]).toEqual([
+      '67,812.40 USDC',
+      '0.5000 USDT',
+      '$67,812.40',
+    ]);
+    expect([besideArrow(num.moneyChange('1847', '0.0395')), besideArrow(num.moneyChange('-0.001', '-0.1234'))]).toEqual([
+      '$1,847.00 (3.95%)',
+      '<$0.01 (12.34%)',
+    ]);
   });
 
   // Catches: two venues’ AAPL-PERP rows reading the same with neither saying which venue holds it; both are strings, so types pass it.
   it('names a market, and the venue of each when two read the same', () => {
     expect(['xyz:AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT'].map(marketName)).toEqual(['AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT']);
     expect(marketCoin('xyz:AAPL-PERP')).toBe('AAPL');
+    expect(['BTC-USDC', 'BTC/USDC', 'BTC-PERP', 'PURR-USDC'].map(marketCoin)).toEqual(['BTC', 'BTC', 'BTC', 'PURR']);
     const shared = sharedNames(['xyz:AAPL-PERP', 'abc:AAPL-PERP', 'BTC-PERP', 'BTC-PERP']);
     expect([venueNote('xyz:AAPL-PERP', shared), venueNote('abc:AAPL-PERP', shared), venueNote('BTC-PERP', shared, 'Hub')]).toEqual([
       'xyz · ',

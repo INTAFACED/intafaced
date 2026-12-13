@@ -1277,6 +1277,47 @@ export const venueMarginUseWarned = defineEvent(
   'One crossing of an owner margin-use level on a linked venue account, on by default. svc-trade publishes before it records the crossing, republishing until it is recorded; consumers dedupe on (alertKey), so the person gets one warning per crossing.',
 );
 
+export const venueOrderFilled = defineEvent(
+  'trade',
+  'venue_order',
+  'filled',
+  1,
+  z.object({
+    fillKey: z.string().min(1).max(400),
+    userId: userIdSchema,
+    venueId: z.string().min(1),
+    owner: z.string().regex(/^0x[0-9a-f]{40}$/),
+    subAccount: z.string().nullable(),
+    symbol: z.string().min(1).max(64),
+    market: z.enum(['spot', 'perpetual']),
+    side: z.enum(['buy', 'sell']),
+    price: amountSchema,
+    amount: amountSchema,
+    test: z.boolean(),
+    filledAt: z.string().datetime({ offset: true }),
+  }),
+  "One fill of a person's own order on their venue account, spot or perpetual. svc-trade's balance watch publishes each fill it has not seen before it records it, republishing until recorded; consumers dedupe on (fillKey).",
+);
+
+export const walletArrivalConfirmed = defineEvent(
+  'trade',
+  'wallet_arrival',
+  'confirmed',
+  1,
+  z.object({
+    transferKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    chainId: z.number().int().positive(),
+    wallet: z.string().regex(/^0x[0-9a-f]{40}$/),
+    asset: z.string().min(1).max(32),
+    amount: amountSchema,
+    txHash: z.string().regex(/^0x[0-9a-f]{64}$/),
+    test: z.boolean(),
+    receivedAt: z.string().datetime({ offset: true }),
+  }),
+  "One token transfer into a person's own wallet (the address that signs for their venue account). svc-trade reads it from the chain and holds none of it; consumers dedupe on (transferKey).",
+);
+
 export const venueProfitLockReady = defineEvent(
   'trade',
   'venue_profit_lock',
@@ -1959,6 +2000,8 @@ export const EVENT_CATALOG = {
   venueDelistingScheduled,
   venueRiskAlerted,
   venueMarginUseWarned,
+  venueOrderFilled,
+  walletArrivalConfirmed,
   venueProfitLockReady,
   projectionUpdated,
 } as const;

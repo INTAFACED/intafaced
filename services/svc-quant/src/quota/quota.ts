@@ -159,8 +159,8 @@ export function parseQuotaSeed(raw: string | undefined): QuotaSeed | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    throw new Error('QUANT_TEST_QUOTA_SEED is not JSON');
+  } catch (cause) {
+    throw new Error('QUANT_TEST_QUOTA_SEED is not JSON', { cause });
   }
   const rec = parsed as { profile?: unknown; limits?: unknown };
   if (typeof rec.profile !== 'string' || !/^TEST\b/.test(rec.profile)) {

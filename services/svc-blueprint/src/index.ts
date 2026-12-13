@@ -31,8 +31,8 @@ const sql = postgres(env.DATABASE_URL, {
   onnotice: () => undefined,
 });
 
-await sql`SELECT 1 FROM blueprint.blueprints LIMIT 1`.catch(() => {
-  throw new Error('blueprint schema is missing — run migrations before starting svc-blueprint');
+await sql`SELECT 1 FROM blueprint.blueprints LIMIT 1`.catch((cause) => {
+  throw new Error('blueprint schema is missing — run migrations before starting svc-blueprint', { cause });
 });
 
 const bus = await JetStreamEventBus.connect({

@@ -59,7 +59,7 @@ const STATUS = {
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_CASH_LEG_OFFERS = defineProcedure({
   ...base,
@@ -67,7 +67,6 @@ export const BANK_CASH_LEG_OFFERS = defineProcedure({
   kind: 'query',
   path: 'convertCash.offers',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: refuse(),
   input: z.object({}).strict().default({}),
   output: bankCashLegOffersSchema,
   samples: [
@@ -129,7 +128,6 @@ export const BANK_CASH_LEG_READ = defineProcedure({
   kind: 'query',
   path: 'convertCash.leg',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: refuse(),
   input: z.object({ legKey }).strict(),
   output: z.object({ leg: bankCashLegSchema.nullable() }).strict(),
   samples: [

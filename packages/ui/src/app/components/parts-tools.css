@@ -248,6 +248,10 @@
   white-space: pre;
 }
 
+.app-code--short {
+  max-block-size: var(--app-code-h);
+}
+
 /* ── a contents rail: a list on a phone, a sticky rail on a laptop ── */
 .app-contents__group {
   padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
@@ -288,6 +292,24 @@
   color: var(--app-text-3);
 }
 
+.app-contents__foot {
+  margin: 0;
+  padding: var(--app-sp-2) var(--app-pad) var(--app-pad);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+.app-contents .app-contents__foot > a {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  color: var(--app-text-3);
+}
+.app-contents .app-contents__foot > a:hover {
+  background: none;
+  color: var(--app-text-1);
+}
+
 /* ── progress to the next tier: grey, a tier is not a gain ── */
 .app-progress {
   display: grid;
@@ -315,12 +337,15 @@
 }
 
 /* ── what was paid, day by day: grey bars, a fee is a cost, never a gain ── */
-.app-daybars {
+.app-daybars,
+.app-gainbars {
   display: flex;
-  align-items: flex-end;
   gap: 3px;
-  block-size: calc(var(--app-bars-h) + var(--app-sp-2));
   margin: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-daybars {
+  align-items: flex-end;
+  block-size: calc(var(--app-bars-h) + var(--app-sp-2));
   border-block-end: var(--app-hairline) solid var(--app-line);
 }
 .app-daybars > i {
@@ -328,6 +353,37 @@
   min-inline-size: 0;
   border-radius: var(--app-r-bar);
   background: var(--app-text-3);
+}
+/* ── profit and loss, day by day: gains rise from the zero line, losses hang below it ── */
+.app-gainbars {
+  position: relative;
+  block-size: var(--app-bars-h);
+}
+.app-gainbars::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: var(--app-zero, 50%);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-gainbars > b {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+}
+.app-gainbars i {
+  position: absolute;
+  inset-inline: 0;
+  border-radius: var(--app-r-bar);
+}
+.app-gainbars__up {
+  inset-block-end: calc(100% - var(--app-zero, 50%));
+  background: var(--app-gain);
+}
+.app-gainbars__down {
+  inset-block-start: var(--app-zero, 50%);
+  background: var(--app-down);
 }
 .app-feepaid__fig {
   font-size: var(--app-t-head);
@@ -593,6 +649,51 @@
   margin-block-start: var(--app-sp-1);
 }
 
+/* ── Developers: the hosts table's rows are read, not pressed; the rate limit's bar and line; one-line lines as drawn ── */
+.app-devhosts .app-table tbody tr {
+  cursor: default;
+}
+.app-devhosts .app-table tbody tr:hover {
+  background: none;
+}
+.app-devhosts .app-table td:first-child,
+.app-devhosts .app-table td .app-t3 {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+}
+.app-devhosts .app-table td:last-child {
+  inline-size: var(--app-icon-key);
+  padding-inline: 0 var(--app-sp-2);
+}
+.app-devhosts .app-iconkey {
+  display: inline-grid;
+}
+.app-devrate {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-pad);
+}
+.app-devrate > p {
+  margin: 0;
+}
+@media (max-width: 1023.98px) {
+  /* a wrapped line never touches the hairlines */
+  .app-tools .app-row:has(.app-row__sub) {
+    padding-block: var(--app-sp-2);
+  }
+  /* the bar holds the title, so the first panel starts under it as drawn */
+  [data-room='developers'] .app-tools {
+    margin-block-start: calc(var(--app-sp-4) * -1);
+  }
+}
+@media (min-width: 1024px) {
+  .app-tools > [data-span='3'] .app-row__sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 /* ── Developers: a search field with its key at its end, on one line ── */
 .app-searchform {
   display: flex;
@@ -608,7 +709,8 @@
 
 /* ── a part drawn in words and tables inside a panel: inset from the panel's frame, its blocks spaced ── */
 @media (min-width: 1024px) {
-  .app-daybars {
+  .app-daybars,
+  .app-gainbars {
     block-size: var(--app-bars-h-l);
   }
   .app-feehero {
@@ -622,6 +724,10 @@
     margin: calc(var(--app-pad) * -1) calc(var(--app-pad) * -1) calc(var(--app-pad) * -1) 0;
     border-inline-start: var(--app-hairline) solid var(--app-line);
   }
+}
+/* a wide table scrolls in its own region, so the panel around it clips nothing */
+.app-panel:has(> .app-partbody) {
+  overflow: visible;
 }
 .app-partbody {
   padding: var(--app-pad);
@@ -665,6 +771,11 @@
 .app-agenthero__keys .app-moneyhero__keys:has(> .app-door) > .app-key {
   flex: none;
 }
+.app-agenthero__figs {
+  display: grid;
+  align-content: center;
+  min-inline-size: 0;
+}
 .app-firstcap {
   display: inline-block;
 }
@@ -680,6 +791,20 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--app-sp-2);
+}
+.app-tools:has(.app-agenthero) .app-row:has(.app-row__sub) {
+  padding-block: var(--app-sp-2);
+}
+.app-tools:has(.app-agenthero) .app-figs dt {
+  white-space: normal;
+}
+.app-tools:has(.app-agenthero) .app-figs > div {
+  align-content: end;
+}
+.app-agentrules {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-sp-3);
 }
 .app-agentsort {
   display: flex;
@@ -900,6 +1025,9 @@ dialog.app-sheet .app-sheet__body > p {
     padding: var(--app-sp-1) var(--app-sp-2);
     white-space: normal;
   }
+  .app-tools .app-panel__head:has(> .app-door) .app-panel__count {
+    display: none;
+  }
   .app-panel.app-agenthero {
     background: transparent;
     box-shadow: none;
@@ -949,8 +1077,17 @@ dialog.app-sheet .app-sheet__body > p {
 }
 @media (min-width: 1024px) {
   .app-agenthero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
     align-items: center;
+  }
+  .app-agenthero .app-figs[data-count='4'] {
+    --app-n: 4;
+  }
+  .app-agenttable .app-table :is(th, td):not(:first-child) {
+    padding-inline-start: var(--app-sp-2);
+  }
+  .app-agenttable .app-table :is(th, td):not(:last-child) {
+    padding-inline-end: var(--app-sp-2);
   }
   .app-agenthero > .app-balance {
     padding: var(--app-pad);
@@ -958,11 +1095,17 @@ dialog.app-sheet .app-sheet__body > p {
   .app-agenthero__read {
     grid-column: span 2;
   }
+  .app-agenthero__figs .app-figs {
+    --app-n: 4;
+  }
+  .app-agenthero--agent .app-agenthero__keys {
+    inline-size: 416px;
+  }
   .app-agenthero__keys {
     display: grid;
     align-items: center;
     align-self: stretch;
-    inline-size: 312px;
+    inline-size: 416px;
     border-inline-start: var(--app-hairline) solid var(--app-line);
   }
 }
@@ -987,6 +1130,11 @@ dialog.app-sheet .app-sheet__body > p {
 }
 .app-shell:has(.app-finder) > .app-tabbar {
   z-index: 41; /* the phone's tab bar stays over its full-screen search, as drawn */
+}
+@media (max-width: 1023.98px) {
+  .app-shell:has(.app-finder) .app-main {
+    display: none; /* on a phone search is the page: the page under it is not drawn, so nothing shows past its foot */
+  }
 }
 .app-finder__bar {
   display: flex;

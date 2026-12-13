@@ -1,29 +1,7 @@
-import { TRPCError } from '@intafaced/contracts/trpc';
+import type { TRPCError } from '@intafaced/contracts/trpc';
+import { mapPayDomainError, PayDomainError } from '../../namespaces/trpc-domain-error.js';
 
-export type WithdrawalQuoteErrorCode =
-  | 'pay.fee_unset'
-  | 'withdrawal_quote.policy_unset'
-  | 'withdrawal_quote.fee_source_unwired'
-  | 'withdrawal_quote.network_unknown'
-  | 'withdrawal_quote.network_disabled'
-  | 'withdrawal_quote.asset_not_on_network'
-  | 'withdrawal_quote.below_minimum'
-  | 'withdrawal_quote.above_maximum'
-  | 'withdrawal_quote.off_step'
-  | 'withdrawal_quote.tag_required'
-  | 'withdrawal_quote.amount_invalid'
-  | 'withdrawal_quote.fee_exceeds_amount'
-  | 'withdrawal_quote.quote_differs'
-  | 'withdrawal_quote.not_found'
-  | 'withdrawal_quote.expired'
-  | 'withdrawal_quote.already_used'
-  | 'withdrawal_quote.client_ref_taken'
-  | 'withdrawal_quote.unwired'
-  | 'withdrawal_quote.required'
-  | 'withdrawal_quote.terms_differ'
-  | 'withdrawal_quote.fee_mode_unsupported';
-
-const KIND: Record<WithdrawalQuoteErrorCode, TRPCError['code']> = {
+const KIND = {
   'pay.fee_unset': 'PRECONDITION_FAILED',
   'withdrawal_quote.policy_unset': 'PRECONDITION_FAILED',
   'withdrawal_quote.fee_source_unwired': 'PRECONDITION_FAILED',
@@ -45,22 +23,8 @@ const KIND: Record<WithdrawalQuoteErrorCode, TRPCError['code']> = {
   'withdrawal_quote.required': 'BAD_REQUEST',
   'withdrawal_quote.terms_differ': 'CONFLICT',
   'withdrawal_quote.fee_mode_unsupported': 'PRECONDITION_FAILED',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-export class WithdrawalQuoteError extends Error {
-  constructor(
-    readonly code: WithdrawalQuoteErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'WithdrawalQuoteError';
-  }
-}
-
-export function withdrawalQuoteToTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof WithdrawalQuoteError) {
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}`, cause: error });
-  }
-  return error;
-}
+export type WithdrawalQuoteErrorCode = keyof typeof KIND;
+export class WithdrawalQuoteError extends PayDomainError<WithdrawalQuoteErrorCode> {}
+export const withdrawalQuoteToTrpcError = mapPayDomainError(WithdrawalQuoteError, KIND);

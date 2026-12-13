@@ -255,6 +255,32 @@ pub fn get(pool: &Pool, owner_id: &str, id: &str) -> Result<OwnAgent, OwnError> 
         .unwrap_or_else(|| Err(OwnRefusal::new("agents.own.not_found").into()))
 }
 
+pub fn set_paused(pool: &Pool, owner_id: &str, id: &str, paused: bool) -> Result<(), OwnError> {
+    db::with_client(pool, |c| {
+        c.execute(
+            "UPDATE agents.own_agents SET paused_at = CASE WHEN $3 THEN COALESCE(paused_at, now()) END
+              WHERE owner_id = $1::text AND id = $2::text::uuid",
+            &[&owner_id, &id, &paused],
+        )?;
+        Ok(())
+    })?;
+    Ok(())
+}
+
+pub fn paused_at(pool: &Pool, owner_id: &str, id: &str) -> Result<Option<Instant>, OwnError> {
+    Ok(db::with_client(pool, |c| {
+        Ok(c.query_one(
+            &format!(
+                "SELECT {} FROM agents.own_agents WHERE owner_id = $1::text AND id = $2::text::uuid",
+                ms("paused_at")
+            ),
+            &[&owner_id, &id],
+        )?
+        .try_get::<_, Option<i64>>(0)?
+        .map(Instant))
+    })?)
+}
+
 pub fn list(pool: &Pool, owner_id: &str, limit: i64) -> Result<Vec<OwnAgent>, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(

@@ -21,6 +21,7 @@ import {
 } from './stack.mjs';
 import { verify } from './desk.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, nextCode, virtualAuthenticator } from './identity-factors.mjs';
+import { askAddPasskey, openSecurity } from './security-room.mjs';
 
 // J-identity-05, in the running app (docs/roadmap/journeys.json): I lost my phone and got back in. One test per step,
 // titled "J-identity-05 #<n>". Every person is a TEST person on the local stack, signed up through the browser
@@ -87,6 +88,7 @@ test(`${J} #1 a recovery code at the second step is accepted once and spent; the
   await expect(other).not.toHaveURL(/\/login/);
   // Security on the new browser counts the same.
   await other.goto('/uc/safe');
+  await openSecurity(other, 'authenticator');
   await expect(other.getByTestId('security__authenticator').filter({ hasText: 'Recovery codes left' })).toContainText(
     `Recovery codes left: ${codes.length - 1}`,
   );
@@ -262,6 +264,7 @@ test(`${J} #3 a reset stops when cancelled from a signed-in session; otherwise i
   await expect(page.getByRole('status').filter({ hasText: 'The reset was stopped' })).toBeVisible();
   await expect.poll(() => mailedLines(who.email, 'mfa-reset-cancelled').length).toBeGreaterThan(cancelled);
   await page.reload();
+  await openSecurity(page, 'authenticator');
   await expect(page.getByRole('button', { name: /Stop this reset/i })).toHaveCount(0);
   await expect(page.getByTestId('security__authenticator').filter({ hasText: 'Recovery codes left' })).toBeVisible();
   await first.context.close();
@@ -276,6 +279,7 @@ test(`${J} #3 a reset stops when cancelled from a signed-in session; otherwise i
   await expect(second.page).not.toHaveURL(/\/login/, { timeout: 15_000 });
   await expect.poll(() => mailedLines(who.email, 'mfa-reset-completed').length).toBeGreaterThan(done);
   await second.page.goto('/uc/safe');
+  await openSecurity(second.page, 'authenticator');
   await expect(second.page.getByRole('button', { name: 'Start authenticator setup', exact: true })).toBeVisible();
   // The phone's session ended with the reset.
   await page.goto('/money');
@@ -309,6 +313,7 @@ test(`${J} #4 replacing the authenticator on the new phone ends the old device's
     .getByRole('button', { name: 'Open Security', exact: true })
     .click();
   await expect(other).toHaveURL(/\/uc\/safe/);
+  await openSecurity(other, 'authenticator');
   const card = other.getByTestId('security__authenticator').filter({ hasText: 'Recovery codes left' });
   // Until the new app is proved, the old one still works: its code confirms the replace, and a wrong code from the new
   // app is refused, which leaves the old app in place (its next code still confirms a fresh replace) and the new key unused.
@@ -325,6 +330,7 @@ test(`${J} #4 replacing the authenticator on the new phone ends the old device's
   expect(wrong.error.data.intafacedCode ?? wrong.error.data.cause?.code ?? wrong.error.data.code).toBe('auth.mfa_invalid');
   await expect(card.getByText(/Authenticator app replaced/i)).toHaveCount(0);
   await other.reload();
+  await openSecurity(other, 'authenticator');
   // The old app's code still confirms it is them, so the refused attempt changed nothing; the fresh replace is then done
   // with recovery codes, as a person whose old phone is gone would.
   await card.getByRole('button', { name: 'Replace', exact: true }).click();
@@ -333,6 +339,7 @@ test(`${J} #4 replacing the authenticator on the new phone ends the old device's
   await expect(card.getByLabel('Code from the new app', { exact: true })).toBeVisible();
   await expect((await card.locator('code').innerText()).trim()).not.toBe(firstKey);
   await other.reload();
+  await openSecurity(other, 'authenticator');
   await card.getByRole('button', { name: 'Replace', exact: true }).click();
   await card.getByLabel('6-digit code or a recovery code', { exact: true }).fill(codes[1]);
   await card.getByRole('button', { name: 'Confirm', exact: true }).click();
@@ -447,8 +454,9 @@ test(`${J} #5 support recovery: a case with a mailed one-time link, a second app
   const elsewhere = await lost.newPage();
   await elsewhere.goto('/login');
   await elsewhere.getByRole('link', { name: 'I cannot sign in', exact: true }).click();
-  await expect(elsewhere.getByRole('heading', { name: /a person answers/i })).toBeVisible();
-  await expect(elsewhere.getByText(/A second member of Support must approve the case\./)).toBeVisible();
+  await expect(elsewhere.getByRole('heading', { name: 'I cannot sign in', exact: true })).toBeVisible();
+  await expect(elsewhere.getByText('A person answers by email and checks it is you.', { exact: true })).toBeVisible();
+  await expect(elsewhere.getByText('A second member of Support must approve the case', { exact: true })).toBeVisible();
 
   // Support finds the account and opens a case: the masked address and live sessions, no link yet.
   const found = await support('query', 'accountDirectory.search', { email: who.email });
@@ -498,7 +506,7 @@ test(`${J} #5 support recovery: a case with a mailed one-time link, a second app
   // The link worked once.
   await elsewhere.goto(`/${link}`);
   await elsewhere.getByRole('button', { name: 'Recover', exact: true }).click();
-  await expect(elsewhere.getByRole('heading', { name: 'This recovery link does not work', exact: true })).toBeVisible();
+  await expect(elsewhere.getByRole('heading', { name: 'This link doesn’t work', exact: true })).toBeVisible();
 
   // The password alone signs in now, and Security offers a new authenticator app. Recovery un-trusted every device, so
   // this one is approved with the code mailed to the proved address first.
@@ -512,6 +520,7 @@ test(`${J} #5 support recovery: a case with a mailed one-time link, a second app
   await elsewhere.getByRole('button', { name: 'Approve this device', exact: true }).click();
   await elsewhere.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 30_000 });
   await elsewhere.goto('/uc/safe');
+  await openSecurity(elsewhere, 'authenticator');
   await expect(elsewhere.getByRole('button', { name: 'Start authenticator setup', exact: true }).first()).toBeVisible({ timeout: 30_000 });
   // The agent never sees it, in any inbox either: long after the send, the whole outbox carries the token once, on the
   // person's own mail (a copy to the agent or anyone else would show here).
@@ -559,25 +568,28 @@ test.describe('factor notices', () => {
     await notified('totp_added', 'Authenticator app turned on');
 
     // A passkey added, after "Confirm it is you" with the code.
-    await page.getByRole('button', { name: 'Add passkey', exact: true }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Add passkey', exact: true }).click();
+    await askAddPasskey(page);
     await page.getByTestId('failure').getByRole('button', { name: 'Confirm it is you', exact: true }).click();
     await confirmSheet();
+    await openSecurity(page, 'checklist');
     await expect(page.getByTestId('security__checklist').getByText(/1 on this account/)).toBeVisible();
     await notified('passkey_added', 'Passkey added');
 
     // The passkey removed.
+    await openSecurity(page, 'passkeys');
     await page.getByRole('button', { name: /^Remove passkey / }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Remove passkey', exact: true }).click();
     // Removing a factor needs the second step first, as adding one did: confirm with the code, and the removal goes ahead.
     await page.getByTestId('failure').getByRole('button', { name: 'Confirm it is you', exact: true }).click();
     await confirmSheet();
+    await openSecurity(page, 'checklist');
     await expect(page.getByTestId('security__checklist').getByText(/1 on this account/i)).toHaveCount(0);
     await notified('passkey_removed', 'Passkey removed');
 
     // The same session replaces the app: its "Confirm it is you" with the old app's code starts and finishes the replace.
     await page.goto('/uc/safe');
     await expect(page).not.toHaveURL(/\/login/);
+    await openSecurity(page, 'authenticator');
 
     // The authenticator app replaced: the old app's code, the new app's code and the old app's next code.
     const card = page.locator('[data-testid="security__authenticator"][aria-label="Authenticator app"]');
@@ -598,12 +610,14 @@ test.describe('factor notices', () => {
     // The new app turned off, with its codes.
     secret = newKey;
     step = Math.floor(Date.now() / 30_000);
+    await openSecurity(page, 'authenticator');
     await card.getByRole('button', { name: 'Turn off', exact: true }).click();
     await card.getByLabel('6-digit code or a recovery code', { exact: true }).fill(await code());
     await card.getByRole('button', { name: 'Confirm', exact: true }).click();
     // Turning it off asks for the app's next code too.
     await card.getByLabel('Next code or a recovery code', { exact: true }).fill(await code());
     await card.getByRole('button', { name: 'Turn off authenticator app', exact: true }).click();
+    await openSecurity(page, 'authenticator');
     await expect(page.getByRole('button', { name: 'Start authenticator setup', exact: true })).toBeVisible();
     await notified('totp_removed', 'Authenticator app turned off');
   });
@@ -630,6 +644,7 @@ test.describe('recovery keys', () => {
     await virtualAuthenticator(page);
     await addPasskey(page);
     await page.goto('/uc/safe');
+    await openSecurity(page, 'recoveryKeys');
     const card = page.getByTestId('security__recovery-keys');
     await expect(page.getByRole('heading', { name: 'Recovery keys', exact: true })).toBeVisible();
     await expect(card).toContainText('No recovery keys set. If something happens to you, your balances stay frozen.');
@@ -665,6 +680,7 @@ test.describe('recovery keys', () => {
     await card.getByRole('button', { name: 'Confirm with a passkey', exact: true }).click();
     await expect(card).toContainText('Not ready. Missing: enough live keys.');
     await page.reload();
+    await openSecurity(page, 'recoveryKeys');
     await expect(card).toContainText('Revoked');
     await expect(card).toContainText('It no longer counts.');
   });

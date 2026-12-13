@@ -69,6 +69,7 @@ const TEST_VENUE_DEPOSIT_TERMS = {
   credits: 'sender',
   minimum: '5',
   confirmations: 3,
+  arrivalSeconds: 60,
   network: 'TEST chain',
   warning:
     'TEST: send only TEST USDC on TEST chain to this address. A transfer on any other chain, or of any other token, is not credited.',
@@ -208,7 +209,7 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     const save = () => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const note = `TEST answers of the Hyperliquid test network, recorded live by LOCAL_STACK_USER_VENUE=hl-testnet for ${recording}.`;
-      fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(hl.traderRecording(calls, trader, note), null, 2)}\n`);
+      fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(hl.traderRecording(calls, trader, note))}\n`);
       fs.renameSync(`${file}.tmp`, file);
     };
     fetch = async (url, init) => {

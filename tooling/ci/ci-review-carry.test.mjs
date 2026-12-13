@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { carriedVerdict, writeCarried, readVerdicts, CARRY_HEADS } from './ci-review.mjs';
+import { carriedVerdict, writeCarried, readVerdicts, CARRY_HEADS, diffReadLine, failReadOf } from './ci-review.mjs';
 
 const PR = 41;
 
@@ -246,4 +246,83 @@ test('the carry reads each run once for both parts, never a run skipped whole, a
   assert.equal(await carriedVerdict({ ...args, runs: [] }), null);
   assert.equal(briefReads, 0);
   assert.equal(await carriedVerdict({ ...args, briefsAt: async () => NaN }), null);
+});
+
+const failLog = (diff, sha, findings) =>
+  [
+    `2026-12-13T07:28:00.0000000Z ${diffReadLine(diff)}`,
+    `2026-12-13T07:40:00.0000000Z ## CI review: FAIL on ${sha}`,
+    '2026-12-13T07:40:00.0000000Z ',
+    ...findings.map((f) => `2026-12-13T07:40:00.0000000Z - ${f}`),
+    '2026-12-13T07:40:01.0000000Z ##[error]CI review classes',
+  ].join('\n');
+const failing = async (s, logOf) =>
+  carriedVerdict({
+    ...io(s, { 1: [job(s.first, 'failure')] }),
+    runs: [run(1, s.first, '2026-11-22T10:00:00Z')],
+    diff: await s.diffOf(s.head),
+    failRead: async (sha) => (logOf ? [await logOf(sha)].flat().map((log) => (log === null ? null : failReadOf(log))) : null),
+  });
+const TOO_BIG =
+  "the diff is 4953198 bytes, over 400000, and can't be reviewed in parts (part 3 is 512000 bytes); it can't be reviewed whole; split the pull request";
+const REAL = 'tooling/ci/a.mjs:12: the catch {} swallows every error';
+
+// Catches: a size refusal (which read no code) carried onto the same patch, so a pull request stays red with no review ever run;
+// only the carry's own tests see what a carried verdict is made of.
+test('#15497: a FAIL that only refused the size judged no code, so it is not carried to the same patch', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  assert.equal(await failing(s, async (sha) => failLog(await s.diffOf(sha), sha, [TOO_BIG])), null);
+});
+
+// Catches: a FAIL that judged a stale-base diff carried onto a patch no review read; the byte match uses today's base, so
+// only the run's recorded diff tells them apart, and no type or lint sees it.
+test('#15497: a FAIL whose run read another diff (a stale base) is not carried to the same patch', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  const stale = s.git('diff', `${s.first}~1...${s.base}`);
+  assert.equal(await failing(s, async (sha) => failLog(stale, sha, [REAL])), null);
+});
+
+// Catches: a carried FAIL of a size refusal carried on again from head to head, keeping the pull request red for good.
+test('#15497: a FAIL that only carried another FAIL judged nothing itself, so it is not carried on', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  const carriedOnly = `the CI review FAILed on ${'b'.repeat(40)}, whose diff against main is byte for byte this head's; a FAIL stands for the same patch, so push a fix that changes it`;
+  assert.equal(await failing(s, async (sha) => failLog(await s.diffOf(sha), sha, [carriedOnly])), null);
+});
+
+// Catches: the fix weakening the carry: a real finding on the same patch, a pre-record run or an unreadable log no longer
+// standing, or a chain of carries losing the finding; the other carry tests never read a log.
+test('#15497: a FAIL with a real finding on the same diff still stands, carries its findings on, and an unreadable log changes nothing', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  const got = await failing(s, async (sha) => failLog(await s.diffOf(sha), sha, [TOO_BIG, REAL]));
+  assert.deepEqual(got, { from: s.first.toLowerCase(), review: 'FAIL', tests: 'FAIL', findings: [TOO_BIG, REAL] });
+  const dir = mkdtempSync(join(tmpdir(), 'ci-review-carry-out-'));
+  writeCarried(dir, { head: s.head, carried: got });
+  const v = JSON.parse(readFileSync(join(dir, 'verdict.json'), 'utf8'));
+  assert.match(v.findings[0], /^the CI review FAILed on [0-9a-f]{40}/);
+  assert.deepEqual(v.findings.slice(1), [TOO_BIG, REAL], 'the next head reads the real finding, so a carry of a carry still stands');
+  const legacy = await failing(s, async (sha) =>
+    failLog(await s.diffOf(sha), sha, [REAL])
+      .split('\n')
+      .slice(1)
+      .join('\n'),
+  );
+  assert.equal(legacy.review, 'FAIL', 'a run from before the diff was recorded: its real finding stands');
+  assert.equal((await failing(s, null)).review, 'FAIL', 'log unreadable: the FAIL stands as before');
+  assert.equal(
+    (await failing(s, async () => [null, failLog('other', s.first, [TOO_BIG])])).review,
+    'FAIL',
+    'one unreadable log of several',
+  );
+  const attempts = async (sha) => [
+    failLog(await s.diffOf(sha), sha, [REAL]),
+    failLog(await s.diffOf(sha), sha, [TOO_BIG]),
+    failLog('x', sha, [REAL]),
+  ];
+  assert.deepEqual(
+    (await failing(s, attempts)).findings,
+    [REAL],
+    'a later size refusal or another diff never hides an earlier real finding',
+  );
+  const chained = `the CI review FAILed on ${'b'.repeat(40)}, whose diff against main is byte for byte this head's; a FAIL stands for the same patch, so push a fix that changes it`;
+  assert.equal((await failing(s, async (sha) => failLog(await s.diffOf(sha), sha, [chained, REAL]))).review, 'FAIL');
 });

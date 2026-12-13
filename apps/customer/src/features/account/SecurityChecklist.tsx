@@ -1,11 +1,11 @@
 import { useRef } from 'react';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Tag } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './security-parts';
+import { Tag } from '@intafaced/ui/app';
 import { securityChecklistCopy as copy } from './security-checklist-copy';
 import { type FactorStatus } from './security-checklist';
-import { ScamGuidesLink } from './CompromisedEntry';
+import { ScamGuidesLink } from './ScamGuidesLink';
 import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-status-procedures';
 
 export function SecurityChecklist({ revision = 0 }: { revision?: number } = {}) {
@@ -32,33 +32,32 @@ export function SecurityChecklist({ revision = 0 }: { revision?: number } = {}) 
       aria-label={t('title')}
       lang={languageFor('title')}
     >
-      <h2>{t('title')}</h2>
       <p>{t('body')}</p>
       <ScamGuidesLink />
-      <ul className="lt-rows" data-testid="security__rows">
+      <ul data-testid="security__rows">
         {status.checklist.map((item) => {
           const more = detail(status, item.key, t);
           return (
             <li key={item.key} data-testid="security__row" data-done={item.done}>
               <div>
                 <strong>{t(item.key)}</strong> <Tag>{item.done ? t('done') : t('pending')}</Tag>
-                {more && <span className="lt-hint"> · {more}</span>}
-                {!item.done && <p className="lt-hint">{t(`${item.key}Why`)}</p>}
+                {more && <span className="app-label app-t2"> · {more}</span>}
+                {!item.done && <p className="app-label app-t2">{t(`${item.key}Why`)}</p>}
               </div>
             </li>
           );
         })}
       </ul>
       <h3>{hasSecondStep ? t('requiredTitle') : t('requiredTitleNoFactor')}</h3>
-      {!hasSecondStep && <p className="lt-hint">{t('noFactorYet')}</p>}
-      <ul className="lt-rows" data-testid="security__rows">
+      {!hasSecondStep && <p className="app-label app-t2">{t('noFactorYet')}</p>}
+      <ul data-testid="security__rows">
         {status.secondStepRequired.floor.map((action) => (
           <li key={action} data-testid="security__row">
             <span>{t(action)}</span> <Tag>{t('required')}</Tag>
           </li>
         ))}
       </ul>
-      {status.secondStepRequired.policy === null && <p className="lt-hint">{t('policyUnset')}</p>}
+      {status.secondStepRequired.policy === null && <p className="app-label app-t2">{t('policyUnset')}</p>}
     </section>
   );
 }

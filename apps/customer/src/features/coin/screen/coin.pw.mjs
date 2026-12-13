@@ -4,12 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from './coin.mock.mjs';
 import {
+  fills,
   venueChartCandles,
   venueChartMarkets,
+  venueBalances,
   venueFills,
   venueMarketStates,
   venuePositions,
   venueTickers,
+  venueWallets,
   wireTicker,
 } from './coin.fixtures.mjs';
 import { refusal } from '../../../shared/trade.mock.mjs';
@@ -126,7 +129,7 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   expect(Math.round(recent.width)).toBe(Math.round(cols.mainCol));
   expect(recent.y).toBeGreaterThan(hero.y + hero.height);
   const side = await texts(page.locator('.coin-side > section h2'));
-  expect(side).toEqual(['Your positionLong 5x', 'About Bitcoin', 'Also moving']);
+  expect(side).toEqual(['Your positionLong 5×', 'About Bitcoin', 'Also moving']);
 
   await expectPrice(page, '67,812.40 USDT');
   const heroType = await page.getByTestId('price').evaluate((node) => {
@@ -164,11 +167,11 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   expect(await texts(strip.locator('dt'))).toEqual(['24 h high', '24 h low', '24 h volume']);
   await expect(page.getByTestId('stat-high')).toHaveText('68,100.50');
   await expect(page.getByTestId('stat-low')).toHaveText('65,800.25');
-  await expect(page.getByTestId('stat-volume')).toHaveText('83.71 m USDT');
+  await expect(page.getByTestId('stat-volume')).toHaveText('83.7 mn USDT');
   expect((await box(strip.locator('dl'))).y).toBeLessThan((await box(page.getByTestId('chart-area'))).y);
 
   const position = page.getByTestId('your-coin');
-  await expect(position.getByTestId('coin-h2')).toHaveText('Your positionLong 5x');
+  await expect(position.getByTestId('coin-h2')).toHaveText('Your positionLong 5×');
   await expect(position).toContainText('Unrealised P&L');
   await expect(position).toContainText('+$185.10');
   await expect(position.getByTestId('coin-yours__value')).toHaveText('$13,685.10');
@@ -228,6 +231,33 @@ test('your activity: none of this coin says so; a failed read says it failed, ne
   await expect(page.getByTestId('recent')).toContainText('Couldn’t load your trades.');
   await expect(page.getByTestId('coin-recent__empty')).toHaveCount(0);
   await expect(page.getByTestId('recent').locator('.app-skel')).toHaveCount(0);
+});
+
+test('your activity with no venue trading wallet: the own desk’s fills of this coin, newest first; a full page of other coins says so, never none (#15529)', async ({
+  page,
+}) => {
+  const noWallet = venueWallets([]);
+  await mock(page, { venueWallets: noWallet });
+  await open(page, '/coin/BTC');
+  const rows = page.getByTestId('recent').locator('[data-row="fill"]');
+  await expect(rows).toHaveCount(5);
+  expect(await rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-fill')))).toEqual(['f1', 'f3', 'f4', 'f5', 'f6']);
+  await expect(rows.first()).toContainText('Bought on BTC/USDT');
+  await expect(rows.first()).toContainText('0.00015 BTC at 67,700.10');
+  await expect(rows.first().locator('.app-row__value')).toHaveText('−<0.000001 BTC');
+  await expect(rows.nth(1)).toContainText('Sold on BTC/USDT');
+  await expect(rows.nth(1).locator('.app-row__value')).toHaveText('−0.01 USDT');
+
+  const eth = fills().find((fill) => fill.symbol === 'ETH/USDT');
+  const page100 = Array.from({ length: 100 }, (_, i) => ({ ...eth, id: `e${i}` }));
+  await mock(page, { venueWallets: noWallet, fills: () => page100 });
+  await open(page, '/coin/BTC');
+  const empty = page.getByTestId('coin-recent__empty');
+  await expect(empty).toContainText('No BTC trades in your latest 100');
+  await expect(empty).toContainText('Older BTC activity may be under All.');
+  await mock(page, { venueWallets: noWallet, fills: () => page100.slice(0, 3) });
+  await open(page, '/coin/BTC');
+  await expect(page.getByTestId('coin-recent__empty')).toContainText('No BTC activity yet');
 });
 
 test('your activity on a 390 px phone: each fill is one row inside the screen, its fee on its own line', async ({ page }) => {
@@ -689,6 +719,18 @@ test('your position: none open and none held says so, a failed read says it fail
   await mock(page, { venuePositions: 'error' });
   await open(page, '/coin/IFC');
   await expect(page.getByTestId('your-coin')).toContainText('Your position couldn’t be read.');
+});
+
+test('your position: coins held on the venue count with the ledger’s, so a desk buy at launch shows as held (#15527)', async ({ page }) => {
+  await mock(page, {
+    venuePositions: () => venuePositions([]),
+    venueBalances: () => venueBalances([{ asset: 'BTC', free: '0.05', locked: '0.05', total: '0.1' }]),
+  });
+  await open(page, '/coin/BTC');
+  await ready(page);
+  const spot = page.getByTestId('your-coin').getByTestId('coin-position');
+  await expect(spot.locator('[data-figure="quantity"]')).toHaveText('0.35 BTC');
+  await expect(spot.locator('[data-figure="available"]')).toHaveText('0.3 BTC');
 });
 
 test('venue on: where the venue chart cannot be read, the card says so and never reads our own book (intafaced issue 13383)', async ({

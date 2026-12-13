@@ -13,11 +13,11 @@ pub struct Settings {
     pub step_ms: Option<i64>,
 }
 
-fn stop_code(switch: &str) -> &'static str {
-    if switch == "quarantined" {
-        "agents.agent.quarantined"
-    } else {
-        "agents.agent.disabled_by_kind"
+pub(crate) fn stop_code(switch: &str) -> &'static str {
+    match switch {
+        "quarantined" => "agents.agent.quarantined",
+        "paused" => "agents.agent.paused",
+        _ => "agents.agent.disabled_by_kind",
     }
 }
 

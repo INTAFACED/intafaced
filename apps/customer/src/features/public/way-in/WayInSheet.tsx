@@ -18,8 +18,9 @@ import { useVenueMode } from '../../trade';
 import { publicAuthHref } from '../auth-context';
 import { FrozenByYou } from '../FrozenByYou';
 import { RecoveryCodeUsed } from '../RecoveryCodeUsed';
-import { AboutYou } from './AboutYou';
+import { AboutYou, type AboutAnswers } from './AboutYou';
 import { SignInStep, type SignInCard } from './SignInStep';
+import { TestMoney } from './TestMoney';
 import { wayInCopy } from './way-in-copy';
 import { SoFar, WayInFoot, WayInFrame, WayInRefusal } from './WayInFrame';
 
@@ -46,6 +47,7 @@ export default function WayInSheet({ way }: { way: WayIn }) {
   const [aboutAt, setAboutAt] = useState<number | null>(null);
   const [back, setBack] = useState(0);
   const [made, setMade] = useState(false);
+  const [answers, setAnswers] = useState<AboutAnswers | null>(null);
   const [again, setAgain] = useState(false);
   const { timeZone } = usePreferences();
   const [left, setLeft] = useState<number | undefined>(undefined);
@@ -68,11 +70,13 @@ export default function WayInSheet({ way }: { way: WayIn }) {
   const goBack =
     step === 'code' || step === 'second' || step === 'device'
       ? () => setBack(back + 1)
-      : step === 'about'
+      : step === 'about' && !answers
         ? () => setStep('start')
         : step === 'wallet' && made && !again
           ? () => setAgain(true)
-          : undefined;
+          : step === 'wallet' && answers
+            ? () => setStep('about')
+            : undefined;
 
   return (
     <WayInFrame
@@ -117,8 +121,11 @@ export default function WayInSheet({ way }: { way: WayIn }) {
           signUp={signUp}
           invite={context.invite}
           settled={settled}
-          onOpened={(cleared) => {
+          kept={answers ?? undefined}
+          onForward={() => setStep('wallet')}
+          onOpened={(cleared, sent) => {
             setAboutAt(Date.now());
+            setAnswers(sent);
             if (cleared) setStep('wallet');
             else leave();
           }}
@@ -230,13 +237,7 @@ function YouAreIn({
         </span>
         <h3 className="app-title">{t('doneTitle')}</h3>
       </div>
-      {beta && (
-        <section className="app-wi__arrival" aria-label={t('arriving')}>
-          <p className="app-label app-t2">{t('arriving')}</p>
-          <p className="app-head">{t('fundsComing')}</p>
-          <p className="app-label app-t2">{t('fundsNote')}</p>
-        </section>
-      )}
+      {beta && <TestMoney address={wallet.address} />}
       <div className="app-box">
         <Lines
           lines={[
