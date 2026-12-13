@@ -433,14 +433,9 @@ function RecentRow({
         sub={
           <>
             <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
-            {test ? (
-              <>
-                {' '}
-                <AppTag test>{t('TEST')}</AppTag>
-              </>
-            ) : null}
           </>
         }
+        trailing={test ? <AppTag test>{t('TEST')}</AppTag> : undefined}
         value={<span className={trend === 'gain' ? 'app-gain' : undefined}>{hidden ? '••••' : amount}</span>}
         note={stateWord(line, t)}
         masked
