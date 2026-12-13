@@ -4739,6 +4739,7 @@ test('makeIo reads the merge base reachInputs needs from GitHub compare (CI revi
   }
 });
 
+// Catches: stale-main crossing merges breaking main after PR proofs ran on an older base (#4834 #15134->#15315, #15322->#15318, CI stale-main reverts #15180/#15106/#14990/#14720/#13998); types, lint, and existing single-PR seal tests miss cross-PR main drift and fail-closed compare truncation.
 test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15318, CI stale-main reverts) while passing disjoint changes and reverts (project-state#4915)', async () => {
   const { judgeStaleMain, staleCrossing } = await import('./journey-seal.mjs');
   const map = {
