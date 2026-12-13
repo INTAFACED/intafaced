@@ -117,9 +117,9 @@
   .pd [data-testid='perps-ticket'] :is([data-testid='venue-order-types'], [data-testid='venue-ticket-leverage'], .xd-switch-row) {
     min-block-size: var(--pd-touch);
   }
-  /* The leverage in force heads the ticket (issue 14641); the Long and Short keys under it are drawn shorter than a press,
-     so their boxes reach up past them: a gap keeps them off this row's key. */
-  .pd [data-testid='perps-ticket'] [data-testid='venue-ticket-leverage'] {
+  /* The leverage in force and its setting head the ticket (issues 14641, 15813); the Long and Short keys under them are drawn
+     shorter than a press, so their boxes reach up past them: a gap keeps them off the sign key. */
+  .pd [data-testid='perps-ticket'] :is([data-testid='venue-ticket-leverage'], [data-testid='venue-margin']) {
     margin-block-end: 0.4375rem;
   }
   .pd [data-testid='perps-ticket'] .lt-field > label::after,
