@@ -43,7 +43,16 @@ describe('/pay/developer in the beta build', () => {
       feeBps: null,
     });
     const out = renderToString(
-      <TestResourceProvider>
+      <TestResourceProvider
+        value={(_load, key) => ({
+          resource: (key.includes('my-access')
+            ? answers.myAccess
+            : key.includes('portal:merchant')
+              ? answers.merchant
+              : { status: 'loading' }) as never,
+          reload: () => undefined,
+        })}
+      >
         <TestSessionProvider value={{ api: {}, userId: ME }}>
           <PayRoutes path="/pay/developer" />
         </TestSessionProvider>
