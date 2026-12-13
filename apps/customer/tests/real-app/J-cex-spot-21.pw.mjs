@@ -18,6 +18,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { doorCalls, ledgerView } from './venue-door.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-cex-spot-21, "I stake HYPE with a validator, see my trading-fee discount, and unstake", in the running app against the
 // stack's TEST venue simulator. One test per step, titled "J-cex-spot-21 #<n>", run in order on one TEST person. Staking
@@ -68,7 +69,6 @@ const validator = async (name) => {
   return v;
 };
 const signatures = (wallet) => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
-const localTime = (page, iso) => page.evaluate((x) => new Date(x).toLocaleString(), iso);
 
 // ── the room ──
 
@@ -159,7 +159,7 @@ test(`${J} #1 opens Staking: the venue's validators, each with its commission, s
   await expect.poll(() => replied.includes(asOf)).toBe(true);
   expect(Date.parse(asOf)).toBeGreaterThanOrEqual(Date.parse(before));
   expect(Date.parse(asOf)).toBeLessThanOrEqual(Date.parse(after));
-  expect(asOfText).toBe(`As of ${await localTime(page, asOf)}`);
+  expect(asOfText).toBe(`As of ${await shownStamp(page, asOf)}`);
   // Each validator is the venue's own figures.
   for (const v of t.validators) {
     const row = validatorRow(page, v.address);
@@ -281,7 +281,7 @@ test(`${J} #3 delegates it to one validator and signs: one signed venue action, 
   expect(toUnits(stakedBefore) - toUnits(after.staked)).toBe(toUnits(DELEGATE));
   // The room shows the delegation and the venue's lock-up end.
   await expect(form(page).getByTestId('staking-result-line')).toHaveText(
-    `Delegated ${DELEGATE} HYPE to ${v.name}: delegated there 0 → ${d.amount}, and the lock-up ends ${await localTime(page, d.lockUpEndsAt)}, as ${(await venueInfo()).displayName} reports them.`,
+    `Delegated ${DELEGATE} HYPE to ${v.name}: delegated there 0 → ${d.amount}, and the lock-up ends ${await shownStamp(page, d.lockUpEndsAt)}, as ${(await venueInfo()).displayName} reports them.`,
   );
   const row = delegationRow(page, v.address);
   await expect
@@ -438,7 +438,7 @@ test(`${J} #7 unstakes to spot and signs: one signed venue action, sent once; th
   expect((await hypeOf(owner)).free).toBe(spotBefore);
   await expect(form(page).getByTestId('staking-result')).toHaveAttribute('data-nonce', p.nonce);
   await expect(form(page).getByTestId('staking-result-line')).toHaveText(
-    `Asked to move ${UNSTAKE} HYPE from staking to spot: it waits in ${(await venueInfo()).displayName}’s unstaking queue and arrives ${await localTime(page, p.arrivesAt)}, as ${(await venueInfo()).displayName} reports it.`,
+    `Asked to move ${UNSTAKE} HYPE from staking to spot: it waits in ${(await venueInfo()).displayName}’s unstaking queue and arrives ${await shownStamp(page, p.arrivesAt)}, as ${(await venueInfo()).displayName} reports it.`,
   );
   const pendingRow = page.getByTestId('staking-pending').locator(`tr[data-nonce="${p.nonce}"]`);
   await expect(pendingRow.locator('[data-cell="arrives"]')).toHaveAttribute('data-value', p.arrivesAt, { timeout: 20_000 });

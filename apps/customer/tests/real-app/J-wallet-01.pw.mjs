@@ -18,6 +18,7 @@ import {
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-wallet-01, in the running app (docs/roadmap/journeys.json): I see what I hold and what I can actually withdraw.
 // One test per step, titled "J-wallet-01 #<n>", run in order by one verified TEST person with one TEST browser wallet.
@@ -449,13 +450,10 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
       const shown = shownHolds.nth(i);
       await expect(shown).toHaveAttribute('data-release-at', h.releaseAt);
       await expect(shown).toHaveAttribute('data-amount', h.amount);
-      // The release time as the page writes every time: the day and month of the partner's own release time.
-      const day = await page.evaluate(
-        (at) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(at)),
-        h.releaseAt,
-      );
+      // The release time as the page writes every time: the partner's own release time.
+      const released = await shownStamp(page, h.releaseAt);
       await expect(shown).toHaveText(
-        new RegExp(`^${PARTNER_BANK}'s hold: ${h.amount} USDT from a ${label[h.paidBy]} purchase, released ${day}`),
+        new RegExp(`^${PARTNER_BANK}'s hold: ${h.amount} USDT from a ${label[h.paidBy]} purchase, released ${released}`),
       );
     }
     await expect(panel.getByTestId('partner-release')).toHaveCount(0);
@@ -514,7 +512,7 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
     for (const [i, h] of report.holds.entries()) {
       await expect(release.nth(i)).toHaveAttribute('data-amount', h.amount);
       await expect(release.nth(i)).toHaveText(
-        new RegExp(`^Released by ${PARTNER_BANK}: ${h.amount} USDT from a ${label[h.paidBy]} purchase, at \\d`),
+        new RegExp(`^Released by ${PARTNER_BANK}: ${h.amount} USDT from a ${label[h.paidBy]} purchase, at (?:Today|Yesterday|\\d)`),
       );
     }
     await expect(row.locator('[data-cell="withdrawable"]')).toHaveText('80 USDT');

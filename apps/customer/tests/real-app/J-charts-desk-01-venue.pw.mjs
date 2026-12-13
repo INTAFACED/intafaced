@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { EDGE, journeyState, toUnits } from './stack.mjs';
-import { closedMinute, MINUTE, minuteStart } from './clock.mjs';
+import { closedMinute, MINUTE, minuteStart, shownStamp } from './clock.mjs';
 import { STEP_MS, drawnOf, drawsAs, heikinAshiOf, near, settledViewOf, viewOf } from './charts-desk-01.mjs';
 import { drawnChart, mainSeries, spyOnCharts } from './chart-drawn.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
@@ -1142,21 +1142,6 @@ test(`${J} #8 opens a symbol at an interval the feed does not offer on the launc
   await stepPicture();
 });
 
-/** A time as the chart writes it in its banners, in the viewer's clock (MarketChartWidget's and PerpsChart's format). */
-const bannerTime = (page, ms) =>
-  page.evaluate(
-    (at) =>
-      new Intl.DateTimeFormat('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-      }).format(at),
-    ms,
-  );
-
 /** TEST prints on XDEV-PERP's five closed minutes before now, so its chart has bars to draw (listed in beforeAll). */
 async function stoppedMarketWithBars() {
   const nowMin = minuteStart(Date.now());
@@ -1214,7 +1199,7 @@ test(`${J} #9 opens a market whose feed has stopped (TEST switch): Down with the
     await expect.poll(() => tickAge(chip), { timeout: 10_000 }).toBeLessThanOrEqual(15);
     const banner = page.getByTestId('chart-banner').first();
     await expect(banner).toHaveAttribute('data-kind', 'down');
-    await expect(banner).toContainText(`Its last tick: ${await bannerTime(page, tickMs)}.`);
+    await expect(banner).toContainText(`Its last tick: ${await shownStamp(page, tickMs)}.`);
     await expect(banner).toContainText('The prices shown are not live.');
     await expect(page.getByRole('application', { name: `Price chart of ${STOPPED}`, exact: true }).first()).toBeVisible();
     await stepPicture();
@@ -1230,7 +1215,7 @@ test(`${J} #9 opens a market whose feed has stopped (TEST switch): Down with the
     await expect(headChip).toHaveAttribute('data-status', 'down', { timeout: 60_000 });
     await expect(headChip).toHaveText(/^Down · Last tick \d+ s ago$/);
     await expect.poll(() => tickAge(headChip), { timeout: 10_000 }).toBeLessThanOrEqual(15);
-    await expect(desk.getByTestId('chart-banner')).toContainText(`Its last tick: ${await bannerTime(page, tickMs)}.`);
+    await expect(desk.getByTestId('chart-banner')).toContainText(`Its last tick: ${await shownStamp(page, tickMs)}.`);
     await expect(headChip).not.toContainText('Real-time');
     await stepPicture();
   } finally {
@@ -1266,7 +1251,7 @@ test(`${J} #10 opens a halted market: a banner with the halted state and its as-
     );
     expect(shown, 'the banner names the halt and its as-of time').not.toBeNull();
     const allowed = [];
-    for (let at = minuteStart(before.asOf); at <= after.asOf; at += MINUTE) allowed.push(await bannerTime(page, at));
+    for (let at = minuteStart(before.asOf); at <= after.asOf; at += MINUTE) allowed.push(await shownStamp(page, at));
     expect(allowed).toContain(shown[1]);
     // The chart's way to the desk is off, with the reason.
     await expect(page.locator('button[data-testid="cw-link"]').first()).toBeDisabled();
