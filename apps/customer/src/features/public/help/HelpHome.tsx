@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { SUPPORT_KB_SEARCH_CLICK } from '@intafaced/contracts/support-customer-procedures';
-import { ChipGroup, DeadEnd, Figures, HelpSearch, Icon, Key, Panel, PhoneHead, Row, Rows } from '@intafaced/ui/app';
+import { BentoGrid, BentoTile, ChipGroup, DeadEnd, HelpSearch, Icon, Key, Panel, PhoneHead, Row, Rows } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -294,13 +294,11 @@ export function HelpBrowse({ topic }: { topic?: (reads: HelpReads) => ReactNode 
     });
   };
   const figures = (
-    <Figures
-      items={[
-        { label: t('publishedAnswers'), value: !off && read.status === 'ready' ? answers.length : '—' },
-        { label: t('myRequests'), value: requests.openCount === null ? '—' : t('openCount', { count: requests.openCount }) },
-        { label: t('status'), value: status.word },
-      ]}
-    />
+    <BentoGrid cols={3}>
+      <BentoTile label={t('publishedAnswers')} value={!off && read.status === 'ready' ? String(answers.length) : '\u2014'} />
+      <BentoTile label={t('myRequests')} value={requests.openCount === null ? '\u2014' : t('openCount', { count: requests.openCount })} />
+      <BentoTile label={t('status')} value={status.word} />
+    </BentoGrid>
   );
   const chips = CHIPS[person ?? 'funded'];
   const head = (
