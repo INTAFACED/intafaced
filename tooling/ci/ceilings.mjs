@@ -49,7 +49,7 @@ export const NUMBERS = {
   'CI time': {
     run: 'project-state#4566',
     measured: 'tooling/ci/ci-time.mjs',
-    fix: "find which gate grew (the Doctrine gates step's per-gate times in its log): make it faster, or run it off CI's critical path",
+    fix: "find which gate or tooling test grew (the Doctrine gates step's per-gate times, or a Tooling tests shard's per-file times, in its log): make it faster; splitting it across more jobs moves no time off this sum",
   },
   'phone desk cold frame': {
     run: 'project-state#4570',

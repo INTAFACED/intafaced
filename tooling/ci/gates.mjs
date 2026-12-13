@@ -313,7 +313,7 @@ export const NOT_GATES = {
   'rust-p99.mjs':
     "the Rust p99 ceiling (project-state#4696): CI's Rust p99 job runs main's copy, with main's bench and ceilings.json, on the svc-dex the pull request builds. Not a doctrine gate: it needs a release build and a quiet runner, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
   'ci-time.mjs':
-    "the CI time ceiling (project-state#4696): CI's CI time job runs main's copy after the Doctrine gates job, reading that job's step times from GitHub, in a job that runs none of the pull request's code. Not a doctrine gate: it reads a CI run, which `pnpm verify` has none of. Proven by planted faults in its pull request, no kept test.",
+    "the CI time ceiling (project-state#4696): CI's CI time job runs main's copy after the Doctrine gates and Tooling tests jobs, reading their step times from GitHub, in a job that runs none of the pull request's code. Not a doctrine gate: it reads a CI run, which `pnpm verify` has none of. Proven by planted faults in its pull request, no kept test.",
   'phone-cold.mjs':
     "the phone desk cold ceiling (project-state#4696): CI's Phone desk cold job runs main's copy, with main's desk bench and ceilings.json, on the stack the pull request builds. Not a doctrine gate: it needs the whole LOCAL TEST stack and a browser, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
   'f2-survivors.mjs':
