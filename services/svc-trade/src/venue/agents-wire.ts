@@ -10,6 +10,7 @@ import { createAgentKeyCallReader, createAgentKeyReader } from './agent-key-read
 import { AgentActivity, SqlAgentOrderCallStore } from './agent-order-calls.js';
 import { AgentOrders } from './agent-orders.js';
 import { SqlAllowanceStore } from './own-agent-allowance-store.js';
+import { SqlPlanStore } from './own-agent-plan-store.js';
 import { OwnAgentRebalance, SqlRebalanceStore } from './own-agent-rebalance.js';
 import { createOwnAgentPolicy } from './own-agent-policy-client.js';
 import { OwnAgentTrading } from './own-agent-trading.js';
@@ -69,10 +70,13 @@ export function wireVenueAgents(deps: {
         now: () => new Date(),
       })
     : null;
+  const ownAgentPlanStore = new SqlPlanStore(sql);
+  const ownAgentAllowances = new SqlAllowanceStore(sql);
   const ownAgentTrading = userVenue
     ? new OwnAgentTrading({
         door: userVenue,
-        store: new SqlAllowanceStore(sql),
+        store: ownAgentAllowances,
+        events: ownAgentPlanStore,
         policy: env.AGENTS_URL.trim() ? createOwnAgentPolicy(env.AGENTS_URL.trim(), env.INTERNAL_SERVICE_SECRET, outS2s) : null,
         values: agentAccountValues,
         freeze,
@@ -91,5 +95,7 @@ export function wireVenueAgents(deps: {
     agentDesk,
     ownAgentTrading,
     ownAgentRebalance,
+    ownAgentPlanStore,
+    ownAgentAllowances,
   };
 }

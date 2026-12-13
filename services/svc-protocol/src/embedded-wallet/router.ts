@@ -1,10 +1,17 @@
 import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
-import type { ProtocolEmbeddedWalletRefusal } from '@intafaced/contracts/protocol-embedded-wallet';
+import {
+  WALLET_NODE_DOWN,
+  WALLET_NODE_NO_WALLET,
+  WALLET_NODE_UNSET,
+  type ProtocolEmbeddedWalletRefusal,
+} from '@intafaced/contracts/protocol-embedded-wallet';
 import { gasSponsorFromSetting, type GasSponsorSetting } from './gas-sponsor.js';
 import {
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
 } from '@intafaced/contracts/protocol-wallet-procedures';
@@ -23,6 +30,7 @@ import {
   type EmbeddedWalletRow,
   type EmbeddedWalletStore,
 } from './embedded.js';
+import { walletNodeReader, type NodePost, type WalletNodes } from './node-read.js';
 import {
   MemoryPaidSignatureStore,
   PAID_SIGNATURE_CEILING_UNSET,
@@ -40,6 +48,8 @@ export interface EmbeddedWalletRouterDeps extends EmbeddedWalletDeps {
   paid?: PaidSignatureStore;
   paidCeiling?: () => number | null;
   paidLog?: (line: PaidSignaturesLine) => void;
+  nodes?: () => WalletNodes;
+  nodePost?: NodePost;
 }
 
 export function paidSignatureDeps(deps: EmbeddedWalletRouterDeps): PaidSignatureDeps {
@@ -58,6 +68,9 @@ const HTTP_CODE: Record<ProtocolEmbeddedWalletRefusal, TRPCError['code']> = {
   [EMBEDDED_WALLET_MISMATCH]: 'CONFLICT',
   [PAID_SIGNATURES_SPENT]: 'TOO_MANY_REQUESTS',
   [PAID_SIGNATURE_CEILING_UNSET]: 'PRECONDITION_FAILED',
+  [WALLET_NODE_UNSET]: 'PRECONDITION_FAILED',
+  [WALLET_NODE_NO_WALLET]: 'NOT_FOUND',
+  [WALLET_NODE_DOWN]: 'SERVICE_UNAVAILABLE',
 };
 
 export function embeddedWalletTrpcError(err: unknown): TRPCError {
@@ -80,6 +93,11 @@ const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
 export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
   const now = deps.now ?? (() => new Date());
   const paid = paidSignatureDeps(deps);
+  const readNode = walletNodeReader({
+    store: deps.store,
+    nodes: deps.nodes ?? (() => ({ kind: 'unset' })),
+    ...(deps.nodePost ? { post: deps.nodePost } : {}),
+  });
   const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
       return await work();
@@ -95,9 +113,16 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
           provider,
           wallet: wallet ? embeddedWalletOut(wallet) : null,
           gasSponsor: deps.gasSponsor ?? gasSponsorFromSetting(undefined),
+          ...(wallet?.backedUpAt ? { backedUpAt: wallet.backedUpAt.toISOString() } : {}),
         };
       }),
     ),
+    backedUp: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, ({ ctx }) =>
+      guarded(async () => ({
+        backedUpAt: (await deps.store.markBackedUp(ctx.principal.userId, now()))?.backedUpAt?.toISOString() ?? null,
+      })),
+    ),
+    read: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_READ, ({ ctx, input }) => guarded(() => readNode(ctx.principal.userId, input))),
     create: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_CREATE, ({ ctx, input }) =>
       guarded(async () => {
         const { row, created } = await createEmbeddedWallet(
@@ -122,4 +147,5 @@ export const unwiredEmbeddedWalletStore: EmbeddedWalletStore = {
   insert: async () => {
     throw new Error('embedded wallet store is not wired');
   },
+  markBackedUp: async () => null,
 };

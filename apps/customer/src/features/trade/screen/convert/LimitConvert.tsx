@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { Icon, Key, TextField } from '@intafaced/ui/app';
-import { fmtAmount, refusalCopy, type MarketRow } from '../../../../data';
+import { Icon, Key, TextField, Coin } from '@intafaced/ui/app';
+import { refusalCopy, type MarketRow, num } from '../../../../data';
 import type { LimitConvert as LimitRow, createToolApi } from '../../tool-api';
 import { shownCode } from '../../../../shared/reference';
 import { useKept } from '../../../../shared/kept';
@@ -9,12 +9,11 @@ import { useResource } from '../../../../shared/resource';
 import { keyOf } from '../../../../shared/resource-key';
 import { dec } from '../buy/trade-math';
 import { typedDecimal } from '../kit-parts';
-import { AmountEntry, CoinMark, PickRow, SheetLine, SheetNotice } from '../sheet-parts';
+import { AmountEntry, PickRow, SheetLine, SheetNotice } from '../sheet-parts';
 import { convertCopy } from './copy';
 
 type Tools = ReturnType<typeof createToolApi>;
 
-const plain = (value: string) => (value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value);
 const LIVE = new Set(['placing', 'waiting', 'triggered', 'cancelling']);
 
 export function LimitConvert({
@@ -76,7 +75,7 @@ export function LimitConvert({
     if (result.ok) {
       requestId.current = null;
       setAmount('');
-      setMessage(t('Limit held', { amount: plain(result.data.amount), asset: result.data.fromAsset }));
+      setMessage(t('Limit held', { amount: num.exact(result.data.amount), asset: result.data.fromAsset }));
       refresh();
     } else if (result.reason === 'uncertain') {
       setMessage(t('Limit uncertain'));
@@ -98,11 +97,11 @@ export function LimitConvert({
   const recent = mine.filter((r) => !LIVE.has(r.status)).slice(0, 5);
   const rule = (r: LimitRow) =>
     t(r.side === 'buy' ? 'Limit row buy' : 'Limit row sell', {
-      amount: plain(r.amount),
+      amount: num.exact(r.amount),
       from: r.fromAsset,
       to: r.toAsset,
       base: r.symbol.split('/')[0] ?? market.base,
-      target: plain(r.targetRate),
+      target: num.exact(r.targetRate),
     });
 
   return (
@@ -112,14 +111,12 @@ export function LimitConvert({
           <ul className="app-rows app-route">
             <li>
               <PickRow
-                lead={<CoinMark asset={from} />}
+                lead={<Coin asset={from} />}
                 sub={t('From')}
                 name={from}
                 end={
                   <span className="app-row__note app-num">
-                    {available === null
-                      ? t('Available loading')
-                      : t('Available {value}', { value: `${fmtAmount(available, { places: 8, round: 'down' })} ${from}` })}
+                    {available === null ? t('Available loading') : t('Available {value}', { value: `${num.coin(available)} ${from}` })}
                   </span>
                 }
               />
@@ -150,7 +147,7 @@ export function LimitConvert({
           hint={
             <>
               {t('Target rate hint', { base: market.base, quote: market.quote })}
-              {price ? <> {t('Now about', { price: plain(price), quote: market.quote })}</> : null}
+              {price ? <> {t('Now about', { price: num.price(price), quote: market.quote })}</> : null}
             </>
           }
         />
@@ -219,7 +216,12 @@ export function LimitConvert({
                       <span className="app-row__name">{rule(r)}</span>
                       <span className="app-row__sub">
                         {r.status === 'filled' && r.paid && r.received
-                          ? t('Limit filled', { paid: plain(r.paid), from: r.fromAsset, received: plain(r.received), to: r.toAsset })
+                          ? t('Limit filled', {
+                              paid: num.exact(r.paid),
+                              from: r.fromAsset,
+                              received: num.exact(r.received),
+                              to: r.toAsset,
+                            })
                           : r.status === 'cancelled'
                             ? t('Limit cancelled', { asset: r.fromAsset })
                             : t('Limit ended', { asset: r.fromAsset })}

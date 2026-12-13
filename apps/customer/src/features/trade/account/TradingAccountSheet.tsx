@@ -6,7 +6,7 @@ import { ScrollTable, Waiting } from '../../more';
 import { displayAmount } from '../../../shared/money';
 import { useSession } from '../../session';
 import { usePolled } from '../../protocol';
-import type { VenueUp } from '../venue-api';
+import { isNotOffered, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { useVenueApi } from '../venue/VenueKit';
 import { TestMark } from '../venue/volt/VoltVenue';
@@ -20,7 +20,8 @@ import { MoveOut } from './MoveOut';
 import { MoveIn, MOVE_AMOUNT_ID, MOVE_ASSET, Owned } from './MoveIn';
 import { partnerFreeOf } from './move-route';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
-import { localeTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
 
 const READ_EVERY_MS = 3_000;
 
@@ -65,8 +66,9 @@ function venuesOf(status: VenueUp): Venue[] {
 }
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
+  const { timeZone } = usePreferences();
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: clockTime(iso, timeZone, { seconds: true }) })}</span>;
 }
 
 function Room({ owner, status }: { owner: string; status: VenueUp }) {
@@ -268,13 +270,19 @@ function Liquidations({ owner, venue, revision }: { owner: string; venue: Venue;
     `trading:liquidations:${owner}:${venue.id ?? ''}:${revision}`,
     VENUE_POLL_MS,
   );
-  const parts = (read.data?.value ?? []).flatMap((l) => l.parts.map((part) => ({ l, part })));
+  if (!read.data)
+    return read.failure && !isNotOffered(read.failure) ? (
+      <p className="lt-refusal" role="alert" data-testid="trading-liquidations-unread">
+        {t('liquidationsTitle')}: {t('readFailed', { detail: read.failure.message })}
+      </p>
+    ) : null;
+  const parts = read.data.value.flatMap((l) => l.parts.map((part) => ({ l, part })));
   if (parts.length === 0) return null;
   return (
     <div data-testid="trading-liquidations">
       <h3>{t('liquidationsTitle')}</h3>
       <p className="lt-hint">
-        {t('liquidationsSource', { venue: venue.name })} · <AsOf iso={read.data?.asOf} t={t} />
+        {t('liquidationsSource', { venue: venue.name })} · <AsOf iso={read.data.asOf} t={t} />
       </p>
       <ScrollTable label={t('liquidationsTitle')} headers={[t('hMarket'), t('hSize'), t('hPrice'), t('hFee'), t('hVenueId')]}>
         {parts.map(({ l, part }) => (

@@ -16,3 +16,8 @@ export function useRangeCandles(
   if (thin) setStep({ key, index: index + 1 });
   return { candles: thin ? { status: 'loading' } : loaded, interval: spec.interval, limit: spec.limit };
 }
+
+export function useDayCandles(symbol: string): Loadable<Candle[]> {
+  const day = candleLadder('1D')[0]!;
+  return useChartCandles(symbol, day.interval, day.limit);
+}

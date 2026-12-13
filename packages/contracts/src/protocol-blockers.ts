@@ -279,6 +279,8 @@ export const blockerSchema = z
   .union(BLOCKER_CODES.map(blockerOf) as unknown as [ReturnType<typeof blockerOf>, ...ReturnType<typeof blockerOf>[]])
   .meta({ id: 'ProtocolBlocker' });
 const sourceAnswerSchema = z.enum(['ok', 'checking', 'no_reply', 'not_connected', 'down']);
+const inlineSchema1 = z.array(blockerSchema).min(1);
+
 export const protocolBlockersOutputSchema = z
   .object({
     asOf: z.string(),
@@ -293,7 +295,7 @@ export const protocolBlockersOutputSchema = z
       .strict(),
     actions: z
       .object(
-        Object.fromEntries(PROTOCOL_ACTIONS.map((action) => [action, z.array(blockerSchema).min(1)])) as Record<
+        Object.fromEntries(PROTOCOL_ACTIONS.map((action) => [action, inlineSchema1])) as Record<
           ProtocolAction,
           z.ZodArray<typeof blockerSchema>
         >,

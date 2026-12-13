@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { type MyInvitee } from '@intafaced/contracts/campaigns-catalogue';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
@@ -8,26 +7,15 @@ import { Users } from 'lucide-react';
 import { RecordTable } from '../../shared/record/record-parts';
 import { referralInviteesCopy } from './referral-invitees-copy';
 import { CAMPAIGNS_REFERRAL_INVITEES } from '@intafaced/contracts/campaigns-referral-procedures';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 const STEPS = ['verified', 'deposited', 'traded'] as const;
 const COLUMN = { verified: 'colVerified', deposited: 'colDeposited', traded: 'colTraded' } as const;
 
 function useWhen() {
-  const { renderedLocale } = referralInviteesCopy.useCopy();
-  return useMemo(() => {
-    const f = dateTimeFormatter(
-      {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      },
-      renderedLocale,
-    );
-    return (iso: string) => f.format(new Date(iso));
-  }, [renderedLocale]);
+  const { timeZone } = usePreferences();
+  return (iso: string) => stamp(iso, timeZone);
 }
 
 export function ReferralInvitees({ first = false }: { first?: boolean } = {}) {

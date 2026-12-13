@@ -22,6 +22,8 @@ const SUMMARY = {
   rule: null,
 };
 const rest = vi.fn(async (path: string, _schema?: unknown, _opts?: unknown) => {
+  if (path === '/venue/status') return { ok: true, data: { enabled: false } };
+  if (path === '/venue/account-summary') return { ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: { asset: 'USDC' } } };
   if (path === '/venue/withdrawal-terms')
     return {
       ok: true,

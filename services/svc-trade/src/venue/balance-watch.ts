@@ -8,6 +8,7 @@ import type {
   UserVenueFill,
   UserVenueMarket,
 } from '@intafaced/venue-contracts';
+import { isTestVenue } from '@intafaced/venue-contracts';
 import type { BalanceWatchCursor, BalanceWatchStore } from './balance-watch-store.js';
 import type { AccountPace } from './account-pace.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
@@ -16,6 +17,7 @@ import { isNotOfferedError, isRateLimitError } from './venue-capabilities.js';
 const BALANCE_WATCH_FILL_OVERLAP_MS = 10 * 60_000;
 
 export type VenueBalanceChange = Omit<Payload<'venueBalanceChanged'>, 'userId'>;
+export type VenueFillNotice = Omit<Payload<'venueOrderFilled'>, 'userId'>;
 
 interface VenueRecord {
   readonly id: string;
@@ -77,7 +79,11 @@ function balanceStep(input: {
   }
 
   const fresh: VenueRecord[] = [];
-  for (const arrival of reading.arrivals ?? []) if (!cursor.seen.has(`arrival:${arrival.arrivalId}`)) fresh.push(arrivalRecord(arrival));
+  for (const arrival of reading.arrivals ?? []) {
+    // External: a credit older than the last read is already in its totals, even when the venue only now lists it.
+    if (cursor.seen.has(`arrival:${arrival.arrivalId}`) || arrival.arrivedAt < cursor.fillsSince) continue;
+    fresh.push(arrivalRecord(arrival));
+  }
   for (const fill of reading.fills) {
     if (cursor.seen.has(`fill:${fill.fillId}`)) continue;
     const record = fillRecord(fill, markets.get(fill.symbol));
@@ -154,6 +160,40 @@ function balanceStep(input: {
   return { changes, next: { totals, unreported, fillsSince: maxDate(cursor.fillsSince, fillsSince) }, newlySeen };
 }
 
+function fillNotices(input: {
+  venue: UserVenue;
+  account: UserVenueAccount;
+  cursor: BalanceWatchCursor;
+  fills: readonly UserVenueFill[];
+  markets: readonly UserVenueMarket[];
+}): VenueFillNotice[] {
+  const { venue, account, cursor } = input;
+  const kinds = new Map(input.markets.map((m) => [m.symbol, m.kind]));
+  const test = isTestVenue(venue.venue);
+  return [...input.fills]
+    .filter((f) => !cursor.seen.has(`fill:${f.fillId}`))
+    .sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId))
+    .flatMap((f) => {
+      const market = kinds.get(f.symbol);
+      if (market === undefined) return [];
+      return [
+        {
+          fillKey: `venue-fill:${accountTag(account)}:${f.fillId}`,
+          venueId: account.venueId,
+          owner: account.owner.toLowerCase(),
+          subAccount: account.subAccount,
+          symbol: f.symbol,
+          market,
+          side: f.side,
+          price: formatAmount(f.price),
+          amount: formatAmount(f.amount),
+          test,
+          filledAt: f.filledAt.toISOString(),
+        },
+      ];
+    });
+}
+
 const maxDate = (a: Date, b: Date) => (a.getTime() >= b.getTime() ? a : b);
 
 function sameTotals(before: ReadonlyMap<string, Amount>, balances: readonly UserVenueBalance[]): boolean {
@@ -198,6 +238,7 @@ export interface VenueBalanceWatchDeps {
   };
   readonly store: BalanceWatchStore;
   readonly publish: (userId: string, change: VenueBalanceChange) => Promise<void>;
+  readonly publishFill?: (userId: string, fill: VenueFillNotice) => Promise<void>;
   readonly now: () => Date;
   readonly pace?: AccountPace;
 }
@@ -311,6 +352,10 @@ export class VenueBalanceWatch {
     ]);
     const step = balanceStep({ account, cursor, reading: { balances, arrivals, fills: fills.value, markets }, now });
     for (const change of step.changes) for (const userId of users) await this.deps.publish(userId, change);
+    const publishFill = this.deps.publishFill;
+    if (cursor && publishFill)
+      for (const notice of fillNotices({ venue, account, cursor, fills: fills.value, markets }))
+        for (const userId of users) await publishFill(userId, notice);
     await this.deps.store.write(account, step.next, step.newlySeen);
     return step.changes.length * users.length;
   }

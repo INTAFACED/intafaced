@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Storage } from 'happy-dom';
 import { SessionProvider } from '../features/session/session';
-import { TopSearch } from './TopSearch';
+import { TopSearch, useHeldSearch } from './TopSearch';
+import { Shell } from './Shell';
 import { setDefaultPoller } from '../data/poll';
 
 let host: HTMLDivElement, root: Root;
@@ -13,8 +14,22 @@ let helpCap: number | null = null;
 
 const input = () => host.querySelector<HTMLInputElement>('input[name="global-search"]')!;
 const panel = () => host.querySelector('.tb-search-panel');
+const rowNames = () => Array.from(host.querySelectorAll('[role="option"] .app-row__name')).map((name) => name.textContent);
 const rowTexts = () => Array.from(host.querySelectorAll('[role="option"]')).map((row) => row.textContent);
+async function openBox() {
+  if (!host.querySelector('input[name="global-search"]'))
+    await act(async () => host.querySelector<HTMLButtonElement>('button.tb-search')!.click());
+  await vi.waitFor(
+    async () => {
+      await act(async () => undefined);
+      expect(host.querySelector('input[name="global-search"]')).not.toBeNull();
+    },
+    { timeout: 10_000 },
+  );
+  await act(async () => input().focus());
+}
 async function type(value: string) {
+  await openBox();
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
     input().dispatchEvent(new Event('input', { bubbles: true }));
@@ -28,11 +43,22 @@ const venueDoorOff = () =>
     status: 422,
   });
 
+function Search({ helpCap }: { helpCap?: number | null }) {
+  return <TopSearch held={useHeldSearch()} helpCap={helpCap} />;
+}
 async function mount(helpCap?: number | null) {
   await act(async () => {
-    root.render(<SessionProvider>{helpCap === undefined ? <TopSearch /> : <TopSearch helpCap={helpCap} />}</SessionProvider>);
+    root.render(
+      <SessionProvider>
+        <Search helpCap={helpCap} />
+      </SessionProvider>,
+    );
   });
 }
+
+beforeAll(async () => {
+  await import('./Finder');
+});
 
 beforeEach(() => {
   helpCap = null;
@@ -64,6 +90,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   setDefaultPoller(null);
 });
 
@@ -81,7 +108,7 @@ describe('header search: where a page lives and the Help group', () => {
     await mount(3);
     await type('zzqx nothing here');
     await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
-    expect(rowTexts()).toEqual(['Sign-in and account access', 'Open Help']);
+    expect(rowNames()).toEqual(['Sign-in and account access', 'Open Help']);
     expect(host.textContent).not.toContain('No results for');
   });
 
@@ -105,7 +132,7 @@ describe('header search: where a page lives and the Help group', () => {
     expect(host.textContent).toContain('No results for "zzqx nothing here"');
     await press('Enter', input());
     expect(window.location.pathname).toBe('/support');
-    await act(async () => input().focus());
+    await openBox();
     await type('zzqx nothing');
     await type('zzqx nothing here');
     expect(panel()).not.toBeNull();
@@ -176,6 +203,45 @@ describe('header search: where a page lives and the Help group', () => {
   });
 });
 
+describe('header search: the window crosses from the laptop bar to the phone bar (intafaced issue 15369)', () => {
+  // Catches: the laptop bar and the phone bar each holding their own search, so a tablet turned mid-search loses the typed words and results; types, lint and the one-bar tests above all pass.
+  it('keeps the words, the open results and the focus when the other bar draws the box, so a row can still be pressed', async () => {
+    const wide = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', (query: string) =>
+      query === '(min-width: 1024px)' ? wide : Object.assign(new EventTarget(), { matches: false }),
+    );
+    const cross = (matches: boolean) =>
+      act(async () => {
+        wide.matches = matches;
+        wide.dispatchEvent(new Event('change'));
+      });
+    await act(async () =>
+      root.render(
+        <SessionProvider>
+          <Shell path="/home">room</Shell>
+        </SessionProvider>,
+      ),
+    );
+    await openBox();
+    await type('convert');
+    const laptopBox = input();
+    for (const matches of [false, true]) {
+      await cross(matches);
+      expect(input().closest('header')?.className).toBe(matches ? 'app-topbar-l' : 'app-topbar-p');
+      expect(input().value).toBe('convert');
+      expect(document.activeElement).toBe(input());
+      expect(rowTexts().some((text) => text?.includes('Trade > Convert'))).toBe(true);
+    }
+    expect(input(), 'the laptop bar drew a new box').not.toBe(laptopBox);
+    const row = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find((el) =>
+      el.textContent?.includes('Trade > Convert'),
+    )!;
+    await act(async () => row.click());
+    expect(window.location.pathname).toBe('/trade/convert');
+    expect(panel()).toBeNull();
+  });
+});
+
 describe('header search: the venue markets (intafaced issue 12318)', () => {
   const venueMarket = (symbol: string, kind: 'spot' | 'perpetual') => ({
     symbol,
@@ -209,10 +275,78 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     );
     await mount();
     await type('btc');
-    await vi.waitFor(() => expect(rowTexts()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
-    expect(rowTexts().map((text) => text?.trim())).toEqual(['BTCBitcoin', 'BTC-USDC', 'BTC-PERP', 'Open Help']);
-    const perp = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find((row) => row.textContent === 'BTC-PERP')!;
+    await vi.waitFor(() => expect(rowNames()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
+    expect(rowNames()).toEqual(['BTC-USDC', 'BTC-PERP', 'Trade BTC-USDC on the desk', 'Bitcoin', 'Open Help']);
+    const perp = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find(
+      (row) => row.querySelector('.app-row__name')?.textContent === 'BTC-PERP',
+    )!;
     await act(async () => perp.click());
     expect(window.location.pathname).toBe('/trade/futures/BTC-PERP');
+  });
+
+  // Catches: a venue market's row showing the venue's dex code ("xyz:GOLD"), a "+" move without its triangle, or the own book's day line, which venue markets never have, so the row goes blank; the types allow all three.
+  it("a venue market's row reads as drawn: its coin's plain name, the venue's own day line, and the move with its triangle (intafaced#15401)", async () => {
+    const answer = fetcher.getMockImplementation()!;
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    const candle = (hour: number, close: string) => ({
+      openAt: `2026-12-01T${String(hour).padStart(2, '0')}:00:00.000Z`,
+      openPrice: close,
+      highPrice: close,
+      lowPrice: close,
+      closePrice: close,
+      baseVolume: '1',
+    });
+    fetcher.mockImplementation(async (url: string) => {
+      const at = String(url);
+      if (at.includes('venue/market-states'))
+        return json({
+          venueId: 'test',
+          asOf: '2026-12-01T00:00:00.000Z',
+          value: {
+            venue: { id: 'test', displayName: 'TEST venue' },
+            markets: [{ ...venueMarket('xyz:GOLD-PERP', 'perpetual'), baseAsset: 'xyz:GOLD' }],
+            test: true,
+          },
+        });
+      if (at.includes('venue/tickers'))
+        return json({
+          venueId: 'test',
+          asOf: '2026-12-01T00:00:00.000Z',
+          test: true,
+          value: {
+            'xyz:GOLD-PERP': {
+              symbol: 'xyz:GOLD-PERP',
+              last: '4012.8',
+              high: null,
+              low: null,
+              baseVolume: null,
+              quoteVolume: null,
+              bid: null,
+              ask: null,
+              spread: null,
+              changePct: '-0.0084',
+            },
+          },
+        });
+      if (at.includes('venue/chart-candles'))
+        return json({
+          venueId: 'test',
+          asOf: '2026-12-01T03:00:00.000Z',
+          test: true,
+          depth: 24,
+          value: [candle(1, '4040'), candle(2, '4030'), candle(3, '4012.8')],
+        });
+      return answer(url);
+    });
+    await mount();
+    await type('gold');
+    const row = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find(
+        (one) => one.querySelector('.app-row__name')?.textContent === 'GOLD-PERP',
+      );
+    await vi.waitFor(() => expect(row()?.querySelector('.app-row__note')?.textContent).toBe('▼ 0.84%'));
+    expect(row()!.querySelector('.app-row__sub')?.textContent).toBe('GOLD');
+    expect(row()!.textContent).not.toContain('xyz:');
+    await vi.waitFor(() => expect(row()!.querySelector('svg.app-spark')).not.toBeNull());
   });
 });

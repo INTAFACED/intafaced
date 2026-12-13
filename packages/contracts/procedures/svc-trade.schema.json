@@ -24496,6 +24496,1107 @@
         }
       ]
     },
+    "trade.ownAgents.plan.save": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "ownAgents.plan.save",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "agents.allowance_request_invalid": "BAD_REQUEST",
+        "trade.user_venue_off": "NOT_FOUND",
+        "agents.plan_field_invalid": "BAD_REQUEST",
+        "agents.plan_running": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "planId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "grid"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "lower": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "upper": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "grids": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 50
+                  },
+                  "perGrid": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "base", "lower", "upper", "grids", "perGrid"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "dca"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "base", "amount", "every"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "rebalance"
+                  },
+                  "targets": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "percent": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["asset", "percent"]
+                    }
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "targets", "every"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stop"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "distancePct": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "owner", "distancePct"]
+              }
+            ]
+          }
+        },
+        "required": ["agentId", "planId", "rules"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "grid"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "lower": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "upper": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "grids": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 50
+                  },
+                  "perGrid": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "base", "lower", "upper", "grids", "perGrid"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "dca"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "base", "amount", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "rebalance"
+                  },
+                  "targets": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "percent": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["asset", "percent"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "targets", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stop"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "distancePct": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "owner", "distancePct"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ready", "running", "stopped"]
+          },
+          "lastCode": {
+            "type": ["string", "null"]
+          },
+          "nextAt": {
+            "type": ["string", "null"]
+          },
+          "startedAt": {
+            "type": ["string", "null"]
+          },
+          "stoppedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["agentId", "planId", "rules", "status", "lastCode", "nextAt", "startedAt", "stoppedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "agentId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "planId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "rules": {
+              "kind": "grid",
+              "base": "BTC",
+              "lower": "40000",
+              "upper": "50000",
+              "grids": 10,
+              "perGrid": "10"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "agentId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "planId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "rules": {
+              "kind": "dca",
+              "base": "ETH",
+              "amount": "10",
+              "every": "daily"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "agentId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "planId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d",
+            "rules": {
+              "kind": "dca",
+              "base": "ETH",
+              "amount": 10,
+              "every": "daily"
+            }
+          }
+        }
+      ]
+    },
+    "trade.ownAgents.plan.start": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "ownAgents.plan.start",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "agents.allowance_request_invalid": "BAD_REQUEST",
+        "trade.user_venue_off": "NOT_FOUND",
+        "agents.plan_unset": "NOT_FOUND",
+        "agents.plan_not_permitted": "FORBIDDEN",
+        "agents.plan_order_too_small": "BAD_REQUEST",
+        "agents.allowance_unset": "CONFLICT",
+        "agents.allowance_not_signed": "CONFLICT",
+        "agents.allowance_ended": "CONFLICT",
+        "agents.allowance_revoked": "CONFLICT",
+        "agents.order_market_unknown": "BAD_REQUEST",
+        "agents.policy_unavailable": "SERVICE_UNAVAILABLE",
+        "agents.agent.paused": "FORBIDDEN",
+        "trade.protection_agent_unapproved": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["agentId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "grid"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "lower": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "upper": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "grids": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 50
+                  },
+                  "perGrid": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "base", "lower", "upper", "grids", "perGrid"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "dca"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "base", "amount", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "rebalance"
+                  },
+                  "targets": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "percent": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["asset", "percent"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "targets", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stop"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "distancePct": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "owner", "distancePct"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ready", "running", "stopped"]
+          },
+          "lastCode": {
+            "type": ["string", "null"]
+          },
+          "nextAt": {
+            "type": ["string", "null"]
+          },
+          "startedAt": {
+            "type": ["string", "null"]
+          },
+          "stoppedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["agentId", "planId", "rules", "status", "lastCode", "nextAt", "startedAt", "stoppedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "agentId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "trade.ownAgents.plan.stop": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "ownAgents.plan.stop",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "agents.allowance_request_invalid": "BAD_REQUEST",
+        "trade.user_venue_off": "NOT_FOUND",
+        "agents.plan_unset": "NOT_FOUND"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["agentId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "grid"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "lower": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "upper": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "grids": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 50
+                  },
+                  "perGrid": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "base", "lower", "upper", "grids", "perGrid"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "dca"
+                  },
+                  "base": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "base", "amount", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "rebalance"
+                  },
+                  "targets": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "percent": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["asset", "percent"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "every": {
+                    "type": "string",
+                    "enum": ["hourly", "daily", "weekly"]
+                  }
+                },
+                "required": ["kind", "targets", "every"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stop"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "distancePct": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["kind", "owner", "distancePct"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ready", "running", "stopped"]
+          },
+          "lastCode": {
+            "type": ["string", "null"]
+          },
+          "nextAt": {
+            "type": ["string", "null"]
+          },
+          "startedAt": {
+            "type": ["string", "null"]
+          },
+          "stoppedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["agentId", "planId", "rules", "status", "lastCode", "nextAt", "startedAt", "stoppedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "agentId": "7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "trade.ownAgents.results": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ownAgents.results",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read",
+        "module": "trade"
+      },
+      "refusals": {
+        "agents.allowance_request_invalid": "BAD_REQUEST",
+        "trade.user_venue_off": "NOT_FOUND"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agentIds": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        },
+        "required": ["agentIds"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "dayStart": {
+            "type": "string"
+          },
+          "test": {
+            "type": "boolean"
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "asset": {
+                  "type": ["string", "null"]
+                },
+                "today": {
+                  "type": "object",
+                  "properties": {
+                    "made": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "orders": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "refused": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["made", "orders", "refused"],
+                  "additionalProperties": false
+                },
+                "week": {
+                  "type": "object",
+                  "properties": {
+                    "made": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "orders": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "refused": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["made", "orders", "refused"],
+                  "additionalProperties": false
+                },
+                "markets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "plan": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "agentId": {
+                          "type": "string"
+                        },
+                        "planId": {
+                          "type": "string"
+                        },
+                        "rules": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "grid"
+                                },
+                                "base": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "lower": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "upper": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "grids": {
+                                  "type": "integer",
+                                  "minimum": 2,
+                                  "maximum": 50
+                                },
+                                "perGrid": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                }
+                              },
+                              "required": ["kind", "base", "lower", "upper", "grids", "perGrid"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "dca"
+                                },
+                                "base": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "amount": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "every": {
+                                  "type": "string",
+                                  "enum": ["hourly", "daily", "weekly"]
+                                }
+                              },
+                              "required": ["kind", "base", "amount", "every"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "rebalance"
+                                },
+                                "targets": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "asset": {
+                                        "type": "string",
+                                        "maxLength": 64
+                                      },
+                                      "percent": {
+                                        "type": "string",
+                                        "maxLength": 64
+                                      }
+                                    },
+                                    "required": ["asset", "percent"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "every": {
+                                  "type": "string",
+                                  "enum": ["hourly", "daily", "weekly"]
+                                }
+                              },
+                              "required": ["kind", "targets", "every"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "stop"
+                                },
+                                "owner": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "distancePct": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                }
+                              },
+                              "required": ["kind", "owner", "distancePct"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["ready", "running", "stopped"]
+                        },
+                        "lastCode": {
+                          "type": ["string", "null"]
+                        },
+                        "nextAt": {
+                          "type": ["string", "null"]
+                        },
+                        "startedAt": {
+                          "type": ["string", "null"]
+                        },
+                        "stoppedAt": {
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["agentId", "planId", "rules", "status", "lastCode", "nextAt", "startedAt", "stoppedAt"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "recent": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "at": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": ["order", "refused", "stop_set", "started", "stopped"]
+                      },
+                      "side": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["buy", "sell"]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "symbol": {
+                        "type": ["string", "null"]
+                      },
+                      "size": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "price": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "state": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["filled", "resting", "unfilled"]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "made": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "code": {
+                        "type": ["string", "null"]
+                      },
+                      "asked": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "left": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["id", "at", "kind", "side", "symbol", "size", "price", "state", "made", "code", "asked", "left"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["agentId", "asset", "today", "week", "markets", "plan", "recent"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["asOf", "dayStart", "test", "agents"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "agentIds": ["7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d"]
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "agentIds": []
+          }
+        }
+      ]
+    },
     "trade.profitLock.decline": {
       "service": "svc-trade",
       "module": "trade",
@@ -27628,6 +28729,148 @@
           "verdict": "refuse",
           "input": {
             "userId": "someone"
+          }
+        }
+      ]
+    },
+    "trade.support.linkedRecords": {
+      "service": "svc-trade",
+      "transport": "http",
+      "method": "POST",
+      "path": "/internal/support/linked-records",
+      "access": {
+        "caller": "service",
+        "callers": ["svc-support"]
+      },
+      "refusals": {
+        "trade.unauthenticated": "UNAUTHORIZED",
+        "trade.support_read_forbidden": "FORBIDDEN",
+        "trade.support_read_input": "BAD_REQUEST",
+        "trade.support_read_unavailable": "SERVICE_UNAVAILABLE"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "records": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": ["order", "withdrawal", "deposit"]
+                },
+                "recordId": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 200
+                }
+              },
+              "required": ["kind", "recordId"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["userId", "records"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "records": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": ["order", "withdrawal", "deposit"]
+                },
+                "recordId": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 200
+                },
+                "facts": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": ["done", "part_done", "open", "stopped", "failed", "unknown"]
+                    },
+                    "asset": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^\\d+(\\.\\d{1,18})?$"
+                    },
+                    "side": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["buy", "sell"]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["at", "state", "asset", "amount", "side"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["kind", "recordId", "facts"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["records"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "records": [
+              {
+                "kind": "withdrawal",
+                "recordId": "withdraw:0xabc:draft1"
+              }
+            ]
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "records": []
           }
         }
       ]

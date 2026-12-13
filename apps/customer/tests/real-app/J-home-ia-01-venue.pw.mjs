@@ -3,7 +3,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, api, journeyState, restartWithSetting } from './stack.mjs';
-import { openHow, signIn, signUp, verify } from './desk.mjs';
+import { closeHow, openHow, signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { setPartner } from './partner.mjs';
@@ -320,6 +320,7 @@ test(`${J} #1 Home's total adds what the wallet, the venue account and the partn
   // The step's picture: Home again, in dollars, with every part read and the total shown.
   const home = await openHome(page);
   await totalIs(home, owner);
+  await openHow(page);
   await stepPicture(page);
 });
 
@@ -343,6 +344,7 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
   const amounts = page.locator('main [data-slot="hero-number"], main [data-slot="money"], main [data-slot="amount"]');
   await openHow(page);
   await expect(standing.getByTestId('standing-part-value').first()).toBeVisible();
+  await closeHow(page);
   await savedToAccount(page, () => page.getByRole('button', { name: 'Hide balances' }).first().click());
   try {
     // Every amount on Home is bullets: the total, each part's value, and Recent activity's amounts.
@@ -354,8 +356,9 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
     // Prices are not amounts: the price source line and Home's market prices still show, none of them masked.
     await expect(standing.getByTestId('standing-prices')).toContainText('Valued at the prices TEST price list states.');
     const markets = page.locator('section[aria-labelledby="home-markets-title"], [data-testid="hp-markets"]').first();
-    // BTC's own row shows the price the venue last traded at, unmasked; never a count in the panel's header.
-    await expect(markets.getByRole('row', { name: /BTC/ })).toContainText('60,000');
+    // The busiest markets, unmasked: BTC's own row, at exactly the price it last traded at on the venue.
+    await markets.getByRole('button', { name: 'Volume', exact: true }).click();
+    await expect(markets.locator('[data-market="BTC-USDC"]').getByTestId('home-market-price')).toContainText('60,000', { timeout: 60_000 });
     await expect(markets.locator('[data-hidden]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Show balances' }).first()).toBeVisible();
     // The step's picture: Home with every amount masked and the prices showing, before the second device and the reset.
@@ -394,8 +397,9 @@ test(`${J} #3 the total's Assets link opens Assets with the same total and the s
       await Promise.all(['wallet', 'venue', 'partner'].map(async (id) => [id, await partOf(home, id).getAttribute('data-value-usd')])),
     ),
   };
-  // The total's own link, not the Money door in the top bar.
-  await page.locator('[data-testid="home-label"], [data-testid="hp-label"]').getByRole('link', { name: 'Money', exact: true }).click();
+  // The total's own link, in Where you stand, not the Money door in the top bar.
+  await openHow(page);
+  await page.getByTestId('home-where').getByRole('link', { name: 'Money', exact: true }).click();
   await expect(page).toHaveURL(/\/money(\?|#|$)/);
   await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
   const assets = page.getByTestId('assets-total');
@@ -457,7 +461,7 @@ test(`with no wallet connected, Home and Assets total the partner account and sa
     await page.goto('/');
     await balancesShown(page);
     const home = page.getByTestId('home-standing-before-wallet');
-    await openHow(page, home);
+    await openHow(page);
     await expect(partOf(home, 'partner')).toBeVisible({ timeout: 30_000 });
     await expect(home.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
     // Only the partner's part, valued at svc-ops' published TEST price: TEST 50 USDT at 1 is $50.00, and so is the total.
@@ -491,9 +495,9 @@ test(`with no wallet connected, Home and Assets total the partner account and sa
 
 // Not a step of its own: the person's own INTAFACED wallet (J-wallet-22, svc-protocol's record of it) is one of their
 // trading accounts on Home, as any wallet they connected to their account is. With no other wallet connected and
-// TEST USDC the venue reports in that wallet's account, Get started reads Funded done and Open positions and orders says
+// TEST USDC the venue reports in that wallet's account, Get started reads Funded done and Positions says
 // nothing is open, never "Connect a wallet", on a laptop and a phone. Nothing is kept in the browser for this.
-test(`the person's own INTAFACED wallet is a trading account on Home: a deposit the venue reports in its account turns Funded done, and Open positions and orders does not ask for a wallet`, async ({
+test(`the person's own INTAFACED wallet is a trading account on Home: a deposit the venue reports in its account turns Funded done, and Positions does not ask for a wallet`, async ({
   page,
 }, testInfo) => {
   test.setTimeout(240_000);
@@ -528,10 +532,9 @@ test(`the person's own INTAFACED wallet is a trading account on Home: a deposit 
     await expect(rows).toHaveCount(5);
     await expect(rows.and(page.locator('[data-step="deposit"]'))).toHaveAttribute('data-status', 'done', { timeout: 30_000 });
     const open = page.getByTestId('home-open');
-    await expect(open.locator('[data-state="none"]')).toHaveText(
-      'Nothing open yet. Your orders and positions show here the moment you place one.',
-      { timeout: 30_000 },
-    );
+    await expect(open.locator('[data-state="none"]')).toHaveText('Nothing open yet. A position shows here the moment you open one.', {
+      timeout: 30_000,
+    });
     await expect(open).not.toContainText('Connect a wallet');
     await testInfo.attach(`own-wallet-home-${size.name}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   }

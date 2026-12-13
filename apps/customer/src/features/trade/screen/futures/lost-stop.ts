@@ -39,10 +39,10 @@ export function ofOpenPosition(
 
 export function lostStop(
   position: Pick<VenuePosition, 'symbol' | 'side' | 'size'>,
-  protections: readonly ProtectionView[],
+  protections: readonly ProtectionView[] | null,
   fills: readonly Pick<VenueFill, 'symbol' | 'side' | 'amount' | 'filledAt' | 'venueClientOrderId'>[] | null,
 ): ProtectionView | null {
-  if (parseAmount(position.size) <= 0n || fills === null) return null;
+  if (parseAmount(position.size) <= 0n || protections === null || fills === null) return null;
   const closing = position.side === 'long' ? 'sell' : 'buy';
   const stops = protections.filter((p) => p.symbol === position.symbol && p.role === 'stop_loss' && p.side === closing);
   if (stops.some((p) => p.status === 'armed' || p.status === 'triggered')) return null;

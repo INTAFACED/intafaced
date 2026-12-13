@@ -40,7 +40,7 @@ export const moreCopy = defineCopy('more', {
   'All services': 'All services',
   'Every page in the app, by area': 'Every page in the app, by area',
   'Overview tile': 'Account overview',
-  'Overview line': 'Your account’s value, positions and what is free to trade',
+  'Overview line': 'Your account’s trading value and what is free to trade',
   'Account tile': 'Account',
   'Account line': 'Your account ID and details',
   'Security tile': 'Security',

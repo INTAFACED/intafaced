@@ -12,7 +12,7 @@ import { under } from './redesign/place';
 
 const firstOf = (typed: string) => (typed.trim() === '' ? -1 : 0);
 
-const WIDTH_REM = 27.142857143;
+const WIDTH_REM = 23.75;
 
 export function ChartSearch({ head }: { head: PanelHead }) {
   const { t } = perpsCopy.useCopy();

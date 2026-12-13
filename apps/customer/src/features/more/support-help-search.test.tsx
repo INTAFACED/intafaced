@@ -3,11 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const asked = vi.hoisted(() => [] as unknown[]);
 const who = vi.hoisted(() => ({ userId: 'user-1' }));
 vi.mock('../session', async (original) => {

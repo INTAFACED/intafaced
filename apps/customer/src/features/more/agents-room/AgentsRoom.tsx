@@ -1,23 +1,31 @@
 import { useState } from 'react';
-import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
-import { agentConnectCopy } from '../agent-connect-copy';
+import { Icon, Key, ToolsPage } from '@intafaced/ui/app';
+import { AppScope } from '../../../shared/app-system';
 import { t as copyText } from '../copy';
 import { AgentSectionTabs, AgentsSections, type AgentTab } from '../Agents';
+import { agentsHomeCopy } from './agents-home-copy';
 
 export function AgentsRoom({ paper = false }: { paper?: boolean }) {
+  const { t } = agentsHomeCopy.useCopy();
   const [tab, setTab] = useState<AgentTab>('Catalogue');
+  const title = copyText('moreroutes.agents');
   return (
-    <CatalogueTemplate
-      title={copyText('moreroutes.agents')}
-      description={copyText('moreroutes.permissions.bounded.engine.sessions.and.your.activity')}
-      roomAction={
-        <a className="lt-button lt-button-secondary" href="/agents/connect">
-          <agentConnectCopy.Copy k="title" />
-        </a>
-      }
-      state={{ kind: 'ready' }}
-      filters={<AgentSectionTabs tab={tab} onTab={setTab} />}
-      items={<AgentsSections paper={paper} tab={tab} onTab={setTab} />}
-    />
+    <AppScope label={title}>
+      <ToolsPage label={title}>
+        {tab === 'Catalogue' ? null : (
+          <>
+            <div className="app-agentback">
+              <Key variant="quiet" onClick={() => setTab('Catalogue')}>
+                <Icon name="back" small />
+                {t('back')}
+              </Key>
+              <h1 className="app-title">{title}</h1>
+            </div>
+            <AgentSectionTabs tab={tab} onTab={setTab} />
+          </>
+        )}
+        <AgentsSections paper={paper} tab={tab} onTab={setTab} />
+      </ToolsPage>
+    </AppScope>
   );
 }

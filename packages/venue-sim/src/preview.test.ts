@@ -3,6 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { add, parseAmount, sub } from '@intafaced/ledger-client/money';
 import {
+  withdrawalAssetOf,
   decodeVenueWire,
   encodeVenueWire,
   type PlaceUserOrderIntent,
@@ -193,7 +194,7 @@ describe('preview', () => {
         const free = (await usdc()).free;
         await run({
           kind: 'withdraw',
-          asset: 'USDC',
+          asset: withdrawalAssetOf({}, 'USDC'),
           amount: sub(free, a('101')),
           destination: account.owner,
           withdrawalKey: 'withdraw:preview-trader:1',

@@ -4,7 +4,6 @@ import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
 import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
 import { BookLadder, Button, HIDDEN_MASK, Menu, StateBlock, TradeTape, moveFocusByArrow, type MenuItemSpec } from '@intafaced/ui/lit';
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
-import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
@@ -85,6 +84,7 @@ import { newestPrintMs, refusalText, StatusBanner, StatusChip } from '../../../c
 import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
+import { clockTime, stamp } from '../../../../shared/time';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
 const NO_BARS: readonly never[] = [];
@@ -285,19 +285,7 @@ export function PerpsChart({
   });
   const { t: ct } = chartsCopy.useCopy();
   const entryStop = refusalText(data.stop, ct);
-  const statusTime = (ms: number) =>
-    dateTimeFormatter(
-      {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
-      },
-      language === 'en' ? 'en-GB' : language,
-    ).format(ms);
+  const statusTime = (ms: number) => stamp(ms, timeZone);
   const older = useOlderCandles({
     host,
     recent,
@@ -348,7 +336,7 @@ export function PerpsChart({
     `protections:${owner ?? ''}`,
     VENUE_POLL_MS,
   );
-  const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], layers.position, look, ft);
+  const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? null, layers.position, look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
@@ -961,18 +949,8 @@ export function BookColumn({
     rows.map((r) => r.amount),
     market.lotSize,
   );
-  const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
-  const asOf = (iso: string) => {
-    try {
-      const zone = zoneName(timeZone);
-      const at = new Date(iso);
-      const day = (d: Date) => dateTimeFormatter({ timeZone: zone, dateStyle: 'medium' }, 'en-GB').format(d);
-      const style = day(at) === day(new Date()) ? {} : ({ dateStyle: 'medium' } as const);
-      return dateTimeFormatter({ timeZone: zone, ...style, timeStyle: 'medium' }, 'en-GB').format(at);
-    } catch {
-      return iso;
-    }
-  };
+  const printTime = (iso: string) => clockTime(iso, timeZone, { seconds: true });
+  const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
   const ladder = book.data ? (
     <BookLadder
       {...withDepth(asks, bids)}
@@ -1249,16 +1227,7 @@ function SpotFigures({ market, last }: { market: VenueMarket; last: VenuePrint |
   const bookAt = useFreshAsOf(book.data);
   const bid = book.data?.value.bids[0];
   const ask = book.data?.value.asks[0];
-  const asOf = (iso: string) => {
-    try {
-      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
-        new Date(iso),
-      );
-      return timeZone === 'device' ? text : `${text} ${timeZone}`;
-    } catch {
-      return iso;
-    }
-  };
+  const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
   return (
     <dl className="pdc-figures" data-testid="venue-ticker">
       <div>

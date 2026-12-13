@@ -1,4 +1,4 @@
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { stamp } from '../../shared/time';
 
 export function grouped(value: string): string {
   return /^\d+$/.test(value) ? value.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : value;
@@ -35,8 +35,6 @@ export function limitText(value: string, unit: LimitUnit, words: LimitWords): st
   return words.bytes(value);
 }
 
-export function readTime(iso: string, locale: string, seconds = false): string {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return iso;
-  return dateTimeFormatter({ dateStyle: 'medium', timeStyle: seconds ? 'medium' : 'short' }, locale).format(at);
+export function readTime(iso: string, _locale: string, seconds = false): string {
+  return Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, undefined, Date.now(), seconds);
 }

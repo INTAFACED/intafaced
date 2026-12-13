@@ -1,11 +1,29 @@
 export { renderAppCss, APP_SCOPE } from './tokens.js';
+export { BrandBar, BrandIris, BrandLockup, BrandMark, BrandWordmark } from '../brand/brand.js';
+export { HIDDEN_MASK } from '../lit/components/hero-figure.js';
+export { encodeQr } from '../lit/components/qr-encode.js';
+export { DateOrInput } from '../lit/components/date-input.js';
+export type { Refusal, RefusalVariant } from '../lit/contracts.js';
+export type { NotConnectedCode } from '../lit/templates/service-off.js';
 export { scaled, grouped, amountText, typeKey, type PadKey } from './amount.js';
 export { walk } from './walk.js';
 export { Icon, type IconName } from './components/icon.js';
-export { Shell, TestBar, Palette, type AppTab, type ShellLinks, type PaletteItem } from './components/shell.js';
+export { PersonMark } from './components/person-mark.js';
+export { FileChip, FileKey, SheetWord } from './components/file-parts.js';
+export {
+  Shell,
+  TabBar,
+  TestBar,
+  Palette,
+  SearchKey,
+  type AppTab,
+  type ShellLinks,
+  type PaletteItem,
+  type GuestLinks,
+} from './components/shell.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
-export { Key, type KeyProps } from './components/key.js';
+export { AreaKey, Key, type KeyProps } from './components/key.js';
 export { Door } from './components/door.js';
 export { ChipGroup } from './components/chip-group.js';
 export { QuickActions, type QuickAction } from './components/quick-actions.js';
@@ -16,17 +34,34 @@ export { Chart, type ChartData, type ChartPoint } from './components/chart.js';
 export { Sheet, MoveMoney, Receipt, RouteBox, Lines, type Place, type Line, type MoveKind } from './components/sheet.js';
 export { ArrivalCard, type ArrivalStage } from './components/arrival-card.js';
 export { MetalCard } from './components/metal-card.js';
+export { StudioHero, type StudioArtId } from './components/studio-hero.js';
+export { BentoGrid, BentoTile } from './components/bento.js';
 export { StatusWord, Tag } from './components/status-word.js';
 export { AppScope } from './components/scope.js';
-export { Grid, Col, PageHead, Lede, OnlyOn, type Span } from './components/layout.js';
+export { Grid, Col, PageHead, PhoneHead, Lede, OnlyOn, BackBesideSearch, type Span } from './components/layout.js';
 export { Note, Fail, Skel, Banner, EmptyPreview } from './components/note.js';
-export { PFoot, PanelKeys, PLine, PanelLink, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
-export { Field, Fields, FIELD_INPUT, TextField, TextAreaField, ChooseField, FileField } from './components/field.js';
-export { Switch, Tick, TickRow, Choice, Mark, Seg } from './components/controls.js';
-export { Pick, Filters, RemoveChip, DayLabel, ErrLine, Held, QrBox, Coin, PnlChart, type PnlPoint } from './components/money-parts.js';
+export { PFoot, PanelKeys, PLine, PanelLink, TextKey, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
+export { Field, Fields, FIELD_INPUT, TextField, CodeField, TextAreaField, UnitField, ChooseField, FileField } from './components/field.js';
+export { Switch, Tick, TickRow, Choice, ChoiceRow, Mark, Seg } from './components/controls.js';
+export {
+  Pick,
+  PickSelect,
+  Filters,
+  RemoveChip,
+  DayLabel,
+  ErrLine,
+  Held,
+  QrBox,
+  Coin,
+  CoinGhost,
+  PnlChart,
+  type PnlPoint,
+} from './components/money-parts.js';
+export { SearchBox, DayField, KeyedField, SmallIconKey, RowName, LinkKey } from './components/activity-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
-export { DeadEnd } from './components/wayin.js';
+export { DeadEnd, CardNote, ShortAddress, DoneSoFar, HelpSearch } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';
+export { PickRow, SwitchRow, FixedOn, EndRow } from './components/settings-rows.js';
 export { OptRow, Secret, Matrix, Unread, Origin, LevelHead, KeyRow, type MatrixCell } from './components/account.js';
 export {
   ToolsPage,
@@ -40,6 +75,8 @@ export {
   CodeBlock,
   Contents,
   TierProgress,
+  DayBars,
+  GainBars,
   CostLines,
   Example,
   StateCard,

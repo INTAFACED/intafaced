@@ -3,7 +3,7 @@ import { runJobs } from './run-jobs.mjs';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, reviewRan } from './review-marker.mjs';
-import { countCall } from './api-count.mjs';
+import { githubFetch } from './github-fetch.mjs';
 
 export const CONTEXT = 'judge';
 export const ISSUE_REPO = 'INTAFACED/project-state';
@@ -114,7 +114,7 @@ export const catchUpAhead = (jobs) =>
   !jobs.some((j) => j?.name === CATCH_UP_JOB && !['queued', 'waiting', 'pending', 'requested'].includes(j?.status));
 
 async function call(token, method, path, body) {
-  const res = await fetch(`https://api.github.com${path}`, {
+  const init = {
     method,
     headers: {
       authorization: `Bearer ${token}`,
@@ -123,9 +123,8 @@ async function call(token, method, path, body) {
       'content-type': 'application/json',
     },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(30_000),
-  });
-  countCall(res);
+  };
+  const res = await githubFetch(path, init, { timeoutMs: 30_000 });
   const text = await res.text();
   if ((res.status === 403 && !/already running/i.test(text)) || res.status === 429)
     throw new Error(`GitHub ${res.status} on ${method} ${path}: stopping, not retrying`);

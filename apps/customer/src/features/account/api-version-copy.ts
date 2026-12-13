@@ -21,6 +21,8 @@ const messages = {
   colSince: 'Deprecated in',
   colRemoval: 'Removal date',
   removalNotSet: 'removal date not set',
+  developers: 'Developers',
+  developersWhat: 'API guide and the permission table',
   deprecationsNote: 'API responses flag deprecated fields automatically so you know when to update your integration.',
   'refused.version.unknown': 'That is not a published API version. Nothing changed.',
   'refused.identity.api_version_session_only': 'An API key cannot change the API version. Sign in on a device. Nothing changed.',
@@ -28,6 +30,8 @@ const messages = {
 
 export const apiVersionCopy = defineCopy('account.api-version', messages, {
   es: {
+    developers: 'Desarrolladores',
+    developersWhat: 'Guía de la API y tabla de permisos',
     title: 'Versión de la API',
     intro:
       'Elige la versión de la API que usan tus claves cuando un programa no solicita una versión concreta. Si no hay ninguna definida, las llamadas se rechazan en lugar de cambiar automáticamente a una versión más reciente.',
@@ -55,6 +59,8 @@ export const apiVersionCopy = defineCopy('account.api-version', messages, {
       'Una clave de API no puede cambiar la versión de la API. Inicia sesión en un dispositivo. No cambió nada.',
   },
   fr: {
+    developers: 'Développeurs',
+    developersWhat: 'Guide de l’API et tableau des permissions',
     title: 'Version de l’API',
     intro:
       'Choisissez la version d’API utilisée par vos clés lorsqu’un programme ne demande pas de version précise. Si aucune n’est définie, les appels sont refusés plutôt que de passer automatiquement à une version plus récente.',

@@ -1,20 +1,9 @@
 import { Button, Field } from '@intafaced/ui/lit';
-import type { StepUpBegin } from '../../account';
-import { useStepUpConfirm, type StepUpWords } from '../StepUpConfirm';
+import { useStepUpConfirm, type StepUpPartProps } from '../StepUpConfirm';
 import { withdrawStepUpCopy } from '../withdraw-step-up-copy';
 import { Loading } from './parts';
 
-export function StepUpInline({
-  request,
-  words,
-  disabled,
-  onApproved,
-}: {
-  request: () => StepUpBegin;
-  words: StepUpWords;
-  disabled: boolean;
-  onApproved: (stepUpApprovalId: string | null) => void;
-}) {
+export function StepUpInline({ request, words, disabled, onApproved }: StepUpPartProps) {
   const { t } = withdrawStepUpCopy.useCopy();
   const { factors: status, code, setCode, busy, problem, confirm, withCode } = useStepUpConfirm({ request, words, disabled, onApproved });
   if (status.status === 'loading') return <Loading label={t('checking')} />;
@@ -23,12 +12,7 @@ export function StepUpInline({
     <section aria-label={t('title')} data-testid="step-up-confirm">
       <h3>{t('title')}</h3>
       {none ? (
-        <>
-          <p className="lt-hint">{words.noFactor}</p>
-          <Button tone="primary" disabled={disabled} onClick={() => onApproved(null)}>
-            {words.sendWithout}
-          </Button>
-        </>
+        <p className="lt-hint">{words.noFactor}</p>
       ) : (
         <>
           <p className="lt-hint">{words.why}</p>

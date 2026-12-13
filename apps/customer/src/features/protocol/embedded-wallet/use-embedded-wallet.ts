@@ -5,6 +5,7 @@ import {
   type EmbeddedWalletPasskey,
   type ProtocolEmbeddedWalletProvider,
   type ProtocolEmbeddedWalletRecord,
+  type ProtocolEmbeddedWalletStatus,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import type { ApiResult } from '../../../shared/api';
 import { useTimeout } from '../../../shared/outside';
@@ -95,7 +96,7 @@ export function useEmbeddedWallet() {
   const { api, userId } = useSession();
   const embedded = useMemo(() => createEmbeddedWalletApi(api), [api]);
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
-  const status = useResource(
+  const status = useResource<ProtocolEmbeddedWalletStatus>(
     (signal) =>
       userId
         ? embedded.status(signal)
@@ -120,7 +121,7 @@ export function useEmbeddedWallet() {
   const read = status.resource.status === 'ready' ? status.resource.data : null;
   const provider = made?.provider ?? read?.provider ?? null;
   const wallet = made?.wallet ?? read?.wallet ?? null;
-  const client = wallet && provider?.id !== wallet.provider ? null : embeddedWalletClient(provider, wallet);
+  const client = wallet && provider?.id !== wallet.provider ? null : embeddedWalletClient(provider, wallet, embedded.read);
   const listed = connections.resource.status === 'ready' ? connections.resource.data.connections : [];
   const fromServer = wallet ? listed.find((c) => c.address.toLowerCase() === wallet.address.toLowerCase()) : undefined;
   const connection = opened && wallet && opened.address === wallet.address ? opened : (fromServer ?? null);

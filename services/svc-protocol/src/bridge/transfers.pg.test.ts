@@ -10,7 +10,9 @@ import { bridgeIntentId } from './transfers.js';
 
 const URL = process.env.TEST_DATABASE_URL;
 const here = dirname(fileURLToPath(import.meta.url));
-const migration = join(here, '..', '..', 'drizzle', '20261121120000_protocol_bridge_transfers.sql');
+const migrations = ['20261121120000_protocol_bridge_transfers.sql', '20261212120000_protocol_bridge_transfers_left.sql'].map((file) =>
+  join(here, '..', '..', 'drizzle', file),
+);
 const available = URL ? await postgresAvailable(URL) : false;
 const db = URL && available ? createDb({ url: URL, schema: 'protocol', max: 4 }, {}) : null;
 const sql: Sql | null = db?.sql ?? null;
@@ -47,7 +49,7 @@ if (!sql) {
     beforeAll(async () => {
       await assertTestDatabase(sql!, 'svc-protocol transfers.pg.test');
       await sql!`CREATE SCHEMA IF NOT EXISTS protocol`;
-      await sql!.unsafe(readFileSync(migration, 'utf8'));
+      for (const migration of migrations) await sql!.unsafe(readFileSync(migration, 'utf8'));
       await cleanup();
     });
     afterAll(async () => {
@@ -92,6 +94,18 @@ if (!sql) {
       expect(await store.countWaiting(C)).toBe(CAP);
       expect(await store.insert(row(C, 'bridge-pg-fill-0'), CAP)).toMatchObject({ key: 'bridge-pg-fill-0' });
       expect(await store.insert(row(C, 'bridge-pg-tab-3'), CAP)).toBe('full');
+    });
+
+    // Catches: the migration's state or burn check refusing a left row, or the SQL waiting count still counting it
+    //; the in-memory store in the unit tests runs neither the table's checks nor the store's SQL.
+    it('frees a place once a transfer waiting for its burn is left, and a left row carries no burn until one arrives (#15346)', async () => {
+      const store = new PostgresBridgeTransferStore(sql!);
+      const [first] = (await store.list(C)).filter((r) => r.state === 'awaiting_burn');
+      expect(await store.advance(first!.id, 'awaiting_burn', { state: 'left', burnTx: null, attestation: null })).toBe(true);
+      expect(await store.countWaiting(C)).toBe(CAP - 1);
+      expect(await store.insert(row(C, 'bridge-pg-after-leave'), CAP)).toMatchObject({ state: 'awaiting_burn' });
+      expect(await store.advance(first!.id, 'left', { state: 'burn_submitted', burnTx: BURN, attestation: null })).toBe(true);
+      await expect(store.advance(first!.id, 'burn_submitted', { state: 'minted', burnTx: null, attestation: null })).rejects.toThrow();
     });
   });
 }

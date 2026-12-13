@@ -16,7 +16,7 @@ export function collateralPar(asset: string): string | null {
 const DAY_MS = 86_400_000;
 const ONE: Amount = SCALE;
 
-export type PartId = 'wallet' | 'venue' | 'partner';
+export type PartId = 'wallet' | 'venue' | 'partner' | 'moving';
 
 export interface VenueQuote {
   symbol: string;
@@ -74,7 +74,7 @@ export interface SourceRow {
   key?: string;
 }
 
-export type PartRead = { state: 'reading' } | { state: 'unread' } | { state: 'read'; asOf: string; rows: SourceRow[] };
+export type PartRead = { state: 'reading' } | { state: 'unread' } | { state: 'read'; asOf: string; rows: SourceRow[]; missing?: string[] };
 
 export interface PartInput {
   id: PartId;
@@ -96,6 +96,7 @@ export interface ValuedPart {
   state: PartRead['state'];
   asOf: string | null;
   rows: ValuedRow[];
+  missing: string[];
   valueUsd: string | null;
 }
 
@@ -205,7 +206,7 @@ export function standing(
   const heldByAsset = new Map<string, { asset: string; amount: Amount }>();
   const valued = parts.map((part): ValuedPart => {
     const base = { id: part.id, label: part.label, test: part.test ?? false, state: part.read.state };
-    if (part.read.state !== 'read') return { ...base, asOf: null, rows: [], valueUsd: null };
+    if (part.read.state !== 'read') return { ...base, asOf: null, rows: [], missing: [], valueUsd: null };
     const values: Amount[] = [];
     const rows = part.read.rows
       .filter((row) => !isZero(row.amount))
@@ -229,7 +230,13 @@ export function standing(
         return { ...row, priceUsd: formatAmount(resolved.priced.price), valueUsd: formatAmount(value), share: null };
       });
     priced.push(...values);
-    return { ...base, asOf: part.read.asOf, rows, valueUsd: values.length > 0 ? formatAmount(sum(values)) : null };
+    return {
+      ...base,
+      asOf: part.read.asOf,
+      rows,
+      missing: part.read.missing ?? [],
+      valueUsd: values.length > 0 ? formatAmount(sum(values)) : null,
+    };
   });
   const total = priced.length > 0 ? sum(priced) : null;
   if (total !== null && total > 0n)
@@ -336,8 +343,4 @@ export function standing(
     prices: published ? { source: published.source, asOf: published.asOf, test: published.test } : null,
     valuation,
   };
-}
-
-export function shownUsd(value: string): string {
-  return fixed(roundTo(parseAmount(value), CENT), 2);
 }

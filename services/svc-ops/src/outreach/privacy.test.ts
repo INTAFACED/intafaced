@@ -10,6 +10,7 @@ import { createOutreachRouter } from './router.js';
 import { OutreachNotificationWorker } from './notification-worker.js';
 import { OutreachNotificationError, type OutreachNotificationPort } from './notification-client.js';
 import { privacyReadLock, withPrivacySnapshot } from './privacy.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const founders: [string, string] = [randomUUID(), randomUUID()];
 const config = {
@@ -54,7 +55,7 @@ const beginInput = (preview: Awaited<ReturnType<OutreachCrm['privacy']['preview'
 const fixture = () => {
   const receipts = new Map<string, NonNullable<Awaited<ReturnType<OutreachNotificationPort['eraseSubmission']>>>>();
   const eraseSubmission = vi.fn<OutreachNotificationPort['eraseSubmission']>(async (input) => {
-    const receipt = receipts.get(input.requestId) ?? { ...input, erasedCount: 1, erasedAt: new Date().toISOString() };
+    const receipt = receipts.get(input.requestId) ?? { ...input, erasedCount: 1, erasedAt: new Date(TEST_NOW_MS).toISOString() };
     receipts.set(input.requestId, receipt);
     return receipt;
   });
@@ -146,7 +147,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
     notify.eraseSubmission.mockImplementationOnce(async (input) => {
       enter();
       await held;
-      return { ...input, erasedCount: 1, erasedAt: new Date().toISOString() };
+      return { ...input, erasedCount: 1, erasedAt: new Date(TEST_NOW_MS).toISOString() };
     });
     const erasing = crm.privacy.advance(
       { requestId: randomUUID(), intentId: intent.intentId, expectedRevision: intent.revision },
@@ -310,7 +311,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
     );
     const request = { requestId: randomUUID(), intentId: pending.intentId, expectedRevision: 1 };
     notify.eraseSubmission.mockImplementationOnce(async (input) => {
-      notify.receipts.set(input.requestId, { ...input, erasedCount: 1, erasedAt: new Date().toISOString() });
+      notify.receipts.set(input.requestId, { ...input, erasedCount: 1, erasedAt: new Date(TEST_NOW_MS).toISOString() });
       return null;
     });
     const unknown = await crm.privacy.advance(request, founders[0]);
@@ -354,7 +355,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
       requestId: randomUUID(),
       submissionId: a.receipt.submissionId,
       erasedCount: 1,
-      erasedAt: new Date().toISOString(),
+      erasedAt: new Date(TEST_NOW_MS).toISOString(),
     });
     expect((await crm.privacy.advance(request, founders[0])).code).toBe('ops.crm.notification_erasure_unknown');
     notify.eraseSubmission.mockRejectedValueOnce(new OutreachNotificationError('guest.delivery_in_progress'));
@@ -540,7 +541,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
         scopes: ['ops:read', 'ops:write'],
         tier: 'full',
         mfa: true,
-        expiresAt: new Date(Date.now() + 60000),
+        expiresAt: new Date(TEST_NOW_MS + 60000),
       },
       service: null,
       region: 'ID',

@@ -10,10 +10,6 @@ const world = vi.hoisted(() => ({
   marks: [] as { sampledAt: string; price: string }[],
   markDown: false,
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../session/session', () => {
   const api = {
     query: () => new Promise(() => {}),

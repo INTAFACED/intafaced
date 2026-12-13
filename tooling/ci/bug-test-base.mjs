@@ -430,7 +430,7 @@ async function which() {
   const named = bugCandidates({ body: pr.body, headRef: pr.head?.ref });
   let linked = [];
   try {
-    const res = await githubFetch('https://api.github.com/graphql', {
+    const res = await githubFetch('/graphql', {
       method: 'POST',
       headers,
       body: JSON.stringify({ query: linkQuery(repo, pr.number, named) }),
@@ -442,9 +442,7 @@ async function which() {
   } catch (e) {
     console.log(`::warning::could not read the issues GitHub links to this pull request (${e.message}); its body and branch decide`);
   }
-  const bugs = await bugsOf([...new Set([...named, ...linked])], (n) =>
-    githubFetch(`https://api.github.com/repos/${repo}/issues/${n}`, { headers }),
-  );
+  const bugs = await bugsOf([...new Set([...named, ...linked])], (n) => githubFetch(`/repos/${repo}/issues/${n}`, { headers }));
   const out = whichOutputs(bugs);
   if (out.refusal) {
     console.log(`::error::${out.refusal}`);
@@ -514,7 +512,7 @@ async function merged(prNumber, issueNumber) {
   const main = process.env.DEFAULT_BRANCH || 'main';
   const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
   const get = async (path) => {
-    const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, { headers });
+    const res = await githubFetch(`/repos/${repo}/${path}`, { headers });
     if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
     return res.json();
   };
@@ -532,7 +530,7 @@ async function merged(prNumber, issueNumber) {
   const closed = (await all(`issues/${issueNumber}/events`)).filter((e) => e.event === 'closed').at(-1);
   let link = {};
   try {
-    const res = await githubFetch('https://api.github.com/graphql', {
+    const res = await githubFetch('/graphql', {
       method: 'POST',
       headers,
       body: JSON.stringify({ query: closerQuery(repo, issueNumber) }),
@@ -587,7 +585,7 @@ async function foundSetup(prNumber, issueNumber, named) {
   const main = process.env.DEFAULT_BRANCH || 'main';
   const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
   const get = async (path) => {
-    const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, { headers });
+    const res = await githubFetch(`/repos/${repo}/${path}`, { headers });
     if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
     return res.json();
   };

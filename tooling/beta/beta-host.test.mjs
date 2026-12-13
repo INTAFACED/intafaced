@@ -733,9 +733,21 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
   assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'turnkey');
   assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_TEST_URL, 'http://127.0.0.1:14561', 'the TEST provider keeps serving its wallets');
   assert.equal(beta.PROTOCOL_PAID_SIGNATURES_PER_MONTH, '400');
+  assert.equal(beta.PROTOCOL_WALLET_NODE_URLS, undefined, 'no node without the live test network');
+  const live = protocolEnv({
+    LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey',
+    LOCAL_STACK_USER_VENUE: 'hl-testnet',
+    LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
+  });
+  assert.deepEqual(
+    JSON.parse(live.PROTOCOL_WALLET_NODE_URLS),
+    { 421614: HL_TESTNET_WALLET_NODE.url },
+    "#15498: a wallet made at the owner's provider reads the venue network's node the TEST provider reads",
+  );
   const journey = protocolEnv({});
   assert.equal(journey.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test', 'a journey stack stays on the TEST provider');
   assert.equal(journey.PROTOCOL_PAID_SIGNATURES_PER_MONTH, undefined);
+  assert.equal(journey.PROTOCOL_WALLET_NODE_URLS, undefined);
   const sha = 'a'.repeat(40);
   assert.match(statusLine({ state: 'up', sha, walletProvider: 'test' }), /new wallets at the TEST provider; invites refused/);
   assert.match(statusLine({ state: 'up', sha, walletProvider: 'turnkey' }), /new wallets at the owner's wallet provider/);

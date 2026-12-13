@@ -63,6 +63,9 @@ export const RISK_WITHHELD = 'risk.withheld';
 const RISK_REVOKED = 'risk.revoked';
 export const THRESHOLD_UNSET = 'campaigns.risk_threshold_unset';
 
+const inlineSchema1 = z.object({ reward_key: z.string(), campaign_id: z.string(), state: z.string() }).array();
+const inlineSchema2 = z.object({ amount: z.string(), state: z.string(), reason: z.string().nullable() }).array();
+
 export class RiskService implements RewardGate {
   private readonly sql: Sql;
   private readonly ledger: CampaignsLedger | null;
@@ -331,16 +334,13 @@ export class RiskService implements RewardGate {
         SELECT reward_key, campaign_id, state
         FROM campaigns.reward_intents WHERE reward_key = ${rewardKey} FOR UPDATE`,
       decide: async (rows, tx) => {
-        const [row] = z.object({ reward_key: z.string(), campaign_id: z.string(), state: z.string() }).array().parse(rows);
+        const [row] = inlineSchema1.parse(rows);
         if (!row || row.state !== 'reclaiming') return;
-        const [reclaim] = z
-          .object({ amount: z.string(), state: z.string(), reason: z.string().nullable() })
-          .array()
-          .parse(
-            await tx`
+        const [reclaim] = inlineSchema2.parse(
+          await tx`
               SELECT amount::text AS amount, state, reason
               FROM campaigns.risk_reclaims WHERE reward_key = ${rewardKey} FOR UPDATE`,
-          );
+        );
         if (!reclaim || reclaim.state === 'posted') return;
         let txId: string;
         try {

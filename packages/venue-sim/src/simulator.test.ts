@@ -3,6 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { add, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
+  withdrawalAssetOf,
   VenueRefusalError,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
@@ -278,7 +279,7 @@ describe('TEST venue simulator: J-cex-spot-01 at the venue', () => {
     w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:t:12');
     const { prepared, outcome } = await w.run(w.wallet, w.trader, {
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: w.wallet.address,
       withdrawalKey: 'withdraw:t:12',
@@ -295,7 +296,7 @@ describe('TEST venue simulator: J-cex-spot-01 at the venue', () => {
     w.sim.switches.withdrawalFee = { known: false };
     const second = await w.run(w.wallet, w.trader, {
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: w.wallet.address,
       withdrawalKey: 'withdraw:t:12b',
@@ -311,7 +312,7 @@ describe('TEST venue simulator: J-cex-spot-01 at the venue', () => {
       await refusal(
         w.sim.prepare(sub, w.wallet.signer, {
           kind: 'withdraw',
-          asset: 'USDC',
+          asset: withdrawalAssetOf({}, 'USDC'),
           amount: a('10'),
           destination: w.wallet.address,
           withdrawalKey: 'withdraw:t:sub',
@@ -325,7 +326,7 @@ describe('TEST venue simulator: J-cex-spot-01 at the venue', () => {
     w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:t:13');
     const prepared = await w.sim.prepare(w.trader, w.wallet.signer, {
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: w.wallet.address,
       withdrawalKey: 'withdraw:t:13',

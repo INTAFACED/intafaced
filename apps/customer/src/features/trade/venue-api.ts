@@ -59,6 +59,8 @@ import {
   marketVenuesSchema,
   routePreviewSchema,
   type VenueOutcome,
+  type VenueWithdrawalAsset,
+  type VenueSubAccountAsset,
   preparedAnswerSchema,
   type PreparedAnswer,
   submitAnswerSchema,
@@ -154,13 +156,13 @@ export type VenueIntent =
   | { kind: 'schedule_cancel'; timeoutSec: number; time: null }
   | { kind: 'update_leverage'; symbol: string; leverageBps: number; marginMode: VenueMarginMode }
   | { kind: 'approve_builder_fee'; builder: string; maxFeeBps: string }
-  | { kind: 'withdraw'; asset: string; amount: string; destination: string; withdrawalKey: string }
+  | { kind: 'withdraw'; asset: VenueWithdrawalAsset; amount: string; destination: string; withdrawalKey: string }
   | { kind: 'create_sub_account'; name: string; subAccountKey: string }
   | {
       kind: 'sub_account_transfer';
       subAccount: string;
       direction: 'into_sub_account' | 'out_of_sub_account';
-      asset: string;
+      asset: VenueSubAccountAsset;
       amount: string;
       moveKey: string;
     }
@@ -536,6 +538,7 @@ export function venueApi(api: ApiClient) {
       venueId?: string;
       signer?: { role: 'owner' | 'agent'; address: string };
       retryRefused?: boolean;
+      removesStop?: boolean;
       instant?: boolean;
     }) =>
       throughHeldReads(() =>
@@ -548,6 +551,7 @@ export function venueApi(api: ApiClient) {
           actionKey: input.actionKey ?? null,
           stepUpApprovalId: input.stepUpApprovalId ?? null,
           ...(input.retryRefused ? { retryRefused: true } : {}),
+          ...(input.removesStop ? { removesStop: true } : {}),
           ...(input.instant ? { instant: true } : {}),
         }),
       ),

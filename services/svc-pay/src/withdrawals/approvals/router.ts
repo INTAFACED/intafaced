@@ -1,7 +1,7 @@
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { router, scopedProcedure } from '@intafaced/contracts/trpc';
 import { z } from 'zod';
 import type { FounderAuthority } from '../../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import { toTrpcError } from '../../router.js';
 import {
   decideInputSchema,
@@ -21,14 +21,11 @@ import {
 } from '@intafaced/contracts/pay-withdrawal-approval-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../../record-refusal.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw toTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(toTrpcError);
+
+const inlineSchema1 = z.array(requestViewSchema);
 
 export function createWithdrawalApprovalRouter(service: WithdrawalApprovalService) {
   return router({
@@ -62,7 +59,7 @@ export function createWithdrawalApprovalRouter(service: WithdrawalApprovalServic
       ),
       listForTeam: scopedProcedure('trade:read', { module: 'ledger' })
         .input(listForTeamInputSchema)
-        .output(z.array(requestViewSchema))
+        .output(inlineSchema1)
         .query(({ ctx, input }) => wrap(() => service.listForTeam(ctx.principal.userId, input))),
     }),
   });
@@ -70,11 +67,7 @@ export function createWithdrawalApprovalRouter(service: WithdrawalApprovalServic
 
 export type WithdrawalApprovalMountDeps = { readonly service: WithdrawalApprovalService };
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+const inlineSchema2 = z.object({}).strict();
 
 export function createWithdrawalApprovalFounderRouter(deps: WithdrawalApprovalMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
@@ -88,7 +81,7 @@ export function createWithdrawalApprovalFounderRouter(deps: WithdrawalApprovalMo
       .output(policyViewSchema.nullable())
       .query(({ input }) => wrap(() => deps.service.policy(input.userId, input.assetId))),
     settleDue: founder
-      .input(z.object({}).strict())
+      .input(inlineSchema2)
       .output(settleResultSchema)
       .mutation(({ ctx }) => wrap(() => deps.service.settleDue(actorOf(ctx)))),
   });

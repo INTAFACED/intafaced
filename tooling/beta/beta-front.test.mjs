@@ -1457,3 +1457,46 @@ test("#14917: the browser's ResizeObserver loop notice is no crash of the app's 
     [[BEACON_PATH, 'error', 'Uncaught TypeError: boom (index.js:3:9)', '/trade/futures']],
   );
 });
+
+// Catches: an edit to the hold page's script that its CSP hash no longer allows, so the countdown and local time
+// silently never run in a browser; no type or lint reads a header against an inline script.
+test('while the beta updates, a page load gets the drawn hold page, read from the box, and its own CSP lets only its one script run (#15411)', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { createHash } = await import('node:crypto');
+  const { frontApp } = await import('./beta-front.mjs');
+  const dir = ownBetaDir();
+  const statusFile = path.join(dir, 'status.json');
+  fs.writeFileSync(statusFile, JSON.stringify({ state: 'updating', phase: 'going-live', since: '2026-12-12T06:35:00Z', took: 250 }));
+  const front = frontApp({ upstream: 1, dir, statusFile, cacheMs: 0 });
+  const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
+  try {
+    const { status, headers, body } = await new Promise((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, path: '/money', headers: { host: 'beta.intafaced.com', accept: 'text/html' } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+        })
+        .on('error', reject);
+    });
+    assert.equal(status, 503);
+    assert.match(body, /<h1 id="hold-title">Updating the beta<\/h1>/);
+    assert.match(body, /<li class="done">Built<\/li><li class="now" aria-current="step">Going live<\/li><li class="todo">Back<\/li>/);
+    assert.match(body, /<dt>Usually takes<\/dt><dd>About 4 minutes<\/dd>/);
+    assert.match(body, /<dt>Started<\/dt><dd><time datetime="2026-12-12T06:35:00.000Z" data-local>06:35 UTC<\/time><\/dd>/);
+    assert.match(body, /<svg class="lockup"/, "the app's own lockup, read from its file");
+    const scripts = [...body.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.equal(scripts.length, 1);
+    const allowed = `'sha256-${createHash('sha256').update(scripts[0]).digest('base64')}'`;
+    assert.match(String(headers['content-security-policy']), new RegExp(`script-src ${allowed.replace(/[+/]/g, '\\$&')};`));
+    assert.match(String(headers['content-security-policy']), /default-src 'none'/);
+    assert.match(body, /<body data-system="app">/, 'the mark every page of the app system carries');
+    const face = /@font-face\{font-family:'Manrope Variable';[^}]*url\(data:font\/woff2;base64,([A-Za-z0-9+/=]+)\)/.exec(body)?.[1] ?? '';
+    assert.equal(Buffer.from(face, 'base64').subarray(0, 4).toString('latin1'), 'wOF2', "the app's own typeface travels inside the page");
+    assert.match(String(headers['content-security-policy']), /font-src data:;/, 'and the page may use it');
+  } finally {
+    front.close();
+  }
+});

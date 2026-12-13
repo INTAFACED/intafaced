@@ -163,6 +163,28 @@ function makeParts(deps: MerchantOpsDeps) {
   return { need };
 }
 
+const inlineSchema1 = z.object({ disputeId: z.string().trim().min(1).max(200) });
+const inlineSchema2 = z.object({ reason: z.enum(DISPUTE_REASON_CATEGORIES) });
+const inlineSchema3 = z.object({ requestId: id, invoiceId: id });
+const inlineSchema4 = z.object({}).strict();
+const inlineSchema5 = z.object({ requireMfa: z.boolean(), expectedRevision: z.number().int().min(0) }).strict();
+const inlineSchema6 = z.object({}).strict();
+const inlineSchema7 = z.object({ role: z.string().trim().min(1).max(32) }).passthrough();
+const inlineSchema8 = z.object({}).strict();
+const inlineSchema9 = z.object({}).strict();
+const inlineSchema10 = z.object({ jobId: id });
+const inlineSchema11 = z.object({}).strict();
+const inlineSchema12 = z.object({ amount: z.string(), assetId: z.string() }).strict();
+const inlineSchema13 = z.object({}).strict();
+const inlineSchema14 = z
+  .object({
+    succeeded: z.boolean().optional(),
+    failed: z.boolean().optional(),
+    refunded: z.boolean().optional(),
+  })
+  .strict();
+const inlineSchema15 = z.object({ kind: z.enum(STATUS_EMAIL_KINDS) }).strict();
+
 export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
   const read = ownMerchantRead();
   const { need } = makeParts(deps);
@@ -191,13 +213,13 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           payRefusal,
         ),
         reviewDraft: read
-          .input(z.object({ disputeId: z.string().trim().min(1).max(200) }))
+          .input(inlineSchema1)
           .query(({ ctx, input }) =>
             wrapOps(async () =>
               new DisputeEvidenceDraft(need().sql, need().disputeStore).reviewDraft(await callerOf(ctx), input.disputeId),
             ),
           ),
-        guidance: read.input(z.object({ reason: z.enum(DISPUTE_REASON_CATEGORIES) })).query(({ ctx, input }) =>
+        guidance: read.input(inlineSchema2).query(({ ctx, input }) =>
           wrapOps(async () => {
             await callerOf(ctx);
             return disputeGuidance(input.reason);
@@ -258,7 +280,7 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           { refusalOf: payRefusal, checks: { teamMember } },
         ),
         duplicate: memberWrite
-          .input(z.object({ requestId: id, invoiceId: id }))
+          .input(inlineSchema3)
           .mutation(({ ctx, input }) => wrapOps(async () => need().invoices.duplicate(await callerOf(ctx), input))),
         void: mountRecord(
           PAY_MERCHANT_OPS_INVOICES_VOID,
@@ -301,9 +323,9 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
       }),
 
       security: router({
-        get: read.input(z.object({}).strict()).query(({ ctx }) => wrapOps(async () => need().security.get(await callerOf(ctx)))),
+        get: read.input(inlineSchema4).query(({ ctx }) => wrapOps(async () => need().security.get(await callerOf(ctx)))),
         setRequireMfa: memberWrite
-          .input(z.object({ requireMfa: z.boolean(), expectedRevision: z.number().int().min(0) }).strict())
+          .input(inlineSchema5)
           .mutation(({ ctx, input }) => wrapOps(async () => need().security.setRequireMfa(await callerOf(ctx), input))),
       }),
 
@@ -342,7 +364,7 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           ({ ctx, input }) => wrapOps(async () => need().team.remove(await callerOf(ctx), input)),
           { refusalOf: payRefusal, checks: { teamMember } },
         ),
-        leave: exit.input(z.object({}).strict()).mutation(({ ctx }) => wrapOps(async () => need().team.leave(await callerOf(ctx)))),
+        leave: exit.input(inlineSchema6).mutation(({ ctx }) => wrapOps(async () => need().team.leave(await callerOf(ctx)))),
         myInvitations: mountRecord(
           PAY_MERCHANT_OPS_TEAM_MY_INVITATIONS,
           ({ ctx }) => wrapOps(async () => need().team.myInvitations(ctx.principal.userId)),
@@ -378,7 +400,7 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
             }),
           payRefusal,
         ),
-        updateRole: read.input(z.object({ role: z.string().trim().min(1).max(32) }).passthrough()).mutation(({ ctx }) =>
+        updateRole: read.input(inlineSchema7).mutation(({ ctx }) =>
           wrapOps(async () => {
             await callerOf(ctx);
             return refuseBuiltInRoleEdit();
@@ -387,7 +409,7 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
       }),
 
       risk: router({
-        policy: read.input(z.object({}).strict()).query(({ ctx }) =>
+        policy: read.input(inlineSchema8).query(({ ctx }) =>
           wrapOps(async () => {
             await callerOf(ctx);
             return merchantRiskPolicy();
@@ -431,7 +453,7 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
             }),
           { refusalOf: payRefusal, checks: { teamMember } },
         ),
-        options: read.input(z.object({}).strict()).query(({ ctx }) => wrapOps(async () => reportOptions(await callerOf(ctx)))),
+        options: read.input(inlineSchema9).query(({ ctx }) => wrapOps(async () => reportOptions(await callerOf(ctx)))),
         list: mountRecord(
           PAY_MERCHANT_OPS_EXPORTS_LIST,
           ({ ctx, input }) => wrapOps(async () => need().exports.list(await callerOf(ctx), input)),
@@ -443,7 +465,7 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           { refusalOf: payRefusal, checks: { teamMember } },
         ),
         get: read
-          .input(z.object({ jobId: id }))
+          .input(inlineSchema10)
           .query(({ ctx, input }) => wrapOps(async () => need().exports.get(await callerOf(ctx), input.jobId))),
         download: mountRecord(
           PAY_MERCHANT_OPS_EXPORTS_DOWNLOAD,
@@ -579,43 +601,34 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
       }),
 
       receiptBranding: router({
-        get: read
-          .input(z.object({}).strict())
-          .query(({ ctx }) => wrapBranding(async () => need().branding.getForMerchant(await callerOf(ctx)))),
+        get: read.input(inlineSchema11).query(({ ctx }) => wrapBranding(async () => need().branding.getForMerchant(await callerOf(ctx)))),
         save: memberWrite
           .input(templateInput)
           .mutation(({ ctx, input }) => wrapBranding(async () => need().branding.saveForMerchant(await callerOf(ctx), input))),
         preview: read
-          .input(z.object({ amount: z.string(), assetId: z.string() }).strict())
+          .input(inlineSchema12)
           .query(({ ctx, input }) => wrapBranding(async () => need().branding.preview(await callerOf(ctx), input))),
       }),
       statusEmails: router({
-        get: read.input(z.object({}).strict()).query(({ ctx }) => wrapBranding(async () => need().branding.statusGet(await callerOf(ctx)))),
+        get: read.input(inlineSchema13).query(({ ctx }) => wrapBranding(async () => need().branding.statusGet(await callerOf(ctx)))),
         set: memberWrite
-          .input(
-            z
-              .object({
-                succeeded: z.boolean().optional(),
-                failed: z.boolean().optional(),
-                refunded: z.boolean().optional(),
-              })
-              .strict(),
-          )
+          .input(inlineSchema14)
           .mutation(({ ctx, input }) => wrapBranding(async () => need().branding.statusSet(await callerOf(ctx), input))),
         sendTest: memberWrite
-          .input(z.object({ kind: z.enum(STATUS_EMAIL_KINDS) }).strict())
+          .input(inlineSchema15)
           .mutation(({ ctx, input }) => wrapBranding(async () => need().branding.sendTest(await callerOf(ctx), input.kind))),
       }),
     }),
   });
 }
-export type MerchantOpsRouter = ReturnType<typeof createMerchantOpsRouter>;
 
 /**
  * External: The subtree mounted at `founderAdmin.ops` (see namespaces/founder-admin.ts).
  * tRPC cannot merge two routers that both define `founderAdmin`, so the notes
  * are handed to the founder-admin router to mount, not merged beside it.
  */
+const inlineSchema16 = z.object({}).strict();
+
 export function createFounderOpsRouter(deps: MerchantOpsDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const { need } = makeParts(deps);
@@ -643,7 +656,7 @@ export function createFounderOpsRouter(deps: MerchantOpsDeps) {
       ),
     }),
     receiptTemplate: router({
-      get: founder.input(z.object({}).strict()).query(() => wrapBranding(async () => need().branding.getOpsDefault())),
+      get: founder.input(inlineSchema16).query(() => wrapBranding(async () => need().branding.getOpsDefault())),
       save: founder
         .input(templateInput)
         .mutation(({ ctx, input }) => wrapBranding(async () => need().branding.saveOpsDefault(founderIdOf(ctx), input))),

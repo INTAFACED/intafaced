@@ -10,6 +10,8 @@ export {
   venueWithdrawalKey,
   withDomainTypes,
   withdrawalAfter,
+  WITHDRAWAL_FOLLOW_EVERY_MS,
+  WITHDRAWAL_FOLLOW_MS,
   type VenueDepositRoute,
   type VenueWithdrawal,
   type VenueWithdrawalTerms,
@@ -29,11 +31,13 @@ export { RepresentationPanel } from './wallet/RepresentationPanel';
 export { transferCalldata, nativeCurrency } from './wallet/transfer';
 export { usePolled } from './wallet/use-polled';
 export { parseReceipt, type ChainReceipt, type ReadReceipt } from './wallet/receipt';
-export { useWallet, waitMined, WalletProvider, type MinedOutcome, type SequenceResult } from './wallet/WalletProvider';
+export { estimateNetworkFee, gasToken, paidNetworkFee } from './embedded-wallet/venue-deposit';
+export { TestWalletProvider, useWallet, waitMined, WalletProvider, type MinedOutcome, type SequenceResult } from './wallet/WalletProvider';
 export { isFactoryUnset, toWei, utcTime } from './wallet/wallet-text';
 export { ConnectedUntil, YourWallet, type ConnectedWallet } from './embedded-wallet/YourWallet';
 export { EmbeddedWalletAnnouncer } from './embedded-wallet/EmbeddedWalletAnnouncer';
 export { useEmbeddedWalletAddress } from './embedded-wallet/use-embedded-wallet-address';
+export { useOwnerReader, type OwnerReader } from './embedded-wallet/use-owner-chain-read';
 export { EMBEDDED_WALLET_RDNS } from './embedded-wallet/embedded-provider';
 export { answerSessionKeyAsks, heldKey, type HeldKey, type KeyChannel } from './embedded-wallet/session-key-channel';
 export {
@@ -52,8 +56,9 @@ export type { SignResult } from './wallet/eip1193';
 export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
-export { PostQuantumLink } from './post-quantum/PostQuantumLink';
+export { createPostQuantumApi, createPqMoneyApi } from './post-quantum/post-quantum-api';
 export { PostQuantumRoom } from './post-quantum/loaders';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';
 export { useVenueDepositRoute, VenueDepositPanel } from './venue-wallet/VenueDepositPanel';
+export { readWalletFunds } from './embedded-wallet/venue-deposit';
 export { routeNetwork as depositNetworkName } from './venue-wallet/DepositTerms';

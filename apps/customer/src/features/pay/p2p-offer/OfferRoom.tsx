@@ -1,5 +1,4 @@
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
-import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { PayCopy, payCopy } from '../copy';
 import { P2PTabs } from '../p2p-tabs';
@@ -20,7 +19,6 @@ export function OfferRoom({
   mode: 'create' | 'edit';
   offerId: string | null;
 }) {
-  const { layoutMode } = usePreferences();
   const editNeedsPick = mode === 'edit' && !id.safeParse(offerId).success;
   return (
     <FlowTemplate
@@ -28,7 +26,6 @@ export function OfferRoom({
       description={payCopy.t('externalPaymentLedgerEscrowAndARecorded')}
       section={<P2PTabs current={undefined} />}
       state={{ kind: 'ready' }}
-      mode={layoutMode === 'pro' ? 'pro' : 'simple'}
       step={
         editNeedsPick ? (
           <OfferForm pay={pay} userId={userId} mode="edit" offerId={null} />

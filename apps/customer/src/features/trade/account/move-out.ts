@@ -1,4 +1,5 @@
 import { parseAmount, formatAmount } from '../../../shared/money';
+import type { VenueWithdrawalAsset } from '../venue-api';
 import { exactUnits, type ChainReceipt, type VenueWithdrawal } from '../../protocol';
 
 export function moveOutRefusal(asked: string | null, withdrawable: string | null): 'amount' | 'unreported' | 'above' | null {
@@ -9,7 +10,7 @@ export function moveOutRefusal(asked: string | null, withdrawable: string | null
   return units > parseAmount(withdrawable) ? 'above' : null;
 }
 
-export function moveOutWithdrawal(asset: string, amount: string, owner: string, withdrawalKey: string) {
+export function moveOutWithdrawal(asset: VenueWithdrawalAsset, amount: string, owner: string, withdrawalKey: string) {
   return {
     intent: { kind: 'withdraw' as const, asset, amount, destination: owner, withdrawalKey },
     stepUpFields: { withdrawalKey, owner, subAccount: '', asset, amount, destination: owner },

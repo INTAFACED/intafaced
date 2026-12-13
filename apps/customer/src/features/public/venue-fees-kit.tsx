@@ -12,9 +12,9 @@ export function FeesTestMark({ test }: { test: boolean }) {
   );
 }
 
-export function FeesVenueFrame({ mode, children }: { mode: Extract<VenueMode, { mode: 'on' }>; children: ReactNode }) {
-  const status = mode.status;
-  const chainId = status.available && status.chainId ? status.chainId : undefined;
+export function FeesVenueFrame({ mode, children }: { mode: VenueMode; children: ReactNode }) {
+  const status = mode.mode === 'on' ? mode.status : null;
+  const chainId = status?.available && status.chainId ? status.chainId : undefined;
   return (
     <WalletProvider chainId={chainId} scope="venue-desk">
       {children}

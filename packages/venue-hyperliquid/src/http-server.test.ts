@@ -110,6 +110,8 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
         confirmations: null,
         network: 'Arbitrum Sepolia',
         warning: null,
+        credits: 'sender',
+        arrivalSeconds: 60,
       });
     } finally {
       await new Promise((resolve) => server.close(resolve));
@@ -122,7 +124,7 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     const H2 = `0x${'cd'.repeat(32)}`;
     let ledger: unknown[] = [
       { time: NOW + 5, hash: H1, delta: { type: 'deposit', usdc: '60.0' } },
-      { time: NOW + 9, hash: '0x02', delta: { type: 'withdraw', usdc: '12.5', nonce: NOW, fee: '1' } },
+      { time: NOW + 9, hash: '0x02', delta: { type: 'withdraw', usdc: '12.5', nonce: NOW * 1000, fee: '1' } },
       { time: NOW + 20, hash: H2.toUpperCase().replace('0X', '0x'), delta: { type: 'deposit', usdc: '5.0' } },
       { time: NOW + 20, hash: H2, delta: { type: 'deposit', usdc: '40.0' } },
       { time: NOW + 30, hash: '0x03', delta: { type: 'accountClassTransfer', usdc: '450.0', toPerp: true } },
@@ -179,6 +181,53 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     expect(decodeVenueWire<{ value: unknown }>((await post(venue, '/deposits', { account: RECORDED_ORDER_ACCOUNT }))[1]).value).toEqual([]);
     ledger = [{ time: NOW, hash: '0x01', delta: { type: 'deposit', usdc: '1' } }];
     expect((await post(venue, '/deposits', { account: RECORDED_ORDER_ACCOUNT }))[0]).not.toBe(200);
+  });
+
+  // Catches: money another account sent on the venue missing from the account's credits, so the beta's welcome gift (a
+  // `send`, its shape read from the testnet) is never listed, or listed as a bridge deposit.
+  it('the arrivals read lists money another account sent to this one, and never a send out, a move between its own sides, or a transfer as a deposit', async () => {
+    const NOW = RECORDED_ORDER_NOW_MS;
+    const owner = RECORDED_ORDER_ACCOUNT.owner.toLowerCase();
+    const funder = `0x${'f1'.repeat(20)}`;
+    const hash = (n: number) => `0x${String(n).padStart(2, '0').repeat(32)}`;
+    const send = (user: string, destination: string, over: Record<string, unknown> = {}) => ({
+      type: 'send',
+      user,
+      destination,
+      sourceDex: 'spot',
+      destinationDex: '',
+      token: 'USDC',
+      amount: '25.0',
+      usdcValue: '25.0',
+      fee: '1.0',
+      nativeTokenFee: '0.0',
+      nonce: NOW,
+      feeToken: 'USDC',
+      ...over,
+    });
+    const ledger = [
+      { time: NOW + 1, hash: hash(1), delta: send(funder, owner.toUpperCase().replace('0X', '0x')) },
+      { time: NOW + 2, hash: hash(2), delta: { type: 'internalTransfer', usdc: '12.49', user: funder, destination: owner, fee: '0.0' } },
+      { time: NOW + 3, hash: hash(3), delta: { type: 'spotTransfer', token: 'PURR', amount: '3.0', user: funder, destination: owner } },
+      { time: NOW + 4, hash: hash(4), delta: send(funder, owner, { destinationDex: 'spot', amount: '4.0' }) },
+      { time: NOW + 5, hash: hash(5), delta: send(owner, funder) },
+      { time: NOW + 6, hash: hash(6), delta: send(owner, owner) },
+      { time: NOW + 7, hash: hash(7), delta: { type: 'deposit', usdc: '60.0' } },
+    ];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(NOW + 60_000),
+      fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(ledger) }),
+    });
+    const arrivals = (await venue.arrivals(RECORDED_ORDER_ACCOUNT)).value;
+    expect(arrivals.map((x) => [x.arrivalId, x.kind, x.asset, formatAmount(x.amount), x.arrivedAt.getTime()])).toEqual([
+      [`transfer:${hash(1)}`, 'transfer_in', PERP_COLLATERAL_ASSET, '25', NOW + 1],
+      [`transfer:${hash(2)}`, 'transfer_in', PERP_COLLATERAL_ASSET, '12.49', NOW + 2],
+      [`transfer:${hash(3)}`, 'transfer_in', 'PURR', '3', NOW + 3],
+      [`transfer:${hash(4)}`, 'transfer_in', 'USDC', '4', NOW + 4],
+      [`421614:${hash(7)}`, 'deposit', PERP_COLLATERAL_ASSET, '60', NOW + 7],
+    ]);
+    expect((await venue.deposits(RECORDED_ORDER_ACCOUNT)).value.map((d) => d.txHash)).toEqual([hash(7)]);
   });
 
   it('a read the adapter does not offer is a typed not_offered refusal; an unknown path 404; a body that is not an object 400', async () => {

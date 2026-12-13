@@ -23,16 +23,18 @@ export function Secret({ value, testId, action }: { value: string; testId?: stri
   );
 }
 
-export type MatrixCell = { on: boolean; locked?: boolean } | 'none';
+export type MatrixCell = { on: boolean; locked?: boolean } | 'none' | { off: string };
 
 export function Matrix({
   label,
+  rowHead,
   channels,
   rows,
   onChange,
 }: {
   label: string;
-  channels: readonly { id: string; label: string }[];
+  rowHead?: string;
+  channels: readonly { id: string; label: string; name?: string }[];
   rows: readonly { id: string; label: string; cells: Readonly<Record<string, MatrixCell>> }[];
   onChange: (row: string, channel: string, next: boolean) => void;
 }) {
@@ -40,11 +42,9 @@ export function Matrix({
     <table className="app-matrix" aria-label={label}>
       <thead>
         <tr>
-          <th scope="col">
-            <span className="app-sr">Category</span>
-          </th>
+          <th scope="col">{rowHead ?? <span className="app-sr">Category</span>}</th>
           {channels.map((c) => (
-            <th key={c.id} scope="col">
+            <th key={c.id} scope="col" aria-label={c.name}>
               {c.label}
             </th>
           ))}
@@ -56,11 +56,15 @@ export function Matrix({
             <th scope="row">{r.label}</th>
             {channels.map((c) => {
               const cell = r.cells[c.id] ?? 'none';
-              const name = `${r.label}, ${c.label}`;
+              const name = `${r.label}, ${c.name ?? c.label}`;
               return (
                 <td key={c.id}>
                   {cell === 'none' ? (
                     <span className="app-matrix__off">-</span>
+                  ) : 'off' in cell ? (
+                    <span className="app-matrix__off" role="img" aria-label={`${name}: ${cell.off}`}>
+                      ·
+                    </span>
                   ) : cell.locked ? (
                     <span className="app-matrix__lock" role="img" aria-label={`${name}: always on`}>
                       <Icon name="lock" small />

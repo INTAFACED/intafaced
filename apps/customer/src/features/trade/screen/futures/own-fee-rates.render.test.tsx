@@ -15,6 +15,8 @@ import { sizeFromRisk } from './risk-strip';
 import { str } from '../../../../data/decimal';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import { DeskViewProvider } from './desk-view';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,15 +32,6 @@ vi.mock('../../risk/daily-loss-source', async (original) => ({
   useDailyLoss: () => ({ status: 'empty' }),
   useCoolDown: () => ({ status: 'empty' }),
   useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    const read = (value: unknown) => ({ data: { asOf: ASOF, value }, failure: null, reload: vi.fn() });
-    if (key === 'venue-markets') return read(venue.markets);
-    if (key.startsWith('acct-tier:') && key.endsWith(OWNER)) return read({ account: { perpetual: venue.own } });
-    return { data: null, failure: null, reload: vi.fn() };
-  },
 }));
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -64,7 +57,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -110,16 +102,27 @@ function deskMarket(): VenueMarket {
   const mounted = root;
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
-        <VenueFuturesDesk
-          mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-          symbol="BTC-PERP"
-          frame={(p) => {
-            parts = p;
-            return null;
-          }}
-        />
-      </DeskViewProvider>,
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          const read = (value: unknown) => ({ data: { asOf: ASOF, value }, failure: null, reload: vi.fn() });
+          if (key === 'venue-markets') return read(venue.markets);
+          if (key.startsWith('acct-tier:') && key.endsWith(OWNER)) return read({ account: { perpetual: venue.own } });
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
+            <VenueFuturesDesk
+              mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+              symbol="BTC-PERP"
+              frame={(p) => {
+                parts = p;
+                return null;
+              }}
+            />
+          </DeskViewProvider>
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   return (parts as DeskParts | null)!.market;

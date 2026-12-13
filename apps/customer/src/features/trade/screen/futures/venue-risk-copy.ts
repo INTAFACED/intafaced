@@ -70,6 +70,8 @@ export const venueRiskCopy = defineCopy('trade.futures.venue.risk', {
   'Slippage cap unset': 'Not set — market opens are refused until a slippage cap is published. Use a limit order.',
   'Margin tier': 'Margin tier',
   'Margin tier value': 'Tier {tier}, maintenance {rate}%, max leverage {maxLeverage}x',
+  'Tier positions unread':
+    'Waiting for {venue} to answer with your positions: they decide this order’s margin tier. They are asked for again on their own. Nothing was sent.',
   'Tier confirm title': 'New margin tier',
   'Tier confirm heading': 'New margin tier: tier {tier}',
   'Tier confirm moves': 'This order moves your position from tier {from} into tier {tier}.',

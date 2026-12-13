@@ -18,6 +18,7 @@ import {
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-wallet-01, in the running app (docs/roadmap/journeys.json): I see what I hold and what I can actually withdraw.
 // One test per step, titled "J-wallet-01 #<n>", run in order by one verified TEST person with one TEST browser wallet.
@@ -149,7 +150,7 @@ async function openAssets(page, { via = null, fresh = true } = {}) {
   return { sources, owner };
 }
 
-/** The venue row on Assets for `asset`, once it shows exactly the venue's own free and locked figures. */
+/** The venue row on Assets for `asset`, once it shows exactly the venue's own free, locked and withdrawable figures. */
 async function venueRowAgrees(page, owner, asset) {
   const row = page.getByTestId('source-venue').locator(`tr[data-asset="${asset}"]`);
   let venue;
@@ -157,6 +158,8 @@ async function venueRowAgrees(page, owner, asset) {
     .poll(
       async () => {
         venue = await venueBalance(owner, asset);
+        const summary = (await venueRecord(owner, '/account-summary')).value;
+        const withdrawable = summary.asset === asset && summary.withdrawable !== undefined ? summary.withdrawable : venue.free;
         const cell = async (name) =>
           (
             await row
@@ -170,7 +173,7 @@ async function venueRowAgrees(page, owner, asset) {
           (await cell('free')) === shown(venue.free) &&
           (await cell('locked')) === shown(venue.locked) &&
           (await cell('total')) === shown(venue.total) &&
-          (await cell('withdrawable')) === shown(venue.free)
+          (await cell('withdrawable')) === shown(withdrawable)
         );
       },
       { timeout: 20_000 },
@@ -449,13 +452,10 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
       const shown = shownHolds.nth(i);
       await expect(shown).toHaveAttribute('data-release-at', h.releaseAt);
       await expect(shown).toHaveAttribute('data-amount', h.amount);
-      // The release time as the page writes every time: the day and month of the partner's own release time.
-      const day = await page.evaluate(
-        (at) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(at)),
-        h.releaseAt,
-      );
+      // The release time as the page writes every time: the partner's own release time.
+      const released = await shownStamp(page, h.releaseAt);
       await expect(shown).toHaveText(
-        new RegExp(`^${PARTNER_BANK}'s hold: ${h.amount} USDT from a ${label[h.paidBy]} purchase, released ${day}`),
+        new RegExp(`^${PARTNER_BANK}'s hold: ${h.amount} USDT from a ${label[h.paidBy]} purchase, released ${released}`),
       );
     }
     await expect(panel.getByTestId('partner-release')).toHaveCount(0);
@@ -514,7 +514,7 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
     for (const [i, h] of report.holds.entries()) {
       await expect(release.nth(i)).toHaveAttribute('data-amount', h.amount);
       await expect(release.nth(i)).toHaveText(
-        new RegExp(`^Released by ${PARTNER_BANK}: ${h.amount} USDT from a ${label[h.paidBy]} purchase, at \\d`),
+        new RegExp(`^Released by ${PARTNER_BANK}: ${h.amount} USDT from a ${label[h.paidBy]} purchase, at (?:Today|Yesterday|\\d)`),
       );
     }
     await expect(row.locator('[data-cell="withdrawable"]')).toHaveText('80 USDT');
@@ -619,16 +619,18 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   expect(deposits.assets.map((asset) => asset.assetId)).not.toContain(RETIRED);
   expect(row(RETIRED)).toMatchObject({ state: 'retired', allowedActions: [] });
 
-  // The page: from Assets, every listed row with its precision and networks, the retired one marked and linked to its history.
+  // The list: from Assets, Move money opens at Supported assets and networks, in place at /uc/assets (beta blueprint fold,
+  // issue 15059), with every listed row's precision and networks, the retired one marked and linked to its history.
   await signIn(page, who);
   await page.goto('/money');
   await page.mouse.move(0, 600);
   await page.getByRole('link', { name: 'Supported assets and networks', exact: true }).click();
   await expect(page).toHaveURL(/\/uc\/assets$/);
-  await expect(page.getByRole('heading', { name: 'Supported assets and networks', level: 1 })).toBeVisible();
-  const table = page.getByTestId('supported-assets');
+  const part = page.getByRole('dialog', { name: 'Supported assets and networks', exact: true });
+  await expect(part).toBeVisible();
+  const table = part.getByTestId('supported-assets');
   await expect(table.locator('tbody tr')).toHaveCount(listed.length);
-  const venueNetwork = page
+  const venueNetwork = part
     .getByTestId('deposit-terms')
     .locator('div', { has: page.locator('dt', { hasText: /^Network$/ }) })
     .locator('dd');
@@ -649,6 +651,8 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   await expect(retired.locator('[data-col="state"]')).toContainText('Retired');
   await expect(retired.locator('[data-col="state"]')).toContainText('What you hold and your history with it stay.');
   await expect(retired.locator('[data-col="actions"]')).toHaveText('Nothing new');
+  // The sheet scrolls inside itself: the picture shows the retired row the step names.
+  await retired.scrollIntoViewIfNeeded();
   await stepPicture();
   // Its history, from the place that holds it (the partner), never our ledger's: the partner's one line for the coin.
   await retired.getByRole('link', { name: `Your ${RETIRED} history`, exact: true }).click();

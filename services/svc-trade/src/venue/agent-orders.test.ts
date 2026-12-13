@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { type Principal } from '@intafaced/auth';
@@ -18,6 +18,14 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111e1';
@@ -30,7 +38,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const assistant = (kid: string, userId = USER) => ({ ...person, userId, sub: userId, kid }) as Principal;
 
@@ -157,13 +165,13 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       slippageCapBps: 50,
       closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     accountStore = new InMemoryAgentAccountStore();
     connections = new InMemoryAgentConnectionStore();
     keys = keyTable();
     freeze = new MemoryFreezeRead();
-    accounts = new AgentAccounts({ door, store: accountStore, stepUp, values, freeze, now: () => new Date() });
+    accounts = new AgentAccounts({ door, store: accountStore, stepUp, values, freeze, now: () => new Date(TEST_NOW_MS) });
     orders = new AgentOrders({
       door,
       accounts: accountStore,
@@ -172,7 +180,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       stepUp,
       values,
       freeze,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
   }
 
@@ -406,7 +414,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
         stepUp: { require: async () => ({}) as never },
         values: VALUES,
         freeze: null,
-        now: () => new Date(),
+        now: () => new Date(TEST_NOW_MS),
       });
       const e = await refusedAs(unwired.setCap(person, v.accountId, { cap: '150' }));
       expect([e.code, e.status]).toEqual(['trade.freeze_unavailable', 503]);
@@ -459,7 +467,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       stepUp,
       values: VALUES,
       freeze,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
 
     const afterRestart = await refusedAs(restarted.place(assistant(keyId), order2));
@@ -499,7 +507,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       stepUp,
       values: VALUES,
       freeze,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     const refused = await refusedAs(restarted.place(assistant(keyId), buy('cap-timeout-2', '0.0025', '60100')));
     expect([refused.code, refused.status]).toEqual(['agents.order_cap_exceeded', 422]);

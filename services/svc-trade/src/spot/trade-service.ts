@@ -114,6 +114,7 @@ import * as orderPlace from './trade-service/order-place.js';
 import * as orderChange from './trade-service/order-change.js';
 import * as fillFlow from './trade-service/fills.js';
 import * as holds from './trade-service/holds.js';
+import type { CancelEvidence } from './trade-service/hold-release.js';
 import * as fillBooking from './trade-service/fill-booking.js';
 import * as events from './trade-service/events.js';
 import * as reads from './trade-service/reads.js';
@@ -366,6 +367,7 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   installAlgoPlaceGrant: TradeService['installAlgoPlaceGrant'];
   requireMarket: TradeService['requireMarket'];
   assertOwnerOrderLimit: TradeService['assertOwnerOrderLimit'];
+  openOrdersCapFor: TradeService['openOrdersCapFor'];
   assertOpenOrdersCap: TradeService['assertOpenOrdersCap'];
   isPendingBracketExit: TradeService['isPendingBracketExit'];
   slippageCap: TradeService['slippageCap'];
@@ -1100,16 +1102,16 @@ export class TradeService {
     orderId: string,
     status: Extract<OrderStatus, 'cancelled' | 'expired'>,
     reason: string | null | undefined,
-    evidence: holds.CancelEvidence,
+    evidence: CancelEvidence,
   ): Promise<void>;
   protected async finalize(
     orderId: string,
     status: Extract<OrderStatus, 'cancelled' | 'filled' | 'expired' | 'rejected'>,
     reason?: string | null,
-    evidence?: holds.CancelEvidence,
+    evidence?: CancelEvidence,
   ): Promise<void> {
     if (status === 'cancelled' || status === 'expired')
-      return holds.finalize(this.internal, orderId, status, reason, evidence as holds.CancelEvidence);
+      return holds.finalize(this.internal, orderId, status, reason, evidence as CancelEvidence);
     return holds.finalize(this.internal, orderId, status, reason);
   }
 
@@ -1204,6 +1206,10 @@ export class TradeService {
     takerAccountId?: string;
   }): Promise<void> {
     return events.settleFillEvent(this.internal, input);
+  }
+
+  async refuseSeedOrder(orderId: string, reason: string): Promise<void> {
+    await this.finalize(orderId, 'rejected', reason);
   }
 
   async releaseOnCancelEvent(orderId: string, remainingQty: string, reason?: string): Promise<void> {
@@ -1434,17 +1440,24 @@ export class TradeService {
     return held(checkMaxOrder({ limits, quoteAsset: market.quoteAsset, price: reference, qty }));
   }
 
-  private async assertOpenOrdersCap(userId: string, clientOrderId: string): Promise<void> {
+  private async openOrdersCapFor(userId: string, clientOrderId: string): Promise<number | null> {
     const resolved = resolveOpenOrdersCap();
     if ('refusal' in resolved) throw new TradeError(resolved.refusal.message, resolved.refusal.code);
-    if (resolved.cap == null) return;
-    if (await this.isPendingBracketExit(userId, clientOrderId)) return;
-    const [row] = await this.sql<{ n: number }[]>`
+    if (resolved.cap == null || (await this.isPendingBracketExit(userId, clientOrderId))) return null;
+    return resolved.cap;
+  }
+
+  private async assertOpenOrdersCap(
+    db: Queryable,
+    { cap, userId, exceptOrderId }: { cap: number; userId: string; exceptOrderId?: string },
+  ): Promise<void> {
+    const [row] = await db<{ n: number }[]>`
       SELECT count(*)::int AS n FROM trade.orders o
         JOIN trade.markets m ON m.id = o.market_id
        WHERE o.user_id = ${userId} AND NOT m.paper AND o.status IN ('pending', 'open', 'recovery_required', 'hold_unknown')
+         AND o.id IS DISTINCT FROM ${exceptOrderId ?? null}::uuid
     `;
-    const refusal = checkMaxOpenOrders({ cap: resolved.cap, openCount: row?.n ?? 0 });
+    const refusal = checkMaxOpenOrders({ cap, openCount: row?.n ?? 0 });
     if (refusal) throw new TradeError(refusal.message, refusal.code as TradeErrorCode);
   }
 

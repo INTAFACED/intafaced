@@ -1,17 +1,31 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { StepUpCheckError, type StepUpCheck, type StepUpCheckRequest } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
+import {
+  withdrawalAssetOf,
+  VenueRefusalError,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type VenueIntent,
+} from '@intafaced/venue-contracts';
 import { creditDepositLogs, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue, readDepositRoute, readWalletReads } from './http-user-venue.js';
 import { listedTestStore, type MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111a1';
@@ -22,7 +36,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue door')));
@@ -92,7 +106,7 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
       builder: opts.builder === undefined ? BUILDER : opts.builder,
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: opts.now ?? (() => new Date()),
+      now: opts.now ?? (() => new Date(TEST_NOW_MS)),
       listings: new StoreVenueRoutingGate(opts.listings ?? listedTestStore(['BTC-USDC', 'BTC-PERP'])),
     });
     return { d, store, connects: () => connects };
@@ -131,7 +145,7 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
       builder: BUILDER,
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
     });
     const actionKey = `approve-builder:${USER}:council-r1`;
@@ -237,6 +251,8 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     confirmations: 3,
     network: 'TEST chain',
     warning: 'TEST: send only TEST USDC on TEST chain.',
+    credits: 'sender' as const,
+    arrivalSeconds: 60,
   };
   let server: http.Server;
   let sim: TestVenueSimulator;
@@ -255,7 +271,7 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       slippageCapBps: null,
       closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
 
   it('status names the venue’s deposit route: where the customer’s own wallet sends the token', async () => {
@@ -284,7 +300,7 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
         slippageCapBps: null,
         closeSlippageBps: 1000,
         listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-        now: () => new Date(),
+        now: () => new Date(TEST_NOW_MS),
       });
     expect(await withReads(named).status()).toMatchObject({ available: true, walletReads: named });
     expect(await withReads({ baseUrl: 'http://api.hyperliquid-testnet.xyz', perpDexs: [] }).status()).toMatchObject({ walletReads: null });
@@ -303,7 +319,13 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     const prepared = await d.prepare(principal, {
       owner,
       signer,
-      intent: { kind: 'withdraw', asset: 'USDC', amount: a('10'), destination: owner, withdrawalKey: `venue-withdraw:${owner}:route-1` },
+      intent: {
+        kind: 'withdraw',
+        asset: withdrawalAssetOf({}, 'USDC'),
+        amount: a('10'),
+        destination: owner,
+        withdrawalKey: `venue-withdraw:${owner}:route-1`,
+      },
       stepUpApprovalId: 'approval-1',
     });
     const submitted = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
@@ -358,13 +380,23 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       address: ROUTE.address,
       asset: ROUTE.asset,
     };
-    expect(readDepositRoute(bare)).toEqual({ ...bare, minimum: null, confirmations: null, network: null, warning: null });
-    expect(readDepositRoute({ ...ROUTE, minimum: 5, confirmations: 0, network: ' ', warning: 7 })).toEqual({
+    expect(readDepositRoute(bare)).toEqual({
       ...bare,
       minimum: null,
       confirmations: null,
       network: null,
       warning: null,
+      arrivalSeconds: null,
+    });
+    expect(
+      readDepositRoute({ ...ROUTE, minimum: 5, confirmations: 0, network: ' ', warning: 7, arrivalSeconds: -1, credits: 'anyone' }),
+    ).toEqual({
+      ...bare,
+      minimum: null,
+      confirmations: null,
+      network: null,
+      warning: null,
+      arrivalSeconds: null,
     });
     expect(readDepositRoute(null)).toBeNull();
     expect(readDepositRoute({ ...ROUTE, address: 'nowhere' })).toBeNull();

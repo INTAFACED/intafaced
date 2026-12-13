@@ -40,7 +40,7 @@ export { BETA_SLOT };
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
 export const MAILBOX_PORT = 6290;
 const MAILBOX_LINK = `http://localhost:${MAILBOX_PORT}/`;
-const BANNER_MARK = 'TEST FUNDS';
+const BANNER_MARK = 'not real money';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 export function reservedHost(host) {
   if (/^(192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}$/.test(host)) return true;
@@ -112,6 +112,7 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_WS_MAX_CONNECTIONS: BETA_WS_SOCKETS,
     LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS: BETA_WS_SOCKETS,
     LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: BETA_VENUE_CONNECTION_TTL_SECONDS,
+    LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS: 'test',
   });
 const BETA_STACK_SETTINGS = betaStackSettings(BETA_PAID_SIGNATURES_PER_MONTH);
 export const BETA_CUSTODY = BETA_STACK_SETTINGS.LOCAL_STACK_CUSTODY_LAYER;
@@ -1037,10 +1038,20 @@ export async function round(paths = betaPaths(), io = {}) {
       paths.served,
       `${JSON.stringify({ good, refused, ...(held ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
     );
+  let underway = null;
   const end = (status) => {
     if (status.state === 'up') good = status.sha;
     record();
-    return finish(paths, { ...status, why, ...(refused ? { refused } : {}), ...(held ? { held } : {}), ...(kept ? { kept } : {}) });
+    const started = underway ? Date.parse(underway.since) : NaN;
+    const took = status.state === 'up' && Number.isFinite(started) ? Math.max(1, Math.round((now() - started) / 1000)) : prev.took;
+    return finish(paths, {
+      ...status,
+      why,
+      ...(refused ? { refused } : {}),
+      ...(held ? { held } : {}),
+      ...(kept ? { kept } : {}),
+      ...(Number.isFinite(took) ? { took } : {}),
+    });
   };
   const chain = anvil(paths);
   log(paths, chain.line);
@@ -1050,20 +1061,23 @@ export async function round(paths = betaPaths(), io = {}) {
   const before =
     !chain.fresh && !settingsNew && !otherCustody && step === 'launch' && prev.state === 'up' ? await readiedWith(BETA_LINK) : null;
   const warm = Boolean(before && (before.ok || before.answered));
-  const updating = (reason, from, to) =>
-    writeStatus(
-      paths,
-      {
-        state: 'updating',
-        reason,
-        sha: from,
-        target: to,
-        since: new Date(now()).toISOString(),
-        updatedAt: prev.updatedAt,
-        mainAt,
-      },
-      provider,
-    );
+  const updating = (reason, from, to) => {
+    underway = {
+      state: 'updating',
+      phase: 'building',
+      reason,
+      sha: from,
+      target: to,
+      since: new Date(now()).toISOString(),
+      updatedAt: prev.updatedAt,
+      mainAt,
+      ...(Number.isFinite(prev.took) ? { took: prev.took } : {}),
+    };
+    writeStatus(paths, underway, provider);
+  };
+  const goingLive = () => {
+    if (underway?.phase === 'building') writeStatus(paths, (underway = { ...underway, phase: 'going-live' }), provider);
+  };
   if (!warm)
     updating(
       step !== 'update' ? 'starting what is down' : held ? `going back to ${target.slice(0, 9)}` : `moving to main ${target.slice(0, 9)}`,
@@ -1083,6 +1097,7 @@ export async function round(paths = betaPaths(), io = {}) {
     const reaped = reapAnvil(paths);
     if (reaped?.line) log(paths, reaped.line);
     const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
+    goingLive();
     const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env });
     if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths, paidCeiling)}\n`);
     const check = await checkWith(paths.state, BETA_LINK);

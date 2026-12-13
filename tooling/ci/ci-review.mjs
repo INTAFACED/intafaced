@@ -18,14 +18,18 @@ import {
   JUDGE_BRIEF,
   JUDGE_SCHEMA,
 } from './test-judge.mjs';
-import { drawnImages, lookImages, waitForLook } from './look-pictures.mjs';
+import { lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
+import { gateFilesTouched } from '../scripts/gate-files.mjs';
+import { drawsRoom } from './review-marker.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
-import { isBudgetResponse, budgetLine, titleFor, afterReset } from './api-budget.mjs';
-import { countCall, fetchFailure } from './api-count.mjs';
+import { isBudgetResponse, budgetLine, runGh, titleFor } from './api-budget.mjs';
+import { fetchFailure } from './api-count.mjs';
+import { githubFetch } from './github-fetch.mjs';
 
 export const MAX_DIFF_BYTES = 400_000;
+export const FOLD_MIN_BYTES = 20_000;
 export const MAX_PARTS = 10;
 const SHA40 = /^[0-9a-f]{40}$/;
 
@@ -173,7 +177,7 @@ export function summarizeGenerated(diff, { readBlob = null } = {}) {
 const SCREEN_RECORDING = /^diff --git a\/(apps\/customer\/render-record\/[\w.-]+\.html) b\/\1\n/;
 
 export function foldRepeatedRecordings(diff) {
-  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) return diff;
+  if (Buffer.byteLength(diff) <= FOLD_MIN_BYTES) return diff;
   const shown = new Map();
   return diff
     .split(/^(?=diff --git )/m)
@@ -199,7 +203,7 @@ export function foldRepeatedRecordings(diff) {
 }
 
 export function summarizeDeleted(diff, readFile) {
-  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) return diff;
+  if (Buffer.byteLength(diff) <= FOLD_MIN_BYTES) return diff;
   return diff
     .split(/^(?=diff --git )/m)
     .map((part) => {
@@ -836,13 +840,84 @@ export function reviewSection({ brief, diff, pr, head, stepWords = false, note =
 }
 
 export const BRIEF_PATH = 'tooling/ci/ci-review/REVIEW.md';
+export const OWNER_DECISIONS_PATH = 'tooling/ci/ci-review/owner-decisions.json';
 const OWNER_SHINGLES = 'owner-shingles.json';
+const isBriefDiffHeader = (l) => l.endsWith(` b/${BRIEF_PATH}`) || l.endsWith(` b/${OWNER_DECISIONS_PATH}`);
+
+let cachedOwnerDecisions = null;
+export function loadOwnerDecisions() {
+  if (cachedOwnerDecisions) return cachedOwnerDecisions;
+  const p = new URL('./ci-review/owner-decisions.json', import.meta.url);
+  if (!existsSync(p)) return [];
+  cachedOwnerDecisions = JSON.parse(readFileSync(p, 'utf8')).entries ?? [];
+  return cachedOwnerDecisions;
+}
+
+export function relevantOwnerDecisions(diff, entries = loadOwnerDecisions()) {
+  if (!entries.length) return [];
+  const text = String(diff ?? '');
+  const paths = diffPaths(text);
+  const all = paths.includes(BRIEF_PATH) || paths.includes(OWNER_DECISIONS_PATH);
+  if (all) return entries.map((e) => e.text);
+  const hay = `${paths.join('\n')}\n${text}`;
+  return entries.filter((e) => new RegExp(e.match, 'im').test(hay)).map((e) => e.text);
+}
+
+const OWNER_DECISIONS_SLOT = '<!-- RELEVANT_OWNER_DECISIONS -->';
+
+export function composeBrief(briefText, diff, entries = loadOwnerDecisions()) {
+  if (!briefText.includes(OWNER_DECISIONS_SLOT)) return briefText;
+  const matched = relevantOwnerDecisions(diff, entries);
+  const block = matched.length ? matched.join('\n') : '';
+  return briefText.replace(OWNER_DECISIONS_SLOT, block).replace(/\n{3,}/g, '\n\n');
+}
+
+export const REVIEW_TIERS = {
+  skip: { name: 'skip', effort: null, maxTurns: 0, maxBudget: 0 },
+  'docs-only': { name: 'docs-only', effort: 'low', maxTurns: 8, maxBudget: 1 },
+  'test-signal': { name: 'test-signal', effort: 'low', maxTurns: 10, maxBudget: 1 },
+  'ui-room': { name: 'ui-room', effort: 'low', maxTurns: 18, maxBudget: 3 },
+  standard: { name: 'standard', effort: 'medium', maxTurns: 18, maxBudget: 2 },
+  deep: { name: 'deep', effort: 'medium', maxTurns: 40, maxBudget: 15 },
+};
+
+export const HIGH_RISK_PATH =
+  /^(?:packages\/(?:ledger-client|money-math|auth)\/|packages\/config\/src\/freeze-authority\.ts$|packages\/db\/src\/migrate\.ts$|services\/svc-(?:ledger|bank|pay|trade|identity|ops)\/|crates\/)/;
+export const SKIP_ONLY_PATH = /^apps\/customer\/render-record\/[^/]+\.html$/;
+const DOC_ONLY_PATH = /^(?:docs\/.*\.md$|[^/]+\.md$)/;
+const UNIT_TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
+
+export function deletedTestFile(diff) {
+  for (const sec of diffSections(String(diff ?? ''))) {
+    const path = sectionPath(sec);
+    if (!path) continue;
+    if ((UNIT_TEST_FILE.test(path) || judgedFile(path)) && /^deleted file mode /m.test(sec)) return true;
+  }
+  return false;
+}
+
+export function reviewTier({ files, diff = '', hasTests = false }) {
+  const list = [...new Set((files ?? []).filter(Boolean))];
+  if (list.length === 0) return REVIEW_TIERS.deep;
+  const gate = gateFilesTouched(list).length > 0;
+  const highRisk = list.some((f) => HIGH_RISK_PATH.test(f));
+  const delTest = deletedTestFile(diff);
+  const cited = citedOwnerItems(diff).length > 0 || citedRows(diff).length > 0;
+  const judged = list.some(judgedFile);
+  if (gate || highRisk || delTest || cited || hasTests || judged) return REVIEW_TIERS.deep;
+  const room = list.some(drawsRoom);
+  if (list.every((f) => SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS.skip;
+  if (!room && list.every((f) => DOC_ONLY_PATH.test(f) || SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS['docs-only'];
+  if (list.every((f) => UNIT_TEST_FILE.test(f))) return REVIEW_TIERS['test-signal'];
+  if (room) return REVIEW_TIERS['ui-room'];
+  return REVIEW_TIERS.standard;
+}
 
 export function citedOwnerItems(diff) {
   const items = new Set();
   let inBrief = false;
   for (const l of String(diff).split('\n')) {
-    if (l.startsWith('diff --git ')) inBrief = l.endsWith(` b/${BRIEF_PATH}`);
+    if (l.startsWith('diff --git ')) inBrief = isBriefDiffHeader(l);
     if (!inBrief || !l.startsWith('+') || l.startsWith('+++ ')) continue;
     for (const m of l.matchAll(/\bOWNER(?:\.md)?(?:\s+items?)?\s+(\d{1,4})\b/g)) items.add(Number(m[1]));
   }
@@ -854,7 +929,7 @@ export function citedRows(diff) {
   const pulls = new Set();
   let inBrief = false;
   for (const l of String(diff).split('\n')) {
-    if (l.startsWith('diff --git ')) inBrief = l.endsWith(` b/${BRIEF_PATH}`);
+    if (l.startsWith('diff --git ')) inBrief = isBriefDiffHeader(l);
     if (!l.startsWith('+') || l.startsWith('+++ ')) continue;
     if (inBrief) for (const m of l.matchAll(/\bproject-state row d(\d{1,4})\b/g)) rows.add(`d${Number(m[1])}`);
     for (const m of l.matchAll(/\bproject-state decision PR #(\d{1,6})\b/g)) pulls.add(`#${Number(m[1])}`);
@@ -1021,22 +1096,27 @@ export function eventPull(payload, repo) {
     userType: pr.user?.type,
     commits: pr.commits,
     ref: pr.head?.ref,
+    baseRef: pr.base?.ref,
     body: String(pr.body ?? ''),
   };
 }
 
+export async function reviewPull(payload, repo, get = getText) {
+  const pull = eventPull(payload, repo);
+  if (!pull) return null;
+  const r = await get(`/repos/${repo}/commits/${encodeURIComponent(pull.baseRef)}`, 'application/vnd.github.sha');
+  const tip = String(r.text ?? '')
+    .trim()
+    .toLowerCase();
+  if (r.status !== 200 || !SHA40.test(tip)) throw new Error(`could not read the tip of ${pull.baseRef}: HTTP ${r.status}`);
+  return { ...pull, eventBase: pull.base, base: tip };
+}
+
 async function getText(path, accept, token = process.env.GH_TOKEN) {
-  const ask = async () => {
-    const r = await fetch(`https://api.github.com${path}`, {
-      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-      signal: AbortSignal.timeout(60_000),
-    }).catch((e) => {
-      throw new Error(fetchFailure(path, e));
-    });
-    countCall(r);
-    return r;
-  };
-  const res = await afterReset(await ask(), ask);
+  const headers = { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' };
+  const res = await githubFetch(path, { headers }, { timeoutMs: 60_000 }).catch((e) => {
+    throw new Error(fetchFailure(path, e));
+  });
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(
@@ -1046,19 +1126,15 @@ async function getText(path, accept, token = process.env.GH_TOKEN) {
 }
 
 async function postGraphql(query, variables, token) {
-  const res = await fetch('https://api.github.com/graphql', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(60_000),
-  });
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const res = await githubFetch('/graphql', { method: 'POST', headers, body: JSON.stringify({ query, variables }) }, { timeoutMs: 60_000 });
   const text = await res.text();
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on GraphQL: stopping, not retrying`);
   return { status: res.status, text };
 }
 
-export const MAX_LOOK_IMAGES = 20;
-export const MAX_IMAGES_TOTAL_BYTES = 60_000_000;
+export const MAX_LOOK_IMAGES = 10;
+export const MAX_IMAGES_TOTAL_BYTES = 20_000_000;
 
 export function imageLabel({ path, side, commit, label }, i, n) {
   if (label) return `Image ${i + 1} of ${n}: ${label}`;
@@ -1111,7 +1187,7 @@ export async function indexHead(dir) {
 
 export const CARRY_HEADS = 5;
 
-export const CARRY_BRIEFS = ['tooling/ci/ci-review/REVIEW.md', 'tooling/ci/test-judge/JUDGE.md'];
+export const CARRY_BRIEFS = ['tooling/ci/ci-review/REVIEW.md', OWNER_DECISIONS_PATH, 'tooling/ci/test-judge/JUDGE.md'];
 
 export const everyFileIndexed = (diff) =>
   String(diff)
@@ -1174,7 +1250,10 @@ async function stillStands({ sha, h, briefsDate, baseAtOf }) {
   return Number.isFinite(baseAt) && baseAt <= h.first;
 }
 
-export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
+const CARRY_LINE = /^the (?:CI review|test part) FAILed on [0-9a-f]{40}, whose diff against main is byte for byte/;
+const judgedCode = (f) => !CARRY_LINE.test(f) && findingClass(f) !== 'unreviewable';
+
+export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt, failRead }) {
   if (!everyFileIndexed(diff)) return null;
   const read = await reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt });
   if (!read) return null;
@@ -1185,20 +1264,37 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
     if (!v) continue;
     const review = { state: v.review },
       tests = { state: v.tests };
-    if ((await diffOf(sha)) !== diff) continue;
+    const before = await diffOf(sha);
+    if (before !== diff) continue;
     const stands = await stillStands({ sha, h, briefsDate, baseAtOf });
     if (stands === undefined) return null;
     if (!stands) continue;
-    matched.push({ from: sha, review: review.state === 'pass' ? 'PASS' : 'FAIL', tests: tests.state === 'pass' ? 'PASS' : 'FAIL' });
+    const reads = review.state === 'pass' && tests.state === 'pass' ? null : typeof failRead === 'function' ? await failRead(sha, h) : null;
+    const hash = diffReadLine(before).split(' ').pop();
+    const judged = (r) =>
+      r === null || ((!r.read || r.read === hash) && (review.state === 'pass' || r.findings.length === 0 || r.findings.some(judgedCode)));
+    const read = reads?.length ? reads.find(judged) : null;
+    if (read === undefined) continue;
+    matched.push({
+      from: sha,
+      review: review.state === 'pass' ? 'PASS' : 'FAIL',
+      tests: tests.state === 'pass' ? 'PASS' : 'FAIL',
+      findings: review.state === 'pass' ? [] : (read?.findings ?? []),
+    });
   }
   if (matched.length === 0) return null;
   const failed = (part) => matched.find((m) => m[part] === 'FAIL');
   if (failed('review') && citedRows(diff).some((r) => r.startsWith('#'))) return null;
-  const from = (failed('review') ?? failed('tests') ?? matched[0]).from;
-  return { from, review: failed('review') ? 'FAIL' : 'PASS', tests: failed('tests') ? 'FAIL' : 'PASS' };
+  const { from, findings } = failed('review') ?? failed('tests') ?? matched[0];
+  return {
+    from,
+    review: failed('review') ? 'FAIL' : 'PASS',
+    tests: failed('tests') ? 'FAIL' : 'PASS',
+    ...(findings.length ? { findings } : {}),
+  };
 }
 
-export const NARROW_MIN_BYTES = 60_000;
+export const NARROW_MIN_BYTES = 8_000;
 export const NARROW_MAX_SHARE = 0.5;
 
 export async function narrowedReview({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
@@ -1235,8 +1331,15 @@ export function narrowNote({ from, carried }, bytes) {
   ].join('\n');
 }
 
+export const diffReadLine = (diff) => `ci-review read the diff: sha256 ${createHash('sha256').update(String(diff)).digest('hex')}`;
+
+export function failReadOf(log) {
+  const read = /ci-review read the diff: sha256 ([0-9a-f]{64})/.exec(String(log ?? ''))?.[1] ?? null;
+  return { read, findings: findingsInLog(log) };
+}
+
 export function writeCarried(dir, { head, carried }) {
-  const { from, review, tests } = carried;
+  const { from, review, tests, findings = [] } = carried;
   const said = (part, v) =>
     v === 'PASS'
       ? `note: carried: ${from}, whose diff against main is byte for byte this head's, passed the ${part}; the same patch is not reviewed again (ci-review.mjs carriedVerdict)`
@@ -1247,7 +1350,8 @@ export function writeCarried(dir, { head, carried }) {
   writeFileSync(join(t, 'head.txt'), head);
   writeFileSync(join(t, 'verdict.json'), JSON.stringify({ head, verdict: tests, lines: [], findings: [said('test part', tests)] }));
   writeFileSync(join(t, 'skip-judge'), '1');
-  writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: review, findings: [said('CI review', review)] }));
+  const why = review === 'FAIL' ? findings : [];
+  writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: review, findings: [said('CI review', review), ...why] }));
   writeFileSync(join(dir, 'skip-reviewer'), '1');
   return `carried from ${from}: review ${review}, test part ${tests}, without asking the reviewer`;
 }
@@ -1287,7 +1391,29 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     const seen = new Map();
     return (k) => (seen.has(k) ? seen.get(k) : (seen.set(k, f(k)), seen.get(k)));
   };
-  const io = { pull, diff, runs, attempts: once(attempts), diffOf: once(diffOf), baseAtOf: once(baseAtOf), briefsAt: once(briefsAt) };
+  const failRead = async (sha, h) => {
+    const failedIn = (job) =>
+      job?.name === 'CI review' &&
+      (job.steps ?? []).some((st) => ['Verdict', 'Test verdict'].includes(st?.name) && st?.conclusion === 'failure');
+    const reads = [];
+    for (const run of h.runs)
+      for (const jobs of await io.attempts(run))
+        for (const job of (jobs ?? []).filter(failedIn)) {
+          const r = await get(`/repos/${repo}/actions/jobs/${job.id}/logs`, 'application/vnd.github+json').catch(() => null);
+          reads.push(r?.status === 200 ? failReadOf(r.text) : null);
+        }
+    return reads;
+  };
+  const io = {
+    pull,
+    diff,
+    runs,
+    attempts: once(attempts),
+    diffOf: once(diffOf),
+    baseAtOf: once(baseAtOf),
+    briefsAt: once(briefsAt),
+    failRead,
+  };
   const carried = await carriedVerdict(io);
   return { carried, narrowed: carried ? null : await narrowedReview(io) };
 }
@@ -1310,7 +1436,7 @@ export async function writeReviewInputs(
   },
 ) {
   mkdirSync(dir, { recursive: true });
-  let reviewBrief = briefText;
+  let reviewBrief = composeBrief(briefText, diff);
   const cited = citedOwnerItems(diff);
   const citedRowIds = citedRows(diff);
   if ((cited.length > 0 || citedRowIds.length > 0) && !revertOf) {
@@ -1321,7 +1447,7 @@ export async function writeReviewInputs(
     const { text, ref, rows: readRows = new Map() } = await loadOwner(citedRowIds);
     const items = ownerItems(text, cited);
     const rows = new Map(citedRowIds.map((r) => [r, readRows.get(r) ?? null]));
-    reviewBrief = `${briefText.trim()}\n\n${ownerRecordSection({ items, ref, rows })}`;
+    reviewBrief = `${reviewBrief.trim()}\n\n${ownerRecordSection({ items, ref, rows })}`;
     const open = shingles([diff]);
     const own = [...shingles([...items.values(), ...rows.values()].filter((t) => t !== null))].filter((x) => !open.has(x));
     writeFileSync(join(dir, OWNER_SHINGLES), JSON.stringify(own));
@@ -1383,15 +1509,28 @@ export async function writeReviewInputs(
     writeFileSync(join(dir, 'input.jsonl'), streamInput(prompt, images));
     return `; ${images.filter((img) => img.data).length} image(s) attached`;
   };
-  if (existsSync(join(tests, 'prompt.txt'))) {
+  const hasTests = existsSync(join(tests, 'prompt.txt'));
+  const tier = reviewTier({ files: diffPaths(diff), diff, hasTests });
+  if (tier.name === 'skip') {
+    const why = `note: deterministic-skip: only render recordings changed (${diffPaths(diff).slice(0, 3).join(', ')}); covered by deterministic CI gates (ci-review.mjs reviewTier)`;
+    writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: 'PASS', findings: [why] }));
+    writeFileSync(join(dir, 'skip-reviewer'), '1');
+    return `deterministic-skip for #${pr} at ${head}: ${bytes} bytes; PASS without calling the reviewer`;
+  }
+  writeFileSync(join(dir, 'tier.txt'), tier.name);
+  writeFileSync(join(dir, 'effort.txt'), tier.effort);
+  writeFileSync(join(dir, 'max-turns.txt'), String(tier.maxTurns));
+  writeFileSync(join(dir, 'max-budget.txt'), String(tier.maxBudget));
+  const tierNote = ` [${tier.name}: ${tier.effort} ${tier.maxTurns}/$${tier.maxBudget}]`;
+  if (hasTests) {
     const said = withImages(readFileSync(join(tests, 'prompt.txt'), 'utf8'));
     writeFileSync(join(dir, 'schema.json'), JSON.stringify(COMBINED_SCHEMA));
     writeFileSync(join(dir, 'combined'), '1');
-    return `diff of #${pr} at ${head}: ${bytes} bytes${narrowed}${inParts}; one call for the review and the test part (${testsSaid})${said}`;
+    return `diff of #${pr} at ${head}: ${bytes} bytes${tierNote}${narrowed}${inParts}; one call for the review and the test part (${testsSaid})${said}`;
   }
   const said = withImages(buildPrompt({ brief: reviewBrief, diff: parts[0], pr, head, note: note(1) }));
   writeFileSync(join(dir, 'schema.json'), JSON.stringify(VERDICT_SCHEMA));
-  return `diff of #${pr} at ${head}: ${bytes} bytes${narrowed}${inParts}; test part ${testsSaid}${said}`;
+  return `diff of #${pr} at ${head}: ${bytes} bytes${tierNote}${narrowed}${inParts}; test part ${testsSaid}${said}`;
 }
 
 export function readableDiff(text, { base, head }) {
@@ -1451,11 +1590,13 @@ async function sourcesAsText(diff, pull, repo) {
 
 async function cmdDiff(dir) {
   const { GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH: path } = process.env;
-  const pull = eventPull(JSON.parse(readFileSync(path, 'utf8')), repo);
+  const pull = await reviewPull(JSON.parse(readFileSync(path, 'utf8')), repo);
   if (!pull) throw new Error('not a pull_request_target event with a base and head sha');
+  console.log(`base: ${pull.baseRef} at ${pull.base}${pull.base === pull.eventBase ? '' : ` (the event recorded ${pull.eventBase})`}`);
   if (!pull.inRepo) throw new Error('a pull request from a fork gets no CI review (the job never spends the review key on one)');
   const r = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}`, 'application/vnd.github.v3.diff');
   if (r.status !== 200) throw new Error(`could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status}`);
+  console.log(diffReadLine(r.text));
   readableDiff(r.text, pull);
   const diff = await sourcesAsText(r.text, pull, repo);
   const { carried, narrowed } = await readCarry({ repo, pull, diff }).catch((e) => {
@@ -1491,14 +1632,6 @@ async function cmdDiff(dir) {
       );
     return t;
   };
-  const readDrawing = async (path, optional = false) => {
-    const url = `https://api.github.com/repos/INTAFACED/project-state/contents/${path}`;
-    const headers = { accept: 'application/vnd.github.raw+json', authorization: `Bearer ${psToken("the owner's drawings")}` };
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
-    if (optional && res.status === 404) return null;
-    if (!res.ok) throw new Error(`could not read the drawing ${path}: HTTP ${res.status}`);
-    return Buffer.from(await res.arrayBuffer());
-  };
   let images = [];
   if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) {
     const dir2 = join(process.env.RUNNER_TEMP ?? dir, 'look-pictures');
@@ -1519,9 +1652,7 @@ async function cmdDiff(dir) {
         maxBytes: MAX_IMAGES_TOTAL_BYTES,
       });
       console.log(`look pictures: ${got2.why}`);
-      const drawn = await drawnImages(dir2, { head: pull.head, read: readDrawing, notes: pull.body });
-      console.log(`drawings: ${drawn.filter((i) => i.data).length / 2} view(s) beside the real room`);
-      images = [...got2.images, ...drawn];
+      images = got2.images;
     } else console.log(`look pictures: none (${look.why})`);
   }
   const loadWords = async () => readWordsApi(psToken('the step words'));
@@ -1590,7 +1721,7 @@ export function readVerdicts(dir) {
     all.push(...p.findings);
     cleared.push(...p.cleared);
   }
-  const hide = (list) => withheld(withheld(list, join(tests, 'shingles.json')), join(dir, OWNER_SHINGLES), "the owner's record");
+  const hide = (list) => withoutOwnerWords(withheld(list, join(tests, 'shingles.json')), join(dir, OWNER_SHINGLES));
   const findings = hide(all);
   writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict, findings, cleared: hide(cleared) }));
   const w = written();
@@ -1598,14 +1729,32 @@ export function readVerdicts(dir) {
   return w.ok ? { ok: true, why: `review ${verdict} (${a.why}${inParts})` } : w;
 }
 
-export function withheld(findings, shinglesPath, what = 'the step words') {
+export function withheld(findings, shinglesPath) {
   if (!existsSync(shinglesPath)) return findings;
   const set = new Set(JSON.parse(readFileSync(shinglesPath, 'utf8')));
   return findings.map((f) =>
     redact(f, set).startsWith('(reason withheld')
-      ? `${/^note:/i.test(f.trim()) ? 'note: ' : ''}(finding withheld: it repeated ${what})`
+      ? `${/^note:/i.test(f.trim()) ? 'note: ' : ''}(finding withheld: it repeated the step words)`
       : f,
   );
+}
+
+export function withoutOwnerWords(findings, shinglesPath, n = 5) {
+  if (!existsSync(shinglesPath)) return findings;
+  const set = new Set(JSON.parse(readFileSync(shinglesPath, 'utf8')));
+  return findings.map((f) => {
+    const at = [...f.matchAll(/[a-z0-9]+/gi)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
+    const w = at.map(({ from, to }) => f.slice(from, to).toLowerCase());
+    const runs = [];
+    for (let i = 0; i + n <= w.length; i++) {
+      if (!set.has(w.slice(i, i + n).join(' '))) continue;
+      const last = runs.at(-1);
+      const to = at[i + n - 1].to;
+      if (last && at[i].from <= last.to) last.to = to;
+      else runs.push({ from: at[i].from, to });
+    }
+    return runs.reduceRight((text, r) => `${text.slice(0, r.from)}[the owner's words, withheld]${text.slice(r.to)}`, f);
+  });
 }
 
 export async function failStreak({ runs, jobsOf, head, number, since, max = 30 }) {
@@ -1768,10 +1917,7 @@ async function cmdPremise(number, head) {
     try {
       return {
         status: 200,
-        text: execFileSync('gh', ['api', path.slice(1), '-H', `accept: ${accept}`, '--allow-escape-sequences'], {
-          encoding: 'utf8',
-          maxBuffer: 256 * 1024 * 1024,
-        }),
+        text: runGh(['api', path.slice(1), '-H', `accept: ${accept}`, '--allow-escape-sequences']),
       };
     } catch (e) {
       return { status: Number(/HTTP (\d{3})/.exec(String(e.stderr))?.[1] ?? 0), text: '' };

@@ -1,6 +1,6 @@
 // World: restart
 import { test, expect } from './journey.mjs';
-import { OWN_AGENT, UNBUILT, agentsRun, openAgents, openOwnAgent } from './agents.mjs';
+import { OWN_AGENT, UNBUILT, agentsRun, openAgents, openOwnAgent, agentPages } from './agents.mjs';
 import { signIn, signUp } from './desk.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -539,7 +539,7 @@ test(`${J} #7 publishes to a chosen surface, then edits and republishes: version
     await api(agents.account())
   ).post('/api/agents/trpc/own.limits.set', { id: agent.id, perCall: '0.5', perSession: '1', perPeriod: '5' });
   expect(limits.status, JSON.stringify(limits.body).slice(0, 300)).toBe(200);
-  const tabs = page.getByRole('group', { name: 'Agent pages' });
+  const tabs = await agentPages(page);
   const sessionPanel = main(page).getByRole('region', { name: 'Session' });
   await tabs.getByRole('button', { name: 'Limits', exact: true }).click();
   await sessionPanel.getByRole('button', { name: 'Open a session' }).click();
@@ -641,7 +641,8 @@ test(`${J} #8 shares the agent with a co-owner and deletes a spare draft: a grou
   expect(unconfirmed.status).toBe(400);
   expect(unconfirmed.body.error.message).toBe('agents.own.delete_unconfirmed');
   expect((await ownAgents()).map((row) => row.id)).toContain(spareId);
-  await openAgents(page, agents);
+  // The drawn home lists the agents; deleting a draft is in Sessions, under "Agents you made".
+  await openAgents(page, agents, 'Sessions');
   const spare = main(page).getByRole('row').filter({ hasText: SPARE });
   await spare.getByRole('button', { name: 'Delete draft' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Delete this draft?' });

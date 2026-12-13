@@ -23,6 +23,7 @@ const contact = (over: Partial<SupportContact> = {}): SupportContact => ({
   email: null,
   phone: null,
   chatHours: null,
+  replyTime: null,
   ...over,
 });
 afterEach(() => vi.unstubAllEnvs());

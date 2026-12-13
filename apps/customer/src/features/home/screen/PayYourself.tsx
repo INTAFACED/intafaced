@@ -1,5 +1,4 @@
 import { useId, useMemo, useState } from 'react';
-import { Info } from 'lucide-react';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
 import { useSession } from '../../session';
@@ -16,7 +15,7 @@ import {
   type VenueWithdrawal,
   type VenueWithdrawalTerms,
 } from '../../protocol';
-import type { VenueUp } from '../../trade';
+import { useVenueApi, type VenueUp } from '../../trade';
 import type { PartnerRead } from '../../money';
 import type { VenueRow, WalletRead } from '../../money';
 import { payYourselfCopy } from './pay-yourself-copy';
@@ -27,13 +26,14 @@ import {
   manualMoveKey,
   onItsWay,
   payRefusal,
-  sourceFigure,
-  spendableNow,
+  spendableFrom,
   venueFigures,
   type PayInCredit,
   type SourceFigure,
   type PayMove,
   type PayYourselfSummary,
+  type TrackedTimes,
+  trackedTimes,
 } from './pay-yourself';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
 import {
@@ -42,21 +42,32 @@ import {
   BANK_PAY_YOURSELF_SET_RULE,
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-import { localeDateTime, localeTime } from '@intafaced/i18n/display';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
+import { stamp } from '../../../shared/time';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from './clock';
 import { RefusalReference } from '../../../shared/refusal-reference';
+import { classifyRefusal, refusalCopy } from './deps';
+
+function VerifyAction({ code }: { code: string | undefined }) {
+  const action = code && classifyRefusal(code) === 'verify' ? refusalCopy(code).action : undefined;
+  return action ? <a href={action.href}>{action.label}</a> : null;
+}
 
 type T = ReturnType<typeof payYourselfCopy.useCopy>['t'];
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 const READ_EVERY_MS = 2_000;
 
 function At({ iso }: { iso: string | null | undefined }) {
+  const { timeZone } = usePreferences();
   if (!iso) return null;
-  return <time dateTime={iso}>{localeTime(new Date(iso))}</time>;
+  return <time dateTime={iso}>{clockTime(Date.parse(iso), timeZone)}</time>;
 }
 
 interface Ask {
   readonly moveKey: string;
   readonly amount: string;
+  readonly asset: VenueWithdrawalAsset;
   readonly terms: VenueWithdrawalTerms | null;
   readonly phase: 'review' | 'stepUp';
 }
@@ -67,9 +78,7 @@ export default function PayYourself({
   partner,
   venue,
   wallet: walletRead,
-  fold = false,
 }: {
-  fold?: boolean;
   owner: string;
   status: VenueUp;
   partner: PartnerRead;
@@ -77,17 +86,17 @@ export default function PayYourself({
   wallet: { data: WalletRead | null };
 }) {
   const { t } = payYourselfCopy.useCopy();
+  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const wallet = useWallet();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
+  const venueReads = useVenueApi();
   const summary = usePolled((signal) => api.call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), `payYourself:${userId}`, READ_EVERY_MS);
   const [amount, setAmount] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [refusal, setRefusal] = useState<{ title: string; body: string; code?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [unsettled, setUnsettled] = useState<{ moveKey: string; nonce: string } | null>(null);
-  const [howOpen, setHowOpen] = useState(false);
-  const howId = useId();
 
   const partnerName = partner.state === 'read' ? partner.label : t('partPartnerUnnamed');
   const partName = (id: SourceFigure['id']): string =>
@@ -97,24 +106,8 @@ export default function PayYourself({
         ? t('partVenue', { name: status.venue.displayName })
         : t('partWallet');
   const venueRows = venue.data?.rows ?? [];
-  const { asset: payAsset, withdrawable } = venueFigures(venueRows);
-  const parts = spendableNow([
-    sourceFigure('partner', partner.state === 'read' ? { state: 'read', asOf: partner.asOf, rows: partner.rows } : partner),
-    sourceFigure(
-      'venue',
-      venue.data
-        ? { state: 'read', asOf: venue.data.asOf, rows: venueRows.map((r) => ({ asset: r.asset, amount: r.withdrawable })) }
-        : { state: venue.failure ? 'unread' : 'reading' },
-    ),
-    sourceFigure(
-      'wallet',
-      !walletRead.data
-        ? { state: 'reading' }
-        : walletRead.data.ok
-          ? { state: 'read', asOf: walletRead.data.asOf, rows: walletRead.data.rows.map((r) => ({ asset: r.symbol, amount: r.amount })) }
-          : { state: 'unread' },
-    ),
-  ]);
+  const parts = spendableFrom({ partner, venue, wallet: walletRead });
+  const someRead = parts.parts.some((part) => part.state === 'read');
   const s = summary.data;
   const realised = s && !('unread' in s.realised) ? s.realised : null;
   const shownAmount = amount ?? (realised && /[1-9]/.test(realised.amount) && !realised.amount.startsWith('-') ? realised.amount : '');
@@ -124,18 +117,24 @@ export default function PayYourself({
     setRefusal(null);
     setBusy(true);
     try {
-      const terms = await account.withdrawalTerms(owner, payAsset);
+      const drawn = await venueReads.accountSummary(owner);
+      if (!drawn.ok) return setRefusal({ title: t('refusedTitle'), body: t('refusedBody', { detail: drawn.message }), code: drawn.code });
+      const figures = venueFigures(venueRows, drawn.data.value.asset, drawn.data.value.withdrawable);
+      const asset = figures.asset;
+      const terms = await account.withdrawalTerms(owner, asset);
       const published = terms.ok ? terms.data.value : null;
       const fee = published && published.fee.known ? published.fee.value : null;
-      const why = payRefusal(value, withdrawable, fee);
+      const why = payRefusal(value, figures.withdrawable, fee, figures.feeTaken);
       if (why === 'amount') return setRefusal({ title: t('amountTitle'), body: t('amountBody') });
       if (why === 'above_withdrawable')
         return setRefusal({
           title: t('aboveTitle'),
-          body: t('aboveBody', { withdrawable: displayAmount(withdrawable) }),
+          body: figures.feeTaken
+            ? t('aboveBody', { withdrawable: displayAmount(figures.withdrawable) })
+            : t('aboveBodyFree', { withdrawable: displayAmount(figures.withdrawable) }),
           code: 'bank.above_withdrawable',
         });
-      setAsk({ moveKey, amount: canonicalAmount(value) ?? value, terms: published, phase: 'review' });
+      setAsk({ moveKey, amount: canonicalAmount(value) ?? value, asset, terms: published, phase: 'review' });
     } finally {
       setBusy(false);
     }
@@ -146,16 +145,16 @@ export default function PayYourself({
     purpose: 'venue.withdraw',
     target: a.moveKey,
     amount: a.amount,
-    fields: { withdrawalKey: a.moveKey, owner, subAccount: '', asset: payAsset, amount: a.amount, destination },
+    fields: { withdrawalKey: a.moveKey, owner, subAccount: '', asset: a.asset, amount: a.amount, destination },
   });
 
-  async function send(a: Ask, destination: string, stepUpApprovalId: string | null) {
+  async function send(a: Ask, destination: string, stepUpApprovalId: string) {
     if (busy) return;
     setBusy(true);
     try {
       const prepared = await account.prepareWithdrawal({
         owner,
-        asset: payAsset,
+        asset: a.asset,
         amount: a.amount,
         destination,
         withdrawalKey: a.moveKey,
@@ -220,46 +219,26 @@ export default function PayYourself({
   const prepared = s?.moves.filter((m) => m.status === 'prepared') ?? [];
 
   return (
-    <div className="lt-stack" data-testid="pay-yourself-home" id={howId} data-how={fold ? (howOpen ? 'open' : 'closed') : undefined}>
+    <div className="lt-stack" data-testid="pay-yourself-home">
       <section aria-label={t('spendableTitle')} data-testid="spendable-now" className="lt-stack">
-        {fold ? (
-          <div className="lt-title-row">
-            <h2>{t('spendableTitle')}</h2>
-            <Button
-              tone="quiet"
-              size="sm"
-              onClick={() => setHowOpen((open) => !open)}
-              aria-expanded={howOpen}
-              aria-controls={howId}
-              aria-label={t('howTitle')}
-            >
-              <Info size={16} aria-hidden="true" />
-            </Button>
-          </div>
-        ) : (
-          <h2>{t('spendableTitle')}</h2>
-        )}
+        <h2>{t('spendableTitle')}</h2>
         {parts.total !== null ? (
-          <>
-            <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
-            {parts.notCounted.length > 0 ? (
-              <p className="lt-hint" data-testid="spendable-not-counted">
-                {t('spendableNotCounted', { names: parts.notCounted.map(partName).join(', ') })}
-              </p>
-            ) : null}
-          </>
+          <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
         ) : (
           <div data-testid="spendable-no-total">
             {parts.parts.some((part) => part.state === 'reading') ? (
               <EmptyState title={t('partReading')} />
             ) : (
-              <EmptyState title={t('spendableNoTotalTitle')} body={t('spendableNoTotalBody')} />
+              <EmptyState title={t('spendableNoTotalTitle')} body={t(someRead ? 'spendableNoneReadHolds' : 'spendableNoTotalBody')} />
             )}
           </div>
         )}
-        <p className="lt-hint" data-how-line="">
-          {t('spendableNote')}
-        </p>
+        {someRead && parts.notCounted.length > 0 ? (
+          <p className="lt-hint" data-testid="spendable-not-counted">
+            {t('spendableNotCounted', { names: parts.notCounted.map(partName).join(', ') })}
+          </p>
+        ) : null}
+        <p className="lt-hint">{t('spendableNote')}</p>
         <ul>
           {parts.parts.map((part) => (
             <li key={part.id} data-spendable={part.id}>
@@ -305,16 +284,14 @@ export default function PayYourself({
         {venue.data ? (
           <p>
             <strong data-locked-amount>{displayAmount(lockedInTrades(venueRows))} USD</strong>{' '}
-            <span className="lt-hint" data-how-line="">
-              {t('sourceVenue')}, {t('asOf')} <At iso={venue.data.asOf} />
+            <span className="lt-hint">
+              {t('sourceLocked')}, {t('asOf')} <At iso={venue.data.asOf} />
             </span>
           </p>
         ) : (
           <p className="lt-hint">{venue.failure ? t('partUnread') : t('partReading')}</p>
         )}
-        <p className="lt-hint" data-how-line="">
-          {t('lockedNote')}
-        </p>
+        <p className="lt-hint">{t('lockedNote')}</p>
       </section>
 
       <section aria-label={t('payTitle')} data-testid="pay-yourself" className="lt-stack">
@@ -322,6 +299,7 @@ export default function PayYourself({
         {!s && summary.failure ? (
           <p data-testid="pay-yourself-unread">
             {t('payUnread')} <RefusalReference code={summary.failure.code ?? summary.failure.reason} />
+            <VerifyAction code={summary.failure.code} />
           </p>
         ) : !s ? (
           <p className="lt-hint">{t('partReading')}</p>
@@ -342,7 +320,7 @@ export default function PayYourself({
               <div className="lt-stack">
                 <Field label={t('amountLabel')} inputMode="decimal" value={shownAmount} onChange={(e) => setAmount(e.target.value)} />
                 <Button
-                  tone={fold ? 'secondary' : 'primary'}
+                  tone="primary"
                   disabled={busy}
                   onClick={() => void begin(unsettled?.moveKey ?? manualMoveKey(owner, Date.now()), shownAmount)}
                 >
@@ -357,6 +335,7 @@ export default function PayYourself({
             <strong>{refusal.title}</strong>
             <p>{refusal.body}</p>
             {refusal.code ? <RefusalReference code={refusal.code} /> : null}
+            <VerifyAction code={refusal.code} />
           </div>
         ) : null}
         {ask && payIn ? (
@@ -381,7 +360,6 @@ export default function PayYourself({
                     codeHint: t('stepUpCodeHint'),
                     codeShort: t('stepUpCodeShort'),
                     noFactor: t('stepUpNoFactor'),
-                    sendWithout: t('stepUpSendWithout'),
                   }}
                   disabled={busy}
                   onApproved={(id) => void send(ask, payIn.address, id)}
@@ -410,8 +388,8 @@ export default function PayYourself({
             <p>
               {t('preparedLine', {
                 amount: displayAmount(m.amount),
-                from: m.windowFrom ? localeDateTime(new Date(m.windowFrom)) : '',
-                to: m.windowTo ? localeDateTime(new Date(m.windowTo)) : '',
+                from: m.windowFrom ? stamp(m.windowFrom, timeZone) : '',
+                to: m.windowTo ? stamp(m.windowTo, timeZone) : '',
               })}
             </p>
             {!ask ? (
@@ -603,19 +581,16 @@ function Tracker({
   account: ReturnType<typeof createVenueAccountApi>;
 }) {
   const { api, userId } = useSession();
-  const [seen, setSeen] = useState<{ pending?: string; done?: string }>({});
+  const [tracked, setTracked] = useState<TrackedTimes | null>(null);
   const withdrawal = usePolled(
     async (signal) => {
       if (!move.venueNonce) return null;
       const read = await account.withdrawal(move.owner ?? owner, move.venueNonce, signal);
       if (read.ok && read.data.value) {
         onVenueRecord(move.venueNonce);
-        const at = read.data.asOf;
-        const state = read.data.value.status;
-        setSeen((before) => ({
-          pending: before.pending ?? read.data.value!.requestedAt ?? at,
-          done: state === 'done' ? (before.done ?? at) : before.done,
-        }));
+        const nonce = move.venueNonce;
+        const value = read.data.value;
+        setTracked((before) => trackedTimes(before, nonce, { asOf: read.data.asOf, status: value.status, requestedAt: value.requestedAt }));
       }
       return read;
     },
@@ -623,6 +598,7 @@ function Tracker({
     READ_EVERY_MS,
   );
   const record: VenueWithdrawal | null = withdrawal.data?.value ?? null;
+  const seen = tracked !== null && tracked.nonce === move.venueNonce ? tracked : null;
   const credit = creditFor(summary.credits, record?.txHash);
   const card = usePolled<{ held: ProcedureOutput<typeof BANK_CARDS_PARTNER_HELD> | null }>(
     async (signal) => {
@@ -659,12 +635,12 @@ function Tracker({
         <dt>{t('trackVenue')}</dt>
         <dd data-track="venue">
           <span data-track-state>{venueState}</span> {displayAmount(move.amount)} USDC{' '}
-          {seen.pending ? (
+          {seen ? (
             <span data-track-pending-at>
               {t('statePending')} <At iso={seen.pending} />
             </span>
           ) : null}{' '}
-          {seen.done ? (
+          {seen?.done ? (
             <span data-track-done-at>
               {t('stateDone')} <At iso={seen.done} />
             </span>

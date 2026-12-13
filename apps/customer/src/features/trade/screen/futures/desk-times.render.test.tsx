@@ -6,7 +6,7 @@ import type { VenueMarket, VenueUp } from '../../venue-api';
 import type { VenueAccount as Account } from '../../venue/VenueKit';
 import { savePreferences } from '../../../../shared/preferences';
 import { RiskAlertsPanel } from '../../positions/RiskAlertsPanel';
-import { VenueConvertRoom } from '../convert/VenueConvert';
+import ConvertScreen from '../convert/index';
 import { VenueAccount } from './VenueAccount';
 import { Blotter } from './VenueBlotter';
 import { VenueFunding } from './VenueFunding';
@@ -29,21 +29,35 @@ vi.mock('../../../protocol/wallet/use-polled', () => ({
 }));
 vi.mock('../../../session/session', async (original) => ({
   ...(await original<typeof import('../../../session')>()),
-  useSession: () => ({ userId: 'u-test', api: {} }),
+  useSession: () => ({ userId: 'u-test', api: { rest: () => new Promise(() => undefined) } }),
   useApi: () => ({}),
 }));
 vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
-  useWallet: () => ({ status: 'connected', address: OWNER, chainId: null, guard: null, sign: vi.fn() }),
+  useWallet: () => ({ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }),
 }));
 vi.mock('../../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../venue/VenueKit')>()),
   VenueFrame: ({ children }: { children: ReactNode }) => <>{children}</>,
   WalletBar: () => null,
   useOwner: () => OWNER,
+  useTradingAddress: () => OWNER,
+  useOwnMadeWalletConnectedOnEveryDevice: () => undefined,
   useDeskSigning: () => null,
   useVenueApi: () => ({}),
-  useVenueAccount: () => ({ balances: { data: { value: [] } } }),
+  useVenueAccount: () => ({
+    balances: { data: { value: [] }, failure: null, reload: () => {} },
+    openOrders: { data: { value: [] }, failure: null, reload: () => {} },
+    reload: () => {},
+  }),
+}));
+vi.mock('../../use-venue-mode', async (original) => ({
+  ...(await original<typeof import('../../use-venue-mode')>()),
+  useVenueMode: () => ({ mode: 'on', status, reload: () => undefined }),
+}));
+vi.mock('../../account/AccountMode', async (original) => ({
+  ...(await original<typeof import('../../account/AccountMode')>()),
+  useAccountMode: () => ({ state: 'reading' }),
 }));
 vi.mock('../../venue/VenueSession', () => ({
   VenueSessionPanel: () => null,
@@ -102,6 +116,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  vi.useRealTimers();
   act(() => root.unmount());
   host.remove();
   savePreferences({ timeZone: 'device' });
@@ -164,6 +179,7 @@ const DEVICE = new RegExp(
 );
 
 it('recent conversions, on the device clock', async () => {
+  vi.setSystemTime(Date.parse(AT) + 2 * 86_400_000);
   savePreferences({ timeZone: 'device' });
   const usdc = { asset: 'USDC', amount: '10' };
   const conversion = {
@@ -177,9 +193,9 @@ it('recent conversions, on the device clock', async () => {
     acceptedAt: AT,
   };
   reads.polled = (key) =>
-    key === 'cvt-venue-pairs' ? { assets: [], restricted: [], pairs: [], cash: [] } : { conversions: [conversion], asOf: AT };
-  await show(<VenueConvertRoom mode={{ mode: 'on', status, reload: () => undefined }} asked={{ from: null, to: null }} />);
-  expect(said('[data-testid="cvt-recent-row"] [data-cell="time"]')).toMatch(DEVICE);
+    key.endsWith('venue-pairs') ? { assets: [], restricted: [], pairs: [], cash: [] } : { conversions: [conversion], orders: [], asOf: AT };
+  await show(<ConvertScreen path="/trade/convert" search="" params={{}} />);
+  expect(said('[data-testid="cvt-recent-row"] [data-cell="time"]')).toMatch(new RegExp(DEVICE.source.replace(':56$', '$')));
 });
 
 it('risk alerts, on the device clock', async () => {

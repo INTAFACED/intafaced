@@ -1,5 +1,7 @@
 export * from './types';
 export * from './format';
+export * from './figures';
+export * from './market-name';
 export * from './hooks';
 export { refusalCopy, refusalSupportCode, type RefusalContext } from './refusals';
 export { classifyRefusal, type RefusalKind } from './refusal-codes';
@@ -9,6 +11,7 @@ export { createPoller, defaultPoller, setDefaultPoller, type Poller, type PollSt
 export * from './activity';
 export {
   useVenueMarketStates,
+  useVenueSparklines,
   useVenueTickers,
   venueDoorOff,
   venueListingOf,

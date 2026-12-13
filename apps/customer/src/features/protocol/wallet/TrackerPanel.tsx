@@ -7,9 +7,10 @@ import { usePreferences } from '../../../shared/preferences';
 import { createProtocolApi } from '../api';
 import { DataTable, EmptyState, Panel } from '../volt/parts';
 import { portfolioCopy, type PortfolioTranslate } from './portfolio-copy';
-import { ADDRESS_TEXT, tokenAmount, usdDisplay } from './portfolio-format';
+import { ADDRESS_TEXT } from './portfolio-format';
 import { usePolled } from './use-polled';
 import { useWalletFrame } from './wallet-frame';
+import { num } from '../../../data';
 
 const READ_EVERY_MS = 5_000;
 const WATCHLIST_KEY = 'intafaced.wallet.watchlist';
@@ -167,7 +168,7 @@ function TrackedBody({ data, t }: { data: ProtocolPortfolio; t: PortfolioTransla
       <dl className="lt-kv">
         <div>
           <dt>{t('totalLabel')}</dt>
-          <dd className="lt-num">{usdDisplay(data.totalUsd)}</dd>
+          <dd className="lt-num">{num.money(data.totalUsd)}</dd>
         </div>
         <div>
           <dt>{t('asOf', { block: data.blockNumber })}</dt>
@@ -195,13 +196,13 @@ function TrackedBody({ data, t }: { data: ProtocolPortfolio; t: PortfolioTransla
                 {row.name} <span className="lt-muted">{row.symbol}</span>
               </td>
               <td className="lt-num" data-label={holdingHeaders[1]}>
-                {tokenAmount(row.balance, row.decimals)}
+                {num.units(row.balance, row.decimals)}
               </td>
               <td className="lt-num" data-label={holdingHeaders[2]}>
-                {row.usd === null ? t(`noPrice_${row.reason ?? 'no_route'}`) : usdDisplay(row.usd)}
+                {row.usd === null ? t(`noPrice_${row.reason ?? 'no_route'}`) : num.priceUsd(row.usd)}
               </td>
               <td className="lt-num" data-label={holdingHeaders[3]}>
-                {row.valueUsd === null ? '—' : usdDisplay(row.valueUsd)}
+                {row.valueUsd === null ? '—' : num.money(row.valueUsd)}
               </td>
             </tr>
           ))
@@ -233,7 +234,7 @@ function HistoryTable({ data, headers, t }: { data: ProtocolPortfolio; headers: 
               {row.pool && <span className="lt-muted"> · {t('poolTrade')}</span>}
             </td>
             <td className="lt-num" data-label={headers[3]}>
-              {tokenAmount(row.amount, row.decimals)}
+              {num.units(row.amount, row.decimals)}
             </td>
             <td className="lt-mono lt-wrap" data-label={headers[4]}>
               <a className="lt-link" href={`/chain/address/${row.counterparty}`}>

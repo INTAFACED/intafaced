@@ -18,6 +18,14 @@ import { parseFeeScheduleJson, type OwnerFeeSchedule } from './fee-schedule.js';
 import { registerSpotOrderPreviewRest, SPOT_ORDER_PREVIEW_PATH, type SpotOrderPreviewRestDeps } from './order-preview-rest.js';
 import { registerPrivateRest, type PrivateRestDeps } from '../private-rest.js';
 import { TradeError, type Market } from './types.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
@@ -44,7 +52,7 @@ function headers(scopes: string[] = ['trade:read'], region = 'DE'): Record<strin
     scopes,
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
   const raw = encodePrincipal(principal);
   return {

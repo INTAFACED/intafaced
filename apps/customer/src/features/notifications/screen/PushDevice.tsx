@@ -3,7 +3,7 @@ import { useSession } from '../../session';
 import { Button } from '@intafaced/ui/lit';
 import { centreCopy } from './centre-copy';
 import { pushKey, registerTarget } from './notify-api';
-import { askPermission, deviceAddress, readPermission, type DevicePermission, type PushHost } from './push-device';
+import { askPermission, deviceAddress, readPermission, type DevicePermission, browserHost } from './push-device';
 import { registerNote, type RegisterNote } from './prefs';
 import { ServiceOffNotice, type NotConnectedCode } from '../../../shared/service-off';
 
@@ -17,7 +17,6 @@ type Step =
   | { kind: 'subscribeFailed' }
   | { kind: 'sent'; note: RegisterNote };
 
-const browser = (): PushHost => (typeof window === 'undefined' ? { navigator: {} } : (window as unknown as PushHost));
 const NOT_CONNECTED: NotConnectedCode = 'vendor.push';
 
 export function PushDevice({ onSent, onChanged }: { onSent: () => void; onChanged: () => void }) {
@@ -25,7 +24,7 @@ export function PushDevice({ onSent, onChanged }: { onSent: () => void; onChange
   const { api } = useSession();
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [permission, setPermission] = useState<DevicePermission | null>(null);
-  const unsupported = readPermission(browser()) === 'unsupported';
+  const unsupported = readPermission(browserHost()) === 'unsupported';
 
   async function allow() {
     setStep({ kind: 'working' });
@@ -37,14 +36,14 @@ export function PushDevice({ onSent, onChanged }: { onSent: () => void; onChange
   }
 
   async function run(): Promise<Step> {
-    const answer = await askPermission(browser());
+    const answer = await askPermission(browserHost());
     setPermission(answer);
     if (answer === 'denied') return { kind: 'denied' };
     if (answer !== 'granted') return { kind: 'dismissed' };
     const key = await pushKey(api);
     if (!key.ok) return { kind: 'keyFailed' };
     if (key.data.publicKey === null) return { kind: 'noGateway' };
-    const address = await deviceAddress(browser(), key.data.publicKey);
+    const address = await deviceAddress(browserHost(), key.data.publicKey);
     const result = await registerTarget(api, 'push', address, 'en');
     onChanged();
     if (!result.ok) return { kind: 'sent', note: 'sendFailed' };

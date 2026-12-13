@@ -13,14 +13,11 @@ import {
 } from './desk-schemas.js';
 import type { ScreeningDeskService } from './desk-service.js';
 import { z } from 'zod';
+import { makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw screeningDeskToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(screeningDeskToTrpcError);
+
+const inlineSchema1 = z.object({}).strict().optional();
 
 export function createScreeningRouter(desk: ScreeningDeskService) {
   const compliance = scopedProcedure('admin:compliance', { module: 'pay' });
@@ -56,7 +53,7 @@ export function createScreeningRouter(desk: ScreeningDeskService) {
       }),
       sanctions: router({
         status: compliance
-          .input(z.object({}).strict().optional())
+          .input(inlineSchema1)
           .output(listStatusSchema)
           .query(() => desk.listStatus()),
       }),

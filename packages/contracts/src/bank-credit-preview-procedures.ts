@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PREVIEW_LABEL, PREVIEW_REFUSAL_CODE } from './preview-refusal.js';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
 export const CREDIT_PREVIEW_LABEL = PREVIEW_LABEL;
 export const CREDIT_PREVIEW_CURRENCY = 'EUR' as const;
@@ -168,7 +168,7 @@ export const fraudPreviewSchema = z.object({
 });
 export type FraudPreviewView = z.infer<typeof fraudPreviewSchema>;
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 const READ = { caller: 'scope', scope: 'bank:read', module: 'bank' } as const;
 const WRITE = { caller: 'scope', scope: 'bank:write', module: 'bank' } as const;
 
@@ -178,10 +178,7 @@ export const BANK_CREDIT_PREVIEWS_OVERVIEW = defineProcedure({
   kind: 'query',
   path: 'creditPreviews.overview',
   access: READ,
-  refusals: {},
-  input: NO_INPUT,
   output: creditPreviewOverviewSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CREDIT_PREVIEWS_SCHEDULE = defineProcedure({
@@ -190,10 +187,7 @@ export const BANK_CREDIT_PREVIEWS_SCHEDULE = defineProcedure({
   kind: 'query',
   path: 'creditPreviews.schedule',
   access: READ,
-  refusals: {},
-  input: NO_INPUT,
   output: creditPreviewScheduleSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CREDIT_PREVIEWS_REVOLVING = defineProcedure({
@@ -202,10 +196,7 @@ export const BANK_CREDIT_PREVIEWS_REVOLVING = defineProcedure({
   kind: 'query',
   path: 'creditPreviews.revolving',
   access: READ,
-  refusals: {},
-  input: NO_INPUT,
   output: creditPreviewRevolvingSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CREDIT_PREVIEWS_ACT = defineProcedure({
@@ -234,10 +225,7 @@ export const BANK_LOANS_MISSED_PAYMENT_POLICY = defineProcedure({
   kind: 'query',
   path: 'loans.missedPaymentPolicy',
   access: READ,
-  refusals: {},
-  input: NO_INPUT,
   output: loanMissedPaymentPolicySchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_LOANS_CHANGE_REPAYMENT_DATE = defineProcedure({
@@ -262,10 +250,7 @@ export const BANK_CREDIT_CARD_PREVIEW = defineProcedure({
   kind: 'query',
   path: 'creditCard.preview',
   access: READ,
-  refusals: {},
-  input: NO_INPUT,
   output: creditCardPreviewSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CREDIT_CARD_APPLICATION = defineProcedure({
@@ -289,10 +274,7 @@ export const BANK_OPS_FRAUD_PREVIEW = defineProcedure({
   kind: 'query',
   path: 'ops.fraudPreview',
   access: { caller: 'scope', scope: 'admin:treasury' },
-  refusals: {},
-  input: NO_INPUT,
   output: fraudPreviewSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CREDIT_PREVIEW_PROCEDURES = [

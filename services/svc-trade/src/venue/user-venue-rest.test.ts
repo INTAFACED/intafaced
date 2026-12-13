@@ -7,7 +7,7 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import { StepUpCheckError } from '@intafaced/contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
-import { VenueRefusalError, venueClientOrderId, type UserVenue } from '@intafaced/venue-contracts';
+import { VenueRefusalError, venueClientOrderId, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -69,8 +69,8 @@ function doorDeps(
     appEnv: 'test',
     store: new InMemoryPreparedActionStore(),
     stepUp: {
-      async require() {
-        if (withdrawStepUp === 'required') throw new StepUpCheckError('confirm first', 'identity.step_up_required');
+      async require(req) {
+        if (withdrawStepUp === 'required' && !req.approvalId) throw new StepUpCheckError('confirm first', 'identity.step_up_required');
         return { stepUpEventId: 'x', consumedAt: null, replayed: false };
       },
     },
@@ -84,6 +84,36 @@ function doorDeps(
 }
 
 describe('/api/v1/venue/*', () => {
+  // Catches: a venue withdrawal prepared with no second-factor approval; the approval is optional on the wire, so types pass, and no other test sends one without it.
+  it('a withdrawal with no step-up approval is refused and prepares nothing; the same one with an approval is prepared', async () => {
+    await mount(door('required'));
+    const withdraw = (approval: object) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/venue/prepare',
+        payload: {
+          owner,
+          signer: { role: 'owner', address: owner },
+          intent: {
+            kind: 'withdraw',
+            asset: 'USDC',
+            amount: '2.5',
+            destination: owner,
+            withdrawalKey: `withdraw:${USER.userId}:no-factor:1`,
+          },
+          ...approval,
+        },
+      });
+    for (const none of [{}, { stepUpApprovalId: null }]) {
+      const refused = await withdraw(none);
+      expect(refused.statusCode, refused.body).toBe(403);
+      expect(refused.json().intafacedCode).toBe('identity.step_up_required');
+      expect(refused.json().prepared).toBeUndefined();
+    }
+    const allowed = await withdraw({ stepUpApprovalId: 'approval-1' });
+    expect(allowed.statusCode, allowed.body).toBe(200);
+  });
+
   it('J-wallet-08 #2 (#13167): withdrawals lists each one the person signed, as the venue reports it; one prepared and never signed is not listed', async () => {
     await mount(door());
     const me = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest withdrawals')));
@@ -128,6 +158,80 @@ describe('/api/v1/venue/*', () => {
     expect(Number.isNaN(Date.parse(askedAt))).toBe(false);
     const other = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${owner}` });
     expect(other.json().value.map((w: { nonce: string }) => w.nonce)).not.toContain(prepared.nonce);
+  });
+
+  // Catches: a venue that lists a withdrawal only once it has paid it (Hyperliquid, minutes later) made an accepted withdrawal vanish from the list until then.
+  it('#15557: a withdrawal the venue accepted but does not list yet is listed pending with what was signed; once the venue lists it, its record replaces it', async () => {
+    let silent = true;
+    const deps = doorDeps();
+    await mount(
+      new UserVenueDoor({
+        ...deps,
+        connect: async () => {
+          const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+          const heldBack = async (account: UserVenueAccount, nonce: string) => {
+            const answer = await venue.withdrawal(account, nonce);
+            return silent ? { ...answer, value: null } : answer;
+          };
+          return new Proxy(venue, {
+            get: (target, prop) => {
+              if (prop === 'withdrawal') return heldBack;
+              const value: unknown = Reflect.get(target, prop);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        },
+      }),
+    );
+    const me = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest withdrawals held back')));
+    const mine = me.address.toLowerCase();
+    const venueId = ((await (await fetch(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
+    sim.deposit({ venueId, owner: mine, subAccount: null }, 'USDC', parseAmount('20'), 'chain:rest-withdrawals-held:1');
+    const prepare = (n: number) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/venue/prepare',
+        payload: {
+          owner: mine,
+          signer: { role: 'owner', address: mine },
+          intent: {
+            kind: 'withdraw',
+            asset: 'USDC',
+            amount: '12.49',
+            destination: mine,
+            withdrawalKey: `withdraw:${USER.userId}:held:${n}`,
+          },
+        },
+      });
+    const { actionKey, prepared } = (await prepare(1)).json();
+    const t = prepared.typedData as TestVenueTypedData;
+    const signature = await me.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+    const sub = await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/submit',
+      payload: { actionKey, signature: { digest: prepared.digest, signature, signedBy: mine } },
+    });
+    expect(sub.json().outcome).toMatchObject({ definite: true, accepted: true });
+    expect((await prepare(2)).statusCode).toBe(200);
+
+    const held = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(held.statusCode, held.body).toBe(200);
+    expect(held.json().value).toHaveLength(1);
+    expect(held.json().value[0]).toMatchObject({
+      nonce: prepared.nonce,
+      asset: 'USDC',
+      amount: '12.49',
+      destination: mine,
+      status: 'pending',
+      fee: { known: false },
+      networkFee: { known: false },
+    });
+
+    silent = false;
+    sim.settleWithdrawals('done');
+    const paid = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(paid.json().value).toHaveLength(1);
+    expect(paid.json().value[0]).toMatchObject({ nonce: prepared.nonce, status: 'done' });
   });
 
   it("J-agents-08 #2: sub-accounts lists the owner's own sub-accounts as the venue records them, read on the main account only", async () => {
@@ -305,6 +409,14 @@ describe('/api/v1/venue/*', () => {
       arrivalSeconds: 60,
     });
     expect((await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawal-terms?owner=${owner}` })).statusCode).toBe(400);
+  });
+
+  // Catches: the route refusing the asset Hyperliquid names (`USDC-PERP`), which left the withdraw sheet with both fees "Not known"; the sim names plain `USDC`, so no other test sends a dashed asset.
+  it('withdrawal-terms answers for an asset the venue names with a dash, as Hyperliquid names its perpetual USDC', async () => {
+    await mount(door());
+    const res = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawal-terms?owner=${owner}&asset=USDC-PERP` });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().value.asset).toBe('USDC-PERP');
   });
 
   it('J-wallet-24 #5 #6: deposit-routes answers each asset the venue lists with the route it publishes, or none', async () => {

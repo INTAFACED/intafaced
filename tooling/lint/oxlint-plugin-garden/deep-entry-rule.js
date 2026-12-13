@@ -36,7 +36,7 @@ const noDeepEntry = {
           message:
             `${path ? `\`goto('${path}')\` enters` : 'a `goto` of a path built from values enters'} the app at a screen a trader can't open from ` +
             'the front page, Home, a menu or the All services index: a step on a screen no menu path reaches is not proven ' +
-            "(the beta reach check, tooling/ci/menu-reach.mjs). Enter at '/', '/home', a menu row (menus.ts) or a room All services lists, " +
+            "(the beta reach check, tooling/ci/menu-reach.mjs). Enter at '/', '/home', a menu row (app-links.ts) or a room All services lists, " +
             'then click to the screen as a trader does (a room this change adds is listed once main has it: tooling/lint/deep-entries.mjs)',
         });
       },

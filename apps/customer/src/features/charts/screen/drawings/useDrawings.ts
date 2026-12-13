@@ -15,7 +15,7 @@ import { drawingsCopy } from './copy';
 import { barPrices, magnetSnap, type Pt, type Refusal } from './geometry';
 import { figureLines } from './figures';
 import { OWNER_VALUE_UNSET } from '../owner-values';
-import { dec, diffAtTick, priceFromNumber, type Decimal } from './decimal';
+import { dec, diffAtTick, priceFromNumber, roundToTick, type Decimal } from './decimal';
 import {
   addDrawing,
   barIndexAt,
@@ -343,7 +343,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     if (price === null) return { refused: 'bad-tick' };
     if (L.magnet && L.sensitivity !== null && (box?.index ?? 0) === 0) {
       const snapped = magnetSnap(barPrices(bar), localY, (p) => h.main.priceToCoordinate(chartValue(p)), L.sensitivity);
-      if (snapped !== null) price = snapped;
+      const atTick = snapped === null ? null : roundToTick(snapped, L.tickSize);
+      if (atTick !== null) price = atTick;
     }
     return { time: L.barTimes[index]!, price };
   };

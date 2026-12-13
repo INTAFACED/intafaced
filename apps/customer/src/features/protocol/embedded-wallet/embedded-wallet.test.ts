@@ -3,6 +3,8 @@ import type { ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protoc
 import { clientRefusal, embeddedRefusal } from './use-embedded-wallet';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
+import { createEmbeddedWalletApi } from './embedded-wallet-api';
+import type { ApiClient } from '../../../shared/api';
 
 const { t } = embeddedWalletCopy.forLocale('en');
 const TEST: ProtocolEmbeddedWalletProvider = {
@@ -62,6 +64,33 @@ describe('the TEST provider client', () => {
     for (const result of [await client.exportKey('w'), await client.addRecoveryPasskey('w'), await client.sendTransaction('w', tx)])
       expect(result).toEqual({ ok: false, failure: 'unsupported' });
     expect(await client.read('eth_chainId', [], 421614)).toBeNull();
+  });
+
+  // Catches: a wallet made at the owner's provider whose client reads nothing, so Wallet, Money and Home show its balances unread; the client's read returns unknown, so types pass it.
+  it('#15498 a wallet made at the owner’s provider reads its chain through our node; a node error or refusal reads as nothing', async () => {
+    const OWNER: ProtocolEmbeddedWalletProvider = {
+      id: 'turnkey',
+      displayName: 'your wallet provider',
+      test: false,
+      capabilities: { export: false, recovery: false },
+    };
+    const address = '0x1111111111111111111111111111111111111111';
+    const asked: unknown[] = [];
+    const answers: unknown[] = [
+      { ok: true, data: { chainId: 421614, result: '0x2386f26fc10000', error: null } },
+      { ok: true, data: { chainId: 421614, result: null, error: { code: 3, message: 'execution reverted' } } },
+      { ok: false, reason: 'error', code: 'wallet.node_unset', message: '' },
+    ];
+    const call = async (record: { name: string }, input: unknown) => {
+      asked.push([record.name, input]);
+      return answers.shift();
+    };
+    const api = { call } as Pick<ApiClient, 'call'>;
+    const client = embeddedWalletClient(OWNER, { address, providerWalletId: 'org/w' }, createEmbeddedWalletApi(api).read);
+    expect(await client?.read('eth_getBalance', [address, 'latest'], 421614)).toBe('0x2386f26fc10000');
+    expect(asked).toEqual([['protocol.embeddedWallet.read', { chainId: 421614, method: 'eth_getBalance', params: [address, 'latest'] }]]);
+    expect(await client?.read('eth_call', [{ to: address, data: '0x' }, 'latest'], 421614)).toBeNull();
+    expect(await client?.read('eth_chainId', [], 421614)).toBeNull();
   });
 
   it('planted faults: a passkey that does not pass, a provider that does not answer or refuses, signs nothing', async () => {

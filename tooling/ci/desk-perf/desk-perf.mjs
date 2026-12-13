@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BUSY_PATHS, busyAnswer } from './busy-feed.mjs';
+import { assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
 export const BOOK_ROW = 'perps-book-row';
 
@@ -237,6 +238,7 @@ function args(argv) {
 }
 
 async function main(opts) {
+  assertHeadlessBrowserAllowed();
   if (!opts.before || !opts.after) throw new Error('desk-perf: --before and --after name the two built Customer apps');
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch();

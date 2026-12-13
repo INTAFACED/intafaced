@@ -357,7 +357,7 @@ export function RoutedReview({
   dailyLoss?: CountedDailyLoss | null;
   coolDown?: CoolDownView | null;
   tradeLimit?: TradeLimitView | null;
-  tier?: ProjectedVenueTier | null;
+  tier?: ProjectedVenueTier | 'unread' | null;
   onSent: (result: ActionResult) => void;
   onClose: () => void;
   after?: ReactNode;
@@ -381,6 +381,7 @@ export function RoutedReview({
   const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const holds = useOpeningHolds({
     symbol: intent.symbol,
+    venue: chosen?.displayName ?? status.venue.displayName,
     reduceOnly: intent.reduceOnly,
     tier,
     leverageBps: p?.perpetual?.leverageBps ?? null,
@@ -586,7 +587,7 @@ export function RoutedReview({
         {chosen ? hold.ticks : null}
         {chosen ? (
           <Button
-            tone="primary"
+            tone={step === 'approval' ? 'secondary' : 'primary'}
             disabled={
               busy ||
               holds.waits ||

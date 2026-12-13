@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { ROOT, signUpInBrowser, STACK_PORTS, tool } from './stack.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-identity-06 #4, in the running app (docs/roadmap/journeys.json): I set a shorter idle sign-out; a shorter value than
 // the owner's applies, a longer value is refused, and the fourth sign-in beyond the owner's cap ends the oldest device.
@@ -87,6 +88,7 @@ test(`${J} #4 a shorter idle sign-out than the owner's applies; a longer one is 
     const who = person('il');
     await signUpInBrowser(page, who);
     await page.goto('/uc/safe');
+    await openSecurity(page, 'idle');
     const card = page.getByRole('region', { name: 'Idle sign-out' });
     await expect(card.getByTestId('session-limits__owner')).toHaveText('The platform signs a device out after 1 hour unused.');
     await expect(card.getByTestId('session-limits__applied')).toContainText('Your devices are signed out after 1 hour unused.');
@@ -101,6 +103,7 @@ test(`${J} #4 a shorter idle sign-out than the owner's applies; a longer one is 
     // Unused for one minute longer than the time about to be chosen: the owner's hour still applies, so this device stays in.
     await leaveIdle(sql, family, own + 1);
     await page.reload();
+    await openSecurity(page, 'idle');
     await expect(card.getByTestId('session-limits__owner')).toBeVisible();
     await expect(page.getByText('Sign in to continue')).toHaveCount(0);
 
@@ -133,6 +136,7 @@ test(`${J} #4 a shorter idle sign-out than the owner's applies; a longer one is 
     const firstPage = await first.newPage();
     await signUpInBrowser(firstPage, many);
     await firstPage.goto('/uc/safe');
+    await openSecurity(firstPage, 'idle');
     await expect(firstPage.getByRole('region', { name: 'Idle sign-out' }).getByTestId('session-limits__devices')).toHaveText(
       'You can be signed in on up to 3 devices. Signing in on one more signs out the device you signed in on longest ago.',
     );
@@ -161,9 +165,11 @@ test(`${J} #4 a shorter idle sign-out than the owner's applies; a longer one is 
     await firstPage.goto('/uc/safe');
     await expect(firstPage.getByText('Sign in to continue')).toBeVisible();
     await fourthPage.goto('/uc/safe');
+    await openSecurity(fourthPage, 'devices');
     await expect(fourthPage.getByRole('region', { name: 'Your devices' }).getByTestId('security__row')).toHaveCount(3);
     // The second device signed in is still in.
     await pages[1].goto('/uc/safe');
+    await openSecurity(pages[1], 'devices');
     await expect(pages[1].getByRole('region', { name: 'Your devices' })).toBeVisible();
     await expect(pages[1].getByText('Sign in to continue')).toHaveCount(0);
   } finally {
@@ -178,6 +184,7 @@ test(`${J}, part of #4: with the owner's settings blank, Security says no idle s
   const who = person('iu');
   await signUpInBrowser(page, who);
   await page.goto('/uc/safe');
+  await openSecurity(page, 'idle');
   const card = page.getByRole('region', { name: 'Idle sign-out' });
   await expect(card.getByTestId('session-limits__owner')).toHaveText(
     /^The platform has set no idle sign-out\. A sign-in still ends .+ after you sign in\.$/,

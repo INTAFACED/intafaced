@@ -1,7 +1,7 @@
 // World: none
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
-import { agentsRun, createOwnAgent, OWN_AGENT, tableIn } from './agents.mjs';
+import { agentsRun, createOwnAgent, OWN_AGENT, tableIn, agentPages } from './agents.mjs';
 import { fundedTrader } from './desk.mjs';
 import { forgetSession, nextCode } from './identity-factors.mjs';
 import { businessReadyPerson, signInWithCode } from './merchant.mjs';
@@ -164,7 +164,7 @@ async function businessTeam(page) {
 async function ownLimits(page) {
   await page.goto('/agents');
   await main(page).getByRole('link', { name: OWN_AGENT, exact: true }).click();
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   const limits = main(page).getByRole('form', { name: 'Spending limits' });
   await limits.getByRole('textbox', { name: /^Per call/ }).fill('1');
   await limits.getByRole('textbox', { name: /^Per session/ }).fill('1');

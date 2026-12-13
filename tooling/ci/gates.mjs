@@ -263,7 +263,10 @@ export const GATES = [
       'height, radius, shadow and duration from the APP tokens (packages/ui/src/app/app.css) or a lit role, and lime only on ' +
       'the lime key, the chosen tab or chip, and gains. Judges whole files: the APP system, its built screens and every ' +
       'Customer file that imports @intafaced/ui/app, with the stylesheets it imports. Its tests plant a #A6D94E and a ' +
-      'font-size: 14px. Under a second.',
+      'font-size: 14px. Since the audit of 13 Dec (project-state#4760) it also holds a backlog that only falls, counted at ' +
+      "main's merge base: spacing, weight and Tailwind sizes in the APP system and raw values in every file its screens import, " +
+      'files built from both systems, .app-* parts restyled outside packages/ui, stylesheets nothing imports, CSS in ' +
+      'index.html and var(--if-*)/var(--color-*) reads; its tests plant one of each. About fifteen seconds.',
   },
   {
     id: 'lint-ratchet',
@@ -310,7 +313,7 @@ export const NOT_GATES = {
   'rust-p99.mjs':
     "the Rust p99 ceiling (project-state#4696): CI's Rust p99 job runs main's copy, with main's bench and ceilings.json, on the svc-dex the pull request builds. Not a doctrine gate: it needs a release build and a quiet runner, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
   'ci-time.mjs':
-    "the CI time ceiling (project-state#4696): CI's CI time job runs main's copy after the Doctrine gates job, reading that job's step times from GitHub, in a job that runs none of the pull request's code. Not a doctrine gate: it reads a CI run, which `pnpm verify` has none of. Proven by planted faults in its pull request, no kept test.",
+    "the CI time ceiling (project-state#4696): CI's CI time job runs main's copy after the Doctrine gates and Tooling tests jobs, reading their step times from GitHub, in a job that runs none of the pull request's code. Not a doctrine gate: it reads a CI run, which `pnpm verify` has none of. Proven by planted faults in its pull request, no kept test.",
   'phone-cold.mjs':
     "the phone desk cold ceiling (project-state#4696): CI's Phone desk cold job runs main's copy, with main's desk bench and ceilings.json, on the stack the pull request builds. Not a doctrine gate: it needs the whole LOCAL TEST stack and a browser, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
   'f2-survivors.mjs':
@@ -319,6 +322,8 @@ export const NOT_GATES = {
     "the keep bar (docs/agents/testing.md): CI's Rules from main job runs main's copy on the pull request's merge, the Test keep bar step, and `read` is project-state#4595's scorer. Not a doctrine gate: it judges a diff against main, which `pnpm verify` has none of.",
   'journey-run-times.mjs':
     "not a gate: reads how long the newest pull request Real-app journeys runs took per attempt and how evenly their shards ended, against ask #3676 row 8's bars, by hand from GitHub's API (project-state#4415). It judges no change. Its tests are journey-run-times.test.mjs.",
+  'push-taxonomy.mjs':
+    'not a gate: mines merged pull requests, failed CI runs, CI wall-time steps and CI review runs from GitHub to rank extra-push causes and CI latency bottlenecks (project-state#4859). It judges no change and needs a GitHub read token, so neither verify nor CI runs it.',
   'brief-cases.mjs':
     "not a gate: scores the CI review's and the proof reader's briefs on the real cases beside them, by hand, on the signed-in reviewer CLI (project-state#2847: nothing runs on every push). Its tests are brief-cases.test.mjs.",
   'architecture-map.mjs':
@@ -334,7 +339,7 @@ export const NOT_GATES = {
   'run-jobs.mjs':
     "not a gate: the one way a tooling/ci script reads a run's jobs list (project-state#3258): pages of 30, every page, so a re-run run's jobs page, which GitHub answers 502 at 100 a page, is read whole. It changes no pass or fail. Its tests are run-jobs.test.mjs, which also fail on a script that reads a run's jobs list by itself.",
   'github-fetch.mjs':
-    "not a gate: the one way a tooling/ci script calls GitHub's API (project-state#3160): plain fetch where a token is set, as in every CI job, and the logged-in gh where none is, so a script run by hand needs no token on its command line. It changes no pass or fail. Its tests are github-fetch.test.mjs, which also fail on a script that adds its own fetch to the API.",
+    "not a gate: the one way a tooling/ci script calls GitHub's API (project-state#3160): plain fetch where a token is set, as in every CI job, and the logged-in gh where none is, so a script run by hand needs no token on its command line. It changes no pass or fail. Its tests are github-fetch.test.mjs, and .oxlintrc.json refuses a plain fetch in any other tooling/ci script.",
   'main-first.mjs':
     "not a gate: real-app-journeys.yml's `Main's journeys first` job, which defers a Real-app journeys run off main while a main run's jobs wait for runners, without holding a runner: the deferred run selects no journeys and ends, and the `release` job re-runs it when main's planner finishes (a hand-dispatched full run is also deferred while 2 others hold runners; INTAFACED/project-state#1574 item 3). It reads GitHub's Actions API, so a laptop verify has no input; its tests are main-first.test.mjs.",
   'model-check.mjs':
@@ -466,10 +471,20 @@ export const NOT_GATES = {
     "the base commit a push to main diffs against (main's newest green CI run), for ci.yml's Affected tests job. NOT a GATES entry: it reads main's runs and judges nothing; its tests run with the tooling tests.",
   'main-reuse.mjs':
     "whether a push to main's pull request's CI already passed its exact tree, for ci.yml's Affected tests and Doctrine gates jobs (project-state#4586). NOT a GATES entry: it reads that run and judges nothing; its tests run with the tooling tests.",
+  'merged-tests.mjs':
+    "runs from ci.yml's `Merged with main` job, main's copy, when the merge seal re-runs it: the tests, types and browser specs a change and main's newer commits both reach, on the two merged (project-state#4687). NOT a GATES entry: it needs main's newer commits, a build and minutes of tests.",
   'base-failures.mjs':
     "not a gate: the Tests job's own verdict on a pull request whose unit tests failed (ci.yml, `Failures main already has`): a failure main's run recorded the same way on the pull request's base, or on the nearest commit before it with a finished record, doesn't hold it, a protected test never is excused, and main's own runs stay red. It reads that job's results, so it runs there, not here. Its tests are base-failures.test.mjs.",
   'test-results-reporter.mjs':
     'not a gate: the vitest reporter the Tests job adds (tooling/vitest/budget.mjs testResults) to write what each run failed as data for base-failures.mjs. It changes no pass or fail. Its tests are in base-failures.test.mjs.',
+  'garden-score.mjs':
+    'not a gate: reports live Garden 2.0 metrics (active error-only oxlint rules, warning count, mock-soup count, real-time-wait test count, product useEffect count, written/runner test cases, and legacy allowlist debt) for project-state#4860 and #4594. It judges no change on its own; its tests are garden-score.test.mjs.',
+  'workspace-graph.mjs':
+    'not a gate: pure-Node workspace reverse-dependency graph and file-exact cross-package read selector for ci-affected.mjs (project-state#4566). Its tests are workspace-graph.test.mjs.',
+  'closure-reuse.mjs':
+    'not a gate: compositional exact-input closure reuse evaluator for ci.yml main pushes (project-state#4566). Its tests are closure-reuse.test.mjs.',
+  'run-targeted-tests.mjs':
+    'not a gate: targeted Vitest runner for interaction/affected tests in the ci.yml Affected tests and test-targeted jobs (project-state#4566).',
 };
 
 function manifestCheck() {
@@ -496,12 +511,21 @@ function manifestCheck() {
   }
 
   const workflow = join(ROOT, '.github', 'workflows', 'ci.yml');
-  if (existsSync(workflow) && !/pnpm\s+gates\b/.test(readFileSync(workflow, 'utf8'))) {
-    problems.push(
-      '.github/workflows/ci.yml no longer runs `pnpm gates`.\n' +
-        '      CI and verify are drifting apart again — that is how someone runs verify green and lands red.\n' +
-        '      Put the `pnpm gates` step back, rather than re-listing individual scans as steps.',
-    );
+  if (existsSync(workflow)) {
+    const ci = readFileSync(workflow, 'utf8');
+    if (!/pnpm\s+gates\b/.test(ci)) {
+      problems.push(
+        '.github/workflows/ci.yml no longer runs `pnpm gates`.\n' +
+          '      CI and verify are drifting apart again — that is how someone runs verify green and lands red.\n' +
+          '      Put the `pnpm gates` step back, rather than re-listing individual scans as steps.',
+      );
+    }
+    if (/--without-tooling-tests\b/.test(ci) && !/tooling\/scripts\/tooling-tests\.mjs\s+--shard\b/.test(ci)) {
+      problems.push(
+        '.github/workflows/ci.yml skips tooling-tests in `pnpm gates` without running `tooling/scripts/tooling-tests.mjs --shard`.\n' +
+          '      Every tooling test must still run on every PR.',
+      );
+    }
   }
 
   return problems;
@@ -535,6 +559,7 @@ export function gateAnnotation(gate) {
 
 export const GATES_FIRST = new Set(['tooling-tests']);
 export const GATES_LAST = new Set(['money-property-mutation']);
+export const UNCHANGED_META_GATES = new Set(['empty-denominator', 'secret-scan-mutation', 'money-property-mutation']);
 /** External: How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */
 export const GATES_AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
 
@@ -581,10 +606,14 @@ export function runGate(gate) {
 
 async function main() {
   const changedOnly = process.argv.includes('--changed');
+  const withoutTooling = process.argv.includes('--without-tooling-tests');
+  const skipUnchangedMeta = process.argv.includes('--skip-unchanged-meta');
   const baseAt = process.argv.indexOf('--base');
   const base = baseAt > 0 ? process.argv[baseAt + 1] : 'origin/main';
   const changed = changedOnly ? changedSinceMain(ROOT, base) : null;
-  const gates = gatesToRun(GATES, changed);
+  const gates = gatesToRun(GATES, changed)
+    .filter((g) => !(withoutTooling && g.id === 'tooling-tests'))
+    .filter((g) => !(skipUnchangedMeta && UNCHANGED_META_GATES.has(g.id)));
 
   if (process.argv.includes('--list')) {
     for (const gate of gates) console.log(gate.id);
@@ -600,6 +629,7 @@ async function main() {
 
   console.log(`\n══ DOCTRINE GATES (${gates.length}) ══\n`);
   if (changedOnly && changed === null) console.log(`  --changed: the diff against ${base} is unreadable, so every gate runs\n`);
+  else if (withoutTooling) console.log('  --without-tooling-tests: tooling tests run in their own sharded job\n');
   else if (gates.length < GATES.length)
     console.log('  --changed: nothing under tooling/ or .github/ changed, so the tooling tests are left to CI\n');
 

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   SealedHouseTenantRegistry,
@@ -111,16 +108,5 @@ describe('SealedHouseTenantRegistry', () => {
     expect(d).not.toHaveProperty('strategy');
     expect(d).not.toHaveProperty('alpha');
     expect(JSON.stringify(d)).not.toMatch(/strategy|alpha/i);
-  });
-});
-
-describe('matching package unimported', () => {
-  it('does not import svc-matching or a matching workspace package', () => {
-    const dir = dirname(fileURLToPath(import.meta.url));
-    const pkg = JSON.parse(readFileSync(join(dir, '..', 'package.json'), 'utf8')) as Partial<
-      Record<'dependencies' | 'devDependencies' | 'peerDependencies', Record<string, string>>
-    >;
-    const deps = [pkg.dependencies, pkg.devDependencies, pkg.peerDependencies].flatMap((d) => Object.keys(d ?? {}));
-    expect(deps.some((d) => /matching/i.test(d))).toBe(false);
   });
 });

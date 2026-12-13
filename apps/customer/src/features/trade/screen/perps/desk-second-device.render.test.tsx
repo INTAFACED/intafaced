@@ -8,6 +8,7 @@ import type { DeskMarket } from '../desk/market';
 import { DeskChartTools, type DeskChartMenu } from './DeskChartTools';
 import { DeskSettingsKey, preloadSettingsDialogs } from './DeskSettings';
 import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
+import { TestSessionProvider } from '../../../session';
 
 await preloadSettingsDialogs();
 
@@ -27,8 +28,6 @@ const { session, door } = vi.hoisted(() => {
   };
   return { door, session: { api: { call, rest: () => new Promise(() => undefined) }, userId: 'u-1' as string | null } };
 });
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
-vi.mock('../../../session', () => ({ useSession: () => session, useApi: () => session.api }));
 vi.mock('../../../charts/screen/owner-values', async (original) => ({
   ...(await original<typeof import('../../../charts')>()),
   useChartOwnerCounts: () => ({ status: 'loading' }),
@@ -78,7 +77,13 @@ async function open(menu: DeskChartMenu = 'drawings', same = false) {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root.render(<Desk menu={menu} />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={session}>
+        <Desk menu={menu} />
+      </TestSessionProvider>,
+    ),
+  );
 }
 const q = <T extends Element = HTMLElement>(css: string) => document.querySelector<T>(css)!;
 const press = (el: Element | null | undefined) => {

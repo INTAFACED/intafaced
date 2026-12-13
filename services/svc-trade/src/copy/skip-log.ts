@@ -144,6 +144,7 @@ const BY_ACCOUNT_CODE_TABLE: Record<AgentAccountCode | UserVenueDoorCode, CopySk
   'trade.replace_not_offered': 'refused',
   'trade.venue_order_is_trigger': 'refused',
   'trade.venue_whole_close_taken': 'refused',
+  'trade.venue_stop_left_open': 'refused',
   'trade.equity_licence_unset': 'refused',
   'trade.venue_account_mode_unknown': 'refused',
   'trade.venue_action_key_invalid': 'refused',
@@ -248,8 +249,6 @@ export function recordCopySkip(
 ): Promise<'inserted' | 'replay'> {
   return events.append({ followId: input.followId, leaderFillId: input.leaderFillId, kind: 'skipped', code: input.reason, at: input.at });
 }
-
-export type CopySkipRow = { readonly leaderFillId: string; readonly reason: CopySkipReason; readonly at: Date };
 
 export const COPY_SKIP_LOG_LIMIT = 100;
 

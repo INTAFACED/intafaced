@@ -15,15 +15,11 @@ import { publicAuthContext, publicAuthHref } from './auth-context';
 import './public.css';
 import { publicCopy } from './public-copy';
 import { PasswordRecovery } from './PasswordRecovery';
-import { getBackInPart } from './GetBackInParts';
-import { NoticeRoom } from './notices/NoticeRoom';
 import { AboutPage } from './AboutPage';
-import { AppPage } from './AppPage';
 import { PartnerPage } from './PartnerPage';
 import { LabPage } from './LabPage';
 import { helpPart } from './help/help-part';
-import { FeesPage } from './FeesPage';
-import { MyTierPage } from './MyTierPage';
+import { FeesPage, feesPart } from './FeesPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
 import { SecurityRoom } from './security/SecurityRoom';
 import { StatusRoom, statusRoomPart } from './status-room/StatusRoom';
@@ -103,13 +99,13 @@ export function PublicRoutes({
   const auth = path.startsWith('/login') || path === '/register';
   const library = helpLibraryPath(path);
   const Body = framed ? 'div' : 'main';
+  if (path === '/findPwd') return <PasswordRecovery search={search} />;
+  if (path === '/confirm-email') return <ConfirmEmail />;
   return (
     <div className="public-shell">
       {!framed && <PublicHeader path={path} />}
       <Body id={framed ? undefined : 'main'}>
-        {path === '/confirm-email' ? (
-          <ConfirmEmail />
-        ) : path === '/freeze/confirm' ? (
+        {path === '/freeze/confirm' ? (
           <FreezeConfirm />
         ) : auth ? (
           <AuthForm register={false} />
@@ -119,8 +115,6 @@ export function PublicRoutes({
           <Help at={path === '/help' ? helpPart(search) : undefined} />
         ) : library ? (
           <HelpLibraryRoom at={library} />
-        ) : path === '/findPwd' ? (
-          <PasswordRecovery at={getBackInPart(search)} linkCode={new URLSearchParams(search).get('code') ?? undefined} />
         ) : path === '/about-us' ? (
           <AboutPage />
         ) : path === '/developers' || path.startsWith('/developers/') ? (
@@ -137,24 +131,20 @@ export function PublicRoutes({
           <GuestNewRequest />
         ) : path === '/partner' ? (
           <PartnerPage />
-        ) : path === '/notice' || path === '/announcement' ? (
-          <NoticeRoom />
-        ) : path.startsWith('/notice/') || path.startsWith('/announcement/') ? (
-          <NoticeRoom detail id={path.split('/')[2] ?? null} />
+        ) : path === '/notice' ? (
+          <StatusRoom at="notices" />
+        ) : path.startsWith('/notice/') ? (
+          <StatusRoom at="notices" noticeId={path.split('/')[2] ?? ''} />
         ) : path.startsWith('/quant/share/') ? (
           <Suspense fallback={null}>
             <SharedResult path={path} />
           </Suspense>
         ) : path === '/fees' ? (
-          <FeesPage />
-        ) : path === '/fees/my-tier' ? (
-          <MyTierPage />
+          <FeesPage at={feesPart(search)} />
         ) : path === '/rulebook' ? (
           <RulebookRoom />
         ) : path === '/security' ? (
           <SecurityRoom />
-        ) : path === '/app' ? (
-          <AppPage />
         ) : path === '/lab' ? (
           <LabPage />
         ) : path.startsWith('/lab/detail/') ? (
@@ -163,17 +153,19 @@ export function PublicRoutes({
           <PublicInformation path={path} />
         )}
       </Body>
-      <footer className="public-footer">
-        <Brand footer />
-        <div>
-          {FOOTER.filter(([href]) => !isHiddenPath(href)).map(([href, label]) => (
-            <a key={href} href={href}>
-              {t(label)}
-            </a>
-          ))}
-        </div>
-        <p>{t('Your money. Your decisions.')}</p>
-      </footer>
+      {!framed && path !== '/help' && path !== '/helpdetail' && !library && (
+        <footer className="public-footer">
+          <Brand footer />
+          <div>
+            {FOOTER.filter(([href]) => !isHiddenPath(href)).map(([href, label]) => (
+              <a key={href} href={href}>
+                {t(label)}
+              </a>
+            ))}
+          </div>
+          <p>{t('Your money. Your decisions.')}</p>
+        </footer>
+      )}
     </div>
   );
 }

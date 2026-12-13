@@ -21,7 +21,7 @@ import {
   AGENTS_OWN_SCHEDULES_CANCEL,
   AGENTS_OWN_TRIGGERS_LIST,
 } from '@intafaced/contracts/agents-own-procedures';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../shared/time';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const REFUSAL_REASONS: ReadonlySet<Failed['reason']> = new Set(['error', 'forbidden', 'not_mounted']);
@@ -79,7 +79,7 @@ function Outcome({ run }: { run: OwnAgentAutoRun }) {
   return <>{t(`outcome_${run.state}`)}</>;
 }
 
-const when = (iso: string | null) => (iso ? localeDateTime(new Date(iso)) : null);
+const when = (iso: string | null) => (iso ? stamp(iso) : null);
 
 export function SchedulesPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();

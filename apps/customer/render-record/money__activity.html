@@ -1,7 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
+<div data-system="app" class="app-shell" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,122 +13,186 @@
 </svg>
 </span>
 </a>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/money" aria-current="page" aria-expanded="false">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/more" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-</ul>
+<nav aria-label="Main navigation">
+<a href="/home">Home</a>
+<a href="/money" aria-current="page">Money</a>
+<a href="/uc/account">Account</a>
 </nav>
-<div data-testid="tb-right" class="tb-right">
-<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/money/activity" aria-current="page">Exchange</a>
-<a href="/dex">Web3</a>
-</nav>
-<div class="tb-search ">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
-</path>
-<circle cx="11" cy="11" r="8">
-</circle>
-</svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
-<kbd aria-hidden="true">Ctrl K</kbd>
-</div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
+<span class="app-topbar-l__space">
 </span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search markets and screens</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
+<a class="app-key app-key--lime" href="/trade/futures">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+</svg>Trade</a>
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
-</div>
 </div>
 </header>
-<main id="main" tabindex="-1" data-panels="tiles">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/money" aria-label="Back to Money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Activity</h1>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room" data-panels="tiles">
 <div data-system="app" class="app-shell app-scope">
 <div data-testid="if-money">
 <div class="app-grid">
 <div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">Activity</h1>
-<span class="app-label app-t2">Every move and trade, in one list.</span>
+<span class="app-label app-t2">Every move and trade, from your balance and your accounts.</span>
+<span class="app-label app-t3">Times in UTC · Updated 12:00</span>
 </div>
 <p class="app-lede app-only-p">Every move and trade, in one list.</p>
-<p role="status" class="app-c12 app-pline" data-testid="dormancy-notice" data-state="unread" data-code="No services run in the look gate.">Dormancy fee notices could not be read from the bank just now.</p>
-<section data-testid="money-card" class="app-c12" aria-label="Activity">
-<div class="app-grid">
-<div class="app-c8">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">All activity</h2>
+<div class="app-c12">
+<section class="app-panel" aria-label="October 2026 so far" data-testid="money-month">
+<div class="app-panel__head app-only-l">
+<h2 class="app-head">October 2026 so far</h2>
 </div>
-<div class="app-acthead">
-<div class="app-actchips" data-testid="money-tabs">
+<dl class="app-figs app-figs--big" aria-label="October 2026 so far" data-count="3">
 <div>
-<div class="app-seg app-seg--inpage" role="tablist" aria-label="Filter your activity">
-<button type="button" role="tab" aria-selected="true">All</button>
-<button type="button" role="tab" aria-selected="false">Trades</button>
-<button type="button" role="tab" aria-selected="false">Orders</button>
-<button type="button" role="tab" aria-selected="false">Deposits</button>
-<button type="button" role="tab" aria-selected="false">Transfers</button>
-<button type="button" role="tab" aria-selected="false">Fees</button>
-<button type="button" role="tab" aria-selected="false">Entries</button>
+<dt>Money in, USDT</dt>
+<dd class="app-num">
+<span class="app-mask app-gain">+5,315.00</span>
+</dd>
+</div>
+<div>
+<dt>Money out, USDT</dt>
+<dd class="app-num">
+<span class="app-mask">−1,110.62</span>
+</dd>
+</div>
+<div>
+<dt>Fees, USDT</dt>
+<dd class="app-num">
+<span class="app-mask">−0.68</span>
+</dd>
+</div>
+</dl>
+</section>
+</div>
+<div class="app-c8">
+<section class="app-panel" aria-label="All activity" data-testid="money-card" data-read="all">
+<div class="app-panel__head">
+<h2 class="app-head">All activity<span class="app-panel__count" data-testid="money-count">13</span>
+<span class="app-panel__count app-only-p">USDT</span>
+</h2>
+<span class="app-only-l">
+<button type="button" class="app-link">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>Export CSV</button>
+</span>
+</div>
+<div class="app-filters" data-testid="money-tabs">
+<div class="app-chips app-chips--scroll" role="group" aria-label="Kind">
+<button type="button" class="app-chip" aria-pressed="true" aria-label="All">All<span class="app-chip__n">13</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="Trades">Trades<span class="app-chip__n">2</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="Orders">Orders<span class="app-chip__n">0</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="Deposits">Deposits<span class="app-chip__n">4</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="Transfers">Transfers<span class="app-chip__n">6</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="Fees">Fees<span class="app-chip__n">1</span>
+</button>
 </div>
 </div>
-</div>
-<form class="app-actfilters" role="search" aria-label="Search activity">
-<div class="app-filters">
-<div class="app-actsearch">
-<div class="app-field">
-<label class="app-field__k" for="_r_3_">Search activity</label>
-<input placeholder="Name, @handle, coin, amount or reference" autocomplete="off" id="_r_3_" class="app-field__in" type="search" value="">
-</div>
-</div>
-<div class="app-only-p">
+<form class="app-filters" role="search" aria-label="Search activity">
+<label class="app-search app-actsearch">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<input aria-label="Search activity" placeholder="Search activity" autocomplete="off" type="search" value="">
+</label>
+<span class="app-actpicks app-only-l">
+<span class="app-pick app-pick--select">In or out<b>All</b>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+<select aria-label="In or out">
+<option value="all">All</option>
+<option value="in">Money in</option>
+<option value="out">Money out</option>
+</select>
+</span>
+<span class="app-pick app-pick--select">Account<b>All</b>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+<select aria-label="Account">
+<option value="">All</option>
+<option value="main">Main</option>
+<option value="s1">Rent</option>
+<option value="s2">Long term</option>
+</select>
+</span>
+<span class="app-pick app-pick--select">Asset<b>Any</b>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+<select aria-label="Asset">
+<option value="">Any</option>
+<option value="USDT">USDT</option>
+<option value="ETH">ETH</option>
+<option value="BTC">BTC</option>
+</select>
+</span>
+<span class="app-pick app-pick--select">Year<b>Any</b>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+<select aria-label="Year">
+<option value="">Any</option>
+<option value="2026">2026</option>
+<option value="2025">2025</option>
+<option value="tax-year" disabled="">Tax year: not set up</option>
+</select>
+</span>
+<button type="button" class="app-pick" aria-haspopup="dialog">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 6.5h16M7 12h10M10 17.5h4">
+</path>
+</svg>
+<b>More</b>
+</button>
+</span>
+<span class="app-only-p">
 <button type="button" class="app-pick" aria-haspopup="dialog">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 6.5h16M7 12h10M10 17.5h4">
@@ -135,79 +200,27 @@
 </svg>
 <b>Filters</b>
 </button>
-</div>
-</div>
-<div class="app-filters app-only-l">
-<div class="app-field">
-<label class="app-field__k" for="_r_4_">Money in or out</label>
-<select id="_r_4_" class="app-field__in">
-<option value="all">All</option>
-<option value="in">Money in</option>
-<option value="out">Money out</option>
-</select>
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_5_">From</label>
-<input id="_r_5_" class="app-field__in" type="date" value="">
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_6_">To</label>
-<input id="_r_6_" class="app-field__in" type="date" value="">
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_7_">Order</label>
-<select id="_r_7_" class="app-field__in">
-<option value="desc">Newest first</option>
-<option value="asc">Oldest first</option>
-</select>
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_8_">Account</label>
-<select id="_r_8_" class="app-field__in">
-<option value="">All accounts</option>
-<option value="main">Main account</option>
-<option value="s1">Rent</option>
-<option value="s2">Long term</option>
-</select>
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_9_">Year</label>
-<select id="_r_9_" class="app-field__in">
-<option value="">Any year</option>
-<option value="2026">2026</option>
-<option value="2025">2025</option>
-<option value="2024">2024</option>
-<option value="2023">2023</option>
-<option value="2022">2022</option>
-<option value="2021">2021</option>
-<option value="tax-year" disabled="">Tax year (not set up)</option>
-</select>
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_10_">Withdrawal address</label>
-<input placeholder="Part of an address, 4+ characters" autocomplete="off" spellcheck="false" maxlength="128" id="_r_10_" class="app-field__in" type="search" value="">
-</div>
-<label class="app-tickrow app-acttick">
-<span>Only lines with a note</span>
-<button type="button" class="app-switch" role="switch" aria-checked="false" aria-label="Only lines with a note">
-</button>
-</label>
-</div>
-<p class="app-pline">Only calendar years (UTC) can be chosen. A tax year needs a start date that is not published.</p>
+</span>
 </form>
-</div>
-<table data-testid="money-table" class="app-table app-acttable">
+<table data-testid="money-table" class="app-table app-actlist">
 <thead>
 <tr>
-<th scope="col" class="app-table__l">Activity</th>
-<th scope="col" class="app-table__l">Date</th>
-<th scope="col">Amount</th>
+<th scope="col" class="app-table__l">What</th>
+<th scope="col" class="app-table__l">When</th>
+<th scope="col">Amount, USDT</th>
 <th scope="col">Status</th>
 </tr>
 </thead>
 <tbody>
-<tr data-testid="money-act" data-kind="transfer_in" data-ref="tx-a1">
-<td data-label="Activity" class="app-table__l app-actwhat">
+<tr class="app-actgroup app-only-p">
+<th colspan="4" scope="rowgroup" class="app-actgroup__h">
+<span class="app-daylabel">
+<b>14 Oct</b>
+</span>
+</th>
+</tr>
+<tr data-testid="money-act" data-entry="a1" data-kind="transfer_in" data-type="transfers" data-source="ledger" data-ref="tx-a1" data-state="completed" class="app-table__sel">
+<td class="app-table__l app-actwhat">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -216,22 +229,26 @@
 </svg>
 </span>
 <span class="app-table__two">
-<a data-testid="money-act__title" class="app-actlink" href="/money/activity/a1">Received from @maya</a>
+<button type="button" data-testid="money-act__title" class="app-actlink" aria-current="true">Received from @maya</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 09:15</span>
+</span>
 </span>
 </span>
 </td>
-<td data-testid="money-act__time" data-label="Date" class="app-table__l app-t2">
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
 <time datetime="2026-10-14T09:15:00.000Z">14 Oct, 09:15</time>
 </td>
-<td data-testid="money-act__amount" data-label="Amount">
-<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+50 USDT</span>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+50.00</span>
 </td>
-<td data-testid="money-act__status" data-label="Status" class="app-t2">
+<td data-testid="money-act__status" class="app-t2">
 <span data-testid="money-act__done">Completed</span>
 </td>
 </tr>
-<tr data-testid="money-act" data-kind="trade" data-ref="tx-a3">
-<td data-label="Activity" class="app-table__l app-actwhat">
+<tr data-testid="money-act" data-entry="order:ord-1" data-kind="trade" data-type="trades" data-source="ledger" data-ref="tx-a3" data-order="ord-1" data-state="completed">
+<td class="app-table__l app-actwhat">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -240,23 +257,35 @@
 </svg>
 </span>
 <span class="app-table__two">
-<a data-testid="money-act__title" class="app-actlink" href="/money/activity/order%3Aord-1">Trade</a>
-<span data-testid="money-act__sub" class="app-label app-t2">Paid 678.124000 USDT · Fee 0.678100 USDT</span>
+<button type="button" data-testid="money-act__title" class="app-actlink">Bought BTC</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 08:02</span>
+<span class="app-only-p app-num"> · +0.01 BTC</span>
+<span class="app-only-l"> · 0.01 BTC at 67,812.40</span>
+</span>
 </span>
 </span>
 </td>
-<td data-testid="money-act__time" data-label="Date" class="app-table__l app-t2">
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
 <time datetime="2026-10-14T08:02:00.000Z">14 Oct, 08:02</time>
 </td>
-<td data-testid="money-act__amount" data-label="Amount">
-<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+0.01 BTC</span>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="out" class="app-num app-mask">−678.124</span>
 </td>
-<td data-testid="money-act__status" data-label="Status" class="app-t2">
-<span data-testid="money-act__done">Completed</span>
+<td data-testid="money-act__status" class="app-t2">
+<span data-testid="money-act__done">Filled</span>
 </td>
 </tr>
-<tr data-testid="money-act" data-kind="transfer_out" data-ref="tx-a5">
-<td data-label="Activity" class="app-table__l app-actwhat">
+<tr class="app-actgroup app-only-p">
+<th colspan="4" scope="rowgroup" class="app-actgroup__h">
+<span class="app-daylabel">
+<b>13 Oct</b>
+</span>
+</th>
+</tr>
+<tr data-testid="money-act" data-entry="a5" data-kind="transfer_out" data-type="transfers" data-source="ledger" data-ref="tx-a5" data-state="completed">
+<td class="app-table__l app-actwhat">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -265,22 +294,26 @@
 </svg>
 </span>
 <span class="app-table__two">
-<a data-testid="money-act__title" class="app-actlink" href="/money/activity/a5">Sent to @ola</a>
+<button type="button" data-testid="money-act__title" class="app-actlink">Sent to @ola</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 17:40</span>
+</span>
 </span>
 </span>
 </td>
-<td data-testid="money-act__time" data-label="Date" class="app-table__l app-t2">
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
 <time datetime="2026-10-13T17:40:00.000Z">13 Oct, 17:40</time>
 </td>
-<td data-testid="money-act__amount" data-label="Amount">
-<span data-slot="amount" data-direction="out" class="app-num app-mask">−20 USDT</span>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="out" class="app-num app-mask">−20.00</span>
 </td>
-<td data-testid="money-act__status" data-label="Status" class="app-t2">
+<td data-testid="money-act__status" class="app-t2">
 <span data-testid="money-act__done">Completed</span>
 </td>
 </tr>
-<tr data-testid="money-act" data-kind="transfer_in" data-ref="tx-a6">
-<td data-label="Activity" class="app-table__l app-actwhat">
+<tr data-testid="money-act" data-entry="a6" data-kind="transfer_in" data-type="transfers" data-source="ledger" data-ref="tx-a6" data-state="completed">
+<td class="app-table__l app-actwhat">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -289,22 +322,33 @@
 </svg>
 </span>
 <span class="app-table__two">
-<a data-testid="money-act__title" class="app-actlink" href="/money/activity/a6">Received</a>
+<button type="button" data-testid="money-act__title" class="app-actlink">Received</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 12:00</span>
+</span>
 </span>
 </span>
 </td>
-<td data-testid="money-act__time" data-label="Date" class="app-table__l app-t2">
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
 <time datetime="2026-10-13T12:00:00.000Z">13 Oct, 12:00</time>
 </td>
-<td data-testid="money-act__amount" data-label="Amount">
-<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+15 USDT</span>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+15.00</span>
 </td>
-<td data-testid="money-act__status" data-label="Status" class="app-t2">
+<td data-testid="money-act__status" class="app-t2">
 <span data-testid="money-act__done">Completed</span>
 </td>
 </tr>
-<tr data-testid="money-act" data-kind="space_move" data-ref="tx-a7">
-<td data-label="Activity" class="app-table__l app-actwhat">
+<tr class="app-actgroup app-only-p">
+<th colspan="4" scope="rowgroup" class="app-actgroup__h">
+<span class="app-daylabel">
+<b>12 Oct</b>
+</span>
+</th>
+</tr>
+<tr data-testid="money-act" data-entry="a7" data-kind="space_move" data-type="transfers" data-source="ledger" data-ref="tx-a7" data-state="completed">
+<td class="app-table__l app-actwhat">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -313,23 +357,27 @@
 </svg>
 </span>
 <span class="app-table__two">
-<a data-testid="money-act__title" class="app-actlink" href="/money/activity/a7">Moved between your accounts</a>
-<span data-testid="money-act__sub" class="app-label app-t2">Account: Rent</span>
+<button type="button" data-testid="money-act__title" class="app-actlink">Moved between your accounts</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 20:30</span>
+<span class="app-only-l"> · In Rent</span>
+</span>
 </span>
 </span>
 </td>
-<td data-testid="money-act__time" data-label="Date" class="app-table__l app-t2">
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
 <time datetime="2026-10-12T20:30:00.000Z">12 Oct, 20:30</time>
 </td>
-<td data-testid="money-act__amount" data-label="Amount">
-<span data-slot="amount" data-direction="out" class="app-num app-mask">−300 USDT</span>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="out" class="app-num app-mask">−300.00</span>
 </td>
-<td data-testid="money-act__status" data-label="Status" class="app-t2">
+<td data-testid="money-act__status" class="app-t2">
 <span data-testid="money-act__done">Completed</span>
 </td>
 </tr>
-<tr data-testid="money-act" data-kind="deposit" data-ref="tx-a8">
-<td data-label="Activity" class="app-table__l app-actwhat">
+<tr data-testid="money-act" data-entry="a8" data-kind="deposit" data-type="deposits" data-source="ledger" data-ref="tx-a8" data-state="completed">
+<td class="app-table__l app-actwhat">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -338,22 +386,33 @@
 </svg>
 </span>
 <span class="app-table__two">
-<a data-testid="money-act__title" class="app-actlink" href="/money/activity/a8">Deposit</a>
+<button type="button" data-testid="money-act__title" class="app-actlink">Deposit</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 10:00</span>
+</span>
 </span>
 </span>
 </td>
-<td data-testid="money-act__time" data-label="Date" class="app-table__l app-t2">
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
 <time datetime="2026-10-12T10:00:00.000Z">12 Oct, 10:00</time>
 </td>
-<td data-testid="money-act__amount" data-label="Amount">
-<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+1,000 USDT</span>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+1,000.00</span>
 </td>
-<td data-testid="money-act__status" data-label="Status" class="app-t2">
+<td data-testid="money-act__status" class="app-t2">
 <span data-testid="money-act__done">Completed</span>
 </td>
 </tr>
-<tr data-testid="money-act" data-kind="welcome_funds" data-ref="tx-a9">
-<td data-label="Activity" class="app-table__l app-actwhat">
+<tr class="app-actgroup app-only-p">
+<th colspan="4" scope="rowgroup" class="app-actgroup__h">
+<span class="app-daylabel">
+<b>10 Oct</b>
+</span>
+</th>
+</tr>
+<tr data-testid="money-act" data-entry="a9" data-kind="welcome_funds" data-type="deposits" data-source="ledger" data-ref="tx-a9" data-state="completed">
+<td class="app-table__l app-actwhat">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -362,22 +421,33 @@
 </svg>
 </span>
 <span class="app-table__two">
-<a data-testid="money-act__title" class="app-actlink" href="/money/activity/a9">Welcome test funds</a>
+<button type="button" data-testid="money-act__title" class="app-actlink">Welcome test funds</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 06:00</span>
+</span>
 </span>
 </span>
 </td>
-<td data-testid="money-act__time" data-label="Date" class="app-table__l app-t2">
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
 <time datetime="2026-10-10T06:00:00.000Z">10 Oct, 06:00</time>
 </td>
-<td data-testid="money-act__amount" data-label="Amount">
-<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+4,000 USDT</span>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+4,000.00</span>
 </td>
-<td data-testid="money-act__status" data-label="Status" class="app-t2">
+<td data-testid="money-act__status" class="app-t2">
 <span data-testid="money-act__done">Completed</span>
 </td>
 </tr>
-<tr data-testid="money-act" data-kind="payment" data-ref="tx-a10">
-<td data-label="Activity" class="app-table__l app-actwhat">
+<tr class="app-actgroup app-only-p">
+<th colspan="4" scope="rowgroup" class="app-actgroup__h">
+<span class="app-daylabel">
+<b>9 Oct</b>
+</span>
+</th>
+</tr>
+<tr data-testid="money-act" data-entry="a10" data-kind="payment" data-type="transfers" data-source="ledger" data-ref="tx-a10" data-state="completed">
+<td class="app-table__l app-actwhat">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -386,22 +456,33 @@
 </svg>
 </span>
 <span class="app-table__two">
-<a data-testid="money-act__title" class="app-actlink" href="/money/activity/a10">Payment sent</a>
+<button type="button" data-testid="money-act__title" class="app-actlink">Payment sent</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 15:00</span>
+</span>
 </span>
 </span>
 </td>
-<td data-testid="money-act__time" data-label="Date" class="app-table__l app-t2">
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
 <time datetime="2026-10-09T15:00:00.000Z">9 Oct, 15:00</time>
 </td>
-<td data-testid="money-act__amount" data-label="Amount">
-<span data-slot="amount" data-direction="out" class="app-num app-mask">−12.5 USDT</span>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="out" class="app-num app-mask">−12.50</span>
 </td>
-<td data-testid="money-act__status" data-label="Status" class="app-t2">
+<td data-testid="money-act__status" class="app-t2">
 <span data-testid="money-act__done">Completed</span>
 </td>
 </tr>
-<tr data-testid="money-act" data-kind="withdrawal" data-ref="tx-a11">
-<td data-label="Activity" class="app-table__l app-actwhat">
+<tr class="app-actgroup app-only-p">
+<th colspan="4" scope="rowgroup" class="app-actgroup__h">
+<span class="app-daylabel">
+<b>8 Oct</b>
+</span>
+</th>
+</tr>
+<tr data-testid="money-act" data-entry="a11" data-kind="withdrawal" data-type="deposits" data-source="ledger" data-ref="tx-a11" data-state="completed">
+<td class="app-table__l app-actwhat">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -410,22 +491,33 @@
 </svg>
 </span>
 <span class="app-table__two">
-<a data-testid="money-act__title" class="app-actlink" href="/money/activity/a11">Withdrawal</a>
+<button type="button" data-testid="money-act__title" class="app-actlink">Withdrawal</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 11:11</span>
+</span>
 </span>
 </span>
 </td>
-<td data-testid="money-act__time" data-label="Date" class="app-table__l app-t2">
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
 <time datetime="2026-10-08T11:11:00.000Z">8 Oct, 11:11</time>
 </td>
-<td data-testid="money-act__amount" data-label="Amount">
-<span data-slot="amount" data-direction="out" class="app-num app-mask">−100 USDT</span>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="out" class="app-num app-mask">−100.00</span>
 </td>
-<td data-testid="money-act__status" data-label="Status" class="app-t2">
+<td data-testid="money-act__status" class="app-t2">
 <span data-testid="money-act__done">Completed</span>
 </td>
 </tr>
-<tr data-testid="money-act" data-kind="other" data-ref="tx-a12">
-<td data-label="Activity" class="app-table__l app-actwhat">
+<tr class="app-actgroup app-only-p">
+<th colspan="4" scope="rowgroup" class="app-actgroup__h">
+<span class="app-daylabel">
+<b>7 Oct</b>
+</span>
+</th>
+</tr>
+<tr data-testid="money-act" data-entry="a12" data-kind="other" data-type="other" data-source="ledger" data-ref="tx-a12" data-state="completed">
+<td class="app-table__l app-actwhat">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -434,146 +526,278 @@
 </svg>
 </span>
 <span class="app-table__two">
-<a data-testid="money-act__title" class="app-actlink" href="/money/activity/a12">Other activity</a>
+<button type="button" data-testid="money-act__title" class="app-actlink">Other activity</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 09:00</span>
+</span>
 </span>
 </span>
 </td>
-<td data-testid="money-act__time" data-label="Date" class="app-table__l app-t2">
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
 <time datetime="2026-10-07T09:00:00.000Z">7 Oct, 09:00</time>
 </td>
-<td data-testid="money-act__amount" data-label="Amount">
+<td data-testid="money-act__amount">
 <span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+0.2 ETH</span>
 </td>
-<td data-testid="money-act__status" data-label="Status" class="app-t2">
+<td data-testid="money-act__status" class="app-t2">
+<span data-testid="money-act__done">Completed</span>
+</td>
+</tr>
+<tr class="app-actgroup app-only-p">
+<th colspan="4" scope="rowgroup" class="app-actgroup__h">
+<span class="app-daylabel">
+<b>5 Oct</b>
+</span>
+</th>
+</tr>
+<tr data-testid="money-act" data-entry="b1" data-kind="deposit" data-type="deposits" data-source="ledger" data-ref="tx-b1" data-state="completed">
+<td class="app-table__l app-actwhat">
+<span class="app-table__mk">
+<span class="app-row__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+</span>
+<span class="app-table__two">
+<button type="button" data-testid="money-act__title" class="app-actlink">Deposit</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 10:00</span>
+</span>
+</span>
+</span>
+</td>
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
+<time datetime="2026-10-05T10:00:00.000Z">5 Oct, 10:00</time>
+</td>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+250.00</span>
+</td>
+<td data-testid="money-act__status" class="app-t2">
+<span data-testid="money-act__done">Completed</span>
+</td>
+</tr>
+<tr class="app-actgroup app-only-p">
+<th colspan="4" scope="rowgroup" class="app-actgroup__h">
+<span class="app-daylabel">
+<b>4 Oct</b>
+</span>
+</th>
+</tr>
+<tr data-testid="money-act" data-entry="b2" data-kind="trade" data-type="trades" data-source="ledger" data-ref="tx-b2" data-state="completed">
+<td class="app-table__l app-actwhat">
+<span class="app-table__mk">
+<span class="app-row__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-table__two">
+<button type="button" data-testid="money-act__title" class="app-actlink">Bought ETH</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 10:00</span>
+</span>
+</span>
+</span>
+</td>
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
+<time datetime="2026-10-04T10:00:00.000Z">4 Oct, 10:00</time>
+</td>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+0.5 ETH</span>
+</td>
+<td data-testid="money-act__status" class="app-t2">
+<span data-testid="money-act__done">Completed</span>
+</td>
+</tr>
+<tr class="app-actgroup app-only-p">
+<th colspan="4" scope="rowgroup" class="app-actgroup__h">
+<span class="app-daylabel">
+<b>30 Dec 2025</b>
+</span>
+</th>
+</tr>
+<tr data-testid="money-act" data-entry="b3" data-kind="transfer_in" data-type="transfers" data-source="ledger" data-ref="tx-b3" data-state="completed">
+<td class="app-table__l app-actwhat">
+<span class="app-table__mk">
+<span class="app-row__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M17 7 7 17M7 9.5V17h7.5">
+</path>
+</svg>
+</span>
+<span class="app-table__two">
+<button type="button" data-testid="money-act__title" class="app-actlink">Received from @sam</button>
+<span data-testid="money-act__sub" class="app-label app-t2 app-actsub">
+<span data-testid="money-act__source" data-source="ledger" class="app-src">Main account</span>
+<span class="app-only-p"> · 10:00</span>
+</span>
+</span>
+</span>
+</td>
+<td data-testid="money-act__time" class="app-table__l app-t2 app-only-l">
+<time datetime="2025-12-30T10:00:00.000Z">30 Dec 2025, 10:00</time>
+</td>
+<td data-testid="money-act__amount">
+<span data-slot="amount" data-direction="in" class="app-num app-mask app-gain">+75.00</span>
+</td>
+<td data-testid="money-act__status" class="app-t2">
 <span data-testid="money-act__done">Completed</span>
 </td>
 </tr>
 </tbody>
 </table>
-<div data-testid="money-more" class="app-errline app-errline--center">
-<button type="button" class="app-key app-key--quiet">Load more</button>
+<div data-testid="money-end" class="app-errline app-errline--center">
+<span class="app-label app-t2">That’s everything since 30 Dec 2025.</span>
 </div>
 </section>
 </div>
-<div class="app-c4 app-stack app-stack--col app-actside">
-<section class="app-panel">
+<div class="app-c4 app-stack app-stack--col">
+<section class="app-panel" aria-label="Entry" data-testid="money-entry" data-entry="a1">
+<div class="app-panel__head">
+<h2 class="app-head">Received from @maya</h2>
+<span class="app-tag">Completed</span>
+</div>
+<div class="app-pfig">
+<span class="app-fig">
+<span data-testid="money-entry-amount" class="app-num app-mask app-gain">+50.00 <span class="app-label app-t2">USDT</span>
+</span>
+</span>
+<span class="app-label app-t2">14 Oct, 09:15 UTC · Main account</span>
+</div>
+<dl class="app-lines">
+<div>
+<dt>Tax effect</dt>
+<dd>Neutral</dd>
+</div>
+<div>
+<dt>Reference</dt>
+<dd>
+<span class="app-actref" data-testid="money-entry-ref" data-ref="tx-a1" title="tx-a1">
+<a href="/money/activity/a1" aria-label="Full record tx-a1">
+<code class="app-actmono">tx-a1</code>
+</a>
+<button type="button" class="app-iconkey app-iconkey--sm" aria-label="Copy reference">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
+</path>
+</svg>
+</button>
+</span>
+</dd>
+</div>
+</dl>
+<div class="app-pfig app-pfig--top">
+<form data-testid="money-note-form">
+<div class="app-field">
+<label class="app-field__k" for="_r_2_">Your note</label>
+<div class="app-searchrow">
+<input id="_r_2_" class="app-field__in" maxlength="500" placeholder="Add a note" autocomplete="off" aria-describedby="_r_2_-said" type="text" value="">
+<button aria-disabled="true" type="submit" class="app-key app-key--grey">Save</button>
+</div>
+<small id="_r_2_-said" class="app-field__hint" role="status">
+</small>
+</div>
+</form>
+</div>
+</section>
+<div class="app-actone">
+<section class="app-panel" data-testid="money-exports">
 <div class="app-panel__head">
 <h2 class="app-head">Statements and exports</h2>
 </div>
-<div class="app-actexport">
-<div class="app-panelkeys">
-<button type="button" class="app-key app-key--line">
+<ul class="app-rows">
+<li>
+<button type="button" class="app-row">
+<span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
 </path>
-</svg>Export CSV</button>
-</div>
-<p class="app-pline app-pline--top" role="status" aria-live="polite">A spreadsheet of your own records with the filters you set. Dates are in UTC.</p>
-</div>
-<form class="app-actstatement" aria-label="Statement">
-<p class="app-pline app-pline--top app-pline--ruled app-ruled">
-<b>Statement</b> A signed statement of every line posted in a finished month (UTC). It lists your lines and does not state a balance.</p>
-<p class="app-pline">
-<a class="app-door" href="/bank/statements">Statements and exports<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Export CSV</span>
+<span class="app-row__sub">Your records with the filters you set. Dates in UTC.</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
-</a> for a monthly statement, every transaction, your trades or balances.</p>
-<div class="app-actpad">
-<div class="app-fields app-fields--two">
-<div class="app-field">
-<label class="app-field__k" for="_r_11_">Month</label>
-<input max="2026-09" id="_r_11_" class="app-field__in" type="month" value="2026-09">
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_12_">Format</label>
-<select id="_r_12_" class="app-field__in">
-<option value="pdf">PDF</option>
-<option value="csv">CSV</option>
-</select>
-</div>
-</div>
-</div>
-<div class="app-panelkeys">
-<button type="submit" class="app-key app-key--line">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
-</path>
-</svg>Download statement</button>
-</div>
-<p class="app-pline app-pline--top" role="status" aria-live="polite">
-</p>
-</form>
-</section>
-<section class="app-panel" aria-label="Tax effect">
-<div class="app-acttaxkey">
-<button type="button" class="app-row app-row--one">
+</span>
+</button>
+</li>
+<li>
+<button type="button" class="app-row">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
+<path d="M6 3.5h12v17l-2.2-1.4-2 1.4-1.8-1.4-1.8 1.4-2-1.4L6 20.5zM9 8.5h6M9 12h6">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Statement, September 2026</span>
+<span class="app-row__sub">Every line posted that month, signed. PDF or CSV.</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+</li>
+</ul>
+</section>
+</div>
+<section class="app-panel" aria-label="Group by tax effect" data-testid="money-tax-effects">
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
 </path>
 </svg>
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Group by tax effect</span>
 </span>
-<span class="app-switch" data-on="false" aria-hidden="true">
-</span>
+<button type="button" class="app-switch" role="switch" aria-checked="false" aria-label="Group by tax effect">
 </button>
 </div>
 </section>
 </div>
 </div>
-</section>
 </div>
 </div>
 </div>
 </main>
-<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
-<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
-</path>
-<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/money" aria-current="page">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Money</a>
-<a href="/trade">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
-<path d="M5 21v-6">
-</path>
-<path d="M12 21V3">
-</path>
-<path d="M19 21V9">
+<a href="/trade/futures">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>Trade</a>
-<a href="/pay">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
-<rect width="18" height="18" x="3" y="3" rx="2">
-</rect>
-<path d="m16 12-4-4-4 4">
+<a href="/money" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M12 16V8">
+</svg>Money</a>
+<a href="/uc/account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Pay</a>
-<a href="/more">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>More</a>
+</svg>Account</a>
 </nav>
+</div>
 </div>
 <div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>

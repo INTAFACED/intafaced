@@ -159,7 +159,7 @@ test('actual App uses each loan ratio and per-action status admission with nativ
     await expect(next).toBeFocused();
     const fit = await next.evaluate((el) => {
       const r = el.getBoundingClientRect(),
-        bar = document.querySelector('.mobile-doors')?.getBoundingClientRect();
+        bar = document.querySelector('.app-tabbar')?.getBoundingClientRect();
       return { hit: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)), bottom: r.bottom, barTop: bar?.top };
     });
     expect(fit.hit).toBe(true);

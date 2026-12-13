@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon } from './icon.js';
 
 export function Switch({
@@ -79,6 +79,49 @@ export function Choice({
   );
 }
 
+export function ChoiceRow({
+  checked,
+  onChoose,
+  name,
+  value,
+  sub,
+  children,
+}: {
+  checked: boolean;
+  onChoose: () => void;
+  name: string;
+  value: string;
+  sub?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className={`app-row app-choicerow${sub === undefined ? ' app-row--one' : ''}`}>
+      <input
+        type="radio"
+        className="app-choice__in"
+        id={id}
+        name={name}
+        value={value}
+        checked={checked}
+        aria-describedby={sub === undefined ? undefined : `${id}-sub`}
+        onChange={(event) => event.target.checked && onChoose()}
+      />
+      <span className="app-ring" aria-hidden="true" />
+      <span className="app-row__main">
+        <label className="app-row__name" htmlFor={id}>
+          {children}
+        </label>
+        {sub !== undefined && (
+          <span className="app-row__sub" id={`${id}-sub`}>
+            {sub}
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export function Mark({ done = false, n }: { done?: boolean; n?: number }) {
   const cls = `app-mark${done ? ' app-mark--done' : ''}${n !== undefined ? ' app-mark--n' : ''}`;
   return (
@@ -97,7 +140,7 @@ export function Seg<Id extends string>({
   onKeyDown,
   pressed = false,
 }: {
-  options: readonly { id: Id; label: string }[];
+  options: readonly { id: Id; label: ReactNode; disabled?: boolean }[];
   chosen: Id;
   onChoose: (id: Id) => void;
   label: string;
@@ -111,7 +154,7 @@ export function Seg<Id extends string>({
     return (
       <div className={cls} role="group" aria-label={label}>
         {options.map((o) => (
-          <button key={o.id} type="button" aria-pressed={o.id === chosen} onClick={() => onChoose(o.id)}>
+          <button key={o.id} type="button" aria-pressed={o.id === chosen} disabled={o.disabled} onClick={() => onChoose(o.id)}>
             {o.label}
           </button>
         ))}

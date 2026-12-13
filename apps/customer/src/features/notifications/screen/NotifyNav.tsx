@@ -28,19 +28,3 @@ export function NotifyNav({ current }: { current: NotifyView }) {
     />
   );
 }
-
-export function AppNotifyNav({ current }: { current: NotifyView }) {
-  const copy = centreCopy.useCopy();
-  const links = useLinks();
-  return (
-    <nav className="app-c12" aria-label={copy.t('navLabel')}>
-      <div className="app-seg app-seg--inpage">
-        {links.map((link) => (
-          <a key={link.id} href={link.href} aria-current={link.id === current ? 'page' : undefined}>
-            {link.text}
-          </a>
-        ))}
-      </div>
-    </nav>
-  );
-}

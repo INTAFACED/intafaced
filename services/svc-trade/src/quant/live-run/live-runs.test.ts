@@ -6,6 +6,7 @@ import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { compare, parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import {
+  subAccountTransferAssetOf,
   VenueRefusalError,
   type PreparedVenueAction,
   type UserVenue,
@@ -209,7 +210,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       kind: 'sub_account_transfer',
       subAccount: sub.subAccount!,
       direction: 'into_sub_account',
-      asset: 'USDC',
+      asset: subAccountTransferAssetOf({}, 'USDC'),
       amount: a('1000'),
       moveKey: `own:live:${k}:fund`,
     });
@@ -825,7 +826,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
               kind: 'sub_account_transfer',
               subAccount: own.subAccount!,
               direction: 'out_of_sub_account',
-              asset: 'USDC',
+              asset: subAccountTransferAssetOf({}, 'USDC'),
               amount: a('1'),
               moveKey: 'algo:fund:trend:out:1',
             },

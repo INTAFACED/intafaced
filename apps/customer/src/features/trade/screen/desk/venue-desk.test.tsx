@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-vi.mock('../../../session', async (actual) => ({
-  ...(await actual<typeof import('../../../session')>()),
-  useSession: () => ({ api: {}, userId: 'u1' }),
-}));
 const access = vi.hoisted(() => ({ now: 'loading' as 'loading' | 'unread' | 'verified' | 'verify' | 'review' }));
 vi.mock('./venue-access', async (actual) => ({
   ...(await actual<typeof import('./venue-access')>()),
@@ -43,6 +39,7 @@ import {
   withdrawStep,
   type TicketFields,
 } from './venue-desk';
+import { TestSessionProvider } from '../../../session';
 
 const OWNER = '0x1234567890abcdef1234567890abcdef1234abcd';
 const MARKET: VenueMarket = {
@@ -224,7 +221,9 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 describe('the review’s lines are the venue’s', () => {
   it('lock, venue’s fee, our builder fee reading none, maker, good till cancelled, the client id, the as-of time', () => {
     const html = renderToStaticMarkup(
-      <VenueReviewRows intent={intent} preview={preview()} status={{ builder: null, test: true }} approved={null} />,
+      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+        <VenueReviewRows intent={intent} preview={preview()} status={{ builder: null, test: true }} approved={null} />
+      </TestSessionProvider>,
     );
     const shown = text(html);
     expect(shown).toContain('The venue locks 6,000.01 USDC');
@@ -235,30 +234,34 @@ describe('the review’s lines are the venue’s', () => {
     expect(html).toContain('data-order-key="order:0xowner:btc-usdc:abc1"');
     expect(shown).not.toContain('order:0xowner');
     expect(shown).toContain('Sent once Held under one order id: a retry can’t place it twice');
-    expect(shown).toMatch(/As of \S+ \S+ 2026, \d{1,2}:\d{2}/);
+    expect(shown).toMatch(/As of \d{1,2} [A-Z][a-z]{2}( 2026)?, \d{2}:\d{2}/);
     expect(shown).toContain('TEST');
   });
 
   it('asks no builder-fee approval on a known zero, even with the fee published and nothing approved', () => {
     const html = renderToStaticMarkup(
-      <VenueReviewRows
-        intent={intent}
-        preview={preview()}
-        status={{ builder: { address: '0x00000000000000000000000000000000000000bb', feeBps: '2' }, test: true }}
-        approved={false}
-      />,
+      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+        <VenueReviewRows
+          intent={intent}
+          preview={preview()}
+          status={{ builder: { address: '0x00000000000000000000000000000000000000bb', feeBps: '2' }, test: true }}
+          approved={false}
+        />
+      </TestSessionProvider>,
     );
     expect(text(html)).not.toMatch(/approv/i);
   });
 
   it('a sell that carries our fee shows it, and says the approval is not signed', () => {
     const html = renderToStaticMarkup(
-      <VenueReviewRows
-        intent={{ ...intent, side: 'sell' }}
-        preview={preview({ builderFee: { known: true, value: { asset: 'USDC', amount: '1.2' } } })}
-        status={{ builder: { address: '0x00000000000000000000000000000000000000bb', feeBps: '2' }, test: true }}
-        approved={false}
-      />,
+      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+        <VenueReviewRows
+          intent={{ ...intent, side: 'sell' }}
+          preview={preview({ builderFee: { known: true, value: { asset: 'USDC', amount: '1.2' } } })}
+          status={{ builder: { address: '0x00000000000000000000000000000000000000bb', feeBps: '2' }, test: true }}
+          approved={false}
+        />
+      </TestSessionProvider>,
     );
     expect(text(html)).toMatch(/Our builder fee 1\.2 USDC · Not signed/);
   });
@@ -281,7 +284,9 @@ describe('the review’s lines are the venue’s', () => {
     expect(builderApproved(accountWith('2'), status, requiredBuilderFeeBps(status, v2Preview.value))).toBe(false);
     expect(builderApproved(accountWith('3'), status, requiredBuilderFeeBps(status, v2Preview.value))).toBe(true);
     const html = renderToStaticMarkup(
-      <VenueReviewRows intent={{ ...intent, side: 'sell' }} preview={v2Preview} status={status} approved={false} />,
+      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+        <VenueReviewRows intent={{ ...intent, side: 'sell' }} preview={v2Preview} status={status} approved={false} />
+      </TestSessionProvider>,
     );
     expect(text(html)).toContain('3 bps');
     expect(text(html)).not.toContain('0.5 bps');
@@ -346,28 +351,32 @@ describe('J-cex-spot-03: market by spend, every time in force, self-trade, tag a
   it('the review shows a market order’s price protection in words, the venue’s self-trade rule and the tag', () => {
     const market = intentOf({ ...limitBuy, type: 'market' }, MARKET, '60300.2', 'order:0xowner:btc-usdc:abc2', true)!;
     const html = renderToStaticMarkup(
-      <VenueReviewRows
-        intent={market}
-        preview={preview()}
-        status={{ builder: null, test: true }}
-        approved={null}
-        protectionBps="50"
-        selfTrade="cancel_resting"
-        tag="desk-1"
-      />,
+      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+        <VenueReviewRows
+          intent={market}
+          preview={preview()}
+          status={{ builder: null, test: true }}
+          approved={null}
+          protectionBps="50"
+          selfTrade="cancel_resting"
+          tag="desk-1"
+        />
+      </TestSessionProvider>,
     );
     const shown = text(html);
     expect(shown).toContain('Price protection You won’t pay more than 60,300.2 USDC per BTC (50 bps above the best ask)');
     expect(shown).toContain('If it meets my own order Cancel my resting order');
     expect(shown).toContain('Tag desk-1');
     const sell = renderToStaticMarkup(
-      <VenueReviewRows
-        intent={{ ...market, side: 'sell' }}
-        preview={preview()}
-        status={{ builder: null, test: true }}
-        approved={null}
-        protectionBps="50"
-      />,
+      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+        <VenueReviewRows
+          intent={{ ...market, side: 'sell' }}
+          preview={preview()}
+          status={{ builder: null, test: true }}
+          approved={null}
+          protectionBps="50"
+        />
+      </TestSessionProvider>,
     );
     expect(text(sell)).toContain('You won’t sell for less than 60,300.2 USDC per BTC (50 bps below the best bid)');
     expect(text(sell)).toContain('If it meets my own order not published by this venue');
@@ -445,18 +454,20 @@ describe('a withdrawal confirms it’s you before the wallet is asked', () => {
   it('names the destination by its short address, and tracks the venue’s withdrawal by its nonce with its fee or not known', () => {
     expect(shortAddress(OWNER)).toBe('0x1234…abcd');
     const pending = renderToStaticMarkup(
-      <WithdrawalLine
-        withdrawal={{
-          nonce: '1731',
-          asset: 'USDC',
-          amount: '10',
-          destination: OWNER,
-          status: 'pending',
-          fee: { known: false },
-          networkFee: { known: false },
-        }}
-        asOf="2026-11-09T10:00:00.000Z"
-      />,
+      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+        <WithdrawalLine
+          withdrawal={{
+            nonce: '1731',
+            asset: 'USDC',
+            amount: '10',
+            destination: OWNER,
+            status: 'pending',
+            fee: { known: false },
+            networkFee: { known: false },
+          }}
+          asOf="2026-11-09T10:00:00.000Z"
+        />
+      </TestSessionProvider>,
     );
     expect(pending).toContain('data-nonce="1731"');
     expect(text(pending)).toContain('Pending on the venue');
@@ -472,7 +483,11 @@ describe('a person not verified for trading', () => {
       test: true,
       builder: null,
     } as VenueUp;
-    const html = renderToStaticMarkup(<VenueVerifyDesk status={status} symbol="BTC-USDC" />);
+    const html = renderToStaticMarkup(
+      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+        <VenueVerifyDesk status={status} symbol="BTC-USDC" />
+      </TestSessionProvider>,
+    );
     const shown = text(html);
     expect(html).toContain('data-access="verify"');
     expect(html.match(/aria-label="Price"/g)).toHaveLength(2);
@@ -498,7 +513,11 @@ describe('a person not verified for trading', () => {
     access.now = 'review';
     try {
       const status = { available: true, venue: { id: 'test-venue', displayName: 'TEST venue' }, test: true, builder: null } as VenueUp;
-      const html = renderToStaticMarkup(<VenueVerifyDesk status={status} symbol="BTC-USDC" />);
+      const html = renderToStaticMarkup(
+        <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+          <VenueVerifyDesk status={status} symbol="BTC-USDC" />
+        </TestSessionProvider>,
+      );
       const shown = text(html);
       expect(html).toContain('data-testid="if-desk" data-market="BTC-USDC" data-venue="on" data-access="review"');
       expect(html).toMatch(
@@ -543,12 +562,14 @@ describe('an order the desk placed that filled (J-cex-spot-01 #8)', () => {
 
   it('is listed as a finished order, Filled, with nothing to cancel; a cancelled one keeps Cancel again', () => {
     const html = renderToStaticMarkup(
-      <OrdersTable
-        orders={null}
-        test
-        onCancel={() => undefined}
-        finished={[order('0xdone', 'filled', '0.001', '0'), order('0xgone', 'canceled', '0', '0')]}
-      />,
+      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+        <OrdersTable
+          orders={null}
+          test
+          onCancel={() => undefined}
+          finished={[order('0xdone', 'filled', '0.001', '0'), order('0xgone', 'canceled', '0', '0')]}
+        />
+      </TestSessionProvider>,
     );
     expect(html).toContain('data-testid="venue-finished-orders"');
     const rows = rowsOf(html);
@@ -575,12 +596,14 @@ describe('an order the desk placed that filled (J-cex-spot-01 #8)', () => {
 
   it('Open orders names an open perpetual order as one (#13538)', () => {
     const html = renderToStaticMarkup(
-      <OrdersTable
-        orders={open([order('0xspot', 'open', '0', '60'), { ...order('0xperp', 'open', '0', '60'), symbol: 'BTC-PERP' }])}
-        test
-        onCancel={() => undefined}
-        isPerpetual={(symbol) => symbol === 'BTC-PERP'}
-      />,
+      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
+        <OrdersTable
+          orders={open([order('0xspot', 'open', '0', '60'), { ...order('0xperp', 'open', '0', '60'), symbol: 'BTC-PERP' }])}
+          test
+          onCancel={() => undefined}
+          isPerpetual={(symbol) => symbol === 'BTC-PERP'}
+        />
+      </TestSessionProvider>,
     );
     expect(rowsOf(html).map((r) => r.body.includes('Perpetual'))).toEqual([false, true]);
   });

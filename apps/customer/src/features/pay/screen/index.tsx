@@ -14,7 +14,6 @@ import { GlobalCard } from './GlobalCard';
 import { RecentPanel } from './RecentPanel';
 import { WaitingForYou } from './WaitingForYou';
 import { rooms, roomTitle } from '../../../app/navigation';
-import { usePreferences } from '../../../shared/preferences';
 import './pay-hub.css';
 
 export const payRooms = () =>
@@ -54,7 +53,6 @@ function PayTabs({ path, search }: ScreenProps) {
   const { t } = payCopy.useCopy();
   const copy = personalCopy.useCopy();
   const { api, userId, session } = useSession();
-  const { layoutMode } = usePreferences();
   const identity = useIdentity(api, userId);
   const tab = tabOf(path);
   const otherRooms = useMemo(payRooms, []);
@@ -129,7 +127,6 @@ function PayTabs({ path, search }: ScreenProps) {
       </nav>
     </section>
   );
-  const mode = layoutMode === 'pro' ? 'pro' : 'simple';
   const own = path.split('?')[0]!.replace(/\/+$/, '') === '/pay';
   return (
     <div data-testid="if-pay" className="pay-hub">
@@ -138,7 +135,6 @@ function PayTabs({ path, search }: ScreenProps) {
           title={t('Pay')}
           description={tagline}
           state={{ kind: 'ready' }}
-          mode={mode}
           hero={card}
           needsYou={session ? <WaitingForYou /> : undefined}
           watching={session ? <RecentPanel /> : undefined}
@@ -148,7 +144,6 @@ function PayTabs({ path, search }: ScreenProps) {
           title={t('Pay')}
           description={tagline}
           state={{ kind: 'ready' }}
-          mode={mode}
           step={
             <div className="lt-stack">
               {session ? <WaitingForYou /> : null}

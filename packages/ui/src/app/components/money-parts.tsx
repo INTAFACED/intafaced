@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { CoinArt, hasCoinArt, normalizeCoinKey } from '../../components/coins/coin-art.js';
 import { Icon, type IconName } from './icon.js';
 
 export function Pick({ label, value, onPress, icon }: { label?: ReactNode; value: ReactNode; onPress: () => void; icon?: IconName }) {
@@ -12,6 +13,35 @@ export function Pick({ label, value, onPress, icon }: { label?: ReactNode; value
   );
 }
 
+export function PickSelect({
+  label,
+  value,
+  options,
+  onChange,
+  set = false,
+}: {
+  label: string;
+  value: string;
+  options: readonly { value: string; label: string; disabled?: boolean }[];
+  onChange: (value: string) => void;
+  set?: boolean;
+}) {
+  return (
+    <span className={set ? 'app-pick app-pick--select app-pick--set' : 'app-pick app-pick--select'}>
+      {label}
+      <b>{options.find((option) => option.value === value)?.label ?? value}</b>
+      <Icon name="chevdown" small />
+      <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+        {options.map((option) => (
+          <option key={option.value} value={option.value} disabled={option.disabled}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
 export function Filters({ children, label = 'Filters' }: { children: ReactNode; label?: string }) {
   return (
     <div className="app-filters" role="group" aria-label={label}>
@@ -20,9 +50,9 @@ export function Filters({ children, label = 'Filters' }: { children: ReactNode; 
   );
 }
 
-export function RemoveChip({ children, onRemove }: { children: ReactNode; onRemove: () => void }) {
+export function RemoveChip({ children, onRemove, label }: { children: ReactNode; onRemove: () => void; label?: string }) {
   return (
-    <button type="button" className="app-chip app-chip--x" onClick={onRemove}>
+    <button type="button" className="app-chip app-chip--x" aria-label={label} onClick={onRemove}>
       {children}
       <Icon name="close" small />
     </button>
@@ -38,22 +68,39 @@ export function DayLabel({ children, aside }: { children: ReactNode; aside?: Rea
   );
 }
 
-export function ErrLine({ children, action, center = false }: { children: ReactNode; action?: ReactNode; center?: boolean }) {
+export function ErrLine({
+  children,
+  action,
+  center = false,
+  icon = 'alert',
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+  center?: boolean;
+  icon?: IconName;
+}) {
   return (
     <div className={center ? 'app-errline app-errline--center' : 'app-errline'} role="alert">
-      <Icon name="alert" small />
+      <Icon name={icon} small />
       <span className={center ? undefined : 'app-grow'}>{children}</span>
       {action}
     </div>
   );
 }
 
-export function Held({ left, children }: { left: number; children?: ReactNode }) {
+export function Held({ left, children, label }: { left: number; children?: ReactNode; label?: string }) {
   const pct = Math.max(0, Math.min(1, left)) * 100;
   return (
     <div className="app-held">
       {children !== undefined && <div className="app-heldrow app-label app-t2">{children}</div>}
-      <div className="app-held__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+      <div
+        className="app-held__bar"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pct)}
+      >
         <i style={barLeft(pct)} />
       </div>
     </div>
@@ -73,12 +120,25 @@ export function QrBox({ code, address, label, keys }: { code: ReactNode; address
   );
 }
 
-export function Coin({ children, label }: { children: ReactNode; label?: string }) {
+export function Coin({ asset, label, large = false }: { asset: string; label?: string; large?: boolean }) {
+  const coin = normalizeCoinKey(asset);
+  const art = hasCoinArt(asset);
   return (
-    <span className="app-coin" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-      {children}
+    <span
+      className={large ? 'app-coin app-coin--l' : 'app-coin'}
+      data-asset={coin}
+      data-fallback={art ? undefined : 'lettered'}
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      {art ? <CoinArt asset={asset} /> : ([...coin][0] ?? '?')}
     </span>
   );
+}
+
+export function CoinGhost() {
+  return <span className="app-coin" aria-hidden="true" />;
 }
 
 export type PnlPoint = { at: number; value: number };

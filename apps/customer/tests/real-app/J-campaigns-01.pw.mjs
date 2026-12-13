@@ -106,17 +106,33 @@ async function openCatalogue(page) {
   await expect(page.getByTestId('campaign-catalogue').getByRole('status')).toHaveCount(0, { timeout: 30_000 });
 }
 
-/** A time as the campaign pages write it for a reader in `timeZone` (en, the zone named). */
-const shown = (iso, timeZone) =>
-  new Intl.DateTimeFormat('en', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZoneName: 'short',
-    timeZone,
-  }).format(new Date(iso));
+/** A time as the campaign pages write it for a reader in `timeZone` (en): Today, Yesterday or the day, then the minute. */
+const shown = (iso, timeZone) => {
+  const part = (ms) =>
+    Object.fromEntries(
+      new Intl.DateTimeFormat('en', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone,
+      })
+        .formatToParts(ms)
+        .map((p) => [p.type, p.value]),
+    );
+  const key = (p) => `${p.year} ${p.month} ${p.day}`;
+  const at = part(Date.parse(iso));
+  const now = Date.now();
+  const day =
+    key(at) === key(part(now))
+      ? 'Today'
+      : key(at) === key(part(now - 86_400_000))
+        ? 'Yesterday'
+        : `${at.day} ${at.month}${at.year === part(now).year ? '' : ` ${at.year}`}`;
+  return `${day}, ${at.hour}:${at.minute}`;
+};
 const tokyo = (iso) => shown(iso, 'Asia/Tokyo');
 
 /** A campaigns door's refusal as `who`: its whole message (`<words> [<code>]`), and nothing answered. */
@@ -344,10 +360,10 @@ test(`${J} #3 a campaign's page shows its rules, its time frame in my time zone,
     budget: { asset: 'USDT', limit: '1000', left: '1000' },
     reward: { asset: 'USDT', amount: '10' },
   });
-  // The start and end converted to Tokyo time, the zone named.
+  // The start and end converted to Tokyo time, not left in UTC.
   await expect(detail.getByText('Time frame, in your time zone', { exact: true })).toBeVisible();
   await expect(detail.getByTestId('campaign-window')).toHaveText(`${tokyo(stored.startsAt)} to ${tokyo(stored.endsAt)}`);
-  await expect(detail.getByTestId('campaign-window')).toContainText('GMT+9');
+  await expect(detail.getByTestId('campaign-window')).not.toHaveText(`${shown(stored.startsAt, 'UTC')} to ${shown(stored.endsAt, 'UTC')}`);
   await expect(detail.getByTestId('campaign-days')).toHaveText('Every day');
   // The owner set a cap: the budget left is shown against it.
   await expect(detail.getByTestId('campaign-budget-left')).toHaveText('1000 USDT of 1000 USDT');
@@ -395,7 +411,7 @@ test(`${J} #3 a live campaign whose owner set no cap shows its page with no budg
     const detail = page.getByTestId('campaign-detail');
     await expect(detail.getByRole('heading', { name: pass.name, exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(detail.getByTestId('campaign-rules')).toContainText(`TEST rules for ${pass.name}`);
-    await expect(detail.getByTestId('campaign-window')).toContainText('GMT+9');
+    await expect(detail.getByTestId('campaign-window')).toHaveText(`${tokyo(passAt.startsAt)} to ${tokyo(passAt.endsAt)}`);
     await expect(detail.getByTestId('campaign-reward')).toHaveText('Not set');
     // No cap was set, so no budget left is shown.
     await expect(detail.getByText('Budget left', { exact: true })).toHaveCount(0);

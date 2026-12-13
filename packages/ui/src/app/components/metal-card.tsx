@@ -1,43 +1,48 @@
 import type { ReactNode } from 'react';
 import { BRAND_GEOMETRY } from '../../brand/geometry.generated.js';
-import { grouped } from '../amount.js';
 
 export function MetalCard({
   label,
-  value,
-  currency,
-  decimals = 2,
+  figure,
+  unit,
   corner,
   foot,
   hidden = false,
+  onPress,
+  name,
 }: {
   label: ReactNode;
-  value: string;
-  currency: string;
-  decimals?: number;
+  figure: ReactNode;
+  unit?: string;
   corner?: ReactNode;
   foot?: ReactNode;
   hidden?: boolean;
-}) {
-  const { whole, cents } = grouped(value, decimals);
-  return (
-    <section className={hidden ? 'app-metal app-hidden' : 'app-metal'}>
+} & ({ onPress: () => void; name: string } | { onPress?: undefined; name?: undefined })) {
+  const cls = hidden ? 'app-metal app-hidden' : 'app-metal';
+  const inside = (
+    <>
       <span className="app-metal__engrave" aria-hidden="true">
         <svg viewBox="0 0 1000 1000">
           <path className="app-metal__lip" d={BRAND_GEOMETRY.mark.master} />
           <path className="app-metal__cut" d={BRAND_GEOMETRY.mark.master} />
         </svg>
       </span>
-      <div className="app-metal__top">
+      <span className="app-metal__top">
         <span>{label}</span>
         {corner}
-      </div>
-      <div className="app-metal__figure app-num app-mask">
-        {whole}
-        {cents}
-        <span className="app-metal__cur">{currency}</span>
-      </div>
-      {foot !== undefined && <div className="app-metal__foot">{foot}</div>}
-    </section>
+      </span>
+      <span className="app-metal__figure app-num app-mask">
+        {figure}
+        {unit ? <span className="app-metal__cur">{unit}</span> : null}
+      </span>
+      {foot !== undefined && <span className="app-metal__foot">{foot}</span>}
+    </>
+  );
+  return onPress ? (
+    <button type="button" className={`${cls} app-metal--press`} aria-label={name} aria-haspopup="dialog" onClick={onPress}>
+      {inside}
+    </button>
+  ) : (
+    <section className={cls}>{inside}</section>
   );
 }

@@ -29,7 +29,7 @@ interface ContactForm {
   readonly reason: string;
 }
 
-const emptyContactDrafts: ContactDrafts = { email: '', phone: '', chatHours: '' };
+const emptyContactDrafts: ContactDrafts = { email: '', phone: '', chatHours: '', replyTime: '' };
 
 interface ContactPanelViewProps {
   readonly view: ContactDeskView | null;

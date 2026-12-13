@@ -13,7 +13,7 @@ import {
   WeakPasswordError,
 } from './passwords.js';
 import { assertNotSecurityLocked } from './security-lock.js';
-import { queuePasswordChangedNotice } from './password-changed-notice.js';
+import { recordPasswordChange } from './password-changed-notice.js';
 import type { SmsTransport } from './local-sms.js';
 
 export const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -166,7 +166,7 @@ export async function unlinkSigninMethod(sql: Sql, userId: string, method: Signi
     assertLeavesAWayIn(methods, counted(methods, method));
     if (method === 'password') {
       await tx`UPDATE users SET password_hash = ${unusable!}, password_set = false, updated_at = now() WHERE id = ${userId}`;
-      await queuePasswordChangedNotice(tx, { userId, now: new Date() });
+      await recordPasswordChange(tx, { userId, signIns: { endNone: 'owner_changed_ways_in' }, now: new Date() });
     } else if (method === 'email_code') {
       await tx`UPDATE users SET email_code_signin = false, updated_at = now() WHERE id = ${userId}`;
       await tx`
@@ -210,7 +210,7 @@ export async function linkPassword(sql: Sql, userId: string, password: string): 
     await assertNotSecurityLocked(tx, userId);
     if (user.password_set) throw new SigninMethodError('identity.method_already_linked');
     await tx`UPDATE users SET password_hash = ${hash}, password_set = true, updated_at = now() WHERE id = ${userId}`;
-    await queuePasswordChangedNotice(tx, { userId, now: new Date() });
+    await recordPasswordChange(tx, { userId, signIns: { endNone: 'owner_changed_ways_in' }, now: new Date() });
     return methodsOf(tx, userId, await readUser(tx, userId, false));
   });
 }

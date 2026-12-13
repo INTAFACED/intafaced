@@ -38,7 +38,8 @@ const has = (out, file, rule) => out.some((l) => l.startsWith(`${file}:`) && l.i
 test('the six garden rules fire on their weeds and name the fix', { skip: !existsSync(OXLINT) && 'no node_modules' }, () => {
   const out = lint({
     'cast.ts': 'export const n = ("1" as unknown as number) + 1;\n',
-    'reasonless.ts': '// eslint-disable-next-line no-console\nconsole.log(1);\n',
+    'reasonless.ts': `// ${'oxlint'}-disable-next-line no-console\nconsole.log(1);\n`,
+    'legacy-eslint.ts': `// ${'eslint'}-disable-next-line no-console -- old syntax\nconsole.log(1);\n`,
     'src/wait.test.ts': 'export async function t() {\n  await new Promise((r) => setTimeout(r, 50));\n}\n',
     'page.pw.mjs': 'export async function t(page) {\n  await page.waitForTimeout(500);\n}\n',
     'any.ts': 'export const f = (x: any) => x;\n',
@@ -54,6 +55,11 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
     `a cast to a postgres handle names the shared type: ${db.join('\n')}`,
   );
   assert.ok(has(out, 'reasonless.ts', 'garden(require-suppression-reason)'), out.join('\n'));
+  assert.ok(
+    has(out, 'legacy-eslint.ts', 'garden(require-suppression-reason)') &&
+      out.some((l) => l.startsWith('legacy-eslint.ts:') && l.includes(`${'oxlint'}-disable`)),
+    out.join('\n'),
+  );
   assert.ok(has(out, 'src/wait.test.ts', 'garden(no-real-clock-wait-in-tests)'), out.join('\n'));
   assert.ok(
     out.some(

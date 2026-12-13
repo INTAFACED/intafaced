@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { API, budget, decide, failingTestPaths, main, missingLabels, ownerFor, probedJobs, redShas, settlesRed } from './main-trust.mjs';
+import { budget, decide, failingTestPaths, main, missingLabels, ownerFor, probedJobs, redShas, settlesRed } from './main-trust.mjs';
 
 const eq = (got, want, m) => {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${m}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
@@ -41,14 +41,23 @@ test('the decision table, the probed jobs, the red shas, the failing test paths,
     [true, false, false, false],
     'a green settles only reds at or behind it',
   );
-  const resolve = (rel, pkgs) => (pkgs.includes('svc-protocol') ? 'services/svc-protocol' : 'packages/x');
+  const resolve = (rel, pkgs) =>
+    pkgs.includes('svc-protocol') ? 'services/svc-protocol' : pkgs.includes('customer') ? 'apps/customer' : 'packages/x';
   eq(
     failingTestPaths(
-      ['Run tests', 'Failing: Failed:    svc-protocol#test; FAIL  src/lending/a.onchain.test.ts > S > cascade; FAIL  src/b.test.ts > x;'],
+      [
+        'Run tests',
+        'Failing: Failed:    svc-protocol#test; FAIL  src/lending/a.onchain.test.ts > S > cascade; FAIL  src/b.test.ts > x;',
+        'Failing: Failed: customer#test; FAIL  src/app/render-record/render-1.compare.tsx > /agents;',
+      ],
       resolve,
     ),
-    ['services/svc-protocol/src/b.test.ts', 'services/svc-protocol/src/lending/a.onchain.test.ts'],
-    'parses the Failing step',
+    [
+      'apps/customer/src/app/render-record/render-1.compare.tsx',
+      'services/svc-protocol/src/b.test.ts',
+      'services/svc-protocol/src/lending/a.onchain.test.ts',
+    ],
+    'parses the Failing step, render-record *.compare.tsx included (project-state#4834)',
   );
   eq(failingTestPaths(['Why: AssertionError: x'], resolve), [], 'other steps ignored');
   eq(ownerFor('services/svc-a/x.test.ts', { 'services/svc-a/': 'alice' }, 'bob'), 'alice', 'override wins');
@@ -70,7 +79,7 @@ test('each issue-opening path of main() opens its issue labelled, against a stub
     const realEnv = { ...process.env };
     const realLog = console.log;
     globalThis.fetch = async (url, init) => {
-      const path = String(url).replace(API, '');
+      const path = String(url).replace('https://api.github.com', '');
       const body = init.body ? JSON.parse(init.body) : null;
       calls.push({ method: init.method, path, body });
       const reply = (status, json) => new Response(json === undefined ? '' : JSON.stringify(json), { status });
@@ -147,7 +156,7 @@ test('a red main run waits out a spent API budget once and still opens its issue
     const realLog = console.log;
     let refused = false;
     globalThis.fetch = async (url, init) => {
-      const path = String(url).replace(API, '');
+      const path = String(url).replace('https://api.github.com', '');
       calls.push(`${init.method} ${path.split('?')[0]}`);
       const reply = (status, json, headers = {}) => new Response(json === undefined ? '' : JSON.stringify(json), { status, headers });
       if (!refused) {

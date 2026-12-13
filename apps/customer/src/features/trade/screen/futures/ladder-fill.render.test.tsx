@@ -8,6 +8,8 @@ import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import type { ChartLayers } from './VenueFuturesDesk';
 import { parseAmount } from '../../../../shared/money';
 import { BookColumn } from '../perps/PerpsChart';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -34,47 +36,6 @@ vi.mock('../../risk/daily-loss-source', async (original) => ({
   useCoolDown: () => ({ status: 'empty' }),
   useTradeLimit: () => ({ status: 'empty' }),
 }));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list')
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
-      return {
-        data: {
-          asOf: ASOF,
-          value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
-          slippageCapBps: { known: true, value: '50' },
-        },
-        failure: null,
-        reload: vi.fn(),
-      };
-    if (key === 'venue-book:BTC-PERP')
-      return {
-        data: {
-          asOf: ASOF,
-          value: {
-            asks: [
-              { price: '62500', amount: '1' },
-              { price: '62600', amount: '1' },
-            ],
-            bids: [
-              { price: '62499', amount: '1' },
-              { price: '58000', amount: '1' },
-            ],
-          },
-        },
-        failure: null,
-        reload: vi.fn(),
-      };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
 
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -93,7 +54,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -195,7 +155,54 @@ function render() {
     parts = p;
     return p.ticket;
   };
-  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />));
+  act(() =>
+    mounted.render(
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list')
+            return {
+              data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
+            return {
+              data: {
+                asOf: ASOF,
+                value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
+                slippageCapBps: { known: true, value: '50' },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key === 'venue-book:BTC-PERP')
+            return {
+              data: {
+                asOf: ASOF,
+                value: {
+                  asks: [
+                    { price: '62500', amount: '1' },
+                    { price: '62600', amount: '1' },
+                  ],
+                  bids: [
+                    { price: '62499', amount: '1' },
+                    { price: '58000', amount: '1' },
+                  ],
+                },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
+    ),
+  );
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
@@ -318,7 +325,54 @@ describe('the book’s starting size', () => {
         {p.ticket}
       </>
     );
-    act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />));
+    act(() =>
+      mounted.render(
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
+              return {
+                data: {
+                  asOf: ASOF,
+                  value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
+                  slippageCapBps: { known: true, value: '50' },
+                },
+                failure: null,
+                reload: vi.fn(),
+              };
+            if (key === 'venue-book:BTC-PERP')
+              return {
+                data: {
+                  asOf: ASOF,
+                  value: {
+                    asks: [
+                      { price: '62500', amount: '1' },
+                      { price: '62600', amount: '1' },
+                    ],
+                    bids: [
+                      { price: '62499', amount: '1' },
+                      { price: '58000', amount: '1' },
+                    ],
+                  },
+                },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
+    );
   };
   const bookSize = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!;
   const price = (text: string) =>

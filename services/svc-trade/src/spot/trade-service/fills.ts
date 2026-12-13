@@ -419,6 +419,7 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     const takerFillFeeBps = takerIfc.charged ? 0 : rates.takerFeeBps;
     if (!takerWritten) await svc.insertFillLeg(takerRow(takerIfc));
 
+    if (maker?.lifecycleProof) await svc.refreshFilledQty(maker.id);
     await svc.refreshFilledQty(taker.id);
     await svc.notePartialIfOpen(taker.id, formatAmount(qty), formatAmount(price), `fill:${fill.sequence}:taker`);
 

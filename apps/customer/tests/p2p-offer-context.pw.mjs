@@ -177,7 +177,7 @@ test('offer arrival and current inspection are readable at four widths', async (
         const fit = await firstInspect(page).evaluate((button) => ({
           rect: button.getBoundingClientRect().toJSON(),
           width: innerWidth,
-          footer: document.querySelector('.mobile-doors')?.getBoundingClientRect().top || innerHeight,
+          footer: document.querySelector('.app-tabbar')?.getBoundingClientRect().top || innerHeight,
           scrollWidth: document.documentElement.scrollWidth,
           filtersOpen: document.querySelector('.p2p-offer-filters')?.open,
         }));

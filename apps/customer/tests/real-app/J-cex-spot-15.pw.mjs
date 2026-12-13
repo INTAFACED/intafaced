@@ -1,26 +1,36 @@
-// World: book
+// World: book, restart
 import { test, expect } from './journey.mjs';
 import { draftNotice, publishNotice } from './notices.mjs';
+import { restartService } from './stack.mjs';
 
 // J-cex-spot-15, in the running app (docs/roadmap/journeys.json): a developer builds a trading bot against the API.
 // One test per step, titled "J-cex-spot-15 #<n>", checking what the step's words say. The steps here read the portal,
 // the error catalogues, the changelog and the bot policy; nothing places an order or moves money. Step #4 and the API
 // steps live in J-cex-spot-15-api.pw.mjs with the user-venue door on. #2 publishes two TEST changelog entries through
-// the founders' four-eyes desk, as an operator would.
+// the founders' four-eyes desk, as an operator would. #3 restarts svc-trade with a TEST bot policy published
+// (`LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY=on`) and puts it back in the same step.
 const J = 'J-cex-spot-15';
 
 test.describe.configure({ mode: 'default' });
 
 /** The app's own "no such route" screen, and the portal's "no such developer page": a dead entry shows one of them. */
-const DEAD = /Page not found|No such developer page/;
+const DEAD = /Page not found|Nothing lives at this address|No such developer page/;
 
 test(`${J} #1 opens /developers: each listed surface links to a real route, and none is a dead entry`, async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/developers');
   await expect(page.getByRole('heading', { name: 'Developers', level: 1 })).toBeVisible();
   const main = page.getByRole('main');
-  // Every link the portal home lists, read from the page itself, so a surface added later is covered too.
-  const hrefs = [...new Set(await main.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? '')))];
+  // Every link the portal home lists, read from the page itself, so a surface added later is covered too. The public
+  // pages' own footer stands inside the app's main below the home, and its links are not surfaces the portal lists.
+  const hrefs = [
+    ...new Set(
+      await page
+        .getByTestId('developers-home')
+        .getByRole('link')
+        .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? '')),
+    ),
+  ];
   expect(hrefs.length, 'the home lists its surfaces').toBeGreaterThan(20);
   for (const href of hrefs) {
     // Each entry is an address inside the app: no empty link, no "#", no off-site address.
@@ -47,8 +57,10 @@ test(`${J} #1 opens /developers: each listed surface links to a real route, and 
   }
   // The two surfaces a bot builder reads first are listed and written here.
   await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'All developer sections', level: 2, exact: true })).toBeFocused();
   for (const name of ['Order types', 'Bot policy']) {
-    const link = main.getByRole('link', { name, exact: true });
+    const link = main.locator('li[data-section-state]').getByRole('link', { name, exact: true });
     await expect(link).toBeVisible();
     await expect(link.locator('xpath=..')).toHaveAttribute('data-section-state', 'page');
   }
@@ -133,18 +145,46 @@ test(`${J} #2 reads the error format and the changelog: each code with its sever
   await expect(page.getByRole('heading', { name: es.title })).toHaveCount(0);
 });
 
-test(`${J} #3 reads the bot policy: "Bot policy: not yet published" until it is, and nothing claims permission`, async ({ page }) => {
-  // The owner has published no bot policy, and the stack sets none (tooling/profiles/test-owner-values/trade.json has
-  // no TRADE_DEVELOPER_BOT_POLICY): svc-trade answers its one refusal, and the page says so.
+test(`${J} #3 reads the bot policy: "Bot policy: not yet published" until it is, and nothing claims permission`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  const listed = page.getByRole('navigation', { name: 'Contents', exact: true }).getByRole('link', { name: /^Bot policy/ });
+  const state = page.getByTestId('developers-bot-policy-state');
+
+  // "until it is": once a policy is published (here the stack's TEST policy, tooling/profiles/test-owner-values/trade.json
+  // TRADE_DEVELOPER_BOT_POLICY), svc-trade answers its text and the page shows exactly that text, with no unpublished mark.
+  const POLICY =
+    "TEST bot policy, not an owner decision: a bot trades only through an API key with the Trade permission and the agent permission its owner's wallet signed, within the published rate limits.";
+  try {
+    await restartService('trade', { LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY: 'on' });
+    const published = await page.request.get('/api/trade/developer-portal/bot-policy');
+    expect(published.status(), await published.text()).toBe(200);
+    expect(await published.json()).toEqual({ policy: POLICY });
+    await page.goto('/developers');
+    await expect(listed).toBeVisible();
+    await expect(listed).not.toContainText('Not published');
+    await listed.click();
+    await expect(page).toHaveURL(/\/developers\/bot-policy$/);
+    await expect(state).toHaveAttribute('data-state', 'set');
+    await expect(state).toHaveText(POLICY);
+    await expect(page.getByRole('main')).not.toContainText('Bot policy: not yet published');
+  } finally {
+    await restartService('trade', { LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY: undefined });
+  }
+
+  // The owner has published no bot policy, and the stack sets none by default: svc-trade answers its one refusal, and
+  // the page says so.
   const read = await page.request.get('/api/trade/developer-portal/bot-policy');
   expect(read.status(), await read.text()).toBe(503);
   expect((await read.json()).code).toBe('trade.developer_bot_policy_unset');
 
   await page.goto('/developers');
-  await page.getByRole('main').getByRole('link', { name: 'Bot policy', exact: true }).click();
+  await expect(listed).toContainText('Not published');
+  await listed.click();
   await expect(page).toHaveURL(/\/developers\/bot-policy$/);
-  await expect(page.getByRole('heading', { name: 'Bot policy', level: 1 })).toBeVisible();
-  const state = page.getByTestId('developers-bot-policy-state');
+  await expect(page.getByRole('heading', { name: 'Bot policy', level: 1, exact: true })).toBeVisible();
   await expect(state).toHaveAttribute('data-state', 'unset');
   await expect(state).toHaveAttribute('data-code', 'trade.developer_bot_policy_unset');
   await expect(state).toContainText('Bot policy: not yet published');
@@ -158,4 +198,5 @@ test(`${J} #3 reads the bot policy: "Bot policy: not yet published" until it is,
   const text = await markdown.text();
   expect(text).toContain('GET /api/trade/developer-portal/bot-policy');
   expect(text).not.toMatch(CLAIM);
+  await stepPicture();
 });

@@ -41,8 +41,6 @@ export type NavigatorSessionOk = {
   };
 };
 
-export type NavigatorSessionBody = NavigatorSessionRefuse | NavigatorSessionOk;
-
 export type NavigatorSessionRouteDeps = {
   readonly internalSecret: string;
   readonly s2s?: IdentityS2s;

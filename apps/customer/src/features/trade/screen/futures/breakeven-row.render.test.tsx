@@ -7,6 +7,8 @@ import type { VenueUp } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -29,19 +31,6 @@ vi.mock('../../risk/daily-loss-source', async (original) => ({
   useDailyLoss: () => ({ status: 'empty' }),
   useCoolDown: () => ({ status: 'empty' }),
   useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list')
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
 }));
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -81,7 +70,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('../../../../data/venue-market-states', async (original) => ({
   ...(await original<typeof import('../../../../data/venue-market-states')>()),
@@ -135,7 +123,26 @@ async function pressBreakeven(symbol: string) {
 describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
   it('pressed on the second of two positions, its refusal and then its acceptance show in that row only', async () => {
     root = createRoot(host);
-    act(() => root!.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />));
+    act(() =>
+      root!.render(
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
+    );
     breakeven.mockResolvedValueOnce({ ok: false, code: 'trade.protection_wrong_side', message: 'TEST the mark has not passed it' });
     await pressBreakeven(second);
     expect(breakeven.mock.calls[0]![0]).toMatchObject({ symbol: second });
@@ -161,7 +168,26 @@ describe('Breakeven signs with the trading session when one is on (J-derivatives
     const live = '0x2222222222222222222222222222222222222222';
     mockState.live = { address: live, privateKey: `0x${'3'.repeat(64)}`, nextTicket: 0, pendingOrder: null };
     root = createRoot(host);
-    act(() => root!.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />));
+    act(() =>
+      root!.render(
+        <TestVenueProvider
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
+    );
     breakeven.mockResolvedValueOnce({
       ok: true,
       data: { steps: [], next: 'done', triggerPrice: '3002.1', entryPrice: '3000', closeFeeBps: '3' },

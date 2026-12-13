@@ -12,7 +12,8 @@ import { VENUE_POLL_MS } from '../venue/poll';
 import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import { vaultsCopy } from './vaults-copy';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 
 type T = ReturnType<typeof vaultsCopy.useCopy>['t'];
 const USDC = 'USDC';
@@ -61,8 +62,9 @@ export function VaultsRoom() {
 }
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
+  const { timeZone } = usePreferences();
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: localeDateTime(new Date(iso)) })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: stamp(iso, timeZone) })}</span>;
 }
 
 function bpsPercent(bps: number): string {
@@ -187,6 +189,7 @@ function Positions({
   onWithdraw: (vault: VenueVault, amount: string) => void;
   t: T;
 }) {
+  const { timeZone } = usePreferences();
   const positions = holdings.data?.value.positions ?? [];
   return (
     <section className="lt-stack" data-testid="vault-positions" aria-label={t('positionsTitle')}>
@@ -213,7 +216,7 @@ function Positions({
                   {t('valueOf', { amount: displayAmount(p.equity, 2), asset: p.asset })}
                 </td>
                 <td data-cell="ends" data-value={p.lockUpEndsAt}>
-                  {localeDateTime(new Date(p.lockUpEndsAt))}
+                  {stamp(p.lockUpEndsAt, timeZone)}
                 </td>
                 <td>
                   {vault ? (
@@ -361,13 +364,14 @@ export function MoveForm({
 }
 
 function Refused({ stage, venue, t }: { stage: Extract<Stage, { at: 'refused' }>; venue: string; t: T }) {
+  const { timeZone } = usePreferences();
   const ends = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/.exec(stage.message)?.[0] ?? null;
   return (
     <div role="alert" className="lt-refusal" data-testid="vault-refused" data-before-wallet={stage.beforeWallet ? 'true' : 'false'}>
       <p>{t('refused', { venue, detail: stage.message })}</p>
       {ends ? (
         <p data-testid="vault-refused-ends" data-value={ends}>
-          {t('lockUpEnds', { time: localeDateTime(new Date(ends)) })}
+          {t('lockUpEnds', { time: stamp(ends, timeZone) })}
         </p>
       ) : null}
       {stage.beforeWallet ? <p data-testid="vault-nothing-signed">{t('nothingSigned')}</p> : null}
@@ -390,6 +394,7 @@ function Done({
   onAgain: () => void;
   t: T;
 }) {
+  const { timeZone } = usePreferences();
   const accepted = stage.result.kind === 'outcome' && stage.result.outcome.accepted;
   const nonce = stage.result.kind === 'outcome' ? stage.result.nonce : null;
   const transfer = stage.after?.holdings.transfers.find((x) => x.nonce === nonce) ?? null;
@@ -402,7 +407,7 @@ function Done({
           amount: stage.amount,
           vault: vault.name,
           position: stage.after.position ?? '0',
-          ends: stage.after.ends ? localeDateTime(new Date(stage.after.ends)) : t('asOfUnknown'),
+          ends: stage.after.ends ? stamp(stage.after.ends, timeZone) : t('asOfUnknown'),
           before: stage.before.free,
           after: stage.after.free,
           venue,

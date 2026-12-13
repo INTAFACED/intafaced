@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Address } from 'viem';
 import type { Principal } from '@intafaced/auth';
 import { SANCTIONS_REGIONS_ENV, SANCTIONS_SOURCE_ENV } from '@intafaced/config';
@@ -16,6 +16,7 @@ import {
 import { embeddedWalletKey, type EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { createProtocolRouter, type ProtocolRouterDeps } from '../router.js';
 import { EmbeddedWalletRefusedError, MemoryEmbeddedWalletStore, createEmbeddedWallet, type EmbeddedWalletDeps } from './embedded.js';
+import type { EmbeddedWalletRouterDeps } from './router.js';
 import {
   ProviderUnavailableError,
   TEST_PROVIDER_DISPLAY_NAME,
@@ -26,6 +27,14 @@ import {
   type EmbeddedWalletSetting,
   type ProviderWallet,
 } from './provider.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '33333333-3333-4333-8333-333333333333';
@@ -98,7 +107,7 @@ describe('the owner’s provider setting', () => {
     );
     expect(owner.kind === 'ready' && owner.adapter.info).toEqual({
       id: 'turnkey',
-      displayName: 'your wallet provider',
+      displayName: 'Turnkey',
       test: false,
       capabilities: { export: false, recovery: false },
     });
@@ -312,7 +321,7 @@ describe('the owner’s provider, made through svc-identity', () => {
 
   it('with no signed-in person on the request nothing is asked, and it is down', async () => {
     const { fetcher, sent } = identity(200, {});
-    await expect(make(fetcher, {})).rejects.toMatchObject({ name: 'ProviderUnavailableError', providerName: 'your wallet provider' });
+    await expect(make(fetcher, {})).rejects.toMatchObject({ name: 'ProviderUnavailableError', providerName: 'Turnkey' });
     expect(sent).toHaveLength(0);
   });
 
@@ -365,7 +374,7 @@ function signedIn(userId: string, region = 'DE') {
     scopes: ['protocol:read'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal);
   return edge({
     headers: {
@@ -377,7 +386,7 @@ function signedIn(userId: string, region = 'DE') {
   });
 }
 const ZERO = '0x0000000000000000000000000000000000000000' as Address;
-function caller(embeddedWallet: EmbeddedWalletDeps | undefined, ctx = signedIn(ALICE)) {
+function caller(embeddedWallet: EmbeddedWalletRouterDeps | undefined, ctx = signedIn(ALICE)) {
   const routerDeps = {
     chain: { config: { chainId: 84532, factory: ZERO, implementation: ZERO }, isDeployed: async () => false },
     registry: { accountsOf: async () => [] },
@@ -389,6 +398,77 @@ function caller(embeddedWallet: EmbeddedWalletDeps | undefined, ctx = signedIn(A
   } as unknown as ProtocolRouterDeps;
   return createProtocolRouter(routerDeps).createCaller(ctx);
 }
+
+describe('#15498 embeddedWallet.read: a made wallet reads its own chain through our node', () => {
+  const NODE = 'https://node.example/421614';
+  const node = (answers: Record<string, unknown>) => {
+    const asked: Array<{ url: string; method: string; params: unknown[] }> = [];
+    const nodePost = async (url: string, body: string) => {
+      const { method, params } = JSON.parse(body) as { method: string; params: unknown[] };
+      asked.push({ url, method, params });
+      if (!(method in answers)) throw new Error('connection refused');
+      return answers[method];
+    };
+    return { asked, nodePost };
+  };
+  const made = async (d: EmbeddedWalletDeps) => {
+    await createEmbeddedWallet(d, { userId: ALICE, passkey: PASSKEY }, T0);
+    return d;
+  };
+  const nodes = () => ({ kind: 'set' as const, urls: new Map([[421614, NODE]]) });
+
+  // Catches: a made wallet's balance read that answers nothing or another chain's state; a node URL for the wrong chain still type-checks and parses.
+  it('answers the node’s own reading for the person’s made wallet, after checking the node is on that chain', async () => {
+    const n = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x2386f26fc10000' } });
+    const d = { ...(await made(deps({ kind: 'ready', adapter: fakeProvider().adapter }))), nodes, nodePost: n.nodePost };
+    const read = await caller(d).embeddedWallet.read({ chainId: 421614, method: 'eth_getBalance', params: [ADDRESS, 'latest'] });
+    expect(read).toEqual({ chainId: 421614, result: '0x2386f26fc10000', error: null });
+    expect(n.asked).toEqual([
+      { url: NODE, method: 'eth_chainId', params: [] },
+      { url: NODE, method: 'eth_getBalance', params: [ADDRESS, 'latest'] },
+    ]);
+    const reverted = node({ eth_chainId: { result: '0x66eee' }, eth_call: { error: { code: 3, message: 'execution reverted' } } });
+    const r = { ...d, nodePost: reverted.nodePost };
+    expect(
+      await caller(r).embeddedWallet.read({ chainId: 421614, method: 'eth_call', params: [{ to: ADDRESS, data: '0x' }, 'latest'] }),
+    ).toEqual({
+      chainId: 421614,
+      result: null,
+      error: { code: 3, message: 'execution reverted' },
+    });
+  });
+
+  // Catches: a node read that serves people with no made wallet, a blank owner node, or a silent node as an answer; each is a runtime branch no type or schema reaches.
+  it('planted faults: no node set, a chain with no node, no made wallet, a node on another chain or not answering, each refuse by code', async () => {
+    const code = (p: Promise<unknown>) =>
+      p.then(
+        () => 'answered',
+        (e: { cause?: { code?: string } }) => e.cause?.code,
+      );
+    const ask = { chainId: 421614, method: 'eth_getBalance' as const, params: [ADDRESS, 'latest'] };
+    const good = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x1' } });
+    const wallet = await made(deps({ kind: 'ready', adapter: fakeProvider().adapter }));
+    expect(await code(caller({ ...wallet, nodePost: good.nodePost }).embeddedWallet.read(ask))).toBe('wallet.node_unset');
+    expect(await code(caller({ ...wallet, nodes, nodePost: good.nodePost }).embeddedWallet.read({ ...ask, chainId: 1 }))).toBe(
+      'wallet.node_unset',
+    );
+    const none = deps({ kind: 'ready', adapter: fakeProvider().adapter });
+    expect(await code(caller({ ...none, nodes, nodePost: good.nodePost }).embeddedWallet.read(ask))).toBe('wallet.node_no_wallet');
+    const elsewhere = node({ eth_chainId: { result: '0x1' }, eth_getBalance: { result: '0x1' } });
+    expect(await code(caller({ ...wallet, nodes, nodePost: elsewhere.nodePost }).embeddedWallet.read(ask))).toBe('wallet.node_down');
+    expect(elsewhere.asked.map((a) => a.method)).toEqual(['eth_chainId']);
+    const silent = node({});
+    expect(await code(caller({ ...wallet, nodes, nodePost: silent.nodePost }).embeddedWallet.read(ask))).toBe('wallet.node_down');
+    expect(
+      await code(
+        caller({ ...wallet, nodes, nodePost: good.nodePost }).embeddedWallet.read({
+          ...ask,
+          method: 'eth_sendRawTransaction' as 'eth_call',
+        }),
+      ),
+    ).not.toBe('answered');
+  });
+});
 
 describe('embeddedWallet.* mounted', () => {
   const saved = { regions: process.env[SANCTIONS_REGIONS_ENV], source: process.env[SANCTIONS_SOURCE_ENV] };
@@ -421,6 +501,10 @@ describe('embeddedWallet.* mounted', () => {
       },
     });
     expect((await alice.embeddedWallet.status()).wallet).toEqual(made.wallet);
+    expect(await caller(d, signedIn(BOB)).embeddedWallet.backedUp()).toEqual({ backedUpAt: null });
+    expect((await alice.embeddedWallet.status()).backedUpAt).toBeUndefined();
+    const { backedUpAt } = await alice.embeddedWallet.backedUp();
+    expect((await alice.embeddedWallet.status()).backedUpAt).toBe(backedUpAt);
     expect(await alice.embeddedWallet.create({ passkey: PASSKEY })).toEqual({ created: false, wallet: made.wallet });
     expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
   });
@@ -442,7 +526,7 @@ describe('embeddedWallet.* mounted', () => {
     expect(alice.wallet).toMatchObject({ provider: 'test', test: true });
     expect((await caller(owner, signedIn(BOB)).embeddedWallet.status()).provider).toEqual({
       id: 'turnkey',
-      displayName: 'your wallet provider',
+      displayName: 'Turnkey',
       test: false,
       capabilities: { export: false, recovery: false },
     });
@@ -461,7 +545,7 @@ describe('embeddedWallet.* mounted', () => {
       (await caller(deps({ kind: 'ready', adapter: fakeProvider().adapter }, store), signedIn(BOB)).embeddedWallet.status()).provider,
     ).toEqual({
       id: 'turnkey',
-      displayName: 'your wallet provider',
+      displayName: 'Turnkey',
       test: false,
       capabilities: { export: false, recovery: false },
     });

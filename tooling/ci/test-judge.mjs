@@ -6,8 +6,8 @@ import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { moneyRule, manifestsAt } from './journey-verdict.mjs';
 import { JOURNEY_FILE, JUDGE_PATHS, judgedFile } from './judged-paths.mjs';
-import { countCall, fetchFailure } from './api-count.mjs';
-import { afterReset } from './api-budget.mjs';
+import { fetchFailure } from './api-count.mjs';
+import { githubFetch } from './github-fetch.mjs';
 
 export { JOURNEY_FILE, JUDGE_PATHS, judgedFile };
 
@@ -800,17 +800,10 @@ export function summaryLines(v, set) {
 }
 
 async function getText(path, accept, token) {
-  const ask = async () => {
-    const r = await fetch(`https://api.github.com${path}`, {
-      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-      signal: AbortSignal.timeout(60_000),
-    }).catch((e) => {
-      throw new Error(fetchFailure(path, e));
-    });
-    countCall(r);
-    return r;
-  };
-  const res = await afterReset(await ask(), ask);
+  const headers = { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' };
+  const res = await githubFetch(path, { headers }, { timeoutMs: 60_000 }).catch((e) => {
+    throw new Error(fetchFailure(path, e));
+  });
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(`GitHub ${res.status} on GET ${path.split('?')[0]}: stopping, not retrying`);

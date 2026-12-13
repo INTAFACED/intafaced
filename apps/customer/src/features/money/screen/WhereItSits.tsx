@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Coin,
   Col,
@@ -15,13 +15,13 @@ import {
   QuickActions,
   Row,
   Rows,
+  Sheet,
   Split,
   Tag,
   type SplitPart,
 } from '@intafaced/ui/app';
-import { Sheet } from '@intafaced/ui/lit/templates';
 import { PartnerHolds, PartnerSend, usePartnerWithdrawable } from '..';
-import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { formatAmount, parseAmount } from '../../../shared/money';
 import { mul } from '@intafaced/money-math';
 import { useSession } from '../../session';
 import { createVenueAccountApi } from '../../protocol';
@@ -39,9 +39,9 @@ import { assetName, moneyCopy } from './copy';
 import { VALUATION_REFRESH_MS, usePartnerStanding, useStanding, venueTotals, type PartnerRead, type VenueRead } from './standing-data';
 import { collateralPar, type Standing, type ValuedPart } from './standing';
 import type { MoneyView } from './portfolio-source';
-import { StandingTotal, dollars } from './StandingTotal';
+import { StandingTotal } from './StandingTotal';
 import { ChangeLine, Shown, signOf } from './money-parts';
-import { fmtChangeLine, fmtPct } from './deps';
+import { marketName, num } from './deps';
 import { WhereTiles } from './WhereTiles';
 import { ValuationNote } from './ValuationNote';
 import { Movers, spokenOf } from './Movers';
@@ -50,12 +50,14 @@ import { VerifyFirstNote } from '../../../shared/verify-first';
 import { WhereAllocation } from './WhereAllocation';
 import { WhereHoldingsChange } from './WhereHoldingsChange';
 import { isHiddenPath, navigate, refusalCopy } from './deps';
-import { buyHref } from './links';
+import { buyHref, deskHref } from './links';
 import { balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
 import { NO_FILTERS } from './activity-filter';
 import { WhereSide, type DepositsRead } from './WhereSide';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { useFocusStep } from '../../../shared/focus-step';
+import type { MoneyPart, MovePart } from './money-part';
+import { Stamp } from '../../../shared/Stamp';
 import { AppFrame } from './activity-app';
 import { MoveMoneySheet, type MoveStart } from '../move/MoveMoneySheet';
 
@@ -63,18 +65,40 @@ const RECENT_LINES = 5;
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 
-export function WhereItSits({ status, onLeaveMove }: { status: VenueUp; onLeaveMove?: () => void }) {
+export function WhereItSits({
+  status,
+  onLeaveMove,
+  moveAt,
+  at,
+}: {
+  status: VenueUp;
+  onLeaveMove?: () => void;
+  moveAt?: MovePart;
+  at?: MoneyPart;
+}) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
     <WalletProvider chainId={chainId} scope="assets">
       <AppFrame>
-        <Sources status={status} chainId={chainId} onLeaveMove={onLeaveMove} />
+        <Sources status={status} chainId={chainId} onLeaveMove={onLeaveMove} moveAt={moveAt} at={at} />
       </AppFrame>
     </WalletProvider>
   );
 }
 
-function Sources({ status, chainId, onLeaveMove }: { status: VenueUp; chainId: number; onLeaveMove?: () => void }) {
+function Sources({
+  status,
+  chainId,
+  onLeaveMove,
+  moveAt,
+  at,
+}: {
+  status: VenueUp;
+  chainId: number;
+  onLeaveMove?: () => void;
+  moveAt?: MovePart;
+  at?: MoneyPart;
+}) {
   const { t } = whereCopy.useCopy();
   const owner = useTradingAddress();
   const [withdrawOpen, setWithdrawOpen] = useState(() => new URLSearchParams(location.search).get('withdraw') === 'partner');
@@ -94,21 +118,23 @@ function Sources({ status, chainId, onLeaveMove }: { status: VenueUp; chainId: n
   return (
     <div data-testid="assets-by-source" className="money-where">
       {owner ? (
-        <Read owner={owner} status={status} chainId={chainId} t={t} onWithdraw={openWithdraw} onMove={setMoving} />
+        <Read owner={owner} status={status} chainId={chainId} t={t} onWithdraw={openWithdraw} onMove={setMoving} at={at} />
       ) : (
         <BeforeWallet t={t} onWithdraw={openWithdraw} onMove={setMoving} />
       )}
-      <Sheet
-        open={withdrawOpen}
-        title={t('Partner withdraw')}
-        onClose={closeWithdraw}
-        closeLabel={t('Partner withdraw close')}
-        testId="partner-withdraw-sheet"
-      >
-        <PartnerHolds />
-        <PartnerSend />
-      </Sheet>
-      {moving ? <MoveMoneySheet start={moving} onClose={closeMove} /> : null}
+      {withdrawOpen ? (
+        <Sheet
+          title={t('Partner withdraw')}
+          onClose={closeWithdraw}
+          closeLabel={t('Partner withdraw close')}
+          testId="partner-withdraw-sheet"
+          test={false}
+        >
+          <PartnerHolds />
+          <PartnerSend />
+        </Sheet>
+      ) : null}
+      {moving ? <MoveMoneySheet start={moving} at={onLeaveMove ? moveAt : undefined} onClose={closeMove} /> : null}
     </div>
   );
 }
@@ -174,13 +200,13 @@ function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) => void; 
         </Key>
       </div>
       <OnlyOn on="laptop">
-        <QuickActions actions={actions} lime="deposit" />
+        <QuickActions bare actions={actions} lime="deposit" />
       </OnlyOn>
     </div>
   );
 }
 
-const SPLIT_NAME = { wallet: 'Split wallet', venue: 'Split venue', partner: 'Split partner' } as const;
+const SPLIT_NAME = { wallet: 'Split wallet', venue: 'Split venue', partner: 'Split partner', moving: 'Split moving' } as const;
 
 function TotalSplit({ standing, hidden, t }: { standing: Standing; hidden: boolean; t: T }) {
   const total = standing.totalUsd === null ? 0n : parseAmount(standing.totalUsd);
@@ -194,8 +220,8 @@ function TotalSplit({ standing, hidden, t }: { standing: Standing; hidden: boole
         id: part.id,
         name: t(SPLIT_NAME[part.id]),
         share,
-        figure: hidden ? '••••' : dollars(part.valueUsd),
-        shareText: fmtPct(share.toFixed(4), { signed: false }),
+        figure: hidden ? '••••' : num.money(part.valueUsd),
+        shareText: num.share(String(share)),
       },
     ];
   });
@@ -229,6 +255,7 @@ function BeforeWallet({ t, onWithdraw, onMove }: { t: T; onWithdraw: () => void;
                   displayCurrency={displayCurrency}
                   hidden={hideBalances}
                   testId="assets-total-before-wallet"
+                  face="open"
                 />
               </>
             ) : null}
@@ -258,6 +285,7 @@ function Read({
   t,
   onWithdraw,
   onMove,
+  at,
 }: {
   owner: string;
   status: VenueUp;
@@ -265,14 +293,17 @@ function Read({
   t: T;
   onWithdraw: () => void;
   onMove: (tab: MoveStart) => void;
+  at?: MoneyPart;
 }) {
+  const tradingHeading = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => (at === 'trading' ? tradingHeading.current : null));
   const { displayCurrency, hideBalances, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
   const network = networkLabel(chainId).name;
-  const { wallet, venue, partner, standing, pricesFailed, prices } = useStanding(
+  const { wallet, venue, partner, withdrawals, standing, pricesFailed, prices } = useStanding(
     owner,
     chainId,
-    { network, venue: status.venue.displayName, venueTest: status.test },
+    { network, venue: status.venue.displayName, venueTest: status.test, deposit: status.deposit ?? null },
     displayCurrency === 'BTC' ? 'BTC' : 'USD',
   );
   const { api } = useSession();
@@ -350,7 +381,7 @@ function Read({
       ) : null}
       <Col span={4} stack>
         <WalletCard owner={owner} read={wallet} valued={part('wallet')} hidden={hideBalances} t={t} />
-        <WhereSide owner={owner} deposits={deposits} t={t} />
+        <WhereSide owner={owner} deposits={deposits} withdrawals={withdrawals} t={t} />
         {isHiddenPath('/money/pnl') ? null : (
           <Panel>
             <Rows>
@@ -363,7 +394,14 @@ function Read({
       </Col>
       <Col span={8} stack>
         <div className={partner.state === 'none' ? 'app-moneypair app-moneypair--one' : 'app-moneypair'}>
-          <TradingCard venue={venue} valued={part('venue')} status={status} hidden={hideBalances} t={t} />
+          <TradingCard
+            venue={venue}
+            valued={part('venue')}
+            status={status}
+            hidden={hideBalances}
+            t={t}
+            headingRef={at === 'trading' ? tradingHeading : undefined}
+          />
           {partner.state === 'none' ? null : (
             <SpendingCard read={partner} valued={part('partner')} hidden={hideBalances} t={t} onMove={onMove} />
           )}
@@ -374,6 +412,7 @@ function Read({
           wallet={wallet}
           partner={partnerWithdrawable}
           deposits={deposits}
+          withdrawals={withdrawals}
           hidden={hideBalances}
           t={t}
         />
@@ -428,21 +467,22 @@ function WalletCard({
   const data = read.data;
   if (!data) return null;
   if (!data.ok) return <Fail name={t('Card wallet read failed')} />;
+  if (data.rows.length === 0 && data.unread.length > 0) return <Fail name={t('Wallet unread', { tokens: data.unread.join(', ') })} />;
   const first = data.rows[0];
   const value = valued?.valueUsd ?? null;
   return (
     <MetalCard
       label={t('Card wallet')}
       corner={<span className="app-num app-t2">{shortAddress(owner)}</span>}
-      value={value ?? first?.amount ?? '0'}
-      currency={value !== null ? 'USD' : (first?.symbol ?? '')}
+      figure={value !== null ? num.money(value) : num.coin(first?.amount ?? '0')}
+      unit={value !== null ? undefined : first?.symbol}
       hidden={hidden}
       foot={
         data.rows.length > 0 ? (
           <>
             {data.rows.slice(0, 3).map((row) => (
-              <span key={row.symbol}>
-                {row.symbol} <span className="app-num app-mask">{hidden ? '••••' : displayAmount(row.amount)}</span>
+              <span key={row.token ?? row.symbol}>
+                {marketName(row.symbol)} <span className="app-num app-mask">{hidden ? '••••' : num.coin(row.amount)}</span>
               </span>
             ))}
           </>
@@ -458,20 +498,23 @@ function TradingCard({
   status,
   hidden,
   t,
+  headingRef,
 }: {
   venue: Polled<VenueRead>;
   valued: ValuedPart | undefined;
   status: VenueUp;
   hidden: boolean;
   t: T;
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const data = venue.data;
   const totals = data ? venueTotals(data) : null;
   const free = data ? (data.rows.find((r) => r.asset === totals?.asset) ?? data.rows.find((r) => /USDC/.test(r.asset))) : undefined;
-  const desk = buyHref(null, null, false, 'pro');
+  const desk = deskHref(null, false);
   return (
     <Panel
       title={t('Place trading')}
+      headingRef={headingRef}
       count={status.test ? 'TEST' : undefined}
       action={desk ? <PanelLink href={desk}>{status.venue.displayName}</PanelLink> : undefined}
     >
@@ -481,13 +524,13 @@ function TradingCard({
         ) : (
           <>
             <div className="app-moneyacct__fig app-num app-mask">
-              {valued?.valueUsd ? <Shown text={dollars(valued.valueUsd)} hidden={hidden} /> : t('Not valued')}
+              {valued?.valueUsd ? <Shown text={num.money(valued.valueUsd)} hidden={hidden} /> : t('Not valued')}
             </div>
             {free ? (
               <div className="app-moneyacct__sub">
                 {t('Free to trade')}{' '}
                 <span className="app-num app-mask">
-                  {hidden ? '••••' : `${displayAmount(free.free)} ${collateralPar(free.asset) ?? free.asset}`}
+                  {hidden ? '••••' : `${num.coin(free.free)} ${collateralPar(free.asset) ?? free.asset}`}
                 </span>
               </div>
             ) : null}
@@ -534,7 +577,7 @@ function SpendingCard({
           <p className="app-moneyacct__sub">{read.verify ? t('Verification row') : t('Partner read failed')}</p>
         ) : (
           <div className="app-moneyacct__fig app-num app-mask">
-            {valued?.valueUsd ? <Shown text={dollars(valued.valueUsd)} hidden={hidden} /> : t('Not valued')}
+            {valued?.valueUsd ? <Shown text={num.money(valued.valueUsd)} hidden={hidden} /> : t('Not valued')}
           </div>
         )}
         <Rows>
@@ -564,7 +607,12 @@ function SpendingCard({
   );
 }
 
-const TOTAL_PART = { wallet: 'Total part wallet', venue: 'Total part venue', partner: 'Total part partner' } as const;
+const TOTAL_PART = {
+  wallet: 'Total part wallet',
+  venue: 'Total part venue',
+  partner: 'Total part partner',
+  moving: 'Total part moving',
+} as const;
 
 function totalLine(standing: Standing, t: T): string {
   const names = standing.parts.map((p) =>
@@ -589,7 +637,7 @@ function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
   return (
     <span data-testid="assets-change">
       <ChangeLine
-        text={fmtChangeLine(view.change24hUsd, view.change24hPct)}
+        text={num.moneyChange(view.change24hUsd, view.change24hPct)}
         sign={signOf(view.change24hUsd)}
         hidden={hidden}
         spoken={spokenOf(money)}
@@ -614,7 +662,7 @@ function MovingLine({ deposits, standing, hidden, t }: { deposits: DepositsRead;
   return (
     <span data-testid="assets-moving-line" data-value-usd={formatAmount(total)}>
       {' · '}
-      {t('Line moving')} <Shown text={dollars(formatAmount(total))} hidden={hidden} />, {t('Line moving note')}
+      {t('Line moving')} <Shown text={num.money(formatAmount(total))} hidden={hidden} />, {t('Line moving note')}
     </span>
   );
 }
@@ -689,7 +737,7 @@ function AssetCell({
   return (
     <td data-label={t('Asset')}>
       <span className="app-table__mk">
-        <Coin>{(label ?? asset).slice(0, 1)}</Coin>
+        <Coin asset={label ?? asset} />
         <span className="app-row__main">
           <span className="app-row__name">
             <strong>{label ?? asset}</strong>
@@ -720,11 +768,11 @@ function ValueCells({
     <td data-label={t('Value')}>
       <span className="app-row__end">
         <span data-cell="value" className="app-row__value app-num">
-          {row?.valueUsd ? dollars(row.valueUsd) : t('No price published')}
+          {row?.valueUsd ? num.money(row.valueUsd) : t('No price published')}
         </span>
         <span className="app-row__note">
           <span data-cell="price" title={t('Price')}>
-            {row?.priceUsd ? dollars(row.priceUsd) : t('No price published')}
+            {row?.priceUsd ? num.priceUsd(row.priceUsd) : t('No price published')}
           </span>
           {' · '}
           <span data-cell="share" title={t('Share')}>
@@ -795,7 +843,7 @@ function SourcePanel({
           {valueUsd ? (
             <strong className="app-num" title={t('Panel total')}>
               <span className="app-sr">{t('Panel total')} </span>
-              <Shown text={dollars(valueUsd)} hidden={hidden} />
+              <Shown text={num.money(valueUsd)} hidden={hidden} />
             </strong>
           ) : null}
           {action}
@@ -861,7 +909,9 @@ function WalletSource({
         ) : !data.ok ? (
           <Fail name={t('Wallet read failed')} />
         ) : data.rows.length === 0 ? (
-          <p className="app-pline">{t('Wallet empty')}</p>
+          data.unread.length > 0 ? null : (
+            <p className="app-pline">{t('Wallet empty')}</p>
+          )
         ) : (
           <SourceTable
             label={t('Wallet network totals', { network })}
@@ -871,12 +921,12 @@ function WalletSource({
               const source = t('Source wallet', { network, block: data.block });
               const href = entriesHrefOf(valued, row.symbol);
               return (
-                <tr key={row.symbol} data-asset={row.symbol} data-token={row.token ?? 'native'}>
+                <tr key={row.token ?? row.symbol} data-asset={row.symbol} data-token={row.token ?? 'native'}>
                   <AssetCell asset={row.symbol} entries={href ? { href, source } : null} t={t} />
                   <td data-cell="amount" data-label={t('Amount')} className="app-num">
-                    {displayAmount(row.amount)}
+                    {num.exact(row.amount)}
                   </td>
-                  <ValueCells valued={valued} asset={row.symbol} source={source} t={t} />
+                  <ValueCells valued={valued} asset={row.symbol} rowKey={row.token ?? undefined} source={source} t={t} />
                   <td data-label={t('Row action')}>
                     {move ? (
                       <Key variant="quiet" href={move}>
@@ -889,6 +939,11 @@ function WalletSource({
             })}
           </SourceTable>
         )}
+        {data?.ok && data.unread.length > 0 ? (
+          <p role="status" data-testid="source-wallet-unread" className="app-pline">
+            {t('Wallet unread', { tokens: data.unread.join(', ') })}
+          </p>
+        ) : null}
         <Fold title={t('Worked out')}>
           <p>
             {t('Wallet address')}:{' '}
@@ -904,9 +959,6 @@ function WalletSource({
               <h3 className="app-label" data-testid="source-wallet-network" data-chain-id={String(data.chainId)}>
                 {t('Wallet network', { network, chainId: String(data.chainId) })}
               </h3>
-              {data.unread.length > 0 ? (
-                <p data-testid="source-wallet-unread">{t('Wallet unread', { tokens: data.unread.join(', ') })}</p>
-              ) : null}
             </>
           ) : null}
         </Fold>
@@ -932,13 +984,13 @@ function StakingLines({ data, venue, t }: { data: VenueRead; venue: string; t: T
   return (
     <div data-testid="source-venue-staking" data-asset={s.asset}>
       <p data-testid="source-venue-staking-rewards" data-value={s.rewards.total}>
-        {t('Staking rewards', { venue, amount: displayAmount(s.rewards.total), asset: s.asset })}
+        {t('Staking rewards', { venue, amount: num.exact(s.rewards.total), asset: s.asset })}
       </p>
       {parts !== null ? (
         <p data-testid="source-venue-staking-parts" data-adds-up={addsUp ? 'true' : 'false'} data-total={row.total}>
           {addsUp
-            ? t('Staking parts add up', { venue, amount: displayAmount(row.total), asset: s.asset })
-            : t('Staking parts differ', { venue, amount: displayAmount(row.total), asset: s.asset })}
+            ? t('Staking parts add up', { venue, amount: num.exact(row.total), asset: s.asset })
+            : t('Staking parts differ', { venue, amount: num.exact(row.total), asset: s.asset })}
         </p>
       ) : null}
     </div>
@@ -1026,36 +1078,36 @@ function VenueSource({
                     t={t}
                   />
                   <td data-cell="free" data-label={t('Free')} className="app-num">
-                    {displayAmount(row.free)}
+                    {num.exact(row.free)}
                   </td>
                   <td data-cell="locked" data-label={t('Locked')} title={t('Locked note')} className="app-num app-sourcetab__notes">
                     <div>
-                      {displayAmount(row.locked)}
+                      {num.exact(row.locked)}
                       {row.split ? (
                         <ul data-testid="source-venue-split">
                           <SplitItem
                             part="in-orders"
                             amount={row.split.inOrders}
-                            words={t('In orders', { amount: displayAmount(row.split.inOrders) })}
+                            words={t('In orders', { amount: num.exact(row.split.inOrders) })}
                           />
                           <SplitItem
                             part="collateral"
                             amount={row.split.collateral}
-                            words={t('Collateral', { amount: displayAmount(row.split.collateral) })}
+                            words={t('Collateral', { amount: num.exact(row.split.collateral) })}
                           />
-                          <SplitItem part="stake" amount={row.split.stake} words={t('Stake', { amount: displayAmount(row.split.stake) })} />
+                          <SplitItem part="stake" amount={row.split.stake} words={t('Stake', { amount: num.exact(row.split.stake) })} />
                           {row.split.delegated !== undefined ? (
                             <SplitItem
                               part="delegated"
                               amount={row.split.delegated}
-                              words={t('Delegated', { amount: displayAmount(row.split.delegated) })}
+                              words={t('Delegated', { amount: num.exact(row.split.delegated) })}
                             />
                           ) : null}
                           {row.split.unstaking !== undefined ? (
                             <SplitItem
                               part="unstaking"
                               amount={row.split.unstaking}
-                              words={t('Unstaking', { amount: displayAmount(row.split.unstaking) })}
+                              words={t('Unstaking', { amount: num.exact(row.split.unstaking) })}
                             />
                           ) : null}
                         </ul>
@@ -1069,8 +1121,8 @@ function VenueSource({
                               {t('Order lock', {
                                 id: shortOrderId(order.id),
                                 side: t(order.side),
-                                symbol: order.symbol,
-                                amount: displayAmount(order.locked),
+                                symbol: marketName(order.symbol),
+                                amount: num.exact(order.locked),
                                 asset: row.asset,
                               })}
                             </li>
@@ -1080,10 +1132,10 @@ function VenueSource({
                     </div>
                   </td>
                   <td data-cell="total" data-label={t('Total')} className="app-sr">
-                    {displayAmount(row.total)}
+                    {num.exact(row.total)}
                   </td>
                   <td data-cell="withdrawable" data-label={t('Can withdraw')} className="app-sr">
-                    {displayAmount(row.withdrawable)}
+                    {num.exact(row.withdrawable)}
                   </td>
                   <ValueCells valued={valued} asset={row.asset} source={source} t={t} />
                   <td data-label={t('Row action')}>
@@ -1116,10 +1168,10 @@ function VenueSource({
                   <td data-label={t('Vault')}>{p.name}</td>
                   <AssetCell asset={p.asset} entries={null} t={t} />
                   <td data-cell="amount" data-label={t('Amount')} data-value={p.equity} className="app-num">
-                    {displayAmount(p.equity)}
+                    {num.exact(p.equity)}
                   </td>
                   <td data-cell="ends" data-label={t('Lock-up ends')} data-value={p.lockUpEndsAt}>
-                    {localeDateTime(new Date(p.lockUpEndsAt))}
+                    <Stamp at={p.lockUpEndsAt} />
                   </td>
                   <ValueCells
                     valued={valued}
@@ -1188,10 +1240,10 @@ function AccountValue({ totals, venueName, t }: { totals: NonNullable<ReturnType
       data-parts={totals.parts}
       data-adds-up={addsUp ? 'true' : 'false'}
     >
-      {t('Account value', { venue: venueName, amount: displayAmount(totals.venue), asset: totals.asset })}{' '}
+      {t('Account value', { venue: venueName, amount: num.exact(totals.venue), asset: totals.asset })}{' '}
       {addsUp
-        ? t('Parts add up', { amount: displayAmount(totals.parts), asset: totals.asset })
-        : t('Parts differ', { amount: displayAmount(totals.parts), asset: totals.asset, venue: venueName })}
+        ? t('Parts add up', { amount: num.exact(totals.parts), asset: totals.asset })
+        : t('Parts differ', { amount: num.exact(totals.parts), asset: totals.asset, venue: venueName })}
     </p>
   );
 }
@@ -1265,7 +1317,7 @@ function PartnerSource({
                   <tr key={row.asset} data-asset={row.asset}>
                     <AssetCell asset={row.asset} entries={href ? { href, source } : null} t={t} />
                     <td data-cell="amount" data-label={t('Amount')} className="app-num">
-                      {displayAmount(row.amount)}
+                      {num.exact(row.amount)}
                     </td>
                     <ValueCells valued={valued} asset={row.asset} source={source} t={t} />
                   </tr>

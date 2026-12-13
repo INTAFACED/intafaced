@@ -1,26 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-const auth = vi.hoisted(() => ({ authorize: vi.fn() }));
-vi.mock('@/lib/founder-session', () => ({
-  authorizeAdminRequest: auth.authorize,
-  adminSessionErrorResponse: () => Response.json({ error: 'session' }, { status: 401 }),
-}));
-
 import { POST } from './route';
+import { configureFounderEnv, founderRequest, stubFounderFetch } from '@/testing/founder-request.test-util';
 
 const fetchMock = vi.fn();
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const post = (body: unknown) =>
-  POST(new Request('https://admin.example/api/trade-ops/exports', { method: 'POST', body: JSON.stringify(body) }));
+  POST(founderRequest('/api/trade-ops/exports', { method: 'POST', body: JSON.stringify(body) }, { accessToken: 'founder-session-token' }));
 
 beforeEach(() => {
-  auth.authorize.mockResolvedValue({
-    session: { userId: 'op-a', accessToken: 'founder-session-token' },
-    config: { origin: 'https://admin.example', edgeUrl: 'http://isolated-edge:4000' },
-  });
-  vi.stubGlobal('fetch', fetchMock);
+  configureFounderEnv('http://isolated-edge:4000');
+  stubFounderFetch((url, init) => fetchMock(url, init));
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
 });

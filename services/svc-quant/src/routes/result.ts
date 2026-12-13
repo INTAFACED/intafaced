@@ -19,6 +19,8 @@ import { publicResultOf } from '../report/document.js';
 import { z } from 'zod';
 import { quantRefusal, toTrpc, accountField, type QuantCore } from './core.js';
 
+const inlineSchema1 = z.object({ runId: z.string().min(1), token: z.unknown().optional(), ...accountField });
+
 export function resultRoutes(core: QuantCore) {
   const { runs, shares, embedOrigins, shareNow, accountOf, requireShareLimits, requireSeq, sharePath, embedOf, ownedBar } = core;
   return router({
@@ -84,7 +86,7 @@ export function resultRoutes(core: QuantCore) {
       ),
 
       embed: publicJurisdictionProcedure('quant', 'fiat')
-        .input(z.object({ runId: z.string().min(1), token: z.unknown().optional(), ...accountField }))
+        .input(inlineSchema1)
         .output(quantShareEmbedSchema)
         .mutation(async ({ input, ctx }) => {
           try {

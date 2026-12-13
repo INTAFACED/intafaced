@@ -38,7 +38,7 @@ for (const [width, height] of [
     const rows = blotter.getByTestId('venue-positions').locator('tbody tr');
     await expect(rows).toHaveCount(1);
 
-    await blotter.locator('.pd-head-search [data-part="before"] label').click();
+    await blotter.locator('.pd-head-search [data-testid="perps-market-search-open"]').click();
     await expect(field).toBeFocused();
     expect((await field.boundingBox()).width).toBeGreaterThan(60);
     await page.keyboard.type('btc');
@@ -50,7 +50,7 @@ for (const [width, height] of [
     await expect(field).not.toBeFocused();
     await expect(chartMarket).toHaveValue(deskMarket);
 
-    await blotter.locator('.pd-head-search [data-part="before"] label').click();
+    await blotter.locator('.pd-head-search [data-testid="perps-market-search-open"]').click();
     await page.keyboard.type('eth');
     await page.keyboard.press('Enter');
     const eth = blotter.getByRole('button', { name: 'Showing ETH only. Show every market' });
@@ -86,7 +86,7 @@ for (const [width, height] of [
     await expect(recentRows).toHaveCount(all);
 
     const ticket = page.getByTestId('perps-ticket');
-    await ticket.locator('.pd-head-search [data-part="before"] label').click();
+    await ticket.locator('.pd-head-search [data-testid="perps-market-search-open"]').click();
     await expect(ticket.locator('.pd-head-search input')).toBeFocused();
     expect((await ticket.locator('.pd-head-search input').boundingBox()).width).toBeGreaterThan(60);
   });

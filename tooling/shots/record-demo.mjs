@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { owner as TEST_OWNER } from '../../apps/customer/src/features/account/screen/account.fixtures.mjs';
+import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BETA = join(homedir(), '.intafaced', 'beta');
@@ -85,6 +86,7 @@ export function callKey(method, href) {
 }
 
 async function main() {
+  assertHeadlessBrowserAllowed();
   const invited = JSON.parse(readFileSync(join(BETA, 'invited.json'), 'utf8')).tokens ?? {};
   const token = Object.keys(invited).find((t) => t.startsWith('zenyoda'));
   if (!token) throw new Error("the agents' invited token is not in invited.json");

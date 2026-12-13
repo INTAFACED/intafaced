@@ -5,12 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SavedScreen } from '@intafaced/contracts/watchlists-preferences';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { DeskScanner, type ScanKept } from './DeskScanner';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const state = vi.hoisted(() => ({ screens: [] as unknown[] }));
 const { session } = vi.hoisted(() => ({ session: { api: {}, userId: 'user-1' } }));
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
 vi.mock('../../../watchlists', async (original) => ({
   ...(await original<typeof import('../../../watchlists')>()),
   useWatchlists: () => ({ status: 'ready', value: [] }),
@@ -71,7 +71,13 @@ let root: Root;
 let chosen: string[];
 const mount = () => {
   root = createRoot(host);
-  act(() => root.render(<DeskScanner status={STATUS} perps={PERPS} market={PERPS[1]!} choose={(s) => chosen.push(s)} />));
+  act(() =>
+    root.render(
+      <TestSessionProvider value={session}>
+        <DeskScanner status={STATUS} perps={PERPS} market={PERPS[1]!} choose={(s) => chosen.push(s)} />
+      </TestSessionProvider>,
+    ),
+  );
 };
 beforeEach(() => {
   host = document.createElement('div');
@@ -112,7 +118,13 @@ function Kept({ id }: { id: string }) {
 const mountKept = (id = 'scanner') => {
   act(() => root.unmount());
   root = createRoot(host);
-  act(() => root.render(<Kept id={id} />));
+  act(() =>
+    root.render(
+      <TestSessionProvider value={session}>
+        <Kept id={id} />
+      </TestSessionProvider>,
+    ),
+  );
 };
 const remount = mountKept;
 

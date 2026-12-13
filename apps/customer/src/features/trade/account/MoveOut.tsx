@@ -13,9 +13,11 @@ import {
   transferCalldata,
   usePolled,
   useWallet,
+  WITHDRAWAL_FOLLOW_EVERY_MS,
+  WITHDRAWAL_FOLLOW_MS,
   type VenueWithdrawal,
 } from '../../protocol';
-import { draftId, keys, type VenueAccountSummary } from '../venue-api';
+import { draftId, keys, type VenueAccountSummary, type VenueWithdrawalAsset } from '../venue-api';
 import { useVenueActions } from '../venue/VenueKit';
 import { moveOutCopy } from './move-out-copy';
 import {
@@ -42,7 +44,7 @@ const sentKey = (nonce: string) => `intafaced:trading-move-out:${nonce}`;
 type Leg = { at: 'withdrawal'; w: VenueWithdrawal; arrived: string } | { at: 'send'; w: VenueWithdrawal; arrived: string; tx: string };
 type Stage =
   | { at: 'idle' }
-  | { at: 'review'; amount: string; withdrawalKey: string; asset: string }
+  | { at: 'review'; amount: string; withdrawalKey: string; asset: VenueWithdrawalAsset }
   | { at: 'signing'; amount: string; withdrawalKey: string }
   | { at: 'paying'; kept: KeptWithdrawal }
   | { at: 'forwarding'; w: VenueWithdrawal; arrived: string; nonce: string }
@@ -207,8 +209,8 @@ export function MoveOut({
       paid: paidByPayout,
       tokenDecimals: payIn && !('unset' in payIn) ? payIn.tokenDecimals : 0,
       pause,
-      waitMs: FOLLOW_MS,
-      everyMs: FOLLOW_EVERY_MS,
+      waitMs: WITHDRAWAL_FOLLOW_MS,
+      everyMs: WITHDRAWAL_FOLLOW_EVERY_MS,
     });
     if (arrival.at === 'arrived' && w) return forward(w, arrival.amount, k);
     if (arrival.at === 'waiting') return setStage({ at: 'idle' });
@@ -219,7 +221,7 @@ export function MoveOut({
     });
   };
 
-  const withdraw = async (stepUpApprovalId: string | null) => {
+  const withdraw = async (stepUpApprovalId: string) => {
     if (stage.at !== 'review') return;
     const { amount: asked, withdrawalKey, asset } = stage;
     setStage({ at: 'signing', amount: asked, withdrawalKey });
@@ -293,7 +295,6 @@ export function MoveOut({
               codeHint: t('stepUpCodeHint'),
               codeShort: t('stepUpCodeShort'),
               noFactor: t('stepUpNoFactor'),
-              sendWithout: t('stepUpSendWithout'),
             }}
             disabled={busy}
             onApproved={(id) => void withdraw(id)}

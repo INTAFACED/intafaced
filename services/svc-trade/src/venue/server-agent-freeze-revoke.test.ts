@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -27,6 +27,14 @@ import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
 import { VenueAlgoOrders } from './venue-algo.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111f0';
@@ -42,7 +50,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'full',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = (tag: string) => privateKeyToAccount(keccak256(toHex(`intafaced TEST 12650 ${tag}`)));
@@ -150,7 +158,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
   }
 
   beforeEach(async () => {
-    clock = new Date();
+    clock = new Date(TEST_NOW_MS);
     wallet = key(id('wallet'));
     owner = wallet.address.toLowerCase();
     baseAsset = `T${(n += 1)}X`;

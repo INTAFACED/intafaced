@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { PUBLIC_WS_DEFLATE_OPTIONS } from '../compression.js';
 import { resolveWsCopy, WS_COPY } from '../copy.js';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, CLOSE_TRY_LATER, type HubLogger } from '../depth/hub.js';
 import { marketDataFeedRefuse, writeMarketDataFeedRefuse } from '../gateway-policy.js';
@@ -14,6 +15,7 @@ export interface MuxGatewayOptions {
   readonly maxConnections: number | undefined;
   readonly heartbeatMs: number;
   readonly log: HubLogger;
+  readonly compression?: boolean;
 }
 
 export interface MuxGateway {
@@ -55,7 +57,7 @@ export function createMuxGateway(options: MuxGatewayOptions): MuxGateway {
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: MUX_MAX_PAYLOAD_BYTES,
-    perMessageDeflate: false,
+    perMessageDeflate: options.compression === false ? false : PUBLIC_WS_DEFLATE_OPTIONS,
   });
 
   const sessions = new Set<MuxSession>();

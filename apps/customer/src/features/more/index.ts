@@ -5,7 +5,15 @@ export { utcInput } from './quant-analysis';
 export { sendArticleFeedback } from './support-calls';
 export { chatCopy } from './support-chat-copy';
 export { useSupportContact, type SupportContact } from './support-contact';
-export { supportMailto, supportNewHref, supportRequestHref } from './support-desk';
+export {
+  customerStatus,
+  HIDDEN_FEATURE_ARTICLES,
+  SUPPORT_TICKETS_HREF,
+  supportMailto,
+  supportNewHref,
+  supportRequestHref,
+  ticketReference,
+} from './support-desk';
 export { preservePaperHref } from './trade-context';
 export { EmptyNote, FailureNote, KitRead, ScrollTable, Section, Waiting } from './volt-parts';
 export { LearnPart } from './learn/LearnRoom';
@@ -15,6 +23,7 @@ export {
   canonical,
   createAgentAccount,
   createStepUp,
+  readAgentConnections,
   readAgentTerms,
   submitAgentAction,
 } from './agent-connect-api';

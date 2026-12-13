@@ -26,7 +26,8 @@ import type { VenueEntryExits } from './entry-exits.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
 import { venueBoundPrice } from './venue-price.js';
 import { freezePrincipal } from './self-freeze.js';
-import { InMemoryServerAgentKeyStore, ServerAgentKeys, type ServerAgentKeyStore } from './server-agent-keys.js';
+import type { ServerAgentKeyStore } from './server-agent-keys.js';
+import { VenueBotRuntime } from './venue-bot-runtime.js';
 import {
   assertTradingLevel,
   type PreparedAnswer,
@@ -82,7 +83,6 @@ const PRICE_FIELDS = ['triggerPrice', 'limitPrice', 'trailingDistance'] as const
 
 export const VENUE_LABEL = 'Rests on the venue as its trigger order';
 export const ENGINE_LABEL = 'Runs on our engine under your agent permission';
-const PROTECTION_AGENT_NAME = 'protections';
 
 export interface ProtectionRequest {
   readonly owner?: unknown;
@@ -324,24 +324,31 @@ export async function signForEngine(signer: PrivateKeyAccount, prepared: Prepare
 }
 
 export class VenueProtections {
-  private readonly keys: ServerAgentKeys;
+  private readonly rt: VenueBotRuntime;
 
   constructor(private readonly deps: ProtectionsDeps) {
-    this.keys = new ServerAgentKeys({
-      store: deps.keys ?? new InMemoryServerAgentKeyStore(),
+    this.rt = new VenueBotRuntime({
+      kind: 'protections',
+      door: deps.door,
+      ...(deps.keys ? { keys: deps.keys } : {}),
       keySeed: deps.keySeed,
+      freeze: deps.freeze,
       now: deps.now,
+      seedUnsetError: () =>
+        new ProtectionError(
+          'trade.protection_agent_key_unset',
+          'no key seed is set for protection agent keys (owner value blank), so no protection runs on our engine',
+          503,
+        ),
     });
   }
 
+  private get keys() {
+    return this.rt.keys;
+  }
+
   private requireSeed(): void {
-    if (this.deps.keySeed.trim() === '') {
-      throw new ProtectionError(
-        'trade.protection_agent_key_unset',
-        'no key seed is set for protection agent keys (owner value blank), so no protection runs on our engine',
-        503,
-      );
-    }
+    this.rt.requireSeed();
   }
 
   private worstPrice(side: 'buy' | 'sell', from: Amount, tick: Amount): Amount {
@@ -349,91 +356,45 @@ export class VenueProtections {
   }
 
   protectionKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
-    this.requireSeed();
-    return this.keys.derive({ kind: 'protections', userId, owner, generation });
+    return this.rt.deriveKey(userId, owner, generation);
   }
 
-  async agent(principal: Principal, owner: string) {
-    this.requireSeed();
-    const account = await this.deps.door.account(owner);
-    const venue = await this.deps.door.venue();
-    const status = await this.keys.statusOnVenue({ userId: principal.userId, kind: 'protections', venue, account });
-    const activeUses = (await this.deps.store.listForOwner(principal.userId, account.owner)).filter(
-      (r) => r.status === 'armed' || r.status === 'firing',
-    ).length;
-    const nextGen = status.active
-      ? status.active.generation
-      : await this.keys.nextGeneration({
-          userId: principal.userId,
-          venueId: account.venueId,
-          owner: account.owner,
-          kind: 'protections',
-        });
-    const address = status.active?.agentAddress ?? this.protectionKey(principal.userId, account.owner, nextGen).address.toLowerCase();
-    return {
-      agentAddress: address,
-      agentName: PROTECTION_AGENT_NAME,
-      approved: status.approved && status.active !== null,
-      validUntil: status.validUntil,
-      renewBefore: status.renewBefore,
-      needsRenewal: status.needsRenewal,
-      activeUses,
-      revokePending: status.active === null && status.pendingRevoke !== null,
-    };
-  }
-
-  async prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
-    this.requireSeed();
-    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
-      throw new ProtectionError(
-        'trade.protection_agent_unapproved',
-        'your account is frozen, so no protection agent permission is prepared',
-        409,
-      );
-    }
-    const { answer } = await this.keys.prepareApproval({
-      door: this.deps.door,
+  agent(principal: Principal, owner: string) {
+    return this.rt.agentSummary({
       principal,
-      kind: 'protections',
       owner,
-      retryRefused: true,
+      activeUses: async (account) =>
+        (await this.deps.store.listForOwner(principal.userId, account.owner)).filter((r) => r.status === 'armed' || r.status === 'firing')
+          .length,
     });
-    return answer;
   }
 
-  async revokeAgent(
-    principal: Principal,
-    owner: string,
-  ): Promise<{
-    readonly revoked: true;
-    readonly agentAddress: string | null;
-    readonly revoke: PreparedAnswer | null;
-  }> {
-    this.requireSeed();
-    const account = await this.deps.door.account(owner);
-    const venue = await this.deps.door.venue();
-    const at = this.deps.now();
-    for (const row of await this.deps.store.listForOwner(principal.userId, account.owner)) {
-      if (row.status === 'armed' || row.status === 'firing') {
-        await this.deps.store.move(row.id, row.status, 'cancelled', at, { cancelReason: 'agent_revoked' });
-      }
-    }
-    const stopped = await this.keys.stopKey(
-      { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind: 'protections' },
-      'user_revoke',
-    );
-    const rev = await this.keys.prepareRevokeIfListed({
-      door: this.deps.door,
+  prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
+    return this.rt.prepareAgentApproval({
       principal,
-      kind: 'protections',
-      venue,
-      account,
+      owner,
+      frozenError: () =>
+        new ProtectionError(
+          'trade.protection_agent_unapproved',
+          'your account is frozen, so no protection agent permission is prepared',
+          409,
+        ),
     });
-    return {
-      revoked: true,
-      agentAddress: rev?.key.agentAddress ?? stopped.at(-1)?.agentAddress ?? null,
-      revoke: rev?.answer ?? null,
-    };
+  }
+
+  revokeAgent(principal: Principal, owner: string) {
+    return this.rt.revokeAgent({
+      principal,
+      owner,
+      beforeStop: async (account) => {
+        const at = this.deps.now();
+        for (const row of await this.deps.store.listForOwner(principal.userId, account.owner)) {
+          if (row.status === 'armed' || row.status === 'firing') {
+            await this.deps.store.move(row.id, row.status, 'cancelled', at, { cancelReason: 'agent_revoked' });
+          }
+        }
+      },
+    });
   }
 
   async applySelfFreeze(userId: string): Promise<void> {
@@ -674,7 +635,7 @@ export class VenueProtections {
     return { restsOn: 'engine', protection: engineView(stored, null) };
   }
 
-  /** External: Hyperliquid's one-action modify carries no builder fee, so a stop is moved by cancel then place. */
+  /** External: Hyperliquid's one-action modify carries no builder fee, so a stop is moved by placing the new one, then cancelling the old. */
   async breakeven(principal: Principal, req: BreakevenRequest): Promise<BreakevenAnswer> {
     if (typeof req.symbol !== 'string' || req.symbol.trim() === '') bad('symbol is required');
     const symbol = req.symbol;
@@ -761,9 +722,8 @@ export class VenueProtections {
     }
 
     const steps: BreakevenAnswer['steps'][number][] = [];
-    const replaces: string[] = [];
-    for (const { cloid, key } of resting) {
-      if (cloid === keep?.cloid || cloid === null || key === null) continue;
+    const replaces = resting.flatMap(({ cloid, key }) => (cloid === null || key === null || cloid === keep?.cloid ? [] : [{ cloid, key }]));
+    for (const { cloid, key } of keep ? replaces : []) {
       const answer = await this.deps.door.prepare(principal, {
         owner: account.owner,
         signer: orderSigner(signer, account.owner),
@@ -771,22 +731,31 @@ export class VenueProtections {
         actionKey: `breakeven:cancel:${account.owner}:${clientOrderId}:${cloid}`,
       });
       steps.push({ does: 'cancel_stop', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused });
-      replaces.push(cloid);
     }
-    if (!keep && steps.length === 0) {
-      const created = await this.create(principal, {
-        owner: account.owner,
-        symbol,
-        kind: 'stop_market',
-        side,
-        quantity: formatAmount(position.size),
-        triggerPrice: formatAmount(be.price),
-        triggerSource: 'mark',
-        clientOrderId,
-        signer: signer ?? undefined,
-      });
-      if (created.restsOn !== 'venue') throw new Error('a breakeven stop rests on the venue');
-      steps.push({ does: 'place_stop', actionKey: created.actionKey, prepared: created.prepared, reused: created.reused });
+    if (!keep) {
+      const placed = await this.deps.door.prepare(
+        principal,
+        {
+          owner: account.owner,
+          signer: orderSigner(signer, account.owner),
+          intent: {
+            kind: 'place_order',
+            symbol,
+            side,
+            type: 'market',
+            amount: position.size,
+            price: this.worstPrice(side, be.price, market.tickSize),
+            timeInForce: 'IOC',
+            reduceOnly: true,
+            trigger: { price: be.price, source: 'mark', role: 'stop_loss' },
+            parentClientOrderKey: null,
+            clientOrderKey: `protection:${account.owner}:stop_market:${clientOrderId}`,
+            builderFee: null,
+          },
+        },
+        { replacesClose: resting.flatMap(({ order }) => order.venueClientOrderId ?? []) },
+      );
+      steps.push({ does: 'place_stop', actionKey: placed.actionKey, prepared: placed.prepared, reused: placed.reused });
     }
     return {
       symbol,
@@ -798,7 +767,7 @@ export class VenueProtections {
       exactPrice: formatAmount(be.exact),
       triggerPrice: formatAmount(be.price),
       steps,
-      replaces,
+      replaces: replaces.map(({ cloid }) => cloid),
       next: !keep && replaces.length > 0 ? 'call_again' : 'done',
     };
   }

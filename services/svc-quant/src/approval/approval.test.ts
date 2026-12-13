@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import {
   createEdgeContext,
   EDGE_PRINCIPAL_HEADER,
@@ -13,6 +13,14 @@ import { createMemoryRunRepository } from '../runs/memory-repository.js';
 import { createMemoryStrategyRepository } from '../studio/memory-repository.js';
 import { createMemoryTeamRepository } from '../team/memory-repository.js';
 import { createMemoryApprovalRepository } from './repository.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-quant-approval-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
@@ -28,7 +36,7 @@ function signed(userId: string) {
     scopes: ['trade:read'],
     tier: 'basic' as const,
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   });
   return edgeContext({
     headers: { 'x-intafaced-region': 'DE', [EDGE_PRINCIPAL_HEADER]: raw, [EDGE_SIGNATURE_HEADER]: signPrincipalHeader(raw, SECRET, 'DE') },

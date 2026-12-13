@@ -1,6 +1,7 @@
 import type { PerIpPolicyView } from './per-ip.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { sbeCodec, type SbeCodec } from '@intafaced/sbe-codec';
+import { registerHttpCompression } from './compression.js';
 import { DEPTH_ENGINE_UNAVAILABLE, snapshotHasRestingDepth, toSnapshot, type DepthHub } from './depth/hub.js';
 import type { NativeL3Hub } from './depth/l3-hub.js';
 import { DepthL3UnavailableError, DepthNoBookError, DepthSourceError, type DepthSource } from './depth/source.js';
@@ -63,6 +64,7 @@ export interface RouteOptions {
   readonly mux?: { readonly gateway: MuxGateway; readonly tickerHub: TickerHub; readonly candleHub: CandleHub };
   readonly timing?: { readonly heartbeatMs: number; readonly muxIdleMs: number | undefined };
   readonly perIpPolicy?: () => PerIpPolicyView;
+  readonly compression?: () => boolean;
 }
 
 function sendL2Sbe(
@@ -110,7 +112,10 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     sbe = sbeCodec,
     pollMs = 250,
     mux,
+    compression = () => true,
   } = options;
+
+  registerHttpCompression(app, compression);
 
   app.get('/health', async () => ({
     ok: true,

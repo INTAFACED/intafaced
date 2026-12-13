@@ -471,8 +471,10 @@ function fromRow(row: Row): StoredVenueAction {
   };
 }
 
+const inlineSchema1 = z.record(z.string(), z.string());
+
 function builderFeeBasesOf(value: unknown): Readonly<Record<string, Amount>> {
-  const parsed = z.record(z.string(), z.string()).parse(value);
+  const parsed = inlineSchema1.parse(value);
   return Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, parseAmount(v)]));
 }
 
@@ -484,6 +486,31 @@ const signedAccountRow = z.object({
   signer_role: z.string(),
   signer_address: z.string(),
   signed_by: z.string().nullable(),
+});
+
+const inlineSchema2 = z.object({
+  user_id: z.string(),
+  business_key: z.string(),
+  created_at: z.date(),
+  prepared: z.unknown(),
+  signature: z.unknown(),
+  last_outcome: z.unknown(),
+});
+const inlineSchema3 = z.object({
+  user_id: z.string(),
+  business_key: z.string(),
+  created_at: z.date(),
+  prepared: z.unknown(),
+  signature: z.unknown(),
+  last_outcome: z.unknown(),
+});
+const inlineSchema4 = z.object({
+  user_id: z.string(),
+  business_key: z.string(),
+  created_at: z.date(),
+  prepared: z.unknown(),
+  signature: z.unknown(),
+  last_outcome: z.unknown(),
 });
 
 export class SqlPreparedActionStore implements PreparedActionStore {
@@ -678,14 +705,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   }
 
   async orderLabels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
-    const StoredRow = z.object({
-      user_id: z.string(),
-      business_key: z.string(),
-      created_at: z.date(),
-      prepared: z.unknown(),
-      signature: z.unknown(),
-      last_outcome: z.unknown(),
-    });
+    const StoredRow = inlineSchema2;
     const rows = StoredRow.array().parse(
       await this.sql`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
@@ -702,14 +722,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       account.subAccount === null
         ? this.sql`(prepared #>> '{account,subAccount}') IS NULL`
         : this.sql`lower(prepared #>> '{account,subAccount}') = lower(${account.subAccount})`;
-    const StoredRow = z.object({
-      user_id: z.string(),
-      business_key: z.string(),
-      created_at: z.date(),
-      prepared: z.unknown(),
-      signature: z.unknown(),
-      last_outcome: z.unknown(),
-    });
+    const StoredRow = inlineSchema3;
     const rows = StoredRow.array().parse(
       await this.sql`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
@@ -728,14 +741,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       account.subAccount === null
         ? this.sql`(prepared #>> '{account,subAccount}') IS NULL`
         : this.sql`lower(prepared #>> '{account,subAccount}') = lower(${account.subAccount})`;
-    const StoredRow = z.object({
-      user_id: z.string(),
-      business_key: z.string(),
-      created_at: z.date(),
-      prepared: z.unknown(),
-      signature: z.unknown(),
-      last_outcome: z.unknown(),
-    });
+    const StoredRow = inlineSchema4;
     const rows = StoredRow.array().parse(
       await this.sql`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions

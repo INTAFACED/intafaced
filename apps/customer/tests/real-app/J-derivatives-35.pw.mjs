@@ -1094,6 +1094,7 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
       await walletDoorAct(session, key, {
         intent: { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId }] },
         actionKey: `cancel:${owner}:${J}-10:${o.venueClientOrderId}`,
+        removesStop: true,
       });
   } finally {
     await testVenue('/test/switches', { cancelsPerAction: null });

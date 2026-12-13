@@ -1,9 +1,9 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { ActionApprovalConsumer } from '../action-approval-consume.js';
 import type { FounderAuthority } from '../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../namespaces/founder-procedure.js';
+import { founderProcedure } from '../namespaces/founder-procedure.js';
 import { PayGuardRefusal } from '../seams/guards.js';
 import { limitChangeToTrpcError } from './change-errors.js';
 import {
@@ -19,6 +19,7 @@ import { GUARD_WITHDRAWAL_LIMITS_UNWIRED, type WithdrawalLimitReader } from './r
 import { PAY_FOUNDER_ADMIN_LIMITS_LIST, PAY_FOUNDER_ADMIN_LIMITS_CUSTOMER } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
 export type WithdrawalLimitsMountDeps = Omit<WithdrawalLimitsRouterDeps, 'founderAuthority'>;
 
@@ -29,19 +30,7 @@ export interface WithdrawalLimitsRouterDeps {
   readonly reader?: WithdrawalLimitReader;
 }
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
-
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw limitChangeToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(limitChangeToTrpcError);
 
 export function createWithdrawalLimitsRouter(deps: WithdrawalLimitsRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
@@ -71,4 +60,3 @@ export function createWithdrawalLimitsRouter(deps: WithdrawalLimitsRouterDeps) {
       .mutation(({ ctx, input }) => wrap(() => service.change(actorOf(ctx), input))),
   });
 }
-export type WithdrawalLimitsRouter = ReturnType<typeof createWithdrawalLimitsRouter>;

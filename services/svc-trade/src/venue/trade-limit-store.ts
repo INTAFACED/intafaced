@@ -114,19 +114,18 @@ export class SqlTradeLimitStore implements TradeLimitStore {
   }
 }
 
+const inlineSchema1 = z.object({ pending_effective_at: z.date() }).array();
+
 export function ageTradeLimit(sql: Sql) {
   return async (owner: string, ms: number) => {
-    const rows = z
-      .object({ pending_effective_at: z.date() })
-      .array()
-      .parse(
-        await sql`
+    const rows = inlineSchema1.parse(
+      await sql`
           UPDATE trade.user_venue_trade_limits
           SET pending_effective_at = pending_effective_at - make_interval(secs => ${ms / 1000}),
               updated_at = updated_at - make_interval(secs => ${ms / 1000})
           WHERE owner = ${owner.toLowerCase()} AND pending
           RETURNING pending_effective_at`,
-      );
+    );
     const row = rows[0];
     return row ? { pendingEffectiveAt: row.pending_effective_at.toISOString() } : null;
   };

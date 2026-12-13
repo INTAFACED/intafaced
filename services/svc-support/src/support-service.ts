@@ -131,6 +131,7 @@ import {
   type KbFeedbackCount,
   type KbFeedbackVote,
   type KbSearchMiss,
+  type KbUse,
   type KbAudienceChange,
   type SupportStore,
   type TicketRating,
@@ -200,7 +201,7 @@ function ticketNotFound(): SupportError {
   return new SupportError('ticket not found', 'support.not_found');
 }
 
-export function assertOperatorQueueLimit(limit: number | undefined): number {
+function assertOperatorQueueLimit(limit: number | undefined): number {
   try {
     return publishedOperatorQueueLimit(limit);
   } catch (err) {
@@ -211,11 +212,11 @@ export function assertOperatorQueueLimit(limit: number | undefined): number {
   }
 }
 
-export const LIST_ALL_LIMIT_UNSET = 'support.list_all_limit_unset' as const;
+const LIST_ALL_LIMIT_UNSET = 'support.list_all_limit_unset' as const;
 
 const LIST_ALL_LIMIT_MAX = 500;
 
-export function assertListAllTicketsLimit(limit: number | undefined): number {
+function assertListAllTicketsLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SupportError('operator listAll limit unset', LIST_ALL_LIMIT_UNSET);
   }
@@ -226,11 +227,11 @@ export function assertListAllTicketsLimit(limit: number | undefined): number {
   return Math.min(LIST_ALL_LIMIT_MAX, n);
 }
 
-export const LIST_MINE_LIMIT_UNSET = 'support.list_mine_limit_unset' as const;
+const LIST_MINE_LIMIT_UNSET = 'support.list_mine_limit_unset' as const;
 
 const LIST_MINE_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
-export function assertListMineTicketsLimit(limit: number | undefined): number {
+function assertListMineTicketsLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SupportError('listMine limit unset', LIST_MINE_LIMIT_UNSET);
   }
@@ -241,11 +242,11 @@ export function assertListMineTicketsLimit(limit: number | undefined): number {
   return Math.min(LIST_MINE_LIMIT_MAX, n);
 }
 
-export const LIST_COMMENTS_LIMIT_UNSET = 'support.list_comments_limit_unset' as const;
+const LIST_COMMENTS_LIMIT_UNSET = 'support.list_comments_limit_unset' as const;
 
 const LIST_COMMENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
-export function assertListCommentsLimit(limit: number | undefined): number {
+function assertListCommentsLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SupportError('listComments limit unset', LIST_COMMENTS_LIMIT_UNSET);
   }
@@ -265,11 +266,11 @@ function assertListAttachmentsLimit(limit: number | undefined): number {
   return Math.min(LIST_COMMENTS_LIMIT_MAX, Math.floor(limit));
 }
 
-export const LIST_EVENTS_LIMIT_UNSET = 'support.list_events_limit_unset' as const;
+const LIST_EVENTS_LIMIT_UNSET = 'support.list_events_limit_unset' as const;
 
 const LIST_EVENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
-export function assertListEventsLimit(limit: number | undefined): number {
+function assertListEventsLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SupportError('listTicketEvents limit unset', LIST_EVENTS_LIMIT_UNSET);
   }
@@ -292,7 +293,7 @@ function audiencesFor(viewer: SupportKbViewer): SupportKbAudience[] {
   return SUPPORT_KB_AUDIENCES.filter((audience) => kbAudienceVisibleTo(audience, viewer));
 }
 
-export const LIST_KB_LIMIT_UNSET = 'support.list_kb_limit_unset' as const;
+const LIST_KB_LIMIT_UNSET = 'support.list_kb_limit_unset' as const;
 
 const LIST_KB_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
@@ -1109,6 +1110,10 @@ export class SupportService implements SupportContract {
     return this.visibleKb(await this.store.listPublishedKb({ audiences: audiencesFor(viewer) }), viewer).map(toPublicKb);
   }
 
+  async listKbUse(): Promise<KbUse[]> {
+    return this.store.listKbUse();
+  }
+
   async unpublishKb(input: { id: string; baseRevision: number }): Promise<SupportKbArticle> {
     const result = await this.store.putKbRevision({
       id: input.id,
@@ -1878,6 +1883,7 @@ export class SupportService implements SupportContract {
     userId: string;
     ticketId: string;
     clientRequestId: string;
+    name?: string;
     contentType: string;
     bodyBase64: string;
   }): Promise<AttachmentMeta> {
@@ -1888,6 +1894,7 @@ export class SupportService implements SupportContract {
     operatorId: string;
     ticketId: string;
     clientRequestId: string;
+    name?: string;
     contentType: string;
     bodyBase64: string;
   }): Promise<AttachmentMeta> {
@@ -1901,6 +1908,7 @@ export class SupportService implements SupportContract {
     userId: string;
     ticketId: string;
     clientRequestId: string;
+    name?: string;
     contentType: string;
     bodyBase64: string;
     operatorId?: string;
@@ -1949,6 +1957,7 @@ export class SupportService implements SupportContract {
         ticketId: input.ticketId,
         clientRequestId: input.clientRequestId,
         storeKey,
+        ...(input.name === undefined ? {} : { name: input.name }),
         contentType: input.contentType,
         byteLength: bytes.byteLength,
         maxCount: desk.maxCount,
@@ -2145,6 +2154,11 @@ export class SupportService implements SupportContract {
   async kbFeedbackSummary(input: { limit?: number } = {}): Promise<KbFeedbackCount[]> {
     const limit = assertListKbLimit(input.limit);
     return this.store.listKbFeedbackSummary(limit);
+  }
+
+  async kbNeedsSignIn(id: string, viewer: SupportKbViewer): Promise<boolean> {
+    const article = await this.store.getPublishedKb(id);
+    return article?.audience === 'signed_in' && !kbAudienceVisibleTo(article.audience, viewer);
   }
 
   async kbSearchMisses(input: { limit?: number } = {}): Promise<KbSearchMiss[]> {

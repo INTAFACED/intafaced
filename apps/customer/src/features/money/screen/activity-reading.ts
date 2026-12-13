@@ -1,0 +1,192 @@
+import { useMemo } from 'react';
+import { useApi, useSession } from '../../session';
+import { createExplorerApi, createVenueAccountApi, networkLabel, usePolled } from '../../protocol';
+import { readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi, venueConvertApi } from '../../trade';
+import type { VenueUp } from '../../trade';
+import { authoredRefusal, type ApiResult } from '../../../shared/api';
+import { useActivity } from './deps';
+import type { ActivityFilters } from './activity-filter';
+import {
+  fundingLines,
+  oneList,
+  partnerAccount,
+  partnerLines,
+  venueLines,
+  venueTransferLines,
+  venueWithdrawalLines,
+  walletLines,
+  type SourceKind,
+  type SourceLine,
+} from './activity-sources';
+import { sourcesCopy } from './activity-sources-copy';
+
+const READ_EVERY_MS = 3_000;
+const FUNDING_DAYS = 31;
+const DAY = 24 * 60 * 60 * 1000;
+const ALL_FILLS_SINCE = new Date(0).toISOString();
+
+type Read<D> = { data: D | null; failure: unknown };
+export type Part =
+  | { state: 'reading' }
+  | { state: 'unread' }
+  | { state: 'refused'; code: string }
+  | { state: 'off' }
+  | { state: 'read'; lines: SourceLine[]; note: string; missing?: boolean };
+
+function partOf<D>(read: Read<D>, lines: (data: D) => { lines: SourceLine[]; note: string; missing?: boolean }): Part {
+  if (read.data) return { state: 'read', ...lines(read.data) };
+  return read.failure ? { state: 'unread' } : { state: 'reading' };
+}
+
+async function answered<T>(call: Promise<ApiResult<T>>, signal: AbortSignal): Promise<ApiResult<T>> {
+  try {
+    return await call;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return authoredRefusal('unreachable', { key: 'gatewayUnreachable' });
+  }
+}
+
+const says = (read: { ok: boolean; code?: string; message?: string }, word: string) =>
+  !read.ok && `${read.code ?? ''} ${read.message ?? ''}`.includes(word);
+
+export function useActivityReading({
+  status,
+  chainId,
+  filters,
+  source = null,
+  includeOrders = true,
+}: {
+  status: VenueUp;
+  chainId: number;
+  filters: Pick<ActivityFilters, 'accountId' | 'year' | 'sort'>;
+  source?: SourceKind | null;
+  includeOrders?: boolean;
+}) {
+  const { t } = sourcesCopy.useCopy();
+  const readTime = useEventTime();
+  const owner = useTradingAddress();
+  const transport = useApi();
+  const { api } = useSession();
+  const explorer = useMemo(() => createExplorerApi(transport), [transport]);
+  const venueAccount = useMemo(() => createVenueAccountApi(api), [api]);
+  const converts = useMemo(() => venueConvertApi(api), [api]);
+  const venue = useVenueApi();
+  const network = networkLabel(chainId).name;
+  const venueName = status.venue.displayName;
+
+  const wallet = usePolled(
+    async (signal) => (owner ? answered(explorer.addressTxs(chainId, owner, signal), signal) : null),
+    `activity:wallet:${chainId}:${owner ?? 'none'}`,
+    READ_EVERY_MS,
+  );
+  const venueRead = usePolled(
+    async (signal) => {
+      if (!owner) return null;
+      const [fills, deposits, arrivals, withdrawals, conversions, orders, funding] = await Promise.all([
+        answered(venue.fills(owner, ALL_FILLS_SINCE, signal), signal),
+        answered(venueAccount.deposits(owner, signal), signal),
+        answered(venue.arrivals(owner, signal), signal),
+        answered(venueAccount.withdrawals(owner, signal), signal),
+        answered(converts.history(owner, signal), signal),
+        includeOrders ? answered(readAllVenueOrders(venue, owner, signal), signal) : { ok: true as const, data: [] },
+        includeOrders
+          ? answered(venue.fundingPayments(owner, new Date(Date.now() - FUNDING_DAYS * DAY).toISOString(), signal), signal)
+          : { ok: true as const, data: null },
+      ]);
+      const depositsOffered = !says(deposits, 'not_offered');
+      const unread = [
+        !fills.ok,
+        !deposits.ok && depositsOffered,
+        !arrivals.ok && !says(arrivals, 'not_offered'),
+        !withdrawals.ok,
+        !conversions.ok && !says(conversions, 'venue_convert_unwired'),
+        !orders.ok,
+        !funding.ok,
+      ];
+      if (!fills.ok && !deposits.ok && !orders.ok) return fills;
+      return {
+        ok: true as const,
+        data: {
+          fills: fills.ok ? fills.data.value : [],
+          deposits: deposits.ok ? deposits.data.value : [],
+          depositsOffered,
+          arrivals: arrivals.ok ? arrivals.data.value : says(arrivals, 'not_offered') ? [] : null,
+          withdrawals: withdrawals.ok ? withdrawals.data.value : null,
+          conversions: conversions.ok ? conversions.data.conversions : [],
+          orders: orders.ok ? orders.data : [],
+          funding: funding.ok ? (funding.data?.value ?? []) : [],
+          missing: unread.some(Boolean),
+          asOf: fills.ok ? fills.data.asOf : new Date().toISOString(),
+        },
+      };
+    },
+    `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
+    READ_EVERY_MS,
+  );
+  const bank = useActivity({
+    accountId: partnerAccount(filters.accountId),
+    year: /^\d{4}$/.test(filters.year) ? Number(filters.year) : undefined,
+  });
+
+  const walletPart: Part = owner
+    ? partOf(wallet, (page) => ({
+        lines: walletLines(page.rows, network),
+        note: page.asOfHeight === null ? t('Wallet read no height') : t('Wallet read', { height: String(page.asOfHeight) }),
+      }))
+    : { state: 'off' };
+  const venuePart: Part = owner
+    ? partOf(venueRead, (read) => ({
+        lines: [
+          ...venueLines(read.fills, read.deposits, venueName, read.conversions, read.orders, { includeOrders }),
+          ...venueTransferLines(read.arrivals ?? [], venueName),
+          ...venueWithdrawalLines(read.withdrawals ?? [], venueName),
+          ...fundingLines(read.funding, venueName),
+        ],
+        missing: read.missing,
+        note: [
+          t('Venue read', { name: venueName, time: readTime(read.asOf) }),
+          read.depositsOffered ? null : t('Venue no deposit list', { name: venueName }),
+          read.arrivals ? null : t('Venue transfers unread', { name: venueName }),
+          read.withdrawals ? null : t('Venue withdrawals unread', { name: venueName }),
+        ]
+          .filter((sentence) => sentence !== null)
+          .join(' '),
+      }))
+    : { state: 'off' };
+  const partnerItems = bank.status === 'ready' ? bank.data.items : [];
+  const partner = partnerLines(partnerItems);
+  const partnerPart: Part =
+    bank.status === 'loading'
+      ? { state: 'reading' }
+      : bank.status === 'refused'
+        ? { state: 'refused', code: bank.code }
+        : bank.status === 'error'
+          ? { state: 'unread' }
+          : partner.length > 0
+            ? { state: 'read', lines: partner, note: t('Partner read', { name: partner[0]!.sourceName }) }
+            : { state: 'off' };
+
+  const parts = { wallet: walletPart, venue: venuePart, partner: partnerPart } as const;
+  const asked: Part[] = source ? [parts[source]] : [walletPart, venuePart, partnerPart];
+  const retry = () => {
+    wallet.reload();
+    venueRead.reload();
+    if (bank.status === 'error') bank.retry();
+  };
+  return {
+    owner,
+    network,
+    venueName,
+    parts,
+    asked,
+    lines: oneList(
+      asked.flatMap((part) => (part.state === 'read' ? part.lines : [])),
+      filters.sort,
+    ),
+    bank,
+    retry,
+    asOf: venueRead.data?.asOf ?? null,
+    venueOrders: venueRead.data?.orders ?? [],
+  };
+}

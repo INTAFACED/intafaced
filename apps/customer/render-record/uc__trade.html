@@ -1,7 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
+<div data-system="app" class="app-shell" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,113 +13,64 @@
 </svg>
 </span>
 </a>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/money" aria-expanded="false">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/more" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-</ul>
+<nav aria-label="Main navigation">
+<a href="/home">Home</a>
+<a href="/money">Money</a>
+<a href="/uc/account" aria-current="page">Account</a>
 </nav>
-<div data-testid="tb-right" class="tb-right">
-<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/view" aria-current="page">Exchange</a>
-<a href="/dex">Web3</a>
-</nav>
-<div class="tb-search ">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
-</path>
-<circle cx="11" cy="11" r="8">
-</circle>
-</svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
-<kbd aria-hidden="true">Ctrl K</kbd>
-</div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
+<span class="app-topbar-l__space">
 </span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search markets and screens</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
+<a class="app-key app-key--lime" href="/trade/futures">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+</svg>Trade</a>
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
-</div>
 </div>
 </header>
-<main id="main" tabindex="-1">
-<div data-testid="acct" class="acct" data-section="display">
-<nav data-testid="acct-nav" class="acct-nav" aria-label="Settings sections">
-<p class="acct-nav__title">Settings</p>
-<ul>
-<li>
-<a href="/uc/account">Account</a>
-</li>
-<li>
-<a href="/uc/safe">Security</a>
-</li>
-<li>
-<a href="/uc/trading-permissions">Trading permissions</a>
-</li>
-<li>
-<a href="/verification">Verification</a>
-</li>
-<li>
-<a href="/view" aria-current="page">Display</a>
-</li>
-</ul>
-</nav>
-<div data-testid="acct-body" class="acct-body">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Settings</h1>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div data-testid="acct" data-section="display">
 <div lang="en" style="display: contents;">
 <div lang="en" dir="ltr">
 <div data-room="settings" data-system="app" class="app-shell app-scope">
 <div class="app-grid">
-<header class="app-c12 app-pagehead">
-<h1 class="app-title">Display</h1>
-<p class="app-label app-t2">These choices are saved on this device.</p>
-</header>
+<div class="app-c12 app-pagehead app-only-l">
+<h1 class="app-title">Settings</h1>
+<span class="app-label app-t2">Each choice is saved as you make it.</span>
+</div>
 <div class="app-c12" data-view-sync="not-saved">
 <section class="app-banner" role="status">
 <span class="app-banner__disc" aria-hidden="true">
@@ -138,146 +90,336 @@
 <div class="app-panel__head">
 <h2 class="app-head">General</h2>
 </div>
-<div class="app-optrow">
-<div class="app-optrow__lab">Default view</div>
-<div class="app-seg app-seg--n2 app-seg--inpage" role="group" aria-label="Default view">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
-</div>
-<p class="app-pline">Simple shows less at a time. Pro shows everything at once. You can switch any time from the top bar.</p>
-<div class="app-optrow">
-<div class="app-fields">
-<div class="app-field">
-<label class="app-field__k" for="_r_3_">Display currency</label>
-<select id="_r_3_" class="app-field__in">
+<ul class="app-rows">
+<li>
+<div class="app-row app-pickrow">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name" id="_r_2_-name">Display currency</span>
+<span class="app-row__sub" id="_r_2_-sub">Home and Money show values in it</span>
+</span>
+<span class="app-row__end">
+<span class="app-label app-t2">USD</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+<select class="app-pickrow__in" aria-labelledby="_r_2_-name" aria-describedby="_r_2_-sub">
 <option value="USD">USD</option>
 <option value="BTC">BTC</option>
 <option value="EUR">EUR</option>
 <option value="GBP">GBP</option>
 </select>
-<small class="app-field__hint">Home and Money show your values in this unit. With no BTC price, or no exchange rate for the currency, they stay in dollars and say so.</small>
 </div>
-<div class="app-field">
-<label class="app-field__k" for="_r_4_">Time zone</label>
-<select id="_r_4_" class="app-field__in">
+</li>
+<li>
+<div class="app-row app-pickrow">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5V12l3 2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name" id="_r_3_-name">Time zone</span>
+<span class="app-row__sub" id="_r_3_-sub">UTC</span>
+</span>
+<span class="app-row__end">
+<span class="app-label app-t2">Device</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+<select class="app-pickrow__in" aria-labelledby="_r_3_-name" aria-describedby="_r_3_-sub">
+<option value="device" lang="en">Device</option>
 <option value="UTC">UTC</option>
 <option value="UTC+8">UTC+8</option>
-<option value="device" lang="en">Device time zone</option>
 </select>
-<small class="app-field__hint">Times on charts and in lists are shown in this time zone.</small>
 </div>
-</div>
-</div>
+</li>
+</ul>
 </section>
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Appearance</h2>
 </div>
 <div class="app-optrow">
-<div class="app-fields">
-<div class="app-field">
-<label class="app-field__k" for="_r_5_">Language</label>
-<select id="_r_5_" class="app-field__in">
+<div class="app-optrow__lab">Theme</div>
+<div class="app-seg app-seg--n3" role="group" aria-label="Theme">
+<button type="button" aria-pressed="true">Dark</button>
+<button type="button" aria-pressed="false" disabled="">Light</button>
+<button type="button" aria-pressed="false" disabled="">Match device</button>
+</div>
+</div>
+<ul class="app-rows">
+<li>
+<div class="app-row app-pickrow">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 5.5h9M8.5 4v1.5c0 4-2 7-4.5 8.5M6 9.5c1 2 3 3.6 5 4.5M13 20l3.5-8 3.5 8M14.2 17.5h4.6">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name" id="_r_4_-name">Language</span>
+<span class="app-row__sub" id="_r_4_-sub">
+<span lang="en" dir="ltr" data-i18n="customer.account.view.published.translations.are.used.where.available.new">Anything not translated is shown in English.</span>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-label app-t2">
+<span lang="en">English</span>
+</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+<select class="app-pickrow__in" aria-labelledby="_r_4_-name" aria-describedby="_r_4_-sub">
 <option value="en" lang="en">English</option>
 <option value="es" lang="es">español</option>
 <option value="fr" lang="fr">français</option>
 </select>
-<small class="app-field__hint">
-<span lang="en" dir="ltr" data-i18n="customer.account.view.published.translations.are.used.where.available.new">Anything not translated is shown in English.</span>
-</small>
 </div>
-</div>
-</div>
+</li>
+</ul>
 </section>
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Money</h2>
 </div>
-<div class="app-optrow">
-<label class="app-tickrow app-choice">
-<input class="app-choice__in" type="checkbox">
-<span class="app-tick" aria-hidden="true">
+<ul class="app-rows">
+<li>
+<label class="app-row app-row--plain" for="_r_5_">
+<span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
+<path d="M4 4l16 16M10 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.5 7.6C4 9.3 2.5 12 2.5 12S6 18.5 12 18.5c1.4 0 2.7-.3 3.8-.9M9.9 9.9a3 3 0 0 0 4.2 4.2">
 </path>
 </svg>
 </span>
-<span>Hide balance values</span>
+<span class="app-row__main">
+<span class="app-row__name" id="_r_5_-name">Hide balance values</span>
+<span class="app-row__sub" id="_r_5_-sub">Home, Money and Assets</span>
+</span>
+<span class="app-switchbox">
+<input id="_r_5_" class="app-choice__in" aria-labelledby="_r_5_-name" aria-describedby="_r_5_-sub" type="checkbox">
+<span class="app-switch" aria-hidden="true">
+</span>
+</span>
 </label>
-</div>
+</li>
+</ul>
 </section>
-<div class="app-panelkeys">
-<button type="button" class="app-key app-key--quiet">Restore defaults</button>
+<div class="app-restore">
+<button type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>Restore defaults</button>
 </div>
 <p role="status" class="app-pline">
 </p>
-<p class="app-pline">Each choice is saved as you make it. Restore defaults puts every choice back to how the app starts.</p>
 </div>
 <div class="app-c6 app-stack app-stack--col">
-<section class="app-panel">
+<section class="app-panel" id="view-trading">
 <div class="app-panel__head">
 <h2 class="app-head">Charts and trading</h2>
 </div>
-<div class="app-optrow">
-<div class="app-fields">
-<div class="app-field">
-<label class="app-field__k" for="_r_6_">Up colour</label>
-<select id="_r_6_" class="app-field__in">
+<ul class="app-rows">
+<li>
+<div class="app-row app-pickrow">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 19.5h16M7 16V10M11 16V6M15 16v-4M19 16V8">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name" id="_r_6_-name">Up colour</span>
+<span class="app-row__sub" id="_r_6_-sub">Green for up, red for down</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+<select class="app-pickrow__in" aria-labelledby="_r_6_-name" aria-describedby="_r_6_-sub">
 <option value="green" lang="en">Green for up, red for down</option>
 <option value="red" lang="en">Red for up, green for down</option>
 </select>
 </div>
+</li>
+</ul>
+<div class="app-optrow">
+<div class="app-optrow__lab">Chart on phone</div>
+<div class="app-seg app-seg--n3" role="group" aria-label="Chart on phone">
+<button type="button" aria-pressed="true">Top</button>
+<button type="button" aria-pressed="false">Bottom</button>
+<button type="button" aria-pressed="false">Hidden</button>
 </div>
 </div>
+<ul class="app-rows">
+<li>
+<button data-testid="view-quick-sizes-row" type="button" class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Quick sizes</span>
+<span class="app-row__sub">
+<span class="app-num">None set</span>
+</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+</li>
+<li>
+<label class="app-row app-row--plain app-row--one" for="_r_7_">
+<span class="app-row__main">
+<span class="app-row__name" id="_r_7_-name">Show working orders</span>
+</span>
+<span class="app-switchbox">
+<input id="_r_7_" class="app-choice__in" aria-labelledby="_r_7_-name" type="checkbox" checked="">
+<span class="app-switch" aria-hidden="true">
+</span>
+</span>
+</label>
+</li>
+<li>
+<label class="app-row app-row--plain app-row--one" for="_r_8_">
+<span class="app-row__main">
+<span class="app-row__name" id="_r_8_-name">Show old fills</span>
+</span>
+<span class="app-switchbox">
+<input id="_r_8_" class="app-choice__in" aria-labelledby="_r_8_-name" type="checkbox">
+<span class="app-switch" aria-hidden="true">
+</span>
+</span>
+</label>
+</li>
+<li>
+<label class="app-row app-row--plain app-row--one" for="_r_9_">
+<span class="app-row__main">
+<span class="app-row__name" id="_r_9_-name">Ask me to confirm before sending</span>
+</span>
+<span class="app-switchbox">
+<input id="_r_9_" class="app-choice__in" aria-labelledby="_r_9_-name" type="checkbox" checked="">
+<span class="app-switch" aria-hidden="true">
+</span>
+</span>
+</label>
+</li>
+<li>
+<label class="app-row app-row--plain app-row--one" for="_r_10_">
+<span class="app-row__main">
+<span class="app-row__name" id="_r_10_-name">Ask me to confirm before cancelling</span>
+</span>
+<span class="app-switchbox">
+<input id="_r_10_" class="app-choice__in" aria-labelledby="_r_10_-name" type="checkbox" checked="">
+<span class="app-switch" aria-hidden="true">
+</span>
+</span>
+</label>
+</li>
+</ul>
 </section>
-<section class="app-panel" id="view-trading" aria-label="Trading">
+<section class="app-panel" id="settings-ways">
 <div class="app-panel__head">
-<h2 class="app-head">Trading</h2>
+<h2 class="app-head">Notifications</h2>
+<a class="app-link" href="/notifications?view=settings">By category</a>
 </div>
-<p class="app-pline">How the order form behaves on this device.</p>
-<div class="app-optrow">
-<label class="app-tickrow app-choice">
-<input class="app-choice__in" disabled="" type="checkbox" checked="">
-<span class="app-tick" aria-hidden="true">
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
 </path>
 </svg>
 </span>
-<span>Show the order summary before sending</span>
-</label>
-<p class="app-pline">Always on. The summary can be turned off only for limit orders under a size cap, and no cap is set. Market orders always show it.</p>
-</div>
-<div class="app-optrow">
-<label class="app-tickrow app-choice">
-<input class="app-choice__in" type="checkbox" checked="">
-<span class="app-tick" aria-hidden="true">
+<span class="app-row__main">
+<span class="app-row__name">Inbox in the app</span>
+<span class="app-row__sub">Always on. Each category you keep on lands here.</span>
+</span>
+<span class="app-fixedon">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>On</span>
+</div>
+</li>
+<li>
+<label class="app-row app-row--plain" for="_r_11_">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
 </path>
 </svg>
 </span>
-<span>Clear the amount after an order goes through</span>
+<span class="app-row__main">
+<span class="app-row__name" id="_r_11_-name">Email</span>
+<span class="app-row__sub" id="_r_11_-sub">test-friend@local.test</span>
+</span>
+<span class="app-switchbox">
+<input id="_r_11_" class="app-choice__in" aria-label="Send me updates by Email" aria-describedby="_r_11_-sub" type="checkbox" checked="">
+<span class="app-switch" aria-hidden="true">
+</span>
+</span>
 </label>
-<p class="app-pline">Off keeps the amount, so the next order starts from the same size.</p>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3h10v18H7zM11 18h2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Phone notifications</span>
+<span class="app-row__sub">Not switched on for this platform.</span>
+</span>
 </div>
-<form class="app-optrow">
-<div class="app-fields">
-<div class="app-field">
-<label class="app-field__k" for="_r_7_">Quick sizes</label>
-<input inputmode="decimal" autocomplete="off" spellcheck="false" aria-invalid="false" id="_r_7_" class="app-field__in" aria-describedby="_r_7_-hint" value="">
-<small class="app-field__hint" id="_r_7_-hint">Amounts in the asset you trade, separated by commas, up to 6. They fill the Amount field and never send an order. Blank shows no quick sizes.</small>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 5.5h16v11H9l-4 3.5v-3.5H4zM8 11h.01M12 11h.01M16 11h.01">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Text message</span>
+<span class="app-row__sub">No address saved yet.</span>
+</span>
+<a class="app-key app-key--quiet" href="/notifications?view=settings">Add address</a>
 </div>
-</div>
-<div class="app-panelkeys">
-<button type="submit" class="app-key app-key--grey">Save quick sizes</button>
-</div>
-</form>
-<div class="app-optrow">
-<div class="app-optrow__lab">Share an order</div>
-<p class="app-pline">Not available. A shared order needs a share window, and none is set; no share record service exists.</p>
-</div>
+</li>
+</ul>
+<p class="app-pline">Urgent alerts, such as a liquidation, are sent even when a way is paused.</p>
 </section>
 </div>
 </div>
@@ -287,51 +429,29 @@
 </div>
 </div>
 </main>
-<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
-<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
-</path>
-<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/money">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Money</a>
-<a href="/trade">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
-<path d="M5 21v-6">
-</path>
-<path d="M12 21V3">
-</path>
-<path d="M19 21V9">
+<a href="/trade/futures">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>Trade</a>
-<a href="/pay">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
-<rect width="18" height="18" x="3" y="3" rx="2">
-</rect>
-<path d="m16 12-4-4-4 4">
+<a href="/money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M12 16V8">
+</svg>Money</a>
+<a href="/uc/account" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Pay</a>
-<a href="/more">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>More</a>
+</svg>Account</a>
 </nav>
+</div>
 </div>
 <div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>

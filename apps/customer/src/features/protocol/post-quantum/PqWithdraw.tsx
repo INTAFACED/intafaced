@@ -1,8 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { sleep } from '@intafaced/contracts/sleep';
-import { localeDateTime } from '@intafaced/i18n/display';
-import { Figures, Lines, OptRow, Panel, PLine, Skel, StatusWord, TextField } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import { Figures, Lines, OptRow, PLine, Skel, StatusWord, TextField, Sheet, PanelLink } from '@intafaced/ui/app';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount, ProtocolPqWithdrawSend } from '@intafaced/contracts/protocol-pq-account';
 import type { VenueDepartures } from '@intafaced/contracts/protocol-venue-account';
 import { leaveTo, navigate } from '../../../app/location';
@@ -18,7 +17,7 @@ import { dropWithdrawTrip, keepWithdrawTrip, readWithdrawTrip } from './pq-withd
 import { venueApi } from '../../trade';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
-import { Addr, PressKey, Unread } from './pq-parts';
+import { Addr, PressKey, Unread, when } from './pq-parts';
 import { POST_QUANTUM_PATH } from './signing-link';
 
 const USDC_SYSTEM_ADDRESS = '0x2000000000000000000000000000000000000000';
@@ -53,10 +52,14 @@ export function PqWithdraw(props: {
   api: ApiClient;
   userId: string;
   account: ProtocolPqAccount;
+  sheetRefusal?: ReactNode;
+  onClose: () => void;
+  onEvm: () => void;
+  onTrading: () => void;
   onRefusal: (r: Refusal | null) => void;
   onMoved: () => void;
 }) {
-  const { api, userId, account, onRefusal, onMoved } = props;
+  const { api, userId, account, sheetRefusal, onClose, onEvm, onTrading, onRefusal, onMoved } = props;
   const { t } = postQuantumCopy.useCopy();
   const owner = account.address.toLowerCase();
   const pq = useMemo(() => createPostQuantumApi(api), [api]);
@@ -167,7 +170,8 @@ export function PqWithdraw(props: {
   const sends = departures.resource.status === 'ready' ? (departures.resource.data?.value ?? []) : [];
   return (
     <div data-pq-withdraw>
-      <Panel title={t('withdrawTitle')}>
+      <Sheet title={t('withdrawTitle')} onClose={onClose} test={ready?.test ?? false}>
+        {sheetRefusal}
         <PLine>{t('withdrawAbout')}</PLine>
         {read ? (
           <Figures
@@ -270,7 +274,7 @@ export function PqWithdraw(props: {
                             },
                           ]
                         : []),
-                      { label: t('sentAt'), value: localeDateTime(new Date(send.leftAt)) },
+                      { label: t('sentAt'), value: when(new Date(send.leftAt)) },
                     ]}
                   />
                 </li>
@@ -278,7 +282,13 @@ export function PqWithdraw(props: {
             </ul>
           </div>
         ) : null}
-      </Panel>
+        <PLine top>
+          <PanelLink onPress={onEvm}>{t('evmOpen')}</PanelLink>
+        </PLine>
+        <PLine>
+          <PanelLink onPress={onTrading}>{t('tradingTitle')}</PanelLink>
+        </PLine>
+      </Sheet>
     </div>
   );
 }

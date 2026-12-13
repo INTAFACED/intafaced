@@ -36,8 +36,11 @@ export class ProviderRefusedError extends Error {
 }
 
 export class ProviderUnavailableError extends Error {
-  constructor(readonly detail: string) {
-    super(`wallet provider: ${detail}`);
+  constructor(
+    readonly detail: string,
+    options?: ErrorOptions,
+  ) {
+    super(`wallet provider: ${detail}`, options);
     this.name = 'ProviderUnavailableError';
   }
 }
@@ -78,8 +81,8 @@ function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; pub
     ecdh.setPrivateKey(Buffer.from(privateKey, 'hex'));
     uncompressed = ecdh.getPublicKey();
     compressed = ecdh.getPublicKey('hex', 'compressed');
-  } catch {
-    throw new Error('TURNKEY_API_PRIVATE_KEY is not a usable P-256 private key. Refusing to boot.');
+  } catch (cause) {
+    throw new Error('TURNKEY_API_PRIVATE_KEY is not a usable P-256 private key. Refusing to boot.', { cause });
   }
   if (compressed !== publicKey)
     throw new Error('TURNKEY_API_PUBLIC_KEY is not the public half of TURNKEY_API_PRIVATE_KEY. Refusing to boot.');
@@ -125,15 +128,15 @@ export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch 
         body,
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });
-    } catch {
-      throw new ProviderUnavailableError('did not answer');
+    } catch (cause) {
+      throw new ProviderUnavailableError('did not answer', { cause });
     }
     if (res.status >= 500 || res.status === 401 || res.status === 403) throw new ProviderUnavailableError(`answered ${res.status}`);
     if (res.status >= 400) throw new ProviderRefusedError(res.status);
     try {
       return await res.json();
-    } catch {
-      throw new ProviderUnavailableError('answered with something that is not JSON');
+    } catch (cause) {
+      throw new ProviderUnavailableError('answered with something that is not JSON', { cause });
     }
   }
 

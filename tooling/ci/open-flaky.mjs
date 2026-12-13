@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { countCall } from './api-count.mjs';
+import { runGh } from './api-budget.mjs';
 import { moneyGuardAt } from './journey-verdict.mjs';
 
 export const LABELS = { step: 'flaky', test: 'flaky-test' };
@@ -57,10 +57,7 @@ export function flakyIssue({ steps = [], tests = [], sha, run, title, body, guar
   };
 }
 
-function gh(args) {
-  countCall();
-  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
-}
+const gh = (args) => runGh(args).trim();
 
 function main() {
   const o = parseArgs(process.argv.slice(2));

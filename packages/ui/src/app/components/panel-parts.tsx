@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon } from './icon.js';
+import { Icon, type IconName } from './icon.js';
 
 export function PFoot({
   children,
@@ -25,11 +25,26 @@ export function PLine({ children, top = false, ruled = false }: { children: Reac
   return <p className={cls}>{children}</p>;
 }
 
-export function PanelLink({ children, href, onPress }: { children: ReactNode; href?: string; onPress?: () => void }) {
+export function PanelLink({
+  children,
+  href,
+  onPress,
+  icon,
+  plain = false,
+  disabled,
+}: {
+  children: ReactNode;
+  href?: string;
+  onPress?: () => void;
+  icon?: IconName;
+  plain?: boolean;
+  disabled?: boolean;
+}) {
   const inside = (
     <>
+      {icon !== undefined && <Icon name={icon} small />}
       {children}
-      <Icon name="chev" small />
+      {icon || plain ? null : <Icon name="chev" small />}
     </>
   );
   return href ? (
@@ -37,8 +52,37 @@ export function PanelLink({ children, href, onPress }: { children: ReactNode; hr
       {inside}
     </a>
   ) : (
-    <button type="button" className="app-link" onClick={onPress}>
+    <button type="button" className="app-link" disabled={disabled} onClick={onPress}>
       {inside}
+    </button>
+  );
+}
+
+export function TextKey({
+  children,
+  onPress,
+  label,
+  disabled,
+  quiet = false,
+  testId,
+}: {
+  children: ReactNode;
+  onPress: () => void;
+  label?: string;
+  disabled?: boolean;
+  quiet?: boolean;
+  testId?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={quiet ? 'app-textkey' : 'app-link'}
+      aria-label={label}
+      disabled={disabled}
+      data-testid={testId}
+      onClick={onPress}
+    >
+      {children}
     </button>
   );
 }
@@ -74,7 +118,7 @@ export function CanDo({ items, cannot = false, label }: { items: readonly string
     <ul className={cannot ? 'app-cando app-cando--no' : 'app-cando'} aria-label={label}>
       {items.map((t) => (
         <li key={t}>
-          <Icon name={cannot ? 'close' : 'check'} small />
+          <Icon name={cannot ? 'ban' : 'check'} small />
           {t}
         </li>
       ))}

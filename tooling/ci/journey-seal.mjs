@@ -41,7 +41,7 @@ import { carriedHeads } from './journey-carry.mjs';
 import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
 import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
 import { DEFER_MARK, TOUCH_JOB, readMainWaiting, strandedWhy } from './main-first.mjs';
-import { httpMessage, titleFor } from './api-budget.mjs';
+import { httpMessage, runGh, titleFor } from './api-budget.mjs';
 import { redRunOf, spentWhy } from './journeys-revert.mjs';
 
 export const JOURNEYS_WORKFLOW = '.github/workflows/real-app-journeys.yml';
@@ -612,7 +612,7 @@ export function unanswered(e) {
 }
 
 async function api(path, token, { raw = false } = {}) {
-  const res = await getTried(`https://api.github.com${path}`, {
+  const res = await getTried(path, {
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
     redirect: 'follow',
   });
@@ -754,7 +754,7 @@ export function makeIo(repo, token) {
     compare: (base, head) => api(`/repos/${repo}/compare/${base}...${head}?per_page=250`, token),
     blobText: async (path, ref) => {
       const [owner, name] = repo.split('/');
-      const res = await getTried('https://api.github.com/graphql', {
+      const res = await getTried('/graphql', {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -819,7 +819,7 @@ export function makeIo(repo, token) {
     },
     async text(path, ref) {
       const url = `/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${ref}`;
-      const res = await getTried(`https://api.github.com${url}`, {
+      const res = await getTried(url, {
         headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github.raw+json' },
         redirect: 'follow',
       });
@@ -842,7 +842,7 @@ export function makeIo(repo, token) {
             `f${k}: object(expression: ${JSON.stringify(`${ref}:apps/customer/tests/real-app/${f}`)}) { ... on Blob { text isTruncated } }`,
         );
         const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields.join(' ')} } }`;
-        const res = await getTried('https://api.github.com/graphql', {
+        const res = await getTried('/graphql', {
           method: 'POST',
           headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
           body: JSON.stringify({ query, variables: { owner, name } }),
@@ -970,7 +970,7 @@ function moneyVia(repo, token, ref) {
   const [owner, name] = repo.split('/');
   return moneyAt({
     list: async (dir) => {
-      const res = await getTried(`https://api.github.com/repos/${repo}/contents/${dir}?ref=${ref}`, {
+      const res = await getTried(`/repos/${repo}/contents/${dir}?ref=${ref}`, {
         headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
         redirect: 'follow',
       });
@@ -988,7 +988,7 @@ function moneyVia(repo, token, ref) {
           (p, k) => `f${k}: object(expression: ${JSON.stringify(`${ref}:${p}`)}) { ... on Blob { text isTruncated } }`,
         );
         const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields.join(' ')} } }`;
-        const res = await getTried('https://api.github.com/graphql', {
+        const res = await getTried('/graphql', {
           method: 'POST',
           headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
           body: JSON.stringify({ query, variables: { owner, name } }),
@@ -2362,7 +2362,7 @@ export async function waitInputs({
 }
 
 const poster = (token) => async (path) => {
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
   });
@@ -2502,7 +2502,7 @@ async function beforePushStep() {
   if (!touched.length) return;
   let pull = null;
   try {
-    pull = process.env.CI ? null : JSON.parse(sh('gh', 'pr', 'view', '--json', 'number,title,body,state,url'));
+    pull = process.env.CI ? null : JSON.parse(runGh(['pr', 'view', '--json', 'number,title,body,state,url'], { timeout: 20_000 }));
   } catch {}
   if (pull?.state !== 'OPEN') pull = null;
   const repo = /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(pull?.url ?? '')?.[1];

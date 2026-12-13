@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Icon, TextField } from '@intafaced/ui/app';
-import { CoinMark, ListRow, SheetDialog } from '../sheet-parts';
+import { Icon, TextField, Coin } from '@intafaced/ui/app';
+import { ListRow, SheetDialog } from '../sheet-parts';
 
 export interface PickerItem {
   asset: string;
@@ -60,7 +60,7 @@ export function AssetPicker({
                 key={item.asset}
                 testId="picker__row"
                 marks={{ 'data-chosen': chosen ? 'true' : undefined }}
-                lead={<CoinMark asset={item.asset} />}
+                lead={<Coin asset={item.asset} />}
                 name={<span data-testid="picker__ticker">{item.asset}</span>}
                 sub={
                   item.name || item.note ? (

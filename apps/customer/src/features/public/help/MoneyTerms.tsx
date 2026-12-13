@@ -1,4 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { Lines } from '@intafaced/ui/app';
+import '@intafaced/ui/app/app.css';
+import '@intafaced/ui/app/parts.css';
+import '@intafaced/ui/app/parts-money.css';
+import '@intafaced/ui/app/parts-wayin.css';
+import { num } from '../../../data/figures';
 import { useResource, type Resource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import type { VenueStatus as Status } from '@intafaced/contracts/protocol-venue-account';
@@ -12,8 +18,6 @@ export const MONEY_ARTICLE_ID = 'kb-deposit-withdraw-honest';
 type T = ReturnType<typeof moneyTermsCopy.useCopy>['t'];
 type Withdrawal = VenuePublicFees['value']['withdrawal'];
 
-const plain = (value: string) => (value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value);
-
 export function MoneyTerms() {
   const { api } = useSession();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
@@ -26,8 +30,8 @@ export function MoneyTerms() {
 function MoneyTermsView({ status, fees }: { status: Resource<Status>; fees: Resource<VenuePublicFees> }) {
   const { t } = moneyTermsCopy.useCopy();
   return (
-    <section className="lt-stack" aria-labelledby="help-money-terms" data-testid="help-money-terms">
-      <h2 id="help-money-terms">
+    <section data-system="app" className="app-article__words" aria-labelledby="help-money-terms" data-testid="help-money-terms">
+      <h2 id="help-money-terms" className="app-head">
         {t('title')} {status.status === 'ready' && 'test' in status.data ? <FeesTestMark test={status.data.test} /> : null}
       </h2>
       <p>{t('lead')}</p>
@@ -55,41 +59,54 @@ function StatusBody({ status, fees, t }: { status: Resource<Status>; fees: Resou
   );
 }
 
-function DepositTerms({ route, t }: { route: VenueDepositRoute | null; t: T }) {
+function Terms({
+  name,
+  title,
+  lines,
+}: {
+  name: string;
+  title: string;
+  lines: readonly { cell: string; label: string; value: ReactNode }[];
+}) {
   return (
-    <section className="lt-stack" data-terms="deposit">
-      <h3>{t('depositTitle')}</h3>
-      {route === null ? (
-        <p data-terms="no-route">{t('noRoute')}</p>
-      ) : (
-        <dl className="lt-kv">
-          <div>
-            <dt>{t('network')}</dt>
-            <dd data-cell="network">{route.network ?? t('notPublished')}</dd>
-          </div>
-          <div>
-            <dt>{t('asset')}</dt>
-            <dd data-cell="asset">{depositCoin(route)}</dd>
-          </div>
-          <div>
-            <dt>{t('minimum')}</dt>
-            <dd data-cell="minimum">
-              {route.minimum ? t('amount', { amount: plain(route.minimum), asset: depositCoin(route) }) : t('notPublished')}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('depositFee')}</dt>
-            <dd data-cell="deposit-fee">{t('depositFeeLine')}</dd>
-          </div>
-          <div>
-            <dt>{t('depositTime')}</dt>
-            <dd data-cell="deposit-time">
-              {route.confirmations ? t('confirmations', { count: String(route.confirmations) }) : t('notPublished')}
-            </dd>
-          </div>
-        </dl>
-      )}
+    <section data-terms={name} className="app-article__words">
+      <h3 className="app-head">{title}</h3>
+      <div className="app-box">
+        <Lines lines={lines.map(({ cell, label, value }) => ({ label, value: <span data-cell={cell}>{value}</span> }))} />
+      </div>
     </section>
+  );
+}
+
+function DepositTerms({ route, t }: { route: VenueDepositRoute | null; t: T }) {
+  if (route === null)
+    return (
+      <section data-terms="deposit" className="app-article__words">
+        <h3 className="app-head">{t('depositTitle')}</h3>
+        <p data-terms="no-route">{t('noRoute')}</p>
+      </section>
+    );
+  const asset = depositCoin(route);
+  return (
+    <Terms
+      name="deposit"
+      title={t('depositTitle')}
+      lines={[
+        { cell: 'network', label: t('network'), value: route.network ?? t('notPublished') },
+        { cell: 'asset', label: t('asset'), value: asset },
+        {
+          cell: 'minimum',
+          label: t('minimum'),
+          value: route.minimum ? t('amount', { amount: num.exact(route.minimum), asset }) : t('notPublished'),
+        },
+        { cell: 'deposit-fee', label: t('depositFee'), value: t('depositFeeLine') },
+        {
+          cell: 'deposit-time',
+          label: t('depositTime'),
+          value: route.confirmations ? t('confirmations', { count: String(route.confirmations) }) : t('notPublished'),
+        },
+      ]}
+    />
   );
 }
 
@@ -103,28 +120,23 @@ function WithdrawTerms({ fees, t }: { fees: Resource<VenuePublicFees>; t: T }) {
     );
   const terms: Withdrawal = fees.data.value.withdrawal ?? null;
   const money = (figure: { known: true; value: string } | { known: false }, asset: string) =>
-    figure.known ? t('amount', { amount: plain(figure.value), asset }) : t('notPublished');
+    figure.known ? t('amount', { amount: num.exact(figure.value), asset }) : t('notPublished');
   return (
-    <section className="lt-stack" data-terms="withdraw">
-      <h3>{t('withdrawTitle')}</h3>
-      <dl className="lt-kv">
-        <div>
-          <dt>{t('withdrawFee')}</dt>
-          <dd data-cell="withdraw-fee">{terms ? money(terms.fee, terms.asset) : t('notPublished')}</dd>
-        </div>
-        <div>
-          <dt>{t('networkFee')}</dt>
-          <dd data-cell="network-fee">{terms ? money(terms.networkFee, terms.asset) : t('notPublished')}</dd>
-        </div>
-        <div>
-          <dt>{t('withdrawTime')}</dt>
-          <dd data-cell="withdraw-time">
-            {terms && terms.arrivalSeconds !== null
+    <Terms
+      name="withdraw"
+      title={t('withdrawTitle')}
+      lines={[
+        { cell: 'withdraw-fee', label: t('withdrawFee'), value: terms ? money(terms.fee, terms.asset) : t('notPublished') },
+        { cell: 'network-fee', label: t('networkFee'), value: terms ? money(terms.networkFee, terms.asset) : t('notPublished') },
+        {
+          cell: 'withdraw-time',
+          label: t('withdrawTime'),
+          value:
+            terms && terms.arrivalSeconds !== null
               ? t('arrival', { minutes: String(Math.max(1, Math.ceil(terms.arrivalSeconds / 60))) })
-              : t('notPublished')}
-          </dd>
-        </div>
-      </dl>
-    </section>
+              : t('notPublished'),
+        },
+      ]}
+    />
   );
 }

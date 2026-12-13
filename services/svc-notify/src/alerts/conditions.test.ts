@@ -4,6 +4,7 @@ import { MemoryNotifyStore } from '../store.js';
 import { AlertService, type AlertLimits } from './service.js';
 import { MemoryAlertStore } from './store.js';
 import type { MarkSource } from './types.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const NOW = new Date('2026-10-20T12:00:00Z');
 const LIMITS: AlertLimits = {
@@ -19,7 +20,7 @@ const LIMITS: AlertLimits = {
 
 function rig(limits: AlertLimits = LIMITS) {
   let price = '90';
-  const marks: MarkSource = { kind: 'live', quote: async (_market, at) => ({ kind: 'ok', price, at: at ?? new Date() }) };
+  const marks: MarkSource = { kind: 'live', quote: async (_market, at) => ({ kind: 'ok', price, at: at ?? new Date(TEST_NOW_MS) }) };
   const notifyStore = new MemoryNotifyStore();
   const notify = new NotifyService(notifyStore, { fanoutEnabled: true });
   const alerts = new AlertService(new MemoryAlertStore(), marks, notify, undefined, limits);

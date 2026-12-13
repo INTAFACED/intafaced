@@ -26,6 +26,22 @@ async function currentList(sql: Queryable, userId: string, keyId: string): Promi
   return rows[0]?.ip_allowlist ?? [];
 }
 
+const inlineSchema1 = z.object({
+  name: z.string().min(1).max(64),
+  scopes: z.array(z.string()).min(1),
+  ips: z.array(z.string()),
+  factorProof: optionalFactorProof,
+  domainWhitelist: z.array(z.string()).optional(),
+  mode: z.enum(['live', 'sandbox']).optional(),
+});
+const inlineSchema2 = z.object({
+  id: z.string(),
+  key: z.string(),
+  prefix: z.string(),
+  mode: z.enum(['live', 'sandbox']),
+  ipAllowlist: z.array(z.string()),
+});
+
 export function createApiKeyIpRouter(sql: Sql, minter: ApiKeyMinter, gate: ApiKeyFactorGate) {
   return router({
     bindApiKeyIpAllowlist: mountRecord(
@@ -91,25 +107,8 @@ export function createApiKeyIpRouter(sql: Sql, minter: ApiKeyMinter, gate: ApiKe
       codedRefusal,
     ),
     mintApiKeyWithIpAllowlist: scopedProcedure('identity:write')
-      .input(
-        z.object({
-          name: z.string().min(1).max(64),
-          scopes: z.array(z.string()).min(1),
-          ips: z.array(z.string()),
-          factorProof: optionalFactorProof,
-          domainWhitelist: z.array(z.string()).optional(),
-          mode: z.enum(['live', 'sandbox']).optional(),
-        }),
-      )
-      .output(
-        z.object({
-          id: z.string(),
-          key: z.string(),
-          prefix: z.string(),
-          mode: z.enum(['live', 'sandbox']),
-          ipAllowlist: z.array(z.string()),
-        }),
-      )
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);

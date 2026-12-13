@@ -44,7 +44,6 @@ const STALE_AFTER_MS = 30_000;
 export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   const copy = marketsCopy.useCopy();
   const { t } = copy;
-  const { layoutMode } = usePreferences();
   const { userId } = useSession();
   const { favorites, isFavorite, toggle } = useFavorites(userId);
   const { markets, tickers } = useMarketCatalogue();
@@ -114,7 +113,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   const chip: Chip = view.chip === 'new' && !showNew ? 'all' : view.chip;
   const tabValue: TabValue = chip === 'gainers' || chip === 'losers' ? chip : tab;
   const favoriteCount = useMemo(() => allPool.filter((entry) => favorites.includes(entry.market.symbol)).length, [allPool, favorites]);
-  const density: Density = view.density ?? (layoutMode === 'pro' ? 'compact' : 'comfortable');
+  const density: Density = view.density ?? 'comfortable';
   const sort: SortState | null = view.sort;
 
   const rows = useMemo(
@@ -195,7 +194,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     );
   })();
 
-  const featured = marketsLoading ? <BoardSkeleton /> : <Board entries={boardEntries} mode={layoutMode} />;
+  const featured = marketsLoading ? <BoardSkeleton /> : <Board entries={boardEntries} mode="simple" />;
 
   return (
     <Frame
@@ -273,7 +272,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
         <MarketsList
           label={t('Markets')}
           entries={rows}
-          mode={layoutMode}
+          mode="simple"
           density={density}
           sort={sort}
           onSortChange={changeSort}

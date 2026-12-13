@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import { Fail, Skel } from '@intafaced/ui/app';
 import { coinCopy } from './copy';
 import { Problem } from './parts';
@@ -24,7 +24,10 @@ export function CoinPrices({ venue, children }: { venue: Prices | null; children
   return <VenuePrices.Provider value={venue}>{children}</VenuePrices.Provider>;
 }
 
-function venueTickerOf(prices: Prices, symbol: string): Loadable<TickerRow> {
+const VENUE_TICKERS = 'venue-tickers';
+
+function venueTickerOf(prices: Prices, symbol: string, retry: () => void): Loadable<TickerRow> {
+  if (prices.status === 'empty') return { status: 'error', retry };
   if (prices.status !== 'ready') return prices as Loadable<never>;
   const row = prices.data[symbol];
   return row ? { status: 'ready', data: row, asOf: prices.asOf } : { status: 'empty' };
@@ -37,30 +40,37 @@ export function useCoinTicker(symbol: string): Loadable<TickerRow> {
   const env = useDataEnv();
   const venueOn = venue !== null;
   const own = useSource(useMemo(() => (venueOn ? constantSource(OFF) : tickerSource(env, symbol)), [env, symbol, venueOn]));
-  return venue ? venueTickerOf(venue, symbol) : own;
+  const retry = useCallback(() => env.poller.refresh(VENUE_TICKERS), [env]);
+  return useMemo(() => (venue ? venueTickerOf(venue, symbol, retry) : own), [venue, symbol, retry, own]);
 }
 
 export function useVenueTickerStates(symbols: readonly string[]): Readonly<Record<string, Loadable<TickerRow>>> | null {
   const venue = useContext(VenuePrices);
+  const env = useDataEnv();
   const key = symbols.join(',');
-  return useMemo(
-    () => (venue ? Object.fromEntries((key ? key.split(',') : []).map((symbol) => [symbol, venueTickerOf(venue, symbol)])) : null),
-    [venue, key],
-  );
+  return useMemo(() => {
+    if (!venue) return null;
+    const retry = () => env.poller.refresh(VENUE_TICKERS);
+    return Object.fromEntries((key ? key.split(',') : []).map((symbol) => [symbol, venueTickerOf(venue, symbol, retry)]));
+  }, [venue, key, env]);
 }
 
-export function VenueChartScope({ children }: { children: ReactNode }) {
+export function VenueChartScope({ head, children }: { head: ReactNode; children: ReactNode }) {
   const { t } = coinCopy.useCopy();
   const read = useVenueChartMarkets();
   if (read.status === 'loading')
     return (
-      <section className="app-panel coin-hero" aria-busy="true">
-        <Skel rows={3} label={t('Loading the chart')} />
+      <section className="app-panel app-heropanel coin-hero" aria-busy="true">
+        <div className="app-balance">{head}</div>
+        <div className="coin-wait">
+          <Skel rows={3} label={t('Loading the chart')} />
+        </div>
       </section>
     );
   if (read.status !== 'ready')
     return (
-      <section data-testid="coin-chart-problem" className="app-panel coin-hero">
+      <section data-testid="coin-chart-problem" className="app-panel app-heropanel coin-hero">
+        <div className="app-balance">{head}</div>
         {read.status === 'error' ? (
           <Problem load={read} title={t('Couldn’t load the chart')} />
         ) : (

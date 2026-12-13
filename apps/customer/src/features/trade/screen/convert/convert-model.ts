@@ -1,7 +1,6 @@
-import { fmtAmount, type MarketRow } from '../../../../data';
-import { roundScaled } from '../../../../data/decimal';
+import type { MarketRow } from '../../../../data';
 import { planOrder, type OrderPlan, type PlanInput } from '../buy/order-plan';
-import { ceilPlaces, dec, floorToStep, str } from '../buy/trade-math';
+import { dec, floorToStep, str } from '../buy/trade-math';
 
 export interface Edge {
   from: string;
@@ -113,11 +112,4 @@ export function spendCap(typed: string, available: string | null): string | null
   if (t === null) return null;
   const a = dec(available);
   return str(a !== null && a < t ? a : t);
-}
-
-export function reviewAmount(value: string, places: number, rounding: 'pay' | 'get'): string {
-  const exact = dec(value);
-  if (exact === null) return value;
-  const shown = rounding === 'pay' ? ceilPlaces(exact, places) : roundScaled(exact, places, 'down');
-  return fmtAmount(str(shown), { places });
 }

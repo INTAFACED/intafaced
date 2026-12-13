@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 
-export const VIEW_KEY = 'intafaced.customer.view.v1';
 const HOME_PATHS = ['/', '/home', '/home/'];
 const FRAME_CAP_MS = 8000;
 
@@ -19,9 +18,6 @@ export const BOOT_SCRIPT = `(function () {
   };
   try {
     if (${JSON.stringify(HOME_PATHS)}.indexOf(location.pathname) < 0) return drop();
-    var view = {};
-    try { view = JSON.parse(localStorage.getItem(${JSON.stringify(VIEW_KEY)}) || '{}') || {}; } catch (e) {}
-    if (view.layoutMode === 'pro') return drop();
     html.setAttribute('data-boot', 'home');
     // Home's root ends the frame; before it, the shell and its loading states ("Opening room…") are still the frame's
     // to cover, and any other content with no loading state left is not Home. Checked once per DOM batch, and the

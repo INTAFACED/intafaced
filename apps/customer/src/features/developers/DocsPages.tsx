@@ -76,7 +76,7 @@ export function ReferencePage({ title }: { title: string }) {
             <h2 id={`dev-ref-${product}`}>{t(productKey(product))}</h2>
             {routes.length === 0 && streams.length === 0 ? <p>{t('fundingNone')}</p> : null}
             {routes.length ? (
-              <div>
+              <div className="lt-table-scroll">
                 <table className="lt-table">
                   <thead>
                     <tr>
@@ -91,11 +91,13 @@ export function ReferencePage({ title }: { title: string }) {
                         <th scope="row">
                           <code>{routeLine(route)}</code>
                         </th>
-                        <td>
-                          <code>{route.name}</code>
-                          {route.onlyWithFuturesMatching ? <> · {t('onlyWithMatching')}</> : null}
+                        <td data-label={t('colName')}>
+                          <span>
+                            <code>{route.name}</code>
+                            {route.onlyWithFuturesMatching ? <> · {t('onlyWithMatching')}</> : null}
+                          </span>
                         </td>
-                        <td>
+                        <td data-label={t('colPermission')}>
                           {route.access === 'public'
                             ? t('publicRoute', { scope: scopeText(route) })
                             : route.access === 'internal'
@@ -109,7 +111,7 @@ export function ReferencePage({ title }: { title: string }) {
               </div>
             ) : null}
             {streams.length ? (
-              <div>
+              <div className="lt-table-scroll">
                 <table className="lt-table">
                   <thead>
                     <tr>
@@ -124,10 +126,14 @@ export function ReferencePage({ title }: { title: string }) {
                         <th scope="row">
                           <code>{streamName(stream)}</code>
                         </th>
-                        <td>
-                          {t(`door_${stream.door}`)} <code>{STREAM_DOOR_PATH[stream.door]}</code>
+                        <td data-label={t('colDoor')}>
+                          <span>
+                            {t(`door_${stream.door}`)} <code>{STREAM_DOOR_PATH[stream.door]}</code>
+                          </span>
                         </td>
-                        <td>{stream.private ? t('privateStream', { scope: 'trade:read' }) : t('publicStream')}</td>
+                        <td data-label={t('colPermission')}>
+                          {stream.private ? t('privateStream', { scope: 'trade:read' }) : t('publicStream')}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

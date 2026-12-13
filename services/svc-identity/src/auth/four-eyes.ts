@@ -1,7 +1,6 @@
 import { TRPCError } from '@intafaced/contracts/trpc';
 import type { AuthService } from './auth-service.js';
 
-const DUAL_CONTROL_MISSING = 'dual_control_missing' as const;
 export const ATTRIBUTION_MISSING = 'attribution_missing' as const;
 const ATTRIBUTION_MISSING_MESSAGE = 'session or API-key id is required on order/fill/ledger; identity does not invent attribution';
 
@@ -13,19 +12,6 @@ export type DualControlCmd = {
 };
 
 export type FourEyesKind = 'policy' | 'key' | 'high_risk_transfer';
-
-export type FourEyesRefuse = {
-  readonly accepted: false;
-  readonly kind: FourEyesKind;
-  readonly rejected: { readonly code: typeof DUAL_CONTROL_MISSING; readonly message: string };
-};
-
-export type FourEyesOk = {
-  readonly accepted: true;
-  readonly kind: FourEyesKind;
-  readonly actorId: string;
-  readonly confirmActorId: string;
-};
 
 export type AttributionStamp = {
   readonly sessionId: string | null;

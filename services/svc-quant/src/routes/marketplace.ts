@@ -6,19 +6,19 @@ import { withQuantSpan } from '../tracing.js';
 import { z } from 'zod';
 import { simulatedStamp, environmentInput, decimal, toTrpc, writeKeyField, type QuantCore } from './core.js';
 
+const inlineSchema1 = z
+  .object({
+    runId: z.string().min(1),
+    ...writeKeyField,
+  })
+  .merge(environmentInput)
+  .strict();
+
 export function marketplaceRoutes(core: QuantCore) {
   const { runs, accountOf } = core;
   return router({
     claim: publicJurisdictionProcedure('quant', 'fiat')
-      .input(
-        z
-          .object({
-            runId: z.string().min(1),
-            ...writeKeyField,
-          })
-          .merge(environmentInput)
-          .strict(),
-      )
+      .input(inlineSchema1)
       .output(
         simulatedStamp.extend({
           ok: z.literal(true),

@@ -236,11 +236,29 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
       'One inbox row for the person per margin alert, margin call or liquidation alert on a venue position, once per alert key, sent out of app',
   },
   {
+    event: 'venueBalanceChanged',
+    durable: 'notify-venue-deposit',
+    subject: 'intafaced.trade.venue_balance.updated',
+    effect: 'Inbox row trade.venue.deposit for the person when a deposit reaches their own venue account, once per balance change',
+  },
+  {
     event: 'venueMarginUseWarned',
     durable: 'notify-venue-margin-use',
     subject: 'intafaced.trade.venue_margin_use.crossed',
     effect:
       'One inbox row for the person per crossing of a margin-use level on a linked venue account, on by default, once per alert key, sent out of app',
+  },
+  {
+    event: 'venueOrderFilled',
+    durable: 'notify-venue-order-filled',
+    subject: 'intafaced.trade.venue_order.filled',
+    effect: 'One inbox row for the person per fill of their own order on their venue account, spot or perpetual, once per fill key',
+  },
+  {
+    event: 'walletArrivalConfirmed',
+    durable: 'notify-wallet-arrival-confirmed',
+    subject: 'intafaced.trade.wallet_arrival.confirmed',
+    effect: 'One inbox row for the person per token transfer into their own wallet, once per transfer key',
   },
   {
     event: 'venueProfitLockReady',

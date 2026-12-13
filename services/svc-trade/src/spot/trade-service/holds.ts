@@ -1,6 +1,6 @@
 import { claimRow, transaction, type Queryable } from '@intafaced/db';
 import { z } from 'zod';
-import { formatAmount, parseAmount, sub, type Amount, classifyPostOutcome, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount, classifyPostOutcome, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-events.js';
 import { FeeScheduleError, REGULAR_FEE_TIER, fundedMakerRebateBps, makerRebateBpsFor, type OwnerFeeSchedule } from '../fee-schedule.js';
 import { fillPayAmounts, fillReceivablesSurviveFees, ratesForFill as feeRatesForFill } from '../fees.js';
@@ -10,14 +10,13 @@ import { type HoldRead, type HoldUnknownAlert, type HoldUnknownSweepResult } fro
 import { toOrder, type OrderRow } from '../rows.js';
 import { holdLeft } from '../order-holds.js';
 import { type EngineSubmitRequest, type EngineSubmitResult } from '../matching-client.js';
-import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { attributionFromOrder, withCallAttribution } from '../auth-attribution.js';
 import {
   BUYBACK_CONFLICT,
   BUYBACK_HOUSE_MAKER,
   BUYBACK_MATCHING_ACCOUNT_ID,
   HOUSE_BUYBACK_USER_UUID,
-  buybackReleaseCall,
   holdAccountOf,
   holdIdempotencyKeyOf,
   isBuybackUser,
@@ -26,8 +25,8 @@ import { MM_MATCHING_ACCOUNT_ID } from '../../mm/fill-account.js';
 import { TradeError, type Market, type OrderRecord, type OrderStatus, type RecoveryReason } from '../types.js';
 import { CLOSE_EVENT, decideSpotOrder, spotOrderMove } from '../order-status.js';
 import type { TradeServiceInternal } from '../trade-service.js';
-import { fillsProveNoFill } from './internal.js';
-import { assertFillsPaid, isCloseWait } from './fill-booking.js';
+import { isCloseWait } from './fill-booking.js';
+import { OrderSettled, type CancelEvidence } from './hold-release.js';
 
 export async function assertOwnerFeeSchedulePublished(
   svc: TradeServiceInternal,
@@ -159,11 +158,6 @@ export async function remainingHold(svc: TradeServiceInternal, sql: Queryable, o
   return remaining;
 }
 
-export type CancelEvidence =
-  | { readonly engineLeftQty: Amount }
-  | { readonly engineMissSighted: { readonly floorSeconds: number } }
-  | { readonly noEngineFill: 'never_on_engine' | 'paper_market' | 'no_hold' | 'oco_legs_settled' };
-
 interface FinalizeOrderParams {
   readonly svc: TradeServiceInternal;
   readonly orderId: string;
@@ -221,74 +215,10 @@ async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
           const decided = decideSpotOrder(order.status, event);
           if (decided === null) return null;
 
-          if (evidence && 'engineLeftQty' in evidence) {
-            const engineFilled = sub(order.qty, evidence.engineLeftQty);
-            if (engineFilled > 0n) {
-              const [written] = await lockedTx<Array<{ qty: string }>>`
-                SELECT COALESCE(SUM(qty), 0)::text AS qty FROM trade.fills WHERE order_id = ${orderId}
-              `;
-              const recorded = parseAmount(written?.qty ?? '0');
-              if (recorded < engineFilled) {
-                throw new TradeError(
-                  `order ${orderId}: the engine filled ${formatAmount(engineFilled)} but ${formatAmount(recorded)} is settled; the cancel waits for the fill`,
-                  'trade.cancel_ahead_of_fill',
-                  { engineFilled: formatAmount(engineFilled), settled: formatAmount(recorded) },
-                );
-              }
-            }
-          }
-
-          if (evidence && 'engineMissSighted' in evidence) {
-            const floor = evidence.engineMissSighted.floorSeconds;
-            if (!Number.isInteger(floor) || floor <= 0) {
-              throw new TradeError(
-                `order ${orderId}: an engine miss is released only after the owner's floor, and none is set`,
-                'trade.engine_miss_unproven',
-              );
-            }
-            const [proof] = await lockedTx<
-              Array<{ count: string; qty: string; first_seen_at: Date | null; due: boolean | null; stale: boolean | null }>
-            >`
-              SELECT (SELECT COUNT(*)::text FROM trade.fills WHERE order_id = ${orderId}) AS count,
-                     (SELECT COALESCE(SUM(qty), 0)::text FROM trade.fills WHERE order_id = ${orderId}) AS qty,
-                     s.first_seen_at,
-                     (s.first_seen_at <= now() - make_interval(secs => ${floor})) AS due,
-                     (s.first_seen_at < o.updated_at) AS stale
-                FROM trade.orders o
-                LEFT JOIN trade.operator_sweep_sightings s ON s.order_id = o.id
-               WHERE o.id = ${orderId}
-                 FOR UPDATE OF o
-            `;
-            const fills = { count: Number(proof?.count ?? '0'), qty: parseAmount(proof?.qty ?? '0') };
-            if (!fillsProveNoFill(order.filledQty, fills)) {
-              throw new TradeError(
-                `order ${orderId}: the engine no longer lists it but trade.fills show ${formatAmount(fills.qty)}; the hold stays`,
-                'trade.engine_miss_unproven',
-              );
-            }
-            if (proof?.stale === true) {
-              throw new TradeError(
-                `order ${orderId}: its engine miss was seen at ${proof.first_seen_at?.toISOString()}, before the order last changed; the engine may have listed it since`,
-                'trade.engine_miss_unproven',
-              );
-            }
-            if (proof?.due !== true) {
-              throw new TradeError(
-                proof?.first_seen_at
-                  ? `order ${orderId}: its engine miss was first seen at ${proof.first_seen_at.toISOString()}, less than ${floor}s ago; a full fill may still be settling`
-                  : `order ${orderId}: its engine miss has not been sighted before; a full fill may still be settling`,
-                'trade.engine_miss_unproven',
-              );
-            }
-          }
-
-          await assertFillsPaid(svc, lockedTx, orderId);
+          const settled = await OrderSettled.prove(svc, lockedTx, { order, evidence });
 
           const remaining = await svc.remainingHold(lockedTx, order);
-          const buyback = isBuybackUser(order.userId);
-          const terminalKey = buyback
-            ? postRecipeRequest(buybackReleaseCall(order, 1n)).request.idempotencyKey
-            : `order.release:${orderId}:0`;
+          const terminalKey = postRecipeRequest(settled.releaseCall(1n)).request.idempotencyKey;
           const booked = await svc.ledger.getTxByKey(terminalKey);
           let releasable: Amount;
           if (booked) {
@@ -299,13 +229,7 @@ async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
             releasable = bookHold < remaining ? bookHold : remaining;
           }
           if (releasable > 0n) {
-            const release: PostRecipeCall = buyback
-              ? buybackReleaseCall(order, releasable)
-              : {
-                  recipe: 'orderHoldRelease',
-                  input: { orderId, userId: order.userId, assetId: order.holdAsset, amount: formatAmount(releasable), sequence: 0 },
-                };
-            await svc.ledger.postRecipe(withCallAttribution(release, attributionFromOrder(order)));
+            await svc.ledger.postRecipe(withCallAttribution(settled.releaseCall(releasable), attributionFromOrder(order)));
           }
 
           const finalStatus: OrderStatus =

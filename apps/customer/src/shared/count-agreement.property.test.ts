@@ -205,7 +205,7 @@ function sameNounForOne(one: string[], many: string[], n: number): string | null
   return null;
 }
 
-describe('a count and its noun agree in every trading-room message', () => {
+describe('a count and its noun agree in every trading-room message (#13273)', () => {
   // Catches: over every customer catalog in a copy file,
   // - a message added or reworded with one noun form after its count and no #one variant, so the screen says
   //   "1 open spot orders"; types and lint never read copy, and the example tests check named messages only;

@@ -34,6 +34,7 @@ export const BRIDGE_BURN_MISMATCH = 'bridge.burn_mismatch';
 export const BRIDGE_KEY_CONFLICT = 'bridge.key_conflict';
 export const BRIDGE_TOO_MANY_WAITING = 'bridge.too_many_waiting';
 export const BRIDGE_UNREACHABLE = 'bridge.unreachable';
+export const BRIDGE_NOT_LEAVABLE = 'bridge.not_leavable';
 
 const evmAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const txHash = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
@@ -43,7 +44,7 @@ export const bridgeCallSchema = z
   .strict();
 export type BridgeCall = z.infer<typeof bridgeCallSchema>;
 
-export const bridgeTransferStateSchema = z.enum(['awaiting_burn', 'burn_submitted', 'mint_ready', 'minted']);
+export const bridgeTransferStateSchema = z.enum(['awaiting_burn', 'left', 'burn_submitted', 'mint_ready', 'minted']);
 export type BridgeTransferState = z.infer<typeof bridgeTransferStateSchema>;
 
 export const bridgeTransferSchema = z
@@ -76,5 +77,6 @@ export const bridgeTransferStartInputSchema = z
   })
   .strict();
 export const bridgeTransferBurnInputSchema = z.object({ wallet: evmAddress, id: z.string().uuid(), txHash }).strict();
+export const bridgeTransferLeaveInputSchema = z.object({ wallet: evmAddress, id: z.string().uuid() }).strict();
 export const bridgeTransfersListInputSchema = z.object({ wallet: evmAddress }).strict();
 export const bridgeTransfersListOutputSchema = z.object({ transfers: z.array(bridgeTransferSchema) }).strict();

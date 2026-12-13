@@ -1,34 +1,24 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { useApi, useSession } from '../../session';
-import { networkLabel } from '../../protocol';
-import { APP_CHAIN_ID } from '../../protocol';
-import { WalletProvider } from '../../protocol';
-import { usePolled } from '../../protocol';
-import { createExplorerApi } from '../../protocol';
-import { createVenueAccountApi } from '../../protocol';
-import { venueConvertApi } from '../../trade';
-import { WalletBar, readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi } from '../../trade';
+import { useState } from 'react';
+import { useSession } from '../../session';
+import { APP_CHAIN_ID, usePolled, WalletProvider } from '../../protocol';
+import { WalletBar, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
-import { currentPreferences, usePreferences } from '../../../shared/preferences';
-import { ActivityList, ActivityRow, AssetIcon, Tag } from '@intafaced/ui/lit';
-import { Door, Icon, Key, PLine, Tag as AppTag, type IconName } from '@intafaced/ui/app';
+import { usePreferences } from '../../../shared/preferences';
+import { Coin, Door, Icon, Key, PLine, Row, Rows, Tag as AppTag, type IconName } from '@intafaced/ui/app';
 import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
-import { coinHref, fmtAmount, isHiddenPath, refusalCopy, useActivity } from './deps';
+import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
 import { hasFilters, type ActivityFilters } from './activity-filter';
+import { useActivityReading, type Part } from './activity-reading';
 import {
-  keepLine,
+  coinOf,
+  isHeld,
+  inAsset,
   fillParts,
-  oneList,
   orderLines,
-  partnerLines,
   typeOf,
   type FillPartKind,
-  partnerAccount,
-  venueLines,
-  venueWithdrawalLines,
-  walletLines,
   type SourceKind,
   type SourceLine,
 } from './activity-sources';
@@ -41,15 +31,12 @@ import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
-const exact = (value: string) => fmtAmount(value, { places: 18 });
-
 export const lineAmount = (line: SourceLine, t: T, sign = '') =>
   line.baseUnits
-    ? t('{amount} base units of {asset}', { amount: `${sign}${exact(line.amount)}`, asset: line.asset })
-    : `${sign}${exact(line.amount)} ${line.asset}`;
+    ? t('{amount} base units of {asset}', { amount: `${sign}${num.exact(line.amount)}`, asset: line.asset })
+    : `${sign}${num.exact(line.amount)} ${line.asset}`;
 
 const READ_EVERY_MS = 3_000;
-const ALL_FILLS_SINCE = new Date(0).toISOString();
 
 export function SourceActivity({
   status,
@@ -59,8 +46,6 @@ export function SourceActivity({
   source = null,
   includeOrders = true,
   recent,
-  head,
-  title,
 }: {
   status: VenueUp;
   filters: ActivityFilters;
@@ -69,8 +54,6 @@ export function SourceActivity({
   source?: SourceKind | null;
   includeOrders?: boolean;
   recent?: number;
-  head?: ReactNode;
-  title?: string;
 }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
@@ -84,30 +67,15 @@ export function SourceActivity({
         source={source}
         includeOrders={includeOrders}
         recent={recent}
-        head={head}
-        title={title}
       />
     </WalletProvider>
   );
 }
 
-type Read<D> = { data: D | null; failure: unknown };
-type Part =
-  | { state: 'reading' }
-  | { state: 'unread' }
-  | { state: 'refused'; code: string }
-  | { state: 'off' }
-  | { state: 'read'; lines: SourceLine[]; note: string };
-
 function emptyAction(t: T) {
-  const buy = buyHref(null, null, false, currentPreferences().layoutMode === 'pro' ? 'pro' : 'simple');
+  const buy = buyHref(null, null, false);
   if (buy) return { label: t('Buy crypto'), href: buy };
   return isHiddenPath('/pay/receive') ? undefined : { label: t('Receive'), href: '/pay/receive' };
-}
-
-function partOf<D>(read: Read<D>, lines: (data: D) => { lines: SourceLine[]; note: string }): Part {
-  if (read.data) return { state: 'read', ...lines(read.data) };
-  return read.failure ? { state: 'unread' } : { state: 'reading' };
 }
 
 function Sources({
@@ -119,8 +87,6 @@ function Sources({
   source,
   includeOrders,
   recent,
-  head,
-  title,
 }: {
   status: VenueUp;
   chainId: number;
@@ -130,124 +96,29 @@ function Sources({
   source: SourceKind | null;
   includeOrders: boolean;
   recent?: number;
-  head?: ReactNode;
-  title?: string;
 }) {
   const { t } = sourcesCopy.useCopy();
   const { timeZone } = usePreferences();
-  const readTime = useEventTime();
-  const owner = useTradingAddress();
-  const transport = useApi();
-  const { api, userId } = useSession();
-  const explorer = useMemo(() => createExplorerApi(transport), [transport]);
-  const venueAccount = useMemo(() => createVenueAccountApi(api), [api]);
-  const converts = useMemo(() => venueConvertApi(api), [api]);
-  const venue = useVenueApi();
-  const network = networkLabel(chainId).name;
-  const venueName = status.venue.displayName;
-
-  const wallet = usePolled(
-    async (signal) => (owner ? explorer.addressTxs(chainId, owner, signal) : null),
-    `activity:wallet:${chainId}:${owner ?? 'none'}`,
-    READ_EVERY_MS,
-  );
-  const venueRead = usePolled(
-    async (signal) => {
-      if (!owner) return null;
-      const [fills, deposits, withdrawals, conversions, orders] = await Promise.all([
-        venue.fills(owner, ALL_FILLS_SINCE, signal),
-        venueAccount.deposits(owner, signal),
-        venueAccount.withdrawals(owner, signal),
-        converts.history(owner, signal),
-        includeOrders ? readAllVenueOrders(venue, owner, signal) : Promise.resolve({ ok: true as const, data: [] }),
-      ]);
-      if (!fills.ok) return fills;
-      if (!deposits.ok && !/not_offered/.test(`${deposits.code ?? ''} ${deposits.message}`)) return deposits;
-      if (!conversions.ok && !/venue_convert_unwired/.test(`${conversions.code ?? ''} ${conversions.message}`)) return conversions;
-      if (!orders.ok) return orders;
-      return {
-        ok: true as const,
-        data: {
-          fills: fills.data.value,
-          deposits: deposits.ok ? deposits.data.value : [],
-          depositsOffered: deposits.ok,
-          withdrawals: withdrawals.ok ? withdrawals.data.value : null,
-          conversions: conversions.ok ? conversions.data.conversions : [],
-          orders: orders.data,
-          asOf: fills.data.asOf,
-        },
-      };
-    },
-    `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
-    READ_EVERY_MS,
-  );
-  const bank = useActivity({
-    accountId: partnerAccount(filters.accountId),
-    year: /^\d{4}$/.test(filters.year) ? Number(filters.year) : undefined,
-  });
-
-  const walletPart: Part = owner
-    ? partOf(wallet, (page) => ({
-        lines: walletLines(page.rows, network),
-        note: page.asOfHeight === null ? t('Wallet read no height') : t('Wallet read', { height: String(page.asOfHeight) }),
-      }))
-    : { state: 'off' };
-  const venuePart: Part = owner
-    ? partOf(venueRead, (read) => ({
-        lines: [
-          ...venueLines(read.fills, read.deposits, venueName, read.conversions, read.orders, { includeOrders }),
-          ...venueWithdrawalLines(read.withdrawals ?? [], venueName),
-        ],
-        note: [
-          t('Venue read', { name: venueName, time: readTime(read.asOf) }),
-          read.depositsOffered ? null : t('Venue no deposit list', { name: venueName }),
-          read.withdrawals ? null : t('Venue withdrawals unread', { name: venueName }),
-        ]
-          .filter((sentence) => sentence !== null)
-          .join(' '),
-      }))
-    : { state: 'off' };
-  const partnerItems = bank.status === 'ready' ? bank.data.items : [];
-  const partner = partnerLines(partnerItems);
-  const partnerName = partner[0]?.sourceName ?? null;
-  const partnerPart: Part =
-    bank.status === 'loading'
-      ? { state: 'reading' }
-      : bank.status === 'refused'
-        ? { state: 'refused', code: bank.code }
-        : bank.status === 'error'
-          ? { state: 'unread' }
-          : partner.length > 0
-            ? { state: 'read', lines: partner, note: t('Partner read', { name: partnerName ?? '' }) }
-            : { state: 'off' };
-
-  const parts = { wallet: walletPart, venue: venuePart, partner: partnerPart } as const;
-  const asked = source ? [parts[source]] : [walletPart, venuePart, partnerPart];
-  const all = oneList(
-    asked.flatMap((part) => (part.state === 'read' ? part.lines : [])),
-    filters.sort,
-  );
-  const shown = all.filter((line) => keepLine(line, filters, timeZone, asset, titleOf(line, t)));
+  const { userId } = useSession();
+  const { venueName, parts, asked, lines: all, bank, retry } = useActivityReading({ status, chainId, filters, source, includeOrders });
+  const { wallet: walletPart, venue: venuePart, partner: partnerPart } = parts;
+  const partner = partnerPart.state === 'read' ? partnerPart.lines : [];
+  const shown = all.filter((line) => inAsset(line, asset));
   const narrowed = asset !== null || hasFilters({ ...filters, sort: 'desc' });
   const anyReading = asked.some((part) => part.state === 'reading');
   const refusal = asked.find((part): part is Extract<Part, { state: 'refused' }> => part.state === 'refused') ?? null;
   const anyUnread = asked.some((part) => part.state === 'unread');
-  const retry = () => {
-    if (wallet.failure) wallet.reload();
-    if (venueRead.failure) venueRead.reload();
-    if (bank.status === 'error') bank.retry();
-  };
 
   if (recent !== undefined) {
     const newest = shown.slice(0, recent);
-    if (newest.length === 0) return <p className="lt-hint">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
+    if (newest.length === 0) return <p className="app-label app-t2">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
     return (
       <div data-testid="assets-recent-list">
-        <ActivityList label={t('Activity')}>
+        <Rows label={t('Activity')}>
           {newest.map((line) => (
             <RecentRow key={line.id} line={line} t={t} hidden={hidden} zone={timeZone} test={line.source === 'venue' && status.test} />
           ))}
-        </ActivityList>
+        </Rows>
       </div>
     );
   }
@@ -255,7 +126,7 @@ function Sources({
   return (
     <AppFrame>
       <div data-testid="activity-by-source" data-user={userId ?? ''}>
-        <ActivityFrame title={title ?? t('Activity')} head={head}>
+        <ActivityFrame title={t('Activity')}>
           <PLine>{t('Lede')}</PLine>
           <div className="app-actwallet">
             <WalletBar />
@@ -432,6 +303,8 @@ function titleOf(line: SourceLine, t: T): string {
       return t('Converted {from} to {to}', { from: line.detail.convert.from, to: line.detail.convert.to });
     if (line.detail?.kind === 'trade') return t(line.detail.side === 'buy' ? 'Bought {asset}' : 'Sold {asset}', { asset: line.asset });
     if (line.kind === 'withdrawal') return t('Withdrawal from your venue account');
+    if (line.kind === 'transfer_in') return t('Received in your trading account');
+    if (line.kind === 'funding') return t(line.direction === 'in' ? 'Funding received' : 'Funding paid');
     return t('Deposit to your venue account');
   }
   switch (line.kind) {
@@ -463,14 +336,14 @@ function subOf(line: SourceLine, t: T): string | null {
       if (detail.fills && detail.fills.length > 1) parts.push(t('{count} fills', { count: String(detail.fills.length) }));
       parts.push(
         t(detail.side === 'buy' ? 'Paid {amount} {asset}' : 'Got {amount} {asset}', {
-          amount: exact(detail.quote.amount),
+          amount: num.exact(detail.quote.amount),
           asset: detail.quote.asset,
         }),
       );
       if (detail.fee)
         parts.push(
           t(detail.fee.rebate ? 'Rebate {amount} {asset}' : 'Fee {amount} {asset}', {
-            amount: exact(detail.fee.amount),
+            amount: num.exact(detail.fee.amount),
             asset: detail.fee.asset,
           }),
         );
@@ -478,9 +351,9 @@ function subOf(line: SourceLine, t: T): string | null {
     }
     case 'order':
       return t(detail.side === 'buy' ? 'Order buy {amount} {base} at {price} {quote}' : 'Order sell {amount} {base} at {price} {quote}', {
-        amount: exact(detail.orderAmount),
+        amount: num.exact(detail.orderAmount),
         base: detail.base,
-        price: exact(detail.price),
+        price: num.exact(detail.price),
         quote: detail.quote,
       });
     case 'space':
@@ -488,6 +361,7 @@ function subOf(line: SourceLine, t: T): string | null {
     case 'sent_to':
       return t('To {address}', { address: detail.address });
     case 'confirming':
+    case 'funding':
       return null;
     case 'withdrawal': {
       const parts: string[] = [];
@@ -495,12 +369,12 @@ function subOf(line: SourceLine, t: T): string | null {
       parts.push(detail.txHash ? t('Hash {hash}', { hash: detail.txHash }) : t('Hash not known'));
       parts.push(
         detail.fee.known
-          ? t('Venue fee {amount} {asset}', { amount: exact(detail.fee.value), asset: line.asset })
+          ? t('Venue fee {amount} {asset}', { amount: num.exact(detail.fee.value), asset: line.asset })
           : t('Venue fee not known'),
       );
       parts.push(
         detail.networkFee.known
-          ? t('Network fee {amount} {asset}', { amount: exact(detail.networkFee.value), asset: line.asset })
+          ? t('Network fee {amount} {asset}', { amount: num.exact(detail.networkFee.value), asset: line.asset })
           : t('Network fee not known'),
       );
       return parts.join(' · ');
@@ -513,16 +387,6 @@ function sourceLabel(line: SourceLine, t: T): string {
   if (line.source === 'venue') return t('From venue', { name: line.sourceName });
   return t('From partner', { name: line.sourceName });
 }
-
-const STATE_TONE = {
-  completed: 'up',
-  confirming: 'warn',
-  not_credited: 'warn',
-  failed: 'down',
-  set_aside: 'neutral',
-  cancelled: 'neutral',
-  pending: 'warn',
-} as const satisfies Record<SourceLine['state'], 'up' | 'warn' | 'down' | 'neutral'>;
 
 function stateWord(line: SourceLine, t: T): string {
   switch (line.state) {
@@ -560,27 +424,23 @@ function RecentRow({
 }) {
   const signed = line.state === 'completed' || line.state === 'set_aside';
   const amount = lineAmount(line, t, signed ? (line.direction === 'in' ? '+' : '−') : '');
+  const trend = !hidden && line.state === 'completed' && line.direction === 'in' ? ('gain' as const) : ('flat' as const);
   return (
-    <ActivityRow
-      icon={<AssetIcon asset={line.asset} />}
-      title={titleOf(line, t)}
-      time={
-        <>
-          <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
-          {test ? (
-            <>
-              {' '}
-              <Tag tone="warn">{t('TEST')}</Tag>
-            </>
-          ) : null}
-        </>
-      }
-      amount={amount}
-      direction={line.direction}
-      hidden={hidden}
-      detail={<Tag tone={STATE_TONE[line.state]}>{stateWord(line, t)}</Tag>}
-      marks={{ row: { 'data-testid': 'assets-recent-row', 'data-source': line.source, 'data-ref': line.ref, 'data-state': line.state } }}
-    />
+    <li data-testid="assets-recent-row" data-source={line.source} data-ref={line.ref} data-state={line.state}>
+      <Row
+        lead={<Coin asset={line.asset} />}
+        name={titleOf(line, t)}
+        sub={
+          <>
+            <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
+          </>
+        }
+        trailing={test ? <AppTag test>{t('TEST')}</AppTag> : undefined}
+        value={<span className={trend === 'gain' ? 'app-gain' : undefined}>{hidden ? '••••' : amount}</span>}
+        note={stateWord(line, t)}
+        masked
+      />
+    </li>
   );
 }
 
@@ -642,7 +502,7 @@ function LineRow({
                 <span data-testid="money-act__title">{titleOf(line, t)}</span>
               )}
               {sub ? (
-                <span data-testid="money-act__sub" className="app-label app-t2">
+                <span data-testid="money-act__sub" className="app-label app-t2 app-actwrap">
                   {sub}
                 </span>
               ) : null}
@@ -746,9 +606,9 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
               {t('Order reference')} <code className="app-actmono">{order}</code>
             </p>
           ) : null}
-          {record && OPEN.has(record.status) ? (
+          {record && OPEN.has(record.status) && isHeld(record) ? (
             <p className="app-pline" data-label="still-held">
-              {t('Still held', { amount: exact(record.locked), asset: record.lockedAsset })}
+              {t('Still held', { amount: num.exact(record.locked), asset: coinOf(record.lockedAsset) })}
             </p>
           ) : null}
           <table className="app-table">
@@ -779,7 +639,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
                   </td>
                   <td data-label={t('Amount')}>
                     <AmountText
-                      value={`${part.up ? '+' : '−'}${exact(part.amount)} ${part.asset}`}
+                      value={`${part.up ? '+' : '−'}${num.exact(part.amount)} ${part.asset}`}
                       hidden={hidden}
                       gain={part.up}
                       direction={part.up ? 'in' : 'out'}
@@ -791,7 +651,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
           </table>
           {bought ? (
             <div className="app-panelkeys">
-              <Door href={coinHref(line.asset, 'simple')}>{t('See {asset} history', { asset: line.asset })}</Door>
+              <Door href={coinHref(line.asset)}>{t('See {asset} history', { asset: line.asset })}</Door>
             </div>
           ) : null}
         </section>

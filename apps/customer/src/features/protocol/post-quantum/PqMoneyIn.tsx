@@ -1,8 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Lines, Panel, PLine, Skel, TextField } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import { usePreferences } from '../../../shared/preferences';
+import { dayDate } from '../../../shared/time';
+import { Figures, Icon, Key, Panel, PanelKeys, PLine, Sheet, Skel, TextField } from '@intafaced/ui/app';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
-import type { VenueArrivals } from '@intafaced/contracts/protocol-venue-account';
+import type { ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
+import { num, UNKNOWN } from '../../../data';
+import { dec, str, sub } from '../../../data/decimal';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { createEmbeddedWalletApi } from '../embedded-wallet/embedded-wallet-api';
@@ -12,14 +16,14 @@ import { embeddedWalletClient } from '../embedded-wallet/provider-client';
 import { createTradingSessionApi } from '../embedded-wallet/trading-session';
 import { matchesOwnerActionTypedData } from '../embedded-wallet/TradingSession';
 import { canonicalAmount, outcomeUnknown, plainDecimal } from '../venue-wallet/venue-account-api';
+import { venueApi } from '../../trade';
 import { createPqMoneyApi } from './post-quantum-api';
 import { forgetPqSendKey, holdPqSendKey } from './pq-send-key';
+import { liveTradingKey } from './pq-trading-key';
 import { postQuantumCopy } from './post-quantum-copy';
-import { Addr, PressKey, Unread, UsdcFigure } from './pq-parts';
+import { PressKey, Unread, UsdcFigure, when } from './pq-parts';
 
-type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-type Arrival = VenueArrivals['value'][number];
 
 const ASSET = 'USDC';
 
@@ -29,13 +33,22 @@ export function PqMoneyIn(props: {
   account: ProtocolPqAccount;
   moved?: number;
   word?: ReactNode;
+  limits: ProtocolPqWithdrawalAddresses | null;
+  sheetRefusal?: ReactNode;
   onRefusal: (r: Refusal | null) => void;
+  onMoved: () => void;
+  moving: boolean;
+  onMoveIn: () => void;
+  onClose: () => void;
+  onWithdraw: () => void;
 }) {
-  const { api, userId, account, moved = 0, word, onRefusal } = props;
+  const { timeZone } = usePreferences();
+  const { api, userId, account, moved = 0, word, limits, sheetRefusal, moving, onRefusal, onMoved, onMoveIn, onClose, onWithdraw } = props;
   const { t } = postQuantumCopy.useCopy();
   const walletCopy = embeddedWalletCopy.useCopy();
   const money = useMemo(() => createPqMoneyApi(api), [api]);
   const venue = useMemo(() => createTradingSessionApi(api), [api]);
+  const reads = useMemo(() => venueApi(api), [api]);
   const wallets = useMemo(() => createEmbeddedWalletApi(api), [api]);
   const [epoch, setEpoch] = useState(0);
   const door = useResource((signal) => venue.door(signal), `pq-door:${userId}`);
@@ -44,13 +57,16 @@ export function PqMoneyIn(props: {
     (signal) => (ready ? money.balances(account.address, signal) : Promise.resolve({ ok: true as const, data: null })),
     `pq-balance:${account.address}:${ready ? 'on' : 'off'}:${epoch}:${moved}`,
   );
+  const agents = useResource(
+    (signal) => (ready ? reads.agents(account.address.toLowerCase(), signal) : Promise.resolve({ ok: true as const, data: null })),
+    `pq-money-agents:${account.address}:${ready ? 'on' : 'off'}`,
+  );
   const arrivals = useResource(
     (signal) => (ready ? money.arrivals(account.address, signal) : Promise.resolve({ ok: true as const, data: null })),
     `pq-arrivals:${account.address}:${ready ? 'on' : 'off'}:${epoch}`,
   );
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
-  const mark = (figure: string) => (ready?.test ? `TEST ${plainDecimal(figure)} ${ASSET}` : `${plainDecimal(figure)} ${ASSET}`);
   const said = (title: string, body: string, code?: string): Refusal => ({
     variant: 'refused',
     title,
@@ -107,7 +123,9 @@ export function PqMoneyIn(props: {
     forget();
     if (!outcome.accepted) return onRefusal(said(t('sendTitle'), outcome.refusal.detail, outcome.refusal.code));
     setAmount('');
+    onClose();
     setEpoch((n) => n + 1);
+    onMoved();
   }
 
   async function once() {
@@ -120,9 +138,18 @@ export function PqMoneyIn(props: {
   const held = balance.resource.status === 'ready' ? balance.resource.data : null;
   const usdc = held?.value.find((b) => b.asset === ASSET || b.asset === `${ASSET}-PERP`) ?? null;
   const credits = arrivals.resource.status === 'ready' ? (arrivals.resource.data?.value ?? []) : [];
+  const opening = credits.find((c) => c.accountFee)?.accountFee ?? null;
+  const live = liveTradingKey(userId, account.address.toLowerCase());
+  const listed = agents.resource.status === 'ready' ? (agents.resource.data?.value ?? []) : [];
+  const ends = listed
+    .filter((a) => a.validUntil !== null && (!live || a.address.toLowerCase() === live.address))
+    .map((a) => Date.parse(a.validUntil ?? ''))
+    .filter((ms) => Number.isFinite(ms));
+  const keyEnds = ends.length > 0 ? new Date(Math.max(...ends)) : null;
+  const used = limits ? sub(dec(limits.dayLimit) ?? 0n, dec(limits.leftToday) ?? 0n) : null;
   return (
     <div data-pq-money>
-      <Panel title={t('accountTitle')} action={word}>
+      <Panel title={t('title')} action={word}>
         {ready ? (
           balance.resource.status === 'failed' ? (
             <div data-pq-balance>
@@ -131,7 +158,7 @@ export function PqMoneyIn(props: {
           ) : held ? (
             <>
               <UsdcFigure figure={plainDecimal(usdc?.total ?? '0')} test={ready.test} marks={{ 'data-pq-balance': true }} />
-              <PLine>{t('balance')}</PLine>
+              <PLine>{t('asReported', { when: when(new Date(held.asOf)) })}</PLine>
             </>
           ) : (
             <Skel rows={1} label={t('reading')} />
@@ -146,10 +173,57 @@ export function PqMoneyIn(props: {
           </p>
         )}
         <p className="app-pline">
-          {t('address')}: <Addr marks={{ 'data-pq-address': true }}>{account.address}</Addr>
+          <code className="app-addr" data-pq-address={account.address} title={account.address}>
+            {`${account.address.slice(0, 6)}…${account.address.slice(-4)}`}
+          </code>
         </p>
-        <PLine>{t('test')}</PLine>
+        <Figures
+          items={[
+            {
+              label: t('outToday'),
+              value:
+                limits && used !== null ? (
+                  <span data-pq-out-today>
+                    {num.cents(str(used))} <span className="app-label">{t('ofLimit', { limit: num.exact(limits.dayLimit) })}</span>
+                  </span>
+                ) : (
+                  UNKNOWN
+                ),
+            },
+            {
+              label: t('openingFee'),
+              value: opening ? (
+                <span data-pq-opening-fee>{num.cents(opening)}</span>
+              ) : (
+                <span className="app-label">{t('openingFeeNone')}</span>
+              ),
+            },
+            {
+              label: t('tradingKeyEnds'),
+              value: keyEnds ? <span data-pq-key-ends={keyEnds.toISOString()}>{dayDate(keyEnds, timeZone)}</span> : t('noTradingKey'),
+            },
+          ]}
+        />
         {ready ? (
+          <PanelKeys>
+            <Key variant="grey" onClick={onMoveIn}>
+              <Icon name="deposit" small />
+              {t('moveIn')}
+            </Key>
+            <Key variant="grey" onClick={onWithdraw}>
+              <Icon name="withdraw" small />
+              {t('withdrawTitle')}
+            </Key>
+          </PanelKeys>
+        ) : null}
+        {arrivals.resource.status === 'failed' && arrivals.resource.failure.code !== 'trade.venue.not_offered' ? (
+          <Unread name={t('arrivalsUnread')} onRetry={arrivals.reload} />
+        ) : null}
+      </Panel>
+      {ready && moving ? (
+        <Sheet title={t('moveIn')} onClose={onClose} test={ready.test}>
+          <PLine>{t('moveInAbout')}</PLine>
+          {sheetRefusal}
           <div className="app-optrow">
             <TextField
               label={t('amount')}
@@ -159,55 +233,13 @@ export function PqMoneyIn(props: {
               onChange={(e) => setAmount(e.target.value)}
             />
             <div>
-              <PressKey lime off={busy} busy={busy} onPress={() => void once()}>
+              <PressKey lime wide off={busy} busy={busy} onPress={() => void once()}>
                 {busy ? t('moving') : t('moveIn')}
               </PressKey>
             </div>
           </div>
-        ) : null}
-        {arrivals.resource.status === 'failed' && arrivals.resource.failure.code !== 'trade.venue.not_offered' ? (
-          <Unread name={t('arrivalsUnread')} onRetry={arrivals.reload} />
-        ) : null}
-        {credits.length > 0 ? <Arrivals credits={credits} mark={mark} t={t} /> : null}
-      </Panel>
-    </div>
-  );
-}
-
-function Arrivals({ credits, mark, t }: { credits: readonly Arrival[]; mark: (figure: string) => string; t: T }) {
-  return (
-    <div className="app-optrow">
-      <h3 className="app-label app-t2">{t('arrivalsTitle')}</h3>
-      <ul className="app-rows app-box" data-pq-arrivals>
-        {[...credits].reverse().map((credit) => (
-          <li key={credit.arrivalId} data-pq-arrival={credit.kind}>
-            <Lines
-              lines={[
-                {
-                  label: t('arrived'),
-                  value: (
-                    <span className="app-amt" data-pq-arrived>
-                      {mark(credit.amount)}
-                    </span>
-                  ),
-                },
-                ...(credit.accountFee
-                  ? [
-                      {
-                        label: t('accountFee'),
-                        value: (
-                          <span className="app-amt" data-pq-account-fee>
-                            {mark(credit.accountFee)}
-                          </span>
-                        ),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </li>
-        ))}
-      </ul>
+        </Sheet>
+      ) : null}
     </div>
   );
 }

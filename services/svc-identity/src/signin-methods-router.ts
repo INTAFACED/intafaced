@@ -71,6 +71,16 @@ function signinMethodTrpcError(err: unknown): never {
   return toSecurityStepUpTrpc(err);
 }
 
+const inlineSchema1 = z
+  .object({
+    provider: z.string().regex(/^[a-z0-9-]{1,32}$/),
+    state: z.string().min(1).max(200),
+    code: z.string().min(1).max(2000),
+    clientRequestId,
+    stepUpApprovalId,
+  })
+  .strict();
+
 export function createSigninMethodsRouter(
   sql: Sql,
   stepUp: SecurityStepUp,
@@ -188,17 +198,7 @@ export function createSigninMethodsRouter(
     ),
 
     linkProviderComplete: scopedProcedure('identity:write')
-      .input(
-        z
-          .object({
-            provider: z.string().regex(/^[a-z0-9-]{1,32}$/),
-            state: z.string().min(1).max(200),
-            code: z.string().min(1).max(2000),
-            clientRequestId,
-            stepUpApprovalId,
-          })
-          .strict(),
-      )
+      .input(inlineSchema1)
       .output(methodsOutput)
       .mutation(async ({ ctx, input }): Promise<SigninMethods> => {
         try {

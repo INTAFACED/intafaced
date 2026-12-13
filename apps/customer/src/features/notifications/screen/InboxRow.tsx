@@ -1,14 +1,12 @@
-import { Award, Bell, CircleCheck, CircleX, ShieldCheck, type LucideIcon } from 'lucide-react';
-import { Fail, Key, Note, Row } from '@intafaced/ui/app';
+import { Fail, Icon, Key, Note, Row } from '@intafaced/ui/app';
 import { usePreferences } from '../../../shared/preferences';
 import { isTestBuild } from '../../../shared/test-build';
 import { notifyCopy } from './copy';
+import { kindIcon } from './kind-icon';
 import { refusalCopy } from './data';
 import type { Notification } from './notify-api';
-import { carriesFigure, describe, fullTime, linkFor, whenLabel, type NotifyIcon, type NotifyMarket } from './notify-view';
+import { carriesFigure, describe, fullTime, linkFor, whenLabel, type NotifyMarket } from './notify-view';
 import type { InboxState } from './use-notifications';
-
-const ICONS: Record<NotifyIcon, LucideIcon> = { fill: CircleCheck, ended: CircleX, verified: ShieldCheck, rank: Award, bell: Bell };
 
 export function InboxRow({
   item,
@@ -23,8 +21,7 @@ export function InboxRow({
 }) {
   const copy = notifyCopy.useCopy();
   const { timeZone } = usePreferences();
-  const { title, body, icon } = describe(item, markets, copy, timeZone);
-  const Icon = ICONS[icon];
+  const { title, body } = describe(item, markets, copy, timeZone);
   const href = linkFor(item, markets);
   const unread = !item.readAt;
   const label = whenLabel(item.createdAt, now, timeZone, copy);
@@ -36,7 +33,7 @@ export function InboxRow({
       onPress={() => {
         if (unread) onOpen(item);
       }}
-      lead={<Icon size={16} strokeWidth={2} aria-hidden="true" />}
+      lead={<Icon name={kindIcon(item.kind)} small />}
       name={<span data-testid="nf-title">{title}</span>}
       sub={body ? <span data-testid="nf-body">{body}</span> : undefined}
       trailing={

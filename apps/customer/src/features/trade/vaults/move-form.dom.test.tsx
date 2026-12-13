@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const VAULT = {
@@ -18,15 +19,6 @@ const VAULT = {
 
 const api = { balances: vi.fn(), vaultHoldings: vi.fn() };
 const run = vi.fn();
-vi.mock('../venue/VenueKit', async (actual) => ({
-  ...(await actual<typeof import('../venue/VenueKit')>()),
-  useVenueApi: () => api,
-  useVenueActions: () => ({ run }),
-}));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -56,15 +48,17 @@ const q = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]
 async function show(direction: 'deposit' | 'withdraw' = 'deposit') {
   await act(async () =>
     root.render(
-      <MoveForm
-        owner={OWNER}
-        venue="TEST venue simulator"
-        vault={VAULT}
-        direction={direction}
-        initialAmount="100"
-        onClose={() => {}}
-        onMoved={() => {}}
-      />,
+      <TestVenueProvider api={api} actions={{ run }}>
+        <MoveForm
+          owner={OWNER}
+          venue="TEST venue simulator"
+          vault={VAULT}
+          direction={direction}
+          initialAmount="100"
+          onClose={() => {}}
+          onMoved={() => {}}
+        />
+      </TestVenueProvider>,
     ),
   );
   await settle();

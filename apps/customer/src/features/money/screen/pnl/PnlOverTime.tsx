@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useHeldBy, useTimeOf } from '../../../../shared/held';
 import { Skel } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
-import { fmtUsd, refusalCopy } from '../deps';
+import { refusalCopy, num } from '../deps';
 import { usePnlOverTime } from '../pnl-source';
 import {
   BREAKDOWNS,
@@ -44,7 +44,7 @@ const RANGE_REFUSAL: Record<string, 'Pnl range refused' | 'Pnl range too long' |
 };
 
 function usdText(value: string | null, copy: Copy): string {
-  return value === null ? copy.t('Not known') : fmtUsd(value, { showPlus: true });
+  return value === null ? copy.t('Not known') : num.moneyChange(value);
 }
 
 function PnlLine({ data, hidden, copy }: { data: PnlOverTime; hidden: boolean; copy: Copy }) {
@@ -209,7 +209,7 @@ function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; sear
           t('Breakdown fees unknown')
         ) : (
           <>
-            {t('Breakdown fees')} <Amount value={fmtUsd(data.feesUsd)} hidden={hidden} />
+            {t('Breakdown fees')} <Amount value={num.money(data.feesUsd)} hidden={hidden} />
           </>
         )}
       </p>

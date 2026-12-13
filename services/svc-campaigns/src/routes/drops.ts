@@ -15,6 +15,8 @@ import { CAMPAIGNS_DROPS_ROOM, CAMPAIGNS_DROPS_CLAIM } from '@intafaced/contract
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { CAMPAIGNS_TGE_CLAIM } from '@intafaced/contracts/campaigns-tge-procedures';
 
+const inlineSchema1 = z.object({ seasons: z.array(seasonSchema), drops: z.array(dropSchema) });
+
 export function dropRoutes({ drops }: CampaignServices) {
   return {
     customer: {
@@ -62,7 +64,7 @@ export function dropRoutes({ drops }: CampaignServices) {
       }),
     },
     ops: {
-      list: opsProcedure.output(z.object({ seasons: z.array(seasonSchema), drops: z.array(dropSchema) })).query(async () => {
+      list: opsProcedure.output(inlineSchema1).query(async () => {
         try {
           return await drops.listForOps();
         } catch (err) {

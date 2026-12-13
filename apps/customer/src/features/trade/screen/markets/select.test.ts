@@ -5,11 +5,14 @@ import {
   fundingText,
   interestText,
   leverageText,
+  priceText,
+  volumeText,
   isAnnounced,
   isPaused,
   marketTarget,
   spreadRatio,
   spreadText,
+  visibleEntries,
 } from './select';
 
 const market = (base: string, quote = 'USDT', extra: Partial<MarketData> = {}): MarketData => ({
@@ -55,6 +58,19 @@ const tickers = {
   'DOGE-USDT': ticker('DOGE-USDT', '0.12345', '-0.0494', '70000'),
   'BTC-USDC': ticker('BTC-USDC', '67800.00', '0.0270', '1000'),
 };
+
+describe("the favourites Home's watchlist held, now in the markets list Home's All markets opens (#12748; project-state decision PR #4839)", () => {
+  // Catches: a starred perpetual dropped from Favourites, as when the list was cut to spot markets. Both are valid entries, so types and lint miss it.
+  it('keeps a favourite perpetual on the watchlist', () => {
+    const perp = { maxLeverage: '25', funding1h: null, openInterest: null };
+    const entries = [
+      ...entriesFor([market('PURR', 'USDC')], undefined),
+      ...['BTC', 'ETH'].map((base) => ({ market: market(base, 'PERP'), ticker: undefined, perp })),
+    ];
+    const shown = visibleEntries(entries, { tab: 'favorites', chip: 'all', quote: null, query: '', sort: null, favorites: ['ETH-PERP'] });
+    expect(shown.map((entry) => entry.market.symbol)).toEqual(['ETH-PERP']);
+  });
+});
 
 describe('marketTarget', () => {
   const btc = market('BTC');
@@ -127,11 +143,20 @@ describe('spot and perpetuals in one list (the pick)', () => {
     expect(fundingText(known.perp)).toBe('+0.0012%');
     expect(fundingText(perp('DOGE', { funding1h: '-0.000018' }).perp)).toBe('−0.0018%');
     expect(fundingText(perp('ETH', { funding1h: '0.0000125' }).perp)).toBe('+0.00125%');
-    expect(interestText(known.market, known.perp)).toBe('$2.9B');
+    expect(interestText(known.market, known.perp)).toBe('2.91 bn USDC');
     const blank = perp('ETH');
     expect(leverageText(blank.perp)).toBeNull();
     expect(fundingText(blank.perp)).toBe('—');
     expect(interestText(blank.market, blank.perp)).toBe('—');
     expect(fundingText(undefined)).toBe('—');
+  });
+
+  // Catches: a USDC market priced or totalled as dollars ($67,812.4, $285M) in the markets list; a string in, string out, so types and lint pass it.
+  it('writes a USDC or USDT price and volume with its unit, never $, which only a real USD quote gets (#15595)', () => {
+    const usdc = market('BTC', 'USDC', { tickSize: '0.1' } as Partial<MarketData>);
+    const usd = market('BTC', 'USD', { tickSize: '0.1' } as Partial<MarketData>);
+    expect(priceText(usdc, '67812.4')).toBe('67,812.4 USDC');
+    expect(priceText(usd, '67812.4')).toBe('$67,812.4');
+    expect(volumeText(usdc, { quoteVolume24h: '284500000' } as TickerRow)).toBe('285 mn USDC');
   });
 });

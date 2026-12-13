@@ -2,7 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { VenueMarket } from './venue-api';
+import { venueSubAccountAssetSchema } from '@intafaced/contracts/trade-venue-door';
+import type { VenueMarket, VenueUp } from './venue-api';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,6 +55,14 @@ function draw(node: React.ReactNode): HTMLElement {
   return host;
 }
 
+const STATUS: VenueUp = {
+  enabled: true,
+  available: true,
+  venue: { id: 'hyperliquid-testnet', displayName: 'TEST venue', proofLevel: 'simulator' },
+  test: true,
+  chainId: null,
+  builder: null,
+};
 const run = vi.fn();
 const buttons = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
 const fields = (el: Element) => [...el.querySelectorAll('input')].map((i) => i.getAttribute('aria-label'));
@@ -65,7 +74,7 @@ const MARKET_FIELDS: Pick<VenueMarket, 'symbol' | 'marginAccount'> = {
 const MARKET = MARKET_FIELDS as VenueMarket;
 
 it('the venue room offers no sub-account to open where the venue refuses sub-accounts, and says so', () => {
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test run={run} onMoved={() => undefined} />);
+  const el = draw(<SubAccountsPanel owner="0xowner" status={STATUS} balances={null} run={run} onMoved={() => undefined} />);
   expect(el.querySelector('[data-line="not-published"]')?.textContent).toBe('This venue offers no sub-accounts.');
   expect(buttons(el)).not.toContain('Open sub-account');
   expect(fields(el)).not.toContain('Name for a new sub-account');
@@ -73,7 +82,7 @@ it('the venue room offers no sub-account to open where the venue refuses sub-acc
 
 it('the venue room still offers a sub-account to open where the venue answers its sub-accounts', () => {
   reads.answer = 'answered';
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test run={run} onMoved={() => undefined} />);
+  const el = draw(<SubAccountsPanel owner="0xowner" status={STATUS} balances={null} run={run} onMoved={() => undefined} />);
   expect(buttons(el)).toContain('Open sub-account');
   expect(el.querySelector('[data-line="not-published"]')).toBeNull();
 });
@@ -84,7 +93,7 @@ const VENUE = {
   down: null,
   modes: ['one_way'],
   moves: false,
-  marginAsset: 'USDC-PERP',
+  marginAsset: venueSubAccountAssetSchema.parse('USDC-PERP'),
 } as const;
 
 it('the all-venues positions offer no sub-account to open on a venue that refuses sub-accounts, and say so', () => {

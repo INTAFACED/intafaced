@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { ORIGIN, ROOT, signUpInBrowser, STACK_PORTS } from './stack.mjs';
+import { closeSecurity, openSecurity } from './security-room.mjs';
 
 // J-identity-06, in the running app (docs/roadmap/journeys.json): I see where I am signed in and sign out the rest.
 // Tests titled "J-identity-06 #<n>" prove a whole step.
@@ -88,6 +89,7 @@ test(`${J} #1 Security lists one row per device with its last use and no session
     // The second device refreshes its sign-in several times: each boot rotates the refresh token inside the same family.
     for (let i = 0; i < 4; i++) {
       await otherPage.goto('/uc/safe');
+      await openSecurity(otherPage, 'devices');
       await expect(devicesCard(otherPage).card).toBeVisible();
     }
     const rows = await sessionRows(sql, who.email);
@@ -100,6 +102,7 @@ test(`${J} #1 Security lists one row per device with its last use and no session
     ).toBeGreaterThan(1);
 
     await page.goto('/uc/safe');
+    await openSecurity(page, 'devices');
     const { card, rows: shown } = devicesCard(page);
     await expect(shown).toHaveCount(2);
     const mine = shown.filter({ hasText: 'This device' });
@@ -107,7 +110,8 @@ test(`${J} #1 Security lists one row per device with its last use and no session
     await expect(mine).toHaveCount(1);
     await expect(mine).toContainText(`Chrome on ${await ownSystem(page)}`);
     await expect(theirs).toHaveCount(1);
-    for (const row of [mine, theirs]) await expect(row).toContainText(/Last active \d{1,2} [A-Z][a-z]{2}, \d\d:\d\d/);
+    for (const row of [mine, theirs])
+      await expect(row).toContainText(/Last active (?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d\d:\d\d/);
     // No session id or family id anywhere on the card, in its text or its markup.
     const markup = await card.evaluate((node) => node.outerHTML);
     for (const row of rows) {
@@ -130,6 +134,7 @@ test(`${J} #1 Security lists one row per device with its last use and no session
       UPDATE sessions SET created_at = created_at - interval '25 hours', last_used_at = last_used_at - interval '25 hours'
       WHERE family_id = ${otherFamily}`;
     await page.reload();
+    await openSecurity(page, 'devices');
     await expect(shown).toHaveCount(1);
     await expect(shown).toContainText('This device');
     await expect(card).not.toContainText('Firefox on Windows');
@@ -164,6 +169,7 @@ test(`${J} #2 signing out another device ends it at its next refresh while this 
   try {
     const listed = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith('/listSessions'));
     await page.goto('/uc/safe');
+    await openSecurity(page, 'devices');
     const authorization = (await listed).headers().authorization;
     expect(authorization).toMatch(/^Bearer \S+$/);
     const { card, rows } = devicesCard(page);
@@ -195,6 +201,7 @@ test(`${J} #2 signing out another device ends it at its next refresh while this 
 
     // This one keeps working: a reload refreshes its sign-in and Security still answers.
     await page.reload();
+    await openSecurity(page, 'devices');
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText('This device');
     await expect(page.getByText('Sign in to continue')).toHaveCount(0);
@@ -210,7 +217,9 @@ test(`${J} #3 "Sign out everywhere" ends every session, this one included, and t
   const { who, other, otherPage } = await twoDevices(browser, page, 'sc');
   try {
     await page.goto('/uc/safe');
+    await openSecurity(page, 'devices');
     await expect(devicesCard(page).rows).toHaveCount(2);
+    await closeSecurity(page);
     await page.getByRole('button', { name: 'Sign out everywhere', exact: true }).click();
     const review = page.getByRole('dialog');
     await expect(review).toContainText('Sign out everywhere?');

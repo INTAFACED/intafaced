@@ -1,4 +1,4 @@
-import type { KeyRateLimit, KeyUsageOutput, RateLimitReason, RouteCost } from '@intafaced/contracts/api-rate-limits';
+import type { AccountUsageOutput, KeyRateLimit, KeyUsageOutput, RateLimitReason, RouteCost } from '@intafaced/contracts/api-rate-limits';
 import { routeCostSchema } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
 
@@ -7,8 +7,8 @@ export function parseRouteCosts(raw: string | undefined): readonly RouteCost[] {
   if (!text) return [];
   try {
     return z.array(routeCostSchema).min(1).parse(JSON.parse(text));
-  } catch {
-    throw new Error('EDGE_RATE_ROUTE_COSTS must be a JSON list of {"route":"METHOD /path","cost":n} (n a whole number above 0)');
+  } catch (cause) {
+    throw new Error('EDGE_RATE_ROUTE_COSTS must be a JSON list of {"route":"METHOD /path","cost":n} (n a whole number above 0)', { cause });
   }
 }
 
@@ -67,7 +67,11 @@ interface UserBucket {
   at: number;
   burst: number;
   refillPerMinute: number;
+  day: string;
+  calls: number;
 }
+
+const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 export class KeyBuckets {
   private readonly buckets = new Map<string, Bucket>();
@@ -99,9 +103,21 @@ export class KeyBuckets {
     const userKey = `${userId}:${limit.tier === 'sandbox' ? 'sandbox' : 'live'}`;
     let user = this.users.get(userKey);
     if (!user) {
-      user = { tokens: limit.user.burst, at: now, burst: limit.user.burst, refillPerMinute: limit.user.refillPerMinute };
+      user = {
+        tokens: limit.user.burst,
+        at: now,
+        burst: limit.user.burst,
+        refillPerMinute: limit.user.refillPerMinute,
+        day: dayOf(now),
+        calls: 0,
+      };
       this.users.set(userKey, user);
     }
+    if (user.day !== dayOf(now)) {
+      user.day = dayOf(now);
+      user.calls = 0;
+    }
+    user.calls += 1;
     const userPerMs = limit.user.refillPerMinute / 60_000;
     user.tokens = Math.min(limit.user.burst, user.tokens + Math.max(0, now - user.at) * userPerMs);
     user.at = Math.max(user.at, now);
@@ -160,6 +176,23 @@ export class KeyBuckets {
     };
   }
 
+  accountUsage(userId: string, now: number): AccountUsageOutput {
+    const asOf = new Date(now).toISOString();
+    const user = this.users.get(`${userId}:live`);
+    if (!user) return { state: 'none', asOf };
+    const tokens = Math.min(user.burst, user.tokens + Math.max(0, now - user.at) * (user.refillPerMinute / 60_000));
+    const day = dayOf(now);
+    return {
+      state: 'counted',
+      asOf,
+      day,
+      callsToday: user.day === day ? user.calls : 0,
+      remaining: Math.floor(tokens + 1e-9),
+      burst: user.burst,
+      refillPerMinute: user.refillPerMinute,
+    };
+  }
+
   prune(now: number): void {
     for (const [kid, bucket] of this.buckets) {
       const full = bucket.tokens + Math.max(0, now - bucket.at) * (bucket.refillPerMinute / 60_000) >= bucket.burst;
@@ -167,7 +200,7 @@ export class KeyBuckets {
     }
     for (const [key, user] of this.users) {
       const full = user.tokens + Math.max(0, now - user.at) * (user.refillPerMinute / 60_000) >= user.burst;
-      if (now - user.at > 3_600_000 && full) this.users.delete(key);
+      if (now - user.at > 3_600_000 && full && user.day !== dayOf(now)) this.users.delete(key);
     }
   }
 }

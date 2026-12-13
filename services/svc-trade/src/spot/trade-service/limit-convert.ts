@@ -18,6 +18,7 @@ import { TradeError, type TradeErrorCode } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import type { FirmConvertQuote } from '../../convert/quote.js';
 import { dbNowText } from './holds.js';
+import { offEngineReleaseCall } from './hold-release.js';
 
 export type LimitConvertStatus = 'placing' | 'waiting' | 'triggered' | 'filled' | 'cancelling' | 'cancelled' | 'ended';
 
@@ -115,7 +116,7 @@ function holdCall(row: Row): PostRecipeCall {
 }
 
 function releaseCall(row: Row): PostRecipeCall {
-  return { recipe: 'orderHoldRelease', input: { ...holdOf(row), sequence: 0 } };
+  return offEngineReleaseCall(holdOf(row));
 }
 
 function holdOf(row: Row) {

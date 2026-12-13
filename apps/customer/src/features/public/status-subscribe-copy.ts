@@ -1,8 +1,13 @@
 import { defineCopy } from '../../shared/i18n';
 
 export const statusSubscribeCopy = defineCopy('public-status-subscribe', {
-  title: 'Get status updates',
-  lead: 'We email you when a published incident or maintenance notice concerns what you chose. You confirm by a link first; nothing else is sent before that.',
+  title: 'Get status emails',
+  hint: 'We send one confirmation first, nothing before you confirm.',
+  placeholder: 'you@example.com',
+  chipAll: 'All components',
+  chipPick: 'Pick some',
+  which: 'Which components',
+  otherChannels: 'Text messages and app notifications',
   email: 'Email address',
   allComponents: 'Everything, including notices that name no component',
   pickComponents: 'Only these components',

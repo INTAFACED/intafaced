@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { privateKeyToAccount } from 'viem/accounts';
 import { abs, add, compare, div, formatAmount, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  withdrawalAssetOf,
   VenueRefusalError,
   venueClientOrderId,
   type PlaceUserOrderIntent,
@@ -235,10 +236,10 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     out(`setup: ${line}`);
   };
 
-  const until = async <T>(read: () => Promise<T>, done: (v: T) => boolean): Promise<T> => {
+  const until = async <T>(read: () => Promise<T>, done: (v: T) => boolean, tries = 8, everyMs = 500): Promise<T> => {
     let v = await read();
-    for (let i = 0; i < 8 && !done(v); i += 1) {
-      await sleep(500);
+    for (let i = 0; i < tries && !done(v); i += 1) {
+      await sleep(everyMs);
       v = await read();
     }
     return v;
@@ -1355,7 +1356,7 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     );
 
     if (perpOpened) await closePerp();
-    await step(J1, 12, 'withdraws USDC from the venue to the wallet: the wallet signs; pending, with its fee', 'withdraw', async (s) => {
+    await step(J1, 12, 'withdraws USDC from the venue to the wallet: the wallet signs; paid out, with its fee', 'withdraw', async (s) => {
       let before = await balancesOf(trader);
       const free = bal(before, PERP_COLLATERAL_ASSET).free;
       if (compare(free, withdrawAmount) < 0) {
@@ -1364,7 +1365,7 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       }
       const { prepared, outcome } = await act(trader, {
         kind: 'withdraw',
-        asset: PERP_COLLATERAL_ASSET,
+        asset: withdrawalAssetOf({}, PERP_COLLATERAL_ASSET),
         amount: withdrawAmount,
         destination: trader.address,
         withdrawalKey: key('withdraw-12'),
@@ -1374,23 +1375,31 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       const record = await until(
         () => venue.withdrawal(trader.account, prepared.nonce),
         (r) => r.value !== null,
+        60,
+        10_000,
       );
       const w = record.value;
       s.ev('withdrawal', w);
       s.check(
-        'pending, with its fee',
-        w !== null && w.status === 'pending' && w.fee.known && w.amount === withdrawAmount && w.destination === trader.address,
+        'paid out, with its fee',
+        w !== null &&
+          w.status === 'done' &&
+          w.txHash !== undefined &&
+          w.networkFee.known &&
+          w.amount === withdrawAmount &&
+          w.destination === trader.address,
         w
-          ? `nonce ${w.nonce}, ${fmt(w.amount)} ${w.asset} to ${w.destination}, ${w.status}, fee ${w.fee.known ? fmt(w.fee.value) : 'not known'} (as of ${record.asOf.toISOString()})`
+          ? `nonce ${w.nonce}, ${fmt(w.amount)} ${w.asset} to ${w.destination}, ${w.status} in ${w.txHash ?? 'no transaction'}, fee ${w.networkFee.known ? fmt(w.networkFee.value) : 'not known'} (as of ${record.asOf.toISOString()})`
           : 'no record',
       );
       const after = await balancesOf(trader);
       const dFree = sub(bal(before, PERP_COLLATERAL_ASSET).free, bal(after, PERP_COLLATERAL_ASSET).free);
       s.check('free balance fell by it', compare(dFree, withdrawAmount) >= 0, `${PERP_COLLATERAL_ASSET} free -${fmt(dFree)}`);
-      s.skip('done', "the bridge settles the withdrawal on its own chain; the venue's record shows the debit, not the payout");
       s.skip('refused without step-up', "the app's own refusal, before the wallet is asked");
       s.summary(
-        w ? `nonce ${w.nonce}, ${fmt(w.amount)} ${w.asset}, ${w.status}, fee ${w.fee.known ? fmt(w.fee.value) : 'not known'}` : 'no record',
+        w
+          ? `nonce ${w.nonce}, ${fmt(w.amount)} ${w.asset}, ${w.status}, fee ${w.networkFee.known ? fmt(w.networkFee.value) : 'not known'}`
+          : 'no record',
       );
     });
 

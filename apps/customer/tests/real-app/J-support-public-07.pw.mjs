@@ -3,7 +3,7 @@ import { test, expect } from './journey.mjs';
 import { draftNotice, publishNotice, publishedNotices } from './notices.mjs';
 import { createHash } from 'node:crypto';
 import { statusChallengeMet, statusChallengeText } from '@intafaced/contracts/status-subscriptions';
-import { configureStatusPage, failingNonce, findSubscriber, recordReading, statusDefinition } from './status-page.mjs';
+import { configureStatusPage, failingNonce, findSubscriber, recordReading, statusDefinition, uptimeCell } from './status-page.mjs';
 import { ORIGIN, restartWith, restartWithSetting, statusMail } from './stack.mjs';
 
 // J-support-public-07, in the running app (docs/roadmap/journeys.json): a signed-out visitor checks /status and sees
@@ -68,15 +68,24 @@ async function publicMutate(procedure, input) {
 
 const component = (page, id) => page.locator(`[data-testid="status-component-${id}"]`);
 
+/** A component's row opens its details one tap away (the drawn row shows its state alone). */
+async function details(main, id) {
+  const row = main.getByTestId(`status-component-${id}`);
+  await row.getByRole('button', { name: /^Details of / }).click();
+  return row.getByRole('dialog');
+}
+const closeDetails = (sheet) => sheet.getByRole('button', { name: 'Close', exact: true }).click();
+
 test(`${J} #1 /status with no components defined: "No components are set", no banner, signed out`, async ({ browser }) => {
   await configureStatusPage({ components: [] });
   const page = await visitor(browser);
   await page.goto('/status');
   const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Platform status', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1, name: 'Status', exact: true })).toBeVisible();
   await expect(main.getByTestId('status-components-none')).toContainText('No components are set');
   await expect(main.getByTestId('status-overall')).toHaveCount(0);
   await expect(main.getByText(/operational/i)).toHaveCount(0);
+  await expect(main.getByText('Everything is working', { exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/\/status$/);
   await page.context().close();
 });
@@ -103,29 +112,39 @@ test(`${J} #2 /status with components: each shows its state, no reading and a st
   await page.goto('/status');
   const main = page.locator('main');
   await expect(component(main, 'trading')).toHaveAttribute('data-state', 'operational');
-  await expect(component(main, 'trading')).toContainText('Operational');
-  await expect(component(main, 'trading')).toContainText('Reading from TEST probe');
+  await expect(component(main, 'trading')).toContainText('Working');
+  let sheet = await details(main, 'trading');
+  await expect(sheet).toContainText('Reading from TEST probe');
+  await closeDetails(sheet);
   await expect(component(main, 'wallets')).toHaveAttribute('data-state', 'no_data');
   await expect(component(main, 'wallets')).toContainText('No data');
-  await expect(component(main, 'wallets')).toContainText('No reading has been recorded.');
+  sheet = await details(main, 'wallets');
+  await expect(sheet).toContainText('No reading has been recorded.');
+  await closeDetails(sheet);
   await expect(component(main, 'card-network')).toHaveAttribute('data-state', 'no_data');
-  await expect(component(main, 'card-network')).toContainText('The last reading is older than the staleness window.');
-  await expect(component(main, 'card-network')).toContainText('Outside dependency: TEST card scheme status page');
+  sheet = await details(main, 'card-network');
+  await expect(sheet).toContainText('The last reading is older than the staleness window.');
+  await expect(sheet).toContainText('Outside dependency: TEST card scheme status page');
+  await closeDetails(sheet);
   await expect(main.getByTestId('status-overall')).toHaveAttribute('data-state', 'no_data');
   await expect(main.getByTestId('status-overall')).toContainText('Not every component has a current reading');
-  await expect(main.getByText('All components report operational')).toHaveCount(0);
+  await expect(main.getByText('Everything is working', { exact: true })).toHaveCount(0);
   await page.context().close();
 });
 
 test(`${J} #3 the uptime strip of a component with no samples is empty and shows no percentage`, async ({ browser }) => {
+  // A reading of its own, so the strip below has one sample whose day this step knows.
+  const observedAt = new Date().toISOString();
+  await recordReading({ componentId: 'trading', state: 'operational', observedAt, source: 'TEST probe' });
   const page = await visitor(browser);
   await page.goto('/status');
   const main = page.locator('main');
   const strip = main.getByTestId('status-uptime-wallets');
   await expect(strip.locator('li')).toHaveCount(TEST_VALUES.uptimeDays);
   await expect(strip.locator('li[data-state="empty"]')).toHaveCount(TEST_VALUES.uptimeDays);
-  // The strip of the component with a reading today is not empty, so the empty one above is the absence of samples.
-  await expect(main.getByTestId('status-uptime-trading').locator('li').last()).toHaveAttribute('data-state', 'operational');
+  // The strip of the component with a reading is not empty on that reading's day, so the empty one above is the absence
+  // of samples. The day is the reading's own UTC day, not the strip's last cell: across midnight UTC they differ.
+  await expect(main.getByTestId('status-uptime-trading').locator(uptimeCell(observedAt))).toHaveAttribute('data-state', 'operational');
   await expect(main.getByTestId('status-components')).not.toContainText('%');
   await page.context().close();
 });
@@ -153,7 +172,9 @@ test(`${J} #4 an active incident shows its update timeline and sets the affected
   await expect(card).toContainText('Open');
   await expect(card).toContainText('Affects: Trading');
   await expect(component(main, 'trading')).toHaveAttribute('data-state', 'partial_outage');
-  await expect(component(main, 'trading')).toContainText('From a published incident');
+  const incidentSheet = await details(main, 'trading');
+  await expect(incidentSheet).toContainText('From a published incident');
+  await closeDetails(incidentSheet);
 
   await publishNotice(
     await draftNotice({
@@ -203,7 +224,7 @@ test(`${J} #5 /notice lists published notices with their kind and category, and 
     const page = await visitor(browser);
     await page.goto('/notice');
     const main = page.locator('main');
-    await expect(main.getByRole('heading', { level: 1, name: 'Notices' })).toBeVisible();
+    await expect(main.getByRole('heading', { level: 2, name: 'Notices' })).toBeVisible();
     const none = main.getByRole('status').filter({ has: page.getByRole('heading', { name: 'No public notices are published' }) });
     await expect(none.getByRole('heading', { name: 'No public notices are published' })).toBeVisible();
     await expect(none).toContainText('None is published right now.');
@@ -331,13 +352,15 @@ test(`${J} #6 subscribe to status updates by email: proof of work in the browser
   const page = await visitor(browser);
   await page.goto('/status');
   const form = page.getByTestId('status-subscribe');
-  await expect(form.getByRole('heading', { name: 'Get status updates' })).toBeVisible();
+  await expect(form.getByRole('heading', { name: 'Get status emails' })).toBeVisible();
+  // Text messages and app notifications sit one tap away under the drawn form.
+  await form.getByText('Text messages and app notifications', { exact: true }).click();
   await expect(form.getByTestId('status-subscribe-channels')).toContainText('Text messages: not offered in this build.');
   await expect(form.getByTestId('status-subscribe-email-off')).toHaveCount(0);
   await expect(form.getByTestId('status-subscribe-channels')).toContainText('vendor.sms');
   await expect(form.getByTestId('status-subscribe-channels')).toContainText('vendor.push');
   await form.getByLabel('Email address').fill(SUBSCRIBER);
-  await form.getByLabel('Only these components').check();
+  await form.getByRole('button', { name: 'Pick some', exact: true }).click();
   await form.getByLabel('Trading').check();
   await form.getByRole('button', { name: 'Subscribe' }).click();
   await expect(form.getByTestId('status-subscribe-sent')).toContainText('Check your inbox');
@@ -398,6 +421,7 @@ test(`${J} #6 subscribe to status updates by email: proof of work in the browser
     const emailOff = offForm.getByTestId('status-subscribe-email-off');
     await expect(emailOff).toContainText('Email updates need an email sender. It is switched off in this build.');
     await expect(emailOff).toContainText('vendor.email');
+    await offForm.getByText('Text messages and app notifications', { exact: true }).click();
     const channels = offForm.getByTestId('status-subscribe-channels');
     await expect(channels).toContainText('vendor.sms');
     await expect(channels).toContainText('vendor.push');
@@ -422,8 +446,8 @@ test(`${J} #7 confirm by the emailed link, twice is one subscriber; choose compo
   const page = await visitor(browser);
   await page.goto(link);
   // Opening the link changes nothing until Confirm is pressed.
-  // The link opens Platform status in place, at its part (beta blueprint fold, issue 15059).
-  await expect(page.getByRole('heading', { level: 1, name: 'Platform status', exact: true })).toBeVisible();
+  // The link opens Status in place, at its part (beta blueprint fold, issue 15059).
+  await expect(page.getByRole('heading', { level: 1, name: 'Status', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Confirm status updates', exact: true })).toBeFocused();
   expect((await findSubscriber(SUBSCRIBER)).state).toBe('unconfirmed');
   await expect(page).toHaveURL(/\/status\/confirm$/);
@@ -559,6 +583,8 @@ test(`${J} #9 copy the badge snippet for a component: operational with a cache t
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
   const page = await context.newPage();
   await page.goto('/status');
+  // The badge is the hero's Badge action, a sheet.
+  await page.getByRole('button', { name: 'Badge', exact: true }).click();
   const share = page.getByTestId('status-share');
   await expect(share.getByRole('heading', { name: 'Share this status' })).toBeVisible();
   await share.getByLabel('Show').selectOption('trading');
@@ -571,10 +597,22 @@ test(`${J} #9 copy the badge snippet for a component: operational with a cache t
   await expect(share.getByTestId('status-share-image')).toHaveJSProperty('complete', true);
   expect(await share.getByTestId('status-share-image').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
 
-  const fresh = await fetch(image);
+  // The image route answers from a page read up to 5 seconds old (svc-notify index.ts badgeRead, 5_000 ms), so a read
+  // from just before the reading above may still be served: the badge says operational once that read has expired.
+  let fresh;
+  let svg;
+  await expect
+    .poll(
+      async () => {
+        fresh = await fetch(image);
+        svg = await fresh.text();
+        return svg.match(/<title>[^<]*<\/title>/)?.[0];
+      },
+      { timeout: 10_000 },
+    )
+    .toBe('<title>Trading: operational</title>');
   expect(fresh.status).toBe(200);
   expect(fresh.headers.get('content-type')).toContain('image/svg+xml');
-  const svg = await fresh.text();
   expect(svg).toContain('<title>Trading: operational</title>');
   expect(svg).not.toMatch(/<script|<foreignObject/i);
   const json = await (

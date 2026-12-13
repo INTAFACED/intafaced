@@ -2,6 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { venueSubAccountAssetSchema } from '@intafaced/contracts/trade-venue-door';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,10 +27,6 @@ vi.mock('../../protocol', async (original) => ({
   ...(await original<object>()),
   usePolled: (_load: unknown, key: string) => readOf(key),
 }));
-vi.mock('../venue/venue-words', async (original) => ({
-  ...(await original<object>()),
-  useVenueApi: () => ({}),
-}));
 
 const { SubAccounts } = await import('./AllVenuesPositions');
 
@@ -47,7 +45,7 @@ const VENUE = {
   down: null,
   modes: ['one_way'],
   moves: false,
-  marginAsset: 'USDC-PERP',
+  marginAsset: venueSubAccountAssetSchema.parse('USDC-PERP'),
 } as const;
 
 function draw(run: Parameters<typeof SubAccounts>[0]['run']): HTMLElement {
@@ -56,7 +54,9 @@ function draw(run: Parameters<typeof SubAccounts>[0]['run']): HTMLElement {
   root = createRoot(host);
   act(() =>
     root!.render(
-      <SubAccounts owner="0xowner" venue={VENUE} mainRows={[]} marketOf={() => null as never} run={run} onDone={() => undefined} />,
+      <TestVenueProvider api={{}}>
+        <SubAccounts owner="0xowner" venue={VENUE} mainRows={[]} marketOf={() => null as never} run={run} onDone={() => undefined} />
+      </TestVenueProvider>,
     ),
   );
   return host;

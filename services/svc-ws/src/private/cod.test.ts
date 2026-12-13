@@ -125,7 +125,7 @@ describe('CodController', () => {
     );
     nowMs = 6_000;
     scheduled[0]!.fn();
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise<void>((r) => setImmediate(r));
 
     expect(first).toEqual([]);
     expect(second.map((frame) => JSON.parse(frame) as { type: string; userId: string })).toEqual([

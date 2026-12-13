@@ -19,7 +19,9 @@ import { supportRefusal } from './record-refusal.js';
 import { KbCategoryUnknownError, type KbCategoryRow, type KbLibraryBook, type KbSectionRow } from './kb-library.js';
 import { namesVendor } from './kb-catalog.js';
 import { assertListKbLimit, kbViewerOf, requireSupportOps, type SupportService } from './support-service.js';
+import { SUPPORT_KB_POPULAR } from '@intafaced/contracts/support-customer-procedures';
 import { SUPPORT_KB_SECTION } from '@intafaced/contracts/support-kb-section-procedures';
+import { SUPPORT_KB_NEEDS_SIGN_IN, SUPPORT_KB_TOPIC } from '@intafaced/contracts/support-kb-browse-procedures';
 
 type Gate = (principal: Pick<Principal, 'scopes'> | null | undefined) => Promise<void>;
 
@@ -37,9 +39,46 @@ function refuseName(name: string): void {
 
 const byTitle = (a: SupportKbArticle, b: SupportKbArticle) => (a.title ?? a.id).localeCompare(b.title ?? b.id) || a.id.localeCompare(b.id);
 
+function mostUsedThenOneATopic({
+  articles,
+  categories,
+  sections,
+  uses,
+}: {
+  articles: readonly SupportKbArticle[];
+  categories: readonly KbCategoryRow[];
+  sections: readonly KbSectionRow[];
+  uses: ReadonlyMap<string, number>;
+}): SupportKbArticle[] {
+  const open = categories.filter((category) => !category.retired);
+  const shelves = open.map((category) =>
+    sections
+      .filter((section) => section.categoryId === category.id && !section.retired)
+      .flatMap((section) => articles.filter((article) => article.sectionId === section.id).sort(byTitle)),
+  );
+  const filed = new Set(shelves.flat().map((article) => article.id));
+  const turns = Array.from({ length: Math.max(0, ...shelves.map((shelf) => shelf.length)) }, (_, turn) =>
+    shelves.flatMap((shelf) => shelf.slice(turn, turn + 1)),
+  ).flat();
+  const unfiled = articles.filter((article) => !filed.has(article.id)).sort(byTitle);
+  return [...turns, ...unfiled]
+    .map((article, place) => ({ article, place, uses: uses.get(article.id) ?? 0 }))
+    .sort((a, b) => b.uses - a.uses || a.place - b.place)
+    .map((row) => row.article);
+}
+
+const inlineSchema1 = z.object({ id: z.string(), name: z.string(), position: z.number().int(), retired: z.boolean() });
+const inlineSchema2 = z.object({
+  id: z.string(),
+  categoryId: z.string(),
+  name: z.string(),
+  position: z.number().int(),
+  retired: z.boolean(),
+});
+
 export function kbLibraryProcedures(
   book: KbLibraryBook,
-  support: Pick<SupportService, 'listKbVisible' | 'publishKbText'>,
+  support: Pick<SupportService, 'listKbVisible' | 'listKbUse' | 'publishKbText' | 'kbNeedsSignIn'>,
   helpCentreOpen: Gate,
   mapError: (err: unknown) => never,
 ) {
@@ -102,9 +141,61 @@ export function kbLibraryProcedures(
       supportRefusal,
     ),
 
+    kbPopular: mountRecord(
+      SUPPORT_KB_POPULAR,
+      async ({ ctx, input }) => {
+        await helpCentreOpen(ctx.principal);
+        const [categories, sections, articles, used] = await Promise.all([
+          book.categories(),
+          book.sections(),
+          support.listKbVisible(kbViewerOf(ctx.principal)),
+          support.listKbUse(),
+        ]);
+        return mostUsedThenOneATopic({ articles, categories, sections, uses: new Map(used.map((row) => [row.articleId, row.uses])) }).slice(
+          0,
+          input.limit,
+        );
+      },
+      supportRefusal,
+    ),
+
+    kbTopic: mountRecord(
+      SUPPORT_KB_TOPIC,
+      async ({ ctx, input }) => {
+        await helpCentreOpen(ctx.principal);
+        const [categories, sections, visible] = await Promise.all([
+          book.categories(),
+          book.sections(),
+          support.listKbVisible(kbViewerOf(ctx.principal)),
+        ]);
+        const open = sections.filter((section) => !section.retired);
+        const filedIn = open.find((section) => section.id === visible.find((article) => article.id === input.id)?.sectionId);
+        const topic = categories.find((category) => category.id === filedIn?.categoryId && !category.retired);
+        if (!topic) return null;
+        const articles = open
+          .filter((section) => section.categoryId === topic.id)
+          .flatMap((section) => visible.filter((article) => article.sectionId === section.id).sort(byTitle));
+        return {
+          topic: { id: topic.id, name: topic.name },
+          count: articles.length,
+          articles: articles.filter((article) => article.id !== input.id).slice(0, input.limit),
+        };
+      },
+      supportRefusal,
+    ),
+
+    kbNeedsSignIn: mountRecord(
+      SUPPORT_KB_NEEDS_SIGN_IN,
+      async ({ ctx, input }) => {
+        await helpCentreOpen(ctx.principal);
+        return { signIn: await support.kbNeedsSignIn(input.id, kbViewerOf(ctx.principal)) };
+      },
+      supportRefusal,
+    ),
+
     kbSaveCategory: scopedProcedure('support:ops')
       .input(supportKbSaveCategoryInputSchema)
-      .output(z.object({ id: z.string(), name: z.string(), position: z.number().int(), retired: z.boolean() }))
+      .output(inlineSchema1)
       .mutation(async ({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
         refuseName(input.name);
@@ -116,7 +207,7 @@ export function kbLibraryProcedures(
 
     kbSaveSection: scopedProcedure('support:ops')
       .input(supportKbSaveSectionInputSchema)
-      .output(z.object({ id: z.string(), categoryId: z.string(), name: z.string(), position: z.number().int(), retired: z.boolean() }))
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
         refuseName(input.name);

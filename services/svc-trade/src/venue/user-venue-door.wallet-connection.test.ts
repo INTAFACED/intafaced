@@ -1,5 +1,6 @@
+import { withdrawalAssetOf } from '@intafaced/venue-contracts';
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -16,6 +17,14 @@ import { InMemoryEngineProtectionStore } from './protection-store.js';
 import { VenueProtections } from './protections.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-111111112624';
@@ -27,7 +36,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const neverConnectedKey = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet #12624 never connected')));
@@ -113,7 +122,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
       store,
       stepUp: noStepUp,
       builder: { address: '0x00000000000000000000000000000000000000b3', feeBps: a('1') },
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'ETH-PERP'])),
       ordersPageMax: 50,
       slippageCapBps: 50,
@@ -301,7 +310,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
       closeSlippageBps: 1000,
       liveTier: async () => 'basic',
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
 
     sim.setMark('ETH-PERP', a('3000'));
@@ -406,7 +415,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
       store,
       stepUp: { require: async () => ((stepUps += 1), { stepUpEventId: 'step-1', consumedAt: null, replayed: false }) },
       builder: null,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,
@@ -416,7 +425,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
 
     const mkWithdraw = (suffix: string, dest = destination) => ({
       kind: 'withdraw' as const,
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: dest,
       withdrawalKey: `withdraw:${LIVE}:12774:${suffix}`,

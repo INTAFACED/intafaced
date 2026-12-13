@@ -107,6 +107,10 @@ function span(seqs: readonly number[]): { firstSequence: number | null; lastSequ
 
 const levels = (side: readonly VenueTapeLevel[]): [string, string][] => side.map((l) => [formatAmount(l.price), formatAmount(l.amount)]);
 
+const inlineSchema1 = z.object({ trade_id: z.string() }).array();
+const inlineSchema2 = z.object({ sequence: pgBigint }).array();
+const inlineSchema3 = z.object({ sequence: pgBigint }).array();
+
 export class SqlVenueHistory {
   constructor(
     private readonly sql: Sql,
@@ -124,9 +128,7 @@ export class SqlVenueHistory {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`trade.history_venue_prints:${venueId}:${symbol}`}))`;
       const ids = [...new Set(read.prints.map((p) => p.tradeId))];
       const kept = new Set(
-        z
-          .object({ trade_id: z.string() })
-          .array()
+        inlineSchema1
           .parse(
             await tx`
               SELECT trade_id FROM trade.history_venue_prints
@@ -135,32 +137,26 @@ export class SqlVenueHistory {
           )
           .map((r) => r.trade_id),
       );
-      const [last] = z
-        .object({ sequence: pgBigint })
-        .array()
-        .parse(
-          await tx`
+      const [last] = inlineSchema2.parse(
+        await tx`
             SELECT sequence FROM trade.history_venue_prints
              WHERE venue_id = ${venueId} AND symbol = ${symbol}
              ORDER BY sequence DESC
              LIMIT 1
           `,
-        );
+      );
       const { fresh, broken } = newPrintsOf(read.prints, kept, last !== undefined);
       if (fresh.length === 0) return { kept: 0, broken: false };
       let first: number | null = null;
       for (const p of fresh) {
-        const [row] = z
-          .object({ sequence: pgBigint })
-          .array()
-          .parse(
-            await tx`
+        const [row] = inlineSchema3.parse(
+          await tx`
               INSERT INTO trade.history_venue_prints (venue_id, symbol, trade_id, price, qty, taker_side, traded_at, read_at)
               VALUES (${venueId}, ${symbol}, ${p.tradeId}, ${formatAmount(p.price)}::numeric, ${formatAmount(p.amount)}::numeric,
                       ${p.takerSide}, ${p.tradedAt}, ${readAt})
               RETURNING sequence
             `,
-          );
+        );
         if (first === null && row) first = row.sequence;
       }
       const day = utcDayOf(readAt);

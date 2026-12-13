@@ -40,8 +40,8 @@ function createTradeBookSnapshotFn(options: TradeBookSnapshotOptions): OmsSnapsh
     let response: Response;
     try {
       response = await fetchImpl(url, { method: 'GET', headers: { accept: 'application/json' } });
-    } catch {
-      throw new Error('trade orderbook unreachable');
+    } catch (cause) {
+      throw new Error('trade orderbook unreachable', { cause });
     }
     if (!response.ok) throw new Error('trade orderbook unreachable');
     const body: unknown = await response.json().catch(() => null);

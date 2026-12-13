@@ -1,14 +1,11 @@
 import { renderToString } from 'react-dom/server';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
+import { dayDate } from '../../../../shared/time';
 import { LayoutDashboardView, RecentPaymentsView } from './DashboardHome';
 import { usagePercent } from './TierUsage';
 import { type Snapshot } from '../schemas';
 import type { DashboardData } from './Dashboard';
 import { withMoneyAccess } from '../access/money-test-kit';
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const snapshot: Snapshot = {
   merchantId: 'TEST',
   window: { kind: 'preset', preset: 'rolling_30d' },
@@ -66,7 +63,7 @@ describe('portal overview', () => {
     expect(out).toContain('href="/pay/links/new"');
   });
   it('names the UTC day beside the Today tiles', () => {
-    expect(view()).toContain('Today (UTC): Oct 16, 2026');
+    expect(view()).toContain(`Today (UTC): ${dayDate('2026-10-16', 'UTC')}`);
   });
   it('gives every tile its period and the filter of the list it opens', () => {
     const out = view();

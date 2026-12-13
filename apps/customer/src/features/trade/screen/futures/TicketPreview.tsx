@@ -5,6 +5,7 @@ import { useVenueBest } from '../../venue/live-reads';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { displayAmount } from '../../../../shared/money';
 import { ticketSummary } from './ticket-summary';
+import { feeRows } from './ticket-fee-rows';
 import { bpsToPercent } from './venue-risk-logic';
 import { futuresVenueCopy } from './venue-copy';
 import { ticketPreviewCopy } from './ticket-preview-copy';
@@ -140,10 +141,7 @@ export function TicketPreview({
               label: summary?.leverage ? t('Margin at', { times: summary.leverage }) : t('Margin'),
               value: quoted(summary?.margin ?? null),
             },
-            {
-              label: summary?.feeRole === 'taker' && summary.fee !== null ? t('Opening fee taker') : t('Opening fee'),
-              value: quoted(summary?.fee ?? null),
-            },
+            ...feeRows(summary, t, market.quoteAsset, p('At review')),
             {
               label: t('Liquidation price'),
               value:

@@ -6,6 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock('../trade', () => ({ useVenueMode: () => ({ mode: 'off' }) }));
+vi.mock('../notifications', async () => {
+  const { Panel } = await import('@intafaced/ui/app');
+  return { SettingsWays: ({ title }: { title: string }) => <Panel title={title} /> };
+});
 
 import { View } from './View';
 
@@ -23,35 +27,46 @@ afterEach(() => {
 });
 
 describe('Settings (/view)', () => {
-  // Catches: /view falling back to the old kit's settings template; the journeys read its words, which both looks carry, not the app scope.
-  it('is drawn in the app system: Display as its head, Default view as pressed buttons, and its choices as native controls by their labels', () => {
+  // Catches: /view drifting from the drawn Settings screen: its head, its panels in order, its choices as native controls a
+  // test finds by their labels, the dark-only theme, and Quick sizes one tap away in its sheet.
+  it('is the drawn screen: Settings as its head, the drawn panels, each choice a native control by its label, and dark only', () => {
     act(() => root.render(<View />));
     const scope = host.querySelector('[data-system="app"]');
-    expect(scope?.querySelector('h1')?.textContent).toBe('Display');
+    expect(scope?.querySelector('h1')?.textContent).toBe('Settings');
     expect([...(scope?.querySelectorAll('section.app-panel h2') ?? [])].map((h) => h.textContent)).toEqual([
       'General',
       'Appearance',
       'Money',
       'Charts and trading',
-      'Trading',
+      'Notifications',
     ]);
-    const mode = scope?.querySelector('[role="group"][aria-label="Default view"]');
-    const pressed = () => [...(mode?.querySelectorAll('button') ?? [])].map((b) => [b.textContent, b.getAttribute('aria-pressed')]);
-    expect(pressed()).toEqual([
-      ['Simple', 'true'],
-      ['Pro', 'false'],
+    expect(scope?.querySelector('[role="group"][aria-label="Default view"]')).toBeNull();
+    const named = (name: string) =>
+      [...(scope?.querySelectorAll('[aria-labelledby]') ?? [])].find(
+        (control) => scope?.querySelector('#' + CSS.escape(control.getAttribute('aria-labelledby') ?? ''))?.textContent === name,
+      );
+    for (const name of ['Display currency', 'Time zone', 'Language', 'Up colour']) expect(named(name)?.tagName, name).toBe('SELECT');
+    for (const name of ['Hide balance values', 'Show working orders', 'Show old fills', 'Ask me to confirm before cancelling'])
+      expect((named(name) as HTMLInputElement | undefined)?.type, name).toBe('checkbox');
+    const theme = scope?.querySelector('[role="group"][aria-label="Theme"]');
+    expect([...(theme?.querySelectorAll('button') ?? [])].map((b) => [b.textContent, b.disabled])).toEqual([
+      ['Dark', false],
+      ['Light', true],
+      ['Match device', true],
     ]);
-    act(() => mode?.querySelectorAll('button')[1]?.click());
-    expect(pressed()).toEqual([
-      ['Simple', 'false'],
-      ['Pro', 'true'],
-    ]);
-    const labelled = (name: string) => [...(scope?.querySelectorAll('label') ?? [])].find((label) => label.textContent?.trim() === name);
-    for (const name of ['Display currency', 'Time zone', 'Language', 'Up colour', 'Quick sizes']) {
-      const label = labelled(name);
-      const control = label?.htmlFor ? scope?.querySelector('#' + CSS.escape(label.htmlFor)) : null;
-      expect(control?.tagName, name).toMatch(/^(SELECT|INPUT)$/);
-    }
-    expect(labelled('Hide balance values')?.querySelector('input[type="checkbox"]')).not.toBeNull();
+    // Catches: "Ask me to confirm before sending" drawn as a greyed dead switch: it is the drawn on switch, and pressing it
+    // keeps it on and says why.
+    const send = named('Ask me to confirm before sending') as HTMLInputElement | undefined;
+    expect([send?.type, send?.checked, send?.disabled]).toEqual(['checkbox', true, false]);
+    act(() => send?.click());
+    expect(send?.checked).toBe(true);
+    expect(scope?.querySelector('[data-testid="view-confirm-send-stays"]')?.textContent).toContain('Always on.');
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    const quickRow = scope?.querySelector<HTMLButtonElement>('[data-testid="view-quick-sizes-row"]');
+    expect(quickRow).toBeTruthy();
+    act(() => quickRow?.click());
+    const sheet = host.querySelector('[role="dialog"]');
+    expect(sheet?.querySelector('label')?.textContent).toContain('Quick sizes');
+    expect([...(sheet?.querySelectorAll('button') ?? [])].some((b) => b.textContent === 'Save quick sizes')).toBe(true);
   });
 });

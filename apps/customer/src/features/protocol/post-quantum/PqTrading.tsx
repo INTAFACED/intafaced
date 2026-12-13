@@ -1,8 +1,7 @@
-import { localeDateTime } from '@intafaced/i18n/display';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { privateKeyToAccount } from 'viem/accounts';
-import { Lines, Panel, PanelKeys, PLine, Skel, StatusWord, TextField } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import { Lines, PanelKeys, PLine, Skel, StatusWord, TextField, Sheet } from '@intafaced/ui/app';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import { tradingMarketsSchema } from '@intafaced/contracts/protocol-trading-session';
 import { leaveTo, navigate } from '../../../app/location';
@@ -15,9 +14,10 @@ import { canonicalAmount } from '../venue-wallet/venue-account-api';
 import { approvalFrom, approvalLink, signedBack } from './pq-approval';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
-import { Addr, PressKey, Unread } from './pq-parts';
+import { Addr, PressKey, Unread, when } from './pq-parts';
 import { POST_QUANTUM_PATH } from './signing-link';
 import { dropTrip, freshTradingKey, keepLiveKey, keepTrip, liveTradingKey, pqOrderKey, readTrip, type PqLiveKey } from './pq-trading-key';
+import { marketName } from '../../../data';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
@@ -37,21 +37,31 @@ const signAs = async (key: PqLiveKey, prepared: TradingPrepared['prepared']): Pr
 };
 
 const LISTED_WITHIN_MS = 20_000;
+const LISTED_POLL_MS = 1_000;
+const MAX_LISTED_ATTEMPTS = Math.ceil(LISTED_WITHIN_MS / LISTED_POLL_MS) + 2;
 
 async function listedBy(read: () => Promise<ApiResult<{ value: readonly { address: string }[] }>>, key: string): Promise<boolean> {
   const until = Date.now() + LISTED_WITHIN_MS;
-  for (;;) {
+  for (let attempt = 0; attempt < MAX_LISTED_ATTEMPTS; attempt += 1) {
     const listed = await read();
     if (listed.ok && listed.data.value.some((a) => a.address.toLowerCase() === key)) return true;
     if (Date.now() > until) return false;
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await new Promise((resolve) => setTimeout(resolve, LISTED_POLL_MS));
   }
+  return false;
 }
 
 const statusOf = (raw: string): Placed['status'] => (raw === 'open' || raw === 'resting' || raw === 'accepted' ? 'resting' : raw);
 
-export function PqTrading(props: { api: ApiClient; userId: string; account: ProtocolPqAccount; onRefusal: (r: Refusal | null) => void }) {
-  const { api, userId, account, onRefusal } = props;
+export function PqTrading(props: {
+  api: ApiClient;
+  userId: string;
+  account: ProtocolPqAccount;
+  sheetRefusal?: ReactNode;
+  onClose: () => void;
+  onRefusal: (r: Refusal | null) => void;
+}) {
+  const { api, userId, account, sheetRefusal, onClose, onRefusal } = props;
   const { t } = postQuantumCopy.useCopy();
   const owner = account.address.toLowerCase();
   const pq = useMemo(() => createPostQuantumApi(api), [api]);
@@ -182,7 +192,8 @@ export function PqTrading(props: { api: ApiClient; userId: string; account: Prot
 
   return (
     <div data-pq-trading>
-      <Panel title={t('tradingTitle')}>
+      <Sheet title={t('tradingTitle')} onClose={onClose} test={ready?.test ?? false}>
+        {sheetRefusal}
         <PLine>{t('tradingAbout')}</PLine>
         {!ready ? (
           door.resource.status === 'loading' ? (
@@ -222,7 +233,7 @@ export function PqTrading(props: { api: ApiClient; userId: string; account: Prot
                 {markets.resource.status === 'failed' ? (
                   <Unread name={t('marketsUnread')} onRetry={markets.reload} />
                 ) : symbol ? (
-                  <p className="app-label app-t2">{t('orderAbout', { market: symbol })}</p>
+                  <p className="app-label app-t2">{t('orderAbout', { market: marketName(symbol) })}</p>
                 ) : null}
                 <TextField
                   label={t('orderPrice')}
@@ -265,7 +276,7 @@ export function PqTrading(props: { api: ApiClient; userId: string; account: Prot
             ) : null}
           </>
         )}
-      </Panel>
+      </Sheet>
     </div>
   );
 }
@@ -293,7 +304,7 @@ function TradingKey(props: {
         lines={[
           { label: t('tradingKey'), value: <Addr>{live.address}</Addr> },
           { label: t('keyStatus'), value: <span data-pq-key-status={status}>{words}</span> },
-          ...(until ? [{ label: t('keyUntil'), value: <span data-pq-key-until={until.toISOString()}>{localeDateTime(until)}</span> }] : []),
+          ...(until ? [{ label: t('keyUntil'), value: <span data-pq-key-until={until.toISOString()}>{when(until)}</span> }] : []),
           ...(live.previous && read === 'ready'
             ? [
                 {

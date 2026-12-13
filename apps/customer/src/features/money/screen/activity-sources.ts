@@ -2,10 +2,8 @@ import { formatUnits } from 'viem';
 import { isVenueOrderStatus, type VenueOrderStatus } from '@intafaced/venue-contracts';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ActivityItem } from '../../../data/activity';
-import type { Preferences } from '../../../shared/preferences';
-import { ADDRESS_MIN, inRange, type ActivityFilters, type LineType } from './activity-filter';
-
-type Zone = Preferences['timeZone'];
+import { collateralPar } from './standing';
+import type { LineType } from './activity-filter';
 
 export type SourceKind = 'wallet' | 'venue' | 'partner';
 export type LineKind =
@@ -17,6 +15,8 @@ export type LineKind =
   | 'transfer_out'
   | 'space_move'
   | 'fee'
+  | 'funding'
+  | 'payment'
   | 'earn'
   | 'order_hold'
   | 'order_cancelled'
@@ -33,6 +33,8 @@ const TYPE_OF: Record<LineKind, LineType> = {
   transfer_out: 'transfer',
   space_move: 'transfer',
   fee: 'other',
+  funding: 'other',
+  payment: 'transfer',
   earn: 'other',
   order_hold: 'trade',
   order_cancelled: 'trade',
@@ -60,6 +62,7 @@ export interface VenueFillRecord {
   builderFee: string;
   feeAsset: string;
   realisedPnl: string | null;
+  positionBefore?: string;
 }
 
 export interface SourceLine {
@@ -94,7 +97,9 @@ export interface SourceLine {
         price: string;
         order: string | null;
         status: 'open' | 'cancelled';
+        type: string | null;
       }
+    | { kind: 'funding'; market: string; side: 'long' | 'short'; size: string; payments: number }
     | { kind: 'confirming'; confirmations: number; required: number }
     | {
         kind: 'withdrawal';
@@ -106,7 +111,7 @@ export interface SourceLine {
     | { kind: 'space'; name: string }
     | { kind: 'sent_to'; address: string }
     | null;
-  entry?: { id: string; noted: boolean };
+  entry?: { id: string; noted: boolean; note?: string };
   counterparty?: string;
 }
 
@@ -155,6 +160,8 @@ export function walletLines(rows: readonly IndexedTx[], network: string): Source
   return out;
 }
 
+export const isHeld = (order: Pick<VenueOrderRead, 'locked'>): boolean => parseAmount(order.locked) > 0n;
+
 export interface VenueFillRead {
   fillId: string;
   venueClientOrderId?: string | null;
@@ -167,6 +174,7 @@ export interface VenueFillRead {
   feeAsset: string;
   realisedPnl?: string | null;
   filledAt: string;
+  positionBefore?: string;
 }
 
 function fillRecord(fill: VenueFillRead): VenueFillRecord {
@@ -181,6 +189,7 @@ function fillRecord(fill: VenueFillRead): VenueFillRecord {
     builderFee: fill.builderFee,
     feeAsset: fill.feeAsset,
     realisedPnl: fill.realisedPnl ?? null,
+    ...(fill.positionBefore === undefined ? {} : { positionBefore: fill.positionBefore }),
   };
 }
 
@@ -212,7 +221,10 @@ function sides(symbol: string, feeAsset: string): { base: string; quote: string 
   return { base, quote: !quote || quote === 'PERP' ? feeAsset : quote };
 }
 
-function heldFor(holdIsBase: boolean, price: string, size: string): string {
+/** External: Hyperliquid names its perpetual collateral `USDC-PERP`; the money in it is USDC. */
+export const coinOf = (asset: string): string => collateralPar(asset) ?? asset;
+
+function orderValue(holdIsBase: boolean, price: string, size: string): string {
   return holdIsBase ? size : product(price, size);
 }
 
@@ -226,7 +238,6 @@ export interface VenueOrderHistoryRead {
   order: VenueOrderRead & {
     venueOrderId?: string | null;
     venueClientOrderId: string | null;
-    symbol: string;
     filled: string;
   };
   placedAt: string;
@@ -274,14 +285,71 @@ function fillLeg(fill: VenueFillRead): VenueFillLeg {
   };
 }
 
+const signedUnits = (value: string): bigint => (value.startsWith('-') ? -parseAmount(value.slice(1)) : parseAmount(value));
+const signedText = (value: bigint): string => (value < 0n ? `-${formatAmount(-value)}` : formatAmount(value));
+const isPerp = (symbol: string): boolean => /-PERP$/i.test(symbol);
+
+function withPositions(fills: readonly VenueFillRead[]): VenueFillRead[] {
+  const held = new Map<string, bigint>();
+  const before = new Map<string, string>();
+  const oldestFirst = fills
+    .filter((fill) => isPerp(fill.symbol))
+    .sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt) || a.fillId.localeCompare(b.fillId));
+  for (const fill of oldestFirst) {
+    const at = fill.positionBefore === undefined ? (held.get(fill.symbol) ?? 0n) : signedUnits(fill.positionBefore);
+    before.set(fill.fillId, signedText(at));
+    held.set(fill.symbol, fill.side === 'buy' ? at + parseAmount(fill.amount) : at - parseAmount(fill.amount));
+  }
+  return fills.map((fill) => (before.has(fill.fillId) ? { ...fill, positionBefore: before.get(fill.fillId) } : fill));
+}
+
+export interface VenueFundingRead {
+  paymentId: string;
+  symbol: string;
+  side: 'long' | 'short';
+  size: string;
+  amount: string;
+  asset: string;
+  periodAt: string;
+}
+
+export function fundingLines(payments: readonly VenueFundingRead[], venue: string): SourceLine[] {
+  const days = new Map<string, VenueFundingRead[]>();
+  for (const payment of payments) {
+    const key = `${payment.symbol}:${payment.asset}:${payment.periodAt.slice(0, 10)}`;
+    days.set(key, [...(days.get(key) ?? []), payment]);
+  }
+  return [...days].flatMap(([key, rows]) => {
+    const total = rows.reduce((sum, row) => sum + signedUnits(row.amount), 0n);
+    const last = rows.reduce((a, b) => (Date.parse(b.periodAt) > Date.parse(a.periodAt) ? b : a));
+    if (total === 0n) return [];
+    return [
+      {
+        id: `venue:funding:${key}`,
+        source: 'venue' as const,
+        sourceName: venue,
+        kind: 'funding' as const,
+        direction: total > 0n ? ('in' as const) : ('out' as const),
+        asset: coinOf(last.asset),
+        amount: formatAmount(total < 0n ? -total : total),
+        at: last.periodAt,
+        ref: last.paymentId,
+        state: 'completed' as const,
+        detail: { kind: 'funding' as const, market: last.symbol, side: last.side, size: last.size, payments: rows.length },
+      },
+    ];
+  });
+}
+
 export function venueLines(
-  fills: readonly VenueFillRead[],
+  venueFills: readonly VenueFillRead[],
   deposits: readonly VenueDepositRead[],
   venue: string,
   conversions: readonly VenueConversionRead[] = [],
   orders: readonly VenueOrderHistoryRead[] = [],
   options: VenueLinesOptions = {},
 ): SourceLine[] {
+  const fills = withPositions(venueFills);
   const converts = new Map(conversions.flatMap((c) => (c.venueClientOrderId ? [[c.venueClientOrderId.toLowerCase(), c] as const] : [])));
   const out: SourceLine[] = [];
   const filledOrderIds = new Set<string>();
@@ -349,11 +417,13 @@ export function venueLines(
       const key = ref.toLowerCase();
       if (seenOrders.has(key) || filledOrderIds.has(key) || parseAmount(order.filled) > 0n) continue;
       seenOrders.add(key);
-      const { base, quote } = sides(order.symbol, order.lockedAsset || '');
+      if (order.reduceOnly) continue;
+      const lockedAsset = coinOf(order.lockedAsset);
+      const { base, quote } = sides(order.symbol, lockedAsset);
       const buy = order.side === 'buy';
-      const holdAsset = order.lockedAsset || (buy ? quote : base);
+      const holdAsset = lockedAsset || (buy ? quote : base);
       if (order.status === 'open') {
-        const holdAmount = parseAmount(order.locked) > 0n ? order.locked : heldFor(holdAsset === base, order.price, order.amount);
+        if (!isHeld(order)) continue;
         out.push({
           id: `venue:order-open:${ref}`,
           source: 'venue',
@@ -361,7 +431,7 @@ export function venueLines(
           kind: 'order_hold',
           direction: 'out',
           asset: holdAsset,
-          amount: holdAmount,
+          amount: order.locked,
           at: placedAt,
           ref,
           state: 'set_aside',
@@ -374,10 +444,10 @@ export function venueLines(
             price: order.price,
             order: order.venueClientOrderId,
             status: 'open',
+            type: order.type ?? null,
           },
         });
       } else if (order.status === 'canceled') {
-        const heldAmount = heldFor(holdAsset === base, order.price, order.amount);
         out.push({
           id: `venue:order-cancelled:${ref}`,
           source: 'venue',
@@ -385,7 +455,7 @@ export function venueLines(
           kind: 'order_cancelled',
           direction: 'in',
           asset: holdAsset,
-          amount: heldAmount,
+          amount: orderValue(holdAsset === base, order.price, order.amount),
           at: placedAt,
           ref,
           state: 'cancelled',
@@ -398,6 +468,7 @@ export function venueLines(
             price: order.price,
             order: order.venueClientOrderId,
             status: 'cancelled',
+            type: order.type ?? null,
           },
         });
       }
@@ -412,7 +483,7 @@ export function venueLines(
       sourceName: venue,
       kind: 'deposit',
       direction: 'in',
-      asset: deposit.asset,
+      asset: coinOf(deposit.asset),
       amount: deposit.amount,
       at: deposit.seenAt,
       ref: deposit.txHash.toLowerCase(),
@@ -422,6 +493,32 @@ export function venueLines(
     });
   }
   return out;
+}
+
+export interface VenueArrivalRead {
+  arrivalId: string;
+  kind: 'deposit' | 'transfer_in';
+  asset: string;
+  amount: string;
+  arrivedAt: string;
+}
+
+export function venueTransferLines(arrivals: readonly VenueArrivalRead[], venue: string): SourceLine[] {
+  return arrivals
+    .filter((arrival) => arrival.kind === 'transfer_in')
+    .map((arrival) => ({
+      id: `venue:transfer:${arrival.arrivalId}`,
+      source: 'venue',
+      sourceName: venue,
+      kind: 'transfer_in',
+      direction: 'in',
+      asset: coinOf(arrival.asset),
+      amount: arrival.amount,
+      at: arrival.arrivedAt,
+      ref: arrival.arrivalId,
+      state: 'completed',
+      detail: null,
+    }));
 }
 
 export interface VenueWithdrawalRead {
@@ -449,7 +546,7 @@ export function venueWithdrawalLines(withdrawals: readonly VenueWithdrawalRead[]
     sourceName: venue,
     kind: 'withdrawal',
     direction: 'out',
-    asset: w.asset,
+    asset: coinOf(w.asset),
     amount: w.amount,
     at: w.requestedAt ?? w.askedAt,
     ref: w.txHash ?? w.nonce,
@@ -466,6 +563,7 @@ const PARTNER_KIND: Partial<Record<ActivityItem['kind'], LineKind>> = {
   space_move: 'space_move',
   fee: 'fee',
   earn: 'earn',
+  payment: 'payment',
 };
 
 export function partnerLines(items: readonly ActivityItem[]): SourceLine[] {
@@ -488,7 +586,11 @@ export function partnerLines(items: readonly ActivityItem[]): SourceLine[] {
               : item.spaceName
                 ? { kind: 'space' as const, name: item.spaceName }
                 : null,
-            entry: { id: item.id, noted: item.privateNote !== undefined || item.reportDescription !== undefined },
+            entry: {
+              id: item.id,
+              noted: item.privateNote !== undefined || item.reportDescription !== undefined,
+              ...(item.privateNote ? { note: item.privateNote } : {}),
+            },
           },
         ]
       : [],
@@ -503,28 +605,13 @@ export function oneList(lines: readonly SourceLine[], sort: 'desc' | 'asc' = 'de
 export const WALLET_ACCOUNT = 'source:wallet';
 export const VENUE_ACCOUNT = 'source:venue';
 
-export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset: string | null, words: string): boolean {
-  if (
-    asset &&
-    line.asset !== asset &&
-    !(line.detail?.kind === 'trade' && line.detail.quote.asset === asset) &&
-    !(line.detail?.kind === 'order' && (line.detail.base === asset || line.detail.quote === asset))
-  )
-    return false;
-  if (f.dir !== 'all' && line.direction !== f.dir) return false;
-  if (!inRange(line.at, f, zone)) return false;
-  if (f.hasNote && !line.entry?.noted) return false;
-  if (f.type && typeOf(line.kind) !== f.type) return false;
-  if (f.accountId && line.source !== accountSource(f.accountId)) return false;
-  if (/^\d{4}$/.test(f.year) && new Date(line.at).getUTCFullYear() !== Number(f.year)) return false;
-  const address = f.address.trim().toLowerCase();
-  if (address.length >= ADDRESS_MIN && !(line.direction === 'out' && line.counterparty?.includes(address))) return false;
-  const needle = f.q.trim().toLowerCase();
-  if (!needle) return true;
-  const hay = [words, line.asset, line.amount, line.ref, line.sourceName, line.detail?.kind === 'space' ? line.detail.name : '']
-    .join(' ')
-    .toLowerCase();
-  return needle.split(/\s+/).every((word) => hay.includes(word));
+export function inAsset(line: SourceLine, asset: string | null): boolean {
+  return (
+    !asset ||
+    line.asset === asset ||
+    (line.detail?.kind === 'trade' && line.detail.quote.asset === asset) ||
+    (line.detail?.kind === 'order' && (line.detail.base === asset || line.detail.quote === asset))
+  );
 }
 
 function accountSource(accountId: string): SourceKind {
@@ -535,6 +622,7 @@ export const partnerAccount = (accountId: string): string | undefined =>
   accountId && accountSource(accountId) === 'partner' ? accountId : undefined;
 
 export interface VenueOrderRead {
+  symbol: string;
   side: 'buy' | 'sell';
   price: string;
   amount: string;
@@ -542,6 +630,8 @@ export interface VenueOrderRead {
   status: string;
   locked: string;
   lockedAsset: string;
+  reduceOnly: boolean;
+  type?: string;
 }
 
 export type FillPartKind = 'received' | 'sold' | 'paid' | 'got' | 'fee' | 'rebate' | 'held' | 'released';
@@ -557,10 +647,14 @@ export interface FillPart {
 const RESTED: ReadonlySet<VenueOrderStatus> = new Set<VenueOrderStatus>(['open', 'partially_filled', 'canceled']);
 const restedOnBook = (status: string): boolean => isVenueOrderStatus(status) && RESTED.has(status);
 
+const locksFullValue = (order: VenueOrderRead): boolean => !order.reduceOnly && !order.symbol.endsWith('-PERP');
+
 export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | null): FillPart[] {
-  const rested = order !== null && restedOnBook(order.status);
+  const rested = order !== null && restedOnBook(order.status) && locksFullValue(order);
   const orderBuy = order?.side === 'buy';
-  const asset = order?.lockedAsset || (fills[0]?.detail?.kind === 'trade' ? (orderBuy ? fills[0].detail.quote.asset : fills[0].asset) : '');
+  const asset =
+    coinOf(order?.lockedAsset ?? '') ||
+    (fills[0]?.detail?.kind === 'trade' ? (orderBuy ? fills[0].detail.quote.asset : fills[0].asset) : '');
   const holdIsBase = fills[0] ? asset === fills[0].asset : !orderBuy;
   const out: FillPart[] = [];
   for (const line of fills) {
@@ -604,7 +698,7 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
       part: 'held',
       up: false,
       asset,
-      amount: heldFor(holdIsBase, order.price, order.amount),
+      amount: orderValue(holdIsBase, order.price, order.amount),
       fill: null,
       fromHold: false,
     });
@@ -613,7 +707,7 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
         part: 'released',
         up: true,
         asset,
-        amount: heldFor(holdIsBase, order.price, order.remaining),
+        amount: orderValue(holdIsBase, order.price, order.remaining),
         fill: null,
         fromHold: false,
       });

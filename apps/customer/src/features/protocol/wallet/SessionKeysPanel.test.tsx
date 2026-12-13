@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionKeysPanel } from './SessionKeysPanel';
 import { parseReceipt } from './receipt';
+import { TestSessionProvider } from '../../session';
+import { TestWalletProvider } from '..';
 
 const ME = '0x1111111111111111111111111111111111111111';
 const SMART = '0x2222222222222222222222222222222222222222';
@@ -44,9 +46,7 @@ const api = {
   representationStatus: vi.fn(),
   representationAccept: vi.fn(),
 };
-vi.mock('./WalletProvider', async (actual) => ({ ...(await actual<typeof import('./WalletProvider')>()), useWallet: () => wallet }));
 vi.mock('../api', () => ({ createProtocolApi: () => api }));
-vi.mock('../../session/session', () => ({ useApi: () => ({}) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -66,7 +66,13 @@ const flush = async (ms = 0) => {
 };
 const mount = async () => {
   await act(async () => {
-    root.render(<SessionKeysPanel />);
+    root.render(
+      <TestWalletProvider value={wallet}>
+        <TestSessionProvider value={{ api: {} }}>
+          <SessionKeysPanel />
+        </TestSessionProvider>
+      </TestWalletProvider>,
+    );
   });
   await flush();
 };

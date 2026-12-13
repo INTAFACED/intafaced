@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { observeResize } from '../../../../shared/outside';
 
 export interface PaneLabel {
   id: string;
@@ -45,10 +46,8 @@ export function PaneLabels({
   const [, setSized] = useState(0);
   const watch = useCallback(
     (el: HTMLDivElement | null) => {
-      if (!el || typeof ResizeObserver === 'undefined') return;
-      const seen = new ResizeObserver(() => setSized((n) => n + 1));
-      seen.observe(element);
-      return () => seen.disconnect();
+      if (!el) return;
+      return observeResize(element, () => setSized((n) => n + 1));
     },
     [element],
   );

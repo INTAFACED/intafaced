@@ -27,7 +27,7 @@ import {
   AGENTS_OWN_APPROVALS,
   AGENTS_OWN_TOOL_TRY,
 } from '@intafaced/contracts/agents-own-procedures';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../shared/Stamp';
 import { RefusalReference } from '../../shared/refusal-reference';
 
 export type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -101,7 +101,7 @@ function actionWords(t: Words, tool: string): string {
   return hasGuardrailWords(key) ? t(key) : tool;
 }
 const classWords = (t: Words, dataClass: OwnAgentDataClass) => t(`class_${dataClass}`);
-const ruleWords = (t: Words, rule: Pick<OwnAgentRule, 'tool' | 'choice'>) =>
+export const ruleWords = (t: Words, rule: Pick<OwnAgentRule, 'tool' | 'choice'>) =>
   t(`rule_${rule.choice}`, { action: actionWords(t, rule.tool) });
 
 export function RulesPage({ agent }: { agent: OwnAgent }) {
@@ -423,7 +423,9 @@ function ApprovalRequests({ agent, version }: { agent: OwnAgent; version: number
             <DataTable label={t('requestsTitle')} headers={[t('requestWhen'), t('requestAction'), t('requestInput'), t('requestState')]}>
               {rows.map((row) => (
                 <tr key={row.id}>
-                  <td>{localeDateTime(new Date(row.createdAt))}</td>
+                  <td>
+                    <Stamp at={row.createdAt} />
+                  </td>
                   <td>{toolWords(t, row.tool)}</td>
                   <td>
                     {Object.entries(row.input)

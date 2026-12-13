@@ -24,7 +24,7 @@ import {
   runsBehind,
   subscribesVia,
 } from './journey-reach-map.mjs';
-import { countCall } from './api-count.mjs';
+import { runGh } from './api-budget.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { carriedHeads, supersededRuns } from './journey-carry.mjs';
 
@@ -768,15 +768,12 @@ async function mergeBaseReader() {
   if (!/^[0-9a-f]{40}$/.test(String(mb))) throw new Error('no merge base');
   const compare = async (a, b) => JSON.parse(ghApi(`repos/${repo}/compare/${a}...${b}`));
   const atBase = async (p) => {
-    const res = await githubFetch(
-      `https://api.github.com/repos/${repo}/contents/${p.split('/').map(encodeURIComponent).join('/')}?ref=${mb}`,
-      {
-        headers: {
-          authorization: `Bearer ${githubToken()}`,
-          accept: 'application/vnd.github.raw+json',
-        },
+    const res = await githubFetch(`/repos/${repo}/contents/${p.split('/').map(encodeURIComponent).join('/')}?ref=${mb}`, {
+      headers: {
+        authorization: `Bearer ${githubToken()}`,
+        accept: 'application/vnd.github.raw+json',
       },
-    );
+    });
     if (res.status === 404) return false;
     if (!res.ok) throw new Error(`contents: HTTP ${res.status}`);
     return true;
@@ -787,22 +784,14 @@ async function mergeBaseReader() {
 function behindFromApi(map) {
   try {
     const repo = process.env.GITHUB_REPOSITORY || 'INTAFACED/intafaced';
-    countCall();
-    const out = execFileSync(
-      'gh',
-      ['api', `repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=100`],
-      { encoding: 'utf8', maxBuffer: 64 * 2 ** 20, stdio: ['ignore', 'pipe', 'ignore'] },
-    );
+    const out = runGh(['api', `repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=100`]);
     return runsBehind(map, JSON.parse(out).workflow_runs, repo);
   } catch {
     return null;
   }
 }
 
-const ghApi = (path, encoding = 'utf8') => {
-  countCall();
-  return execFileSync('gh', ['api', path], { encoding, maxBuffer: 64 * 2 ** 20, stdio: ['ignore', 'pipe', 'ignore'] });
-};
+const ghApi = (path, encoding = 'utf8') => runGh(['api', path], { encoding });
 
 function mapTime() {
   try {
@@ -942,24 +931,19 @@ async function carriedMain() {
     const [owner, name] = repo.split('/');
     const text = (path, ref) => {
       try {
-        countCall();
         const got = JSON.parse(
-          execFileSync(
-            'gh',
-            [
-              'api',
-              'graphql',
-              '-f',
-              'query=query($o: String!, $n: String!, $e: String!) { repository(owner: $o, name: $n) { object(expression: $e) { ... on Blob { text isTruncated isBinary } } } }',
-              '-F',
-              `o=${owner}`,
-              '-F',
-              `n=${name}`,
-              '-F',
-              `e=${ref}:${path}`,
-            ],
-            { encoding: 'utf8', maxBuffer: 64 * 2 ** 20, stdio: ['ignore', 'pipe', 'ignore'] },
-          ),
+          runGh([
+            'api',
+            'graphql',
+            '-f',
+            'query=query($o: String!, $n: String!, $e: String!) { repository(owner: $o, name: $n) { object(expression: $e) { ... on Blob { text isTruncated isBinary } } } }',
+            '-F',
+            `o=${owner}`,
+            '-F',
+            `n=${name}`,
+            '-F',
+            `e=${ref}:${path}`,
+          ]),
         );
         const b = got?.data?.repository?.object;
         return typeof b?.text === 'string' && !b.isTruncated && !b.isBinary ? b.text : null;
@@ -1047,7 +1031,7 @@ async function keptMain() {
   if (!(runId > 0) || !(attempt > 1)) throw new Error('not a re-run attempt');
   const journeyFiles = checkoutJourneyFiles();
   const get = async (path) => {
-    const res = await githubFetch(`https://api.github.com/${path}`, {
+    const res = await githubFetch(`/${path}`, {
       headers: { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' },
     });
     if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);

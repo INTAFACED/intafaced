@@ -107,6 +107,7 @@ export async function check(root = process.cwd()) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  process.env.LOCAL_STACK_SLOT ??= '0';
   const { problems, unwired, suites: n, runs } = await check();
   if (n === 0 || runs === 0) {
     console.error(`suites-wired: ${n} Playwright suites, ${runs} workflow runs of one: nothing was checked, refused.`);

@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { useHeldBy, useTimeOf } from '../../../../shared/held';
 import { Skel } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
-import { fmtUsd, refusalCopy } from '../deps';
+import { refusalCopy, num } from '../deps';
 import { useValueOverTime } from '../pnl-source';
 import { offsetMinutes, rangeFromQuery, rangeKey, resolveRange } from '../pnl-time-model';
 import { Amount, Card, ErrorNote, RefusedNote, TableBox } from './parts';
@@ -71,7 +71,7 @@ function ValueRows({ data, hidden, copy }: { data: BankValueOverTime; hidden: bo
               <tr key={point.at} data-value-point={point.at} data-usd={point.valueUsd ?? 'missing'}>
                 <th scope="row">{stamp(point.at, timeZone)}</th>
                 <td data-label={t('Value point total')} data-align="end">
-                  {point.valueUsd === null ? t('Pnl point missing') : <Amount value={fmtUsd(point.valueUsd)} hidden={hidden} />}
+                  {point.valueUsd === null ? t('Pnl point missing') : <Amount value={num.money(point.valueUsd)} hidden={hidden} />}
                 </td>
               </tr>
             ))}
@@ -265,7 +265,7 @@ export function ChangeInValueCard({ value, hidden }: { value: ValueTime; hidden:
                   {shown === null ? (
                     t('Not known')
                   ) : (
-                    <Amount value={fmtUsd(shown, { showPlus: sign !== 0 && leg !== 'opening' })} hidden={hidden} />
+                    <Amount value={sign !== 0 && leg !== 'opening' ? num.moneyChange(shown) : num.money(shown)} hidden={hidden} />
                   )}
                 </td>
               </tr>

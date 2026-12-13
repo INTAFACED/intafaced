@@ -65,7 +65,7 @@ export function UpcomingPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEleme
       ) : read.status === 'failed' ? (
         <ReadFailed title={t('loadFailed')} onRetry={reload} retryLabel={t('tryAgain')} />
       ) : (
-        <UpcomingView data={read.data} language={requestedLocale} first level={3} />
+        <UpcomingView data={read.data} language={requestedLocale} level={3} />
       )}
       <a className="lt-link lt-link-alone" href="/developers/changelog">
         {t('changelogBack')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />

@@ -7,19 +7,6 @@ const UNKNOWN = '—';
 const HIDDEN_MASK = '••••';
 const HIDDEN_NAME = 'Hidden'; // literal-text-ok: a fixed accessible name the app's tests read, not a sentence
 
-export type Direction = 'up' | 'down' | 'flat';
-
-function signDirection(text: string | null | undefined): Direction {
-  if (!text) return 'flat';
-  const digits = text.replace(/[^0-9]/g, '');
-  if (digits === '' || /^0*$/.test(digits)) return 'flat';
-  const first = text.trim().charAt(0);
-  return first === '+' ? 'up' : first === '−' || first === '-' ? 'down' : 'flat';
-}
-
-const GLYPH: Record<Direction, boolean> = { up: true, down: true, flat: false };
-const dirOf = (d: Direction) => (d === 'flat' ? undefined : d);
-
 function Figure({
   slot,
   value,
@@ -52,37 +39,6 @@ export const Money = ({ value, hidden, testId }: { value: string | null | undefi
 export const Amount = ({ value, hidden, testId }: { value: string | null | undefined; hidden: boolean; testId?: string }) => (
   <Figure slot="amount" value={value} masked={hidden} testId={testId} />
 );
-
-export function Pct({ value, arrow = false }: { value: string | null | undefined; arrow?: boolean }) {
-  const dir = value == null ? 'flat' : signDirection(value);
-  return (
-    <span data-slot="pct" data-direction={dir} data-dir={dirOf(dir)} dir="ltr" data-ltr="">
-      {arrow && value != null && GLYPH[dir] ? (
-        <>
-          <span className={`lt-arrow lt-arrow-${dir}`} aria-hidden="true" data-arrow={dir} />{' '}
-        </>
-      ) : null}
-      {value ?? UNKNOWN}
-    </span>
-  );
-}
-
-export function ChangeText({ value, hidden, suffix }: { value: string | null | undefined; hidden: boolean; suffix?: ReactNode }) {
-  const dir = value == null ? 'flat' : signDirection(value);
-  return (
-    <span data-slot="change-text" data-direction={dir}>
-      <span dir="ltr" data-ltr="" data-dir={hidden ? undefined : dirOf(dir)}>
-        {!hidden && value != null && GLYPH[dir] ? (
-          <>
-            <span className={`lt-arrow lt-arrow-${dir}`} aria-hidden="true" data-arrow={dir} />{' '}
-          </>
-        ) : null}
-        {hidden ? HIDDEN_MASK : (value ?? UNKNOWN)}
-      </span>
-      {suffix ? <span className="lt-hint"> {suffix}</span> : null}
-    </span>
-  );
-}
 
 function spoken(value: string, decimals: number, prefix: string): string {
   const format = numberFormatter({ minimumFractionDigits: decimals, maximumFractionDigits: decimals }, 'en-US');

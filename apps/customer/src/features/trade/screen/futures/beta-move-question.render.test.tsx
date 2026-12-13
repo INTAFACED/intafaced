@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,15 +29,6 @@ vi.mock('../../risk/daily-loss-source', async (original) => ({
   useDailyLoss: () => ({ status: 'empty' }),
   useCoolDown: () => ({ status: 'empty' }),
   useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) =>
-    key === 'venue-markets'
-      ? { data: { asOf: at, value: [perp('BTC-PERP')] }, failure: null, reload: vi.fn() }
-      : key === 'venue-gated-list'
-        ? { data: { asOf: at, value: [] }, failure: null, reload: vi.fn() }
-        : { data: null, failure: null, reload: vi.fn() },
 }));
 vi.mock('../../venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../venue/VenueKit')>();
@@ -61,7 +54,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -120,7 +112,23 @@ afterEach(() => {
   host.remove();
 });
 const render = () =>
-  act(() => root.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />));
+  act(() =>
+    root.render(
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) =>
+          key === 'venue-markets'
+            ? { data: { asOf: at, value: [perp('BTC-PERP')] }, failure: null, reload: vi.fn() }
+            : key === 'venue-gated-list'
+              ? { data: { asOf: at, value: [] }, failure: null, reload: vi.fn() }
+              : { data: null, failure: null, reload: vi.fn() }
+        }
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
+    ),
+  );
 const question = () => host.querySelector('[data-testid="beta-move-question"]');
 
 describe('the beta closing question on the futures desk (#12614)', () => {

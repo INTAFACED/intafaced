@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { optionalFactorProof } from './identity-call-schemas.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_API_KEYS_REVOKE = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const IDENTITY_API_KEYS_REVOKE = defineProcedure({
   kind: 'mutation',
   path: 'apiKeys.revoke',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
   input: z.object({ keyId: z.string().guid() }),
   output: z.object({ revoked: z.boolean() }),
   samples: [
@@ -25,7 +24,7 @@ export const IDENTITY_API_KEYS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'apiKeys.create',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
+  refusals: { 'identity.key_cap_unset': 'PRECONDITION_FAILED', 'identity.key_cap_reached': 'PRECONDITION_FAILED' },
   input: z.object({
     name: z.string().min(1).max(64),
     scopes: z.array(z.string()).min(1),
@@ -52,7 +51,6 @@ export const IDENTITY_API_KEYS_LIST = defineProcedure({
   kind: 'query',
   path: 'apiKeys.list',
   access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
   output: z.array(
     z.object({

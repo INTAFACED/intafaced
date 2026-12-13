@@ -28,7 +28,7 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: RoomApi;
     setConfirmFor(null);
   };
 
-  async function send(stepUpApprovalId: string | null) {
+  async function send(stepUpApprovalId: string) {
     if (busy || confirmFor === null) return;
     setBusy(true);
     setFailure(null);
@@ -122,8 +122,9 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: RoomApi;
                     code: t('Authenticator code'),
                     codeHint: t('The 6-digit code from your authenticator app'),
                     codeShort: t('Enter all 6 digits'),
-                    noFactor: t('You have no passkey or authenticator app, so this withdrawal cannot be confirmed.'),
-                    sendWithout: t('Send without confirming'),
+                    noFactor: t(
+                      'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.',
+                    ),
                   }}
                   disabled={busy}
                   onApproved={(id) => void send(id)}

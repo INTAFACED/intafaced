@@ -159,7 +159,7 @@ function github({
   return async (url, init) => {
     seen.push(url);
     assert.equal(init.headers.authorization, 'Bearer t');
-    const path = url.replace('https://api.github.com/', '');
+    const path = url.slice(1);
     const body = (() => {
       if (path === 'repos/o/r/pulls/5')
         return { state: 'open', draft: false, base: { ref: 'main' }, head: { sha: SHA, repo: { full_name: 'o/r' } }, ...pull };

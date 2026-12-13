@@ -251,6 +251,7 @@ describe('route table', () => {
     expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
     expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
     expect(opensInPlace('/learn')).toBe('/help?at=learn');
+    expect(opensInPlace('/app')).toBe('/help?at=app');
     expect(opensInPlace('/developers/hosts')).toBe('/developers?at=hosts');
     expect(opensInPlace('/developers/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');
     expect(opensInPlace('/developers/permissions')).toBe('/developers?at=permissions');
@@ -258,8 +259,16 @@ describe('route table', () => {
     expect(opensInPlace('/developers/changelog')).toBe('/developers?at=changelog');
     expect(opensInPlace('/developers/changelog/upcoming')).toBe('/developers?at=upcoming');
     expect(opensInPlace('/developers/errors/auth')).toBe('/developers?at=errors-auth');
+    expect(opensInPlace('/fees/my-tier')).toBe('/fees?at=my-tier');
     expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
+    expect(opensInPlace('/uc/safe/compromised')).toBe('/uc/safe?at=compromised');
+    expect(opensInPlace('/account/investing')).toBe('/money?at=trading');
+    expect(opensInPlace('/uc/assets')).toBe('/money/move?at=assets');
+    expect(opensInPlace('/bank/ramps/new')).toBe('/money/move?at=partner');
+    expect(opensInPlace('/bank/ramps/new?request=r-1')).toBe('/money/move?request=r-1&at=partner');
     expect(opensInPlace('/developers/status')).toBe('/status?at=api');
+    expect(opensInPlace('/announcement')).toBe('/notice');
+    expect(opensInPlace('/announcement/n-1')).toBe('/notice/n-1');
     expect(opensInPlace('/ops')).toBeUndefined();
     expect(opensInPlace('/view')).toBeUndefined();
     for (const room of rooms.filter((candidate) => candidate.inPlace)) expect(room.alias, room.path).toBeDefined();
@@ -295,9 +304,9 @@ it('titles each desk market by its pair, so desk tabs can be told apart', () => 
 });
 
 it('a coin link needs a session for the coin page, so a signed-out visitor gets the public Buy card instead', () => {
-  expect(coinHref('BTC', 'simple')).toBe('/coin/BTC');
-  expect(coinHref('BTC', 'simple', null, false)).toBe('/trade/buy?asset=BTC');
-  expect(coinHref('BTC', 'pro', 'BTC/USDT', false)).toBe('/trade/spot/BTC-USDT');
+  expect(coinHref('BTC')).toBe('/coin/BTC');
+  expect(coinHref('BTC', false)).toBe('/trade/buy?asset=BTC');
+  expect(coinHref('A/B&C', false)).toBe('/trade/buy?asset=A%2FB%26C');
 });
 
 it('resolves each reserved Academy segment to its own row before the reader pattern (AC-order-01)', () => {

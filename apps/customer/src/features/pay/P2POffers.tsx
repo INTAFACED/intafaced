@@ -1,13 +1,10 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
+import { useRef, useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { useFocusOn } from '../../shared/focus-on';
 import { useJournalRestore } from '../../shared/journal-restore';
 import { useLifetime } from '../../shared/lifetime';
-import { Button } from '@intafaced/ui/lit';
 import {
-  ChipGroup,
   ChooseField,
   Door,
   ErrLine,
@@ -41,9 +38,8 @@ import { MyAdsLifecycle, StateSince, closeRefusal } from './personal/p2p-my-ads'
 import { myAdsCopy } from './personal/p2p-my-ads-copy';
 import { OfferSharing } from './personal/p2p-share';
 import { BulkAds, MerchantPresence } from './personal/p2p-console';
-import { betaHidden, blockedFeatureFor } from '../../app/feature-registry';
-import { waitsForCopy } from '../../app/waits-for-copy';
-import { CounterpartyLink, offerReturn, p2pReturn, closeReturnedOffer, consumeMarketArrival, type P2PReturn } from './p2p-return';
+import { CounterpartyLink, offerReturn, p2pReturn, type P2PReturn } from './p2p-return';
+import { useOfferChoice } from './p2p-board/offer-choice';
 
 function deviceOriginals(userId: string | null): { ids: string[]; failed: boolean } {
   if (!userId) return { ids: [], failed: false };
@@ -78,34 +74,6 @@ function boardAssetOptions(chosen: string, all: string): { value: string; label:
   const assets: string[] = [...BOARD_ASSETS];
   if (chosen && !assets.includes(chosen)) assets.push(chosen);
   return [{ value: '', label: all }, ...assets.map((asset) => ({ value: asset, label: asset }))];
-}
-
-const CREATE_OFFER = '/uc/ad/create';
-
-function EmptyBoard() {
-  const reasons = waitsForCopy.useCopy();
-  const postingWaits = betaHidden(CREATE_OFFER) ? blockedFeatureFor(CREATE_OFFER)?.waitsFor : undefined;
-  return (
-    <section aria-label={p2pDepth.t('offersNoneBoardTitle')}>
-      <Note
-        center
-        disc="search"
-        name={p2pDepth.t('offersNoneBoardTitle')}
-        sub={p2pDepth.t('offersNoneBoardBody')}
-        keys={
-          <span className="app-p2p-next" data-testid="p2p-empty-next">
-            {postingWaits ? (
-              <span className="app-label app-t2">{p2pDepth.t('offersNonePostWaits', { reason: reasons.t(postingWaits) })}</span>
-            ) : (
-              <Door href={CREATE_OFFER}>{p2pDepth.t('offersNonePost')}</Door>
-            )}
-            <Door href="/wallet/venue">{p2pDepth.t('offersNoneDeposit')}</Door>
-            <Door href="/trade/convert">{p2pDepth.t('offersNoneConvert')}</Door>
-          </span>
-        }
-      />
-    </section>
-  );
 }
 
 function OfferLimits({ offer }: { offer: Offer }) {
@@ -161,20 +129,22 @@ function OfferSide({ offer, own }: { offer: Offer; own: boolean }) {
   return <>{t(key, { asset: offer.asset })}</>;
 }
 const offerTone = (status: string) => (status === 'active' ? 'live' : status === 'paused' ? 'waiting' : 'plain');
-const PAGE = 50;
-const FIAT_AMOUNT = /^\d{1,18}(\.\d{1,18})?$/;
+export const BOARD_PAGE = 50;
+export const FIAT_AMOUNT = /^\d{1,18}(\.\d{1,18})?$/;
 
-function BoardPages({
+export function BoardPages({
   pay,
   first,
   query,
   traderIds = () => [],
+  end,
   children,
 }: {
   pay: PersonalPayApi;
   first: OfferPage;
   query: BoardQuery & { makerId?: string };
   traderIds?: (rows: Offer[]) => string[];
+  end?: string;
   children: (rows: Offer[], traders: TraderRecords) => ReactNode;
 }) {
   const { t } = offerCopy.useCopy();
@@ -190,7 +160,7 @@ function BoardPages({
     const controller = (inflight.current = new AbortController());
     setLoading(true);
     setFailure(null);
-    const result = await pay.offerPage({ ...query, limit: PAGE, cursor }, controller.signal);
+    const result = await pay.offerPage({ ...query, limit: BOARD_PAGE, cursor }, controller.signal);
     if (controller.signal.aborted) return;
     setLoading(false);
     if (!result.ok) return setFailure(result);
@@ -211,19 +181,16 @@ function BoardPages({
             {loading ? t('loadingMore') : t('showMore')}
           </Key>
         </PanelKeys>
-      ) : rows.length > 0 ? (
-        <PLine>{t('boardEnd')}</PLine>
+      ) : rows.length > 0 && end ? (
+        <PLine>{end}</PLine>
       ) : null}
     </>
   );
 }
 
-export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: string | null; mine: boolean }) {
+export function P2POffers({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   const { Copy, t, languageFor, directionFor } = offerCopy.useCopy();
   const arrival = new URL(p2pReturn(location.pathname + location.search + location.hash).href, location.origin);
-  const sharedOfferId = new URLSearchParams(location.search).get('offerId');
-  const sharedToken = new URLSearchParams(location.search).get('share');
-  if (!mine && sharedOfferId && sharedToken) pay.rememberShare(sharedOfferId, sharedToken);
   const initialFilter = {
     ...(arrival.searchParams.get('asset') ? { asset: arrival.searchParams.get('asset')! } : {}),
     ...(arrival.searchParams.get('fiatCurrency') ? { fiatCurrency: arrival.searchParams.get('fiatCurrency')! } : {}),
@@ -243,75 +210,24 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
   const [filter, setFilter] = useState<BoardQuery>(initialFilter);
   const [reference, setReference] = useState('');
   const [knownOpen, setKnownOpen] = useState(false);
-  const makerParam = arrival.searchParams.get('makerId');
-  const maker = makerParam && id.safeParse(makerParam).success ? makerParam.toLowerCase() : '';
-  const makerId = mine ? (userId ?? undefined) : maker || undefined;
   const [error, setError] = useState<
     'fiatCurrencyMustUseItsThreeLetter' | 'invalidId' | 'fiatAmountNeedsCurrency' | 'fiatAmountInvalid' | null
   >(null);
-  const [selected, setSelected] = useState<{ id: string; serial: number } | null>(() =>
-    arrival.searchParams.get('offerId') ? { id: arrival.searchParams.get('offerId')!.toLowerCase(), serial: 0 } : null,
-  );
-  const lifetime = useRef({ serial: 0, selected: selected as typeof selected });
-  const alive = useLifetime(() => {
-    lifetime.current.selected = null;
-    lifetime.current.serial++;
-  });
-  const returnTarget = useRef<HTMLElement | null>(null),
-    marketHeading = useRef<HTMLDivElement | null>(null);
-  const arrivedAs = useRef(userId);
-  const placeMarketHeading = useCallback((node: HTMLDivElement | null) => {
-    marketHeading.current = node;
-    if (node && consumeMarketArrival(arrivedAs.current)) {
-      node.focus({ preventScroll: true });
-      node.scrollIntoView({ block: 'nearest' });
-    }
-  }, []);
-  const choose = (offerId: string, target: HTMLElement) => {
-    if (!alive.current) return;
-    const next = { id: offerId.toLowerCase(), serial: ++lifetime.current.serial };
-    lifetime.current.selected = next;
-    returnTarget.current = target;
-    setSelected(next);
-  };
-  const close = () => {
-    lifetime.current.selected = null;
-    lifetime.current.serial++;
-    if (new URLSearchParams(location.search).has('offerId')) {
-      closeReturnedOffer(userId);
-      return;
-    }
-    flushSync(() => setSelected(null));
-    const target = returnTarget.current?.isConnected ? returnTarget.current : marketHeading.current;
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: 'nearest' });
-  };
-  const query = { ...filter, ...(makerId ? { makerId } : {}) };
+  const { selected, choose, close, current, placeMarketHeading } = useOfferChoice(userId, arrival.searchParams.get('offerId'));
+  const query = { ...filter, ...(userId ? { makerId: userId } : {}) };
   const list = useResource(
-    (signal) => pay.offerPage({ ...query, limit: PAGE }, signal),
+    (signal) => pay.offerPage({ ...query, limit: BOARD_PAGE }, signal),
     `pay:offer-page:${userId}:${JSON.stringify(query)}`,
   );
   const [pausedRevision, setPausedRevision] = useState(0);
   const currencies = useResource((signal) => pay.fiat(signal), 'pay:fiat');
   const registeredMethods = useResource((signal) => pay.methods(signal), 'pay:registered-methods');
   const originals = deviceOriginals(userId);
-  const sides = [
-    { id: 'all', label: p2pDepth.t('tabAllOffers') },
-    { id: 'sell', label: p2pDepth.t('tabBuy') },
-    { id: 'buy', label: p2pDepth.t('tabSell') },
-  ] as const;
-  const pickSide = (next: '' | 'buy' | 'sell') => {
-    setSide(next);
-    setFilter((previous) => {
-      const { side: _dropped, ...rest } = previous;
-      return next ? { ...rest, side: next } : rest;
-    });
-  };
   return (
     <div lang={languageFor('current')} dir={directionFor('current')}>
       <div tabIndex={-1} ref={placeMarketHeading} aria-label={payCopy.t('p2pOffers')}>
         <Panel
-          title={mine ? payCopy.t('yourOffers') : payCopy.t('offers')}
+          title={payCopy.t('yourOffers')}
           action={
             <span className="app-p2p-headlinks">
               <a className="app-link" href="/uc/ad/create">
@@ -323,7 +239,7 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
             </span>
           }
         >
-          {mine ? <PLine top>{t('ownerWindow')}</PLine> : null}
+          <PLine top>{t('ownerWindow')}</PLine>
           {originals.failed && (
             <Note
               name={payCopy.t('recoveryStorageTitle')}
@@ -351,24 +267,6 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
               </PanelKeys>
             </section>
           )}
-          {!mine ? (
-            <div className="app-filters">
-              <ChipGroup
-                label={p2pDepth.t('tabAllOffers')}
-                options={sides}
-                chosen={side === '' ? 'all' : (side as 'buy' | 'sell')}
-                onChoose={(next) => pickSide(next === 'all' ? '' : next)}
-              />
-            </div>
-          ) : null}
-          {maker ? (
-            <PLine>
-              <span lang="zxx">{p2pDepth.t('makerNotice', { maker: shortReference(maker) })}</span>{' '}
-              <a className="app-link" href={location.pathname}>
-                {p2pDepth.t('makerClear')}
-              </a>
-            </PLine>
-          ) : null}
           <form
             className="app-filters app-p2p-filters"
             data-testid="pay-filters"
@@ -470,91 +368,63 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
           )}
           <AppState resource={list.resource} retry={list.reload} empty={payCopy.t('noOffersReturnedForTheseFilters')}>
             {(first) => (
-              <BoardPages
-                pay={pay}
-                first={first}
-                query={query}
-                traderIds={(rows) => (mine ? [] : rows.filter((offer) => !isOwnOffer(offer, userId)).map((offer) => offer.makerId))}
-              >
-                {(visible, traders) => (
+              <BoardPages pay={pay} first={first} query={query} end={t('boardEnd')}>
+                {(visible) => (
                   <>
                     {visible.length ? (
                       <Rows label={payCopy.t('p2pOffers')}>
-                        {visible.map((offer) => {
-                          const own = isOwnOffer(offer, userId);
-                          const record = traders[offer.makerId.toLowerCase()];
-                          return (
-                            <li key={offer.id} data-testid="p2p-offer-row" data-offer-id={offer.id} data-own={own ? 'true' : undefined}>
-                              <Row
-                                name={
-                                  <>
-                                    <OfferSide offer={offer} own={own} />
-                                    {own ? (
-                                      mine ? null : (
-                                        <> · {p2pDepth.t('yourOffer')}</>
-                                      )
-                                    ) : (
-                                      <>
-                                        {' · '}
-                                        <span data-testid="p2p-offer-trader">
-                                          <TraderName record={record} />
-                                        </span>
-                                      </>
-                                    )}
-                                  </>
-                                }
-                                sub={
-                                  <span className="app-p2p-offer__sub">
-                                    {own ? null : <TraderSummary record={record} plain />}
-                                    <span lang="zxx" data-testid="p2p-offer-methods">
-                                      {offerMethods(offer).join(', ') || payCopy.t('noUsableMethodsDeclared')}
-                                    </span>
-                                    <OfferSettlement offer={offer} label={(methodId) => methodId} />
-                                    {mine ? <StateSince offer={offer} /> : null}
-                                    <span>
-                                      <Copy k="limit" />{' '}
-                                      <span data-testid="p2p-offer-limits">
-                                        <ExactAmount value={offer.minAmount} unit={offer.asset} /> –{' '}
-                                        <ExactAmount value={offer.maxAmount} unit={offer.asset} />
-                                      </span>
-                                      {' · '}
-                                      <PayCopy k="remainingQuantity" /> <ExactAmount value={offer.remainingAmount} unit={offer.asset} />
-                                    </span>
+                        {visible.map((offer) => (
+                          <li key={offer.id} data-testid="p2p-offer-row" data-offer-id={offer.id} data-own="true">
+                            <Row
+                              name={<OfferSide offer={offer} own />}
+                              sub={
+                                <span className="app-p2p-offer__sub">
+                                  <span lang="zxx" data-testid="p2p-offer-methods">
+                                    {offerMethods(offer).join(', ') || payCopy.t('noUsableMethodsDeclared')}
                                   </span>
-                                }
-                                trailing={
-                                  <span className="app-row__end">
-                                    <OfferPrice offer={offer} />
-                                    <StatusWord tone={offerTone(offer.status)}>
-                                      <span lang="zxx">{offer.status.replaceAll('_', ' ')}</span>
-                                    </StatusWord>
-                                    <span
-                                      className="app-p2p-door"
-                                      onClick={(event) => {
-                                        const pressed = (event.target as HTMLElement).closest('button');
-                                        if (pressed) choose(offer.id, pressed);
-                                      }}
-                                    >
-                                      <Door>
-                                        <Copy k="inspect" />
-                                      </Door>
+                                  <OfferSettlement offer={offer} label={(methodId) => methodId} />
+                                  <StateSince offer={offer} />
+                                  <span>
+                                    <Copy k="limit" />{' '}
+                                    <span data-testid="p2p-offer-limits">
+                                      <ExactAmount value={offer.minAmount} unit={offer.asset} /> –{' '}
+                                      <ExactAmount value={offer.maxAmount} unit={offer.asset} />
                                     </span>
+                                    {' · '}
+                                    <PayCopy k="remainingQuantity" /> <ExactAmount value={offer.remainingAmount} unit={offer.asset} />
                                   </span>
-                                }
-                              />
-                            </li>
-                          );
-                        })}
+                                </span>
+                              }
+                              trailing={
+                                <span className="app-row__end">
+                                  <OfferPrice offer={offer} />
+                                  <StatusWord tone={offerTone(offer.status)}>
+                                    <span lang="zxx">{offer.status.replaceAll('_', ' ')}</span>
+                                  </StatusWord>
+                                  <span
+                                    className="app-p2p-door"
+                                    onClick={(event) => {
+                                      const pressed = (event.target as HTMLElement).closest('button');
+                                      if (pressed) choose(offer.id, pressed);
+                                    }}
+                                  >
+                                    <Door>
+                                      <Copy k="inspect" />
+                                    </Door>
+                                  </span>
+                                </span>
+                              }
+                            />
+                          </li>
+                        ))}
                       </Rows>
-                    ) : mine ? (
+                    ) : (
                       <Note
                         center
                         tight
                         name={payCopy.t('noOwnOffersInThisWindow')}
                         sub={<PayCopy k="increaseTheWindowOrChooseFiltersTo" />}
                       />
-                    ) : (
-                      <EmptyBoard />
                     )}
                     {filter.fiatAmount ? <PLine>{t('fiatAmountFloats')}</PLine> : null}
                   </>
@@ -562,33 +432,29 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
               </BoardPages>
             )}
           </AppState>
-          {mine ? <PausedOffers pay={pay} userId={userId} revision={pausedRevision} choose={choose} /> : null}
-          {mine ? (
-            <MyAdsLifecycle
-              pay={pay}
-              userId={userId}
-              revision={pausedRevision}
-              choose={choose}
-              onChanged={() => {
-                list.reload();
-                setPausedRevision((n) => n + 1);
-              }}
-              side={(offer) => <OfferSide offer={offer} own />}
-            />
-          ) : null}
-          {mine ? <MerchantPresence pay={pay} userId={userId} onChanged={() => list.reload()} /> : null}
-          {mine ? (
-            <BulkAds
-              pay={pay}
-              userId={userId}
-              revision={pausedRevision}
-              side={(offer) => <OfferSide offer={offer} own />}
-              onChanged={() => {
-                list.reload();
-                setPausedRevision((n) => n + 1);
-              }}
-            />
-          ) : null}
+          <PausedOffers pay={pay} userId={userId} revision={pausedRevision} choose={choose} />
+          <MyAdsLifecycle
+            pay={pay}
+            userId={userId}
+            revision={pausedRevision}
+            choose={choose}
+            onChanged={() => {
+              list.reload();
+              setPausedRevision((n) => n + 1);
+            }}
+            side={(offer) => <OfferSide offer={offer} own />}
+          />
+          <MerchantPresence pay={pay} userId={userId} onChanged={() => list.reload()} />
+          <BulkAds
+            pay={pay}
+            userId={userId}
+            revision={pausedRevision}
+            side={(offer) => <OfferSide offer={offer} own />}
+            onChanged={() => {
+              list.reload();
+              setPausedRevision((n) => n + 1);
+            }}
+          />
           <PLine ruled>
             <Copy k="window" />
           </PLine>
@@ -621,34 +487,30 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
         </Panel>
       </div>
       {selected && (
-        <Sheet title={t('current')} test={false} onClose={() => (lifetime.current.selected === selected ? close() : undefined)}>
+        <Sheet title={t('current')} test={false} onClose={close}>
           <OfferInspector
             key={selected.serial}
             pay={pay}
             userId={userId}
             offerId={selected.id}
-            returnTo={offerReturn(selected.id, filter, PAGE)}
-            mine={mine}
+            returnTo={offerReturn(selected.id, filter, BOARD_PAGE)}
             onMarketChange={() => {
               list.reload();
               setPausedRevision((n) => n + 1);
             }}
-            current={() => alive.current && lifetime.current.selected === selected}
-            close={() => {
-              if (lifetime.current.selected === selected) close();
-            }}
+            current={current}
+            close={close}
           />
         </Sheet>
       )}
     </div>
   );
 }
-function OfferInspector({
+export function OfferInspector({
   pay,
   userId,
   offerId,
   returnTo,
-  mine,
   onMarketChange,
   current,
   close,
@@ -657,7 +519,6 @@ function OfferInspector({
   userId: string | null;
   offerId: string;
   returnTo: P2PReturn;
-  mine: boolean;
   onMarketChange: () => void;
   current: () => boolean;
   close: () => void;
@@ -731,7 +592,7 @@ function OfferInspector({
       <div className="app-p2p-offer__top">
         <Key variant="quiet" onClick={close}>
           <Icon name="back" small />
-          {t(mine ? 'backOwn' : 'back')}
+          {t('backOwn')}
         </Key>
         <h3 className="app-label app-t2" tabIndex={-1} ref={heading}>
           <span lang="zxx" title={offerId}>
@@ -813,7 +674,7 @@ function CurrentOffer({
   recoveryCurrent: () => boolean;
   outcome: (result: ApiResult<Offer>) => void;
 }) {
-  const { Copy, t } = offerCopy.useCopy();
+  const { t } = offerCopy.useCopy();
   const myAds = myAdsCopy.useCopy();
   const own = isOwnOffer(offer, userId);
   const traders = useTraders(pay, own ? [] : [offer.makerId]);
@@ -960,9 +821,9 @@ function PausedOffers({
                   </div>
                   <PauseReason offer={offer} />
                   <StateSince offer={offer} />
-                  <Button tone="secondary" onClick={(event) => choose(offer.id, event.currentTarget)}>
+                  <Key variant="grey" onClick={(event) => choose(offer.id, event.currentTarget)}>
                     <Copy k="inspect" />
-                  </Button>
+                  </Key>
                 </li>
               ))}
             </ul>

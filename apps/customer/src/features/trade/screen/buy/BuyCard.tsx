@@ -15,6 +15,7 @@ import {
   fmtAmount,
   fmtPrice,
   fmtUsd,
+  num,
   refusalCopy,
   useMarketCatalogue,
   useMarkets,
@@ -313,7 +314,6 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     if (ticker.status !== 'ready') return null;
     return (buying ? ticker.data.ask : ticker.data.bid) ?? ticker.data.last;
   }, [ticker, buying]);
-  const lastPrice = ticker.status === 'ready' ? ticker.data.last : null;
   const bid = ticker.status === 'ready' ? ticker.data.bid : null;
   const ask = ticker.status === 'ready' ? ticker.data.ask : null;
   const limitRow = limits.status === 'ready' ? limits.data[market.symbol] : undefined;
@@ -347,7 +347,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     if (!insufficient) return null;
     const words = refusalCopy('ledger.insufficient_funds', {
       asset: spendAsset,
-      available: fmtAmount(available.value, { places: 8, round: 'down' }),
+      available: num.coin(available.value),
     });
     return `${words.title}. ${words.body}`;
   }, [insufficient, spendAsset, available.value]);
@@ -356,7 +356,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     plan.ok && !insufficient && !uncleared && session && note.state === 'none' ? { symbol: market.symbol, side, base: plan.base } : null;
   const asked = useEstimate(tradeApi, request, {
     asset: spendAsset,
-    available: available.value === null ? undefined : fmtAmount(available.value, { places: 8, round: 'down' }),
+    available: available.value === null ? undefined : num.coin(available.value),
   });
   const estimate: typeof asked =
     uncleared && plan.ok ? { state: 'refused', copy: refusalCopy('tier.insufficient'), code: 'tier.insufficient' } : asked;
@@ -370,7 +370,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     switch (issue.kind) {
       case 'tooSmall':
         return isPayAsset(issue.asset)
-          ? t('Minimum is about {min}.', { min: fmtUsd(issue.min) })
+          ? t('Minimum is about {min}.', { min: `${num.exact(issue.min)} ${issue.asset}` })
           : t('Minimum is {min} {asset}.', { min: issue.min, asset: issue.asset });
       case 'notOnLot':
         return t('Use steps of {step} {asset}.', { step: issue.step, asset: market.base });
@@ -417,7 +417,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     const draft = buildDraft({ symbol: market.symbol, side, base: plan.base }, newClientOrderId());
     const outcome = await previewOrder(tradeApi, draft, {
       asset: spendAsset,
-      available: available.value === null ? undefined : fmtAmount(available.value, { places: 8, round: 'down' }),
+      available: available.value === null ? undefined : num.coin(available.value),
     });
     if (!mounted.current) return;
     setBusy(null);
@@ -519,7 +519,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     return {
       asset: option.base,
       name: coinName(option.base, copy),
-      detail: optionMarket ? <PickerPrice symbol={optionMarket.symbol} tick={optionMarket.tickSize} /> : null,
+      detail: optionMarket ? <PickerPrice symbol={optionMarket.symbol} /> : null,
     };
   });
 
@@ -540,11 +540,11 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
   const approx = !plan.ok
     ? '—'
     : unit === 'quote'
-      ? t('About {value}', { value: `${fmtAmount(plan.base, { places: lotPlaces })} ${market.base}` })
+      ? t('About {value}', { value: `${num.coin(plan.base)} ${market.base}` })
       : plan.notional !== null
-        ? t('About {value}', { value: fmtUsd(plan.notional) })
+        ? t('About {value}', { value: `${num.coin(plan.notional)} ${market.quote}` })
         : '—';
-  const priceLine = price === null ? '—' : `$${fmtPrice(price, market.tickSize)}`;
+  const priceLine = price === null ? '—' : num.priceUsd(price);
 
   const freshness = ticker.status === 'refused' ? 'refused' : ticker.status !== 'ready' ? 'unknown' : priceStale ? 'stale' : 'live';
   const freshnessReason =
@@ -776,7 +776,7 @@ function BuyForm(props: BuyFormProps) {
           <span className="lt-hint" data-testid="available">
             {available.state === 'ready'
               ? t('Available {value}', {
-                  value: hideBalances ? HIDDEN_MASK : `${fmtAmount(available.value, { places: 8, round: 'down' })} ${spendAsset}`,
+                  value: hideBalances ? HIDDEN_MASK : `${num.coin(available.value)} ${spendAsset}`,
                 })
               : t('Available loading')}
           </span>
@@ -922,8 +922,8 @@ function BuyForm(props: BuyFormProps) {
   );
 }
 
-function PickerPrice({ symbol, tick }: { symbol: string; tick: string }) {
+function PickerPrice({ symbol }: { symbol: string }) {
   const tickers = useTickers();
   const last = tickers.status === 'ready' ? tickers.data[symbol]?.last : null;
-  return <span>{last ? `$${fmtPrice(last, tick)}` : '—'}</span>;
+  return <span>{num.priceUsd(last)}</span>;
 }

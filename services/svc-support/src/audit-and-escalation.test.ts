@@ -99,6 +99,7 @@ describe('escalation carries its case file', () => {
       listKbFeedbackSummary: (limit) => base.listKbFeedbackSummary(limit),
       recordSearchMiss: (input) => base.recordSearchMiss(input),
       listSearchMisses: (limit) => base.listSearchMisses(limit),
+      listKbUse: () => base.listKbUse(),
       hasSearchClick: (clientRequestId) => base.hasSearchClick(clientRequestId),
       recordSearchClick: (input) => base.recordSearchClick(input),
       saveKbDraft: (input) => base.saveKbDraft(input),

@@ -27,6 +27,9 @@ type Caller = {
   readonly sub_account?: string | undefined;
 };
 
+const isKeyCapRefusal = (err: unknown) =>
+  err instanceof AuthError && (err.code === 'identity.key_cap_unset' || err.code === 'identity.key_cap_reached');
+
 function toGateError(err: unknown): TRPCError {
   if (err instanceof TRPCError) return err;
   if (err instanceof AuthError) {
@@ -34,6 +37,8 @@ function toGateError(err: unknown): TRPCError {
     switch (err.code) {
       case 'auth.step_up_required':
       case 'auth.step_up_expired':
+      case 'identity.key_cap_unset':
+      case 'identity.key_cap_reached':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${message} [${err.code}]`, cause: err });
       case 'auth.mfa_invalid':
       case 'auth.webauthn_invalid':
@@ -69,7 +74,7 @@ export async function guardedApiKeyAction<T>(
       }
     });
   } catch (err) {
-    if (failure) throw failure.error;
+    if (failure) throw isKeyCapRefusal(failure.error) ? toGateError(failure.error) : failure.error;
     throw toGateError(err);
   }
 }

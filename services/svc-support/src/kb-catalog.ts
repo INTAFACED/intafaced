@@ -123,6 +123,7 @@ export function toPublicKb(article: SupportKbArticle): SupportKbArticle {
       ? { title: article.title, body: article.body, language: article.language }
       : {}),
     ...(article.sectionId != null ? { sectionId: article.sectionId } : {}),
+    ...(article.updatedAt != null ? { updatedAt: article.updatedAt } : {}),
   };
 }
 
@@ -270,8 +271,4 @@ export function getKb(
     throw new KbCatalogError('support.kb_version_unknown', 'support.kb_version_unknown');
   }
   return { ...hit };
-}
-
-export function getKbById(id: string, catalog: readonly SupportKbArticle[] = PLATFORM_KB_SPINE): SupportKbArticle | null {
-  return getKb({ id }, catalog);
 }

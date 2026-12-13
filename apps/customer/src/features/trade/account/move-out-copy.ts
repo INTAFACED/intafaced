@@ -27,8 +27,8 @@ export const moveOutCopy = defineCopy('trade.account.moveOut', {
   stepUpCode: 'Authenticator code',
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
   stepUpCodeShort: 'Enter the 6-digit code.',
-  stepUpNoFactor: 'A move out needs an authenticator app or a passkey. Add one in Security first.',
-  stepUpSendWithout: 'Continue without',
+  stepUpNoFactor:
+    'A move out needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this move out goes on.',
   signing: 'Confirm the withdrawal in your wallet.',
   paying: 'Waiting for {venue} to pay it to your wallet…',
   forwarding: 'Confirm the send to {partner} in your wallet.',

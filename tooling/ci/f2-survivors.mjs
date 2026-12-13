@@ -4,13 +4,14 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { countCall } from './api-count.mjs';
+import { reportBudget, runGh } from './api-budget.mjs';
 import { NUMBERS } from './ceilings.mjs';
 
 const NAME = 'F2 survivors';
 const DIR = 'apps/customer/tests/real-app/';
 const PLANTS = 'tooling/ci/f2-plants.json';
 const WAIT_MIN = 90;
+const POLL_MS = 15e3;
 
 export function steps(src, file) {
   const J = /^const J = '([^']+)'/m.exec(src)?.[1] ?? /^(J-[a-z][a-z-]*?-\d+)/.exec(file)?.[1];
@@ -62,10 +63,7 @@ export function verdict(step, report) {
 const run = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
 const git = (...a) => run('git', a);
-const gh = (...a) => {
-  countCall();
-  return run('gh', a);
-};
+const gh = (...a) => runGh(a);
 const show = (ref, f) => {
   try {
     return git('show', `${ref}:${f}`);
@@ -77,7 +75,8 @@ const auth = () => [
   '-c',
   `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${process.env.GH_TOKEN}`).toString('base64')}`,
 ];
-const branch = (pr, step, at) => `f2/judge-${pr}-${step.replace('#', '-')}-${at}`;
+const prefix = (pr, head) => `f2/judge-${pr}-${head ? `${head.slice(0, 8)}-` : ''}`;
+const branch = (pr, head, step, at) => `${prefix(pr, head)}${step.replace('#', '-')}-${at}`;
 
 function plantOn(ref, sha) {
   try {
@@ -104,10 +103,13 @@ function journeyFiles(ref, step) {
     .filter((f) => step in steps(show(ref, DIR + f) ?? '', f));
 }
 
-function dispatch(repo, name, sha, files) {
-  git(...auth(), 'push', '-q', '--no-verify', 'origin', `${sha}:refs/heads/${name}`);
-  gh('workflow', 'run', 'real-app-journeys.yml', '-R', repo, '--ref', name, '-f', `journeys=${files.join(' ')}`);
-  return { name, sha, files, since: Date.now() };
+function dispatchAll(repo, items) {
+  if (!items.length) return [];
+  git(...auth(), 'push', '-q', '--no-verify', 'origin', ...items.map((x) => `${x.sha}:refs/heads/${x.name}`));
+  return items.map((x) => {
+    gh('workflow', 'run', 'real-app-journeys.yml', '-R', repo, '--ref', x.name, '-f', `journeys=${x.files.join(' ')}`);
+    return { name: x.name, sha: x.sha, files: x.files, since: Date.now() };
+  });
 }
 
 async function finish(repo, runs) {
@@ -137,28 +139,42 @@ async function finish(repo, runs) {
       r.done = true;
     }
     if (runs.every((r) => r.done) || Date.now() > end) return;
-    await new Promise((ok) => setTimeout(ok, 60e3));
+    await new Promise((ok) => setTimeout(ok, POLL_MS));
   }
 }
 
-function clean(pr) {
-  const refs = git(...auth(), 'ls-remote', 'origin', `refs/heads/f2/judge-${pr}-*`)
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => l.split('\t')[1]);
-  if (refs.length) git(...auth(), 'push', '-q', '--no-verify', 'origin', ...refs.map((r) => `:${r}`));
-  console.log(`deleted ${refs.length} replay branch(es)`);
+function clean(pr, head, when = 'replay') {
+  const list = () =>
+    git(...auth(), 'ls-remote', 'origin', `refs/heads/${prefix(pr, head)}*`)
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => l.split('\t')[1]);
+  const refs = list();
+  if (refs.length) {
+    try {
+      git(...auth(), 'push', '-q', '--no-verify', 'origin', ...refs.map((r) => `:${r}`));
+    } catch {
+      for (const r of list()) {
+        try {
+          git(...auth(), 'push', '-q', '--no-verify', 'origin', `:${r}`);
+        } catch (e) {
+          if (!/unable to resolve reference|remote ref does not exist/i.test(String(e?.stderr ?? e?.message ?? ''))) throw e;
+        }
+      }
+    }
+  }
+  console.log(`deleted ${refs.length} ${when} branch(es)`);
 }
 
 async function main(argv) {
   const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
   const pr = opt('--pr');
-  if (argv.includes('--clean')) return clean(pr);
+  const head = opt('--head');
+  if (argv.includes('--clean')) return clean(pr, head);
   const repo = process.env.GITHUB_REPOSITORY;
   const c = JSON.parse(readFileSync(opt('--ceilings'), 'utf8')).numbers?.[NAME];
   if (!c) return void console.log(`${opt('--ceilings')} holds no ${NAME} ceiling yet: nothing to judge by`);
   const plants = JSON.parse(readFileSync(PLANTS, 'utf8')).plants;
-  const head = opt('--head');
   git('fetch', '--no-tags', '-q', 'origin', head, opt('--base'));
   const base = git('merge-base', opt('--base'), head).trim();
   const files = git('diff', '--name-only', base, head, '--', `${DIR}*.pw.mjs`).split('\n').filter(Boolean);
@@ -166,7 +182,9 @@ async function main(argv) {
   const changed = changedSteps(read(base), read(head), plants);
   if (!changed.size) return void console.log(`${NAME}: 0 of ceiling ${c.max} (no planted step's test changed)`);
   git('fetch', '--no-tags', '-q', 'origin', ...new Set(changed.values()));
+  clean(pr, head, 'leftover replay');
   const replays = [];
+  const headQueue = [];
   for (const [step, sha] of changed) {
     const on = plantOn(head, sha);
     const where = journeyFiles(head, step);
@@ -174,19 +192,32 @@ async function main(argv) {
       console.log(
         `${step}: not replayed (${on ? 'no journey file holds its test' : `plant ${sha.slice(0, 10)} does not apply on this head`})`,
       );
-    else replays.push({ step, sha, head: dispatch(repo, branch(pr, step, 'head'), on, where) });
+    else {
+      const entry = { step, sha, head: null };
+      replays.push(entry);
+      headQueue.push({ entry, name: branch(pr, head, step, 'head'), sha: on, files: where });
+    }
   }
+  const headRuns = dispatchAll(repo, headQueue);
+  headQueue.forEach((q, idx) => {
+    q.entry.head = headRuns[idx];
+  });
   await finish(
     repo,
     replays.map((r) => r.head),
   );
   for (const r of replays) Object.assign(r, verdict(r.step, r.head.report));
   const suspects = replays.filter((r) => r.state === 'survived');
+  const baseQueue = [];
   for (const r of suspects) {
     const on = plantOn(base, r.sha);
     const where = journeyFiles(base, r.step);
-    if (on && where.length) r.base = dispatch(repo, branch(pr, r.step, 'base'), on, where);
+    if (on && where.length) baseQueue.push({ entry: r, name: branch(pr, head, r.step, 'base'), sha: on, files: where });
   }
+  const baseRuns = dispatchAll(repo, baseQueue);
+  baseQueue.forEach((q, idx) => {
+    q.entry.base = baseRuns[idx];
+  });
   await finish(repo, suspects.map((r) => r.base).filter(Boolean));
   for (const r of suspects) {
     const v = r.base ? verdict(r.step, r.base.report) : { state: 'unread' };
@@ -210,4 +241,11 @@ async function main(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main(process.argv.slice(2));
+  } catch (e) {
+    if (!reportBudget(e)) throw e;
+    process.exitCode = 1;
+  }
+}

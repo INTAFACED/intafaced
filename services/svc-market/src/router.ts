@@ -217,6 +217,107 @@ const categorySetOut = z.object({
   recordedAt: z.string().datetime(),
 });
 
+const inlineSchema1 = z.object({
+  listingId: z.string().guid(),
+  category: z.string().max(64),
+  reason: z.string().max(2_000),
+  businessKey: z.string().max(128),
+});
+const inlineSchema2 = z.object({ ref: z.string().min(1).max(200) });
+const inlineSchema3 = z.object({ claimed: z.boolean(), slot: marketSlotSchema });
+const inlineSchema4 = z
+  .object({
+    clientProposalId: z.string().guid(),
+    symbol: z.string().max(80),
+    settle: z.string().max(128),
+    oracleSource: z.string().max(256),
+    leverageCap: z.string().max(64),
+  })
+  .strict();
+const inlineSchema5 = z.object({
+  id: z.string().guid(),
+  proposerId: z.string().guid(),
+  symbol: z.string(),
+  settle: z.string(),
+  oracleSource: z.string(),
+  leverageCap: z.string(),
+  status: z.enum(['proposed', 'listed_unorderable', 'orderable']),
+  orderable: z.boolean(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+const inlineSchema6 = z.object({ limit: z.number().int().positive().max(50).optional(), cursor: z.string().guid().optional() }).optional();
+const inlineSchema7 = z.object({ vendors: z.array(marketPublicVendorSchema), nextCursor: z.string().guid().nullable() });
+const inlineSchema8 = z.object({ vendorId: z.string().guid(), limit: z.number().int().positive().max(200).optional() });
+const inlineSchema9 = z.array(marketStatusEventSchema);
+const inlineSchema10 = z
+  .object({
+    title: z.string().min(1).max(120),
+    description: z.string().min(1).max(4_000),
+    assetId: z.string().min(1).max(32),
+    price: z.string().max(64).optional(),
+    category: z.string().max(64).optional(),
+  })
+  .strict();
+const inlineSchema11 = z.object({
+  marketId: z.string().min(1).max(128),
+  product: z.enum(['L1', 'L2', 'L3', 'queue', 'executable_l3']),
+});
+const inlineSchema12 = z.object({
+  kind: z.enum(['native_executable', 'implied', 'synthetic', 'indicative', 'index', 'mark']),
+  price: quotePriceSchema,
+  asNativeExecutable: z.boolean().optional(),
+  asBidAsk: z.boolean().optional(),
+});
+const inlineSchema13 = z
+  .object({
+    q: z.string().max(120).optional(),
+    offerType: z.enum(['one_time', 'subscription']).optional(),
+    assetId: z.string().max(32).optional(),
+    sort: z.enum(['newest', 'priceAsc', 'priceDesc', 'title']).optional(),
+    limit: z.number().int().positive().max(50).optional(),
+    cursor: z.string().max(512).optional(),
+  })
+  .optional();
+const inlineSchema14 = z.object({
+  items: z.array(marketReviewedListingSchema.extend({ vendorListingCount: z.number().int().nonnegative() })),
+  nextCursor: z.string().nullable(),
+});
+const inlineSchema15 = z.object({ listingId: z.string().guid().optional() }).optional();
+const inlineSchema16 = z.object({ listingId: z.string().guid().optional() }).optional();
+const inlineSchema17 = z.object({ from: z.string().max(64).optional(), to: z.string().max(64).optional() }).optional();
+const inlineSchema18 = z.object({
+  from: z.string().datetime(),
+  to: z.string().datetime(),
+  assets: z.array(
+    z.object({
+      assetId: z.string(),
+      gross: z.string(),
+      commission: z.string(),
+      net: z.string(),
+    }),
+  ),
+  sales: z.array(
+    z.object({
+      purchaseId: z.string().guid(),
+      listingId: z.string().guid(),
+      assetId: z.string(),
+      gross: z.string(),
+      commission: z.string(),
+      net: z.string(),
+      ledgerTxId: z.string().guid(),
+      settledAt: z.string().datetime(),
+    }),
+  ),
+});
+const inlineSchema19 = z.object({ vendorId: z.string().guid() });
+const inlineSchema20 = z.object({
+  vendorId: z.string().guid(),
+  count: z.string(),
+  mean: z.string().nullable(),
+  meanRounding: z.literal(REVIEW_MEAN_ROUNDING),
+});
+
 export function createMarketRouter(
   vendors: VendorService,
   commerce?: CommerceService,
@@ -347,14 +448,7 @@ export function createMarketRouter(
       ),
 
       setListingCategory: scopedProcedure(MARKET_OPS_SCOPE)
-        .input(
-          z.object({
-            listingId: z.string().guid(),
-            category: z.string().max(64),
-            reason: z.string().max(2_000),
-            businessKey: z.string().max(128),
-          }),
-        )
+        .input(inlineSchema1)
         .output(categorySetOut)
         .mutation(async ({ ctx, input }) => {
           requireCommerce(commerce);
@@ -375,8 +469,8 @@ export function createMarketRouter(
     }),
 
     claimSlot: scopedProcedure('market:write', { module: 'market' })
-      .input(z.object({ ref: z.string().min(1).max(200) }))
-      .output(z.object({ claimed: z.boolean(), slot: marketSlotSchema }))
+      .input(inlineSchema2)
+      .output(inlineSchema3)
       .mutation(async ({ ctx, input }) => {
         try {
           return await vendors.claimSlot({ userId: ctx.principal.userId, ref: input.ref });
@@ -398,31 +492,8 @@ export function createMarketRouter(
     ),
 
     proposePerpMarket: scopedProcedure('market:write', { module: 'market' })
-      .input(
-        z
-          .object({
-            clientProposalId: z.string().guid(),
-            symbol: z.string().max(80),
-            settle: z.string().max(128),
-            oracleSource: z.string().max(256),
-            leverageCap: z.string().max(64),
-          })
-          .strict(),
-      )
-      .output(
-        z.object({
-          id: z.string().guid(),
-          proposerId: z.string().guid(),
-          symbol: z.string(),
-          settle: z.string(),
-          oracleSource: z.string(),
-          leverageCap: z.string(),
-          status: z.enum(['proposed', 'listed_unorderable', 'orderable']),
-          orderable: z.boolean(),
-          createdAt: z.string().datetime(),
-          updatedAt: z.string().datetime(),
-        }),
-      )
+      .input(inlineSchema4)
+      .output(inlineSchema5)
       .mutation(async ({ ctx, input }) => {
         if (!perpProposals) {
           throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'market perpetual proposals are not wired in this process' });
@@ -476,8 +547,8 @@ export function createMarketRouter(
     ),
 
     listedPage: publicProcedure
-      .input(z.object({ limit: z.number().int().positive().max(50).optional(), cursor: z.string().guid().optional() }).optional())
-      .output(z.object({ vendors: z.array(marketPublicVendorSchema), nextCursor: z.string().guid().nullable() }))
+      .input(inlineSchema6)
+      .output(inlineSchema7)
       .query(async ({ input, signal }) => {
         try {
           return await vendors.listedVendorsPage({ limit: input?.limit, cursor: input?.cursor, signal });
@@ -487,8 +558,8 @@ export function createMarketRouter(
       }),
 
     history: scopedProcedure(MARKET_OPS_SCOPE)
-      .input(z.object({ vendorId: z.string().guid(), limit: z.number().int().positive().max(200).optional() }))
-      .output(z.array(marketStatusEventSchema))
+      .input(inlineSchema8)
+      .output(inlineSchema9)
       .query(async ({ input }) => {
         try {
           return await vendors.history(input.vendorId, input.limit);
@@ -535,17 +606,7 @@ export function createMarketRouter(
     ),
 
     createNonStrategyListing: scopedProcedure('market:write', { module: 'market' })
-      .input(
-        z
-          .object({
-            title: z.string().min(1).max(120),
-            description: z.string().min(1).max(4_000),
-            assetId: z.string().min(1).max(32),
-            price: z.string().max(64).optional(),
-            category: z.string().max(64).optional(),
-          })
-          .strict(),
-      )
+      .input(inlineSchema10)
       .output(marketListingSchema.extend({ category: z.string().min(1).max(32) }))
       .mutation(async ({ ctx, input }) => {
         requireCommerce(commerce);
@@ -584,36 +645,20 @@ export function createMarketRouter(
 
     marketData: router({
       policy: publicProcedure.query(() => describeMarketDataHonesty()),
-      book: publicProcedure
-        .input(
-          z.object({
-            marketId: z.string().min(1).max(128),
-            product: z.enum(['L1', 'L2', 'L3', 'queue', 'executable_l3']),
-          }),
-        )
-        .query(({ input }) => {
-          try {
-            return requestBook(input);
-          } catch (err) {
-            mapError(err);
-          }
-        }),
-      quote: publicProcedure
-        .input(
-          z.object({
-            kind: z.enum(['native_executable', 'implied', 'synthetic', 'indicative', 'index', 'mark']),
-            price: quotePriceSchema,
-            asNativeExecutable: z.boolean().optional(),
-            asBidAsk: z.boolean().optional(),
-          }),
-        )
-        .query(({ input }) => {
-          try {
-            return presentQuote(input);
-          } catch (err) {
-            mapError(err);
-          }
-        }),
+      book: publicProcedure.input(inlineSchema11).query(({ input }) => {
+        try {
+          return requestBook(input);
+        } catch (err) {
+          mapError(err);
+        }
+      }),
+      quote: publicProcedure.input(inlineSchema12).query(({ input }) => {
+        try {
+          return presentQuote(input);
+        } catch (err) {
+          mapError(err);
+        }
+      }),
     }),
 
     liveMarkets: publicProcedure.query(() => {
@@ -675,24 +720,8 @@ export function createMarketRouter(
     ),
 
     listingsPage: publicProcedure
-      .input(
-        z
-          .object({
-            q: z.string().max(120).optional(),
-            offerType: z.enum(['one_time', 'subscription']).optional(),
-            assetId: z.string().max(32).optional(),
-            sort: z.enum(['newest', 'priceAsc', 'priceDesc', 'title']).optional(),
-            limit: z.number().int().positive().max(50).optional(),
-            cursor: z.string().max(512).optional(),
-          })
-          .optional(),
-      )
-      .output(
-        z.object({
-          items: z.array(marketReviewedListingSchema.extend({ vendorListingCount: z.number().int().nonnegative() })),
-          nextCursor: z.string().nullable(),
-        }),
-      )
+      .input(inlineSchema13)
+      .output(inlineSchema14)
       .query(async ({ input }) => {
         requireCommerce(commerce);
         try {
@@ -738,7 +767,7 @@ export function createMarketRouter(
       marketRefusal,
     ),
 
-    subscribe: publicProcedure.input(z.object({ listingId: z.string().guid().optional() }).optional()).mutation(async () => {
+    subscribe: publicProcedure.input(inlineSchema15).mutation(async () => {
       try {
         refuseRecurringSubscribe();
       } catch (err) {
@@ -746,7 +775,7 @@ export function createMarketRouter(
       }
     }),
 
-    recurring: publicProcedure.input(z.object({ listingId: z.string().guid().optional() }).optional()).mutation(async () => {
+    recurring: publicProcedure.input(inlineSchema16).mutation(async () => {
       try {
         refuseRecurringSubscribe();
       } catch (err) {
@@ -824,33 +853,8 @@ export function createMarketRouter(
     ),
 
     myEarnings: scopedProcedure('market:read', { module: 'market' })
-      .input(z.object({ from: z.string().max(64).optional(), to: z.string().max(64).optional() }).optional())
-      .output(
-        z.object({
-          from: z.string().datetime(),
-          to: z.string().datetime(),
-          assets: z.array(
-            z.object({
-              assetId: z.string(),
-              gross: z.string(),
-              commission: z.string(),
-              net: z.string(),
-            }),
-          ),
-          sales: z.array(
-            z.object({
-              purchaseId: z.string().guid(),
-              listingId: z.string().guid(),
-              assetId: z.string(),
-              gross: z.string(),
-              commission: z.string(),
-              net: z.string(),
-              ledgerTxId: z.string().guid(),
-              settledAt: z.string().datetime(),
-            }),
-          ),
-        }),
-      )
+      .input(inlineSchema17)
+      .output(inlineSchema18)
       .query(async ({ ctx, input }) => {
         requireCommerce(commerce);
         try {
@@ -968,15 +972,8 @@ export function createMarketRouter(
       ),
 
       summary: scopedProcedure('market:read', { module: 'market' })
-        .input(z.object({ vendorId: z.string().guid() }))
-        .output(
-          z.object({
-            vendorId: z.string().guid(),
-            count: z.string(),
-            mean: z.string().nullable(),
-            meanRounding: z.literal(REVIEW_MEAN_ROUNDING),
-          }),
-        )
+        .input(inlineSchema19)
+        .output(inlineSchema20)
         .query(async ({ input }) => {
           requireReviews(reviews);
           try {

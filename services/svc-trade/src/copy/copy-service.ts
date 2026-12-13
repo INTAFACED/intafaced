@@ -405,7 +405,7 @@ export class CopyService {
       memoryLeaderDirectory({
         now: this.now,
         feeShareLaw: this.feeShareLaw,
-        countActive: (leaderId) => this.store.countActiveFollowsByLeader(leaderId),
+        countFollowers: (leaderId, now) => this.store.countFollowsHoldingLeader(leaderId, now),
       });
   }
 

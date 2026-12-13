@@ -295,7 +295,7 @@ export const founderApprovalDecideInputSchema = z
 
 export const MERCHANT_NAME_MAX = 120;
 
-// eslint-disable-next-line no-control-regex -- the point of this pattern is to match control characters
+// oxlint-disable-next-line no-control-regex -- the point of this pattern is to match control characters
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
 
 export function cleanMerchantName(value: unknown): string | null {

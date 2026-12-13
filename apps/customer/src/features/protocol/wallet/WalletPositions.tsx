@@ -9,6 +9,7 @@ import { bpsPercent } from '../liquidity/format';
 import { positionPath } from '../liquidity/Positions';
 import { portfolioCopy, type PortfolioTranslate } from './portfolio-copy';
 import { useWallet } from './WalletProvider';
+import { num } from '../../../data';
 
 const LEND_ROOM = '/dex/lend';
 const VENUE_ROOM = '/dex/venue';
@@ -73,9 +74,9 @@ export function WalletPositions() {
       key: `lending:${l.data.market}`,
       kind: 'lending',
       line: t('lendingLine', {
-        collateral: l.data.collateral,
+        collateral: num.exact(l.data.collateral),
         collateralToken: l.data.collateralToken.symbol ?? l.data.collateralToken.address,
-        debt: l.data.debt,
+        debt: num.exact(l.data.debt),
         borrowToken: l.data.borrowToken.symbol ?? l.data.borrowToken.address,
       }),
       href: LEND_ROOM,
@@ -88,7 +89,7 @@ export function WalletPositions() {
       items.push({
         key: `venue:${v.data.venue}`,
         kind: 'venue',
-        line: t('venueLine', { amounts: held.map((a) => `${a.total} ${a.token.symbol ?? a.token.address}`).join(', ') }),
+        line: t('venueLine', { amounts: held.map((a) => `${num.exact(a.total)} ${a.token.symbol ?? a.token.address}`).join(', ') }),
         href: VENUE_ROOM,
       });
   }

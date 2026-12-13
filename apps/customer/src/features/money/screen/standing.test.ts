@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { num } from '../../../data';
 import { moversOf } from './movers-model';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { venueRows } from './where-it-sits';
-import { quoteFromCandles, shownUsd, standing, type PartInput, type VenueMarketQuotes } from './standing';
+import { quoteFromCandles, standing, type PartInput, type VenueMarketQuotes } from './standing';
 
 const PRICES = {
   published: true as const,
@@ -92,9 +93,9 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
   });
 
   it('rounds half up to cents only when shown', () => {
-    expect(shownUsd('0.005')).toBe('0.01');
-    expect(shownUsd('0.004999999999999999')).toBe('0.00');
-    expect(shownUsd('1234.5')).toBe('1234.50');
+    expect(num.money('0.005')).toBe('$0.01');
+    expect(num.money('0.004999999999999999')).toBe('<$0.01');
+    expect(num.money('1234.5')).toBe('$1,234.50');
   });
 });
 
@@ -296,5 +297,16 @@ describe('the perp account’s USDC counts as USDC (#12908)', () => {
     );
     expect(s.unpriced).toEqual(['BTC-PERP']);
     expect(s.totalUsd).toBeNull();
+  });
+});
+
+describe('the venue line reads the venue’s withdrawable figure', () => {
+  const balances = [{ asset: 'USDC', free: '2130.87165', locked: '0', total: '2130.87165' }];
+
+  // Catches: Home showing the venue's free balance as "Withdrawable", the fee too high, in the venue line and in Spendable now.
+  it('J-bank-31 #1: the row the account summary names shows its withdrawable, not the free balance', () => {
+    expect(venueRows(balances, [], { asset: 'USDC', withdrawable: '2129.87165' })[0]!.withdrawable).toBe('2129.87165');
+    expect(venueRows(balances, [], { asset: 'USDC-PERP', withdrawable: '1' })[0]!.withdrawable).toBe('2130.87165');
+    expect(venueRows(balances, [], { asset: 'USDC' })[0]!.withdrawable, 'no figure reported: the free balance').toBe('2130.87165');
   });
 });

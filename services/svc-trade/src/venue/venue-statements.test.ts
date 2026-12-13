@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
+import { withdrawalAssetOf, VenueRefusalError, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { composeVenueStatement } from './venue-statements.js';
 
@@ -59,7 +59,7 @@ describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
     await w.me.run(order(w.me.owner, 'rest', 'buy', '19500'));
     const out = await w.me.run({
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: w.me.owner,
       withdrawalKey: `withdraw:${w.me.owner}:d1`,

@@ -3,17 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountModeState } from './AccountMode';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
-vi.mock('../venue/VenueKit', async (actual) => ({
-  ...(await actual<typeof import('../venue/VenueKit')>()),
-  useVenueApi: () => ({ accountMode: vi.fn() }),
-  useVenueActions: () => ({ run: vi.fn() }),
-}));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { SpotShortOffer } = await import('./AccountMode');
@@ -40,7 +32,11 @@ afterEach(() => {
 describe('a spot buy the venue account cannot pay for', () => {
   it('names the trading account move beside the refusal, opening the trading account', async () => {
     await act(async () =>
-      root.render(<SpotShortOffer owner={OWNER} venueName="TEST venue" mode={standard('0', '0')} lock="46.023" onLanded={() => {}} />),
+      root.render(
+        <TestVenueProvider api={{ accountMode: vi.fn() }} actions={{ run: vi.fn() }}>
+          <SpotShortOffer owner={OWNER} venueName="TEST venue" mode={standard('0', '0')} lock="46.023" onLanded={() => {}} />
+        </TestVenueProvider>,
+      ),
     );
     const refusal = host.querySelector<HTMLElement>('[data-testid="spot-short"]');
     expect(refusal?.dataset.state).toBe('perps-short');
@@ -52,7 +48,11 @@ describe('a spot buy the venue account cannot pay for', () => {
 
   it('offers the perps-to-spot move, not the fund link, when perps can pay', async () => {
     await act(async () =>
-      root.render(<SpotShortOffer owner={OWNER} venueName="TEST venue" mode={standard('0', '100')} lock="46.023" onLanded={() => {}} />),
+      root.render(
+        <TestVenueProvider api={{ accountMode: vi.fn() }} actions={{ run: vi.fn() }}>
+          <SpotShortOffer owner={OWNER} venueName="TEST venue" mode={standard('0', '100')} lock="46.023" onLanded={() => {}} />
+        </TestVenueProvider>,
+      ),
     );
     expect(host.querySelector<HTMLElement>('[data-testid="spot-short"]')?.dataset.state).toBe('offer');
     expect(host.querySelector('[data-testid="spot-short-fund"]')).toBeNull();

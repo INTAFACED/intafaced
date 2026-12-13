@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { venueDepositRef, type UserVenueAccount, type UserVenueDepositRoute, type WithdrawIntent } from '@intafaced/venue-contracts';
+import {
+  withdrawalAssetOf,
+  venueDepositRef,
+  type UserVenueAccount,
+  type UserVenueDepositRoute,
+  type WithdrawIntent,
+} from '@intafaced/venue-contracts';
 import { TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS, answerTestVenue } from './http-server.js';
 import {
@@ -17,6 +23,7 @@ import {
   type WithdrawalPayment,
 } from './chain-deposits.js';
 import type { TestVenueTypedData } from './signing.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const a = parseAmount;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet chain-deposits')));
@@ -38,7 +45,7 @@ function world() {
   const withdraw = async (amount: string, n: number) => {
     const intent: WithdrawIntent = {
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a(amount),
       destination: owner,
       withdrawalKey: `withdraw:${owner}:${n}`,
@@ -478,7 +485,7 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     creditDepositLogs(w.sim, ROUTE, [w.deposit(5_000_000n, 1)]);
     const intent: WithdrawIntent = {
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: owner,
       withdrawalKey: `withdraw:${owner}:9`,
@@ -500,7 +507,7 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
 
 describe('the TEST venue over HTTP names its deposit route and takes the network-fee switch', () => {
   it('GET /venue names the route; /test/switches sets the network fee, and refuses a fee that is not a MaybeKnown', async () => {
-    const sim = new TestVenueSimulator({ clock: () => new Date(), markets: TEST_VENUE_MARKETS, chainId: ROUTE.chainId });
+    const sim = new TestVenueSimulator({ clock: () => new Date(TEST_NOW_MS), markets: TEST_VENUE_MARKETS, chainId: ROUTE.chainId });
     const [, venue] = await answerTestVenue(sim, 'GET', '/venue', '', ROUTE);
     expect(venue).toMatchObject({ label: 'TEST', chainId: 84532, deposit: ROUTE, venue: { withdrawalChainId: ROUTE.chainId } });
     const [, none] = await answerTestVenue(sim, 'GET', '/venue', '');

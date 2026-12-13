@@ -1,5 +1,5 @@
 import { Icon, Rows, StatusWord, Table, type TableColumn } from '@intafaced/ui/app';
-import { fmtAmount, refusalCopy } from '../../../../data';
+import { refusalCopy, num } from '../../../../data';
 import type { ConvertHistoryRow } from '../../tool-api';
 import { usePreferences } from '../../../../shared/preferences';
 import { dayTime } from '../desk/time';
@@ -26,8 +26,8 @@ export function RecentConversions() {
           ? t('Recent refused')
           : t('Recent unknown');
   const state = (row: ConvertHistoryRow) => <StatusWord tone={TONE[row.lifecycle]}>{statusWord(row)}</StatusWord>;
-  const paid = (row: ConvertHistoryRow) => `${fmtAmount(row.inAmount, { places: 8 })} ${row.inAsset}`;
-  const received = (row: ConvertHistoryRow) => `${fmtAmount(row.outAmount, { places: 8 })} ${row.outAsset}`;
+  const paid = (row: ConvertHistoryRow) => `${num.exact(row.inAmount)} ${row.inAsset}`;
+  const received = (row: ConvertHistoryRow) => `${num.exact(row.outAmount)} ${row.outAsset}`;
   const when = (row: ConvertHistoryRow) => dayTime(Date.parse(recentAt(row)), timeZone);
 
   type Col = 'time' | 'paid' | 'received' | 'status';

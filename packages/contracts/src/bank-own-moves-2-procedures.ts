@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { moveId, ownMoveView } from './bank-own-moves-procedures.js';
 import { amountString, asset, stepUpApprovalField, wallet } from './bank-call-schemas.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_OWN_MOVES_TO_WALLET = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const BANK_OWN_MOVES_TO_WALLET = defineProcedure({
   kind: 'mutation',
   path: 'ownMoves.toWallet',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       moveId,

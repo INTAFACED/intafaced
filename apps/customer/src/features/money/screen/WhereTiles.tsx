@@ -1,16 +1,15 @@
 import { useMemo } from 'react';
-import { Panel, Split } from '@intafaced/ui/app';
+import { BentoGrid, BentoTile, Panel, Split } from '@intafaced/ui/app';
 import type { PartnerWithdrawable } from '..';
-import { displayAmount } from '../../../shared/money';
-import { fmtPct } from './deps';
 import { Shown } from './money-parts';
-import { dollars } from './StandingTotal';
 import { collateralPar, type Standing } from './standing';
 import type { VenueRead } from './standing-data';
 import type { WalletRead } from './where-it-sits';
 import { tilesOf, type LockedPart, type Tile } from './where-tiles';
 import type { whereCopy } from './where-it-sits-copy';
-import type { DepositsRead } from './WhereSide';
+import type { DepositsRead, OutRead } from './WhereSide';
+import { pendingWithdrawals } from './standing-data';
+import { num } from '../../../data';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 type Polled<D> = { data: D | null; failure: { message?: string } | null };
@@ -37,6 +36,7 @@ export function WhereTiles({
   wallet,
   partner,
   deposits,
+  withdrawals,
   hidden,
   t,
 }: {
@@ -45,28 +45,35 @@ export function WhereTiles({
   wallet: Polled<WalletRead>;
   partner: PartnerWithdrawable;
   deposits: DepositsRead;
+  withdrawals: OutRead;
   hidden: boolean;
   t: T;
 }) {
+  const walletMissing = wallet.data?.ok ? wallet.data.unread : [];
+  const walletUnknown = wallet.data?.ok && wallet.data.rows.length === 0 && walletMissing.length > 0;
+  const outgoing = useMemo(() => pendingWithdrawals(withdrawals.data), [withdrawals.data]);
   const tiles = useMemo(() => {
+    const out = outgoing.map((w) => ({ asset: w.asset, amount: w.amount }));
     const prices = new Map<string, string>();
     for (const part of standing.parts) for (const row of part.rows) if (row.priceUsd !== null) prices.set(row.asset, row.priceUsd);
     return tilesOf({
       venue: venue.data?.rows ?? null,
-      wallet: wallet.data?.ok ? wallet.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) : null,
+      wallet: wallet.data?.ok && !walletUnknown ? wallet.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) : null,
       partner: partner.state === 'none' ? 'none' : partner.state === 'read' ? partner.rows : null,
       moving:
         deposits.status === 'ready'
-          ? deposits.data.value.filter((d) => d.status === 'confirming').map((d) => ({ asset: d.asset, amount: d.amount }))
-          : null,
+          ? [...deposits.data.value.filter((d) => d.status === 'confirming').map((d) => ({ asset: d.asset, amount: d.amount })), ...out]
+          : out.length > 0
+            ? out
+            : null,
       priceOf: (asset) => prices.get(asset) ?? null,
     });
-  }, [standing, venue.data, wallet.data, partner, deposits]);
+  }, [standing, venue.data, wallet.data, walletUnknown, partner, deposits, outgoing]);
 
   const reading = {
     withdrawable: (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
     locked: !venue.data && !venue.failure,
-    moving: deposits.status === 'loading',
+    moving: deposits.status === 'loading' && outgoing.length === 0,
   };
   const free = [
     ...new Set([
@@ -88,41 +95,58 @@ export function WhereTiles({
             : t('Tile missing partner unnamed')
           : t(source === 'wallet' ? 'Tile missing wallet' : 'Tile missing venue'),
       ),
+      ...(walletMissing.length > 0 && !walletUnknown ? [t('Wallet unread', { tokens: walletMissing.join(', ') })] : []),
     ].join(' '),
     locked:
       tiles.lockedParts.length > 0
         ? `${joined(
-            tiles.lockedParts.map((p) => t(LOCKED_WORD[p.kind], { amount: displayAmount(p.amount), asset: shownAsset(p.asset) })),
+            tiles.lockedParts.map((p) => t(LOCKED_WORD[p.kind], { amount: num.coin(p.amount), asset: shownAsset(p.asset) })),
             t,
           )}.`
         : t('Tile locked none'),
     moving: tiles.moving.any
-      ? t('Tile moving sentence', {
-          amounts: joined(
-            moving.map((d) => `${displayAmount(d.amount)} ${d.asset}`),
-            t,
-          ),
-        })
+      ? [
+          ...(moving.length > 0
+            ? [
+                t('Tile moving sentence', {
+                  amounts: joined(
+                    moving.map((d) => `${num.coin(d.amount)} ${d.asset}`),
+                    t,
+                  ),
+                }),
+              ]
+            : []),
+          ...(outgoing.length > 0
+            ? [
+                t('Tile moving out sentence', {
+                  amounts: joined(
+                    outgoing.map((w) => `${num.coin(w.amount)} ${shownAsset(w.asset)}`),
+                    t,
+                  ),
+                }),
+              ]
+            : []),
+        ].join(' ')
       : t('Tile moving none'),
   };
   const shares = tiles.shares
     ? (['withdrawable', 'locked', 'moving'] as const).flatMap((key) => {
         const share = tiles.shares?.[key] ?? null;
-        return share === null
-          ? []
-          : [{ id: key, name: t(TILE_TITLE[key]), share: Number(share), shareText: fmtPct(share, { signed: false }) }];
+        return share === null ? [] : [{ id: key, name: t(TILE_TITLE[key]), share: Number(share), shareText: num.share(share) }];
       })
     : [];
   return (
-    <section aria-label={t('Tiles label')} data-testid="assets-tiles">
-      <Panel>
-        <dl className="app-figs app-moneytiles" data-count={3}>
-          {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
-            <TileFace key={key} id={key} tile={tiles[key]} reading={reading[key]} sentence={sentence[key]} hidden={hidden} t={t} />
-          ))}
-        </dl>
-        {shares.length > 1 ? <Split label={t('Tiles label')} parts={shares} /> : null}
-      </Panel>
+    <section aria-label={t('Tiles label')} data-testid="assets-tiles" className="app-grid">
+      <BentoGrid cols={3} label={t('Tiles label')}>
+        {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
+          <TileFace key={key} id={key} tile={tiles[key]} reading={reading[key]} sentence={sentence[key]} hidden={hidden} t={t} />
+        ))}
+      </BentoGrid>
+      {shares.length > 1 ? (
+        <Panel>
+          <Split label={t('Tiles label')} parts={shares} />
+        </Panel>
+      ) : null}
     </section>
   );
 }
@@ -149,26 +173,24 @@ function TileFace({
   hidden: boolean;
   t: T;
 }) {
+  const hasFigure = !reading && tile.known && tile.any && tile.valueUsd !== null;
+  const value = hasFigure ? <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} /> : null;
+  const meta =
+    reading || !tile.known
+      ? reading
+        ? t('Tile reading')
+        : t(NOT_KNOWN[id])
+      : tile.any && tile.valueUsd === null
+        ? `${t('Tile no price')} ${sentence}`
+        : `${sentence}${tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : ''}`;
   return (
-    <div data-testid="assets-tile" data-tile={id} data-value-usd={tile.valueUsd ?? ''}>
-      <dt>{t(TILE_TITLE[id])}</dt>
-      {reading || !tile.known ? (
-        <dd className="app-pline">{reading ? t('Tile reading') : t(NOT_KNOWN[id])}</dd>
-      ) : (
-        <>
-          {!tile.any ? null : tile.valueUsd === null ? (
-            <dd className="app-pline">{t('Tile no price')}</dd>
-          ) : (
-            <dd className="app-num app-mask">
-              <Shown text={hidden ? null : dollars(tile.valueUsd)} hidden={hidden} />
-            </dd>
-          )}
-          <dd className="app-pline">
-            {sentence}
-            {tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : null}
-          </dd>
-        </>
-      )}
-    </div>
+    <BentoTile
+      testId="assets-tile"
+      marks={{ 'data-tile': id, 'data-value-usd': tile.valueUsd ?? '' }}
+      label={t(TILE_TITLE[id])}
+      value={value}
+      meta={meta}
+      masked={hasFigure}
+    />
   );
 }

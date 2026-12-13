@@ -7,6 +7,8 @@ import {
   type TypedDataDocument,
 } from '../../protocol';
 import type { SignResult } from '../../protocol';
+import { formatAmount, parseAmount } from '../../../shared/money';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 
 type VenueAccountApi = ReturnType<typeof createVenueAccountApi>;
 import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
@@ -36,6 +38,29 @@ export function quickTyped(chip: string, available: string | undefined): string 
   return chip;
 }
 
+export function balanceAfter(held: string, moved: string, fee: string): string {
+  const arrives = parseAmount(moved) - parseAmount(fee);
+  return floorPlaces(formatAmount(parseAmount(held) + (arrives > 0n ? arrives : 0n)));
+}
+
+export function feeRow(read: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null): {
+  label: 'network' | 'both';
+  amount: string | null;
+} {
+  const fee = read?.fee.known ? read.fee.value : null;
+  const networkFee = read?.networkFee.known ? read.networkFee.value : null;
+  if (fee !== null && networkFee !== null && parseAmount(fee) > 0n)
+    return { label: 'both', amount: formatAmount(parseAmount(fee) + parseAmount(networkFee)) };
+  return { label: 'network', amount: networkFee ?? fee };
+}
+
+export function receiptFees(
+  record: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null,
+  terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null,
+): Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null {
+  return record ?? terms;
+}
+
 export function belowMinimum(amount: string, minimum: string | null | undefined): boolean {
   if (!minimum) return false;
   const a = canonicalAmount(amount);
@@ -55,7 +80,7 @@ function depositFor(deposits: readonly VenueDeposit[], hash: string): VenueDepos
 
 type Sign = (request: { kind: 'typedData'; typedData: TypedDataDocument }) => Promise<SignResult>;
 
-export type WithdrawAsk = { owner: string; asset: string; amount: string; destination: string; key: string };
+export type WithdrawAsk = { owner: string; asset: VenueWithdrawalAsset; amount: string; destination: string; key: string };
 
 export type WithdrawSent =
   | { kind: 'sent'; nonce: string }
@@ -67,7 +92,7 @@ export async function sendVenueWithdrawal(
   account: Pick<VenueAccountApi, 'prepareWithdrawal' | 'submit'>,
   sign: Sign,
   ask: WithdrawAsk,
-  stepUpApprovalId: string | null,
+  stepUpApprovalId: string,
 ): Promise<WithdrawSent> {
   const prepared = await account.prepareWithdrawal({
     owner: ask.owner,

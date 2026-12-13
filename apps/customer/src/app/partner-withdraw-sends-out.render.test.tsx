@@ -141,11 +141,17 @@ async function press(target: HTMLButtonElement) {
   });
 }
 
+async function compileTheMoneyScreenBeforeAnyTimedWait() {
+  await import('../features/money/screen');
+}
+
 async function openWithdraw(): Promise<HTMLElement> {
+  await compileTheMoneyScreenBeforeAnyTimedWait();
   history.replaceState(null, '', '/money?withdraw=partner');
   const host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  await import('../features/money/screen');
   const Money = screens.money;
   await act(async () => {
     root!.render(

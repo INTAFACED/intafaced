@@ -39,16 +39,17 @@ export interface TestAgeAnswer {
 
 const refusal = (code: TestAgeRefusalCode, message: string): TestAgeAnswer => ({ status: STATUS[code], body: { error: code, message } });
 
+const inlineSchema1 = z
+  .object({ subject: z.string(), id: z.string().trim().min(1).max(200), ms: z.number().int().min(1).max(TEST_AGE_MAX_MS) })
+  .strict();
+
 export async function answerTestAgeDoor(
   open: boolean,
   subjects: Readonly<Record<string, TestAgeSubject>>,
   body: unknown,
 ): Promise<TestAgeAnswer> {
   if (!open) return refusal('test_age.door_closed', `the TEST age door is closed: ${TEST_AGE_DOOR_ENV} is not on, so no record is aged`);
-  const parsed = z
-    .object({ subject: z.string(), id: z.string().trim().min(1).max(200), ms: z.number().int().min(1).max(TEST_AGE_MAX_MS) })
-    .strict()
-    .safeParse(body);
+  const parsed = inlineSchema1.safeParse(body);
   if (!parsed.success) return refusal('test_age.invalid', parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
   const { subject, id, ms } = parsed.data;
   const age = Object.hasOwn(subjects, subject) ? subjects[subject] : undefined;

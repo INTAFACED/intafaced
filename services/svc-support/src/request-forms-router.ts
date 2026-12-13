@@ -24,6 +24,8 @@ import { RequestFormError, type RequestForms } from './request-forms.js';
 import { requireSupportOps, type SupportService } from './support-service.js';
 import { userCopy } from './user-copy.js';
 
+const inlineSchema1 = z.object({ ticketId: z.string().guid() });
+
 export function requestFormProcedures(
   forms: RequestForms,
   support: Pick<SupportService, 'listStaff' | 'getTicket'>,
@@ -82,7 +84,7 @@ export function requestFormProcedures(
       }),
 
     ticketFieldValues: scopedProcedure('support:read')
-      .input(z.object({ ticketId: z.string().guid() }))
+      .input(inlineSchema1)
       .output(supportTicketFieldValuesSchema.nullable())
       .query(async ({ ctx, input }) => {
         try {

@@ -1,8 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { followDeposit, followWithdrawal, retryAsk, sendVenueWithdrawal, withdrawKey, type WithdrawAsk } from './move-flow';
+import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
+import {
+  feeRow,
+  followDeposit,
+  followWithdrawal,
+  receiptFees,
+  retryAsk,
+  sendVenueWithdrawal,
+  withdrawKey,
+  type WithdrawAsk,
+} from './move-flow';
 
 const OWNER = '0xAbCdEf0000000000000000000000000000000001';
-const ASK: WithdrawAsk = { owner: OWNER, asset: 'USDC', amount: '25', destination: OWNER, key: withdrawKey(OWNER, 1762678800000) };
+const ASK: WithdrawAsk = {
+  owner: OWNER,
+  asset: venueAccountSummarySchema.shape.asset.parse('USDC'),
+  amount: '25',
+  destination: OWNER,
+  key: withdrawKey(OWNER, 1762678800000),
+};
 const PREPARED = {
   ok: true as const,
   data: {
@@ -32,9 +48,9 @@ describe('sendVenueWithdrawal', () => {
   // Catches: a withdrawal failure branch read as the wrong outcome (a lost submit shown as refused, a rejected signature submitted, a definite refusal offered again), which strands or doubles a payout; types allow every outcome and no other test drives these branches.
   it('reads every failure branch of prepare, sign and submit as its own outcome', async () => {
     {
-      const lost = await sendVenueWithdrawal(venue(refusal('unreachable')), signed, ASK, null);
+      const lost = await sendVenueWithdrawal(venue(refusal('unreachable')), signed, ASK, 'stepup:1');
       expect(lost).toMatchObject({ kind: 'refused', at: 'prepare', again: true });
-      const plain = await sendVenueWithdrawal(venue(refusal('error')), signed, ASK, null);
+      const plain = await sendVenueWithdrawal(venue(refusal('error')), signed, ASK, 'stepup:1');
       expect(plain).toMatchObject({ kind: 'refused', at: 'prepare', again: false });
     }
     {
@@ -46,25 +62,25 @@ describe('sendVenueWithdrawal', () => {
     }
     {
       const account = venue(PREPARED);
-      const rejected = await sendVenueWithdrawal(account, async () => ({ status: 'rejected' as const }), ASK, null);
+      const rejected = await sendVenueWithdrawal(account, async () => ({ status: 'rejected' as const }), ASK, 'stepup:1');
       expect(rejected).toEqual({ kind: 'wallet', status: 'rejected', detail: '' });
       const failed = await sendVenueWithdrawal(
         account,
         async () => ({ status: 'failed' as const, reason: 'timeout' as const, message: 'slow' }),
         ASK,
-        null,
+        'stepup:1',
       );
       expect(failed).toEqual({ kind: 'wallet', status: 'failed', detail: 'slow' });
       expect(account.submit).not.toHaveBeenCalled();
     }
     {
       for (const reason of ['unreachable', 'uncertain', 'aborted', 'invalid_response']) {
-        const sent = await sendVenueWithdrawal(venue(PREPARED, refusal(reason)), signed, ASK, null);
+        const sent = await sendVenueWithdrawal(venue(PREPARED, refusal(reason)), signed, ASK, 'stepup:1');
         expect(sent).toMatchObject({ kind: 'unknown', nonce: '1762678800001' });
       }
     }
     {
-      const sent = await sendVenueWithdrawal(venue(PREPARED, refusal('forbidden')), signed, ASK, null);
+      const sent = await sendVenueWithdrawal(venue(PREPARED, refusal('forbidden')), signed, ASK, 'stepup:1');
       expect(sent).toMatchObject({ kind: 'refused', at: 'submit', again: false });
     }
     {
@@ -72,12 +88,17 @@ describe('sendVenueWithdrawal', () => {
         venue(PREPARED, outcome({ definite: true, accepted: false, refusal: { code: 'insufficient', detail: 'too much' } })),
         signed,
         ASK,
-        null,
+        'stepup:1',
       );
       expect(refused).toEqual({ kind: 'refused', at: 'venue', detail: 'too much', code: 'trade.venue.insufficient', again: false });
-      const unknown = await sendVenueWithdrawal(venue(PREPARED, outcome({ definite: false, reason: 'timed out' })), signed, ASK, null);
+      const unknown = await sendVenueWithdrawal(
+        venue(PREPARED, outcome({ definite: false, reason: 'timed out' })),
+        signed,
+        ASK,
+        'stepup:1',
+      );
       expect(unknown).toEqual({ kind: 'unknown', nonce: '1762678800001', detail: 'timed out' });
-      const sent = await sendVenueWithdrawal(venue(PREPARED, outcome({ definite: true, accepted: true })), signed, ASK, null);
+      const sent = await sendVenueWithdrawal(venue(PREPARED, outcome({ definite: true, accepted: true })), signed, ASK, 'stepup:1');
       expect(sent).toEqual({ kind: 'sent', nonce: '1762678800001' });
     }
   });
@@ -97,7 +118,7 @@ describe('invariant: a retry never builds a new withdrawal key', () => {
         venue(PREPARED, outcome({ definite: true, accepted: true })),
       ];
       for (const account of answers) {
-        const sent = await sendVenueWithdrawal(account, signed, ASK, null);
+        const sent = await sendVenueWithdrawal(account, signed, ASK, 'stepup:1');
         const again = retryAsk(sent, ASK);
         if (again !== null) expect(again.key).toBe(ASK.key);
         if (sent.kind === 'unknown' || sent.kind === 'sent') expect(again).toBeNull();
@@ -157,5 +178,16 @@ describe('following', () => {
       expect(read).toHaveBeenCalledTimes(4);
       expect(onRecord).toHaveBeenCalledTimes(2);
     }
+  });
+});
+
+describe('receiptFees', () => {
+  const terms = { fee: { known: false as const }, networkFee: { known: true as const, value: '1' } };
+  // Catches: a receipt for a withdrawal the venue has not listed yet (Hyperliquid lists it about five minutes later) reading "Not known" fees the sheet had already shown; a render test would not see the pending window.
+  it('names the fee the sheet read until the venue lists the withdrawal, then the venue record', () => {
+    expect(feeRow(receiptFees(null, terms))).toEqual({ label: 'network', amount: '1' });
+    const record = { fee: { known: false as const }, networkFee: { known: true as const, value: '1.5' } };
+    expect(feeRow(receiptFees(record, terms))).toEqual({ label: 'network', amount: '1.5' });
+    expect(feeRow(receiptFees(null, null))).toEqual({ label: 'network', amount: null });
   });
 });

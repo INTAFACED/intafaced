@@ -248,8 +248,8 @@ function Money({ onMove }: { onMove: (m: Move) => void }) {
       </div>
       <MetalCard
         label="Your wallet"
-        value={DEMO.wallet}
-        currency="USDC"
+        figure={amountText(DEMO.wallet, 2)}
+        unit="USDC"
         corner={<StatusWord tone="done">TEST network</StatusWord>}
         foot="0x9F2c…41aB"
         hidden={hidden}

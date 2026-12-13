@@ -3,6 +3,8 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { add, compare, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  withdrawalAssetOf,
+  subAccountTransferAssetOf,
   VenueRefusalError,
   hasSubAccountReads,
   type PreparedVenueAction,
@@ -93,7 +95,14 @@ function world() {
     direction: 'into_sub_account' | 'out_of_sub_account',
     amount: string,
     moveKey: string,
-  ): VenueIntent => ({ kind: 'sub_account_transfer', subAccount: sub.subAccount!, direction, asset: 'USDC', amount: a(amount), moveKey });
+  ): VenueIntent => ({
+    kind: 'sub_account_transfer',
+    subAccount: sub.subAccount!,
+    direction,
+    asset: subAccountTransferAssetOf({}, 'USDC'),
+    amount: a(amount),
+    moveKey,
+  });
   return { sim, wallet, agent, maker, main, makerAccount, run, openSub, usdc, move, tick: () => (now += 1000), at: () => now };
 }
 
@@ -290,7 +299,7 @@ describe('TEST venue simulator: J-agents-21 sub-accounts', () => {
       await refusal(
         w.sim.prepare(sub, w.agent.signer, {
           kind: 'withdraw',
-          asset: 'USDC',
+          asset: withdrawalAssetOf({}, 'USDC'),
           amount: a('1'),
           destination: w.agent.address,
           withdrawalKey: 'withdraw:j21:a',

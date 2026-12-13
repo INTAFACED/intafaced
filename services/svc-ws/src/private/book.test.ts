@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseOpenOrder, parseOpenOrderList, parseOpenPosition, PrivateBookError } from './book.js';
+import { HttpPrivateBookPort, parseOpenOrder, parseOpenOrderList, parseOpenPosition, PrivateBookError } from './book.js';
 
 const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -103,5 +103,19 @@ describe('private book parse', () => {
     expect(parseOpenPosition(row(null), USER).fundingPaid).toBeNull();
     expect(parseOpenPosition(row('0'), USER).fundingPaid).toBe('0');
     expect(parseOpenPosition(row('-0.004'), USER).fundingPaid).toBe('-0.004');
+  });
+});
+
+describe('HttpPrivateBookPort', () => {
+  // Catches: the trade service refusing or not answering, sent to the person as a snapshot of no open orders; types pass, since [] is a list.
+  it.each([
+    ['refused', async () => new Response('{}', { status: 503 })],
+    ['unreachable', async () => Promise.reject(new Error('connect ECONNREFUSED'))],
+    ['not a list', async () => new Response('{}')],
+  ])('a read that was %s is an error, never an empty book', async (_why, fetch) => {
+    const book = new HttpPrivateBookPort({ baseUrl: 'http://trade.test', fetch });
+    const reader = { accessToken: 'token', userId: USER };
+    await expect(book.listOpenOrders(reader)).rejects.toThrow(PrivateBookError);
+    await expect(book.listOpenPositions(reader)).rejects.toThrow(PrivateBookError);
   });
 });

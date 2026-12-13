@@ -156,6 +156,11 @@ const schema = baseEnvSchema
         .default(true)
         .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
 
+      WS_COMPRESSION_ENABLED: z
+        .union([z.boolean(), z.string()])
+        .default(true)
+        .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
+
       WS_COD_MIN_LEASE_MS: z.preprocess((v) => {
         if (v === undefined || v === null || v === '') return undefined;
         const n = typeof v === 'number' ? v : Number(v);

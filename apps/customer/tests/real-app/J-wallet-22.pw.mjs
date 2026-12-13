@@ -2,6 +2,7 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { api, journeyState, restartService, stackUrl, startService, stopService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
@@ -42,7 +43,6 @@ import { moreOrderOptions } from './ticket-more.mjs';
 const J = 'J-wallet-22';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const PROVIDER = 'TEST wallet provider';
-const KEPT_BY = `Your wallet’s key is kept by ${PROVIDER}. Only you can sign with it, after your passkey.`;
 /** The TEST region AA's reason while it is not served (TEST_BUSINESS_BLOCK_REASON in packages/config jurisdiction.ts). */
 const REGION_REASON = 'TEST region, not served at launch';
 
@@ -170,8 +170,17 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
   run.reset({ who });
   await expect(card(page).getByText('Your money stays in a wallet only you control. We never hold it.', { exact: true })).toBeVisible();
   await expect(card(page).getByText('No seed phrase to lose', { exact: true })).toBeVisible();
-  await expect(card(page).getByRole('button', { name: 'Connect the one I use', exact: true })).toBeEnabled();
-  await expect(card(page).locator('[data-embedded-provider]')).toHaveText(KEPT_BY);
+  const own = card(page).getByRole('radio', { name: 'Connect the one I use', exact: true });
+  await expect(own, 'the drawn choice, project-state decision PR #4820').toBeEnabled();
+  // Each fact is read with its label: the provider as where the key is kept, and the person as the only one who can sign.
+  const fact = (label) =>
+    card(page)
+      .locator('dl > div')
+      .filter({ has: page.getByText(label, { exact: true }) });
+  await expect(fact('Kept at')).toHaveText(`Kept at${PROVIDER}TEST`);
+  await expect(fact('Kept at').locator('[data-embedded-provider]')).toHaveText(PROVIDER);
+  await expect(fact('Who can sign')).toHaveText('Who can signOnly you, after your passkey');
+  await expect(fact('Who can sign')).toBeVisible();
   await expect(create(page)).toBeEnabled();
   await stepPicture();
   expect(await phone.held()).toEqual([]);
@@ -184,7 +193,7 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
   // Closed without one, the same choice is on Wallet.
   await sheet(page).getByRole('button', { name: 'Close', exact: true }).first().click();
   await page.goto('/wallet');
-  await page.getByRole('link', { name: 'Open My wallet', exact: true }).click();
+  await walletSection(page, 'My wallet');
   await expect(page.getByRole('main').getByRole('button', { name: 'Create with a passkey', exact: true })).toBeEnabled();
 });
 
@@ -332,7 +341,8 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
       if (beta) {
         // The send itself is the beta host's (tooling/beta/beta-testnet.mjs TESTNET_GRANT, to the wallet's address once the
         // trading checks pass, proven by beta-testnet.test.mjs); a test stack has no testnet funder, so the card's words are read.
-        await expect(done.getByText('25 TEST USDC is on its way to your wallet', { exact: true })).toBeVisible();
+        // The venue credits it to that address's account there, never to the wallet on chain.
+        await expect(done.getByText('25 TEST USDC is on its way to your trading account', { exact: true })).toBeVisible();
         await expect(done).toContainText('This is test money on the venue’s test network.');
         await stepPicture(page);
         await done.getByRole('button', { name: 'Open the desk', exact: true }).click();
@@ -959,7 +969,8 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
     expect(afterSignOut.body.intafacedCode).toBe('trade.venue_session_signed_out');
     const fifth = await startSession(b);
     expect(bPrompts).toHaveLength(4);
-    expect(await sessionAgents(address)).toEqual(sorted(second, fourth, fifth));
+    // The new session took the signed-out key's place: the venue no longer lists it, and the first device's key stays.
+    expect(await sessionAgents(address)).toEqual(sorted(second, fifth));
     const used = [first, second, third, fourth, fifth];
     expect(new Set(used).size).toBe(5);
 
@@ -969,7 +980,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
       expect(again.status, JSON.stringify(again.body)).toBe(409);
       expect(again.body.intafacedCode).toBe('trade.venue_session_key_reused');
     }
-    expect(await sessionAgents(address)).toEqual(sorted(second, fourth, fifth));
+    expect(await sessionAgents(address)).toEqual(sorted(second, fifth));
     await sessionPanel(b).getByRole('button', { name: 'End trading session' }).click();
     await expect(
       sessionPanel(b).getByText('You ended your trading session. Its key is revoked on the venue and is never approved again.'),

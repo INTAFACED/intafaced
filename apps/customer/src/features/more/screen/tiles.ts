@@ -112,7 +112,7 @@ export const TILES: readonly Tile[] = [
   { id: 'help', href: '/support', icon: CircleHelp, title: 'Help tile', line: 'Help line', section: 'Help' },
   {
     id: 'overview',
-    href: '/account/investing',
+    href: '/money?at=trading',
     icon: ChartPie,
     title: 'Overview tile',
     line: 'Overview line',

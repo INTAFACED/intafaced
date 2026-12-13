@@ -1,19 +1,18 @@
-import { useMemo, useState } from 'react';
-import { localeDateTime } from '@intafaced/i18n/display';
-import { OptRow, Panel, PLine, Skel, StatusWord, TextField } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
-import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Icon, Panel, PanelLink, PLine, Row, Rows, Sheet, Skel, StatusWord, TextField } from '@intafaced/ui/app';
+import type { Refusal } from '@intafaced/ui/app';
+import type { ProtocolPqAccount, ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
 import { leaveTo, navigate } from '../../../app/location';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { useWhenSet } from '../../../shared/outside';
-import { useResource } from '../../../shared/resource';
+import type { Resource } from '../../../shared/resource';
 import { useNow } from '../../../shared/use-now';
 import { addressApprovalFrom, addressApprovalLink, LIVE_ADDRESS_DELAY_SECONDS } from './pq-address-approval';
 import { dropAddressTrip, keepAddressTrip, readAddressTrip } from './pq-address-trip';
 import { signedBack } from './pq-approval';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy, waitText } from './post-quantum-copy';
-import { Addr, PressKey, Unread } from './pq-parts';
+import { PressKey, Unread, when } from './pq-parts';
 import { POST_QUANTUM_PATH } from './signing-link';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -21,14 +20,26 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const TICK_MS = 5_000;
 
-export function PqAddresses(props: { api: ApiClient; userId: string; account: ProtocolPqAccount; onRefusal: (r: Refusal | null) => void }) {
-  const { api, userId, account, onRefusal } = props;
+type List = { resource: Resource<ProtocolPqWithdrawalAddresses | null>; reload: () => void };
+const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+
+export function PqAddresses(props: {
+  api: ApiClient;
+  userId: string;
+  account: ProtocolPqAccount;
+  list: List;
+  sheetRefusal?: ReactNode;
+  adding: boolean;
+  onAdd: () => void;
+  onClose: () => void;
+  onChanged: () => void;
+  onRefusal: (r: Refusal | null) => void;
+}) {
+  const { api, userId, account, list, sheetRefusal, adding, onAdd, onClose, onChanged, onRefusal } = props;
   const { t } = postQuantumCopy.useCopy();
   const owner = account.address.toLowerCase();
   const pq = useMemo(() => createPostQuantumApi(api), [api]);
   const now = useNow(TICK_MS);
-  const [epoch, setEpoch] = useState(0);
-  const list = useResource((signal) => pq.withdrawalAddresses(signal), `pq-addresses:${owner}:${epoch}`);
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [back] = useState(() => {
@@ -70,7 +81,7 @@ export function PqAddresses(props: { api: ApiClient; userId: string; account: Pr
       dropAddressTrip();
       if (!sent.ok) return refused(trip.action === 'add' ? t('addressRefusedTitle') : t('cancelAddressRefusedTitle'), sent);
       if (trip.action === 'add') setTo('');
-      setEpoch((n) => n + 1);
+      onChanged();
     });
   });
 
@@ -78,13 +89,14 @@ export function PqAddresses(props: { api: ApiClient; userId: string; account: Pr
   const wait = read ? waitText(read.delaySeconds, t) : '';
   return (
     <div data-pq-addresses>
-      <Panel title={t('addressesTitle')}>
-        {read ? <PLine>{t('addressesAbout', { wait })}</PLine> : null}
-        {read && Number(read.delaySeconds) < LIVE_ADDRESS_DELAY_SECONDS ? (
-          <p className="app-pline" data-pq-test-wait>
-            {t('addressesTestWait', { wait })}
-          </p>
-        ) : null}
+      <Panel
+        title={t('addressesTitle')}
+        action={
+          <PanelLink icon="plus" plain onPress={onAdd}>
+            {t('addAnAddress')}
+          </PanelLink>
+        }
+      >
         {busy === 'approving' ? (
           <p role="status" className="app-pline">
             {t('addressApproving')}
@@ -98,55 +110,78 @@ export function PqAddresses(props: { api: ApiClient; userId: string; account: Pr
         ) : null}
         {read && read.addresses.length === 0 ? <PLine>{t('addressesNone')}</PLine> : null}
         {read && read.addresses.length > 0 ? (
-          <ul className="app-rows">
+          <Rows>
             {read.addresses.map(({ address, usableAt }) => {
               const at = new Date(Number(usableAt) * 1000);
               const waiting = at.getTime() > now;
+              const usable = <span data-pq-usable-at={at.toISOString()}>{when(at)}</span>;
               return (
                 <li key={address} data-pq-withdrawal-address={address.toLowerCase()}>
-                  <OptRow
-                    name={<Addr>{address}</Addr>}
-                    end={
-                      <span data-pq-address-status={waiting ? 'waiting' : 'usable'}>
-                        <StatusWord tone={waiting ? 'waiting' : 'done'}>{waiting ? t('addressWaiting') : t('addressUsable')}</StatusWord>
-                      </span>
+                  <Row
+                    lead={<Icon name="wallet" small />}
+                    name={
+                      <code className="app-addr" title={address}>
+                        {short(address)}
+                      </code>
                     }
-                  >
-                    <div className="app-label app-t2">
-                      {t('usableFrom')} <span data-pq-usable-at={at.toISOString()}>{localeDateTime(at)}</span>
-                    </div>
-                    {waiting ? (
-                      <div>
-                        <PressKey
-                          off={busy !== null}
-                          busy={busy === `cancel:${address.toLowerCase()}`}
-                          onPress={() => void ask('cancel', address)}
-                        >
+                    sub={
+                      waiting ? (
+                        <>
+                          <span data-pq-address-status="waiting">{t('addressWaiting')}</span> · {t('usableFrom')} {usable}
+                        </>
+                      ) : (
+                        <>
+                          {t('usableSinceWord')} {usable}
+                        </>
+                      )
+                    }
+                    value={
+                      waiting ? undefined : (
+                        <span data-pq-address-status="usable">
+                          <StatusWord tone="done">{t('addressUsable')}</StatusWord>
+                        </span>
+                      )
+                    }
+                    trailing={
+                      waiting ? (
+                        <PanelLink plain onPress={busy !== null ? undefined : () => void ask('cancel', address)}>
                           {t('cancelAddress')}
-                        </PressKey>
-                      </div>
-                    ) : null}
-                  </OptRow>
+                        </PanelLink>
+                      ) : undefined
+                    }
+                  />
                 </li>
               );
             })}
-          </ul>
+          </Rows>
         ) : null}
-        <div className="app-optrow">
-          <TextField
-            label={t('newAddress')}
-            value={to}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setTo(e.target.value.trim())}
-          />
-          <div>
-            <PressKey off={busy !== null} busy={busy?.startsWith('add:')} onPress={() => void ask('add', to)}>
-              {t('addAddress')}
-            </PressKey>
-          </div>
-        </div>
+        {read ? <PLine top>{t('addressesWait', { wait })}</PLine> : null}
+        {read && Number(read.delaySeconds) < LIVE_ADDRESS_DELAY_SECONDS ? (
+          <p className="app-pline" data-pq-test-wait>
+            {t('addressesTestWait', { wait })}
+          </p>
+        ) : null}
       </Panel>
+      {adding ? (
+        <Sheet title={t('addAddressTitle')} onClose={onClose}>
+          {read ? <PLine>{t('addressesAbout', { wait })}</PLine> : null}
+          {sheetRefusal}
+          <div className="app-optrow">
+            <TextField
+              label={t('newAddress')}
+              value={to}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setTo(e.target.value.trim())}
+            />
+            <div>
+              <PressKey lime wide off={busy !== null} busy={busy?.startsWith('add:')} onPress={() => void ask('add', to)}>
+                {t('addAddress')}
+              </PressKey>
+            </div>
+          </div>
+        </Sheet>
+      ) : null}
     </div>
   );
 }

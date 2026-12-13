@@ -1,12 +1,7 @@
 import { defineCopy } from '../../shared/i18n';
 
 export const feesCopy = defineCopy('public-fees', {
-  title: 'Trading fees',
   lead: 'What you pay to trade spot, by pair group and tier. A fee is a share of the value traded, taken from what you receive.',
-  leadVenue: 'What a trade costs on the venue, by its fee tier, with our builder fee as its own line, and what taking money out costs.',
-  ownBookOffTitle: 'Every order is placed on the venue',
-  ownBookOffBody:
-    'A fill pays the venue’s maker or taker rate for your tier, shown here, and our builder fee where it applies, nothing else. Our own order book, with its own schedule, is off, so that schedule charges nothing.',
   version: 'Schedule version {version}',
   loading: 'Loading the fee schedule…',
   failed: 'The fee schedule did not load.',
@@ -33,8 +28,5 @@ export const feesCopy = defineCopy('public-fees', {
   networkBody:
     'Sending a coin out of your account costs a fee set for each network, separate from any trading fee. It is shown on the withdrawal before you send.',
   tradeLink: 'Go to the spot desk',
-  myTierLink: 'See your own tier and the volume counted toward the next one',
-  tierTitle: 'Your tier',
-  tierBody: 'Your rates follow your tier. Sign in to see it and the volume counted toward the next one.',
   scheduleTitle: 'Fee schedule',
 });

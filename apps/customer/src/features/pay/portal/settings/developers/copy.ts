@@ -437,6 +437,8 @@ registerRefusals({
   'pay.webhook_resend_already_queued': () => 'This event is already waiting to be sent. Its status updates here once your system answers.',
   'pay.webhook_endpoint_disabled': () => 'That endpoint is off, so nothing can be sent to it. Add the address again as a new endpoint.',
   'pay.webhook_recover_since_invalid': () => 'Choose a time in the past to recover from.',
+  'identity.key_cap_unset': () => 'A key cannot be made yet: INTAFACED has not set how many keys an account may have.',
+  'identity.key_cap_reached': () => 'Your account already has the most API keys allowed. Revoke one to make another.',
   'auth.not_configured': () => 'Signed requests are not switched on for this environment.',
   'auth.signature_not_required': () => 'Turn on signed requests for this key first. Then you can replace its secret.',
   'auth.ip_invalid': () => 'One of the addresses is not a valid IP address.',

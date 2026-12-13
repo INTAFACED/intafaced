@@ -135,7 +135,11 @@ test.beforeAll(async ({ browser }) => {
         reduceOnly: true,
         trigger: { price: trigger, source: 'mark', role: 'stop_loss' },
       });
-    const cancel = (o) => act({ kind: 'cancel_order', symbol: SYMBOL, clientOrderKey: o.clientOrderKey });
+    const cancel = (o) =>
+      walletDoorAct(session, key, {
+        intent: { kind: 'cancel_order', symbol: SYMBOL, clientOrderKey: o.clientOrderKey },
+        removesStop: true,
+      });
     const prepareWarnings = async (intent) => {
       const prepared = doorOk(await session.post('/api/v1/venue/prepare', { owner, signer: { role: 'owner', address: owner }, intent }));
       return prepared.warnings ?? [];

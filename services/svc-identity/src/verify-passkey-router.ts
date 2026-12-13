@@ -23,6 +23,8 @@ const authenticationResponse = z.object({
   clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
 });
 
+const inlineSchema1 = z.object({ credentialId: z.string(), verified: z.literal(true) });
+
 export function createVerifyPasskeyRouter(sql: Sql, rp: PasskeyRp) {
   const challenges = sqlPasskeyChallenges(sql);
   return router({
@@ -41,7 +43,7 @@ export function createVerifyPasskeyRouter(sql: Sql, rp: PasskeyRp) {
     }),
     verifyPasskey: scopedProcedure('identity:write')
       .input(authenticationResponse)
-      .output(z.object({ credentialId: z.string(), verified: z.literal(true) }))
+      .output(inlineSchema1)
       .mutation(async ({ ctx, input }) => {
         try {
           return await verifyPasskey(sql, ctx.principal.userId, rp, toAuthenticationResponseJSON(input), challenges);

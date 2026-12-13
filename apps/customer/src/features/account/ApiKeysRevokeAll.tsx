@@ -16,7 +16,7 @@ const copy = defineCopy('api-keys-revoke-all', {
   done: 'Every live key is revoked.',
 });
 
-export function RevokeAllKeys({ liveKeys, onDone }: { liveKeys: number; onDone: () => void }) {
+export function RevokeAllKeys({ liveKeys, onDone, head = false }: { liveKeys: number; onDone: () => void; head?: boolean }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
   const [open, setOpen] = useState(false);
@@ -48,15 +48,18 @@ export function RevokeAllKeys({ liveKeys, onDone }: { liveKeys: number; onDone: 
 
   return (
     <>
-      {done && (
-        <PLine>
+      {done &&
+        (head ? (
           <span role="status">{t('done')}</span>
-        </PLine>
-      )}
-      {liveKeys > 0 && (
-        <PFoot>
+        ) : (
+          <PLine>
+            <span role="status">{t('done')}</span>
+          </PLine>
+        ))}
+      {liveKeys > 0 &&
+        (head ? (
           <Key
-            variant="grey"
+            variant="quiet"
             onClick={() => {
               setDone(false);
               setOpen(true);
@@ -64,8 +67,19 @@ export function RevokeAllKeys({ liveKeys, onDone }: { liveKeys: number; onDone: 
           >
             {t('open')}
           </Key>
-        </PFoot>
-      )}
+        ) : (
+          <PFoot>
+            <Key
+              variant="grey"
+              onClick={() => {
+                setDone(false);
+                setOpen(true);
+              }}
+            >
+              {t('open')}
+            </Key>
+          </PFoot>
+        ))}
       {open && (
         <Sheet
           title={t('title')}

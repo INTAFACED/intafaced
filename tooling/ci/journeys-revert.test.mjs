@@ -735,6 +735,7 @@ test("early: its own GitHub error stops it and hands the run to the run-end star
     WORKFLOW_ID: 'real-app-journeys.yml',
     RUN_ID: '44608160601',
     HEAD_SHA: 'c'.repeat(40),
+    GH_TOKEN: 't',
   };
   const real = globalThis.fetch;
   const out = [];

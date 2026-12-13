@@ -18,7 +18,7 @@ const op = fc.oneof(
   fc.record({ kind: fc.constant('cancel' as const), pick: fc.nat() }),
 );
 
-describe('paper book pyramiding (AL-orders-02, count-caps-wrong-set)', () => {
+describe('paper book pyramiding (AL-orders-02, count-caps-wrong-set) (#10371)', () => {
   // Catches: a pyramiding cap that counts the wrong set, such as only filled entries while resting limit buys slip past
   // it and later all fill into one position, or a cancelled resting buy or a closed position still holding a slot.
   // Example tests pin one hand-picked order sequence each; random mixes of market, resting and marketable limit buys,

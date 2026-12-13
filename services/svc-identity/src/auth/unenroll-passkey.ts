@@ -1,7 +1,7 @@
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { assertLeavesAWayIn, lockedSigninMethods } from './signin-methods.js';
-import { queueFactorChangedNotice } from './factor-changed-notice.js';
+import { recordFactorChange } from './factor-changed-notice.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 
 export class UnenrollPasskeyError extends Error {
@@ -53,7 +53,7 @@ export async function unenrollPasskey(
          SET webauthn_creds = ${tx.json(remaining as never)}, updated_at = now()
        WHERE id = ${userId}
     `;
-    await queueFactorChangedNotice(tx, { userId, change: 'passkey_removed', now: new Date() });
+    await recordFactorChange(tx, { userId, change: 'passkey_removed', signIns: { endNone: 'caller_ends_them' }, now: new Date() });
     return { credentialId: id, remaining: remaining.length };
   });
 }

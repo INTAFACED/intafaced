@@ -4,10 +4,10 @@ import { Button, Text } from '@intafaced/ui/lit';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
+import { deviceTimeZone, stamp } from '../../shared/time';
 import { useSession } from '../session';
 import { marketPurchasesCopy as copy } from './market-purchases-copy';
 import { EmptyNote, FailureNote, ScrollTable, Waiting } from './volt-parts';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { RefusalReference } from '../../shared/refusal-reference';
 
 type MarketPurchaseRecord = MarketPurchase;
@@ -208,15 +208,8 @@ function Timestamp({ value }: { value: string }) {
   const { timeZone } = usePreferences();
   return (
     <time className="lt-muted" dateTime={value} lang={requestedLocale}>
-      {dateTimeFormatter(
-        {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-          ...(timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Asia/Makassar' : 'UTC' }),
-        },
-        requestedLocale,
-      ).format(new Date(value))}{' '}
-      · {timeZone === 'device' ? dateTimeFormatter().resolvedOptions().timeZone : timeZone}
+      {stamp(value, timeZone)}
+      {timeZone === 'device' ? ` · ${deviceTimeZone()}` : null}
     </time>
   );
 }

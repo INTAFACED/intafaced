@@ -19,6 +19,8 @@ import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
 import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { readFit } from './layout-fit.mjs';
+import { antiSlopFindings, drawnFindings, readDrawn } from './drawn-rules.mjs';
+import { assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
 export { LOADING };
 
@@ -30,7 +32,8 @@ const VIEWPORTS = { phone: { width: 390, height: 844 }, computer: { width: 1440,
  * in software: on the GPU path a chart's dotted last-price line, where it crosses the candles' tops, came out up to 4
  * levels apart between two runs of one build (/charts, #11479); in software it is the same picture every run.
  */
-export function launchBrowser(chromium, env) {
+export function launchBrowser(chromium, env = process.env) {
+  assertHeadlessBrowserAllowed({ env });
   return chromium.launch({
     ...(env.LOOK_GATE_CHROMIUM ? { executablePath: env.LOOK_GATE_CHROMIUM } : {}),
     args: ['--disable-accelerated-2d-canvas'],
@@ -322,6 +325,15 @@ export function measure({ maxText }) {
     const s = getComputedStyle(document.documentElement);
     return s.overflowX !== 'visible' || s.overflowY !== 'visible';
   })();
+  const pinned = (el) => {
+    let pin = false;
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (pin && n !== el && holdsFixed(s)) pin = false;
+      if (s.position === 'fixed') pin = true;
+    }
+    return pin;
+  };
   const drawnBox = (el) => {
     const r = el.getBoundingClientRect();
     let { left, top, right, bottom } = r;
@@ -346,19 +358,30 @@ export function measure({ maxText }) {
   };
   const controls = [...document.querySelectorAll(CONTROL)]
     .filter((el) => visible(el) && !el.closest('[inert][data-look-gate-picture]'))
-    .map((el) => ({ el, r: el.getBoundingClientRect(), d: drawnBox(el) }))
+    .map((el) => ({ el, r: el.getBoundingClientRect(), d: drawnBox(el), pinned: pinned(el) }))
     .filter(({ d }) => d);
+  const scrollTop = document.scrollingElement?.scrollTop ?? scrollY;
+  const roomBelow = document.documentElement.scrollHeight - innerHeight - scrollTop > 1;
+  const roomAbove = scrollTop > 1;
+  const scrollsApart = (a, b) => {
+    if (a.pinned === b.pinned) return false;
+    const [bar, flow] = a.pinned ? [a.d, b.d] : [b.d, a.d];
+    return bar.top + bar.height / 2 >= flow.top + flow.height / 2 ? roomBelow : roomAbove;
+  };
   const inText = (el) =>
     el.tagName === 'A' && [...el.parentElement.childNodes].some((n) => n !== el && n.nodeType === 3 && n.textContent.trim());
   const small = [];
-  for (const { el, r, d } of controls) {
+  for (const c of controls) {
+    const { el, r, d } = c;
     if (r.width >= 24 && r.height >= 24) continue;
     if (r.width <= 2 || r.height <= 2) continue;
     if (inText(el)) continue;
     const cx = d.left + d.width / 2;
     const cy = d.top + d.height / 2;
-    const clash = controls.some(({ el: other, d: o }) => {
+    const clash = controls.some((oc) => {
+      const { el: other, d: o } = oc;
       if (other === el || other.contains(el) || el.contains(other)) return false;
+      if (scrollsApart(c, oc)) return false;
       const dx = Math.max(o.left - cx, 0, cx - o.right);
       const dy = Math.max(o.top - cy, 0, cy - o.bottom);
       return Math.hypot(dx, dy) < 12;
@@ -590,7 +613,7 @@ async function prepare(page, target = {}) {
   if (target.venue) return prepareDemoPage(page, { signedIn: target.venue.signedIn, node: target.venue.node, refusal: REFUSAL });
   const signedIn = Boolean(target.customer) && !world.SIGNED_OUT.includes(target.path);
   if (!target.admin)
-    await page.route('**/api/**', (route) => {
+    await page.route(/^https?:\/\/[^/]+\/(?:api|ws)\//, (route) => {
       const request = route.request();
       const answer = target.customer ? fixtureAnswer(request.url(), request.method(), request.postData(), { signedIn }) : null;
       if (answer) return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.json) });
@@ -706,6 +729,12 @@ async function check(context, origin, target, vpName, opts) {
     add('targets', m.small.slice(0, 20));
 
     add('font', await fontFindings(page, m));
+
+    if (target.customer && (await page.locator('[data-system="app"]:not(.app-bare)').count())) {
+      row.drawn = await page.evaluate(readDrawn, {});
+      for (const [kind, items] of Object.entries(drawnFindings(row.drawn))) add(kind, items);
+      for (const [kind, items] of Object.entries(antiSlopFindings(row.drawn, { route: target.path, viewport: vpName }))) add(kind, items);
+    }
 
     if (target.customer) {
       await freeze.evaluate((el) => (el.disabled = true));
@@ -1335,6 +1364,11 @@ async function prMain(opts) {
     ).flat();
   const rows = {};
   for (const side of ['before', 'after']) rows[side] = await checkSide(side, reached);
+  for (const { route, views } of manifest)
+    for (const v of views) {
+      const on = (side) => rows[side].find((r) => r.target === route && r.viewport === v.viewport && r.drawn)?.drawn;
+      if (on('after')) v.drawn = { ...on('after'), before: on('before')?.headings ?? [] };
+    }
 
   const litTargets = new Set(rows.after.filter((r) => r.lit).map((r) => r.target));
   let fresh = policy.newFindings(rows.before, rows.after);
@@ -1421,6 +1455,24 @@ async function selfTestBrowser(eq) {
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'a fixed bar escapes the row around it');
     await cut(`<div class="row" style="${box}"><div style="transform:translateX(300px)">%</div></div>`);
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'text wholly outside the row is hidden, not cut');
+    const drawn = async (revoke, when) => {
+      await page.setContent(
+        `<main style="font-size:13px"><div class="app-panel"><span class="app-head">Keys <span class="app-panel__count">3</span></span><h3>Grid bot</h3><div><a href="#a">Rotate</a> <a href="#b" style="font-size:${revoke}">Revoke</a></div><p>9 Dec 2026</p><p>${when}</p></div></main>`,
+      );
+      const got = await page.evaluate(readDrawn, {});
+      return [got.headings, drawnFindings(got)];
+    };
+    eq(
+      await drawn('15px', '10/21/26, 11:58:02 AM'),
+      [['Keys'], { sizes: ['keys in one row: "Rotate" 13px, "Revoke" 15px'], dates: ['2 date styles on one page: 9 Dec and 12/9/26'] }],
+      'two key sizes in a row and two date styles are findings; a panel goes by its own heading, h2 or not, never an item in it',
+    );
+    eq(await drawn('13px', '21 Oct, 11:58'), [['Keys'], { sizes: [], dates: [] }], 'one key size and one date style find nothing');
+    await page.setContent(
+      '<main><div class="app-row"><span data-fallback="lettered" data-asset="TSLA">T</span><span class="app-tag" style="display:inline-block;padding:2px 8px;border:1px solid #fff;border-radius:999px">Active</span></div><p>This is a long explanatory SaaS paragraph that repeats obvious things the interface already shows and exceeds twenty four prose words in a single block on screen.</p></main>',
+    );
+    const slop = antiSlopFindings(await page.evaluate(readDrawn, {}), { route: '/home', viewport: 'phone' });
+    eq(Object.keys(slop).sort(), ['logos', 'prose-wall', 'row-pills'], 'anti-slop catches missing logos, row pills, and prose walls');
     await cut(`<div inert data-look-gate-picture><div class="row" style="${box}">%</div></div>`);
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'the gallery picture of a page is not copy that is cut');
     await cut(`<div inert><div class="row" style="${box}">%</div></div>`);
@@ -1481,6 +1533,28 @@ async function selfTestBrowser(eq) {
       `<body style="margin:40px"><div style="height:40px;overflow:hidden"><div style="height:40px"></div><button style="position:fixed;top:96px;left:40px;width:20px;height:16px;padding:0">+</button></div><button style="display:block;width:20px;height:16px;padding:0">-</button></body>`,
     );
     eq((await page.evaluate(measure, { maxText: 50 })).small.length, 2, 'a fixed button escapes the clipping box around it');
+    const bar = (below) =>
+      `<body style="margin:0"><p style="height:350px;margin:0"></p><a href="#l" style="display:block;width:24px;height:20px">l</a><nav style="position:fixed;left:0;bottom:0;width:400px;height:30px"><button style="display:block;width:20px;height:16px;padding:0">+</button></nav><p style="height:${below}px;margin:0"></p></body>`;
+    await page.setContent(bar(0));
+    eq(
+      (await page.evaluate(measure, { maxText: 50 })).small.length,
+      2,
+      'at the end of the page, a link stuck beside the fixed bar clashes',
+    );
+    await page.setContent(bar(600));
+    eq(
+      (await page.evaluate(measure, { maxText: 50 })).small,
+      [],
+      'on a page cut short, a link the page scrolls on past the fixed bar crowds nothing',
+    );
+    await page.setContent(
+      `<body style="margin:0"><nav style="position:fixed;left:0;top:0;width:400px;height:30px"><button style="display:block;width:20px;height:16px;padding:0">+</button></nav><p style="height:14px;margin:0"></p><a href="#l" style="display:block;width:24px;height:20px">l</a><p style="height:900px;margin:0"></p></body>`,
+    );
+    eq(
+      (await page.evaluate(measure, { maxText: 50 })).small.length,
+      2,
+      'at the top of a page, a link beside a fixed top bar clashes: scrolling on only moves it under the bar',
+    );
 
     const details = (open) =>
       page.setContent(

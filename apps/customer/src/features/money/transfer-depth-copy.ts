@@ -57,8 +57,7 @@ const en = {
   stepUpCodeHint: 'The 6 digits your authenticator app shows now.',
   stepUpCodeShort: 'Enter the 6 digits from your authenticator app.',
   stepUpNoFactor:
-    'No authenticator app or passkey is saved on this account. The bank decides whether this send needs one; if it does, the send is refused and nothing leaves. Add one in Security.',
-  stepUpSendWithout: 'Send',
+    'Sending to another person needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this send goes on.',
   periodCustom: 'Choose dates',
 } as const;
 const es = {
@@ -115,8 +114,7 @@ const es = {
   stepUpCodeHint: 'Los 6 dígitos que muestra ahora tu app de autenticación.',
   stepUpCodeShort: 'Introduce los 6 dígitos de tu app de autenticación.',
   stepUpNoFactor:
-    'No hay una app de autenticación ni una passkey guardada en esta cuenta. El banco decide si este envío necesita una; si la necesita, el envío se rechaza y no sale nada. Añade una en Seguridad.',
-  stepUpSendWithout: 'Enviar',
+    'Enviar a otra persona necesita un segundo factor y no tienes ninguno. Una passkey es tu huella, tu cara, el bloqueo de pantalla o una llave de seguridad. Añade una aquí y este envío continúa.',
   periodCustom: 'Elegir fechas',
   analyticsFirstTitle: 'Aún no hay nada que analizar',
   analyticsFirstBody: 'Cuando tengas un activo, el dinero que entra y sale de él aparece aquí por categoría y por día.',
@@ -181,8 +179,7 @@ const fr = {
   stepUpCodeHint: 'Les 6 chiffres affichés maintenant par votre app d’authentification.',
   stepUpCodeShort: 'Saisissez les 6 chiffres de votre app d’authentification.',
   stepUpNoFactor:
-    'Aucune app d’authentification ni passkey n’est enregistrée sur ce compte. La banque décide si cet envoi en demande une ; si oui, l’envoi est refusé et rien ne part. Ajoutez-en une dans Sécurité.',
-  stepUpSendWithout: 'Envoyer',
+    'Envoyer à une autre personne demande un second facteur et vous n’en avez aucun. Une passkey est votre empreinte, votre visage, le verrouillage de l’écran ou une clé de sécurité. Ajoutez-en une ici et cet envoi continue.',
   periodCustom: 'Choisir des dates',
   analyticsFirstTitle: 'Rien à analyser pour l’instant',
   analyticsFirstBody: 'Dès que vous détenez un actif, l’argent qui entre et qui sort apparaît ici par catégorie et par jour.',

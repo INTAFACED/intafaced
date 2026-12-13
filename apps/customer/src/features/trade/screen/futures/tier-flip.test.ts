@@ -32,6 +32,6 @@ describe('projectedVenueTier on an order against the position', () => {
   });
   it('a sell of 10 @100 that only closes the 10 long opens nothing: no tier to confirm', () => {
     const t = projectedVenueTier(market, [long10], 'sell', '10', '100', false);
-    expect(t?.confirmRequired).toBe(false);
+    expect(t).toMatchObject({ confirmRequired: false });
   });
 });

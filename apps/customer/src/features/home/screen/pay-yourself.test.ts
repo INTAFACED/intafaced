@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
 import { parseAmount } from '../../../shared/money';
-import { lockedInTrades, payRefusal, sourceFigure, spendableNow, venueFigures } from './pay-yourself';
+import { askable, lockedInTrades, payRefusal, sourceFigure, spendableNow, trackedTimes, venueFigures } from './pay-yourself';
 
 const asOf = '2026-12-06T03:15:00.000Z';
 
@@ -54,14 +55,20 @@ describe('Spendable now (J-bank-31)', () => {
     expect(parseAmount(venue.amount!)).toBe(parseAmount('31227.4'));
   });
 
+  // Catches: Home showing "Spendable now $0.00" while the venue's balance could not be read; both are plain decimal strings.
   it('J-bank-31 #1: no total when no source could be read', () => {
     const spendable = spendableNow([sourceFigure('partner', { state: 'unread' }), sourceFigure('wallet', { state: 'unread' })]);
     expect(spendable.total).toBeNull();
     expect(spendable.notCounted).toEqual(['partner', 'wallet']);
+    const empty = sourceFigure('wallet', { state: 'read', asOf, rows: [] });
+    expect(spendableNow([sourceFigure('venue', { state: 'unread' }), empty]).total, 'an unread venue beside an empty wallet').toBeNull();
+    expect(parseAmount(spendableNow([empty]).total!)).toBe(0n);
   });
 });
 
 describe('Pay yourself checks the balance the venue pays from (#15178)', () => {
+  const USDC = venueAccountSummarySchema.shape.asset.parse('USDC');
+  const USDC_PERP = venueAccountSummarySchema.shape.asset.parse('USDC-PERP');
   // External: Hyperliquid in standard mode reports spot USDC apart from the perpetual account's USDC-PERP.
   const rows = [
     { asset: 'HYPE', free: '3', locked: '0' },
@@ -71,7 +78,7 @@ describe('Pay yourself checks the balance the venue pays from (#15178)', () => {
 
   // Catches: the payout check reading spot USDC again on Hyperliquid's standard mode, refusing a payout the perpetual account covers; both rows are plain USDC strings, so types pass it.
   it('checks and withdraws USDC-PERP when the venue reports it', () => {
-    const paid = venueFigures(rows);
+    const paid = venueFigures(rows, USDC_PERP);
     expect(paid).toEqual({ asset: 'USDC-PERP', withdrawable: '22976.9', locked: '1200' });
     expect(payRefusal('10000', paid.withdrawable, null)).toBeNull();
     expect(payRefusal('23000', paid.withdrawable, null)).toBe('above_withdrawable');
@@ -79,16 +86,57 @@ describe('Pay yourself checks the balance the venue pays from (#15178)', () => {
 
   // Catches: a payout let through on spot USDC that the venue then refuses, since it pays only from USDC-PERP.
   it('refuses what the perpetual account cannot cover even when spot USDC is larger', () => {
-    const paid = venueFigures([
-      { asset: 'USDC', free: '5000', locked: '0' },
-      { asset: 'USDC-PERP', free: '100', locked: '0' },
-    ]);
+    const paid = venueFigures(
+      [
+        { asset: 'USDC', free: '5000', locked: '0' },
+        { asset: 'USDC-PERP', free: '100', locked: '0' },
+      ],
+      USDC_PERP,
+    );
     expect(payRefusal('500', paid.withdrawable, null)).toBe('above_withdrawable');
   });
 
   // Catches: a venue with no USDC-PERP row (the sim, other venues) left with a zero payable balance, refusing every payout.
   it('uses the USDC row when the venue reports no USDC-PERP row', () => {
-    expect(venueFigures([{ asset: 'USDC', free: '40', locked: '2' }])).toEqual({ asset: 'USDC', withdrawable: '40', locked: '2' });
-    expect(venueFigures([])).toEqual({ asset: 'USDC', withdrawable: '0', locked: '0' });
+    expect(venueFigures([{ asset: 'USDC', free: '40', locked: '2' }], USDC)).toEqual({ asset: 'USDC', withdrawable: '40', locked: '2' });
+    expect(venueFigures([], USDC)).toEqual({ asset: 'USDC', withdrawable: '0', locked: '0' });
+  });
+});
+
+describe('Pay yourself asks at most what the venue lets leave, its fee on top', () => {
+  const USDC = venueAccountSummarySchema.shape.asset.parse('USDC');
+  const balances = [{ asset: 'USDC', free: '2130.87165', locked: '0' }];
+
+  // Catches: Max filling in the whole balance and leaving no room for the 1.00 USDC venue fee, so Pay yourself refuses it at once.
+  it('J-bank-31 #3: Max picks an amount Pay yourself then accepts', () => {
+    const fee = '1';
+    const reported = venueFigures(balances, USDC, '2129.87165');
+    expect(reported).toEqual({ asset: 'USDC', withdrawable: '2129.87165', locked: '0', feeTaken: true });
+    const max = askable(reported, fee);
+    expect(payRefusal(max, reported.withdrawable, fee, reported.feeTaken)).toBeNull();
+    expect(payRefusal('2130', reported.withdrawable, fee, reported.feeTaken)).toBe('above_withdrawable');
+
+    const unreported = venueFigures(balances, USDC);
+    const most = askable(unreported, fee);
+    expect(parseAmount(most)).toBe(parseAmount('2129.87165'));
+    expect(payRefusal(most, unreported.withdrawable, fee, unreported.feeTaken)).toBeNull();
+    expect(askable(unreported, null), 'no fee published: the free balance').toBe('2130.87165');
+  });
+});
+
+describe('Where your money is tracks each withdrawal’s own times', () => {
+  const first = { asOf: '2026-12-13T03:49:30.124Z', status: 'done', requestedAt: '2026-12-13T03:49:23.409Z' };
+
+  // Catches: a second payout, sent without reloading Home, keeping the first withdrawal's Pending and Done times.
+  it('J-bank-31 #4: a new withdrawal starts from its own request time, not the last one’s', () => {
+    const one = trackedTimes(null, '1001', first);
+    expect(one).toEqual({ nonce: '1001', pending: first.requestedAt, done: first.asOf });
+    const two = trackedTimes(one, '1002', { asOf: '2026-12-13T03:49:51.000Z', status: 'pending', requestedAt: '2026-12-13T03:49:49.493Z' });
+    expect(two).toEqual({ nonce: '1002', pending: '2026-12-13T03:49:49.493Z' });
+    const done = trackedTimes(two, '1002', { asOf: '2026-12-13T03:49:58.000Z', status: 'done', requestedAt: '2026-12-13T03:49:49.493Z' });
+    expect(done).toEqual({ nonce: '1002', pending: '2026-12-13T03:49:49.493Z', done: '2026-12-13T03:49:58.000Z' });
+    expect(trackedTimes(done, '1002', { asOf: '2026-12-13T03:50:10.000Z', status: 'done' }).done, 'the first time seen done stays').toBe(
+      '2026-12-13T03:49:58.000Z',
+    );
   });
 });

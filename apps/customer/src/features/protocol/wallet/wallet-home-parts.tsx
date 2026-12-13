@@ -1,22 +1,16 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import type { ProtocolPortfolio } from '@intafaced/contracts/protocol-portfolio';
-import { localeDateTime } from '@intafaced/i18n/display';
 import {
-  ChipGroup,
+  ArrivalCard,
   Coin,
   Door,
   EmptyPreview,
+  ErrLine,
   Fail,
   Icon,
   Key,
-  Lines,
   MetalCard,
   Note,
   Panel,
-  PanelKeys,
-  PanelLink,
-  PFig,
-  PFoot,
   PLine,
   QrBox,
   QuickActions,
@@ -27,118 +21,116 @@ import {
   StatusWord,
   Tag,
   Tags,
-  TextField,
   type IconName,
 } from '@intafaced/ui/app';
-import { encodeQr } from '@intafaced/ui/lit/templates';
+import { encodeQr } from '@intafaced/ui/app';
+import { coinHref } from '../../../app/navigation';
+import { isHiddenPath } from '../../../app/feature-registry';
 import { navigate } from '../../../app/location';
-import { usePartnerWithdrawable } from '../../money';
+import { marketName, num, splitNumber } from '../../../data';
+import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
-import { useApi } from '../../session';
+import { clockTime, dayIn, stamp } from '../../../shared/time';
+import type { MoveStart, PartnerRead } from '../../money';
+import { useApi, useSession } from '../../session';
+import type { VenueUp } from '../../trade';
 import { networkLabel } from '../blockers';
 import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { createTradingSessionApi } from '../embedded-wallet/trading-session';
-import { useEmbeddedWalletStatus } from '../embedded-wallet/use-embedded-wallet-address';
-import { createExplorerApi } from '../explorer/explorer-api';
+import type { useEmbeddedWallet } from '../embedded-wallet/use-embedded-wallet';
 import { createPostQuantumApi } from '../post-quantum/post-quantum-api';
-import { WALLET_SECTIONS, type WalletSection, walletSections } from '../routes';
-import { activityRows } from './ActivityPanel';
+import { POST_QUANTUM_PATH } from '../post-quantum/signing-link';
+import { WALLET_SECTIONS } from '../routes';
+import { accountLinkOf } from '../venue-wallet/AccountLink';
+import { useConnects } from '../venue-wallet/connect-wallet';
+import { depositCoin } from '../venue-wallet/venue-account-api';
+import { createVenueWalletApi } from '../venue-wallet/venue-wallet-api';
 import type { walletCopy } from './copy';
-import { APP_CHAIN_ID, shortAddress } from './eip1193';
-import type { usePortfolio } from './PortfolioPanel';
-import { tokenAmount } from './portfolio-format';
+import { shortAddress } from './eip1193';
 import { receivePayload } from './transfer';
-import { transfersCopy } from './transfers-copy';
 import type { WalletAddress } from './use-wallet-address';
-import { useWallet } from './WalletProvider';
+import type { Held, HeldRow, WalletMove, WalletMoves } from './wallet-home-data';
+import type { useWallet } from './WalletProvider';
 
-type WalletT = ReturnType<typeof walletCopy.forLocale>['t'];
-type Wallet = ReturnType<typeof useWallet>;
-type Portfolio = ReturnType<typeof usePortfolio>;
+export type WalletT = ReturnType<typeof walletCopy.forLocale>['t'];
+export type Wallet = ReturnType<typeof useWallet>;
+export type HomeSheet = 'wallet' | 'connect' | 'backup' | 'freeze' | null;
+type Own = ReturnType<typeof useEmbeddedWallet>;
 
-const SECTIONS = walletSections();
-const has = (id: WalletSection) => SECTIONS.includes(id);
-const RECEIVE_ID = 'wallet-receive';
-const lead = (name: IconName) => <Icon name={name} />;
-const when = (iso: string, locale: string) => localeDateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' }, locale);
-const clock = (iso: string, locale: string) => localeDateTime(new Date(iso), { timeStyle: 'short' }, locale);
+const RECEIVE_ID = 'receive';
+const HIDDEN = '••••';
+const lead = (name: IconName) => <Icon name={name} small />;
+const side = (words: ReactNode) => <span className="app-label app-t2">{words}</span>;
+const headLink = (href: string, words: string) => (
+  <a className="app-link" href={href}>
+    {words}
+  </a>
+);
+const toTheCent = (amount: string) => (amount.split('.')[1] ?? '').replace(/0+$/, '').length <= 2;
+const end = (word: ReactNode, note?: ReactNode) => (
+  <span className="app-row__end">
+    {word}
+    {note !== undefined && <span className="app-row__note">{note}</span>}
+  </span>
+);
+const scrollToReceive = () => document.getElementById(RECEIVE_ID)?.scrollIntoView({ block: 'center' });
 
-export function WalletSections({ t }: { t: WalletT }) {
-  return (
-    <ChipGroup
-      scroll
-      label={t('sections')}
-      options={SECTIONS.map((id) => ({ id, label: t(`section_${id}`) }))}
-      chosen="overview"
-      onChoose={(next) => navigate(WALLET_SECTIONS[next])}
-    />
-  );
-}
-
-function BrowserConnect({ wallet, t }: { wallet: Wallet; t: WalletT }) {
-  if (wallet.wallets.length === 0) return <p className="app-pline">{t('connectNone')}</p>;
-  return (
-    <PanelKeys>
-      {wallet.wallets.map((entry) => (
-        <Key key={entry.info.uuid} variant="line" disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
-          {t('connectButton', { name: entry.info.name })}
-        </Key>
-      ))}
-    </PanelKeys>
-  );
-}
-
-function Problem({ wallet }: { wallet: Wallet }) {
-  if (!wallet.problem) return null;
-  return (
-    <p className="app-pline" role="status" data-wallet-problem>
-      {wallet.problem}
-    </p>
-  );
-}
-
-export function WalletChoice({ wallet, t }: { wallet: Wallet; t: WalletT }) {
+export function BeforeWallet({ own, onConnect, t }: { own: Own; onConnect: () => void; t: WalletT }) {
   const { t: te } = embeddedWalletCopy.useCopy();
+  const provider = own.provider?.displayName;
   return (
     <div className="app-walletchoice">
-      <Panel label={te('walletTitle')}>
+      <Panel label={t('homeTitle')}>
         <Note
           center
           disc="money"
-          name={te('walletTitle')}
+          name={t('homeTitle')}
           sub={te('cardBody')}
           keys={
             <>
               <Tags>
                 <Tag>{te('cardNoSeed')}</Tag>
+                {provider ? <Tag>{t('passkeyKept', { provider })}</Tag> : null}
               </Tags>
-              <Key variant="lime" href={WALLET_SECTIONS.embedded}>
-                {te('create')}
-              </Key>
-              <BrowserConnect wallet={wallet} t={t} />
-              <Door href={WALLET_SECTIONS.embedded}>{t('embeddedOpen')}</Door>
+              {own.userId ? (
+                <Key variant="lime" disabled={own.busy} onClick={() => void own.create()}>
+                  <Icon name="key" small />
+                  {own.busy ? te('creating') : te('create')}
+                </Key>
+              ) : (
+                <Key variant="lime" href="/login?redirect=%2Fwallet">
+                  <Icon name="key" small />
+                  {te('create')}
+                </Key>
+              )}
+              <Door onPress={onConnect}>{t('connOwn')}</Door>
             </>
           }
         />
-        <Problem wallet={wallet} />
       </Panel>
     </div>
   );
 }
 
 export function WalletPreview({ t }: { t: WalletT }) {
-  const rows = (
-    <Rows>
-      {(['USDC', 'ETH'] as const).map((symbol) => (
-        <li key={symbol}>
-          <Row lead={<Coin>{symbol.slice(0, 1)}</Coin>} name={symbol} sub={symbol === 'ETH' ? t('ethSub') : t('tokenSub')} value="—" />
-        </li>
-      ))}
-    </Rows>
-  );
+  const rows: [string, string, string][] = [
+    ['USDC', t('tokenSub'), '0.00'],
+    ['ETH', t('ethSub'), '0'],
+  ];
   return (
     <Panel title={t('inWalletTitle')} label={t('inWalletTitle')}>
-      <EmptyPreview preview={rows} words={t('inWalletGhost')} />
+      <EmptyPreview
+        preview={
+          <Rows>
+            {rows.map(([symbol, sub, value]) => (
+              <li key={symbol}>
+                <Row lead={<Coin asset={symbol} />} name={symbol} sub={sub} value={value} />
+              </li>
+            ))}
+          </Rows>
+        }
+        words={t('inWalletGhost')}
+      />
     </Panel>
   );
 }
@@ -146,7 +138,7 @@ export function WalletPreview({ t }: { t: WalletT }) {
 export function HowKept({ t }: { t: WalletT }) {
   const rows: [IconName, string, string][] = [
     ['key', t('keptPasskey'), t('keptPasskeyNote')],
-    ['lock', t('keptFreeze'), t('keptFreezeNote')],
+    ['lock', t('freezeTitle'), t('keptFreezeNote')],
     ['shield', t('keptBackup'), t('keptBackupNote')],
   ];
   return (
@@ -162,49 +154,63 @@ export function HowKept({ t }: { t: WalletT }) {
   );
 }
 
-function useChainEth(address: string) {
-  const transport = useApi();
-  const explorer = useMemo(() => createExplorerApi(transport), [transport]);
-  return useResource((signal) => explorer.addressSummary(APP_CHAIN_ID, address, signal), `wallet-home:eth:${address.toLowerCase()}`)
-    .resource;
-}
-
-export function WalletCard({ view, portfolio, t }: { view: WalletAddress; portfolio: Portfolio; t: WalletT }) {
-  const address = view.address ?? '';
-  const network = networkLabel(APP_CHAIN_ID);
-  const eth = useChainEth(address);
-  const label = (
-    <>
-      {t('homeTitle')} <Tag>{view.source === 'made' ? t('cardPasskey') : t('cardBrowser')}</Tag>
-    </>
-  );
-  if (!view.readable)
-    return (
-      <Panel title={t('homeTitle')}>
-        <Note name={t('networkWrong', { name: network.name })} />
-      </Panel>
-    );
-  if (!portfolio.data)
-    return (
-      <Panel title={t('homeTitle')}>
-        {portfolio.failure ? <Note name={t('inWalletUnread')} /> : <Skel rows={1} label={t('homeTitle')} />}
-      </Panel>
-    );
+export function WalletCard({
+  view,
+  held,
+  backup,
+  onOpen,
+  t,
+}: {
+  view: WalletAddress;
+  held: Held;
+  backup: 'done' | 'due' | 'later' | null;
+  onOpen: () => void;
+  t: WalletT;
+}) {
+  const { hideBalances } = usePreferences();
+  const read = view.readable && held.state === 'read' ? held : null;
+  const amount = read ? num.cents(read.coin.amount) : '—';
+  const { whole, cents } = splitNumber(amount);
+  const coin = read?.coin.symbol ?? 'USDC';
+  const gas = read?.gas.symbol ?? 'ETH';
+  const status = !view.readable ? (
+    <StatusWord tone="waiting">{t('cardWrongNetwork')}</StatusWord>
+  ) : backup === 'due' ? (
+    <StatusWord tone="waiting">{t('cardBackupDue')}</StatusWord>
+  ) : view.source === 'browser' || backup !== null ? (
+    <StatusWord tone="done">{t('cardReady')}</StatusWord>
+  ) : null;
   return (
     <div className="app-walletcard">
       <MetalCard
-        label={label}
-        corner={<span className="app-metal__addr app-mono">{shortAddress(address)}</span>}
-        value={portfolio.data.totalUsd}
-        currency="USD"
+        name={hideBalances || !read ? t('homeTitle') : t('cardName', { amount, coin })}
+        onPress={onOpen}
+        label={
+          <>
+            {t('homeTitle')} <Tag>{view.source === 'made' ? t('cardPasskey') : t('cardBrowser')}</Tag>
+          </>
+        }
+        corner={<span className="app-metal__addr app-mono">{shortAddress(view.address ?? '')}</span>}
+        figure={
+          hideBalances ? (
+            HIDDEN
+          ) : (
+            <>
+              {whole}
+              {cents ? <span className="app-hero__cents">{cents}</span> : null}
+            </>
+          )
+        }
+        unit={coin}
+        hidden={hideBalances}
         foot={
           <>
-            {eth.status === 'ready' && eth.data.balance !== null && (
-              <span>
-                ETH <span className="app-num app-t1">{tokenAmount(eth.data.balance, 18)}</span>
-              </span>
-            )}
-            <span>{network.name}</span>
+            <span>
+              {gas} <span className="app-num app-mask">{hideBalances ? HIDDEN : read ? num.coin(read.gas.amount) : '—'}</span>
+            </span>
+            <span>{t('testNetwork')}</span>
+            <span className="app-grow" />
+            {status}
           </>
         }
       />
@@ -212,100 +218,166 @@ export function WalletCard({ view, portfolio, t }: { view: WalletAddress; portfo
   );
 }
 
-const scrollToReceive = () => document.getElementById(RECEIVE_ID)?.scrollIntoView({ block: 'center' });
-
-function Actions({ t }: { t: WalletT }) {
-  type Id = 'deposit' | 'withdraw' | 'send' | 'pay';
-  const actions: QuickAction<Id>[] = [
-    { id: 'deposit', icon: 'deposit', label: t('act_deposit'), onPress: scrollToReceive },
-    ...(has('venue')
-      ? [
-          {
-            id: 'withdraw' as const,
-            icon: 'withdraw' as const,
-            label: t('act_withdraw'),
-            onPress: () => navigate(`${WALLET_SECTIONS.venue}#withdraw`),
-          },
-        ]
-      : []),
-    ...(has('send')
-      ? [
-          {
-            id: 'send' as const,
-            icon: 'send' as const,
-            label: t('act_send'),
-            accessibleName: t('act_sendName'),
-            onPress: () => navigate(WALLET_SECTIONS.send),
-          },
-        ]
-      : []),
-    { id: 'pay', icon: 'pay', label: t('act_pay'), onPress: () => navigate('/home') },
-  ];
-  return <QuickActions bare actions={actions} lime="deposit" label={t('inWalletTitle')} />;
+function Actions({
+  fresh,
+  venueOn,
+  spending,
+  onMove,
+  t,
+}: {
+  fresh: boolean;
+  venueOn: boolean;
+  spending: boolean;
+  onMove: (start: MoveStart) => void;
+  t: WalletT;
+}) {
+  type Id = MoveStart | 'receive';
+  const sendHidden = isHiddenPath(WALLET_SECTIONS.send);
+  const deposit: QuickAction<Id> = {
+    id: 'deposit',
+    icon: 'deposit',
+    label: t('act_deposit'),
+    onPress: fresh || !venueOn ? scrollToReceive : () => onMove('deposit'),
+  };
+  const send: QuickAction<Id> = {
+    id: 'send',
+    icon: 'send',
+    label: t('act_send'),
+    accessibleName: t('act_sendName'),
+    onPress: venueOn ? () => onMove('send') : () => navigate(WALLET_SECTIONS.send),
+  };
+  const actions: QuickAction<Id>[] = fresh
+    ? [deposit]
+    : [
+        deposit,
+        ...(venueOn
+          ? [{ id: 'withdraw' as const, icon: 'withdraw' as const, label: t('act_withdraw'), onPress: () => onMove('withdraw') }]
+          : []),
+        ...(sendHidden ? [] : [send]),
+        venueOn && spending
+          ? { id: 'pay', icon: 'pay', label: t('act_pay'), onPress: () => onMove('pay') }
+          : { id: 'receive', icon: 'receive', label: t('receiveTitle'), onPress: scrollToReceive },
+      ];
+  return <QuickActions bare actions={actions} lime="deposit" label={t('actions')} />;
 }
 
-function holdingRow(h: ProtocolPortfolio['holdings'][number]) {
+function HeldLine({ row, sub, cents = false, t }: { row: HeldRow; sub?: string; cents?: boolean; t: WalletT }) {
+  const { hideBalances } = usePreferences();
+  const name = marketName(row.symbol);
+  const unit = cents || row.valueUsd === null ? name : `≈ ${num.money(row.valueUsd)}`;
   return (
-    <li key={h.token}>
+    <li data-asset={row.symbol}>
       <Row
-        lead={<Coin>{h.symbol.slice(0, 1)}</Coin>}
-        name={h.symbol}
-        sub={h.name}
-        value={tokenAmount(h.balance, h.decimals)}
-        note={h.symbol}
-        href={`/wallet/tokens/${h.token.toLowerCase()}`}
+        lead={<Coin asset={row.symbol} />}
+        name={name}
+        sub={sub}
+        value={
+          row.amount === null ? undefined : hideBalances ? (
+            HIDDEN
+          ) : (
+            <span title={num.exact(row.amount)}>{cents ? num.cents(row.amount) : num.coin(row.amount)}</span>
+          )
+        }
+        note={row.amount === null ? t('chainUnread') : hideBalances ? name : unit}
+        href={coinHref(row.symbol)}
         masked
       />
     </li>
   );
 }
 
-export function InYourWallet({ address, portfolio, t, locale }: { address: string; portfolio: Portfolio; t: WalletT; locale: string }) {
-  const eth = useChainEth(address);
-  const data = portfolio.data;
+export function InYourWallet({
+  wallet,
+  view,
+  held,
+  fresh,
+  venueOn,
+  spending,
+  onRetry,
+  onMove,
+  network,
+  t,
+}: {
+  wallet: Wallet;
+  view: WalletAddress;
+  held: Held;
+  fresh: boolean;
+  venueOn: boolean;
+  spending: boolean;
+  onRetry: () => void;
+  onMove: (start: MoveStart) => void;
+  network: string;
+  t: WalletT;
+}) {
+  const { timeZone } = usePreferences();
   return (
     <Panel
       title={t('inWalletTitle')}
       label={t('inWalletTitle')}
-      count={data ? t('inWalletRead', { time: clock(data.asOf, locale) }) : undefined}
+      count={view.readable && held.state === 'read' ? t('inWalletRead', { time: clockTime(Date.parse(held.asOf), timeZone) }) : undefined}
     >
-      <Actions t={t} />
-      {!data ? (
-        portfolio.failure ? (
+      <Actions fresh={fresh} venueOn={venueOn} spending={spending} onMove={onMove} t={t} />
+      <div className="app-ruled">
+        {!view.readable ? (
+          <Fail
+            name={t('networkWrong', { name: network })}
+            action={
+              <Key variant="grey" onClick={() => void wallet.switchNetwork()}>
+                {t('switchNetwork')}
+              </Key>
+            }
+          />
+        ) : held.state === 'reading' ? (
+          <Skel rows={2} label={t('inWalletTitle')} />
+        ) : held.state === 'unread' ? (
           <Fail
             name={t('inWalletUnread')}
             action={
-              <Key variant="quiet" onClick={portfolio.reload}>
+              <Key variant="quiet" onClick={onRetry}>
                 {t('retry')}
               </Key>
             }
           />
         ) : (
-          <Skel rows={2} label={t('inWalletTitle')} />
-        )
-      ) : (
-        <Rows label={t('inWalletTitle')}>
-          {data.holdings.map(holdingRow)}
-          <li>
-            <Row
-              lead={<Coin>E</Coin>}
-              name="ETH"
-              sub={t('ethSub')}
-              value={eth.status === 'ready' && eth.data.balance !== null ? tokenAmount(eth.data.balance, 18) : undefined}
-              note={eth.status === 'failed' || (eth.status === 'ready' && eth.data.balance === null) ? t('chainUnread') : 'ETH'}
-              masked
-            />
-          </li>
-        </Rows>
-      )}
-      {data && data.holdings.length === 0 && <PLine ruled>{t('inWalletEmpty')}</PLine>}
+          <Rows label={t('inWalletTitle')}>
+            <HeldLine row={held.coin} sub={t('tokenSub')} cents t={t} />
+            <HeldLine row={held.gas} sub={t('ethSub')} t={t} />
+            {held.others.map((row) => (
+              <HeldLine key={row.token} row={row} t={t} />
+            ))}
+          </Rows>
+        )}
+      </div>
     </Panel>
   );
 }
 
-export function ReceivePanel({ address, t }: { address: string; t: WalletT }) {
+export function OnItsWay({ moves, t }: { moves: WalletMoves; t: WalletT }) {
+  if (moves.state !== 'read') return null;
+  const { depositing, withdrawing } = moves;
+  if (!depositing && !withdrawing) return null;
+  const amount = depositing ?? withdrawing;
+  const what = { amount: num.asSent(amount?.amount), asset: marketName(depositCoin({ asset: amount?.asset ?? '' })) };
+  return (
+    <ArrivalCard
+      label={t('arriveLabel')}
+      title={depositing ? t('arriveDeposit', what) : t('arriveWithdraw', what)}
+      sub={
+        depositing
+          ? t('arriveConfirmations', { n: String(depositing.confirmations), of: String(depositing.required) })
+          : t('arriveWithdrawSub')
+      }
+      stages={[
+        { label: t('arriveSigned'), state: 'done' },
+        { label: t('arriveNetwork'), state: 'now' },
+        { label: depositing ? t('arriveArrived') : t('arriveInWallet'), state: 'next' },
+      ]}
+    />
+  );
+}
+
+export function ReceivePanel({ address, chainId, coin, t }: { address: string; chainId: number; coin: string; t: WalletT }) {
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const network = networkLabel(APP_CHAIN_ID).name;
   const copy = () => {
     if (!navigator.clipboard) return setCopied('failed');
     navigator.clipboard.writeText(address).then(
@@ -314,26 +386,19 @@ export function ReceivePanel({ address, t }: { address: string; t: WalletT }) {
     );
   };
   const key = (
-    <Key variant="line" onClick={copy}>
-      {t('receiveCopy')}
+    <Key variant="grey" aria-label={copied === 'copied' ? undefined : t('receiveCopy')} onClick={copy}>
+      <Icon name="copy" small />
+      {copied === 'copied' ? t('homeCopied') : t('receiveCopyShort')}
     </Key>
   );
   return (
-    <div id={RECEIVE_ID}>
-      <Panel title={t('receiveTitle')} label={t('receiveTitle')} action={<Tag test>{network}</Tag>}>
-        <AddressCode value={receivePayload(address)} label={t('receiveCode')} failed={t('qrFailed')}>
-          {(code) => <QrBox code={code} address={address} label={t('receiveAddress')} keys={key} />}
-        </AddressCode>
-        {copied !== 'idle' && (
-          <p className="app-pline" role="status">
-            {copied === 'copied' ? t('receiveCopied') : t('receiveCopyFailed')}
-          </p>
-        )}
-        <p className="app-pline" role="note">
-          {t('receiveWarning', { network })}
-        </p>
-      </Panel>
-    </div>
+    <Panel id={RECEIVE_ID} title={t('receiveTitle')} label={t('receiveTitle')} action={<Tag test>{t('testNetwork')}</Tag>}>
+      <AddressCode value={receivePayload(address, chainId)} label={t('receiveCode')} failed={t('qrFailed')}>
+        {(code) => <QrBox code={code} address={address} label={t('receiveAddress')} keys={key} />}
+      </AddressCode>
+      {copied === 'failed' && <ErrLine>{t('receiveCopyFailed')}</ErrLine>}
+      <PLine>{t('homeWarning', { coin, network: networkLabel(chainId).name })}</PLine>
+    </Panel>
   );
 }
 
@@ -370,285 +435,297 @@ function usePqStatus() {
   return useResource((signal) => pq.status(signal), 'wallet-home:pq').resource;
 }
 
-export function ProtectionPanel({ view, t }: { view: WalletAddress; t: WalletT }) {
+export function ProtectionPanel({
+  view,
+  provider,
+  backup,
+  onBackup,
+  onFreeze,
+  t,
+}: {
+  view: WalletAddress;
+  provider: string | undefined;
+  backup: 'done' | 'due' | 'later' | null;
+  onBackup: () => void;
+  onFreeze: () => void;
+  t: WalletT;
+}) {
   const pq = usePqStatus();
-  const status = useEmbeddedWalletStatus().resource;
-  const provider = status.status === 'ready' ? status.data?.provider?.displayName : undefined;
-  const made = view.source === 'made';
   const pqWord =
-    pq.status === 'loading' ? null : pq.status === 'failed' ? (
-      <span className="app-label app-t2">{t('pqUnread')}</span>
-    ) : !pq.data.available ? (
-      <span className="app-label app-t2">{t('pqNotOffered')}</span>
-    ) : pq.data.account ? (
+    pq.status === 'loading' ? undefined : pq.status === 'failed' ? (
+      side(t('chainUnread'))
+    ) : pq.data.available && pq.data.account ? (
       <StatusWord tone="done">{t('pqOn')}</StatusWord>
     ) : (
       <StatusWord>{t('pqOff')}</StatusWord>
     );
   return (
-    <Panel title={t('protectionTitle')} label={t('protectionTitle')} action={<PanelLink href="/uc/safe">{t('securityLink')}</PanelLink>}>
+    <Panel title={t('protectionTitle')} label={t('protectionTitle')} action={headLink('/uc/safe', t('securityLink'))}>
       <Rows label={t('protectionTitle')}>
-        {made && (
+        {(backup === 'due' || backup === 'done') && (
           <li>
             <Row
               size="one"
               lead={lead('shield')}
               name={t('backupTitle')}
-              trailing={<span className="app-label app-t2">{t('backupNote')}</span>}
-              href={WALLET_SECTIONS.embedded}
+              trailing={
+                backup === 'done' ? (
+                  <StatusWord tone="done">{t('backupDone')}</StatusWord>
+                ) : (
+                  <StatusWord tone="waiting">{t('backupNotDone')}</StatusWord>
+                )
+              }
+              onPress={onBackup}
               chevron
             />
           </li>
         )}
         <li data-pq-entry>
-          <Row size="one" lead={lead('lock')} name={t('pqTitle')} trailing={pqWord ?? undefined} href="/uc/safe/post-quantum" chevron />
+          <Row size="one" lead={lead('lock')} name={t('pqTitle')} trailing={pqWord} href={POST_QUANTUM_PATH} chevron />
         </li>
         <li>
           <Row
             size="one"
             lead={lead('key')}
             name={t('passkeyTitle')}
-            trailing={<span className="app-label app-t2">{made && provider ? t('passkeyKept', { provider }) : t('passkeyNone')}</span>}
+            trailing={side(view.source === 'made' && provider ? provider : t('passkeyNone'))}
             href={WALLET_SECTIONS.embedded}
             chevron
           />
         </li>
         <li>
-          <Row lead={lead('freeze')} name={t('freezeTitle')} sub={t('freezeNote')} href="/uc/safe" chevron />
+          <Row lead={lead('freeze')} name={t('freezeTitle')} sub={t('freezeNote')} onPress={onFreeze} chevron />
         </li>
       </Rows>
-      <PFoot bare>
-        <Door href={WALLET_SECTIONS.embedded}>{t('embeddedOpen')}</Door>
-      </PFoot>
     </Panel>
   );
 }
 
-export function SpendingPanel({ t }: { t: WalletT }) {
-  const partner = usePartnerWithdrawable();
-  const add = (
+export function SpendingPanel({
+  partner,
+  valueUsd,
+  card,
+  onMove,
+  t,
+}: {
+  partner: PartnerRead;
+  valueUsd: string | null;
+  card: string | null;
+  onMove: ((start: MoveStart) => void) | null;
+  t: WalletT;
+}) {
+  const { hideBalances } = usePreferences();
+  const read = partner.state === 'read';
+  const verify = partner.state === 'unread' && partner.verify === true;
+  const row = (icon: IconName, name: string, note: string, go: { href: string } | { onPress: () => void }) => (
     <li>
-      <Row
-        size="one"
-        lead={lead('bank')}
-        name={t('spendAdd')}
-        trailing={<span className="app-label app-t2">{t('spendAddNote')}</span>}
-        href="/money"
-        chevron
-      />
+      <Row size="one" lead={lead(icon)} name={name} trailing={side(note)} {...go} chevron />
     </li>
   );
-  const usdc = partner.state === 'read' ? partner.rows.find((r) => r.asset.toUpperCase().startsWith('USD')) : undefined;
   return (
-    <Panel
-      title={t('spendTitle')}
-      label={t('spendTitle')}
-      count={partner.state === 'read' ? t('spendPartner', { partner: partner.label }) : undefined}
-      action={<PanelLink href="/money">{t('spendTitle')}</PanelLink>}
-    >
-      {partner.state === 'reading' ? (
-        <Skel rows={1} label={t('spendTitle')} />
-      ) : partner.state === 'unread' ? (
-        <Note name={t('spendUnread')} />
-      ) : partner.state === 'none' ? (
-        <PLine>{t('spendNone')}</PLine>
-      ) : (
-        usdc?.amount != null && (
-          <PFig>
-            <span className="app-num">
-              {usdc.amount} <span className="app-label app-t2">{usdc.asset}</span>
-            </span>
-          </PFig>
-        )
-      )}
-      <Rows label={t('spendTitle')}>
-        {partner.state === 'read' && (
-          <li>
-            <Row
-              size="one"
-              lead={lead('pay')}
-              name={t('spendPay')}
-              trailing={<span className="app-label app-t2">{t('spendPayNote')}</span>}
-              href="/home"
-              chevron
-            />
-          </li>
+    <Panel title={t('spendTitle')} label={t('spendTitle')} count={read && partner.label ? partner.label : undefined} href="/money">
+      <div className="app-moneyacct">
+        {partner.state === 'reading' ? (
+          <Skel rows={1} label={t('spendTitle')} />
+        ) : read ? (
+          <>
+            <div className="app-moneyacct__fig app-num app-mask">
+              {hideBalances
+                ? HIDDEN
+                : partner.rows.length === 0
+                  ? num.money('0')
+                  : valueUsd === null
+                    ? t('spendUnvalued')
+                    : num.money(valueUsd)}
+            </div>
+            {card ? (
+              <div className="app-moneyacct__sub">
+                {t('spendCardSub')} <span className="app-t1">{t('spendCardEnding', { tail: card })}</span>
+              </div>
+            ) : null}
+          </>
+        ) : partner.state === 'unread' && !verify ? (
+          <p className="app-moneyacct__sub">{t('spendUnread')}</p>
+        ) : (
+          <p className="app-moneyacct__sub">{t('spendNone')}</p>
         )}
-        {add}
-      </Rows>
+        <Rows label={t('spendTitle')}>
+          {read && onMove ? row('pay', t('act_pay'), t('spendPayNote'), { onPress: () => onMove('pay') }) : null}
+          {read && card ? row('lock', t('spendCard', { tail: card }), t('spendCardNote'), { href: '/bank/cards' }) : null}
+          {verify ? row('shield', t('spendVerify'), t('spendVerifyNote'), { href: '/verification' }) : null}
+          {row('bank', t('spendAdd'), t('spendAddNote'), { href: isHiddenPath('/bank/ramps/new') ? '/money' : '/bank/ramps/new' })}
+        </Rows>
+      </div>
     </Panel>
   );
 }
 
-function useTradingSession(address: string) {
-  const transport = useApi();
-  const venue = useMemo(() => createTradingSessionApi(transport), [transport]);
-  const door = useResource((signal) => venue.door(signal), 'wallet-home:venue-door').resource;
-  const session = useResource((signal) => venue.session(address, signal), `wallet-home:venue-session:${address.toLowerCase()}`).resource;
-  return { door, session };
+function useLinks(address: string) {
+  const { api, userId } = useSession();
+  const venue = useMemo(() => createVenueWalletApi(api), [api]);
+  const trading = useMemo(() => createTradingSessionApi(api), [api]);
+  const connects = useConnects();
+  const links = useResource(
+    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
+    `wallet-home:links:${userId ?? 'out'}:${connects}`,
+  ).resource;
+  const session = useResource(
+    (signal) => trading.session(address, signal),
+    `wallet-home:session:${address.toLowerCase()}:${connects}`,
+  ).resource;
+  return { links, session };
 }
 
-export function ConnectedPanel({ wallet, address, t, locale }: { wallet: Wallet; address: string; t: WalletT; locale: string }) {
-  const { door, session } = useTradingSession(address);
-  const browser = wallet.status === 'connected' && wallet.address && wallet.connected ? wallet : null;
+export function ConnectedPanel({
+  wallet,
+  view,
+  venue,
+  onConnect,
+  t,
+}: {
+  wallet: Wallet;
+  view: WalletAddress;
+  venue: VenueUp | null;
+  onConnect: () => void;
+  t: WalletT;
+}) {
+  const { timeZone } = usePreferences();
+  const address = view.address ?? '';
+  const { links, session } = useLinks(address);
+  const day = (iso: string) => t('connUntil', { time: stamp(iso, timeZone).split(',')[0] ?? '' });
+  const connections = links.status === 'ready' ? links.data.connections : [];
+  const link = links.status === 'ready' ? accountLinkOf(connections, address, Date.now(), links.data.made) : null;
+  const found = connections.find((c) => c.address.toLowerCase() === address.toLowerCase() && c.status === 'live');
+  const until = link === 'live' && found ? day(found.expiresAt) : undefined;
+  const linkWord =
+    links.status === 'failed' ? (
+      side(t('chainUnread'))
+    ) : link === null ? null : link === 'live' ? (
+      <StatusWord tone="done">{t('connConnected')}</StatusWord>
+    ) : link === 'expired' ? (
+      <StatusWord tone="waiting">{t('connExpired')}</StatusWord>
+    ) : link === 'blocked' ? (
+      <StatusWord tone="waiting">{t('connBlocked')}</StatusWord>
+    ) : (
+      <StatusWord>{t('connNot')}</StatusWord>
+    );
   const current = session.status === 'ready' ? session.data.current : null;
-  const live = current?.state === 'live';
-  const until = live ? (current.validUntil ? t('connUntil', { time: when(current.validUntil, locale) }) : t('connNoEnd')) : undefined;
-  const venueName = door.status === 'ready' && door.data.enabled && door.data.available ? door.data.venue.displayName : null;
-  const end = (word: ReactNode, note?: ReactNode) => (
-    <span className="app-row__end">
-      {word}
-      {note !== undefined && <span className="app-row__note">{note}</span>}
-    </span>
+  const desk = current?.state === 'live' ? current : null;
+  const browser = view.source === 'browser' ? wallet : null;
+  const others = connections.filter(
+    (c) => c.address.toLowerCase() !== address.toLowerCase() && c.status === 'live' && Date.parse(c.expiresAt) > Date.now(),
   );
+  const made = links.status === 'ready' ? links.data.made?.address.toLowerCase() : undefined;
   return (
-    <Panel title={t('connTitle')} label={t('connTitle')}>
+    <Panel title={t('connTitle')} label={t('connTitle')} action={<Door onPress={onConnect}>{t('connOwn')}</Door>}>
       <Rows label={t('connTitle')}>
         <li>
-          {door.status === 'ready' && !venueName ? (
-            <Row lead={lead('trade')} name={t('connVenue')} sub={t('connVenueOff')} />
-          ) : (
+          {venue ? (
             <Row
               lead={lead('trade')}
               name={t('connVenue')}
-              sub={venueName ? t('connVenueSub', { venue: venueName }) : undefined}
-              trailing={
-                session.status === 'failed'
-                  ? end(<span className="app-label app-t2">{t('connUnread')}</span>)
-                  : session.status === 'ready'
-                    ? end(live ? <StatusWord tone="done">{t('connConnected')}</StatusWord> : <StatusWord>{t('connNot')}</StatusWord>, until)
-                    : undefined
-              }
-              href={has('venue') ? WALLET_SECTIONS.venue : undefined}
-              chevron={has('venue')}
+              sub={t('connVenueSub', { venue: venue.venue.displayName })}
+              trailing={linkWord ? end(linkWord, until) : undefined}
+              href={WALLET_SECTIONS.venue}
+              chevron
             />
+          ) : (
+            <Row lead={lead('trade')} name={t('connVenue')} sub={t('connVenueOff')} href={WALLET_SECTIONS.venue} chevron />
           )}
         </li>
-        {live && (
+        {desk && (
           <li>
             <Row
               lead={lead('desk')}
               name={t('connDesk')}
               sub={t('connDeskSub')}
-              trailing={end(<StatusWord tone="done">{t('connAllowed')}</StatusWord>, until)}
+              trailing={end(
+                <StatusWord tone="done">{t('connAllowed')}</StatusWord>,
+                desk.validUntil ? t('connUntil', { time: stamp(desk.validUntil, timeZone) }) : t('connNoEnd'),
+              )}
+              href={view.source === 'made' ? WALLET_SECTIONS.embedded : WALLET_SECTIONS.venue}
+              chevron
             />
           </li>
         )}
         {browser && (
-          <li>
+          <li data-browser-wallet>
             <Row
               lead={lead('plug')}
               name={browser.connected?.info.name ?? t('cardBrowser')}
-              sub={<span className="app-mono">{shortAddress(browser.address ?? '')}</span>}
-              trailing={end(<StatusWord tone="done">{t('connConnected')}</StatusWord>)}
+              sub={<span className="app-mono">{shortAddress(address)}</span>}
+              trailing={end(
+                view.readable ? (
+                  <StatusWord tone="done">{t('connConnected')}</StatusWord>
+                ) : (
+                  <StatusWord tone="waiting">{t('cardWrongNetwork')}</StatusWord>
+                ),
+                view.readable ? until : undefined,
+              )}
+              onPress={onConnect}
+              chevron
             />
           </li>
         )}
+        {others.map((c) => (
+          <li key={c.address}>
+            <Row
+              lead={lead(c.address.toLowerCase() === made ? 'key' : 'plug')}
+              name={c.address.toLowerCase() === made ? t('homeTitle') : t('cardBrowser')}
+              sub={<span className="app-mono">{shortAddress(c.address)}</span>}
+              trailing={end(<StatusWord tone="done">{t('connConnected')}</StatusWord>, day(c.expiresAt))}
+              onPress={onConnect}
+              chevron
+            />
+          </li>
+        ))}
       </Rows>
-      {browser ? (
-        <BrowserLines wallet={browser} t={t} />
-      ) : (
-        <PFoot col>
-          <span className="app-label app-t2">{t('connOwn')}</span>
-          <BrowserConnect wallet={wallet} t={t} />
-          <Problem wallet={wallet} />
-        </PFoot>
-      )}
     </Panel>
   );
 }
 
-function BrowserLines({ wallet, t }: { wallet: Wallet; t: WalletT }) {
-  const label = networkLabel(APP_CHAIN_ID);
-  const ok = wallet.guard?.ok !== false;
-  return (
-    <>
-      <Lines
-        lines={[
-          {
-            label: t('connectedAs'),
-            value: (
-              <span className="app-mono" data-wallet-address>
-                {wallet.address}
-              </span>
-            ),
-          },
-          {
-            label: t('networkTitle'),
-            value: (
-              <span data-wallet-network={ok ? 'ok' : 'chain_mismatch'}>
-                {ok ? t('networkOk', { name: label.name, note: label.note }) : t('networkWrong', { name: label.name })}
-              </span>
-            ),
-          },
-        ]}
-      />
-      <PanelKeys>
-        {!ok && (
-          <Key variant="grey" onClick={() => void wallet.switchNetwork()}>
-            {t('switchNetwork')}
-          </Key>
-        )}
-        <Key variant="line" onClick={wallet.disconnect}>
-          {t('disconnect')}
-        </Key>
-      </PanelKeys>
-      <PFoot bare>
-        <TextField
-          label={t('idleLabel')}
-          hint={t('idleHint')}
-          inputMode="numeric"
-          value={wallet.idleMinutes === null ? '' : String(wallet.idleMinutes)}
-          onChange={(event) => {
-            const text = event.target.value.trim();
-            wallet.setIdleMinutes(/^[1-9]\d{0,4}$/.test(text) ? Number(text) : null);
-          }}
-        />
-      </PFoot>
-    </>
-  );
-}
+const MOVE_ICON: Record<WalletMove['name'], IconName> = {
+  toTrading: 'deposit',
+  fromTrading: 'withdraw',
+  received: 'receive',
+  sent: 'send',
+};
 
-export function RecentPanel({ address, t, locale }: { address: string; t: WalletT; locale: string }) {
-  const { t: tt } = transfersCopy.useCopy();
-  const transport = useApi();
-  const explorer = useMemo(() => createExplorerApi(transport), [transport]);
-  const feed = useResource(
-    (signal) => explorer.addressTxs(APP_CHAIN_ID, address, signal),
-    `wallet-home:recent:${address.toLowerCase()}`,
-  ).resource;
-  const all = has('activity') ? WALLET_SECTIONS.activity : '/money/activity';
-  const rows =
-    feed.status === 'ready'
-      ? activityRows(feed.data.rows, [], [], address, null, {
-          sent: tt('activitySent'),
-          received: tt('activityReceived'),
-          call: tt('activityCall'),
-          rawUnits: (amount) => tt('rawUnitsOf', { amount }),
-        }).slice(0, 3)
-      : [];
+export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
+  const { timeZone, hideBalances } = usePreferences();
+  const today = dayIn(new Date().toISOString(), timeZone);
+  const when = (iso: string) =>
+    dayIn(iso, timeZone) === today ? t('recentToday', { time: clockTime(Date.parse(iso), timeZone) }) : stamp(iso, timeZone);
+  const amountOf = (line: WalletMove) =>
+    `${line.direction === 'in' ? '+' : '−'}${!line.baseUnits && marketName(line.asset) === 'USDC' && toTheCent(line.amount) ? num.cents(line.amount) : num.exact(line.amount)}${line.baseUnits ? ` ${t('recentUnits')}` : ''}`;
+  const stateOf = (line: WalletMove) =>
+    line.state === 'completed'
+      ? t('recentDone')
+      : line.state === 'failed' || line.state === 'not_credited'
+        ? t('recentFailed')
+        : t('recentMoving');
+  const lines = moves.state === 'read' ? moves.lines : [];
+  const coins = new Set(lines.map((line) => marketName(line.asset)));
+  const one = coins.size === 1 ? [...coins][0] : undefined;
   return (
-    <Panel title={t('recentTitle')} label={t('recentTitle')} action={<PanelLink href={all}>{t('recentAll')}</PanelLink>}>
-      {feed.status === 'loading' ? (
-        <Skel rows={2} label={t('recentTitle')} />
-      ) : feed.status === 'failed' ? (
-        <Note name={t('recentUnread')} />
-      ) : rows.length === 0 ? (
-        <PLine>{t('recentEmpty')}</PLine>
+    <Panel title={t('recentTitle')} label={t('recentTitle')} count={one} action={headLink('/money/activity', t('recentAll'))}>
+      {moves.state === 'reading' ? (
+        <Skel rows={3} label={t('recentTitle')} />
+      ) : moves.state === 'unread' ? (
+        <Fail name={t('recentUnread')} />
       ) : (
         <Rows label={t('recentTitle')}>
-          {rows.map((row) => (
-            <li key={row.hash}>
+          {lines.map((line) => (
+            <li key={line.id} data-move={line.name}>
               <Row
-                lead={lead(row.mine ? 'send' : 'receive')}
-                name={row.what}
-                sub={localeDateTime(new Date(row.time * 1000), { dateStyle: 'medium', timeStyle: 'short' }, locale)}
-                trailing={
-                  <span className="app-row__end">
-                    <span className="app-row__note">{row.status === 'confirmed' ? tt('activityConfirmed') : tt('activityFailed')}</span>
-                  </span>
-                }
-                href={`/chain/tx/${row.hash}`}
+                lead={lead(MOVE_ICON[line.name])}
+                name={t(`recent_${line.name}`, { asset: marketName(line.asset) })}
+                sub={when(line.at)}
+                value={hideBalances ? HIDDEN : one ? amountOf(line) : `${amountOf(line)} ${marketName(line.asset)}`}
+                note={stateOf(line)}
+                trend={line.direction === 'in' && line.state === 'completed' ? 'gain' : undefined}
+                href="/money/activity"
+                masked
               />
             </li>
           ))}

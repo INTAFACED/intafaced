@@ -3,6 +3,7 @@ import { Button, Checkbox, Field, Select } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { Refusal, RoomState } from '@intafaced/ui/lit/templates';
 import type { VenueWalletAction } from '@intafaced/contracts/protocol-venue-wallet';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { ApiResult } from '../../../shared/api';
 import { useInterval, useMounted, useTimeout, useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
@@ -24,6 +25,8 @@ import {
   venueWithdrawalKey,
   withdrawalAfter,
   withDomainTypes,
+  WITHDRAWAL_FOLLOW_EVERY_MS,
+  WITHDRAWAL_FOLLOW_MS,
   type VenueDeposit,
   type VenueDepositRoute,
   type VenueStatus,
@@ -37,7 +40,8 @@ import { NetworkSwitch } from './NetworkSwitch';
 import { ProfitLock, type ProfitLockSign } from './ProfitLock';
 import { useVenueMode, venueApi } from '../../trade';
 import { sleep as pause } from '@intafaced/contracts/sleep';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 
 const FOLLOW_MS = 120_000;
 const FOLLOW_EVERY_MS = 1_500;
@@ -101,11 +105,11 @@ export function DepositsOnTheirWay({ deposits, t }: { deposits: readonly VenueDe
   );
 }
 
-type VenueFigure = { asset: string; free: string; asOf: string };
+type VenueFigure = { asset: VenueWithdrawalAsset; free: string; asOf: string };
 
-type WithdrawAsk = { key: string; asset: string; amount: string; destination: string };
+type WithdrawAsk = { key: string; asset: VenueWithdrawalAsset; amount: string; destination: string };
 
-export type SummaryRead = (owner: string) => Promise<ApiResult<{ value: { asset: string } }>>;
+export type SummaryRead = (owner: string) => Promise<ApiResult<{ value: { asset: VenueWithdrawalAsset } }>>;
 
 export async function readVenueFigure(
   account: ReturnType<typeof createVenueAccountApi>,
@@ -183,6 +187,7 @@ export function VenueWalletPage() {
 }
 
 export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number } = {}) {
+  const { timeZone } = usePreferences();
   const { t } = venueWalletCopy.useCopy();
   const { api, userId } = useSession();
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
@@ -431,7 +436,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
 
   async function followWithdrawal(nonce: string, withdrawn: string, retry?: WithdrawAsk) {
     if (!owner) return;
-    const until = Date.now() + FOLLOW_MS;
+    const until = Date.now() + WITHDRAWAL_FOLLOW_MS;
     let seen = false;
     while (mounted.current && Date.now() < until) {
       const read = await account.withdrawal(owner, nonce);
@@ -447,7 +452,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
           return;
         }
       }
-      await pause(FOLLOW_EVERY_MS);
+      await pause(WITHDRAWAL_FOLLOW_EVERY_MS);
     }
     if (retry && !seen && mounted.current) {
       setUnsettledNonce(null);
@@ -504,7 +509,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
     },
   });
 
-  const confirmedWithdraw = (stepUpApprovalId: string | null) =>
+  const confirmedWithdraw = (stepUpApprovalId: string) =>
     once(async () => {
       const ask = withdrawAsk;
       if (!ask || !owner) return;
@@ -596,7 +601,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
   }, [userId, status.resource, status.reload, refusal, t]);
 
   const current = connection && !expired && !blocked ? 2 : message ? 1 : 0;
-  const time = (iso: string) => localeDateTime(new Date(iso));
+  const time = (iso: string) => stamp(iso, timeZone);
 
   return (
     <FlowTemplate
@@ -782,7 +787,6 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
                         codeHint: t('stepUpCodeHint'),
                         codeShort: t('stepUpCodeShort'),
                         noFactor: t('stepUpNoFactor'),
-                        sendWithout: t('stepUpSendWithout'),
                       }}
                       disabled={busy}
                       onApproved={(id) => void confirmedWithdraw(id)}

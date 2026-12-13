@@ -1,7 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
+<div data-system="app" class="app-shell" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,126 +13,88 @@
 </svg>
 </span>
 </a>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/money" aria-expanded="false">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-current="page" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/more" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-</ul>
+<nav aria-label="Main navigation">
+<a href="/home" aria-current="page">Home</a>
+<a href="/money">Money</a>
+<a href="/uc/account">Account</a>
 </nav>
-<div data-testid="tb-right" class="tb-right">
-<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/coin/BTC" aria-current="page">Exchange</a>
-<a href="/dex">Web3</a>
-</nav>
-<div class="tb-search ">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
-</path>
-<circle cx="11" cy="11" r="8">
-</circle>
-</svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
-<kbd aria-hidden="true">Ctrl K</kbd>
-</div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
+<span class="app-topbar-l__space">
 </span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search markets and screens</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
+<a class="app-key app-key--lime" href="/trade/futures">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+</svg>Trade</a>
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
-</div>
 </div>
 </header>
-<main id="main" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/home" aria-label="Back to Home">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
 <div data-testid="if-coin" class="coin-room">
 <div data-system="app" class="app-shell app-scope" aria-label="Bitcoin price">
 <div class="app-grid">
-<div class="app-c12 coin-bar" data-testid="coin-bar">
-<span class="app-coin" aria-hidden="true">B</span>
-<h1 class="coin-said">Bitcoin price</h1>
-<div class="coin-bar__name">
-<span data-testid="coin-name">Bitcoin</span>
-<span class="coin-bar__sub">
-<span data-testid="coin-bar__ticker">BTC</span>, <span data-testid="pair">BTC/USDT</span>
-</span>
-</div>
-<span class="coin-star">
-<button aria-pressed="false" aria-label="Add BTC to watchlist" type="button" class="app-key app-key--quiet">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m12 3.8 2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z">
-</path>
-</svg>
-</button>
-</span>
-<div data-testid="coin-bar__tabs">
-<div class="app-chips" role="group" aria-label="Coin sections">
-<button type="button" class="app-chip" aria-pressed="true">Overview</button>
-<button type="button" class="app-chip" aria-pressed="false">About</button>
-</div>
-</div>
-</div>
-<div class="app-c8 app-stack app-stack--col">
-<section data-testid="coin-price-card" class="app-panel app-heropanel coin-hero" aria-label="BTC price">
+<div class="app-c8">
+<section data-testid="coin-price-card" class="app-panel app-heropanel app-heropanel--open coin-hero" aria-label="Bitcoin price">
 <div class="app-balance" data-testid="coin-price-card__figure">
-<div data-kind="error">
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
+<div class="coin-head" data-testid="coin-head">
+<span class="app-coin app-coin--l" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
-<span class="app-fail__main">
-<span class="app-fail__name">Couldn’t load the price.</span>
+<div class="coin-head__words">
+<h1 class="coin-said">Bitcoin price</h1>
+<span class="coin-said" data-testid="coin-bar__ticker">BTC</span>
+<span class="coin-head__name" data-testid="coin-name" aria-hidden="true">Bitcoin</span>
+<span class="coin-head__sub">
+<span data-testid="pair">BTC/USDT, spot</span>
 </span>
-<button type="button" class="app-key app-key--line">Try again</button>
 </div>
+</div>
+<span class="coin-said" data-testid="price-label">Last trade price</span>
+<p class="app-hero" data-testid="price">
+<span role="img" aria-label="67,812.40 USDT">
+<span class="app-hero__figure">67,812<span class="app-hero__cents">.40</span>
+</span>
+<span class="app-hero__cur">USDT</span>
+</span>
+</p>
+<div class="app-balance__change" data-testid="change">
+<span class="app-num app-gain" dir="ltr">
+<svg class="app-ic app-ic--s coin-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-arrow="up">
+<path d="M12 6.5 18.5 17h-13z">
+</path>
+</svg>1,812.40 (2.75%)</span>
+<span class="app-balance__when">past 24 h</span>
 </div>
 </div>
 <div class="coin-ranges" data-testid="coin-ranges">
@@ -139,30 +102,57 @@
 <button type="button" class="app-chip" aria-pressed="true">1D</button>
 <button type="button" class="app-chip" aria-pressed="false">1W</button>
 <button type="button" class="app-chip" aria-pressed="false">1M</button>
-<button type="button" class="app-chip" aria-pressed="false">6M</button>
+<button type="button" class="app-chip" aria-pressed="false">3M</button>
 <button type="button" class="app-chip" aria-pressed="false">1Y</button>
-<button type="button" class="app-chip" aria-pressed="false">All</button>
 </div>
 </div>
-<div class="coin-keys">
-<a class="app-key app-key--grey" href="/trade/spot/BTC-USDT">Trade on the desk</a>
-<div class="coin-quote" data-testid="quote-pill">
-<div class="app-field">
-<label class="app-field__k" for="_r_3_">Price in USDT</label>
-<select id="_r_3_" class="app-field__in">
-<option value="USDT">USDT</option>
-<option value="USDC">USDC</option>
-</select>
+<div class="app-heropanel__keys">
+<a class="app-key app-key--grey" href="/trade/buy?asset=BTC" data-testid="buy-button">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>Buy or sell</a>
+<a class="app-key app-key--grey" href="/trade/spot/BTC-USDT" data-testid="trade-button">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5">
+</path>
+</svg>Trade on the desk</a>
+</div>
+<div class="coin-day" data-testid="coin-stats">
+<div class="app-bento app-bento--3" role="group" aria-label="The past 24 hours">
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">24 h high</span>
+</span>
+<span class="app-bento__value app-num">
+<span data-testid="stat-high">67,812.40</span>
+</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">24 h low</span>
+</span>
+<span class="app-bento__value app-num">
+<span data-testid="stat-low">66,000.00</span>
+</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">24 h volume</span>
+</span>
+<span class="app-bento__value app-num">
+<span data-testid="stat-volume">—</span>
+</span>
 </div>
 </div>
 </div>
-<div class="app-chartwrap app-bleed" data-testid="chart-area">
+<div class="app-chartwrap app-chartwrap--axis app-bleed" data-testid="chart-area">
 <div class="coin-chart coin-chart--axis" data-testid="coin-chart">
 <div class="coin-chart__host" data-testid="coin-chart__host">
 <div class="app-chart app-chart--gain" role="img" aria-label="Price chart of BTC" data-chart="" data-scrubbing="false">
 <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <defs>
-<linearGradient id="_r_4_" x1="0" x2="0" y1="0" y2="1">
+<linearGradient id="_r_2_" x1="0" x2="0" y1="0" y2="1">
 <stop class="app-chart__fill" offset="0" stop-opacity="0.16">
 </stop>
 <stop class="app-chart__fill" offset="1" stop-opacity="0">
@@ -171,9 +161,11 @@
 </defs>
 <line class="app-chart__base" x1="0" x2="1000" y1="92" y2="92">
 </line>
-<path fill="url(#_r_4_)" d="M0.0 92.0 L3.5 92.0 L7.0 92.0 L10.5 92.0 L13.9 92.0 L17.4 92.0 L20.9 92.0 L24.4 92.0 L27.9 92.0 L31.4 92.0 L34.8 92.0 L38.3 92.0 L41.8 92.0 L45.3 92.0 L48.8 92.0 L52.3 92.0 L55.7 92.0 L59.2 92.0 L62.7 92.0 L66.2 92.0 L69.7 92.0 L73.2 92.0 L76.7 92.0 L80.1 92.0 L83.6 92.0 L87.1 92.0 L90.6 92.0 L94.1 92.0 L97.6 92.0 L101.0 92.0 L104.5 92.0 L108.0 92.0 L111.5 92.0 L115.0 92.0 L118.5 92.0 L122.0 92.0 L125.4 92.0 L128.9 92.0 L132.4 92.0 L135.9 92.0 L139.4 92.0 L142.9 92.0 L146.3 92.0 L149.8 92.0 L153.3 92.0 L156.8 92.0 L160.3 92.0 L163.8 92.0 L167.2 92.0 L170.7 92.0 L174.2 92.0 L177.7 92.0 L181.2 92.0 L184.7 92.0 L188.2 92.0 L191.6 92.0 L195.1 92.0 L198.6 92.0 L202.1 92.0 L205.6 92.0 L209.1 92.0 L212.5 92.0 L216.0 92.0 L219.5 92.0 L223.0 92.0 L226.5 92.0 L230.0 92.0 L233.4 92.0 L236.9 92.0 L240.4 92.0 L243.9 92.0 L247.4 92.0 L250.9 92.0 L254.4 92.0 L257.8 92.0 L261.3 92.0 L264.8 92.0 L268.3 92.0 L271.8 92.0 L275.3 92.0 L278.7 92.0 L282.2 92.0 L285.7 92.0 L289.2 92.0 L292.7 92.0 L296.2 92.0 L299.7 92.0 L303.1 92.0 L306.6 92.0 L310.1 92.0 L313.6 92.0 L317.1 92.0 L320.6 92.0 L324.0 92.0 L327.5 92.0 L331.0 92.0 L334.5 92.0 L338.0 92.0 L341.5 92.0 L344.9 92.0 L348.4 92.0 L351.9 92.0 L355.4 92.0 L358.9 92.0 L362.4 92.0 L365.9 92.0 L369.3 92.0 L372.8 92.0 L376.3 92.0 L379.8 92.0 L383.3 92.0 L386.8 92.0 L390.2 92.0 L393.7 92.0 L397.2 92.0 L400.7 92.0 L404.2 92.0 L407.7 92.0 L411.1 92.0 L414.6 92.0 L418.1 92.0 L421.6 92.0 L425.1 92.0 L428.6 92.0 L432.1 92.0 L435.5 92.0 L439.0 92.0 L442.5 92.0 L446.0 92.0 L449.5 92.0 L453.0 92.0 L456.4 92.0 L459.9 92.0 L463.4 92.0 L466.9 92.0 L470.4 92.0 L473.9 92.0 L477.4 92.0 L480.8 92.0 L484.3 92.0 L487.8 92.0 L491.3 92.0 L494.8 92.0 L498.3 92.0 L501.7 92.0 L505.2 92.0 L508.7 92.0 L512.2 92.0 L515.7 92.0 L519.2 92.0 L522.6 92.0 L526.1 92.0 L529.6 92.0 L533.1 92.0 L536.6 92.0 L540.1 92.0 L543.6 92.0 L547.0 92.0 L550.5 92.0 L554.0 92.0 L557.5 92.0 L561.0 92.0 L564.5 92.0 L567.9 92.0 L571.4 92.0 L574.9 92.0 L578.4 92.0 L581.9 92.0 L585.4 92.0 L588.9 92.0 L592.3 92.0 L595.8 92.0 L599.3 92.0 L602.8 92.0 L606.3 92.0 L609.8 92.0 L613.2 92.0 L616.7 92.0 L620.2 92.0 L623.7 92.0 L627.2 92.0 L630.7 92.0 L634.1 92.0 L637.6 92.0 L641.1 92.0 L644.6 92.0 L648.1 92.0 L651.6 92.0 L655.1 92.0 L658.5 92.0 L662.0 92.0 L665.5 92.0 L669.0 92.0 L672.5 92.0 L676.0 92.0 L679.4 92.0 L682.9 92.0 L686.4 92.0 L689.9 92.0 L693.4 92.0 L696.9 92.0 L700.3 92.0 L703.8 92.0 L707.3 92.0 L710.8 92.0 L714.3 92.0 L717.8 92.0 L721.3 92.0 L724.7 92.0 L728.2 92.0 L731.7 92.0 L735.2 92.0 L738.7 92.0 L742.2 92.0 L745.6 92.0 L749.1 92.0 L752.6 92.0 L756.1 92.0 L759.6 92.0 L763.1 92.0 L766.6 92.0 L770.0 92.0 L773.5 92.0 L777.0 92.0 L780.5 92.0 L784.0 92.0 L787.5 92.0 L790.9 92.0 L794.4 92.0 L797.9 92.0 L801.4 92.0 L804.9 92.0 L808.4 92.0 L811.8 92.0 L815.3 92.0 L818.8 92.0 L822.3 92.0 L825.8 92.0 L829.3 92.0 L832.8 92.0 L836.2 92.0 L839.7 92.0 L843.2 92.0 L846.7 92.0 L850.2 92.0 L853.7 92.0 L857.1 92.0 L860.6 92.0 L864.1 92.0 L867.6 92.0 L871.1 92.0 L874.6 92.0 L878.0 92.0 L881.5 92.0 L885.0 92.0 L888.5 92.0 L892.0 92.0 L895.5 92.0 L899.0 92.0 L902.4 92.0 L905.9 92.0 L909.4 92.0 L912.9 92.0 L916.4 92.0 L919.9 92.0 L923.3 92.0 L926.8 92.0 L930.3 92.0 L933.8 92.0 L937.3 92.0 L940.8 92.0 L944.3 92.0 L947.7 92.0 L951.2 92.0 L954.7 92.0 L958.2 92.0 L961.7 92.0 L965.2 92.0 L968.6 92.0 L972.1 92.0 L975.6 92.0 L979.1 92.0 L982.6 92.0 L986.1 92.0 L989.5 92.0 L993.0 92.0 L996.5 92.0 L1000.0 8.0 L1000 100 L0 100Z">
+<path fill="url(#_r_2_)" d="M0.0 92.0 L3.5 92.0 L7.0 92.0 L10.5 92.0 L13.9 92.0 L17.4 92.0 L20.9 92.0 L24.4 92.0 L27.9 92.0 L31.4 92.0 L34.8 92.0 L38.3 92.0 L41.8 92.0 L45.3 92.0 L48.8 92.0 L52.3 92.0 L55.7 92.0 L59.2 92.0 L62.7 92.0 L66.2 92.0 L69.7 92.0 L73.2 92.0 L76.7 92.0 L80.1 92.0 L83.6 92.0 L87.1 92.0 L90.6 92.0 L94.1 92.0 L97.6 92.0 L101.0 92.0 L104.5 92.0 L108.0 92.0 L111.5 92.0 L115.0 92.0 L118.5 92.0 L122.0 92.0 L125.4 92.0 L128.9 92.0 L132.4 92.0 L135.9 92.0 L139.4 92.0 L142.9 92.0 L146.3 92.0 L149.8 92.0 L153.3 92.0 L156.8 92.0 L160.3 92.0 L163.8 92.0 L167.2 92.0 L170.7 92.0 L174.2 92.0 L177.7 92.0 L181.2 92.0 L184.7 92.0 L188.2 92.0 L191.6 92.0 L195.1 92.0 L198.6 92.0 L202.1 92.0 L205.6 92.0 L209.1 92.0 L212.5 92.0 L216.0 92.0 L219.5 92.0 L223.0 92.0 L226.5 92.0 L230.0 92.0 L233.4 92.0 L236.9 92.0 L240.4 92.0 L243.9 92.0 L247.4 92.0 L250.9 92.0 L254.4 92.0 L257.8 92.0 L261.3 92.0 L264.8 92.0 L268.3 92.0 L271.8 92.0 L275.3 92.0 L278.7 92.0 L282.2 92.0 L285.7 92.0 L289.2 92.0 L292.7 92.0 L296.2 92.0 L299.7 92.0 L303.1 92.0 L306.6 92.0 L310.1 92.0 L313.6 92.0 L317.1 92.0 L320.6 92.0 L324.0 92.0 L327.5 92.0 L331.0 92.0 L334.5 92.0 L338.0 92.0 L341.5 92.0 L344.9 92.0 L348.4 92.0 L351.9 92.0 L355.4 92.0 L358.9 92.0 L362.4 92.0 L365.9 92.0 L369.3 92.0 L372.8 92.0 L376.3 92.0 L379.8 92.0 L383.3 92.0 L386.8 92.0 L390.2 92.0 L393.7 92.0 L397.2 92.0 L400.7 92.0 L404.2 92.0 L407.7 92.0 L411.1 92.0 L414.6 92.0 L418.1 92.0 L421.6 92.0 L425.1 92.0 L428.6 92.0 L432.1 92.0 L435.5 92.0 L439.0 92.0 L442.5 92.0 L446.0 92.0 L449.5 92.0 L453.0 92.0 L456.4 92.0 L459.9 92.0 L463.4 92.0 L466.9 92.0 L470.4 92.0 L473.9 92.0 L477.4 92.0 L480.8 92.0 L484.3 92.0 L487.8 92.0 L491.3 92.0 L494.8 92.0 L498.3 92.0 L501.7 92.0 L505.2 92.0 L508.7 92.0 L512.2 92.0 L515.7 92.0 L519.2 92.0 L522.6 92.0 L526.1 92.0 L529.6 92.0 L533.1 92.0 L536.6 92.0 L540.1 92.0 L543.6 92.0 L547.0 92.0 L550.5 92.0 L554.0 92.0 L557.5 92.0 L561.0 92.0 L564.5 92.0 L567.9 92.0 L571.4 92.0 L574.9 92.0 L578.4 92.0 L581.9 92.0 L585.4 92.0 L588.9 92.0 L592.3 92.0 L595.8 92.0 L599.3 92.0 L602.8 92.0 L606.3 92.0 L609.8 92.0 L613.2 92.0 L616.7 92.0 L620.2 92.0 L623.7 92.0 L627.2 92.0 L630.7 92.0 L634.1 92.0 L637.6 92.0 L641.1 92.0 L644.6 92.0 L648.1 92.0 L651.6 92.0 L655.1 92.0 L658.5 92.0 L662.0 92.0 L665.5 92.0 L669.0 92.0 L672.5 92.0 L676.0 92.0 L679.4 92.0 L682.9 92.0 L686.4 92.0 L689.9 92.0 L693.4 92.0 L696.9 92.0 L700.3 92.0 L703.8 92.0 L707.3 92.0 L710.8 92.0 L714.3 92.0 L717.8 92.0 L721.3 92.0 L724.7 92.0 L728.2 92.0 L731.7 92.0 L735.2 92.0 L738.7 92.0 L742.2 92.0 L745.6 92.0 L749.1 92.0 L752.6 92.0 L756.1 92.0 L759.6 92.0 L763.1 92.0 L766.6 92.0 L770.0 92.0 L773.5 92.0 L777.0 92.0 L780.5 92.0 L784.0 92.0 L787.5 92.0 L790.9 92.0 L794.4 92.0 L797.9 92.0 L801.4 92.0 L804.9 92.0 L808.4 92.0 L811.8 92.0 L815.3 92.0 L818.8 92.0 L822.3 92.0 L825.8 92.0 L829.3 92.0 L832.8 92.0 L836.2 92.0 L839.7 92.0 L843.2 92.0 L846.7 92.0 L850.2 92.0 L853.7 92.0 L857.1 92.0 L860.6 92.0 L864.1 92.0 L867.6 92.0 L871.1 92.0 L874.6 92.0 L878.0 92.0 L881.5 92.0 L885.0 92.0 L888.5 92.0 L892.0 92.0 L895.5 92.0 L899.0 92.0 L902.4 92.0 L905.9 92.0 L909.4 92.0 L912.9 92.0 L916.4 92.0 L919.9 92.0 L923.3 92.0 L926.8 92.0 L930.3 92.0 L933.8 92.0 L937.3 92.0 L940.8 92.0 L944.3 92.0 L947.7 92.0 L951.2 92.0 L954.7 92.0 L958.2 92.0 L961.7 92.0 L965.2 92.0 L968.6 92.0 L972.1 92.0 L975.6 92.0 L979.1 92.0 L982.6 92.0 L986.1 92.0 L989.5 92.0 L993.0 92.0 L996.5 92.0 L1000.0 8.0 L1000 100 L0 100Z">
 </path>
 <path class="app-chart__line" d="M0.0 92.0 L3.5 92.0 L7.0 92.0 L10.5 92.0 L13.9 92.0 L17.4 92.0 L20.9 92.0 L24.4 92.0 L27.9 92.0 L31.4 92.0 L34.8 92.0 L38.3 92.0 L41.8 92.0 L45.3 92.0 L48.8 92.0 L52.3 92.0 L55.7 92.0 L59.2 92.0 L62.7 92.0 L66.2 92.0 L69.7 92.0 L73.2 92.0 L76.7 92.0 L80.1 92.0 L83.6 92.0 L87.1 92.0 L90.6 92.0 L94.1 92.0 L97.6 92.0 L101.0 92.0 L104.5 92.0 L108.0 92.0 L111.5 92.0 L115.0 92.0 L118.5 92.0 L122.0 92.0 L125.4 92.0 L128.9 92.0 L132.4 92.0 L135.9 92.0 L139.4 92.0 L142.9 92.0 L146.3 92.0 L149.8 92.0 L153.3 92.0 L156.8 92.0 L160.3 92.0 L163.8 92.0 L167.2 92.0 L170.7 92.0 L174.2 92.0 L177.7 92.0 L181.2 92.0 L184.7 92.0 L188.2 92.0 L191.6 92.0 L195.1 92.0 L198.6 92.0 L202.1 92.0 L205.6 92.0 L209.1 92.0 L212.5 92.0 L216.0 92.0 L219.5 92.0 L223.0 92.0 L226.5 92.0 L230.0 92.0 L233.4 92.0 L236.9 92.0 L240.4 92.0 L243.9 92.0 L247.4 92.0 L250.9 92.0 L254.4 92.0 L257.8 92.0 L261.3 92.0 L264.8 92.0 L268.3 92.0 L271.8 92.0 L275.3 92.0 L278.7 92.0 L282.2 92.0 L285.7 92.0 L289.2 92.0 L292.7 92.0 L296.2 92.0 L299.7 92.0 L303.1 92.0 L306.6 92.0 L310.1 92.0 L313.6 92.0 L317.1 92.0 L320.6 92.0 L324.0 92.0 L327.5 92.0 L331.0 92.0 L334.5 92.0 L338.0 92.0 L341.5 92.0 L344.9 92.0 L348.4 92.0 L351.9 92.0 L355.4 92.0 L358.9 92.0 L362.4 92.0 L365.9 92.0 L369.3 92.0 L372.8 92.0 L376.3 92.0 L379.8 92.0 L383.3 92.0 L386.8 92.0 L390.2 92.0 L393.7 92.0 L397.2 92.0 L400.7 92.0 L404.2 92.0 L407.7 92.0 L411.1 92.0 L414.6 92.0 L418.1 92.0 L421.6 92.0 L425.1 92.0 L428.6 92.0 L432.1 92.0 L435.5 92.0 L439.0 92.0 L442.5 92.0 L446.0 92.0 L449.5 92.0 L453.0 92.0 L456.4 92.0 L459.9 92.0 L463.4 92.0 L466.9 92.0 L470.4 92.0 L473.9 92.0 L477.4 92.0 L480.8 92.0 L484.3 92.0 L487.8 92.0 L491.3 92.0 L494.8 92.0 L498.3 92.0 L501.7 92.0 L505.2 92.0 L508.7 92.0 L512.2 92.0 L515.7 92.0 L519.2 92.0 L522.6 92.0 L526.1 92.0 L529.6 92.0 L533.1 92.0 L536.6 92.0 L540.1 92.0 L543.6 92.0 L547.0 92.0 L550.5 92.0 L554.0 92.0 L557.5 92.0 L561.0 92.0 L564.5 92.0 L567.9 92.0 L571.4 92.0 L574.9 92.0 L578.4 92.0 L581.9 92.0 L585.4 92.0 L588.9 92.0 L592.3 92.0 L595.8 92.0 L599.3 92.0 L602.8 92.0 L606.3 92.0 L609.8 92.0 L613.2 92.0 L616.7 92.0 L620.2 92.0 L623.7 92.0 L627.2 92.0 L630.7 92.0 L634.1 92.0 L637.6 92.0 L641.1 92.0 L644.6 92.0 L648.1 92.0 L651.6 92.0 L655.1 92.0 L658.5 92.0 L662.0 92.0 L665.5 92.0 L669.0 92.0 L672.5 92.0 L676.0 92.0 L679.4 92.0 L682.9 92.0 L686.4 92.0 L689.9 92.0 L693.4 92.0 L696.9 92.0 L700.3 92.0 L703.8 92.0 L707.3 92.0 L710.8 92.0 L714.3 92.0 L717.8 92.0 L721.3 92.0 L724.7 92.0 L728.2 92.0 L731.7 92.0 L735.2 92.0 L738.7 92.0 L742.2 92.0 L745.6 92.0 L749.1 92.0 L752.6 92.0 L756.1 92.0 L759.6 92.0 L763.1 92.0 L766.6 92.0 L770.0 92.0 L773.5 92.0 L777.0 92.0 L780.5 92.0 L784.0 92.0 L787.5 92.0 L790.9 92.0 L794.4 92.0 L797.9 92.0 L801.4 92.0 L804.9 92.0 L808.4 92.0 L811.8 92.0 L815.3 92.0 L818.8 92.0 L822.3 92.0 L825.8 92.0 L829.3 92.0 L832.8 92.0 L836.2 92.0 L839.7 92.0 L843.2 92.0 L846.7 92.0 L850.2 92.0 L853.7 92.0 L857.1 92.0 L860.6 92.0 L864.1 92.0 L867.6 92.0 L871.1 92.0 L874.6 92.0 L878.0 92.0 L881.5 92.0 L885.0 92.0 L888.5 92.0 L892.0 92.0 L895.5 92.0 L899.0 92.0 L902.4 92.0 L905.9 92.0 L909.4 92.0 L912.9 92.0 L916.4 92.0 L919.9 92.0 L923.3 92.0 L926.8 92.0 L930.3 92.0 L933.8 92.0 L937.3 92.0 L940.8 92.0 L944.3 92.0 L947.7 92.0 L951.2 92.0 L954.7 92.0 L958.2 92.0 L961.7 92.0 L965.2 92.0 L968.6 92.0 L972.1 92.0 L975.6 92.0 L979.1 92.0 L982.6 92.0 L986.1 92.0 L989.5 92.0 L993.0 92.0 L996.5 92.0 L1000.0 8.0" data-line="">
+</path>
+<path class="app-chart__endpoint" d="M1000 8.0h.01">
 </path>
 </svg>
 </div>
@@ -193,348 +185,190 @@
 </div>
 </div>
 </div>
-<p class="app-pline" data-testid="updated">
-</p>
 </section>
-<div class="coin-stats" data-testid="coin-stats">
-<section class="app-panel" aria-label="Key stats">
+</div>
+<div class="app-c4 app-stack app-stack--col coin-side">
+<section class="app-panel coin-yours" aria-labelledby="coin-yours-title" data-testid="your-coin">
 <div class="app-panel__head">
-<h2 class="app-head">Key stats</h2>
+<h2 class="app-head" id="coin-yours-title" data-testid="coin-h2">Your position<span class="app-panel__count">Long 5×</span>
+</h2>
 </div>
-<dl class="app-lines">
-<div data-testid="stat-high">
-<dt>24h high<button aria-label="About 24h high" aria-expanded="false" type="button" class="app-key app-key--quiet" data-testid="coin-term">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</button>
-</dt>
-<dd data-testid="coin-stats__value">—</dd>
-</div>
-<div data-testid="stat-low">
-<dt>24h low<button aria-label="About 24h low" aria-expanded="false" type="button" class="app-key app-key--quiet" data-testid="coin-term">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</button>
-</dt>
-<dd data-testid="coin-stats__value">—</dd>
-</div>
-<div data-testid="stat-volume">
-<dt>24h volume (BTC)<button aria-label="About 24h volume (BTC)" aria-expanded="false" type="button" class="app-key app-key--quiet" data-testid="coin-term">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</button>
-</dt>
-<dd data-testid="coin-stats__value">—</dd>
-</div>
-<div data-testid="stat-balance">
-<dt>Your balance<button aria-label="About Your balance" aria-expanded="false" type="button" class="app-key app-key--quiet" data-testid="coin-term">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</button>
-</dt>
-<dd data-testid="coin-stats__value">
-<span data-slot="amount" dir="ltr" data-ltr="">0.1 BTC</span>
-<span class="app-t2">
-<span data-slot="money" dir="ltr" data-ltr="">$6,781.24</span>
-</span>
-</dd>
-</div>
-<div data-testid="stat-market-cap">
-<dt>Market cap<button aria-label="About Market cap" aria-expanded="false" type="button" class="app-key app-key--quiet" data-testid="coin-term">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</button>
-</dt>
-<dd data-testid="coin-stats__value">not published</dd>
-</div>
-<div data-testid="coin-network">
-<dt>Networks<button aria-label="About Networks" aria-expanded="false" type="button" class="app-key app-key--quiet" data-testid="coin-term">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</button>
-</dt>
-<dd data-testid="coin-stats__value">couldn’t load, try again soon</dd>
-</div>
-</dl>
-</section>
-</div>
-<section class="app-panel coin-recent" aria-labelledby="coin-recent-title" data-testid="recent">
-<div class="app-panel__head">
-<h2 class="app-head" id="coin-recent-title" data-testid="coin-h2">Recent BTC activity</h2>
-<a data-testid="coin-recent__all" class="app-link" href="/money/activity?tab=trades&amp;asset=BTC">
-<span>View all</span>
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
-</div>
-<table data-testid="dk-table" class="lt-table" data-layout="activity">
-<thead>
-<tr>
-<th>Time</th>
-<th>Trade</th>
-<th data-align="end">Price</th>
-<th data-align="end">Total</th>
-<th data-align="end">Fee</th>
-</tr>
-</thead>
-<tbody>
-<tr data-fill="f1">
-<td data-label="Time">14 Oct, 08:02</td>
-<td data-label="Trade">
-<span class="lt-lines">
-<span data-testid="dk-trade-what" data-side="buy">Bought 0.00015 BTC</span>
-<span class="lt-hint">BTC/USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Price">65,083.66</td>
-<td data-align="end" data-label="Total">
-<span>9.762549 <span class="lt-hint">USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Fee">
-<span>0.00000015 BTC</span>
-</td>
-</tr>
-<tr data-fill="f2">
-<td data-label="Time">13 Oct, 10:30</td>
-<td data-label="Trade">
-<span class="lt-lines">
-<span data-testid="dk-trade-what" data-side="sell">Sold 0.002 BTC</span>
-<span class="lt-hint">BTC/USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Price">64,000.00</td>
-<td data-align="end" data-label="Total">
-<span>128.000000 <span class="lt-hint">USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Fee">
-<span>0.128 USDT</span>
-</td>
-</tr>
-</tbody>
-</table>
-</section>
-</div>
-<div class="app-c4 app-stack app-stack--col">
-<div class="coin-buy">
-<section data-compact="true" data-testid="buy-card" class="app-sheet app-tradesheet" aria-label="Buy or sell">
-<div class="app-sheet__head">
-<h2 class="app-head">Trade</h2>
-</div>
-<div data-testid="buy-form__top">
-<div class="app-seg app-seg--n3" role="tablist" aria-label="Buy or sell">
-<button type="button" role="tab" aria-selected="true">Buy</button>
-<button type="button" role="tab" aria-selected="false">Sell</button>
-<button type="button" role="tab" aria-selected="false">Convert</button>
-</div>
-</div>
-<div class="app-sheet__body">
-<div class="app-entry app-tradeentry">
-<div class="app-entry__amount app-num">
-<div class="app-field">
-<label class="app-field__k" for="_r_5_">Amount in USD</label>
-<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_5_" class="app-field__in" type="text" value="">
-</div>
-<span class="app-entry__cur">USD</span>
-</div>
-<span class="app-entry__note">
-<span data-testid="approx">—</span>
-</span>
-</div>
-<div class="app-chips app-chips--quick" role="group" aria-label="Amount">
-<button type="button" class="app-chip" aria-pressed="false">Max</button>
-<button type="button" class="app-chip" aria-pressed="false">Enter in BTC</button>
-</div>
-<div class="app-box">
-<ul class="app-rows app-route">
-<li>
-<div class="app-row app-row--plain app-tradecoin" data-testid="buy-row" data-static="true">
-<span class="app-row__lead">
-<span class="app-coin" aria-hidden="true">B</span>
-</span>
-<span class="app-row__main" data-testid="buy-row__text">
-<span class="app-row__sub">Buy</span>
-<span class="app-row__name" data-testid="coin-row">BTC</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain" data-testid="buy-row" data-static="true">
-<span class="app-row__lead">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
-</path>
-</svg>
-</span>
-<span class="app-row__main" data-testid="buy-row__text">
-<span class="app-tradesheet__select">
-<div class="app-field">
-<label class="app-field__k" for="_r_6_">Pay with</label>
-<select id="_r_6_" class="app-field__in">
-<option value="USDT">USDT balance</option>
-<option value="USDC">USDC balance</option>
-</select>
-</div>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__note app-num" data-testid="available">Available 4,100 USDT</span>
-</span>
-</div>
-</li>
-</ul>
-</div>
-<div class="app-pad app-only-p" role="group" aria-label="Amount keys">
-<button type="button" class="app-key app-key--quiet">1</button>
-<button type="button" class="app-key app-key--quiet">2</button>
-<button type="button" class="app-key app-key--quiet">3</button>
-<button type="button" class="app-key app-key--quiet">4</button>
-<button type="button" class="app-key app-key--quiet">5</button>
-<button type="button" class="app-key app-key--quiet">6</button>
-<button type="button" class="app-key app-key--quiet">7</button>
-<button type="button" class="app-key app-key--quiet">8</button>
-<button type="button" class="app-key app-key--quiet">9</button>
-<button type="button" class="app-key app-key--quiet">.</button>
-<button type="button" class="app-key app-key--quiet">0</button>
-<button aria-label="Delete" type="button" class="app-key app-key--quiet">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</button>
-</div>
-</div>
-<div class="app-sheet__foot app-sheet__foot--end">
-<div class="app-what">
-<span class="app-what__k">What this will cost</span>
-<span class="app-what__v app-num">—</span>
-</div>
-<button disabled="" type="button" class="app-key app-key--lime">Enter an amount</button>
-</div>
-</section>
-</div>
-<section class="app-panel coin-yours" aria-label="Your BTC" data-testid="your-coin">
-<div class="app-panel__head">
-<h2 class="app-head" data-testid="coin-h2">Your BTC</h2>
-</div>
-<dl class="app-figs" data-count="2">
+<div data-testid="coin-perp-position">
+<dl class="app-figs app-figs--wrap" data-count="2">
 <div>
-<dt>Your balance</dt>
+<dt>Unrealised P&amp;L</dt>
 <dd class="app-num">
-<span data-slot="amount" dir="ltr" data-ltr="">0.1 BTC</span>
+<span class=" app-gain">
+<span data-slot="money" dir="ltr" data-ltr="">+$256.95</span> <span class="app-label">+3.79%</span>
+</span>
 </dd>
 </div>
 <div>
 <dt>Value</dt>
 <dd class="app-num">
-<span data-slot="money" data-testid="coin-yours__value" dir="ltr" data-ltr="">$6,781.24</span>
+<span data-slot="money" data-testid="coin-yours__value" dir="ltr" data-ltr="">$7,038.45</span>
 </dd>
 </div>
 </dl>
 <dl class="app-lines">
 <div>
-<dt>Available</dt>
-<dd class="app-num">
-<span data-slot="amount" dir="ltr" data-ltr="">0.1 BTC</span>
+<dt>Size</dt>
+<dd class="app-num" data-figure="size">
+<span data-slot="amount" dir="ltr" data-ltr="">0.15 BTC</span>
 </dd>
 </div>
 <div>
-<dt>In orders</dt>
-<dd class="app-num">
-<span data-slot="amount" dir="ltr" data-ltr="">0 BTC</span>
-</dd>
+<dt>Entry</dt>
+<dd class="app-num" data-figure="entry">45,210.00</dd>
 </div>
 </dl>
-<section data-testid="coin-position" aria-label="Your position">
-<h3 class="coin-sub">Your position</h3>
-<p class="app-pline" role="status">Your lot book could not be read, so the cost of this position is not shown.</p>
-</section>
-<div class="app-pfoot">
-<div class="app-panelkeys">
-<a class="app-key app-key--grey" href="/pay/send">Send</a>
-<a class="app-key app-key--grey" href="/trade/convert?from=BTC">Convert</a>
-</div>
 </div>
 </section>
 <section id="coin-about" class="app-panel coin-about" aria-labelledby="coin-about-title" data-testid="about">
 <div class="app-panel__head">
-<h2 class="app-head" id="coin-about-title" data-testid="coin-h2">About Bitcoin</h2>
+<h2 class="app-head" id="coin-about-title" data-testid="coin-h2">
+<button aria-haspopup="dialog" type="button" class="app-key app-key--quiet app-key--head" data-testid="coin-details-open">About Bitcoin</button>
+</h2>
 </div>
 <div class="coin-words">
 <p>Bitcoin is a digital currency that runs on its own network of computers instead of being issued by a bank or a company.</p>
-<p>People use it to hold value and to send money to anyone, anywhere, at any hour.</p>
-<p>Its price moves with what buyers and sellers are willing to pay, so it can change quickly.</p>
 </div>
 </section>
-<div class="coin-repeat">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md" data-block="true">Recurring buy</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md" data-block="true">My recurring buys</button>
+<section class="app-panel coin-movers" aria-labelledby="coin-movers-title" data-testid="coin-movers">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-movers-title">Also moving</h2>
+<a class="app-link" href="/trade">
+<span>All markets</span>
+</a>
+</div>
+<ul class="app-rows" aria-label="Also moving">
+<li data-row="mover">
+<a class="app-row" href="/coin/DOGE">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
+</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">DOGE-USDT</span>
+<span class="app-row__sub">Dogecoin, spot</span>
+</span>
+<svg class="app-spark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
+<path d="M0 2 L2.8 2 L5.6 2 L8.3 2 L11.1 2 L13.9 2 L16.7 2 L19.5 2 L22.3 2 L25 2 L27.8 2 L30.6 2 L33.4 2 L36.2 2 L39 2 L41.7 2 L44.5 2 L47.3 2 L50.1 2 L52.9 2 L55.7 2 L58.4 2 L61.2 2 L64 22">
+</path>
+</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.1235</span>
+<span class="app-row__note app-num app-down">−4.94%</span>
+</span>
+</a>
+</li>
+<li data-row="mover">
+<a class="app-row" href="/coin/XRP">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="XRP" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/xrp.svg">
+</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">XRP-USDT</span>
+<span class="app-row__sub">XRP, spot</span>
+</span>
+<svg class="app-spark app-spark--gain" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
+<path d="M0 22 L2.8 22 L5.6 22 L8.3 22 L11.1 22 L13.9 22 L16.7 22 L19.5 22 L22.3 22 L25 22 L27.8 22 L30.6 22 L33.4 22 L36.2 22 L39 22 L41.7 22 L44.5 22 L47.3 22 L50.1 22 L52.9 22 L55.7 22 L58.4 22 L61.2 22 L64 2">
+</path>
+</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.5230</span>
+<span class="app-row__note app-num app-gain">+2.15%</span>
+</span>
+</a>
+</li>
+<li data-row="mover">
+<a class="app-row" href="/coin/IFC">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="IFC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/ifc.svg">
+</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">IFC-USDT</span>
+<span class="app-row__sub">IFC, spot</span>
+</span>
+<svg class="app-spark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
+<path d="M0 2 L2.8 2 L5.6 2 L8.3 2 L11.1 2 L13.9 2 L16.7 2 L19.5 2 L22.3 2 L25 2 L27.8 2 L30.6 2 L33.4 2 L36.2 2 L39 2 L41.7 2 L44.5 2 L47.3 2 L50.1 2 L52.9 2 L55.7 2 L58.4 2 L61.2 2 L64 22">
+</path>
+</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.4120</span>
+<span class="app-row__note app-num app-down">−2.14%</span>
+</span>
+</a>
+</li>
+</ul>
+</section>
+</div>
+<div class="app-c8 coin-activity">
+<section class="app-panel coin-recent" aria-labelledby="coin-recent-title" data-testid="recent">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-recent-title" data-testid="coin-h2">Your Bitcoin activity</h2>
+<a class="app-link" href="/money/activity?asset=BTC" data-testid="coin-recent__all">
+<span>All</span>
+</a>
+</div>
+<ul class="app-rows" aria-label="Your Bitcoin activity">
+<li data-row="fill" data-fill="test-fill-1">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Bought on BTC-PERP</span>
+<span class="app-row__sub">Today, 07:00<span class="app-only-l">, 0.15 BTC at 45,210.00</span>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span data-slot="money" dir="ltr" data-ltr="">−2.71 USDC</span>
+</span>
+<span class="app-row__note app-num">Fee paid</span>
+</span>
+</div>
+</li>
+</ul>
+</section>
 </div>
 </div>
 </div>
 </div>
 </div>
 </main>
-<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
-<a href="/home">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
-<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
-</path>
-<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
+<a href="/home" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/money">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Money</a>
-<a href="/trade" aria-current="page">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
-<path d="M5 21v-6">
-</path>
-<path d="M12 21V3">
-</path>
-<path d="M19 21V9">
+<a href="/trade/futures">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>Trade</a>
-<a href="/pay">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
-<rect width="18" height="18" x="3" y="3" rx="2">
-</rect>
-<path d="m16 12-4-4-4 4">
+<a href="/money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M12 16V8">
+</svg>Money</a>
+<a href="/uc/account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Pay</a>
-<a href="/more">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>More</a>
+</svg>Account</a>
 </nav>
+</div>
 </div>
 <div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>

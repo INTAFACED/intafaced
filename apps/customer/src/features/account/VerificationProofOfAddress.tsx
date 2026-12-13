@@ -14,7 +14,15 @@ type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Problem = { kind: 'copy'; text: string; code?: string } | { kind: 'failure'; result: Refusal };
 const statusKey = { submitted: 'statusSubmitted', accepted: 'statusAccepted', rejected: 'statusRejected' } as const;
 
-export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKey: string; disabled: boolean }) {
+export function VerificationProofOfAddress({
+  recordsKey,
+  disabled,
+  inSheet = false,
+}: {
+  recordsKey: string;
+  disabled: boolean;
+  inSheet?: boolean;
+}) {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
   const [country, setCountry] = useState<string | null>(null);
@@ -269,10 +277,17 @@ export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKe
   };
 
   return (
-    <section className="lt-stack" aria-labelledby="verification-poa-title" data-testid="verification__poa">
-      <h2 id="verification-poa-title">
-        <Copy k="title" />
-      </h2>
+    <section
+      className="lt-stack"
+      aria-labelledby={inSheet ? undefined : 'verification-poa-title'}
+      aria-label={inSheet ? t('title') : undefined}
+      data-testid="verification__poa"
+    >
+      {!inSheet && (
+        <h2 id="verification-poa-title">
+          <Copy k="title" />
+        </h2>
+      )}
       <p className="lt-muted">
         <Copy k="intro" />
       </p>
