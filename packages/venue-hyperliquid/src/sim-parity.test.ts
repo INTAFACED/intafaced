@@ -13,13 +13,14 @@ import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { NOT_OFFERED } from './not-offered.js';
 import { HYPERLIQUID_NOT_OFFERED } from './refuses.js';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, type FetchLike } from './venue.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, subAccount: null };
 const signer = { role: 'owner', address: OWNER } as const;
 
 const offline: FetchLike = async () => ({ ok: false, status: 500, text: async () => 'nothing is sent from these tests' });
-const adapter = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: offline, clock: () => new Date(), timeoutMs: 50 });
+const adapter = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: offline, clock: () => new Date(TEST_NOW_MS), timeoutMs: 50 });
 
 type Answer = readonly [number, unknown];
 
