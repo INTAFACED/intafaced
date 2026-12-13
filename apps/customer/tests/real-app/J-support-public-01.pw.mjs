@@ -100,7 +100,7 @@ test(`${J} #1 /help is one front door: search, "Ask a person" under it, categori
     await ask.click();
     await expect(main.getByTestId('request-sign-in')).toBeVisible();
     // One tap from Help, the official channels say each detail is not set, still with no address or mail link.
-    await main.getByTestId('help-official').getByRole('link', { name: 'Official channels', exact: true }).click();
+    await main.getByTestId('help-official').getByRole('link', { name: 'Official channels and scam guides', exact: true }).click();
     await expect(page).toHaveURL(/\/help\/official-channels$/);
     const support = page.getByTestId('official-support');
     await expect(
