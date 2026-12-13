@@ -14,6 +14,7 @@ use sha3::{Digest, Keccak256};
 use svc_bank::automations::own_moves::wallet::personal_message_hash;
 use svc_bank::business::payouts::{bulk_pay_key, contractor_batch_key, crypto_payroll_key};
 use svc_bank::partner::{AccountRef, MoveRequest, MovesQuery, Payee, TestPartner, payouts_account};
+use svc_bank::transfers::step_up::Binding;
 
 use crate::business_kit::{Bank, Mount, WRITE, bank_with, call, j, s, uuid};
 
@@ -391,6 +392,184 @@ fn at_or_above_the_threshold_it_waits_for_a_different_approver_then_sends_once()
         "bank.business_self_approve"
     );
     let sent = ok(&b, A1, "businessPayouts.approveRun", &run_input(&run_id));
+    assert_eq!(s(&sent, "status"), "sent");
+    assert_eq!(held(&b, &account_id), amt("500"));
+    assert_eq!(
+        moves_under(&b, &account_id, &bulk_pay_key(&run_id)).len(),
+        1
+    );
+    ledger_untouched(&b);
+}
+
+/// A fresh confirmation by `user` for one call, bound to its fields as the router binds them.
+fn confirmed(
+    b: &Bank,
+    user: &str,
+    action_type: &'static str,
+    key: &str,
+    fields: &[(&str, &str)],
+) -> String {
+    b.approvals.approve(
+        user,
+        &Binding {
+            action_type,
+            operation_key: key.to_owned(),
+            fields: fields
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+        },
+    )
+}
+
+fn stepped_run(run_id: &str, approval: &str) -> Json {
+    obj(&[("runId", st(run_id)), ("stepUpApprovalId", st(approval))])
+}
+
+// Catches: the approval a run's threshold needs sending the whole run with no fresh step-up bound to that approver
+// and run (#15532); the router arm compiles either way, the record's schema only admits the field, and every other
+// payouts case runs with step-up off.
+#[test]
+fn with_step_up_on_the_last_approver_sends_the_run_only_with_a_fresh_confirmation_bound_to_them_and_the_run()
+ {
+    let Some(b) = bank_with(Mount {
+        test_partner: true,
+        step_up: true,
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    ok(&b, OWNER, "testPartner.set", &j(r#"{"custody":"off"}"#));
+    let account_id = uuid();
+    ok(
+        &b,
+        OWNER,
+        "business.create",
+        &obj(&[
+            ("accountId", st(&account_id)),
+            ("name", st("TEST Payroll Ltd")),
+            ("assetId", st("USDT")),
+            ("spendThreshold", st("500")),
+        ]),
+    );
+    ok(
+        &b,
+        OWNER,
+        "testPartner.fundBusiness",
+        &obj(&[
+            ("accountId", st(&account_id)),
+            ("fundId", st(&format!("fund-{account_id}"))),
+            ("amount", st("1000")),
+        ]),
+    );
+    let member = confirmed(
+        &b,
+        OWNER,
+        "bank.step_up.business.addMember",
+        &format!("{account_id}:{A1}:checker"),
+        &[
+            ("actor", OWNER),
+            ("accountId", &account_id),
+            ("userId", A1),
+            ("role", "checker"),
+        ],
+    );
+    ok(
+        &b,
+        OWNER,
+        "business.addMember",
+        &obj(&[
+            ("accountId", st(&account_id)),
+            ("userId", st(A1)),
+            ("role", st("checker")),
+            ("stepUpApprovalId", st(&member)),
+        ]),
+    );
+    let text = format!(
+        "name,iban,amount,currency\nTEST Ana,{},300,USDT\nTEST Ben,{},200,USDT",
+        IBANS[0], IBANS[1]
+    );
+    let run_id = uuid();
+    import(&b, &account_id, &run_id, &text);
+    let confirm = confirmed(
+        &b,
+        OWNER,
+        "bank.step_up.businessPayouts.confirmRun",
+        &run_id,
+        &[("actor", OWNER), ("runId", &run_id)],
+    );
+    let waiting = ok(
+        &b,
+        OWNER,
+        "businessPayouts.confirmRun",
+        &stepped_run(&run_id, &confirm),
+    );
+    assert_eq!(s(&waiting, "status"), "awaiting_approval");
+
+    // The last approval with no fresh confirmation: refused, nothing sent, the run still waits.
+    assert_eq!(
+        code(&b, A1, "businessPayouts.approveRun", &run_input(&run_id)),
+        "bank.step_up_required"
+    );
+    // A confirmation bound to another approver, or to another run, does not stand in for A1's on this run.
+    let owners = confirmed(
+        &b,
+        OWNER,
+        "bank.step_up.businessPayouts.approveRun",
+        &run_id,
+        &[("actor", OWNER), ("runId", &run_id)],
+    );
+    assert!(matches!(
+        code(
+            &b,
+            A1,
+            "businessPayouts.approveRun",
+            &stepped_run(&run_id, &owners)
+        )
+        .as_str(),
+        "bank.step_up_required" | "bank.step_up_mismatch"
+    ));
+    let other_run = uuid();
+    let elsewhere = confirmed(
+        &b,
+        A1,
+        "bank.step_up.businessPayouts.approveRun",
+        &other_run,
+        &[("actor", A1), ("runId", &other_run)],
+    );
+    assert_eq!(
+        code(
+            &b,
+            A1,
+            "businessPayouts.approveRun",
+            &stepped_run(&run_id, &elsewhere)
+        ),
+        "bank.step_up_mismatch"
+    );
+    assert_eq!(held(&b, &account_id), amt("1000"));
+    assert!(moves_under(&b, &account_id, &bulk_pay_key(&run_id)).is_empty());
+    assert_eq!(
+        s(
+            &ok(&b, A1, "businessPayouts.run", &run_input(&run_id)),
+            "status"
+        ),
+        "awaiting_approval"
+    );
+
+    // With A1's own confirmation for this run: sent once.
+    let fresh = confirmed(
+        &b,
+        A1,
+        "bank.step_up.businessPayouts.approveRun",
+        &run_id,
+        &[("actor", A1), ("runId", &run_id)],
+    );
+    let sent = ok(
+        &b,
+        A1,
+        "businessPayouts.approveRun",
+        &stepped_run(&run_id, &fresh),
+    );
     assert_eq!(s(&sent, "status"), "sent");
     assert_eq!(held(&b, &account_id), amt("500"));
     assert_eq!(

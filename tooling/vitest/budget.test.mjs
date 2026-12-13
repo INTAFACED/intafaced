@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_BUDGET, nodeStorageOff, workerPool } from './budget.mjs';
+import { TEST_BUDGET, nodeStorageOff, workerPool, workspaceExternalDeps } from './budget.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const AREAS = ['apps', 'packages', 'services', 'tooling'];
@@ -51,6 +52,27 @@ test('every package whose tests run on vitest takes the shared budget', () => {
     [],
     "add `import { TEST_BUDGET } from '<relative path>/tooling/vitest/budget.mjs'` and `test: { ...TEST_BUDGET, ... }` to its vitest config",
   );
+  const mockLines = execFileSync('git', ['grep', '-n', '-E', 'vi\\.(do)?mock\\([\'"]@intafaced/', '--', 'apps', 'packages', 'services'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
+    .trim()
+    .split('\n')
+    .filter(Boolean);
+  const unguarded = [];
+  for (const line of mockLines) {
+    const m = /^((?:apps|packages|services)\/[^/]+)\/([^:]+):\d+:.*vi\.(?:do)?mock\(['"]@intafaced\/([^'"/]+)(?:\/([^'"]+))?['"]/.exec(
+      line,
+    );
+    if (!m) continue;
+    const [, pkg, file, dep, sub] = m;
+    const pat = workspaceExternalDeps(join(ROOT, pkg)).server.deps.external[0];
+    const probe = `/repo/packages/${dep}/dist/${sub ?? 'index'}.js`;
+    if (pat.test(probe))
+      unguarded.push(`${pkg}/${file} mocks @intafaced/${dep}${sub ? `/${sub}` : ''} — add to MOCKED_DIST_BY_PKG['${pkg}']`);
+  }
+  assert.deepEqual(unguarded, []);
 });
 
 test('the check refuses each way a config can lose the budget, and passes one that keeps it', () => {

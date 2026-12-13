@@ -345,6 +345,124 @@ function ownerValuesOrRefuse(alerts: AlertService | undefined): AlertOwnerValues
 
 const opsConfigProposalOutput = proposalOutput.extend({ actionType: z.literal(OPS_CONFIG_ACTION) });
 
+const inlineSchema1 = z.object({ text: z.string().max(2000).optional() }).optional();
+const inlineSchema2 = z.object({
+  asOf: z.string(),
+  total: z.number().int(),
+  byStatus: z.object({
+    pending: z.number().int(),
+    accepted: z.number().int(),
+    refused: z.number().int(),
+    failed: z.number().int(),
+    abandoned: z.number().int(),
+  }),
+  byChannel: z.record(z.string(), z.number().int()),
+});
+const inlineSchema3 = z
+  .object({
+    key: z.enum(ALERT_OWNER_KEYS),
+    plan: z.string().regex(PLAN_ID).nullable().optional(),
+    value: z.number().int().nullable(),
+    expectedVersion: z.string().regex(/^(?:0|[1-9]\d*)$/),
+    reason: z.string().max(500),
+    clientRequestId: z.string().trim().min(1).max(160),
+  })
+  .strict();
+const inlineSchema4 = z.object({
+  email: z.object({
+    channel: z.literal('email'),
+    configured: z.boolean(),
+    probed: z.literal(false),
+    code: z.string(),
+    reason: z.string(),
+  }),
+  push: z.object({
+    channel: z.literal('push'),
+    configured: z.boolean(),
+    probed: z.literal(false),
+    code: z.string(),
+    reason: z.string(),
+  }),
+  delivered: z.object({ observed: z.literal(false), code: z.literal('notify.delivered_unobserved'), reason: z.string() }),
+});
+const inlineSchema5 = z.array(operatorDeliveryOutput);
+const inlineSchema6 = z.array(topicPrefOutput);
+const inlineSchema7 = z.object({
+  topic: z.string().min(1).max(32),
+  channel: z.string().min(1).max(16),
+  enabled: z.boolean(),
+  clientRequestId: z.string().min(1).max(128),
+});
+const inlineSchema8 = z.array(topicPrefOutput);
+const inlineSchema9 = z.object({
+  mode: z.string().min(1).max(16),
+  quietHours: z
+    .object({
+      start: z.string().max(8),
+      end: z.string().max(8),
+      timeZone: z.string().max(64),
+    })
+    .nullable()
+    .optional(),
+  clientRequestId: z.string().min(1).max(128),
+});
+const inlineSchema10 = z.object({
+  limit: z.number().int().min(1),
+  cursor: z.string().min(1).max(512).nullable().optional(),
+});
+const inlineSchema11 = z.object({
+  rows: z.array(recentDeliveryOutput),
+  counts: z.object({
+    sent: z.number().int().nonnegative(),
+    refused: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+  }),
+  nextCursor: z.string().nullable(),
+});
+const inlineSchema12 = z.object({ limit: z.number().int().min(1) });
+const inlineSchema13 = z.array(noticeWireOutput);
+const inlineSchema14 = z.object({
+  channel: outOfAppChannelSchema,
+  enabled: z.boolean(),
+  adapter: z.string().max(64).nullable().optional(),
+});
+const inlineSchema15 = z.object({
+  channel: outOfAppChannelSchema,
+  enabled: z.boolean(),
+  adapter: z.string().max(64).nullable().optional(),
+  ...approvalInput,
+});
+const inlineSchema16 = z.object(contactPolicyInput);
+const inlineSchema17 = z.object({ ...contactPolicyInput, ...approvalInput });
+const inlineSchema18 = z.object({ key: z.string().min(1).max(64) });
+const inlineSchema19 = z.array(
+  z.object({
+    version: z.number().int().positive(),
+    subject: z.string(),
+    body: z.string(),
+    authorId: z.string(),
+    createdAt: z.string(),
+  }),
+);
+const inlineSchema20 = z.object(templateCopyInput);
+const inlineSchema21 = z.object({ ...templateCopyInput, ...approvalInput });
+const inlineSchema22 = z.object({
+  key: z.string().min(1).max(64),
+  version: z.number().int().positive().optional(),
+  values: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
+const inlineSchema23 = z.object({ sample: z.literal(true), version: z.number().int().positive(), subject: z.string(), body: z.string() });
+const inlineSchema24 = z.object({
+  key: z.string().min(1).max(64),
+  channel: outOfAppChannelSchema,
+  clientRequestId: z.string().min(1).max(128),
+});
+const inlineSchema25 = z.object({
+  status: z.enum(['accepted', 'refused', 'failed']),
+  code: z.string().nullable(),
+  version: z.number().int().positive(),
+});
+
 export function createNotifyRouter(
   notify: NotifyService,
   alerts?: AlertService,
@@ -438,7 +556,7 @@ export function createNotifyRouter(
       inboxPolicy: publicProcedure.output(NOTIFY_INBOX_POLICY.output).query(() => describeInboxPolicy(inbox)),
 
       announcement: publicProcedure
-        .input(z.object({ text: z.string().max(2000).optional() }).optional())
+        .input(inlineSchema1)
         .output(noticeWireOutput)
         .query(async () => {
           const current = notify.notices ? await notify.notices.currentAnnouncement() : null;
@@ -533,20 +651,7 @@ export function createNotifyRouter(
       ),
 
       operatorDeliveryAggregates: scopedProcedure('admin:read', { module: 'notify' })
-        .output(
-          z.object({
-            asOf: z.string(),
-            total: z.number().int(),
-            byStatus: z.object({
-              pending: z.number().int(),
-              accepted: z.number().int(),
-              refused: z.number().int(),
-              failed: z.number().int(),
-              abandoned: z.number().int(),
-            }),
-            byChannel: z.record(z.string(), z.number().int()),
-          }),
-        )
+        .output(inlineSchema2)
         .query(async () => {
           try {
             return await notify.operatorDeliveryAggregates();
@@ -573,18 +678,7 @@ export function createNotifyRouter(
       opsAlertOwnerValues: router({
         get: scopedProcedure('admin:read', { module: 'notify' }).query(async ({ ctx }) => ownerValuesOrRefuse(alerts).get(ctx.principal)),
         set: scopedProcedure('admin:write', { module: 'notify' })
-          .input(
-            z
-              .object({
-                key: z.enum(ALERT_OWNER_KEYS),
-                plan: z.string().regex(PLAN_ID).nullable().optional(),
-                value: z.number().int().nullable(),
-                expectedVersion: z.string().regex(/^(?:0|[1-9]\d*)$/),
-                reason: z.string().max(500),
-                clientRequestId: z.string().trim().min(1).max(160),
-              })
-              .strict(),
-          )
+          .input(inlineSchema3)
           .mutation(async ({ ctx, input }) => {
             try {
               return await ownerValuesOrRefuse(alerts).set(ctx.principal, input);
@@ -606,25 +700,7 @@ export function createNotifyRouter(
       }),
 
       operatorProviderHealth: scopedProcedure('admin:read', { module: 'notify' })
-        .output(
-          z.object({
-            email: z.object({
-              channel: z.literal('email'),
-              configured: z.boolean(),
-              probed: z.literal(false),
-              code: z.string(),
-              reason: z.string(),
-            }),
-            push: z.object({
-              channel: z.literal('push'),
-              configured: z.boolean(),
-              probed: z.literal(false),
-              code: z.string(),
-              reason: z.string(),
-            }),
-            delivered: z.object({ observed: z.literal(false), code: z.literal('notify.delivered_unobserved'), reason: z.string() }),
-          }),
-        )
+        .output(inlineSchema4)
         .query(() => providerHealth(process.env)),
 
       operatorRecipients: mountRecord(
@@ -659,7 +735,7 @@ export function createNotifyRouter(
       ops: router({
         deliveries: scopedProcedure('admin:read', { module: 'notify' })
           .input(operatorDeliveriesInput)
-          .output(z.array(operatorDeliveryOutput))
+          .output(inlineSchema5)
           .query(async ({ input }) => loadOperatorDeliveries(notify, input?.limit, input?.status)),
       }),
 
@@ -675,7 +751,7 @@ export function createNotifyRouter(
       ),
 
       topicPrefs: scopedProcedure('notify:read', { module: 'notify' })
-        .output(z.array(topicPrefOutput))
+        .output(inlineSchema6)
         .query(async ({ ctx }) => {
           if (!notify.account) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.preferences_unavailable' });
           try {
@@ -686,15 +762,8 @@ export function createNotifyRouter(
         }),
 
       setTopicPref: scopedProcedure('notify:write', { module: 'notify' })
-        .input(
-          z.object({
-            topic: z.string().min(1).max(32),
-            channel: z.string().min(1).max(16),
-            enabled: z.boolean(),
-            clientRequestId: z.string().min(1).max(128),
-          }),
-        )
-        .output(z.array(topicPrefOutput))
+        .input(inlineSchema7)
+        .output(inlineSchema8)
         .mutation(async ({ ctx, input }) => {
           if (!notify.account) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.preferences_unavailable' });
           try {
@@ -735,20 +804,7 @@ export function createNotifyRouter(
         }),
 
       setDigest: scopedProcedure('notify:write', { module: 'notify' })
-        .input(
-          z.object({
-            mode: z.string().min(1).max(16),
-            quietHours: z
-              .object({
-                start: z.string().max(8),
-                end: z.string().max(8),
-                timeZone: z.string().max(64),
-              })
-              .nullable()
-              .optional(),
-            clientRequestId: z.string().min(1).max(128),
-          }),
-        )
+        .input(inlineSchema9)
         .output(digestOutput)
         .mutation(async ({ ctx, input }) => {
           if (!notify.account) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.preferences_unavailable' });
@@ -760,23 +816,8 @@ export function createNotifyRouter(
         }),
 
       recentDeliveries: scopedProcedure('notify:read', { module: 'notify' })
-        .input(
-          z.object({
-            limit: z.number().int().min(1),
-            cursor: z.string().min(1).max(512).nullable().optional(),
-          }),
-        )
-        .output(
-          z.object({
-            rows: z.array(recentDeliveryOutput),
-            counts: z.object({
-              sent: z.number().int().nonnegative(),
-              refused: z.number().int().nonnegative(),
-              failed: z.number().int().nonnegative(),
-            }),
-            nextCursor: z.string().nullable(),
-          }),
-        )
+        .input(inlineSchema10)
+        .output(inlineSchema11)
         .query(async ({ ctx, input }) => {
           try {
             return await notify.recentDeliveries(ctx.principal.userId, input.limit, input.cursor ?? null);
@@ -814,8 +855,8 @@ export function createNotifyRouter(
       ),
 
       memberNotices: scopedProcedure('notify:read', { module: 'notify' })
-        .input(z.object({ limit: z.number().int().min(1) }))
-        .output(z.array(noticeWireOutput))
+        .input(inlineSchema12)
+        .output(inlineSchema13)
         .query(async ({ ctx, input }) => {
           if (!notify.notices) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.notices_unavailable' });
           try {
@@ -968,7 +1009,7 @@ export function createNotifyRouter(
       ),
 
       channelSettingProposal: scopedProcedure('admin:read', { module: 'notify' })
-        .input(z.object({ channel: outOfAppChannelSchema, enabled: z.boolean(), adapter: z.string().max(64).nullable().optional() }))
+        .input(inlineSchema14)
         .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.channelSettings) return typedUnavailable('channel_settings');
@@ -980,14 +1021,7 @@ export function createNotifyRouter(
         }),
 
       setChannelSettings: scopedProcedure('admin:write', { module: 'notify' })
-        .input(
-          z.object({
-            channel: outOfAppChannelSchema,
-            enabled: z.boolean(),
-            adapter: z.string().max(64).nullable().optional(),
-            ...approvalInput,
-          }),
-        )
+        .input(inlineSchema15)
         .output(channelSettingOutput)
         .mutation(async ({ ctx, input }) => {
           if (!notify.channelSettings) return typedUnavailable('channel_settings');
@@ -1003,7 +1037,7 @@ export function createNotifyRouter(
         .query(async () => (notify.contactPolicy ? await notify.contactPolicy.current() : typedUnavailable('contact_policy'))),
 
       contactPolicyProposal: scopedProcedure('admin:read', { module: 'notify' })
-        .input(z.object(contactPolicyInput))
+        .input(inlineSchema16)
         .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.contactPolicy) return typedUnavailable('contact_policy');
@@ -1015,7 +1049,7 @@ export function createNotifyRouter(
         }),
 
       publishContactPolicy: scopedProcedure('admin:write', { module: 'notify' })
-        .input(z.object({ ...contactPolicyInput, ...approvalInput }))
+        .input(inlineSchema17)
         .output(contactPolicyOutput)
         .mutation(async ({ ctx, input }) => {
           if (!notify.contactPolicy) return typedUnavailable('contact_policy');
@@ -1033,18 +1067,8 @@ export function createNotifyRouter(
       ),
 
       templateHistory: scopedProcedure('admin:read', { module: 'notify' })
-        .input(z.object({ key: z.string().min(1).max(64) }))
-        .output(
-          z.array(
-            z.object({
-              version: z.number().int().positive(),
-              subject: z.string(),
-              body: z.string(),
-              authorId: z.string(),
-              createdAt: z.string(),
-            }),
-          ),
-        )
+        .input(inlineSchema18)
+        .output(inlineSchema19)
         .query(async ({ input }) => {
           if (!notify.templates) return typedUnavailable('templates');
           try {
@@ -1061,7 +1085,7 @@ export function createNotifyRouter(
         }),
 
       templateProposal: scopedProcedure('admin:read', { module: 'notify' })
-        .input(z.object(templateCopyInput))
+        .input(inlineSchema20)
         .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.templates) return typedUnavailable('templates');
@@ -1073,7 +1097,7 @@ export function createNotifyRouter(
         }),
 
       setTemplate: scopedProcedure('admin:write', { module: 'notify' })
-        .input(z.object({ ...templateCopyInput, ...approvalInput }))
+        .input(inlineSchema21)
         .output(templateOutput)
         .mutation(async ({ ctx, input }) => {
           if (!notify.templates) return typedUnavailable('templates');
@@ -1085,14 +1109,8 @@ export function createNotifyRouter(
         }),
 
       previewTemplate: scopedProcedure('admin:read', { module: 'notify' })
-        .input(
-          z.object({
-            key: z.string().min(1).max(64),
-            version: z.number().int().positive().optional(),
-            values: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
-          }),
-        )
-        .output(z.object({ sample: z.literal(true), version: z.number().int().positive(), subject: z.string(), body: z.string() }))
+        .input(inlineSchema22)
+        .output(inlineSchema23)
         .query(async ({ input }) => {
           if (!notify.templates) return typedUnavailable('templates');
           try {
@@ -1103,14 +1121,8 @@ export function createNotifyRouter(
         }),
 
       testSendTemplate: scopedProcedure('admin:write', { module: 'notify' })
-        .input(z.object({ key: z.string().min(1).max(64), channel: outOfAppChannelSchema, clientRequestId: z.string().min(1).max(128) }))
-        .output(
-          z.object({
-            status: z.enum(['accepted', 'refused', 'failed']),
-            code: z.string().nullable(),
-            version: z.number().int().positive(),
-          }),
-        )
+        .input(inlineSchema24)
+        .output(inlineSchema25)
         .mutation(async ({ ctx, input }) => {
           if (!notify.templates) return typedUnavailable('templates');
           try {

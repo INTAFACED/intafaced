@@ -865,14 +865,17 @@ test(`${J} #7 the recipient opens Pay: the payment, note and sender in activity,
   await expect(page.getByText('Money received').first()).toBeVisible();
   await expect(page.getByText(received, { exact: true })).toHaveCount(1);
 
-  // The class payment notices belong to is mandatory in the app: its in-app switch is on and locked, and says why.
+  // The class payment notices belong to is on in the app and the person may switch it off; only Security stays locked on, and says why.
   await page.goto('/notifications?view=settings');
   const toggle = page.getByRole('switch', { name: 'Orders and trades, Inbox in the app', exact: true });
   await expect(toggle).toBeChecked();
-  await expect(toggle).toBeDisabled();
+  await expect(toggle).toBeEnabled();
   const orders = page.getByRole('row').filter({ hasText: 'Fills, ended orders, escrow and payment updates' });
   await expect(orders).toHaveCount(1);
-  await expect(orders.getByRole('cell').first()).toContainText('Always on. We keep this one on for your protection.');
+  const security = page.getByRole('switch', { name: 'Security, Inbox in the app', exact: true });
+  await expect(security).toBeChecked();
+  await expect(security).toBeDisabled();
+  await expect(page.getByText('Always on. We keep this one on for your protection.', { exact: true }).first()).toBeVisible();
 });
 
 test(`${J} #8 either person opens the balance page: the partner's balance with its as-of time, equal to the partner's own book, and the payment's row shows its state, date and fees`, async ({

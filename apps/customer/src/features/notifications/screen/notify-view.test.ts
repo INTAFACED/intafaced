@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
+import { kindIcon } from './kind-icon';
+import { inboxKey } from './use-notifications';
+import { offersAllow } from './DrawnPrefs';
 import { describe as describeNotification, linkFor, type NotifyMarket } from './notify-view';
 
 const BTC_ID = '0f7bf12e-3e49-4ad6-920f-25dc5c39e860';
@@ -163,5 +166,55 @@ describe('linkFor', () => {
     expect(linkFor({ kind: 'x', href: '/p2p/orders/%2E%2E' })).toBeNull();
     expect(linkFor({ kind: 'x', href: '/uc/./safe' })).toBeNull();
     expect(linkFor({ kind: 'x', href: '/money/activity?tab=transfers&q=a/..' })).toBe('/money/activity?tab=transfers&q=a/..');
+  });
+});
+
+describe('the row mark and the deposit words', () => {
+  // Catches: every inbox row drawn with the bell; the drawing gives each kind its own mark.
+  it('gives each kind its own mark, the bell only for a kind with none', () => {
+    expect(kindIcon('trade.venue.deposit')).toBe('deposit');
+    expect(kindIcon('identity.security.new_device')).toBe('shield');
+    expect(kindIcon('identity.security.password_changed')).toBe('lock');
+    expect(kindIcon('identity.kyc.approved')).toBe('shield');
+    expect(kindIcon('pay.transfer_received')).toBe('receive');
+    expect(kindIcon('wallet.received')).toBe('receive');
+    expect(kindIcon('trade.fill')).toBe('trade');
+    expect(kindIcon('alert.price.crossed')).toBe('pulse');
+    expect(kindIcon('something.new')).toBe('bell');
+  });
+
+  // Catches: a deposit row showing the raw decimal or a made-up figure; the server sends the amount as a plain string.
+  it('says a deposit to the trading account with its amount, and nothing made up when the amount is unreadable', () => {
+    const deposit = { ...base, kind: 'trade.venue.deposit', params: { amount: '2000', asset: 'USDC', venueId: 'hyperliquid' } };
+    expect(describeNotification(deposit, markets, copy, 'device')).toMatchObject({
+      title: 'Deposit credited',
+      body: '2,000 USDC to your trading account',
+    });
+    expect(describeNotification({ ...deposit, params: { amount: 'lots', asset: 'USDC' } }, markets, copy, 'device').body).toBe('');
+  });
+});
+
+describe('the inbox read', () => {
+  // Catches: the inbox falling back to grey rows each time the sign-in token is renewed: a renewed token makes a new API
+  // client for the same person, and a read keyed by that client starts again from nothing.
+  it('is keyed by the person and the page, never by the API client', () => {
+    const read = { userId: 'person-1', limit: 20, unreadOnly: false, enabled: true, cycle: 0 };
+    expect(inboxKey(read)).toBe(inboxKey({ ...read }));
+    expect(inboxKey(read)).not.toBe(inboxKey({ ...read, userId: 'person-2' }));
+    expect(inboxKey(read)).not.toBe(inboxKey({ ...read, unreadOnly: true }));
+    expect(inboxKey(read)).not.toBe(inboxKey({ ...read, cycle: 1 }));
+  });
+});
+
+describe('the device key', () => {
+  // Catches: "Allow notifications on this device" vanishing from Ways we reach you once the browser has said no or has no
+  // push, so the room no longer matches its drawing and the person never learns how to turn it on.
+  it('is offered until this device allows notifications', () => {
+    const press = () => undefined;
+    expect(offersAllow({ permission: 'default', step: 'idle', press })).toBe(true);
+    expect(offersAllow({ permission: 'denied', step: 'idle', press })).toBe(true);
+    expect(offersAllow({ permission: 'unsupported', step: 'idle', press })).toBe(true);
+    expect(offersAllow({ permission: 'granted', step: 'idle', press })).toBe(false);
+    expect(offersAllow({ permission: 'granted', step: 'codeSent', press })).toBe(true);
   });
 });

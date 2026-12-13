@@ -12,14 +12,9 @@ import {
   policyVersionViewSchema,
 } from './schemas.js';
 import type { CustodyPolicyService } from './service.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T> | T): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodyPolicyToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodyPolicyToTrpcError);
 
 export function createCustodyPolicyRouters(
   founder: ReturnType<typeof founderProcedure>,

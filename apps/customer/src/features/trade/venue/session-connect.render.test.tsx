@@ -90,12 +90,11 @@ const api = {
     return ok({ connections: [] });
   },
 };
-vi.mock('../../session/session', () => ({ useSession: () => ({ userId: 'u-12802', api }) }));
-
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { useVenueActions } from './VenueKit';
 import { ProtectDialog } from '../screen/futures/VenueProtect';
+import { TestSessionProvider } from '../../session';
 
 const STATUS = {
   enabled: true,
@@ -126,9 +125,11 @@ beforeEach(async () => {
   root = createRoot(host);
   await act(async () =>
     root.render(
-      <DeskSessionProvider owner={OWNER} status={STATUS}>
-        <DeskSessionLine />
-      </DeskSessionProvider>,
+      <TestSessionProvider value={{ userId: 'u-12802', api }}>
+        <DeskSessionProvider owner={OWNER} status={STATUS}>
+          <DeskSessionLine />
+        </DeskSessionProvider>
+      </TestSessionProvider>,
     ),
   );
 });
@@ -203,7 +204,13 @@ describe('a wallet whose connection to the account ran out during a trading sess
     return null;
   }
   const place = async () => {
-    await act(async () => root.render(<Desk />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ userId: 'u-12802', api }}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
     world.calls = [];
     return act(() => actions.run(order));
   };
@@ -250,7 +257,13 @@ describe('a take profit from a wallet whose connection to the account ran out', 
   beforeEach(async () => {
     const none = () => undefined;
     const props = { market, position, side: 'long', owner: OWNER, venueName: 'TEST venue', run: vi.fn(), onClose: none } as const;
-    await act(async () => root.render(<ProtectDialog {...props} />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ userId: 'u-12802', api }}>
+          <ProtectDialog {...props} />
+        </TestSessionProvider>,
+      ),
+    );
     const price = host.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(price, '3000');

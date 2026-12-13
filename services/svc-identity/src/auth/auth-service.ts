@@ -2961,7 +2961,8 @@ export class AuthService {
     );
     const user = rows[0];
     if (!user) return null;
-    return { userId: user.id, status: user.status, kycTier: await this.kycTier(user.id), archived: user.archived };
+    const { tier, tradingCleared } = await this.sessionTier(user.id);
+    return { userId: user.id, status: user.status, kycTier: tier, tradingCleared, archived: user.archived };
   }
 
   async campaignParticipant(userId: string): Promise<CampaignParticipant | null> {

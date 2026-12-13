@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
-import { SPLIT, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
+import { SPLIT, needsEvm, needsJava, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
 import {
   affectedPackagesForTask,
@@ -46,7 +46,10 @@ const PRODUCT_DIRS = /^(apps|services|packages)\//;
 
 export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/ceilings.json', 'tooling/ci/proven-steps.json'];
 const BASELINE = /^tooling\/ci\/[^/]*baseline[^/]*\.json$/;
+const LINT_ALLOWLIST = /^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$/;
+export const isLintAllowlistJson = (file) => LINT_ALLOWLIST.test(posix(file));
 export const isGateOnlyTooling = (file) => BASELINE.test(posix(file)) || GATE_ONLY_TOOLING.some((d) => matchesPrefix(file, d));
+const matchesGateRead = (file, dir) => (isLintAllowlistJson(file) && posix(dir) === 'tooling/lint/' ? false : matchesPrefix(file, dir));
 function gateOnlyReads(root = fileURLToPath(new URL('../..', import.meta.url))) {
   const baselines = readdirSync(`${root}/tooling/ci`)
     .filter((n) => BASELINE.test(`tooling/ci/${n}`))
@@ -187,7 +190,7 @@ export function classify(files, { forceFull = false, crates = rustCrates(), edge
   for (const file of list) {
     if (isGateOnlyTooling(file)) {
       edges ??= readEdges([], { tree });
-      if (Object.values(edges).some((reads) => reads.some((d) => matchesPrefix(file, d)))) affected = true;
+      if (Object.values(edges).some((reads) => reads.some((d) => matchesGateRead(file, d)))) affected = true;
       continue;
     }
     if (narrow.has(file)) {
@@ -210,7 +213,7 @@ export function affectedFilters(files, edges = readEdges(), base = 'origin/main'
   const list = (files || []).map(posix).filter(Boolean);
   const filters = [`...[${base}]`];
   for (const [reader, reads] of Object.entries(edges)) {
-    if (reads.some((dir) => list.some((f) => matchesPrefix(f, dir)))) filters.push(`./${reader}`);
+    if (reads.some((dir) => list.some((f) => matchesGateRead(f, dir)))) filters.push(`./${reader}`);
   }
   return filters;
 }
@@ -301,8 +304,10 @@ export function sealNeeded(flags, results) {
   }
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
-  if (flags.toolingTests && !flags.gatesReused && results['tooling-tests'] !== 'success')
+  if (flags.toolingTests && !flags.gatesReused && !flags.toolingSkipped && results['tooling-tests'] !== 'success')
     problems.push(`tooling-tests was ${results['tooling-tests'] || 'missing'} (every tooling test shard is required)`);
+  if (flags.toolingTargeted && results['tooling-targeted'] !== 'success')
+    problems.push(`tooling-targeted was ${results['tooling-targeted'] || 'missing'} (targeted tooling tests required)`);
   if (flags.rules && results.rules !== 'success')
     problems.push(
       `rules was ${results.rules || 'missing'} (main's rules judge every pull request${results.rules ? '' : ': merge origin/main and push, so CI runs the Rules from main job'})`,
@@ -311,6 +316,7 @@ export function sealNeeded(flags, results) {
   for (const [name, needed] of [
     ['tests-full', testsNeeded && !flags.targetedTests],
     ['tests-targeted', Boolean(flags.targetedTests)],
+    ['tooling-targeted', Boolean(flags.toolingTargeted)],
     ['rust', flags.rust],
     ['look', flags.look],
     ['rules', flags.rules],
@@ -341,6 +347,20 @@ export function bareShards(matrix, list = getShardList()) {
   });
 }
 
+export function evmShards(matrix, list = getShardList()) {
+  return matrix.filter((id) => {
+    const m = /^(\d+)\/(\d+)$/.exec(id);
+    return m === null || Number(m[2]) !== list.length || needsEvm(list[Number(m[1]) - 1]);
+  });
+}
+
+export function javaShards(matrix, list = getShardList()) {
+  return matrix.filter((id) => {
+    const m = /^(\d+)\/(\d+)$/.exec(id);
+    return m === null || Number(m[2]) !== list.length || needsJava(list[Number(m[1]) - 1]);
+  });
+}
+
 function gitChangedFiles() {
   const base = baseRef();
   try {
@@ -368,9 +388,13 @@ function githubOutput(flags, tested = []) {
   const matrix = shardMatrix(flags, tested);
   const shards = `shards=${JSON.stringify(matrix)}`;
   const bare = `bare=${JSON.stringify(bareShards(matrix))}`;
-  if (dest) writeFileSync(dest, `${shards}\n${bare}\n`, { flag: 'a' });
+  const evm = `evm=${JSON.stringify(evmShards(matrix))}`;
+  const java = `java=${JSON.stringify(javaShards(matrix))}`;
+  if (dest) writeFileSync(dest, `${shards}\n${bare}\n${evm}\n${java}\n`, { flag: 'a' });
   console.log(shards);
   console.log(bare);
+  console.log(evm);
+  console.log(java);
 }
 
 function runSeal() {
@@ -381,6 +405,8 @@ function runSeal() {
     look: process.env.LOOK === 'true',
     rules: process.env.RULES === 'true',
     toolingTests: Boolean(process.env.TOOLING_TESTS),
+    toolingSkipped: process.env.TOOLING_MODE === 'skip' || process.env.TOOLING_MODE === 'targeted',
+    toolingTargeted: process.env.TOOLING_MODE === 'targeted',
     targetedTests: process.env.TESTS_MODE === 'targeted',
     buildSkipped: process.env.BUILD_MODE === 'reuse' || process.env.BUILD_MODE === 'none' || process.env.BUILD_MODE === 'targeted',
     reused: Boolean(process.env.REUSED),
@@ -390,6 +416,7 @@ function runSeal() {
     changes: process.env.CHANGES,
     gates: process.env.GATES,
     'tooling-tests': process.env.TOOLING_TESTS,
+    'tooling-targeted': process.env.TOOLING_TARGETED,
     rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
     'tests-full': process.env.T_FULL,

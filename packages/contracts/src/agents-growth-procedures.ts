@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_GROWTH_PROPOSE = defineProcedure({
   ...base,
@@ -9,7 +9,6 @@ export const AGENTS_GROWTH_PROPOSE = defineProcedure({
   kind: 'mutation',
   path: 'growth.propose',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({
     headline: z.string().max(200).optional(),
     copy: z.string().max(2000).optional(),

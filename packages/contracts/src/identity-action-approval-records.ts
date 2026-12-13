@@ -1,4 +1,4 @@
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import {
   actionApprovalApproveInputSchema,
   actionApprovalIdInputSchema,
@@ -7,7 +7,7 @@ import {
 } from './action-approval.js';
 import { actionApprovalPoliciesReadSchema } from './action-approval-policy.js';
 
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_ACTION_APPROVAL_REJECT = defineProcedure({
   ...base,
@@ -15,7 +15,6 @@ export const IDENTITY_ACTION_APPROVAL_REJECT = defineProcedure({
   kind: 'mutation',
   path: 'actionApproval.reject',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: actionApprovalIdInputSchema,
   output: actionApprovalSchema,
   samples: [
@@ -30,7 +29,6 @@ export const IDENTITY_ACTION_APPROVAL_PROPOSE = defineProcedure({
   kind: 'mutation',
   path: 'actionApproval.propose',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: actionApprovalProposeInputSchema,
   output: actionApprovalSchema,
   samples: [
@@ -55,7 +53,6 @@ export const IDENTITY_ACTION_APPROVAL_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'actionApproval.approve',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: actionApprovalApproveInputSchema,
   output: actionApprovalSchema,
   samples: [
@@ -70,10 +67,7 @@ export const IDENTITY_ACTION_APPROVAL_POLICIES = defineProcedure({
   kind: 'query',
   path: 'actionApproval.policies',
   access: { caller: 'signedIn' },
-  refusals: {},
-  input: NO_INPUT,
   output: actionApprovalPoliciesReadSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const IDENTITY_ACTION_APPROVAL_REVOKE = defineProcedure({
@@ -82,7 +76,6 @@ export const IDENTITY_ACTION_APPROVAL_REVOKE = defineProcedure({
   kind: 'mutation',
   path: 'actionApproval.revoke',
   access: { caller: 'signedIn' },
-  refusals: {},
   input: actionApprovalIdInputSchema,
   output: actionApprovalSchema,
   samples: [

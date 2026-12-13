@@ -3,34 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../features/session/session', async (original) => {
-  const real = await original<typeof import('../features/session/session')>();
-  const api = {
-    query: () => new Promise(() => undefined),
-    mutate: () => new Promise(() => undefined),
-    call: () => new Promise(() => undefined),
-    canWrite: () => false,
-  };
-  const value = () => ({
-    session: null,
-    userId: null,
-    api,
-    restoring: false,
-    restoreFailed: false,
-    retryRestore: () => undefined,
-    commit: () => undefined,
-    clear: () => undefined,
-    logout: async () => ({ ok: true, data: { ok: true } }),
-    retryLogout: async () => ({ ok: true, data: { ok: true } }),
-    notice: null,
-    subAccountWaiting: false,
-    mode: 'Personal',
-    profiles: { list: [], business: null, select: () => undefined },
-    enterSubAccount: async () => ({ ok: false }),
-    leaveSubAccount: async () => ({ ok: false }),
-  });
-  return { ...real, useSession: () => value() as never, useApi: () => api as never };
-});
 vi.mock('../shared/lazy-room', () => ({
   lazyRoom: () =>
     function StubRoutes({ path }: { path?: string }) {
@@ -42,6 +14,7 @@ import { App } from './App';
 import { betaRoomList } from './beta-volt';
 import betaScreens from './beta-screens.json';
 import { rooms } from './navigation';
+import { TestSessionProvider } from '../features/session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -61,7 +34,23 @@ afterEach(() => {
 
 async function open(path: string) {
   history.replaceState(null, '', path);
-  await act(async () => root.render(<App />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider
+        value={{
+          api: {
+            query: () => new Promise(() => undefined),
+            mutate: () => new Promise(() => undefined),
+            call: () => new Promise(() => undefined),
+            rest: () => new Promise(() => undefined),
+            canWrite: () => false,
+          },
+        }}
+      >
+        <App />
+      </TestSessionProvider>,
+    ),
+  );
   await act(async () => undefined);
   return host.querySelector('[data-not-offered]');
 }

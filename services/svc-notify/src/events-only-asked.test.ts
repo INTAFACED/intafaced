@@ -8,6 +8,7 @@ import { NotificationDispatcher } from './dispatch.js';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService } from './notify-service.js';
 import { MemoryNotifyStore } from './store.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -32,7 +33,7 @@ describe('event handlers honour asked-only out-of-app channels', () => {
       sms,
     ]);
     const targets = new MemoryTargetStore();
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     const expires = new Date(now.getTime() + 60_000);
     await targets.upsert({
       userId: USER,

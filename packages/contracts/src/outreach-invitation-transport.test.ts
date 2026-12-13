@@ -8,6 +8,7 @@ import {
   outreachDraftSchema,
   type OutreachAudience,
 } from './outreach-crm.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const transportPath = '../../../apps/invitation/src/vendored/config/intafaced.js';
 const { mutate } = (await import(/* @vite-ignore */ new URL(transportPath, import.meta.url).href)) as {
@@ -72,8 +73,8 @@ describe('public outreach v1 contract and existing edge transport', () => {
     const base = {
       submissionId: webcrypto.randomUUID(),
       revision: 2,
-      capturedAt: new Date().toISOString(),
-      continuationExpiresAt: new Date(Date.now() + 3600000).toISOString(),
+      capturedAt: new Date(TEST_NOW_MS).toISOString(),
+      continuationExpiresAt: new Date(TEST_NOW_MS + 3600000).toISOString(),
       completedAt: null,
       contact,
       questionnaires: [q],
