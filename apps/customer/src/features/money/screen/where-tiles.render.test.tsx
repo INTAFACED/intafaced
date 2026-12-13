@@ -35,6 +35,7 @@ function Draw({ partner }: { partner: Parameters<typeof WhereTiles>[0]['partner'
       wallet={{ data: null, failure: { message: 'no answer' } }}
       partner={partner}
       deposits={{ status: 'ready', data: { value: [] } }}
+      withdrawals={{ data: null, failure: null }}
       hidden={false}
       t={t}
     />
@@ -79,6 +80,7 @@ describe('Withdrawable now names the perp account’s USDC as USDC (#12908)', ()
           wallet={{ data: null, failure: { message: 'no answer' } }}
           partner={{ state: 'none' }}
           deposits={{ status: 'ready', data: { value: [] } }}
+          withdrawals={{ data: null, failure: null }}
           hidden={false}
           t={t}
         />,

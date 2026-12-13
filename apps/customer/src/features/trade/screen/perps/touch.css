@@ -69,7 +69,7 @@
   .pd .pd-panel-head {
     min-block-size: var(--pd-touch);
   }
-  .pd .pd-panel-head :is(.chrome-btn, .chart-tool, .lt-table-key, .pdm-add) {
+  .pd .pd-panel-head :is(.chrome-btn, .pd-head-search-key, .chart-tool, .lt-table-key, .pdm-add) {
     inline-size: var(--pd-touch);
   }
   /* The link square's key fills its cell; a title under the head takes a press from a box reaching up over the cell's
