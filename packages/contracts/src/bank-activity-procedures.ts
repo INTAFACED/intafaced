@@ -105,6 +105,21 @@ export const BANK_ACTIVITY_TAX_EFFECTS = defineProcedure({
   ],
 });
 
+export const BANK_ACTIVITY_NOTES = defineProcedure({
+  ...base,
+  name: 'bank.activity.notes',
+  kind: 'query',
+  path: 'activity.notes',
+  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
+  refusals: {},
+  input: z.object({}).strict(),
+  output: z.object({ notes: z.array(z.object({ id: z.string(), text: z.string() })) }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
 export const BANK_ACTIVITY_NOTE_SET = defineProcedure({
   ...base,
   name: 'bank.activity.note.set',

@@ -1,7 +1,9 @@
-import { useState } from 'react';
-import { ChooseField, Door, Fields, Icon, Key, PLine, TextField } from '@intafaced/ui/app';
+import { useId, useState } from 'react';
+import { ChooseField, Door, Fields, Icon, Key, Sheet, TextField } from '@intafaced/ui/app';
 import { refusalCopy } from './deps';
 import { moneyCopy } from './copy';
+import { activityPageCopy } from './activity-page-copy';
+import { monthName } from './activity-time';
 import { decodeBase64, lastFullMonth, monthIsOver, monthRange, saveFile, shortFingerprint } from './statement-model';
 import { useSession } from '../../session';
 import { statementCentreCopy } from '../statement-centre-copy';
@@ -15,10 +17,12 @@ const FORMATS = [
 
 type Outcome = { kind: 'done'; filename: string; rows: number; fingerprint: string } | { kind: 'error'; words: string } | null;
 
-export function StatementPanel() {
+export function StatementSheet({ onClose }: { onClose: () => void }) {
   const { t } = moneyCopy.useCopy();
+  const page = activityPageCopy.useCopy();
   const centre = statementCentreCopy.useCopy();
   const { api } = useSession();
+  const form = useId();
   const [month, setMonth] = useState(() => lastFullMonth(new Date()));
   const [format, setFormat] = useState<'pdf' | 'csv'>('pdf');
   const [busy, setBusy] = useState(false);
@@ -60,23 +64,30 @@ export function StatementPanel() {
   }
 
   return (
-    <form
-      className="app-actstatement"
-      aria-label={t('Statement')}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void download();
-      }}
+    <Sheet
+      title={range ? page.t('Statement, {month}', { month: monthName(month) }) : page.t('Statement')}
+      onClose={onClose}
+      test={false}
+      foot={
+        <div className="app-actfoot">
+          <span className="app-grow" />
+          <Key variant="lime" type="submit" form={form} aria-disabled={busy || problem !== null || undefined}>
+            <Icon name="deposit" small />
+            {t('Download statement')}
+          </Key>
+        </div>
+      }
     >
-      <PLine top ruled>
-        <b>{t('Statement')}</b> {t('Statement hint')}
-      </PLine>
-      {betaDropsLink('/bank/statements') ? null : (
-        <PLine>
-          <Door href="/bank/statements">{centre.t('activityLink')}</Door> {centre.t('activityLinkHint')}
-        </PLine>
-      )}
-      <div className="app-actpad">
+      <form
+        id={form}
+        className="app-actform"
+        aria-label={t('Statement')}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void download();
+        }}
+      >
+        <p className="app-label app-t2">{t('Statement hint')}</p>
         <Fields two>
           <TextField
             label={t('Statement month')}
@@ -92,23 +103,18 @@ export function StatementPanel() {
             onChange={(value) => setFormat(value as 'pdf' | 'csv')}
           />
         </Fields>
-      </div>
-      <div className="app-panelkeys">
-        <Key variant="line" type="submit" aria-disabled={busy || problem !== null || undefined}>
-          <Icon name="deposit" small />
-          {t('Download statement')}
-        </Key>
-      </div>
-      <p className="app-pline app-pline--top" role="status" aria-live="polite">
-        {problem ??
-          (busy
-            ? t('Statement preparing')
-            : outcome?.kind === 'done'
-              ? t('Statement done', { name: outcome.filename, count: outcome.rows, fingerprint: outcome.fingerprint })
-              : outcome?.kind === 'error'
-                ? outcome.words
-                : '')}
-      </p>
-    </form>
+        <p className="app-label app-t2" role="status" aria-live="polite">
+          {problem ??
+            (busy
+              ? t('Statement preparing')
+              : outcome?.kind === 'done'
+                ? t('Statement done', { name: outcome.filename, count: outcome.rows, fingerprint: outcome.fingerprint })
+                : outcome?.kind === 'error'
+                  ? outcome.words
+                  : '')}
+        </p>
+        {betaDropsLink('/bank/statements') ? null : <Door href="/bank/statements">{centre.t('activityLink')}</Door>}
+      </form>
+    </Sheet>
   );
 }
