@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const en = {
   title: 'Instant-access savings',
@@ -27,8 +27,11 @@ const en = {
   earlier: 'Show earlier days',
   noEarlier: 'No earlier days.',
   nothingSaved: 'Nothing saved here now. Interest already paid stays listed.',
-  unitemised:
-    '{count} paid days of this saving come from before interest was recorded per person, so anything you earned on them is not in this total.',
+  unitemised: {
+    one: '{count} paid day of this saving comes from before interest was recorded per person, so anything you earned on it is not in this total.',
+    other:
+      '{count} paid days of this saving come from before interest was recorded per person, so anything you earned on them is not in this total.',
+  },
   withdraw: 'Take back to my account',
   withdrawTitle: 'Take {amount} back to your account',
   withdrawNote: 'The whole amount moves back to your account. Interest already paid stays yours.',
@@ -61,12 +64,15 @@ const es = {
   earlier: 'Ver días anteriores',
   noEarlier: 'No hay días anteriores.',
   nothingSaved: 'Ahora no hay nada ahorrado aquí. Los intereses ya pagados siguen en la lista.',
-  unitemised:
-    '{count} días pagados de este ahorro son de antes de que los intereses se registraran por persona, así que lo que ganaste en ellos no está en este total.',
+  unitemised: {
+    one: '{count} día pagado de este ahorro es de antes de que los intereses se registraran por persona, así que lo que ganaste en él no está en este total.',
+    other:
+      '{count} días pagados de este ahorro son de antes de que los intereses se registraran por persona, así que lo que ganaste en ellos no está en este total.',
+  },
   withdraw: 'Devolver a mi cuenta',
   withdrawTitle: 'Devolver {amount} a tu cuenta',
   withdrawNote: 'Todo el importe vuelve a tu cuenta. Los intereses ya pagados siguen siendo tuyos.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
   title: 'Épargne à accès immédiat',
@@ -95,11 +101,14 @@ const fr = {
   earlier: 'Voir les jours précédents',
   noEarlier: 'Aucun jour précédent.',
   nothingSaved: 'Rien n’est épargné ici pour le moment. Les intérêts déjà versés restent listés.',
-  unitemised:
-    '{count} jours versés de cette épargne datent d’avant l’enregistrement des intérêts par personne, donc ce que tu y as gagné n’est pas dans ce total.',
+  unitemised: {
+    one: '{count} jour versé de cette épargne date d’avant l’enregistrement des intérêts par personne, donc ce que tu y as gagné n’est pas dans ce total.',
+    other:
+      '{count} jours versés de cette épargne datent d’avant l’enregistrement des intérêts par personne, donc ce que tu y as gagné n’est pas dans ce total.',
+  },
   withdraw: 'Reprendre sur mon compte',
   withdrawTitle: 'Reprendre {amount} sur ton compte',
   withdrawNote: 'Tout le montant revient sur ton compte. Les intérêts déjà versés restent à toi.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const instantSavingsCopy = defineCopy('customer.money.instant-savings', en, { es, fr });

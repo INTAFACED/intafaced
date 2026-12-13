@@ -91,8 +91,8 @@ const en = {
   stepUpCode: 'Authenticator code',
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
   stepUpCodeShort: 'Enter the 6-digit code.',
-  stepUpNoFactor: 'A withdrawal needs an authenticator app or a passkey. Add one in Security first.',
-  stepUpSendWithout: 'Continue without',
+  stepUpNoFactor:
+    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.',
   stepUpRefusedTitle: 'Confirm it’s you first',
   stepUpRefusedBody: 'A withdrawal needs a fresh confirmation for exactly this amount and address. Nothing was sent.',
   insufficientTitle: 'Not enough on the venue',
@@ -118,7 +118,10 @@ const en = {
   termsMinimumValue: 'Deposits under {amount} TEST USDC are not credited by the venue.',
   termsMinimumNone: 'The venue publishes no minimum.',
   termsArrival: 'Arrival',
-  termsArrivalValue: 'The venue credits a deposit after {n} confirmations on {network}.',
+  termsArrivalValue: {
+    one: 'The venue credits a deposit after {count} confirmation on {network}.',
+    other: 'The venue credits a deposit after {count} confirmations on {network}.',
+  },
   termsArrivalNone: 'The venue publishes no confirmation count.',
   termsSigned: 'Who signs',
   termsSignedValue: 'Your wallet signs each deposit: it is your own transfer to the venue.',

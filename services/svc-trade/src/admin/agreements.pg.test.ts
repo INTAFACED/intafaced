@@ -706,7 +706,7 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
       } as MemoryLedgerBook;
       const admitted = new Map<string, { payload: unknown; admission: CommittedOperationAdmission; grantId: string }>();
       const accountAdmission: TradingAdmissionPort = {
-        async admit(principal, kind, businessId, payload) {
+        async admit(principal, { kind }, businessId, payload) {
           const admission = {
             operation: { service: 'svc-trade', kind, userId: principal.userId },
             businessId,

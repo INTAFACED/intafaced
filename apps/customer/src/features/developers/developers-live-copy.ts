@@ -6,7 +6,6 @@ export const liveCopy = defineCopy(
     loading: 'Loading',
     loadFailed: 'Could not load this page.',
     tryAgain: 'Try again',
-    back: 'Developers',
     statusTitle: 'Service status',
     statusLead:
       'Read by people and by programs. A component shows a problem only when an operator has published one; nothing here measures health.',
@@ -93,7 +92,6 @@ export const liveCopy = defineCopy(
       loading: 'Cargando',
       loadFailed: 'No se pudo cargar esta página.',
       tryAgain: 'Reintentar',
-      back: 'Desarrolladores',
       changelogTitle: 'Registro de cambios',
       changelogLead: 'Qué cambió en las interfaces para desarrolladores, lo más reciente primero.',
       upcomingLink: 'Próximos cambios incompatibles',
@@ -119,7 +117,6 @@ export const liveCopy = defineCopy(
       loading: 'Chargement',
       loadFailed: 'Impossible de charger cette page.',
       tryAgain: 'Réessayer',
-      back: 'Développeurs',
       changelogTitle: 'Journal des modifications',
       changelogLead: 'Ce qui a changé dans les interfaces développeurs, du plus récent au plus ancien.',
       upcomingLink: 'Changements incompatibles à venir',

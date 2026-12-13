@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { ChipGroup, Coin, Fail, Icon, Key, Note, Row, Seg, Skel, TextField, type IconName } from '@intafaced/ui/app';
+import { ChipGroup, Fail, Icon, Key, Note, Row, Seg, Skel, TextField, type IconName } from '@intafaced/ui/app';
 import { navigate } from '../../../app/location';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { useModalDialog } from '../../../shared/modal-dialog';
@@ -10,6 +10,7 @@ type Marks = Record<`data-${string}`, string | undefined>;
 
 const DRAWN = {
   flip: 'M8 4v16M8 20l-3.5-3.5M8 20l3.5-3.5M16 20V4M16 4l-3.5 3.5M16 4l3.5 3.5',
+  swap: 'M4 8h15l-3.5-3.5M20 16H5l3.5 3.5',
   history: 'M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5V12l3 2',
 } as const;
 
@@ -19,10 +20,6 @@ export function DrawnIcon({ name }: { name: keyof typeof DRAWN }) {
       <path d={DRAWN[name]} />
     </svg>
   );
-}
-
-export function CoinMark({ asset }: { asset: string }) {
-  return <Coin>{asset.slice(0, 1)}</Coin>;
 }
 
 export function SheetFrame({
@@ -281,6 +278,7 @@ export function AmountEntry({
   hint,
   hintRole,
   note,
+  pad = false,
 }: {
   label: string;
   unit: string;
@@ -292,9 +290,10 @@ export function AmountEntry({
   hint?: ReactNode;
   hintRole?: 'alert';
   note?: ReactNode;
+  pad?: boolean;
 }) {
   const hintId = useId();
-  const size = value.length > 10 ? 'title' : value.length > 6 ? 'hero' : undefined;
+  const size = value.length > 11 ? 'title' : value.length > 8 ? 'hero' : undefined;
   return (
     <div className="app-entry app-tradeentry">
       <div className="app-entry__amount app-num">
@@ -302,7 +301,7 @@ export function AmountEntry({
           label={label}
           data-size={size}
           type="text"
-          inputMode="decimal"
+          inputMode={pad ? 'none' : 'decimal'}
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="done"
@@ -347,7 +346,7 @@ export function AmountPad({
           aria-label={k === 'back' ? deleteLabel : undefined}
           onClick={() => onKey((typed) => (k === 'back' ? typed.slice(0, -1) : `${typed === '0' && k !== '.' ? '' : typed}${k}`))}
         >
-          {k === 'back' ? <Icon name="back" /> : k}
+          {k === 'back' ? '⌫' : k}
         </Key>
       ))}
     </div>

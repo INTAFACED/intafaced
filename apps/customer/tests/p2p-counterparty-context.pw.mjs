@@ -215,7 +215,7 @@ test('offer inspection shows reported decision metrics and restores fresh select
       await refresh.scrollIntoViewIfNeeded();
       const fits = await refresh.evaluate((node) => {
         const r = node.getBoundingClientRect(),
-          footer = document.querySelector('.mobile-doors');
+          footer = document.querySelector('.app-tabbar');
         const bottom = footer?.getClientRects().length ? footer.getBoundingClientRect().top : innerHeight;
         return r.height >= 44 && r.top >= 0 && r.bottom <= bottom + 1;
       });

@@ -135,16 +135,15 @@ export async function readMainWaiting(list, jobsOf) {
   );
 }
 
-export async function budgetSpent(ask) {
-  return isBudgetResponse(await ask()) ? "GitHub's hourly API budget is spent, so what this pull request touches couldn't be read" : null;
+export async function budgetSpent(ask, pickMetIt = false) {
+  return pickMetIt || isBudgetResponse(await ask())
+    ? "GitHub's hourly API budget is spent, so what this pull request touches couldn't be read"
+    : null;
 }
 
 async function api(repo, path, token, method = 'GET') {
-  const res = await githubFetch(`https://api.github.com/repos/${repo}${path}`, {
-    method,
-    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(30_000),
-  });
+  const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
+  const res = await githubFetch(`/repos/${repo}${path}`, { method, headers }, { timeoutMs: 30_000 });
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on ${path}: stopping, not retrying`);
   if (method !== 'GET') return res.status;
   if (res.status !== 200) throw new Error(`GitHub ${res.status} on ${path}`);
@@ -197,11 +196,14 @@ async function main() {
       budget:
         process.env.GITHUB_EVENT_NAME === 'pull_request'
           ? () =>
-              budgetSpent(() =>
-                githubFetch(`https://api.github.com/repos/${REPO}`, {
-                  headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' },
-                  signal: AbortSignal.timeout(30_000),
-                }),
+              budgetSpent(
+                () =>
+                  githubFetch(
+                    `/repos/${REPO}`,
+                    { headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' } },
+                    { timeoutMs: 30_000 },
+                  ),
+                process.env.PICK_BUDGET_SPENT === 'true',
               )
           : null,
       main: () => readMainWaiting((p) => get(REPO, p, GH_TOKEN), jobsOf),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimalSchema, parseAmount, signedDecimalSchema } from './money';
+import { decimalSchema, displayCents, parseAmount, signedDecimalSchema } from './money';
 
 const parsed = (value: string): bigint | null => {
   try {
@@ -53,5 +53,17 @@ describe('the wire amount schemas are parseAmount', () => {
   it('keeps the string as it came and refuses a number', () => {
     expect(decimalSchema.parse(' 2.25 ')).toBe(' 2.25 ');
     expect(signedDecimalSchema.safeParse(1).success).toBe(false);
+  });
+});
+
+describe('displayCents (#14972)', () => {
+  // Catches: a cent formatter that truncates, drops the grouping or leaves the raw fraction (as displayAmount(v, 2) does); a string in, string out, so types and lint pass it.
+  it('rounds a USDC amount to the cent, half away from zero, grouped', () => {
+    expect(displayCents('-193.04160512')).toBe('-193.04');
+    expect(displayCents('19.70984113')).toBe('19.71');
+    expect(displayCents('1234567.005')).toBe('1,234,567.01');
+    expect(displayCents('-0.004')).toBe('0.00');
+    expect(displayCents('200')).toBe('200.00');
+    expect(displayCents(null)).toBe('—');
   });
 });

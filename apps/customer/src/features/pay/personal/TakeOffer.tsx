@@ -168,7 +168,7 @@ function requirementText(t: CopyT, limit: { check?: string; current?: string; re
   if (!required) return null;
   switch (check) {
     case 'completed_orders':
-      return current === undefined ? null : t('failReqOrders', { required, current });
+      return current === undefined ? null : t('failReqOrders', { count: required, current });
     case 'completion_rate':
       return current === undefined ? t('failReqRateNone', { required }) : t('failReqRate', { required, current });
     case 'kyc_tier':
@@ -742,10 +742,9 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
                           codeHint: t('takeStepUpCodeHint'),
                           codeShort: t('takeStepUpCodeShort'),
                           noFactor: t('takeStepUpNoFactor'),
-                          sendWithout: t('takeStepUpSendWithout'),
                         }}
                         disabled={busy || ended}
-                        onApproved={(approval) => void confirm(approval ?? undefined)}
+                        onApproved={(approval) => void confirm(approval)}
                       />
                     </>
                   ) : null}

@@ -158,8 +158,36 @@ export function judgeScript(path, text, lime) {
   return findings;
 }
 
+const SCREEN = /^apps\/customer\/src\/.+\.tsx?$/;
+const COIN_PART = 'use <Coin asset={…}> from @intafaced/ui/app';
+const NUMBER_PART = 'use num from apps/customer/src/data/figures.ts';
+const NAME_PART = 'use marketName from apps/customer/src/data/market-name.ts';
+const HAND_LETTER = /(?:\.(?:slice|substring|substr)\(0,\s*1\)|\.charAt\(0\)|\[0\]!?\??\.toUpperCase\(\))/;
+const HAND_LOGO = /(?<![\w-])app-coin(?![\w-])|<(?:AssetIcon|CoinMark|CoinArt)\b|@web3icons|\b(?:coin|gradient)Art\b/;
+const HAND_NUMBER =
+  /\b(?:fmt(?:Usd|UsdChange|ChangeLine|Price|Amount|Pct|PctPoints)|display(?:Amount|Cents)|usdDisplay|tokenAmount|priceText|amountText|numberFormatter|localeNumber|format(?:Number|Money|Percent|Price|Usd)|shownUsd|AppHeroFigure)\b|\.toFixed\(|\.toLocaleString\(|\bIntl\.NumberFormat\b/;
+const CODE = /(?:[\w$)\]!?.]*\.)(?:symbol|marketId)/.source;
+const RAW_CODE = [
+  new RegExp(`(?:^|[^=])>\\s*(?:[^<>{}]*\\{[^{}]*\\}\\s*)*\\{\\s*${CODE}\\s*\\}`),
+  new RegExp(`^\\s*\\{\\s*${CODE}\\s*\\}`),
+  new RegExp(`(?<![\\w-])(?:name|sub|label|title|market|note)=\\{\\s*${CODE}\\s*\\}`),
+];
+
+export function judgeFigures(path, text) {
+  const findings = [];
+  if (!SCREEN.test(path) || !IMPORTS_APP.test(text)) return findings;
+  text.split('\n').forEach((code, i) => {
+    const say = (kind) => findings.push({ path, line: i + 1, kind, text: code.trim() });
+    if (/^\s*(?:\/\/|\*|\/\*)/.test(code)) return;
+    if (HAND_LETTER.test(code) || HAND_LOGO.test(code)) say(`hand-made logo or letter: ${COIN_PART}`);
+    if (HAND_NUMBER.test(code)) say(`number formatted outside the number part: ${NUMBER_PART}`);
+    if (RAW_CODE.some((re) => re.test(code))) say(`raw market code shown as a name: ${NAME_PART}`);
+  });
+  return findings;
+}
+
 export function judge(path, text, lime) {
-  return path.endsWith('.css') ? judgeCss(path, text, lime) : judgeScript(path, text, lime);
+  return path.endsWith('.css') ? judgeCss(path, text, lime) : [...judgeScript(path, text, lime), ...judgeFigures(path, text)];
 }
 
 export function appFiles(root, listed) {

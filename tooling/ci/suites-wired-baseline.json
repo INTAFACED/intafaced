@@ -7,7 +7,6 @@
     "apps/customer/src/features/account/notifications.pw.mjs",
     "apps/customer/src/features/account/referrals.pw.mjs",
     "apps/customer/src/features/account/review.pw.mjs",
-    "apps/customer/src/features/home/screen/home-pro.pw.mjs",
     "apps/customer/src/features/home/screen/home.pw.mjs",
     "apps/customer/src/features/money/money.browser.pw.mjs",
     "apps/customer/src/features/more/more.pw.ts",

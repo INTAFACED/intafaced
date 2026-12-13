@@ -23,6 +23,37 @@ function recordedMid(calls, symbol) {
   return (big(best.bid) + big(best.ask)) / 2n;
 }
 
+function accountOnSecondTier(recorded) {
+  const schedule = recorded?.json?.value?.schedule;
+  const tier = schedule?.tiers?.[1];
+  if (!tier) return recorded ? { '/api/v1/venue/fee-tier': recorded } : {};
+  const account = {
+    tierName: tier.name,
+    volume: { known: true, value: dec((big(tier.fromVolume) * 148n) / 100n + big('148210.4'), 2) },
+    spot: tier.spot,
+    perpetual: tier.perpetual,
+    tierUpdatedAt: recorded.json.asOf,
+    stakingDiscount: null,
+  };
+  return { '/api/v1/venue/fee-tier': { ...recorded, json: { ...recorded.json, value: { ...recorded.json.value, account } } } };
+}
+
+const PROGRAMME_BLANK = {
+  tier: 'regular',
+  scheduleVersion: 'local-test',
+  program: null,
+  volume: null,
+  next: null,
+  snapshotsRunning: false,
+  nextSnapshotAt: null,
+  lastSnapshot: null,
+  snapshots: [],
+  excluded: [],
+};
+
+const ownBookOff = (recorded) =>
+  recorded?.json ? { '/api/v1/fees/published': { ...recorded, json: { ...recorded.json, ownBook: false } } } : {};
+
 export function seededAccount(calls, { now, venueId }) {
   const at = (msAgo) => new Date(now - msAgo).toISOString();
   const asOf = (value) => ({ status: 200, json: { venueId, value, asOf: at(0), reportedAt: at(0), test: true } });
@@ -106,6 +137,14 @@ export function seededAccount(calls, { now, venueId }) {
     fill(920002, 'BTC-PERP', 'sell', '0.2', (btc * 99n) / 100n, 60 * 26, 'taker', '84.12'),
     fill(920001, 'BTC-PERP', 'buy', '0.2', (btc * 97n) / 100n, 60 * 30, 'maker'),
   ];
+  const monthOfSmallerTrades = [3, 4, 5, 6, 8, 9, 11, 13, 14, 16, 17, 19, 21, 22, 24, 25, 27, 28].map((day, i) => {
+    const price = (btc * BigInt(96 + (i % 5))) / 100n;
+    const amount = ['0.06', '0.11', '0.04', '0.15', '0.08', '0.12', '0.05', '0.1', '0.07'][i >> 1];
+    return {
+      ...fill(919900 - i, 'BTC-PERP', i % 2 ? 'buy' : 'sell', amount, price, 60 * 24 * day + 40 * i, i % 3 ? 'taker' : 'maker'),
+      builderFee: dec(mul(mul(price, big(amount)), big('0.00005')), 4),
+    };
+  });
   const strip = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('_')));
   const filled = fills.map((f) => ({
     order: strip(
@@ -119,6 +158,29 @@ export function seededAccount(calls, { now, venueId }) {
     ),
     placedAt: f.filledAt,
   }));
+  const conversion = (id, side, paid, received, minsAgo) => {
+    const [from, to] = side === 'buy' ? ['USDC', 'PURR'] : ['PURR', 'USDC'];
+    return {
+      actionKey: `convert:test:${id}`,
+      kind: 'instant',
+      quoteId: `test-${id}`,
+      market: 'PURR-USDC',
+      side,
+      from,
+      to,
+      venueClientOrderId: `0x${String(id).padStart(32, '0')}`,
+      limitPrice: side === 'buy' ? '4.6' : '4.5',
+      state: 'filled',
+      paid: { asset: from, amount: paid },
+      received: { asset: to, amount: received },
+      venueFee: { asset: to, amount: side === 'buy' ? '0.14' : '0.1904' },
+      builderFee: side === 'buy' ? null : { asset: to, amount: '0.0136' },
+      fills: 1,
+      filledAt: at(minsAgo * 60_000),
+      acceptedAt: at(minsAgo * 60_000),
+    };
+  };
+  const conversions = [conversion(930002, 'buy', '915.9', '199.86', 60 * 22), conversion(930001, 'sell', '60', '271.848', 60 * 24 * 6)];
   return {
     '/api/v1/venue/balances': asOf([
       { asset: 'USDC', free: '8250.5', locked: '0', total: '8250.5' },
@@ -133,7 +195,10 @@ export function seededAccount(calls, { now, venueId }) {
     ]),
     '/api/v1/venue/positions': asOf(positions.map(strip)),
     '/api/v1/venue/orders/open': asOf(open.map(strip)),
-    '/api/v1/venue/fills': asOf(fills),
+    '/api/v1/venue/fills': (u) => {
+      const since = Date.parse(u.searchParams.get('since') ?? '') || 0;
+      return asOf([...fills, ...monthOfSmallerTrades].filter((f) => Date.parse(f.filledAt) >= since));
+    },
     '/api/v1/venue/orders/history': {
       status: 200,
       json: {
@@ -150,14 +215,24 @@ export function seededAccount(calls, { now, venueId }) {
     },
     '/api/v1/venue/account-mode': asOf({ mode: 'standard', spot: null, perps: null, actions: null }),
     '/api/v1/venue/builder-fee-approval': asOf('0.01'),
-    ...(calls['GET /api/v1/venue/fee-tier'] ? { '/api/v1/venue/fee-tier': calls['GET /api/v1/venue/fee-tier'] } : {}),
-    '/api/v1/venue/convert/history': { status: 200, json: { conversions: [], asOf: at(0) } },
+    ...accountOnSecondTier(calls['GET /api/v1/venue/fee-tier']),
+    ...ownBookOff(calls['GET /api/v1/fees/published']),
+    '/api/v1/account/fee-tier': { status: 200, json: PROGRAMME_BLANK },
+    '/api/v1/venue/best-prices': (u) => {
+      const recorded = calls[`GET /api/v1/venue/best-prices?symbol=${u.searchParams.get('symbol')}`];
+      return recorded?.json ? { ...recorded, json: { ...recorded.json, slippageCapBps: { known: true, value: '50' } } } : recorded;
+    },
+    '/api/v1/venue/status': {
+      ...calls['GET /api/v1/venue/status'],
+      json: { ...calls['GET /api/v1/venue/status']?.json, cancelsPerAction: 20 },
+    },
+    '/api/v1/venue/convert/history': { status: 200, json: { conversions, asOf: at(0) } },
     '/api/v1/venue/session': (u) => ({
       status: 200,
       json: { venueId, owner: (u.searchParams.get('owner') ?? '').toLowerCase(), current: null, asOf: at(0) },
     }),
     '/api/v1/venue/account-summary': asOf({
-      asset: 'USDC',
+      asset: 'USDC-PERP',
       equity: dec(equity, 2),
       free: dec(equity - usedMargin, 2),
       usedMargin: dec(usedMargin, 2),

@@ -1,5 +1,6 @@
 import { add, div, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  withdrawalAssetOf,
   VenueRefusalError,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
@@ -235,7 +236,7 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
       });
       const withdraw = {
         kind: 'withdraw',
-        asset: h.spot.quote,
+        asset: withdrawalAssetOf({}, h.spot.quote),
         amount: parseAmount('900'),
         destination: h.trader.account.owner,
         withdrawalKey: 'withdraw:trader:auth',
@@ -263,7 +264,7 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
       await h.fund(h.trader.account, h.spot.quote, parseAmount('1000'), 'deposit:test:wd');
       const { prepared, outcome } = await signAndSubmit(h.venue, h.trader.wallet, h.trader.account, {
         kind: 'withdraw',
-        asset: h.spot.quote,
+        asset: withdrawalAssetOf({}, h.spot.quote),
         amount: parseAmount('10'),
         destination: h.trader.account.owner,
         withdrawalKey: 'withdraw:trader:wd',
@@ -351,7 +352,7 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
       await expect(
         h.venue.prepare(h.trader.account, h.trader.agent.signer, {
           kind: 'withdraw',
-          asset: h.spot.quote,
+          asset: withdrawalAssetOf({}, h.spot.quote),
           amount: parseAmount('10'),
           destination: h.trader.account.owner,
           withdrawalKey: 'withdraw:trader:7',

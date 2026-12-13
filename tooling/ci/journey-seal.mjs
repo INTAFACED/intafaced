@@ -41,7 +41,7 @@ import { carriedHeads } from './journey-carry.mjs';
 import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
 import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
 import { DEFER_MARK, TOUCH_JOB, readMainWaiting, strandedWhy } from './main-first.mjs';
-import { httpMessage, titleFor } from './api-budget.mjs';
+import { httpMessage, runGh, titleFor } from './api-budget.mjs';
 import { redRunOf, spentWhy } from './journeys-revert.mjs';
 
 export const JOURNEYS_WORKFLOW = '.github/workflows/real-app-journeys.yml';
@@ -562,9 +562,23 @@ export function earlierReportArtifacts(run, artifacts, starts) {
       (a) => a?.name === JOURNEYS_ARTIFACT && !a.expired && Date.parse(a.created_at) >= from && Date.parse(a.created_at) < to,
     );
     const art = fits.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id)[0];
-    if (art) out.push({ attempt: k, artifact: art });
+    out.push(art ? { attempt: k, artifact: art } : { attempt: k, missing: true, from: new Date(from).toISOString() });
   }
   return out;
+}
+
+export const KEEP_REPORT_STEP = 'Keep the report';
+
+export function keptReport(jobs, from) {
+  const start = Date.parse(from ?? '');
+  if (!Array.isArray(jobs) || !Number.isFinite(start)) return null;
+  const own = jobs.filter((j) => j?.name === REPORT_JOB && j.conclusion !== 'skipped' && Date.parse(j.started_at ?? '') >= start);
+  if (!own.length) return false;
+  for (const j of own) {
+    const step = (j.steps ?? []).find((s) => s?.name === KEEP_REPORT_STEP);
+    if (!step || step.conclusion === 'success') return true;
+  }
+  return false;
 }
 
 const TRANSIENT = new Set([502, 503, 504]);
@@ -598,7 +612,7 @@ export function unanswered(e) {
 }
 
 async function api(path, token, { raw = false } = {}) {
-  const res = await getTried(`https://api.github.com${path}`, {
+  const res = await getTried(path, {
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
     redirect: 'follow',
   });
@@ -716,7 +730,16 @@ export function makeIo(repo, token) {
         const out = [];
         for (const e of earlierReportArtifacts(run, arts, starts))
           if (e.error) out.push(e);
-          else
+          else if (e.missing) {
+            const jobs = await runJobs(`/repos/${repo}/actions/runs/${run.id}/attempts/${e.attempt}/jobs`, (p) => api(p, token));
+            const kept = keptReport(jobs, e.from);
+            if (kept === null) out.push({ attempt: e.attempt, error: `attempt ${e.attempt}'s jobs couldn't be read` });
+            else if (kept)
+              out.push({
+                attempt: e.attempt,
+                error: `attempt ${e.attempt} kept a report, but no ${JOURNEYS_ARTIFACT} artifact of it is left (a later attempt replaced it); start a new run on this head`,
+              });
+          } else
             try {
               const rep = await readArtifactReport(e.artifact);
               if (!rep.none) out.push({ attempt: e.attempt, ...rep });
@@ -731,7 +754,7 @@ export function makeIo(repo, token) {
     compare: (base, head) => api(`/repos/${repo}/compare/${base}...${head}?per_page=250`, token),
     blobText: async (path, ref) => {
       const [owner, name] = repo.split('/');
-      const res = await getTried('https://api.github.com/graphql', {
+      const res = await getTried('/graphql', {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -796,7 +819,7 @@ export function makeIo(repo, token) {
     },
     async text(path, ref) {
       const url = `/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${ref}`;
-      const res = await getTried(`https://api.github.com${url}`, {
+      const res = await getTried(url, {
         headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github.raw+json' },
         redirect: 'follow',
       });
@@ -819,7 +842,7 @@ export function makeIo(repo, token) {
             `f${k}: object(expression: ${JSON.stringify(`${ref}:apps/customer/tests/real-app/${f}`)}) { ... on Blob { text isTruncated } }`,
         );
         const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields.join(' ')} } }`;
-        const res = await getTried('https://api.github.com/graphql', {
+        const res = await getTried('/graphql', {
           method: 'POST',
           headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
           body: JSON.stringify({ query, variables: { owner, name } }),
@@ -947,7 +970,7 @@ function moneyVia(repo, token, ref) {
   const [owner, name] = repo.split('/');
   return moneyAt({
     list: async (dir) => {
-      const res = await getTried(`https://api.github.com/repos/${repo}/contents/${dir}?ref=${ref}`, {
+      const res = await getTried(`/repos/${repo}/contents/${dir}?ref=${ref}`, {
         headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
         redirect: 'follow',
       });
@@ -965,7 +988,7 @@ function moneyVia(repo, token, ref) {
           (p, k) => `f${k}: object(expression: ${JSON.stringify(`${ref}:${p}`)}) { ... on Blob { text isTruncated } }`,
         );
         const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields.join(' ')} } }`;
-        const res = await getTried('https://api.github.com/graphql', {
+        const res = await getTried('/graphql', {
           method: 'POST',
           headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
           body: JSON.stringify({ query, variables: { owner, name } }),
@@ -2339,7 +2362,7 @@ export async function waitInputs({
 }
 
 const poster = (token) => async (path) => {
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
   });
@@ -2479,7 +2502,7 @@ async function beforePushStep() {
   if (!touched.length) return;
   let pull = null;
   try {
-    pull = process.env.CI ? null : JSON.parse(sh('gh', 'pr', 'view', '--json', 'number,title,body,state,url'));
+    pull = process.env.CI ? null : JSON.parse(runGh(['pr', 'view', '--json', 'number,title,body,state,url'], { timeout: 20_000 }));
   } catch {}
   if (pull?.state !== 'OPEN') pull = null;
   const repo = /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(pull?.url ?? '')?.[1];

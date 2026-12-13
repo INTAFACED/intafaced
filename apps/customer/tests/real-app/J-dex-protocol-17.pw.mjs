@@ -57,7 +57,7 @@ test(`${J} #1 opens the fee schedule: volume tiers, staking discounts, the stabl
 }) => {
   await person(page);
   await page.goto('/fees');
-  await expect(main(page).getByRole('heading', { name: 'Trading fees', level: 1 })).toBeVisible();
+  await expect(main(page).getByRole('heading', { name: 'Fees', level: 1, exact: true })).toBeVisible();
   for (const region of ['Volume tiers', 'Staking discounts', 'Stable pairs', 'Gasless swaps'])
     await expect(main(page).getByRole('region', { name: region })).toBeVisible(UNBUILT);
   await expect(tableIn(main(page), 'Volume tiers').getByRole('columnheader', { name: '30-day volume' })).toBeVisible();

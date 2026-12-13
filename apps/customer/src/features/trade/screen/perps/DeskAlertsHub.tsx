@@ -66,7 +66,7 @@ export default function SignedIn({
   const triggers = useDeskTriggers(api, userId);
   const [tab, setTab] = useState<HubTab | null>(null);
   if (tab === null && list.data && (triggers.data || triggers.failure)) {
-    setTab(firingsOf(list.data.items, triggers.data?.items ?? []).length > 0 ? 'activity' : 'manage');
+    setTab(firingsOf(list.data.items, triggers.data?.items ?? null).length > 0 ? 'activity' : 'manage');
   }
   const { leaving, ref: going } = leave;
   const hubRef = useCallback(
@@ -155,7 +155,7 @@ function AlertsPanel({
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const { timeZone } = usePreferences();
   const rows = list.status === 'ready' ? list.data.items.filter(isOpenPriceAlert) : [];
-  const fired = list.status === 'ready' ? firingsOf(list.data.items, triggers.data?.items ?? []) : [];
+  const fired = list.status === 'ready' ? firingsOf(list.data.items, triggers.data?.items ?? null) : [];
   const unread = triggers.failure && !isOff(triggers.failure) ? triggers.failure : null;
   const nothing = rows.length === 0 && fired.length === 0 && !unread;
   async function remove(row: PriceAlert) {

@@ -1,4 +1,4 @@
-import { defineCopy } from '../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../shared/i18n';
 
 const en = {
   escrowTitle: 'Where this order is',
@@ -118,7 +118,10 @@ const en = {
     'You already have {cap} ongoing orders, the most you can hold at once. Finish or cancel one to place another. Nothing was placed.',
   failOrderCapPlain:
     'You already have the most ongoing orders you can hold at once. Finish or cancel one to place another. Nothing was placed.',
-  failReqOrders: 'This ad asks for at least {required} finished orders; you have {current}. Nothing was placed.',
+  failReqOrders: {
+    one: 'This ad asks for at least {count} finished order; you have {current}. Nothing was placed.',
+    other: 'This ad asks for at least {count} finished orders; you have {current}. Nothing was placed.',
+  },
   failReqRate: 'This ad asks for a completion rate of at least {required}%; yours is {current}%. Nothing was placed.',
   failReqRateNone: 'This ad asks for a completion rate of at least {required}%; you have no finished order yet. Nothing was placed.',
   failReqLevel: 'This ad asks for verification level {required} or higher; yours is {current}. Nothing was placed.',
@@ -180,8 +183,7 @@ const en = {
   takeStepUpCodeHint: 'The 6 digits your authenticator app shows now.',
   takeStepUpCodeShort: 'Enter the 6 digits from your authenticator app.',
   takeStepUpNoFactor:
-    'Placing an order needs your authenticator app or a passkey, and none is saved on this account. Add one in Security first; placing without one is refused and nothing is held.',
-  takeStepUpSendWithout: 'Place order',
+    'Placing an order needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this order goes on.',
   takeStepUpConfirmed: 'You confirmed it’s you here, so this order needs no new check until {time}.',
   takeFiatAmount: 'Or the amount in {fiat}',
   takeFiatHint: 'The service turns it into {asset} at this ad’s price, rounded down so you never pay more than you typed.',
@@ -425,7 +427,10 @@ const es = {
     'Ya tienes {cap} pedidos en curso, el máximo que puedes tener a la vez. Termina o cancela uno para hacer otro. No se hizo nada.',
   failOrderCapPlain:
     'Ya tienes el máximo de pedidos en curso que puedes tener a la vez. Termina o cancela uno para hacer otro. No se hizo nada.',
-  failReqOrders: 'Este anuncio pide al menos {required} órdenes terminadas; tienes {current}. No se creó nada.',
+  failReqOrders: {
+    one: 'Este anuncio pide al menos {count} orden terminada; tienes {current}. No se creó nada.',
+    other: 'Este anuncio pide al menos {count} órdenes terminadas; tienes {current}. No se creó nada.',
+  },
   failReqRate: 'Este anuncio pide una tasa de finalización de al menos {required} %; la tuya es {current} %. No se creó nada.',
   failReqRateNone:
     'Este anuncio pide una tasa de finalización de al menos {required} %; aún no tienes ninguna orden terminada. No se creó nada.',
@@ -489,8 +494,7 @@ const es = {
   takeStepUpCodeHint: 'Los 6 dígitos que muestra ahora tu app de autenticación.',
   takeStepUpCodeShort: 'Introduce los 6 dígitos de tu app de autenticación.',
   takeStepUpNoFactor:
-    'Hacer un pedido necesita tu app de autenticación o una passkey, y esta cuenta no tiene ninguna. Añade una en Seguridad primero; sin ella el pedido se rechaza y no se retiene nada.',
-  takeStepUpSendWithout: 'Hacer el pedido',
+    'Hacer un pedido necesita un segundo factor y no tienes ninguno. Una passkey es tu huella, tu cara, el bloqueo de pantalla o una llave de seguridad. Añade una aquí y este pedido continúa.',
   takeStepUpConfirmed: 'Confirmaste aquí que eres tú, así que este pedido no necesita otra comprobación hasta las {time}.',
   takeFiatAmount: 'O el importe en {fiat}',
   takeFiatHint:
@@ -616,7 +620,7 @@ const es = {
   howPayBody: 'Con su método de pago, fuera de la app, y márcalo como pagado. Una vez pagado no se cancela: abre una disputa.',
   howReleaseTitle: 'El vendedor libera',
   howReleaseBody: 'Las monedas salen del depósito hacia ti. Si no lo hace, abre una disputa.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
   escrowTitle: 'Où en est cette commande',
@@ -739,7 +743,10 @@ const fr = {
     'Vous avez déjà {cap} commandes en cours, le maximum autorisé en même temps. Terminez ou annulez-en une pour en passer une autre. Rien n’a été passé.',
   failOrderCapPlain:
     'Vous avez déjà le maximum de commandes en cours autorisé en même temps. Terminez ou annulez-en une pour en passer une autre. Rien n’a été passé.',
-  failReqOrders: 'Cette annonce demande au moins {required} ordres terminés ; vous en avez {current}. Rien n’a été passé.',
+  failReqOrders: {
+    one: 'Cette annonce demande au moins {count} ordre terminé ; vous en avez {current}. Rien n’a été passé.',
+    other: 'Cette annonce demande au moins {count} ordres terminés ; vous en avez {current}. Rien n’a été passé.',
+  },
   failReqRate: 'Cette annonce demande un taux de réalisation d’au moins {required} % ; le vôtre est de {current} %. Rien n’a été passé.',
   failReqRateNone:
     'Cette annonce demande un taux de réalisation d’au moins {required} % ; vous n’avez encore aucun ordre terminé. Rien n’a été passé.',
@@ -807,8 +814,7 @@ const fr = {
   takeStepUpCodeHint: 'Les 6 chiffres affichés maintenant par votre app d’authentification.',
   takeStepUpCodeShort: 'Saisissez les 6 chiffres de votre app d’authentification.',
   takeStepUpNoFactor:
-    'Passer une commande demande votre app d’authentification ou une passkey, et ce compte n’en a aucune. Ajoutez-en une dans Sécurité d’abord ; sans elle la commande est refusée et rien n’est bloqué.',
-  takeStepUpSendWithout: 'Passer la commande',
+    'Passer une commande demande un second facteur et vous n’en avez aucun. Une passkey est votre empreinte, votre visage, le verrouillage de l’écran ou une clé de sécurité. Ajoutez-en une ici et cette commande continue.',
   takeStepUpConfirmed: 'Vous avez confirmé ici que c’est vous, cette commande ne demande donc pas d’autre vérification avant {time}.',
   takeFiatAmount: 'Ou le montant en {fiat}',
   takeFiatHint:
@@ -937,6 +943,6 @@ const fr = {
   howPayBody: 'Par son moyen de paiement, hors de l’app, puis marquez-le payé. Plus d’annulation une fois payé : ouvrez un litige.',
   howReleaseTitle: 'Le vendeur libère',
   howReleaseBody: 'Les cryptos quittent le séquestre vers vous. Sinon, ouvrez un litige.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const p2pDepth = defineCopy('pay.p2p.depth', en, { es, fr });

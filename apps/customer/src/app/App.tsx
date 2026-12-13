@@ -41,6 +41,7 @@ const ProtocolRoutes = lazyRoom(loadProtocol);
 const Web3Shell = lazyRoom(loadWeb3Shell);
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
+const NotFound = lazyRoom(() => import('./NotFound'));
 
 class RoomBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -79,7 +80,7 @@ function DevRibbon({ feature }: { feature: Feature }) {
   );
 }
 
-const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/completePasswordReset', '/freeze/confirm', '/appeal']);
+const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/freeze/confirm']);
 
 function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
   const { t } = shellCopy.useCopy();
@@ -106,7 +107,7 @@ function NotOfferedNote({ path }: { path: string }) {
   );
 }
 
-const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/') || path === '/learn';
+const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/');
 const isQuantPreviewPath = (path: string) => path === '/quant/editor' || path === '/quant/tester' || path === '/quant/optimise';
 const isLaunchCataloguePath = (path: string) => {
   if (path === '/launch') return true;
@@ -143,6 +144,8 @@ export function App() {
     const email = new URLSearchParams(query).get('email')?.slice(0, 320);
     openWayIn({ step: 'start', email, invite, returnTo: hasReturn ? destination : undefined });
   });
+  const openingHome = path === '/' && Boolean(session);
+  const frameKey = web3Frame ? 'web3' : path === '/' ? '/home' : path;
   const notOffered = room?.alias || (arrival && !restoring) ? undefined : betaAddressRedirect(path);
   const redirectTo = room?.alias ? resolveAlias(room, path, search) : arrival && !restoring ? (session ? '/home' : DESK_PATH) : notOffered;
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
@@ -258,15 +261,15 @@ export function App() {
     );
   else
     body = (
-      <div className="legacy-room">
-        <Page title={t('Page not found')}>
-          <EmptyState title={t('This address is not available')}>{t('Return to one of the customer tabs.')}</EmptyState>
-        </Page>
-      </div>
+      <Suspense fallback={fallback}>
+        <NotFound path={path} />
+      </Suspense>
     );
-  const content = redirectTo ? null : restoring ? (
+  const content = openingHome ? (
     framedFallback
-  ) : room?.area === 'public' && session && !room.publicFrame ? (
+  ) : redirectTo ? null : restoring ? (
+    framedFallback
+  ) : room?.area === 'public' && !room.publicFrame && !guestRequest ? (
     <Shell door={undefined} path={path}>
       {ribbon}
       <RoomBoundary key={path}>
@@ -311,7 +314,7 @@ export function App() {
       <div onClick={followLink} aria-hidden={coveredByModal}>
         <ApplyView />
         <AccountViewSync />
-        <RoomBoundary key={`${web3Frame ? 'web3' : path}:${visits}`}>{content}</RoomBoundary>
+        <RoomBoundary key={`${frameKey}:${visits}`}>{content}</RoomBoundary>
       </div>
       {wayIn ? (
         <div onClick={followLink}>

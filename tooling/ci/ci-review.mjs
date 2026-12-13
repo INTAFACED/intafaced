@@ -18,12 +18,13 @@ import {
   JUDGE_BRIEF,
   JUDGE_SCHEMA,
 } from './test-judge.mjs';
-import { lookImages, waitForLook } from './look-pictures.mjs';
+import { drawnImages, lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
-import { isBudgetResponse, budgetLine, titleFor, afterReset } from './api-budget.mjs';
-import { countCall, fetchFailure } from './api-count.mjs';
+import { isBudgetResponse, budgetLine, runGh, titleFor } from './api-budget.mjs';
+import { fetchFailure } from './api-count.mjs';
+import { githubFetch } from './github-fetch.mjs';
 
 export const MAX_DIFF_BYTES = 400_000;
 export const MAX_PARTS = 10;
@@ -166,6 +167,34 @@ export function summarizeGenerated(diff, { readBlob = null } = {}) {
         '',
       ].join('\n');
       return Buffer.byteLength(out) < Buffer.byteLength(part) ? out : part;
+    })
+    .join('');
+}
+
+const SCREEN_RECORDING = /^diff --git a\/(apps\/customer\/render-record\/[\w.-]+\.html) b\/\1\n/;
+
+export function foldRepeatedRecordings(diff) {
+  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) return diff;
+  const shown = new Map();
+  return diff
+    .split(/^(?=diff --git )/m)
+    .map((part) => {
+      const path = SCREEN_RECORDING.exec(part)?.[1];
+      if (!path) return part;
+      const [head, ...hunks] = part.split(/^(?=@@ )/m);
+      const folded = hunks.map((hunk) => {
+        const at = hunk.slice(0, hunk.indexOf('\n'));
+        const changed = hunk.split('\n').filter((l) => /^[-+\\]/.test(l));
+        const key = changed.join('\n');
+        const first = shown.get(key);
+        if (!first) {
+          shown.set(key, `${path} ${at}`);
+          return hunk;
+        }
+        const same = `${at}\n[the same ${changed.length} changed lines, byte for byte, as ${first}, shown whole there; only the unchanged lines around them may differ]\n`;
+        return same.length < hunk.length ? same : hunk;
+      });
+      return [head, ...folded].join('');
     })
     .join('');
 }
@@ -993,21 +1022,15 @@ export function eventPull(payload, repo) {
     userType: pr.user?.type,
     commits: pr.commits,
     ref: pr.head?.ref,
+    body: String(pr.body ?? ''),
   };
 }
 
 async function getText(path, accept, token = process.env.GH_TOKEN) {
-  const ask = async () => {
-    const r = await fetch(`https://api.github.com${path}`, {
-      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-      signal: AbortSignal.timeout(60_000),
-    }).catch((e) => {
-      throw new Error(fetchFailure(path, e));
-    });
-    countCall(r);
-    return r;
-  };
-  const res = await afterReset(await ask(), ask);
+  const headers = { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' };
+  const res = await githubFetch(path, { headers }, { timeoutMs: 60_000 }).catch((e) => {
+    throw new Error(fetchFailure(path, e));
+  });
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(
@@ -1017,12 +1040,8 @@ async function getText(path, accept, token = process.env.GH_TOKEN) {
 }
 
 async function postGraphql(query, variables, token) {
-  const res = await fetch('https://api.github.com/graphql', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(60_000),
-  });
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const res = await githubFetch('/graphql', { method: 'POST', headers, body: JSON.stringify({ query, variables }) }, { timeoutMs: 60_000 });
   const text = await res.text();
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on GraphQL: stopping, not retrying`);
   return { status: res.status, text };
@@ -1454,6 +1473,21 @@ async function cmdDiff(dir) {
       console.log(`export blobs: not read (${String(e.message).split('\n')[0]}); a changed export file stays whole`);
     }
   }
+  const psToken = (what) => {
+    const t = process.env.PROJECT_STATE_READ_TOKEN;
+    if (!t)
+      throw new Error(
+        `no project-state read token (the App token minted in ci-review.yml), so ${what} is unreadable and nothing is decided`,
+      );
+    return t;
+  };
+  const readDrawing = async (path, optional = false) => {
+    const headers = { accept: 'application/vnd.github.raw+json', authorization: `Bearer ${psToken("the owner's drawings")}` };
+    const res = await githubFetch(`/repos/INTAFACED/project-state/contents/${path}`, { headers }, { timeoutMs: 60_000 });
+    if (optional && res.status === 404) return null;
+    if (!res.ok) throw new Error(`could not read the drawing ${path}: HTTP ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  };
   let images = [];
   if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) {
     const dir2 = join(process.env.RUNNER_TEMP ?? dir, 'look-pictures');
@@ -1474,21 +1508,21 @@ async function cmdDiff(dir) {
         maxBytes: MAX_IMAGES_TOTAL_BYTES,
       });
       console.log(`look pictures: ${got2.why}`);
-      images = got2.images;
+      const used = got2.images.reduce((n, i) => n + (i.data?.length ?? 0), 0);
+      const drawn = await drawnImages(dir2, {
+        head: pull.head,
+        read: readDrawing,
+        notes: pull.body,
+        maxBytes: MAX_IMAGES_TOTAL_BYTES - used,
+      });
+      console.log(`drawings: ${drawn.filter((i) => i.data).length} picture(s) of drawings and their real rooms`);
+      images = [...got2.images, ...drawn];
     } else console.log(`look pictures: none (${look.why})`);
   }
-  const psToken = (what) => {
-    const t = process.env.PROJECT_STATE_READ_TOKEN;
-    if (!t)
-      throw new Error(
-        `no project-state read token (the App token minted in ci-review.yml), so ${what} is unreadable and nothing is decided`,
-      );
-    return t;
-  };
   const loadWords = async () => readWordsApi(psToken('the step words'));
   console.log(
     await writeReviewInputs(dir, {
-      diff: summarizeDeleted(summarizeGenerated(narrowed?.diff ?? diff, { readBlob }), (p) =>
+      diff: summarizeDeleted(foldRepeatedRecordings(summarizeGenerated(narrowed?.diff ?? diff, { readBlob })), (p) =>
         readFileSync(join(process.env.GITHUB_WORKSPACE ?? '.', p), 'utf8'),
       ),
       base: pull.base,
@@ -1551,7 +1585,7 @@ export function readVerdicts(dir) {
     all.push(...p.findings);
     cleared.push(...p.cleared);
   }
-  const hide = (list) => withheld(withheld(list, join(tests, 'shingles.json')), join(dir, OWNER_SHINGLES), "the owner's record");
+  const hide = (list) => withoutOwnerWords(withheld(list, join(tests, 'shingles.json')), join(dir, OWNER_SHINGLES));
   const findings = hide(all);
   writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict, findings, cleared: hide(cleared) }));
   const w = written();
@@ -1559,14 +1593,32 @@ export function readVerdicts(dir) {
   return w.ok ? { ok: true, why: `review ${verdict} (${a.why}${inParts})` } : w;
 }
 
-export function withheld(findings, shinglesPath, what = 'the step words') {
+export function withheld(findings, shinglesPath) {
   if (!existsSync(shinglesPath)) return findings;
   const set = new Set(JSON.parse(readFileSync(shinglesPath, 'utf8')));
   return findings.map((f) =>
     redact(f, set).startsWith('(reason withheld')
-      ? `${/^note:/i.test(f.trim()) ? 'note: ' : ''}(finding withheld: it repeated ${what})`
+      ? `${/^note:/i.test(f.trim()) ? 'note: ' : ''}(finding withheld: it repeated the step words)`
       : f,
   );
+}
+
+export function withoutOwnerWords(findings, shinglesPath, n = 5) {
+  if (!existsSync(shinglesPath)) return findings;
+  const set = new Set(JSON.parse(readFileSync(shinglesPath, 'utf8')));
+  return findings.map((f) => {
+    const at = [...f.matchAll(/[a-z0-9]+/gi)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
+    const w = at.map(({ from, to }) => f.slice(from, to).toLowerCase());
+    const runs = [];
+    for (let i = 0; i + n <= w.length; i++) {
+      if (!set.has(w.slice(i, i + n).join(' '))) continue;
+      const last = runs.at(-1);
+      const to = at[i + n - 1].to;
+      if (last && at[i].from <= last.to) last.to = to;
+      else runs.push({ from: at[i].from, to });
+    }
+    return runs.reduceRight((text, r) => `${text.slice(0, r.from)}[the owner's words, withheld]${text.slice(r.to)}`, f);
+  });
 }
 
 export async function failStreak({ runs, jobsOf, head, number, since, max = 30 }) {
@@ -1729,10 +1781,7 @@ async function cmdPremise(number, head) {
     try {
       return {
         status: 200,
-        text: execFileSync('gh', ['api', path.slice(1), '-H', `accept: ${accept}`, '--allow-escape-sequences'], {
-          encoding: 'utf8',
-          maxBuffer: 256 * 1024 * 1024,
-        }),
+        text: runGh(['api', path.slice(1), '-H', `accept: ${accept}`, '--allow-escape-sequences']),
       };
     } catch (e) {
       return { status: Number(/HTTP (\d{3})/.exec(String(e.stderr))?.[1] ?? 0), text: '' };

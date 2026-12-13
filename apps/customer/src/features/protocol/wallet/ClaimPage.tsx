@@ -94,7 +94,7 @@ export function ClaimPage({ id }: { id: string }) {
       kind: 'other',
       label: linkAmount(read, (amount) => t('rawUnitsOf', { amount })),
     });
-    const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hash, 120_000);
+    const mined = await waitMined(wallet.receipt, result.hash, 120_000);
     if (mined.status === 'success') setOutcome({ kind: 'claimed', to });
     else
       setOutcome({

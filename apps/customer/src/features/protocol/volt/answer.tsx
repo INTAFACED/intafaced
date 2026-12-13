@@ -20,7 +20,7 @@ export function toSource<T>(value: Resource<T>): Source<T> {
       : { status: 'down', reason: resource.failure.reason, message: resource.failure.message, code: resource.failure.code };
 }
 
-export function NoAnswerNote({ service, closed, reload, t }: { service: string; closed: boolean; reload: () => void; t: Translate }) {
+function NoAnswerNote({ service, closed, reload, t }: { service: string; closed: boolean; reload: () => void; t: Translate }) {
   return closed ? (
     <div data-testid="failure" className="lt-refusal" role="status">
       <h3 className="lt-refusal-title">{t('serviceNotRunning', { service })}</h3>

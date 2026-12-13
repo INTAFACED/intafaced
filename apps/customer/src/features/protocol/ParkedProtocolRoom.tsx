@@ -19,7 +19,7 @@ import './explorer/explorer.css';
 import './protocol.css';
 import { AuditRoom } from './audit/AuditRoom';
 
-export { Answer, NoAnswerNote } from './volt/answer';
+export { Answer } from './volt/answer';
 
 export function ParkedProtocolRoom({ slug, subPath }: { slug: Slug; subPath?: string }) {
   const { language } = usePreferences();

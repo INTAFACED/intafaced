@@ -8,13 +8,11 @@ const app = (f) => tsImport(`../../apps/customer/src/${f}`, import.meta.url);
 
 export async function deepEntries() {
   const { rooms } = await app('app/navigation.ts');
-  const { tabSpecs } = await app('app/menus.ts');
+  const { appMenuLinks } = await app('app/app-links.ts');
   const { allServices } = await app('features/more/screen/tiles.ts');
   const out = new Set(['/']);
   const path = (href) => href.split(/[?#]/)[0];
-  for (const mode of ['simple', 'pro'])
-    for (const signedIn of [true, false])
-      for (const tab of tabSpecs(mode, signedIn)) for (const href of [tab.href, ...tab.items.map((i) => i.href)]) out.add(path(href));
+  for (const href of appMenuLinks()) out.add(path(href));
   for (const group of allServices()) for (const room of group.rooms) out.add(room.path);
   for (const room of rooms) if ((room.publicFrame || room.area === 'team') && !/[:*]/.test(room.path)) out.add(room.path);
   return [...out].sort();

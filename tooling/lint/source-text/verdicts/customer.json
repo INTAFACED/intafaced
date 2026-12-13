@@ -25,12 +25,12 @@
     "file": "apps/customer/src/app/shell-controls-drawn.test.ts",
     "target": "./",
     "verdict": "rewrite",
-    "asserts": "The signed-in shell draws the bell, the Simple/Pro switch and the account menu whatever the feature registry says.",
+    "asserts": "The signed-in shell draws the bell and the account menu, and the menu opens, whatever the feature registry says.",
     "guard": {
       "kind": "test",
-      "ref": "apps/customer/src/app/shell-controls-drawn.test.ts#draws the bell, the Simple/Pro switch and the account menu"
+      "ref": "apps/customer/src/app/shell-controls-drawn.test.ts#draws the bell and the account menu"
     },
-    "why": "With every feature reading as not live, renders the signed-in app and asserts the bell, the Simple/Pro switch, the account menu and the menu's own switch are drawn."
+    "why": "With every feature reading as not live, renders the signed-in app and asserts the bell and the account menu are drawn, the menu opens, and neither offers a Simple or Pro layout."
   },
   {
     "file": "apps/customer/src/data/refusals.test.ts",

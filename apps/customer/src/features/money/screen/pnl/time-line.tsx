@@ -2,7 +2,7 @@ import { useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNod
 import { Key } from '@intafaced/ui/app';
 import { TextField } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
-import { fmtUsd, navigate } from '../deps';
+import { navigate, num } from '../deps';
 import { PNL_RANGES, dayOf, lineChart, rangeFromQuery, rangeSearch, type LinePoint, type PnlRange } from '../pnl-time-model';
 import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
@@ -233,7 +233,7 @@ export function TimeLine({
   const { timeZone } = usePreferences();
   const ends = useMemo(() => lineChart(points, LINE_W, LINE_H), [points]);
   const line = useMemo<TimePoint[]>(() => points.map((point) => ({ at: point.at, value: point.usd })), [points]);
-  const usd = (value: string) => fmtUsd(value, { showPlus: signed });
+  const usd = (value: string) => (signed ? num.moneyChange(value) : num.money(value));
   return (
     <AppTimeLine
       label={label}

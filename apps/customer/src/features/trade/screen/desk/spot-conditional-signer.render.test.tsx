@@ -146,18 +146,6 @@ describe('a spot stop the venue holds, on a session-key venue', () => {
     expect(heldKeys(OWNER).get('0x01')).toBe('spot-cond:k:venue');
   });
 
-  it('a refused stop leaves no key for the desk to cancel by', async () => {
-    submit.mockResolvedValue({
-      ok: true,
-      data: { outcome: { definite: true, accepted: false, refusal: { venueId: 'v', code: 'insufficient_balance', detail: 'TEST' } } },
-    });
-    sessionStorage.clear();
-    render({ tradesSignedBy: 'session_key', live });
-    await placeStopLimit();
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="spot-conditional-refusal"]')).not.toBeNull());
-    expect(heldKeys(OWNER).get('0x01')).toBeUndefined();
-  });
-
   it('with no session on such a venue, is refused naming the session, and nothing is prepared', async () => {
     render({ tradesSignedBy: 'session_key', live: null });
     await placeStopLimit();

@@ -19,7 +19,6 @@ import {
 } from '@intafaced/ui/app';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
-import { displayAmount } from '../../../shared/money';
 import { payCopy } from '../copy';
 import { PayTime } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
@@ -32,6 +31,7 @@ import { orderHistoryCopy } from './order-history-copy';
 import { MerchantTodos } from './p2p-console';
 import type { OrderFilter } from './p2p-model';
 import { AppFailure, AppState, ExactAmount } from '../p2p-app/parts';
+import { num } from '../../../data';
 
 const PAGE = 50;
 const TAB: Record<Exclude<OrderFilter, 'all'>, OrderTab> = {
@@ -197,7 +197,7 @@ function OpenOrder({ row, userId }: { row: Row; userId: string | null }) {
             {side(row, userId)} <ExactAmount value={row.amount} unit={row.asset} />
           </>
         }
-        sub={`${displayAmount(row.fiatAmount)} ${row.fiatCurrency} · ${row.method}`}
+        sub={`${num.asSent(row.fiatAmount)} ${row.fiatCurrency} · ${row.method}`}
         stages={[
           { label: depth.t('stepEscrowed'), state: held ? 'done' : 'now' },
           { label: depth.t('stepFiatSent'), state: paid ? 'done' : held ? 'now' : 'next' },
@@ -224,7 +224,7 @@ function OrderList({ userId, rows, unread }: { userId: string | null; rows: Row[
             }
             sub={
               <>
-                <PayTime value={trade.createdAt} /> · {displayAmount(trade.fiatAmount)} {trade.fiatCurrency}
+                <PayTime value={trade.createdAt} /> · {num.asSent(trade.fiatAmount)} {trade.fiatCurrency}
               </>
             }
             trailing={
@@ -270,10 +270,10 @@ function OrderTable({ userId, rows, unread }: { userId: string | null; rows: Row
               </td>
               <td className="app-table__l">{side(trade, userId)}</td>
               <td>
-                {displayAmount(trade.amount)} {trade.asset}
+                {num.exact(trade.amount)} {trade.asset}
               </td>
               <td>
-                {displayAmount(trade.fiatAmount)} {trade.fiatCurrency}
+                {num.asSent(trade.fiatAmount)} {trade.fiatCurrency}
               </td>
               <td>
                 <span className="app-table__two">
@@ -371,9 +371,9 @@ export function ExportOrders({ pay }: { pay: PersonalPayApi }) {
                   <Row
                     size="one"
                     name={t('exportTotalLine', {
-                      amount: displayAmount(total.amount),
+                      amount: num.exact(total.amount),
                       asset: total.asset,
-                      fiatAmount: displayAmount(total.fiatAmount),
+                      fiatAmount: num.asSent(total.fiatAmount),
                       fiat: total.fiatCurrency,
                     })}
                   />

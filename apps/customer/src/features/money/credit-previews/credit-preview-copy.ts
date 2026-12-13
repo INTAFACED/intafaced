@@ -1,4 +1,4 @@
-import { defineCopy } from '../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../shared/i18n';
 
 const en = {
   label: 'Preview · sample data',
@@ -41,7 +41,7 @@ const en = {
   overdraftRate: 'Interest rate a year',
   overdraftMonthly: 'A month fully used at this limit',
   overdraftWindow: 'Time to repay if you cancel',
-  months: '{n} months TEST',
+  months: { one: '{count} month TEST', other: '{count} months TEST' },
   bureauTitle: 'Credit bureau reporting',
   bureau_account_history: 'Account history reported to credit reference agencies',
   bureau_repayment_history: 'Repayment history reported',
@@ -53,7 +53,7 @@ const en = {
   loanNameHint: 'Kept on this page only.',
   amount: 'Amount',
   term: 'Term',
-  termMonths: '{n} months',
+  termMonths: { one: '{count} month', other: '{count} months' },
   rate: 'Rate',
   monthly: 'Monthly payment',
   totalInterest: 'Total interest',
@@ -61,7 +61,7 @@ const en = {
 
   businessTitle: 'Business term loan',
   businessDescription: 'A term or working-capital loan for a business, with its fee and weekly repayments.',
-  weeks: '{n} weeks',
+  weeks: { one: '{count} week', other: '{count} weeks' },
   flatFee: 'Flat fee',
   fee: 'Fee',
   weekly: 'Weekly payment',
@@ -136,5 +136,5 @@ const en = {
   item_missed_payment_steps: 'What happens after a missed payment',
 } as const;
 
-export const creditPreviewWords: Readonly<Record<string, string>> = en;
+export const creditPreviewWords: Readonly<Record<string, CopyMessage>> = en;
 export const creditPreviewCopy = defineCopy('money.creditPreview', en);

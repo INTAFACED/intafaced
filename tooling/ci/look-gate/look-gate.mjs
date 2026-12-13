@@ -19,6 +19,7 @@ import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
 import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { readFit } from './layout-fit.mjs';
+import { drawnFindings, readDrawn } from './drawn-rules.mjs';
 
 export { LOADING };
 
@@ -222,6 +223,33 @@ export function measure({ maxText }) {
   // External: Text on an inactive control (a disabled button, input, select or textarea, or aria-disabled) has no contrast
   // requirement (WCAG 1.4.3, "Incidental"), and axe's color-contrast skips it the same way.
   const INACTIVE = 'button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]';
+  // External: The page behind an open modal is inactive too (WCAG 1.4.3, "Incidental"), and its veil dims the pixels the check
+  // reads but not the colour it reads. Only text under the modal or its veil counts: a toast drawn over them is still seen.
+  const MODAL = 'dialog:modal, [aria-modal="true"]';
+  const modals = [...document.querySelectorAll(MODAL)].filter(
+    (el) => visible(el) && !undrawn(el) && !el.closest('[aria-hidden="true"]') && !el.querySelector(MODAL),
+  );
+  const hittable = new CSSStyleSheet();
+  if (modals.length) {
+    hittable.replaceSync('* { pointer-events: auto !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, hittable];
+  }
+  const topModals = modals.filter((m) => {
+    const r = m.getBoundingClientRect();
+    const hits = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hits.find((h) => h.closest(MODAL))?.closest(MODAL) === m;
+  });
+  const behindModal = (el, rects) => {
+    if (!topModals.length || topModals.some((m) => m.contains(el)) || el.closest(':popover-open')) return false;
+    return rects.every((r) => {
+      for (const h of document.elementsFromPoint(r.x - sx + r.width / 2, r.y - sy + r.height / 2)) {
+        if (h.contains(el)) return false;
+        if (topModals.some((m) => m.contains(h))) return true;
+        if (visible(h) && rgba(getComputedStyle(h).backgroundColor)?.[3] > 0) return true;
+      }
+      return false;
+    });
+  };
   const texts = [];
   let probe = 0;
   for (const el of document.querySelectorAll('body *')) {
@@ -270,9 +298,10 @@ export function measure({ maxText }) {
       fontWeight: Number(c.fontWeight) || 400,
       fontFamily: c.fontFamily,
       rects,
-      inactive: Boolean(el.closest(INACTIVE)),
+      inactive: Boolean(el.closest(INACTIVE)) || behindModal(el, rects),
     });
   }
+  if (modals.length) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== hittable);
 
   const opaqueBehind = (el) => {
     for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
@@ -465,7 +494,7 @@ export function drawnBelow() {
   return false;
 }
 
-export const GENERATED_ID = String.raw`[:«»]|^(?:base-ui|radix)-|^_r_\w*_$`;
+export const GENERATED_ID = policy.GENERATED_ID;
 
 export function focusState(generatedId) {
   const el = document.activeElement;
@@ -562,7 +591,7 @@ async function prepare(page, target = {}) {
   if (target.venue) return prepareDemoPage(page, { signedIn: target.venue.signedIn, node: target.venue.node, refusal: REFUSAL });
   const signedIn = Boolean(target.customer) && !world.SIGNED_OUT.includes(target.path);
   if (!target.admin)
-    await page.route('**/api/**', (route) => {
+    await page.route(/^https?:\/\/[^/]+\/(?:api|ws)\//, (route) => {
       const request = route.request();
       const answer = target.customer ? fixtureAnswer(request.url(), request.method(), request.postData(), { signedIn }) : null;
       if (answer) return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.json) });
@@ -678,6 +707,11 @@ async function check(context, origin, target, vpName, opts) {
     add('targets', m.small.slice(0, 20));
 
     add('font', await fontFindings(page, m));
+
+    if (target.customer && (await page.locator('[data-system="app"]').count())) {
+      row.drawn = await page.evaluate(readDrawn, {});
+      for (const [kind, items] of Object.entries(drawnFindings(row.drawn))) add(kind, items);
+    }
 
     if (target.customer) {
       await freeze.evaluate((el) => (el.disabled = true));
@@ -1307,6 +1341,11 @@ async function prMain(opts) {
     ).flat();
   const rows = {};
   for (const side of ['before', 'after']) rows[side] = await checkSide(side, reached);
+  for (const { route, views } of manifest)
+    for (const v of views) {
+      const on = (side) => rows[side].find((r) => r.target === route && r.viewport === v.viewport && r.drawn)?.drawn;
+      if (on('after')) v.drawn = { ...on('after'), before: on('before')?.headings ?? [] };
+    }
 
   const litTargets = new Set(rows.after.filter((r) => r.lit).map((r) => r.target));
   let fresh = policy.newFindings(rows.before, rows.after);
@@ -1393,6 +1432,19 @@ async function selfTestBrowser(eq) {
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'a fixed bar escapes the row around it');
     await cut(`<div class="row" style="${box}"><div style="transform:translateX(300px)">%</div></div>`);
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'text wholly outside the row is hidden, not cut');
+    const drawn = async (revoke, when) => {
+      await page.setContent(
+        `<main style="font-size:13px"><div class="app-panel"><span class="app-head">Keys <span class="app-panel__count">3</span></span><h3>Grid bot</h3><div><a href="#a">Rotate</a> <a href="#b" style="font-size:${revoke}">Revoke</a></div><p>9 Dec 2026</p><p>${when}</p></div></main>`,
+      );
+      const got = await page.evaluate(readDrawn, {});
+      return [got.headings, drawnFindings(got)];
+    };
+    eq(
+      await drawn('15px', '10/21/26, 11:58:02 AM'),
+      [['Keys'], { sizes: ['keys in one row: "Rotate" 13px, "Revoke" 15px'], dates: ['2 date styles on one page: 9 Dec and 12/9/26'] }],
+      'two key sizes in a row and two date styles are findings; a panel goes by its own heading, h2 or not, never an item in it',
+    );
+    eq(await drawn('13px', '21 Oct, 11:58'), [['Keys'], { sizes: [], dates: [] }], 'one key size and one date style find nothing');
     await cut(`<div inert data-look-gate-picture><div class="row" style="${box}">%</div></div>`);
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'the gallery picture of a page is not copy that is cut');
     await cut(`<div inert><div class="row" style="${box}">%</div></div>`);

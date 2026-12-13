@@ -22,6 +22,7 @@ import {
   type ApiKeyKind,
   type DeveloperRole,
 } from '@intafaced/contracts/api-keys';
+import { API_KEY_CAP_WORDS, apiKeyCapOf, apiKeyCapRefusal, liveKeyCount } from './api-key-cap.js';
 import type { KycTier, PayStepUpFactorProof } from './auth-service.js';
 import { bindApiKeyIpAllowlist } from './auth-service-ip.js';
 import { normalizeIp } from './api-key-ip.js';
@@ -230,14 +231,6 @@ export function toRecord(row: KeyRow): ApiKeyRecord {
   };
 }
 
-async function liveKeyCount(sql: Queryable, userId: string): Promise<number> {
-  const rows = await sql<Array<{ n: number }>>`
-    SELECT count(*)::int AS n FROM api_keys
-    WHERE user_id = ${userId} AND revoked = false AND (expires_at IS NULL OR expires_at > now())
-  `;
-  return rows[0]?.n ?? 0;
-}
-
 export type DeveloperKeysDeps = {
   sql: Sql;
   gate: ApiKeyFactorGate;
@@ -261,11 +254,6 @@ export function assertKeyBudgetSet(policy: RatePolicy | null, mode: 'live' | 'sa
   if (!keyBudgetSet(policy, mode)) {
     throw new DeveloperKeyError('No rate budget is set for this kind of key, so no key was made', 'identity.rate_limits_unset');
   }
-}
-
-async function capFor(deps: DeveloperKeysDeps, userId: string, sql: Queryable): Promise<number | null> {
-  if (!deps.capByTier) return null;
-  return deps.capByTier.get(await deps.kycTier(userId, sql)) ?? null;
 }
 
 async function replayOf(sql: Sql, userId: string, requestId: string, fingerprint: string): Promise<ApiKeyCreateOutput | null> {
@@ -328,12 +316,9 @@ async function assertAccountKeyAllowed(deps: DeveloperKeysDeps, userId: string, 
   }
 }
 
-async function assertUnderCap(deps: DeveloperKeysDeps, userId: string, sql: Queryable): Promise<void> {
-  const cap = await capFor(deps, userId, sql);
-  if (cap === null) throw new DeveloperKeyError('The number of API keys an account may hold is not set', 'identity.key_cap_unset');
-  if ((await liveKeyCount(sql, userId)) >= cap) {
-    throw new DeveloperKeyError('This account holds as many API keys as it may', 'identity.key_cap_reached');
-  }
+export async function assertUnderCap(deps: DeveloperKeysDeps, userId: string, sql: Queryable): Promise<void> {
+  const refusal = await apiKeyCapRefusal(deps, userId, sql);
+  if (refusal !== null) throw new DeveloperKeyError(API_KEY_CAP_WORDS[refusal], refusal);
 }
 
 async function assertApprovedLead(deps: DeveloperKeysDeps, userId: string): Promise<void> {
@@ -450,7 +435,7 @@ export async function listDeveloperKeys(deps: DeveloperKeysDeps, userId: string,
   `;
   return {
     keys: rows.map(toRecord),
-    cap: { limit: await capFor(deps, userId, deps.sql), live: await liveKeyCount(deps.sql, userId) },
+    cap: { limit: await apiKeyCapOf(deps, userId, deps.sql), live: await liveKeyCount(deps.sql, userId) },
   };
 }
 

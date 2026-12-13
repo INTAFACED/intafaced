@@ -384,30 +384,6 @@
   }
 }
 
-/* The tab bar, drawn on its own here: on a phone the live one floats at the foot of the screen */
-:root .vk-tabbar {
-  max-inline-size: 26rem;
-}
-:root .vk-tabbar .mobile-doors {
-  display: flex;
-  position: relative;
-  inset: auto;
-}
-:root .vk-tabbar .mobile-doors a {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.125rem;
-  text-decoration: none;
-}
-@media (max-width: 767px) {
-  :root .vk-tabbar {
-    display: none;
-  }
-}
-
 /* The chart */
 :root .vk-chart {
   max-inline-size: 44rem;

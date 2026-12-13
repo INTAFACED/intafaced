@@ -1,0 +1,237 @@
+/*
+ * The coin page (/coin/:asset) on the APP system (project-state design/new-look/app-2026-12-11/system/app/coin.html: its
+ * "coin page" rules, .coinhead and .coinkeys). The page is drawn from the parts in packages/ui/src/app; this file only
+ * places them: the coin's head in the hero, the hero's areas (price, ranges, keys, the day's figures, the chart), the
+ * chart's axes, and the order of the panels on a phone. Every size, colour and duration is an --app- token; a raw number
+ * here is a layout fact.
+ */
+
+/* ── the coin's head: its mark, name and market, at the top of the hero ── */
+.coin-head {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+}
+.coin-head .app-coin {
+  inline-size: var(--app-mark-l);
+  block-size: var(--app-mark-l);
+}
+.coin-head__words {
+  display: grid;
+  min-inline-size: 0;
+}
+.coin-head__name {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.coin-head__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+/* the h1's "price": said, not shown (the head shows the name; the page's title is "Bitcoin price") */
+.coin-said {
+  position: absolute;
+  inline-size: var(--app-hairline);
+  block-size: var(--app-hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── the hero: the price, then on a phone the day's figures, the chart, the ranges and the keys ── */
+.coin-hero .app-hero__cur {
+  font-size: var(--app-t-head);
+}
+.coin-ranges,
+.coin-day {
+  display: contents;
+}
+/* a longer language's label wraps under its figure's column instead of pushing the strip past the screen */
+.coin-day .app-figs dt {
+  white-space: normal;
+}
+.coin-quote {
+  min-inline-size: 0;
+}
+.coin-quote .app-field {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
+.coin-keys {
+  order: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) 0 var(--app-sp-1);
+}
+.coin-hero .app-balance__change [data-arrow] {
+  margin-inline-end: var(--app-sp-1);
+}
+.coin-wait {
+  order: 3;
+  display: grid;
+  align-content: center;
+  min-block-size: var(--app-chart-h);
+}
+.coin-chart__host {
+  position: relative;
+}
+.coin-arrow {
+  display: inline-block;
+  vertical-align: middle;
+  fill: currentColor;
+  stroke: none;
+}
+.coin-axis {
+  position: absolute;
+  inset-inline-end: var(--app-pad);
+  inset-block: 0;
+  display: grid;
+  align-content: space-between;
+  padding-block: var(--app-sp-1);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+  text-align: end;
+  pointer-events: none;
+}
+.coin-xaxis {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--app-sp-2) var(--app-pad) 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+
+/* ── the details sheet: a term's answer opens under its line ── */
+.coin-details .app-lines > div {
+  flex-wrap: wrap;
+}
+.coin-details .app-lines dt {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+}
+.coin-details dt .app-key {
+  inline-size: var(--app-mark-s);
+  block-size: var(--app-mark-s);
+  padding: 0;
+  color: var(--app-text-2);
+}
+.coin-tip {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
+  padding-block-end: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.coin-details dd a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.coin-contract {
+  font-family: var(--app-font-mono);
+  overflow-wrap: anywhere;
+}
+.coin-repeat {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding-block-start: var(--app-sp-3);
+}
+
+/* ── words in a panel ── */
+.coin-words p {
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-pad);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-2);
+}
+.coin-words p + p {
+  margin-block-start: calc(var(--app-pad) * -1 + var(--app-sp-3));
+}
+.coin-more {
+  padding: 0 var(--app-pad) var(--app-pad);
+}
+
+/* a phone: one column in the drawing's order (the hero, your position, about, your activity, also moving) */
+@media (max-width: 1023.98px) {
+  .coin-yours {
+    order: 2;
+  }
+  .coin-about {
+    order: 3;
+  }
+  .coin-activity {
+    order: 4;
+  }
+  .coin-movers {
+    order: 5;
+  }
+}
+
+/* a laptop: the price beside its ranges, then the keys, the day's figures and the chart */
+@media (min-width: 1024px) {
+  /* the side column runs beside the hero and the activity under it, so a tall side never opens a gap above the activity */
+  .coin-side {
+    grid-row: span 2;
+  }
+  .coin-hero.app-heropanel {
+    grid-template-areas: 'bal chips' 'keys keys' 'figs figs' 'chart chart';
+  }
+  .coin-hero .coin-keys {
+    grid-area: keys;
+    padding: 0 var(--app-pad) var(--app-sp-3);
+  }
+  .coin-hero .coin-wait {
+    grid-area: chart;
+  }
+  .coin-hero > [data-kind],
+  .coin-hero > .coin-more {
+    grid-column: 1 / -1;
+  }
+  .coin-hero .app-chart {
+    margin-inline-end: 0;
+  }
+  .coin-hero .coin-chart--axis .app-chart {
+    margin-inline-end: calc(var(--app-sp-7) + var(--app-sp-6));
+  }
+  .coin-wait {
+    min-block-size: var(--app-chart-h-l);
+  }
+}
+
+/* the rest of About's words, in the details sheet: the sheet's own sides */
+.coin-words--sheet p {
+  padding-inline: 0;
+}
+
+/* About's heading is the way to the coin's details: it reads as the drawn heading, and a press opens the sheet */
+.coin-about .app-head .app-key {
+  display: inline;
+  block-size: auto;
+  min-block-size: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  background: transparent;
+}
+.coin-about .app-head .app-key:hover {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* your position's figures: a long result wraps under itself instead of running into the next column */
+.coin-yours .app-figs dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

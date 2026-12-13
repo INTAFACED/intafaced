@@ -80,7 +80,6 @@ function accountServer(initial?: { version: number; value: UiViewValue }) {
 
 function device(start: Partial<Preferences> = {}) {
   let copy = {
-    layoutMode: 'pro',
     hideBalances: false,
     displayCurrency: 'USD',
     theme: 'dark',

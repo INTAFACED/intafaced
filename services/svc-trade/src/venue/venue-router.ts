@@ -186,6 +186,7 @@ export class UserVenueRouter {
       positionModes?: readonly VenuePositionMode[];
       positionMoves?: boolean;
       marginAsset?: string;
+      subAccountAssets?: readonly string[] | null;
       withdrawalChainId?: number | null;
     }[]
   > {
@@ -203,6 +204,7 @@ export class UserVenueRouter {
           positionModes: positionModesOf(v.venue),
           positionMoves: v.venue.positionMoves === true,
           marginAsset: subAccountTransferAssetOf(v.venue, 'USDC'),
+          subAccountAssets: v.venue.subAccountTransferAssets ? Object.values(v.venue.subAccountTransferAssets) : null,
           withdrawalChainId: withdrawalChainOf(v.venue),
         });
       } catch (err) {

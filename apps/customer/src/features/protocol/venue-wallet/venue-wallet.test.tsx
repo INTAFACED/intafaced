@@ -19,6 +19,7 @@ import {
   withDomainTypes,
   withdrawalAfter,
 } from './venue-account-api';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import { venueWalletCopy } from './venue-wallet-copy';
 import { createVenueWalletApi } from './venue-wallet-api';
 import type { ApiClient } from '../../../shared/api';
@@ -286,7 +287,7 @@ describe('the asset the room moves is the venue’s own (#13164)', () => {
     async () =>
       down === '/venue/account-summary'
         ? { ok: false, reason: 'unreachable', message: 'down' }
-        : { ok: true, data: answers['/venue/account-summary'] as { value: { asset: string } } };
+        : { ok: true, data: answers['/venue/account-summary'] as { value: { asset: VenueWithdrawalAsset } } };
 
   it('the figure is the free balance of the asset the venue withdraws, never spot USDC', async () => {
     expect(await readVenueFigure(createVenueAccountApi(client()), summaryOf(), '0xabc')).toEqual({

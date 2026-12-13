@@ -361,7 +361,7 @@ function OnChainControls({
   followed.current = pending?.hash;
   async function follow(hash: string) {
     const stopped = () => !shown.current || followed.current !== hash;
-    const mined = await waitMined((receipt) => wallet.read('eth_getTransactionReceipt', [receipt]), hash, FOLLOW_MS, stopped);
+    const mined = await waitMined(wallet.receipt, hash, FOLLOW_MS, stopped);
     if (stopped()) return;
     if (mined.status !== 'success') {
       setPending(null);

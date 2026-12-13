@@ -330,6 +330,9 @@ export function CopyRoom({ path }: { path: string }) {
             />
           )}
           {follows.status === 'ready' && follows.failure ? <RefusalNote failure={follows.failure} retry={follows.reload} /> : null}
+          {pauses.status === 'error' ? (
+            <InfoNote>{t('We couldn’t check whether the platform has paused any copying. It is checked again on its own.')}</InfoNote>
+          ) : null}
           {pausedNotes.length > 0 ? (
             <InfoNote>
               {pausedNotes.map((note) => (

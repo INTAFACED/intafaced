@@ -18,6 +18,7 @@ import {
   type ConvertQuoteResult,
   type ConvertTradeWire,
 } from '../../convert/quote.js';
+import { riskPass } from '../../futures/overload.js';
 import { checkMaxOrderNotional, resolveAdmissionLimits } from '../../futures/pretrade-limits.js';
 import { convertSettleIdsFor } from '../../convert/ids.js';
 import { convertCustomerHoldKey, planConvertSettle, postConvertSettle, releaseStrandedHouseHold } from '../../convert/settle.js';
@@ -41,7 +42,13 @@ export async function standingConvertExecute(
   return svc.convertExecuteFor(userId, input, (businessId, payload) => {
     if (!svc.accountAdmission) throw new TradingControlError('authority.unavailable');
     if (typeof svc.accountAdmission.admitStanding !== 'function') throw new TradingControlError('authority.unavailable');
-    return svc.accountAdmission.admitStanding(userId, instructionId, businessId, payload);
+    return svc.accountAdmission.admitStanding(
+      userId,
+      instructionId,
+      riskPass('order.place', 'not_an_order_on_our_book'),
+      businessId,
+      payload,
+    );
   });
 }
 
@@ -52,7 +59,7 @@ export async function convertExecute(
 ): Promise<ConvertTradeWire> {
   requireScope(principal, 'trade:write');
   return svc.convertExecuteFor(principal.userId, input, (businessId, payload) =>
-    svc.admitAccountOperation(principal, 'order.place', businessId, payload),
+    svc.admitAccountOperation(principal, riskPass('order.place', 'not_an_order_on_our_book'), businessId, payload),
   );
 }
 

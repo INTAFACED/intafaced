@@ -97,12 +97,12 @@ const watch = (page) => {
 const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('layout c: docked panel with header bar, 13.75rem rail beside the room, current link marked, ?look=a and ?look=b draw c', async ({
+test('layout c on the settings pages: docked panel with header bar, 13.75rem rail beside the room, current link marked, ?look=a and ?look=b draw c', async ({
   page,
 }) => {
   const errors = watch(page);
   await mock(page);
-  await open(page, '/uc/account');
+  await open(page, '/uc/safe');
   const frame = page.getByTestId('acct');
   expect(await frame.getAttribute('data-layout')).toBe(null);
   const unit = await rem(page);
@@ -133,16 +133,23 @@ test('layout c: docked panel with header bar, 13.75rem rail beside the room, cur
     '/verification',
     '/view',
   ]);
-  await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Account');
-  await links.nth(1).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Security');
   await links.nth(4).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
-  await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Display');
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(page.getByTestId('acct-nav'), 'a page in the app system has no settings frame, project-state decision PR #4818').toHaveCount(
+    0,
+  );
   expect(await noOverflow(page)).toBe(true);
+  await open(page, '/uc/safe');
+  await links.nth(0).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
+  await expect(page.getByTestId('acct-nav').getByRole('link', { name: 'Trading permissions', exact: true })).toHaveAttribute(
+    'href',
+    '/uc/trading-permissions',
+  );
   for (const variant of ['a', 'b']) {
-    await open(page, `/uc/account?look=${variant}`);
+    await open(page, `/uc/safe?look=${variant}`);
     expect(await frame.getAttribute('data-layout')).toBe(null);
     expect(Math.round((await rail.boundingBox()).width)).toBe(Math.round(13.75 * unit));
     expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
@@ -154,7 +161,7 @@ test('layout c: docked panel with header bar, 13.75rem rail beside the room, cur
     ]);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await open(page, '/uc/account?look=a');
+  await open(page, '/uc/safe?look=a');
   await expect(title).toBeVisible();
   const [phoneTitle, phoneRail, phoneBody] = [await title.boundingBox(), await rail.boundingBox(), await body.boundingBox()];
   expect(phoneRail.y).toBeGreaterThanOrEqual(phoneTitle.y + phoneTitle.height - 1);
@@ -188,9 +195,8 @@ test('account: ID in mono with Copy, rank card, the blocked subaccount cards sho
   await expect(page.getByTestId('rank-perks')).not.toContainText(/Card level|Copy follower cap|Lobby host|OTC access|Launchpad|P2P limit/);
   await expect(page.getByTestId('subaccounts__list')).toContainText('No strategy subaccounts yet');
   await expect(page.getByTestId('subaccounts__create')).toBeVisible();
-  expect(
-    await page.locator('[data-testid="acct-body"] a[href="/uc/safe"], [data-testid="acct-body"] a[href="/verification"]').count(),
-  ).toBe(0);
+  for (const href of ['/uc/safe/api-keys', '/uc/trading-permissions', '/verification', '/uc/safe/post-quantum'])
+    await expect(page.getByTestId('acct').locator(`a[href="${href}"]`)).toHaveCount(1);
   expect(await pageWords(page)).not.toMatch(forbidden);
   await shootBoth(page, 'account-loaded');
   expect(errors).toEqual([]);
@@ -214,6 +220,64 @@ test('account: loading, error and empty states sit inside their cards', async ({
   await expect(failed.locator('section[aria-label="Account ID"]')).toContainText('Account ID');
   await shootBoth(failed, 'account-error');
   expect(errors).toEqual([]);
+});
+
+const appRow = (page) =>
+  page.evaluate(() => {
+    const scope = document.querySelector('[data-testid="acct"] [data-system="app"]');
+    const probe = document.createElement('div');
+    probe.style.blockSize = 'var(--app-row-1)';
+    scope.append(probe);
+    const one = probe.getBoundingClientRect().height;
+    probe.remove();
+    return one;
+  });
+
+test('account hub (#15061): the app system draws the room, its doors are one-line rows, Security says what it holds', async ({ page }) => {
+  const errors = watch(page);
+  await mock(page);
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await open(page, '/uc/account');
+    const hub = page.getByTestId('acct');
+    await expect(hub.locator('[data-system="app"]')).toHaveCount(1);
+    await expect(hub.getByTestId('acct-body')).toHaveCount(0);
+    const security = hub.getByRole('region', { name: 'Security', exact: true });
+    await expect(security.getByRole('link', { name: /^Passkey/ })).toHaveAttribute('href', '/uc/safe#security-passkeys');
+    await expect(security.getByRole('link', { name: /^Passkey/ })).toContainText('On');
+    await expect(security.getByRole('link', { name: /^Devices/ })).toContainText('signed in');
+    await expect(hub.getByTestId('acct-nav').getByRole('link', { name: /^API keys/ })).toHaveAttribute('href', '/uc/safe/api-keys');
+    const one = await appRow(page);
+    expect(one).toBeGreaterThanOrEqual(52);
+    const heights = await security
+      .locator('a.app-row')
+      .evaluateAll((rows) =>
+        rows.filter((row) => row.getClientRects().length).map((row) => Math.round(row.getBoundingClientRect().height)),
+      );
+    expect(heights.length).toBeGreaterThan(3);
+    for (const height of heights) expect(height).toBe(Math.round(one));
+    const phone = size.width < 1024;
+    await expect(hub.getByRole('region', { name: 'App', exact: true })).toBeVisible({ visible: phone });
+    await expect(hub.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible({ visible: phone });
+    await expect(hub.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible({ visible: !phone });
+    expect(await noOverflow(page)).toBe(true);
+    await snap(page, `account-hub-${size.width}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(errors).toEqual([]);
+});
+
+test('account hub: a failed security read shows one designed refusal in its panel, never text over text', async ({ page }) => {
+  await mock(page, { 'webauthn.list': 'refuse', listSessions: 'refuse' });
+  await open(page, '/uc/account');
+  const security = page.getByTestId('acct').getByRole('region', { name: 'Security', exact: true });
+  await expect(security.getByRole('alert')).toHaveCount(1);
+  await expect(security.getByRole('alert')).toContainText('Couldn’t read your security settings');
+  await expect(security.getByRole('link', { name: /^Passkey/ })).not.toContainText('On');
+  await snap(page, 'account-hub-security-failed');
 });
 
 test('security: passkeys visible, sessions with Sign out, Sign out everywhere, no empty two-factor status line', async ({ page }) => {
@@ -284,23 +348,28 @@ for (const [tier, tag, status] of [
   ['basic', 'Basic', 'filled'],
   ['full', 'Full', 'filled'],
 ]) {
-  test(`verification: level "${tag}" as a big figure, then the request form, in plain words`, async ({ page }) => {
+  test(`verification: level "${tag}" as a big figure, then the request form one tap away, in plain words`, async ({ page }) => {
     const errors = watch(page);
     await mock(page, { 'kyc.status': () => kyc(tier, tier === 'none' ? [] : [kycRecord()]) });
     await open(page, '/verification');
     const level = page.getByTestId('verification__level-tag');
     await expect(level).toHaveText(tag);
     await expect(level).toHaveAttribute('data-status', status);
+    const bank = page.getByRole('region', { name: 'Verification for the bank', exact: true });
+    const ladder = page.getByRole('region', { name: 'What each level unlocks', exact: true });
     const sizeOf = (locator) => locator.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
-    expect(await sizeOf(level)).toBeGreaterThan(await sizeOf(page.getByTestId('verification__request')));
-    const box = (selector) => page.locator(selector).boundingBox();
-    const [tierBox, formBox, recordsBox] = [
-      await box('[data-testid="verification__tier"]'),
-      await box('[data-testid="verification__request"]'),
-      await box('[data-testid="verification__records"]'),
+    expect(await sizeOf(level)).toBeGreaterThan(await sizeOf(bank.locator('.app-pline').first()));
+    const [bankBox, capsBox, ladderBox] = [
+      await bank.boundingBox(),
+      await page.getByRole('region', { name: 'Capabilities', exact: true }).boundingBox(),
+      await ladder.boundingBox(),
     ];
-    expect(Math.round(tierBox.y)).toBeLessThan(Math.round(formBox.y));
-    expect(Math.round(recordsBox.x)).toBeGreaterThanOrEqual(Math.round(formBox.x + formBox.width));
+    expect(Math.round(bankBox.y)).toBeLessThan(Math.round(capsBox.y));
+    expect(Math.round(ladderBox.x)).toBeGreaterThanOrEqual(Math.round(bankBox.x + bankBox.width));
+    await page
+      .getByRole('region', { name: 'Your documents', exact: true })
+      .getByRole('button', { name: /^What we keep/ })
+      .click();
     await expect(page.getByTestId('verification__request')).toContainText(
       'Sending this asks for a review. It doesn’t change your level unless it’s approved.',
     );
@@ -352,28 +421,36 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(size);
-    await open(page, '/verification');
-    await expect(page.getByTestId('verification__level-tag')).toHaveText('Basic');
+    await open(page, '/uc/safe');
+    await expect(page.getByRole('region', { name: 'Passkeys', exact: true })).toBeVisible();
     const look = await deskLook(page);
     expect(look.frameEdge).toBe('rgba(0, 0, 0, 0)');
     expect(look.frameFill).toBe(look.panelFill);
     expect(look.openBars).toEqual(['0px', '0px']);
     expect(look.openFill).not.toBe('rgba(0, 0, 0, 0)');
-    expect(look.surfaces).toBeGreaterThan(0);
     expect(look.rimmed).toBe(0);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, '/verification');
+  await page
+    .getByRole('region', { name: 'Your documents', exact: true })
+    .getByRole('button', { name: /^What we keep/ })
+    .click();
   await page.getByTestId('verification__request').getByLabel('Country code').fill('DE');
   await page.getByRole('button', { name: 'Review request' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Review your request');
+  const dialog = page.getByRole('dialog', { name: 'Review your request' });
+  await expect(dialog).toContainText('Submit this request');
   const dialogLook = await dialog.evaluate((node) => {
     const css = getComputedStyle(node);
-    const title = getComputedStyle(node.querySelector('.lt-sheet-title'));
-    return { edge: css.borderTopColor, title: [Math.round(parseFloat(title.fontSize)), title.fontWeight] };
+    return {
+      edge: css.borderTopStyle === 'none' || parseFloat(css.borderTopWidth) === 0 ? 'rgba(0, 0, 0, 0)' : css.borderTopColor,
+      sheet: node.classList.contains('app-sheet'),
+    };
   });
+  expect(dialogLook.sheet).toBe(true);
   expect(dialogLook.edge).toBe('rgba(0, 0, 0, 0)');
-  expect(dialogLook.title).toEqual([13, '700']);
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await expect(dialog.locator('.app-head').first()).toHaveText('Review your request');
   await snap(page, 'verification-review-1440x900');
   expect(errors).toEqual([]);
 });
@@ -381,6 +458,10 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
 test('verification: empty and error states', async ({ page }) => {
   await mock(page, { 'kyc.status': () => kyc('none', []) });
   await open(page, '/verification');
+  await page
+    .getByRole('region', { name: 'Your documents', exact: true })
+    .getByRole('button', { name: /^What we keep/ })
+    .click();
   await expect(page.getByTestId('verification__records')).toContainText('No requests yet');
   await shootBoth(page, 'verification-empty');
   const failed = await page.context().newPage();
@@ -399,35 +480,49 @@ test('verification: loading state', async ({ page }) => {
   await expect(page.getByTestId('verification__level-tag')).toHaveText('Basic');
 });
 
-test('display: dark only, the general choices save to this device, no internal words', async ({ page }) => {
+test('settings: the drawn screen, dark only, each choice saves to this device, no internal words', async ({ page }) => {
   const errors = watch(page);
   await mock(page);
   await open(page, '/view');
-  const body = page.getByTestId('acct-body');
-  await expect(body.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
-  await expect(body.getByLabel('Theme')).toHaveCount(0);
-  await expect(body).not.toContainText('Light');
-  await expect(body).not.toContainText('Match device');
-  await expect(body).not.toContainText(/Chart on phone|Daily chart|working orders|old fills|confirm before|Favorites view/i);
+  const body = page.getByTestId('acct');
+  await expect(body.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  const theme = body.getByRole('group', { name: 'Theme', exact: true });
+  await expect(theme.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+  for (const name of ['Light', 'Match device']) await expect(theme.getByRole('button', { name })).toBeDisabled();
+  await expect(body.getByText('Favorites view')).toHaveCount(0);
   expect(await body.getByRole('combobox', { name: 'Language', exact: true }).locator('option').count()).toBeLessThanOrEqual(4);
   const language = body.getByRole('combobox', { name: 'Language', exact: true });
   const upColour = body.getByRole('combobox', { name: 'Up colour', exact: true });
-  const mode = body.getByRole('group', { name: 'Default view', exact: true });
   const hide = body.getByRole('checkbox', { name: 'Hide balance values', exact: true });
   const currency = body.getByRole('combobox', { name: 'Display currency', exact: true });
   const zone = body.getByRole('combobox', { name: 'Time zone', exact: true });
-  for (const control of [language, upColour, mode, hide, currency, zone]) await expect(control).toBeVisible();
+  for (const control of [language, upColour, hide, currency, zone]) await expect(control).toBeVisible();
+  await expect(body.getByRole('group', { name: 'Default view', exact: true })).toHaveCount(0);
   await upColour.selectOption('red');
-  await mode.getByRole('button', { name: 'Pro', exact: true }).click();
   await hide.check();
   await zone.selectOption('UTC+8');
+  await body.getByRole('group', { name: 'Chart on phone', exact: true }).getByRole('button', { name: 'Bottom' }).click();
+  await body.getByRole('checkbox', { name: 'Show old fills', exact: true }).check();
   const saved = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
-  expect(saved).toMatchObject({ upColor: 'red', layoutMode: 'pro', hideBalances: true, timeZone: 'UTC+8', theme: 'dark' });
+  expect(saved).toMatchObject({
+    upColor: 'red',
+    hideBalances: true,
+    timeZone: 'UTC+8',
+    phoneChart: 'bottom',
+    showFills: true,
+    theme: 'dark',
+  });
   expect(await body.innerText()).not.toMatch(forbidden);
+  await body.getByTestId('view-quick-sizes-row').click();
+  await page.getByRole('dialog', { name: 'Quick sizes' }).getByLabel('Quick sizes').fill('0.1, 0.5');
+  await page.getByRole('button', { name: 'Save quick sizes' }).click();
+  await expect(page.getByText('Quick sizes saved.')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Quick sizes' }).getByRole('button', { name: 'Close' }).click();
+  await expect(body.getByTestId('view-quick-sizes-row')).toContainText('0.1 · 0.5');
   await shootBoth(page, 'display-loaded');
   await body.getByRole('button', { name: 'Restore defaults' }).click();
   const restored = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
-  expect(restored).toMatchObject({ upColor: 'green', layoutMode: 'simple', hideBalances: false, theme: 'dark' });
+  expect(restored).toMatchObject({ upColor: 'green', hideBalances: false, phoneChart: 'top', showFills: false, theme: 'dark' });
   expect(errors).toEqual([]);
 });
 

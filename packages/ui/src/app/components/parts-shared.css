@@ -47,6 +47,10 @@
 .app-stack {
   display: contents;
 }
+/* a stack's parts are the grid's items on a phone: none may widen the one column past the screen */
+.app-stack > * {
+  min-inline-size: 0;
+}
 .app-bleed {
   margin-inline: calc(var(--app-margin-phone) * -1);
 }
@@ -151,13 +155,16 @@ button.app-door:hover {
   place-items: center;
   background: var(--app-e2);
   color: var(--app-text-1);
+  overflow: hidden;
+}
+.app-coin:not(:has(svg)) {
   box-shadow: var(--app-hair-inset-rim);
 }
+.app-coin > span,
 .app-coin svg {
-  inline-size: var(--app-ic-s);
-  block-size: var(--app-ic-s);
-  fill: currentColor;
-  stroke: none;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
 }
 
 /* ── a status word at a row's end; the chosen row ── */
@@ -220,10 +227,6 @@ button.app-door:hover {
 .app-table__mk .app-avatar {
   inline-size: var(--app-mark-s);
   block-size: var(--app-mark-s);
-}
-.app-table__mk .app-coin svg {
-  inline-size: var(--app-ic-xs);
-  block-size: var(--app-ic-xs);
 }
 .app-table__mk .app-row__lead {
   inline-size: var(--app-mark-s);
@@ -320,6 +323,7 @@ button.app-door:hover {
   background: var(--app-e0);
   box-shadow: var(--app-e-sunk);
   outline: none;
+  font-family: inherit;
   font-size: var(--app-t-body);
   line-height: var(--app-lh-body);
   color: var(--app-text-1);
@@ -475,6 +479,39 @@ select.app-field__in {
   line-height: var(--app-lh-body);
   cursor: pointer;
 }
+.app-choice {
+  position: relative;
+}
+.app-choice__in {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  z-index: 2;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+}
+.app-choice__in:checked + .app-tick {
+  background: var(--app-text-1);
+  box-shadow: none;
+}
+.app-choice__in:checked + .app-tick svg {
+  opacity: 1;
+}
+.app-choice__in:focus-visible + .app-tick {
+  outline: var(--app-focus-ring);
+  outline-offset: var(--app-focus-gap);
+}
+.app-choice__in:disabled {
+  cursor: default;
+}
+.app-choice__in:disabled ~ * {
+  cursor: default;
+  opacity: 0.5;
+}
+.app-tick--round {
+  border-radius: var(--app-r-round);
+}
 
 /* ── a checklist or step mark: done is filled white, to do a grey ring ── */
 .app-mark {
@@ -528,7 +565,9 @@ select.app-field__in {
     background var(--app-m-tab) var(--app-ease),
     color var(--app-m-tab) var(--app-ease);
 }
-.app-seg a[aria-selected='true'] {
+.app-seg a[aria-selected='true'],
+.app-seg a[aria-current='page'],
+.app-seg button[aria-pressed='true'] {
   background: var(--app-e2);
   color: var(--app-text-1);
   box-shadow: var(--app-e2-depth);
@@ -948,6 +987,14 @@ select.app-field__in {
   }
   .app-chips--scroll .app-chip {
     min-inline-size: var(--app-hit);
+  }
+  /* a table's start column wraps its name under its mark, so the table fits a phone */
+  .app-table td.app-table__l {
+    white-space: normal;
+  }
+  .app-table td.app-table__l .app-table__mk {
+    flex-wrap: wrap;
+    row-gap: 0;
   }
 }
 

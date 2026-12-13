@@ -9,6 +9,7 @@ vi.mock('../features/session/session', async (original) => {
   return { ...real, useSession: () => ({ session: null, restoring: false, api }) as never, useApi: () => api as never };
 });
 
+import { barSlot } from '../shared/bar-slots';
 import { TopBar } from './TopBar';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,37 +20,50 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  act(() => root.render(<TopBar door="Trade" path="/trade" onSignOut={() => undefined} />));
+  act(() =>
+    root.render(
+      <>
+        <TopBar path="/trade/futures" onSignOut={() => undefined} />
+        <header>
+          <span ref={barSlot.links} />
+          <span ref={barSlot.notices} />
+          <span ref={barSlot.account} />
+        </header>
+      </>,
+    ),
+  );
 });
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
 });
 
-const tradeItem = () => {
-  const tab = [...host.querySelectorAll<HTMLAnchorElement>('[data-testid="tb-tab"]')].find((a) => a.getAttribute('href') === '/trade');
-  if (!tab) throw new Error('no Trade tab in the top bar');
-  return tab.closest<HTMLLIElement>('[data-testid="tb-item"]')!;
+const logoKey = () => {
+  const key = host.querySelector<HTMLButtonElement>('button[aria-label="Main navigation"]');
+  if (!key) throw new Error("no logo menu key in the desk's bar");
+  return key;
 };
-const menu = () => host.querySelector('[data-testid="tb-menu"]');
+const menu = () => host.querySelector('nav[aria-label="Main navigation"]');
 const pointerMove = (target: Element, pointerType: string) =>
   act(() => {
     target.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType }));
   });
 
-it('a newly drawn Trade tab under a pointer that has not moved keeps its menu closed', () => {
-  const item = tradeItem();
+it("a newly drawn logo key of the desk's bar under a pointer that has not moved keeps its menu closed", () => {
+  const key = logoKey();
   act(() => {
-    item.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: null }));
+    key.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: null }));
   });
   expect(menu()).toBeNull();
 });
 
-it('the pointer moving over the Trade tab opens its menu, a touch does not', () => {
-  const item = tradeItem();
-  pointerMove(item, 'touch');
+it('the pointer moving over the logo key, by mouse or touch, opens nothing; a press opens its menu', () => {
+  const key = logoKey();
+  pointerMove(key, 'touch');
   expect(menu()).toBeNull();
-  pointerMove(item, 'mouse');
+  pointerMove(key, 'mouse');
+  expect(menu()).toBeNull();
+  act(() => key.click());
   expect(menu()).not.toBeNull();
-  expect(item.querySelector('a[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true');
+  expect(key.getAttribute('aria-expanded')).toBe('true');
 });

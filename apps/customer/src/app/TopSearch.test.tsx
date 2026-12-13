@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Storage } from 'happy-dom';
 import { SessionProvider } from '../features/session/session';
-import { TopSearch } from './TopSearch';
+import { TopSearch, useHeldSearch } from './TopSearch';
+import { Shell } from './Shell';
 import { setDefaultPoller } from '../data/poll';
 
 let host: HTMLDivElement, root: Root;
@@ -13,8 +14,22 @@ let helpCap: number | null = null;
 
 const input = () => host.querySelector<HTMLInputElement>('input[name="global-search"]')!;
 const panel = () => host.querySelector('.tb-search-panel');
+const rowNames = () => Array.from(host.querySelectorAll('[role="option"] .app-row__name')).map((name) => name.textContent);
 const rowTexts = () => Array.from(host.querySelectorAll('[role="option"]')).map((row) => row.textContent);
+async function openBox() {
+  if (!host.querySelector('input[name="global-search"]'))
+    await act(async () => host.querySelector<HTMLButtonElement>('button.tb-search')!.click());
+  await vi.waitFor(
+    async () => {
+      await act(async () => undefined);
+      expect(host.querySelector('input[name="global-search"]')).not.toBeNull();
+    },
+    { timeout: 10_000 },
+  );
+  await act(async () => input().focus());
+}
 async function type(value: string) {
+  await openBox();
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
     input().dispatchEvent(new Event('input', { bubbles: true }));
@@ -28,9 +43,16 @@ const venueDoorOff = () =>
     status: 422,
   });
 
+function Search({ helpCap }: { helpCap?: number | null }) {
+  return <TopSearch held={useHeldSearch()} helpCap={helpCap} />;
+}
 async function mount(helpCap?: number | null) {
   await act(async () => {
-    root.render(<SessionProvider>{helpCap === undefined ? <TopSearch /> : <TopSearch helpCap={helpCap} />}</SessionProvider>);
+    root.render(
+      <SessionProvider>
+        <Search helpCap={helpCap} />
+      </SessionProvider>,
+    );
   });
 }
 
@@ -64,6 +86,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   setDefaultPoller(null);
 });
 
@@ -81,7 +104,7 @@ describe('header search: where a page lives and the Help group', () => {
     await mount(3);
     await type('zzqx nothing here');
     await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
-    expect(rowTexts()).toEqual(['Sign-in and account access', 'Open Help']);
+    expect(rowNames()).toEqual(['Sign-in and account access', 'Open Help']);
     expect(host.textContent).not.toContain('No results for');
   });
 
@@ -105,7 +128,7 @@ describe('header search: where a page lives and the Help group', () => {
     expect(host.textContent).toContain('No results for "zzqx nothing here"');
     await press('Enter', input());
     expect(window.location.pathname).toBe('/support');
-    await act(async () => input().focus());
+    await openBox();
     await type('zzqx nothing');
     await type('zzqx nothing here');
     expect(panel()).not.toBeNull();
@@ -176,6 +199,45 @@ describe('header search: where a page lives and the Help group', () => {
   });
 });
 
+describe('header search: the window crosses from the laptop bar to the phone bar (intafaced issue 15369)', () => {
+  // Catches: the laptop bar and the phone bar each holding their own search, so a tablet turned mid-search loses the typed words and results; types, lint and the one-bar tests above all pass.
+  it('keeps the words, the open results and the focus when the other bar draws the box, so a row can still be pressed', async () => {
+    const wide = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', (query: string) =>
+      query === '(min-width: 1024px)' ? wide : Object.assign(new EventTarget(), { matches: false }),
+    );
+    const cross = (matches: boolean) =>
+      act(async () => {
+        wide.matches = matches;
+        wide.dispatchEvent(new Event('change'));
+      });
+    await act(async () =>
+      root.render(
+        <SessionProvider>
+          <Shell path="/home">room</Shell>
+        </SessionProvider>,
+      ),
+    );
+    await openBox();
+    await type('convert');
+    const laptopBox = input();
+    for (const matches of [false, true]) {
+      await cross(matches);
+      expect(input().closest('header')?.className).toBe(matches ? 'app-topbar-l' : 'app-topbar-p');
+      expect(input().value).toBe('convert');
+      expect(document.activeElement).toBe(input());
+      expect(rowTexts().some((text) => text?.includes('Trade > Convert'))).toBe(true);
+    }
+    expect(input(), 'the laptop bar drew a new box').not.toBe(laptopBox);
+    const row = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find((el) =>
+      el.textContent?.includes('Trade > Convert'),
+    )!;
+    await act(async () => row.click());
+    expect(window.location.pathname).toBe('/trade/convert');
+    expect(panel()).toBeNull();
+  });
+});
+
 describe('header search: the venue markets (intafaced issue 12318)', () => {
   const venueMarket = (symbol: string, kind: 'spot' | 'perpetual') => ({
     symbol,
@@ -209,9 +271,11 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     );
     await mount();
     await type('btc');
-    await vi.waitFor(() => expect(rowTexts()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
-    expect(rowTexts().map((text) => text?.trim())).toEqual(['BTCBitcoin', 'BTC-USDC', 'BTC-PERP', 'Open Help']);
-    const perp = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find((row) => row.textContent === 'BTC-PERP')!;
+    await vi.waitFor(() => expect(rowNames()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
+    expect(rowNames()).toEqual(['BTC-USDC', 'BTC-PERP', 'Trade BTC-USDC on the desk', 'Bitcoin', 'Open Help']);
+    const perp = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find(
+      (row) => row.querySelector('.app-row__name')?.textContent === 'BTC-PERP',
+    )!;
     await act(async () => perp.click());
     expect(window.location.pathname).toBe('/trade/futures/BTC-PERP');
   });

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode, type Ref } from 'react';
 import type {
   AcademyCourseOutline,
   AcademyMyCourse,
@@ -28,43 +28,44 @@ type Retry = () => void;
 
 const itemHref = (slug: string) => `/academy/${encodeURIComponent(slug)}`;
 
-export function LearnRoom({ signedIn }: { signedIn: boolean }) {
-  return signedIn ? <SignedInLearn /> : <LearnPage mine={null} />;
+export function LearnPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
+  const { userId } = useSession();
+  return userId ? <SignedInLearn key={userId} headingRef={headingRef} /> : <LearnPage key="visitor" mine={null} headingRef={headingRef} />;
 }
 
-function SignedInLearn() {
+function SignedInLearn({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const api = useApi();
   const { userId } = useSession();
   const mine = useResource((signal) => api.call(ACADEMY_MY_LEARNING, undefined, { signal }), `learn-my-learning:${userId}`);
-  return <LearnPage mine={mine.resource} retryMine={mine.reload} />;
+  return <LearnPage mine={mine.resource} retryMine={mine.reload} headingRef={headingRef} />;
 }
 
-function LearnPage({ mine, retryMine }: { mine: Resource<AcademyMyCourse[]> | null; retryMine?: Retry }) {
+function LearnPage({
+  mine,
+  retryMine,
+  headingRef,
+}: {
+  mine: Resource<AcademyMyCourse[]> | null;
+  retryMine?: Retry;
+  headingRef?: Ref<HTMLHeadingElement>;
+}) {
+  const { t } = learnCopy.useCopy();
+  const heading = useId();
   const api = useApi();
   const courses = useResource((signal) => api.call(ACADEMY_PUBLIC_COURSES, undefined, { signal }), 'learn-public-courses');
   const enrolled = mine?.status === 'ready' ? mine.data : [];
   return (
-    <div className="learn" data-learn="true">
-      <LearnHero />
+    <section id="learn" className="learn" aria-labelledby={heading} data-learn="true" data-testid="learn">
+      <h2 id={heading} className="app-head" ref={headingRef} tabIndex={-1}>
+        {t('headline')}
+      </h2>
+      <p className="app-label app-t2">{t('lead')}</p>
       {mine ? <YourCourses mine={mine} retry={retryMine} /> : null}
       <CourseList resource={courses.resource} retry={courses.reload}>
         {(card) => <CourseSection key={card.slug} card={card} enrolled={enrolled.find((row) => row.slug === card.slug)} />}
       </CourseList>
       <AcademyLinks />
-    </div>
-  );
-}
-
-function LearnHero() {
-  const { t } = learnCopy.useCopy();
-  return (
-    <header className="learn-hero">
-      <p className="learn-hero-strip">{t('eyebrow')}</p>
-      <div className="learn-hero-body">
-        <h1 className="learn-hero-title">{t('headline')}</h1>
-        <p className="learn-hero-lead">{t('lead')}</p>
-      </div>
-    </header>
+    </section>
   );
 }
 
@@ -153,9 +154,9 @@ function CourseSectionView({
   return (
     <section className="learn-section" aria-labelledby={headingId} data-learn-course={card.slug}>
       <div className="learn-head">
-        <h2 id={headingId} className="learn-head-title">
+        <h3 id={headingId} className="learn-head-title">
           {name}
-        </h2>
+        </h3>
         <p className="learn-head-lead" lang={ready?.summary ? 'und' : undefined}>
           {ready?.summary ?? lms.t('courseItems', { count: card.items, minutes: card.estimatedMinutes })}
         </p>
@@ -203,7 +204,7 @@ function CourseSectionView({
           <div className="learn-more">
             {more.length > 0 ? (
               <>
-                <h3 className="learn-more-title">{t('moreToLearn')}</h3>
+                <h4 className="learn-more-title">{t('moreToLearn')}</h4>
                 <ol className="learn-more-list">
                   {more.map((item) => {
                     const state = states?.get(item.slug);
@@ -248,9 +249,9 @@ function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>; retry
   return (
     <section className="learn-section" aria-labelledby="learn-your-courses" data-learn-mine="true">
       <div className="learn-head">
-        <h2 id="learn-your-courses" className="learn-head-title">
+        <h3 id="learn-your-courses" className="learn-head-title">
           {t('yourCourses')}
-        </h2>
+        </h3>
         <p className="learn-head-lead">{t('yourCoursesLead')}</p>
       </div>
       {mine.status === 'loading' ? (
@@ -308,9 +309,9 @@ function AcademyLinks() {
   return (
     <section className="learn-section" aria-labelledby="learn-academy" data-learn-academy="true">
       <div className="learn-head">
-        <h2 id="learn-academy" className="learn-head-title">
+        <h3 id="learn-academy" className="learn-head-title">
           {t('academyTitle')}
-        </h2>
+        </h3>
         <p className="learn-head-lead">{t('academyLead')}</p>
       </div>
       <div className="learn-more">

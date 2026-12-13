@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const en = {
   title: 'My rewards',
@@ -28,7 +28,10 @@ const en = {
   why_reclaiming: 'Being cancelled after a risk review ({reason}): it will not be paid.',
   why_cancelled: 'Cancelled after a risk review ({reason}): it will not be paid. You may appeal the decision.',
   why_withheld: 'Withheld while your account is not active ({reason}). When it is active again, claim again on the campaign page.',
-  more: 'The newest {count} rewards are listed; the totals count every reward.',
+  more: {
+    one: 'The newest {count} reward is listed; the totals count every reward.',
+    other: 'The newest {count} rewards are listed; the totals count every reward.',
+  },
   why_qualified: 'Qualified and waiting to be paid.',
   why_posting: 'Being paid now.',
   why_pending_funding: 'The reward pot cannot cover it at the moment; it is paid under the same reference once funded.',
@@ -80,7 +83,7 @@ const en = {
   txLink: 'Transaction {tx}',
 } as const;
 
-const es: { [K in keyof typeof en]: string } = {
+const es = {
   title: 'Mis recompensas',
   intro: 'Cada recompensa de campaña de tu cuenta, al día cada vez que abres esta página.',
   loading: 'Leyendo tus recompensas',
@@ -108,7 +111,10 @@ const es: { [K in keyof typeof en]: string } = {
   why_reclaiming: 'Cancelándose tras una revisión de riesgo ({reason}): no se pagará.',
   why_cancelled: 'Cancelada tras una revisión de riesgo ({reason}): no se pagará. Puedes apelar la decisión.',
   why_withheld: 'Retenida mientras tu cuenta no está activa ({reason}). Reclama de nuevo en la página de la campaña cuando esté activa.',
-  more: 'Se muestran las {count} recompensas más recientes; los totales cuentan todas.',
+  more: {
+    one: 'Se muestra {count} recompensa, la más reciente; los totales cuentan todas.',
+    other: 'Se muestran las {count} recompensas más recientes; los totales cuentan todas.',
+  },
   why_qualified: 'Cumple y está pendiente de pago.',
   why_posting: 'Se está pagando ahora.',
   why_pending_funding: 'El fondo de recompensas no la cubre en este momento; se paga con la misma referencia cuando se dote.',
@@ -158,9 +164,9 @@ const es: { [K in keyof typeof en]: string } = {
   spendOwedNote:
     'INTAFACED te adeuda esta recompensa y no está en tu monedero, así que no hay nada que gastar ni retirar. No se envió nada.',
   txLink: 'Transacción {tx}',
-};
+} satisfies Record<keyof typeof en, CopyMessage>;
 
-const fr: { [K in keyof typeof en]: string } = {
+const fr = {
   title: 'Mes récompenses',
   intro: 'Chaque récompense de campagne de votre compte, à jour à chaque ouverture de cette page.',
   loading: 'Lecture de vos récompenses',
@@ -189,7 +195,10 @@ const fr: { [K in keyof typeof en]: string } = {
   why_cancelled: 'Annulée après un examen des risques ({reason}) : elle ne sera pas versée. Vous pouvez faire appel de la décision.',
   why_withheld:
     'Retenue tant que votre compte n’est pas actif ({reason}). Réclamez à nouveau sur la page de la campagne une fois qu’il est actif.',
-  more: 'Les {count} récompenses les plus récentes sont listées ; les totaux comptent toutes les récompenses.',
+  more: {
+    one: '{count} récompense, la plus récente, est listée ; les totaux comptent toutes les récompenses.',
+    other: 'Les {count} récompenses les plus récentes sont listées ; les totaux comptent toutes les récompenses.',
+  },
   why_qualified: 'Éligible, en attente de paiement.',
   why_posting: 'Paiement en cours.',
   why_pending_funding:
@@ -241,6 +250,6 @@ const fr: { [K in keyof typeof en]: string } = {
   spendOwedNote:
     'Cette récompense vous est due par INTAFACED et n’est pas dans votre portefeuille : il n’y a rien à dépenser ni à retirer. Rien n’a été envoyé.',
   txLink: 'Transaction {tx}',
-};
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const rewardsHubCopy = defineCopy('account.rewards.hub', en, { es, fr });

@@ -7,6 +7,7 @@ import { navigate } from '../../app/location';
 import { agentBuilderCopy } from './agent-builder-copy';
 import { identityWordsKey } from './agent-room/IdentityPage';
 import { Failure, Panel, Read, TextArea } from './agent-room/parts';
+import { carriedWords, carryWords } from './agents-room/carried';
 import { type OwnAgentProposal } from '@intafaced/contracts/agents-own';
 import {
   AGENTS_OWN_ASSISTANT_STATE,
@@ -32,7 +33,7 @@ export function AssistantPanel() {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
   const state = useResource((signal) => api.call(AGENTS_OWN_ASSISTANT_STATE, undefined, { signal }), 'own-assistant');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(carriedWords);
   const [proposal, setProposal] = useState<OwnAgentProposal | null>(null);
   const [refused, setRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,8 +60,10 @@ export function AssistantPanel() {
       acceptKey: acceptKey.current,
     });
     setBusy(false);
-    if (res.ok) navigate(`/agents/${res.data.id}`, true);
-    else setRefused(res);
+    if (res.ok) {
+      carryWords('');
+      navigate(`/agents/${res.data.id}`, true);
+    } else setRefused(res);
   }
 
   return (

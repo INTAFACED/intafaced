@@ -50,6 +50,8 @@ import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccou
 import { FUTURES_PRICE_BAND_UNSET, parsePriceBand, perpetualFeeRates } from './futures/matched-order-plan.js';
 import { MATCHED_FILL_RETRY_BATCH } from './futures/matched-orders.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
+import { OwnAgentPlans } from './venue/own-agent-plans.js';
+import type { OwnAgentsDoor } from './venue/own-agents-router.js';
 import { identityApprovalBook } from './admin/identity-approval.js';
 import { LeadDesk, parseLeadMinVenueUsdc, parseLeadReapplyWait } from './copy/lead-applications.js';
 import { parseLeadDailyBuyCap, parseLeadPairHolding } from './copy/lead-trading.js';
@@ -106,6 +108,7 @@ import { bindCollar, withCollarPlace } from './spot/collar-place.js';
 import { bindCombo, withComboPlace } from './spot/combo-place.js';
 import { memoryOutcomeCatalogue, registerOutcomesRest } from './outcomes-rest.js';
 import { registerPositionPreviewRest } from './futures/position-preview-rest.js';
+import { riskPass } from './futures/overload.js';
 import { resolveAdmissionLimits } from './futures/pretrade-limits.js';
 import { registerGreeksWhatIfRest } from './greeks/what-if-rest.js';
 import { registerDeltaHedgeRest } from './greeks/delta-hedge-rest.js';
@@ -212,10 +215,9 @@ import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-sto
 import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
 import { resolveFundingMaxAbsRateForBoot } from './futures/funding-rate-bound.js';
 import { parseMmSeedTargets, startMmSeedJobs } from './mm/seed-jobs.js';
+import { seedOrdersOver } from './mm/seed-orders.js';
 import { presentMmSeedHealth } from './mm/seed-health.js';
 import { createMmMidSourceFromConfig, createVenueMmMidSource } from './mm/mid-source.js';
-import { HOUSE_MM_API_KEY_ID } from './spot/auth-attribution.js';
-import { HOUSE_MM_USER_UUID } from './spot/ids.js';
 import { parseCandleMarketIds, parseCandleTimeframes } from './spot/candles.js';
 import { startCandleJobs } from './spot/candle-jobs.js';
 import { SqlHistoryDatasets } from './spot/history-datasets.js';
@@ -605,14 +607,24 @@ registerSupportVenueLinks(app, {
   secret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
 });
-const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } =
-  wireVenueAgents({
-    sql,
-    userVenue,
-    stepUp,
-    outS2s,
-    agentConnectionStore,
-  });
+const {
+  agentAccountStore,
+  agentAccountValues,
+  agentAccounts,
+  agentOrders,
+  agentActivity,
+  agentDesk,
+  ownAgentTrading,
+  ownAgentRebalance,
+  ownAgentPlanStore,
+  ownAgentAllowances,
+} = wireVenueAgents({
+  sql,
+  userVenue,
+  stepUp,
+  outS2s,
+  agentConnectionStore,
+});
 const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const protectionFreeze = createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
@@ -845,7 +857,7 @@ const venueCopy =
         resultMeta: sqlFollowResultMeta(sql),
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         admitCopy: (principal, businessId, payload, parent) =>
-          trade.admitAccountOperation(principal, 'copy.mirror', businessId, payload, parent),
+          trade.admitAccountOperation(principal, riskPass('copy.mirror', 'not_an_order_on_our_book'), businessId, payload, parent),
       })
     : null;
 const onVenue = async (followId: string | undefined) =>
@@ -1005,7 +1017,8 @@ const grid = new GridService({
   depth: (marketId) => matching.depth(marketId, 1),
   freeBalance: async (userId, asset) => freeSpotBalance(await ledger.balances('user', userId), asset),
   copyUnusedReserves: (userId, asset) => copyStore.sumUnusedReserves(userId, asset),
-  admitStart: (principal, businessId, payload) => trade.admitAccountOperation(principal, 'strategy.start', businessId, payload),
+  admitStart: (principal, businessId, payload) =>
+    trade.admitAccountOperation(principal, riskPass('strategy.start', 'not_an_order_on_our_book'), businessId, payload),
   placeLevel: (principal, input, botId) => trade.placeGridLevel(principal, input, botId),
   findOrder: (orderId) => trade.findOrder(orderId),
   cancelOrder: (principal, orderId) => trade.cancelOrder(principal, orderId),
@@ -1049,9 +1062,17 @@ const signalDesk = new SignalDesk({
   now: () => new Date(),
   venueMarkets: async () => (userVenue ? (await userVenue.markets()).value.map((m) => m.symbol) : null),
   liveTier: (userId) => signalLiveTier.tierOf(userId),
-  admitStart: (principal, businessId, payload) => trade.admitAccountOperation(principal, 'strategy.start', businessId, payload),
+  admitStart: (principal, businessId, payload) =>
+    trade.admitAccountOperation(principal, riskPass('strategy.start', 'not_an_order_on_our_book'), businessId, payload),
   admitAlert: (principal, businessId, payload, webhookId) =>
-    tradingControls.admitStanding(principal.userId, webhookId, businessId, payload, 'svc-trade'),
+    tradingControls.admitStanding(
+      principal.userId,
+      webhookId,
+      riskPass('order.place', 'not_an_order_on_our_book'),
+      businessId,
+      payload,
+      'svc-trade',
+    ),
   prepareOrder: async (principal, input) => {
     if (!userVenue) return { ok: false, code: 'trade.user_venue_off' };
     try {
@@ -1088,6 +1109,29 @@ const leadDesk = new LeadDesk({
   },
   ownerDay: copyOwnerDay,
 });
+const ownAgentsDoor: OwnAgentsDoor | null =
+  userVenue && ownAgentTrading && ownAgentRebalance
+    ? {
+        plans: new OwnAgentPlans({
+          store: ownAgentPlanStore,
+          events: ownAgentPlanStore,
+          trading: ownAgentTrading,
+          rebalance: ownAgentRebalance,
+          protections: venueProtections,
+          venue: () => userVenue.venue(),
+          gates: { liveTier: (userId) => protectionTier.tierOf(userId), freeze: protectionFreeze },
+          platformPauses: readPlatformPauses,
+          now: () => new Date(),
+        }),
+        results: {
+          venue: () => userVenue.venue(),
+          allowances: ownAgentAllowances,
+          plans: ownAgentPlanStore,
+          events: ownAgentPlanStore,
+          now: () => new Date(),
+        },
+      }
+    : null;
 export const appRouter = createTradeRouter(
   trade,
   otc,
@@ -1176,6 +1220,7 @@ export const appRouter = createTradeRouter(
   },
   venueCoolDowns,
   venueTradeLimits,
+  ownAgentsDoor,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -1549,9 +1594,7 @@ const mmSeedJobs = startMmSeedJobs({
   operatorSeedAllows: (marketId) => readOperatorSeedAllows(sql, marketId),
   operatorConfigs: () => operatorSeedTargets(sql),
   venueMidSource: mmVenueOnlyMid,
-  recordSeededOrder: async (row) => {
-    await sql`INSERT INTO trade.orders (id, user_id, market_id, side, type, price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, seeded, lifecycle_proof, session_id, api_key_id) VALUES (${row.orderId}, ${HOUSE_MM_USER_UUID}, ${row.marketId}, ${row.side}, ${'limit'}, ${row.price}::numeric, ${row.qty}::numeric, ${'open'}, ${'PO'}, ${row.holdAsset}, ${row.holdAmount}::numeric, ${0}, ${true}, ${JSON.stringify(row.lifecycleProof)}::text::jsonb, ${null}, ${HOUSE_MM_API_KEY_ID}) ON CONFLICT (id) DO NOTHING`;
-  },
+  orders: seedOrdersOver(sql, trade),
   onError: (name, err) => app.log.error({ err, job: name }, 'mm seed job tick failed'),
   onResult: (marketId, result) => {
     if ('skipped' in result) {
@@ -1580,6 +1623,7 @@ if (env.TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS !== null) {
     });
   });
 }
+const ownAgentPlans = ownAgentsDoor?.plans;
 const gridJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'grid tick failed') });
 const gridPasses = serialPasses(() => grid.tickAll());
 const algoPasses = serialPasses(() => trade.tickAllAlgos());
@@ -1594,6 +1638,8 @@ if (env.TRADE_ALGO_JOBS_ENABLED && venueGrid)
   gridJobs.every('trade.venue_grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => venueGrid.tickAll());
 if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
   gridJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
+if (env.TRADE_ALGO_JOBS_ENABLED && ownAgentPlans)
+  gridJobs.every('trade.own_agent_plan_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => ownAgentPlans.tick());
 const algoJobs = startAlgoJobs({
   trade: { tickAllAlgos: () => algoPasses.tick() },
   config: { enabled: env.TRADE_ALGO_JOBS_ENABLED, intervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS },

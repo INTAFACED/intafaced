@@ -98,7 +98,7 @@ describe('order hold on the wire', () => {
     await app.ready();
     const res = await app.inject({ method: 'GET', url: '/api/v1/orders/open?limit=50', headers: signed(ALICE) });
     expect(res.statusCode).toBe(200);
-    expect((res.json() as Array<{ hold?: unknown }>)[0]?.hold).toBeNull();
+    expect((res.json() as object[])[0]).not.toHaveProperty('hold');
   });
 
   it('with no store wired, no order claims a hold either way', async () => {

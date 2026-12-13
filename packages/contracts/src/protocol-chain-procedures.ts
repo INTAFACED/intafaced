@@ -3,6 +3,7 @@ import {
   BRIDGE_AMOUNT_INVALID,
   BRIDGE_BURN_MISMATCH,
   BRIDGE_KEY_CONFLICT,
+  BRIDGE_NOT_LEAVABLE,
   BRIDGE_PROVIDER_UNSET,
   BRIDGE_ROUTE_KIND_FORBIDDEN,
   BRIDGE_ROUTE_UNKNOWN,
@@ -13,6 +14,7 @@ import {
   BRIDGE_UNREACHABLE,
   bridgeRoutesListOutputSchema,
   bridgeTransferBurnInputSchema,
+  bridgeTransferLeaveInputSchema,
   bridgeTransferSchema,
   bridgeTransferStartInputSchema,
   bridgeTransfersListInputSchema,
@@ -360,6 +362,21 @@ export const PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED = defineProcedure({
   ],
 });
 
+export const PROTOCOL_BRIDGE_TRANSFERS_LEAVE = defineProcedure({
+  ...base,
+  kind: 'mutation',
+  name: 'protocol.bridge.transfers.leave',
+  path: 'bridge.transfers.leave',
+  access: PROTOCOL,
+  refusals: refusals(...BRIDGE_TRANSFER, [[BRIDGE_TRANSFER_NOT_FOUND], 'NOT_FOUND'], [[BRIDGE_NOT_LEAVABLE], 'CONFLICT']),
+  input: bridgeTransferLeaveInputSchema,
+  output: bridgeTransferSchema,
+  samples: [
+    { verdict: 'accept', input: { wallet: WALLET, id: TRANSFER_ID } },
+    { verdict: 'refuse', input: { wallet: WALLET, id: 'not-a-transfer' } },
+  ],
+});
+
 export const PROTOCOL_BRIDGE_TRANSFERS_LIST = defineProcedure({
   ...base,
   name: 'protocol.bridge.transfers.list',
@@ -527,6 +544,7 @@ export const PROTOCOL_CHAIN_PROCEDURES = [
   PROTOCOL_BRIDGE_ROUTES_LIST,
   PROTOCOL_BRIDGE_TRANSFERS_START,
   PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED,
+  PROTOCOL_BRIDGE_TRANSFERS_LEAVE,
   PROTOCOL_BRIDGE_TRANSFERS_LIST,
   PROTOCOL_TOKENS_LIST,
   PROTOCOL_TOKENS_PAGE,

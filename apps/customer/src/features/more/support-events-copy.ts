@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const messages = {
   history: 'Ticket history',
@@ -31,7 +31,7 @@ const messages = {
   actorReference: 'Actor reference',
   recordedAt: 'Recorded at',
   sequence: 'Sequence',
-  returned: '{count} events shown · up to {limit}.',
+  returned: { one: '{count} event shown · up to {limit}.', other: '{count} events shown · up to {limit}.' },
   more: 'More events may exist. Request a larger window to read them.',
   loadMore: 'Load up to {limit} events',
   cap: 'This list stops at 500 events; later ones can’t be loaded here.',
@@ -69,12 +69,12 @@ const es = {
   actorReference: 'Referencia del actor',
   recordedAt: 'Registrado el',
   sequence: 'Secuencia',
-  returned: '{count} eventos mostrados · hasta {limit}.',
+  returned: { one: '{count} evento mostrado · hasta {limit}.', other: '{count} eventos mostrados · hasta {limit}.' },
   more: 'Puede haber más eventos. Solicita un intervalo mayor para consultarlos.',
   loadMore: 'Cargar hasta {limit} eventos',
   cap: 'Esta lista se detiene en 500 eventos; los posteriores no se pueden cargar aquí.',
   gap: 'Faltan algunos eventos en este historial. No se deduce ningún estado a partir de ellos.',
-} satisfies Record<keyof typeof messages, string>;
+} satisfies Record<keyof typeof messages, CopyMessage>;
 
 const fr = {
   history: 'Historique du ticket',
@@ -107,11 +107,11 @@ const fr = {
   actorReference: 'Référence de l’acteur',
   recordedAt: 'Enregistré le',
   sequence: 'Séquence',
-  returned: '{count} événements affichés · jusqu’à {limit}.',
+  returned: { one: '{count} événement affiché · jusqu’à {limit}.', other: '{count} événements affichés · jusqu’à {limit}.' },
   more: 'D’autres événements peuvent exister. Demande une fenêtre plus grande pour les consulter.',
   loadMore: 'Charger jusqu’à {limit} événements',
   cap: 'Cette liste s’arrête à 500 événements ; les suivants ne peuvent pas être chargés ici.',
   gap: 'Certains événements manquent dans cet historique. Aucun statut n’en est déduit.',
-} satisfies Record<keyof typeof messages, string>;
+} satisfies Record<keyof typeof messages, CopyMessage>;
 
 export const supportEventsCopy = defineCopy('customer.supportEvents', messages, { es, fr });

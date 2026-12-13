@@ -1,4 +1,5 @@
 import type { Queryable } from '@intafaced/db';
+import type { TransactionSql } from 'postgres';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { AuthError, type AuthService } from './auth-service.js';
 import { apiKeyAccountAllowed, ApiKeyAccountError, requireAccountId } from './api-key-account.js';
@@ -42,17 +43,22 @@ export async function bindApiKeyAccount(
   });
 }
 
-export async function assertPortfolioKeyRoom(
-  sql: Queryable,
-  userId: string,
-  accountId: string,
-  cap: number | null,
-  exceptKeyId: string | null = null,
-): Promise<void> {
+export function publishedPortfolioKeyCap(cap: number | null): number {
   if (cap === null) {
     throw new ApiKeyAccountError('The number of keys a sub-account may hold is not set', 'identity.portfolio_key_cap_unset');
   }
-  const live = await sql<Array<{ n: number }>>`
+  return cap;
+}
+
+export async function assertPortfolioKeyRoom(
+  tx: TransactionSql,
+  userId: string,
+  accountId: string,
+  cap: number,
+  exceptKeyId: string | null = null,
+): Promise<void> {
+  await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+  const live = await tx<Array<{ n: number }>>`
     SELECT count(*)::int AS n FROM api_keys
     WHERE user_id = ${userId} AND account_id = ${accountId} AND revoked = false AND (expires_at IS NULL OR expires_at > now())
       AND id IS DISTINCT FROM ${exceptKeyId}

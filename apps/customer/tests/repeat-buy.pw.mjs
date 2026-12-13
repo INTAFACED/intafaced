@@ -141,7 +141,7 @@ test('actual App offers verified main assets and buy-only rules with phone focus
     await expect(page.getByRole('button', { name: 'Set up repeat buy', exact: true })).toBeFocused();
     const fit = await page.getByRole('button', { name: 'Set up repeat buy', exact: true }).evaluate((el) => {
       const r = el.getBoundingClientRect(),
-        bar = document.querySelector('.mobile-doors')?.getBoundingClientRect();
+        bar = document.querySelector('.app-tabbar')?.getBoundingClientRect();
       return { hit: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)), bottom: r.bottom, barTop: bar?.top };
     });
     expect(fit.hit).toBe(true);

@@ -1,7 +1,7 @@
 import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
-import { displayAmount, parseAmount } from '../../../../shared/money';
+import { displayAmount, displayCents, parseAmount } from '../../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { useMediaQuery } from '../../../../shared/outside';
@@ -29,6 +29,7 @@ type Note = { tone: 'good' | 'bad'; text: string; code?: string | null };
 
 const DRAG_MIN_PX = 4;
 const TOUCH_APART_PX = 46;
+const VOLUME_LEGEND_PARTS = '[data-testid="perps-chart-volume"] > *';
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
 const deviceStore = (): Storage | null => {
@@ -41,7 +42,7 @@ const deviceStore = (): Storage | null => {
 
 function money(t: T, value: string | null, quote: string): string {
   if (value === null) return t('Not known');
-  return `${value.startsWith('-') ? '' : '+'}${displayAmount(value, 2)} ${quote}`;
+  return `${value.startsWith('-') ? '' : '+'}${displayCents(value)} ${quote}`;
 }
 
 export interface ExitLinesProps {
@@ -277,11 +278,17 @@ export function ExitLines({
   };
   const logoBox = host.element.querySelector('#tv-attr-logo')?.getBoundingClientRect();
   const chartBox = host.element.getBoundingClientRect();
-  const placed: PlacedLabel[] = logoBox
-    ? [{ y: (logoBox.top + logoBox.bottom) / 2 - chartBox.top, start: logoBox.left - chartBox.left, end: logoBox.right - chartBox.left }]
-    : [];
+  const row = (box: DOMRect): PlacedLabel => ({
+    y: (box.top + box.bottom) / 2 - chartBox.top,
+    start: box.left - chartBox.left,
+    end: box.right - chartBox.left,
+  });
+  const volumeLegend = [...(host.element.closest('.chart-body')?.querySelectorAll(VOLUME_LEGEND_PARTS) ?? [])].map((el) =>
+    row(el.getBoundingClientRect()),
+  );
+  const placed: PlacedLabel[] = [...(logoBox ? [row(logoBox)] : []), ...volumeLegend];
   const place = (key: 'stop' | 'target' | 'entry', y: number | null) =>
-    y === null ? LABEL_START_PX : placeLabel(placed, y, sizes[key]?.w ?? 0, look.stackLabels);
+    y === null ? LABEL_START_PX : placeLabel(placed, y, sizes[key]?.w ?? 0, look.stackLabels, volumeLegend);
   const stopX = place('stop', lineY('stop', shownStop));
   const targetX = place('target', lineY('target', shownTarget));
   const entryX = place('entry', look.openPositions ? entryY : null);

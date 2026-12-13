@@ -145,6 +145,7 @@ import { createDeathNoticesRouter } from './death-notices-router.js';
 import { listRecoveryEstates, relayDeathNoticeEvents, verifyRecoveryClaim } from './auth/death-notices.js';
 import { relaySelfFreezeEvents } from './auth/self-freeze-events.js';
 import { registerTradingRestrictionRoute } from './auth/trading-restriction-door.js';
+import { registerLiveSignInsRoute } from './auth/live-sign-ins-door.js';
 import { registerSupportAccountFreezeRoutes, relaySupportAccountFreezeEvents } from './auth/support-account-freeze.js';
 import { relayStaffAccountFreezeEvents } from './controls/staff-account-freeze.js';
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
@@ -367,6 +368,7 @@ const accessTokenConfig = authKeyRing.tokenConfig({
   accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
   refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
 });
+const apiKeyCapByTier = parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER);
 const auth = new AuthService(
   sql,
   bus,
@@ -386,6 +388,7 @@ const auth = new AuthService(
   env.REFRESH_REUSE_GRACE_SECONDS,
   env.REFRESH_RECOVERY_SECONDS,
   env.IDENTITY_SUB_ACCOUNT_KINDS,
+  () => apiKeyCapByTier,
 );
 const sessionLimits = parseSessionLimits(env, { accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS });
 auth.setSessionLimits(sessionLimits);
@@ -787,7 +790,7 @@ export const appRouter = mergeRouters(
     sql,
     gate: auth,
     kycTier: (userId, executor) => auth.kycTier(userId, executor),
-    capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
+    capByTier: apiKeyCapByTier,
     ratePolicy,
     portfolioKeyCap: parsePortfolioKeyCap(env.IDENTITY_PORTFOLIO_KEYS_MAX),
     developerRoles: parseDeveloperRoles(env.IDENTITY_DEVELOPER_ROLES),
@@ -807,7 +810,7 @@ export const appRouter = mergeRouters(
     sql,
     gate: auth,
     kycTier: (userId, executor) => auth.kycTier(userId, executor),
-    capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
+    capByTier: apiKeyCapByTier,
     ratePolicy,
     mayMint: passkeyMintRule(sql),
     sandboxCapByTier: parseSandboxCapByTier(env.IDENTITY_SANDBOXES_MAX_BY_TIER),
@@ -1304,6 +1307,13 @@ registerSupportWithdrawalFreezeRoute(app, {
 });
 
 registerSupportAccountFreezeRoutes(app, { sql, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+
+registerLiveSignInsRoute(app, {
+  sql,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  s2s: doorS2s,
+});
 
 registerTradingRestrictionRoute(app, {
   sql,

@@ -413,6 +413,35 @@
   }
 }
 
+/* A narrow docked column (issue 15286): an order panel three desk columns wide (180px at 1440x900) left each field's
+   words a column 0px wide, so "Size in" and "Time in force" drew one letter per line and the price's Bid and Ask ran
+   over its box. Under 16rem of its own width the ticket stacks each field as large text on a phone does above. */
+@container pdt-column (max-width: 16rem) {
+  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.25rem;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span),
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field :is(input:not([type='checkbox'], [type='radio']), select),
+  .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row,
+  .pd [data-testid='perps-ticket'] .lt-field:has(> select)::after,
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(.lt-field-row, input, select),
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):has(> select)::after {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field > small,
+  .pd [data-testid='perps-ticket'] .lt-field > small[role='alert'] {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}
+
 /* Large text (issue 13502): the kit draws the Long/Short switch's words, the More order options key and the notes' line
    height in pixels, so with the root text grown they kept their size while the words around them grew, and the margin
    available, its words grown, printed over its own second line. Here each is drawn in rem at the size it was at the

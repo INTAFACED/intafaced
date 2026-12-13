@@ -10,7 +10,7 @@ export function BlueprintCrewRoom({ path }: { path: string }) {
       title={routes.t('crew')}
       description={copyText('moreroutes.a.profile.you.can.keep.private.share')}
       state={{ kind: 'ready' }}
-      list={<BlueprintBody path={path} focusCrew />}
+      list={<BlueprintBody path={path} />}
     />
   );
 }

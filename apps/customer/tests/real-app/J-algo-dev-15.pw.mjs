@@ -5,6 +5,7 @@ import { journeyState } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
 import { tapeWindow } from './tape.mjs';
 import { criteriaDoor } from './quant-criteria.mjs';
+import { search } from './header-search.mjs';
 
 // J-algo-dev-15, in the running app (docs/roadmap/journeys.json): the three Algo dev Preview rooms (editor, tester,
 // optimiser). One test per step, titled "J-algo-dev-15 #<n>", run in order. Step 1 proves a signed-out visitor sees the
@@ -106,7 +107,7 @@ async function editorRoom(page) {
   return root;
 }
 
-test(`${J} #1 opens the editor from the Trade menu and then from the Web3 nav: the same Preview room with every layout, rows marked TEST`, async ({
+test(`${J} #1 opens the editor from the header search and then from the Web3 nav: the same Preview room with every layout, rows marked TEST`, async ({
   page,
 }) => {
   // Signed out, the room is there too.
@@ -116,12 +117,13 @@ test(`${J} #1 opens the editor from the Trade menu and then from the Web3 nav: t
   run.reset({ who: await signUp(page, 'jad') });
   await signIn(page, who());
 
-  // From the Trade menu.
+  // From the header search, by the room's name (the four tabs have no Trade menu: the beta blueprint's spine).
   await page.goto('/home');
-  await page.getByTestId('tb-tab').filter({ hasText: 'Trade' }).hover();
-  await page
-    .getByTestId('tb-menu')
-    .getByRole('link', { name: /Algo editor/ })
+  const found = await search(page, 'Code editor');
+  await found
+    .getByRole('option')
+    .filter({ has: page.getByText('Code editor', { exact: true }) })
+    .first()
     .click();
   await editorRoom(page);
 

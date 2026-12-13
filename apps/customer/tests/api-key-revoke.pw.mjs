@@ -839,7 +839,7 @@ test('four-key320/1440 Close and Escape arrive at visible current outcomes; deli
         const measure = async (locator) =>
           locator.evaluate((node) => {
             const rect = node.getBoundingClientRect();
-            const nav = document.querySelector('.mobile-doors');
+            const nav = document.querySelector('.app-tabbar');
             const navRect = nav?.getBoundingClientRect();
             const navVisible = nav && getComputedStyle(nav).display !== 'none' && navRect.height > 0;
             return {

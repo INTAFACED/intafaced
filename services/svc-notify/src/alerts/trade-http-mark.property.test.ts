@@ -14,7 +14,7 @@ function units(s: string, scale: number): bigint {
 
 const places = (s: string) => (s.split('.')[1] ?? '').length;
 
-describe('trade ticker mark: the exact mid of bid and ask', () => {
+describe('trade ticker mark: the exact mid of bid and ask (#10281)', () => {
   // Catches: a mid that drops the half tick of an odd bid + ask sum (dividing at the inputs' own scale, so 100 / 101 marks the
   // bid), or writes the mid with stray zeros. The fixed example cases only hold a few hand-picked prices; this checks any
   // scale and size against bigint arithmetic, so a rounding that happens to pass those examples still fails here.

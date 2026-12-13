@@ -164,24 +164,22 @@ test(`${J} #3 browses a category and then a section: only that section's publish
     await expect(page).toHaveURL(new RegExp(`/help/category/${category.id}$`));
     const main = page.locator('main');
     await expect(main.getByRole('heading', { level: 1, name: category.name })).toBeVisible();
-    const rows = main.getByTestId('help__row');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: filled.name })).toContainText('Published answers: 1');
-    await expect(rows.filter({ hasText: empty.name })).toContainText('Published answers: 0');
+    await expect(main.getByRole('heading', { level: 1, name: category.name })).toContainText('Published answers: 1');
+    const shelf = (name) => main.getByRole('heading', { level: 2 }).filter({ hasText: name });
+    await expect(shelf(filled.name).locator('span')).toHaveText('1');
+    await expect(shelf(empty.name).locator('span')).toHaveText('0');
+    await expect(main.getByTestId('help__row')).toHaveCount(1);
 
-    await rows
-      .filter({ hasText: filled.name })
-      .getByRole('link', { name: /Open section/ })
-      .click();
+    await shelf(filled.name).getByRole('link', { name: filled.name }).click();
     await expect(page).toHaveURL(new RegExp(`/help/section/${filled.id}$`));
     await expect(main.getByRole('heading', { level: 1, name: filled.name })).toBeVisible();
     await expect(main.getByRole('link', { name: category.name })).toBeVisible();
     await expect(main.getByTestId('help__row')).toHaveCount(1);
-    await expect(main.getByTestId('help__row').locator('h2')).toHaveText(shown.title);
+    await expect(main.getByTestId('help__title')).toHaveText(shown.title);
     await expect(main.getByText('An answer taken down')).toHaveCount(0);
 
     // The answer reads as text: the tag in the body is characters on the page and never runs.
-    await main.getByRole('link', { name: `Read answer: ${shown.title}` }).click();
+    await main.getByTestId('help__row').filter({ hasText: shown.title }).click();
     await expect(main.getByRole('heading', { level: 1, name: shown.title })).toBeVisible();
     await expect(main.getByTestId('help__body')).toContainText('<script>window.__j01 = 1</script>');
     expect(await page.evaluate(() => window.__j01)).toBeUndefined();
@@ -238,15 +236,16 @@ test(`${J} #4 a search lists the labelled answer first, and the typed words surv
     await page.goto('/help');
     const main = page.locator('main');
     await main.getByRole('textbox', { name: 'Search answers' }).fill(word);
-    await main.getByRole('button', { name: 'Search', exact: true }).click();
-    const titles = main.getByTestId('help__row').locator('h2');
+    await page.keyboard.press('Enter');
+    const titles = main.getByTestId('help__title');
     await expect(titles).toHaveText([labelled.title, mentions.title]);
 
     // Signed out, the request button asks for a sign-in in place; that sign-in brings the words to the support desk.
     await main.getByRole('button', { name: 'Send a request' }).click();
     const prompt = main.getByTestId('request-sign-in');
-    await expect(prompt.getByRole('link')).toHaveAttribute('href', `/login?redirect=${encodeURIComponent(`/support?q=${word}`)}`);
-    await prompt.getByRole('link').click();
+    const signIn = prompt.getByRole('link', { name: 'Sign in', exact: true });
+    await expect(signIn).toHaveAttribute('href', `/login?redirect=${encodeURIComponent(`/support?q=${word}`)}`);
+    await signIn.click();
     await usePassword(page);
     await page.fill('input[name=identifier]', who.email);
     await page.fill('input[name=password]', who.password);
@@ -392,7 +391,7 @@ test(`${J} #7 a staff-only answer reads as an address that never existed, and is
       const seen = [];
       for (const id of [answer.id, `j01-${RUN}-never-existed`]) {
         await page.goto(`/helpdetail?id=${id}`);
-        await expect(main.getByRole('heading', { level: 1, name: 'No answer found' })).toBeVisible();
+        await expect(main.getByRole('heading', { level: 1, name: 'This link no longer works' })).toBeVisible();
         // Signed in, the read runs again once the session's token is fresh: compare the page only once it holds still.
         const text = await settled(main);
         seen.push(text.replaceAll(id, '<id>'), await main.getByTestId('help-sign-in').count());
@@ -406,13 +405,14 @@ test(`${J} #7 a staff-only answer reads as an address that never existed, and is
       await expect(main.getByText(word)).toHaveCount(0);
       // The section that holds it lists the public answer beside it and not the staff one.
       await page.goto(`/help/section/j01-${RUN}-st1`);
-      await expect(main.getByTestId('help__row').locator('h2')).toHaveText([made.sibling.title]);
+      await expect(main.getByTestId('help__title')).toHaveText([made.sibling.title]);
       await expect(main.getByText(word)).toHaveCount(0);
       await page.goto('/help');
       await main.getByRole('textbox', { name: 'Search answers' }).fill(word);
-      await main.getByRole('button', { name: 'Search', exact: true }).click();
+      await page.keyboard.press('Enter');
       await expect(main.getByText('No matches')).toBeVisible();
-      await expect(main.getByTestId('help__row')).toHaveCount(0);
+      await expect(main.getByTestId('help-matches')).toHaveCount(0);
+      await expect(main.getByText(word)).toHaveCount(0);
     }
   } finally {
     await page?.context().close();
@@ -467,7 +467,7 @@ test(`${J} #8 a "No" vote with a comment sent as a request: one confirmation, on
     await card.getByLabel('Send this as a support request').check();
     await card.getByRole('button', { name: 'Send', exact: true }).dblclick();
     const done = card.getByTestId('help-feedback-done');
-    await expect(done).toHaveText(/your support request is open/);
+    await expect(done).toHaveText(/your support request is open/i);
     await expect(done).toHaveCount(1);
     // One request, whatever the double click sent: once nothing is in flight, the person's own list holds exactly one,
     // and it is the one linked.
@@ -495,7 +495,7 @@ test(`${J} #8 a "No" vote with a comment sent as a request: one confirmation, on
     for (const answer of rest.slice(0, 4)) {
       await page.goto(`/helpdetail?id=${answer.id}`);
       await card.getByRole('button', { name: 'Yes', exact: true }).click();
-      await expect(card.getByTestId('help-feedback-done')).toHaveText('Thank you. Your vote is kept.');
+      await expect(card.getByTestId('help-feedback-done')).toContainText('Thank you. Your vote is kept.');
     }
     const over = rest[4];
     await page.goto(`/helpdetail?id=${over.id}`);

@@ -235,6 +235,7 @@ export type RunAction = (
     stepUpApprovalId?: string | null;
     venueId?: string;
     retryRefused?: boolean;
+    removesStop?: boolean;
     instant?: boolean;
     onSigned?: () => void;
     resendLostWithSameSignature?: boolean;
@@ -357,6 +358,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
             stepUpApprovalId: opts.stepUpApprovalId,
             ...(opts.venueId ? { venueId: opts.venueId } : {}),
             ...(opts.retryRefused ? { retryRefused: true } : {}),
+            ...(opts.removesStop ? { removesStop: true } : {}),
             ...(opts.instant ? { instant: true } : {}),
           }),
         );
@@ -737,11 +739,14 @@ function VenueFeeCell({ amount }: { amount: string }) {
   return <>{amount}</>;
 }
 
+/** External: Hyperliquid gives a stop or target's worst-fill limit as its price; the level the person set is its trigger. */
+export const orderPrice = (o: Pick<VenueOrder, 'price' | 'trigger'>): string => o.trigger?.price ?? o.price;
+
 const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
   market: { type: 'text', value: (o) => o.symbol },
   side: { type: 'text', value: (o) => o.side },
   type: { type: 'text', value: (o) => o.type },
-  price: { type: 'decimal', value: (o) => o.price },
+  price: { type: 'decimal', value: orderPrice },
   amount: { type: 'decimal', value: (o) => o.amount },
   filled: { type: 'decimal', value: (o) => o.filled },
   status: { type: 'text', value: (o) => o.status },
@@ -860,7 +865,7 @@ export function OrdersTable({
               key: 'price',
               label: t('Price'),
               align: 'end',
-              cell: (o) => amount(o.price),
+              cell: (o) => amount(orderPrice(o)),
               cellMarks: () => ({ 'data-cell': 'price' }),
             },
             {

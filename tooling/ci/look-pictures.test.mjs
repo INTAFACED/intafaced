@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodePng, encodePng } from './look-gate/png.mjs';
-import { changedBand, changedRows, lookImages, lookState, pickViews, reachedViews, VIEWPORTS } from './look-pictures.mjs';
+import { changedBand, changedRows, drawnImages, lookImages, lookState, pickViews, reachedViews, VIEWPORTS } from './look-pictures.mjs';
 import { diffPaths, streamInput } from './ci-review.mjs';
 import { reachesLook } from './ci-affected.mjs';
 
@@ -157,16 +157,19 @@ test('the images: a note naming every reached room, then a before and an after b
   );
 });
 
-function rooms(list) {
+function rooms(list, height = 1200, drawn = undefined) {
   const dir = mkdtempSync(join(tmpdir(), 'look-rank-'));
   const art = join(dir, 'look-pr-1');
   const reached = list.map(([route, paint]) => {
-    const room = route.slice(1).replaceAll('/', '-');
+    const room = route
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-/, '');
     mkdirSync(join(art, 'pictures', room), { recursive: true });
     const views = ['phone', 'computer'].map((vp) => {
-      writeFileSync(join(art, 'pictures', room, `${vp}.before.png`), picture(30, 1200));
-      writeFileSync(join(art, 'pictures', room, `${vp}.after.png`), picture(30, 1200, paint[vp]));
-      return { viewport: vp, before: `pictures/${room}/${vp}.before.png`, after: `pictures/${room}/${vp}.after.png` };
+      writeFileSync(join(art, 'pictures', room, `${vp}.before.png`), picture(30, height));
+      writeFileSync(join(art, 'pictures', room, `${vp}.after.png`), picture(30, height, paint[vp]));
+      return { viewport: vp, before: `pictures/${room}/${vp}.before.png`, after: `pictures/${room}/${vp}.after.png`, drawn };
     });
     return { route, room, views };
   });
@@ -232,4 +235,77 @@ test('the stream input carries the note as text and numbers only the pictures', 
   assert.match(c[1].text, /^LOOK PICTURES/);
   assert.match(c[2].text, /^Image 1 of 4: Look picture: \/home at computer/);
   assert.match(c[8].text, /^Image 4 of 4: /);
+});
+
+// Catches: the review judging a screen without its drawing, or beside the wrong one (the empty Home, the plain room where the beta shows the venue one), as when #15264 merged Home, Money and Account in their old layout. A missing pair is only an empty list, so no type, schema or lint sees it, and no other test reads a drawing.
+test('#15264: a drawn room is shown beside its drawing, on the venue where it has one, and the gaps it names come along', async () => {
+  const paint = { computer: [100, 900], phone: [100, 900] };
+  const dir = rooms([
+    ['/home', paint],
+    ['venue /home', paint],
+    ['/coin/BTC', paint],
+    ['/terms', paint],
+  ]);
+  const asked = [];
+  const read = async (path, optional) => {
+    asked.push(path.split('/').pop());
+    if (path.endsWith('screens.json'))
+      return Buffer.from(
+        JSON.stringify([
+          { shot: 'home', rows: ['/home'] },
+          { shot: 'home-empty', rows: ['/home'] },
+          { shot: 'coin', rows: ['/coin/BTC'] },
+        ]),
+      );
+    if (optional && /coin|panels/.test(path)) return null;
+    return picture(60, 1800);
+  };
+  const got = await drawnImages(dir, { head: HEAD, read, notes: 'Not drawn: the fee tier' });
+  assert.match(got[0].text, /The owner drew \/coin\/BTC, \/home\./);
+  assert.match(got[0].text, /Not drawn: the fee tier/);
+  assert.equal(got.length, 1 + 8, 'each of the two rooms at both sizes, the drawing then the real room');
+  assert.ok(got.slice(1).every((i, n) => (n % 2 ? /^The real / : /^The owner's drawing of /).test(i.label)));
+  assert.ok(asked.includes('coin-390.png'), 'a drawing without a full phone picture uses the first screen');
+  assert.ok(!asked.some((a) => a.startsWith('home-empty')));
+  assert.match(got[1].label, /CUT at one screen/, 'a drawing with no whole picture says so');
+  const few = await drawnImages(dir, { head: HEAD, read, maxViews: 3, maxBytes: 10 });
+  assert.equal(few.length, 1);
+  assert.match(
+    few[0].text,
+    /Not shown, .*past the call's image bytes; .*past the 3 drawn views one review is shown/,
+    'what is left out is named',
+  );
+  const tall = rooms([['/home', paint]], 3364);
+  const whole = (await drawnImages(tall, { head: HEAD, read })).filter((i) => /^The real .* phone/.test(i.label));
+  assert.deepEqual(
+    whole.map((i) => /rows \d+ to \d+ of \d+/.exec(i.label)[0]),
+    ['rows 0 to 1899 of 3364', 'rows 1840 to 3363 of 3364'],
+    '#15415: the panels under row 1,900 of Fees reach the review, in slices nothing scales down',
+  );
+  const unread = async () => {
+    throw new Error('HTTP 500');
+  };
+  await assert.rejects(drawnImages(dir, { head: HEAD, read: unread }), /HTTP 500/, 'an unreadable drawing decides nothing');
+});
+
+// Catches: an undrawn panel called drawn, or the comparison switched off in silence (#15419); no type, schema or other test reads panel names.
+test('the measured panels: each one no drawing holds is named, a count or a figure is not a name, and a missing list is said', async () => {
+  const drawn = { headings: ['Your orders 3', 'Each market', 'VIP benefits'], before: ['VIP benefits'] };
+  const text = async (panels, measured) => {
+    const dir = rooms([['/fees', { phone: [0, 5], computer: [0, 5] }]], 1200, measured);
+    const read = async (path) => {
+      if (path.endsWith('screens.json')) return Buffer.from(JSON.stringify([{ shot: 'fees', rows: ['/fees'] }]));
+      if (path.endsWith('panels.json')) return panels && Buffer.from(JSON.stringify(panels));
+      return picture(60, 900);
+    };
+    return (await drawnImages(dir, { head: HEAD, read }))[0].text;
+  };
+  const panels = { '/fees': ['Your orders', 'Fee schedule'] };
+  assert.match(
+    await text(panels, drawn),
+    /\/fees \(phone\): panels no drawing of it holds: "Each market", "VIP benefits"\. The base had "VIP benefits" too\./,
+  );
+  assert.match(await text(null, drawn), /panels\.json is missing from project-state/);
+  assert.match(await text(panels, undefined), /not measured/);
+  assert.doesNotMatch(await text({}, drawn), /no drawing of it holds/, 'a sheet route has no list');
 });

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Icon } from './icon.js';
 
 export type Trend = 'gain' | 'loss' | 'flat';
@@ -18,6 +18,10 @@ export function Row({
   onPress,
   chevron = false,
   masked = false,
+  testId,
+  unread = false,
+  label,
+  subApart = false,
 }: {
   lead?: ReactNode;
   name: ReactNode;
@@ -32,15 +36,41 @@ export function Row({
   onPress?: () => void;
   chevron?: boolean;
   masked?: boolean;
+  testId?: string;
+  unread?: boolean;
+  label?: string;
+  subApart?: boolean;
 }) {
+  const subId = useId();
+  const apart = subApart && onPress !== undefined && !href;
+  const marks = {
+    'data-testid': testId,
+    'data-unread': unread || undefined,
+    'aria-label': href || (onPress && !apart) ? label : undefined,
+  };
   const plain = !href && !onPress;
   const cls = `app-row${size === 'one' ? ' app-row--one' : size === 'card' ? ' app-row--card' : ''}${plain ? ' app-row--plain' : ''}`;
   const inside = (
     <>
       {lead !== undefined && <span className="app-row__lead">{lead}</span>}
       <span className="app-row__main">
-        <span className="app-row__name">{name}</span>
-        {sub !== undefined && <span className="app-row__sub">{sub}</span>}
+        {apart ? (
+          <button
+            type="button"
+            className="app-row__name app-row__press"
+            aria-describedby={sub === undefined ? undefined : subId}
+            onClick={onPress}
+          >
+            {name}
+          </button>
+        ) : (
+          <span className="app-row__name">{name}</span>
+        )}
+        {sub !== undefined && (
+          <span className="app-row__sub" id={apart ? subId : undefined}>
+            {sub}
+          </span>
+        )}
       </span>
       {trailing}
       {(value !== undefined || note !== undefined) && (
@@ -58,17 +88,21 @@ export function Row({
   );
   if (href)
     return (
-      <a className={cls} href={href}>
+      <a {...marks} className={cls} href={href} onClick={onPress}>
         {inside}
       </a>
     );
-  if (onPress)
+  if (onPress && !apart)
     return (
-      <button type="button" className={cls} onClick={onPress}>
+      <button {...marks} type="button" className={cls} onClick={onPress}>
         {inside}
       </button>
     );
-  return <div className={cls}>{inside}</div>;
+  return (
+    <div {...marks} className={cls}>
+      {inside}
+    </div>
+  );
 }
 
 export function Rows({ children, label }: { children: ReactNode; label?: string }) {
@@ -79,7 +113,8 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
   );
 }
 
-export function Sparkline({ points, trend }: { points: readonly number[]; trend: Trend }) {
+export function Sparkline({ points: drawn, trend }: { points: readonly (number | string)[]; trend: Trend }) {
+  const points = drawn.map(Number);
   const lo = Math.min(...points);
   const hi = Math.max(...points);
   const at = (n: number) => String(Math.round(n * 10) / 10);

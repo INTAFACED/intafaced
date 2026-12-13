@@ -1,0 +1,141 @@
+import { useId, useRef, type ReactNode } from 'react';
+import { DoneSoFar, Door, Icon, Key, Lines, StatusWord, Tag } from '@intafaced/ui/app';
+import '@intafaced/ui/app/app.css';
+import '@intafaced/ui/app/parts.css';
+import '@intafaced/ui/app/parts-shared.css';
+import '@intafaced/ui/app/parts-wayin.css';
+import type { ApiResult } from '../../../shared/api';
+import { useFailureWords } from '../../../shared/failure-words';
+import { useModalDialog } from '../../../shared/modal-dialog';
+
+const WAY_IN_CARDS = 4;
+
+export function WayInFrame({
+  title,
+  named,
+  closeLabel,
+  backLabel,
+  onBack,
+  onClose,
+  card,
+  children,
+}: {
+  title: ReactNode;
+  named?: string | undefined;
+  closeLabel: string;
+  backLabel: string;
+  onBack?: (() => void) | undefined;
+  onClose: () => void;
+  card?: number | undefined;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useModalDialog(ref);
+  return (
+    <dialog
+      ref={ref}
+      data-system="app"
+      data-room="way-in"
+      data-testid="way-in"
+      className="app-shell app-sheet app-wi"
+      aria-labelledby={named === undefined ? titleId : undefined}
+      aria-label={named}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="app-sheet__grab" aria-hidden="true" />
+      <div className="app-sheet__head">
+        {onBack && (
+          <Key variant="quiet" aria-label={backLabel} onClick={onBack}>
+            <Icon name="back" />
+          </Key>
+        )}
+        <h2 className="app-head" id={titleId}>
+          {title}
+        </h2>
+        <Tag test>TEST</Tag>
+        <Key variant="quiet" aria-label={closeLabel} onClick={onClose}>
+          <Icon name="close" />
+        </Key>
+      </div>
+      {card !== undefined && (
+        <div className="app-wi__cards" aria-hidden="true" data-card={card}>
+          {Array.from({ length: WAY_IN_CARDS }, (_, i) => (
+            <i key={i} data-state={i + 1 < card ? 'done' : i + 1 === card ? 'now' : 'next'} />
+          ))}
+        </div>
+      )}
+      <div className="app-sheet__body">{children}</div>
+    </dialog>
+  );
+}
+
+export function WayInFoot({ label, children }: { label?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="app-sheet__foot app-sheet__foot--end app-wi__foot">
+      <span className="app-label">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+export function WayInLede({ children, role }: { children: ReactNode; role?: 'status' }) {
+  return (
+    <p className="app-wi__lede" role={role}>
+      {children}
+    </p>
+  );
+}
+
+export function WayInRefusal({
+  id,
+  children,
+  role = 'alert',
+  testId,
+}: {
+  id?: string;
+  children: ReactNode;
+  role?: string;
+  testId?: string;
+}) {
+  return (
+    <div id={id} className="app-wi__refusal" role={role} data-testid={testId}>
+      <span className="app-wi__refusal-mark" aria-hidden="true">
+        <Icon name="alert" small />
+      </span>
+      <div className="app-wi__refusal-main">{children}</div>
+    </div>
+  );
+}
+
+export function RefusalWords({ text }: { text: string }) {
+  const [, first = text, rest] = /^(.+?[.!?。؟।])\s+(.+)$/su.exec(text) ?? [];
+  return (
+    <>
+      <p>{first}</p> {rest && <p>{rest}</p>}
+    </>
+  );
+}
+
+export function SoFar({ title, steps }: { title: string; steps: readonly { label: string; done: string }[] }) {
+  return (
+    <DoneSoFar title={title}>
+      <Lines lines={steps.map((step) => ({ label: step.label, value: <StatusWord tone="done">{step.done}</StatusWord> }))} />
+    </DoneSoFar>
+  );
+}
+
+export function WayInFailure({ result }: { result: Extract<ApiResult<unknown>, { ok: false }> }) {
+  const words = useFailureWords()(result);
+  return (
+    <WayInRefusal role={words.role} testId="failure">
+      <h3 className="app-body">{words.title}</h3>
+      <p lang={words.bodyLang}>{words.body}</p>
+      {words.action ? <Door href={words.action.href}>{words.action.label}</Door> : null}
+      {words.reference ? <small className="app-label">{words.reference}</small> : null}
+    </WayInRefusal>
+  );
+}

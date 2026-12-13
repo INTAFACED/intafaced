@@ -36,10 +36,10 @@ export function limitWords(t: ReturnType<typeof limitsCopy.useCopy>['t']): Limit
   return {
     seconds: (n) => t('seconds', { n }),
     oneSecond: t('oneSecond'),
-    bytes: (n) => t('bytes', { n }),
+    bytes: (n) => t('bytes', { count: n }),
     kb: (n) => t('kb', { n }),
     mb: (n) => t('mb', { n }),
-    characters: (n) => t('characters', { n }),
+    characters: (n) => t('characters', { count: Number(n.replace(/,/g, '')) }),
   };
 }
 

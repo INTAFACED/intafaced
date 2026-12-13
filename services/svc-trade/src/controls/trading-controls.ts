@@ -22,6 +22,7 @@ import {
 } from '@intafaced/contracts/account-controls';
 import { identityOperationDecisionSchema, identityOperationIntentSchema } from '@intafaced/contracts/operation-identity-decisions';
 import { writeRestrictionAudit } from '../admin/common.js';
+import type { RiskPass } from '../futures/overload.js';
 import { currentTradingRestrictApprovals, tradingRestrictGate, tradingRestrictRequiresApproval } from '../admin/trading-restrict.js';
 
 const SELF_FROZEN_MESSAGE =
@@ -55,7 +56,7 @@ export type StandingInstructionOwner = 'svc-bank' | 'svc-trade';
 export interface TradingAdmissionPort {
   admit(
     principal: Principal,
-    kind: TradingOperationKind,
+    pass: RiskPass,
     businessId: string,
     payload: unknown,
     delegation?: { parentBusinessId: string; parentGrantId: string },
@@ -64,6 +65,7 @@ export interface TradingAdmissionPort {
   admitStanding(
     userId: string,
     instructionId: string,
+    pass: RiskPass,
     businessId: string,
     payload: unknown,
     ownerService?: StandingInstructionOwner,
@@ -277,13 +279,13 @@ export class TradingControls implements TradingAdmissionPort {
 
   async admit(
     principal: Principal,
-    kind: TradingOperationKind,
+    pass: RiskPass,
     businessId: string,
     payload: unknown,
     delegation?: { parentBusinessId: string; parentGrantId: string },
     subAccountId?: string,
   ): Promise<CommittedOperationAdmission> {
-    return this.admitWith(principal.userId, kind, businessId, payload, async (tx, userId) => {
+    return this.admitWith(principal.userId, pass, businessId, payload, async (tx, userId) => {
       if (delegation) {
         const [parent] = await tx<IntentRow[]>`SELECT intent, payload, decision, admission FROM trade.operation_intents
             WHERE user_id = ${userId} AND business_id = ${delegation.parentBusinessId}`;
@@ -317,13 +319,14 @@ export class TradingControls implements TradingAdmissionPort {
   async admitStanding(
     userId: string,
     instructionId: string,
+    pass: RiskPass,
     businessId: string,
     payload: unknown,
     ownerService: StandingInstructionOwner = 'svc-bank',
   ): Promise<CommittedOperationAdmission> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(instructionId))
       throw new TradingControlError('auth.credential_denied');
-    return this.admitWith(userId, 'order.place', businessId, payload, async () => ({
+    return this.admitWith(userId, pass, businessId, payload, async () => ({
       kind: 'standing_instruction',
       instructionId: instructionId.toLowerCase(),
       ownerService,
@@ -332,7 +335,7 @@ export class TradingControls implements TradingAdmissionPort {
 
   private async admitWith(
     rawUserId: string,
-    kind: TradingOperationKind,
+    { kind }: RiskPass,
     businessId: string,
     payload: unknown,
     buildAuthority: (tx: Parameters<Parameters<typeof transaction>[1]>[0], userId: string) => Promise<IdentityOperationIntent['authority']>,

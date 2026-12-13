@@ -11,6 +11,8 @@ import { fundAtPartner, holdAtPartner } from './partner.mjs';
 import { signedOnVenue } from './sources.mjs';
 import { testDeposit, venueForThisFile, venueRecord } from './venue.mjs';
 import { connectedNow } from './venue-wallet-room.mjs';
+import { search } from './header-search.mjs';
+import { closeSheet, moreFees, tierDetails } from './cex-spot-10.mjs';
 
 // Cross-screen agreement under the launch model (custody off: money held at the partner and venue, INTAFACED's ledger
 // empty). Guards against any screen falling back to a custodial branch or showing $0 while another shows the live
@@ -57,7 +59,6 @@ test.afterAll(async () => {
   await restartService('ops', { LOCAL_STACK_VALUATION_PRICES: null });
 });
 
-const mainNav = (page) => page.getByRole('navigation', { name: 'Main navigation', exact: true });
 const spokenHero = (scope) => scope.getByTestId('standing-figure').locator('[data-slot="hero-number"] [role=img]');
 
 /** Asserts INTAFACED's ledger holds zero balance for `who`. */
@@ -67,15 +68,15 @@ async function expectEmptyLedger(who) {
   expect(nonZero, 'INTAFACED ledger must stay empty under custody off').toEqual([]);
 }
 
-/** Opens Trade > Orders from the top navigation menu (must land on /trade/orders, never /money/activity?tab=orders). */
+/** Opens Trade > Order history from the header search (must land on /trade/orders, never /money/activity?tab=orders). */
 async function openTradeOrdersFromMenu(page) {
-  const trade = mainNav(page)
-    .getByTestId('tb-item')
-    .filter({ has: page.locator('[data-testid="tb-tab"]', { hasText: /^Trade$/ }) });
-  await trade.hover();
-  const menu = trade.getByRole('group', { name: 'Trade', exact: true });
-  await expect(menu).toBeVisible();
-  await menu.getByRole('link', { name: /^Orders\b/ }).click();
+  const panel = await search(page, 'Order history');
+  await panel
+    .getByRole('option')
+    .filter({ has: page.getByText('Order history', { exact: true }) })
+    .filter({ hasText: 'Trade > Order history' })
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/trade\/orders(?:\?.*)?$/);
 }
 
@@ -102,19 +103,24 @@ async function expectLaunchFeesOnly(page) {
   const venueFees = page.locator('[data-fees="venue"]');
   await expect(venueFees).toBeVisible({ timeout: 30_000 });
   await expect(venueFees.locator('[data-fees="venue-tiers"]')).toBeVisible();
-  await expect(venueFees.locator('[data-fees="venue-markets"]')).toBeVisible();
-  await expect(venueFees.locator('[data-fees="withdrawal"]')).toBeVisible();
-  await expect(page.locator('[data-fees="own-book-off"]')).toBeVisible();
+  await expect(page.locator('[data-fees="withdrawal"]')).toBeVisible();
+  // Each market and anything of our own book are one tap away, under Fee schedule's Learn more.
+  const more = await moreFees(page);
+  await expect(more.locator('[data-fees="venue-markets"]')).toBeVisible();
   await expect(page.locator('[data-pair-group]')).toHaveCount(0);
   await expect(page.locator('[data-fees="network"]')).toHaveCount(0);
   await expect(page.getByRole('main')).not.toContainText('okx-regular-spot-reference');
+  await closeSheet(page);
 
   await page.goto('/fees/my-tier');
   await expect(page.locator('[data-tier-page="venue"]')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('[data-tier-page="own-book-off"]')).toBeVisible();
+  // The tier's details, beside the VIP application: the venue's tier, none of ours.
+  const details = await tierDetails(page);
+  await expect(details.locator('[data-tier-page="own-book-off"]')).toBeVisible();
   await expect(page.locator('[data-tier-page="volume"]')).toHaveCount(0);
   await expect(page.locator('[data-tier-page="snapshot"]')).toHaveCount(0);
   await expect(page.locator('[data-tier-page="snapshots"]')).toHaveCount(0);
+  await closeSheet(page);
 }
 
 test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Money, Withdraw, Activity, P&L, Fees and Trade > Orders agree', async ({
@@ -256,9 +262,15 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   const withdrawableTile = page.locator('[data-testid="assets-tile"][data-tile="withdrawable"]');
   await expect(withdrawableTile).toHaveAttribute('data-value-usd', AMOUNT, { timeout: 30_000 });
 
-  // Venue Withdraw: Money's Withdraw opens /wallet/venue with 1000 TEST USDC and live withdraw controls.
-  await page.getByTestId('assets-actions').getByRole('link', { name: 'Withdraw', exact: true }).click();
-  await expect(page).toHaveURL(/\/wallet\/venue(?:#withdraw)?$/);
+  // Venue Withdraw: Money's Withdraw opens Move money at Withdraw, from the trading account; the trading account's
+  // venue room holds 1000 TEST USDC with live withdraw controls.
+  await page.getByTestId('assets-actions').getByRole('button', { name: 'Withdraw', exact: true }).click();
+  const move = page.getByRole('dialog', { name: 'Move money', exact: true });
+  await expect(move.getByRole('tab', { name: 'Withdraw', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(move.getByText('Trading account', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await move.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('link', { name: 'Deposits and withdrawals on the venue', exact: true }).click();
+  await expect(page).toHaveURL(/\/wallet\/venue$/);
   const connectBrowser = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true });
   const connectedHeading = page.getByRole('heading', { name: 'Connected', exact: true });
   const connectAccount = page.getByRole('button', { name: 'Connect to my account', exact: true });

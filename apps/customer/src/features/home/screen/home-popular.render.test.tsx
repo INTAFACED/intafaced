@@ -3,10 +3,6 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarketRow, TickerRow } from './deps';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), layoutMode: 'simple' }) };
-});
 vi.mock('../../session', async (original) => ({
   ...(await original<typeof import('../../session')>()),
   useSession: () => ({ userId: 'user-a', session: null }),
@@ -34,7 +30,6 @@ vi.mock('./HomeRail', () => ({ AgentSection: () => null, LevelsSection: () => nu
 vi.mock('./ValueChart', () => ({ ValueChart: () => null, ValueRanges: () => null, useValueRange: () => ['1D', () => undefined] }));
 vi.mock('./WorkList', () => ({ WorkList: () => null, useNeedsYou: () => [null, () => undefined] }));
 vi.mock('./GetStarted', () => ({ GetStarted: () => null, NextStepHead: () => null }));
-vi.mock('./RecentActivity', () => ({ RecentActivity: () => null }));
 vi.mock('./recent-activity-limit', () => ({ useRecentActivityLimit: () => ({ state: 'unset' }) }));
 vi.mock('./started-data', () => ({ useStartedTile: () => ({ show: false, steps: [], hide: () => undefined }) }));
 vi.mock('./CustomiseHome', () => ({ CustomiseHome: () => null }));
@@ -107,17 +102,21 @@ describe("Home's Popular list with the venue on (intafaced issue 12748)", () => 
 });
 
 describe("Home's boot frame (intafaced issue 12858)", () => {
-  it("draws Home's own page grid, so Home's layout places the frame's boxes", () => {
+  it("draws Home's own scope, page grid and columns, so Home's layout places the frame's boxes", () => {
     shown.catalogue = {
       source: 'venue',
       markets: { status: 'loading' },
       perpetuals: { status: 'loading' },
       tickers: { status: 'loading' },
     };
-    const grid = /<div class="lt-page-grid[^>]*>/;
-    const frame = readFileSync(new URL('../../../../index.html', import.meta.url), 'utf8');
-    const home = renderToString(<Home />).match(grid)?.[0];
-    expect(home).toContain('data-layout=');
-    expect(frame.match(grid)?.[0]).toBe(home);
+    const page = readFileSync(new URL('../../../../index.html', import.meta.url), 'utf8');
+    const frame = page.slice(page.indexOf('<div id="boot-frame"'), page.indexOf('<div id="root">'));
+    const home = renderToString(<Home />);
+    const scope = /<div data-system="app" class="app-shell app-scope">(?:<h1 data-sr-only="">[^<]*<\/h1>)?\s*<div class="app-grid">/;
+    const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
+    expect(home).toMatch(scope);
+    expect(frame).toMatch(scope);
+    expect(columns(home)).toContain('app-c8');
+    expect(columns(frame)).toEqual(columns(home));
   });
 });

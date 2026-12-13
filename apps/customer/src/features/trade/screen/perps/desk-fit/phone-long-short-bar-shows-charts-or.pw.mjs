@@ -32,7 +32,7 @@ test('desk at 390x844: one Long and Short shows on each part of the desk, and ea
     await expect.poll(pairs, part).toEqual(['venue-phone-bar']);
     await expect(page.getByTestId('venue-phone-bar')).toBeInViewport({ ratio: 1 });
     const bar = await page.getByTestId('venue-phone-bar').boundingBox();
-    const dock = await page.locator('.mobile-doors').boundingBox();
+    const dock = await page.locator('.app-tabbar').boundingBox();
     expect(bar.y + bar.height, part).toBeLessThanOrEqual(dock.y);
     const long = await page.getByTestId('venue-phone-bar').getByRole('button', { name: 'Long', exact: true }).boundingBox();
     expect(long.width, part).toBeGreaterThan(bar.width * 0.45);

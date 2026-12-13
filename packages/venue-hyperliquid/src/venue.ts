@@ -31,6 +31,7 @@ import {
   HL_ORDERS_PER_ACTION,
   PERP_COLLATERAL_ASSET,
   PERP_QUOTE,
+  AGENT_EXPIRY_MAX_MS,
   WITHDRAW_DECIMALS,
   amt,
   arr,
@@ -71,7 +72,6 @@ const MODE_ABSTRACTION: Readonly<Record<VenueAccountMode, HlAbstraction>> = {
 };
 const MODE_READ_BACKS = 3;
 
-const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 /**
  * External: How long after its millisecond nonce the venue may still apply a signed action: Hyperliquid's docs ("Nonces and API
  * wallets") take a nonce only within (T - 2 days, T + 1 day) of the block time T, so bytes signed under nonce n are

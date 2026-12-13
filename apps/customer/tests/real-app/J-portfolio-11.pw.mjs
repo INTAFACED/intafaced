@@ -195,7 +195,7 @@ test(`${J} #2 downloads a signed statement for a finished month: a file with its
   // The fingerprint shown is the first 12 characters of the file's own SHA-256.
   const fingerprint = sha.slice(0, 12).match(/.{4}/g).join(' ');
   await expect(page.getByTestId('statement-centre-status')).toHaveText(
-    `Downloaded ${name}: ${lines.length} lines. Fingerprint ${fingerprint}; support can check it.`,
+    `Downloaded ${name}: ${lines.length} ${lines.length === 1 ? 'line' : 'lines'}. Fingerprint ${fingerprint}; support can check it.`,
   );
 });
 

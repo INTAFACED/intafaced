@@ -401,27 +401,139 @@ export function holdOf(status) {
   return null;
 }
 
+const HOLD_RECHECK_S = 20;
+
 const HOLD_COPY = {
-  updating: {
-    title: 'Updating the beta',
-    body: 'We are moving the beta to the newest build. It is back in a few minutes, and this page opens it by itself.',
-  },
-  closed: {
-    title: 'The beta is resting',
-    body: 'The beta is not answering right now. We are on it; this page opens it by itself as soon as it is back.',
-  },
+  updating: { title: 'Updating the beta', line: 'A newer build is going live. This page comes back by itself.', icon: 'refresh' },
+  closed: { title: 'The beta is resting', line: 'The beta is not answering right now. This page comes back by itself.', icon: 'alert' },
 };
 
-function holdPage(kind) {
-  const { title, body } = HOLD_COPY[kind] ?? HOLD_COPY.closed;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="20"><meta name="color-scheme" content="dark"><title>${title} · INTAFACED</title>
-<style>html{background:#000;color:#f7f7f8;color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
-main{max-width:28rem;margin:1.5rem;padding:2rem;background:#0c0c0e;border:1px solid rgba(255,255,255,.09);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.4)}
-.mark{font:700 .85rem/1 Orbitron,Rajdhani,system-ui,sans-serif;letter-spacing:.2em;color:#ff6b00}h1{font:600 1.4rem/1.3 Orbitron,Rajdhani,system-ui,sans-serif;margin:1rem 0 .5rem}
-p{color:#a2a2ac;margin:0}.dot{display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:#ff6b00;box-shadow:0 0 12px rgba(255,107,0,.24);margin-inline-end:.5rem;animation:p 1.6s ease-in-out infinite}
-@keyframes p{50%{opacity:.3}}@media (prefers-reduced-motion:reduce){.dot{animation:none}}.test{margin-top:1.5rem;font-size:.8rem;color:rgba(247,247,248,.4)}</style></head>
-<body><main><div class="mark">INTAFACED</div><h1><span class="dot" aria-hidden="true"></span>${title}</h1><p>${body}</p><p class="test">Beta on TEST funds: nothing here is real money.</p></main></body></html>`;
+const HOLD_ICONS = {
+  refresh: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4',
+  alert: 'M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5',
+  pulse: 'M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5',
+  help: 'M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01',
+  chev: 'm9.5 6 6 6-6 6',
+};
+const icon = (name, cls = 'ic') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${HOLD_ICONS[name]}"/></svg>`;
+
+const LOCKUP = (() => {
+  try {
+    const svg = fs.readFileSync(new URL('../../apps/customer/public/brand/lockup-topbar.svg', import.meta.url), 'utf8');
+    return svg
+      .replace(/<\?xml[^>]*>\s*/, '')
+      .replace(/<title>[^<]*<\/title>/, '')
+      .replace('<svg ', '<svg class="lockup" aria-hidden="true" focusable="false" ')
+      .replace(/ width="[^"]*" height="[^"]*"/, '');
+  } catch {
+    return '';
+  }
+})();
+
+const MANROPE = new URL(
+  '../../packages/ui/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2',
+  import.meta.url,
+);
+let holdFace = '';
+function manropeOnceInstalled() {
+  if (holdFace) return holdFace;
+  try {
+    const woff2 = fs.readFileSync(MANROPE).toString('base64');
+    holdFace = `@font-face{font-family:'Manrope Variable';font-weight:200 800;src:url(data:font/woff2;base64,${woff2}) format('woff2')}`;
+  } catch {}
+  return holdFace;
+}
+
+const instant = (text) => {
+  const at = typeof text === 'string' ? Date.parse(text) : NaN;
+  return Number.isFinite(at) ? new Date(at) : null;
+};
+const hhmm = (at) => `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')} UTC`;
+
+function usuallyTakes(took) {
+  if (!Number.isFinite(took) || took <= 0) return null;
+  const minutes = Math.round(took / 60);
+  return minutes <= 1 ? 'About a minute' : `About ${minutes} minutes`;
+}
+
+function holdSteps(status) {
+  const live = status?.phase === 'going-live';
+  return [
+    { name: 'Built', step: live ? 'done' : 'now' },
+    { name: 'Going live', step: live ? 'now' : 'todo' },
+    { name: 'Back', step: 'todo' },
+  ];
+}
+
+const HOLD_SCRIPT =
+  "(()=>{const n=document.querySelector('[data-count]');if(n){let s=Number(n.textContent);const t=setInterval(()=>{s=Math.max(0,s-1);n.textContent=String(s);if(s===0){clearInterval(t);location.reload()}},1000)}" +
+  "for(const el of document.querySelectorAll('time[data-local]')){try{el.textContent=new Date(el.dateTime).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'})}catch{}}})();";
+const HOLD_SCRIPT_HASH = `sha256-${createHash('sha256').update(HOLD_SCRIPT).digest('base64')}`;
+
+const HOLD_STYLE = `:root{color-scheme:dark;--page:#07080c;--panel:#0f1117;--raised:#1a1d26;--line:#232734;--text-1:#edf0f7;--text-2:#aab1c2;--text-3:#8d95a8;--warn:#f2c14e;--key:#a6d94e;
+--rim:color-mix(in srgb,var(--text-1) 6%,transparent);--rim-hi:color-mix(in srgb,var(--text-1) 10%,transparent);--edge:color-mix(in srgb,var(--text-1) 3.5%,transparent);--shade:color-mix(in srgb,black 55%,transparent);--shade-2:color-mix(in srgb,black 80%,transparent);
+--line-2:#323848;--ease:cubic-bezier(0.2,0.8,0.2,1);--font:'Manrope Variable',Manrope,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box}html{background:var(--page)}body{margin:0;min-block-size:100vh;color:var(--text-1);font:400 15px/20px var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+background:radial-gradient(120% 280px at 50% 0,color-mix(in srgb,var(--key) 9%,var(--page)),transparent) no-repeat var(--page)}
+.testbar{display:flex;justify-content:center;align-items:center;gap:8px;block-size:28px;padding-inline:16px;font-size:13px;line-height:18px;font-weight:400;color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--page));border-block-end:1px solid color-mix(in srgb,var(--warn) 22%,transparent);white-space:nowrap;overflow:hidden}
+.testbar i{inline-size:6px;block-size:6px;border-radius:999px;background:var(--warn)}.testbar b{font-weight:500}.testbar span{color:color-mix(in srgb,var(--warn) 70%,var(--text-2))}
+.brand{display:flex;justify-content:center;padding:24px 16px 8px;color:var(--text-1)}.lockup{block-size:16px;inline-size:auto}
+main{display:grid;padding:0 16px 48px}
+.panel{inline-size:100%;max-inline-size:684px;margin-inline:auto;background:var(--panel);border-radius:12px;overflow:hidden;
+box-shadow:inset 0 1px 0 var(--rim),0 0 0 1px var(--edge),0 1px 2px var(--shade),0 12px 28px -18px var(--shade-2)}
+.card{display:grid;justify-items:center;gap:8px;text-align:center;padding:32px 16px 24px}
+.mark{display:grid;place-items:center;inline-size:56px;block-size:56px;border-radius:999px;margin-block-end:8px;background:var(--raised);box-shadow:inset 0 1px 0 var(--rim-hi),0 1px 2px var(--shade)}
+.ic{inline-size:20px;block-size:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}.ic.s{inline-size:16px;block-size:16px}
+h1{margin:0;font-size:24px;line-height:30px;font-weight:400;max-inline-size:22ch}
+.line{margin:0;color:var(--text-2);max-inline-size:34ch}
+.track{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;inline-size:100%;max-inline-size:320px;margin:12px 0 0;padding:0;list-style:none;text-align:start}
+.track li{display:grid;gap:6px;font-size:13px;line-height:18px;font-weight:400;color:var(--text-2)}
+.track li::before{content:'';block-size:4px;border-radius:999px;background:var(--line-2)}
+.track .done::before{background:var(--text-1)}
+.track .now::before{background:linear-gradient(90deg,var(--text-1) 0 40%,var(--line-2) 40%) 100% 0/250% 100%;animation:fill 2.4s var(--ease) infinite}
+.track .done,.track .now{color:var(--text-1)}@keyframes fill{to{background-position:0 0}}
+.live{display:inline-flex;align-items:center;gap:6px;margin-block-start:12px;font-size:13px;line-height:18px;font-weight:400;color:var(--text-1)}
+.live i{inline-size:6px;block-size:6px;border-radius:999px;background:var(--text-1);animation:live 2s var(--ease) infinite}@keyframes live{50%{opacity:.35}}
+.lines{margin:0;padding:4px 16px;border-block-start:1px solid var(--line)}
+.lines div{display:flex;justify-content:space-between;align-items:center;gap:16px;min-block-size:40px}
+.lines dt{color:var(--text-2);font-size:13px;line-height:18px;font-weight:400}.lines dd{margin:0;text-align:end;font-weight:400}
+.rows{margin:0;padding:0 16px;list-style:none;border-block-start:1px solid var(--line)}
+.rows li+li{box-shadow:inset 0 1px 0 var(--line)}
+.rows a{display:flex;align-items:center;gap:12px;min-block-size:52px;color:var(--text-1);text-decoration:none}
+.rows a:hover .name{color:var(--text-1)}.rows a:focus-visible{outline:2px solid var(--text-1);outline-offset:2px;border-radius:8px}
+.lead{display:grid;place-items:center;inline-size:32px;block-size:32px;border-radius:999px;background:var(--raised);color:var(--text-2)}
+.name{flex:1;font-weight:500}.chev{display:grid;color:var(--text-3)}.mark .ic{inline-size:28px;block-size:28px;stroke-width:2}
+@media (min-width:1024px){.brand{padding-block-end:32px}main{padding-block-end:64px}.card{padding:48px 32px 32px}}
+@media (prefers-reduced-motion:reduce){.track .now::before{animation:none;background-position:32% 0}.live i{animation:none}}`;
+
+export function holdPage(kind, status = null) {
+  const copy = HOLD_COPY[kind] ?? HOLD_COPY.closed;
+  const updating = kind === 'updating';
+  const since = instant(updating ? status?.since : holdOf(status) === 'closed' ? status?.at : null);
+  const usual = usuallyTakes(status?.took);
+  const steps = updating
+    ? `<ol class="track" aria-label="Steps">${holdSteps(status)
+        .map((s) => `<li class="${s.step}"${s.step === 'now' ? ' aria-current="step"' : ''}>${s.name}</li>`)
+        .join('')}</ol>`
+    : '';
+  const lines = [
+    ['Your orders', 'Stay on the venue, untouched'],
+    ...(updating ? [['Usually takes', usual ?? 'Not timed yet']] : []),
+    ...(since ? [[updating ? 'Started' : 'Since', `<time datetime="${since.toISOString()}" data-local>${hhmm(since)}</time>`]] : []),
+  ];
+  const row = (href, lead, name) =>
+    `<li><a href="${href}"><span class="lead">${icon(lead, 'ic s')}</span><span class="name">${name}</span><span class="chev">${icon('chev', 'ic s')}</span></a></li>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="refresh" content="${HOLD_RECHECK_S}"><meta name="color-scheme" content="dark"><title>${copy.title} · INTAFACED</title><style>${manropeOnceInstalled()}${HOLD_STYLE}</style></head>
+<body data-system="app"><div class="testbar" role="note"><i aria-hidden="true"></i><b>TEST network</b><span>Test prices, test USDC, not real money</span></div>
+<div class="brand">${LOCKUP || '<b>INTAFACED</b>'}</div>
+<main><section class="panel" data-hold="${updating ? 'updating' : 'closed'}" aria-labelledby="hold-title">
+<div class="card"><span class="mark">${icon(copy.icon)}</span><h1 id="hold-title">${copy.title}</h1><p class="line">${copy.line}</p>${steps}
+<span class="live" role="status"><i aria-hidden="true"></i>Checking again in <span data-count>${HOLD_RECHECK_S}</span> s</span></div>
+<dl class="lines">${lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+<ul class="rows">${row('/status', 'pulse', 'Status, every component')}${row('/help', 'help', 'Help')}</ul>
+</section></main><script>${HOLD_SCRIPT}</script></body></html>`;
 }
 
 export const WATCH_SCRIPT =
@@ -515,10 +627,10 @@ function send(res, status, type, body, extra = {}) {
   res.end(body);
 }
 
-const sendHold = (req, res, kind) =>
-  send(res, 503, 'text/html; charset=utf-8', req.method === 'HEAD' ? '' : holdPage(kind), {
-    'retry-after': '30',
-    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+const sendHold = (req, res, kind, status = null) =>
+  send(res, 503, 'text/html; charset=utf-8', req.method === 'HEAD' ? '' : holdPage(kind, status), {
+    'retry-after': String(HOLD_RECHECK_S),
+    'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; font-src data:; script-src '${HOLD_SCRIPT_HASH}'; frame-ancestors 'none'`,
     'x-frame-options': 'DENY',
   });
 
@@ -731,8 +843,9 @@ export function frontApp({
     }
     if (pathname === WATCH_PATH) return send(res, 200, 'text/javascript; charset=utf-8', WATCH_SCRIPT);
     const page = wantsPage(req);
-    const hold = holdOf(status());
-    if (page && hold) return sendHold(req, res, hold);
+    const read = status();
+    const hold = holdOf(read);
+    if (page && hold) return sendHold(req, res, hold, read);
     const calls = addressCallsOf(req.method, req.url);
     const viewer = calls.length > 0 ? who : null;
     const identityCall = who ? identityCallOf(req.url) : null;
@@ -775,7 +888,7 @@ export function frontApp({
       up.on('error', () => {
         if (identityCall) failed(502, 'beta.app_unreachable');
         if (res.headersSent) return res.destroy();
-        return page ? sendHold(req, res, 'closed') : refuse(res, 502, 'beta app unreachable');
+        return page ? sendHold(req, res, 'closed', status()) : refuse(res, 502, 'beta app unreachable');
       });
       return up;
     };

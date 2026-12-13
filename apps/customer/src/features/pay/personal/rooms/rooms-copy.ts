@@ -40,7 +40,7 @@ const en = {
   contactsLine: 'People you pay.',
   contactsRecentTitle: 'Paid from this device',
   contactsRecentEmpty: 'No one yet. People you pay from this device appear here.',
-  contactsTimes: '{count} payments',
+  contactsTimes: { one: '{count} payment', other: '{count} payments' },
   contactsPay: 'Send',
   contactsGroups: 'Groups',
   contactsGroupsEmpty: 'No groups.',

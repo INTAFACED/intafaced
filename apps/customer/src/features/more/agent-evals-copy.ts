@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const en = {
   title: 'Evaluations',
@@ -6,7 +6,10 @@ const en = {
     'An evaluation runs each case of the test set on the test engine as many times as you choose. The test engine calls no model, is never billed and touches no balance; every result is labelled TEST. A result passes when its reply contains the expected answer, exactly as typed. The evaluation passes when the share of results that passed is at least your pass threshold.',
   noTestSet: 'This agent has no test set yet.',
   testSetTitle: 'Test set',
-  testSetCount: '{count} cases, saved with the last evaluation that started.',
+  testSetCount: {
+    one: '{count} case, saved with the last evaluation that started.',
+    other: '{count} cases, saved with the last evaluation that started.',
+  },
   startTitle: 'Start an evaluation',
   caseInput: 'Case {n} input',
   caseExpected: 'Case {n} expected answer',
@@ -64,7 +67,10 @@ const es = {
     'Una evaluación ejecuta cada caso del conjunto de prueba en el motor de prueba tantas veces como elijas. El motor de prueba no llama a ningún modelo, nunca se cobra y no toca ningún saldo; cada resultado lleva la etiqueta TEST. Un resultado aprueba cuando su respuesta contiene la respuesta esperada, tal como la escribiste. La evaluación aprueba cuando la proporción de resultados aprobados llega al menos a tu umbral de aprobación.',
   noTestSet: 'Este agente aún no tiene un conjunto de prueba.',
   testSetTitle: 'Conjunto de prueba',
-  testSetCount: '{count} casos, guardados con la última evaluación iniciada.',
+  testSetCount: {
+    one: '{count} caso, guardado con la última evaluación iniciada.',
+    other: '{count} casos, guardados con la última evaluación iniciada.',
+  },
   startTitle: 'Iniciar una evaluación',
   caseInput: 'Caso {n}: entrada',
   caseExpected: 'Caso {n}: respuesta esperada',
@@ -116,14 +122,17 @@ const es = {
   code_agents_own_text_invalid: 'Un caso contiene un carácter que no se puede guardar.',
   code_agents_own_not_found: 'Este agente no es tuyo.',
   code_other: 'El servicio lo rechazó.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 const fr = {
   title: 'Évaluations',
   intro:
     'Une évaluation exécute chaque cas du jeu de test sur le moteur de test autant de fois que vous le choisissez. Le moteur de test n’appelle aucun modèle, n’est jamais facturé et ne touche aucun solde ; chaque résultat porte l’étiquette TEST. Un résultat réussit quand sa réponse contient la réponse attendue, telle que vous l’avez écrite. L’évaluation réussit quand la part des résultats réussis atteint au moins votre seuil de réussite.',
   noTestSet: 'Cet agent n’a pas encore de jeu de test.',
   testSetTitle: 'Jeu de test',
-  testSetCount: '{count} cas, enregistrés avec la dernière évaluation lancée.',
+  testSetCount: {
+    one: '{count} cas, enregistré avec la dernière évaluation lancée.',
+    other: '{count} cas, enregistrés avec la dernière évaluation lancée.',
+  },
   startTitle: 'Lancer une évaluation',
   caseInput: 'Cas {n} : entrée',
   caseExpected: 'Cas {n} : réponse attendue',
@@ -174,7 +183,13 @@ const fr = {
   code_agents_own_text_invalid: 'Un cas contient un caractère qui ne peut pas être enregistré.',
   code_agents_own_not_found: 'Cet agent n’est pas le vôtre.',
   code_other: 'Le service a refusé.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 export const agentEvalsCopy = defineCopy('more.agents.evals', en, { es, fr });
-type PlainKey = { [K in keyof typeof en]: (typeof en)[K] extends `${string}{${string}` ? never : K }[keyof typeof en];
-export const hasEvalWords = (key: string): key is PlainKey => Object.hasOwn(en, key) && !en[key as keyof typeof en].includes('{');
+type PlainKey = {
+  [K in keyof typeof en]: (typeof en)[K] extends string ? ((typeof en)[K] extends `${string}{${string}` ? never : K) : never;
+}[keyof typeof en];
+export const hasEvalWords = (key: string): key is PlainKey => {
+  if (!Object.hasOwn(en, key)) return false;
+  const words: unknown = en[key as keyof typeof en];
+  return typeof words === 'string' && !words.includes('{');
+};

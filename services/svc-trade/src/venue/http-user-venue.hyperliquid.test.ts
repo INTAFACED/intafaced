@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import {
   loadOrderRecording,
@@ -8,15 +8,16 @@ import {
   runRecordedOrder,
   startHyperliquidVenueServer,
 } from '@intafaced/venue-hyperliquid';
-import { HttpUserVenue } from './http-user-venue.js';
+import { HttpUserVenue, type HttpUserVenueOptions } from './http-user-venue.js';
 
 let server: http.Server | null = null;
 afterEach(async () => {
+  vi.restoreAllMocks();
   await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
   server = null;
 });
 
-async function connect() {
+async function connect(opts: Partial<HttpUserVenueOptions> = {}) {
   const started = await startHyperliquidVenueServer({
     host: '127.0.0.1',
     port: 0,
@@ -25,7 +26,7 @@ async function connect() {
     clock: () => new Date(RECORDED_ORDER_NOW_MS),
   });
   server = started.server;
-  return HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5_000 });
+  return HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5_000, ...opts });
 }
 
 describe('the Hyperliquid test network behind the HTTP venue protocol (hl-recorded)', () => {
@@ -52,6 +53,20 @@ describe('the Hyperliquid test network behind the HTTP venue protocol (hl-record
     expect(run.fills.value.map((f) => [f.symbol, f.side, formatAmount(f.amount), f.venueClientOrderId])).toEqual([
       ['BTC-PERP', 'buy', '0.001', run.prepared.venueClientOrderId],
     ]);
+  });
+
+  // Catches: a signed order given up on after the short wait meant for reads while the connector is still hearing the venue, so
+  // an accepted stop loss comes back as unknown; both waits are plain numbers to the types, and every other test's
+  // venue answers at once.
+  it('a signed order waits its own, longer time for the answer', async () => {
+    const [readWait, submitWait] = [100, 5_000];
+    const answersAfterReadWait: typeof fetch = async (input, init) =>
+      fetch(input, String(input).endsWith('/submit') ? init : { ...init, signal: null });
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
+      ms > readWait ? new AbortController().signal : AbortSignal.abort(new DOMException('TEST: the read wait ran out', 'TimeoutError')),
+    );
+    const run = await runRecordedOrder(await connect({ timeoutMs: readWait, submitTimeoutMs: submitWait, fetch: answersAfterReadWait }));
+    expect(run.outcome.definite && run.outcome.accepted).toBe(true);
   });
 
   it('a read the venue cannot answer is venue_down, never a figure', async () => {

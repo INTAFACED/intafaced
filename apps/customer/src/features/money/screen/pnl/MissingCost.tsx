@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Fields, Key } from '@intafaced/ui/app';
 import { TextField } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
-import { fmtAmount, refusalCopy } from '../deps';
+import { refusalCopy, num } from '../deps';
 import { lotsMissingCost, type LotBook, type LotBookLot, type MissingBasis } from '../pnl-model';
 import type { BasisOutcome } from '../pnl-source';
 import { dayIn, stamp } from '../../../../shared/time';
@@ -137,7 +137,7 @@ export function MissingCost({
   const { t } = copy;
   const { timeZone } = usePreferences();
   const [open, setOpen] = useState<string | null>(null);
-  const masked = (qty: string) => (hidden ? '••••' : fmtAmount(qty));
+  const masked = (qty: string) => (hidden ? '••••' : num.exact(qty));
   const lots = lotsMissingCost(missing);
   const noLot = missing.items.filter((item) => item.kind === 'disposal' && item.lotId === null);
   if (lots.length === 0 && noLot.length === 0) return null;
@@ -162,7 +162,7 @@ export function MissingCost({
                       time: stamp(lot.acquiredAt, timeZone),
                     })
                   : null}{' '}
-                <Amount value={`${fmtAmount(item.qty)} ${item.assetId}`} hidden={hidden} /> {t('Missing lot left')}
+                <Amount value={`${num.exact(item.qty)} ${item.assetId}`} hidden={hidden} /> {t('Missing lot left')}
               </p>
               {sales.map((sale, index) => (
                 <p key={`${sale.saleTxId}:${index}`} data-testid="money-note" className="app-pline" data-effect="unknown-share">

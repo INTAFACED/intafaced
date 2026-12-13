@@ -38,14 +38,15 @@
 
   --app-glow: color-mix(in srgb, var(--app-key) 12%, var(--app-page)); /* the page's one light from above */
   --app-glow-reach: 280px; /* how far down the glow fades */
-  --app-t-hero: 40px; /* the one hero figure */
-  --app-lh-hero: 44px; /*  */
+  --app-t-hero: 32px; /* the one hero figure, cents included */
+  --app-lh-hero: 36px; /*  */
   --app-w-hero: 400; /*  */
   --app-t-title: 24px; /* a screen title */
   --app-lh-title: 30px; /*  */
   --app-w-title: 400; /*  */
   --app-t-head: 17px; /* a panel head */
   --app-lh-head: 22px; /*  */
+  --app-lh-read: 24px; /* a help answer, read as prose */
   --app-w-head: 600; /* weight does the hierarchy */
   --app-t-body: 15px; /* names and figures in rows */
   --app-lh-body: 20px; /*  */
@@ -57,7 +58,7 @@
   --app-lh-entry: 60px; /*  */
   --app-w-figure: 400; /* figures are regular */
   --app-w-strong: 600; /* the heaviest weight */
-  --app-cents: var(--app-t-title); /* cents a step down, no sixth size */
+  --app-cents: var(--app-t-hero); /* cents, the figure's own size in grey */
   --app-track-hero: -0.01em; /* the hero figure's tracking */
   --app-numerals: tabular-nums; /* figures are tabular */
   --app-sp-1: 4px; /* 4-point grid */
@@ -72,6 +73,7 @@
   --app-gap-panel: 8px; /* between panels */
   --app-pad: 16px; /* inside a panel: = the phone margin, so rows line up with the page edge */
   --app-content-max: 1376px; /* 1440 less two laptop margins */
+  --app-article-max: 760px; /* a help answer read on a laptop */
   --app-row-1: 52px; /* a one-line row */
   --app-row-2: 60px; /* a two-line row */
   --app-row-card: 64px; /* a card row */
@@ -141,6 +143,10 @@
   --app-bar-thin: 4px; /* a progress track, a meter, a sheet's grab */
   --app-bar-split: 6px; /* the proportion bar */
   --app-tag-h: 20px; /* a tag */
+  --app-upt-h: 20px; /* a 90-day uptime strip */
+  --app-code-h: 204px; /* a short code sample; the rest scrolls */
+  --app-ident-disc: 48px; /* the disc beside one thing's name (an agent, a key) */
+  --app-contents-row: 36px; /* a contents rail's link */
   --app-act-h: 84px; /* a quick action's cell */
   --app-chart-h: 136px; /* the chart on a phone */
   --app-chart-h-l: 262px; /* the chart on a laptop */
@@ -161,7 +167,7 @@
   --app-hair-inset-2: inset 0 0 0 var(--app-hairline) var(--app-line-2); /* a tag's or quiet key's drawn edge */
   --app-hair-inset-rim: inset 0 0 0 var(--app-hairline) var(--app-rim-hi); /* an avatar's or coin mark's edge */
   --app-hair-inset-control: inset 0 0 0 var(--app-hairline) var(--app-control-rim); /* a line key, hovered */
-  --app-hair-inset-warn: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-warn) 45%, transparent); /* the TEST tag's edge */
+  --app-hair-ring-warn: 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-warn) 45%, transparent); /* the TEST tag's edge, outside its box */
   --app-chosen-rim: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-key) 28%, transparent); /* the chosen chip's pill edge */
   --app-screen: 100vh; /* the shell fills the screen */
   --app-sheet-gap: 96px; /* the room a laptop sheet leaves above and below */
@@ -170,6 +176,16 @@
   --app-m-caret: 1100ms; /* the typed amount's caret blink */
   --app-m-track: 2400ms; /* an arrival stage filling */
   --app-hair-inset-control-on: inset 0 0 0 var(--app-hairline) var(--app-control-rim-on); /* a refused field's edge (parts.css .field.bad) */
+  --app-ring-choice: inset 0 0 0 1.5px var(--app-text-3); /* a choice's ring, not chosen (parts-wayin.css .wi-pick .ring) */
+  --app-ring-chosen: inset 0 0 0 1.5px var(--app-text-1); /* a choice's ring, chosen */
+  --app-ring-dot: 10px; /* a chosen choice's dot (parts-wayin.css .wi-pick .ring) */
+  --app-code-box: 56px; /* one digit's box of a code (parts-wayin.css .code) */
+  --app-done-check: 28px; /* the check inside the receipt's mark (parts-wayin.css) */
+  --app-veil-light: color-mix(
+    in srgb,
+    var(--app-veil) 55%,
+    transparent
+  ); /* the way in: the desk reads through it (parts-wayin.css .veil) */
   --app-ring-tick: inset 0 0 0 1.5px var(--app-line-2); /* a tick box or step mark, unticked (parts.css .tick, .mark) */
   --app-switch-w: 40px; /* a switch (parts.css .switch) */
   --app-switch-h: 24px; /* a switch (parts.css .switch) */
@@ -191,6 +207,7 @@
   --app-pnlchart-h-l: 236px; /* the P&L chart on a laptop (parts-money.css .pnlchart) */
   --app-metal-h-wallet: 232px; /* the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal) */
   --app-m-held: 1000ms; /* a held price's bar running down (parts-money.css .held .bar i) */
+  --app-dot-unread: 8px; /* an unread notification (parts-account.css .app-unread) */
   --app-m-stagger: 150ms; /* the delay between waiting rows' pulses (parts.css .skel) */
 }
 

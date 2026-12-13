@@ -1,13 +1,23 @@
 #!/usr/bin/env node
 import { runJobsSync } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DEFER_MARK, TOUCH_JOB } from './main-first.mjs';
 import { downloadShards, pause } from './shard-download.mjs';
-import { countCall } from './api-count.mjs';
-import { RESET_MAX_MIN, ghReset, isBudgetText, resetWait } from './api-budget.mjs';
+import { RESET_MAX_MIN, ghReset, isBudgetText, resetWait, runGh } from './api-budget.mjs';
 import { carriedHeads } from './journey-carry.mjs';
 import { makeIo } from './journey-seal.mjs';
 
@@ -119,24 +129,20 @@ export function attach(readDir, picDir) {
   return `pictures: ${have} of ${meta.required.length} step(s)`;
 }
 
-const api = (path) => {
-  countCall();
-  return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 64 << 20 }));
-};
+const api = (path) => JSON.parse(runGh(['api', path]));
 
-const unpack = (repo, artifact, dir) =>
-  execFileSync(
-    'sh',
-    [
-      '-c',
-      'gh api "$1" > "$2" && unzip -qo "$2" -d "$3" && rm -f "$2" && find "$3" -type l -delete',
-      'sh',
-      `repos/${repo}/actions/artifacts/${artifact.id}/zip`,
-      join(dir, 'a.zip'),
-      dir,
-    ],
-    { stdio: ['ignore', 'ignore', 'pipe'] },
-  );
+function unpack(repo, artifact, dir) {
+  const zip = join(dir, 'a.zip');
+  const out = openSync(zip, 'w');
+  try {
+    runGh(['api', `repos/${repo}/actions/artifacts/${artifact.id}/zip`], { stdio: ['ignore', out, 'pipe'] });
+  } finally {
+    closeSync(out);
+  }
+  execFileSync('sh', ['-c', 'unzip -qo "$1" -d "$2" && rm -f "$1" && find "$2" -type l -delete', 'sh', zip, dir], {
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+}
 
 const shards = (repo, run) => api(`repos/${repo}/actions/runs/${run.id}/artifacts?per_page=100`).artifacts ?? [];
 

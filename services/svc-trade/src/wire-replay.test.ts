@@ -228,6 +228,7 @@ import { withMarketExpiredPlace } from './spot/market-expired-place.js';
 import { withMarketDelistedPlace } from './spot/market-delisted-place.js';
 import { withCancelAllAfter } from './spot/cancel-all-after.js';
 import { layered } from './layered.js';
+import { riskPass } from './futures/overload.js';
 
 const LayeredTradeService = layered(
   TradeService,
@@ -630,7 +631,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
           resultMeta: sqlFollowResultMeta(sql),
           slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
           admitCopy: (principal, businessId, payload, parent) =>
-            trade.admitAccountOperation(principal, 'copy.mirror', businessId, payload, parent),
+            trade.admitAccountOperation(principal, riskPass('copy.mirror', 'not_an_order_on_our_book'), businessId, payload, parent),
         })
       : null;
   const onVenue = async (followId: string | undefined) =>
@@ -729,7 +730,8 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     depth: (marketId) => depthOf(marketId),
     freeBalance: async (userId, asset) => freeSpotBalance(await ledger.balances('user', userId), asset),
     copyUnusedReserves: (userId, asset) => copyStore.sumUnusedReserves(userId, asset),
-    admitStart: (principal, businessId, payload) => trade.admitAccountOperation(principal, 'strategy.start', businessId, payload),
+    admitStart: (principal, businessId, payload) =>
+      trade.admitAccountOperation(principal, riskPass('strategy.start', 'not_an_order_on_our_book'), businessId, payload),
     placeLevel: (principal, input, botId) => trade.placeGridLevel(principal, input, botId),
     findOrder: (orderId) => trade.findOrder(orderId),
     cancelOrder: (principal, orderId) => trade.cancelOrder(principal, orderId),
@@ -742,9 +744,17 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     now: () => new Date(),
     venueMarkets: async () => (userVenue ? (await userVenue.markets()).value.map((m) => m.symbol) : null),
     liveTier: (userId) => (stub('signalLiveTier') as ReturnType<typeof createLiveTierClient>).tierOf(userId),
-    admitStart: (principal, businessId, payload) => trade.admitAccountOperation(principal, 'strategy.start', businessId, payload),
+    admitStart: (principal, businessId, payload) =>
+      trade.admitAccountOperation(principal, riskPass('strategy.start', 'not_an_order_on_our_book'), businessId, payload),
     admitAlert: (principal, businessId, payload, webhookId) =>
-      tradingControls.admitStanding(principal.userId, webhookId, businessId, payload, 'svc-trade'),
+      tradingControls.admitStanding(
+        principal.userId,
+        webhookId,
+        riskPass('order.place', 'not_an_order_on_our_book'),
+        businessId,
+        payload,
+        'svc-trade',
+      ),
     prepareOrder: async (principal, input) => {
       if (!userVenue) return { ok: false, code: 'trade.user_venue_off' };
       try {

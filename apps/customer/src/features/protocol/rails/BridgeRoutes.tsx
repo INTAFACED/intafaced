@@ -3,6 +3,7 @@ import { BRIDGE_ROUTES_UNSET, type BridgeCall, type BridgeRoute, type BridgeTran
 import {
   PROTOCOL_BRIDGE_ROUTES_LIST,
   PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED,
+  PROTOCOL_BRIDGE_TRANSFERS_LEAVE,
   PROTOCOL_BRIDGE_TRANSFERS_LIST,
   PROTOCOL_BRIDGE_TRANSFERS_START,
 } from '@intafaced/contracts/protocol-chain-procedures';
@@ -238,7 +239,7 @@ function Transfers({ api, t, account }: { api: ApiClient; t: Translate; account:
       if (read.ok) setState({ account, rows: read.data.transfers, failure: null });
       else setState((prior) => ({ account, rows: prior.account === account ? prior.rows : null, failure: sentence(read.message) }));
     },
-    () => ((rows ?? []).some((r) => r.state !== 'minted') ? MOVING_POLL_MS : SETTLED_POLL_MS),
+    () => ((rows ?? []).some((r) => r.state !== 'minted' && r.state !== 'left') ? MOVING_POLL_MS : SETTLED_POLL_MS),
     (now) => {
       changed.add(now);
       return () => changed.delete(now);
@@ -257,6 +258,15 @@ function Transfers({ api, t, account }: { api: ApiClient; t: Translate; account:
     setSigning(null);
   }
 
+  async function leave(transfer: BridgeTransfer) {
+    setSigning(transfer.id);
+    setLine(null);
+    const left = await api.call(PROTOCOL_BRIDGE_TRANSFERS_LEAVE, { wallet: transfer.wallet, id: transfer.id });
+    setLine(left.ok ? { text: t('bridgeLeft'), alert: false } : { text: sentence(left.message), alert: true });
+    transfersChanged();
+    setSigning(null);
+  }
+
   if (rows === null && state.failure === null) return <Loading />;
   return (
     <>
@@ -265,7 +275,7 @@ function Transfers({ api, t, account }: { api: ApiClient; t: Translate; account:
           {state.failure}
         </p>
       )}
-      <TransfersTable t={t} rows={rows ?? []} signing={signing} onAct={(row) => void act(row)} />
+      <TransfersTable t={t} rows={rows ?? []} signing={signing} onAct={(row) => void act(row)} onLeave={(row) => void leave(row)} />
       {line && <p role={line.alert ? 'alert' : 'status'}>{line.text}</p>}
     </>
   );
@@ -273,6 +283,7 @@ function Transfers({ api, t, account }: { api: ApiClient; t: Translate; account:
 
 const STATE_KEY = {
   awaiting_burn: 'bridgeStateAwaitingBurn',
+  left: 'bridgeStateLeft',
   burn_submitted: 'bridgeStateBurnSubmitted',
   mint_ready: 'bridgeStateMintReady',
   minted: 'bridgeStateMinted',
@@ -283,11 +294,13 @@ function TransfersTable({
   rows,
   signing = null,
   onAct,
+  onLeave,
 }: {
   t: Translate;
   rows: BridgeTransfer[];
   signing?: string | null;
   onAct?: (row: BridgeTransfer) => void;
+  onLeave?: (row: BridgeTransfer) => void;
 }) {
   return (
     <DataTable label={t('bridgeTransfers')} headers={[t('hdr_from'), t('hdr_to'), t('hdr_amount_sent'), t('hdr_state'), t('hdr_started')]}>
@@ -315,6 +328,11 @@ function TransfersTable({
               {onAct && (row.state === 'awaiting_burn' || row.mintCall) && (
                 <Button tone="secondary" disabled={signing !== null} onClick={() => onAct(row)}>
                   {row.state === 'awaiting_burn' ? t('bridgeSignBurn') : t('bridgeSignMint')}
+                </Button>
+              )}
+              {onLeave && row.state === 'awaiting_burn' && (
+                <Button tone="secondary" disabled={signing !== null} onClick={() => onLeave(row)}>
+                  {t('bridgeLeave')}
                 </Button>
               )}
             </td>

@@ -6,8 +6,7 @@ import {
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE,
 } from '@intafaced/contracts/notify-status-page-procedures';
-import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
-import { KeyValue } from '@intafaced/ui/lit/templates';
+import { Choice, Key, PanelKeys, TextField, What } from '@intafaced/ui/app';
 import { useDataEnv } from '../../../data/hooks';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { authoredRefusal, type ApiResult } from '../../../shared/api';
@@ -66,60 +65,57 @@ export function ManageSubscription({ token, view, onChange, t }: { token: string
   }
 
   return (
-    <section data-testid="status-subscription-manage" data-state={view.state}>
-      <KeyValue
-        rows={[
-          { label: t('manageAddress'), value: view.email },
-          { label: t('manageState'), value: <span data-testid="status-subscription-state">{t(`state_${view.state}`)}</span> },
-        ]}
-      />
+    <section data-testid="status-subscription-manage" data-state={view.state} aria-label={t('manageTitle')}>
+      <What label={t('manageAddress')} value={view.email} />
+      <What label={t('manageState')} value={<span data-testid="status-subscription-state">{t(`state_${view.state}`)}</span>} />
       {view.state === 'active' ? (
         <form onSubmit={(event) => void save(event)}>
-          <fieldset>
-            <Radio name="scope" checked={all} onSelect={() => setAll(true)}>
+          <fieldset className="app-fields">
+            <Choice type="radio" name="scope" checked={all} onChange={(on) => on && setAll(true)}>
               {t('allComponents')}
-            </Radio>
-            <Radio name="scope" checked={!all} onSelect={() => setAll(false)}>
+            </Choice>
+            <Choice type="radio" name="scope" checked={!all} onChange={(on) => on && setAll(false)}>
               {t('pickComponents')}
-            </Radio>
+            </Choice>
             {!all
               ? components.map((component) => (
-                  <Checkbox
+                  <Choice
                     key={component.id}
                     name="component"
                     value={component.id}
                     checked={picked.includes(component.id)}
-                    onCheckedChange={(on) => setPicked((now) => (on ? [...now, component.id] : now.filter((id) => id !== component.id)))}
+                    onChange={(on) => setPicked((now) => (on ? [...now, component.id] : now.filter((id) => id !== component.id)))}
                   >
                     {component.name}
-                  </Checkbox>
+                  </Choice>
                 ))
               : null}
           </fieldset>
-          <Field
-            label={t('webhook')}
-            hint={t('webhookHint')}
-            type="url"
-            name="webhook"
-            inputMode="url"
-            value={webhook}
-            onChange={(event) => setWebhook(event.target.value)}
-          />
-          <div className="lt-actions">
-            <Button tone="primary" type="submit" disabled={busy || (!all && picked.length === 0)}>
-              {busy ? t('saving') : t('save')}
-            </Button>
-            <Button tone="secondary" onClick={() => void leave()} disabled={busy}>
-              {t('leave')}
-            </Button>
+          <div className="app-fields">
+            <TextField
+              label={t('webhook')}
+              hint={t('webhookHint')}
+              type="url"
+              inputMode="url"
+              value={webhook}
+              onChange={(event) => setWebhook(event.target.value)}
+            />
           </div>
+          <PanelKeys>
+            <Key variant="grey" type="submit" disabled={busy || (!all && picked.length === 0)}>
+              {busy ? t('saving') : t('save')}
+            </Key>
+            <Key variant="line" onClick={() => void leave()} disabled={busy}>
+              {t('leave')}
+            </Key>
+          </PanelKeys>
           {saved ? (
-            <p role="status" data-testid="status-subscription-saved">
+            <p className="app-pline" role="status" data-testid="status-subscription-saved">
               {t('saved')}
             </p>
           ) : null}
           {refusal ? (
-            <p role="alert" data-testid="status-subscription-refused">
+            <p className="app-pline" role="alert" data-testid="status-subscription-refused">
               {refusal.code === 'status.webhook_target_refused'
                 ? t('webhookRefused')
                 : refusal.code === 'status.component_unknown'

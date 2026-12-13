@@ -1,13 +1,7 @@
 import { defineCopy } from '../../shared/i18n';
 
 export const venueFeesCopy = defineCopy('venue-fees', {
-  venueTitle: 'On the venue: what each trade pays',
-  venueLead:
-    'Your orders are placed on the venue. It charges its own maker or taker fee on each fill, and our builder fee is added on top, as its own line. A spot buy carries no builder fee; a spot sell and both sides of a perpetual do.',
-  venueName: 'Venue: {name}',
   loading: 'Reading the venue’s fees…',
-  unread: 'The venue’s fees could not be read just now, so none is shown.',
-  tiersTitle: 'The venue’s fee tiers',
   tiersCaption: 'The venue places your account in a tier by the volume it counted over {days} days, in {asset}.',
   tiersNotSet: 'The venue’s fee tiers: not set. The venue publishes none.',
   colTier: 'Tier',
@@ -16,18 +10,6 @@ export const venueFeesCopy = defineCopy('venue-fees', {
   colSpotTaker: 'Spot taker',
   colPerpMaker: 'Perpetual maker',
   colPerpTaker: 'Perpetual taker',
-  marketsTitle: 'Each market: the venue’s fee and our builder fee',
-  marketsRateNote: 'The venue’s rates here are the ones a new account pays; your own, by your tier, are on My fee tier.',
-  withdrawalTitle: 'Taking {asset} out to your wallet',
-  withdrawalFee: 'The venue’s withdrawal fee: {amount} {asset}',
-  withdrawalFeeUnpublished: 'The venue’s withdrawal fee: not published before you send. Each withdrawal shows the fee the venue took.',
-  withdrawalNetworkFee: 'Network fee: {amount} {asset}',
-  withdrawalNetworkFeeUnpublished: 'Network fee: not published by the venue.',
-  withdrawalArrival: 'Arrives in about {minutes} min, as the venue says.',
-  withdrawalArrivalUnpublished: 'Arrival time: not published by the venue.',
-  withdrawalNone: 'The venue publishes no withdrawal fee before you send. Each withdrawal shows the fee the venue took, or “not known”.',
-  withdrawalNoTradingFee: 'No trading fee and no fee of ours is taken on a withdrawal.',
-  capLine: 'Our builder fee is never above the venue’s own cap on it: {spot} on spot, {perp} on perpetuals.',
   colMarket: 'Market',
   colVenueMaker: 'Venue maker fee',
   colVenueTaker: 'Venue taker fee',
@@ -42,10 +24,6 @@ export const venueFeesCopy = defineCopy('venue-fees', {
   yours: 'yours',
   maker: 'maker',
   taker: 'taker',
-  tierTitle: 'Your tier on the venue',
-  tierLead:
-    'Read from the venue for your wallet: the tier it placed your venue account in, the volume it counted, and the rates it charges you.',
-  tierMadeWallet: 'Read for your INTAFACED wallet, with nothing to connect or sign:',
   yourTier: 'Your venue tier',
   volumeCounted: 'Volume the venue counted ({days} days)',
   updatedAt: 'The venue last placed you',

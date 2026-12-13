@@ -45,8 +45,8 @@ const ready = (data: PublicFeeSchedule | null) => ({ status: 'ready' as const, d
 
 describe('/fees', () => {
   it('with our own book off, shows no rate of ours and names the venue as the only one a fill pays', () => {
-    const html = renderToString(<FeesView load={ready({ ...schedule, ownBook: false })} venue={<p>VENUE</p>} />);
-    expect(html).toContain('VENUE');
+    const html = renderToString(<FeesView load={ready({ ...schedule, ownBook: false })} sheet="markets" />);
+    expect(html).toContain('data-fees="venue"');
     expect(html).toContain('data-fees="own-book-off"');
     expect(html).toContain('Every order is placed on the venue');
     expect(html).not.toContain('data-pair-group');
@@ -55,9 +55,31 @@ describe('/fees', () => {
     expect(html).not.toMatch(/\d\.\d\d%/);
   });
 
+  // Catches: /fees falling back to the old kit's tables, or a panel the drawing doesn't have rendered under its six again; the journeys read its words and data attributes, which both looks carry, and accept a panel anywhere on the page.
+  it('#15111 #15413: is drawn in the app design system, only the drawn panels on the page, each pair group a panel one tap away and no old-kit table', () => {
+    const page = renderToString(<FeesView load={ready(schedule)} />);
+    expect(page).toContain('Learn more');
+    for (const undrawn of [
+      'data-pair-group',
+      'fees-maker-taker',
+      'data-fees="network"',
+      'data-fees="own-book-off"',
+      'Schedule version',
+      'role="dialog"',
+    ])
+      expect(page).not.toContain(undrawn);
+    const html = renderToString(<FeesView load={ready(schedule)} sheet="markets" />);
+    expect(html).toContain('data-system="app"');
+    expect(html).toMatch(/<h1 class="app-title"[^>]*>Fees<\/h1>/);
+    expect(html).toMatch(/data-pair-group="all-others"><section class="app-panel"/);
+    expect(html).toContain('<table class="app-table">');
+    expect(html).not.toContain('lt-table');
+    expect(html).toContain('Schedule version v3');
+  });
+
   it('a service from before the field reads as our own book on', () => {
     const { ownBook: _absent, ...older } = { ...schedule, ownBook: undefined };
-    const html = renderToString(<FeesView load={ready(older)} />);
+    const html = renderToString(<FeesView load={ready(older)} sheet="markets" />);
     expect(html).toContain('data-pair-group="all-others"');
     expect(html).not.toContain('data-fees="own-book-off"');
   });

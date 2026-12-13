@@ -1,25 +1,21 @@
 import type { ReactNode } from 'react';
 import { BRAND_GEOMETRY } from '../../brand/geometry.generated.js';
-import { grouped } from '../amount.js';
 
 export function MetalCard({
   label,
-  value,
-  currency,
-  decimals = 2,
+  figure,
+  unit,
   corner,
   foot,
   hidden = false,
 }: {
   label: ReactNode;
-  value: string;
-  currency: string;
-  decimals?: number;
+  figure: string;
+  unit?: string;
   corner?: ReactNode;
   foot?: ReactNode;
   hidden?: boolean;
 }) {
-  const { whole, cents } = grouped(value, decimals);
   return (
     <section className={hidden ? 'app-metal app-hidden' : 'app-metal'}>
       <span className="app-metal__engrave" aria-hidden="true">
@@ -33,9 +29,8 @@ export function MetalCard({
         {corner}
       </div>
       <div className="app-metal__figure app-num app-mask">
-        {whole}
-        {cents}
-        <span className="app-metal__cur">{currency}</span>
+        {figure}
+        {unit ? <span className="app-metal__cur">{unit}</span> : null}
       </div>
       {foot !== undefined && <div className="app-metal__foot">{foot}</div>}
     </section>

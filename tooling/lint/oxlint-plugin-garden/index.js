@@ -1,6 +1,7 @@
 import { copyRules } from './copy-rules.js';
 import { absentRules } from './absent-rule.js';
 import { boxOwnReadRules } from './box-own-read-rule.js';
+import { oneGhRules } from './one-gh-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
 import { moneyRules } from './money-rules.js';
 import { sharedMarketRules } from './shared-market-rule.js';
@@ -26,6 +27,7 @@ import { restartServiceRules } from './restart-service-rule.js';
 import { storedSearchRules } from './stored-search-rule.js';
 import { callByNameRules } from './call-by-name-rule.js';
 import { runtimeSwapRules } from './runtime-swap-rule.js';
+import { holdReleaseDoorRules } from './hold-release-door-rule.js';
 import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
 import { postOutcomeRules } from './post-outcome-rule.js';
 import { unlockedReadRules } from './unlocked-read-rule.js';
@@ -44,6 +46,8 @@ import { oldKitRules } from './old-kit-rule.js';
 import { ownMarketReadRules } from './own-market-read-rule.js';
 import { tradingWalletRules } from './trading-wallet-rule.js';
 import { handVenueAnswerRules } from './hand-venue-answer-rule.js';
+import { unreadReadRules } from './unread-read-rule.js';
+import { venueNumberRules } from './venue-number-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -218,6 +222,7 @@ export default {
     ...copyRules,
     ...absentRules,
     ...boxOwnReadRules,
+    ...oneGhRules,
     ...assetIdRules,
     ...moneyRules,
     ...sharedMarketRules,
@@ -243,6 +248,7 @@ export default {
     ...storedSearchRules,
     ...callByNameRules,
     ...runtimeSwapRules,
+    ...holdReleaseDoorRules,
     ...rawLedgerPostRules,
     ...postOutcomeRules,
     ...unlockedReadRules,
@@ -260,5 +266,7 @@ export default {
     ...ownMarketReadRules,
     ...tradingWalletRules,
     ...handVenueAnswerRules,
+    ...unreadReadRules,
+    ...venueNumberRules,
   },
 };

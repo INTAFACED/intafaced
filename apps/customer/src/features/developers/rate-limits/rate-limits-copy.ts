@@ -21,7 +21,10 @@ export const rateLimitsCopy = defineCopy('developers-rate-limits', {
   tier_base: 'Base: every live key',
   tier_sandbox: 'Sandbox: every sandbox key',
   tier_user: 'Per user: all of one account’s keys together',
-  ceiling: 'The most one key may be granted: {count} calls a minute.',
+  ceiling: {
+    one: 'The most one key may be granted: {count} call a minute.',
+    other: 'The most one key may be granted: {count} calls a minute.',
+  },
   ceilingUnset: 'The most one key may be granted is not set, so no higher limit can be granted.',
   costsTitle: 'Cost per route',
   costsLead:
@@ -79,7 +82,7 @@ export const rateLimitsCopy = defineCopy('developers-rate-limits', {
   status_granted: 'Granted',
   status_granted_in_part: 'Granted in part',
   status_refused: 'Refused',
-  answerGranted: 'Granted {count} calls a minute',
+  answerGranted: { one: 'Granted {count} call a minute', other: 'Granted {count} calls a minute' },
   answerNone: '—',
   asOf: 'As of {at}',
   refresh: 'Refresh',

@@ -109,6 +109,7 @@ test('tests, fixtures, recorded replies and docs are outside; code and config ar
     'services/svc-market/src/wire-replay.golden/blank-1.json',
     'docs/roadmap/slices.json',
     'crates/svc-bank/README.md',
+    'tooling/ci/test-catches.json',
   ]) {
     assert.ok(outside(p), p);
   }

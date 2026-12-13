@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { venueDepositRef, type UserVenueAccount, type UserVenueDepositRoute, type WithdrawIntent } from '@intafaced/venue-contracts';
+import {
+  withdrawalAssetOf,
+  venueDepositRef,
+  type UserVenueAccount,
+  type UserVenueDepositRoute,
+  type WithdrawIntent,
+} from '@intafaced/venue-contracts';
 import { TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS, answerTestVenue } from './http-server.js';
 import {
@@ -38,7 +44,7 @@ function world() {
   const withdraw = async (amount: string, n: number) => {
     const intent: WithdrawIntent = {
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a(amount),
       destination: owner,
       withdrawalKey: `withdraw:${owner}:${n}`,
@@ -478,7 +484,7 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     creditDepositLogs(w.sim, ROUTE, [w.deposit(5_000_000n, 1)]);
     const intent: WithdrawIntent = {
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: owner,
       withdrawalKey: `withdraw:${owner}:9`,

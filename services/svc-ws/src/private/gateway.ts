@@ -8,7 +8,7 @@ import type { CurrentAuthorityPort } from './authority.js';
 import { PrivateAuthorityLease } from './authority-lease.js';
 import { resolveWsCopy, WS_COPY } from '../copy.js';
 import { CLOSE_GOING_AWAY, type DepthSink, type HubLogger } from '../depth/hub.js';
-import { marketDataFeedRefuse, writeMarketDataFeedRefuse } from '../gateway-policy.js';
+import { marketDataFeedRefuse, ORDERS_ENGINE_UNAVAILABLE, writeMarketDataFeedRefuse } from '../gateway-policy.js';
 import { type PrivateOrderHub, type PrivateStreamChannel } from './hub.js';
 import { EMPTY_PRIVATE_BOOK, type PrivateBookPort } from './book.js';
 import { CodController, type CodLeaseRange, type TradeCancelPort } from './cod.js';
@@ -338,7 +338,7 @@ async function hydratePrivateBook(input: {
       } catch (err) {
         ordersReadFailed = true;
         log.warn({ userId, err: String(err) }, 'ws-private: open-orders snapshot read failed');
-        hub.markEngineUnavailable();
+        sink.send(JSON.stringify({ channel: 'orders', type: 'status', code: ORDERS_ENGINE_UNAVAILABLE, userId }));
       }
       if (!ordersReadFailed && (orders.length > 0 || !hub.isEngineUnavailable)) {
         hub.sendOrdersSnapshot(sink, userId, orders);

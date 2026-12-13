@@ -3,7 +3,14 @@ import { partial } from '@intafaced/service-kit/testing';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type AsOf, type UserVenue, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
+import {
+  withdrawalAssetOf,
+  VenueRefusalError,
+  type AsOf,
+  type UserVenue,
+  type UserVenueAccount,
+  type VenueIntent,
+} from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
 import { VenueBalanceWatch, type VenueBalanceChange } from './balance-watch.js';
@@ -61,7 +68,8 @@ async function world(opts: { refuseArrivals?: boolean } = {}) {
     now: () => new Date(now),
   });
   const total = async (asset: string) => formatAmount((await sim.balances(account)).value.find((b) => b.asset === asset)?.total ?? 0n);
-  return { sim, account, run, watch, published, store, total, reads, setUsers: (u: string[]) => (users = u) };
+  const later = () => void (now += 60 * 60_000);
+  return { sim, account, run, watch, published, store, total, reads, later, setUsers: (u: string[]) => (users = u) };
 }
 
 describe('the venue balance watch (J-cex-spot-15 #9)', () => {
@@ -87,6 +95,22 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     expect(w.published.every((p) => p.userId === USER)).toBe(true);
     await w.watch.tick();
     expect(w.published).toHaveLength(2);
+  });
+
+  // Catches: a credit already in the first totals, which the venue only later lists, published as new money.
+  it('publishes only the new credit when the venue starts listing an old one', async () => {
+    const w = await world();
+    w.sim.deposit(w.account, 'USDC', a('25'), '84532:0xaa:0');
+    const listed = w.sim.arrivals.bind(w.sim);
+    w.sim.arrivals = async (account) => ({ ...(await listed(account)), value: [] });
+    w.later();
+    await w.watch.tick();
+    w.sim.arrivals = listed;
+    w.sim.deposit(w.account, 'USDC', a('5'), '84532:0xbb:0');
+    await w.watch.tick();
+    expect(w.published.map((p) => [p.change.source, p.change.sourceId, p.change.change, p.change.total])).toEqual([
+      ['deposit', '84532:0xbb:0', '5', '30'],
+    ]);
   });
 
   it('names a spot fill as a trade on each asset it moved, ending on the venue totals', async () => {
@@ -123,7 +147,13 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     const w = await world();
     w.sim.deposit(w.account, 'USDC', a('1000'), '84532:0xaa:0');
     await w.watch.tick();
-    await w.run({ kind: 'withdraw', asset: 'USDC', amount: a('100'), destination: w.account.owner, withdrawalKey: 'balance-watch:w1' });
+    await w.run({
+      kind: 'withdraw',
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount: a('100'),
+      destination: w.account.owner,
+      withdrawalKey: 'balance-watch:w1',
+    });
     await w.watch.tick();
     expect(w.published).toHaveLength(1);
     expect(w.published[0]!.change).toMatchObject({ source: 'other', sourceId: null, total: await w.total('USDC') });

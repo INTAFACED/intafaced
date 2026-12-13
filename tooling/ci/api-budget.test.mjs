@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { BUDGET_TITLE, budgetLine, httpMessage, isBudgetResponse, isBudgetText, titleFor } from './api-budget.mjs';
+import { fileURLToPath } from 'node:url';
+import { BUDGET_TITLE, WAIT_ENV, budgetLine, httpMessage, isBudgetResponse, isBudgetText, titleFor } from './api-budget.mjs';
 import { summarize } from './why-red.mjs';
-import { readFileSync } from 'node:fs';
+import { loadYaml } from './workflow-writes.mjs';
 
 const answer = (status, headers = {}) => ({ status, ok: false, headers: new Headers(headers) });
 const GH_REFUSAL =
@@ -127,7 +130,7 @@ test('githubFetch waits for a reset 7 minutes away and asks once more, replayed 
 });
 
 test('a gh read in the seal (journey-verdict.mjs) waits for a near reset once, and a refusal that is not the budget never waits', async () => {
-  const { budgetRetry } = await import('./journey-verdict.mjs');
+  const { budgetRetry } = await import('./api-budget.mjs');
   const refusal = (stderr) => Object.assign(new Error('Command failed: gh api'), { stderr });
   const waited = [];
   let calls = 0;
@@ -345,4 +348,72 @@ test("#13395: the CI review's index and diff steps allow the wait, and the revie
     review.slice(review.indexOf(`- name: ${name}`), review.indexOf('\n      - ', review.indexOf(`- name: ${name}`) + 3));
   for (const name of ["Index this head's tree", 'Read the diff']) assert.ok(waitOf(step(name)) >= 60, name);
   assert.ok(limitOf(review) >= 55 + waitOf(step('Read the diff')), 'the review job');
+});
+
+// Catches: a CI script's plain gh call that fails a change when the hourly budget is spent, instead of waiting for the
+// reset, or that stays silent about why when it may not wait, as the CI time ceiling did on 12 Dec 2026.
+test('runGh waits once for the reset and asks again; with no wait allowed it names the budget and fails (#15507)', async () => {
+  const { runGh } = await import('./api-budget.mjs');
+  const refusal = Object.assign(new Error('Command failed: gh api'), { stderr: GH_REFUSAL });
+  const asked = [];
+  const spentOnce = (cmd, args) => {
+    asked.push([cmd, ...args].join(' '));
+    if (asked.length === 1) throw refusal;
+    return 'read';
+  };
+  const waited = [];
+  const near = () => ({ ms: 400_000, reset: RESET_0422 });
+  const quiet = () => {};
+  const retry = { wait: (ms) => waited.push(ms), waitFor: near, log: quiet };
+  assert.equal(runGh(['api', 'x'], { exec: spentOnce, retry }), 'read');
+  assert.deepEqual([asked, waited], [['gh api x', 'gh api x'], [400_000]]);
+
+  const said = [];
+  const spent = () => {
+    throw refusal;
+  };
+  assert.throws(() => runGh(['api', 'x'], { exec: spent, retry: { waitFor: () => null }, log: (l) => said.push(l) }), refusal);
+  assert.match(said.join(), /^::warning title=judge down: GitHub API budget::/);
+});
+
+const WORKFLOWS = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
+const CI = fileURLToPath(new URL('./', import.meta.url));
+const importsOf = (file) =>
+  [...readFileSync(file, 'utf8').matchAll(/(?:from|import\() ?'(\.[^']+\.mjs)'/g)].map((m) => resolve(dirname(file), m[1]));
+
+function asksGithub(script, seen = new Set()) {
+  if (script === join(CI, 'github-fetch.mjs') || script === join(CI, 'api-count.mjs')) return true;
+  if (seen.has(script) || !existsSync(script)) return false;
+  seen.add(script);
+  return importsOf(script).some((f) => asksGithub(f, seen));
+}
+
+function undeclaredWaits(workflow) {
+  const on = typeof workflow.on === 'object' && !Array.isArray(workflow.on) ? Object.keys(workflow.on ?? {}) : [workflow.on].flat();
+  if (!on.includes('pull_request') && !on.includes('pull_request_target')) return [];
+  const out = [];
+  for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
+    if (job['continue-on-error'] === true || /event_name != 'pull_request'/.test(job.if ?? '')) continue;
+    for (const step of job.steps ?? []) {
+      const ownToken = /"(GH|GITHUB|APP|ISSUE)_TOKEN":/.test(JSON.stringify({ ...job.env, ...step.env }));
+      if (!ownToken || step['continue-on-error'] === true || /event_name == 'push'/.test(step.if ?? '')) continue;
+      const scripts = [...String(step.run ?? '').matchAll(/tooling\/ci\/([\w-]+\.mjs)/g)].map((m) => join(CI, m[1]));
+      if (!scripts.some((s) => asksGithub(s))) continue;
+      const wait = { ...workflow.env, ...job.env, ...step.env }[WAIT_ENV];
+      if (wait === undefined) out.push(`${id}: "${step.name}" does not set ${WAIT_ENV}`);
+      else if (Number(wait) >= job['timeout-minutes']) out.push(`${id}: "${step.name}" may wait ${wait} minutes, its job ends first`);
+    }
+  }
+  return out;
+}
+
+// Catches: a new step whose red holds a pull request and that meets GitHub's spent hourly budget without having said
+// whether it waits for the reset, as the seal's small jobs and the test-diff guard did on 4 Dec 2026, and the CI time and
+// F2 survivors ceilings did through plain gh calls on 12 Dec 2026 (#15507: a script that counts its calls asks GitHub).
+test('every step that can fail a pull request and asks GitHub says whether it waits for a spent budget (#13213, #13260)', async () => {
+  const { parse } = await loadYaml();
+  const missing = readdirSync(WORKFLOWS)
+    .filter((f) => f.endsWith('.yml'))
+    .flatMap((f) => undeclaredWaits(parse(readFileSync(join(WORKFLOWS, f), 'utf8'))).map((line) => `${f} ${line}`));
+  assert.deepEqual(missing, [], `set ${WAIT_ENV} on the step: 61 to wait for the reset, '' to stop at once`);
 });

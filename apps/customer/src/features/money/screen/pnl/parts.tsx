@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ChipGroup, EmptyPreview, Fail, Key, Note, PnlChart } from '@intafaced/ui/app';
+import { ChipGroup, Fail, Key, Note } from '@intafaced/ui/app';
 import type { RefusalCopy } from '../../../../data/types';
 import { moneyCopy } from '../copy';
 
@@ -21,6 +21,7 @@ export function Pressed<T extends string>({
   options,
   value,
   words,
+  names,
   onChoose,
   spread = false,
   scroll = false,
@@ -29,6 +30,7 @@ export function Pressed<T extends string>({
   options: readonly T[];
   value: T | null;
   words: (option: T) => string;
+  names?: (option: T) => string;
   onChoose: (option: T) => void;
   spread?: boolean;
   scroll?: boolean;
@@ -36,7 +38,7 @@ export function Pressed<T extends string>({
   return (
     <ChipGroup
       label={label}
-      options={options.map((option) => ({ id: option, label: words(option) }))}
+      options={options.map((option) => ({ id: option, label: words(option), name: names?.(option) }))}
       chosen={value}
       onChoose={onChoose}
       spread={spread}
@@ -115,34 +117,6 @@ export function RefusedNote({ words }: { words: Pick<RefusalCopy, 'title' | 'bod
             <a className="app-link" href={words.action.href}>
               {words.action.label}
             </a>
-          ) : undefined
-        }
-      />
-    </div>
-  );
-}
-
-export function EmptyNote({ title, body, action }: { title: string; body?: string; action?: { label: string; href: string } }) {
-  return (
-    <div data-testid="money-state" data-kind="empty">
-      <EmptyPreview
-        preview={<PnlChart points={[]} label="" />}
-        words={
-          <>
-            <span className="app-head">{title}</span>
-            {body ? (
-              <>
-                <br />
-                <span className="app-label app-t2">{body}</span>
-              </>
-            ) : null}
-          </>
-        }
-        action={
-          action ? (
-            <Key variant="lime" href={action.href}>
-              {action.label}
-            </Key>
           ) : undefined
         }
       />

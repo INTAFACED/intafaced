@@ -94,7 +94,7 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
     }
     const hash = result.hashes[result.hashes.length - 1]!;
     setSent({ status: 'done', line: t('fundsSent', { hash }), spent: true });
-    const mined = await waitMined((h) => wallet.read('eth_getTransactionReceipt', [h]), hash, MINED_TIMEOUT_MS);
+    const mined = await waitMined(wallet.receipt, hash, MINED_TIMEOUT_MS);
     if (mined.status === 'success') {
       setSent({ status: 'done', line: t('fundsMined', { hash }), spent: true });
       balances.reload();

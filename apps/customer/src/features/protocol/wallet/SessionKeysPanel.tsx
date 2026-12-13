@@ -218,12 +218,7 @@ function AccountSessions({ owner, account, api }: { owner: string; account: stri
   const mined = useResource(
     async (signal): Promise<ApiResult<{ hash: string; mined: MinedOutcome; minedAt: bigint | null }>> => {
       if (!following) return held();
-      const outcome = await waitMined(
-        (receipt) => wallet.read('eth_getTransactionReceipt', [receipt]),
-        following,
-        FOLLOW_MS,
-        () => signal.aborted,
-      );
+      const outcome = await waitMined(wallet.receipt, following, FOLLOW_MS, () => signal.aborted);
       const minedAt =
         outcome.status === 'success' ? (outcome.blockNumber ?? BigInt(String(await wallet.read('eth_blockNumber', [])))) : null;
       return { ok: true, data: { hash: following, mined: outcome, minedAt } };

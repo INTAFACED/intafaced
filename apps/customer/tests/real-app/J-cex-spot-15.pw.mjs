@@ -12,15 +12,23 @@ const J = 'J-cex-spot-15';
 test.describe.configure({ mode: 'default' });
 
 /** The app's own "no such route" screen, and the portal's "no such developer page": a dead entry shows one of them. */
-const DEAD = /Page not found|No such developer page/;
+const DEAD = /Page not found|Nothing lives at this address|No such developer page/;
 
 test(`${J} #1 opens /developers: each listed surface links to a real route, and none is a dead entry`, async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/developers');
   await expect(page.getByRole('heading', { name: 'Developers', level: 1 })).toBeVisible();
   const main = page.getByRole('main');
-  // Every link the portal home lists, read from the page itself, so a surface added later is covered too.
-  const hrefs = [...new Set(await main.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? '')))];
+  // Every link the portal home lists, read from the page itself, so a surface added later is covered too. The public
+  // pages' own footer stands inside the app's main below the home, and its links are not surfaces the portal lists.
+  const hrefs = [
+    ...new Set(
+      await page
+        .getByTestId('developers-home')
+        .getByRole('link')
+        .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? '')),
+    ),
+  ];
   expect(hrefs.length, 'the home lists its surfaces').toBeGreaterThan(20);
   for (const href of hrefs) {
     // Each entry is an address inside the app: no empty link, no "#", no off-site address.
@@ -47,8 +55,10 @@ test(`${J} #1 opens /developers: each listed surface links to a real route, and 
   }
   // The two surfaces a bot builder reads first are listed and written here.
   await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'All developer sections', level: 2, exact: true })).toBeFocused();
   for (const name of ['Order types', 'Bot policy']) {
-    const link = main.getByRole('link', { name, exact: true });
+    const link = main.locator('li[data-section-state]').getByRole('link', { name, exact: true });
     await expect(link).toBeVisible();
     await expect(link.locator('xpath=..')).toHaveAttribute('data-section-state', 'page');
   }
@@ -141,7 +151,9 @@ test(`${J} #3 reads the bot policy: "Bot policy: not yet published" until it is,
   expect((await read.json()).code).toBe('trade.developer_bot_policy_unset');
 
   await page.goto('/developers');
-  await page.getByRole('main').getByRole('link', { name: 'Bot policy', exact: true }).click();
+  const listed = page.getByRole('navigation', { name: 'Contents', exact: true }).getByRole('link', { name: /^Bot policy/ });
+  await expect(listed).toContainText('Not published');
+  await listed.click();
   await expect(page).toHaveURL(/\/developers\/bot-policy$/);
   await expect(page.getByRole('heading', { name: 'Bot policy', level: 1 })).toBeVisible();
   const state = page.getByTestId('developers-bot-policy-state');

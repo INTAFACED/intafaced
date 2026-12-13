@@ -12,6 +12,7 @@ import {
   type VenuePrepared,
   type VenueStatus,
 } from '@intafaced/contracts/protocol-venue-account';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { ApiClient, ApiResult, RefusalReason } from '../../../shared/api';
 import type { Resource } from '../../../shared/resource';
 
@@ -47,11 +48,11 @@ export function createVenueAccountApi(api: ApiClient) {
       api.rest('/venue/withdrawal-terms', venueWithdrawalTermsSchema, { query: { owner, asset }, signal }),
     prepareWithdrawal: (input: {
       owner: string;
-      asset: string;
+      asset: VenueWithdrawalAsset;
       amount: string;
       destination: string;
       withdrawalKey: string;
-      stepUpApprovalId: string | null;
+      stepUpApprovalId: string;
     }) =>
       api.rest('/venue/prepare', venuePreparedSchema, {
         method: 'POST',
@@ -115,6 +116,10 @@ export function toTokenUnits(amount: string, decimals: number): bigint | null {
   const units = BigInt(match[1]!) * 10n ** BigInt(decimals) + BigInt(frac.padEnd(decimals, '0') || '0');
   return units > 0n ? units : null;
 }
+
+// External: Hyperliquid lists a withdrawal only once its bridge has paid, four to five minutes after the wallet signed; a read costs 20 of the 1,200 request weight an IP may spend a minute.
+export const WITHDRAWAL_FOLLOW_MS = 600_000;
+export const WITHDRAWAL_FOLLOW_EVERY_MS = 5_000;
 
 export function venueWithdrawalKey(owner: string, askedAt: number): string {
   return `venue-withdraw:${owner.toLowerCase()}:${askedAt}`;

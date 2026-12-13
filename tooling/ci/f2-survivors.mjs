@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { countCall } from './api-count.mjs';
+import { reportBudget, runGh } from './api-budget.mjs';
 import { NUMBERS } from './ceilings.mjs';
 
 const NAME = 'F2 survivors';
@@ -62,10 +62,7 @@ export function verdict(step, report) {
 const run = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
 const git = (...a) => run('git', a);
-const gh = (...a) => {
-  countCall();
-  return run('gh', a);
-};
+const gh = (...a) => runGh(a);
 const show = (ref, f) => {
   try {
     return git('show', `${ref}:${f}`);
@@ -141,13 +138,13 @@ async function finish(repo, runs) {
   }
 }
 
-function clean(pr) {
+function clean(pr, when = 'replay') {
   const refs = git(...auth(), 'ls-remote', 'origin', `refs/heads/f2/judge-${pr}-*`)
     .split('\n')
     .filter(Boolean)
     .map((l) => l.split('\t')[1]);
   if (refs.length) git(...auth(), 'push', '-q', '--no-verify', 'origin', ...refs.map((r) => `:${r}`));
-  console.log(`deleted ${refs.length} replay branch(es)`);
+  console.log(`deleted ${refs.length} ${when} branch(es)`);
 }
 
 async function main(argv) {
@@ -166,6 +163,7 @@ async function main(argv) {
   const changed = changedSteps(read(base), read(head), plants);
   if (!changed.size) return void console.log(`${NAME}: 0 of ceiling ${c.max} (no planted step's test changed)`);
   git('fetch', '--no-tags', '-q', 'origin', ...new Set(changed.values()));
+  clean(pr, 'leftover replay');
   const replays = [];
   for (const [step, sha] of changed) {
     const on = plantOn(head, sha);
@@ -210,4 +208,11 @@ async function main(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main(process.argv.slice(2));
+  } catch (e) {
+    if (!reportBudget(e)) throw e;
+    process.exitCode = 1;
+  }
+}

@@ -44,6 +44,10 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
     title: 'No price band is published',
     body: 'This market takes no priced orders until it publishes the range of prices it accepts. Nothing was sent.',
   },
+  spotOrdersCap: {
+    title: 'Too many open orders',
+    body: 'You have as many open spot orders as one account may hold. Cancel one to place another. Futures orders are not counted.',
+  },
   openOrdersCapUnset: {
     title: 'No open-order limit is published',
     body: 'Orders that wait on the book are paused here until this market publishes how many you may have open. Nothing was sent.',

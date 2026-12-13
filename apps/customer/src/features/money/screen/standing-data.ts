@@ -5,7 +5,7 @@ import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import { useApi, useSession } from '../../session';
 import { createProtocolApi } from '../../protocol';
 import { nativeCurrency } from '../../protocol';
-import { useWallet } from '../../protocol';
+import { useOwnerReader, type VenueDepositRoute } from '../../protocol';
 import { usePolled } from '../../protocol';
 import { useResource } from '../../../shared/resource';
 import { useVenueApi } from '../../trade';
@@ -19,16 +19,19 @@ import { PAR_ASSETS, quoteFromCandles, standing, type PartRead, type VenueMarket
 export const READ_EVERY_MS = 3_000;
 export const VALUATION_REFRESH_MS = READ_EVERY_MS * 10;
 
-function useWalletRead(owner: string, chainId: number) {
-  const wallet = useWallet();
+function useWalletRead(owner: string, chainId: number, deposit: VenueDepositRoute | null) {
+  const reader = useOwnerReader(owner, chainId);
   const transport = useApi();
   const protocol = useMemo(() => createProtocolApi(transport), [transport]);
   const pairs = useResource((signal) => protocol.ammPairs(signal), 'assets:pairs');
-  const tokens = useMemo(() => walletTokens(nativeCurrency(chainId), pairs.resource), [pairs.resource, chainId]);
-  const node: NodeRead = (method, params) => wallet.read(method, params);
-  const key = `${owner}:${chainId}:${tokens === null ? 'tokens-loading' : tokens.map((token) => token.symbol).join(',')}`;
+  const tokens = useMemo(
+    () => walletTokens(nativeCurrency(chainId), pairs.resource, { chainId, deposit }),
+    [pairs.resource, chainId, deposit],
+  );
+  const node: NodeRead | null = reader ? (method, params) => reader.read(method, params) : null;
+  const key = `${owner}:${chainId}:${reader?.via ?? 'reader-loading'}:${tokens === null ? 'tokens-loading' : tokens.map((token) => token.address ?? token.symbol).join(',')}`;
   return usePolled<WalletRead>(
-    async () => (tokens === null ? null : { ok: true as const, data: await readWallet(node, chainId, owner, tokens) }),
+    async () => (tokens === null || node === null ? null : { ok: true as const, data: await readWallet(node, chainId, owner, tokens) }),
     key,
     READ_EVERY_MS,
   );
@@ -157,7 +160,12 @@ export function venueTotals(data: VenueRead): { asset: string; venue: string; pa
 function walletPart(read: { data: WalletRead | null }): PartRead {
   if (!read.data) return { state: 'reading' };
   if (!read.data.ok) return { state: 'unread' };
-  return { state: 'read', asOf: read.data.asOf, rows: read.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) };
+  return {
+    state: 'read',
+    asOf: read.data.asOf,
+    rows: read.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount, ...(row.token ? { key: row.token } : {}) })),
+    missing: read.data.unread,
+  };
 }
 
 export function usePartnerStanding(unit: 'USD' | 'BTC') {
@@ -183,10 +191,10 @@ export function usePartnerStanding(unit: 'USD' | 'BTC') {
 export function useStanding(
   owner: string,
   chainId: number,
-  names: { network: string; venue: string; venueTest: boolean },
+  names: { network: string; venue: string; venueTest: boolean; deposit: VenueDepositRoute | null },
   unit: 'USD' | 'BTC',
 ) {
-  const wallet = useWalletRead(owner, chainId);
+  const wallet = useWalletRead(owner, chainId, names.deposit);
   const venue = useVenueRead(owner);
   const partner = usePartnerRead();
   const { prices, failed } = useValuationPrices();

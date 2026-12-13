@@ -8,7 +8,7 @@ import {
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE,
 } from '@intafaced/contracts/notify-status-page-procedures';
-import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
+import { Choice, Fail, Fields, Icon, Key, Note, Panel, PanelKeys, Row, Rows, Skel, TextField } from '@intafaced/ui/app';
 import { useDataEnv } from '../../../data/hooks';
 import type { ApiResult } from '../../../shared/api';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
@@ -70,103 +70,109 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
 
   const closed = policy !== null && (policy.challengeBits === null || !policy.rateLimitSet);
   return (
-    <section className="lt-stack" aria-labelledby="status-subscribe" data-testid="status-subscribe">
-      <h2 id="status-subscribe">{t('title')}</h2>
-      <p className="lt-hint">{t('lead')}</p>
-      {policy === null && !policyFailed ? <p role="status">{t('policyLoading')}</p> : null}
+    <Panel title={t('title')} headingId="status-subscribe" testId="status-subscribe" id="subscribe">
+      <p className="app-pline">{t('lead')}</p>
+      {policy === null && !policyFailed ? <Skel rows={1} label={t('policyLoading')} /> : null}
       {policyFailed ? (
-        <p role="alert">
-          {t('policyFailed')}{' '}
-          <Button tone="quiet" onClick={policyRead.reload}>
-            {t('retry')}
-          </Button>
-        </p>
+        <Fail
+          icon="refresh"
+          name={t('policyFailed')}
+          action={
+            <Key variant="grey" onClick={policyRead.reload}>
+              {t('retry')}
+            </Key>
+          }
+        />
       ) : null}
       {policy ? (
-        <ul data-testid="status-subscribe-channels">
-          {policy.email ? (
-            <li data-testid="status-subscribe-email-off">
-              {t('emailOff')} <small lang="zxx">{policy.email}</small>
+        <div data-testid="status-subscribe-channels">
+          <Rows>
+            {policy.email ? (
+              <li data-testid="status-subscribe-email-off">
+                <Row size="card" lead={<Icon name="mail" small />} name={t('emailOff')} sub={<small lang="zxx">{policy.email}</small>} />
+              </li>
+            ) : null}
+            <li>
+              <Row size="card" lead={<Icon name="send" small />} name={t('smsOff')} sub={<small lang="zxx">{policy.sms}</small>} />
             </li>
-          ) : null}
-          <li>
-            {t('smsOff')} <small lang="zxx">{policy.sms}</small>
-          </li>
-          <li>
-            {t('pushOff')} <small lang="zxx">{policy.push}</small>
-          </li>
-        </ul>
+            <li>
+              <Row size="card" lead={<Icon name="bell" small />} name={t('pushOff')} sub={<small lang="zxx">{policy.push}</small>} />
+            </li>
+          </Rows>
+        </div>
       ) : null}
       {closed ? (
-        <p role="status" data-testid="status-subscribe-closed">
-          {t('unset')} <small lang="zxx">{policy?.challengeBits === null ? 'status.challenge_unset' : 'status.rate_limit_unset'}</small>
-        </p>
+        <div role="status" data-testid="status-subscribe-closed">
+          <Note
+            name={t('unset')}
+            sub={<small lang="zxx">{policy?.challengeBits === null ? 'status.challenge_unset' : 'status.rate_limit_unset'}</small>}
+          />
+        </div>
       ) : null}
       {policy && !closed ? (
-        <form className="lt-stack" onSubmit={(event) => void submit(event)}>
-          <Field
-            label={t('email')}
-            type="email"
-            name="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <fieldset className="lt-stack">
-            <Radio name="scope" checked={all} onSelect={() => setAll(true)}>
+        <form onSubmit={(event) => void submit(event)}>
+          <Fields>
+            <TextField
+              label={t('email')}
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </Fields>
+          <fieldset className="app-fields">
+            <Choice type="radio" name="scope" checked={all} onChange={(on) => on && setAll(true)}>
               {t('allComponents')}
-            </Radio>
+            </Choice>
             {components.length > 0 ? (
-              <Radio name="scope" checked={!all} onSelect={() => setAll(false)}>
+              <Choice type="radio" name="scope" checked={!all} onChange={(on) => on && setAll(false)}>
                 {t('pickComponents')}
-              </Radio>
+              </Choice>
             ) : null}
             {!all
               ? components.map((component) => (
-                  <Checkbox
+                  <Choice
                     key={component.id}
                     name="component"
                     value={component.id}
                     checked={picked.includes(component.id)}
-                    onCheckedChange={(checked) =>
-                      setPicked((now) => (checked ? [...now, component.id] : now.filter((id) => id !== component.id)))
-                    }
+                    onChange={(checked) => setPicked((now) => (checked ? [...now, component.id] : now.filter((id) => id !== component.id)))}
                   >
                     {component.name}
-                  </Checkbox>
+                  </Choice>
                 ))
               : null}
           </fieldset>
-          <div className="lt-actions">
-            <Button type="submit" tone="primary" disabled={busy || (!all && picked.length === 0)}>
+          <PanelKeys>
+            <Key variant="grey" type="submit" disabled={busy || (!all && picked.length === 0)}>
               {busy ? t('working') : t('subscribe')}
-            </Button>
-          </div>
-          {busy ? <p className="lt-hint">{t('workingHint')}</p> : null}
+            </Key>
+          </PanelKeys>
+          {busy ? <p className="app-pline">{t('workingHint')}</p> : null}
         </form>
       ) : null}
       {outcome?.kind === 'sent' ? (
-        <p role="status" data-testid="status-subscribe-sent">
+        <p className="app-pline" role="status" data-testid="status-subscribe-sent">
           {t('sent')}
         </p>
       ) : null}
       {outcome?.kind === 'pending' ? (
-        <p role="status" data-testid="status-subscribe-pending">
+        <p className="app-pline" role="status" data-testid="status-subscribe-pending">
           {t('pending')} <small lang="zxx">vendor.email</small>
         </p>
       ) : null}
       {outcome?.kind === 'failed' ? (
-        <p role="alert" data-testid="status-subscribe-refused">
+        <p className="app-pline" role="alert" data-testid="status-subscribe-refused">
           {t('failed')}
         </p>
       ) : null}
       {outcome?.kind === 'refused' ? (
-        <p role="alert" data-testid="status-subscribe-refused">
+        <p className="app-pline" role="alert" data-testid="status-subscribe-refused">
           {refusalText(outcome.refusal.code, t)} {outcome.refusal.code ? <RefusalReference code={outcome.refusal.code} /> : null}
         </p>
       ) : null}
-    </section>
+    </Panel>
   );
 }
 

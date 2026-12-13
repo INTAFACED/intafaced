@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { clsx } from 'clsx';
 import { useHideBalances } from '../../components/numbers.js';
-import { coinArt } from '../../components/coins/coin-art.generated.js';
+import { CoinArt, hasCoinArt } from '../../components/coins/coin-art.js';
 
 export const UNKNOWN = '—';
 export const HIDDEN_MASK = '••••';
@@ -128,11 +128,10 @@ export function CoinIcon({
   ...props
 }: Omit<React.ComponentProps<'span'>, 'children'> & { asset: string; size?: 'sm' | 'md' | 'lg' }) {
   const key = asset.toUpperCase();
-  const svg = coinArt[key];
-  if (svg)
+  if (hasCoinArt(asset))
     return (
       <span data-slot="coin-icon" data-asset={key} data-size={size} className={clsx('lt-coin', className)} {...props}>
-        <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />
+        <CoinArt asset={asset} />
       </span>
     );
   return (

@@ -179,7 +179,10 @@ export const docsCopy = defineCopy(
     wsPingUnset: 'The ping interval is not set.',
     wsPingFailed: 'The ping interval could not be read.',
     wsLimitsTitle: 'Connections per address',
-    wsCap: 'At most {n} open connections from one IP address; one more is closed with ws.per_ip_cap.',
+    wsCap: {
+      one: 'At most {count} open connection from one IP address; one more is closed with ws.per_ip_cap.',
+      other: 'At most {count} open connections from one IP address; one more is closed with ws.per_ip_cap.',
+    },
     wsCapUnset: 'The connection cap per address is not set.',
     wsBan:
       'An address that goes over the cap {storms} times is banned for {seconds} seconds; while banned, its connections close with ws.ip_banned.',
@@ -386,7 +389,10 @@ export const docsCopy = defineCopy(
       wsPingUnset: 'El intervalo de ping no está definido.',
       wsPingFailed: 'No se pudo leer el intervalo de ping.',
       wsLimitsTitle: 'Conexiones por dirección',
-      wsCap: 'Como máximo {n} conexiones abiertas desde una dirección IP; una más se cierra con ws.per_ip_cap.',
+      wsCap: {
+        one: 'Como máximo {count} conexión abierta desde una dirección IP; una más se cierra con ws.per_ip_cap.',
+        other: 'Como máximo {count} conexiones abiertas desde una dirección IP; una más se cierra con ws.per_ip_cap.',
+      },
       wsCapUnset: 'El límite de conexiones por dirección no está definido.',
       wsBan:
         'Una dirección que supera el límite {storms} veces queda bloqueada {seconds} segundos; mientras tanto, sus conexiones se cierran con ws.ip_banned.',
@@ -592,7 +598,10 @@ export const docsCopy = defineCopy(
       wsPingUnset: 'L’intervalle de ping n’est pas défini.',
       wsPingFailed: 'L’intervalle de ping n’a pas pu être lu.',
       wsLimitsTitle: 'Connexions par adresse',
-      wsCap: 'Au plus {n} connexions ouvertes depuis une adresse IP ; une de plus est fermée avec ws.per_ip_cap.',
+      wsCap: {
+        one: 'Au plus {count} connexion ouverte depuis une adresse IP ; une de plus est fermée avec ws.per_ip_cap.',
+        other: 'Au plus {count} connexions ouvertes depuis une adresse IP ; une de plus est fermée avec ws.per_ip_cap.',
+      },
       wsCapUnset: 'La limite de connexions par adresse n’est pas définie.',
       wsBan:
         'Une adresse qui dépasse la limite {storms} fois est bannie pendant {seconds} secondes ; pendant ce temps, ses connexions sont fermées avec ws.ip_banned.',

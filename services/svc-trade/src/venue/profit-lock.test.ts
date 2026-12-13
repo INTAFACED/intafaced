@@ -71,7 +71,7 @@ describe('venue Profit lock (J-wallet-26)', () => {
       return { venueId: VENUE, value, asOf: now };
     };
     const venue = {
-      venue: { id: VENUE, displayName: 'TEST venue', proofLevel: 'simulator' },
+      venue: { id: VENUE, displayName: 'TEST venue', proofLevel: 'simulator', withdrawalDecimals: 6 },
       fills: async (_acc: unknown, since: Date) => {
         if (refuses.fills) throw refuses.fills;
         return read(fills.filter((f) => f.filledAt.getTime() >= since.getTime()));
@@ -237,7 +237,7 @@ describe('venue Profit lock (J-wallet-26)', () => {
       .filter((f) => f.realisedPnl !== null && f.filledAt.getTime() >= Date.parse(view.week.from))
       .reduce((sum, f) => sum + f.realisedPnl!, 0n);
     expect(venueProfit).toBe(a('298'));
-    expect(shareOf(venueProfit, a('50'))).toBe(a('149'));
+    expect(shareOf(venueProfit, a('50'), 6)).toBe(a('149'));
     down = true;
     const unread = await locks.get(person, OWNER);
     expect(unread.week).toMatchObject({ readable: false, from: agedAt.toISOString() });
@@ -299,7 +299,7 @@ describe('venue Profit lock (J-wallet-26)', () => {
     expect(startOfUtcWeek(new Date('2026-11-30T00:00:00Z')).toISOString()).toBe('2026-11-30T00:00:00.000Z');
     const lock = { weekFrom: new Date('2026-11-23T00:00:00Z'), testAgedAt: null };
     expect(weekAt(lock, new Date('2026-12-02T10:00:00Z')).toISOString()).toBe('2026-11-30T00:00:00.000Z');
-    expect(shareOf(a('0.000001'), a('50'))).toBe(0n);
+    expect(shareOf(a('0.000001'), a('50'), 6)).toBe(0n);
     expect(coldWalletOf(COLD_CHECKSUM, OWNER, [])).toBe(COLD);
   });
 });

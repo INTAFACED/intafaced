@@ -28,6 +28,7 @@ export const PERP_COLLATERAL_ASSET = 'USDC-PERP';
 
 export const PERP_QUOTE = 'USDC';
 export const WITHDRAW_DECIMALS = 6;
+export const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 export const BPS_PER_X = 10_000;
 
 const MARKETS_TTL_MS = 5 * 60_000;
@@ -290,6 +291,7 @@ export abstract class HyperliquidCore {
       tradesSignedBy: 'session_key',
       // External: Hyperliquid's "Nonces and API wallets": a master account keeps one unnamed agent and up to three named ones; a fourth name is refused.
       namedAgentsOnMain: 3,
+      agentValidityMaxMs: AGENT_EXPIRY_MAX_MS,
       cancelsPerAction: HL_CANCELS_PER_ACTION,
       scheduledCancel: { minLeadMs: HL_SCHEDULED_CANCEL.minLeadMs, firesPerDay: HL_SCHEDULED_CANCEL.firesPerDay },
       ordersPerAction: HL_ORDERS_PER_ACTION,
@@ -297,6 +299,7 @@ export abstract class HyperliquidCore {
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       subAccountTransferAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,
+      withdrawalDecimals: WITHDRAW_DECIMALS,
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
@@ -694,8 +697,11 @@ export abstract class HyperliquidCore {
     try {
       dexs = arr(await this.info({ type: 'perpDexs' }), 'perpDexs');
     } catch (error) {
-      this.warn(`venue listing: the perp DEXs ${this.perpDexs.join(', ')} are left out: ${messageOf(error)}`);
-      return [];
+      const kept = this.perpDexs.flatMap((name) => this.lastReadOfDex(name));
+      this.warn(
+        `venue listing: the perp DEXs ${this.perpDexs.join(', ')} are ${kept.length > 0 ? 'kept as last read' : 'left out'}: ${messageOf(error)}`,
+      );
+      return kept;
     }
     const out: (HlMarket & { canonical: boolean })[] = [];
     for (const name of this.perpDexs) {
@@ -707,10 +713,17 @@ export abstract class HyperliquidCore {
       try {
         out.push(...(await this.readDex({ name, index, dex: obj(dexs[index], 'perpDexs[]'), tokens })));
       } catch (error) {
-        this.warn(`venue listing: the perp DEX ${name} is left out: ${messageOf(error)}`);
+        const kept = this.lastReadOfDex(name);
+        this.warn(`venue listing: the perp DEX ${name} is ${kept.length > 0 ? 'kept as last read' : 'left out'}: ${messageOf(error)}`);
+        out.push(...kept);
       }
     }
     return out;
+  }
+
+  private lastReadOfDex(name: string): (HlMarket & { canonical: boolean })[] {
+    const last = this.marketsCache?.index.bySymbol.values() ?? [];
+    return [...last].filter((m) => m.dex?.name === name).map((m) => ({ ...m, canonical: true }));
   }
 
   private async readDex({

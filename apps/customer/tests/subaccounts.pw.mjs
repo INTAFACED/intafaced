@@ -212,7 +212,7 @@ for (const width of [320, 390, 768, 1440])
       const field = page.getByRole('textbox', { name: 'Label', exact: true });
       await expect(field).toBeFocused();
       const rect = await field.boundingBox(),
-        nav = await page.locator('.mobile-doors').boundingBox();
+        nav = await page.locator('.app-tabbar').boundingBox();
       expect(rect.y).toBeGreaterThanOrEqual(0);
       expect(rect.y + rect.height).toBeLessThan(nav ? nav.y : 900);
     } else {

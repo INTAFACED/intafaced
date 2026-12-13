@@ -425,6 +425,7 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
   const fresh = person();
   const said = [];
   const replies = [];
+  const lasting = [];
   for (const { email } of [known, fresh]) {
     const asked = page.waitForResponse((r) => r.url().includes('auth.loginCodeRequest'));
     await askCode(page, email);
@@ -432,16 +433,23 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     expect(res.status()).toBe(200);
     const reply = (await res.json()).result.data;
     expect(reply.flowId).toMatch(/^[0-9a-f-]{36}$/);
-    replies.push({ ...reply, flowId: 'X' });
+    const lasts = Date.parse(reply.expiresAt) - Date.parse(res.headers()['date']);
+    expect(lasts).toBeGreaterThan(0);
+    lasting.push(lasts);
+    replies.push({ ...reply, flowId: 'X', expiresAt: 'X' });
     await expect(page.getByRole('dialog', { name: 'Enter the code', exact: true })).toBeVisible();
     await expect(sheet(page).getByRole('status').first()).toHaveText(`We sent 6 digits to ${email}`);
     await expect(sheet(page).getByRole('button', { name: 'Send a new code', exact: true })).toBeDisabled();
     await expect(sheet(page).getByText(/^You can ask for a new code in \d+ s\.$/)).toBeVisible();
-    said.push((await sheet(page).innerText()).replace(email, 'X').replace(/\d+ s\./, 'N s.'));
+    // The card names the address twice and says when the code went out. Only the address and the clock are evened out:
+    // every other word must still be the same for a known address and a new one.
+    const words = (await sheet(page).innerText()).replaceAll(email, 'X').replace(/\d+ s\./, 'N s.');
+    said.push(words.replace(/\b\d{2}:\d{2}\b/g, 'HH:MM'));
     await sheet(page).getByRole('button', { name: 'Use a different email or handle', exact: true }).click();
   }
   expect(said[1]).toBe(said[0]);
   expect(replies[1]).toEqual(replies[0]);
+  expect(Math.abs(lasting[1] - lasting[0])).toBeLessThan(5_000);
 
   // A phone number needs a text-message provider, which is off: named, nothing sent by any channel, the number still typed.
   // The person then types an email themself, and only then is a code mailed. The outbox is the whole stack's, so only the
@@ -770,12 +778,12 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   const who = await unprovedAccount();
   await signIn(page, who);
   // The hosted page for a link that cannot be used: its own name, the next step, and no token or code anywhere.
-  const deadPage = async (heading, token) => {
-    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
-    const alert = page.getByRole('alert');
-    await expect(alert).toContainText('open Account and send a new one');
-    await expect(alert.getByRole('link', { name: 'Go to Account', exact: true })).toHaveAttribute('href', '/uc/account');
-    await expect(page.locator('[data-template="flow"]')).not.toContainText(/auth\.|email_confirm|\b(400|404|409|410|500)\b/);
+  const deadPage = async (why, token) => {
+    await expect(page.getByRole('heading', { name: 'This link doesn’t work', exact: true })).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText(why);
+    await expect(page.getByRole('alert')).toContainText(/Confirm your email · sent \d/);
+    await expect(page.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('href', '/uc/account');
+    await expect(page.locator('[data-room="get-back-in"]')).not.toContainText(/auth\.|email_confirm|\b(400|404|409|410|500)\b/);
     await expect(page.locator('[lang="zxx"]')).toHaveCount(0);
     expect(await page.content()).not.toContain(token);
   };
@@ -797,16 +805,14 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   const expiredBody = await (await expired).json();
   expect(expiredBody.error?.data?.intafacedCode ?? expiredBody.error?.data?.cause?.code).toBe('auth.email_confirm_expired');
-  await deadPage('This link has expired', oldToken);
-  await expect(page.getByRole('alert')).toContainText('runs out after a while');
+  // The card says when it was sent and where the new one goes; its key sends that new one from here.
+  await deadPage('It has expired', oldToken);
+  await expect(page.getByText(`${who.email.slice(0, 1)}***@${who.email.split('@')[1]}`, { exact: true })).toBeVisible();
 
   // A used link: a new one (after the interval), used once to verify, then opened again from the same mail.
   await intervalPassed(who);
-  await page.goto('/uc/account');
-  await page
-    .getByRole('region', { name: 'Verify your email address', exact: true })
-    .getByRole('button', { name: 'Send confirmation email', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Send a new link', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
   const fresh = await nextLink(who.email, 1);
   const freshToken = new URL(fresh, 'http://x').searchParams.get('token');
   await page.goto(fresh);
@@ -814,18 +820,19 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   await expect(page.getByRole('heading', { name: 'Your email address is verified', exact: true })).toBeVisible();
   await page.goto(fresh);
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-  await deadPage('This link was already used', freshToken);
-  await expect(page.getByRole('alert')).toContainText('works once');
+  await deadPage('It was used already', freshToken);
+  await expect(page.getByRole('alert')).toContainText('your address is verified');
+  await expect(page.getByRole('alert').getByRole('link', { name: 'Go to Account', exact: true })).toHaveAttribute('href', '/uc/account');
 });
 
 test(`${J} #6 a confirmation link with no token or a wrong one is a page with the next step, not an error code`, async ({ page }) => {
   // The dead-link page: its name, the next step (send a new one from Account, with the link there), and no code at all.
   const deadLinkPage = async () => {
-    await expect(page.getByRole('heading', { name: 'This link no longer works', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This link doesn’t work', exact: true })).toBeVisible();
     const notice = page.getByRole('alert');
-    await expect(notice).toContainText('Sign in, open Account and send a new one.');
-    await expect(notice.getByRole('link', { name: 'Go to Account', exact: true })).toHaveAttribute('href', '/uc/account');
-    await expect(page.locator('[data-template="flow"]')).not.toContainText(/auth\.|email_confirm|\b(400|404|500)\b/);
+    await expect(notice).toContainText('It is wrong, expired, or was replaced by a newer one.');
+    await expect(notice.getByRole('link', { name: 'Send a new link', exact: true })).toHaveAttribute('href', '/uc/account');
+    await expect(page.locator('[data-room="get-back-in"]')).not.toContainText(/auth\.|email_confirm|\b(400|404|500)\b/);
     await expect(page.locator('[lang="zxx"]')).toHaveCount(0);
   };
   await page.goto('/confirm-email');

@@ -13,6 +13,14 @@
     transparent
   );
   background-repeat: no-repeat;
+}
+/* The app's frame holds rooms of two kinds in .app-main--host. A room drawn by another system keeps the type and the
+   link and key colours it was drawn with, so the frame sets its own on its bars alone; a room on this system brings its
+   own .app-shell inside, which sets them as it does anywhere. */
+.app-shell:not(:where(:has(> .app-main--host))),
+.app-topbar-l,
+.app-topbar-p,
+.app-tabbar {
   color: var(--app-text-1);
   font-family: var(--app-font-ui);
   font-size: var(--app-t-body);
@@ -26,11 +34,11 @@
 .app-shell *::after {
   box-sizing: border-box;
 }
-.app-shell :where(button, input) {
+.app-shell :where(button, input):not(:where(.app-main--host *:not(.app-shell .app-shell *))) {
   font: inherit;
   color: inherit;
 }
-.app-shell :where(a) {
+.app-shell :where(a):not(:where(.app-main--host *:not(.app-shell .app-shell *))) {
   color: inherit;
   text-decoration: none;
 }
@@ -85,7 +93,7 @@
   letter-spacing: 0;
 }
 .app-hero__cur {
-  font-size: var(--app-t-head);
+  font-size: var(--app-cents);
   font-weight: var(--app-w-label);
   color: var(--app-text-2);
   letter-spacing: 0;
@@ -137,7 +145,8 @@
 
 /* ── shell: top bars ── */
 .app-topbar-p {
-  block-size: var(--app-topbar-phone);
+  /* at a large text size its keys wrap and the bar grows with them, never spilling over the bar above */
+  min-block-size: var(--app-topbar-phone);
   display: flex;
   align-items: center;
   gap: var(--app-sp-3);
@@ -145,6 +154,27 @@
 }
 .app-topbar-p .app-title {
   flex: 1;
+  min-inline-size: 0;
+}
+/* beside a title, or in a visitor's bar beside "Sign in" and "Sign up", the phone's search is a key; pressed, its field
+   opens over the bar, so a visitor's bar never squeezes the field to a sliver */
+.app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) {
+  position: relative;
+}
+.app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) .app-search:not(:focus-within) {
+  flex: none;
+  justify-content: center;
+  inline-size: var(--app-icon-key);
+  block-size: var(--app-icon-key);
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--app-text-2);
+}
+.app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) .app-search:focus-within {
+  position: absolute;
+  inset-inline: var(--app-margin-phone);
+  z-index: 1;
 }
 .app-topbar-l {
   display: none;
@@ -293,6 +323,7 @@
 .app-panel__head {
   min-block-size: var(--app-row-head);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--app-sp-2);
   padding: 0 var(--app-pad);
@@ -474,9 +505,10 @@
   color: var(--app-text-2);
   box-shadow: var(--app-hair-inset-2);
 }
+/* the TEST edge is drawn outside the tag's box: inside it, it touched the words' box and dimmed their contrast */
 .app-tag--test {
   color: var(--app-warn);
-  box-shadow: var(--app-hair-inset-warn);
+  box-shadow: var(--app-hair-ring-warn);
 }
 
 /* ── keys: one lime per screen, 44 on a phone and 40 on a laptop ── */
@@ -560,6 +592,10 @@
     transform var(--app-m-quick) var(--app-ease),
     color var(--app-m-quick) var(--app-ease);
 }
+.app-door[aria-disabled='true'] {
+  color: var(--app-text-3);
+  cursor: default;
+}
 .app-door:hover .app-ic {
   transform: translateX(var(--app-nudge));
   color: var(--app-text-1);
@@ -578,6 +614,7 @@
   block-size: var(--app-chip-h);
   min-inline-size: 40px;
   padding: 0 var(--app-sp-2);
+  text-align: center;
   border: 0;
   border-radius: var(--app-r-chip);
   background: transparent;
@@ -613,6 +650,7 @@
   padding: var(--app-sp-3) 0;
   min-block-size: var(--app-act-h);
   position: relative;
+  text-align: center;
   cursor: pointer;
   border: 0;
   background: transparent;
@@ -914,7 +952,6 @@
   font-weight: var(--app-w-figure);
 }
 .app-metal__cur {
-  font-size: var(--app-t-label);
   color: var(--app-text-2);
   margin-inline-start: var(--app-sp-1);
 }
@@ -1007,7 +1044,9 @@
 }
 .app-seg button {
   block-size: var(--app-seg-h);
+  text-align: center;
   padding: 0 var(--app-sp-1);
+  text-align: center;
   white-space: nowrap;
   border: 0;
   border-radius: var(--app-r-chip);
@@ -1195,6 +1234,57 @@
   block-size: max(100%, var(--app-hit));
 }
 
+/* a visitor's bar: "Sign in" as a quiet link beside the one lime key */
+.app-topbar__link {
+  block-size: var(--app-key-h);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--app-sp-3);
+  border-radius: var(--app-r-app-key);
+  font-weight: var(--app-w-strong);
+  color: var(--app-text-2);
+  transition: color var(--app-m-quick) var(--app-ease);
+}
+.app-topbar__link:hover {
+  color: var(--app-text-1);
+}
+/* a visitor's phone bar keeps "Sign in" and "Sign up" each on one line, its parts closer so all five fit at 360; longer
+   words move a part to a second row instead of widening the screen */
+.app-topbar-p:has(.app-topbar__link) {
+  flex-wrap: wrap;
+  gap: var(--app-sp-1);
+}
+.app-topbar-p .app-topbar__link {
+  flex: none;
+  padding: 0 var(--app-sp-2);
+  white-space: nowrap;
+}
+.app-key__name--phone {
+  position: absolute;
+  inline-size: var(--app-hairline);
+  block-size: var(--app-hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.app-topbar-p .app-key {
+  flex-shrink: 1;
+  min-inline-size: 0;
+  block-size: auto;
+  min-block-size: var(--app-key-h);
+  padding-block: var(--app-sp-1);
+  white-space: normal;
+  text-align: center;
+}
+.app-topbar-p .app-topbar-l__brand {
+  flex: 1;
+  font-weight: var(--app-w-strong);
+  letter-spacing: 0.08em;
+}
+.app-tabbar a {
+  text-decoration: none;
+}
+
 /* ══ laptop: one top bar with the one lime Trade key ══ */
 @media (min-width: 1024px) {
   .app-topbar-p,
@@ -1262,11 +1352,11 @@
   }
   /* on a laptop the bar's Trade key is the screen's one lime key, so page actions go grey */
   .app-main .app-act--lime .app-act__disc,
-  .app-main .app-key--lime {
+  .app-main .app-key--lime:not(.app-sheet .app-key--lime) {
     background: var(--app-e2);
     color: var(--app-text-1);
   }
-  .app-main .app-key--lime:hover {
+  .app-main .app-key--lime:not(.app-sheet .app-key--lime):hover {
     background: var(--app-raised-hover);
   }
   .app-sheet {

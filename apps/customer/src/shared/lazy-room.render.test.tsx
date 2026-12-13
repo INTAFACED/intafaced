@@ -2,7 +2,7 @@
 import { Component, Suspense, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BUILD_RELOAD_KEY, lazyPart, lazyRoom, loadWithRetry, reloadIntoNewBuild, retryFailedRooms } from './lazy-room';
+import { BUILD_RELOAD_KEY, lazyRoom, loadWithRetry, reloadIntoNewBuild, retryFailedRooms } from './lazy-room';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -170,29 +170,5 @@ describe('Try again on a file the browser will not ask for again', () => {
       expect(failure()).not.toBeNull();
     });
     expect(reload).not.toHaveBeenCalled();
-  });
-});
-
-describe('lazyPart', () => {
-  it('waits behind Suspense until its file arrives; once loaded, or preloaded, it draws in the same pass', async () => {
-    const Room = ({ name }: { name: string }) => <p data-testid="room">{name}</p>;
-    let arrive!: () => void;
-    const load = vi.fn(() => new Promise<{ default: typeof Room }>((resolve) => (arrive = () => resolve({ default: Room }))));
-    const Part = lazyPart(load);
-    const draw = (name: string) =>
-      act(() => root.render(<Suspense fallback={<p data-testid="later" />}>{<Part key={name} name={name} />}</Suspense>));
-    draw('first');
-    expect(host.querySelector('[data-testid="later"]')).not.toBeNull();
-    await act(async () => arrive());
-    expect(host.querySelector('[data-testid="room"]')?.textContent).toBe('first');
-    draw('second');
-    expect(host.querySelector('[data-testid="later"]')).toBeNull();
-    expect(host.querySelector('[data-testid="room"]')?.textContent).toBe('second');
-
-    const Preloaded = lazyPart(() => Promise.resolve({ default: Room }));
-    await Preloaded.preload();
-    act(() => root.render(<Suspense fallback={<p data-testid="later" />}>{<Preloaded name="third" />}</Suspense>));
-    expect(host.querySelector('[data-testid="later"]')).toBeNull();
-    expect(host.querySelector('[data-testid="room"]')?.textContent).toBe('third');
   });
 });

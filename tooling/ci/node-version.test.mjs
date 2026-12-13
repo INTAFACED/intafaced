@@ -138,11 +138,6 @@ export function readNodeVersion(text) {
 
 const FILES = [...yamlFiles(join(ROOT, '.github', 'workflows')), ...yamlFiles(join(ROOT, '.github', 'actions'))];
 
-test('the root .node-version holds one version', () => {
-  const r = readNodeVersion(readFileSync(join(ROOT, '.node-version'), 'utf8'));
-  assert.equal(r.fault, undefined, r.fault);
-});
-
 test('every actions/setup-node step reads .node-version and no workflow hard-codes a Node version', () => {
   const steps = FILES.flatMap((f) =>
     readFileSync(f, 'utf8')
@@ -154,8 +149,9 @@ test('every actions/setup-node step reads .node-version and no workflow hard-cod
   assert.deepEqual(faults, []);
 });
 
-test('the version satisfies engines.node and matches every node image the Dockerfiles ship', () => {
-  const { major } = readNodeVersion(readFileSync(join(ROOT, '.node-version'), 'utf8'));
+test('the root .node-version holds one version, satisfies engines.node and matches every node image the Dockerfiles ship', () => {
+  const { major, fault } = readNodeVersion(readFileSync(join(ROOT, '.node-version'), 'utf8'));
+  assert.equal(fault, undefined, fault);
   const engines = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).engines?.node ?? '';
   const min = /^>=\s*(\d+)/.exec(engines);
   assert.ok(min, `root engines.node is ${JSON.stringify(engines)}; this test reads a >=N range`);
@@ -180,11 +176,8 @@ const GOOD = `jobs:
       - run: node -v
 `;
 
-test('planted: the good shape passes', () => {
+test('planted: the good shape passes; a hard-coded node-version fails', () => {
   assert.deepEqual(nodeVersionFaults(GOOD), []);
-});
-
-test('planted: a hard-coded node-version fails', () => {
   const bad = GOOD.replace('node-version-file: .node-version', 'node-version: 20');
   const faults = nodeVersionFaults(bad);
   assert.equal(faults.length, 2, faults.join('\n'));

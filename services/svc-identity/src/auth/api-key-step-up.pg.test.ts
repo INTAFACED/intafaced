@@ -574,6 +574,18 @@ if (!available) {
       expect(unsigned).toHaveLength(0);
     });
 
+    // Catches: two keys bound to one sub-account at the same moment, each counted before the other, so it holds one over its cap; types pass.
+    it('two keys bound at once cannot take a sub-account past its key cap', async () => {
+      const session = await register();
+      const sub = await auth.createSubAccount(session.userId, 'desk-sub');
+      const c = await caller(session);
+      const mint = async () =>
+        (await c.apiKeys.create({ name: unique(), scopes: ['trade:read'], factorProof: await freshProof(session, 'create') })).id;
+      const keys = [await mint(), await mint(), await mint(), await mint(), await mint(), await mint(), await mint(), await mint()];
+      const bound = await Promise.allSettled(keys.map((keyId) => c.bindApiKeyAccount({ keyId, accountId: sub.id })));
+      expect(bound.filter((b) => b.status === 'fulfilled')).toHaveLength(5);
+    });
+
     it('every older create door refuses order and copy-trading scopes, points to developerKeys.create, and does not spend the factor', async () => {
       const session = await register();
       await enrolTotp(session.userId);

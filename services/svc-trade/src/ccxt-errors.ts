@@ -181,6 +181,7 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.open_orders_cap_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.min_notional_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.limit_max_order': { ccxt: 'InvalidOrder', status: 422 },
+  'trade.system_overload': { ccxt: 'InvalidOrder', status: 400 },
   'trade.limit_max_position': { ccxt: 'InvalidOrder', status: 422 },
   'trade.limit_max_loss': { ccxt: 'InvalidOrder', status: 422 },
   'trade.limit_max_open_orders': { ccxt: 'InvalidOrder', status: 422 },

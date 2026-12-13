@@ -133,6 +133,7 @@ export function Panel({
   account = false,
   figures,
   tools,
+  strip,
   children,
 }: {
   name: string;
@@ -145,6 +146,7 @@ export function Panel({
   account?: boolean;
   figures?: React.ReactNode;
   tools?: React.ReactNode;
+  strip?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
@@ -213,6 +215,7 @@ export function Panel({
           {title} {mark}
         </h2>
       ) : null}
+      {strip ? <div className="pd-panel-strip">{strip}</div> : null}
       <div className="pd-panel-body">
         <PanelMarketProvider value={lists}>
           <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>

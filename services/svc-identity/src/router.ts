@@ -168,6 +168,7 @@ import {
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
   IDENTITY_AUTH_CONFIRM_EMAIL,
   IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
+  IDENTITY_AUTH_DEAD_LINK,
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
@@ -277,6 +278,13 @@ function canonicalBase64(raw: string): Buffer {
 
 const kycProfileRefusal: RefusalOf = (err) =>
   err instanceof TRPCError && err.cause instanceof KycProfileError && err.cause.code !== 'kyc.profile_unreadable'
+    ? { code: err.cause.code, error: err }
+    : undefined;
+
+const keyCapRefusal: RefusalOf = (err) =>
+  err instanceof TRPCError &&
+  err.cause instanceof AuthError &&
+  (err.cause.code === 'identity.key_cap_unset' || err.cause.code === 'identity.key_cap_reached')
     ? { code: err.cause.code, error: err }
     : undefined;
 
@@ -734,6 +742,8 @@ export function toTrpcError(err: unknown): TRPCError {
       return new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     case 'auth.step_up_required':
     case 'auth.step_up_expired':
+    case 'identity.key_cap_unset':
+    case 'identity.key_cap_reached':
       return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${userCopy(err.code)} [${err.code}]`, cause: err });
     case 'pay.role_not_allowed':
       return new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
@@ -1805,8 +1815,13 @@ export function createIdentityRouter(
         IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
         async ({ input }) => {
           try {
-            await auth.completePasswordReset(input);
-            return { ok: true as const };
+            const done = await auth.completePasswordReset(input);
+            return {
+              ok: true as const,
+              sessionsEnded: done.sessionsRevoked,
+              noticeTo: done.noticeTo,
+              changedAt: done.changedAt.toISOString(),
+            };
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -1841,6 +1856,15 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
+        },
+        kycProfileRefusal,
+      ),
+
+      deadLink: mountRecord(
+        IDENTITY_AUTH_DEAD_LINK,
+        async ({ ctx, input }) => {
+          const facts = await auth.deadLink({ ...input, userId: ctx.principal?.userId });
+          return { ...facts, sentAt: facts.sentAt?.toISOString() ?? null };
         },
         kycProfileRefusal,
       ),
@@ -2863,7 +2887,7 @@ export function createIdentityRouter(
             throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
           }
         },
-        kycProfileRefusal,
+        keyCapRefusal,
       ),
 
       list: mountRecord(

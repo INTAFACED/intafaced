@@ -431,7 +431,7 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
     if (!bug && !isFixSubject(p.subject)) continue;
     if (bug) read.add(p.pr);
     else if (/\bput back\b|^test\(purge\)/i.test(p.subject)) continue;
-    const cases = p.created ? null : casesFixed(p.file, git(['show', `${p.sha}:${p.file}`]), p.ranges);
+    const cases = casesFixed(p.file, git(['show', `${p.sha}:${p.file}`]), p.ranges);
     if (cases && !cases.size) continue;
     fixed++;
     catches.push(

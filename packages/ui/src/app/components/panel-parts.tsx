@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon } from './icon.js';
+import { Icon, type IconName } from './icon.js';
 
 export function PFoot({
   children,
@@ -25,11 +25,24 @@ export function PLine({ children, top = false, ruled = false }: { children: Reac
   return <p className={cls}>{children}</p>;
 }
 
-export function PanelLink({ children, href, onPress }: { children: ReactNode; href?: string; onPress?: () => void }) {
+export function PanelLink({
+  children,
+  href,
+  onPress,
+  icon,
+  plain = false,
+}: {
+  children: ReactNode;
+  href?: string;
+  onPress?: () => void;
+  icon?: IconName;
+  plain?: boolean;
+}) {
   const inside = (
     <>
+      {icon !== undefined && <Icon name={icon} small />}
       {children}
-      <Icon name="chev" small />
+      {plain ? null : <Icon name="chev" small />}
     </>
   );
   return href ? (
@@ -43,15 +56,44 @@ export function PanelLink({ children, href, onPress }: { children: ReactNode; hr
   );
 }
 
+export function TextKey({
+  children,
+  onPress,
+  label,
+  disabled,
+  quiet = false,
+  testId,
+}: {
+  children: ReactNode;
+  onPress: () => void;
+  label?: string;
+  disabled?: boolean;
+  quiet?: boolean;
+  testId?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={quiet ? 'app-textkey' : 'app-link'}
+      aria-label={label}
+      disabled={disabled}
+      data-testid={testId}
+      onClick={onPress}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function PFig({ children, top = false }: { children: ReactNode; top?: boolean }) {
   return <div className={top ? 'app-pfig app-pfig--top' : 'app-pfig'}>{children}</div>;
 }
 
-export function What({ label, value }: { label: ReactNode; value: ReactNode }) {
+export function What({ label, value, words = false }: { label: ReactNode; value: ReactNode; words?: boolean }) {
   return (
     <div className="app-what">
       <span className="app-what__k">{label}</span>
-      <span className="app-what__v app-num">{value}</span>
+      <span className={words ? 'app-what__v' : 'app-what__v app-num'}>{value}</span>
     </div>
   );
 }
@@ -74,7 +116,7 @@ export function CanDo({ items, cannot = false, label }: { items: readonly string
     <ul className={cannot ? 'app-cando app-cando--no' : 'app-cando'} aria-label={label}>
       {items.map((t) => (
         <li key={t}>
-          <Icon name={cannot ? 'close' : 'check'} small />
+          <Icon name={cannot ? 'ban' : 'check'} small />
           {t}
         </li>
       ))}

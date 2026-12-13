@@ -1,7 +1,9 @@
 export { accountStatusCopy } from './account-status-copy';
 export { endOfDayUtc, readDeveloperKeys } from './developer-keys-api';
+export { readKeyUsage } from './KeyUsage';
 export { makeRecoveryKey, readRecoveryKey, recoveryKeyPoint, signWithRecoveryKey } from './recovery-keys';
 export { IdentitySessions } from './IdentitySessions';
+export { useAddPasskey } from './use-add-passkey';
 export { confirmWithStepUp, type StepUpBegin, type StepUpMethod } from './security-step-up';
 export { selfFreezeCopy } from './self-freeze-copy';
 export { OwnFreezeNotice } from './OwnFreezeNotice';
@@ -10,6 +12,7 @@ export { VerificationTradingChecks } from './VerificationTradingChecks';
 export { EmailProofNotice } from './EmailProofNotice';
 export { CopyButton } from './screen/CopyButton';
 export { accountScreenCopy } from './screen/copy';
+export { deviceName } from './devices-api';
 export { ConnectDevice } from './ConnectDevice';
 export { TradingHoldReason } from './TradingHoldReason';
 export { fitsPlaces } from './trading-settings';

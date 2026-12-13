@@ -348,7 +348,7 @@ export function PerpsChart({
     `protections:${owner ?? ''}`,
     VENUE_POLL_MS,
   );
-  const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], layers.position, look, ft);
+  const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? null, layers.position, look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
@@ -651,8 +651,8 @@ export function PerpsChart({
               ) : null}
               <PriceScaleEdge host={host} />
               <OffRangeLines host={host} lines={ownLines} />
-              {behind || replaying ? null : (
-                <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
+              {replaying ? null : (
+                <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} pinned />
               )}
               {ownLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">

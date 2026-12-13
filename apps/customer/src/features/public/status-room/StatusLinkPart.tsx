@@ -4,7 +4,7 @@ import {
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
 } from '@intafaced/contracts/notify-status-page-procedures';
-import { Button } from '@intafaced/ui/lit';
+import { Fail, Key, Panel, PanelKeys, Skel } from '@intafaced/ui/app';
 import { held, useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
 import { useLinkToken } from '../../../shared/link-token';
@@ -73,45 +73,35 @@ export function StatusLinkPart({ at, headingRef }: { at: StatusPart; headingRef?
           : t('confirmTitle')
         : t('manageTitle');
   return (
-    <section id={`status-${at}`} className="lt-stack" aria-labelledby={heading} data-testid={`status-subscription-${at}`}>
-      <h2 id={heading} ref={headingRef} tabIndex={-1}>
-        {title}
-      </h2>
+    <Panel title={title} id={`status-${at}`} headingId={heading} headingRef={headingRef} testId={`status-subscription-${at}`}>
       {dead ? (
-        <div className="lt-refusal" role="alert" data-testid="status-subscription-dead">
-          <p className="lt-refusal-body">{t('deadBody')}</p>
-          {deadCode ? <RefusalReference code={deadCode} /> : null}
+        <div data-testid="status-subscription-dead">
+          <Fail name={t('deadBody')} sub={deadCode ? <RefusalReference code={deadCode} /> : undefined} />
         </div>
       ) : at === 'unsubscribe' && view ? (
-        <p role="status" data-testid="status-subscription-left">
+        <p className="app-pline" role="status" data-testid="status-subscription-left">
           {t('leftBody')}
         </p>
       ) : at !== 'manage' && !view ? (
         <>
-          <p className="lt-muted">{at === 'confirm' ? t('confirmIntro') : t('leaveIntro')}</p>
-          <div className="lt-actions">
-            <Button tone="primary" onClick={() => void act()} disabled={busy}>
+          <p className="app-pline">{at === 'confirm' ? t('confirmIntro') : t('leaveIntro')}</p>
+          <PanelKeys>
+            <Key variant="grey" onClick={() => void act()} disabled={busy}>
               {at === 'confirm' ? (busy ? t('confirming') : t('confirm')) : busy ? t('leaving') : t('leave')}
-            </Button>
-          </div>
-          {refusal ? (
-            <p role="alert">
-              {t('failed')} <RefusalReference code={refusal.code} />
-            </p>
-          ) : null}
+            </Key>
+          </PanelKeys>
+          {refusal ? <Fail name={t('failed')} sub={<RefusalReference code={refusal.code} />} /> : null}
         </>
       ) : shown && manageToken ? (
         <>
           <ManageSubscription token={manageToken} view={shown} onChange={setView} t={t} />
-          <p className="lt-muted">{t('manageExplain')}</p>
+          <p className="app-pline">{t('manageExplain')}</p>
         </>
       ) : read ? (
-        <p role="alert">
-          {t('manageFailed')} <RefusalReference code={read.code} />
-        </p>
+        <Fail name={t('manageFailed')} sub={<RefusalReference code={read.code} />} />
       ) : (
-        <p role="status">{t('manageLoading')}</p>
+        <Skel rows={1} label={t('manageLoading')} />
       )}
-    </section>
+    </Panel>
   );
 }

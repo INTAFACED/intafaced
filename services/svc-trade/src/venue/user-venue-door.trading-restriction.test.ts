@@ -1,3 +1,4 @@
+import { withdrawalAssetOf } from '@intafaced/venue-contracts';
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
@@ -369,7 +370,7 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     });
     const intent = {
       kind: 'withdraw' as const,
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: listed,
       withdrawalKey: `withdraw:${owner}:listed`,

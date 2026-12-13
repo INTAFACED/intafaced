@@ -15,7 +15,7 @@ import {
 } from './DocsPages';
 import { sectionById, type Audience, type PageSectionId } from './developers-model';
 import { DevelopersHome, isDevelopersPart, type DevelopersPart } from './DevelopersHome';
-import { StatusPage } from './StatusPage';
+import { ServiceStatusPart } from './ServiceStatusPart';
 import { ErrorsPage } from './errors/TradeErrorsCatalogue';
 import { RateLimitsPage } from './rate-limits/RateLimitsPage';
 import { ExplorerPage } from './explorer/ExplorerPage';
@@ -23,13 +23,7 @@ import { BotPolicyPage } from './trading/BotPolicyPage';
 import { OrderTypesPage } from './trading/OrderTypesPage';
 import { QuantApiPage } from './quant/QuantApiPage';
 import { DeveloperSupportPage } from './support/DeveloperSupportPage';
-
-const key = (id: string) => id.replace(/-/g, '_');
-type PortalCopy = ReturnType<typeof developersCopy.useCopy>['t'];
-type SectionKey = Extract<Parameters<PortalCopy>[0], `section_${string}`>;
-type BlockerKey = Extract<Parameters<PortalCopy>[0], `blocker_${string}`>;
-const sectionKey = (id: string) => `section_${key(id)}` as SectionKey;
-const blockerKey = (id: string) => `blocker_${key(id)}` as BlockerKey;
+import { blockerKey, sectionKey } from './section-words';
 
 const PAGES: Record<Exclude<PageSectionId, DevelopersPart>, (props: { title: string }) => JSX.Element> = {
   rest: RestPage,
@@ -38,7 +32,7 @@ const PAGES: Record<Exclude<PageSectionId, DevelopersPart>, (props: { title: str
   connectivity: ConnectivityPage,
   quickstart: QuickstartPage,
   openapi: OpenApiPage,
-  status: () => <StatusPage />,
+  status: () => <ServiceStatusPart />,
   authentication: AuthenticationPage,
   errors: ErrorsPage,
   'rate-limits': RateLimitsPage,

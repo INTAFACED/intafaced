@@ -6,6 +6,7 @@ import type { Context, IdentityOperationDecision, IdentityOperationIntent, Ident
 import { principalFor } from '../spot/testing.js';
 import { toCcxtError } from '../ccxt-errors.js';
 import { TradingControlError, TradingControls, type LiveTradingOperatorPort } from './trading-controls.js';
+import { riskPass } from '../futures/overload.js';
 
 const user = 'a1111111-1111-4111-8111-111111111111';
 const founder = 'b1111111-1111-4111-8111-111111111111';
@@ -71,14 +72,20 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
   });
   it('persists immutable original payload and recovery after restriction; altered retry refuses', async () => {
     const original = { qty: '1', price: '2' };
-    const admission = await controls.admit(principalFor(user), 'order.place', 'order:1', original);
+    const admission = await controls.admit(principalFor(user), riskPass('order.place', 'not_an_order_on_our_book'), 'order:1', original);
     await controls.change(actor(), command());
-    expect(await controls.admit(principalFor(user), 'order.place', 'order:1', original)).toEqual(admission);
+    expect(await controls.admit(principalFor(user), riskPass('order.place', 'not_an_order_on_our_book'), 'order:1', original)).toEqual(
+      admission,
+    );
     expect(await controls.recover(user, 'order:1')).toMatchObject({ payload: original, admission });
-    await expect(controls.admit(principalFor(user), 'order.place', 'order:1', { qty: '2', price: '2' })).rejects.toMatchObject({
+    await expect(
+      controls.admit(principalFor(user), riskPass('order.place', 'not_an_order_on_our_book'), 'order:1', { qty: '2', price: '2' }),
+    ).rejects.toMatchObject({
       code: 'operation.conflict',
     });
-    await expect(controls.admit(principalFor(user), 'order.place', 'order:2', original)).rejects.toMatchObject({
+    await expect(
+      controls.admit(principalFor(user), riskPass('order.place', 'not_an_order_on_our_book'), 'order:2', original),
+    ).rejects.toMatchObject({
       code: 'trade.desk_restricted',
     });
     await expect(db.sql`UPDATE trade.operation_intents SET payload = '{}' WHERE business_id = 'order:1'`).rejects.toMatchObject({
@@ -96,7 +103,9 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
       }),
     };
     const first = new TradingControls(db.sql, operators, selfFrozen);
-    const refused = await first.admit(principalFor(user), 'order.place', 'self-frozen', { qty: '1' }).catch((e: unknown) => e);
+    const refused = await first
+      .admit(principalFor(user), riskPass('order.place', 'not_an_order_on_our_book'), 'self-frozen', { qty: '1' })
+      .catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(TradingControlError);
     expect(refused).toMatchObject({ code: 'identity.account_frozen_self' });
     expect((refused as Error).message).toMatch(/you froze this account/);
@@ -104,14 +113,18 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
     expect(mapped).toMatchObject({ status: 403, body: { code: 'PermissionDenied', intafacedCode: 'identity.account_frozen_self' } });
     expect(mapped?.body.message).toMatch(/you froze this account/);
     const restarted = new TradingControls(db.sql, operators, identity);
-    await expect(restarted.admit(principalFor(user), 'order.place', 'self-frozen', { qty: '1' })).rejects.toMatchObject({
+    await expect(
+      restarted.admit(principalFor(user), riskPass('order.place', 'not_an_order_on_our_book'), 'self-frozen', { qty: '1' }),
+    ).rejects.toMatchObject({
       code: 'identity.account_frozen_self',
     });
   });
   it('cancels every uncertain marked intent before restriction; identity outage refuses without pretending restriction committed', async () => {
     identity.fail = true;
     for (const businessId of ['pending-a', 'pending-b'])
-      await expect(controls.admit(principalFor(user), 'order.place', businessId, { qty: '1' })).rejects.toThrow();
+      await expect(
+        controls.admit(principalFor(user), riskPass('order.place', 'not_an_order_on_our_book'), businessId, { qty: '1' }),
+      ).rejects.toThrow();
     expect(await controls.change(actor(), command())).toMatchObject({
       outcome: 'refused',
       code: 'authority.unavailable',
@@ -121,21 +134,31 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
     expect(await controls.change(actor(), command())).toMatchObject({ outcome: 'changed' });
     const rows = await db.sql`SELECT decision->>'status' AS status FROM trade.operation_intents ORDER BY business_id`;
     expect(rows.map((row) => row.status)).toEqual(['cancelled', 'cancelled']);
-    await expect(controls.admit(principalFor(user), 'order.place', 'pending-a', { qty: '1' })).rejects.toMatchObject({
+    await expect(
+      controls.admit(principalFor(user), riskPass('order.place', 'not_an_order_on_our_book'), 'pending-a', { qty: '1' }),
+    ).rejects.toMatchObject({
       code: 'trade.desk_restricted',
     });
   });
   it.each(['algo.child', 'copy.mirror'] as const)(
     'parent grant does not admit fresh %s after restriction; old parents have no provenance',
     async (kind) => {
-      const parent = await controls.admit(principalFor(user), 'strategy.start', 'strategy:1', { schedule: 'immutable' });
+      const parent = await controls.admit(principalFor(user), riskPass('strategy.start', 'not_an_order_on_our_book'), 'strategy:1', {
+        schedule: 'immutable',
+      });
       await expect(
-        controls.admit(principalFor(user), kind, 'old-child', {}, { parentBusinessId: 'missing', parentGrantId: parent.admissionId }),
+        controls.admit(
+          principalFor(user),
+          riskPass(kind, 'not_an_order_on_our_book'),
+          'old-child',
+          {},
+          { parentBusinessId: 'missing', parentGrantId: parent.admissionId },
+        ),
       ).rejects.toMatchObject({ code: 'auth.credential_denied' });
       expect(
         await controls.admit(
           principalFor(user),
-          kind,
+          riskPass(kind, 'not_an_order_on_our_book'),
           'child:1',
           {},
           { parentBusinessId: 'strategy:1', parentGrantId: parent.admissionId },
@@ -143,17 +166,27 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
       ).toMatchObject({ status: 'committed' });
       await controls.change(actor(), command());
       await expect(
-        controls.admit(principalFor(user), kind, 'child:2', {}, { parentBusinessId: 'strategy:1', parentGrantId: parent.admissionId }),
+        controls.admit(
+          principalFor(user),
+          riskPass(kind, 'not_an_order_on_our_book'),
+          'child:2',
+          {},
+          { parentBusinessId: 'strategy:1', parentGrantId: parent.admissionId },
+        ),
       ).rejects.toMatchObject({ code: 'trade.desk_restricted' });
     },
   );
   it('refuses a standing instruction for a restricted account and a malformed instruction id', async () => {
     const instructionId = 'f1111111-1111-4111-8111-111111111111';
     await controls.change(actor(), command());
-    await expect(controls.admitStanding(user, instructionId, 'convert:q2', {})).rejects.toMatchObject({
+    await expect(
+      controls.admitStanding(user, instructionId, riskPass('order.place', 'not_an_order_on_our_book'), 'convert:q2', {}),
+    ).rejects.toMatchObject({
       code: 'trade.desk_restricted',
     });
-    await expect(controls.admitStanding(other, 'not-a-uuid', 'convert:q3', {})).rejects.toThrow();
+    await expect(
+      controls.admitStanding(other, 'not-a-uuid', riskPass('order.place', 'not_an_order_on_our_book'), 'convert:q3', {}),
+    ).rejects.toThrow();
     expect(identity.rows.size).toBe(0);
   });
 });

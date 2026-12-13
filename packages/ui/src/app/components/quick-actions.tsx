@@ -1,19 +1,57 @@
+import type { CSSProperties } from 'react';
 import { Icon, type IconName } from './icon.js';
+import { linkPress } from './link-press.js';
 
-export type QuickAction<Id extends string> = { id: Id; label: string; icon: IconName; onPress: () => void };
+export type QuickAction<Id extends string> = {
+  id: Id;
+  label: string;
+  accessibleName?: string;
+  icon: IconName;
+  href?: string;
+  onPress: () => void;
+};
 
-export function QuickActions<Id extends string>({ actions, lime }: { actions: readonly QuickAction<Id>[]; lime?: Id }) {
+export function QuickActions<Id extends string>({
+  actions,
+  lime,
+  bare = false,
+  label = 'Quick actions',
+}: {
+  actions: readonly QuickAction<Id>[];
+  lime?: Id;
+  bare?: boolean;
+  label?: string;
+}) {
   if (actions.length > 4) throw new RangeError('at most four quick actions');
+  const count: CSSProperties & { '--app-n': number } = { '--app-n': actions.length };
   return (
-    <div className="app-panel app-actions" role="group" aria-label="Quick actions" data-count={actions.length}>
-      {actions.map((a) => (
-        <button key={a.id} type="button" className={a.id === lime ? 'app-act app-act--lime' : 'app-act'} onClick={a.onPress}>
-          <span className="app-act__disc">
-            <Icon name={a.icon} />
-          </span>
-          {a.label}
-        </button>
-      ))}
+    <div
+      className={bare ? 'app-actions' : 'app-panel app-actions'}
+      role="group"
+      aria-label={label}
+      data-count={actions.length}
+      style={count}
+    >
+      {actions.map((a) => {
+        const cls = a.id === lime ? 'app-act app-act--lime' : 'app-act';
+        const inside = (
+          <>
+            <span className="app-act__disc">
+              <Icon name={a.icon} />
+            </span>
+            {a.label}
+          </>
+        );
+        return a.href ? (
+          <a key={a.id} className={cls} aria-label={a.accessibleName} href={a.href} onClick={linkPress(a.onPress)}>
+            {inside}
+          </a>
+        ) : (
+          <button key={a.id} type="button" className={cls} aria-label={a.accessibleName} onClick={a.onPress}>
+            {inside}
+          </button>
+        );
+      })}
     </div>
   );
 }

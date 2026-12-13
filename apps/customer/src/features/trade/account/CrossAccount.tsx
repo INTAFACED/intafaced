@@ -75,7 +75,13 @@ export function CrossPositions({ owner, venue, asset, revision }: { owner: strin
     `trading:cross-positions:${owner}:${venue.id ?? ''}:${revision}`,
     VENUE_POLL_MS,
   );
-  const rows = (read.data?.value ?? []).filter((p) => p.marginMode === 'cross');
+  if (!read.data)
+    return read.failure ? (
+      <p className="lt-refusal" role="alert" data-testid="cross-positions-unread">
+        {t('positionsUnread', { venue: venue.name, detail: read.failure.message })}
+      </p>
+    ) : null;
+  const rows = read.data.value.filter((p) => p.marginMode === 'cross');
   if (rows.length === 0) return null;
   return (
     <div className="lt-stack" data-testid="cross-positions">

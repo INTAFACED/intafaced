@@ -5,7 +5,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
-import { chosePro, signIn, signUp, verifyBasic } from './desk.mjs';
+import { signIn, signUp, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
 import { ROOT, STACK_PORTS, api, journeyState, restartWith, staffFreeze, staffRestore } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
@@ -155,11 +155,10 @@ async function connectWallet(page, who, privateKey) {
   await expect(page.getByRole('heading', { name: 'Connected' })).toBeVisible();
 }
 
-/** A TEST person: signed up in Pro, basic verification, their own TEST wallet connected, TEST USDC on their venue account. */
+/** A TEST person: signed up, basic verification, their own TEST wallet connected, TEST USDC on their venue account. */
 async function person(browser, prefix) {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await chosePro(page);
   const who = await signUp(page, prefix);
   await verifyBasic(who);
   const key = walletKeyOf(who);

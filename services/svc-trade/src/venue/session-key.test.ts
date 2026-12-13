@@ -1,14 +1,17 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck, StepUpCheckRequest } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import { withdrawalAssetOf, VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepared-action-store.js';
-import { SESSION_KEY_NAME, SESSION_KEY_NAMES, SESSION_KEY_TTL_MS, SessionKeys } from './session-key.js';
+import { SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
+import { SESSION_KEY_TTL_MS, SessionKeys } from './session-key.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
+import { createIdentityLiveSignInsRead, type LiveSignInsRead } from './live-sign-ins.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
@@ -41,7 +44,7 @@ async function signWith(key: PrivateKeyAccount, prepared: PreparedVenueAction) {
 
 const PENDING_REMOVAL = 'User has pending agent removal';
 
-function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number } = {}) {
+function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number; liveSignIns?: LiveSignInsRead } = {}) {
   let now = new Date('2026-11-09T10:00:00.000Z');
   const clock = () => now;
   const sim = new TestVenueSimulator({ clock, markets: TEST_VENUE_MARKETS });
@@ -94,7 +97,8 @@ function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number
     },
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
   });
-  const sessions = new SessionKeys({ door, store, now: clock });
+  const signedIn = new Set<string>();
+  const sessions = new SessionKeys({ door, store, now: clock, liveSignIns: opts.liveSignIns ?? (async () => signedIn) });
   const account = { venueId: sim.venue.id, owner, subAccount: null };
   sim.deposit(account, 'USDC', a('100000'), 'test:session-key:usdc');
   let ownerPrompts = 0;
@@ -116,6 +120,7 @@ function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number
     clearRemoval: () => {
       pendingLeft = 0;
     },
+    signedIn,
     advance: (ms: number) => {
       now = new Date(now.getTime() + ms);
     },
@@ -276,7 +281,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
         signer: { role: 'agent', address: key.address.toLowerCase() },
         intent: {
           kind: 'withdraw',
-          asset: 'USDC',
+          asset: withdrawalAssetOf({}, 'USDC'),
           amount: a('10'),
           destination: owner,
           withdrawalKey: `withdraw:${USER}:session-key-test`,
@@ -434,6 +439,95 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect((await placeWithSessionKey(w, second.p, second.key)).outcome).toMatchObject({ accepted: true });
     expect(await refusal(placeWithSessionKey(w, first.p, first.key))).toBe('signer_not_authorised');
     expect(await refusal(w.sessions.start(first.p, owner, first.key.address))).toBe('trade.venue_session_key_reused');
+  });
+
+  // Catches: a failed or misdirected answer read as "nobody is signed in", which would end a live sign-in's key.
+  it("#14048: while svc-identity cannot say who is signed in, a start ends no one else's session", async () => {
+    const answering = (status: number, body: unknown) =>
+      createIdentityLiveSignInsRead({
+        baseUrl: 'http://identity.test/',
+        internalSecret: 'a-live-sign-ins-read-test-secret-32x',
+        s2s: undefined,
+        fetchFn: async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),
+      });
+    expect(await answering(200, { userId: USER, signIns: [SIGN_IN_A] })(USER)).toEqual(new Set([SIGN_IN_A]));
+    for (const liveSignIns of [
+      answering(200, { userId: SIGN_IN_A, signIns: [SIGN_IN_B] }),
+      answering(503, { error: 'live sign-ins unavailable', code: 'identity.live_sign_ins_unavailable' }),
+    ]) {
+      const w = world({ liveSignIns });
+      const first = await startSession(w, SIGN_IN_A);
+      const second = await startSession(w, SIGN_IN_B);
+      expect(new Set((await w.sim.agents(w.account)).value.map((x) => x.address))).toEqual(
+        new Set([first.key.address.toLowerCase(), second.key.address.toLowerCase()]),
+      );
+    }
+  });
+
+  // Catches: in any order, a key that outlives its sign-in, or a live one ended for another device.
+  it('whatever the order of sign-ins, starts, ends, sign-outs and freezes, a key trades only while its sign-in lives, and a start never ends a live one while a place is free or left behind', async () => {
+    const step = fc.record({
+      device: fc.integer({ min: 0, max: 3 }),
+      act: fc.constantFrom('start', 'start', 'start', 'sign_out', 'end', 'freeze'),
+    });
+    await fc.assert(
+      fc.asyncProperty(fc.array(step, { minLength: 3, maxLength: 12 }), async (steps) => {
+        const w = world();
+        await approveBuilderFee(w);
+        let signIns = 0;
+        const devices = new Map<number, { fam: string; key: PrivateKeyAccount | null }>();
+        const past: PrivateKeyAccount[] = [];
+        const deviceAt = (n: number) => {
+          const known = devices.get(n);
+          if (known) return known;
+          const fam = `44444444-4444-4444-8444-${String(++signIns).padStart(12, '0')}`;
+          const fresh = { fam, key: null };
+          w.signedIn.add(fam);
+          devices.set(n, fresh);
+          return fresh;
+        };
+        const signOut = (n: number) => {
+          const gone = devices.get(n);
+          if (!gone) return;
+          w.signedIn.delete(gone.fam);
+          devices.delete(n);
+          if (gone.key) past.push(gone.key);
+        };
+        const listed = async () => new Set((await w.sim.agents(w.account)).value.map((x) => x.address));
+        const held = (keys: ReadonlySet<string>, key: PrivateKeyAccount | null) => key !== null && keys.has(key.address.toLowerCase());
+        for (const { device, act } of steps) {
+          if (act === 'sign_out') signOut(device);
+          if (act === 'freeze') for (const n of devices.keys()) signOut(n);
+          const me = act === 'start' || act === 'end' ? deviceAt(device) : null;
+          const before = await listed();
+          if (act === 'end' && me && held(before, me.key)) {
+            const end = await w.sessions.end(person(me.fam), owner);
+            await w.door.submit(person(me.fam), end.actionKey, await w.ownerSign(end.prepared));
+            expect(held(await listed(), me.key)).toBe(false);
+          }
+          if (act === 'start' && me) {
+            const others = [...devices.values()].filter((d) => d !== me && held(before, d.key));
+            const leftBehind = past.filter((key) => held(before, key));
+            const told = (await w.sessions.status(person(me.fam), owner)).next.replaces;
+            const ownHeld = held(before, me.key);
+            const started = await startSession(w, me.fam);
+            const after = await listed();
+            const ended = others.filter((d) => !held(after, d.key));
+            expect(ended.length).toBe(told === null ? 0 : 1);
+            if (ownHeld || leftBehind.length > 0 || before.size < SESSION_KEY_NAMES.length) expect(ended).toEqual([]);
+            if (!ownHeld && leftBehind.length > 0)
+              expect(leftBehind.filter((key) => held(after, key)).length).toBeLessThan(leftBehind.length);
+            me.key = started.key;
+          }
+          const anyone = devices.values().next().value;
+          const now = await listed();
+          for (const key of anyone ? past.filter((k) => held(now, k)) : []) {
+            expect(await refusal(placeWithSessionKey(w, person(anyone!.fam), key))).toBe('trade.venue_session_signed_out');
+          }
+        }
+      }),
+      { numRuns: 25 },
+    );
   });
 
   it('#13371: with every name taken, the status names the oldest session a new start ends, before anything is signed; that one then says replaced', async () => {

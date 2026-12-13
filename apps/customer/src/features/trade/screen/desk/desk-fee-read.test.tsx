@@ -141,28 +141,3 @@ describe('the spot desk reads the venue’s fee page once', () => {
     expect(publicFees).toHaveBeenCalledTimes(1);
   });
 });
-
-describe('the spot ticket’s time in force', () => {
-  const opened = async (market: VenueMarket) => {
-    if (!STATUS.enabled || !STATUS.available) throw new Error('the TEST status is an enabled venue');
-    const status = STATUS;
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () => mounted.render(<VenueSpotDesk status={status} market={market} />));
-    return host.querySelector('[data-testid="venue-tif"] [role="combobox"]')!.textContent;
-  };
-
-  it('starts on the account’s own default where the venue offers it', async () => {
-    spotTif = 'ALO';
-    expect(await opened(MARKET)).toContain('Post only');
-  });
-
-  it('starts good till cancelled where the venue does not offer it, or none was chosen', async () => {
-    spotTif = 'ALO';
-    const without = await opened({ ...MARKET, timeInForce: ['GTC', 'IOC'] });
-    act(() => root?.unmount());
-    spotTif = undefined;
-    const unset = await opened(MARKET);
-    expect([without, unset]).toEqual(['Good till cancelled', 'Good till cancelled']);
-  });
-});

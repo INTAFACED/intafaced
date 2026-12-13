@@ -20,8 +20,9 @@ vi.mock('./deps', async (original) => ({
   ...(await original<typeof import('./deps')>()),
   useTickers: () => ({ status: 'loading' }),
 }));
-vi.mock('./pnl/PnlOverTime', () => ({ PnlOverTimeCards: () => null }));
-vi.mock('./pnl/ValueOverTime', () => ({ ValueOverTimeCards: () => null }));
+vi.mock('./pnl/PnlOverTime', () => ({ PnlTimePart: () => null, PnlBreakdownCard: () => null, usePnlTime: () => ({}) }));
+vi.mock('./pnl/ValueOverTime', () => ({ ValueOverTimeCard: () => null, ChangeInValueCard: () => null, useValueTime: () => ({}) }));
+vi.mock('./pnl-perps-source', () => ({ useVenuePerps: () => ({ status: 'none' }) }));
 
 import Pnl from './pnl/Pnl';
 

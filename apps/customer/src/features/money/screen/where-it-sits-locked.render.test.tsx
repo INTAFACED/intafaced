@@ -140,7 +140,7 @@ describe('the perp account’s USDC by a name a person understands (#12908)', ()
     const section = renderVenue(venueRows(balances, []));
     const perp = section?.querySelector('tr[data-asset="USDC-PERP"] td');
     expect(perp?.querySelector('strong')?.textContent).toBe('USDC');
-    expect(perp?.querySelector('.lt-hint')?.textContent).toBe('Perp account');
+    expect(perp?.querySelector('.app-row__sub')?.textContent).toBe('Perp account');
     expect(perp?.textContent).not.toContain('PERP');
     expect(section?.querySelector('tr[data-asset="USDC"] td strong')?.textContent).toBe('USDC');
   });

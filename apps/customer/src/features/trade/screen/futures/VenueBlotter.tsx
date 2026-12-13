@@ -13,6 +13,7 @@ import { useVenueRead } from '../../venue/shared-read';
 import {
   draftId,
   heldReadSeconds,
+  isNotOffered,
   keys,
   leverageTimes,
   partOf,
@@ -275,11 +276,11 @@ export function Blotter({
               if (!id) return;
               const key = keysHeld.get(id);
               const done = (r: ActionResult) => (setCancelResult(r), account.reload());
-              if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }).then(done);
+              if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }, { removesStop: true }).then(done);
               else if ((status.cancelsPerAction ?? 0) >= 1)
                 void run(
                   { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: id }] },
-                  { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`) },
+                  { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), removesStop: true },
                 ).then(done);
             }}
           />
@@ -365,7 +366,7 @@ function PositionsTable({
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
-  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? [], fills);
+  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? null, fills);
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
@@ -1102,6 +1103,12 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
   const read = useVenueRead((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
   const rows: VenueSettlement[] = read.data?.value ?? [];
   const sorting = useDeskTable('settlements', rows, settlementSortKeys(timeZone), true);
+  if (read.failure && !read.data && !isNotOffered(read.failure))
+    return (
+      <p className="lt-refusal" role="alert" data-testid="venue-settlements-unread">
+        {t('Settlements unread', { detail: read.failure.message })}
+      </p>
+    );
   if (rows.length === 0) return null;
   return (
     <div data-testid="venue-settlements">

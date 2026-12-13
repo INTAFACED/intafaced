@@ -3,7 +3,7 @@ import { Surface } from '@intafaced/ui/lit';
 import { networkLabel } from '../../protocol';
 import { APP_CHAIN_ID } from '../../protocol';
 import { WalletProvider } from '../../protocol';
-import { useTradingAddress } from '../../trade';
+import { useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress } from '../../trade';
 import { WalletBar } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { useVenueMode } from '../../trade';
@@ -40,6 +40,7 @@ export function StandingScope({ status, children }: { status: VenueUp | null; ch
 }
 
 function Owner({ status, chainId, children }: { status: VenueUp; chainId: number; children: ReactNode }) {
+  useOwnMadeWalletConnectedOnEveryDevice();
   const owner = useTradingAddress();
   if (!owner) return <StandingContext.Provider value={{ status, owner: null }}>{children}</StandingContext.Provider>;
   return (
@@ -54,7 +55,7 @@ function OwnerRead({ owner, status, chainId, children }: { owner: string; status
   const standing = useStanding(
     owner,
     chainId,
-    { network: networkLabel(chainId).name, venue: status.venue.displayName, venueTest: status.test },
+    { network: networkLabel(chainId).name, venue: status.venue.displayName, venueTest: status.test, deposit: status.deposit ?? null },
     displayCurrency === 'BTC' ? 'BTC' : 'USD',
   );
   return <StandingContext.Provider value={{ status, owner, standing }}>{children}</StandingContext.Provider>;
@@ -66,13 +67,11 @@ export function useHomeStanding(): ReturnType<typeof useStanding>['standing'] | 
 
 export function StandingFigure({
   hidden,
-  pro = false,
   headline = false,
   change,
   foldLead,
 }: {
   hidden: boolean;
-  pro?: boolean;
   headline?: boolean;
   change?: ReactNode;
   foldLead?: ReactNode;
@@ -84,7 +83,7 @@ export function StandingFigure({
   if (!read.owner || !read.standing)
     return (
       <>
-        <PartnerBeforeWallet hidden={hidden} pro={pro} headline={headline} foldLead={foldLead} />
+        <PartnerBeforeWallet hidden={hidden} headline={headline} foldLead={foldLead} />
         <div data-testid="home-standing-connect" className="lt-stack">
           <p className="lt-hint">{t('Connect first')}</p>
           <WalletBar />
@@ -97,7 +96,6 @@ export function StandingFigure({
       pricesFailed={read.standing.pricesFailed}
       displayCurrency={displayCurrency}
       hidden={hidden}
-      pro={pro}
       testId="home-standing"
       face={headline ? 'headline' : 'full'}
       change={change}
@@ -118,26 +116,7 @@ export function StandingSpendable({ hidden, panel, fold = false }: { hidden: boo
   return panel ? <Surface className={panel}>{body}</Surface> : body;
 }
 
-export function HomeStanding({ status, hidden, pro = false }: { status: VenueUp; hidden: boolean; pro?: boolean }) {
-  return (
-    <StandingScope status={status}>
-      <StandingFigure hidden={hidden} pro={pro} />
-      <StandingSpendable hidden={hidden} />
-    </StandingScope>
-  );
-}
-
-function PartnerBeforeWallet({
-  hidden,
-  pro,
-  headline,
-  foldLead,
-}: {
-  hidden: boolean;
-  pro: boolean;
-  headline: boolean;
-  foldLead?: ReactNode;
-}) {
+function PartnerBeforeWallet({ hidden, headline, foldLead }: { hidden: boolean; headline: boolean; foldLead?: ReactNode }) {
   const { displayCurrency } = usePreferences();
   const { partner, standing, pricesFailed } = usePartnerStanding(displayCurrency === 'BTC' ? 'BTC' : 'USD');
   if (partner.state === 'none' || partner.state === 'reading') return null;
@@ -147,7 +126,6 @@ function PartnerBeforeWallet({
       pricesFailed={pricesFailed}
       displayCurrency={displayCurrency}
       hidden={hidden}
-      pro={pro}
       testId="home-standing-before-wallet"
       face={headline ? 'headline' : 'full'}
       foldLead={foldLead}

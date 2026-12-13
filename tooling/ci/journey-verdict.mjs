@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
-import { BUDGET_TITLE, ghResetWait, waitLine } from './api-budget.mjs';
+import { ghResetWait, pause, runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { BETA_SCREENS } from '../scripts/journey-screens.mjs';
 
@@ -759,24 +759,7 @@ const arg = (name) => {
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
-const ghApi = (path) =>
-  budgetRetry(() => {
-    countCall();
-    return JSON.parse(
-      execFileSync('gh', ['api', '-H', 'Accept: application/vnd.github+json', path], { encoding: 'utf8', maxBuffer: 64 * 2 ** 20 }),
-    );
-  });
-export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = console.log } = {}) {
-  try {
-    return call();
-  } catch (e) {
-    const w = waitFor(`${e?.stderr ?? ''}\n${e?.message ?? ''}`);
-    if (!w) throw e;
-    log(`::notice title=${BUDGET_TITLE}::${waitLine(w.ms, w.reset)}`);
-    wait(w.ms);
-    return call();
-  }
-}
+const ghApi = (path) => JSON.parse(runGh(['api', '-H', 'Accept: application/vnd.github+json', path]));
 /**
  * External: Every item of a GitHub list, pages of 100. `most`: the most items GitHub serves for this list. Once that many are read,
  * the next page is empty by GitHub's own rule, so it is not asked for (intafaced#13394).
@@ -813,18 +796,11 @@ export function lastLine(stderr) {
       .pop() ?? ''
   );
 }
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 export function ghDownload(args, { run = execFileSync, wait = pause, tries = 3, pauses = [5_000, 15_000], waitFor = ghResetWait } = {}) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return budgetRetry(
-        () => {
-          countCall();
-          countCall();
-          return run('gh', args, { stdio: ['ignore', 'ignore', 'pipe'] });
-        },
-        { wait, waitFor },
-      );
+      countCall();
+      return runGh(args, { exec: run, retry: { wait, waitFor }, stdio: ['ignore', 'ignore', 'pipe'] });
     } catch (e) {
       if (missingArtifact(e.stderr) || refusedDownload(e.stderr) || attempt >= tries) {
         const said = lastLine(e.stderr);

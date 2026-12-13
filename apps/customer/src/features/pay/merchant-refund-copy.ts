@@ -1,4 +1,6 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
+
+type Translated<T> = { [K in keyof T]: T[K] extends string ? string : Exclude<CopyMessage, string> };
 
 const en = {
   title: 'Refund payment',
@@ -21,7 +23,10 @@ const en = {
   check: 'Check original refund',
   noMatch: 'No sign of this refund yet',
   historyWindow: 'We checked the first {count} recorded updates (oldest first). A later refund may be beyond this window.',
-  historyAll: 'We checked all {count} recorded updates on this payment.',
+  historyAll: {
+    one: 'We checked the {count} recorded update on this payment.',
+    other: 'We checked all {count} recorded updates on this payment.',
+  },
   noProof: 'This does not confirm or cancel the refund.',
   paused: 'New refunds stay paused until this one is sorted out.',
   recorded: 'Refund recorded',
@@ -59,7 +64,7 @@ const en = {
   stepRequired: "Confirm it's you with a passkey or authenticator code.",
   stepExpired: 'That confirmation expired. Confirm again.',
 } as const;
-const es: Record<keyof typeof en, string> = {
+const es: Translated<typeof en> = {
   title: 'Reembolsar pago',
   review: 'Revisar reembolso',
   reviewBody: 'Devuelve el importe capturado revisado por su vía original.',
@@ -81,7 +86,10 @@ const es: Record<keyof typeof en, string> = {
   noMatch: 'Ningún resultado coincidente',
   historyWindow:
     'Se revisaron las primeras {count} novedades registradas (las más antiguas primero). Un reembolso posterior puede quedar fuera de esta ventana.',
-  historyAll: 'Se revisaron las {count} novedades registradas de este pago.',
+  historyAll: {
+    one: 'Se revisó la {count} novedad registrada de este pago.',
+    other: 'Se revisaron las {count} novedades registradas de este pago.',
+  },
   noProof: 'Esto no confirma ni cancela el reembolso.',
   paused: 'Los nuevos reembolsos siguen pausados mientras este original esté sin resolver.',
   recorded: 'Reembolso registrado',
@@ -122,7 +130,7 @@ const es: Record<keyof typeof en, string> = {
   stepRequired: 'Confirma que eres tú con una clave de acceso o un código del autenticador.',
   stepExpired: 'Esa confirmación caducó. Vuelve a confirmar.',
 };
-const fr: Record<keyof typeof en, string> = {
+const fr: Translated<typeof en> = {
   title: 'Rembourser le paiement',
   review: 'Vérifier le remboursement',
   reviewBody: 'Restituez le montant capturé vérifié par sa voie originale.',
@@ -144,7 +152,10 @@ const fr: Record<keyof typeof en, string> = {
   noMatch: 'Aucun résultat correspondant',
   historyWindow:
     'Nous avons examiné les {count} premières mises à jour enregistrées (les plus anciennes d’abord). Un remboursement plus récent peut être hors de cette fenêtre.',
-  historyAll: 'Nous avons examiné les {count} mises à jour enregistrées de ce paiement.',
+  historyAll: {
+    one: 'Nous avons examiné {count} mise à jour enregistrée de ce paiement.',
+    other: 'Nous avons examiné les {count} mises à jour enregistrées de ce paiement.',
+  },
   noProof: 'Cela ne confirme ni n’annule le remboursement.',
   paused: 'Les nouveaux remboursements restent suspendus tant que cet original n’est pas résolu.',
   recorded: 'Remboursement enregistré',

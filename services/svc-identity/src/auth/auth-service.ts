@@ -2,13 +2,14 @@ import type { KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
 import type { ApiVersion } from '@intafaced/contracts/api-versions';
 import { ApiVersionDefaults } from '../api-version-default.js';
 import { createHash, randomUUID } from 'node:crypto';
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import {
   type DeviceApprovalBinding,
   deviceApprovalMessage,
   WITHDRAW_TOKEN_APPROVAL,
   type WithdrawTokenApproval,
 } from '@intafaced/contracts/device-signature';
+import { API_KEY_CAP_WORDS, apiKeyCapRefusal, type ApiKeyCapByTier } from './api-key-cap.js';
 import { verifyHybrid } from './hybrid-signature.js';
 import { liveDeviceKeyOfSession, namesDeviceKey } from './live-device-key.js';
 import { z } from 'zod';
@@ -92,7 +93,14 @@ import {
   FactorGateRow,
   type FactorActor,
 } from './factor-gate.js';
-import { confirmEmail, confirmEmailCode, isEmailConfirmed, requestEmailConfirmation } from './email-confirmation.js';
+import {
+  confirmEmail,
+  confirmEmailCode,
+  deadEmailLink,
+  isEmailConfirmed,
+  requestEmailConfirmation,
+  type DeadLinkFacts,
+} from './email-confirmation.js';
 import { finishSignUp, type SignUpDeps, type SignUpDetails, type SignUpPolicy, type SignUpTicket } from './sign-up.js';
 import {
   checkLoginCode,
@@ -107,8 +115,8 @@ import {
 } from './login-code.js';
 import { handleRetiredByOther, lockHandleClaim } from '../profile/handle-settings.js';
 import { queueServiceMail } from './service-mail.js';
-import { queuePasswordChangedNotice } from './password-changed-notice.js';
-import { queueFactorChangedNotice } from './factor-changed-notice.js';
+import { recordPasswordChange } from './password-changed-notice.js';
+import { endOtherSignIns, recordFactorChange } from './factor-changed-notice.js';
 import { applySelfFreeze, redeemFreezeLink, type FreezeLinkResult } from './freeze-link.js';
 import {
   markCompromiseReviewed,
@@ -152,6 +160,8 @@ import {
   completePasswordReset,
   completePasswordResetByCode,
   passwordResetLimits,
+  resetLinkSentAt,
+  type CompletedReset,
   type PasswordResetLimits,
   publishedPasswordResetTtlSeconds,
   relayMailOutbox,
@@ -225,6 +235,8 @@ export class AuthError extends Error {
       | 'kyc.screening_held'
       | 'auth.mfa_not_enrolled'
       | 'identity.passkey_limit'
+      | 'identity.key_cap_unset'
+      | 'identity.key_cap_reached'
       | 'auth.webauthn_invalid'
       | 'auth.webauthn_not_enrolled'
       | 'auth.device_signature_required'
@@ -661,7 +673,7 @@ export type PayStepUpGrant = {
 };
 
 export type ApiKeyActionScope = {
-  readonly tx: Queryable;
+  readonly tx: TransactionSql;
   createApiKey: (input: Parameters<AuthService['createApiKey']>[0]) => ReturnType<AuthService['createApiKey']>;
   revokeApiKey: (userId: string, keyId: string, cause?: ApiKeyRevokedBy) => Promise<boolean>;
 };
@@ -810,6 +822,7 @@ export class AuthService {
     reuseGraceSeconds: number = DEFAULT_REFRESH_REUSE_GRACE_SECONDS,
     recoverySeconds?: number,
     offeredSubAccountKinds?: readonly string[],
+    private readonly apiKeyCapByTier?: () => ApiKeyCapByTier,
   ) {
     this.webauthn = webauthn;
     this.subAccountKinds = new Set(
@@ -2157,12 +2170,8 @@ export class AuthService {
       );
       if (!live[0]) throw new AuthError('Session is no longer valid', 'auth.session_invalid');
       await tx`UPDATE users SET password_hash = ${nextHash}, updated_at = now() WHERE id = ${userId}`;
-      const revoked = IdRow.array().parse(
-        await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${sessionId} RETURNING id`,
-      );
       await recordSuccess(tx, userId, 'password');
-      const noticed = await queuePasswordChangedNotice(tx, { userId, now: this.passwordResetNow() });
-      return { revokedIds: revoked.map((r) => r.id), noticed };
+      return recordPasswordChange(tx, { userId, signIns: { endAllBut: sessionId }, now: this.passwordResetNow() });
     });
     if (noticed) await Promise.resolve(this.mailRelayTrigger?.()).catch(() => undefined);
     for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
@@ -2173,8 +2182,9 @@ export class AuthService {
     return requestPasswordReset(this.resetDeps(), input);
   }
 
-  passwordResetLimits(): PasswordResetLimits | null {
-    return passwordResetLimits(this.resetDeps());
+  passwordResetLimits(): (PasswordResetLimits & { secondStepWaitSeconds: number | null }) | null {
+    const limits = passwordResetLimits(this.resetDeps());
+    return limits && { ...limits, secondStepWaitSeconds: this.mfaResetWaitSeconds ?? null };
   }
 
   async requestHandleRecovery(input: { email: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
@@ -2183,6 +2193,12 @@ export class AuthService {
 
   async requestEmailConfirmation(input: { userId: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestEmailConfirmation(this.emailConfirmDeps(), input);
+  }
+
+  async deadLink(input: { kind: 'email' | 'reset'; token: string; userId: string | undefined }): Promise<DeadLinkFacts> {
+    if (input.kind === 'email') return deadEmailLink(this.emailConfirmDeps(), input);
+    const worksSeconds = passwordResetLimits(this.resetDeps())?.codeSeconds ?? null;
+    return { sentAt: await resetLinkSentAt(this.sql, input.token), worksSeconds, newGoesTo: null, verified: false };
   }
 
   async confirmEmail(input: { token: string }): Promise<{ userId: string }> {
@@ -2197,13 +2213,14 @@ export class AuthService {
     return confirmed;
   }
 
-  async completePasswordReset(input: { email?: string | undefined; code: string; newPassword: string }): Promise<void> {
+  async completePasswordReset(input: { email?: string | undefined; code: string; newPassword: string }): Promise<CompletedReset> {
     const result =
       input.email === undefined
         ? await completePasswordResetByCode(this.resetDeps(), { code: input.code, newPassword: input.newPassword })
         : await completePasswordReset(this.resetDeps(), { email: input.email, code: input.code, newPassword: input.newPassword });
     if (result.sessionsRevoked > 0) await syncNavigatorSessionsClosedForUser(this.sql, result.userId);
     this.log.warn({ userId: result.userId, sessionsRevoked: result.sessionsRevoked }, 'auth.password_reset');
+    return result;
   }
 
   async selfFreeze(
@@ -2438,14 +2455,13 @@ export class AuthService {
         if (turnedOn.length === 0) {
           throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
         }
-        await queueFactorChangedNotice(tx, { userId, change: 'totp_added', now: this.passwordResetNow() });
-        if (actor.sessionId) {
-          const revoked = IdRow.array().parse(
-            await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
-          );
-          return revoked.map((r) => r.id);
-        }
-        return [];
+        const { ended } = await recordFactorChange(tx, {
+          userId,
+          change: 'totp_added',
+          signIns: endOtherSignIns(actor),
+          now: this.passwordResetNow(),
+        });
+        return ended;
       },
       { isolation: 'read committed' },
     );
@@ -2507,14 +2523,13 @@ export class AuthService {
       const isFirstFactor = !accountHasSecondFactor(locked[0]);
       const next = [...existing, stored];
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-      await queueFactorChangedNotice(tx, { userId, change: 'passkey_added', now: this.passwordResetNow() });
-      const revoked =
-        isFirstFactor && actor.sessionId
-          ? IdRow.array().parse(
-              await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
-            )
-          : [];
-      return { existingCount: existing.length, revokedIds: revoked.map((r) => r.id) };
+      const { ended: revokedIds } = await recordFactorChange(tx, {
+        userId,
+        change: 'passkey_added',
+        signIns: isFirstFactor ? endOtherSignIns(actor) : { endNone: 'another_factor_already_guards' },
+        now: this.passwordResetNow(),
+      });
+      return { existingCount: existing.length, revokedIds };
     });
     for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
     if (existingCount === 0) {
@@ -2642,7 +2657,12 @@ export class AuthService {
       if (next.length === creds.length) return false;
       assertLeavesAWayIn(await lockedSigninMethods(tx, userId));
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-      await queueFactorChangedNotice(tx, { userId, change: 'passkey_removed', now: this.passwordResetNow() });
+      await recordFactorChange(tx, {
+        userId,
+        change: 'passkey_removed',
+        signIns: { endNone: 'owner_proved_the_factor' },
+        now: this.passwordResetNow(),
+      });
       return true;
     });
   }
@@ -2671,6 +2691,7 @@ export class AuthService {
     expiresAt?: Date;
     mode?: 'live' | 'sandbox';
     payStepUp?: boolean;
+    replacesKeyId?: string;
     executor?: Queryable;
   }): Promise<{ id: string; key: string; prefix: string; mode: 'live' | 'sandbox'; scopes: string[] }> {
     assertDelegateCannotGrant(input.grantorKid);
@@ -2685,6 +2706,11 @@ export class AuthService {
       if (!user || user.status !== 'active') throw new AuthError('Account is unavailable', 'auth.account_frozen');
       const own = IdRow.array().parse(await tx`SELECT id FROM account_self_freezes WHERE user_id = ${input.userId} AND state = 'frozen'`);
       if (own[0]) throw new AuthError('You froze this account', 'identity.account_frozen_self');
+      if (this.apiKeyCapByTier !== undefined && input.replacesKeyId === undefined) {
+        const source = { capByTier: this.apiKeyCapByTier(), kycTier: (userId: string, sql?: Queryable) => this.kycTier(userId, sql) };
+        const refusal = await apiKeyCapRefusal(source, input.userId, tx);
+        if (refusal !== null) throw new AuthError(API_KEY_CAP_WORDS[refusal], refusal);
+      }
       return IdRow.array().parse(
         await tx`INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes, domain_whitelist, expires_at, mode) VALUES (${input.userId}, ${input.name}, ${hash}, ${prefix}, ${input.scopes}, ${input.domainWhitelist ?? []}, ${input.expiresAt ?? null}, ${mode}) RETURNING id`,
       );

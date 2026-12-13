@@ -10,7 +10,11 @@ const KEY = /^0x[0-9a-f]{64}$/;
 
 export function signingLink(app: string, visit: string): string {
   const url = new URL(app);
-  return `${url.protocol}//${SIGN}${url.host}/#${visit}`;
+  return `${url.protocol}//${signingHost(app)}/#${visit}`;
+}
+
+export function signingHost(app: string): string {
+  return `${SIGN}${new URL(app).host}`;
 }
 
 export function visitOf(signing: string): string | null {
@@ -22,6 +26,12 @@ export function visitOf(signing: string): string | null {
 export function returnLink(signing: string, visit: string, keys: PqKeys): string {
   const url = new URL(signing);
   return `${url.protocol}//${url.host.slice(SIGN.length)}${POST_QUANTUM_PATH}#${visit}.${keys.mainKey}.${keys.backupKey}`;
+}
+
+export function appLink(signing: string): string {
+  const url = new URL(signing);
+  const host = url.host.startsWith(SIGN) ? url.host.slice(SIGN.length) : url.host;
+  return `${url.protocol}//${host}${POST_QUANTUM_PATH}`;
 }
 
 export function keysBack(hash: string, visit: string | null): PqKeys | null {

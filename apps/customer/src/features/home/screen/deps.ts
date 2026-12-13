@@ -1,6 +1,10 @@
 export {
+  num,
+  marketCoin,
+  marketName,
+  sharedNames,
+  venueNote,
   fmtAmount,
-  fmtChangeLine,
   fmtPct,
   fmtUsd,
   classifyRefusal,
@@ -19,7 +23,7 @@ export { groupActivity } from '../../money';
 export { detailHref } from '../../money';
 export type { HomeHolding, HomePortfolio } from '../../money';
 export { computeMovers } from '../../../data/derive';
-export { dec, decOrNull, ratio, roundScaled, str, sub, toFixedString } from '../../../data/decimal';
+export { dec, roundScaled, str, toFixedString } from '../../../data/decimal';
 
 export { isHiddenPath } from '../../../app/feature-registry';
 export { coinHref } from '../../../app/navigation';

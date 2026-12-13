@@ -68,9 +68,9 @@ test('buy $10 of BTC: amount, estimate, review, confirm, receipt, new balance (1
   await reviewButton(page).click();
   await expect(dialog(page)).toBeVisible();
   await expect(page.getByTestId('review-get')).toHaveText('0.00014985 BTC after the fee');
-  await expect(page.getByTestId('review-pay')).toHaveText('$9.76');
+  await expect(page.getByTestId('review-pay')).toHaveText('9.762549 USDT');
   await expect(page.getByTestId('review-fee')).toHaveText('0.00000015 BTC');
-  await expect(page.getByTestId('review-protection')).toHaveText('We won’t buy above $65,409.08.');
+  await expect(page.getByTestId('review-protection')).toHaveText('We won’t buy above $65,409.0783.');
   await shot(page, 'buy-1440x900-review');
   expect(await dialog(page).innerText()).not.toMatch(forbidden);
 
@@ -78,7 +78,7 @@ test('buy $10 of BTC: amount, estimate, review, confirm, receipt, new balance (1
   const receipt = page.getByTestId('receipt');
   await expect(receipt).toBeVisible();
   await expect(receipt).toContainText('You bought 0.00015 BTC');
-  await expect(page.getByTestId('receipt-cost')).toHaveText('$9.76');
+  await expect(page.getByTestId('receipt-cost')).toHaveText('9.762549 USDT');
   await expect(receipt.locator('a', { hasText: 'View in Activity' })).toHaveAttribute('href', '/money/activity?tab=trades');
   await shot(page, 'buy-1440x900-success');
   const placed = api.of('place');
@@ -137,7 +137,7 @@ test('enter in coins: the toggle, lot validation and the minimum order value', a
   await page.getByRole('button', { name: 'Enter in BTC' }).click();
   await expect(amountBox(page, 'BTC')).toBeVisible();
   await amountBox(page, 'BTC').fill('0.00015');
-  await expect(page.getByTestId('approx')).toHaveText('≈ $9.76');
+  await expect(page.getByTestId('approx')).toHaveText('≈ 9.762549 USDT');
   await expect(reviewButton(page)).toBeEnabled();
   await amountBox(page, 'BTC').fill('0.000155');
   await expect(amountBox(page, 'BTC')).toHaveValue('0.00015');
@@ -146,7 +146,7 @@ test('enter in coins: the toggle, lot validation and the minimum order value', a
   await expect(card(page).getByRole('button', { name: /Review/ })).toBeDisabled();
   await page.getByRole('button', { name: 'Enter in USD' }).click();
   await amountBox(page).fill('4');
-  await amountHint(page).toHaveAccessibleDescription('Minimum is about $5.21.');
+  await amountHint(page).toHaveAccessibleDescription('Minimum is about 5.21 USDT.');
   await shot(page, 'buy-1440x900-minimum');
 });
 
@@ -305,7 +305,7 @@ test('sell: coins in, dollars out', async ({ page }) => {
   await expect(page.getByTestId('available')).toHaveText('Available 2 ETH');
   await page.getByRole('button', { name: 'Enter in ETH' }).click();
   await amountBox(page, 'ETH').fill('0.5');
-  await expect(page.getByTestId('approx')).toHaveText('≈ $1,300.98');
+  await expect(page.getByTestId('approx')).toHaveText('≈ 1,300.975 USDT');
   await reviewButton(page).click();
   await expect(dialog(page).getByRole('heading', { name: 'Review your sell' })).toBeVisible();
   await expect(page.getByTestId('review-pay')).toHaveText('0.5 ETH');

@@ -1,31 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { tabSpecs } from './menus';
+import { APP_LINKS } from './app-links';
+import { searchRooms } from './navigation';
 
-describe('the Trade dropdown', () => {
-  it('lists Markets, the workspace, Buy and sell, Convert, Orders, Positions and Journal outside the Advanced group, in both modes', () => {
-    for (const mode of ['simple', 'pro'] as const) {
-      const trade = tabSpecs(mode, true).find((tab) => tab.door === 'Trade');
-      const main = trade?.items.filter((item) => !item.group).map((item) => item.href);
-      expect(main, mode).toEqual([
-        '/trade',
-        '/trade/futures',
-        '/trade/buy',
-        '/trade/convert',
-        '/trade/orders',
-        '/trade/positions',
-        '/trade/journal',
-      ]);
-    }
+describe('the Trade rooms the Trade dropdown listed, changed with the spine (project-state decision PR #4815)', () => {
+  it('finds Markets, the workspace, Buy and sell, Convert, Orders, Positions and Journal, each its own room, from the header search', () => {
+    const found = (words: string) => searchRooms(words, 'Personal').map((room) => room.path);
+    expect(found('markets')).toContain('/trade');
+    expect(found('perp')).toContain('/trade/futures');
+    expect(found('buy')).toContain('/trade/buy');
+    expect(found('convert')).toContain('/trade/convert');
+    expect(found('order history')).toContain('/trade/orders');
+    expect(found('positions')).toContain('/trade/positions');
+    expect(found('journal')).toContain('/trade/journal');
   });
 
-  it("opens the markets list from the Trade door, the phone bottom bar's Trade tab included, never a desk, in both modes", () => {
-    for (const mode of ['simple', 'pro'] as const) {
-      const trade = tabSpecs(mode, true).find((tab) => tab.door === 'Trade');
-      expect(trade?.href, mode).toBe('/trade');
-      expect(
-        trade?.items.map((item) => item.href).filter((href) => href.startsWith('/trade/spot/')),
-        mode,
-      ).toEqual([]);
-    }
+  it("opens the desk from the Trade tab, the phone bottom bar's Trade tab included, never an empty spot desk", () => {
+    expect(APP_LINKS.trade).toBe('/trade/futures');
+    expect(APP_LINKS.trade.startsWith('/trade/spot/'), APP_LINKS.trade).toBe(false);
   });
 });

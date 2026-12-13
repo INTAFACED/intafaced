@@ -112,7 +112,6 @@ export function developersRoute(
   path: string,
 ):
   | { kind: 'home' }
-  | { kind: 'status' }
   | { kind: 'changelog' }
   | { kind: 'upcoming' }
   | { kind: 'apps' }
@@ -126,7 +125,6 @@ export function developersRoute(
   const match = /^\/developers\/([^/]+)$/.exec(clean);
   if (!match) return { kind: 'unknown' };
   const id = match[1]!;
-  if (id === 'status') return { kind: 'status' };
   if (id === 'changelog') return { kind: 'changelog' };
   if (id === 'apps') return { kind: 'apps' };
   return sectionById(id) ? { kind: 'section', id } : { kind: 'unknown' };

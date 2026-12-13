@@ -375,6 +375,7 @@ import {
   AGENTS_OWN_SAVE,
   AGENTS_OWN_GET,
   AGENTS_OWN_STATUS,
+  AGENTS_OWN_PAUSE,
   AGENTS_OWN_LIMITS_GET,
   AGENTS_OWN_LIMITS_SET,
   AGENTS_OWN_USAGE_LIMITS_GET,
@@ -1224,6 +1225,7 @@ import {
   IDENTITY_AUTH_LOGIN_WITH_CODE,
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
   IDENTITY_AUTH_CONFIRM_EMAIL,
+  IDENTITY_AUTH_DEAD_LINK,
   IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
@@ -1358,6 +1360,8 @@ import {
 import { IDENTITY_LIST_PASSKEYS } from './identity-list-passkeys-procedures.js';
 
 import { IDENTITY_LIST_SESSIONS } from './identity-list-sessions-procedures.js';
+
+import { IDENTITY_LIVE_SIGN_INS } from './identity-live-sign-ins-procedures.js';
 
 import { IDENTITY_MEMBERSHIP_OFFER } from './identity-membership-procedures.js';
 
@@ -2305,6 +2309,7 @@ import {
   PROTOCOL_BRIDGE_ROUTES_LIST,
   PROTOCOL_BRIDGE_TRANSFERS_START,
   PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED,
+  PROTOCOL_BRIDGE_TRANSFERS_LEAVE,
   PROTOCOL_BRIDGE_TRANSFERS_LIST,
   PROTOCOL_TOKENS_LIST,
   PROTOCOL_TOKENS_PAGE,
@@ -2390,6 +2395,7 @@ import {
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
@@ -2558,6 +2564,8 @@ import {
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
   SUPPORT_REQUEST_FORMS,
 } from './support-customer-procedures.js';
@@ -2641,6 +2649,8 @@ import { SUPPORT_GUEST_REPLY } from './support-guest-reply-procedures.js';
 import { SUPPORT_GUEST_THREAD } from './support-guest-thread-procedures.js';
 
 import { SUPPORT_GUEST_VERIFY } from './support-guest-verify-procedures.js';
+
+import { SUPPORT_KB_TOPIC, SUPPORT_KB_NEEDS_SIGN_IN } from './support-kb-browse-procedures.js';
 
 import { SUPPORT_KB_SECTION } from './support-kb-section-procedures.js';
 
@@ -2868,6 +2878,8 @@ import {
   TRADE_OTC_CONVERT_QUOTE,
   TRADE_OTC_DESK_STATUS,
 } from './trade-otc-procedures.js';
+
+import { OWN_AGENTS_RESULTS, OWN_AGENTS_PLAN_SAVE, OWN_AGENTS_PLAN_START, OWN_AGENTS_PLAN_STOP } from './trade-own-agents-procedures.js';
 
 import { PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE } from './trade-profit-lock-procedures.js';
 
@@ -3274,6 +3286,7 @@ const part_agents_own_procedures: readonly ProcedureRecord[] = [
   AGENTS_OWN_SAVE,
   AGENTS_OWN_GET,
   AGENTS_OWN_STATUS,
+  AGENTS_OWN_PAUSE,
   AGENTS_OWN_LIMITS_GET,
   AGENTS_OWN_LIMITS_SET,
   AGENTS_OWN_USAGE_LIMITS_GET,
@@ -4185,6 +4198,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_LOGIN_WITH_CODE,
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
   IDENTITY_AUTH_CONFIRM_EMAIL,
+  IDENTITY_AUTH_DEAD_LINK,
   IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
@@ -4336,6 +4350,8 @@ const part_identity_list_orgs_procedures: readonly ProcedureRecord[] = [
 const part_identity_list_passkeys_procedures: readonly ProcedureRecord[] = [IDENTITY_LIST_PASSKEYS];
 
 const part_identity_list_sessions_procedures: readonly ProcedureRecord[] = [IDENTITY_LIST_SESSIONS];
+
+const part_identity_live_sign_ins_procedures: readonly ProcedureRecord[] = [IDENTITY_LIVE_SIGN_INS];
 
 const part_identity_membership_procedures: readonly ProcedureRecord[] = [IDENTITY_MEMBERSHIP_OFFER];
 
@@ -5322,6 +5338,7 @@ const part_protocol_chain_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_BRIDGE_ROUTES_LIST,
   PROTOCOL_BRIDGE_TRANSFERS_START,
   PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED,
+  PROTOCOL_BRIDGE_TRANSFERS_LEAVE,
   PROTOCOL_BRIDGE_TRANSFERS_LIST,
   PROTOCOL_TOKENS_LIST,
   PROTOCOL_TOKENS_PAGE,
@@ -5407,6 +5424,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
@@ -5575,6 +5593,8 @@ const part_support_customer_procedures: readonly ProcedureRecord[] = [
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
   SUPPORT_REQUEST_FORMS,
 ];
@@ -5658,6 +5678,8 @@ const part_support_guest_reply_procedures: readonly ProcedureRecord[] = [SUPPORT
 const part_support_guest_thread_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_THREAD];
 
 const part_support_guest_verify_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_VERIFY];
+
+const part_support_kb_browse_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_TOPIC, SUPPORT_KB_NEEDS_SIGN_IN];
 
 const part_support_kb_section_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_SECTION];
 
@@ -5893,6 +5915,13 @@ const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_CONVERT_BOUNDS,
   TRADE_OTC_CONVERT_QUOTE,
   TRADE_OTC_DESK_STATUS,
+];
+
+const part_trade_own_agents_procedures: readonly ProcedureRecord[] = [
+  OWN_AGENTS_RESULTS,
+  OWN_AGENTS_PLAN_SAVE,
+  OWN_AGENTS_PLAN_START,
+  OWN_AGENTS_PLAN_STOP,
 ];
 
 const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE];
@@ -6148,6 +6177,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_list_orgs_procedures,
   ...part_identity_list_passkeys_procedures,
   ...part_identity_list_sessions_procedures,
+  ...part_identity_live_sign_ins_procedures,
   ...part_identity_membership_procedures,
   ...part_identity_mfa_reset_procedures,
   ...part_identity_oauth_procedures,
@@ -6294,6 +6324,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_guest_reply_procedures,
   ...part_support_guest_thread_procedures,
   ...part_support_guest_verify_procedures,
+  ...part_support_kb_browse_procedures,
   ...part_support_kb_section_procedures,
   ...part_support_list_queue_procedures,
   ...part_support_official_channels_procedures,
@@ -6329,6 +6360,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_options_procedures,
   ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
+  ...part_trade_own_agents_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,
   ...part_trade_rfq_procedures,

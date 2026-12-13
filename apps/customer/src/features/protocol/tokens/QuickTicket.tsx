@@ -82,13 +82,11 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
     () => {
       if (!follow) return;
       const { hash } = follow;
-      void (wallet.read('eth_getTransactionReceipt', [hash]) as Promise<{ status?: string; blockNumber?: string } | null>).then(
-        (receipt) => {
-          if (following.current?.hash !== hash || following.current.state !== 'pending' || !receipt?.blockNumber) return;
-          setFollow({ hash, state: receipt.status === '0x0' ? 'reverted' : 'mined' });
-          setReads((n) => n + 1);
-        },
-      );
+      void wallet.receipt(hash).then((receipt) => {
+        if (following.current?.hash !== hash || following.current.state !== 'pending' || !receipt) return;
+        setFollow({ hash, state: receipt.status === 'reverted' ? 'reverted' : 'mined' });
+        setReads((n) => n + 1);
+      });
     },
     follow?.state === 'pending' ? 1000 : null,
   );

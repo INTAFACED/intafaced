@@ -45,6 +45,11 @@ async function openMenu(page) {
 
 /** Type into the header search and return its open results panel. */
 async function search(page, words) {
+  // The bar's field opens the finder, which holds the one search box (intafaced issue 15401).
+  await page
+    .getByRole('button', { name: /^Search( markets and screens)?$/ })
+    .filter({ visible: true })
+    .click();
   await page.getByRole('combobox', { name: 'Search markets' }).fill(words);
   const panel = page.getByTestId('tb-search-panel');
   await expect(panel).toBeVisible();
@@ -89,7 +94,7 @@ test(`${J} #1 opens the avatar menu with no business: a profile summary, Persona
   await expect(menu.getByTestId('open-business')).toHaveAttribute('href', '/pay/onboarding');
   await display.click();
   await expect(page).toHaveURL((url) => url.pathname === '/view');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Display');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
 });
 
 test(`${J} #2 picks the business membership: mode becomes Business, search shows business rooms and /pay/merchant opens`, async ({
@@ -110,13 +115,16 @@ test(`${J} #2 picks the business membership: mode becomes Business, search shows
     .filter({ hasText: `${businessName} · Business` })
     .click();
   await expect(page).toHaveURL((url) => url.pathname === '/pay/merchant');
-  await expect(page.locator('#main')).toBeVisible();
-  // The mode is Business: the chip names it, the menu marks it, and search offers business rooms.
+  // The room itself opened: its own heading and its own navigation.
+  const room = page.locator('#main');
+  await expect(room.getByRole('heading', { level: 1, name: 'Business overview', exact: true })).toBeVisible();
+  await expect(room.getByRole('navigation', { name: 'Business navigation', exact: true })).toBeVisible();
+  // The mode is Business: search offers business rooms, and the account menu names it and marks it.
   await page.goto('/home');
-  await expect(page.getByText(`Business: ${businessName}`)).toBeVisible();
   const business = await search(page, 'payouts');
   await expect(business.getByRole('option', { name: /Payouts/ }).first()).toBeVisible();
   const again = await openMenu(page);
+  await expect(again.getByTestId('account-summary')).toContainText(`Business: ${businessName}`);
   await expect(again.getByTestId('profile-business')).toHaveAttribute('aria-pressed', 'true');
   await expect(again.getByTestId('profile-personal')).toHaveAttribute('aria-pressed', 'false');
 });
@@ -130,9 +138,8 @@ test(`${J} #3 has the membership removed by an owner, then reloads: the app fall
 
   await bankWrite(owner, 'business.removeMember', { accountId, userId: personId, requestId: uuidOf(`${J}:remove:${RUN}`) });
   // A fresh load of Home reads the memberships again.
-  await page.goto('/home');
-  await expect(page.getByText(`Business: ${businessName}`)).toHaveCount(0);
   menu = await openMenu(page);
+  await expect(menu.getByTestId('account-summary')).not.toContainText('Business:');
   await expect(menu.getByTestId('profile-gone')).toHaveText('That business is not one of your accounts, so Personal is shown.');
   await expect(menu.getByTestId('profile-personal')).toHaveAttribute('aria-pressed', 'true');
   await expect(menu.getByTestId('profile-business')).toHaveCount(0);
