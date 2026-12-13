@@ -3,7 +3,7 @@ import { test, expect } from './journey.mjs';
 import { draftNotice, publishNotice, publishedNotices } from './notices.mjs';
 import { createHash } from 'node:crypto';
 import { statusChallengeMet, statusChallengeText } from '@intafaced/contracts/status-subscriptions';
-import { configureStatusPage, failingNonce, findSubscriber, recordReading, statusDefinition } from './status-page.mjs';
+import { configureStatusPage, failingNonce, findSubscriber, recordReading, statusDefinition, uptimeCell } from './status-page.mjs';
 import { ORIGIN, restartWith, restartWithSetting, statusMail } from './stack.mjs';
 
 // J-support-public-07, in the running app (docs/roadmap/journeys.json): a signed-out visitor checks /status and sees
@@ -118,14 +118,18 @@ test(`${J} #2 /status with components: each shows its state, no reading and a st
 });
 
 test(`${J} #3 the uptime strip of a component with no samples is empty and shows no percentage`, async ({ browser }) => {
+  // A reading of its own, so the strip below has one sample whose day this step knows.
+  const observedAt = new Date().toISOString();
+  await recordReading({ componentId: 'trading', state: 'operational', observedAt, source: 'TEST probe' });
   const page = await visitor(browser);
   await page.goto('/status');
   const main = page.locator('main');
   const strip = main.getByTestId('status-uptime-wallets');
   await expect(strip.locator('li')).toHaveCount(TEST_VALUES.uptimeDays);
   await expect(strip.locator('li[data-state="empty"]')).toHaveCount(TEST_VALUES.uptimeDays);
-  // The strip of the component with a reading today is not empty, so the empty one above is the absence of samples.
-  await expect(main.getByTestId('status-uptime-trading').locator('li').last()).toHaveAttribute('data-state', 'operational');
+  // The strip of the component with a reading is not empty on that reading's day, so the empty one above is the absence
+  // of samples. The day is the reading's own UTC day, not the strip's last cell: across midnight UTC they differ.
+  await expect(main.getByTestId('status-uptime-trading').locator(uptimeCell(observedAt))).toHaveAttribute('data-state', 'operational');
   await expect(main.getByTestId('status-components')).not.toContainText('%');
   await page.context().close();
 });
