@@ -407,6 +407,14 @@
   color: var(--app-text-2);
   overflow-wrap: anywhere;
 }
+.app-rows--clip .app-row__name,
+.app-rows--clip .app-row__sub {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
 .app-row__end {
   display: grid;
   justify-items: end;

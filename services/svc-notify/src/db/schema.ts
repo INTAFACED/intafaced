@@ -1,4 +1,4 @@
-import { bigint, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { createdAt, pk } from '@intafaced/db';
 import type { GuestNotificationSendInput, GuestNotificationReceipt } from '@intafaced/contracts';
 
@@ -52,6 +52,7 @@ export const notifications = schema.table('notifications', {
   readAt: timestamp('read_at', { withTimezone: true, mode: 'date' }),
   sourceSubject: text('source_subject').notNull(),
   sourceIdempotencyKey: text('source_idempotency_key').notNull(),
+  inboxHidden: boolean('inbox_hidden').notNull().default(false),
   createdAt: createdAt(),
 });
 

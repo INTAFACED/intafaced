@@ -5,6 +5,7 @@ import postgres from 'postgres';
 import { assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PostgresNotifyStore } from './store.js';
+import { PostgresCategoryPrefStore } from './preferences/categories.pg.js';
 
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? 'postgres://svc_notify:svc_notify@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -183,6 +184,30 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
       expect(await store().markAllRead(ALICE)).toBe(2);
       expect(await store().unreadCount(ALICE)).toBe(0);
       expect(await store().unreadCount(BOB)).toBe(1);
+    });
+  });
+
+  describe('inbox_hidden — a category switched off for the inbox', () => {
+    // Catches: the SQL list or count forgetting inbox_hidden, which only a real Postgres run shows.
+    it('keeps the row for its delivery but out of the list and the unread count', async () => {
+      const shown = await insert({ sourceIdempotencyKey: 'h1' });
+      const hidden = await insert({ sourceIdempotencyKey: 'h2', inboxHidden: true });
+      expect(hidden.inserted).toBe(true);
+      const listed = await store().list({ userId: ALICE, limit: 10, unreadOnly: false });
+      expect(listed.items.map((row) => row.id)).toEqual([shown.notification!.id]);
+      expect(await store().unreadCount(ALICE)).toBe(1);
+      expect((await store().findBySource(ALICE, SUBJECT, 'h2'))?.id).toBe(hidden.notification!.id);
+    });
+  });
+
+  describe('category_prefs — the inbox column is stored', () => {
+    // Catches: the table's channel check refusing 'in_app', which only the migration on a real Postgres shows.
+    it('writes and reads an inbox choice', async () => {
+      await sql!`DELETE FROM notify.category_prefs WHERE user_id = ${ALICE}`;
+      const prefs = new PostgresCategoryPrefStore(sql!);
+      expect(await prefs.set(ALICE, 'orders', 'in_app', false)).toEqual({ changed: true });
+      expect(await prefs.get(ALICE, 'orders', 'in_app')).toBe(false);
+      expect(await prefs.get(ALICE, 'news', 'in_app')).toBe(true);
     });
   });
 

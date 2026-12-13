@@ -110,7 +110,7 @@ function BellContent({
         ) : state.items.length === 0 ? (
           <Note center disc="check" name={copy.t("You're all caught up.")} sub={copy.t('Caught up body')} />
         ) : (
-          <ul className="app-rows" aria-label={copy.t('Latest notifications')}>
+          <ul className="app-rows app-rows--clip" aria-label={copy.t('Latest notifications')}>
             {state.items.slice(0, POPOVER_ITEMS).map((item) => (
               <li key={item.id}>
                 <InboxRow item={item} markets={markets} now={now} onOpen={(row) => inbox.read(row.id)} />

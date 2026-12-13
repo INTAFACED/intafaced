@@ -18,7 +18,7 @@ export const centreCopy = defineCopy('notifications-centre', {
   channelEmail: 'Email',
   channelPush: 'Phone notifications',
   channelSms: 'Text message',
-  inboxState: 'Always on. Every update lands here.',
+  inboxState: 'Always on. Each category you keep on lands here.',
   stateOn: 'On. Updates are sent here.',
   stateMuted: 'Paused by you. Nothing is sent here except urgent alerts.',
   statePlatformOff: 'Not switched on for this platform, so nothing can be sent here.',

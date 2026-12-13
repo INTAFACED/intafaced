@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Key, Panel, PanelLink, Row, StatusWord } from '@intafaced/ui/app';
+import { Icon, Key, Panel, PanelLink, Row, StatusWord } from '@intafaced/ui/app';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { centreCopy } from './centre-copy';
 import { notifyCopy } from './copy';
-import { ICONS } from './InboxRow';
+import { kindIcon } from './kind-icon';
 import { deliveries, type Notification } from './notify-api';
 import { describe, whenLabel, type NotifyMarket } from './notify-view';
 import { deliveryWords, refusalKey, sortDeliveries } from './prefs';
@@ -22,7 +22,7 @@ export function RecentDelivery({ items, markets }: { items: readonly Notificatio
       title={copy.t('deliveryTitle')}
       action={<PanelLink href="/notifications?view=delivery">{notifyCopy.useCopy().t('See all')}</PanelLink>}
     >
-      <ul className="app-rows">
+      <ul className="app-rows app-rows--clip">
         {items.slice(0, SHOWN).map((item) => (
           <DeliveryRow key={item.id} item={item} markets={markets} />
         ))}
@@ -38,8 +38,7 @@ function DeliveryRow({ item, markets }: { item: Notification; markets: ReadonlyM
   const { timeZone } = usePreferences();
   const [open, setOpen] = useState(false);
   const { resource, reload } = useResource((signal) => deliveries(api, item.id, signal), `notify-delivery:${item.id}`);
-  const { title, icon } = describe(item, markets, base, timeZone);
-  const Icon = ICONS[icon];
+  const { title } = describe(item, markets, base, timeZone);
   const when = whenLabel(item.createdAt, Date.now(), timeZone, base);
   const rows = resource.status === 'ready' ? sortDeliveries(resource.data) : [];
   const reached = rows.filter((row) => row.status === 'accepted').map((row) => copy.t(SHORT[row.channel]));
@@ -50,7 +49,7 @@ function DeliveryRow({ item, markets }: { item: Notification; markets: ReadonlyM
   return (
     <li>
       <Row
-        lead={<Icon size={16} strokeWidth={2} aria-hidden="true" />}
+        lead={<Icon name={kindIcon(item.kind)} small />}
         name={title}
         sub={sub}
         trailing={

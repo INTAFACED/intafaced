@@ -107,6 +107,9 @@ export interface Inbox {
   readAll: () => Promise<void>;
 }
 
+export const inboxKey = (read: { userId: string | null; limit: number; unreadOnly: boolean; enabled: boolean; cycle: number }) =>
+  `notify-inbox:${keyOf(read.userId, read.limit, read.unreadOnly, read.enabled, read.cycle)}`;
+
 export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number; unreadOnly: boolean; enabled?: boolean }): Inbox {
   const { api, userId } = useSession();
   const [state, setState] = useState<InboxState>({ status: 'loading' });
@@ -116,7 +119,7 @@ export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number;
   const alive = useMounted(true);
 
   const live = enabled && Boolean(userId);
-  const key = `notify-inbox:${keyOf(api, userId, limit, unreadOnly, enabled, cycle)}`;
+  const key = inboxKey({ userId, limit, unreadOnly, enabled, cycle });
   const { resource } = useResource<{ items: Notification[]; nextCursor: string | null }>(
     live
       ? async (signal) => {

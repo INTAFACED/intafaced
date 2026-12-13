@@ -161,7 +161,7 @@ export function WaysPanel({
         />
       ) : (
         <>
-          <ul className="app-rows">
+          <ul className="app-rows app-rows--clip">
             <li>
               <Row lead={<Icon name="bell" small />} name={copy.t('channelInbox')} sub={copy.t('inboxState')} />
             </li>

@@ -41,6 +41,8 @@ export const notifyCopy = defineCopy('notifications', {
   'Order expired': 'Order expired',
   'Order update': 'Order update',
   'Verification approved': 'Verification approved',
+  'Deposit credited': 'Deposit credited',
+  '{amount} {asset} to your trading account': '{amount} {asset} to your trading account',
   'Rank updated': 'Your rank was updated',
   'Account update': 'Account update',
   'Bought {amount} {asset} at {price}': 'Bought {amount} {asset} at {price}',
