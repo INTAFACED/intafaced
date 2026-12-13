@@ -1,3 +1,5 @@
+import { observeResize } from '../../../../../shared/outside';
+
 export const WIDE = '(min-width: 1024px)';
 
 export function fitToWindow(el: HTMLDivElement | null) {
@@ -9,10 +11,7 @@ export function fitToWindow(el: HTMLDivElement | null) {
     el.style.setProperty('--pd-below', `${Math.max(0, end - box.bottom)}px`);
   };
   fit();
-  if (typeof ResizeObserver === 'undefined') return;
-  const watch = new ResizeObserver(fit);
-  watch.observe(document.documentElement);
-  return () => watch.disconnect();
+  return observeResize(document.documentElement, fit);
 }
 
 export function noticesBelowHead(head: HTMLDivElement | null) {
@@ -20,11 +19,9 @@ export function noticesBelowHead(head: HTMLDivElement | null) {
   if (!head || !shared || typeof window === 'undefined') return;
   const place = () => shared.style.setProperty('--toasts-start', `${Math.max(0, head.getBoundingClientRect().bottom)}px`);
   place();
-  if (typeof ResizeObserver === 'undefined') return;
-  const watch = new ResizeObserver(place);
-  watch.observe(head);
+  const stop = observeResize(head, place);
   return () => {
-    watch.disconnect();
+    stop();
     shared.style.removeProperty('--toasts-start');
   };
 }

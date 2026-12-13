@@ -12,7 +12,7 @@ function noAnswer(error: unknown): boolean {
 }
 
 export async function requireFounderPage() {
-  for (let asked = 0; ; asked += 1) {
+  for (let asked = 0; asked <= ASK_AGAIN_AFTER_MS.length; asked += 1) {
     try {
       const config = adminSessionConfig();
       const incoming = await headers();
@@ -25,4 +25,5 @@ export async function requireFounderPage() {
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
+  throw new Error('admin.upstream_unavailable');
 }

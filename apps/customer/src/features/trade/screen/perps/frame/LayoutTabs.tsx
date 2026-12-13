@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../../../session';
+import { observeResize } from '../../../../../shared/outside';
 import { perpsCopy } from '../copy';
 import { DeskIcon, type DeskIconName } from '../desk-icons';
 import { useLeaving } from '../leaving';
@@ -58,15 +59,14 @@ function fitLayoutStrip(strip: HTMLElement | null) {
   fit();
   strip.addEventListener('wheel', wheel, { passive: false });
   strip.addEventListener('scroll', markCut, { passive: true });
-  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
-  resized?.observe(bar);
+  const stopResize = observeResize(bar, fit);
   const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fit);
   changed?.observe(bar, { childList: true, subtree: true, characterData: true });
   document.fonts?.addEventListener?.('loadingdone', fit);
   return () => {
     strip.removeEventListener('wheel', wheel);
     strip.removeEventListener('scroll', markCut);
-    resized?.disconnect();
+    stopResize();
     changed?.disconnect();
     document.fonts?.removeEventListener?.('loadingdone', fit);
     bar.removeAttribute('data-tabs-first');
@@ -84,10 +84,7 @@ function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {
     if (past !== 0) strip.scrollBy({ left: past });
   };
   reveal();
-  if (typeof ResizeObserver === 'undefined') return;
-  const watch = new ResizeObserver(reveal);
-  watch.observe(strip);
-  return () => watch.disconnect();
+  return observeResize(strip, reveal);
 }
 
 export function LayoutTabs({
