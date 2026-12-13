@@ -11,8 +11,8 @@ on:
       steps:
         description: Randomized UI actions for Bombadil desk fuzzer
         default: '120'
-      seed:
-        description: Optional PRNG seed (defaults to UTC YYYYMMDD)
+      prng:
+        description: Optional PRNG number (defaults to UTC YYYYMMDD)
         default: ''
       file_issue:
         description: File or update a bug issue on failure (true/false)
@@ -81,12 +81,12 @@ jobs:
         continue-on-error: true
         env:
           STEPS: ${{ inputs.steps || '120' }}
-          SEED: ${{ inputs.seed }}
+          PRNG_INPUT: ${{ inputs.prng }}
         run: |
           set -euo pipefail
-          seed="${SEED:-$(date -u +%Y%m%d)}"
-          echo "seed=$seed" >> "$GITHUB_OUTPUT"
-          node tooling/fuzz/desk-fuzzer.mjs --steps "$STEPS" --seed "$seed" --out .verify/fuzz 2>&1 | tee "$RUNNER_TEMP/fuzz.log"
+          prng_num="${PRNG_INPUT:-$(date -u +%Y%m%d)}"
+          echo "prng=$prng_num" >> "$GITHUB_OUTPUT"
+          node tooling/fuzz/desk-fuzzer.mjs --steps "$STEPS" --seed "$prng_num" --out .verify/fuzz 2>&1 | tee "$RUNNER_TEMP/fuzz.log"
 
       - name: Upload fuzz artifacts
         if: always()
@@ -107,7 +107,7 @@ jobs:
           MAP_OUT: ${{ steps.map.outcome }}
           FORMAL_OUT: ${{ steps.formal.outcome }}
           FUZZ_OUT: ${{ steps.fuzz.outcome }}
-          SEED: ${{ steps.fuzz.outputs.seed }}
+          PRNG_NUM: ${{ steps.fuzz.outputs.prng }}
           SHOULD_FILE: ${{ github.event_name == 'schedule' || inputs.file_issue == true }}
         run: |
           set -euo pipefail
@@ -125,7 +125,7 @@ jobs:
 
           - Feature Map (\`node tooling/verify/generate-feature-map.mjs --check\`): \`${MAP_OUT}\`
           - Formal TLA+ (\`pnpm formal:check\`): \`${FORMAL_OUT}\`
-          - Bombadil Desk Fuzz (\`pnpm fuzz:desk -- --steps 120 --seed ${SEED}\`): \`${FUZZ_OUT}\`
+          - Bombadil Desk Fuzz (\`pnpm fuzz:desk -- --steps 120 --seed ${PRNG_NUM}\`): \`${FUZZ_OUT}\`
 
           \`\`\`
           $(tail -n 30 "$RUNNER_TEMP/map.log" "$RUNNER_TEMP/formal.log" "$RUNNER_TEMP/fuzz.log" 2>/dev/null || true)
