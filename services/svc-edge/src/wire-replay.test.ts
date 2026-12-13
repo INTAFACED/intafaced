@@ -355,6 +355,7 @@ describe('the wire replay: svc-edge answers every route and door as recorded', (
 });
 
 describe('the wire replay boot', () => {
+  // Catches: the wire replay dying on EADDRINUSE when a parallel test takes freePort()'s port before svc-edge binds it (#15556); only a run that loses that race shows it, so the replay alone passes almost always
   it('starts on another port when its first port is taken before svc-edge binds it', async () => {
     const taken = createServer();
     await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
