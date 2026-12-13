@@ -15,8 +15,6 @@ const session = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../../session', () => ({ useSession: () => session }));
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
 vi.mock('../perps', () => ({ default: () => <div data-testid="perp-desk" /> }));
 vi.mock('./data', async (original) => {
   const real = await original<typeof import('./data')>();
@@ -29,6 +27,7 @@ vi.mock('../desk/data', () => ({ useBalances: () => ({ status: 'loading' }) }));
 vi.mock('../desk/hooks', () => ({ useNow: () => 0 }));
 
 import FuturesScreen from './index';
+import { TestSessionProvider } from '../../../session';
 
 const VENUE_UP: VenueStatus = {
   enabled: true,
@@ -64,7 +63,13 @@ describe('/trade/futures while the venue status read keeps failing (#13000)', ()
     const transient: ApiResult<VenueStatus> = authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503);
     venueStatus.mockResolvedValue(transient);
 
-    act(() => root.render(<FuturesScreen path="/trade/futures" search="" params={{}} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <FuturesScreen path="/trade/futures" search="" params={{}} />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
 
     for (let elapsed = 0; elapsed < 150_000; elapsed += 1_000) {

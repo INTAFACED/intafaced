@@ -54,6 +54,8 @@ it('J-home-ia-11 #4 (issue 15713): a press on the bell while its popover is stil
   expect(inboxOpen(), 'the early press opened the inbox').toBe(true);
 });
 
+// Catches: the kept press wired the wrong way round (open by default, or set on load), so the inbox covers Home on every
+// page open; types and lint accept either boolean, and the J-home-ia-11 browser steps press the bell before looking.
 it('a bell that loads unpressed draws closed', async () => {
   const chunk = heldChunk();
   await drawn(bellLoadedBy(chunk.load));
