@@ -54,11 +54,12 @@ function useVenueRead(owner: string) {
   const venue = useVenueApi();
   return usePolled<VenueRead>(
     async (signal) => {
-      const [balances, orders, vaults, staking] = await Promise.all([
+      const [balances, orders, vaults, staking, summary] = await Promise.all([
         venue.balances(owner, signal),
         venue.openOrders(owner, signal),
         venue.vaultHoldings(owner, signal),
         venue.stakingAccount(owner, signal),
+        venue.accountSummary(owner, signal),
       ]);
       if (!balances.ok) return balances;
       if (!orders.ok) return orders;
@@ -66,7 +67,7 @@ function useVenueRead(owner: string) {
         ok: true as const,
         data: {
           asOf: balances.data.asOf,
-          rows: venueRows(balances.data.value, orders.data.value),
+          rows: venueRows(balances.data.value, orders.data.value, summary.ok ? summary.data.value : null),
           vaults: vaults.ok
             ? { read: true, asOf: vaults.data.asOf, holdings: vaults.data.value }
             : { read: false, detail: vaults.message ?? '' },

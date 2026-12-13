@@ -58,7 +58,7 @@ import { AppFrame } from '../screen/activity-app';
 import { usePartnerRead } from '../screen/standing-data';
 import { readWallet } from '../screen/where-it-sits';
 import { isHiddenPath } from '../screen/deps';
-import { manualMoveKey, payRefusal, venueFigures } from '../screen/deps';
+import { askable, manualMoveKey, payRefusal, venueFigures } from '../screen/deps';
 import { moveCopy } from './move-copy';
 import { SupportedAssets } from '../SupportedAssets';
 import { supportedAssetsCopy } from '../supported-assets-copy';
@@ -197,7 +197,9 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
       if (!owner || !venueUp) return { ok: true as const, data: null };
       const [read, drawn] = await Promise.all([account.balances(owner), venueReads.accountSummary(owner)]);
       if (!read.ok) return read;
-      return drawn.ok ? { ok: true as const, data: venueFigures(read.data.value, drawn.data.value.asset) } : drawn;
+      return drawn.ok
+        ? { ok: true as const, data: venueFigures(read.data.value, drawn.data.value.asset, drawn.data.value.withdrawable) }
+        : drawn;
     },
     `move-venue:${owner ?? ''}:${venueUp ? 'up' : 'down'}:${revision}`,
   );
@@ -262,7 +264,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
       name: t('Place trading'),
       sub: venueRead.resource.status === 'loading' ? t('Reading') : t('Line not known'),
       icon: 'trade',
-      ...(venue ? { available: floorPlaces(venue.withdrawable) } : {}),
+      ...(venue ? { available: floorPlaces(askable(venue, termsNow?.fee.known ? termsNow.fee.value : null)) } : {}),
     },
     spending: {
       name: t('Place spending'),
@@ -366,8 +368,8 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     if (kind === 'pay') {
       if (!payIn) return;
       const fee = termsNow && termsNow.fee.known ? termsNow.fee.value : null;
-      if (payRefusal(amount, venue.withdrawable, fee) !== null)
-        return setProblem(t('Refused generic', { detail: `${venue.withdrawable} ${venueCoin}` }));
+      if (payRefusal(amount, venue.withdrawable, fee, venue.feeTaken) !== null)
+        return setProblem(t('Refused generic', { detail: `${askable(venue, fee)} ${venueCoin}` }));
     }
     setStep({ kind: 'signing' });
     const allowed = await connections.authorize(owner, 'withdraw');
