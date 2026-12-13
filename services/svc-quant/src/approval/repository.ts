@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
-import postgres from 'postgres';
-import { QUANT_DATABASE_POOL_MAX_UNSET, QUANT_DATABASE_URL_UNSET, QuantError } from '../errors.js';
+import { openQuantRepository, type QuantDbEnv } from '../db-open.js';
 
 export type ApprovalDecision = 'pending' | 'approved' | 'rejected';
 
@@ -190,24 +189,6 @@ function createPostgresApprovalRepository(sql: Sql): ApprovalRepository {
   };
 }
 
-export function openApprovalRepository(env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined }): {
-  repository: ApprovalRepository;
-  close: () => Promise<void>;
-} {
-  const refuse = (code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_POOL_MAX_UNSET, detail: string) => {
-    const fail = async (): Promise<never> => {
-      throw new QuantError(code, detail);
-    };
-    const repository: ApprovalRepository = { policy: fail, setPolicy: fail, approvals: fail, get: fail, request: fail, decide: fail };
-    return { repository, close: async () => undefined };
-  };
-  const url = env.DATABASE_URL?.trim();
-  if (!url) return refuse(QUANT_DATABASE_URL_UNSET, 'DATABASE_URL is unset');
-  const raw = env.DATABASE_POOL_MAX?.trim() ?? '';
-  const pool = Number(raw);
-  if (!raw || !Number.isInteger(pool) || pool < 1 || pool > 200) {
-    return refuse(QUANT_DATABASE_POOL_MAX_UNSET, 'DATABASE_POOL_MAX must be an integer from 1 to 200');
-  }
-  const sql = postgres(url, { max: pool, onnotice: () => undefined });
-  return { repository: createPostgresApprovalRepository(sql), close: () => sql.end({ timeout: 5 }) };
+export function openApprovalRepository(env: QuantDbEnv): { repository: ApprovalRepository; close: () => Promise<void> } {
+  return openQuantRepository(env, createPostgresApprovalRepository);
 }
