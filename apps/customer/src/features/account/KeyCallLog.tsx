@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { type ApiKeyCallsInput, type ApiKeyCallsOutput } from '@intafaced/contracts/api-keys';
 import { IDENTITY_DEVELOPER_KEYS_CALLS } from '@intafaced/contracts/identity-developer-keys-procedures';
 import type { ApiClient, ApiResult } from '../../shared/api';
@@ -7,7 +7,8 @@ import { useResource } from '../../shared/resource';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Failure, Loading } from './kit-parts';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 const keyCallLogCopy = defineCopy('api-key-call-log', {
   title: 'Call log',
@@ -52,18 +53,15 @@ function filterFromForm(form: HTMLFormElement): Filter {
 }
 
 export function KeyCallLog({ keyId }: { keyId: string }) {
-  const { t, requestedLocale } = keyCallLogCopy.useCopy();
+  const { t } = keyCallLogCopy.useCopy();
+  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const [filter, setFilter] = useState<{ value: Filter; round: number }>({ value: {}, round: 0 });
   const { resource, reload } = useResource(
     (signal) => readKeyCalls(api, keyId, filter.value, signal),
     `key-calls:${userId}:${keyId}:${JSON.stringify(filter.value)}:${filter.round}`,
   );
-  const when = useMemo(
-    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
-    [requestedLocale],
-  );
-  const at = (iso: string) => `${when.format(new Date(iso))} UTC`;
+  const at = (iso: string, seconds = false) => stamp(iso, timeZone, Date.now(), seconds);
   const log = resource.status === 'ready' ? resource.data : null;
 
   return (
@@ -111,7 +109,7 @@ export function KeyCallLog({ keyId }: { keyId: string }) {
                 {log.calls.map((call) => (
                   <tr key={call.requestId} data-request-id={call.requestId} data-status={String(call.status)}>
                     <td>
-                      <time dateTime={call.at}>{at(call.at)}</time>
+                      <time dateTime={call.at}>{at(call.at, true)}</time>
                     </td>
                     <td>
                       <code lang="und">

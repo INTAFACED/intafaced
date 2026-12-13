@@ -280,7 +280,13 @@ test(`${J} #2 opens a listing by id: the seller profile, review summary and perf
   await expect(performance.locator('dt')).toHaveText(['Fills of the seller’s own orders', 'First fill']);
   await expect(performance.locator('dd')).toHaveText([
     String(read.performance.fills),
-    new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(read.performance.firstFillAt)),
+    ((part) => (part.year === String(new Date().getFullYear()) ? `${part.day} ${part.month}` : `${part.day} ${part.month} ${part.year}`))(
+      Object.fromEntries(
+        new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' })
+          .formatToParts(new Date(read.performance.firstFillAt))
+          .map((p) => [p.type, p.value]),
+      ),
+    ),
   ]);
   await expect(performance.locator('p')).toHaveText([
     'Basis: the seller’s own trading, counted from the fills INTAFACED stored. A count of fills, not a return or a profit. Nothing in the Market is ranked by returns.',

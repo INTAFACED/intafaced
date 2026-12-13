@@ -21,7 +21,8 @@ import { SignalsRoom } from './SignalsRoom';
 import { RecurringRoom } from './RecurringBuy';
 import type { GridBot } from './api';
 import { roomRefusal } from './refusals';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 type TabId = 'catalogue' | 'paper';
 const TABS: readonly TabId[] = ['catalogue', 'paper'];
@@ -111,6 +112,7 @@ function ParkedBotRoom() {
 }
 
 function BotsHub({ path }: { path: string }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const transport = useApi();
   const { session, userId } = useSession();
@@ -340,7 +342,7 @@ function BotsHub({ path }: { path: string }) {
       cell: (r) => percentFilled(r.filledQty, r.totalQty) ?? '—',
     },
     { id: 'total', header: t('Total'), value: (r) => r.totalQty, numeric: true, cell: (r) => displayAmount(r.totalQty) },
-    { id: 'created', header: t('Started'), value: (r) => localeDateTime(new Date(r.created)) },
+    { id: 'created', header: t('Started'), value: (r) => stamp(r.created, timeZone) },
     {
       id: 'open',
       header: t('Manage'),
@@ -374,7 +376,7 @@ function BotsHub({ path }: { path: string }) {
     },
     { id: 'invest', header: t('Investment'), value: (r) => r.investment, numeric: true, cell: (r) => displayAmount(r.investment) },
     { id: 'profit', header: t('Grid profit'), value: (r) => r.gridProfit, numeric: true, cell: (r) => displayAmount(r.gridProfit) },
-    { id: 'created', header: t('Started'), value: (r) => localeDateTime(new Date(r.createdAt)) },
+    { id: 'created', header: t('Started'), value: (r) => stamp(r.createdAt, timeZone) },
   ];
 
   const paperColumns: TableColumn<StudioStrategy>[] = [

@@ -22,6 +22,7 @@ import {
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
 import { Button, DataTable, Dialog, EmptyState, Field, Panel } from '../../shared/ui';
 import { MarketPurchaseRecords } from './MarketPurchaseRecords';
@@ -38,7 +39,6 @@ import {
   requestMarketRefund,
   REVIEW_COPY,
 } from './market-room/market-calls';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import './market-purchases.css';
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   return (
@@ -98,7 +98,7 @@ export function Market({ mine = false, strategy = false }: { mine?: boolean; str
     `refund-requests:${userId}:${mine}:${strategy}`,
   );
   const preferences = usePreferences();
-  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
+  const when = (at: string) => stamp(at, preferences.timeZone);
   const vendor = useResource(
       (signal) =>
         mine || strategy

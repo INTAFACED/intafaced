@@ -1,4 +1,5 @@
 import { DAY, MERCHANT_ID, hex, iso } from './ids.mjs';
+import { utcDay } from '../../../../shared/time.ts';
 
 const U = 1_000_000n;
 const SCALE = { USDT: 6, USD: 2 };
@@ -74,7 +75,7 @@ const DESTINATIONS = [
   },
 ];
 
-const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+const day = (ms) => utcDay(ms);
 
 export function buildWorld(ctx) {
   const { now, activity } = ctx;

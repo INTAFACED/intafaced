@@ -110,7 +110,8 @@ test(`${J} #1 Security lists one row per device with its last use and no session
     await expect(mine).toHaveCount(1);
     await expect(mine).toContainText(`Chrome on ${await ownSystem(page)}`);
     await expect(theirs).toHaveCount(1);
-    for (const row of [mine, theirs]) await expect(row).toContainText(/Last active \d{1,2} [A-Z][a-z]{2}, \d\d:\d\d/);
+    for (const row of [mine, theirs])
+      await expect(row).toContainText(/Last active (?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d\d:\d\d/);
     // No session id or family id anywhere on the card, in its text or its markup.
     const markup = await card.evaluate((node) => node.outerHTML);
     for (const row of rows) {

@@ -14,7 +14,7 @@ import {
   BANK_ANALYTICS_SET_BUDGET,
 } from '@intafaced/contracts/bank-analytics-procedures';
 import { BANK_ANALYTICS_COMPARE } from '@intafaced/contracts/bank-analytics-2-procedures';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { dayDate, utcMonth } from '../../../shared/time';
 
 const budgetsCopy = defineCopy('analytics-budgets', {
   budgetsTitle: 'Budgets',
@@ -52,11 +52,10 @@ const budgetsCopy = defineCopy('analytics-budgets', {
 
 const CATEGORIES = ['transfers', 'trading', 'p2p', 'fees', 'withdrawals', 'earn', 'rewards', 'other'] as const;
 type Category = (typeof CATEGORIES)[number];
-const monthOf = (at: Date) => at.toISOString().slice(0, 7);
+const monthOf = (at: Date) => utcMonth(at);
 const previousMonth = (at: Date) => monthOf(new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 1)));
 const percentOf = (bps: number) => (bps / 100).toString();
-const dateOf = (iso: string) =>
-  dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en').format(new Date(iso));
+const dateOf = (iso: string) => dayDate(iso);
 
 export function AnalyticsBudgets({ assetId }: { assetId: string }) {
   const { t } = budgetsCopy.useCopy();

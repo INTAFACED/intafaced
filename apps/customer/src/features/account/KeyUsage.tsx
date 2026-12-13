@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { keyUsageOutputSchema, type KeyUsageOutput } from '@intafaced/contracts/api-rate-limits';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { defineCopy } from '../../shared/i18n';
@@ -7,7 +6,8 @@ import { Button } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { Failure, Loading } from './kit-parts';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 const keyUsageCopy = defineCopy('api-key-usage', {
   title: 'Usage',
@@ -32,14 +32,11 @@ export const readKeyUsage = (api: ApiClient, keyId: string, signal: AbortSignal)
   api.plain('edge', `/rate-limits/keys/${encodeURIComponent(keyId)}/usage`, keyUsageOutputSchema, { signal });
 
 export function KeyUsage({ keyId }: { keyId: string }) {
-  const { t, requestedLocale } = keyUsageCopy.useCopy();
+  const { t } = keyUsageCopy.useCopy();
+  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readKeyUsage(api, keyId, signal), `key-usage:${userId}:${keyId}`);
-  const when = useMemo(
-    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
-    [requestedLocale],
-  );
-  const at = (iso: string) => `${when.format(new Date(iso))} UTC`;
+  const at = (iso: string) => stamp(iso, timeZone);
   const usage = resource.status === 'ready' ? resource.data : null;
   return (
     <section data-testid="security__card" aria-labelledby="api-key-usage">

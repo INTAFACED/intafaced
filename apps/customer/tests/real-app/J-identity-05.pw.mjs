@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
+import { shownStamp } from './clock.mjs';
 import {
   DEVICE_KEY,
   EDGE,
@@ -206,12 +207,7 @@ test(`${J} #2 with no recovery codes left, a locked-out reset tells every contac
   expect(until).toMatch(/^\d{4}-\d\d-\d\dT/);
   expect(mailedLines(second, 'mfa-reset-started').at(-1)).toContain(` until=${until}`);
   // The page shows the same end of the wait as the mail, in this browser's clock.
-  const shown = await other.evaluate((iso) => {
-    const at = Date.parse(iso);
-    const sameYear = new Date(at).getFullYear() === new Date().getFullYear();
-    const options = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...(sameYear ? {} : { year: 'numeric' }) };
-    return new Intl.DateTimeFormat('en-GB', options).format(at);
-  }, until);
+  const shown = await shownStamp(other, until);
   await expect(other.getByRole('status').filter({ hasText: 'second step is being reset' })).toContainText(
     `Your second step is being reset. It waits until ${shown}.`,
   );

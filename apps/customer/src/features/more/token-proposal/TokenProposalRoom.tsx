@@ -4,6 +4,7 @@ import { TOKEN_GET_PROPOSAL } from '@intafaced/contracts/token-procedures';
 import { KeyValue, ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../../shared/resource';
 import { displayAmount } from '../../../shared/money';
+import { stamp } from '../../../shared/time';
 import { useApi } from '../../session';
 import { t as copyText } from '../copy';
 import { moreRoomRoutesCopy } from '../more-room-routes-copy';
@@ -17,7 +18,7 @@ type Proposal = ProcedureOutput<typeof TOKEN_GET_PROPOSAL>;
 function When({ at }: { at: string }) {
   return (
     <time dateTime={at} lang="zxx">
-      {`${new Date(at).toISOString().slice(0, 19).replace('T', ' ')} UTC`}
+      {stamp(at, 'UTC')}
     </time>
   );
 }

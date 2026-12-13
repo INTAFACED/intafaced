@@ -12,7 +12,7 @@ import { explorerCopy, type ExplorerTranslate } from './copy';
 import { nativeAmount } from './decode';
 import { createExplorerApi, type ExplorerAddressInternalPage } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { isCalendarDay, stamp } from '../../../shared/time';
 
 const NONE = { ok: true as const, data: null };
 
@@ -187,8 +187,8 @@ function TraceGaps({ gaps, t }: { gaps: ExplorerAddressInternalPage['gaps']; t: 
 }
 
 function AddressInternal({ address }: { address: string }) {
-  const { language } = usePreferences();
-  const { t, renderedLocale } = explorerCopy.forLocale(language);
+  const { language, timeZone } = usePreferences();
+  const { t } = explorerCopy.forLocale(language);
   const { api, chain, chainId } = useExplorer(address);
   const [cursor, setCursor] = useState<ExplorerAddressInternalPage['nextCursor']>(null);
   const internal = useResource(
@@ -197,7 +197,7 @@ function AddressInternal({ address }: { address: string }) {
   );
   const headers = [t('hdrHash'), t('hdrBlock'), t('hdrTime'), t('hdrKind'), t('hdrFrom'), t('hdrTo'), t('hdrMove')];
   const { resource } = internal;
-  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
+  const when = (seconds: number) => stamp(seconds * 1000, timeZone);
   const kindWords = { call: t('moveCall'), create: t('moveCreate'), selfdestruct: t('moveSelfdestruct') } as const;
   let body: ReactNode;
   if (chain.status === 'failed')
@@ -296,15 +296,12 @@ type PastPoint = { height: number } | { date: string };
 function parsePastPoint(text: string): PastPoint | null {
   const value = text.trim();
   if (/^\d{1,15}$/.test(value)) return { height: Number(value) };
-  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!date) return null;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value ? null : { date: value };
+  return isCalendarDay(value) ? { date: value } : null;
 }
 
 export function PastBalance({ address }: { address: string }) {
   const { language } = usePreferences();
-  const { t, renderedLocale } = explorerCopy.forLocale(language);
+  const { t } = explorerCopy.forLocale(language);
   const { api, chain, chainId } = useExplorer(address);
   const [text, setText] = useState('');
   const [point, setPoint] = useState<PastPoint | null>(null);
@@ -340,15 +337,7 @@ export function PastBalance({ address }: { address: string }) {
       result = t('pastBalanceAt', {
         amount: nativeAmount(resource.data.balance),
         height: String(resource.data.height),
-        time: localeDateTime(
-          new Date(resource.data.timestamp * 1000),
-          {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-            timeZone: 'UTC',
-          },
-          renderedLocale,
-        ),
+        time: stamp(resource.data.timestamp * 1000, 'UTC'),
       });
     else if (resource.data) {
       const { after, earliestHeight, latestHeight } = resource.data;

@@ -1,7 +1,6 @@
-import { useMemo } from 'react';
 import { accountUsageOutputSchema, type AccountUsageOutput } from '@intafaced/contracts/api-rate-limits';
 import { Figures, Icon, Key, Note, Panel, PLine, Skel } from '@intafaced/ui/app';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { clockTime } from '../../shared/time';
 import { num } from '../../data/figures';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -13,14 +12,10 @@ const readAccountUsage = (api: ApiClient, signal: AbortSignal): Promise<ApiResul
   api.plain('edge', '/rate-limits/usage', accountUsageOutputSchema, { signal });
 
 export function ApiKeysUsage() {
-  const { t, requestedLocale } = copy.useCopy();
+  const { t } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readAccountUsage(api, signal), `api-keys-usage:${userId}`);
-  const clock = useMemo(
-    () => dateTimeFormatter({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }, requestedLocale),
-    [requestedLocale],
-  );
-  const at = (iso: string) => `${clock.format(new Date(iso))} UTC`;
+  const at = (iso: string) => clockTime(iso, 'UTC');
   const usage = resource.status === 'ready' ? resource.data : null;
   return (
     <Panel
