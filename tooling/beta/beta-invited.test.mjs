@@ -306,3 +306,40 @@ test('#12399: a viewer the front saw on any request counts as on, but only once 
   assert.deepEqual([...readInvited(files.invited)], [alice], 'the front never adds anyone to the invite list');
   fs.rmSync(dir, { recursive: true });
 });
+
+// Catches: a report svc-protocol refused never sent again (the track would stick), or the box reporting what it already
+// reported on every pass.
+test('reportGifts sends each changed send state through the gift door and keeps what was taken', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-gift-'));
+  const files = invitedPaths(root);
+  const A = '0x' + 'b'.repeat(40);
+  fs.writeFileSync(
+    files.testnet,
+    JSON.stringify({
+      accounts: {
+        k1: { userId: 'u1', address: A, state: 'dispatched', tries: 1, at: '2026-12-13T08:00:00.000Z' },
+        k2: { userId: 'u2', address: A, state: 'sent', tries: 1, at: '2026-12-13T08:01:00.000Z' },
+      },
+    }),
+  );
+  const sent = [];
+  let refuse = 'u2';
+  const gates = { makeContext: async () => ({}) };
+  const door = () => async (report) => {
+    sent.push(`${report.userId}:${report.state}`);
+    return report.userId === refuse ? '503 down' : null;
+  };
+  const lines = [];
+  await invited.reportGifts({ gates, files, door, log: (l) => lines.push(l) });
+  assert.deepEqual(sent, ['u1:sent', 'u2:accepted']);
+  assert.match(lines.join('\n'), /u2: TEST gift state accepted NOT reported to svc-protocol: 503 down/);
+
+  refuse = null;
+  sent.length = 0;
+  await invited.reportGifts({ gates, files, door, log: (l) => lines.push(l) });
+  assert.deepEqual(sent, ['u2:accepted'], 'only the refused report is sent again');
+
+  sent.length = 0;
+  await invited.reportGifts({ gates, files, door, log: () => {} });
+  assert.deepEqual(sent, [], 'nothing changed, the door is not asked');
+});

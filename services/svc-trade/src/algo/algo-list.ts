@@ -80,8 +80,8 @@ function decodeAlgoCursor(cursor: string): { createdAt: string; id: string } {
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');
-  } catch {
-    throw new DeskError('algo list cursor is invalid', TRADE_ALGO_LIST_CURSOR_INVALID);
+  } catch (cause) {
+    throw new DeskError('algo list cursor is invalid', TRADE_ALGO_LIST_CURSOR_INVALID, { cause });
   }
   const split = raw.indexOf('\n');
   if (split <= 0 || split === raw.length - 1) {

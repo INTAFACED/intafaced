@@ -60,8 +60,8 @@ const inlineSchema1 = z.object({ createdAt: z.string().datetime({ offset: true }
 function decodeCursor(raw: string): CaseCursor {
   try {
     return inlineSchema1.parse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
-  } catch {
-    throw new TRPCError({ code: 'BAD_REQUEST', message: 'cursor is not one this list returned' });
+  } catch (cause) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'cursor is not one this list returned', cause });
   }
 }
 

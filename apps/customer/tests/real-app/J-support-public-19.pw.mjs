@@ -145,7 +145,7 @@ test(`${J} #1 define components and groups and a manual outside entry: it shows 
   const visitor = await browser.newPage({ baseURL: ORIGIN });
   await visitor.goto('/status');
   await expect(visitor.getByTestId('status-component-sms-gateway')).toContainText('SMS gateway');
-  await expect(visitor.getByTestId('status-component-sms-gateway')).toContainText(/operational/i);
+  await expect(visitor.getByTestId('status-component-sms-gateway')).toContainText('Working');
 
   // Past the staleness window the reading no longer counts: No data, with the stale reading and its age still shown.
   await page.waitForTimeout((TEST_STALENESS_SECONDS + 2) * 1000);

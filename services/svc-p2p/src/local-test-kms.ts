@@ -169,16 +169,16 @@ function readKey(keyPath: string): InstrumentKeyProvider {
   let st;
   try {
     st = lstatSync(keyPath);
-  } catch {
-    throw new LocalTestKmsRefusedError(['local-test key file is unreadable']);
+  } catch (cause) {
+    throw new LocalTestKmsRefusedError(['local-test key file is unreadable'], { cause });
   }
   if (st.isSymbolicLink()) throw new LocalTestKmsRefusedError(['local-test key file is a symlink']);
   if ((st.mode & 0o777) !== 0o600) throw new LocalTestKmsRefusedError(['local-test key file mode is not 0600']);
   let parsed: { label?: unknown; key?: unknown };
   try {
     parsed = JSON.parse(readFileSync(keyPath, 'utf8')) as { label?: unknown; key?: unknown };
-  } catch {
-    throw new LocalTestKmsRefusedError(['local-test key file is unreadable']);
+  } catch (cause) {
+    throw new LocalTestKmsRefusedError(['local-test key file is unreadable'], { cause });
   }
   if (typeof parsed.label !== 'string' || typeof parsed.key !== 'string') {
     throw new LocalTestKmsRefusedError(['local-test key file is unreadable']);
@@ -187,7 +187,7 @@ function readKey(keyPath: string): InstrumentKeyProvider {
   if (key.length !== KEY_BYTES) throw new LocalTestKmsRefusedError(['local-test key file is unreadable']);
   try {
     return createLocalTestInstrumentKeyProvider(key, parsed.label);
-  } catch {
-    throw new LocalTestKmsRefusedError(['local-test key file is unreadable']);
+  } catch (cause) {
+    throw new LocalTestKmsRefusedError(['local-test key file is unreadable'], { cause });
   }
 }

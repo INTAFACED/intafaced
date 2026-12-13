@@ -132,6 +132,7 @@
     "src/features/public/code-sign-in-passkey.test.tsx",
     "src/features/public/notice-feed.render.test.tsx",
     "src/features/public/password-recovery.render.test.tsx",
+    "src/features/public/status.render.test.tsx",
     "src/features/public/way-in/way-in.render.test.tsx",
     "src/features/quant/preview-rooms.render.test.tsx",
     "src/features/session/session-restore.test.ts",

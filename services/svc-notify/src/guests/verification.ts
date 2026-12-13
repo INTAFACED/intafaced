@@ -21,8 +21,11 @@ import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel } from '
 import type { StatusMailer } from '../status-page/mailer.js';
 
 export class GuestVerificationError extends Error {
-  constructor(readonly code: GuestVerificationCode) {
-    super(code);
+  constructor(
+    readonly code: GuestVerificationCode,
+    options?: ErrorOptions,
+  ) {
+    super(code, options);
     this.name = 'GuestVerificationError';
   }
 }
@@ -297,8 +300,8 @@ export class GuestVerificationService {
         WHERE id = ${prepared.row.id} AND claim_token = ${prepared.row.claim_token} AND status = 'attempting'
         RETURNING *`;
       return finished ? receipt(finished) : (await this.get(producer, { businessKey: input.businessKey }))!;
-    } catch {
-      throw new GuestVerificationError('guest.storage_unavailable');
+    } catch (cause) {
+      throw new GuestVerificationError('guest.storage_unavailable', { cause });
     }
   }
 
@@ -309,8 +312,8 @@ export class GuestVerificationService {
       const [row] = await this.sql<Row[]>`SELECT * FROM notify.guest_verifications
         WHERE producer = ${producer} AND business_key = ${input.businessKey}`;
       return row ? receipt(row) : null;
-    } catch {
-      throw new GuestVerificationError('guest.storage_unavailable');
+    } catch (cause) {
+      throw new GuestVerificationError('guest.storage_unavailable', { cause });
     }
   }
 

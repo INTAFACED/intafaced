@@ -45,8 +45,8 @@ function decodeCursor(raw: string): RuleCursor {
   try {
     const parsed = inlineSchema1.parse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
     return parsed;
-  } catch {
-    throw new TRPCError({ code: 'BAD_REQUEST', message: 'cursor is not one this list returned' });
+  } catch (cause) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'cursor is not one this list returned', cause });
   }
 }
 

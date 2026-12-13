@@ -12,6 +12,7 @@ let load: Loadable<MarketMode[]> = { status: 'loading' };
 let maintenanceLoad: Loadable<MaintenanceWindow[]> = { status: 'loading' };
 let pageLoad: Loadable<StatusPageRead> = { status: 'loading' };
 let postmortemLoad: Loadable<PublishedPostmortem[]> = { status: 'loading' };
+const noticesLoad: Loadable<unknown[]> = { status: 'loading' };
 vi.mock('../../data/hooks', () => ({
   useDataEnv: () => ({ poller: { source: (key: string) => ({ key }) }, api: {}, userId: null }),
   useSource: (source: { key: string }) =>
@@ -23,7 +24,9 @@ vi.mock('../../data/hooks', () => ({
           ? pageLoad
           : source.key === 'public-status-postmortems'
             ? postmortemLoad
-            : load,
+            : source.key === 'public-status-notices'
+              ? noticesLoad
+              : load,
 }));
 
 import { StatusRoom as StatusPage } from './status-room/StatusRoom';
@@ -147,7 +150,7 @@ describe('/status components', () => {
     expect(html).not.toContain('data-testid="status-overall"');
     expect(html).not.toContain('operational');
   });
-  it('shows No data for a component with no reading and never an operational top level', () => {
+  it('shows No data for a component with no reading and never an operational top level', async () => {
     pageLoad = {
       status: 'ready',
       asOf: 1,
@@ -160,6 +163,11 @@ describe('/status components', () => {
             state: 'operational',
             basis: 'reading',
             reading: { state: 'operational', observedAt: '2026-10-23T11:59:00.000Z', source: 'TEST probe' },
+            uptime: [
+              { date: '2026-10-21', state: 'operational' },
+              { date: '2026-10-22', state: 'degraded' },
+              { date: '2026-10-23', state: 'operational' },
+            ],
           }),
           row({ id: 'b', name: 'Beta' }),
         ],
@@ -168,10 +176,20 @@ describe('/status components', () => {
     const html = renderToString(<StatusPage />);
     expect(html).toContain('Not every component has a current reading');
     expect(html).toContain('No data');
-    expect(html.replace(/<!-- -->/g, '')).toContain('Reading from TEST probe at 2026-10-23 11:59 UTC');
-    expect(html).not.toContain('All components report operational');
+    expect(html).not.toContain('Everything is working');
     expect(html).not.toMatch(/\d+(\.\d+)?\s?%/);
-    expect(html.match(/data-state="empty"/g)).toHaveLength(6);
+    expect(html.match(/data-state="empty"/g)).toHaveLength(3);
+    const said = html.replace(/<!-- -->/g, '');
+    expect(said).toContain('2 of 3 days up');
+    expect(said).toContain('<dt>Up, 3 days</dt><dd class="app-num">2 of 3 days</dd>');
+    const { ComponentDetail } = await import('./status-room/StatusComponents');
+    const alpha = renderToString(
+      <ComponentDetail
+        row={row({ basis: 'reading', reading: { state: 'operational', observedAt: '2026-10-23T11:59:00.000Z', source: 'TEST probe' } })}
+        uptimeDays={3}
+      />,
+    );
+    expect(alpha.replace(/<!-- -->/g, '')).toContain('Reading from TEST probe at 2026-10-23 11:59 UTC');
   });
   it('says the uptime window is not set and draws no strip', () => {
     pageLoad = {
@@ -187,7 +205,7 @@ describe('/status components', () => {
     expect(html).toContain('Uptime window is not set');
     expect(html).not.toContain('status-uptime-trading');
   });
-  it('shows an incident with its timeline, newest first, and the affected component by name', () => {
+  it('shows an incident with its timeline, newest first, and the affected component by name', async () => {
     pageLoad = {
       status: 'ready',
       asOf: 1,
@@ -212,8 +230,11 @@ describe('/status components', () => {
     };
     const html = renderToString(<StatusPage />);
     expect(html).toContain('Partial outage');
-    expect(html).toContain('From a published incident');
     expect(html.replace(/<!-- -->/g, '')).toContain('Affects: Trading');
+    const { ComponentDetail } = await import('./status-room/StatusComponents');
+    expect(
+      renderToString(<ComponentDetail row={row({ state: 'partial_outage', basis: 'incident', incidentId: 'i1' })} uptimeDays={3} />),
+    ).toContain('From a published incident');
     expect(html.indexOf('Fix deployed')).toBeLessThan(html.indexOf('Investigating'));
   });
   it('shows a published postmortem under its resolved incident, and says so when postmortems cannot be read', () => {
