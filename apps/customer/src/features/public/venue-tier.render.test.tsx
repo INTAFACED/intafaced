@@ -105,7 +105,7 @@ describe('My tier: what you paid carries its unit (#15595)', () => {
     const html = renderToString(
       <TierHero read={{ state: 'ready', owner, made: false, tier }} paid={paid} fees={null} onVip={() => undefined} />,
     );
-    return html.match(/Paid, 30 days[\s\S]*?<span class="app-mask">([^<]*)<\/span>/)?.[1];
+    return html.match(/Paid, 30 days[\s\S]*?<span class="[^"]*\bapp-mask\b[^"]*">([^<]*)<\/span>/)?.[1];
   };
 
   // Catches: "Paid, 30 days: 0.00" with no unit, so no one can tell 0.00 of what; both are text, so types pass it.

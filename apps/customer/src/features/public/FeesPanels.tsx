@@ -1,12 +1,13 @@
 import { useState, type ReactNode, type Ref } from 'react';
 import {
   Amount,
+  BentoGrid,
+  BentoTile,
   ChipGroup,
   CostLines,
   DayBars,
   Example,
   Fail,
-  Figures,
   Icon,
   Key,
   Note,
@@ -261,24 +262,21 @@ function TierFigures({ account, fees, paid, t }: { account: Account; fees: Venue
   const { rates } = venueRates(account, market, 'perpetual', fees?.value ?? null);
   const ours: Rate = market?.builderFeeBps ?? { known: false };
   return (
-    <Figures
-      items={[
-        { label: t('perpsMaker'), value: <RateText rate={addRates(rates.makerFeeBps, ours)} /> },
-        { label: t('perpsTaker'), value: <RateText rate={addRates(rates.takerFeeBps, ours)} /> },
-        {
-          label: t('paid30', { days: String(PAID_DAYS) }),
-          value: (
-            <span className="app-mask">
-              {paid.state === 'ready'
-                ? `${num.cents(paid.paid.total)} ${paid.asset}`
-                : paid.state === 'none'
-                  ? `${num.cents('0')} ${paid.asset}`
-                  : '—'}
-            </span>
-          ),
-        },
-      ]}
-    />
+    <BentoGrid cols={3}>
+      <BentoTile label={t('perpsMaker')} value={<RateText rate={addRates(rates.makerFeeBps, ours)} />} />
+      <BentoTile label={t('perpsTaker')} value={<RateText rate={addRates(rates.takerFeeBps, ours)} />} />
+      <BentoTile
+        label={t('paid30', { days: String(PAID_DAYS) })}
+        value={
+          paid.state === 'ready'
+            ? `${num.cents(paid.paid.total)} ${paid.asset}`
+            : paid.state === 'none'
+              ? `${num.cents('0')} ${paid.asset}`
+              : '—'
+        }
+        masked
+      />
+    </BentoGrid>
   );
 }
 

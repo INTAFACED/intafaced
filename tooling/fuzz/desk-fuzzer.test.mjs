@@ -3,7 +3,7 @@ import test from 'node:test';
 import { bombadilCookie, describeAction, parseFuzzArgs, planSegments, summarizeTrace } from './desk-fuzzer.mjs';
 import { BAD_VALUE_SOURCE, DESK_PROPERTIES, renderBombadilSpec, violationDedupKey } from './desk-invariants.mjs';
 import { BOMBADIL_VERSION, bombadilAsset } from './install-bombadil.mjs';
-import { planFuzzIssues } from './report-fuzz-issues.mjs';
+import { planFuzzIssues, reportViolations } from './report-fuzz-issues.mjs';
 
 // Catches: the spec drifting from the desk invariants, losing Bombadil's own browser properties, or exporting the
 // unfiltered clicks that sign the fuzzed person out. (That the spec loads in Bombadil and each property fires is the
@@ -121,4 +121,37 @@ test('planFuzzIssues deduplicates repeated violations and skips violations alrea
 
   const secondPass = planFuzzIssues({ violations: [v1, v2] }, [firstPass[0].body]);
   assert.equal(secondPass.length, 0);
+});
+
+// Catches: a verify-screens night filing no issue for a failed screen, one for a passing screen, or the same failed screen
+// again on the next night (its key must survive the open-issue scan, which stops at a space).
+test('planFuzzIssues files one issue per failed verify-screens screen and none again for the same failure', () => {
+  const report = {
+    viewport: '390x844',
+    screens: [
+      { id: 'money', sampleUrl: '/money', signedIn: true, landedUrl: '/money', passed: true, violations: [], screenshot: 'x' },
+      {
+        id: 'home',
+        sampleUrl: '/home',
+        signedIn: true,
+        landedUrl: '/home',
+        passed: false,
+        screenshot: '/tmp/.verify/proofs/screens/390x844/home.png',
+        violations: [
+          'api call failed: POST /api/identity/trpc/auth.refresh -> 503',
+          'api call failed: GET /api/bank/trpc/x -> 502',
+          'signed-out state shown to a signed-in person: "Sign in to continue"',
+        ],
+      },
+    ],
+  };
+  const violations = reportViolations(report);
+  assert.equal(violations.length, 1);
+  const first = planFuzzIssues(report, []);
+  assert.equal(first.length, 1);
+  assert.equal(first[0].key, 'screen:home:390x844:api-call-failed+signed-out-state-shown-to-a-signed-in-person');
+  assert.match(first[0].title, /home unhealthy on the real stack \(390x844\)/);
+  assert.match(first[0].body, /--viewport 390x844 verify-screens --filter home/);
+  assert.match(first[0].body, /screens\/390x844\/home\.png in the run's nightly-screens-report artifact/);
+  assert.equal(planFuzzIssues(report, [first[0].body]).length, 0);
 });
