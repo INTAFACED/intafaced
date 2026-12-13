@@ -169,11 +169,11 @@ describe('the help centre on the app system (#13332, #15110)', () => {
   });
 });
 
-describe('Ask a person, under the search (#15625)', () => {
+describe('Ask a person, under the search', () => {
   const ask = () => host.querySelector<HTMLElement>('.app-helphead [data-testid="help-ask"]');
   const card = () => host.querySelector<HTMLElement>('[data-testid="contact-card"]')!;
 
-  // Catches: Ask a person drifting below the topics or into Talk to a person, or a made-up reply time shown before the owner sets one (#15625); the journeys accept the row anywhere on the page and types allow any string.
+  // Catches: Ask a person drifting below the topics or into Talk to a person, or a made-up reply time shown before the owner sets one; the journeys accept the row anywhere on the page and types allow any string.
   it('sits right under the search and, with no reply time set, says how a person answers and no time', async () => {
     await mount();
     const search = host.querySelector('form[data-testid="help-search"]')!;
@@ -183,7 +183,7 @@ describe('Ask a person, under the search (#15625)', () => {
     expect(host.querySelector('[data-testid="support-reply-time"]')).toBeNull();
   });
 
-  // Catches: the owner's reply time read but not drawn, or drawn beside the unset line (#15625); the record's schema only proves the field crosses the wire.
+  // Catches: the owner's reply time read but not drawn, or drawn beside the unset line; the record's schema only proves the field crosses the wire.
   it("shows the owner's reply time once it is set", async () => {
     world.contact = { ...world.contact, replyTime: 'Replies in about 2 hours' };
     await mount();
@@ -191,7 +191,7 @@ describe('Ask a person, under the search (#15625)', () => {
     expect(ask()?.textContent).not.toContain('A person answers here and by email');
   });
 
-  // Catches: the row linking to a list instead of a new request, or a signed-out visitor sent away from Help (#15625); routes typecheck either way.
+  // Catches: the row linking to a list instead of a new request, or a signed-out visitor sent away from Help; routes typecheck either way.
   it('signed in, it opens a new request; signed out, it asks for a sign-in in place', async () => {
     world.signedIn = true;
     await mount();
@@ -204,7 +204,7 @@ describe('Ask a person, under the search (#15625)', () => {
     expect(host.querySelector('.app-helphead [data-testid="request-sign-in"]')).not.toBeNull();
   });
 
-  // Catches: the "not set" rows or a placeholder address coming back while the owner has set neither (#15625); a blank setting renders as valid markup.
+  // Catches: the "not set" rows or a placeholder address coming back while the owner has set neither; a blank setting renders as valid markup.
   it('shows no "not set" row and no address or mail link while no email or phone is set', async () => {
     await mount();
     expect(card().textContent).not.toMatch(/not set/);
@@ -213,7 +213,7 @@ describe('Ask a person, under the search (#15625)', () => {
     expect(host.textContent).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
   });
 
-  // Catches: hiding the unset rows also hiding them once set, so a visitor has no way to write or call (#15625); nothing else renders the set rows.
+  // Catches: hiding the unset rows also hiding them once set, so a visitor has no way to write or call; nothing else renders the set rows.
   it('shows the email and phone rows once each is set', async () => {
     world.contact = { ...world.contact, email: 'help@example.test', phone: '+1 555 010 0199' };
     await mount();
