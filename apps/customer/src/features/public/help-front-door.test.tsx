@@ -10,6 +10,7 @@ vi.mock('../../shared/preferences', async (original) => {
 
 const world = vi.hoisted(() => ({
   signedIn: false,
+  contact: { status: 'ready', email: null, phone: null, chatHours: null, replyTime: null } as Record<string, unknown>,
   query: undefined as unknown as (module: string, procedure: string, input?: unknown) => Promise<unknown>,
 }));
 
@@ -36,7 +37,7 @@ vi.mock('../session', () => {
   };
 });
 vi.mock('../more/support-contact', () => ({
-  useSupportContact: () => ({ status: 'ready', email: null, phone: null, chatHours: null }),
+  useSupportContact: () => world.contact,
 }));
 
 import { PublicHelp } from './PublicHelp';
@@ -53,6 +54,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   history.replaceState(null, '', '/help');
   world.signedIn = false;
+  world.contact = { status: 'ready', email: null, phone: null, chatHours: null, replyTime: null };
   world.query = async (_module, procedure) =>
     procedure === 'kbLibrary'
       ? { ok: true, data: { categories: [] } }
@@ -164,5 +166,56 @@ describe('the help centre on the app system (#13332, #15110)', () => {
     expect(send.getAttribute('href')).toBe('/support/new');
     expect(send.className).toBe('app-row');
     expect([...host.querySelectorAll('[data-testid="contact-card"] .app-key')]).toEqual([]);
+  });
+});
+
+describe('Ask a person, under the search (#15625)', () => {
+  const ask = () => host.querySelector<HTMLElement>('.app-helphead [data-testid="help-ask"]');
+  const card = () => host.querySelector<HTMLElement>('[data-testid="contact-card"]')!;
+
+  it('sits right under the search and, with no reply time set, says how a person answers and no time', async () => {
+    await mount();
+    const search = host.querySelector('form[data-testid="help-search"]')!;
+    expect(search.nextElementSibling?.classList.contains('app-helphead__ask')).toBe(true);
+    expect(ask()?.textContent).toContain('Ask a person');
+    expect(ask()?.textContent).toContain('A person answers here and by email');
+    expect(host.querySelector('[data-testid="support-reply-time"]')).toBeNull();
+  });
+
+  it("shows the owner's reply time once it is set", async () => {
+    world.contact = { ...world.contact, replyTime: 'Replies in about 2 hours' };
+    await mount();
+    expect(ask()?.querySelector('[data-testid="support-reply-time"]')?.textContent).toBe('Replies in about 2 hours');
+    expect(ask()?.textContent).not.toContain('A person answers here and by email');
+  });
+
+  it('signed in, it opens a new request; signed out, it asks for a sign-in in place', async () => {
+    world.signedIn = true;
+    await mount();
+    expect(ask()?.closest('a')?.getAttribute('href') ?? ask()?.getAttribute('href')).toBe('/support/new');
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    world.signedIn = false;
+    await mount();
+    await act(async () => ask()!.click());
+    expect(host.querySelector('.app-helphead [data-testid="request-sign-in"]')).not.toBeNull();
+  });
+
+  it('shows no "not set" row and no address or mail link while no email or phone is set', async () => {
+    await mount();
+    expect(card().textContent).not.toMatch(/not set/);
+    expect(host.querySelector('[data-testid="support-email-unset"], [data-testid="support-phone-unset"]')).toBeNull();
+    expect(host.querySelector('a[href^="mailto:"], a[href^="tel:"]')).toBeNull();
+    expect(host.textContent).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
+  });
+
+  it('shows the email and phone rows once each is set', async () => {
+    world.contact = { ...world.contact, email: 'help@example.test', phone: '+1 555 010 0199' };
+    await mount();
+    expect(
+      card().querySelector('[data-testid="support-email"]')?.closest('a')?.getAttribute('href') ??
+        card().querySelector('a[href^="mailto:"]')?.getAttribute('href'),
+    ).toMatch(/^mailto:help@example\.test/);
+    expect(card().querySelector('a[href^="tel:"]')?.getAttribute('href')).toBe('tel:+15550100199');
   });
 });

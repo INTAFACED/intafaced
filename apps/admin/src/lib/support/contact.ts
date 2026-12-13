@@ -1,18 +1,20 @@
 import { isRecord } from '@intafaced/contracts/guards';
 
-export const CONTACT_SETTINGS = ['email', 'phone', 'chatHours'] as const;
+export const CONTACT_SETTINGS = ['email', 'phone', 'chatHours', 'replyTime'] as const;
 export type ContactSetting = (typeof CONTACT_SETTINGS)[number];
 
 export const CONTACT_LABEL: Readonly<Record<ContactSetting, string>> = {
   email: 'Support email',
   phone: 'Support phone',
   chatHours: 'Chat hours',
+  replyTime: 'Reply time',
 };
 
 export const CONTACT_HINT: Readonly<Record<ContactSetting, string>> = {
   email: 'One address, for example help@your-domain. It becomes the mail link on the help centre and the contact page.',
   phone: 'A number to dial, with digits and the usual separators. An extension is not part of it.',
   chatHours: 'Words a visitor reads, for example "Mon to Fri, 09:00 to 17:00 UTC".',
+  replyTime: 'How soon a person answers, as a visitor reads it under "Ask a person" on Help, for example "Replies in about 2 hours".',
 };
 
 export const REASON_MAX = 500;
@@ -21,6 +23,7 @@ export interface ContactChannels {
   readonly email: string | null;
   readonly phone: string | null;
   readonly chatHours: string | null;
+  readonly replyTime: string | null;
   readonly revision: number;
   readonly updatedAt: string | null;
 }
@@ -32,16 +35,16 @@ const channel = (v: unknown): v is string | null => v === null || (typeof v === 
 export function readContactChannels(raw: unknown): ContactChannels | null {
   if (!isRecord(raw)) return null;
   const keys = Object.keys(raw).sort().join(',');
-  if (keys !== 'chatHours,email,phone,revision,updatedAt') return null;
-  const { email, phone, chatHours, revision, updatedAt } = raw;
-  if (!channel(email) || !channel(phone) || !channel(chatHours)) return null;
+  if (keys !== 'chatHours,email,phone,replyTime,revision,updatedAt') return null;
+  const { email, phone, chatHours, replyTime, revision, updatedAt } = raw;
+  if (!channel(email) || !channel(phone) || !channel(chatHours) || !channel(replyTime)) return null;
   if (typeof revision !== 'number' || !Number.isInteger(revision) || revision < 0) return null;
   if (!(updatedAt === null || (typeof updatedAt === 'string' && Number.isFinite(Date.parse(updatedAt))))) return null;
-  return { email, phone, chatHours, revision, updatedAt };
+  return { email, phone, chatHours, replyTime, revision, updatedAt };
 }
 
 export function draftsFrom(current: ContactChannels): ContactDrafts {
-  return { email: current.email ?? '', phone: current.phone ?? '', chatHours: current.chatHours ?? '' };
+  return { email: current.email ?? '', phone: current.phone ?? '', chatHours: current.chatHours ?? '', replyTime: current.replyTime ?? '' };
 }
 
 export type ContactChanges = Partial<Record<ContactSetting, string | null>>;
