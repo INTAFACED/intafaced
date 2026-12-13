@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from 'react';
+import { Icon } from './icon.js';
 
 export function Panel({
   title,
@@ -12,6 +13,7 @@ export function Panel({
   testId,
   headingId,
   headingRef,
+  href,
 }: {
   title?: ReactNode;
   count?: ReactNode;
@@ -24,7 +26,21 @@ export function Panel({
   testId?: string;
   headingId?: string;
   headingRef?: Ref<HTMLHeadingElement>;
+  href?: string;
 }) {
+  const head = title !== undefined && (
+    <>
+      <h2 className="app-head" id={headingId} ref={headingRef} tabIndex={headingRef === undefined ? undefined : -1}>
+        {title}
+        {count !== undefined && (
+          <span className="app-panel__count" aria-hidden={countSaid ? undefined : true}>
+            {count}
+          </span>
+        )}
+      </h2>
+      {action}
+    </>
+  );
   return (
     <section
       className="app-panel"
@@ -33,19 +49,17 @@ export function Panel({
       aria-label={headingId === undefined ? label : undefined}
       aria-labelledby={headingId}
     >
-      {title !== undefined && (
-        <div className="app-panel__head">
-          <h2 className="app-head" id={headingId} ref={headingRef} tabIndex={headingRef === undefined ? undefined : -1}>
-            {title}
-            {count !== undefined && (
-              <span className="app-panel__count" aria-hidden={countSaid ? undefined : true}>
-                {count}
-              </span>
-            )}
-          </h2>
-          {action}
-        </div>
-      )}
+      {head &&
+        (href ? (
+          <a className="app-panel__head" href={href}>
+            {head}
+            <span className="app-row__chev">
+              <Icon name="chev" small />
+            </span>
+          </a>
+        ) : (
+          <div className="app-panel__head">{head}</div>
+        ))}
       {tools !== undefined && <div className="app-panel__tools">{tools}</div>}
       {children}
     </section>

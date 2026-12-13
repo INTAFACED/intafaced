@@ -2,6 +2,7 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueMode } from '../use-venue-mode';
+import { TestSessionProvider } from '../../session';
 
 const state: { mode: VenueMode; userId: string | null } = {
   userId: 'u-1',
@@ -34,13 +35,15 @@ vi.mock('../screen/desk/data', async (original) => ({
   useDeskMarkets: () => ({ status: 'ready' as const, data: [] }),
 }));
 
-vi.mock('../../session', () => ({ useSession: () => ({ userId: state.userId, api: { call: vi.fn() } }) }));
-
 const { TradeRoutes } = await import('../TradeRoutes');
 
 describe('Trade > Orders', () => {
   it('with venue trading on, opens the desk (its skeleton while it loads), never the spot order history', () => {
-    const html = renderToString(<TradeRoutes path="/trade/orders" />);
+    const html = renderToString(
+      <TestSessionProvider value={{ userId: state.userId, api: { call: vi.fn() } }}>
+        <TradeRoutes path="/trade/orders" />
+      </TestSessionProvider>,
+    );
     expect(html).toContain('data-ghost="chart"');
     expect(html).not.toContain('You have no past orders');
   });
@@ -49,7 +52,11 @@ describe('Trade > Orders', () => {
     state.userId = null;
     try {
       for (const path of ['/trade/orders', '/trade/orders?product=venue', `/trade/orders/0x${'ab'.repeat(16)}`]) {
-        const html = renderToString(<TradeRoutes path={path} />);
+        const html = renderToString(
+          <TestSessionProvider value={{ userId: state.userId, api: { call: vi.fn() } }}>
+            <TradeRoutes path={path} />
+          </TestSessionProvider>,
+        );
         expect(html).toContain('Sign in to see your orders');
         expect(html).not.toContain('data-ghost="chart"');
       }

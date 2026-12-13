@@ -2,6 +2,7 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { api, journeyState, restartService, stackUrl, startService, stopService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
@@ -176,8 +177,8 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
     card(page)
       .locator('dl > div')
       .filter({ has: page.getByText(label, { exact: true }) });
-  await expect(fact('Key kept at')).toHaveText(`Key kept at${PROVIDER}TEST`);
-  await expect(fact('Key kept at').locator('[data-embedded-provider]')).toHaveText(PROVIDER);
+  await expect(fact('Kept at')).toHaveText(`Kept at${PROVIDER}TEST`);
+  await expect(fact('Kept at').locator('[data-embedded-provider]')).toHaveText(PROVIDER);
   await expect(fact('Who can sign')).toHaveText('Who can signOnly you, after your passkey');
   await expect(fact('Who can sign')).toBeVisible();
   await expect(create(page)).toBeEnabled();
@@ -192,7 +193,7 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
   // Closed without one, the same choice is on Wallet.
   await sheet(page).getByRole('button', { name: 'Close', exact: true }).first().click();
   await page.goto('/wallet');
-  await page.getByRole('link', { name: 'Open My wallet', exact: true }).click();
+  await walletSection(page, 'My wallet');
   await expect(page.getByRole('main').getByRole('button', { name: 'Create with a passkey', exact: true })).toBeEnabled();
 });
 

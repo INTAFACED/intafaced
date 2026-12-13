@@ -61,12 +61,6 @@ export function parseFeeTiers(raw: string | undefined): number[] | null {
   return [...new Set(tiers.map(Number))].sort((a, b) => a - b);
 }
 
-export interface EntryDeposit {
-  shares: bigint;
-  amount0: bigint;
-  amount1: bigint;
-}
-
 export function entryOf(
   incoming: readonly { from: string; value: bigint; deposit: { amount0: bigint; amount1: bigint } | null }[],
 ): { shares: bigint; amount0: bigint; amount1: bigint; rootK: bigint } | null {

@@ -24,7 +24,7 @@ import {
   runsBehind,
   subscribesVia,
 } from './journey-reach-map.mjs';
-import { countCall } from './api-count.mjs';
+import { runGh } from './api-budget.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { carriedHeads, supersededRuns } from './journey-carry.mjs';
 
@@ -784,22 +784,14 @@ async function mergeBaseReader() {
 function behindFromApi(map) {
   try {
     const repo = process.env.GITHUB_REPOSITORY || 'INTAFACED/intafaced';
-    countCall();
-    const out = execFileSync(
-      'gh',
-      ['api', `repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=100`],
-      { encoding: 'utf8', maxBuffer: 64 * 2 ** 20, stdio: ['ignore', 'pipe', 'ignore'] },
-    );
+    const out = runGh(['api', `repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=100`]);
     return runsBehind(map, JSON.parse(out).workflow_runs, repo);
   } catch {
     return null;
   }
 }
 
-const ghApi = (path, encoding = 'utf8') => {
-  countCall();
-  return execFileSync('gh', ['api', path], { encoding, maxBuffer: 64 * 2 ** 20, stdio: ['ignore', 'pipe', 'ignore'] });
-};
+const ghApi = (path, encoding = 'utf8') => runGh(['api', path], { encoding });
 
 function mapTime() {
   try {
@@ -939,24 +931,19 @@ async function carriedMain() {
     const [owner, name] = repo.split('/');
     const text = (path, ref) => {
       try {
-        countCall();
         const got = JSON.parse(
-          execFileSync(
-            'gh',
-            [
-              'api',
-              'graphql',
-              '-f',
-              'query=query($o: String!, $n: String!, $e: String!) { repository(owner: $o, name: $n) { object(expression: $e) { ... on Blob { text isTruncated isBinary } } } }',
-              '-F',
-              `o=${owner}`,
-              '-F',
-              `n=${name}`,
-              '-F',
-              `e=${ref}:${path}`,
-            ],
-            { encoding: 'utf8', maxBuffer: 64 * 2 ** 20, stdio: ['ignore', 'pipe', 'ignore'] },
-          ),
+          runGh([
+            'api',
+            'graphql',
+            '-f',
+            'query=query($o: String!, $n: String!, $e: String!) { repository(owner: $o, name: $n) { object(expression: $e) { ... on Blob { text isTruncated isBinary } } } }',
+            '-F',
+            `o=${owner}`,
+            '-F',
+            `n=${name}`,
+            '-F',
+            `e=${ref}:${path}`,
+          ]),
         );
         const b = got?.data?.repository?.object;
         return typeof b?.text === 'string' && !b.isTruncated && !b.isBinary ? b.text : null;

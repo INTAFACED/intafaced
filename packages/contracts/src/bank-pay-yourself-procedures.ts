@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const moveView = z.object({
   id: z.string(),
@@ -73,10 +73,7 @@ export const BANK_PAY_YOURSELF_SUMMARY = defineProcedure({
   kind: 'query',
   path: 'payYourself.summary',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: payYourselfSummaryView,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_PAY_YOURSELF_RECORD = defineProcedure({
@@ -85,7 +82,6 @@ export const BANK_PAY_YOURSELF_RECORD = defineProcedure({
   kind: 'mutation',
   path: 'payYourself.record',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       moveKey: z.string().min(8).max(160),
@@ -107,7 +103,6 @@ export const BANK_PAY_YOURSELF_SET_RULE = defineProcedure({
   kind: 'mutation',
   path: 'payYourself.setRule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ weekday: z.enum(WEEKDAYS), cap: amountString }).strict(),
   output: ruleView,
   samples: [

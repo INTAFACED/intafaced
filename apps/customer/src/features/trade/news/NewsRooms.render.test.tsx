@@ -1,12 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { CalendarRoom, NewsRoom } from './NewsRooms';
 import type { CalendarEvent, NewsItem } from './news-model';

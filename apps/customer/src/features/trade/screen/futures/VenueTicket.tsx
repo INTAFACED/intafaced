@@ -55,6 +55,7 @@ import { exitStands, readExitBack } from './exit-read-back';
 import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
 import { ticketSummary } from './ticket-summary';
+import { feeRows } from './ticket-fee-rows';
 import { useTicketFundingRow } from './TicketFunding';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
@@ -305,6 +306,7 @@ export function Ticket({
         );
   const size = bought ? (bought.ok ? bought.size : '') : sizeOf(sized);
   const sizeId = useId();
+  const shortId = useId();
   const heldPosition = account.positions.data?.value.find((x) => x.symbol === market.symbol);
   const inForce = heldPosition ?? leverageSet.data?.value ?? undefined;
   const summary = ticketSummary({
@@ -974,7 +976,12 @@ export function Ticket({
       {t('Add funds')}
     </ButtonLink>
   ) : (
-    <Button tone="primary" disabled={short !== null} onClick={() => void openReview()}>
+    <Button
+      tone="primary"
+      disabled={short !== null}
+      aria-describedby={short !== null ? shortId : undefined}
+      onClick={() => void openReview()}
+    >
       {side === 'buy' ? t('Review long') : t('Review short')}
     </Button>
   );
@@ -1096,14 +1103,6 @@ export function Ticket({
         {smallSize && problemCode !== 'trade.below_min_notional' ? (
           <p className="lt-note" role="status" data-testid="venue-ticket-below-minimum">
             {belowMinimumText(t, smallSize, market)}
-          </p>
-        ) : null}
-        {short !== null ? (
-          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-margin-short" data-short={short}>
-            {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
-            <a className="lt-link" href={accountSheetHref(here, true)}>
-              {t('Add money')}
-            </a>
           </p>
         ) : null}
         {sized && !riskRefused ? (
@@ -1280,15 +1279,7 @@ export function Ticket({
                   label: summary.leverage ? t('Margin at', { times: summary.leverage }) : t('Margin'),
                   value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
                 },
-                {
-                  label:
-                    summary.feeRole === 'maker'
-                      ? t('Opening fee maker')
-                      : summary.feeRole === 'taker'
-                        ? t('Opening fee taker')
-                        : t('Opening fee'),
-                  value: summary.feeRole === null ? t('At review') : summary.fee === null ? t('Not published') : quoted(summary.fee),
-                },
+                ...feeRows(summary, t, market.quoteAsset, summary.feeRole === null ? t('At review') : t('Not published')),
                 {
                   label: t('Line liquidation'),
                   value:
@@ -1300,6 +1291,14 @@ export function Ticket({
               ]}
             />
           </div>
+        ) : null}
+        {short !== null ? (
+          <p className="lt-note lt-note-bad" role="alert" id={shortId} data-testid="venue-margin-short" data-short={short}>
+            {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
+            <a className="lt-link" href={accountSheetHref(here, true)}>
+              {t('Add money')}
+            </a>
+          </p>
         ) : null}
         <div className="pdt-keys">
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">

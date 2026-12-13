@@ -116,6 +116,7 @@ describe('enrollPasskey', () => {
     const sql = Object.assign(
       async (strings: TemplateStringsArray, ...values: unknown[]) => {
         const text = strings.join('?');
+        if (text.includes('account_self_freezes')) return [];
         if (text.includes('SELECT')) return [{ email: 'a@b.c', handle: 'h', webauthn_creds: [] }];
         written.push(values);
         return [];

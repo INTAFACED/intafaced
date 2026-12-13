@@ -30,7 +30,7 @@ export const accountStatusCopy = defineCopy('account.status', {
   switchedOff: 'switched off',
   restrictionsOnAccount: 'Restrictions on your account',
   noRestrictions: 'Nothing is restricted on your account.',
-  capabilitiesAbove: 'A capability compliance switched off is listed under Capabilities above.',
+  capabilitiesAbove: 'A capability compliance switched off is listed under Capabilities.',
   capabilityRefused: 'This level was refused because it grants a capability compliance switched off. The service opened no request.',
   capabilityRefusedList: 'Switched off on your account:',
   delegated: 'Your account status is read from the main account. Sign in to it to see it.',

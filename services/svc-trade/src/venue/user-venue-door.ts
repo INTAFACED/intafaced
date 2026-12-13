@@ -515,8 +515,8 @@ export function parseBuilderFee(address: string | undefined, feeBps: string | un
   let fee: Amount;
   try {
     fee = parseAmount(f);
-  } catch {
-    throw new Error(`TRADE_USER_VENUE_BUILDER_FEE_BPS must be a decimal number of basis points, got ${JSON.stringify(feeBps)}`);
+  } catch (cause) {
+    throw new Error(`TRADE_USER_VENUE_BUILDER_FEE_BPS must be a decimal number of basis points, got ${JSON.stringify(feeBps)}`, { cause });
   }
   if (fee < 0n) throw new Error('TRADE_USER_VENUE_BUILDER_FEE_BPS must not be negative');
   return { address: a, feeBps: fee };
@@ -1014,18 +1014,30 @@ export class UserVenueDoor {
     return (await this.signedWithdrawals(principal, account)).map((w) => w.nonce);
   }
 
-  async signedWithdrawals(principal: Principal, account: UserVenueAccount): Promise<{ nonce: string; askedAt: Date }[]> {
+  async signedWithdrawals(
+    principal: Principal,
+    account: UserVenueAccount,
+  ): Promise<{ nonce: string; askedAt: Date; taken: { asset: string; amount: Amount; destination: string } | null }[]> {
     const rows = await this.deps.store.listByPrefix(principal.userId, '');
-    return rows
-      .filter(
-        (r) =>
-          r.signature !== null &&
-          r.prepared.intent.kind === 'withdraw' &&
-          r.prepared.account.venueId === account.venueId &&
-          r.prepared.account.owner.toLowerCase() === account.owner &&
-          (r.prepared.account.subAccount ?? null) === (account.subAccount ?? null),
+    return rows.flatMap((r) => {
+      const intent = r.prepared.intent;
+      if (
+        r.signature === null ||
+        intent.kind !== 'withdraw' ||
+        r.prepared.account.venueId !== account.venueId ||
+        r.prepared.account.owner.toLowerCase() !== account.owner ||
+        (r.prepared.account.subAccount ?? null) !== (account.subAccount ?? null)
       )
-      .map((r) => ({ nonce: r.prepared.nonce, askedAt: r.createdAt }));
+        return [];
+      const taken = r.lastOutcome?.definite === true && r.lastOutcome.accepted;
+      return [
+        {
+          nonce: r.prepared.nonce,
+          askedAt: r.createdAt,
+          taken: taken ? { asset: intent.asset, amount: intent.amount, destination: intent.destination } : null,
+        },
+      ];
+    });
   }
 
   async signedScheduledCancels(principal: Principal, account: UserVenueAccount): Promise<SignedScheduledCancels> {

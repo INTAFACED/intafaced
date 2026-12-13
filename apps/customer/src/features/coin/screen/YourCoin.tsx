@@ -60,6 +60,7 @@ function PerpPosition({ asset, positions }: { asset: string; positions: VenuePos
         return (
           <div key={`${position.symbol}:${position.side}`} data-testid="coin-perp-position">
             <Figures
+              wrap
               items={[
                 {
                   label: t('Unrealised P&L'),
@@ -103,8 +104,16 @@ function SpotPosition({ asset, holding }: { asset: string; holding: Holding }) {
   return (
     <div data-testid="coin-position">
       <Figures
+        wrap
         items={[
-          { label: t('Your balance'), value: <Amount value={`${num.coin(holding.total)} ${asset}`} hidden={hideBalances} /> },
+          {
+            label: t('Your balance'),
+            value: (
+              <span data-figure="quantity">
+                <Amount value={`${num.coin(holding.total)} ${asset}`} hidden={hideBalances} />
+              </span>
+            ),
+          },
           {
             label: t('Value'),
             value: (
@@ -120,7 +129,7 @@ function SpotPosition({ asset, holding }: { asset: string; holding: Holding }) {
       <dl className="app-lines">
         <div>
           <dt>{t('Available')}</dt>
-          <dd className="app-num">
+          <dd className="app-num" data-figure="available">
             <Amount value={`${num.coin(holding.available)} ${asset}`} hidden={hideBalances} />
           </dd>
         </div>

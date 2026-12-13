@@ -1,9 +1,5 @@
 import { renderToString } from 'react-dom/server';
-import { expect, it, vi } from 'vitest';
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { expect, it } from 'vitest';
 import { authoredRefusal, createApiClient } from '../../../shared/api';
 import { AppFailure } from '../p2p-app/parts';
 import type { Offer, TakeQuote, Trade } from '../schemas';

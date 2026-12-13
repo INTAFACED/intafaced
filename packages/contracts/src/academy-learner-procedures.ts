@@ -39,13 +39,13 @@ import {
 } from './academy-discussion.js';
 import { academyCertIssueSchema } from './academy-certificates.js';
 import { academyReportDiscussionPostInputSchema, academyReportDiscussionPostResultSchema } from './academy-team.js';
-import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { unsignedAmountSchema } from './wire-amount.js';
 
 const READ = { caller: 'scope', scope: 'academy:read', module: 'academy' } as const;
 const WRITE = { caller: 'scope', scope: 'academy:write', module: 'academy' } as const;
-const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
+const base = { service: 'svc-academy', module: 'academy', transport: 'trpc', refusals: {} } as const;
 
 const refuse = (codes: Readonly<Record<string, RefusalStatus>> = {}): Refusals => Object.freeze({ ...codes });
 
@@ -106,20 +106,21 @@ const SEAT = {
   'academy.invite_required': 'FORBIDDEN',
 } as const;
 
+const inlineSchema1 = z.array(academyRoomSchema);
+
 export const ACADEMY_ROOMS = defineProcedure({
   ...base,
   name: 'academy.rooms',
   kind: 'query',
   path: 'rooms',
   access: READ,
-  refusals: refuse(),
   input: z.object({ kind: roomKind.optional(), limit: z.number().optional() }).optional(),
   output: z.array(academyRoomSchema),
   accept: {
     stakeIsAmount: {
       says: STAKE_SAYS,
       holds: (rooms) => {
-        const read = z.array(academyRoomSchema).safeParse(rooms);
+        const read = inlineSchema1.safeParse(rooms);
         return read.success && read.data.every(stakeIsAmount);
       },
     },
@@ -181,7 +182,6 @@ export const ACADEMY_LEAVE = defineProcedure({
   kind: 'mutation',
   path: 'leave',
   access: WRITE,
-  refusals: refuse(),
   input: z.object({ sessionId: uuid }),
   output: z.object({ ok: z.literal(true) }),
   samples: [
@@ -254,6 +254,8 @@ const SESSION_IN = [
   { verdict: 'refuse', input: { sessionId: 'not-an-id' } },
 ] as const;
 
+const inlineSchema2 = z.object({ room: academyRoomSchema });
+
 export const ACADEMY_ROOM = defineProcedure({
   ...base,
   name: 'academy.room',
@@ -271,7 +273,7 @@ export const ACADEMY_ROOM = defineProcedure({
     stakeIsAmount: {
       says: STAKE_SAYS,
       holds: (reply) => {
-        const read = z.object({ room: academyRoomSchema }).safeParse(reply);
+        const read = inlineSchema2.safeParse(reply);
         return read.success && stakeIsAmount(read.data.room);
       },
     },
@@ -379,7 +381,6 @@ export const ACADEMY_DISCUSSION_COURSES = defineProcedure({
   kind: 'query',
   path: 'discussionCourses',
   access: READ,
-  refusals: refuse(),
   input: academyDiscussionCoursesInputSchema,
   output: z.array(academyDiscussionCourseSchema),
   samples: [
@@ -440,7 +441,6 @@ export const ACADEMY_DISCUSSION_POST_IMAGE = defineProcedure({
   kind: 'query',
   path: 'discussionPostImage',
   access: READ,
-  refusals: refuse(),
   input: academyDiscussionPostImageInputSchema,
   output: academyDiscussionImageSchema.nullable(),
   samples: [
@@ -532,7 +532,6 @@ export const ACADEMY_LIKE_DISCUSSION_POST = defineProcedure({
   kind: 'mutation',
   path: 'likeDiscussionPost',
   access: WRITE,
-  refusals: refuse(),
   input: academyDiscussionToggleInputSchema,
   output: academyDiscussionLikeResultSchema,
   samples: [
@@ -610,7 +609,6 @@ export const ACADEMY_CURRICULUM = defineProcedure({
   kind: 'query',
   path: 'curriculum',
   access: READ,
-  refusals: refuse(),
   input: z
     .object({
       path: z.enum(ACADEMY_CURRICULUM_PATHS).optional(),
@@ -632,7 +630,6 @@ export const ACADEMY_CURRICULUM_ITEM_LOCALIZED = defineProcedure({
   kind: 'query',
   path: 'curriculumItemLocalized',
   access: READ,
-  refusals: refuse(),
   input: z.object({ slug: z.string().min(1).max(120), locale: z.string().min(2).max(12).optional() }),
   output: academyLocalizedItemSchema,
   samples: [
@@ -647,7 +644,6 @@ export const ACADEMY_TOUCH_LESSON = defineProcedure({
   kind: 'mutation',
   path: 'touchLesson',
   access: WRITE,
-  refusals: refuse(),
   input: z.object({ slug: z.string().min(1).max(120), secondsRead: z.number().optional(), clientRequestId: z.string().min(1).max(200) }),
   output: z.object({ lastItemSlug: ref.nullable() }),
   samples: [
@@ -682,10 +678,7 @@ export const ACADEMY_CERT_DEFINITIONS = defineProcedure({
   kind: 'query',
   path: 'certDefinitions',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.array(academyCertDefinitionSchema),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const ACADEMY_CERT_PROGRESS = defineProcedure({
@@ -870,8 +863,6 @@ export const ACADEMY_MY_PROGRESS = defineProcedure({
   kind: 'query',
   path: 'myProgress',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: academyProgressPageSchema,
   accept: {
     progressAddsUp: {
@@ -882,7 +873,6 @@ export const ACADEMY_MY_PROGRESS = defineProcedure({
       },
     },
   },
-  samples: [{ verdict: 'accept' }],
 });
 
 export const ACADEMY_PLANNER_GET = defineProcedure({
@@ -891,10 +881,7 @@ export const ACADEMY_PLANNER_GET = defineProcedure({
   kind: 'query',
   path: 'planner.get',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: academyPlannerSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const ACADEMY_PLANNER_ADD_TODO = defineProcedure({
@@ -968,9 +955,7 @@ export const ACADEMY_PLANNER_SEND_GOAL_REMINDER = defineProcedure({
   path: 'planner.sendGoalReminder',
   access: WRITE,
   refusals: refuse(GOAL),
-  input: NO_INPUT,
   output: academyGoalReminderSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const ACADEMY_LEARNER_PROCEDURES = [

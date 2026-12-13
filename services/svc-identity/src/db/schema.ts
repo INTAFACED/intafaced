@@ -205,6 +205,7 @@ export const sessions = identity.table(
     familyId: uuid('family_id').notNull().defaultRandom(),
     userAgent: text('user_agent'),
     country: text('country'),
+    signedInWith: text('signed_in_with'),
     mfa: boolean('mfa').notNull().default(false),
     expiresAt: tstz('expires_at').notNull(),
     revoked: boolean('revoked').notNull().default(false),

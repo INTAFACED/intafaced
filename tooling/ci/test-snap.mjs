@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
@@ -245,7 +245,7 @@ export function cited(files, grep, gone, tracked = [], read = () => '') {
 
 const TEST_ROOTS = new Set(['it', 'test', 'describe', 'suite']);
 const JOURNEY_NAMED = /\bJ-[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+\b/;
-const CITES_ISSUE = /#\d{4,}\b/;
+const CITES_ISSUE = /(?:#|\bissue\s+)\d{4,}\b/i;
 const TITLE = /\b(?:describe|suite|it|test)(?:\.\w+)*\(\s*(['"`])((?:(?!\1)[^\n])*)\1/g;
 
 export function namesInTitles(src) {
@@ -348,7 +348,7 @@ export function cutCases(file, src, keep, free = false) {
 }
 
 const NOT_A_READ =
-  /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|^tooling\/lint\/source-text\/verdicts\/[^/]+\.json$|^apps\/customer\/scripts\/clock-readers\.json$|^tooling\/tracker\/features\.mjs$|^tooling\/ci\/boundary-allow\.json$|^tooling\/ci\/test-snap(?:\.test)?\.mjs$|\.md$/;
+  /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|^tooling\/lint\/source-text\/verdicts\/[^/]+\.json$|^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$|^apps\/customer\/scripts\/clock-readers\.json$|^tooling\/tracker\/features\.mjs$|^tooling\/ci\/boundary-allow\.json$|^tooling\/ci\/test-snap(?:\.test)?\.mjs$|\.md$/;
 
 const CLOCK_READERS = 'apps/customer/scripts/clock-readers.json';
 const FEATURES_FILE = 'tooling/tracker/features.mjs';
@@ -819,6 +819,25 @@ function main() {
     if (out !== text) {
       writeFileSync(FEATURES_FILE, out);
       touched.add(FEATURES_FILE);
+    }
+  }
+  const gardenDir = 'tooling/lint/oxlint-plugin-garden';
+  if (existsSync(gardenDir)) {
+    const goneAll = new Set([...gone, ...removed]);
+    for (const name of readdirSync(gardenDir)) {
+      if (!/^legacy-.*-allowlist\.json$/.test(name)) continue;
+      const file = join(gardenDir, name);
+      const doc = JSON.parse(readFileSync(file, 'utf8'));
+      const next = {};
+      let dropped = 0;
+      for (const [k, v] of Object.entries(doc)) {
+        if (goneAll.has(k)) dropped++;
+        else next[k] = v;
+      }
+      if (dropped) {
+        writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
+        touched.add(file);
+      }
     }
   }
   const staged = [...removed, ...touched, BASELINE];

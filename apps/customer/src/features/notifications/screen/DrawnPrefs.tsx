@@ -6,7 +6,6 @@ import {
   Key,
   Matrix,
   Panel,
-  PanelLink,
   PFoot,
   PLine,
   Row,
@@ -73,8 +72,10 @@ const CHANNEL = {
 } as const satisfies Record<CategoryChannel, readonly [string, string]>;
 const CELL_REASON = { notConnected: 'cellNotConnected', platformOff: 'cellPlatformOff' } as const;
 
-type AllowStep = 'idle' | 'working' | 'denied' | 'dismissed' | 'noGateway' | 'failed' | RegisterNote;
+type AllowStep = 'idle' | 'working' | 'denied' | 'unsupported' | 'dismissed' | 'noGateway' | 'failed' | RegisterNote;
 export type Allow = { permission: DevicePermission; step: AllowStep; press: () => void };
+
+export const offersAllow = (allow: Allow): boolean => allow.permission !== 'granted' || allow.step !== 'idle';
 
 export function useAllowDevice(onChanged: () => void): Allow {
   const { api } = useSession();
@@ -85,6 +86,7 @@ export function useAllowDevice(onChanged: () => void): Allow {
     const answer = await askPermission(browserHost());
     setAsked(answer);
     if (answer === 'denied') return 'denied';
+    if (answer === 'unsupported') return 'unsupported';
     if (answer !== 'granted') return 'dismissed';
     const key = await pushKey(api);
     if (!key.ok) return 'failed';
@@ -110,6 +112,8 @@ export function AllowDevice({ allow }: { allow: Allow }) {
   const words: ReactNode =
     step === 'denied' ? (
       copy.t('pushDeniedHow')
+    ) : step === 'unsupported' ? (
+      copy.t('pushUnsupported')
     ) : step === 'dismissed' ? (
       copy.t('pushDismissed')
     ) : step === 'noGateway' ? (
@@ -121,10 +125,10 @@ export function AllowDevice({ allow }: { allow: Allow }) {
     ) : step === 'sendRefused' || step === 'sendFailed' ? (
       copy.t(step)
     ) : null;
-  if (permission !== 'default' && words === null) return null;
+  if (permission === 'granted' && words === null) return null;
   return (
     <span className="nf-allow">
-      {permission === 'default' && (
+      {permission !== 'granted' && (
         <Key variant="grey" aria-disabled={step === 'working' || undefined} onPress={press}>
           <Icon name="bell" small />
           {copy.t('pushAllow')}
@@ -147,7 +151,7 @@ export function WaysPanel({
   const copy = centreCopy.useCopy();
   const { load, reload } = centre;
   return (
-    <Panel title={copy.t('waysTitle')} action={<PanelLink href="/notifications?view=settings">{copy.t('allPreferences')}</PanelLink>}>
+    <Panel title={copy.t('waysTitle')}>
       {load.status === 'loading' ? (
         <Skel rows={4} label={copy.t('waysTitle')} />
       ) : load.status === 'failed' ? (
@@ -198,7 +202,7 @@ export function WaysPanel({
               );
             })}
           </ul>
-          {allow.permission === 'default' || allow.step !== 'idle' ? (
+          {offersAllow(allow) ? (
             <PFoot>
               <AllowDevice allow={allow} />
             </PFoot>
@@ -209,8 +213,9 @@ export function WaysPanel({
   );
 }
 
-export function CategoryPanel() {
+export function CategoryPanel({ centre }: { centre: Centre }) {
   const copy = centreCopy.useCopy();
+  const ways = centre.load.status === 'ready' ? centre.load.channels : null;
   const { load, reload, set } = useCategoryPrefs();
   const [notice, setNotice] = useState<CategoryWrite | null>(null);
   return (
@@ -241,6 +246,8 @@ export function CategoryPanel() {
                   if (!row) return [channel, 'none'];
                   const kind = cellKind(row);
                   if (kind === 'notConnected' || kind === 'platformOff') return [channel, { off: copy.t(CELL_REASON[kind]) }];
+                  if (channel !== 'in_app' && ways && !setUp(channel, ways[channel].facts))
+                    return [channel, { off: copy.t('cellNotSetUp') }];
                   return [channel, { on: row.enabled, locked: kind === 'locked' }];
                 }),
               ),
@@ -258,6 +265,11 @@ export function CategoryPanel() {
     </Panel>
   );
 }
+
+const setUp = (channel: OutOfApp, facts: Parameters<typeof channelState>[1]): boolean => {
+  const state = channelState(channel, facts);
+  return state === 'on' || state === 'muted';
+};
 
 type SheetNote = RegisterNote | VerifyNote | 'actionFailed';
 

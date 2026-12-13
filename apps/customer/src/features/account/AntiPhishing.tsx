@@ -1,9 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { Tag } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Button, Failure, Field, Loading } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { antiPhishingCopy as copy } from './anti-phishing-copy';
@@ -14,11 +14,11 @@ import { useMounted } from '../../shared/outside';
 
 type Mode = 'view' | 'set' | 'remove';
 
-export function AntiPhishing() {
+export function AntiPhishing({ start = 'view' }: { start?: 'view' | 'set' | 'remove' } = {}) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
-  const [mode, setMode] = useState<Mode>('view');
+  const [mode, setMode] = useState<Mode>(start);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [problem, setProblem] = useState<'invalidCode' | 'invalidOtp' | AntiPhishingRefusal | null>(null);
@@ -88,7 +88,6 @@ export function AntiPhishing() {
         aria-label={t('title')}
         lang={languageFor('title')}
       >
-        <h2>{t('title')}</h2>
         <p>{t('body')}</p>
         {refusal ? <p role="status">{t(refusal)}</p> : <Failure result={resource.failure} retry={reload} />}
       </section>
@@ -104,24 +103,23 @@ export function AntiPhishing() {
       aria-label={t('title')}
       lang={languageFor('title')}
     >
-      <h2>{t('title')}</h2>
       <p>{t('body')}</p>
-      <p className="lt-hint">{t('carried')}</p>
+      <p className="app-label app-t2">{t('carried')}</p>
       {unreadable ? (
         <p>{t('refusedUnreadable')}</p>
       ) : view.code ? (
         <p>
           <strong>{t('current', { code: view.code })}</strong>
-          {view.updatedAt && <span className="lt-hint"> · {t('setAt', { time: stamp(view.updatedAt, timeZone) })}</span>}
+          {view.updatedAt && <span className="app-label app-t2"> · {t('setAt', { time: stamp(view.updatedAt, timeZone) })}</span>}
         </p>
       ) : (
-        <p className="lt-hint">{t('none')}</p>
+        <p className="app-label app-t2">{t('none')}</p>
       )}
       <figure data-testid="security__mail-preview" aria-label={t('previewTitle')}>
         <figcaption>
           {t('previewTitle')}{' '}
-          <span data-testid="security__ref" className="lt-ref">
-            {t('previewSample')}
+          <span data-testid="security__ref">
+            <Tag>{t('previewSample')}</Tag>
           </span>
         </figcaption>
         <p>{view.code ? t('previewLine', { code: view.code }) : t('previewNone')}</p>
@@ -129,7 +127,7 @@ export function AntiPhishing() {
       {note && <p role="status">{note}</p>}
       {failure && <Failure result={failure} />}
       {mode === 'view' ? (
-        <div className="lt-actions">
+        <div className="app-safe__acts">
           <Button tone="secondary" onClick={() => open('set')}>
             {view.code ? t('change') : t('setCode')}
           </Button>
@@ -175,7 +173,7 @@ export function AntiPhishing() {
             data-security-sensitive="true"
           />
           {problemText && <p role="alert">{problemText}</p>}
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : mode === 'remove' ? t('removeCode') : t('save')}
             </Button>

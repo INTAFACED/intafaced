@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { amountString, autoInvestRuleOutput } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_AUTO_INVEST_CREATE_ROUND_UP = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const BANK_AUTO_INVEST_CREATE_ROUND_UP = defineProcedure({
   kind: 'mutation',
   path: 'autoInvest.createRoundUp',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     assetId: assetIdSchema.min(1).max(16),
     granularity: amountString,
@@ -32,7 +31,6 @@ export const BANK_AUTO_INVEST_CREATE_THRESHOLD_SWEEP = defineProcedure({
   kind: 'mutation',
   path: 'autoInvest.createThresholdSweep',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     assetId: assetIdSchema.min(1).max(16),
     threshold: amountString,
@@ -51,7 +49,6 @@ export const BANK_AUTO_INVEST_CREATE_DCA = defineProcedure({
   kind: 'mutation',
   path: 'autoInvest.createDca',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     spendAssetId: z.string().min(1).max(16),
     buyAssetId: z.string().min(1).max(16),

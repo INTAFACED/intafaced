@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { amount, assetId, country, ONRAMP_METHODS, rail } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const onramp = z.object({
   onrampId: z.string(),
@@ -48,7 +48,6 @@ export const BANK_ADD_MONEY_START = defineProcedure({
   kind: 'mutation',
   path: 'addMoney.start',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       requestId: z.string().guid(),

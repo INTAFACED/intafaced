@@ -7,8 +7,8 @@
   }
   .tb-dev h1 {
     margin: 0 0 var(--if-space-2);
-    font-size: 1.714286rem;
-    line-height: 2.571429rem;
+    font-size: 1.5rem;
+    line-height: 2.25rem;
     letter-spacing: -0.02em;
   }
   .tb-dev p {

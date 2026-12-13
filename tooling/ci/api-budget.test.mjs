@@ -350,6 +350,32 @@ test("#13395: the CI review's index and diff steps allow the wait, and the revie
   assert.ok(limitOf(review) >= 55 + waitOf(step('Read the diff')), 'the review job');
 });
 
+// Catches: a CI script's plain gh call that fails a change when the hourly budget is spent, instead of waiting for the
+// reset, or that stays silent about why when it may not wait, as the CI time ceiling did on 12 Dec 2026.
+test('runGh waits once for the reset and asks again; with no wait allowed it names the budget and fails (#15507)', async () => {
+  const { runGh } = await import('./api-budget.mjs');
+  const refusal = Object.assign(new Error('Command failed: gh api'), { stderr: GH_REFUSAL });
+  const asked = [];
+  const spentOnce = (cmd, args) => {
+    asked.push([cmd, ...args].join(' '));
+    if (asked.length === 1) throw refusal;
+    return 'read';
+  };
+  const waited = [];
+  const near = () => ({ ms: 400_000, reset: RESET_0422 });
+  const quiet = () => {};
+  const retry = { wait: (ms) => waited.push(ms), waitFor: near, log: quiet };
+  assert.equal(runGh(['api', 'x'], { exec: spentOnce, retry }), 'read');
+  assert.deepEqual([asked, waited], [['gh api x', 'gh api x'], [400_000]]);
+
+  const said = [];
+  const spent = () => {
+    throw refusal;
+  };
+  assert.throws(() => runGh(['api', 'x'], { exec: spent, retry: { waitFor: () => null }, log: (l) => said.push(l) }), refusal);
+  assert.match(said.join(), /^::warning title=judge down: GitHub API budget::/);
+});
+
 const WORKFLOWS = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
 const CI = fileURLToPath(new URL('./', import.meta.url));
 const importsOf = (file) =>

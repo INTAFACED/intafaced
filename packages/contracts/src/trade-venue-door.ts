@@ -103,9 +103,11 @@ export type VenueStatus = z.infer<typeof venueStatusSchema>;
 export type VenueUp = Extract<VenueStatus, { available: true }>;
 export type VenueSubAccountAsset = z.infer<typeof venueSubAccountAssetSchema>;
 
+const inlineSchema1 = z.array(venueSubAccountAssetSchema);
+
 export function subAccountAssets(status: VenueUp, held: readonly string[]): VenueSubAccountAsset[] {
   const taken = status.venues?.find((v) => v.venueId === status.venue.id)?.subAccountAssets ?? null;
-  return taken ? taken.filter((asset) => held.includes(asset)) : z.array(venueSubAccountAssetSchema).parse(held);
+  return taken ? taken.filter((asset) => held.includes(asset)) : inlineSchema1.parse(held);
 }
 
 /**
@@ -494,6 +496,7 @@ export const venueFillSchema = z.object({
   feeAsset: z.string(),
   realisedPnl: signedDecimalSchema.nullable(),
   filledAt: isoTime,
+  positionBefore: signedDecimalSchema.optional(),
 });
 export type VenueFill = z.infer<typeof venueFillSchema>;
 

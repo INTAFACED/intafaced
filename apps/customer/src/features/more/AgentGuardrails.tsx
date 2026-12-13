@@ -101,7 +101,7 @@ function actionWords(t: Words, tool: string): string {
   return hasGuardrailWords(key) ? t(key) : tool;
 }
 const classWords = (t: Words, dataClass: OwnAgentDataClass) => t(`class_${dataClass}`);
-const ruleWords = (t: Words, rule: Pick<OwnAgentRule, 'tool' | 'choice'>) =>
+export const ruleWords = (t: Words, rule: Pick<OwnAgentRule, 'tool' | 'choice'>) =>
   t(`rule_${rule.choice}`, { action: actionWords(t, rule.tool) });
 
 export function RulesPage({ agent }: { agent: OwnAgent }) {

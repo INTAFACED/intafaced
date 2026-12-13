@@ -59,7 +59,7 @@ sha256; licence **SIL OFL 1.1**, no Reserved Font Name; copied 2026-11-23.
 
 | Our file                   | Source                                                                                                                        | Glyphs                                          |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `volt-symbols.woff2`       | Inter 4.1 (https://github.com/rsms/inter, release `v4.1`), `web/InterVariable.woff2`                                          | Arrows, shapes and ✓ ✗ Inter draws              |
+| `volt-symbols.woff2`       | Inter 4.1 (https://github.com/rsms/inter, release `v4.1`), `web/InterVariable.woff2`                                          | Arrows, ≈ ≤ ≥, shapes and ✓ ✗ Inter draws       |
 | `volt-symbols-small.woff2` | JetBrains Mono 2.304 (https://github.com/JetBrains/JetBrainsMono, release `v2.304`), `fonts/variable/JetBrainsMono[wght].ttf` | The small triangles, ✕ and the rest Inter lacks |
 
 ## Packages (installed, exact pins in `package.json`)

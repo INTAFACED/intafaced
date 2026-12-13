@@ -467,6 +467,19 @@ pub fn release_partner_held(m: &Moves<'_>, authorization: &Auth) -> Result<Relea
     })
 }
 
+pub fn release_partner_remainder(
+    m: &Moves<'_>,
+    authorization: &Auth,
+    remainder: Amount,
+) -> Result<(), Refusal> {
+    let partner = require_holds(m)?;
+    let hold = hold_key(&authorization.id);
+    partner_settlement(m, authorization, 1, "reversal", remainder, || {
+        partner.release(&key("release", &authorization.id), &hold)
+    })?;
+    Ok(())
+}
+
 pub fn resume_partner_held(m: &Moves<'_>, authorization: &Auth) -> Result<Resumed, Refusal> {
     let partner = require_holds(m)?;
     let hold = hold_key(&authorization.id);

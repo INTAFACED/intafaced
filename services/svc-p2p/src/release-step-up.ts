@@ -5,15 +5,15 @@ import type { Sql } from 'postgres';
 import { ActionApprovalConsumeError, type ActionApprovalConsumer } from './action-approval-consume.js';
 import { TakeStepUpError, type TakeStepUpCaller } from './take-step-up.js';
 
-export const RELEASE_STEP_UP_SCOPE = 'p2p.step_up.trades.confirmReceived' as const;
-export const RELEASE_STEP_UP_WINDOW_SECONDS = 600;
+const RELEASE_STEP_UP_SCOPE = 'p2p.step_up.trades.confirmReceived' as const;
+const RELEASE_STEP_UP_WINDOW_SECONDS = 600;
 
 export interface ReleaseStepUp {
   assertConfirmed(caller: TakeStepUpCaller, tradeId: string, approvalId: string | undefined): Promise<void>;
   window(caller: TakeStepUpCaller): Promise<{ readonly confirmedUntil: Date | null }>;
 }
 
-export function releaseStepUpPayloadHash(userId: string, tradeId: string): string {
+function releaseStepUpPayloadHash(userId: string, tradeId: string): string {
   return customerStepUpPayloadHash(RELEASE_STEP_UP_SCOPE, { actor: userId, tradeId });
 }
 

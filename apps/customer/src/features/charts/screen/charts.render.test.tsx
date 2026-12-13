@@ -19,10 +19,6 @@ const world = vi.hoisted(() => ({
     asOf: 0,
   } as unknown,
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const { session } = vi.hoisted(() => ({
   session: {
     userId: 'u1',
@@ -47,7 +43,6 @@ const { session } = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../session/session', () => ({ useSession: () => session }));
 vi.mock('../../trade/screen/desk/data', () => ({
   useDeskMarkets: () => world.markets,
   useDeskApi: () => ({}),
@@ -97,6 +92,7 @@ vi.mock('./owner-values', async (original) => ({
 }));
 import ChartsScreen from './index';
 import { WATCHLIST_DRAG_TYPE } from '../../watchlists';
+import { TestSessionProvider } from '../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -128,7 +124,13 @@ async function open(pathname = '/charts/BTC-USDT', search = '', socket?: () => S
   root = createRoot(host);
   const mounted = root;
   const params = { symbol: decodeURIComponent(pathname.split('/')[2] ?? '') };
-  await act(async () => mounted.render(<ChartsScreen path={pathname} search={search} params={params} openSocket={socket} />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={session}>
+        <ChartsScreen path={pathname} search={search} params={params} openSocket={socket} />
+      </TestSessionProvider>,
+    ),
+  );
 }
 
 beforeEach(() => {
@@ -212,7 +214,11 @@ describe('chart workbench', () => {
 
     world.candles = ready([bar(0, '1'), bar(60_000, '2')]);
     await act(async () => {
-      root!.render(<ChartsScreen path="/charts/ETH-USDT" search="?interval=1h" params={{ symbol: 'ETH-USDT' }} />);
+      root!.render(
+        <TestSessionProvider value={session}>
+          <ChartsScreen path="/charts/ETH-USDT" search="?interval=1h" params={{ symbol: 'ETH-USDT' }} />
+        </TestSessionProvider>,
+      );
     });
     expect(host.querySelector('[data-testid="price-chart"]')).not.toBeNull();
     expect(dropZone.getAttribute('data-watchlist-drag')).toBe('true');

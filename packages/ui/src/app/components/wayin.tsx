@@ -74,3 +74,45 @@ export function DoneSoFar({ title, children }: { title: string; children: ReactN
     </section>
   );
 }
+
+export function HelpSearch({
+  label,
+  words,
+  onType,
+  onSearch,
+  maxLength,
+  note,
+  testId,
+}: {
+  label: string;
+  words: string;
+  onType: (words: string) => void;
+  onSearch: () => void;
+  maxLength: number;
+  note?: ReactNode;
+  testId?: string;
+}) {
+  return (
+    <form
+      className="app-helphead__search"
+      role="search"
+      data-testid={testId}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSearch();
+      }}
+    >
+      <Icon name="search" small />
+      <input
+        aria-label={label}
+        placeholder={label}
+        maxLength={maxLength}
+        autoComplete="off"
+        enterKeyHint="search"
+        value={words}
+        onChange={(event) => onType(event.target.value)}
+      />
+      {note !== undefined && <span className="app-label app-t2">{note}</span>}
+    </form>
+  );
+}

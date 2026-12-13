@@ -93,7 +93,7 @@
   letter-spacing: 0;
 }
 .app-hero__cur {
-  font-size: var(--app-cents);
+  font-size: var(--app-t-head);
   font-weight: var(--app-w-label);
   color: var(--app-text-2);
   letter-spacing: 0;
@@ -243,13 +243,13 @@
   border-radius: var(--app-r-field);
   color: var(--app-text-3);
   font-size: var(--app-t-label);
-  box-shadow: var(--app-hair-inset);
+  box-shadow: var(--app-hair-inset-edge);
   cursor: text;
   text-align: start;
   transition: box-shadow var(--app-m-quick) var(--app-ease);
 }
 .app-search:hover {
-  box-shadow: var(--app-hair-inset-2);
+  box-shadow: var(--app-hair-inset-control-on);
 }
 .app-search kbd {
   margin-inline-start: auto;
@@ -356,7 +356,7 @@
   gap: var(--app-sp-3);
   inline-size: 100%;
   min-block-size: var(--app-row-2);
-  padding: 0 var(--app-pad);
+  padding: var(--app-sp-2) var(--app-pad);
   border: 0;
   background: transparent;
   text-align: start;
@@ -563,11 +563,11 @@
   background: var(--app-row-hover);
 }
 /* under a sheet, the sheet's key is the screen's one lime key */
-.app-shell--sheet-open .app-key--lime:not(.app-sheet .app-key--lime) {
+:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-key--lime:not(.app-sheet .app-key--lime) {
   background: var(--app-e2);
   color: var(--app-text-1);
 }
-.app-shell--sheet-open .app-tabbar {
+:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-tabbar {
   display: none;
 }
 
@@ -614,12 +614,14 @@
   block-size: var(--app-chip-h);
   min-inline-size: 40px;
   padding: 0 var(--app-sp-2);
+  text-align: center;
   border: 0;
   border-radius: var(--app-r-chip);
   background: transparent;
   cursor: pointer;
   position: relative;
   z-index: 1;
+  text-align: center;
   font-size: var(--app-t-label);
   font-weight: var(--app-w-body);
   color: var(--app-text-2);
@@ -692,9 +694,24 @@
 .app-act--lime:hover .app-act__disc {
   background: var(--app-key-hover);
 }
-.app-shell--sheet-open .app-act--lime .app-act__disc {
+:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-act--lime .app-act__disc {
   background: var(--app-e2);
   color: var(--app-text-1);
+}
+
+/* ── a press as large as the box it names: the words are the key, the whole positioned box around them takes the tap ── */
+.app-areakey {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.app-areakey::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: var(--app-r-chip);
 }
 
 /* ── figures strip ── */
@@ -802,10 +819,14 @@
   stop-color: var(--app-gain);
 }
 .app-chart__endpoint {
-  fill: var(--app-down);
+  fill: none;
+  stroke: var(--app-down);
+  stroke-width: 7;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
 .app-chart--gain .app-chart__endpoint {
-  fill: var(--app-gain);
+  stroke: var(--app-gain);
 }
 .app-chart--quiet .app-chart__line {
   stroke: var(--app-line-2);
@@ -814,7 +835,7 @@
   stop-color: var(--app-line-2);
 }
 .app-chart--quiet .app-chart__endpoint {
-  fill: var(--app-line-2);
+  stroke: var(--app-line-2);
 }
 .app-chart__base {
   stroke: var(--app-line-2);
@@ -822,6 +843,26 @@
   stroke-dasharray: 1 5;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
+}
+.app-chart__grid {
+  stroke: var(--app-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+/* the round values beside the chart, each on its own grid line */
+.app-chart__side {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(var(--app-pad) - var(--app-chart-gutter));
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+  pointer-events: none;
+}
+.app-chart__side > span {
+  position: absolute;
+  inset-inline-end: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
 }
 .app-chart__x {
   stroke: var(--app-text-3);
@@ -914,6 +955,13 @@
   background: var(--app-metal);
   box-shadow: var(--app-e1-depth);
 }
+.app-metal--press {
+  inline-size: 100%;
+  border: 0;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+}
 .app-metal__engrave {
   position: absolute;
   z-index: -1;
@@ -963,9 +1011,13 @@
 }
 
 /* ── sheets: Move money, and its receipt ── */
+html[data-app-sheet='open'] {
+  overflow: hidden;
+}
 .app-veil {
   position: fixed;
-  inset: 0;
+  /* past the window's end too, so a picture of the whole page is dimmed all the way down */
+  inset: 0 0 -1000vh;
   z-index: 40;
   background: var(--app-veil);
   backdrop-filter: blur(2px);
@@ -1043,6 +1095,7 @@
 }
 .app-seg button {
   block-size: var(--app-seg-h);
+  text-align: center;
   padding: 0 var(--app-sp-1);
   text-align: center;
   white-space: nowrap;
@@ -1060,6 +1113,15 @@
 }
 .app-seg button:hover {
   color: var(--app-text-1);
+}
+/* longer words take a second line, never the next tab's room */
+.app-veil + .app-sheet > .app-seg button {
+  block-size: auto;
+  min-block-size: var(--app-seg-h);
+  padding-inline: 0;
+  line-height: var(--app-lh-label);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .app-seg button[aria-selected='true'] {
   background: var(--app-e2);
@@ -1087,8 +1149,22 @@
   color: var(--app-text-2);
   letter-spacing: 0;
 }
+.app-entry__caret {
+  align-self: center;
+  inline-size: 2px;
+  block-size: var(--app-caret-h);
+  margin-inline-start: calc(var(--app-sp-1) * -1.5);
+  background: var(--app-text-1);
+  animation: app-caret var(--app-m-caret) steps(1) infinite;
+}
+@keyframes app-caret {
+  50% {
+    opacity: 0;
+  }
+}
 .app-entry__note {
   font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
   color: var(--app-text-2);
 }
 .app-chips--quick {
@@ -1107,7 +1183,20 @@
   box-shadow: var(--app-e-sunk);
   overflow: hidden;
 }
-.app-box .app-rows + .app-lines {
+.app-lines .app-iconkey {
+  inline-size: calc(var(--app-row-receipt) - var(--app-sp-3));
+  block-size: calc(var(--app-row-receipt) - var(--app-sp-3));
+}
+.app-route .app-row__note {
+  color: var(--app-text-2);
+}
+.app-route .app-row__lead {
+  box-shadow: none;
+}
+.app-route .app-row__chev {
+  display: grid;
+}
+.app-box .app-route + .app-lines {
   border-block-start: var(--app-hairline) solid var(--app-line);
 }
 .app-route .app-row__main {
@@ -1146,6 +1235,7 @@
 }
 .app-pad button {
   block-size: var(--app-row-1);
+  text-align: center;
   border: 0;
   border-radius: var(--app-r-tile);
   background: transparent;
@@ -1170,6 +1260,18 @@
   gap: var(--app-sp-2);
   padding: var(--app-sp-4) 0 var(--app-sp-2);
   text-align: center;
+}
+.app-receipt .app-title {
+  margin-block-start: var(--app-sp-2);
+}
+.app-receipt__mark .app-ic {
+  inline-size: calc(var(--app-done-mark) / 2);
+  block-size: calc(var(--app-done-mark) / 2);
+  stroke-width: 2;
+}
+.app-receipt ~ .app-door {
+  justify-self: center;
+  margin-block-start: 0;
 }
 .app-receipt__mark {
   inline-size: var(--app-done-mark);
@@ -1251,6 +1353,15 @@
 .app-topbar-p:has(.app-topbar__link) {
   flex-wrap: wrap;
   gap: var(--app-sp-1);
+}
+/* a visitor's bar has no room for the page's title beside its keys, so the title takes the row under them */
+.app-topbar-p:has(.app-topbar__link):has(.app-title) {
+  padding-block-start: var(--app-sp-2);
+}
+.app-topbar-p:has(.app-topbar__link) .app-title {
+  order: 1;
+  flex-basis: 100%;
+  padding-block-end: var(--app-sp-2);
 }
 .app-topbar-p .app-topbar__link {
   flex: none;
@@ -1350,11 +1461,11 @@
   }
   /* on a laptop the bar's Trade key is the screen's one lime key, so page actions go grey */
   .app-main .app-act--lime .app-act__disc,
-  .app-main .app-key--lime {
+  .app-main .app-key--lime:not(.app-sheet .app-key--lime) {
     background: var(--app-e2);
     color: var(--app-text-1);
   }
-  .app-main .app-key--lime:hover {
+  .app-main .app-key--lime:not(.app-sheet .app-key--lime):hover {
     background: var(--app-raised-hover);
   }
   .app-sheet {
@@ -1373,6 +1484,9 @@
   }
   .app-sheet__grab {
     display: none;
+  }
+  .app-sheet__head {
+    padding-block-start: var(--app-sp-2);
   }
   .app-pad {
     display: none;

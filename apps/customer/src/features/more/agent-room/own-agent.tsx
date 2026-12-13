@@ -139,6 +139,7 @@ const shortAddress = (address: string) => (address.length > 12 ? `${address.slic
 const text = (params: RefusalParams, key: string) => (params[key] === undefined ? '' : String(params[key]));
 
 function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
+  if (params.method === 'partner') return partnerFundsWords(t, code, params);
   if (params.method !== 'wallet' || typeof params.address !== 'string') return null;
   const address = shortAddress(params.address);
   if (code === 'agents.funds_insufficient') {
@@ -161,6 +162,21 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
     return t('fundsWalletUnread', { address, why: t(why) });
   }
   return null;
+}
+
+function partnerFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
+  if (code !== 'agents.funds_insufficient' || params.available === undefined) return null;
+  const asOf = text(params, 'asOf');
+  const at = new Date(asOf);
+  const words = {
+    label: text(params, 'label') || t('fundsPartnerUnnamed'),
+    available: text(params, 'available'),
+    asset: text(params, 'asset'),
+    worstCase: text(params, 'worstCase'),
+  };
+  return asOf
+    ? t('fundsPartnerInsufficient', { ...words, asOf: Number.isNaN(at.getTime()) ? asOf : localeDateTime(at) })
+    : t('fundsPartnerInsufficientUndated', words);
 }
 
 export function Refusal({
@@ -198,14 +214,16 @@ export function Refusal({
               ? t(key)
               : t('code_other');
   const named =
-    wallet !== null
-      ? {
-          title: String(params.address),
-          'data-wallet': String(params.address),
-          ...(params.block === undefined ? {} : { 'data-block': String(params.block), 'data-as-of': String(params.asOf ?? '') }),
-          ...(params.reason === undefined ? {} : { 'data-reason': String(params.reason) }),
-        }
-      : {};
+    wallet !== null && params.method === 'partner'
+      ? { 'data-method': 'partner', ...(params.asOf === undefined ? {} : { 'data-as-of': String(params.asOf) }) }
+      : wallet !== null
+        ? {
+            title: String(params.address),
+            'data-wallet': String(params.address),
+            ...(params.block === undefined ? {} : { 'data-block': String(params.block), 'data-as-of': String(params.asOf ?? '') }),
+            ...(params.reason === undefined ? {} : { 'data-reason': String(params.reason) }),
+          }
+        : {};
   return inline ? (
     <span {...named}>
       {words} <code lang="zxx">{code}</code>
@@ -432,20 +450,20 @@ function fieldsOf(fields: Readonly<Record<string, string>>): string {
     .join('; ');
 }
 
-function ProtectionCheck({ agent }: { agent: OwnAgent }) {
+export function ProtectionCheck({ agent }: { agent: OwnAgent }) {
   const { t } = agentBuilderCopy.useCopy();
   return (
     <Panel title={t('checkTitle')} role="region" aria-label={t('checkTitle')}>
       {agent.findings.length ? (
         <ul>
           {agent.findings.map((finding) => (
-            <li key={finding.code}>
+            <li key={finding.code} data-code={finding.code}>
               {finding.code === 'agents.spend.cap_unset'
                 ? t('finding_cap')
                 : finding.code === 'agents.own.name_unset'
                   ? t('finding_name')
                   : t('code_other')}{' '}
-              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')} <code lang="zxx">{finding.code}</code>
+              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')}
             </li>
           ))}
         </ul>
@@ -478,10 +496,10 @@ const PAGES = [
 ] as const;
 type Page = (typeof PAGES)[number];
 
-export function OwnAgentPage({ id }: { id: string }) {
+export function OwnAgentPage({ id, initial = 'Build' }: { id: string; initial?: Page }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
-  const [page, setPage] = useState<Page>('Build');
+  const [page, setPage] = useState<Page>(initial);
   const [focusRun, setFocusRun] = useState<string | null>(null);
   const session = useState<string | null>(null);
   const [usageRuns, setUsageRuns] = useState(0);

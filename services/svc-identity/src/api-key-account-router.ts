@@ -82,11 +82,50 @@ function toAccountTrpc(err: unknown): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
 }
 
+const inlineSchema1 = z.object({ keyId: z.string().guid(), accountId: z.string().guid() });
+const inlineSchema2 = z.object({ id: z.string().guid(), accountId: z.string().guid() });
+const inlineSchema3 = z.object({
+  name: z.string().min(1).max(64),
+  scopes: z.array(z.string()).min(1),
+  accountId: z.string().guid(),
+  factorProof: optionalFactorProof,
+  domainWhitelist: z.array(z.string()).optional(),
+  mode: z.enum(['live', 'sandbox']).optional(),
+});
+const inlineSchema4 = z.object({
+  id: z.string(),
+  key: z.string(),
+  prefix: z.string(),
+  mode: z.enum(['live', 'sandbox']),
+  accountId: z.string(),
+});
+const inlineSchema5 = z.object({ keyId: z.string().guid(), accountId: z.string().guid() });
+const inlineSchema6 = z.object({ id: z.string().guid(), accountId: z.string().guid() });
+const inlineSchema7 = z.object({
+  key: z.string().min(8).max(200),
+  accountId: z.string().guid(),
+  request: requestSignWireSchema.optional(),
+});
+const inlineSchema8 = z.object({
+  accessToken: z.string(),
+  expiresAt: z.string(),
+  userId: z.string().guid(),
+  keyId: z.string().guid(),
+  scopes: z.array(z.string()),
+  mode: z.enum(['live', 'sandbox']),
+  accountId: z.string().guid(),
+  requireSignature: z.boolean().optional(),
+  requireNonEmptyIpAllowlist: z.boolean().optional(),
+  ipAllowlist: z.array(z.string()).optional(),
+  rateLimit: keyRateLimitSchema.nullable().optional(),
+  apiVersionDefault: z.string().nullable().optional(),
+});
+
 export function createApiKeyAccountRouter(sql: Sql, minter: AccountExchanger, gate: ApiKeyFactorGate, portfolioKeyCap: number | null) {
   return router({
     bindApiKeyAccount: scopedProcedure('identity:write')
-      .input(z.object({ keyId: z.string().guid(), accountId: z.string().guid() }))
-      .output(z.object({ id: z.string().guid(), accountId: z.string().guid() }))
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
@@ -104,25 +143,8 @@ export function createApiKeyAccountRouter(sql: Sql, minter: AccountExchanger, ga
         }
       }),
     mintApiKeyBoundToAccount: scopedProcedure('identity:write')
-      .input(
-        z.object({
-          name: z.string().min(1).max(64),
-          scopes: z.array(z.string()).min(1),
-          accountId: z.string().guid(),
-          factorProof: optionalFactorProof,
-          domainWhitelist: z.array(z.string()).optional(),
-          mode: z.enum(['live', 'sandbox']).optional(),
-        }),
-      )
-      .output(
-        z.object({
-          id: z.string(),
-          key: z.string(),
-          prefix: z.string(),
-          mode: z.enum(['live', 'sandbox']),
-          accountId: z.string(),
-        }),
-      )
+      .input(inlineSchema3)
+      .output(inlineSchema4)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
@@ -145,8 +167,8 @@ export function createApiKeyAccountRouter(sql: Sql, minter: AccountExchanger, ga
         }
       }),
     assertApiKeyAccount: scopedProcedure('identity:write')
-      .input(z.object({ keyId: z.string().guid(), accountId: z.string().guid() }))
-      .output(z.object({ id: z.string().guid(), accountId: z.string().guid() }))
+      .input(inlineSchema5)
+      .output(inlineSchema6)
       .mutation(async ({ ctx, input }) => {
         try {
           return await assertApiKeyAccount(sql, ctx.principal.userId, input.keyId, input.accountId);
@@ -155,29 +177,8 @@ export function createApiKeyAccountRouter(sql: Sql, minter: AccountExchanger, ga
         }
       }),
     exchangeApiKeyForAccount: publicProcedure
-      .input(
-        z.object({
-          key: z.string().min(8).max(200),
-          accountId: z.string().guid(),
-          request: requestSignWireSchema.optional(),
-        }),
-      )
-      .output(
-        z.object({
-          accessToken: z.string(),
-          expiresAt: z.string(),
-          userId: z.string().guid(),
-          keyId: z.string().guid(),
-          scopes: z.array(z.string()),
-          mode: z.enum(['live', 'sandbox']),
-          accountId: z.string().guid(),
-          requireSignature: z.boolean().optional(),
-          requireNonEmptyIpAllowlist: z.boolean().optional(),
-          ipAllowlist: z.array(z.string()).optional(),
-          rateLimit: keyRateLimitSchema.nullable().optional(),
-          apiVersionDefault: z.string().nullable().optional(),
-        }),
-      )
+      .input(inlineSchema7)
+      .output(inlineSchema8)
       .mutation(async ({ input, ctx }) => {
         try {
           assertEdgeSignedRequest(ctx.service, input.request);

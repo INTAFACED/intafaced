@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 import {
   dexAuthChallengeInputSchema,
   dexAuthChallengeOutputSchema,
@@ -13,7 +13,7 @@ import {
 } from './protocol-dex-orders.js';
 
 const JURISDICTION = { caller: 'jurisdiction', module: 'dex', plane: 'protocol' } as const;
-const base = { service: 'svc-dex', module: 'dex', transport: 'trpc' } as const;
+const base = { service: 'svc-dex', module: 'dex', transport: 'trpc', refusals: {} } as const;
 
 const STATUS = {
   'dex.quote.no_venue_configured': 'SERVICE_UNAVAILABLE',
@@ -81,10 +81,7 @@ export const DEX_HEALTH = defineProcedure({
   kind: 'query',
   path: 'health',
   access: { caller: 'public' },
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.object({ ok: z.literal(true), service: z.literal('svc-dex'), ...dexDoorHonestySchema.shape }),
-  samples: [{ verdict: 'accept' }],
 });
 export type DexHealth = z.output<typeof DEX_HEALTH.output>;
 
@@ -276,7 +273,6 @@ export const DEX_ORDERS_COUNT = defineProcedure({
   kind: 'mutation',
   path: 'orders.count',
   access: JURISDICTION,
-  refusals: refuse(),
   input: dexOrdersCountInputSchema,
   output: dexOrdersCountOutputSchema,
   samples: [

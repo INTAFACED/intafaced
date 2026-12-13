@@ -27,7 +27,7 @@ function Term({ label, rule, open, onOpen }: { label: string; rule: string; open
       <dt>
         {label}
         <Key
-          variant="quiet"
+          variant="info"
           data-testid="coin-term"
           aria-label={t('About {label}', { label })}
           aria-expanded={open}
@@ -108,7 +108,7 @@ export function CoinDetails({
             ))}
           </div>
         ) : null}
-        <dl className="app-lines">
+        <dl className="app-lines app-lines--tips">
           <Stat testId="stat-balance" label={t('Your balance')} rule={t('Your balance rule')}>
             {portfolio.status === 'loading' || held === 'unknown' ? (
               UNKNOWN

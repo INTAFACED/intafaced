@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-call-schemas.js';
 import { stepUpApprovalField } from './bank-cards-procedures.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_TRANSFERS_SCHEDULE = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const BANK_TRANSFERS_SCHEDULE = defineProcedure({
   kind: 'mutation',
   path: 'transfers.schedule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     fromSpaceId: z.string().guid(),
     toSpaceId: z.string().guid(),
@@ -45,7 +44,6 @@ export const BANK_TRANSFERS_UPDATE_SCHEDULE = defineProcedure({
   kind: 'mutation',
   path: 'transfers.updateSchedule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       scheduleId: z.string().guid(),
@@ -71,13 +69,14 @@ export const BANK_TRANSFERS_UPDATE_SCHEDULE = defineProcedure({
   ],
 });
 
+const inlineSchema1 = z.object({ ledgerTxId: z.string().nullable(), partnerMove: z.unknown().optional() });
+
 export const BANK_TRANSFERS_CREATE = defineProcedure({
   ...base,
   name: 'bank.transfers.create',
   kind: 'mutation',
   path: 'transfers.create',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     transferId: z.string().min(8).max(64),
     fromSpaceId: z.string().guid(),
@@ -110,7 +109,7 @@ export const BANK_TRANSFERS_CREATE = defineProcedure({
     oneBook: {
       says: 'exactly one book made the move: a ledger transaction, or the partner bank move, never neither or both',
       holds: (reply) => {
-        const read = z.object({ ledgerTxId: z.string().nullable(), partnerMove: z.unknown().optional() }).safeParse(reply);
+        const read = inlineSchema1.safeParse(reply);
         return read.success && (read.data.ledgerTxId === null) === (read.data.partnerMove != null);
       },
     },
@@ -146,7 +145,6 @@ export const BANK_TRANSFERS_SCHEDULE_TO_USER = defineProcedure({
   kind: 'mutation',
   path: 'transfers.scheduleToUser',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     fromSpaceId: z.string().guid(),
     toUserId: z.string().min(1).max(64),

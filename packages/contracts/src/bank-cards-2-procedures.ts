@@ -4,7 +4,7 @@ import { amountString, cardOutput, shippingAddressInput } from './bank-call-sche
 import { stepUpApprovalField } from './bank-cards-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_CARDS_ISSUE = defineProcedure({
   ...base,
@@ -12,7 +12,6 @@ export const BANK_CARDS_ISSUE = defineProcedure({
   kind: 'mutation',
   path: 'cards.issue',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     assetId: assetIdSchema.min(1).max(16),
@@ -36,7 +35,6 @@ export const BANK_CARDS_SET_LIMITS = defineProcedure({
   kind: 'mutation',
   path: 'cards.setLimits',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     commandId: z.string().guid(),
@@ -66,7 +64,6 @@ export const BANK_CARDS_SET_CHANNELS = defineProcedure({
   kind: 'mutation',
   path: 'cards.setChannels',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     commandId: z.string().guid(),

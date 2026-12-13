@@ -8,24 +8,23 @@ import type { SecurityStepUp } from './auth/security-step-up.js';
 import { unenrollOneOfTwo } from './auth/unenroll-one-of-two.js';
 import { signinMethodTrpc } from './signin-methods-router.js';
 
+const inlineSchema1 = z.object({
+  credentialId: z.string().min(1),
+  clientRequestId: z.string().min(1).max(128).optional(),
+  stepUpApprovalId: z.string().min(1).max(128).nullish(),
+});
+const inlineSchema2 = z.object({
+  credentialId: z.string(),
+  remaining: z.number().int(),
+  sessionsRevoked: z.number().int(),
+  keysRevoked: z.number().int(),
+});
+
 export function createUnenrollPasskeyRouter(sql: Sql, stepUp?: SecurityStepUp) {
   return router({
     unenrollPasskey: scopedProcedure('identity:write')
-      .input(
-        z.object({
-          credentialId: z.string().min(1),
-          clientRequestId: z.string().min(1).max(128).optional(),
-          stepUpApprovalId: z.string().min(1).max(128).nullish(),
-        }),
-      )
-      .output(
-        z.object({
-          credentialId: z.string(),
-          remaining: z.number().int(),
-          sessionsRevoked: z.number().int(),
-          keysRevoked: z.number().int(),
-        }),
-      )
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         try {
           await gateRemoveFactor({

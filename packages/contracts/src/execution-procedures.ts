@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT, type Refusals } from './procedure.js';
+import { defineProcedure, type Refusals } from './procedure.js';
 
 const base = { service: 'svc-execution', module: 'execution', transport: 'trpc' } as const;
 
@@ -12,7 +12,6 @@ export const EXECUTION_SPINE = defineProcedure({
   path: 'execution.spine',
   access: { caller: 'scope', scope: 'admin:read', module: 'execution' },
   refusals: NONE,
-  input: NO_INPUT,
   output: z.object({
     doors: z.array(
       z.object({ id: z.string(), module: z.string(), kind: z.string(), inventsQuotes: z.literal(false), callerSubmit: z.boolean() }),
@@ -21,5 +20,4 @@ export const EXECUTION_SPINE = defineProcedure({
     externalOnly: z.boolean(),
     houseInternalRefuse: z.boolean(),
   }),
-  samples: [{ verdict: 'accept' }],
 });

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Fail, Fields, FileField, Key, Sheet, Skel, TextAreaField } from '@intafaced/ui/app';
 import { useDataEnv, useSource } from '../../data/hooks';
 import { refusalCopy } from '../../data';
@@ -19,7 +19,7 @@ import {
 const SOURCE_KEY = 'vip-applications';
 const FORM_ID = 'vip-apply-form';
 
-export function VipApply({ onClose }: { onClose: () => void }) {
+export function VipApply({ onClose, details }: { onClose: () => void; details?: ReactNode }) {
   const env = useDataEnv();
   const source = useMemo(
     () =>
@@ -33,6 +33,7 @@ export function VipApply({ onClose }: { onClose: () => void }) {
     <VipApplyView
       load={load}
       onClose={onClose}
+      details={details}
       send={async (file, note, after) => {
         const result = await sendVipApplication(
           env.api,
@@ -84,7 +85,17 @@ function refusedLine(copy: Copy, result: Extract<Sent, { ok: false }>, file: Fil
   }
 }
 
-function VipApplyView({ load, send, onClose }: { load: Loadable<VipApplications>; send: Send; onClose: () => void }) {
+function VipApplyView({
+  load,
+  send,
+  onClose,
+  details,
+}: {
+  load: Loadable<VipApplications>;
+  send: Send;
+  onClose: () => void;
+  details?: ReactNode;
+}) {
   const copy = feeTierCopy.useCopy();
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState('');
@@ -252,6 +263,7 @@ function VipApplyView({ load, send, onClose }: { load: Loadable<VipApplications>
             )}
           </>
         ) : null}
+        {details}
       </Sheet>
     </div>
   );

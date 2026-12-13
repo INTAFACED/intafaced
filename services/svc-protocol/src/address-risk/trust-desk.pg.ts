@@ -166,6 +166,8 @@ const toBlocked = (r: z.infer<typeof BlockedRow>): ProtocolBlockedToken => ({
   addedAt: iso(r.added_at),
 });
 
+const inlineSchema1 = z.object({ token: z.string() }).array();
+
 export class PostgresTrustDeskStore implements TrustDeskStore {
   constructor(private readonly sql: Sql) {}
 
@@ -397,14 +399,11 @@ export class PostgresTrustDeskStore implements TrustDeskStore {
 
   async blockedAmong(chainId: number, tokens: readonly string[]): Promise<string[]> {
     if (tokens.length === 0) return [];
-    const rows = z
-      .object({ token: z.string() })
-      .array()
-      .parse(
-        await this.sql`
+    const rows = inlineSchema1.parse(
+      await this.sql`
           SELECT token FROM protocol.token_blocklist WHERE chain_id = ${chainId} AND token = ANY(${this.sql.array([...tokens])}::text[])
           ORDER BY token`,
-      );
+    );
     return rows.map((r) => r.token);
   }
 }

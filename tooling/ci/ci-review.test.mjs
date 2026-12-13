@@ -16,8 +16,12 @@ import {
 } from './review-marker.mjs';
 import {
   buildPrompt,
+  composeBrief,
   readAnswer,
+  relevantOwnerDecisions,
+  reviewTier,
   eventPull,
+  reviewPull,
   indexHead,
   summarizeGenerated,
   groupedChanges,
@@ -1091,6 +1095,30 @@ test('a fork pull request is no in-repo review', () => {
   assert.equal(eventPull({ pull_request: { head: { sha: 'x' } } }, 'INTAFACED/intafaced'), null);
 });
 
+// Catches: the review diffing against the event's base sha, which GitHub leaves stale after a merge of main (1188 files
+// for a 191-file change), and failing the head as unreviewable; the compare API answers either base without error.
+test("#15497: the review reads its diff against the base branch as it is now, never only the event's possibly stale base sha", async () => {
+  const TIP = 'c'.repeat(40);
+  const event = {
+    pull_request: {
+      number: 7,
+      head: { sha: HEAD, ref: 'b', repo: { full_name: 'INTAFACED/intafaced' } },
+      base: { sha: OLDER, ref: 'main' },
+    },
+  };
+  const asked = [];
+  const get = async (path, accept) => (asked.push([path, accept]), { status: 200, text: `${TIP}\n` });
+  const pull = await reviewPull(event, 'INTAFACED/intafaced', get);
+  assert.equal(pull.base, TIP);
+  assert.equal(pull.head, HEAD);
+  assert.deepEqual(asked, [['/repos/INTAFACED/intafaced/commits/main', 'application/vnd.github.sha']]);
+  await assert.rejects(
+    reviewPull(event, 'INTAFACED/intafaced', async () => ({ status: 404, text: '' })),
+    /main.*HTTP 404/,
+  );
+  assert.equal(await reviewPull({ pull_request: { head: { sha: 'x' } } }, 'INTAFACED/intafaced', get), null);
+});
+
 test('the generated map reaches the reviewer as every entry it adds, removes or changes; everything else stays whole (#7624: 648976 bytes)', () => {
   const MAP = 'tooling/ci/journey-reach-map.json';
   const files = (ix) => Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [`apps/customer/src/f${i}.tsx`, ix]));
@@ -1279,7 +1307,11 @@ test('a review-only call with images: input.jsonl carries prompt.txt whole, and 
   const { dir, said } = await inputs(images);
   assert.match(said, /1 image\(s\) attached$/);
   const prompt = fs.readFileSync(path.join(dir, 'prompt.txt'), 'utf8');
-  assert.equal(prompt, buildPrompt({ brief: briefs.reviewBrief, diff: docs, pr: 7, head: HEAD }), 'prompt.txt as before');
+  assert.equal(
+    prompt,
+    buildPrompt({ brief: composeBrief(briefs.reviewBrief, docs), diff: docs, pr: 7, head: HEAD }),
+    'prompt.txt as before',
+  );
   const content = JSON.parse(fs.readFileSync(path.join(dir, 'input.jsonl'), 'utf8')).message.content;
   assert.equal(content[0].text, prompt);
   assert.equal(content[2].source.data, images[0].data);
@@ -1392,8 +1424,22 @@ function reviewerCallFaults(wf) {
     const hit = banned.exec(call);
     if (hit) faults.push(`${at} names ${hit[0]}`);
     const caps = /--max-turns (\d+) --max-budget-usd (\d+)\b/.exec(call);
-    if (!caps) faults.push(`${at} has no --max-turns N --max-budget-usd N`);
-    else if (Number(caps[1]) > 40 || Number(caps[2]) > 15) faults.push(`${at} caps at ${caps[1]} turns and $${caps[2]}, above 40 and $15`);
+    const varCaps = /--max-turns "\$REVIEW_MAX_TURNS" --max-budget-usd "\$REVIEW_MAX_BUDGET"(?=\s|$)/.test(call);
+    if (caps) {
+      if (Number(caps[1]) > 40 || Number(caps[2]) > 15) faults.push(`${at} caps at ${caps[1]} turns and $${caps[2]}, above 40 and $15`);
+    } else if (varCaps && !reader) {
+      const maxTurns = /\[ "\$REVIEW_MAX_TURNS" -ge 1 \] && \[ "\$REVIEW_MAX_TURNS" -le (\d+) \]/.exec(wf);
+      const maxBudget = /\[ "\$REVIEW_MAX_BUDGET" -ge 1 \] && \[ "\$REVIEW_MAX_BUDGET" -le (\d+) \]/.exec(wf);
+      const tierMap =
+        /case "\$REVIEW_TIER" in\n\s+deep\) REVIEW_MODEL=\S+ ;;\n\s+ui-room\) REVIEW_MODEL=\S+ ;;\n\s+docs-only\|test-signal\|standard\) REVIEW_MODEL=\S+ ;;\n\s+\*\).*exit 1/.test(
+          wf,
+        );
+      if (!maxTurns || Number(maxTurns[1]) > 40) faults.push(`${at} REVIEW_MAX_TURNS not clamped <= 40`);
+      if (!maxBudget || Number(maxBudget[1]) > 15) faults.push(`${at} REVIEW_MAX_BUDGET not clamped <= 15`);
+      if (!tierMap) faults.push(`${at} REVIEW_TIER not mapped to pinned models`);
+    } else {
+      faults.push(`${at} has no --max-turns N --max-budget-usd N`);
+    }
   });
   return faults;
 }
@@ -1409,6 +1455,35 @@ test('every reviewer call reads only the default branch checkout, with Read, Gre
       /- uses: actions\/checkout@[^\n]*\n {8}with:\n {10}ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n {10}persist-credentials: false\n/g,
     )?.length,
     checkouts,
+  );
+  assert.equal(reviewTier({ files: ['.github/workflows/ci.yml'] }).name, 'deep');
+  assert.equal(reviewTier({ files: ['services/svc-ledger/src/x.ts'] }).name, 'deep');
+  assert.equal(reviewTier({ files: ['packages/ledger-client/src/x.ts'] }).name, 'deep');
+  assert.equal(reviewTier({ files: ['crates/svc-dex/src/lib.rs'] }).name, 'deep');
+  assert.equal(reviewTier({ files: ['apps/customer/tests/real-app/x.pw.mjs'], hasTests: true }).name, 'deep');
+  assert.equal(reviewTier({ files: ['apps/customer/tests/real-app/x.pw.mjs'] }).name, 'deep');
+  assert.equal(reviewTier({ files: [] }).name, 'deep');
+  assert.equal(reviewTier({ files: ['apps/customer/src/features/home/Home.tsx'] }).name, 'ui-room');
+  assert.equal(reviewTier({ files: ['services/svc-ws/src/hub.test.ts'] }).name, 'test-signal');
+  assert.equal(reviewTier({ files: ['apps/customer/render-record/home.html'] }).name, 'skip');
+  assert.equal(reviewTier({ files: ['docs/architecture.md'] }).name, 'docs-only');
+  assert.equal(reviewTier({ files: ['services/svc-ws/src/hub.ts'] }).name, 'standard');
+  assert.equal(
+    reviewTier({
+      files: ['services/svc-ws/src/hub.test.ts'],
+      diff: 'diff --git a/services/svc-ws/src/hub.test.ts b/services/svc-ws/src/hub.test.ts\ndeleted file mode 100644\n',
+    }).name,
+    'deep',
+  );
+  assert.equal(relevantOwnerDecisions('diff --git a/services/svc-ws/src/hub.ts b/services/svc-ws/src/hub.ts\n+const x = 1;\n').length, 0);
+  assert.ok(
+    relevantOwnerDecisions('diff --git a/services/svc-bank/src/cards.ts b/services/svc-bank/src/cards.ts\n+admin:read\n').length >= 1,
+  );
+  assert.ok(
+    composeBrief(
+      'BRIEF\n<!-- RELEVANT_OWNER_DECISIONS -->\n',
+      'diff --git a/tooling/ci/ci-review/REVIEW.md b/tooling/ci/ci-review/REVIEW.md\n',
+    ).includes('2026-11-09'),
   );
 });
 
@@ -1442,8 +1517,9 @@ test('the reviewer-call check fails on each planted fault', async () => {
     'an allow rule': once('--append-system-prompt "$reads"', '--allowedTools "Bash(*)" --append-system-prompt "$reads"'),
     'inline settings': once('--append-system-prompt "$reads"', `--settings '{}' --append-system-prompt "$reads"`),
     'settings sources back': once(`--setting-sources "" --strict`, `--setting-sources "user,project" --strict`),
-    'no turn cap': once('--max-turns 40 --max-budget-usd 15', '--max-budget-usd 15'),
-    'a raised cap': once('--max-turns 40', '--max-turns 400'),
+    'no turn cap': once('--max-turns "$REVIEW_MAX_TURNS" --max-budget-usd "$REVIEW_MAX_BUDGET"', '--max-budget-usd "$REVIEW_MAX_BUDGET"'),
+    'a raised cap': wf.replace('-le 40 ]', '-le 400 ]'),
+    'unpinned tier': wf.replace('*) echo "::error::disallowed review tier: $REVIEW_TIER"; exit 1 ;;', '*) REVIEW_MODEL=any ;;'),
     'a call through npx': once(
       'node "$GITHUB_WORKSPACE/tooling/ci/ci-review.mjs" read "$dir"\n',
       'node "$GITHUB_WORKSPACE/tooling/ci/ci-review.mjs" read "$dir"\n          npx --yes some-cli -p "hi"\n',

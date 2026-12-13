@@ -20,6 +20,7 @@ import {
   renderMerchantEmail,
   type MerchantPayEvent,
 } from './merchant-email.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const USER = 'merchant-user-1';
 const OTHER = 'merchant-user-2';
@@ -52,7 +53,7 @@ const dispute = (over: Partial<Extract<MerchantPayEvent, { name: 'dispute_due' }
   eventId: 'evt-dispute-1',
   recipientUserId: USER,
   disputeId: 'dsp-1',
-  responseDueAt: new Date(Date.now() + 86_400_000).toISOString(),
+  responseDueAt: new Date(TEST_NOW_MS + 86_400_000).toISOString(),
   ...over,
 });
 
@@ -61,7 +62,7 @@ const invite = (over: Partial<Extract<MerchantPayEvent, { name: 'invited' }>> = 
   eventId: 'evt-invite-1',
   recipientUserId: USER,
   role: 'finance',
-  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  expiresAt: new Date(TEST_NOW_MS + 86_400_000).toISOString(),
   inviteOpen: true,
   ...over,
 });
@@ -115,9 +116,9 @@ async function confirm(targets: MemoryTargetStore, userId: string, address = CON
     address,
     locale: 'en',
     verifyTokenHash: 'x'.repeat(64),
-    verifyExpiresAt: new Date(Date.now() + 60_000),
+    verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
   });
-  await targets.markVerified(userId, 'email', 'x'.repeat(64), new Date());
+  await targets.markVerified(userId, 'email', 'x'.repeat(64), new Date(TEST_NOW_MS));
 }
 
 async function registerUnconfirmed(targets: MemoryTargetStore, userId: string): Promise<void> {
@@ -127,7 +128,7 @@ async function registerUnconfirmed(targets: MemoryTargetStore, userId: string): 
     address: CONFIRMED,
     locale: 'en',
     verifyTokenHash: 'y'.repeat(64),
-    verifyExpiresAt: new Date(Date.now() + 60_000),
+    verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
   });
 }
 

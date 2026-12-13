@@ -3,12 +3,13 @@ import { z } from 'zod';
 export const SUPPORT_CONTACT_ERROR_CODES = ['support.contact_setting_invalid', 'support.contact_revision_stale'] as const;
 export type SupportContactErrorCode = (typeof SUPPORT_CONTACT_ERROR_CODES)[number];
 
-export const SUPPORT_CONTACT_SETTINGS = ['email', 'phone', 'chatHours'] as const;
+export const SUPPORT_CONTACT_SETTINGS = ['email', 'phone', 'chatHours', 'replyTime'] as const;
 export type SupportContactSetting = (typeof SUPPORT_CONTACT_SETTINGS)[number];
 
 export const SUPPORT_CONTACT_EMAIL_MAX = 254;
 export const SUPPORT_CONTACT_PHONE_MAX = 32;
 export const SUPPORT_CONTACT_HOURS_MAX = 120;
+export const SUPPORT_CONTACT_REPLY_MAX = 80;
 export const SUPPORT_CONTACT_REASON_MAX = 500;
 
 const EMAIL_LOCAL = /^[A-Za-z0-9]+(?:[._+-][A-Za-z0-9]+)*$/;
@@ -43,6 +44,9 @@ export function supportContactProblem(setting: SupportContactSetting, value: str
     case 'chatHours':
       if (text.length > SUPPORT_CONTACT_HOURS_MAX) return 'too_long';
       return HOURS_FORBIDDEN.test(text) ? 'not_text' : null;
+    case 'replyTime':
+      if (text.length > SUPPORT_CONTACT_REPLY_MAX) return 'too_long';
+      return HOURS_FORBIDDEN.test(text) ? 'not_text' : null;
   }
 }
 
@@ -53,6 +57,7 @@ export const supportContactChannelsSchema = z
     email: channel,
     phone: channel,
     chatHours: channel,
+    replyTime: channel,
     revision: z.number().int().min(0),
     updatedAt: z.string().datetime().nullable(),
   })
@@ -71,6 +76,7 @@ export const supportContactSetInputSchema = z
     email: settable('email').optional(),
     phone: settable('phone').optional(),
     chatHours: settable('chatHours').optional(),
+    replyTime: settable('replyTime').optional(),
     expectedRevision: z.number().int().min(0).max(2_147_483_646),
     reason: z.string().trim().min(1).max(SUPPORT_CONTACT_REASON_MAX),
     approvalId: z.string().max(128).nullish(),

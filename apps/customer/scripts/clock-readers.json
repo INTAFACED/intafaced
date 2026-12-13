@@ -1,6 +1,7 @@
 {
   "about": "Written by scripts/clock-readers.mjs: the test files that read the real clock.",
   "files": [
+    "scripts/strip-contracts.test.mjs",
     "src/app/TopSearch.test.tsx",
     "src/app/bank-room-frame.render.test.tsx",
     "src/app/beta-links.test.ts",
@@ -25,6 +26,7 @@
     "src/features/account/security-add-passkey.render.test.tsx",
     "src/features/account/security-logout-unknown.render.test.tsx",
     "src/features/account/trusted-devices.render.test.tsx",
+    "src/features/account/view.render.test.tsx",
     "src/features/charts/screen/ChartGrid.groups.render.test.tsx",
     "src/features/charts/screen/charts.render.test.tsx",
     "src/features/charts/screen/compare-scale.render.test.tsx",
@@ -129,6 +131,7 @@
     "src/features/public/account-info-copy.render.test.tsx",
     "src/features/public/code-sign-in-passkey.test.tsx",
     "src/features/public/notice-feed.render.test.tsx",
+    "src/features/public/password-recovery.render.test.tsx",
     "src/features/public/status.render.test.tsx",
     "src/features/public/way-in/way-in.render.test.tsx",
     "src/features/quant/preview-rooms.render.test.tsx",

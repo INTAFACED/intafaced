@@ -8,10 +8,6 @@ import { describe, expect, it, vi } from 'vitest';
 const answers: Record<string, unknown> = {};
 const sent: Array<{ procedure: string; input: unknown }> = [];
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../session/session', () => {
   const answer = async (_service: string, procedure: string, input: unknown) => {
     sent.push({ procedure, input });
@@ -89,6 +85,33 @@ describe('the Refusal of a run paid from a wallet (J-agents-02 #4)', () => {
       'The amount in wallet 0x0000…11ce could not be read, so this run did not start: the chain could not be reached just now. Nothing was charged.',
     );
     expect(alert.getAttribute('data-reason')).toBe('chain_unreachable');
+  });
+
+  // Catches: a partner-paid funds refusal worded as a bare balance with no method, figure or time; the params are a loose record, so no type requires them in the words.
+  it('paid by a partner, names the partner’s method, its reported figure and as-of time (#14874)', async () => {
+    const asOf = '2026-12-10T09:00:00.000Z';
+    const host = await mount(
+      <Refusal
+        code="agents.funds_insufficient"
+        params={{
+          worstCase: '0.012',
+          asset: 'USDT',
+          method: 'partner',
+          label: 'TEST partner bank',
+          available: '0.005',
+          source: 'partner',
+          asOf,
+        }}
+      />,
+    );
+    const alert = host.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain(
+      'Your payment method at TEST partner bank has 0.005 USDT available, as TEST partner bank reported it at',
+    );
+    expect(alert.textContent).toContain(new Date(asOf).toLocaleString());
+    expect(alert.textContent).toContain('worst case of 0.012 USDT');
+    expect(alert.getAttribute('data-as-of')).toBe(asOf);
+    expect(alert.querySelector('code')?.textContent).toBe('agents.funds_insufficient');
   });
 
   it('without a wallet keeps today’s words', async () => {

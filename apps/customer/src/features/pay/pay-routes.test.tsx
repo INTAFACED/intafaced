@@ -1,26 +1,15 @@
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const ME = '22222222-2222-4222-8222-222222222222';
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const answers: { myAccess: unknown; merchant: unknown } = { myAccess: null, merchant: null };
-vi.mock('../session/session', () => ({ useSession: () => ({ api: {}, userId: ME }) }));
-vi.mock('../../shared/resource', () => ({
-  useResource: (_load: unknown, key: string) => ({
-    resource: key.includes('my-access') ? answers.myAccess : key.includes('portal:merchant') ? answers.merchant : { status: 'loading' },
-    reload: () => undefined,
-  }),
-}));
-
 import { PayRoutes } from './PayRoutes';
 import betaScreens from '../../app/beta-screens.json';
 import { betaRoomList, betaShownHref } from '../../app/beta-volt';
 import { rooms } from '../../app/navigation';
+import { TestSessionProvider } from '../session';
+import { TestResourceProvider } from '../../shared/resource';
 
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
 const owner = {
@@ -53,7 +42,22 @@ describe('/pay/developer in the beta build', () => {
       kybRef: null,
       feeBps: null,
     });
-    const out = renderToString(<PayRoutes path="/pay/developer" />);
+    const out = renderToString(
+      <TestResourceProvider
+        value={(_load, key) => ({
+          resource: (key.includes('my-access')
+            ? answers.myAccess
+            : key.includes('portal:merchant')
+              ? answers.merchant
+              : { status: 'loading' }) as never,
+          reload: () => undefined,
+        })}
+      >
+        <TestSessionProvider value={{ api: {}, userId: ME }}>
+          <PayRoutes path="/pay/developer" />
+        </TestSessionProvider>
+      </TestResourceProvider>,
+    );
     expect(out).toContain('Business navigation');
     expect(out).toContain('API keys');
     expect(out).not.toMatch(/Page not found/);

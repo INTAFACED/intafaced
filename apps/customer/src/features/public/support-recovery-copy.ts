@@ -2,17 +2,24 @@ import { defineCopy } from '../../shared/i18n';
 
 const messages = {
   link: 'I cannot sign in',
-  title: 'Locked out? A person answers',
-  intro:
-    'If you lost your authenticator app and your recovery codes, and the reset on the sign-in page cannot help, Support can recover your account.',
-  stepsHeading: 'How it works',
-  stepCase: 'Write to Support from the email address on your account. A member of Support opens a recovery case for it.',
-  stepApprove: 'A second member of Support must approve the case. One person alone can never recover an account.',
-  stepLink:
-    'A one-time recovery link is then sent to the email address proved on your account. Nobody at Support ever sees the link, and it works once.',
-  stepAfter:
-    'The link removes your authenticator app and recovery codes and signs you out everywhere. You then sign in with your password and set up a new authenticator app.',
-  never: 'Support never asks for your password, a code or the link itself.',
+  title: 'I cannot sign in',
+  intro: 'A person answers by email and checks it is you.',
+  email: 'Your email address',
+  happened: 'What happened',
+  second: 'A second member of Support must approve the case',
+  secondSub: 'The recovery link works once. Staff never see it.',
+  answers: 'A person answers',
+  send: 'Send request',
+  sending: 'Sending…',
+  missing: 'Enter your email address and what happened.',
+  off: 'Email delivery is switched off in this build, so the request cannot be sent. Nothing was sent.',
+  limited: 'Too many requests from this address. Nothing was sent. Try again later.',
+  sentTitle: 'Check your email',
+  sentBody: 'Press the link we sent to {email}. It opens your request, and a person answers there.',
+  request: 'Request',
+  requestValue: 'Opens from the link',
+  linkUntil: 'Link works until',
+  toSignIn: 'Go to sign in',
   recoverTitle: 'Recover your account',
   recoverIntro:
     'Press Recover to use the link Support sent. This removes your authenticator app and recovery codes and signs you out everywhere. The link works once.',
@@ -22,8 +29,6 @@ const messages = {
   doneBody:
     'Your authenticator app and recovery codes were removed and every session ended. Sign in with your password, then set up a new authenticator app in Security.',
   signIn: 'Sign in',
-  deadTitle: 'This recovery link does not work',
-  deadBody: 'A recovery link works once and runs out after a while, and a closed case stops it. Write to Support again for a new one.',
   locked: 'Your account’s security lock holds, so it cannot be recovered until the lock ends.',
   unwired: 'Account recovery links are switched off in this build, so this link cannot be checked.',
 } as const;

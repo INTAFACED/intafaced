@@ -43,8 +43,8 @@ const sql = postgres(env.DATABASE_URL, {
   onnotice: () => undefined,
 });
 
-await sql`SELECT 1 FROM token.token_params LIMIT 1`.catch(() => {
-  throw new Error('token schema is missing — run migrations before starting svc-token');
+await sql`SELECT 1 FROM token.token_params LIMIT 1`.catch((cause) => {
+  throw new Error('token schema is missing — run migrations before starting svc-token', { cause });
 });
 
 const bus = await JetStreamEventBus.connect({

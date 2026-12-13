@@ -1,4 +1,4 @@
-import { depositCoin, exactUnits, type VenueDepositRoute } from '../../protocol';
+import { APP_CHAIN_ID, depositCoin, exactUnits, type VenueDepositRoute } from '../../protocol';
 
 export interface WalletToken {
   address: string | null;
@@ -11,8 +11,9 @@ export function walletTokens(
   list: { status: 'loading' } | { status: 'ready'; data: { tokens: readonly WalletToken[] } } | { status: 'failed' },
   venue: { chainId: number; deposit: VenueDepositRoute | null },
 ): WalletToken[] | null {
-  if (list.status === 'loading') return null;
-  const listed = list.status === 'ready' ? list.data.tokens : [];
+  const swapsHere = venue.chainId === APP_CHAIN_ID;
+  if (swapsHere && list.status === 'loading') return null;
+  const listed = swapsHere && list.status === 'ready' ? list.data.tokens : [];
   const paid = venue.deposit?.chainId === venue.chainId ? venue.deposit : null;
   const unlisted = paid && !listed.some((token) => token.address?.toLowerCase() === paid.token.toLowerCase()) ? paid : null;
   return [

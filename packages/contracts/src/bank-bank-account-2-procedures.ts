@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { forProfile, iso, unset } from './bank-bank-account-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const closureOut = z
   .object({
@@ -26,7 +26,6 @@ export const BANK_BANK_ACCOUNT_CLOSURE = defineProcedure({
   kind: 'query',
   path: 'bankAccount.closure',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: forProfile,
   checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
   output: z

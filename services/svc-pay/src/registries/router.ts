@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import type { ActionApprovalConsumer } from '../action-approval-consume.js';
 import type { FounderAuthority } from '../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../namespaces/founder-procedure.js';
+import { founderProcedure } from '../namespaces/founder-procedure.js';
 import { toTrpcError } from './errors.js';
 import {
   listInputSchema,
@@ -20,6 +20,7 @@ import { PAY_FOUNDER_ADMIN_REGISTRIES_HISTORY } from '@intafaced/contracts/pay-f
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
 import { PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW } from '@intafaced/contracts/pay-founder-admin-registries-procedures';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
 export type RegistriesMountDeps = Omit<RegistriesRouterDeps, 'founderAuthority'>;
 
@@ -31,19 +32,7 @@ export interface RegistriesRouterDeps {
   venueHealth?: (venueId: string) => VenueHealthView | null;
 }
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
-
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw toTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(toTrpcError);
 
 export function createRegistriesRouter(deps: RegistriesRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
@@ -96,4 +85,3 @@ export function createRegistriesRouter(deps: RegistriesRouterDeps) {
     ),
   });
 }
-export type RegistriesRouter = ReturnType<typeof createRegistriesRouter>;

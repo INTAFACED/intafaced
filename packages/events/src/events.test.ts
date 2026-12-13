@@ -15,6 +15,7 @@ import {
 } from './bus.js';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, type Envelope } from './envelope.js';
 import type { EventName, PayloadOf } from './catalog.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 describe('§10 subject law: intafaced.<service>.<entity>.<verb>', () => {
   it('rejects an unregistered service', () => {
@@ -73,7 +74,7 @@ describe('event catalog', () => {
           { accountId: crypto.randomUUID(), assetId: 'USDT', direction: 'debit', amount: 10.5 },
           { accountId: crypto.randomUUID(), assetId: 'USDT', direction: 'credit', amount: '10.5' },
         ],
-        postedAt: new Date().toISOString(),
+        postedAt: new Date(TEST_NOW_MS).toISOString(),
       }),
     ).toThrow(EventValidationError);
   });
@@ -86,8 +87,8 @@ describe('event catalog', () => {
       ltvBps: 8_200,
       cureCollateralAmount: '0.041500000000000000',
       collateralAssetId: 'BTC',
-      calledAt: new Date().toISOString(),
-      graceExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      calledAt: new Date(TEST_NOW_MS).toISOString(),
+      graceExpiresAt: new Date(TEST_NOW_MS + 3_600_000).toISOString(),
     });
     expect(payload.cureCollateralAmount).toBe('0.041500000000000000');
     expect(EVENT_CATALOG.bankMarginCalled.subject).toBe('intafaced.bank.margin_call.created');
@@ -102,8 +103,8 @@ describe('event catalog', () => {
       ltvBps: 8_200,
       cureCollateralAmount: '0.0415',
       collateralAssetId: 'BTC',
-      calledAt: new Date().toISOString(),
-      graceExpiresAt: new Date().toISOString(),
+      calledAt: new Date(TEST_NOW_MS).toISOString(),
+      graceExpiresAt: new Date(TEST_NOW_MS).toISOString(),
     };
     expect(() => validatePayload('bankMarginCalled', { ...base, cureCollateralAmount: 0.0415 })).toThrow(EventValidationError);
     expect(() => validatePayload('bankMarginCalled', { ...base, sequence: 0 })).toThrow(EventValidationError);
@@ -115,7 +116,7 @@ describe('event catalog', () => {
         frozen: true,
         reason: null,
         actor: 'reconciliation',
-        changedAt: new Date().toISOString(),
+        changedAt: new Date(TEST_NOW_MS).toISOString(),
       }),
     ).toThrow(EventValidationError);
   });
@@ -126,7 +127,7 @@ describe('event catalog', () => {
         frozen: false,
         reason: null,
         actor: 'reconciliation',
-        changedAt: new Date().toISOString(),
+        changedAt: new Date(TEST_NOW_MS).toISOString(),
       }),
     ).not.toThrow();
   });
@@ -137,7 +138,7 @@ describe('event catalog', () => {
       userId: crypto.randomUUID(),
       amount: '1234.123456789012345678',
       tier: 'm12',
-      unlocksAt: new Date().toISOString(),
+      unlocksAt: new Date(TEST_NOW_MS).toISOString(),
     });
     expect(payload.amount).toBe('1234.123456789012345678');
   });
@@ -161,7 +162,7 @@ describe('event catalog', () => {
       liquidationPrice: '52000',
       marginMode: 'cross',
       fundingPaid: '-0.004000000000000000',
-      ts: new Date().toISOString(),
+      ts: new Date(TEST_NOW_MS).toISOString(),
     });
     expect(EVENT_CATALOG.positionUpdated.subject).toBe('intafaced.trade.position.updated');
     expect(payload.contracts).toBe('1.250000000000000000');
@@ -175,7 +176,7 @@ describe('event catalog', () => {
 
   it('refuses a leading minus on unsigned money and keeps it on drift and pnl', () => {
     const uid = () => crypto.randomUUID();
-    const ts = new Date().toISOString();
+    const ts = new Date(TEST_NOW_MS).toISOString();
     const filled = {
       marketId: 'btc-usdt',
       makerOrderId: uid(),
@@ -365,7 +366,7 @@ describe('schema drift: the bus refuses rather than strips', () => {
     price: '64000.5',
     qty: '0.25',
     sequence: 41,
-    ts: new Date().toISOString(),
+    ts: new Date(TEST_NOW_MS).toISOString(),
     ...extra,
   });
 
@@ -393,7 +394,7 @@ describe('schema drift: the bus refuses rather than strips', () => {
       hash: 'h1',
       previousHash: null,
       entries: [entry, { ...entry, direction: 'credit' as const, subAccountId: 'sub-7' }],
-      postedAt: new Date().toISOString(),
+      postedAt: new Date(TEST_NOW_MS).toISOString(),
     };
 
     try {
@@ -428,7 +429,7 @@ describe('schema drift: the bus refuses rather than strips', () => {
         filledQty: '0',
         price: null,
         clientOrderId: null,
-        ts: new Date().toISOString(),
+        ts: new Date(TEST_NOW_MS).toISOString(),
       }),
     ).not.toThrow();
     expect(() =>
@@ -751,7 +752,7 @@ describe('§10 consumer idempotency', () => {
 
 function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
   const uid = () => crypto.randomUUID();
-  const ts = () => new Date().toISOString();
+  const ts = () => new Date(TEST_NOW_MS).toISOString();
   const addr = '0x' + 'a'.repeat(40);
   const bytes32 = '0x' + 'b'.repeat(64);
   const entry = (direction: 'debit' | 'credit') => ({
@@ -1380,6 +1381,31 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       asset: 'USDC',
       test: true,
       raisedAt: ts(),
+    },
+    venueOrderFilled: {
+      fillKey: 'venue-fill:test-venue-sim:0x1111111111111111111111111111111111111111:-:f-1',
+      userId: uid(),
+      venueId: 'test-venue-sim',
+      owner: '0x1111111111111111111111111111111111111111',
+      subAccount: null,
+      symbol: 'BTC-PERP',
+      market: 'perpetual',
+      side: 'buy',
+      price: '64000',
+      amount: '0.01',
+      test: true,
+      filledAt: ts(),
+    },
+    walletArrivalConfirmed: {
+      transferKey: 'wallet-in:421614:0x' + 'ab'.repeat(32) + ':3',
+      userId: uid(),
+      chainId: 421614,
+      wallet: '0x1111111111111111111111111111111111111111',
+      asset: 'USDC',
+      amount: '25',
+      txHash: '0x' + 'ab'.repeat(32),
+      test: true,
+      receivedAt: ts(),
     },
     venueProfitLockReady: {
       offerKey: `profit-lock:u:test-venue-sim:0x1111111111111111111111111111111111111111:2026-11-23T00:00:00.000Z`,

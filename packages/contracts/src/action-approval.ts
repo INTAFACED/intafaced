@@ -26,6 +26,7 @@ export const SAME_PERSON_ACTION_TYPES = [
   'bank.step_up.businessTeam.assignRole',
   'bank.step_up.businessBills.pay',
   'bank.step_up.businessPayouts.confirmRun',
+  'bank.step_up.businessPayouts.approveRun',
   'bank.step_up.businessPayouts.payBatch',
   'bank.step_up.businessCards.approveAndPay',
   'bank.step_up.businessBooks.exportStatement',

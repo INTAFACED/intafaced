@@ -24,7 +24,7 @@ Ledger: none; `@intafaced/ledger-client` only for its `/money` subpath. A write-
 
 ## Kill-switch
 
-`WS_GATEWAY_ENABLED=false` or SIGTERM/SIGINT, not the edge console. Off: upgrades `503`, `/ready` `503`, `/health` answers. Bus down: `tradesBus`/`privateBus` go false, so an empty tape is unsubscribed, not quiet.
+`WS_GATEWAY_ENABLED=false` or SIGTERM/SIGINT, not the edge console. Off: upgrades `503`, `/ready` `503`, `/health` answers. Bus down: `tradesBus`/`privateBus` go false, so an empty tape is unsubscribed, not quiet. `WS_COMPRESSION_ENABLED=false` turns off public WS `permessage-deflate` and HTTP gzip/br compression.
 
 ## Configuration
 
@@ -39,6 +39,6 @@ Every ceiling is owner-published, blank refused: `WS_DEPTH_LIMIT` 50, `WS_HIGH_W
 
 ## Not built
 
-Aggressor side, per-address rate limits, horizontal scale (N replicas are N times upstream load), push candles/tickers, compression (`perMessageDeflate` off deliberately).
+Aggressor side, per-address rate limits, horizontal scale (N replicas are N times upstream load), push candles/tickers, private-channel compression.
 
 Hub tests rebuild the book with `applyDelta`, not `fromSequence` equality.

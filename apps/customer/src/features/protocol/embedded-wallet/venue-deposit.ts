@@ -27,7 +27,9 @@ export interface WalletFunds {
 const known = (units: bigint | null, decimals: number): Read =>
   units === null ? { known: false } : { known: true, units, amount: exactUnits(units, decimals) };
 
-export async function readWalletFunds(read: ChainRead, route: VenueDepositRoute, owner: string): Promise<WalletFunds> {
+type FundsRead = (method: 'eth_getBlockByNumber' | 'eth_call' | 'eth_getBalance', params: unknown[]) => Promise<unknown>;
+
+export async function readWalletFunds(read: FundsRead, route: VenueDepositRoute, owner: string): Promise<WalletFunds> {
   const block = (await read('eth_getBlockByNumber', ['latest', false]).catch(() => null)) as {
     number?: unknown;
     timestamp?: unknown;
@@ -52,7 +54,12 @@ function depositCall(route: VenueDepositRoute, owner: string, units: bigint) {
   return { from: owner, to: route.token, data: transferCalldata(route.address, units), value: '0x0' };
 }
 
-export async function estimateNetworkFee(read: ChainRead, route: VenueDepositRoute, owner: string, units: bigint): Promise<Read> {
+export async function estimateNetworkFee(
+  read: (method: 'eth_estimateGas' | 'eth_gasPrice', params: unknown[]) => Promise<unknown>,
+  route: VenueDepositRoute,
+  owner: string,
+  units: bigint,
+): Promise<Read> {
   const [gas, price] = await Promise.all([
     read('eth_estimateGas', [depositCall(route, owner, units)]).then(word, () => null),
     read('eth_gasPrice', []).then(word, () => null),

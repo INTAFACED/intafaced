@@ -27,7 +27,7 @@ export function withoutFullClip(svg: string, file: string): string {
   return out;
 }
 
-export function withOwnGradients(svg: string, file: string): string {
+function withOwnGradients(svg: string, file: string): string {
   const open = unclipped(svg);
   const gradients = [...open.matchAll(/<(?:linear|radial)Gradient id="([\w-]+)"/g)].flatMap((g) => g[1] ?? []);
   const out = gradients.reduce(

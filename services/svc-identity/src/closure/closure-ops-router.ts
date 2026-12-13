@@ -131,20 +131,21 @@ const rowOut = z.object({
   blockerCodes: z.array(z.string()),
 });
 
+const inlineSchema1 = z
+  .object({
+    status: z.enum(STATUSES).optional(),
+    limit: z.number().int().nullable().optional(),
+    cursor: z.string().max(512).optional(),
+  })
+  .strict();
+const inlineSchema2 = z.object({ rows: z.array(rowOut), nextCursor: z.string().nullable() });
+
 export function createClosureOpsRouter(sql: Sql) {
   return router({
     accountClosures: router({
       list: scopedProcedure('admin:compliance')
-        .input(
-          z
-            .object({
-              status: z.enum(STATUSES).optional(),
-              limit: z.number().int().nullable().optional(),
-              cursor: z.string().max(512).optional(),
-            })
-            .strict(),
-        )
-        .output(z.object({ rows: z.array(rowOut), nextCursor: z.string().nullable() }))
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .query(async ({ input }) => {
           try {
             return await listAccountClosures(sql, input);

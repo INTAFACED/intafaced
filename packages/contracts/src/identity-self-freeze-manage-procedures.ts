@@ -1,7 +1,19 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+
+export const IDENTITY_SELF_FREEZE_MANAGE_WAIT = defineProcedure({
+  ...base,
+  name: 'identity.selfFreezeManage.wait',
+  kind: 'query',
+  path: 'selfFreezeManage.wait',
+  access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
+  output: z.object({ waitSeconds: z.number().int().min(0).nullable() }),
+  samples: [{ verdict: 'accept' }],
+});
 
 export const IDENTITY_SELF_FREEZE_MANAGE_LIFT = defineProcedure({
   ...base,

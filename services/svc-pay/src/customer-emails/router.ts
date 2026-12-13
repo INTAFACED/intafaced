@@ -6,6 +6,45 @@ import { resolveMerchantCaller } from '../merchant-ops/roles.js';
 import { RECEIPT_KINDS, ReceiptNotConnected, ReceiptService } from './receipt.js';
 import { CustomerEmailSettingsService } from './settings.js';
 
+const inlineSchema1 = z
+  .object({
+    receipts: z.boolean().nullable(),
+    refunds: z.boolean().nullable(),
+    invoices: z.boolean().nullable(),
+    updatedAt: z.string().nullable(),
+    automaticReceipts: z.enum(['stopped', 'not_connected']),
+  })
+  .strict();
+const inlineSchema2 = z
+  .object({
+    paymentId: z.string().guid(),
+    status: z.string(),
+    currency: z.string(),
+    authorizedAmount: z.string(),
+    capturedAmount: z.string(),
+    refundedAmount: z.string(),
+    hasCapture: z.boolean(),
+    paymentReceipt: z.enum(['offered', 'not_offered', 'not_paid']),
+    refundReceipt: z.enum(['offered', 'not_refunded']),
+    delivery: z.object({ status: z.literal('not_connected'), notConnected: z.literal('vendor.email') }).strict(),
+  })
+  .strict();
+const inlineSchema3 = z
+  .object({
+    receipts: z.boolean().optional(),
+    refunds: z.boolean().optional(),
+    invoices: z.boolean().optional(),
+  })
+  .strict();
+const inlineSchema4 = z.object({ paymentId: z.string().guid() }).strict();
+const inlineSchema5 = z
+  .object({
+    paymentId: z.string().guid(),
+    kind: z.enum(RECEIPT_KINDS),
+    address: z.string(),
+  })
+  .strict();
+
 function customerEmailParts(deps: { readonly sql?: Sql }) {
   const read = scopedProcedure('pay:read', { module: 'pay' });
   const write = scopedProcedure('pay:write', { module: 'pay' });
@@ -18,71 +57,27 @@ function customerEmailParts(deps: { readonly sql?: Sql }) {
   const settings = () => new CustomerEmailSettingsService(need());
   const receipts = () => new ReceiptService(need());
 
-  const settingsView = z
-    .object({
-      receipts: z.boolean().nullable(),
-      refunds: z.boolean().nullable(),
-      invoices: z.boolean().nullable(),
-      updatedAt: z.string().nullable(),
-      automaticReceipts: z.enum(['stopped', 'not_connected']),
-    })
-    .strict();
+  const settingsView = inlineSchema1;
 
-  const previewView = z
-    .object({
-      paymentId: z.string().guid(),
-      status: z.string(),
-      currency: z.string(),
-      authorizedAmount: z.string(),
-      capturedAmount: z.string(),
-      refundedAmount: z.string(),
-      hasCapture: z.boolean(),
-      paymentReceipt: z.enum(['offered', 'not_offered', 'not_paid']),
-      refundReceipt: z.enum(['offered', 'not_refunded']),
-      delivery: z.object({ status: z.literal('not_connected'), notConnected: z.literal('vendor.email') }).strict(),
-    })
-    .strict();
+  const previewView = inlineSchema2;
 
   const customerEmails = router({
     get: read.output(settingsView).query(({ ctx }) => wrapReceipt(async () => settings().get(await callerOf(ctx)))),
     set: write
-      .input(
-        z
-          .object({
-            receipts: z.boolean().optional(),
-            refunds: z.boolean().optional(),
-            invoices: z.boolean().optional(),
-          })
-          .strict(),
-      )
+      .input(inlineSchema3)
       .output(settingsView)
       .mutation(({ ctx, input }) => wrapReceipt(async () => settings().set(await callerOf(ctx), input))),
   });
   const payments = router({
     receipt: router({
       preview: read
-        .input(z.object({ paymentId: z.string().guid() }).strict())
+        .input(inlineSchema4)
         .output(previewView)
         .query(({ ctx, input }) => wrapReceipt(async () => receipts().preview(await callerOf(ctx), input.paymentId))),
-      send: write
-        .input(
-          z
-            .object({
-              paymentId: z.string().guid(),
-              kind: z.enum(RECEIPT_KINDS),
-              address: z.string(),
-            })
-            .strict(),
-        )
-        .mutation(({ ctx, input }) => wrapReceipt(async () => receipts().send(await callerOf(ctx), input))),
+      send: write.input(inlineSchema5).mutation(({ ctx, input }) => wrapReceipt(async () => receipts().send(await callerOf(ctx), input))),
     }),
   });
   return { customerEmails, payments };
-}
-
-function createCustomerEmailRouter(deps: { readonly sql?: Sql }) {
-  const { customerEmails, payments } = customerEmailParts(deps);
-  return router({ merchant: router({ customerEmails }), payments });
 }
 
 export function createCustomerEmailNamespaceRouter(deps: { readonly sql?: Sql }) {
@@ -92,8 +87,6 @@ export function createCustomerEmailNamespaceRouter(deps: { readonly sql?: Sql })
 export function createMerchantCustomerEmails(deps: { readonly sql?: Sql }) {
   return customerEmailParts(deps).customerEmails;
 }
-
-export type CustomerEmailRouter = ReturnType<typeof createCustomerEmailRouter>;
 
 async function wrapReceipt<T>(fn: () => Promise<T>): Promise<T> {
   try {
