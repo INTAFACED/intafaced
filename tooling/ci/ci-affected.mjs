@@ -306,8 +306,8 @@ export function sealNeeded(flags, results) {
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
   if (flags.toolingTests && !flags.gatesReused && !flags.toolingSkipped && results['tooling-tests'] !== 'success')
     problems.push(`tooling-tests was ${results['tooling-tests'] || 'missing'} (every tooling test shard is required)`);
-  if (flags.toolingTargeted && !flags.toolingInline)
-    problems.push('targeted tooling tests did not pass in the Affected tests job (targeted tooling tests required)');
+  if (flags.toolingTargeted && !flags.toolingInline && results['tooling-targeted'] !== 'success')
+    problems.push(`tooling-targeted was ${results['tooling-targeted'] || 'missing'} (targeted tooling tests required)`);
   if (flags.rules && results.rules !== 'success')
     problems.push(
       `rules was ${results.rules || 'missing'} (main's rules judge every pull request${results.rules ? '' : ': merge origin/main and push, so CI runs the Rules from main job'})`,
@@ -316,6 +316,7 @@ export function sealNeeded(flags, results) {
   for (const [name, needed] of [
     ['tests-full', testsNeeded && !flags.targetedTests],
     ['tests-targeted', Boolean(flags.targetedTests && !flags.targetedInline)],
+    ['tooling-targeted', Boolean(flags.toolingTargeted && !flags.toolingInline)],
     ['rust', flags.rust],
     ['look', flags.look],
     ['rules', flags.rules],
@@ -417,6 +418,7 @@ function runSeal() {
     changes: process.env.CHANGES,
     gates: process.env.GATES,
     'tooling-tests': process.env.TOOLING_TESTS,
+    'tooling-targeted': process.env.TOOLING_TARGETED,
     rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
     'tests-full': process.env.T_FULL,

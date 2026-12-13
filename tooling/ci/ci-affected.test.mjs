@@ -270,6 +270,11 @@ test('seal: the required jobs a classification needs', () => {
   const tooling = { ...none, toolingTargeted: true, toolingSkipped: true };
   assert(sealNeeded({ ...tooling, toolingInline: true }, ok).length === 0, 'targeted tooling tests that passed in the Affected tests job');
   assert(sealNeeded(tooling, ok).length === 1, 'targeted tooling tests that did not pass');
+  assert(sealNeeded(tooling, { ...ok, 'tooling-targeted': 'success' }).length === 0, 'targeted tooling tests that passed in their own job');
+  assert(
+    sealNeeded({ ...tooling, toolingInline: true }, { ...ok, 'tooling-targeted': 'failure' }).length === 1,
+    'a targeted tooling job that ran red stays red',
+  );
 });
 
 test('reachesLook: a change a Customer room or the kit draws, or the gate itself (#9325)', () => {

@@ -197,7 +197,7 @@ jobs:
         run: pnpm gates --without-tooling-tests ${{ steps.reuse.outputs.gates_mode == 'fast' && '--skip-unchanged-meta' || '' }}
 
   # The tooling unit tests from `pnpm gates` (tooling/scripts/tooling-tests.mjs), sharded 4 ways at t=0 in parallel
-  # with Doctrine gates on pull requests. On main pushes, tooling-tests-main or the Affected tests job run only what changed.
+  # with Doctrine gates on pull requests. On main pushes, tooling-tests-main, tooling-targeted or the Affected tests job run only what changed.
   tooling-tests:
     name: Tooling tests (${{ matrix.shard }})
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
@@ -287,6 +287,31 @@ jobs:
       - name: Tooling tests (${{ matrix.shard }})
         timeout-minutes: 10
         run: node tooling/scripts/tooling-tests.mjs --shard "${{ matrix.shard }}"
+
+  tooling-targeted:
+    name: Targeted tooling tests
+    needs: [changes]
+    # Only when the Affected tests job could not run them itself (its `inline` output).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.tooling_mode == 'targeted' && needs.changes.outputs.inline != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Targeted tooling tests
+        env:
+          TOOLING_FILES: ${{ needs.changes.outputs.tooling_files }}
+        run: |
+          mapfile -t files < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
+          node tooling/scripts/tooling-tests.mjs --files "${files[@]}"
 
   # The guards that judge a pull request by main's rules, in a job of their own that never runs the pull request's code
   # (project-state#4413, ask #1704). They ran in the Doctrine gates job, after `pnpm install` and `pnpm gates` had run the
@@ -512,6 +537,7 @@ jobs:
       targeted_evm: ${{ steps.reuse.outputs.targeted_evm }}
       targeted_java: ${{ steps.reuse.outputs.targeted_java }}
       targeted_inline: ${{ steps.inline.outputs.vitest }}
+      inline: ${{ (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none' || steps.reuse.outputs.build_mode == 'targeted') && (steps.reuse.outputs.tests_mode != 'targeted' || steps.reuse.outputs.targeted_bare == 'true') && steps.reuse.outputs.tooling_mode != 'full' }}
       tooling_inline: ${{ steps.inline.outputs.tooling }}
       full: ${{ steps.cls.outputs.full }}
       main_base: ${{ steps.reuse.outputs.base_sha }}
@@ -574,9 +600,13 @@ jobs:
         run: node tooling/ci/ci-affected.mjs --github-output
       # The targeted tests that need no service (Postgres, Redis, Anvil, Java) and the targeted tooling tests run here, at
       # once, on the checkout and install above: a job of their own each cost a checkout and an install after this job.
+      # Only when no other job waits on this one (the `inline` output: no Typecheck & build, no service-needing targeted
+      # tests, no full tooling tests): a job's outputs reach the jobs after it only when it ends, so tests here would hold them back (main runs
+      # 49139840794 and 49141907477: Typecheck & build waited 109 and 128 s for them). Otherwise the Targeted tooling
+      # tests and Targeted tests jobs run them.
       # Each part sets its output only when it passed, and the seal requires it (ci-affected.mjs sealNeeded).
       - name: Restore main's turbo cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none' || steps.reuse.outputs.build_mode == 'targeted') && (steps.reuse.outputs.tests_mode != 'targeted' || steps.reuse.outputs.targeted_bare == 'true') && steps.reuse.outputs.tooling_mode != 'full'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -584,7 +614,7 @@ jobs:
           restore-keys: turbo-main-${{ runner.os }}-
       - id: inline
         name: Targeted tests
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true'))
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none' || steps.reuse.outputs.build_mode == 'targeted') && (steps.reuse.outputs.tests_mode != 'targeted' || steps.reuse.outputs.targeted_bare == 'true') && steps.reuse.outputs.tooling_mode != 'full'
         env:
           TOOLING: ${{ steps.reuse.outputs.tooling_mode == 'targeted' }}
           VITEST: ${{ steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' }}
@@ -1390,14 +1420,15 @@ jobs:
 
   test-targeted:
     name: Targeted tests
-    # The targeted tests that need a service; those that need none run in the Affected tests job (inline step).
-    if: needs.changes.outputs.tests_mode == 'targeted' && needs.changes.outputs.targeted_bare != 'true'
+    # The targeted tests that need a service, and those that need none when the Affected tests job could not run them
+    # itself (its `inline` output).
+    if: needs.changes.outputs.tests_mode == 'targeted' && (needs.changes.outputs.targeted_bare != 'true' || needs.changes.outputs.inline != 'true')
     needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16-alpine
+        image: ${{ needs.changes.outputs.targeted_bare != 'true' && 'postgres:16-alpine' || '' }}
         env:
           POSTGRES_USER: intafaced
           POSTGRES_PASSWORD: intafaced
@@ -1409,7 +1440,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       redis:
-        image: redis:7-alpine
+        image: ${{ needs.changes.outputs.targeted_bare != 'true' && 'redis:7-alpine' || '' }}
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"
@@ -1429,9 +1460,13 @@ jobs:
       # Anvil and the Java caches start only for a targeted package that needs them (closure-reuse.mjs targetedInfra); an
       # empty output starts both.
       - uses: ./.github/actions/test-infra
+        if: needs.changes.outputs.targeted_bare != 'true'
         with:
           evm: ${{ needs.changes.outputs.targeted_evm != 'false' && 'true' || 'false' }}
           java: ${{ needs.changes.outputs.targeted_java != 'false' && 'true' || 'false' }}
+      - name: Test environment, no services
+        if: needs.changes.outputs.targeted_bare == 'true'
+        run: bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1885,6 +1920,7 @@ jobs:
         gates,
         tooling-tests,
         tooling-tests-main,
+        tooling-targeted,
         rules,
         build,
         test-full,
@@ -1916,6 +1952,7 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           GATES: ${{ needs.gates.result }}
           TOOLING_TESTS: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && needs.tooling-tests-main.result || needs.tooling-tests.result }}
+          TOOLING_TARGETED: ${{ needs.tooling-targeted.result }}
           TOOLING_INLINE: ${{ needs.changes.outputs.tooling_inline }}
           TARGETED_INLINE: ${{ needs.changes.outputs.targeted_inline }}
           TOOLING_MODE: ${{ needs.changes.outputs.tooling_mode }}
@@ -1975,7 +2012,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [changes, gates, tooling-tests, tooling-tests-main, rules, build, wire, test-full, test-targeted, rust-parts, rust-check, rust, rust-p99, phone-cold, ci-time, f2-survivors, look, bug-test, merged, merge-seal]
+    needs: [changes, gates, tooling-tests, tooling-tests-main, tooling-targeted, rules, build, wire, test-full, test-targeted, rust-parts, rust-check, rust, rust-p99, phone-cold, ci-time, f2-survivors, look, bug-test, merged, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
