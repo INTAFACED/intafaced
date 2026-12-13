@@ -192,6 +192,15 @@ function downloadPayments(rows: s.Payment[]) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+const inlineSchema1 = z.object({
+  merchantId: s.id,
+  amount: s.positiveAmount,
+  assetId: s.asset,
+  method: z.string().min(1),
+  railAdapter: z.string().min(1),
+  customerRef: z.string().optional(),
+});
+
 function CreatePayment({ pay, onCreated }: { pay: BusinessPayApi; onCreated: (payment: s.Payment) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [amount, setAmount] = useState('');
@@ -290,14 +299,7 @@ function CreatePayment({ pay, onCreated }: { pay: BusinessPayApi; onCreated: (pa
                     pay,
                     PAY_PAYMENT_CREATE,
                     { merchantId, amount, assetId, method, railAdapter, ...(customerRef ? { customerRef } : {}) },
-                    z.object({
-                      merchantId: s.id,
-                      amount: s.positiveAmount,
-                      assetId: s.asset,
-                      method: z.string().min(1),
-                      railAdapter: z.string().min(1),
-                      customerRef: z.string().optional(),
-                    }),
+                    inlineSchema1,
                     'pay:write',
                     'payment-create',
                   )

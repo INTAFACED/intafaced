@@ -40,6 +40,18 @@ import {
 } from './core.js';
 import { QUANT_STUDIO_OPERATOR_LIST } from '@intafaced/contracts/quant-studio-records';
 
+const inlineSchema1 = z
+  .object({
+    id: z.string().min(1).optional(),
+    strategyId: z.string().min(1).optional(),
+    name: z.string().min(1).max(128).optional(),
+    ...accountField,
+    ...writeKeyField,
+    ...clientIdField,
+  })
+  .merge(environmentInput);
+const inlineSchema2 = z.object({ id: z.string().min(1), ...accountField, ...writeKeyField }).merge(environmentInput);
+
 export function studioRoutes(core: QuantCore) {
   const { strategies, runs, approvals, approvedVersionsOf, runLimitsFor, runDeps, releaseNoteOf, replayOf, accountOf, refuseWhileLocked } =
     core;
@@ -231,18 +243,7 @@ export function studioRoutes(core: QuantCore) {
     ),
 
     clone: publicJurisdictionProcedure('quant', 'fiat')
-      .input(
-        z
-          .object({
-            id: z.string().min(1).optional(),
-            strategyId: z.string().min(1).optional(),
-            name: z.string().min(1).max(128).optional(),
-            ...accountField,
-            ...writeKeyField,
-            ...clientIdField,
-          })
-          .merge(environmentInput),
-      )
+      .input(inlineSchema1)
       .output(strategyDetail)
       .mutation(async ({ input, ctx }) => {
         try {
@@ -280,7 +281,7 @@ export function studioRoutes(core: QuantCore) {
       }),
 
     run: publicJurisdictionProcedure('quant', 'fiat')
-      .input(z.object({ id: z.string().min(1), ...accountField, ...writeKeyField }).merge(environmentInput))
+      .input(inlineSchema2)
       .output(runOutput)
       .mutation(async ({ input, ctx }) =>
         withQuantSpan('quant.studio.run', { language: 'javascript' }, async () => {

@@ -100,11 +100,16 @@ export const SUPPORT_ATTACHMENT_SCAN_STATES = ['scanning', 'clean', 'blocked'] a
 export const supportAttachmentScanStateSchema = z.enum(SUPPORT_ATTACHMENT_SCAN_STATES);
 export type SupportAttachmentScanState = z.infer<typeof supportAttachmentScanStateSchema>;
 
+export const SUPPORT_ATTACHMENT_NAME_MAX = 200;
+const ATTACHMENT_NAME = /^[^\p{C}/\\]+$/u;
+export const supportAttachmentNameSchema = z.string().min(1).max(SUPPORT_ATTACHMENT_NAME_MAX).regex(ATTACHMENT_NAME);
+
 export const supportAttachmentSchema = z
   .object({
     id: z.string().guid(),
     ticketId: z.string().guid(),
     ownerId: z.string().guid(),
+    name: z.string().min(1).max(SUPPORT_ATTACHMENT_NAME_MAX).nullable().default(null),
     contentType: z.string().min(1),
     byteLength: z.number().int().nonnegative(),
     scanState: supportAttachmentScanStateSchema,

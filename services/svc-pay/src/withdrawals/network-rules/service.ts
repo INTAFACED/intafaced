@@ -357,13 +357,20 @@ const wrap = makeTrpcWrap(withdrawalNetworkRuleToTrpcError);
 
 export type WithdrawalNetworkRulesMountDeps = WithdrawalNetworkRuleServiceDeps;
 
+const inlineSchema1 = z.object({}).strict().optional();
+const inlineSchema2 = z.array(withdrawalNetworkRuleViewSchema);
+const inlineSchema3 = z
+  .object({ assetId: z.string().optional(), networkId: z.string().optional(), limit: z.number().int().min(1).max(200).default(50) })
+  .strict();
+const inlineSchema4 = z.array(withdrawalNetworkRuleEventViewSchema);
+
 export function createWithdrawalNetworkRulesRouter(deps: WithdrawalNetworkRulesMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new WithdrawalNetworkRuleService({ sql: deps.sql, approvals: deps.approvals });
   return router({
     list: founder
-      .input(z.object({}).strict().optional())
-      .output(z.array(withdrawalNetworkRuleViewSchema))
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .query(() => wrap(() => service.list())),
     preview: founder
       .input(withdrawalNetworkRuleSaveInputSchema)
@@ -374,12 +381,8 @@ export function createWithdrawalNetworkRulesRouter(deps: WithdrawalNetworkRulesM
       .output(withdrawalNetworkRuleViewSchema)
       .mutation(({ ctx, input }) => wrap(() => service.save(actorOf(ctx), input))),
     history: founder
-      .input(
-        z
-          .object({ assetId: z.string().optional(), networkId: z.string().optional(), limit: z.number().int().min(1).max(200).default(50) })
-          .strict(),
-      )
-      .output(z.array(withdrawalNetworkRuleEventViewSchema))
+      .input(inlineSchema3)
+      .output(inlineSchema4)
       .query(({ input }) => wrap(() => service.history(input.assetId, input.networkId, input.limit))),
   });
 }

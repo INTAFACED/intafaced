@@ -31,6 +31,8 @@ import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
 const wrap = makeTrpcWrap(custodyApprovalToTrpcError);
 
+const inlineSchema1 = z.object({}).strict();
+
 export function createCustodyApprovalRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodyApprovalService,
@@ -66,7 +68,7 @@ export function createCustodyApprovalRouters(
         founder,
       }),
       settleDue: founder
-        .input(z.object({}).strict())
+        .input(inlineSchema1)
         .output(settleResultSchema)
         .mutation(({ ctx }) => wrap(() => service.settleDue(actorOf(ctx)))),
     }),

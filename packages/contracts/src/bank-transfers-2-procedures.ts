@@ -69,6 +69,8 @@ export const BANK_TRANSFERS_UPDATE_SCHEDULE = defineProcedure({
   ],
 });
 
+const inlineSchema1 = z.object({ ledgerTxId: z.string().nullable(), partnerMove: z.unknown().optional() });
+
 export const BANK_TRANSFERS_CREATE = defineProcedure({
   ...base,
   name: 'bank.transfers.create',
@@ -107,7 +109,7 @@ export const BANK_TRANSFERS_CREATE = defineProcedure({
     oneBook: {
       says: 'exactly one book made the move: a ledger transaction, or the partner bank move, never neither or both',
       holds: (reply) => {
-        const read = z.object({ ledgerTxId: z.string().nullable(), partnerMove: z.unknown().optional() }).safeParse(reply);
+        const read = inlineSchema1.safeParse(reply);
         return read.success && (read.data.ledgerTxId === null) === (read.data.partnerMove != null);
       },
     },

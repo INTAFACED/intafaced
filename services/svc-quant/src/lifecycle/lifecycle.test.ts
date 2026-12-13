@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import {
   createEdgeContext,
   EDGE_PRINCIPAL_HEADER,
@@ -16,6 +16,14 @@ import { RUN_RESULT_MAX_BYTES } from '../runs/limit.js';
 import { createMemoryRunRepository } from '../runs/memory-repository.js';
 import { createMemoryStrategyRepository } from '../studio/memory-repository.js';
 import { createMemoryLifecycleRepository } from './memory-repository.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-quant-lifecycle-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
@@ -42,7 +50,7 @@ function signed(userId: string, scopes: string[] = ['trade:read']) {
     scopes,
     tier: 'basic' as const,
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   });
   return edgeContext({
     headers: {
@@ -77,7 +85,7 @@ const history: HistoryPort = {
 const fees = { wired: true, fee: async () => ({ version: 'local-test:v1', makerBps: 8, takerBps: 10 }) } as FeePort;
 
 function setup() {
-  let clock = Date.now();
+  let clock = TEST_NOW_MS;
   const lifecycle = createMemoryLifecycleRepository(() => new Date(clock));
   const app = createQuantRouter({
     wired: true,
