@@ -428,8 +428,8 @@ export class OutreachCrm {
       if (input.cursor) {
         try {
           cursor = cursorSchema.parse(JSON.parse(Buffer.from(input.cursor, 'base64url').toString('utf8')));
-        } catch {
-          throw new OutreachError('ops.crm.cursor_invalid');
+        } catch (cause) {
+          throw new OutreachError('ops.crm.cursor_invalid', { cause });
         }
       }
       const rows = await tx`SELECT o.record,s.id AS submission_id,s.record->>'completedAt' AS completed_at,
@@ -676,8 +676,8 @@ export class OutreachCrm {
         .parse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
       if (value.scope !== fingerprint(scope)) throw new Error('scope');
       return { at: value.at, id: value.id.toLowerCase() };
-    } catch {
-      throw new OutreachError('ops.crm.cursor_invalid');
+    } catch (cause) {
+      throw new OutreachError('ops.crm.cursor_invalid', { cause });
     }
   }
   private nextCursor(at: string, id: string, scope: string) {

@@ -10,8 +10,9 @@ export class TradeOpsError extends Error {
   constructor(
     readonly code: string,
     message: string = code,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'TradeOpsError';
   }
 }
@@ -203,8 +204,8 @@ export function decodeCursor(cursor: string | null | undefined): { at: string; i
     const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as { at?: string; id?: string };
     if (!parsed.at || !parsed.id) throw new Error('short');
     return { at: parsed.at, id: parsed.id };
-  } catch {
-    throw new TradeOpsError('cursor_invalid', 'cursor is not a page token this desk issued');
+  } catch (cause) {
+    throw new TradeOpsError('cursor_invalid', 'cursor is not a page token this desk issued', { cause });
   }
 }
 

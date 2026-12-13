@@ -78,8 +78,8 @@ function decodeCursor(cursor: string): { createdAt: string; quoteId: string } {
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');
-  } catch {
-    throw new DeskError('rfq list cursor is invalid', TRADE_RFQ_LIST_CURSOR_INVALID);
+  } catch (cause) {
+    throw new DeskError('rfq list cursor is invalid', TRADE_RFQ_LIST_CURSOR_INVALID, { cause });
   }
   const split = raw.indexOf('\n');
   if (split <= 0 || split === raw.length - 1) {
