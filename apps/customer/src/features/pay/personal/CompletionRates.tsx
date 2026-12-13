@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Button, Select, TextArea } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../../shared/api';
+import { shortReference } from '../../../shared/reference';
 import { useResource } from '../../../shared/resource';
 import { PayFailure, PaySection, PayState } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
@@ -49,9 +50,9 @@ function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
   const { timeZone } = usePreferences();
   const text =
     appeal.status === 'submitted'
-      ? t('appealSubmitted', { id: appeal.tradeId, due: stamp(appeal.reviewDueAt, timeZone) })
+      ? t('appealSubmitted', { id: shortReference(appeal.tradeId), due: stamp(appeal.reviewDueAt, timeZone) })
       : t(appeal.status === 'accepted' ? 'appealAccepted' : 'appealRejected', {
-          id: appeal.tradeId,
+          id: shortReference(appeal.tradeId),
           reason: appeal.decisionReason ?? '',
         });
   return (
@@ -118,7 +119,7 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
                 ...list.map((trade) => ({
                   value: trade.id,
                   label: t('appealOrderOption', {
-                    id: trade.id,
+                    id: shortReference(trade.id),
                     status: t(trade.status === 'disputed' ? 'disputed' : 'cancelled'),
                     when: dayDate(trade.createdAt, timeZone),
                   }),

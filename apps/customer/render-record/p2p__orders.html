@@ -106,42 +106,187 @@
 </button>
 </div>
 <p class="app-pline app-pline--top">Your active, disputed, completed, and cancelled orders.</p>
-<div lang="und" data-refusal="refused">
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+<div data-testid="order-filters">
+<div class="app-chips app-chips--scroll" role="group" aria-label="Filter orders">
+<button type="button" class="app-chip" aria-pressed="true">All <span class="app-chip__n">(4)</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false">Active <span class="app-chip__n">(1)</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false">Disputed <span class="app-chip__n">(0)</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false">Completed <span class="app-chip__n">(2)</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false">Cancelled <span class="app-chip__n">(1)</span>
+</button>
+</div>
+</div>
+<p class="app-pline">Counts include all of your orders.</p>
+<div class="app-p2p-scroll" tabindex="0" role="region" aria-label="Your P2P orders">
+<table class="app-table">
+<thead>
+<tr>
+<th scope="col" class="app-table__l">Order</th>
+<th scope="col" class="app-table__l">You</th>
+<th scope="col">Asset quantity</th>
+<th scope="col">External payment</th>
+<th scope="col">Status</th>
+<th scope="col">
+</th>
+</tr>
+</thead>
+<tbody>
+<tr data-order="7c41e9a2-ffff-4fff-8fff-000000000001">
+<td class="app-table__l">
+<span class="app-table__two">
+<span lang="zxx">7c41e9a2</span>
+<span class="app-label">
+<time datetime="2026-10-21T11:54:00.000Z" title="2026-10-21T11:54:00.000Z" lang="en">21 Oct, 11:54</time>
+</span>
+</span>
+</td>
+<td class="app-table__l">Buy</td>
+<td>61.57 USDC</td>
+<td>999,896.8 IDR</td>
+<td>
+<span class="app-table__two">
+<span data-status="pending">
+<span class="app-state app-state--waiting">
+<span class="app-state__dot" aria-hidden="true">
+</span>Waiting for the seller to release</span>
+</span>
+<span class="app-label">Settlement pending</span>
+</span>
+</td>
+<td>
+<a class="app-door" href="/uc/order?tradeId=7c41e9a2-ffff-4fff-8fff-000000000001">Open<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
+</a> <span class="lt-hint" role="img" aria-label="Unread count unavailable" title="Unread count unavailable">–</span>
+</td>
+</tr>
+<tr data-order="3f08b6d5-ffff-4fff-8fff-000000000002">
+<td class="app-table__l">
+<span class="app-table__two">
+<span lang="zxx">3f08b6d5</span>
+<span class="app-label">
+<time datetime="2026-10-12T12:00:00.000Z" title="2026-10-12T12:00:00.000Z" lang="en">12 Oct, 12:00</time>
 </span>
-<span class="app-fail__main">
-<span class="app-fail__name">Can’t connect right now</span>
-<span class="app-fail__sub">
-<span>No services run in the look gate.</span>
+</span>
+</td>
+<td class="app-table__l">Buy</td>
+<td>30.79 USDC</td>
+<td>500,491.45 IDR</td>
+<td>
+<span class="app-table__two">
+<span data-status="done">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Completed</span>
+</span>
+<span class="app-label">Escrow settled</span>
+</span>
+</td>
+<td>
+<a class="app-door" href="/uc/order?tradeId=3f08b6d5-ffff-4fff-8fff-000000000002">Open<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a> <span class="lt-hint" role="img" aria-label="Unread count unavailable" title="Unread count unavailable">–</span>
+</td>
+</tr>
+<tr data-order="a95d27c1-ffff-4fff-8fff-000000000003">
+<td class="app-table__l">
+<span class="app-table__two">
+<span lang="zxx">a95d27c1</span>
+<span class="app-label">
+<time datetime="2026-10-08T12:00:00.000Z" title="2026-10-08T12:00:00.000Z" lang="en">8 Oct, 12:00</time>
 </span>
 </span>
-<button type="button" class="app-key app-key--line">Try again</button>
+</td>
+<td class="app-table__l">Sell</td>
+<td>50 USDC</td>
+<td>813,100 IDR</td>
+<td>
+<span class="app-table__two">
+<span data-status="done">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Completed</span>
+</span>
+<span class="app-label">Escrow settled</span>
+</span>
+</td>
+<td>
+<a class="app-door" href="/uc/order?tradeId=a95d27c1-ffff-4fff-8fff-000000000003">Open<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a> <span class="lt-hint" role="img" aria-label="Unread count unavailable" title="Unread count unavailable">–</span>
+</td>
+</tr>
+<tr data-order="1be6f430-ffff-4fff-8fff-000000000004">
+<td class="app-table__l">
+<span class="app-table__two">
+<span lang="zxx">1be6f430</span>
+<span class="app-label">
+<time datetime="2026-10-05T12:00:00.000Z" title="2026-10-05T12:00:00.000Z" lang="en">5 Oct, 12:00</time>
+</span>
+</span>
+</td>
+<td class="app-table__l">Buy</td>
+<td>20 USDC</td>
+<td>325,600 IDR</td>
+<td>
+<span class="app-table__two">
+<span data-status="failed">
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Cancelled: payment time ran out</span>
+</span>
+<span class="app-label">Escrow settled</span>
+</span>
+</td>
+<td>
+<a class="app-door" href="/uc/order?tradeId=1be6f430-ffff-4fff-8fff-000000000004">Open<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a> <span class="lt-hint" role="img" aria-label="Unread count unavailable" title="Unread count unavailable">–</span>
+</td>
+</tr>
+</tbody>
+</table>
 </div>
-</div>
+<p class="app-pline">
+<span role="status">Showing 4 of 4</span>
+</p>
+<p class="app-pline">That is your oldest order in this view.</p>
 </section>
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Export order history</h2>
 </div>
 <p class="app-pline app-pline--top">Download a CSV file of the orders you opened between two dates. Amounts are exact.</p>
-<form class="app-pfig">
+<form>
+<div class="app-pfig">
 <div class="app-fields app-fields--two">
 <div class="app-field">
 <label class="app-field__k" for="_r_2_">From</label>
-<input inputmode="numeric" pattern="\d{4}-\d{2}-\d{2}" placeholder="YYYY-MM-DD" required="" id="_r_2_" class="app-field__in" type="text" value="2026-09-22">
+<input autocomplete="off" required="" id="_r_2_" class="app-field__in" value="1 Sept 2026">
 </div>
 <div class="app-field">
 <label class="app-field__k" for="_r_3_">To</label>
-<input inputmode="numeric" pattern="\d{4}-\d{2}-\d{2}" placeholder="YYYY-MM-DD" required="" id="_r_3_" class="app-field__in" type="text" value="2026-10-21">
+<input autocomplete="off" required="" id="_r_3_" class="app-field__in" value="21 Oct 2026">
+</div>
 </div>
 </div>
 <div class="app-panelkeys app-panelkeys--even">
-<button type="submit" class="app-key app-key--grey">Export CSV</button>
+<button type="submit" class="app-key app-key--grey">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>Export CSV</button>
 </div>
 </form>
 </section>

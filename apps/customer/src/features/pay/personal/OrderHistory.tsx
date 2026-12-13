@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  ArrivalCard,
   ChipGroup,
   Door,
   ErrLine,
@@ -9,6 +8,7 @@ import {
   Key,
   Note,
   Panel,
+  PFig,
   PanelKeys,
   PanelLink,
   PLine,
@@ -30,7 +30,10 @@ import { p2pDepth } from './p2p-depth-copy';
 import { orderHistoryCopy } from './order-history-copy';
 import { MerchantTodos } from './p2p-console';
 import type { OrderFilter } from './p2p-model';
-import { AppFailure, AppState, ExactAmount } from '../p2p-app/parts';
+import { boardCopy } from '../p2p-board/board-copy';
+import { dayText, readDay } from '../p2p-board/parts';
+import { AppFailure, AppState } from '../p2p-app/parts';
+import { useOrderPages } from './order-pages';
 import { num } from '../../../data';
 import { utcDay } from '../../../shared/time';
 
@@ -53,15 +56,15 @@ export function OrderHistory({ pay, userId }: { pay: PersonalPayApi; userId: str
   );
 }
 
-export function YourOrders({ pay, userId, compact = false }: { pay: PersonalPayApi; userId: string | null; compact?: boolean }) {
-  const [filter, setFilter] = useState<OrderFilter>(compact ? 'active' : 'all');
+function YourOrders({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
+  const [filter, setFilter] = useState<OrderFilter>('all');
   const tab = filter === 'all' ? undefined : TAB[filter];
   const first = useResource((signal) => pay.orderPage({ limit: PAGE, tab }, signal), `pay:order-page:${userId}:${filter}`);
   return (
     <Panel title={payCopy.t('yourOrders')} action={<PanelLink onPress={first.reload}>{payCopy.t('refreshOrders')}</PanelLink>}>
-      {compact ? null : <PLine top>{payCopy.t('terminalStatusAndLedgerSettlementTimeStay')}</PLine>}
+      <PLine top>{payCopy.t('terminalStatusAndLedgerSettlementTimeStay')}</PLine>
       <AppState resource={first.resource} retry={first.reload}>
-        {(page) => <OrderPages pay={pay} userId={userId} first={page} filter={filter} tab={tab} onFilter={setFilter} compact={compact} />}
+        {(page) => <OrderPages pay={pay} userId={userId} first={page} filter={filter} tab={tab} onFilter={setFilter} />}
       </AppState>
     </Panel>
   );
@@ -74,7 +77,6 @@ function OrderPages({
   filter,
   tab,
   onFilter,
-  compact,
 }: {
   pay: PersonalPayApi;
   userId: string | null;
@@ -82,16 +84,11 @@ function OrderPages({
   filter: OrderFilter;
   tab: OrderTab | undefined;
   onFilter: (filter: OrderFilter) => void;
-  compact: boolean;
 }) {
   const { t } = orderHistoryCopy.useCopy();
   const depth = p2pDepth.useCopy();
-  const [pages, setPages] = useState<Row[][]>([first.trades]);
-  const [cursor, setCursor] = useState(first.nextCursor);
-  const [loading, setLoading] = useState(false);
-  const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
+  const { pages, rows, older, loading, failure, more } = useOrderPages(pay, first, { limit: PAGE, tab });
   const [unread, setUnread] = useState<Record<string, UnreadCount>>({});
-  const rows = pages.flat();
   const c = first.counts;
   const counts: Record<OrderFilter, number> = {
     all: c.in_progress + c.in_dispute + c.completed + c.cancelled,
@@ -100,26 +97,14 @@ function OrderPages({
     completed: c.completed,
     cancelled: c.cancelled,
   };
-  const older = async () => {
-    if (!cursor) return;
-    setLoading(true);
-    setFailure(null);
-    const result = await pay.orderPage({ limit: PAGE, cursor, tab });
-    setLoading(false);
-    if (!result.ok) return setFailure(result);
-    const seen = new Set(rows.map((row) => row.id));
-    setPages((current) => [...current, result.data.trades.filter((row) => !seen.has(row.id))]);
-    setCursor(result.data.nextCursor);
-  };
   if (counts.all === 0) return <Note center tight name={payCopy.t('noP2pOrdersReturned')} />;
   const tabs: [string, OrderFilter][] = [
-    ...(compact ? [] : ([[depth.t('ordersAll'), 'all']] as [string, OrderFilter][])),
+    [depth.t('ordersAll'), 'all'],
     [depth.t('ordersActive'), 'active'],
     [depth.t('ordersDisputed'), 'disputed'],
     [depth.t('ordersCompleted'), 'completed'],
     [depth.t('ordersCancelled'), 'cancelled'],
   ];
-  const open = compact ? rows.find((row) => row.tab === 'in_progress') : undefined;
   return (
     <>
       <div data-testid="order-filters">
@@ -135,19 +120,12 @@ function OrderPages({
       {pages.map((page, index) => (
         <PageUnread key={index} pay={pay} rows={page} onCounts={setUnread} />
       ))}
-      {open ? <OpenOrder row={open} userId={userId} /> : null}
-      {rows.length === 0 ? (
-        <Note center tight name={depth.t('ordersNone')} />
-      ) : compact ? (
-        <OrderList userId={userId} rows={rows.filter((row) => row !== open)} unread={unread} />
-      ) : (
-        <OrderTable userId={userId} rows={rows} unread={unread} />
-      )}
+      {rows.length === 0 ? <Note center tight name={depth.t('ordersNone')} /> : <OrderTable userId={userId} rows={rows} unread={unread} />}
       <PLine>
         <span role="status">{t('shownOfTotal', { shown: String(rows.length), total: String(counts[filter]) })}</span>
       </PLine>
       {failure ? <AppFailure result={failure} retry={older} /> : null}
-      {cursor ? (
+      {more ? (
         <PanelKeys>
           <Key variant="line" onClick={older} disabled={loading}>
             {loading ? t('loadingOlder') : t('loadOlder')}
@@ -183,65 +161,6 @@ const STATUS = { in_progress: 'pending', in_dispute: 'pending', completed: 'done
 >;
 const orderHref = (trade: Row) => `/uc/order?tradeId=${encodeURIComponent(trade.id)}`;
 const side = (trade: Row, userId: string | null) => (trade.buyerId === userId ? payCopy.t('buy') : payCopy.t('sell'));
-
-function OpenOrder({ row, userId }: { row: Row; userId: string | null }) {
-  const { t } = orderHistoryCopy.useCopy();
-  const depth = p2pDepth.useCopy();
-  const held = row.status === 'escrowed' || row.status === 'fiat_sent';
-  const paid = row.status === 'fiat_sent';
-  return (
-    <a className="app-p2p-open" href={orderHref(row)}>
-      <ArrivalCard
-        label={t(row.displayStatus)}
-        title={
-          <>
-            {side(row, userId)} <ExactAmount value={row.amount} unit={row.asset} />
-          </>
-        }
-        sub={`${num.asSent(row.fiatAmount)} ${row.fiatCurrency} · ${row.method}`}
-        stages={[
-          { label: depth.t('stepEscrowed'), state: held ? 'done' : 'now' },
-          { label: depth.t('stepFiatSent'), state: paid ? 'done' : held ? 'now' : 'next' },
-          { label: depth.t('closedReleased'), state: paid ? 'now' : 'next' },
-        ]}
-      />
-    </a>
-  );
-}
-
-function OrderList({ userId, rows, unread }: { userId: string | null; rows: Row[]; unread: Record<string, UnreadCount> }) {
-  const { t } = orderHistoryCopy.useCopy();
-  return (
-    <Rows label={payCopy.t('yourP2pOrders')}>
-      {rows.map((trade) => (
-        <li key={trade.id} data-order={trade.id}>
-          <Row
-            href={orderHref(trade)}
-            lead={<Icon name={trade.tab === 'completed' ? 'check' : trade.tab === 'cancelled' ? 'close' : 'clock'} small />}
-            name={
-              <>
-                {side(trade, userId)} <ExactAmount value={trade.amount} unit={trade.asset} />
-              </>
-            }
-            sub={
-              <>
-                <PayTime value={trade.createdAt} /> · {num.asSent(trade.fiatAmount)} {trade.fiatCurrency}
-              </>
-            }
-            trailing={
-              <span className="app-row__end">
-                <span data-status={STATUS[trade.tab]}>
-                  <StatusWord tone={TONE[trade.tab]}>{t(trade.displayStatus)}</StatusWord>
-                </span>
-                <UnreadBadge count={unread[trade.id]} />
-              </span>
-            }
-          />
-        </li>
-      ))}
-    </Rows>
-  );
-}
 
 function OrderTable({ userId, rows, unread }: { userId: string | null; rows: Row[]; unread: Record<string, UnreadCount> }) {
   const { t } = orderHistoryCopy.useCopy();
@@ -297,7 +216,10 @@ function OrderTable({ userId, rows, unread }: { userId: string | null; rows: Row
   );
 }
 
-const DAY_MS = 86_400_000;
+const lastMonthStart = (): string => {
+  const now = new Date(Date.now());
+  return utcDay(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+};
 
 export function historyRefusal(
   result: Extract<ApiResult<unknown>, { ok: false }>,
@@ -321,44 +243,65 @@ export function historyRefusal(
   return null;
 }
 
-export function ExportOrders({ pay }: { pay: PersonalPayApi }) {
+export function ExportOrders({ pay, compact = false }: { pay: PersonalPayApi; compact?: boolean }) {
   const { t } = orderHistoryCopy.useCopy();
-  const [from, setFrom] = useState(() => utcDay(Date.now() - 29 * DAY_MS));
-  const [to, setTo] = useState(() => utcDay(Date.now()));
+  const board = boardCopy.useCopy();
+  const [from, setFrom] = useState(() => dayText(lastMonthStart()));
+  const [to, setTo] = useState(() => dayText(utcDay(Date.now())));
+  const [badDay, setBadDay] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ file: string; data: OrderExport } | Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const run = async () => {
-    setBusy(true);
+    const first = readDay(from);
+    const last = readDay(to);
     setResult(null);
-    const range = { from: `${from}T00:00:00.000Z`, to: `${to}T23:59:59.999Z` };
+    setBadDay(!first || !last);
+    if (!first || !last) return;
+    setBusy(true);
+    const range = { from: `${first}T00:00:00.000Z`, to: `${last}T23:59:59.999Z` };
     const answer = await pay.exportOrders(range);
     setBusy(false);
     if (!answer.ok) return setResult(answer);
-    const file = `p2p-orders-${from}-to-${to}.csv`;
+    const file = `p2p-orders-${first}-to-${last}.csv`;
     downloadText(file, answer.data.csv);
     setResult({ file, data: answer.data });
   };
-  const day = { type: 'text', inputMode: 'numeric', pattern: '\\d{4}-\\d{2}-\\d{2}', placeholder: 'YYYY-MM-DD', required: true } as const;
+  const dayField = (label: string, text: string, set: (text: string) => void) => (
+    <TextField
+      label={label}
+      autoComplete="off"
+      required
+      value={text}
+      onChange={(event) => set(event.target.value)}
+      onBlur={() => {
+        const day = readDay(text);
+        if (day) set(dayText(day));
+      }}
+    />
+  );
   return (
     <Panel title={t('exportTitle')}>
-      <PLine top>{t('exportBody')}</PLine>
+      {compact ? null : <PLine top>{t('exportBody')}</PLine>}
       <form
-        className="app-pfig"
         onSubmit={(event) => {
           event.preventDefault();
           void run();
         }}
       >
-        <Fields two>
-          <TextField label={t('exportFrom')} {...day} value={from} onChange={(event) => setFrom(event.target.value)} />
-          <TextField label={t('exportTo')} {...day} value={to} onChange={(event) => setTo(event.target.value)} />
-        </Fields>
+        <PFig>
+          <Fields two>
+            {dayField(t('exportFrom'), from, setFrom)}
+            {dayField(t('exportTo'), to, setTo)}
+          </Fields>
+        </PFig>
         <PanelKeys even>
           <Key variant="grey" type="submit" disabled={busy}>
+            <Icon name="deposit" small />
             {busy ? t('exporting') : t('exportAction')}
           </Key>
         </PanelKeys>
       </form>
+      {badDay ? <ErrLine>{board.t('dateFormat', { example: dayText(utcDay(Date.now())) })}</ErrLine> : null}
       {result === null ? null : 'file' in result ? (
         <div role="status" data-testid="order-export">
           <PLine>{t('exportReady', { file: result.file, rows: String(result.data.rows) })}</PLine>

@@ -408,7 +408,7 @@ test('J-p2p-12 #5 blocking the trader, confirmed, hides their ads for both, stop
   expect(await boardOf(b, state.traderId)).toEqual([]);
   expect(await boardOf(t, state.personId)).toEqual([]);
   await page.goto(`/p2p?makerId=${state.traderId}`);
-  await expect(page.locator('li[data-testid="p2p-offer-row"]')).toHaveCount(0);
+  await expect(page.getByTestId('p2p-offer-row')).toHaveCount(0);
 
   // A blocked pair cannot take, either way, or chat, either way.
   const take = await b.raw.mutate('trades.take', { offerId: state.offerId, tradeId: randomUUID(), amount: AD.min, method: METHOD });
@@ -427,6 +427,6 @@ test('J-p2p-12 #5 blocking the trader, confirmed, hides their ads for both, stop
   expect(await boardOf(b, state.traderId)).toContain(state.offerId);
   expect(await boardOf(t, state.personId)).toContain(personAd.id);
   await page.goto(`/p2p?makerId=${state.traderId}`);
-  await expect(page.locator(`li[data-testid="p2p-offer-row"][data-offer-id="${state.offerId}"]`)).toHaveCount(1);
+  await expect(page.locator(`[data-testid="p2p-offer-row"][data-offer-id="${state.offerId}"]`)).toHaveCount(1);
   await b.mutate('offers.close', { offerId: personAd.id });
 });

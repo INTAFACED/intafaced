@@ -98,28 +98,113 @@
 <section id="p2p-methods-catalogue" class="lt-stack" data-testid="pay-section" aria-labelledby="p2p-methods-catalogue-title">
 <h2 id="p2p-methods-catalogue-title">Payment methods by country</h2>
 <p class="lt-hint">What each payment method asks for in each country. Add one below to get paid with it on your ads.</p>
-<div role="status" lang="und">
-<div class="lt-refusal" data-refusal="refused">
-<p class="lt-refusal-title">Can’t connect right now</p>
-<p class="lt-refusal-body">No services run in the look gate.</p>
+<div class="lt-stack" data-testid="methods-catalogue">
+<label class="lt-field">
+<span id="_r_2_-label">Country</span>
+<select aria-labelledby="_r_2_-label">
+<option value="ID">ID</option>
+</select>
+</label>
+<ul class="lt-rows">
+<li>
+<article class="lt-stack" data-testid="catalogue-method" data-method="bank_transfer_id" data-country="ID">
+<div class="lt-title-row">
+<h3>Bank transfer</h3>
+<span class="lt-chip" data-status="done" lang="zxx">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>enabled</span>
 </div>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<p class="lt-hint">ID</p>
+<p class="lt-hint">Money arrives at once.</p>
+<p>Asks for:</p>
+<ul>
+</ul>
+</article>
+</li>
+<li>
+<article class="lt-stack" data-testid="catalogue-method" data-method="dana" data-country="ID">
+<div class="lt-title-row">
+<h3>DANA</h3>
+<span class="lt-chip" data-status="done" lang="zxx">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>enabled</span>
 </div>
+<p class="lt-hint">ID</p>
+<p class="lt-hint">Money arrives at once.</p>
+<p>Asks for:</p>
+<ul>
+</ul>
+</article>
+</li>
+<li>
+<article class="lt-stack" data-testid="catalogue-method" data-method="gopay" data-country="ID">
+<div class="lt-title-row">
+<h3>GoPay</h3>
+<span class="lt-chip" data-status="done" lang="zxx">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>enabled</span>
+</div>
+<p class="lt-hint">ID</p>
+<p class="lt-hint">Money arrives at once.</p>
+<p>Asks for:</p>
+<ul>
+</ul>
+</article>
+</li>
+<li>
+<article class="lt-stack" data-testid="catalogue-method" data-method="ovo" data-country="ID">
+<div class="lt-title-row">
+<h3>OVO</h3>
+<span class="lt-chip" data-status="done" lang="zxx">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>enabled</span>
+</div>
+<p class="lt-hint">ID</p>
+<p class="lt-hint">Money arrives at once.</p>
+<p>Asks for:</p>
+<ul>
+</ul>
+</article>
+</li>
+</ul>
 </div>
 </section>
 <section id="p2p-methods-add" class="lt-stack" data-testid="pay-section" aria-labelledby="p2p-methods-add-title">
 <h2 id="p2p-methods-add-title">Add a payment method</h2>
 <p class="lt-hint">Saved details stay private: a buyer sees them only on an order they placed with you, and every look is logged.</p>
-<div role="status" lang="und">
-<div class="lt-refusal" data-refusal="refused">
-<p class="lt-refusal-title">Can’t connect right now</p>
-<p class="lt-refusal-body">No services run in the look gate.</p>
+<form class="lt-stack" data-testid="method-add-form">
+<div class="lit-field-control">
+<label for="_r_3_">Country of the account</label>
+<input list="method-add-countries" data-testid="method-add-country" maxlength="2" autocomplete="off" placeholder="Pick a country" disabled="" id="_r_3_" aria-describedby="_r_3_-hint" data-slot="input" value="">
+<span id="_r_3_-hint" data-part="hint">Two letters. The countries with a registered payment method are suggested.</span>
+</div>
+<datalist id="method-add-countries">
+<option value="ID">
+</option>
+</datalist>
+<label class="lt-field">
+<span id="_r_4_-label">Payment method</span>
+<select aria-labelledby="_r_4_-label" data-testid="method-add-method" disabled="">
+<option value="">Pick a payment method</option>
+</select>
+</label>
+<label class="lt-field">
+<span id="_r_5_-label">Currency you receive</span>
+<select aria-labelledby="_r_5_-label" data-testid="method-add-fiat" disabled="">
+<option value="">Pick a currency</option>
+<option value="IDR">IDR · Indonesian rupiah</option>
+<option value="NGN">NGN · Nigerian naira</option>
+</select>
+</label>
+<div class="lit-field-control">
+<label for="_r_6_">Your name for it (optional)</label>
+<input maxlength="120" disabled="" id="_r_6_" aria-describedby="_r_6_-hint" data-slot="input" value="">
+<span id="_r_6_-hint" data-part="hint">Only you see this. It tells your saved methods apart.</span>
 </div>
 <div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Review</button>
 </div>
-</div>
+</form>
 </section>
 <section id="p2p-methods-saved" class="lt-stack" data-testid="pay-section" aria-labelledby="p2p-methods-saved-title">
 <h2 id="p2p-methods-saved-title">Your payment methods</h2>
