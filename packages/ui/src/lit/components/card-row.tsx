@@ -6,7 +6,7 @@ export type CardRowProps = React.HTMLAttributes<HTMLElement> & {
   as?: 'div' | 'section';
 };
 
-export function CardRow({ min = '16rem', as: Tag = 'div', className, style, ...rest }: CardRowProps) {
+export function CardRow({ min = '14rem', as: Tag = 'div', className, style, ...rest }: CardRowProps) {
   return (
     <Tag
       {...rest}

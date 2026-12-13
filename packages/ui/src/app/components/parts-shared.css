@@ -358,7 +358,7 @@ button.app-door:hover {
   border: 0;
   border-radius: var(--app-r-field);
   background: var(--app-e0);
-  box-shadow: var(--app-e-sunk);
+  box-shadow: var(--app-e-field);
   outline: none;
   font-family: inherit;
   font-size: var(--app-t-body);
@@ -371,16 +371,16 @@ button.app-door:hover {
   color: var(--app-text-3);
 }
 .app-field__in:hover {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-2);
+  box-shadow: var(--app-e-field-hover);
 }
 .app-field__in:focus,
 .app-field__in:focus-within {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control);
+  box-shadow: var(--app-e-field-focus);
   outline: none;
 }
 /* a refused value: a brighter rim and a plain line, never the loss colour */
 .app-field--bad .app-field__in {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control-on);
+  box-shadow: var(--app-e-field-hover);
 }
 .app-field__in--tall {
   min-block-size: var(--app-field-tall);
@@ -433,7 +433,7 @@ select.app-field__in {
   cursor: pointer;
   border-radius: var(--app-r-round);
   background: var(--app-e2);
-  box-shadow: var(--app-hair-inset-2);
+  box-shadow: var(--app-hair-inset-edge);
   transition:
     background var(--app-m-tab) var(--app-ease),
     box-shadow var(--app-m-tab) var(--app-ease);
@@ -558,7 +558,7 @@ select.app-field__in {
   border-radius: var(--app-r-round);
   display: grid;
   place-items: center;
-  box-shadow: var(--app-ring-tick);
+  box-shadow: var(--app-ring-mark);
   color: var(--app-page);
 }
 .app-mark--done {
@@ -954,10 +954,10 @@ select.app-field__in {
 /* ── keys that are not the one: a line key and a quiet key ── */
 .app-key--line {
   background: transparent;
-  box-shadow: var(--app-hair-inset-2);
+  box-shadow: var(--app-hair-inset-edge);
 }
 .app-key--line:hover {
-  box-shadow: var(--app-hair-inset-control);
+  box-shadow: var(--app-hair-inset-control-on);
   background: transparent;
 }
 .app-key--quiet {
@@ -1165,7 +1165,7 @@ select.app-field__in {
     grid-area: chart;
   }
   .app-heropanel .app-chart {
-    margin-inline-end: 72px;
+    margin-inline-end: var(--app-chart-gutter);
   }
   .app-heropanel:has(> .app-heropanel__keys) {
     grid-template-areas: 'bal chips' 'keys keys' 'figs figs' 'chart chart';

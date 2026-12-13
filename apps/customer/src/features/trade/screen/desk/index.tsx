@@ -102,7 +102,7 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
     ? {
         columns: layout.order.map((id) => ({
           region: id === 'markets' ? ('pairs' as const) : id === 'trades' ? ('tape' as const) : id,
-          width: id === 'chart' ? 'minmax(0, 1fr)' : `${layout.widths[id]}rem`,
+          width: id === 'chart' ? 'minmax(0, 1fr)' : `calc(${layout.widths[id]} * 0.875rem)`,
         })),
       }
     : undefined;

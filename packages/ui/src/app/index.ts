@@ -15,7 +15,7 @@ export {
 } from './components/shell.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
-export { Key, type KeyProps } from './components/key.js';
+export { AreaKey, Key, type KeyProps } from './components/key.js';
 export { Door } from './components/door.js';
 export { ChipGroup } from './components/chip-group.js';
 export { QuickActions, type QuickAction } from './components/quick-actions.js';
@@ -78,6 +78,7 @@ export {
   Contents,
   TierProgress,
   DayBars,
+  GainBars,
   CostLines,
   Example,
   StateCard,

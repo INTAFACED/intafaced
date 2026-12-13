@@ -17,19 +17,26 @@ export async function registrySource(packageDir, exportName, procedureModule) {
   if (twice.length > 0) throw new Error(`two records share a constant name: ${twice.join(', ')}`);
   const byModule = new Map();
   for (const f of found) byModule.set(f.module, [...(byModule.get(f.module) ?? []), f.name]);
-  const partName = (module) =>
-    `part_${module
+  const modKey = (module) =>
+    module
       .replace(/^\.\//, '')
       .replace(/\.js$/, '')
-      .replace(/[^A-Za-z0-9]/g, '_')}`;
-  const imports = [...byModule].map(([module, list]) => `import { ${list.join(', ')} } from '${module}';`);
+      .replace(/[^A-Za-z0-9]/g, '_');
+  const modName = (module) => `m_${modKey(module)}`;
+  const partName = (module) => `part_${modKey(module)}`;
+  const imports = [...byModule.keys()].map((module) => `import * as ${modName(module)} from '${module}';`);
   const text = [
     '// Written by `procedures:write` (scripts/procedure-registry.mjs) from every `defineProcedure` in src/. Do not edit by hand.',
-    imports.join('\n\n'),
+    imports.join('\n'),
     '',
     `import type { ProcedureRecord } from '${procedureModule}';`,
     '',
-    [...byModule].map(([module, list]) => `const ${partName(module)}: readonly ProcedureRecord[] = [${list.join(', ')}];`).join('\n\n'),
+    [...byModule]
+      .map(([module, list]) => {
+        const m = modName(module);
+        return `const ${partName(module)}: readonly ProcedureRecord[] = [${list.map((n) => `${m}.${n}`).join(', ')}];`;
+      })
+      .join('\n\n'),
     '',
     '/** Every call recorded in this package. `procedures/<service>.schema.json` is written from this list. */',
     `export const ${exportName}: readonly ProcedureRecord[] = [`,

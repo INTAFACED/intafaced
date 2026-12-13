@@ -10,7 +10,7 @@ test('desk at 390x844 with 200% text: the ticket shows the whole size and price 
     html.style.fontSize = `${parseFloat(getComputedStyle(html).fontSize) * 2}px`;
     return getComputedStyle(html).fontSize;
   });
-  expect(root).toBe('28px');
+  expect(root).toBe('32px');
   await page.getByTestId('perps-chart-long').click();
   const ticket = page.getByTestId('perps-ticket');
   await expect(ticket).toBeInViewport();

@@ -411,6 +411,14 @@ describe('/api/v1/venue/*', () => {
     expect((await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawal-terms?owner=${owner}` })).statusCode).toBe(400);
   });
 
+  // Catches: the route refusing the asset Hyperliquid names (`USDC-PERP`), which left the withdraw sheet with both fees "Not known"; the sim names plain `USDC`, so no other test sends a dashed asset.
+  it('withdrawal-terms answers for an asset the venue names with a dash, as Hyperliquid names its perpetual USDC', async () => {
+    await mount(door());
+    const res = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawal-terms?owner=${owner}&asset=USDC-PERP` });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().value.asset).toBe('USDC-PERP');
+  });
+
   it('J-wallet-24 #5 #6: deposit-routes answers each asset the venue lists with the route it publishes, or none', async () => {
     await mount(door());
     sim.setAssetRoute('ZZB', { network: 'TEST other chain', how: 'TEST: send ZZB on TEST other chain to your venue address' });

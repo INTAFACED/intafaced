@@ -110,7 +110,7 @@
     cursor: pointer;
     /* WCAG 2.5.8: a text button is at least 24px tall. Padding, not a minimum: the look resets the minimum
        of a control inside a list item. */
-    padding: 0.3125rem 0;
+    padding: 0.2734375rem 0;
   }
   .dw-link:disabled {
     color: var(--lit-text-2);
@@ -178,8 +178,8 @@
   .dw-key {
     display: grid;
     place-items: center;
-    inline-size: 1.5rem;
-    block-size: 1.5rem;
+    inline-size: 1.3125rem;
+    block-size: 1.3125rem;
     color: var(--lit-text-2);
     cursor: pointer;
   }

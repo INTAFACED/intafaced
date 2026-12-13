@@ -1,8 +1,8 @@
 import { privateKeyToAccount } from 'viem/accounts';
-import { DEMO_DEPOSIT_ROUTE, demoWalletKey } from './seed.mjs';
+import { DEMO_DEPOSIT_ROUTE, DEMO_GAS_ETH, demoWalletKey } from './seed.mjs';
 import { DEMO_USDC, DEMO_WALLET_USDC } from './wallet.mjs';
 
-const DEMO_GAS_WEI = 420_000_000_000_000_000n;
+const DEMO_GAS_WEI = BigInt(DEMO_GAS_ETH * 1000) * 10n ** 15n;
 const DEMO_BLOCK = 98_765_432n;
 
 const BALANCE_OF = '0x70a08231';

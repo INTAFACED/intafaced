@@ -107,7 +107,7 @@
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.21875rem;
 }
 
 .quant-equity-chart svg {
@@ -158,7 +158,7 @@
    on A4 pages, with no section split across two pages. */
 @page {
   size: A4;
-  margin: 1.5rem;
+  margin: 1.3125rem;
 }
 
 @media print {
@@ -224,7 +224,7 @@
 }
 .quant-lake-bar {
   position: relative;
-  block-size: 0.75rem;
+  block-size: 0.65625rem;
   background: var(--lit-solid-bg);
   border-radius: var(--lit-radius-control);
   overflow: hidden;
@@ -237,8 +237,8 @@
 
 /* The Preview editor's gutter: each line's number (or its breakpoint) in a fixed column apart from the code. */
 .preview-code .preview-gutter {
-  min-inline-size: 2rem;
-  min-block-size: 1.75rem;
+  min-inline-size: 1.75rem;
+  min-block-size: 1.53125rem;
   margin-inline-end: var(--if-space-2);
   text-align: end;
 }
@@ -279,7 +279,7 @@ table.preview-passes {
   white-space: normal;
   text-align: inherit;
   text-decoration: underline;
-  text-underline-offset: 0.2rem;
+  text-underline-offset: 0.171875rem;
 }
 
 /* What follows a button sits clear of it, never on its edge: the save state, an engine's sample log (look gate, #10890). */

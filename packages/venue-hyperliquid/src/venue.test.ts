@@ -2190,11 +2190,11 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(w).toEqual({
       nonce: String(NOW),
       asset: PERP_COLLATERAL_ASSET,
-      amount: a('12.5'),
+      amount: a('13.5'),
       destination: null,
       status: 'done',
-      fee: { known: true, value: a('1') },
-      networkFee: { known: false },
+      fee: { known: false },
+      networkFee: { known: true, value: a('1') },
       txHash: payout,
       requestedAt: new Date(NOW),
     });
@@ -2711,7 +2711,7 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
     ];
     const w = (await venue.withdrawal(account, prepared.nonce)).value!;
     expect([w.asset, w.destination]).toEqual([PERP_COLLATERAL_ASSET, OWNER]);
-    expect(w.networkFee).toEqual({ known: false });
+    expect([w.amount, w.networkFee]).toEqual([a('13.5'), { known: true, value: a('1') }]);
   });
 });
 
@@ -3086,6 +3086,27 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     });
     return { fake, venue };
   }
+
+  // Catches: one HIP-3 dex's failed read throwing away every perpetual's price, so BTC-PERP shows no price; each read alone passes its own test.
+  it("perpetual prices: a named DEX whose read fails is left out, and the main DEX's prices still come (intafaced#15401)", async () => {
+    const { fake, venue } = hip3Venue();
+    await venue.markets(null);
+    const listed = fake.info.metaAndAssetCtxs!;
+    fake.info.metaAndAssetCtxs = (b) => {
+      if (b.dex === 'xyz') throw new Error('xyz down');
+      return listed(b);
+    };
+    const read = await venue.perpetualPrices();
+    expect(read.value.map((p) => [p.symbol, formatAmount(p.markPrice)])).toEqual([
+      ['BTC-PERP', '60000'],
+      ['ETH-PERP', '2010'],
+      ['ISO-PERP', '1'],
+    ]);
+    fake.info.metaAndAssetCtxs = () => {
+      throw new Error('all down');
+    };
+    await expect(venue.perpetualPrices()).rejects.toBeDefined();
+  });
 
   it('lists each live market of a named DEX under its dex prefix, and no delisted or untraded one', async () => {
     const { venue } = hip3Venue();

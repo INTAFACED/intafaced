@@ -28,6 +28,11 @@
   --app-raised-hover: color-mix(in srgb, var(--app-text-1) 8%, var(--app-raised)); /* a grey key, hovered */
   --app-row-hover: color-mix(in srgb, var(--app-raised) 48%, var(--app-panel)); /* a row, hovered */
   --app-control-rim: color-mix(in srgb, var(--app-text-1) 42%, transparent); /* a line key's edge, hovered */
+  --app-control-edge: color-mix(
+    in srgb,
+    var(--app-text-1) 44%,
+    var(--app-page)
+  ); /* a field's, switch's, tick box's or outline key's resting edge: opaque, 3:1 or more on page, panel and raised (WCAG 1.4.11) */
   --app-veil: color-mix(in srgb, var(--app-page) 60%, transparent); /* under a sheet or the search */
   --app-font-ui: var(--lit-font-ui); /* text, controls and figures; the faces load from lit/fonts.css */
   --app-font-mono: var(--lit-font-mono); /* addresses and codes */
@@ -119,7 +124,11 @@
   --app-e2-depth: inset 0 1px 0 var(--app-rim-hi), 0 1px 2px var(--app-shade); /* a key or disc: its top edge only */
   --app-e3-depth:
     inset 0 1px 0 var(--app-rim-hi), 0 0 0 1px var(--app-edge), 0 8px 16px -6px var(--app-shade), 0 28px 56px -12px var(--app-shade-2); /* floating */
-  --app-e-sunk: inset 0 1px 2px var(--app-shade), inset 0 0 0 1px var(--app-edge); /* a field, and a pressed thing */
+  --app-e-sunk: inset 0 1px 2px var(--app-shade), inset 0 0 0 1px var(--app-edge); /* a pressed thing, a sunk box */
+  --app-e-field: inset 0 0 0 var(--app-hairline) var(--app-control-edge), var(--app-e-sunk); /* a field at rest: sunk, with its 3:1 edge */
+  --app-e-field-hover:
+    inset 0 0 0 var(--app-hairline) var(--app-control-rim-on), var(--app-e-sunk); /* a field hovered, or holding a refused value */
+  --app-e-field-focus: inset 0 0 0 var(--app-hairline) var(--app-text-1), var(--app-e-sunk); /* a field with focus */
   --app-metal: color-mix(in srgb, var(--app-page) 42%, var(--app-panel)); /* darker than a panel; flat, no sheen */
   --app-metal-cut: color-mix(in srgb, var(--app-page) 60%, transparent); /* the engraving's floor */
   --app-metal-lip: color-mix(in srgb, var(--app-text-1) 9%, transparent); /* the engraving's lit lower lip */
@@ -151,6 +160,7 @@
   --app-act-h: 84px; /* a quick action's cell */
   --app-chart-h: 136px; /* the chart on a phone */
   --app-chart-h-l: 262px; /* the chart on a laptop */
+  --app-chart-gutter: 72px; /* the room beside it for its round values */
   --app-bars-h: 28px; /* P&L bars on a phone */
   --app-bars-h-l: 72px; /* P&L bars on a laptop */
   --app-metal-h: 196px; /* the metal card on a phone */
@@ -168,6 +178,7 @@
   --app-hair-inset-2: inset 0 0 0 var(--app-hairline) var(--app-line-2); /* a tag's or quiet key's drawn edge */
   --app-hair-inset-rim: inset 0 0 0 var(--app-hairline) var(--app-rim-hi); /* an avatar's or coin mark's edge */
   --app-hair-inset-control: inset 0 0 0 var(--app-hairline) var(--app-control-rim); /* a line key, hovered */
+  --app-hair-inset-edge: inset 0 0 0 var(--app-hairline) var(--app-control-edge); /* an off switch, a search field or an outline key at rest */
   --app-hair-ring-warn: 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-warn) 45%, transparent); /* the TEST tag's edge, outside its box */
   --app-chosen-rim: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-key) 28%, transparent); /* the chosen chip's pill edge */
   --app-screen: 100vh; /* the shell fills the screen */
@@ -187,7 +198,8 @@
     var(--app-veil) 55%,
     transparent
   ); /* the way in: the desk reads through it (parts-wayin.css .veil) */
-  --app-ring-tick: inset 0 0 0 1.5px var(--app-line-2); /* a tick box or step mark, unticked (parts.css .tick, .mark) */
+  --app-ring-tick: inset 0 0 0 1.5px var(--app-control-edge); /* a tick box, unticked, at 3:1 (parts.css .tick) */
+  --app-ring-mark: inset 0 0 0 1.5px var(--app-line-2); /* a checklist or step mark, to do (parts.css .mark) */
   --app-switch-w: 40px; /* a switch (parts.css .switch) */
   --app-switch-h: 24px; /* a switch (parts.css .switch) */
   --app-switch-knob: 18px; /* a switch's knob (parts.css .switch::before) */
@@ -209,6 +221,8 @@
   --app-metal-h-wallet: 232px; /* the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal) */
   --app-m-held: 1000ms; /* a held price's bar running down (parts-money.css .held .bar i) */
   --app-dot-unread: 8px; /* an unread notification (parts-account.css .app-unread) */
+  --app-chart-h-home: 316px; /* Home's chart on a laptop, level with What's moving beside it (parts-home.css) */
+  --app-price-col: 80px; /* a market list's price column, so every line starts at one place (parts-home.css) */
   --app-m-stagger: 150ms; /* the delay between waiting rows' pulses (parts.css .skel) */
 }
 

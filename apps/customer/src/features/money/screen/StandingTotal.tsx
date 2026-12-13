@@ -63,6 +63,12 @@ const PART_SOURCE = {
   moving: 'Source moving',
 } as const satisfies Record<PartId, string>;
 
+export interface DrawnFace {
+  readonly head: (test: boolean) => ReactNode;
+  readonly figure: (total: { value: string; unit: 'usd' | 'btc' }) => ReactNode;
+  readonly sheet: (lines: ReactNode) => ReactNode;
+}
+
 export function StandingTotal({
   standing,
   pricesFailed,
@@ -75,6 +81,8 @@ export function StandingTotal({
   change,
   lineStart,
   lineEnd,
+  drawn,
+  holdsNothing = false,
 }: {
   standing: Standing;
   pricesFailed: boolean;
@@ -87,6 +95,8 @@ export function StandingTotal({
   change?: ReactNode;
   lineStart?: ReactNode;
   lineEnd?: ReactNode;
+  drawn?: DrawnFace;
+  holdsNothing?: boolean;
 }) {
   const { t } = standingCopy.useCopy();
   const asOfText = useAsOfText();
@@ -162,6 +172,34 @@ export function StandingTotal({
       ) : null}
     </>
   );
+  if (drawn)
+    return (
+      <section data-testid={testId} data-standing="" data-face="drawn" className="hm-where" aria-label={t('Title')}>
+        {drawn.head(test)}
+        <div
+          data-testid="standing-figure"
+          data-unit={btcTotal !== null ? 'BTC' : 'USD'}
+          data-total-usd={totalUsd ?? ''}
+          className={totalUsd === null && !holdsNothing ? undefined : 'app-hero'}
+        >
+          {totalUsd === null && holdsNothing ? (
+            drawn.figure({ value: '0', unit: 'usd' })
+          ) : totalUsd === null && standing.reading ? (
+            <span className="app-hero" aria-busy="true">
+              <HeroNumber value={null} unit="usd" hidden={hidden} />
+            </span>
+          ) : totalUsd === null ? (
+            <span data-testid="standing-no-total" className="app-head">
+              {t('No total')}
+            </span>
+          ) : (
+            drawn.figure(btcTotal !== null ? { value: btcTotal, unit: 'btc' } : { value: totalUsd, unit: 'usd' })
+          )}
+        </div>
+        {change}
+        {drawn.sheet(lines)}
+      </section>
+    );
   if (face === 'headline')
     return (
       <section data-testid={testId} data-standing="" data-face="headline" className="lt-stack lt-stack-tight" aria-label={t('Title')}>

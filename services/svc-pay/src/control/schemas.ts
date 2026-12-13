@@ -7,9 +7,7 @@ import {
   payTimestampSchema,
   payVersionSchema,
 } from '@intafaced/contracts/merchant-control';
-import { tierDefinitionSchema, controlPricingRuleSchema } from '@intafaced/contracts/pay-founder-admin-procedures';
-
-export type ControlPricingRuleInput = z.infer<typeof controlPricingRuleSchema>;
+import { tierDefinitionSchema } from '@intafaced/contracts/pay-founder-admin-procedures';
 
 export const pricingRuleBodySchema = payPricingRuleSchema
   .omit({ layer: true, scopeId: true })
@@ -30,7 +28,6 @@ const controlConfigureChangeSchema = z.discriminatedUnion('kind', [
     })
     .strict(),
 ]);
-export type ControlConfigureChange = z.infer<typeof controlConfigureChangeSchema>;
 
 export const controlConfigureInputSchema = z
   .object({
@@ -52,5 +49,4 @@ export const controlConfigureResultSchema = z
     occurredAt: payTimestampSchema,
   })
   .strict();
-export type ControlConfigureResult = z.infer<typeof controlConfigureResultSchema>;
 export { tierDefinitionSchema };

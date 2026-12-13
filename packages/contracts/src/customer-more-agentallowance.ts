@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { preparedAnswerSchema, venueOrderSchema } from './trade-venue-door.js';
-import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
+import { signedAmountSchema, unsignedAmountSchema as decimalSchema } from './wire-amount.js';
 
 export const iso = z.string().datetime({ offset: true });
 export const nextSchema = z.object({
@@ -48,5 +48,28 @@ export const orderSchema = z.object({
   subAccount: z.string(),
   state: z.enum(['accepted', 'refused', 'unknown', 'unsent']),
   order: venueOrderSchema.nullable(),
+  placedAt: iso,
 });
 export const ordersSchema = z.object({ orders: z.array(orderSchema) });
+
+export const pnlFillSchema = z.object({
+  symbol: z.string(),
+  side: z.enum(['buy', 'sell']),
+  amount: decimalSchema,
+  price: decimalSchema,
+  realised: signedAmountSchema,
+  filledAt: iso,
+});
+export const pnlSchema = z.object({
+  asset: z.string().nullable(),
+  days: z.array(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), realised: signedAmountSchema })),
+  today: signedAmountSchema,
+  week: signedAmountSchema,
+  total: signedAmountSchema,
+  fills: z.number().int().nonnegative(),
+  best: pnlFillSchema.nullable(),
+  worst: pnlFillSchema.nullable(),
+  asOf: iso,
+  test: z.boolean(),
+});
+export type AgentPnl = z.infer<typeof pnlSchema>;

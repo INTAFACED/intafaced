@@ -52,13 +52,19 @@
       "outputs": []
     },
     "@intafaced/admin#test": {
-      "dependsOn": ["^build", "@intafaced/exchange-contract#build", "@intafaced/ledger-client#build", "@intafaced/venue-contracts#build"],
+      "dependsOn": [
+        "^build",
+        "@intafaced/exchange-contract#build",
+        "@intafaced/ledger-client#build",
+        "@intafaced/telemetry#build",
+        "@intafaced/venue-contracts#build"
+      ],
       "outputs": ["coverage/**"],
       "cache": false,
       "env": ["INTAFACED_RUN_ID", "INTAFACED_INFRA_JOURNAL", "REQUIRE_PAY_EVM"]
     },
     "@intafaced/customer#test": {
-      "dependsOn": ["^build", "@intafaced/db#build"],
+      "dependsOn": ["^build", "@intafaced/db#build", "@intafaced/telemetry#build"],
       "outputs": ["coverage/**"],
       "cache": false,
       "env": ["INTAFACED_RUN_ID", "INTAFACED_INFRA_JOURNAL", "REQUIRE_PAY_EVM"],
@@ -488,32 +494,6 @@
         "$TURBO_ROOT$/packages/quant-honesty/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/services/svc-edge/**",
-        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
-        "!$TURBO_ROOT$/**/*.tsbuildinfo"
-      ]
-    },
-    "@intafaced/svc-edge#typecheck": {
-      "outputs": [],
-      "dependsOn": [
-        "^build",
-        "@intafaced/exchange-contract#build",
-        "@intafaced/money-math#build",
-        "@intafaced/safe-regex#build",
-        "@intafaced/ui#build",
-        "@intafaced/venue-contracts#build",
-        "@intafaced/venue-hyperliquid#build",
-        "@intafaced/venue-sim#build"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/customer/**",
-        "$TURBO_ROOT$/packages/exchange-contract/**",
-        "$TURBO_ROOT$/packages/money-math/**",
-        "$TURBO_ROOT$/packages/safe-regex/**",
-        "$TURBO_ROOT$/packages/ui/**",
-        "$TURBO_ROOT$/packages/venue-contracts/**",
-        "$TURBO_ROOT$/packages/venue-hyperliquid/**",
-        "$TURBO_ROOT$/packages/venue-sim/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]

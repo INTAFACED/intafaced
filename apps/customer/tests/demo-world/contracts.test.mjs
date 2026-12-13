@@ -6,7 +6,7 @@ import { agentAccountsSchema, agentConnectionsSchema, agentTermsSchema } from '@
 import { chartOwnerValuesSchema } from '@intafaced/contracts/customer-screens-charts-owner-values';
 import { feeTierSchema } from '@intafaced/contracts/customer-public-fee-tier';
 import { publicFeeScheduleSchema } from '@intafaced/contracts/customer-public-fees';
-import { allowancesSchema } from '@intafaced/contracts/customer-more-agentallowance';
+import { allowancesSchema, ordersSchema, pnlSchema } from '@intafaced/contracts/customer-more-agentallowance';
 import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
 import { serverTimeSchema } from '@intafaced/contracts/customer-shared-server-clock';
 import { historyDatasetsResponseSchema } from '@intafaced/contracts/trade-history';
@@ -74,8 +74,11 @@ const REST = {
   'venue/withdrawals': venueWithdrawalsSchema,
 };
 
+const AGENT_READS = { orders: ordersSchema, pnl: pnlSchema };
 const restSchema = (path) =>
-  REST[path] ?? Object.entries(REST).find(([key]) => key.endsWith('/*') && path.startsWith(key.slice(0, -1)))?.[1];
+  REST[path] ??
+  AGENT_READS[/^venue\/own-agents\/[^/]+\/(orders|pnl)$/.exec(path)?.[1] ?? ''] ??
+  Object.entries(REST).find(([key]) => key.endsWith('/*') && path.startsWith(key.slice(0, -1)))?.[1];
 
 const faults = (schema, data) => {
   const read = schema.safeParse(data);

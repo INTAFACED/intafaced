@@ -97,19 +97,6 @@ export class AttestationSurfaceError extends Error {
   }
 }
 
-export type ThreatModelBar =
-  | { readonly met: true }
-  | { readonly met: false; readonly code: typeof ATTESTATION_THREAT_MODEL_UNMET; readonly missing: readonly string[] };
-
-export type ProductDoneDecision =
-  | { readonly status: 'ok' }
-  | {
-      readonly status: 'refuse';
-      readonly code: typeof ATTESTATION_THREAT_MODEL_UNMET;
-      readonly message: string;
-      readonly trackerMayFlipDone: false;
-    };
-
 function walkKeys(value: unknown, into: string[]): void {
   if (value === null || value === undefined) return;
   if (Array.isArray(value)) {
@@ -158,24 +145,3 @@ export function assertZeroPiiSurface(surface: string, payload: unknown): void {
     throw new AttestationSurfaceError(`${surface}: ${result.message}`, result.code, result.field);
   }
 }
-
-export type RankAttestationIssue =
-  | {
-      readonly status: 'refuse';
-      readonly code: typeof ATTESTATION_THREAT_MODEL_UNMET;
-      readonly message: string;
-      readonly leftover: 'on-chain Shehzad';
-    }
-  | {
-      readonly status: 'refuse';
-      readonly code: AttestationPiiRefuseCode;
-      readonly field: string;
-      readonly message: string;
-      readonly leftover: 'on-chain Shehzad';
-    }
-  | {
-      readonly status: 'refuse';
-      readonly code: typeof ATTESTATION_ON_CHAIN_UNBUILT;
-      readonly message: string;
-      readonly leftover: 'on-chain Shehzad';
-    };

@@ -1,57 +1,9 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import postgres from 'postgres';
+import { runSqlMigrations } from '@intafaced/db';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const migrationsDir = join(here, '..', 'drizzle');
-const down = process.argv.includes('--down');
-
-const url = process.env.DATABASE_URL ?? 'postgres://svc_pay:svc_pay@localhost:5433/intafaced';
-const sql = postgres(url, { max: 1, onnotice: () => undefined });
-
-async function main() {
-  await sql.begin(async (tx) => {
-    await tx`SELECT pg_advisory_xact_lock(hashtext('pay.schema_migrations'))`;
-    await tx`
-    CREATE TABLE IF NOT EXISTS pay.__migrations (
-      name       text PRIMARY KEY,
-      applied_at timestamptz NOT NULL DEFAULT now()
-    )
-  `;
-
-    const all = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql'));
-    const ups = all.filter((f) => !f.endsWith('.down.sql')).sort();
-    const applied = new Set((await tx<Array<{ name: string }>>`SELECT name FROM pay.__migrations`).map((r) => r.name));
-
-    if (down) {
-      for (const up of [...ups].reverse()) {
-        if (!applied.has(up)) continue;
-        const downFile = up.replace(/\.sql$/, '.down.sql');
-        console.log(`↓ ${downFile}`);
-        await tx.unsafe(readFileSync(join(migrationsDir, downFile), 'utf8'));
-        await tx`DELETE FROM pay.__migrations WHERE name = ${up}`;
-      }
-      console.log('✓ reversed');
-      return;
-    }
-
-    for (const file of ups) {
-      if (applied.has(file)) {
-        console.log(`· ${file} (already applied)`);
-        continue;
-      }
-      console.log(`↑ ${file}`);
-      await tx.unsafe(readFileSync(join(migrationsDir, file), 'utf8'));
-      await tx`INSERT INTO pay.__migrations (name) VALUES (${file})`;
-    }
-
-    console.log('✓ migrations up to date');
-  });
-}
-
-try {
-  await main();
-} finally {
-  await sql.end({ timeout: 5 });
-}
+await runSqlMigrations({
+  schema: 'pay',
+  scriptUrl: import.meta.url,
+  defaultUrl: 'postgres://svc_pay:svc_pay@localhost:5433/intafaced',
+  mode: 'single-tx',
+  advisoryLock: 'pay.schema_migrations',
+});

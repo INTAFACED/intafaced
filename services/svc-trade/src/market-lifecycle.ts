@@ -39,8 +39,6 @@ const MARKET_LIFECYCLE_REASON = {
   RECOVERY_REQUIRED: 'trade.lifecycle_recovery_required',
 } as const;
 
-export type MarketLifecycleReason = (typeof MARKET_LIFECYCLE_REASON)[keyof typeof MARKET_LIFECYCLE_REASON];
-
 export interface MarketLifecycleReadiness {
   readonly schedule: AdmissionReadiness;
   readonly risk: AdmissionReadiness;
