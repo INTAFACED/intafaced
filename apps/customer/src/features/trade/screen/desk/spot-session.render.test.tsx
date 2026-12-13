@@ -29,10 +29,6 @@ vi.mock('../../../protocol', async (original) => {
   const real = await original<typeof import('../../../protocol')>();
   return { ...real, useWallet: () => ({ status: 'connected', address: OWNER, guard: null, sign: vi.fn() }) };
 });
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 function rest(path: string): Promise<unknown> {
   if (path === '/venue/session')

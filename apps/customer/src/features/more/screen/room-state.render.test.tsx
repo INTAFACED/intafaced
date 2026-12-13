@@ -3,11 +3,6 @@ import { betaRoomList } from '../../../app/beta-volt';
 import { rooms } from '../../../app/navigation';
 import betaScreens from '../../../app/beta-screens.json';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 import { liveRoomHealthModules } from './room-state';
 
 afterEach(() => {
