@@ -7,8 +7,19 @@ import {
   type ReactNode,
   type TextareaHTMLAttributes,
 } from 'react';
-import { Choice, Icon, IconKey, Key, Note, Skel, Tag, TextAreaField as AppTextArea, TextField, type IconName } from '@intafaced/ui/app';
-import type { NotConnectedCode } from '@intafaced/ui/lit/templates';
+import {
+  Choice,
+  Icon,
+  IconKey,
+  Key,
+  Note,
+  Skel,
+  Tag,
+  TextAreaField as AppTextArea,
+  TextField,
+  type IconName,
+  type NotConnectedCode,
+} from '@intafaced/ui/app';
 import { isVerifyFirst, type ApiResult } from '../../shared/api';
 import { useFailureWords } from '../../shared/failure-words';
 import { useModalDialog } from '../../shared/modal-dialog';

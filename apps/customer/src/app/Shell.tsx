@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { BrandBar, HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
-import { Shell as AppShell } from '@intafaced/ui/app';
+import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { BrandBar, Key, Shell as AppShell } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import { useSession } from '../features/session/session';
@@ -15,7 +15,6 @@ import { AccountButton, TopBar } from './TopBar';
 import { TopSearch, useHeldSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
-import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
 import { DESK_PATH } from './way-in';
 import { APP_LINKS, appTab } from './app-links';
@@ -81,9 +80,9 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
       {logoutNote === 'not-confirmed' && (
         <p className="tb-note" role="status">
           {t('Not signed out yet. Reloading would sign you back in.')}{' '}
-          <Button variant="secondary" onClick={retrySignOut}>
+          <Key variant="grey" onClick={retrySignOut}>
             {t('Retry')}
-          </Button>
+          </Key>
         </p>
       )}
       <SessionNotice />

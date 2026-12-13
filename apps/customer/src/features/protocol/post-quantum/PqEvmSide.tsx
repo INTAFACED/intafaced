@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { sleep } from '@intafaced/contracts/sleep';
 import { Lines, OptRow, PLine, Skel, StatusWord, TextField, Sheet } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount, ProtocolPqEvmMoveSend, ProtocolPqWithdrawSend } from '@intafaced/contracts/protocol-pq-account';
 import type { VenueDepartures } from '@intafaced/contracts/protocol-venue-account';
 import { leaveTo, navigate } from '../../../app/location';

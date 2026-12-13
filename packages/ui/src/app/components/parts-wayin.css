@@ -1,6 +1,6 @@
 /*
- * The way in and help family's parts (project-state design/new-look/app-2026-12-11/system/app/parts-wayin.css, #15110):
- * Help and its answers. Built only from --app- tokens, like parts.css; load after it and parts-shared.css (fields, notes and links are there). A raw number is a layout fact.
+ * The way in and help family's parts (Pure Direction B, project-state decision PR 4911): Help and its answers.
+ * Built only from --app- tokens, like parts.css; load after it and parts-shared.css. A raw number is a layout fact.
  */
 
 /* ── a screen's columns: one on a phone; eight and four of twelve on a laptop ── */
@@ -875,7 +875,7 @@ dialog.app-sheet.app-wi::backdrop {
    otherwise run on under the sheet as a dark strip */
 body:has(dialog.app-sheet.app-wi[open]) > #root {
   position: fixed;
-  inset: var(--if-banner-offset, 0px) 0 0 0;
+  inset: var(--app-banner-offset, 0px) 0 0 0;
 }
 .app-wi .app-sheet__head > .app-key--quiet:first-child {
   margin-inline-start: calc(var(--app-sp-2) * -1);

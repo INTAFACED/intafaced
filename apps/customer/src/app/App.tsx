@@ -281,13 +281,23 @@ export function App() {
       </RoomBoundary>
     </Shell>
   ) : room?.area === 'public' || guestRequest ? (
-    <div className="legacy-room">
-      {ribbon}
-      <SessionNotice />
-      <Suspense fallback={framedFallback}>
-        <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
-      </Suspense>
-    </div>
+    path === '/findPwd' || path === '/confirm-email' ? (
+      <>
+        {ribbon}
+        <SessionNotice />
+        <Suspense fallback={framedFallback}>
+          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
+        </Suspense>
+      </>
+    ) : (
+      <div className="legacy-room">
+        {ribbon}
+        <SessionNotice />
+        <Suspense fallback={framedFallback}>
+          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
+        </Suspense>
+      </div>
+    )
   ) : room?.area === 'team' ? (
     <Shell door={undefined} path={path}>
       {ribbon}

@@ -1,7 +1,7 @@
 /*
- * The APP system's money family parts (Trade sheet, Activity, Profit and loss, Wallet, Person-to-person), ported from
- * project-state design/new-look/app-2026-12-11/system/app/parts-money.css (#4760). Tokens only: a raw number here is a
- * layout fact, never a colour. Lime only on a gain (--gain selectors). Load after app.css, parts.css and parts-shared.css.
+ * The APP system's money family parts (Trade sheet, Activity, Profit and loss, Wallet, Person-to-person; Pure Direction B,
+ * project-state decision PR 4911). Tokens only: a raw number here is a layout fact, never a colour. Lime only on a gain
+ * (--gain selectors). Load after app.css, parts.css and parts-shared.css.
  */
 
 /* ── page head on a phone: one short line under the bar's title ── */
