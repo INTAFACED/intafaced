@@ -111,6 +111,15 @@ jobs:
       # reads (`git show <base>:<path>`, a rename's other side) is fetched when read. Main's whole history is a 464 MiB
       # pack, 20 of this job's 21 s of checkout on main run 48201293167 (project-state#4566).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         with:
           fetch-depth: 0
           filter: blob:none
@@ -126,6 +135,14 @@ jobs:
         run: |
           d="$RUNNER_TEMP/gates-decision" && mkdir -p "$d"
           (set +e; GITHUB_OUTPUT="$d/out" node tooling/ci/closure-reuse.mjs gates > "$d/log" 2>&1; echo $? > "$d/exit.tmp"; mv "$d/exit.tmp" "$d/exit") < /dev/null > /dev/null 2>&1 &
+      # On a push to main the checkout above holds only the decision's scripts; the rest of the working tree (its files
+      # fetched on demand, 10 s on main run 49140807210) fills in beside the decision and the pnpm and node setup, and the
+      # install waits for it (project-state#4566).
+      - name: Fill in the working tree
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          d="$RUNNER_TEMP/gates-tree" && mkdir -p "$d"
+          (set +e; git sparse-checkout disable > "$d/log" 2>&1; echo $? > "$d/exit.tmp"; mv "$d/exit.tmp" "$d/exit") < /dev/null > /dev/null 2>&1 &
       # Main as it is now (project-state#3035): main fetched afresh and the pull request's head merged onto it again, in
       # the shape of GitHub's merge commit (main the first parent, the head the second, so the steps below that read
       # HEAD^1 as the base still see only the pull request's own change, and origin/main is that main). So this job runs
@@ -161,6 +178,13 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: The working tree is filled in
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          d="$RUNNER_TEMP/gates-tree"
+          while [ ! -f "$d/exit" ]; do sleep 0.2; done
+          cat "$d/log"
+          exit "$(cat "$d/exit")"
       - run: pnpm install --frozen-lockfile
       - id: reuse
         name: A pull request's Doctrine gates passed this exact tree
