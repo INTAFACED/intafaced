@@ -62,6 +62,9 @@ function refuseNonOperator(ctx: Context): void {
   if (!p.mfa) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'A second factor is required', cause: { code: 'mfa.required' } });
 }
 
+const inlineSchema1 = z.object({ limit: z.number().int().min(1).max(100) }).strict();
+const inlineSchema2 = z.object({ appeals: z.array(appealForStaffSchema) });
+
 export function createAppealsRouter(appeals: AccountAppeals, auth: Pick<AuthService, 'proveAppellant'>) {
   return router({
     accountAppeal: router({
@@ -98,8 +101,8 @@ export function createAppealsRouter(appeals: AccountAppeals, auth: Pick<AuthServ
         codedRefusal,
       ),
       queue: scopedProcedure('admin:compliance', { person: true })
-        .input(z.object({ limit: z.number().int().min(1).max(100) }).strict())
-        .output(z.object({ appeals: z.array(appealForStaffSchema) }))
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .query(async ({ ctx, input }) => {
           refuseNonOperator(ctx);
           return { appeals: await appeals.queue(input.limit) };

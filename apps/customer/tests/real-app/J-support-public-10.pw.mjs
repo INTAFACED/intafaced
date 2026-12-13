@@ -590,6 +590,22 @@ test(`${J} #7 a macro with a placeholder fills the reply draft, the signature go
   expect((await operatorComments()).map((row) => row.body)).toEqual([reply]);
   const customerView = await asCustomer('listComments', { ticketId: ticket.id, limit: 50 });
   expect(customerView.filter((row) => row.authorRole === 'operator').map((row) => row.body)).toEqual([reply]);
+
+  // The name the agent shows customers: none until they set one, then it stands on the replies they sent.
+  expect(await asCustomer('requestTeam', { ticketId: ticket.id })).toEqual([]);
+  const { revision } = await desk('lead', 'query', 'signature', undefined);
+  try {
+    await actions.getByLabel(/The name customers see/).fill('TEST Agent');
+    await actions.getByRole('button', { name: 'Review signature', exact: true }).click();
+    await actions.getByRole('button', { name: 'Yes, save my signature', exact: true }).click();
+    await expect
+      .poll(async () => (await asCustomer('requestTeam', { ticketId: ticket.id })).map((row) => row.name))
+      .toEqual(['TEST Agent']);
+  } finally {
+    const now = await desk('lead', 'query', 'signature', undefined);
+    if (now.revision !== revision)
+      await desk('lead', 'mutation', 'signatureSet', { signature, publicName: null, expectedRevision: now.revision });
+  }
   // The next reply's draft starts again from the signature.
   await expect(draft).toHaveValue(`\n\n${signature}`);
 

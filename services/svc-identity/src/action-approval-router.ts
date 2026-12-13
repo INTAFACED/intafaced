@@ -39,19 +39,20 @@ export type SamePersonFactorVerifier = (input: {
   readonly deviceBinding?: DeviceApprovalBinding;
 }) => Promise<void>;
 
-const webauthnShape = () =>
-  z.object({
-    id: z.string().min(1),
-    rawId: z.string().min(1),
-    type: z.literal('public-key'),
-    response: z.object({
-      clientDataJSON: z.string().min(1),
-      authenticatorData: z.string().min(1),
-      signature: z.string().min(1),
-      userHandle: z.string().nullish(),
-    }),
-    clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-  });
+const inlineSchema1 = z.object({
+  id: z.string().min(1),
+  rawId: z.string().min(1),
+  type: z.literal('public-key'),
+  response: z.object({
+    clientDataJSON: z.string().min(1),
+    authenticatorData: z.string().min(1),
+    signature: z.string().min(1),
+    userHandle: z.string().nullish(),
+  }),
+  clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
+});
+
+const webauthnShape = () => inlineSchema1;
 
 type MoneyOutSamePersonActionType = Exclude<SamePersonActionType, `identity.step_up.${string}`>;
 
@@ -135,6 +136,8 @@ function toTrpc(err: unknown): never {
   }
   throw err;
 }
+
+const inlineSchema2 = z.object({ approvalId: z.string().min(1).max(128) });
 
 export function createActionApprovalRouter(
   svc: ActionApprovalService,
@@ -301,7 +304,7 @@ export function createActionApprovalRouter(
       ),
 
       get: protectedProcedure
-        .input(z.object({ approvalId: z.string().min(1).max(128) }))
+        .input(inlineSchema2)
         .output(actionApprovalSchema)
         .query(async ({ ctx, input }) => {
           try {
