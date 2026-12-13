@@ -21,7 +21,7 @@ import {
   venueWrites,
   walletDoorAct,
 } from './venue.mjs';
-import { utcMinuteOf } from './clock.mjs';
+import { shownDay, utcMinuteOf } from './clock.mjs';
 import { configureStatusPage, statusDefinition, statusRead } from './status-page.mjs';
 
 // J-cex-spot-14, in the running app (docs/roadmap/journeys.json): a pro trader knows whether a market is open, limited,
@@ -245,11 +245,7 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
   await expect(rowOf(mine.upcoming).getByTestId('mkt-listing')).toHaveText('Upcoming', { timeout: UNBUILT_MS });
   await expect(action(rowOf(mine.upcoming))).toBeDisabled();
 
-  const leaves = (iso) =>
-    page.evaluate(
-      (at) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(Date.parse(at)),
-      iso,
-    );
+  const leaves = (iso) => shownDay(page, iso);
   const downRow = rowOf(mine.delisting);
   await expect(downRow.getByTestId('mkt-listing')).toContainText('Delisting');
   await expect(downRow.getByTestId('mkt-listing')).toContainText(

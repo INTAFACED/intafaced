@@ -103,6 +103,18 @@ export function cycleGap(a, b, period) {
   return Math.min(gap, period - gap);
 }
 
+export const shownDay = (page, iso) =>
+  page.evaluate((at) => {
+    const parts = (when) =>
+      Object.fromEntries(
+        new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', day: 'numeric' })
+          .formatToParts(when)
+          .map((x) => [x.type, x.value]),
+      );
+    const p = parts(Date.parse(at));
+    return `${p.day} ${p.month}${p.year === parts(Date.now()).year ? '' : ` ${p.year}`}`;
+  }, iso);
+
 export const shownStamp = (page, iso, { zone = 'device', seconds = false } = {}) =>
   page.evaluate(
     ([at, zone, seconds]) => {

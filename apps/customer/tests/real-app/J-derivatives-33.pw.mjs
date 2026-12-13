@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { shownStamp } from './clock.mjs';
 import { api, fromUnits, journeyState, restartService, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -470,12 +471,7 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
   expect(Date.parse(posRead.asOf)).toBeGreaterThanOrEqual(releasedAt);
   expect(Date.parse(ordRead.asOf)).toBeGreaterThanOrEqual(releasedAt);
   const expectedReadAt = readAt;
-  const ownClock = await page.evaluate((iso) => {
-    const at = new Date(iso);
-    const month = at.toLocaleString('en-GB', { month: 'short' });
-    const year = at.getFullYear() === new Date().getFullYear() ? '' : ` ${at.getFullYear()}`;
-    return `${at.getDate()} ${month}${year}, ${[at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')}`;
-  }, expectedReadAt);
+  const ownClock = await shownStamp(page, expectedReadAt);
   await expect(verdict.locator('time')).toHaveText(ownClock);
   // The venue's own record agrees: nothing open.
   expect(await positionsOf(owner)).toEqual([]);
