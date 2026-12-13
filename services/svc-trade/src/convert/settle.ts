@@ -1,6 +1,7 @@
 import { formatAmount, refusedWith, type LedgerClient } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { TradeError } from '../spot/types.js';
+import { offEngineHouseReleaseCall, offEngineReleaseCall } from '../spot/trade-service/hold-release.js';
 import { assertFirmConvertQuote, legsForConvert, type BoundConvertFill } from './quote.js';
 
 export interface ConvertSettlePlan {
@@ -69,9 +70,9 @@ export function planConvertSettle(input: {
 
   const plan: ConvertSettlePlan = {
     hold: { recipe: 'orderHold', input: takerHold },
-    holdRelease: { recipe: 'orderHoldRelease', input: { ...takerHold, sequence: 0 } },
+    holdRelease: offEngineReleaseCall(takerHold),
     mmHold: { recipe: 'marketMakerOrderHold', input: makerHold },
-    mmHoldRelease: { recipe: 'marketMakerOrderHoldRelease', input: { ...makerHold, sequence: 0 } },
+    mmHoldRelease: offEngineHouseReleaseCall(makerHold),
     fill: {
       recipe: 'marketMakerMakerFill',
       input: {
