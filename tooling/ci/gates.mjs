@@ -319,6 +319,8 @@ export const NOT_GATES = {
     "the keep bar (docs/agents/testing.md): CI's Rules from main job runs main's copy on the pull request's merge, the Test keep bar step, and `read` is project-state#4595's scorer. Not a doctrine gate: it judges a diff against main, which `pnpm verify` has none of.",
   'journey-run-times.mjs':
     "not a gate: reads how long the newest pull request Real-app journeys runs took per attempt and how evenly their shards ended, against ask #3676 row 8's bars, by hand from GitHub's API (project-state#4415). It judges no change. Its tests are journey-run-times.test.mjs.",
+  'push-taxonomy.mjs':
+    'not a gate: mines merged pull requests, failed CI runs, CI wall-time steps and CI review runs from GitHub to rank extra-push causes and CI latency bottlenecks (project-state#4859). It judges no change and needs a GitHub read token, so neither verify nor CI runs it.',
   'brief-cases.mjs':
     "not a gate: scores the CI review's and the proof reader's briefs on the real cases beside them, by hand, on the signed-in reviewer CLI (project-state#2847: nothing runs on every push). Its tests are brief-cases.test.mjs.",
   'architecture-map.mjs':
