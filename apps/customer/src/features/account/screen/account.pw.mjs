@@ -260,6 +260,10 @@ test('account hub (#15061): the app system draws the room, its doors are one-lin
     await expect(security.getByRole('link', { name: /^Passkey/ })).toHaveAttribute('href', '/uc/safe#security-passkeys');
     await expect(security.getByRole('link', { name: /^Passkey/ })).toContainText('On');
     await expect(security.getByRole('link', { name: /^Devices/ })).toContainText('signed in');
+    await expect(security.getByRole('link', { name: /^Post-quantum account/ })).toHaveAttribute('href', '/uc/safe/post-quantum');
+    const tools = hub.getByRole('region', { name: 'Trading tools', exact: true });
+    if (size.width < 1024) await expect(tools.getByRole('link', { name: /^API keys/ })).toHaveAttribute('href', '/uc/safe/api-keys');
+    else await expect(tools.locator('a[href="/uc/safe/api-keys/new"]')).toHaveCount(1);
     for (const id of ['account-status', 'rank-perks', 'membership', 'subaccounts__list', 'subaccounts__create'])
       await expect(hub.getByTestId(id), `${id} is not drawn: it is one tap away in Account details (#15392)`).toHaveCount(0);
     const who = hub.getByRole('region', { name: 'Your profile', exact: true });
