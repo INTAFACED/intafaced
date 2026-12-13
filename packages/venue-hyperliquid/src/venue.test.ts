@@ -51,6 +51,7 @@ import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { HYPERLIQUID_NOT_OFFERED } from './refuses.js';
 import type { VenueWeightMinute } from './core.js';
+import { BOX_WEIGHT_BUDGET } from './budget.js';
 
 const a = parseAmount;
 const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
@@ -3040,6 +3041,44 @@ describe("public market data: best prices, prints and candles, no account (the d
     await refusedWith(venueWith(fake).candles('BTC-PERP', '6h', 10), 'not_offered');
     await refusedWith(venueWith(fake).candles('DOGE-PERP', '1h', 10), 'unknown_market');
     await refusedWith(venueWith(fake).trades('DOGE-PERP', 10), 'unknown_market');
+  });
+
+  it('candles from a time older than the limit ask only the newest limit bars', async () => {
+    const fake = fakeVenue();
+    let asked: Record<string, unknown> = {};
+    fake.info.candleSnapshot = (b) => ((asked = b), []);
+    await venueWith(fake).candles('ETH-PERP', '1m', { limit: 720, since: new Date(NOW - 2 * 86_400_000) });
+    const end = NOW + 60_000;
+    expect(asked).toEqual({
+      type: 'candleSnapshot',
+      req: { coin: 'ETH', interval: '1m', startTime: end - 720 * 60_000, endTime: end - 1 },
+    });
+  });
+
+  it('the box admits a candle read at the weight its window can answer', async () => {
+    const fake = fakeVenue();
+    let sent = 0;
+    fake.info.candleSnapshot = () => ((sent += 1), []);
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      timeoutMs: 50,
+      readBackGapMs: 0,
+      budget: BOX_WEIGHT_BUDGET,
+      lane: () => 'background',
+    });
+    const reads = [];
+    for (let i = 0; i < 10; i += 1)
+      reads.push(
+        await venue.candles('ETH-PERP', '1m', 3_000).then(
+          () => 'sent',
+          () => 'refused',
+        ),
+      );
+    expect(sent).toBeGreaterThan(0);
+    expect(sent * 70).toBeLessThanOrEqual(BOX_WEIGHT_BUDGET.background);
+    expect(reads.filter((r) => r === 'refused')).toHaveLength(10 - sent);
   });
 
   it('a failed read is venue_down: nothing changed', async () => {
