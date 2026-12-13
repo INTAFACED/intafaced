@@ -2,9 +2,10 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const MAX_COIN_SVG_BYTES = 65_536;
+const MAX_COIN_ASSET_BYTES = 65_536;
 export const ALLOWED_LICENCES = new Set(['MIT', 'CC0-1.0', 'Apache-2.0', 'ISC', 'INTAFACED-original']);
 const UNSAFE_SVG = /<script|\son[a-z]+\s*=|<foreignObject|xlink:href\s*=\s*["']https?:|href\s*=\s*["']https?:/i;
+const TEXT_SVG = /<text\b|<tspan\b/i;
 
 type CoinManifestEntry = {
   file: string | null;
@@ -12,7 +13,7 @@ type CoinManifestEntry = {
   sourcePath?: string;
   commit?: string;
   licence: string;
-  copied: string;
+  kind?: string;
 };
 
 export type CoinManifest = { assets: Record<string, CoinManifestEntry> };
@@ -20,10 +21,20 @@ export type CoinManifest = { assets: Record<string, CoinManifestEntry> };
 export function validateCoinSvg(svg: string, file: string): void {
   const trimmed = svg.trim();
   if (!trimmed.startsWith('<svg')) throw new Error(`${file}: must start with <svg`);
-  if (Buffer.byteLength(svg, 'utf8') > MAX_COIN_SVG_BYTES) {
-    throw new Error(`${file}: exceeds ${MAX_COIN_SVG_BYTES} bytes`);
+  if (Buffer.byteLength(svg, 'utf8') > MAX_COIN_ASSET_BYTES) {
+    throw new Error(`${file}: exceeds ${MAX_COIN_ASSET_BYTES} bytes`);
   }
   if (UNSAFE_SVG.test(trimmed)) throw new Error(`${file}: contains unsafe SVG markup or external reference`);
+  if (TEXT_SVG.test(trimmed)) throw new Error(`${file}: contains <text> markup (disguised lettered fallback)`);
+}
+
+export function validateCoinWebp(bytes: Buffer, file: string): void {
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_COIN_ASSET_BYTES) {
+    throw new Error(`${file}: exceeds ${MAX_COIN_ASSET_BYTES} bytes`);
+  }
+  if (bytes.byteLength < 12 || bytes.subarray(0, 4).toString('ascii') !== 'RIFF' || bytes.subarray(8, 12).toString('ascii') !== 'WEBP') {
+    throw new Error(`${file}: invalid WebP header`);
+  }
 }
 
 export function assetsDirFrom(coinsDir: string): string {
@@ -42,6 +53,8 @@ export function renderCoinFiles(coinsDir: string): string {
       const abs = join(assetsDir, file);
       if (!existsSync(abs)) throw new Error(`${asset}: missing static asset ${abs}`);
       if (file.endsWith('.svg')) validateCoinSvg(readFileSync(abs, 'utf8'), file);
+      else if (file.endsWith('.webp')) validateCoinWebp(readFileSync(abs), file);
+      else throw new Error(`${asset}: unsupported static coin extension ${file}`);
       const key = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(asset) ? asset : `'${asset}'`;
       return [`  ${key}: '${file}',`];
     });

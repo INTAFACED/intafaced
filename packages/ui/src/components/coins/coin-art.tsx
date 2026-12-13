@@ -40,5 +40,5 @@ export const hasCoinArt = (asset: string): boolean => coinArtUrl(asset) !== null
 export function CoinArt({ asset, className }: { asset: string; className?: string }) {
   const url = coinArtUrl(asset);
   if (url === null) return null;
-  return <img src={url} alt="" decoding="async" loading="lazy" draggable={false} className={className} />;
+  return <img src={url} alt="" decoding="async" loading="eager" draggable={false} className={className} />;
 }
