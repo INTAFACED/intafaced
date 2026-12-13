@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const CALENDAR_SOURCES = ['standing_orders', 'bills', 'direct_debits', 'loans', 'earn'] as const;
 export const CALENDAR_ITEM_STATUSES = ['upcoming', 'paused', 'done', 'failed', 'skipped', 'refused'] as const;
@@ -15,7 +15,6 @@ export const BANK_CALENDAR_WINDOW = defineProcedure({
   kind: 'query',
   path: 'calendar.window',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       from: z

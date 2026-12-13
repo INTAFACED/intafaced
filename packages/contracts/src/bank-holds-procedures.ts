@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const ruleView = z.object({
   strangers: z.enum(['pay_in', 'hold']),
@@ -32,10 +32,7 @@ export const BANK_HOLDS_RULE = defineProcedure({
   kind: 'query',
   path: 'holds.rule',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: ruleView,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_HOLDS_SET_RULE = defineProcedure({
@@ -44,7 +41,6 @@ export const BANK_HOLDS_SET_RULE = defineProcedure({
   kind: 'mutation',
   path: 'holds.setRule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ strangers: z.enum(['pay_in', 'hold']) }).strict(),
   output: ruleView,
   samples: [
@@ -59,10 +55,7 @@ export const BANK_HOLDS_WAITING = defineProcedure({
   kind: 'query',
   path: 'holds.waiting',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(holdView),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_HOLDS_ACCEPT = defineProcedure({
@@ -71,7 +64,6 @@ export const BANK_HOLDS_ACCEPT = defineProcedure({
   kind: 'mutation',
   path: 'holds.accept',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: transferIdInput,
   output: holdView,
   samples: [
@@ -86,7 +78,6 @@ export const BANK_HOLDS_DENY = defineProcedure({
   kind: 'mutation',
   path: 'holds.deny',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: transferIdInput,
   output: holdView,
   samples: [

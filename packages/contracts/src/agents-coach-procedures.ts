@@ -4,7 +4,7 @@ import { COACH_REFUSAL_CODES } from './agents-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 import { journalAfterLossSchema } from './trade-journal-procedures.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_COACH_SESSION = defineProcedure({
   ...base,
@@ -12,7 +12,6 @@ export const AGENTS_COACH_SESSION = defineProcedure({
   kind: 'query',
   path: 'coach.session',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({
     ask: z.string().max(2000).optional(),
     requestedSlug: z.string().min(1).max(128).optional(),
@@ -55,7 +54,6 @@ export const AGENTS_COACH_RUN_SESSION = defineProcedure({
   kind: 'mutation',
   path: 'coach.runSession',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true, check: 'coachRun' },
-  refusals: {},
   input: z.object({
     question: z.string().trim().min(1).max(2000),
     lessonSlug: z
@@ -112,7 +110,6 @@ export const AGENTS_COACH_JOURNAL = defineProcedure({
   kind: 'mutation',
   path: 'coach.journal',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true, check: 'coachRun' },
-  refusals: {},
   input: z.object({
     question: z.string().trim().min(1).max(2000),
     owner: z.string().min(1).max(64),

@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { REFUSAL_CODES } from './agents-call-schemas.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_AGENT_GET = defineProcedure({
   ...base,
@@ -10,7 +10,6 @@ export const AGENTS_AGENT_GET = defineProcedure({
   kind: 'query',
   path: 'agent.get',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({ agentId: z.string().min(1) }),
   output: z
     .object({
@@ -70,8 +69,6 @@ export const AGENTS_AGENT_CATALOGUE = defineProcedure({
   kind: 'query',
   path: 'agent.catalogue',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(
     z.object({
       agentId: z.string(),
@@ -81,5 +78,4 @@ export const AGENTS_AGENT_CATALOGUE = defineProcedure({
       version: z.number().int(),
     }),
   ),
-  samples: [{ verdict: 'accept' }],
 });

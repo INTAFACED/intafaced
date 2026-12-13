@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const mandateId = z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/);
 
@@ -53,7 +53,6 @@ export const BANK_DIRECT_DEBITS_BLOCK = defineProcedure({
   kind: 'mutation',
   path: 'directDebits.block',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ mandateId }).strict(),
   output: z.object({
     mandate: mandateView,
@@ -73,7 +72,6 @@ export const BANK_DIRECT_DEBITS_UNBLOCK = defineProcedure({
   kind: 'mutation',
   path: 'directDebits.unblock',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ mandateId }).strict(),
   output: z.object({ mandate: mandateView }),
   samples: [
@@ -88,7 +86,6 @@ export const BANK_DIRECT_DEBITS_REQUEST_REFUND = defineProcedure({
   kind: 'mutation',
   path: 'directDebits.requestRefund',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ collectionId: z.string().uuid(), reason: z.string().min(1).max(500) }).strict(),
   output: z.object({ collection: collectionView, created: z.boolean() }),
   samples: [
@@ -103,8 +100,6 @@ export const BANK_DIRECT_DEBITS_LIST = defineProcedure({
   kind: 'query',
   path: 'directDebits.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     scheme: z.object({
       status: z.enum(['unset', 'live']),
@@ -115,5 +110,4 @@ export const BANK_DIRECT_DEBITS_LIST = defineProcedure({
     mandates: z.array(mandateView),
     collections: z.array(collectionView),
   }),
-  samples: [{ verdict: 'accept' }],
 });

@@ -10,7 +10,7 @@ import {
   type ActionApprovalConsumer,
 } from '../../action-approval-consume.js';
 import { requireDualControl, DualControlError } from '../../dual-control.js';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import type { FounderAuthority } from '../../founder-authority.js';
 import {
   PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_ADDRESSES,
@@ -22,28 +22,19 @@ import {
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../../record-refusal.js';
+import { founderActorOf as actorOf, makeTrpcWrap, mapPayDomainError, PayDomainError } from '../../namespaces/trpc-domain-error.js';
 
 const DEPOSIT_ADDRESS_UNFREEZE_ACTION = 'pay.deposit_address_unfreeze';
 
-export type DepositFreezeErrorCode =
-  'deposit_freeze.address_unknown' | 'deposit_freeze.already_frozen' | 'deposit_freeze.not_frozen' | 'deposit_freeze.freeze_changed';
-
-const KIND: Record<DepositFreezeErrorCode, TRPCError['code']> = {
+const KIND = {
   'deposit_freeze.address_unknown': 'NOT_FOUND',
   'deposit_freeze.already_frozen': 'CONFLICT',
   'deposit_freeze.not_frozen': 'CONFLICT',
   'deposit_freeze.freeze_changed': 'CONFLICT',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-class DepositFreezeError extends Error {
-  constructor(
-    readonly code: DepositFreezeErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'DepositFreezeError';
-  }
-}
+export type DepositFreezeErrorCode = keyof typeof KIND;
+class DepositFreezeError extends PayDomainError<DepositFreezeErrorCode> {}
 
 export type DepositFreezeInput = z.infer<typeof depositFreezeInputSchema>;
 
@@ -222,30 +213,15 @@ class DepositFreezeService {
   }
 }
 
-function toTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof DepositFreezeError) {
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}`, cause: error });
-  }
+const mapFreezeError = mapPayDomainError(DepositFreezeError, KIND);
+const wrap = makeTrpcWrap((error) => {
+  const mapped = mapFreezeError(error);
+  if (mapped !== error) return mapped;
   if (error instanceof DualControlError || error instanceof ActionApprovalConsumeError) {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: error.message, cause: error });
   }
   return error;
-}
-
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw toTrpcError(error);
-  }
-}
-
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+});
 
 export function createDepositFreezesRouter(deps: DepositFreezesMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);

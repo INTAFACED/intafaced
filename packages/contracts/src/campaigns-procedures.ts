@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT, type ProcedureRecord, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, type ProcedureRecord, type Refusals, type RefusalStatus } from './procedure.js';
 import {
   campaignCalendarSchema,
   campaignGateSchema,
@@ -203,7 +203,7 @@ export const CAMPAIGNS_REFUSAL_STATUS: Readonly<Record<CampaignsCode, RefusalSta
 const refuse = (...codes: readonly CampaignsCode[]): Refusals =>
   Object.freeze(Object.fromEntries(codes.map((code) => [code, CAMPAIGNS_REFUSAL_STATUS[code]])));
 
-const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc' } as const;
+const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc', refusals: {} } as const;
 const guard = { module: 'campaigns', plane: 'fiat' } as const;
 const READ = { caller: 'scope', scope: 'campaigns:read', ...guard } as const;
 const WRITE = { caller: 'scope', scope: 'campaigns:write', ...guard } as const;
@@ -405,7 +405,6 @@ export const CAMPAIGNS_VOUCHERS_MINE = defineProcedure({
   kind: 'query',
   path: 'vouchers.mine',
   access: READ,
-  refusals: refuse(),
   input: VOUCHERS_MINE_INPUT,
   output: myVouchersSchema,
   samples: [
@@ -502,10 +501,7 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_CALENDAR = defineProcedure({
   kind: 'query',
   path: 'ops.campaigns.calendar',
   access: OPS,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: campaignCalendarSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE = defineProcedure({
@@ -725,9 +721,7 @@ export const CAMPAIGNS_OPS_RISK_QUEUE = defineProcedure({
   path: 'ops.risk.queue',
   access: OPS,
   refusals: refuse('campaigns.store_unwired'),
-  input: NO_INPUT,
   output: riskQueueSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const CAMPAIGNS_OPS_RISK_CASE = defineProcedure({
@@ -809,10 +803,7 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_OVERVIEW = defineProcedure({
   kind: 'query',
   path: 'ops.campaigns.watch.overview',
   access: OPS,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: watchOverviewSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_CAMPAIGN = defineProcedure({

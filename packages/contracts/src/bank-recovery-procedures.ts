@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 import { recoveryClaimSignatureSchema, RECOVERY_CLAIM_SIGNATURES_MAX } from './identity-recovery.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const claim = z.object({
   claimId: z.string(),
@@ -28,7 +28,6 @@ export const BANK_RECOVERY_CLAIMS_OPEN = defineProcedure({
   kind: 'mutation',
   path: 'recovery.claims.open',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ ownerUserId: z.string().guid() }),
   output: claim.extend({
     ownerUserId: z.string(),
@@ -49,8 +48,6 @@ export const BANK_RECOVERY_ESTATES = defineProcedure({
   kind: 'query',
   path: 'recovery.estates',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     estates: z.array(
       z.object({
@@ -65,7 +62,6 @@ export const BANK_RECOVERY_ESTATES = defineProcedure({
       }),
     ),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const sweep = z.object({
@@ -85,7 +81,6 @@ export const BANK_RECOVERY_CLAIMS_EXECUTE = defineProcedure({
   kind: 'mutation',
   path: 'recovery.claims.execute',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     claimId: z.string().guid(),
     signatures: z.array(recoveryClaimSignatureSchema).min(1).max(RECOVERY_CLAIM_SIGNATURES_MAX),

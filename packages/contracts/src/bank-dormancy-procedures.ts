@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_DORMANCY_NOTICES = defineProcedure({
   ...base,
@@ -10,8 +10,6 @@ export const BANK_DORMANCY_NOTICES = defineProcedure({
   kind: 'query',
   path: 'dormancy.notices',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(
     z.object({
       assetId: assetIdSchema,
@@ -24,5 +22,4 @@ export const BANK_DORMANCY_NOTICES = defineProcedure({
       settledAt: z.string().nullable(),
     }),
   ),
-  samples: [{ verdict: 'accept' }],
 });

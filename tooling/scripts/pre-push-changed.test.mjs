@@ -82,6 +82,7 @@ test("the registry check is CI's own: it passes on this checkout and fails a pla
 test('the test checks run only on the changes they read, and none without the install', () => {
   assert.deepEqual(ids(['apps/customer/src/features/pay/screen/index.tsx']), [
     'format',
+    'secrets',
     'dead-code',
     'ceilings',
     'look drift',
@@ -92,14 +93,16 @@ test('the test checks run only on the changes they read, and none without the in
   ]);
   assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), [
     'format',
+    'secrets',
     'dead-code',
     'ceilings',
     'conflict keys',
     'ops-desk catalog',
   ]);
-  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'dead-code', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'secrets', 'dead-code', 'ceilings', 'conflict keys']);
   assert.deepEqual(ids(['services/svc-quant/src/engine.test.ts']), [
     'format',
+    'secrets',
     'dead-code',
     'test keep bar',
     'ceilings',
@@ -107,11 +110,19 @@ test('the test checks run only on the changes they read, and none without the in
     'cross-package reads',
   ]);
   assert.deepEqual(ids(['apps/customer/index.html']), ['app values', 'recorded calls', 'render record']);
-  assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), ['format', 'dead-code', 'ceilings', 'conflict keys', 'published routes']);
+  assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'conflict keys',
+    'published routes',
+  ]);
   assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'ceilings', 'conflict keys']);
-  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'dead-code', 'ceilings', 'look drift']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'secrets', 'dead-code', 'ceilings', 'look drift']);
   assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), [
     'format',
+    'secrets',
     'dead-code',
     'ceilings',
     'look drift',
@@ -121,8 +132,21 @@ test('the test checks run only on the changes they read, and none without the in
   assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
-    ['ceilings', 'look drift', 'app values'],
+    ['secrets', 'ceilings', 'look drift', 'app values'],
   );
+  const wfSecret = plan({
+    changed: ['.github/workflows/ci.yml'],
+    present: ['.github/workflows/ci.yml'],
+    formatExts: [],
+    registries: [],
+    has: all,
+  }).find((c) => c.id === 'secrets');
+  assert.deepEqual(wfSecret.cmd, ['node', 'tooling/ci/secret-scan.mjs', '--files', '.github/workflows/ci.yml']);
+  const scopedClean = spawnSync('node', ['tooling/ci/secret-scan.mjs', '--files', '.github/workflows/ci.yml'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.equal(scopedClean.status, 0, scopedClean.stderr);
   assert.deepEqual(
     toolingTestsOf(
       ['tooling/ci/helper.mjs'],
@@ -783,7 +807,7 @@ test("a push's changed packages are typechecked and the vitest files beside its 
   assert.ok(!only(['services/svc-x/src/a.sql.test.ts']).some((c) => c.id.startsWith('unit tests')));
   assert.deepEqual(
     only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')).map((c) => c.id),
-    ['ceilings', 'conflict keys'],
+    ['secrets', 'ceilings', 'conflict keys'],
   );
   assert.ok(
     !only(['services/svc-x/src/a.ts'])

@@ -5,6 +5,7 @@ import { ChannelDeliveryError, type DeliveryReceipt, type NotificationChannel, t
 import { MemoryDeliveryStore, MemoryTargetStore, type NoteReceiptInput, type SettleInput } from './channel-store.js';
 import { NotificationDispatcher } from './dispatch.js';
 import type { Notification } from './store.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const USER = 'user-1';
 const RECEIPT = 'gw-receipt-1';
@@ -118,7 +119,7 @@ function notification(): Notification {
     readAt: null,
     sourceSubject: 'intafaced.trade.fill.settled',
     sourceIdempotencyKey: 'fill-1',
-    createdAt: new Date(),
+    createdAt: new Date(TEST_NOW_MS),
   } as Notification;
 }
 
@@ -226,9 +227,9 @@ describe('a settle error after a receipt is not a second send', () => {
       address: 'borrower@example.com',
       locale: 'en',
       verifyTokenHash: 'c'.repeat(64),
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
     });
-    await targets.markVerified(USER, 'email', 'c'.repeat(64), new Date());
+    await targets.markVerified(USER, 'email', 'c'.repeat(64), new Date(TEST_NOW_MS));
 
     const email = new FlakyEmail();
     const dispatcher = new NotificationDispatcher(
@@ -408,9 +409,9 @@ describe('a settle error after a receipt is not a second send', () => {
       address: 'borrower@example.com',
       locale: 'en',
       verifyTokenHash: '1'.repeat(64),
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
     });
-    await targets.markVerified(USER, 'email', '1'.repeat(64), new Date());
+    await targets.markVerified(USER, 'email', '1'.repeat(64), new Date(TEST_NOW_MS));
 
     const email = new EmailChannel();
     const channels = new ChannelRegistry([
@@ -449,9 +450,9 @@ describe('a settle error after a receipt is not a second send', () => {
       address: 'borrower@example.com',
       locale: 'en',
       verifyTokenHash: '2'.repeat(64),
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
     });
-    await targets.markVerified(USER, 'email', '2'.repeat(64), new Date());
+    await targets.markVerified(USER, 'email', '2'.repeat(64), new Date(TEST_NOW_MS));
 
     const email = new EmailChannel(null);
     const dispatcher = new NotificationDispatcher(
