@@ -1,5 +1,5 @@
 export { businessSchema } from './business-schema';
-export { SessionProvider, sessionSchema, useApi, useOptionalSession, useSession, type Session } from './session';
+export { SessionProvider, sessionSchema, useApi, useSession, type Session } from './session';
 export { findBrowserWallet, signTextWithBrowserWallet, signWithBrowserWallet, walletChallengeSchema } from './browser-wallet';
 export { OwnerPasskey } from './OwnerPasskey';
 export {
