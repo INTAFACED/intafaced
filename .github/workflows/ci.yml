@@ -976,12 +976,6 @@ jobs:
           git worktree add --detach -q "$RUNNER_TEMP/main" FETCH_HEAD
           if [[ "$PR_HEAD_REF" == revert/auto-* ]]; then git fetch --no-tags --quiet origin "$PR_HEAD_SHA"; fi
           pnpm install --frozen-lockfile
-      - name: Restore main's turbo cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
       # The Rust services' release binaries, from the cache Real-app journeys keeps (its key and path, so main's entry is
       # found): `start` checks each against the hash of its own inputs kept beside it (stack-bin-inputs.sha256) and builds
       # again any that does not match, so a copy built from other source is never started. Building them all took 219 s
@@ -1004,12 +998,8 @@ jobs:
       - name: Start the pull request's stack (TEST funds only)
         run: |
           set -euo pipefail
-          VITE_TEAM_URL=https://127.0.0.1:3143 INTAFACED_SOURCEMAP=hidden pnpm exec turbo run build --filter=@intafaced/customer --output-logs=errors-only
-          node tooling/scripts/local-test-stack.mjs customer-dist "$PWD/apps/customer/dist"
           node tooling/scripts/local-test-stack.mjs start --no-admin
-          node tooling/scripts/local-test-gates.mjs futures
-          node tooling/scripts/local-test-gates.mjs charts
-          node tooling/scripts/local-test-gates.mjs assets
+          node tooling/scripts/local-test-gates.mjs apply
       - name: Phone desk cold ceiling (rules from main)
         run: |
           guard=tooling/ci/phone-cold.mjs
