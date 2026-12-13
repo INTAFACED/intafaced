@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BUSY_PATHS, busyAnswer } from './busy-feed.mjs';
-import { assertHeadlessBrowserAllowed } from '../../scripts/stack-rule.mjs';
+import { assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
 export const BOOK_ROW = 'perps-book-row';
 

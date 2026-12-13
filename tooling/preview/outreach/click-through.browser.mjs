@@ -2,8 +2,7 @@ import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { applyPlaywrightBrowsersEnv } from '../../uiproof/playwright-browsers.mjs';
-import { assertHeadlessBrowserAllowed } from '../../scripts/stack-rule.mjs';
+import { applyPlaywrightBrowsersEnv, assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
 assertHeadlessBrowserAllowed();
 

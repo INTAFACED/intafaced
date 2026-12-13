@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { DEMO_NOW } from '../../apps/customer/tests/demo-world/index.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../apps/customer/tests/demo-world/page.mjs';
-import { assertHeadlessBrowserAllowed } from '../scripts/stack-rule.mjs';
+import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DIST = join(ROOT, 'apps/customer/dist');

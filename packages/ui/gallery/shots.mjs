@@ -2,8 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { findChromiumExecutable } from '../../../tooling/uiproof/playwright-browsers.mjs';
-import { assertHeadlessBrowserAllowed } from '../../../tooling/scripts/stack-rule.mjs';
+import { assertHeadlessBrowserAllowed, findChromiumExecutable } from '../../../tooling/uiproof/playwright-browsers.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 assertHeadlessBrowserAllowed();

@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { CdpClient, getVersion, parseChord, pickPageTarget, resolveChromiumBinary } from './cdp-client.mjs';
-import { assertHeadlessBrowserAllowed } from '../scripts/stack-rule.mjs';
+import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 import {
   assertCheckoutGuard,
   bundleFreshness,

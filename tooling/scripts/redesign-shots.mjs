@@ -4,8 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stackUrl } from './local-test-facts.mjs';
-import { assertHeadlessBrowserAllowed } from './stack-rule.mjs';
-import { findChromiumExecutable } from '../uiproof/playwright-browsers.mjs';
+import { assertHeadlessBrowserAllowed, findChromiumExecutable } from '../uiproof/playwright-browsers.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '..', '..');

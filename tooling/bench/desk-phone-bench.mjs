@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 import { startH2Front } from './h2-front.mjs';
-import { assertHeadlessBrowserAllowed } from '../scripts/stack-rule.mjs';
+import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');

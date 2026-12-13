@@ -3,7 +3,7 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
-import { assertHeadlessBrowserAllowed } from '../scripts/stack-rule.mjs';
+import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

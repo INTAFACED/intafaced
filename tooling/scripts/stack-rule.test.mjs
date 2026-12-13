@@ -110,6 +110,7 @@ test('a shared stack starts only with its measured cost free over the share the 
   assert.equal(memoryShort(''), null, 'unread: the slot alone decides');
 });
 
+// Catches: a darwin agent launching headless Chromium from tooling scripts (project-state#4160) or accidentally blocking CI/linux/headed/human runs; types, lint, and startGate tests miss browser-script entry points that bypass local-test-stack.
 test('headless browser gate refuses agent headless launches on darwin (#4160) and allows linux, CI, headed, human, or explicit override', () => {
   assert.match(
     headlessBrowserGate({ env: agent, platform: 'darwin' }),

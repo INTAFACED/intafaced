@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import fc from 'fast-check';
 import { securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { evaluatePageInvariants, renderBombadilSpec } from './desk-invariants.mjs';
-import { assertHeadlessBrowserAllowed } from '../scripts/stack-rule.mjs';
+import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');

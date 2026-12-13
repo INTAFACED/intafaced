@@ -112,3 +112,17 @@ export function applyPlaywrightBrowsersEnv({ env = process.env, repoRoot, home, 
     executablePath: resolveChromiumExecutablePath(browsersPath, { listDir, isFile }),
   };
 }
+
+export function headlessBrowserGate({ env = process.env, platform = process.platform, headed = false } = {}) {
+  const agent = env.CLAUDECODE === '1' || Boolean(env.T3CODE_THREAD_ID);
+  if (!agent || env.CI === 'true' || headed || env.INTAFACED_ALLOW_MAC_BROWSER === '1') return null;
+  if (platform === 'darwin') {
+    return 'refusing: an agent launches no headless browser on the Mac (owner decision A, project-state#4160: heavy work never runs on the screen machine). Run it on linux-box or let CI prove it (explicit override: INTAFACED_ALLOW_MAC_BROWSER=1)';
+  }
+  return null;
+}
+
+export function assertHeadlessBrowserAllowed(opts) {
+  const why = headlessBrowserGate(opts);
+  if (why) throw new Error(why);
+}
