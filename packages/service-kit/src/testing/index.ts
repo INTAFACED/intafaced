@@ -156,8 +156,8 @@ export async function expectRefusal(call: Promise<unknown> | (() => Promise<unkn
   return thrown;
 }
 
-export function fakeSql<S = unknown>(rows: readonly unknown[] = []): S {
-  const fn: unknown = async () => rows;
+export function fakeSql<S = unknown>(rows: readonly unknown[] | ((query: string) => readonly unknown[]) = []): S {
+  const fn: unknown = async (strings: TemplateStringsArray) => (typeof rows === 'function' ? rows(strings.join('?')) : rows);
   return fn as S;
 }
 

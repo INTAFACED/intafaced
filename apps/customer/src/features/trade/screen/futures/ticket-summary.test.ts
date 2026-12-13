@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
-import { ticketSummary } from './ticket-summary';
+import { feeDrawn, ratePercent, ticketSummary } from './ticket-summary';
 
 const MARKET: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'makerFeeBps' | 'takerFeeBps'> = {
   maxLeverageBps: 200_000,
@@ -32,6 +32,8 @@ describe('ticketSummary', () => {
       liquidationGap: null,
       fee: '0.5',
       feeRole: 'taker',
+      venueFee: { bps: '4.5', amount: '0.45' },
+      builderFee: { bps: '0.5', amount: '0.05' },
     });
   });
 
@@ -61,6 +63,8 @@ describe('ticketSummary', () => {
       liquidationGap: 'leverage',
       fee: '0.5',
       feeRole: 'taker',
+      venueFee: { bps: '4.5', amount: '0.45' },
+      builderFee: { bps: '0.5', amount: '0.05' },
     });
   });
 
@@ -132,5 +136,15 @@ describe('ticketSummary', () => {
     it('reduce-only: none', () => {
       expect(ticketSummary({ ...sell, market: fee, size: '0.75', reduceOnly: true })).toMatchObject({ margin: '0' });
     });
+  });
+
+  // Catches: a ticket fee rounded down or to the cent, so the drawn fee is less than the venue and we charge; string in, string out, so types and lint pass it.
+  it('#15534: a fee is drawn with two to four decimals, rounded against the trader; a rate as the Fees page draws it', () => {
+    expect(feeDrawn('0.3269475')).toBe('0.327');
+    expect(feeDrawn('0.0363275')).toBe('0.0364');
+    expect(feeDrawn('0.5')).toBe('0.50');
+    expect(feeDrawn('-0.01234')).toBe('-0.0123');
+    expect(ratePercent('4.5')).toBe('0.045');
+    expect(ratePercent('0.5')).toBe('0.005');
   });
 });

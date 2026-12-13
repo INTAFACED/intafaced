@@ -370,7 +370,9 @@ export const apiKeyCallSchema = z
   .strict();
 export type ApiKeyCall = z.infer<typeof apiKeyCallSchema>;
 
-export const apiKeyCallsOutputSchema = z.object({ keyId: z.string().guid(), asOf: z.string(), calls: z.array(apiKeyCallSchema) }).strict();
+export const apiKeyCallsOutputSchema = z
+  .object({ keyId: z.string().guid(), asOf: z.string(), total: z.number().int().min(0), calls: z.array(apiKeyCallSchema) })
+  .strict();
 export type ApiKeyCallsOutput = z.infer<typeof apiKeyCallsOutputSchema>;
 
 export const apiKeyRotateInputSchema = z

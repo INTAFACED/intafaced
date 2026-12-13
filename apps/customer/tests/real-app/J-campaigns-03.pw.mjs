@@ -2,6 +2,7 @@
 // Stack: fresh
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { founderPagesOf } from './admin.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { keccak256, toHex } from 'viem';
@@ -95,6 +96,11 @@ const person = (handle) => ({
 async function verifyAs(page, who, level) {
   await signIn(page, who);
   await page.goto('/verification');
+  // The request form is one tap away, in the level's own rung.
+  await page
+    .locator(`[data-testid="verification__rung"][data-level="${level.toLowerCase()}"]`)
+    .getByRole('button', { name: 'Verify to unlock', exact: true })
+    .click();
   await page.getByLabel('Level to request').selectOption({ label: level });
   await page.getByLabel('Country code').fill('DE');
   await page.getByRole('button', { name: 'Review request' }).click();
@@ -149,7 +155,7 @@ async function connectOwnWallet(page, who, privateKey) {
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey });
   await signIn(page, who);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   await page.getByRole('button', { name: 'Connect to my account' }).click();
   await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet' }).click();

@@ -3,6 +3,7 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 import { withdrawTokenApprovalSchema } from './device-signature.js';
 import { signInChallengeSchema, signInChallengeProofSchema } from './identity-signin-challenge.js';
 import { kycTradingChecksRunInputSchema } from './identity-kyc-trading-checks.js';
+import { completedSchema, deadLinkSchema, limitsSchema } from './customer-public-password-recovery.js';
 import { loggedOutEverywhereSchema } from './identity-account-room.js';
 import {
   ACCOUNT_TYPES,
@@ -192,6 +193,21 @@ export const IDENTITY_AUTH_CONFIRM_EMAIL = defineProcedure({
   ],
 });
 
+export const IDENTITY_AUTH_DEAD_LINK = defineProcedure({
+  ...base,
+  name: 'identity.auth.deadLink',
+  kind: 'mutation',
+  path: 'auth.deadLink',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({ kind: z.enum(['email', 'reset']), token: z.string().trim().max(500) }),
+  output: deadLinkSchema,
+  samples: [
+    { verdict: 'accept', input: { kind: 'email', token: 'placeholder' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
 export const IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY = defineProcedure({
   ...base,
   name: 'identity.auth.requestHandleRecovery',
@@ -215,7 +231,7 @@ export const IDENTITY_AUTH_PASSWORD_RESET_LIMITS = defineProcedure({
   access: { caller: 'public' },
   refusals: {},
   input: NO_INPUT,
-  output: z.object({ requestMax: z.number().int().positive(), windowSeconds: z.number().int().positive() }).nullable(),
+  output: limitsSchema,
   samples: [{ verdict: 'accept' }],
 });
 
@@ -246,7 +262,7 @@ export const IDENTITY_AUTH_COMPLETE_PASSWORD_RESET = defineProcedure({
     code: z.string().trim().min(1).max(200),
     newPassword: z.string().max(200),
   }),
-  output: z.object({ ok: z.literal(true) }),
+  output: completedSchema,
   samples: [
     { verdict: 'accept', input: { code: 'USDC', newPassword: 'placeholder' } },
     { verdict: 'refuse', input: 42 },

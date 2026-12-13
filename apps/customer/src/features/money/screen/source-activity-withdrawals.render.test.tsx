@@ -3,7 +3,8 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS } from './activity-filter';
 
-const state = vi.hoisted(() => ({ venue: null as unknown }));
+type VenueRead = (signal: AbortSignal) => Promise<{ ok: boolean; data?: unknown } | null>;
+const state = vi.hoisted(() => ({ venue: null as unknown, load: null as VenueRead | null, api: {} as Record<string, () => unknown> }));
 
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
@@ -19,11 +20,12 @@ vi.mock('../../protocol', async (original) => {
   return {
     ...real,
     WalletProvider: ({ children }: { children: unknown }) => children,
-    usePolled: (_load: unknown, key: string) => ({
-      data: key.startsWith('activity:venue:') ? state.venue : null,
-      failure: null,
-      reload: () => undefined,
-    }),
+    createVenueAccountApi: () => state.api,
+    usePolled: (load: VenueRead, key: string) => {
+      const venue = key.startsWith('activity:venue:');
+      if (venue) state.load = load;
+      return { data: venue ? state.venue : null, failure: null, reload: () => undefined };
+    },
   };
 });
 vi.mock('../../trade', async (original) => {
@@ -32,7 +34,9 @@ vi.mock('../../trade', async (original) => {
     ...real,
     WalletBar: () => null,
     useTradingAddress: () => '0x00000000000000000000000000000000000000aa',
-    useVenueApi: () => ({}),
+    useVenueApi: () => state.api,
+    venueConvertApi: () => state.api,
+    readAllVenueOrders: async () => ({ ok: true, data: [] }),
   };
 });
 vi.mock('./TaxEffects', () => ({ TaxEffects: () => null }));
@@ -68,6 +72,7 @@ const read = (over: Record<string, unknown>) => ({
   withdrawals: [],
   conversions: [],
   orders: [],
+  funding: [],
   asOf: '2026-12-01T00:00:00.000Z',
   ...over,
 });
@@ -119,6 +124,39 @@ describe('Activity: venue withdrawals (#13167)', () => {
     );
     expect(pending!.querySelector('[data-testid="money-act__status"]')?.textContent).toBe('Pending');
     expect(pending!.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe('2026-12-01T01:00:00.000Z');
+  });
+
+  // Catches: one venue record that can't be read empties the whole list; the types allow it and the cases
+  // above are handed a read that already answered.
+  it('still lists a deposit when another of the venue’s records can’t be read', async () => {
+    const credited = {
+      depositRef: `421614:${HASH}`,
+      txHash: HASH,
+      asset: 'USDC',
+      amount: '60',
+      status: 'credited',
+      confirmations: 1,
+      required: 1,
+      reason: null,
+      seenAt: '2026-12-11T00:00:00.000Z',
+      explorerUrl: null,
+    };
+    const asOf = '2026-12-12T00:00:00.000Z';
+    const none = async () => ({ ok: true, data: { value: [], asOf } });
+    state.api = {
+      fills: async () => ({ ok: false, code: 'trade.venue_unreachable', message: 'TEST: the fills read was cut off' }),
+      deposits: async () => ({ ok: true, data: { value: [credited], asOf } }),
+      arrivals: none,
+      withdrawals: none,
+      fundingPayments: none,
+      history: async () => ({ ok: true, data: { conversions: [], asOf } }),
+    };
+    render(null);
+    const answer = await state.load!(new AbortController().signal);
+    expect(answer?.ok).toBe(true);
+    const rows = render(answer!.data).querySelectorAll('tr[data-testid="money-act"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.querySelector('[data-testid="money-act__amount"]')?.textContent).toMatch(/\+60(\.00)? USDC/);
   });
 
   // Catches: the beta's welcome gift, sent on the venue, left off Activity, or a bridge deposit listed twice.

@@ -260,6 +260,13 @@ fn opt_str(s: Option<String>) -> Json {
     s.map_or(Json::Null, Json::String)
 }
 
+/// A line the bank does not hold: the person's own wallet reports it, or the trading venue. Only their words are kept here.
+fn outside(id: &str) -> bool {
+    id.strip_prefix("wallet:")
+        .or_else(|| id.strip_prefix("venue:"))
+        .is_some_and(|rest| !rest.is_empty())
+}
+
 fn one_line(id: &str) -> Result<(), FeedError> {
     if id.starts_with("order:") {
         return Err(FeedError::Thrown("BAD_REQUEST"));
@@ -307,28 +314,37 @@ fn handle(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, FeedError>> {
                 ("label", m.label.map_or(Json::Null, Json::str)),
             ])),
         },
+        "activity.notes" => records::outside_notes(store, user).map(|notes| {
+            let notes = notes
+                .into_iter()
+                .map(|(id, text)| Json::obj([("id", Json::str(id)), ("text", Json::str(text))]));
+            Json::obj([("notes", Json::Array(notes.collect()))])
+        }),
         "activity.note.set" => {
             let id = text(input, "id").unwrap_or_default();
-            one_line(&id)
-                .and_then(|()| with_feed(d, |f| f.get(user, &id)))
-                .and_then(|_| {
-                    records::set_note(
-                        store,
-                        user,
-                        &id,
-                        text(input, "text").as_deref(),
-                        text(input, "reportDescription").as_deref(),
-                        &text(input, "commandId").unwrap_or_default(),
-                    )
-                })
-                .map(|n| {
-                    Json::obj([
-                        ("activityId", Json::str(n.activity_id)),
-                        ("text", opt_str(n.text)),
-                        ("reportDescription", opt_str(n.report_description)),
-                        ("updatedAt", Json::str(n.updated_at)),
-                    ])
-                })
+            let held = if outside(&id) {
+                Ok(())
+            } else {
+                one_line(&id).and_then(|()| with_feed(d, |f| f.get(user, &id)).map(|_| ()))
+            };
+            held.and_then(|()| {
+                records::set_note(
+                    store,
+                    user,
+                    &id,
+                    text(input, "text").as_deref(),
+                    text(input, "reportDescription").as_deref(),
+                    &text(input, "commandId").unwrap_or_default(),
+                )
+            })
+            .map(|n| {
+                Json::obj([
+                    ("activityId", Json::str(n.activity_id)),
+                    ("text", opt_str(n.text)),
+                    ("reportDescription", opt_str(n.report_description)),
+                    ("updatedAt", Json::str(n.updated_at)),
+                ])
+            })
         }
         "activity.dispute.open" => {
             let id = text(input, "id").unwrap_or_default();

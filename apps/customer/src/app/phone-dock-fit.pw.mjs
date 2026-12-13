@@ -166,3 +166,87 @@ for (const phone of PHONES) {
     });
   }
 }
+
+test('/helpdetail at 390x844: the first panel starts where the phone bar ends', async ({ page }) => {
+  await page.setViewportSize(PHONES[0]);
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'help_article_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/helpdetail?id=kb-deposit-trading');
+  const panel = page.locator('[data-room="help"] .app-panel').first();
+  await expect(panel).toBeVisible();
+  await expect(page.locator('[data-room="help"] [aria-busy="true"]')).toHaveCount(0);
+  const barEnd = await page.locator('header.app-topbar-p').evaluate((el) => el.getBoundingClientRect().bottom);
+  const top = (await panel.boundingBox()).y;
+  expect(Math.abs(top - barEnd), `the first panel starts at ${top}, the phone bar ends at ${barEnd}`).toBeLessThanOrEqual(SLACK);
+});
+
+const barParts = (page) =>
+  page.evaluate(() => {
+    const shown = (el) => el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const first = (selector) => [...document.querySelectorAll(selector)].find(shown) ?? null;
+    const tabs = first('nav[aria-label="Main"].app-tabbar');
+    const tab = tabs?.querySelector('a');
+    const look = (el) => {
+      if (!el) return null;
+      const s = getComputedStyle(el);
+      return {
+        font: s.fontSize,
+        weight: s.fontWeight,
+        radius: s.borderRadius,
+        border: s.borderTopWidth,
+        height: Math.round(el.getBoundingClientRect().height),
+      };
+    };
+    const bell = first('header button[aria-label^="Notifications"]');
+    const account = first('header button[aria-label="Account menu"]');
+    const signIn = first('header a[href^="/login"]');
+    return {
+      tabs: look(tabs),
+      tab: look(tab),
+      bell: bell ? [...(bell.querySelector('svg')?.classList ?? [])].filter((c) => c.startsWith('lucide')).join(' ') : null,
+      account: account
+        ? account.className
+            .split(' ')
+            .filter((c) => c === 'app-avatar' || c === 'tb-icon-button')
+            .join(' ')
+        : null,
+      signIn: signIn?.textContent.trim() ?? null,
+      signInKind: signIn?.className ?? null,
+    };
+  });
+for (const signedIn of [true, false]) {
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`/trade ${signedIn ? 'signed in' : 'signed out'} at ${size.width}x${size.height}: the bell, the account, the sign-in words and the tab bar are Home's`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await prepareDemoPage(page, {
+        signedIn,
+        node: node.url,
+        refusal: { code: 'app_bars_alike.no_answer', message: 'The demo world has no answer for this call.' },
+      });
+      const seen = {};
+      for (const path of ['/home', '/trade']) {
+        await page.goto(path);
+        await expect(page.getByRole('banner').first()).toBeVisible();
+        if (signedIn) await expect(page.locator('header button[aria-label="Account menu"]').first()).toBeAttached();
+        else await expect(page.locator('header a[href^="/login"]').first()).toBeAttached();
+        await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+        seen[path] = await barParts(page);
+      }
+      if (signedIn) {
+        expect(seen['/home'].bell, "Home's bell").toBe('lucide lucide-bell');
+        expect(seen['/home'].account, "Home's account key").toBe('app-avatar');
+        expect(Boolean(seen['/home'].tabs), "Home's tab bar below 1024px only").toBe(size.width < 1024);
+      } else expect(seen['/home'].signIn, "Home's sign-in words").toBe('Sign in');
+      expect(seen['/trade'], "/trade's bar parts against Home's").toEqual(seen['/home']);
+    });
+  }
+}

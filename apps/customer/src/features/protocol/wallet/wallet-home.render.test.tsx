@@ -8,16 +8,13 @@ const BROWSER = `0x${'cd'.repeat(20)}`;
 const state = vi.hoisted(() => ({
   made: null as string | null,
   browser: null as string | null,
-  portfolioFor: [] as string[],
+  readFor: [] as string[],
+  traded: false,
   connect: vi.fn(async () => {}),
 }));
 
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ userId: 'u-15266', api: {} }),
-  useApi: () => ({}),
-}));
 vi.mock('./WalletProvider', () => ({
+  WalletProvider: ({ children }: { children: unknown }) => children,
   useWallet: () =>
     state.browser
       ? {
@@ -71,38 +68,7 @@ vi.mock('../embedded-wallet/embedded-wallet-api', () => ({
 }));
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
-  createProtocolApi: () => ({
-    chainStatus: () => new Promise(() => undefined),
-    health: () => new Promise(() => undefined),
-    portfolio: async (address: string) => {
-      state.portfolioFor.push(address);
-      return {
-        ok: true,
-        data: {
-          address,
-          blockNumber: '100',
-          asOf: '2026-12-12T04:00:00.000Z',
-          totalUsd: '25',
-          unpriced: 0,
-          holdings: [
-            {
-              token: `0x${'11'.repeat(20)}`,
-              name: 'TEST USD Coin',
-              symbol: 'USDC',
-              decimals: 6,
-              balance: '25000000',
-              usd: '1',
-              reason: null,
-              valueUsd: '25',
-              entry: null,
-            },
-          ],
-          pnl: null,
-          drawdown: null,
-        },
-      };
-    },
-  }),
+  createProtocolApi: () => ({ chainStatus: () => new Promise(() => undefined) }),
 }));
 vi.mock('../explorer/explorer-api', () => ({
   createExplorerApi: () => ({
@@ -144,9 +110,63 @@ vi.mock('../embedded-wallet/trading-session', () => ({
     }),
   }),
 }));
-vi.mock('../../money', () => ({ usePartnerWithdrawable: () => ({ state: 'none' }) }));
+vi.mock('../venue-wallet/venue-wallet-api', () => ({
+  createVenueWalletApi: () => ({ status: async () => ({ ok: true, data: { connections: [], made: null } }) }),
+}));
+vi.mock('../venue-wallet/venue-account-api', async (original) => ({
+  ...(await original<typeof import('../venue-wallet/venue-account-api')>()),
+  createVenueAccountApi: () => ({
+    deposits: async () => ({ ok: true, data: { value: [] } }),
+    withdrawals: async () => ({ ok: true, data: { value: [] } }),
+  }),
+}));
+vi.mock('../../trade', () => ({
+  useOwnMadeWalletConnectedOnEveryDevice: () => {},
+  useVenueMode: () => ({
+    mode: 'on',
+    status: {
+      available: true,
+      chainId: 421614,
+      test: true,
+      venue: { id: 'v', displayName: 'TEST venue' },
+      deposit: { chainId: 421614, token: `0x${'11'.repeat(20)}`, asset: 'USDC', decimals: 6 },
+    },
+  }),
+  venueApi: () => ({
+    bestPrices: async () => ({ ok: true, data: { value: { symbol: 'ETH-PERP', bid: '1600', ask: '1601' } } }),
+    fills: async () => ({ ok: true, data: { value: state.traded ? [{}] : [] } }),
+  }),
+}));
+vi.mock('../../account', () => ({ FreezeSheet: () => null }));
+vi.mock('../../money', () => ({
+  MoveMoneySheet: () => null,
+  venueLines: () => [],
+  venueWithdrawalLines: () => [],
+  walletLines: () => [],
+  useStanding: (address: string) => {
+    state.readFor.push(address);
+    return {
+      wallet: {
+        data: {
+          ok: true,
+          asOf: '2026-12-12T04:00:00.000Z',
+          unread: [],
+          rows: [
+            { symbol: 'USDC', token: `0x${'11'.repeat(20)}`, amount: '25' },
+            { symbol: 'ETH', token: null, amount: '0.5' },
+          ],
+        },
+        failure: null,
+        reload: () => {},
+      },
+      standing: { parts: [] },
+      partner: { state: 'unread', verify: true },
+    };
+  },
+}));
 
 import { WalletHomeRoom } from './WalletHomeRoom';
+import { TestSessionProvider } from '../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -154,7 +174,8 @@ let root: Root | null = null;
 beforeEach(() => {
   state.made = null;
   state.browser = null;
-  state.portfolioFor = [];
+  state.readFor = [];
+  state.traded = false;
   host = document.createElement('div');
   document.body.append(host);
 });
@@ -167,11 +188,17 @@ afterEach(() => {
 async function mount(ready: (host: HTMLDivElement) => void) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<WalletHomeRoom />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u-15266', api: {} }}>
+        <WalletHomeRoom />
+      </TestSessionProvider>,
+    ),
+  );
   await vi.waitFor(() => ready(host), { timeout: 4000 });
 }
 const heads = () => [...host.querySelectorAll('h2')].map((h) => h.childNodes[0]?.textContent?.trim());
-const buttons = () => [...host.querySelectorAll('button')].map((b) => b.textContent?.trim());
+const names = () => [...host.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
 
 describe('/wallet is the drawn wallet page for the person’s own wallet', () => {
   // Catches: /wallet showing "connect a wallet" to a person whose wallet was made in the sign-up sheet, because it reads only a browser connection; the made wallet is a server record no type ties to the browser wallet.
@@ -179,20 +206,27 @@ describe('/wallet is the drawn wallet page for the person’s own wallet', () =>
     state.made = MADE;
     await mount(() => expect(host.querySelector('.app-walletcard')).not.toBeNull());
     expect(host.querySelector('[data-route="wallet"]')?.getAttribute('data-wallet-source')).toBe('made');
-    expect(state.portfolioFor).toContain(MADE);
-    expect(host.textContent).not.toContain('Connect a wallet to see its portfolio');
+    expect(new Set(state.readFor)).toEqual(new Set([MADE]));
     expect(host.querySelector('.app-walletchoice')).toBeNull();
-    expect(host.querySelector('.app-walletcard')?.textContent).toContain('Passkey');
-    expect(host.querySelector('.app-walletcard')?.textContent).toContain('0xabab…abab');
     expect(host.querySelector('h1')?.textContent).toBe('Your wallet');
-    await vi.waitFor(() =>
-      expect(heads()).toEqual(
-        expect.arrayContaining(['In your wallet', 'Receive', 'Protection', 'Spending account', 'Connected', 'Recent']),
-      ),
-    );
+    expect(host.querySelector('.app-walletcard')?.textContent).toContain('0xabab…abab');
+    expect(host.querySelector('.app-walletcard .app-tag')?.textContent).toBe('Passkey');
     expect(host.querySelector('[aria-label="Address code"]')?.getAttribute('data-value')).toContain(MADE);
-    expect(buttons()).toEqual(expect.arrayContaining(['Deposit', 'Pay yourself']));
-    await vi.waitFor(() => expect(host.textContent).toContain('Trades on the venue, never withdraws'));
-    expect(buttons()).toContain('Connect TEST wallet');
+  });
+
+  // Catches: /wallet keeping panels the drawing does not have, or a traded wallet with no backup saying "Ready": no type says which panels the drawing holds, or that a first fill makes the backup due.
+  it('shows the drawn panels and only those, with USDC, ETH and "Backup not done" on the card after a first trade', async () => {
+    state.made = MADE;
+    state.traded = true;
+    await mount(() => expect(host.querySelector('.app-walletcard')?.textContent).toContain('Backup not done'));
+    const card = host.querySelector('.app-walletcard')?.textContent ?? '';
+    expect(card).toContain('25.00');
+    expect(card).toContain('USDC');
+    expect(card).toContain('ETH 0.5');
+    await vi.waitFor(() => expect(host.querySelector('[data-asset="ETH"]')?.textContent).toContain('≈ $800.00'));
+    expect(heads()).toEqual(['In your wallet', 'Receive', 'Protection', 'Spending account', 'Connected']);
+    expect([...host.querySelectorAll('[data-asset]')].map((row) => row.getAttribute('data-asset'))).toEqual(['USDC', 'ETH']);
+    expect(host.textContent).toContain('Verify your identity');
+    for (const gone of ['Disconnect', 'Overview', 'Venue account', 'Open My wallet']) expect(names()).not.toContain(gone);
   });
 });

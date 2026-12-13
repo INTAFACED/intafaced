@@ -34,7 +34,7 @@ import { RefusalWords, SoFar, WayInFailure, WayInFoot, WayInLede, WayInRefusal }
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 export type SignInCard = 'start' | 'code' | 'second' | 'device';
 type Way = 'code' | 'passkey' | 'wallet';
-type Sent = { flowId: string; name: string; sentAt: number; resendAt: number; expiresAt: number };
+type Sent = { flowId: string; name: string; sentAt: number; resendAt: number; expiresAt: string };
 const kindOf = (name: string) => (name.includes('@') ? 'email' : /^\+?[\d\s()-]+$/.test(name) ? 'phone' : 'handle');
 type Second = { way: Way; code: string; options: SecondStep | undefined };
 
@@ -140,7 +140,7 @@ export function SignInStep({
         name,
         sentAt: Date.now(),
         resendAt: Date.now() + answer.data.resendAfterSeconds * 1000,
-        expiresAt: Date.parse(answer.data.expiresAt),
+        expiresAt: answer.data.expiresAt,
       });
       onCard('code');
     });
@@ -223,7 +223,7 @@ export function SignInStep({
         ...sent,
         sentAt: Date.now(),
         resendAt: Date.now() + answer.data.resendAfterSeconds * 1000,
-        expiresAt: Date.parse(answer.data.expiresAt),
+        expiresAt: answer.data.expiresAt,
       });
     });
 
@@ -402,7 +402,7 @@ export function SignInStep({
           lines={[
             { label: t('sentTo'), value: sent.name },
             { label: t('sentAt'), value: clockTime(sent.sentAt, timeZone) },
-            { label: t('worksUntil'), value: t('worksUntilOnce', { time: clockTime(sent.expiresAt, timeZone) }) },
+            { label: t('worksUntil'), value: t('worksUntilOnce', { time: clockTime(Date.parse(sent.expiresAt), timeZone) }) },
           ]}
         />
       </div>

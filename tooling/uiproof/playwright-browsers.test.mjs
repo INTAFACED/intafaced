@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { findChromiumExecutable, resolveChromiumExecutablePath, resolvePlaywrightBrowsersPath } from './playwright-browsers.mjs';
+import {
+  assertHeadlessBrowserAllowed,
+  findChromiumExecutable,
+  headlessBrowserGate,
+  resolveChromiumExecutablePath,
+  resolvePlaywrightBrowsersPath,
+} from './playwright-browsers.mjs';
 
 const REPO = '/wt/intafaced';
 const HOME = '/Users/Nitro';
@@ -152,4 +158,39 @@ test('no harness finds a browser on its own: a Mac cache path or build name live
     .filter(Boolean)
     .filter((line) => !own.has(line.split(':')[0]));
   assert.deepEqual(strays, [], 'import findChromiumExecutable from tooling/uiproof/playwright-browsers.mjs instead');
+});
+
+// Catches: a darwin agent launching headless Chromium from tooling scripts (project-state#4160) or accidentally blocking CI/linux/headed/human runs; types, lint, and startGate tests miss browser-script entry points that bypass local-test-stack.
+test('headless browser gate refuses agent headless launches on darwin (#4160) and allows linux, CI, headed, human, or explicit override', () => {
+  const agent = { T3CODE_THREAD_ID: 't' };
+  assert.match(
+    headlessBrowserGate({ env: agent, platform: 'darwin' }),
+    /^refusing: an agent launches no headless browser on the Mac.*project-state#4160/,
+  );
+  assert.match(
+    headlessBrowserGate({ env: { CLAUDECODE: '1' }, platform: 'darwin' }),
+    /^refusing: an agent launches no headless browser on the Mac/,
+  );
+  assert.throws(() => assertHeadlessBrowserAllowed({ env: agent, platform: 'darwin' }), /project-state#4160/);
+  assert.equal(headlessBrowserGate({ env: {}, platform: 'darwin' }), null, 'human local run');
+  assert.equal(headlessBrowserGate({ env: { ...agent, CI: 'true' }, platform: 'darwin' }), null, 'CI');
+  assert.equal(headlessBrowserGate({ env: agent, platform: 'darwin', headed: true }), null, 'headed browser');
+  assert.equal(headlessBrowserGate({ env: { ...agent, INTAFACED_ALLOW_MAC_BROWSER: '1' }, platform: 'darwin' }), null, 'explicit override');
+  assert.equal(headlessBrowserGate({ env: agent, platform: 'linux' }), null, 'linux-box');
+  if (process.platform === 'darwin') {
+    const r = spawnSync(process.execPath, [new URL('../verify/control-intafaced.mjs', import.meta.url).pathname, 'launch'], {
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, T3CODE_THREAD_ID: 't' },
+      encoding: 'utf8',
+      timeout: 30_000,
+    });
+    assert.notEqual(r.status, 0, 'control-intafaced.mjs launch refuses fast on darwin for agents');
+    assert.match(`${r.stdout}${r.stderr}`, /project-state#4160/);
+    const r2 = spawnSync(process.execPath, [new URL('../shots/record-demo.mjs', import.meta.url).pathname], {
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, T3CODE_THREAD_ID: 't' },
+      encoding: 'utf8',
+      timeout: 30_000,
+    });
+    assert.notEqual(r2.status, 0, 'record-demo.mjs refuses fast on darwin for agents');
+    assert.match(`${r2.stdout}${r2.stderr}`, /project-state#4160/);
+  }
 });

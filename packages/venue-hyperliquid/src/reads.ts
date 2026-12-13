@@ -67,6 +67,8 @@ import {
   HL_TESTNET_BRIDGE_CHAIN_ID,
   HyperliquidCore,
   PERP_COLLATERAL_ASSET,
+  WITHDRAWAL_ARRIVAL_SECONDS,
+  WITHDRAWAL_FEE,
   PERP_QUOTE,
   amt,
   arr,
@@ -1158,7 +1160,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   /**
    * External: the venue lists a withdrawal in `userNonFundingLedgerUpdates` only once its validators have seen the bridge pay it on Arbitrum,
    * four to five minutes after the wallet signed. That entry's `nonce` is the signed millisecond nonce times 1000, its `hash` the
-   * bridge's payout transaction and its `usdc` what that transaction paid. Until then the venue reports nothing, so the read is null.
+   * bridge's payout transaction and its `usdc` what that transaction paid, its `fee` what the venue kept (10 asked: usdc 9.0, fee 1.0,
+   * intafaced#15457). So the amount is what left the account, `usdc` plus `fee`, and the fee is the network fee `withdrawalTerms`
+   * names, taken out of what arrives. Until then the venue reports nothing, so the read is null.
    */
   async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
     if (!/^\d+$/.test(nonce)) throw refusal(this.venue.id, 'venue_rejected', `nonce ${nonce} is not a millisecond nonce`);
@@ -1170,15 +1174,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       if (delta.type !== 'withdraw' || String(delta.nonce) !== `${nonce}000`) continue;
       const txHash = str(e.hash, 'withdraw hash').toLowerCase();
       if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: withdraw hash ${txHash} is not a 32-byte hash`);
+      const paid = amt(delta.usdc, 'withdraw usdc');
+      const kept = typeof delta.fee === 'string' ? amt(delta.fee, 'withdraw fee') : null;
       return this.asOf(
         {
           nonce,
           asset: PERP_COLLATERAL_ASSET,
-          amount: amt(delta.usdc, 'withdraw usdc'),
+          amount: kept === null ? paid : add(paid, kept),
           destination: this.withdrawalDestinations.get(nonce) ?? null,
           status: 'done',
-          fee: typeof delta.fee === 'string' ? { known: true, value: parseAmount(delta.fee) } : { known: false },
-          networkFee: { known: false },
+          fee: { known: false },
+          networkFee: kept === null ? { known: false } : { known: true, value: kept },
           txHash,
           requestedAt: new Date(Number(nonce)),
         },
@@ -1195,7 +1201,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         'not_offered',
         `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) can be withdrawn here; move spot funds to the perpetual account first`,
       );
-    return this.asOf({ asset, fee: { known: false }, networkFee: { known: false }, arrivalSeconds: null });
+    return this.asOf({
+      asset,
+      fee: { known: false },
+      networkFee: { known: true, value: WITHDRAWAL_FEE },
+      arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
+    });
   }
 
   async deposits(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>> {

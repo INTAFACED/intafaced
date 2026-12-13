@@ -80,7 +80,7 @@ describe("/fees: a withdrawal's cost beside the trading fees", () => {
         test: true,
       },
     }) as VenuePublicFees;
-  const page = (data: VenuePublicFees) => renderToString(<OtherFees fees={data} />);
+  const page = (data: VenuePublicFees) => renderToString(<OtherFees fees={data} opened />);
 
   it("the venue's fee, the network fee and the arrival time, as published", () => {
     const html = page(fees({ asset: 'USDC', fee: rate('1'), networkFee: { known: false }, arrivalSeconds: 240 }));

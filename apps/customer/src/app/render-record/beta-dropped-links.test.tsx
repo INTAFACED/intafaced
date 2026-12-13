@@ -30,10 +30,6 @@ vi.mock('../../features/session/session', async (original) => {
   const session = { api, userId: 'u-test', session: { userId: 'u-test' } };
   return { ...real, useApi: () => api, useSession: () => session };
 });
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

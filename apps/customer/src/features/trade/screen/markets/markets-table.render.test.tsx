@@ -7,14 +7,9 @@ import betaScreens from '../../../../app/beta-screens.json';
 import { appPath } from '../../../../app/beta-links';
 import type { Entry } from './select';
 
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../../../session/session', () => ({ useSession: () => ({ session: null }) }));
-
 import { MarketsTable } from './MarketsTable';
 import { Board } from './Board';
+import { TestSessionProvider } from '../../../session';
 
 const entry = (base: string, last: string, change: string): Entry => ({
   market: {
@@ -60,9 +55,15 @@ describe("the markets table and top cards in the beta's build", () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     expect(betaHidden('/trade/spot/BTC-USDT')).toBe(false);
     const table = renderToStaticMarkup(
-      <MarketsTable label="Markets" entries={rows} mode="pro" columns={['name', 'price', 'action']} sort={null} onSortChange={() => {}} />,
+      <TestSessionProvider value={{ session: null }}>
+        <MarketsTable label="Markets" entries={rows} mode="pro" columns={['name', 'price', 'action']} sort={null} onSortChange={() => {}} />
+      </TestSessionProvider>,
     );
-    const board = renderToStaticMarkup(<Board entries={rows} mode="pro" />);
+    const board = renderToStaticMarkup(
+      <TestSessionProvider value={{ session: null }}>
+        <Board entries={rows} mode="pro" />
+      </TestSessionProvider>,
+    );
     for (const html of [table, board]) expect(droppedLinks(html)).toEqual([]);
     expect(table).toMatch(/BTC<span[^>]*>\/USDT<\/span>/);
     expect(table).toMatch(/ETH<span[^>]*>\/USDT<\/span>/);

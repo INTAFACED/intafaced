@@ -36,9 +36,10 @@ it("draws the logo menu and the account in a room's own bar while there is one, 
   room(false);
   expect(host.innerHTML, 'with no bar of its own, the app system draws the bar (Shell.tsx), not TopBar').toBe('');
   room(true);
-  expect(own().querySelector('.tb-login')?.textContent).toBe('Log in');
-  expect(own().querySelector('.tb-signup')?.getAttribute('href')).toBe('/register');
-  expect(own().querySelector('.tb-signup')?.textContent).toBe('Sign up');
+  const [signIn, signUp] = own().querySelectorAll('a.app-topbar__link');
+  expect(signIn?.textContent, "the app's sign-in words (#15597)").toBe('Sign in');
+  expect(signUp?.getAttribute('href')).toBe('/register');
+  expect(signUp?.textContent).toBe('Sign up');
   act(() => own().querySelector<HTMLButtonElement>('button[aria-label="Main navigation"]')!.click());
   expect(own().querySelector('button[aria-label="Main navigation"]')?.getAttribute('aria-expanded')).toBe('true');
   expect(

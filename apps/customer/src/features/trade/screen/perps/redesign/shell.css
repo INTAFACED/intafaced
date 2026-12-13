@@ -196,6 +196,9 @@
 .pd .rd .lt-table-key:hover {
   color: var(--lit-text-2);
 }
+.pd .rd .widget-chrome .pd-head-table-key .lt-table-key:hover {
+  color: var(--muted);
+}
 /* A sortable header's key is the whole header cell, 30px high, its words where the column aligns them; at least the cell's
    width, so a column is never sized narrower than its header's words. */
 .pd .rd .lt-sort {

@@ -1,10 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const session = {
   userId: null as string | null,
   api: {
@@ -26,8 +22,8 @@ const session = {
     },
   },
 };
-vi.mock('../../session/session', () => ({ useSession: () => session, useApi: () => session.api }));
 import { STABLECOINS_UNSET, STOCKS_BLOCKER, TokensRoom } from './TokensRoom';
+import { TestSessionProvider } from '../../session';
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -48,7 +44,11 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Tokens room', () => {
   it('opens on Trending with every tab, the window, the formula and a token table that is reading, with no figure before data', () => {
     vi.stubGlobal('window', { localStorage: memoryStorage() });
-    const html = renderToStaticMarkup(<TokensRoom />);
+    const html = renderToStaticMarkup(
+      <TestSessionProvider value={session}>
+        <TokensRoom />
+      </TestSessionProvider>,
+    );
     expect(html).toMatch(/<h1[^>]*>Tokens<\/h1>/);
     for (const tab of ['Trending', 'Top traded', 'New listings', 'Market brief', 'Stablecoins', 'Leaderboard', 'Stocks'])
       expect(html).toMatch(new RegExp(`role="tab"[^>]*>${tab}</button>`));

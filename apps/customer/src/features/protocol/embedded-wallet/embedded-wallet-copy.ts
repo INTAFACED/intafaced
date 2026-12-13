@@ -52,6 +52,7 @@ const en = {
     one: 'Recovery passkey added at {provider}. Your wallet now answers to {count} passkey.',
     other: 'Recovery passkey added at {provider}. Your wallet now answers to {count} passkeys.',
   },
+  backupUnkept: 'We could not note that this is done, so the wallet page may still ask for a backup.',
   exportTitle: 'Your key, from {provider}',
   exportWarning: 'Anyone with this key can move this wallet’s funds. It is shown only here, and INTAFACED never receives it.',
   exportHide: 'Hide my key',

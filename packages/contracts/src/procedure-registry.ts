@@ -375,6 +375,7 @@ import {
   AGENTS_OWN_SAVE,
   AGENTS_OWN_GET,
   AGENTS_OWN_STATUS,
+  AGENTS_OWN_PAUSE,
   AGENTS_OWN_LIMITS_GET,
   AGENTS_OWN_LIMITS_SET,
   AGENTS_OWN_USAGE_LIMITS_GET,
@@ -492,7 +493,7 @@ import { BANK_ACCOUNT_DETAILS_LIST } from './bank-account-details-procedures.js'
 
 import { BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE } from './bank-accounts-procedures.js';
 
-import { BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTE_SET } from './bank-activity-procedures.js';
+import { BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTES, BANK_ACTIVITY_NOTE_SET } from './bank-activity-procedures.js';
 
 import { BANK_ADD_MONEY_START } from './bank-add-money-2-procedures.js';
 
@@ -1224,6 +1225,7 @@ import {
   IDENTITY_AUTH_LOGIN_WITH_CODE,
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
   IDENTITY_AUTH_CONFIRM_EMAIL,
+  IDENTITY_AUTH_DEAD_LINK,
   IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
@@ -1428,7 +1430,9 @@ import {
   IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK,
 } from './identity-security-lock-procedures.js';
 
-import { IDENTITY_SELF_FREEZE_MANAGE_LIFT } from './identity-self-freeze-manage-procedures.js';
+import { IDENTITY_SECURITY_LOG } from './identity-security-log-procedures.js';
+
+import { IDENTITY_SELF_FREEZE_MANAGE_WAIT, IDENTITY_SELF_FREEZE_MANAGE_LIFT } from './identity-self-freeze-manage-procedures.js';
 
 import { IDENTITY_SERVER_TIME } from './identity-server-time-procedures.js';
 
@@ -2395,6 +2399,7 @@ import {
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
 } from './protocol-wallet-procedures.js';
@@ -2877,6 +2882,8 @@ import {
   TRADE_OTC_DESK_STATUS,
 } from './trade-otc-procedures.js';
 
+import { OWN_AGENTS_RESULTS, OWN_AGENTS_PLAN_SAVE, OWN_AGENTS_PLAN_START, OWN_AGENTS_PLAN_STOP } from './trade-own-agents-procedures.js';
+
 import { PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE } from './trade-profit-lock-procedures.js';
 
 import {
@@ -3282,6 +3289,7 @@ const part_agents_own_procedures: readonly ProcedureRecord[] = [
   AGENTS_OWN_SAVE,
   AGENTS_OWN_GET,
   AGENTS_OWN_STATUS,
+  AGENTS_OWN_PAUSE,
   AGENTS_OWN_LIMITS_GET,
   AGENTS_OWN_LIMITS_SET,
   AGENTS_OWN_USAGE_LIMITS_GET,
@@ -3403,7 +3411,12 @@ const part_bank_account_details_procedures: readonly ProcedureRecord[] = [BANK_A
 
 const part_bank_accounts_procedures: readonly ProcedureRecord[] = [BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE];
 
-const part_bank_activity_procedures: readonly ProcedureRecord[] = [BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTE_SET];
+const part_bank_activity_procedures: readonly ProcedureRecord[] = [
+  BANK_ACTIVITY_LIST,
+  BANK_ACTIVITY_TAX_EFFECTS,
+  BANK_ACTIVITY_NOTES,
+  BANK_ACTIVITY_NOTE_SET,
+];
 
 const part_bank_add_money_2_procedures: readonly ProcedureRecord[] = [BANK_ADD_MONEY_START];
 
@@ -4193,6 +4206,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_LOGIN_WITH_CODE,
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
   IDENTITY_AUTH_CONFIRM_EMAIL,
+  IDENTITY_AUTH_DEAD_LINK,
   IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
@@ -4418,7 +4432,12 @@ const part_identity_security_lock_procedures: readonly ProcedureRecord[] = [
   IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK,
 ];
 
-const part_identity_self_freeze_manage_procedures: readonly ProcedureRecord[] = [IDENTITY_SELF_FREEZE_MANAGE_LIFT];
+const part_identity_security_log_procedures: readonly ProcedureRecord[] = [IDENTITY_SECURITY_LOG];
+
+const part_identity_self_freeze_manage_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_SELF_FREEZE_MANAGE_WAIT,
+  IDENTITY_SELF_FREEZE_MANAGE_LIFT,
+];
 
 const part_identity_server_time_procedures: readonly ProcedureRecord[] = [IDENTITY_SERVER_TIME];
 
@@ -5420,6 +5439,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
 ];
@@ -5911,6 +5931,13 @@ const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_DESK_STATUS,
 ];
 
+const part_trade_own_agents_procedures: readonly ProcedureRecord[] = [
+  OWN_AGENTS_RESULTS,
+  OWN_AGENTS_PLAN_SAVE,
+  OWN_AGENTS_PLAN_START,
+  OWN_AGENTS_PLAN_STOP,
+];
+
 const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE];
 
 const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
@@ -6182,6 +6209,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_revoke_session_procedures,
   ...part_identity_rotate_signing_secret_procedures,
   ...part_identity_security_lock_procedures,
+  ...part_identity_security_log_procedures,
   ...part_identity_self_freeze_manage_procedures,
   ...part_identity_server_time_procedures,
   ...part_identity_session_settings_procedures,
@@ -6347,6 +6375,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_options_procedures,
   ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
+  ...part_trade_own_agents_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,
   ...part_trade_rfq_procedures,

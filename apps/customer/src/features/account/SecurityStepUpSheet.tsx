@@ -1,11 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Sheet } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { defineCopy } from '../../shared/i18n';
 import { useRoomAbort } from '../../shared/room-abort';
 import { useSession } from '../session';
 import { confirmWithStepUp, type StepUpBegin, type StepUpMethod } from './security-step-up';
+import { Button, Field, Sheet } from './security-parts';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -162,11 +161,11 @@ export function SecurityStepUpSheet({
         if (!busy) onCancel();
       }}
     >
-      <p className="lt-hint">{why}</p>
+      <p className="app-label app-t2">{why}</p>
       <Button tone="secondary" disabled={busy !== null} onClick={() => void confirm({ passkey: true }, 'passkey')}>
         {busy === 'passkey' ? t('passkeyWaiting') : t('passkey')}
       </Button>
-      <p className="lt-hint">{t('or')}</p>
+      <p className="app-label app-t2">{t('or')}</p>
       <form onSubmit={withCode} noValidate>
         <Field
           label={t('code')}

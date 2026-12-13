@@ -2,8 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import { fetchMe } from '../../data/identity';
 import type { ApiResult } from '../../shared/api';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Failure } from './kit-parts';
+import { Button, Failure, Field } from './security-parts';
 import { verifyEmailCopy } from './verify-email-copy';
 import { IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION, IDENTITY_AUTH_CONFIRM_EMAIL_CODE } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs } from '../../shared/api';
@@ -148,7 +147,7 @@ export function VerifyEmail() {
         refusal && <Failure result={refusal} />
       )}
       {code !== 'vendor.email' && code !== 'auth.email_confirm_unwired' && (
-        <form className="lt-toolbar" onSubmit={(event) => void enter(event)}>
+        <form className="app-safe__acts" onSubmit={(event) => void enter(event)}>
           <Field
             label={t('code')}
             name="code"

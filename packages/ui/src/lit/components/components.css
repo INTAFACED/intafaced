@@ -3754,9 +3754,9 @@ button.lt-book-last-price {
 [data-lit-segmented='title'] > .lit-segmented {
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 0 0.4286rem;
+  gap: 0 6px;
   padding: 0;
-  padding-inline-end: 1.7857rem;
+  padding-inline-end: 25px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -3764,25 +3764,25 @@ button.lt-book-last-price {
 [data-lit-segmented='title'] > .lit-segmented > button,
 [data-lit-segmented='title'] > .lit-segmented > button:hover:not(:disabled) {
   flex: 0 0 auto;
-  min-block-size: 1.7143rem;
+  min-block-size: 24px;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   color: var(--lit-text-3);
-  font-size: 0.7857rem;
+  font-size: 11px;
   font-weight: 500;
 }
 [data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true'],
 [data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true']:hover:not(:disabled) {
   color: var(--lit-text-1);
-  font-size: 1.2143rem;
-  letter-spacing: -0.0071rem;
+  font-size: 17px;
+  letter-spacing: -0.1px;
 }
 /* A chart's ranges as small bare words, the chosen one outlined in the market's up colour. */
 [data-lit-segmented='ranges'] > .lit-segmented {
-  gap: 0.4286rem;
+  gap: 6px;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -3791,17 +3791,17 @@ button.lt-book-last-price {
 /* As the redesign's code draws them (issue 13769): 13px bold, 8px ends, 4px corners, no motion. */
 [data-lit-segmented='ranges'] > .lit-segmented > button {
   flex: 0 0 auto;
-  min-block-size: 1.7143rem;
-  min-inline-size: 1.7143rem;
-  padding: 0 0.5714rem;
+  min-block-size: 24px;
+  min-inline-size: 24px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--if-r-xs);
   background: transparent;
   box-shadow: none;
   color: var(--lit-text-2);
-  font-size: 0.9286rem;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.0071rem;
+  letter-spacing: 0.1px;
   transition: none;
 }
 /* The chosen range is lifted by its fill alone (the chosen segment's), its words the others' colour; never lime: lime is

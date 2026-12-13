@@ -283,7 +283,8 @@ export async function resendLoginCode(
   const since = new Date(now.getTime() - budget.requestWindowSeconds * 1000);
   const sourceHash = mailSourceHash(budget.subjectKey, input.sourceIp);
   const code = newCode();
-  const expiresAt = await transaction(
+  let expiresAt = now;
+  await transaction(
     deps.sql,
     async (tx) => {
       const flow = await lockFlow(tx, input.flowId);
@@ -316,7 +317,7 @@ export async function resendLoginCode(
             >`SELECT id, email FROM users WHERE id = ${flow.user_id} AND status = 'active' AND email_code_signin`
           )[0]
         : undefined;
-      const expiresAt = new Date(
+      expiresAt = new Date(
         Math.min(now.getTime() + budget.ttlSeconds * 1000, new Date(flow.created_at).getTime() + MAX_TTL_SECONDS * 1000),
       );
       const prior = await tx<
@@ -339,7 +340,6 @@ export async function resendLoginCode(
       `;
       await queueMail(tx, deps, { id: flow.id, identifier, mailbox, code, expiresAt });
       await recordMailSourceAttempt(tx, { door: 'login_code', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
-      return expiresAt;
     },
     { isolation: 'read committed' },
   );

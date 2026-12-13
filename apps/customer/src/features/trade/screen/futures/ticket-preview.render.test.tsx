@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -18,6 +19,7 @@ const world = vi.hoisted(() => ({
   run: vi.fn(),
   leverageChange: null as unknown,
   leverageSet: null as unknown,
+  builder: null as VenueUp['builder'],
 }));
 
 vi.mock('../../risk/daily-loss-source', async (original) => ({
@@ -87,7 +89,6 @@ vi.mock('../../account/AccountMode', async (original) => ({
   ActionLimitWarning: () => null,
 }));
 const quietApi = { call: () => new Promise(() => {}) };
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: quietApi, userId: 'u1' }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
@@ -145,6 +146,7 @@ beforeEach(() => {
   world.run.mockReset();
   world.leverageChange = null;
   world.leverageSet = null;
+  world.builder = null;
 });
 
 afterEach(() => {
@@ -160,7 +162,15 @@ function render() {
   root = createRoot(host);
   const mounted = root;
   act(() =>
-    mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    mounted.render(
+      <TestSessionProvider value={{ api: quietApi, userId: 'u1' }}>
+        <VenueFuturesDesk
+          mode={{ mode: 'on', status: { ...STATUS, builder: world.builder }, reload: vi.fn() }}
+          symbol="BTC-PERP"
+          frame={flatFrame}
+        />
+      </TestSessionProvider>,
+    ),
   );
 }
 
@@ -179,24 +189,26 @@ function renderFramed() {
   const mounted = root;
   act(() =>
     mounted.render(
-      <VenueFuturesDesk
-        mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-        symbol="BTC-PERP"
-        frame={(parts) => (
-          <>
-            {parts.ticket}
-            <button
-              type="button"
-              data-testid="ladder-ask"
-              onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
-            />
-            <button type="button" data-testid="ladder-short" onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })} />
-            <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
-            <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
-            <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
-          </>
-        )}
-      />,
+      <TestSessionProvider value={{ api: quietApi, userId: 'u1' }}>
+        <VenueFuturesDesk
+          mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+          symbol="BTC-PERP"
+          frame={(parts) => (
+            <>
+              {parts.ticket}
+              <button
+                type="button"
+                data-testid="ladder-ask"
+                onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
+              />
+              <button type="button" data-testid="ladder-short" onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })} />
+              <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
+              <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
+              <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
+            </>
+          )}
+        />
+      </TestSessionProvider>,
     ),
   );
 }
@@ -212,7 +224,7 @@ describe('the ladder feeds the order form before any wallet (#12311)', () => {
     expect(previewInput('Price')?.value).toBe('60010');
     const summary = host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
     expect(summary).toContain('360.06');
-    expect(summary).toContain('0.054009');
+    expect(summary).toContain('Venue fee, as maker 0.015%0.0541 USDC');
   });
 
   it('a picked price cleared from its field is a market order again, at the best ask', () => {
@@ -280,7 +292,7 @@ describe('the futures order form before any wallet or session', () => {
     expect(summary).toContain('626.2');
     expect(summary).toContain('Margin at 5x');
     expect(summary).toContain('125.24');
-    expect(summary).toContain('0.28179');
+    expect(summary).toContain('0.2818 USDC');
     expect(form!.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('0.045%');
     expect(form!.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('0.015%');
     const actions = form!.querySelectorAll('[data-testid="venue-ticket-preview-go"]');
@@ -337,7 +349,7 @@ describe('the futures order form before any wallet or session', () => {
     expect(form.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('by your fee tier on the venue');
     const summary = form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
     expect(summary).toContain('626.2');
-    expect(summary).toMatch(/Opening fee\s*At review/);
+    expect(summary).toMatch(/Venue fee\s*At review/);
   });
 });
 
@@ -484,5 +496,47 @@ describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () 
     order();
     expect(fundingLine()).toBeNull();
     expect(summary()?.textContent).toContain('Fundingnot published by this venue');
+  });
+});
+
+describe('J-derivatives-01 #6, issue 15534: the ticket shows the venue’s fee and our builder fee apart', () => {
+  const BUILDER = { address: '0x2222222222222222222222222222222222222222', feeBps: '0.5' };
+  const rows = (within: Element) =>
+    [...within.querySelectorAll('[data-slot="key-value-row"]')].map((r) => [
+      r.querySelector('dt')!.textContent,
+      r.querySelector('dd')!.textContent,
+    ]);
+
+  // Catches: the preview ticket drawing one opening fee again, so a trader can't check the venue's and our builder fee against the Fees page; the copy is plain strings, so types and lint pass it.
+  it('before any wallet: a typed size shows two lines, each a rate and USDC to four decimals, summing to the Fees page’s 0.050%', () => {
+    world.builder = BUILDER;
+    render();
+    type('Size (BTC)', '0.01');
+    const lines = rows(host.querySelector('[data-testid="venue-ticket-preview-summary"]')!);
+    expect(lines).toContainEqual(['Venue fee, as taker 0.045%', '0.2818 USDC']);
+    expect(lines).toContainEqual(['Our builder fee 0.005%', '0.0314 USDC']);
+    expect(lines.map(([label]) => label)).not.toContain('Opening fee, as taker');
+  });
+
+  // Catches: the wallet ticket drawing its own fee line instead of the split one the preview draws; two separate tickets, and nothing ties their rows together.
+  it('with a wallet: a size typed at the ask takes, and the ticket names both fees', () => {
+    world.builder = BUILDER;
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
+    render();
+    const ticket = host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+    for (const [id, value] of [
+      ['perps-ticket-size', '0.01'],
+      ['perps-ticket-price', '62620'],
+    ]) {
+      const field = ticket.querySelector<HTMLInputElement>(`input[data-testid="${id}"], [data-testid="${id}"] input`)!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    const lines = rows(ticket.querySelector('[data-testid="venue-ticket-summary"]')!);
+    expect(lines).toContainEqual(['Venue fee, as taker 0.045%', '0.2818 USDC']);
+    expect(lines).toContainEqual(['Our builder fee 0.005%', '0.0314 USDC']);
   });
 });
