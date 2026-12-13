@@ -600,7 +600,7 @@ function RunsList({ rows, t }: { rows: readonly OwnAgentRunRow[]; t: T }) {
               run: nameOf(r),
               started: <span className="app-t2">{stamp(r.occurredAt, timeZone)}</span>,
               result: result(r),
-              task: <span className="app-t2">{r.task ?? '—'}</span>,
+              task: <span className="app-t2">{r.task ?? ''}</span>,
               cost: num.exactPrice(r.cost),
             },
           }))}

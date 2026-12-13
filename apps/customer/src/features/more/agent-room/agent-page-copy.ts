@@ -16,7 +16,7 @@ const en = {
   ordersToday: 'Orders today',
   refusedToday: 'Refused today',
   costMonth: 'Cost of runs, month',
-  unread: '—',
+  unread: 'Not read',
   running: 'Running',
   paused: 'Paused',
   notRun: 'Never run',
