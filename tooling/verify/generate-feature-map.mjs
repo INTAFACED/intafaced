@@ -437,68 +437,51 @@ node tooling/verify/control-intafaced.mjs --checkout cleanup
 function renderReadme(data) {
   const totalRoutes = data.betaRoutes.length;
   const totalJourneys = data.launchJourneys.length;
-  const lines = [
+  return [
     '# INTAFACED Living Feature Map',
     '',
-    `Behavior-level verification map covering all **${totalRoutes} beta routes** (all beta screens in \`apps/customer/src/app/beta-screens.json\`) and all **${totalJourneys} launch journeys** (\`order === 1\` plus \`LAUNCH_NAMED\` in \`docs/roadmap/journeys.json\`).`,
+    `Covers all ${totalRoutes} beta routes (\`apps/customer/src/app/beta-screens.json\`) and ${totalJourneys} launch journeys (\`docs/roadmap/journeys.json\`).`,
+    'Canonical structured inventory lives in `feature-map.json`; run `pnpm verify:map` to render all 10 4-H2 markdown area files locally.',
     '',
-    'Generated from live repo sources via `pnpm verify:map`. Agents read this map cold to drive the real Customer app with `tooling/verify/control-intafaced.mjs` before pushing.',
+    'Areas: ' +
+      data.areas.map((a) => `\`${a.slug}.md\` (${a.routes.length}/${a.journeys.length})`).join(', ') +
+      ', `multi-surface-journeys.md`.',
+    'Rules: pass `--checkout` from git worktrees, run `doctor` first, wait with `wait-settle`, keep proofs in `.verify/proofs/`.',
     '',
-    '## Baseline preconditions',
-    '',
-    '- From any git worktree (`.git` is a file), always pass `--checkout` (or explicit `--cdp <url>`). Running without `--checkout` in a worktree is refused to prevent port `9222` / profile collision.',
-    '- Run `node tooling/verify/control-intafaced.mjs --checkout doctor` before trusting any capture; clear any `STALE BUILD` warning first.',
-    '- Prefer ARIA locators (`aria-click`, `snapshot`) and `data-testid` handles over class selectors or raw coordinates.',
-    '- Wait on observable quiescence with `wait-settle`, never blind sleeps.',
-    '- Evidence written into `.verify/proofs/` survives `cleanup`. Never mock UI state or ledger balances.',
-    '',
-    '## Feature areas',
-    '',
-  ];
-  for (const area of data.areas) {
-    lines.push(
-      `- [${area.slug}](${area.slug}.md): ${area.summary} (${area.routes.length} beta routes, ${area.journeys.length} launch journeys)`,
-    );
-  }
-  lines.push(
-    '- [multi-surface-journeys](multi-surface-journeys.md): Cross-screen workflows, wallet parity, responsive sweep, and worktree isolation.',
-  );
-  lines.push(
-    '',
-    '## Entry contract',
-    '',
-    'Every feature file uses the same four H2s:',
-    '',
-    '1. `Sub-features`',
-    '2. `How to get to it (user POV)`',
-    '3. `Driving it with control-intafaced`',
-    '4. `Gotchas`',
-    '',
-  );
-  return lines.join('\n');
+  ].join('\n');
 }
 
-function writeFeatureMap(repoRoot = REPO_ROOT) {
+export function writeFeatureMap(repoRoot = REPO_ROOT, outDir = path.join(repoRoot, 'tooling', 'verify', 'features')) {
   const data = buildFeatureMapData(repoRoot);
-  const outDir = path.join(repoRoot, 'tooling', 'verify', 'features');
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'README.md'), renderReadme(data), 'utf8');
   for (const area of data.areas) {
     fs.writeFileSync(path.join(outDir, `${area.slug}.md`), renderAreaMarkdown(area), 'utf8');
   }
   fs.writeFileSync(path.join(outDir, 'multi-surface-journeys.md'), renderMultiSurfaceMarkdown(), 'utf8');
-  const coverage = {
+  const featureMap = {
     betaRouteCount: data.betaRoutes.length,
     launchJourneyCount: data.launchJourneys.length,
     featureFiles: [...data.areas.map((a) => `${a.slug}.md`), 'multi-surface-journeys.md'],
     areas: data.areas.map((a) => ({
       slug: a.slug,
-      routes: a.routes.map((r) => r.path),
-      journeys: a.journeys.map((j) => j.id),
+      title: a.title,
+      summary: a.summary,
+      routes: a.routes.map((r) => ({ path: r.path, title: r.title, sampleUrl: r.sampleUrl, door: r.door, alias: r.alias })),
+      journeys: a.journeys.map((j) => ({
+        id: j.id,
+        title: j.title,
+        module: j.module,
+        stepCount: j.stepCount,
+        provenSteps: j.provenSteps,
+        testFiles: j.testFiles,
+        locators: j.locators,
+      })),
+      gotchas: a.gotchas,
     })),
   };
-  fs.writeFileSync(path.join(outDir, 'coverage.json'), `${JSON.stringify(coverage, null, 2)}\n`, 'utf8');
-  return coverage;
+  fs.writeFileSync(path.join(outDir, 'feature-map.json'), `${JSON.stringify(featureMap, null, 2)}\n`, 'utf8');
+  return featureMap;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
