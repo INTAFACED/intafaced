@@ -8,6 +8,7 @@ export type QuickAction<Id extends string> = {
   accessibleName?: string;
   icon: IconName;
   href?: string;
+  tone?: 'default' | 'lime' | 'danger';
   onPress: () => void;
 };
 
@@ -26,14 +27,15 @@ export function QuickActions<Id extends string>({
   const count: CSSProperties & { '--app-n': number } = { '--app-n': actions.length };
   return (
     <div
-      className={bare ? 'app-actions' : 'app-panel app-actions'}
+      className={bare ? 'app-actions app-actions--bare' : 'app-panel app-actions'}
       role="group"
       aria-label={label}
       data-count={actions.length}
       style={count}
     >
       {actions.map((a) => {
-        const cls = a.id === lime ? 'app-act app-act--lime' : 'app-act';
+        const tone = a.tone ?? (a.id === lime ? 'lime' : 'default');
+        const cls = tone === 'lime' ? 'app-act app-act--lime' : tone === 'danger' ? 'app-act app-act--danger' : 'app-act';
         const inside = (
           <>
             <span className="app-act__disc">
