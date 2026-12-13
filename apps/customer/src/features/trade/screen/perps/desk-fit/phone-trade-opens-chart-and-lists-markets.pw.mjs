@@ -53,4 +53,11 @@ test('desk at 390x844: a layout saved without a chart opens on its Chart part, a
   await showPart(page, 'Order');
   await expect(page.getByTestId('perps-ticket')).toBeVisible();
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/phone-trade-chart-markets-390.png` });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(layouts.locator('[aria-current="true"]')).toHaveText('P&L');
+  await expect(page.locator('section.pd-panel[data-type="pnl"]')).toBeVisible();
+  await expect(page.locator('section.pd-panel[data-type="chart"]'), 'the phone-only chart stays out of the saved P&L layout').toHaveCount(
+    0,
+  );
 });

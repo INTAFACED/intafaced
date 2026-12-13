@@ -271,6 +271,27 @@ export const shownTab = (picked: PickedPart | null, layout: string, tabs: TabsOf
 export const phoneTabOf = (desk: DeskWorkspaceV2, type: string, stepFirst = false): PhoneTab =>
   phoneTabs(desk, stepFirst).find((one) => one.panels.some((panel) => panel.type === type))?.tab ?? tabOfType(type);
 
+export type PhoneChart = { desk: DeskWorkspaceV2; added: PanelId; saved: DeskWorkspaceV2 };
+
+export function phoneChartOf(desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): PhoneChart | null {
+  if (has(desk, 'chart')) return null;
+  const shown = addPanel(desk, 'chart', deskMarket);
+  const added = shown.panels.find((panel) => panel.type === 'chart');
+  return added ? { desk: shown, added: added.id, saved: desk } : null;
+}
+
+export function unshownChart(desk: DeskWorkspaceV2, chart: PhoneChart | null, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
+  if (!chart || !desk.panels.some((panel) => panel.id === chart.added)) return desk;
+  const kept = desk.panels.filter((panel) => panel.id !== chart.added);
+  const grids = new Map(chart.saved.panels.map((panel) => [panel.id, panel.grid]));
+  if (kept.length !== grids.size || !kept.every((panel) => grids.has(panel.id))) return removePanel(desk, chart.added, deskMarket);
+  return {
+    ...desk,
+    panels: kept.map((panel) => ({ ...panel, grid: grids.get(panel.id)! })),
+    ...(desk.links ? { links: leaveGroup(desk.links, chart.added) } : {}),
+  };
+}
+
 const has = (desk: DeskWorkspaceV2, type: string) => desk.panels.some((panel) => panel.type === type);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 

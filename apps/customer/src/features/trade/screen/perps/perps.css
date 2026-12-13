@@ -672,6 +672,10 @@
     padding-block: 0.4375rem;
     padding-inline: 0.875rem;
   }
+  .pd-room > .pd-phone-ticker .pd-strip-markets {
+    gap: 0.25rem;
+    padding-inline: 0;
+  }
   .pd-room:has(> .pd-foot-pair) {
     padding-block-end: 4.375rem;
   }
