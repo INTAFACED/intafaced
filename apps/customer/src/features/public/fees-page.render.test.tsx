@@ -77,7 +77,7 @@ describe('/fees', () => {
     expect(html).toContain('Schedule version v3');
   });
 
-  // Catches: #15788, the venue read answering 404 trade.user_venue_off (the venue off on this deployment) shown as a temporary read failure with a retry that can never work.
+  // Catches: the venue fee read answering trade.user_venue_off (the venue is off on this deployment) drawn as a temporary read failure with a retry that can never work; the refusal is a typed code, so types and schemas pass it, and the other tests here render only a ready read.
   it('#15788: with the venue off, the venue fee panels say trading on it is off, with no "could not be read" and no retry', () => {
     const off = { status: 'refused' as const, code: 'trade.user_venue_off' };
     const signedOut = renderToString(<FeesView load={ready(schedule)} fees={off} />);
@@ -93,6 +93,7 @@ describe('/fees', () => {
     }
   });
 
+  // Catches: the venue-off check widened to every failed or refused read, so a real outage would say the venue is off and drop its retry; only this render tells the two apart.
   it('a venue fee read that failed for a while still says so and offers a retry', () => {
     const html = renderToString(<FeesView load={ready(schedule)} fees={{ status: 'error', retry: () => {} }} />);
     expect(html).toContain('data-fees="venue-unread"');
