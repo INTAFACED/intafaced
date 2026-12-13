@@ -16,9 +16,8 @@ export function buildIssueDraft(violation, { runUrl = '' } = {}) {
   const title = `fuzz(customer): ${primary} on ${pathname} (${violation.viewport ?? 'viewport'})`;
   const traceLines = (violation.minimalTrace ?? []).map((t) => `- step ${t.step} (${t.viewport} ${t.url}): ${t.action}`);
   const detailLines = (violation.invariants ?? []).map((inv) => `- **${inv.invariant}**: ${inv.detail}`);
-  const reproCmd = `pnpm fuzz:desk --seed ${violation.seed ?? 20261213} --steps ${Math.max(violation.step ?? 50, 20)} --routes ${pathname}`;
   const body = [
-    `Nightly Bombadil UI fuzzer detected a reproducible invariant violation.`,
+    `Bombadil, driving the live trading desk as a funded TEST person, found a desk property violated.`,
     '',
     `<!-- fuzz-key: ${key} -->`,
     `fuzz-key: \`${key}\``,
@@ -27,13 +26,15 @@ export function buildIssueDraft(violation, { runUrl = '' } = {}) {
     '## Violation',
     ...detailLines,
     '',
-    '## Minimal trace',
+    '## The actions before it (Bombadil trace, segment ' + (violation.segment ?? 0) + ', state ' + (violation.step ?? '?') + ')',
     ...traceLines,
     '',
-    '## Reproduce locally',
+    '## Reproduce',
+    'Reproduce it on main before fixing: replay the actions above on a running stack (`pnpm local:stack verify launch`), or run Bombadil there again:',
     '```bash',
-    reproCmd,
+    'pnpm fuzz:desk --minutes 5',
     '```',
+    ...(violation.screenshot ? [`The state's picture is ${violation.screenshot} in the run's nightly-fuzz-report artifact.`] : []),
     '',
   ].join('\n');
   return { key, title, body };
