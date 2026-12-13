@@ -536,6 +536,8 @@ jobs:
       targeted_tests: ${{ steps.reuse.outputs.targeted_tests }}
       targeted_build_dirs: ${{ steps.reuse.outputs.targeted_build_dirs }}
       targeted_bare: ${{ steps.reuse.outputs.targeted_bare }}
+      targeted_evm: ${{ steps.reuse.outputs.targeted_evm }}
+      targeted_java: ${{ steps.reuse.outputs.targeted_java }}
       full: ${{ steps.cls.outputs.full }}
       main_base: ${{ steps.reuse.outputs.base_sha }}
       affected: ${{ steps.cls.outputs.affected }}
@@ -1286,8 +1288,13 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Anvil and the Java caches start only for a targeted package that needs them (closure-reuse.mjs targetedInfra); an
+      # empty output starts both.
       - uses: ./.github/actions/test-infra
         if: needs.changes.outputs.targeted_bare != 'true'
+        with:
+          evm: ${{ needs.changes.outputs.targeted_evm != 'false' && 'true' || 'false' }}
+          java: ${{ needs.changes.outputs.targeted_java != 'false' && 'true' || 'false' }}
       - name: Test environment, no services
         if: needs.changes.outputs.targeted_bare == 'true'
         run: bash tooling/ci/test-env.sh >> "$GITHUB_ENV"

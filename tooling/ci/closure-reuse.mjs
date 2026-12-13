@@ -9,6 +9,7 @@ import { mainRuns, pickBase } from './main-base.mjs';
 import { EXCUSE_STEP, JOB, mergedPull, testedIn } from './main-reuse.mjs';
 import { refusalDetail } from './refusal.mjs';
 import { runJobs } from './run-jobs.mjs';
+import { EVM_PACKAGES, JAVA_PACKAGES } from './test-shards.mjs';
 import { readersOf } from './tooling-reach.mjs';
 import {
   affectedPackagesForTask,
@@ -737,6 +738,20 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
   return { baseSha, baseWhy: basePick.why, diffFromBase, commits, ...verdict };
 }
 
+export function targetedInfra(tests, root = ROOT) {
+  const names = [...new Set(tests.map((t) => packageDirOf(t)).filter(Boolean))].map((dir) => {
+    try {
+      return JSON.parse(readFileSync(`${root}${dir}/package.json`, 'utf8')).name ?? null;
+    } catch {
+      return null;
+    }
+  });
+  return {
+    evm: names.some((n) => n === null || EVM_PACKAGES.has(n)),
+    java: names.some((n) => n === null || JAVA_PACKAGES.has(n)),
+  };
+}
+
 async function main() {
   const mode = process.argv[2] ?? 'all';
   const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: id, GITHUB_SHA: sha, GITHUB_OUTPUT: out } = process.env;
@@ -769,6 +784,7 @@ async function main() {
     if (mode === 'gates') {
       appendFileSync(out, `run=${answer.gatesReusedRun ?? ''}\ngates_mode=${answer.gatesMode}\n`);
     } else {
+      const infra = targetedInfra(answer.targetedTests ?? []);
       const bare =
         (answer.targetedTests ?? []).length > 0 &&
         (answer.targetedTests ?? []).every((f) => f.startsWith('apps/customer/') || f.startsWith('packages/ui/'));
@@ -786,6 +802,8 @@ async function main() {
           `targeted_tests=${JSON.stringify(answer.targetedTests ?? [])}`,
           `targeted_build_dirs=${JSON.stringify(answer.targetedBuildDirs ?? [])}`,
           `targeted_bare=${bare ? 'true' : 'false'}`,
+          `targeted_evm=${infra.evm ? 'true' : 'false'}`,
+          `targeted_java=${infra.java ? 'true' : 'false'}`,
         ].join('\n') + '\n',
       );
     }

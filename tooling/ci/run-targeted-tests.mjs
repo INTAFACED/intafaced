@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { packageDirOf } from './workspace-graph.mjs';
 
@@ -40,13 +40,32 @@ for (const t of tests) {
   groups.get(key).push(t);
 }
 
-for (const [key, list] of groups) {
-  const [dir, cfg] = key.split('\0');
-  const relFiles = list.filter((f) => existsSync(f)).map((f) => f.slice(dir.length + 1));
-  if (!relFiles.length) continue;
-  const args = ['exec', 'vitest', 'run', ...(cfg ? ['--config', cfg] : []), ...relFiles];
-  if (!run('pnpm', args, { cwd: dir })) ok = false;
-}
+const CONCURRENCY = 3;
+const runGroup = ([key, list]) =>
+  new Promise((resolve) => {
+    const [dir, cfg] = key.split('\0');
+    const relFiles = list.filter((f) => existsSync(f)).map((f) => f.slice(dir.length + 1));
+    if (!relFiles.length) return resolve(true);
+    const args = ['exec', 'vitest', 'run', ...(cfg ? ['--config', cfg] : []), ...relFiles];
+    const head = '$ (' + dir + ') ' + ['pnpm', ...args].join(' ').slice(0, 300);
+    const out = [];
+    const child = spawn('pnpm', args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.on('data', (c) => out.push(c));
+    child.stderr.on('data', (c) => out.push(c));
+    child.on('error', (e) => out.push(Buffer.from(String(e))));
+    child.on('close', (code) => {
+      console.log(head);
+      process.stdout.write(Buffer.concat(out));
+      if (code !== 0) console.log(`::error::targeted tests failed in ${dir}`);
+      resolve(code === 0);
+    });
+  });
+const queue = [...groups].sort((a, b) => b[1].length - a[1].length);
+await Promise.all(
+  Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
+    while (queue.length) if (!(await runGroup(queue.shift()))) ok = false;
+  }),
+);
 
 if (!ok) process.exit(1);
 console.log(`✓ targeted tests passed (${tests.length} file(s), ${buildDirs.length} build/typecheck pkg(s))`);
