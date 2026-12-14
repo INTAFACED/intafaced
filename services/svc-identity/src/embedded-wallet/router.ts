@@ -26,7 +26,7 @@ export function createEmbeddedWalletRouter(
             throw refused(
               'FORBIDDEN',
               'wallet.embedded_route_not_owner',
-              'This account is routed to the TEST wallet provider, not the owner provider. Nothing was made.',
+              'This account is routed to the Passkey wallet provider, not the owner provider. Nothing was made.',
             );
           if (!maker)
             throw refused('PRECONDITION_FAILED', 'wallet.embedded_provider_unset', 'No wallet provider is set here. Nothing was made.');

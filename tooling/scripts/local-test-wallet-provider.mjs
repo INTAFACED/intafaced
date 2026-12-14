@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { STACK_PORTS, stackUrl } from './local-test-facts.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const TEST_WALLET_PROVIDER_LABEL = 'TEST wallet provider';
+const TEST_WALLET_PROVIDER_LABEL = 'Passkey wallet provider';
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
 const RPC_READS = new Set([
@@ -31,7 +31,9 @@ export async function loadViemAccounts() {
 
 function refuseTestProviderOutsideTest(appEnv) {
   if (appEnv !== 'dev' && appEnv !== 'test')
-    throw new Error(`the TEST wallet provider runs only with APP_ENV=dev or test (got ${JSON.stringify(appEnv ?? null)})`);
+    throw new Error(
+      `the Passkey wallet provider (the stack's TEST provider) runs only with APP_ENV=dev or test (got ${JSON.stringify(appEnv ?? null)})`,
+    );
 }
 
 const b64url = (buf) => Buffer.from(buf).toString('base64url');

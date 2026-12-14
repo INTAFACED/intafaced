@@ -197,7 +197,7 @@ function WalletStep({
   return (
     <WalletProvider chainId={up?.chainId ?? undefined} scope="way-in">
       <YourWallet
-        network={name && up.test && !/\btest/i.test(name) ? t('networkTest', { name }) : name}
+        network={name}
         settled={<SoFar title={t('soFar')} steps={settled} />}
         choosingAgain={again}
         onChosen={() => onAgain(false)}
