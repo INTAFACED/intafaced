@@ -300,6 +300,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .lit-field-control label {
   color: var(--lit-text-2);
@@ -307,6 +309,8 @@
   font-weight: 400;
 }
 .lit-field-control input {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   min-height: var(--lit-control-h);
   padding: 0 10px;
   border: 0;

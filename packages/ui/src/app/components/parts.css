@@ -9,10 +9,13 @@
   --lit-font-ui: var(--app-font-ui);
   --lit-font-figure: var(--app-font-ui);
   --lit-font-mono: var(--app-font-mono);
+  --if-font-ui: var(--app-font-ui);
+  --if-font-mono: var(--app-font-mono);
   --lit-glass-bg: var(--app-panel);
   --lit-glass-blur: none;
   --lit-cents-size: 1em;
   --lit-cents-tone: currentColor;
+  font-family: var(--app-font-ui);
 }
 
 .app-shell {
