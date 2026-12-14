@@ -9,7 +9,7 @@ import NotFound from '../app/NotFound';
 const here = dirname(fileURLToPath(import.meta.url));
 const customerRoot = join(here, '../..');
 const indexHtml = readFileSync(join(customerRoot, 'index.html'), 'utf8');
-const sharedHarnessCss = readFileSync(join(here, 'harness-tokens.css'), 'utf8');
+const sharedHarnessCss = readFileSync(join(here, 'harness/harness-tokens.css'), 'utf8');
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -25,7 +25,7 @@ describe('CSS deduplication and global laptop key rule (project-state decision P
   it('consolidates all 11 feature harnesses onto one shared harness-tokens.css (project-state decision PR #4936)', () => {
     const featureCopies = walk(join(customerRoot, 'src/features')).filter((f) => f.endsWith('/harness/harness-tokens.css'));
     expect(featureCopies).toEqual([]);
-    expect(existsSync(join(here, 'harness-tokens.css'))).toBe(true);
+    expect(existsSync(join(here, 'harness/harness-tokens.css'))).toBe(true);
     expect(sharedHarnessCss).toContain('.harness-bar');
     expect(sharedHarnessCss).toContain('var(--lit-page)');
   });
