@@ -562,11 +562,13 @@ jobs:
       tooling_files: ${{ steps.reuse.outputs.tooling_files }}
       targeted_tests: ${{ steps.reuse.outputs.targeted_tests }}
       targeted_build_dirs: ${{ steps.reuse.outputs.targeted_build_dirs }}
+      targeted_shards: ${{ steps.reuse.outputs.targeted_shards }}
+      targeted_split: ${{ steps.reuse.outputs.targeted_split }}
       targeted_bare: ${{ steps.reuse.outputs.targeted_bare }}
       targeted_evm: ${{ steps.reuse.outputs.targeted_evm }}
       targeted_java: ${{ steps.reuse.outputs.targeted_java }}
       targeted_inline: ${{ steps.inline.outputs.vitest }}
-      inline: ${{ (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none' || steps.reuse.outputs.build_mode == 'targeted') && (steps.reuse.outputs.tests_mode != 'targeted' || steps.reuse.outputs.targeted_bare == 'true') && steps.reuse.outputs.tooling_mode != 'full' }}
+      inline: ${{ (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none') && (steps.reuse.outputs.tests_mode != 'targeted' || (steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && steps.reuse.outputs.tooling_mode != 'full' }}
       tooling_inline: ${{ steps.inline.outputs.tooling }}
       full: ${{ steps.cls.outputs.full }}
       main_base: ${{ steps.reuse.outputs.base_sha }}
@@ -588,12 +590,25 @@ jobs:
           # critical path of every PR, project-state#4566).
           fetch-depth: 2
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          # Every commit and tree, but only the head's files: this job diffs names (ci-affected.mjs, closure-reuse.mjs) and
-          # reads the head's own tree, never an older file (project-state#4566).
+          # Only the decision scripts first (~5 s vs 15 s full checkout); the rest of the tree fills in the background while
+          # closure-reuse.mjs queries GitHub and git history, and exact-tree reuses skip waiting for the full tree (project-state#4566).
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'pull_request' && (github.event_name != 'push' || github.ref != 'refs/heads/main')
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Fill in the working tree
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          d="$RUNNER_TEMP/changes-tree" && mkdir -p "$d"
+          (set +e; git sparse-checkout disable > "$d/log" 2>&1; echo $? > "$d/exit.tmp"; mv "$d/exit.tmp" "$d/exit") < /dev/null > /dev/null 2>&1 &
       # Compositional exact-input closure reuse & main base (project-state#4566): reuses PR CI runs on exact trees or
       # disjoint exact-input closures across concurrent merges, runs only overlapping interaction tests (below in this job
       # when they need no service, else in test-targeted), and falls back to ci-affected.mjs on wide overlap, global
@@ -603,6 +618,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLOSURE_TREE_WAIT: ${{ runner.temp }}/changes-tree/exit
         run: |
           d="$RUNNER_TEMP/closure" && mkdir -p "$d"
           (set +e; GITHUB_OUTPUT="$d/out" node tooling/ci/closure-reuse.mjs > "$d/log" 2>&1; echo $? > "$d/exit.tmp"; mv "$d/exit.tmp" "$d/exit") < /dev/null > /dev/null 2>&1 &
@@ -614,6 +630,13 @@ jobs:
           while [ ! -f "$d/exit" ]; do sleep 0.2; done
           cat "$d/log"
           cat "$d/out" >> "$GITHUB_OUTPUT"
+          exit "$(cat "$d/exit")"
+      - name: The working tree is filled in
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && ((steps.reuse.outputs.tests_mode != 'reuse' && steps.reuse.outputs.tests_mode != 'none' && steps.reuse.outputs.tests_mode != 'targeted') || ((steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none') && (steps.reuse.outputs.tests_mode != 'targeted' || (steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && steps.reuse.outputs.tooling_mode != 'full'))
+        run: |
+          d="$RUNNER_TEMP/changes-tree"
+          while [ ! -f "$d/exit" ]; do sleep 0.2; done
+          cat "$d/log"
           exit "$(cat "$d/exit")"
       # Pure-Node workspace reverse-dependency graph (tooling/ci/workspace-graph.mjs) runs on the runner's built-in
       # Node with no pnpm/setup-node/turbo install (~14 s off the serial critical path of every run, project-state#4566).
@@ -642,16 +665,16 @@ jobs:
       # tests and Targeted tests jobs run them.
       # Each part sets its output only when it passed, and the seal requires it (ci-affected.mjs sealNeeded).
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none' || steps.reuse.outputs.build_mode == 'targeted') && (steps.reuse.outputs.tests_mode != 'targeted' || steps.reuse.outputs.targeted_bare == 'true') && steps.reuse.outputs.tooling_mode != 'full'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none') && (steps.reuse.outputs.tests_mode != 'targeted' || (steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && steps.reuse.outputs.tooling_mode != 'full'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none' || steps.reuse.outputs.build_mode == 'targeted') && (steps.reuse.outputs.tests_mode != 'targeted' || steps.reuse.outputs.targeted_bare == 'true') && steps.reuse.outputs.tooling_mode != 'full'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none') && (steps.reuse.outputs.tests_mode != 'targeted' || (steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && steps.reuse.outputs.tooling_mode != 'full'
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none' || steps.reuse.outputs.build_mode == 'targeted') && (steps.reuse.outputs.tests_mode != 'targeted' || steps.reuse.outputs.targeted_bare == 'true') && steps.reuse.outputs.tooling_mode != 'full'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none') && (steps.reuse.outputs.tests_mode != 'targeted' || (steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && steps.reuse.outputs.tooling_mode != 'full'
       - name: Restore main's turbo cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none' || steps.reuse.outputs.build_mode == 'targeted') && (steps.reuse.outputs.tests_mode != 'targeted' || steps.reuse.outputs.targeted_bare == 'true') && steps.reuse.outputs.tooling_mode != 'full'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true' && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none') && steps.reuse.outputs.tooling_mode != 'full'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -659,13 +682,13 @@ jobs:
           restore-keys: turbo-main-${{ runner.os }}-
       - id: inline
         name: Targeted tests
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none' || steps.reuse.outputs.build_mode == 'targeted') && (steps.reuse.outputs.tests_mode != 'targeted' || steps.reuse.outputs.targeted_bare == 'true') && steps.reuse.outputs.tooling_mode != 'full'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none') && (steps.reuse.outputs.tests_mode != 'targeted' || (steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && steps.reuse.outputs.tooling_mode != 'full'
         env:
           TOOLING: ${{ steps.reuse.outputs.tooling_mode == 'targeted' }}
-          VITEST: ${{ steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' }}
+          VITEST: ${{ steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true' }}
           TOOLING_FILES: ${{ steps.reuse.outputs.tooling_files }}
           TARGETED_TESTS: ${{ steps.reuse.outputs.targeted_tests }}
-          TARGETED_BUILD_DIRS: ${{ steps.reuse.outputs.targeted_build_dirs }}
+          TARGETED_BUILD_DIRS: '[]'
         run: |
           d="$RUNNER_TEMP/targeted" && mkdir -p "$d"
           if [ "$TOOLING" = true ]; then
@@ -1301,7 +1324,7 @@ jobs:
 
   build:
     name: Typecheck & build
-    # Skipped on exact-tree / exact-input closure reuse, non-product pushes, or targeted interaction runs (closure-reuse.mjs).
+    # Skipped on exact-tree / exact-input closure reuse, non-product pushes, or targeted builds (build-targeted runs targeted_build_dirs in parallel with test-targeted, closure-reuse.mjs).
     if: needs.changes.outputs.reused == '' && needs.changes.outputs.build_mode != 'reuse' && needs.changes.outputs.build_mode != 'none' && needs.changes.outputs.build_mode != 'targeted'
     runs-on: ubuntu-24.04
     timeout-minutes: 20 # healthy run: 4-11 min
@@ -1423,7 +1446,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           if [ -f apps/customer/dist/index.html ]; then
-            inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | sha256sum | cut -c1-24)
+            inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
             { echo "ready=true"; echo "key=look-dist-before-$RUNNER_OS-$inputs"; } >> "$GITHUB_OUTPUT"
           fi
       - name: Save main's Customer app build for Look
@@ -1490,12 +1513,64 @@ jobs:
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/build.log" | { grep -E 'error TS[0-9]+' || true; } | sed -E 's/^@intafaced\///' |
             sort -u | head -n 10 | cut -c1-300 | sed 's/^/::error title=Type error::/'
 
+  build-targeted:
+    name: Targeted build
+    # Runs targeted build/typecheck packages on main in parallel with test-targeted, never touching turbo-main, while keeping
+    # main's Customer look-dist-before cache warm for subsequent pull requests (project-state#4566).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.reused == '' && needs.changes.outputs.build_mode == 'targeted'
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: Targeted build & typecheck
+        env:
+          TARGETED_BUILD_DIRS: ${{ needs.changes.outputs.targeted_build_dirs }}
+        run: |
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+          node tooling/ci/run-targeted-tests.mjs --build-only
+      - name: Key for main's Customer app look-dist-before cache
+        id: look-dist-key
+        run: |
+          if [ -f apps/customer/dist/index.html ]; then
+            inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
+            { echo "ready=true"; echo "key=look-dist-before-$RUNNER_OS-$inputs"; } >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save main's Customer app build for Look
+        if: steps.look-dist-key.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.look-dist-key.outputs.key }}
+      - name: Customer deployment tests
+        run: |
+          if [ -f apps/customer/dist/index.html ]; then pnpm --filter @intafaced/customer test:deployment
+          else echo "the Customer app was not built: nothing to test"; fi
+
   test-targeted:
-    name: Targeted tests
-    # The targeted tests that need a service, and those that need none when the Affected tests job could not run them
-    # itself (its `inline` output).
+    name: Targeted tests (${{ matrix.shard }})
+    # The targeted tests that need a service, or those split across shards / paired with a targeted build (inline != true).
     if: needs.changes.outputs.tests_mode == 'targeted' && (needs.changes.outputs.targeted_bare != 'true' || needs.changes.outputs.inline != 'true')
     needs: [changes]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.targeted_shards || '["1/1"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -1548,7 +1623,8 @@ jobs:
       - name: Run targeted interaction/affected tests
         env:
           TARGETED_TESTS: ${{ needs.changes.outputs.targeted_tests }}
-          TARGETED_BUILD_DIRS: ${{ needs.changes.outputs.targeted_build_dirs }}
+          TARGETED_BUILD_DIRS: '[]'
+          TARGETED_SHARD: ${{ matrix.shard }}
         run: node tooling/ci/run-targeted-tests.mjs
 
   test-full:
@@ -1998,6 +2074,7 @@ jobs:
         tooling-targeted,
         rules,
         build,
+        build-targeted,
         test-full,
         test-targeted,
         rust,
@@ -2036,6 +2113,7 @@ jobs:
           RULES: ${{ github.event_name == 'pull_request' }}
           RULES_RESULT: ${{ needs.rules.result }}
           BUILD: ${{ needs.build.result }}
+          BUILD_TARGETED: ${{ needs.build-targeted.result }}
           T_FULL: ${{ needs.test-full.result }}
           T_TARGETED: ${{ needs.test-targeted.result }}
           RUST_RESULT: ${{ needs.rust.result }}
@@ -2087,7 +2165,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [changes, gates, tooling-tests, tooling-tests-main, tooling-targeted, rules, build, wire, test-full, test-targeted, rust-parts, rust-check, rust, rust-p99, phone-cold, ci-time, f2-survivors, look, bug-test, merged, merge-seal]
+    needs: [changes, gates, tooling-tests, tooling-tests-main, tooling-targeted, rules, build, build-targeted, wire, test-full, test-targeted, rust-parts, rust-check, rust, rust-p99, phone-cold, ci-time, f2-survivors, look, bug-test, merged, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset

@@ -83,12 +83,29 @@ export function jobsText(yml, jobs = TEST_JOBS) {
   const out = [];
   let keep = false;
   let inJobs = false;
+  let sparseIndent = -1;
   for (const line of String(yml).split('\n')) {
     if (/^\S/.test(line)) inJobs = /^jobs:\s*$/.test(line);
     const job = inJobs ? /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line) : null;
-    if (job) keep = jobs.includes(job[1]);
-    else if (/^\S/.test(line)) keep = false;
-    if (keep) out.push(line);
+    if (job) {
+      keep = jobs.includes(job[1]);
+      sparseIndent = -1;
+    } else if (/^\S/.test(line)) {
+      keep = false;
+      sparseIndent = -1;
+    }
+    if (!keep) continue;
+    const indent = line.search(/\S/);
+    if (sparseIndent >= 0) {
+      if (indent === -1 || indent > sparseIndent) continue;
+      sparseIndent = -1;
+    }
+    const sc = /^(\s*)sparse-checkout:\s*(.*)$/.exec(line);
+    if (sc) {
+      if (!sc[2] || /^[|>]/.test(sc[2])) sparseIndent = sc[1].length;
+      continue;
+    }
+    out.push(line);
   }
   return out.join('\n');
 }

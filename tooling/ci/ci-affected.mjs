@@ -294,6 +294,9 @@ export function sealNeeded(flags, results) {
     if (name === 'build' && (flags.reused || flags.buildSkipped) && r === 'skipped') continue;
     if (r !== 'success') problems.push(`${name} was ${r || 'missing'} (required)`);
   }
+  if (flags.buildTargeted && !flags.reused && results['build-targeted'] !== 'success') {
+    problems.push(`build-targeted was ${results['build-targeted'] || 'missing'} (targeted build/typecheck required)`);
+  }
   const testsNeeded = flags.full || flags.affected;
   if (testsNeeded && !flags.targetedTests && results['tests-full'] !== 'success') {
     problems.push(`tests-full was ${results['tests-full'] || 'missing'} (${flags.full ? 'full run' : 'affected run'} required)`);
@@ -313,6 +316,7 @@ export function sealNeeded(flags, results) {
     );
   const ranRed = (r) => r !== undefined && r !== 'success' && r !== 'skipped';
   for (const [name, needed] of [
+    ['build-targeted', Boolean(flags.buildTargeted && !flags.reused)],
     ['tests-full', testsNeeded && !flags.targetedTests],
     ['tests-targeted', Boolean(flags.targetedTests && !flags.targetedInline)],
     ['tooling-targeted', Boolean(flags.toolingTargeted && !flags.toolingInline)],
@@ -409,6 +413,7 @@ function runSeal() {
     toolingInline: process.env.TOOLING_INLINE === 'true',
     targetedInline: process.env.TARGETED_INLINE === 'true',
     targetedTests: process.env.TESTS_MODE === 'targeted',
+    buildTargeted: process.env.BUILD_MODE === 'targeted',
     buildSkipped: process.env.BUILD_MODE === 'reuse' || process.env.BUILD_MODE === 'none' || process.env.BUILD_MODE === 'targeted',
     reused: Boolean(process.env.REUSED),
     gatesReused: Boolean(process.env.GATES_REUSED),
@@ -420,6 +425,7 @@ function runSeal() {
     'tooling-targeted': process.env.TOOLING_TARGETED,
     rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
+    'build-targeted': process.env.BUILD_TARGETED,
     'tests-full': process.env.T_FULL,
     'tests-targeted': process.env.T_TARGETED,
     rust: process.env.RUST_RESULT,
