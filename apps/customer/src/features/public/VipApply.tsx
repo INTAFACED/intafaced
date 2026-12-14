@@ -149,6 +149,7 @@ function VipApplyView({
       <Sheet
         title={copy.t('vipTitle')}
         onClose={onClose}
+        wide={Boolean(details)}
         foot={
           rules && !waiting && file ? (
             <Key variant="lime" type="submit" form={FORM_ID} aria-disabled={busy || undefined} aria-busy={busy || undefined}>
