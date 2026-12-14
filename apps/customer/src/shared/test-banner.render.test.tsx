@@ -35,7 +35,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('the non-visual TEST deployment marker (project-state#4930)', () => {
+describe('the non-visual TEST deployment marker (project-state decision PR #4930)', () => {
   it('injects a hidden non-visual marker first in the body with zero visible text and 0px offset, while isTestBuild() stays true', async () => {
     for (const env of [{}, { VITE_MONEY: 'test' }]) {
       await load(env);
