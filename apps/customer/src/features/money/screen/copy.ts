@@ -149,7 +149,7 @@ const messages = {
   'Pnl indicator tag': 'Indicator, not tax advice',
   'Open on the desk': 'Open on the desk',
   'Pnl method rule':
-    'Each sale is matched against the lots you bought, one lot at a time, using the method you pick. The fee on a buy is inside the cost. Deposited coins have no recorded cost.',
+    'Each sale is matched against the lots you bought, one lot at a time, using the method you pick. The fee on a buy is inside the cost: you paid the full price and received the coins less the fee, so the average price includes it. Coins that arrived by deposit or transfer have no cost recorded, so a sale of them has no result.',
   'Matching method': 'Matching method',
   'Method FIFO': 'FIFO: oldest first',
   'Method LIFO': 'LIFO: newest first',
@@ -210,7 +210,8 @@ const messages = {
   'Method for all coins': 'Method for all coins',
   'Method for coin': 'Method for {asset}',
   'Same as all coins': 'Same as all coins',
-  'Choices rule': 'Priority: picked lot → day → coin → account → FIFO. Affects display only.',
+  'Choices rule':
+    'A sale uses, in order: a lot you picked for it, then your method for that day, your method for that coin, your method for all coins, or FIFO. Your choices are saved to your account and change these figures only. Nothing is moved.',
   'Method for one day': 'Method for one day',
   'Day in UTC': 'Day (UTC)',
   'Coin for that day': 'Coin for that day',
@@ -238,11 +239,13 @@ const messages = {
   'View unrealised': 'Unrealised',
   'View last': 'Last trade',
   'View day': '24 hours',
-  'View all rule': 'Realised + unrealised at best bid.',
-  'View realised rule': 'Sale proceeds minus lot cost.',
-  'View unrealised rule': 'Open value at best bid minus cost.',
-  'View last rule': 'Result of your latest trade.',
-  'View day rule': '24h change on open holdings.',
+  'View all rule':
+    'All time is realised plus unrealised: what your sales locked in and what what is still open would make if sold now, at the best bid.',
+  'View realised rule': 'What your sales locked in: what each sale received less the cost of the lots it used.',
+  'View unrealised rule': 'What what is still open would make if sold now, at the best bid, less what it cost.',
+  'View last rule': 'How your newest trade did: a sale’s result, or what a buy still open would make if sold now, at the best bid.',
+  'View day rule':
+    'How what is open now moved in the last 24 hours. A coin bought inside the 24 hours counts from what it cost, not from the price a day ago.',
   'Figure cost unknown': 'Not known: some cost is not known',
   'Figure no price': 'Not known: no price now',
   'Figure no trades': 'No trades to measure yet',
@@ -311,7 +314,8 @@ const messages = {
   'Breakdown rule': 'Sales plus change in unrealised P&L over this range.',
   'Pnl days in zone': 'Days start at midnight in your time zone ({zone}).',
   'Value over time': 'What your money was worth',
-  'Value over time rule': 'Total account value at each close (stablecoins = $1; unpriced omitted).',
+  'Value over time rule':
+    'Each point is what your main account and Spaces held at that moment, valued at the last closed price. Dollar coins count as 1 USD. A moment when a coin you held had no price is missing, never zero.',
   'Value over time unreadable': 'Couldn’t load what your money was worth over time',
   'Value chart label': 'What your money was worth from {from} to {to}',
   'Value point total': 'Worth',
@@ -329,11 +333,14 @@ const messages = {
   'Bridge market': 'Market move',
   'Bridge closing': 'Worth at the end',
   'Bridge unknown': 'Not known, because there is no price at that time for: {assets}.',
-  'Bridge rule': 'Start + flows + market move = end. Moves between your own accounts cancel out.',
+  'Bridge rule':
+    'The worth at the start, plus deposits, less withdrawals and fees, plus other money in and out (transfers with other people, payments, rewards), plus the market move, is the worth at the end. The market move is what is left: what prices and your trades did. Moves between your own accounts cancel out.',
   'Transfers in results': 'Deposits and withdrawals',
   'Include transfers': 'Count deposits and withdrawals',
-  'Transfers on rule': 'On: deposits and withdrawals included at arrival/exit value.',
-  'Transfers off rule': 'Off: deposits and withdrawals excluded; internal moves never count.',
+  'Transfers on rule':
+    'On: coins you deposit count from their cost (your price, or their value when they arrived, as your settings say), and a withdrawal counts as moved out at its value when it left.',
+  'Transfers off rule':
+    'Off: coins you deposit and coins you withdraw are left out of every result here. Their lots stay listed, marked not counted. Moves between your own accounts never count.',
   'Fee column': 'Fee',
   'Fee in coin': '{amount} {asset}',
   'Fee unknown': 'Not known',
@@ -343,9 +350,11 @@ const messages = {
   'Uncounted quantity': '+ {qty} {asset} that arrived by deposit or transfer, not counted',
   Realised: 'Realised',
   Unrealised: 'Unrealised',
-  'Realised rule': 'Sale proceeds after fees minus lot cost.',
+  'Realised rule':
+    'The result of your sales: what you received, after fees, less the cost of the lots they used. Not known as soon as any sale has no cost.',
   'How realised is worked out': 'How realised is worked out',
-  'Unrealised rule': 'Open value at best bid minus cost.',
+  'Unrealised rule':
+    'What the coins you bought would get if sold now, at the best bid, less what they cost. Not known as soon as any coin has no cost or no price.',
   'How unrealised is worked out': 'How unrealised is worked out',
   'Not known': 'Not known',
   'Cost unknown': 'Cost unknown',
@@ -371,7 +380,8 @@ const messages = {
   'Missing lot line': '{source} on {time}:',
   'Missing lot left': 'with no cost',
   'Missing cost no lot': 'Part of a sale reached no lot ({qty}), so its cost and that part of the result are not known.',
-  'Missing cost rule': 'Marked customer-entered; never changes balances.',
+  'Missing cost rule':
+    'A price you enter is labelled customer-entered wherever it is used and changes no balance. Our own record of that lot stays “cost unknown”.',
   'Unknown share': 'Unknown share: {qty} sold with no cost',
   'Enter a cost': 'Enter a cost',
   'Enter a cost for this lot': 'Enter a cost for this lot',

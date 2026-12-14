@@ -1,6 +1,5 @@
 import { useId, useMemo, useState } from 'react';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
-import { dates } from '../../../data/dates';
 import { num } from '../../../data/figures';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
@@ -694,7 +693,9 @@ function Rule({ summary, t, onSaved }: { summary: PayYourselfSummary; t: T; onSa
     <div data-testid="pay-rule" className="lt-stack">
       <h3>{t('ruleTitle')}</h3>
       <p data-rule-now>
-        {rule ? t('ruleNow', { weekday: t(rule.weekday), cap: num.asSent(rule.cap), next: dates.stamp(rule.nextRunAt) }) : t('ruleNone')}
+        {rule
+          ? t('ruleNow', { weekday: t(rule.weekday), cap: num.asSent(rule.cap), next: new Date(rule.nextRunAt).toUTCString() })
+          : t('ruleNone')}
       </p>
       <div>
         <label htmlFor={dayId}>{t('ruleWeekday')}</label>{' '}

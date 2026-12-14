@@ -12,7 +12,8 @@ const messages = {
   'BTC price missing': 'There is no BTC price right now, so the total is shown in dollars.',
   'No rate for display currency': 'No exchange rate is set for {currency}, so the total is shown in USD.',
   'Display currency not checked': '{currency} unavailable; shown in USD.',
-  'Total value rule': 'USDT/USDC = $1; other assets at last price; unpriced excluded.',
+  'Total value rule':
+    'USDT and USDC count as 1 USD. Other assets are valued at their last price against USDT, or USDC if there is no USDT market. Assets without a price are not counted.',
   Today: 'Today',
   'Today, from price moves': 'Today, from price moves',
   'Since {time}': 'since {time}',

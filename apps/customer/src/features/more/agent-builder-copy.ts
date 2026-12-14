@@ -49,7 +49,8 @@ const en = {
   code_own_text_invalid: 'The name or instructions hold a character that cannot be stored. Remove it and save again.',
   code_own_too_many: 'You have the most agents one person can keep. Remove one to build another.',
   code_own_name_unset: 'Give the agent a name first.',
-  code_spend_cap_unset: 'Set spend caps per session, call and month first.',
+  code_spend_cap_unset:
+    'Set this agent’s spending limits first: its cap per session on Build, and per call, per session and per month here. A blank limit is never filled in for you.',
   code_other: 'The service refused this.',
   pagesLabel: 'Agent pages',
   page_Build: 'Build',

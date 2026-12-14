@@ -164,7 +164,7 @@ export const whereCopy = defineCopy('money.where', {
   'Own wallet note': 'You sign every move from it; we never hold a key that can move it.',
   'Emergency title': 'Emergency',
   'Emergency note':
-    'Signs out all devices, revokes API keys and agent permissions, and halts scheduled orders. Funds stay in your wallet and venue account. Freeze in Security.',
+    'Lost your phone, or something looks wrong? Freezing signs out every device, revokes every API key and every permission you gave an agent or app, and stops your scheduled agent orders at once. Your funds stay in your own wallet and venue account. Unfreezing waits a set time, then needs your authenticator code or a passkey. You freeze in Security, with your password.',
   'Freeze everything': 'Freeze everything',
   'Freeze not here': 'Freezing your account is not in this build of the app.',
   'Total line': 'Total: {parts}, at published prices',
