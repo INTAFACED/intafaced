@@ -19,7 +19,7 @@ export function accountLinkOf(
   const found = connections.find((c) => c.address.toLowerCase() === address.toLowerCase());
   if (found?.status === 'blocked') return 'blocked';
   if (made && made.address.toLowerCase() === address.toLowerCase())
-    return made.status === 'live' ? 'live' : made.status === 'blocked' ? 'blocked' : 'none';
+    return made.status === 'live' || made.status === 'blocked' || made.status === 'expired' ? made.status : 'none';
   if (!found) return 'none';
   if (found.status === 'expired' || Date.parse(found.expiresAt) <= now) return 'expired';
   return 'live';

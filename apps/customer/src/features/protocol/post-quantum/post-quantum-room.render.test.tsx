@@ -3,7 +3,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PROTOCOL_PQ_ACCOUNT_STATUS, PROTOCOL_PQ_WITHDRAWAL_ADDRESSES } from '@intafaced/contracts/protocol-pq-account-procedures';
+import {
+  PROTOCOL_PQ_ACCOUNT_STATUS,
+  PROTOCOL_PQ_WITHDRAW_SEND,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
+} from '@intafaced/contracts/protocol-pq-account-procedures';
 import { PostQuantumRoom } from './PostQuantumRoom';
 import { TestSessionProvider } from '../../session';
 
@@ -13,7 +17,7 @@ const hex = (c: string, n: number) => `0x${c.repeat(n)}`;
 const ACCOUNT = { address: hex('b', 40), mainKey: hex('1', 64), backupKey: hex('2', 64), chainId: 998 };
 const WAITED = hex('c', 40);
 const WAITING = hex('d', 40);
-const state = { read: 'off' as 'off' | 'on' | 'failed', limit: 'ok' as 'ok' | 'failed' };
+const state = { read: 'off' as 'off' | 'on' | 'failed', limit: 'ok' as 'ok' | 'failed', left: '30', sent: Promise.resolve() };
 const failed = { ok: false as const, reason: 'error' as const, code: 'TEST.down' };
 let held: Promise<void> | null = null;
 let release = () => {};
@@ -33,7 +37,7 @@ const sessionApi = {
             data: {
               delaySeconds: '60',
               dayLimit: '50',
-              leftToday: '30',
+              leftToday: state.left,
               evmBalance: '0',
               addresses: [
                 { address: WAITED, usableAt: '1000' },
@@ -41,6 +45,22 @@ const sessionApi = {
               ],
             },
           };
+    if (record.path === PROTOCOL_PQ_WITHDRAW_SEND.path) {
+      await state.sent;
+      state.left = '25';
+      return {
+        ok: true,
+        data: {
+          account: ACCOUNT.address,
+          from: 'evm',
+          to: WAITED,
+          amount: '5',
+          nonce: '1',
+          txHash: hex('e', 64),
+          sentAt: '1000',
+        },
+      };
+    }
     return { ok: true, data: { value: [] } };
   },
   rest: async (path: string) => {
@@ -78,7 +98,7 @@ afterEach(() => {
 });
 
 async function open(read: typeof state.read, limit: typeof state.limit = 'ok') {
-  Object.assign(state, { read, limit });
+  Object.assign(state, { read, limit, left: '30' });
   act(() => root.unmount());
   root = createRoot(host);
   await act(async () =>
@@ -147,6 +167,55 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
     const unread = await open('failed');
     expect(words('[data-refusal="unreachable"] h3')).toBe('Your post-quantum account could not be read');
     expect(unread.panels).toEqual([]);
+  });
+
+  // Catches: a withdrawal from the HyperEVM side leaving the page's "Out today" and "left" figures stale until a reload; the sheet must tell the page, not only re-read its own limit.
+  it('a HyperEVM-side withdrawal brought back signed updates the page’s Out today and left figures without a reload (J-wallet-27 #9)', async () => {
+    const visit = 'a'.repeat(32);
+    sessionStorage.setItem(
+      'intafaced.pq-evm-trip',
+      JSON.stringify({
+        kind: 'withdraw',
+        visit,
+        userId: 'u-15109',
+        account: ACCOUNT.address,
+        to: WAITED,
+        amount: '5',
+        deadline: '9999999999',
+      }),
+    );
+    const served = window.location.href;
+    browser().setURL(`http://localhost:3000/uc/safe/post-quantum#${visit}.signed.main.${'ab'.repeat(7856)}`);
+    try {
+      let send = () => {};
+      Object.assign(state, { read: 'on', limit: 'ok', left: '30', sent: new Promise<void>((done) => (send = done)) });
+      await act(async () =>
+        root.render(
+          <TestSessionProvider value={{ userId: 'u-15109', api: sessionApi }}>
+            <PostQuantumRoom />
+          </TestSessionProvider>,
+        ),
+      );
+      await vi.waitFor(async () => {
+        await act(async () => {});
+        expect(words('[data-pq-rule-left]')).toBe('30.00 left');
+        expect(words('[data-pq-out-today]')).toMatch(/^20\.00 of 50$/);
+      });
+      await act(async () => send());
+      await vi.waitFor(async () => {
+        await act(async () => {});
+        expect(host.querySelector('[data-pq-evm-withdrawal="done"]')).not.toBeNull();
+        expect(words('[data-pq-evm-left-today]')).toBe('25 USDC');
+      });
+      await vi.waitFor(async () => {
+        await act(async () => {});
+        expect(words('[data-pq-rule-left]')).toBe('25.00 left');
+        expect(words('[data-pq-out-today]')).toMatch(/^25\.00 of 50$/);
+      });
+    } finally {
+      browser().setURL(served);
+      sessionStorage.clear();
+    }
   });
 
   // Catches: a withdraw or move key pressed while the venue's list of what left the account is still loading refusing with
