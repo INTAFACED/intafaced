@@ -409,11 +409,14 @@ function Prices({
                 </TableMark>
               ),
               price: <span className="app-num">{price === null ? '—' : num.price(price)}</span>,
-              change: (
-                <span className={`app-num${change === null ? '' : change.startsWith('-') ? ' app-down' : ' app-gain'}`}>
-                  {change === null ? '—' : num.percent(change)}
-                </span>
-              ),
+              change: (() => {
+                const trend = num.trend(change);
+                return (
+                  <span className={`app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
+                    {change === null ? '—' : num.percent(change)}
+                  </span>
+                );
+              })(),
               have: (
                 <span className="app-num app-t2" data-testid="trade-have" data-asset={base} data-total={held ?? ''}>
                   {balances === null ? '—' : held === null || units(held) === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`}

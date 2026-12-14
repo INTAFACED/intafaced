@@ -345,6 +345,7 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
         (one) => one.querySelector('.app-row__name')?.textContent === 'GOLD-PERP',
       );
     await vi.waitFor(() => expect(row()?.querySelector('.app-row__note')?.textContent).toBe('▼ 0.84%'));
+    expect(row()!.querySelector('.app-row__value')?.textContent).toBe('4,012.80 USDC');
     expect(row()!.querySelector('.app-row__sub')?.textContent).toBe('GOLD');
     expect(row()!.textContent).not.toContain('xyz:');
     await vi.waitFor(() => expect(row()!.querySelector('svg.app-spark')).not.toBeNull());
