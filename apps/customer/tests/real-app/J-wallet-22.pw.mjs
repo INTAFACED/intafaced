@@ -351,8 +351,13 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
   browser,
   stepPicture,
 }) => {
-  test.setTimeout(240_000);
-  for (const beta of [true, false]) {
+  test.setTimeout(360_000);
+  // The beta's card, then the launch card twice: once for each of its two buttons.
+  for (const [beta, launchPress] of [
+    [true, null],
+    [false, 'Look around first'],
+    [false, 'Add funds'],
+  ]) {
     const context = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
     if (beta) await asBeta(context);
     try {
@@ -362,16 +367,20 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         'request',
         (r) => WALLET_SIGN.test(new URL(r.url()).pathname) && signs.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() }),
       );
-      const { who, phone } = await newOnCard(page, beta ? 'jw22bt' : 'jw22ln');
+      const { who, phone } = await newOnCard(page, beta ? 'jw22bt' : launchPress === 'Add funds' ? 'jw22la' : 'jw22ln');
       await card(page).getByRole('button', { name: 'Create with a passkey', exact: true }).click();
       const connect = card(page).getByRole('button', { name: 'Sign to connect', exact: true });
       await expect(connect).toBeVisible({ timeout: 30_000 });
+      // The wallet step 2 made, as recorded before anything is signed: the connection below must be this same address.
+      const made = (await recorded(who)).wallet;
+      expect(made?.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
       const [credential] = await phone.held();
       const passkeyUses = credential.signCount;
       await connect.click();
       const done = page.getByRole('dialog', { name: 'You’re in.', exact: true });
       await expect(done).toBeVisible({ timeout: 30_000 });
       const { wallet } = await recorded(who);
+      expect(wallet, 'connecting kept the wallet step 2 made').toEqual(made);
       await expect(done.locator('[data-embedded-address]')).toHaveText(wallet.address);
       const expiresAt = await done.getByTestId('embedded-venue-expires').getAttribute('datetime');
       expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
@@ -418,6 +427,8 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         const free = ticket.getByTestId('perps-ticket-available');
         await expect(free).toHaveAttribute('data-value', '0');
         await expect(review).toBeEnabled();
+        // Zero visible "TEST" on the desk's ticket either, before and after the money lands.
+        await expect(ticket, NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
         await send.land();
         // The venue's own record, read on loopback: one send of 25 USDC into the wallet's account, which the venue credits
         // less its one-time fee to open the account; the ticket then shows the venue's figure.
@@ -435,13 +446,25 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         const status = await (await api(who)).get('/api/protocol/trpc/testGift.status');
         expect(status.status).toBe(200);
         expect(status.body.result.data.gift).toMatchObject({ state: 'accepted', retrying: false });
+        await expect(ticket, NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
       } else {
         await expect(done.getByRole('button', { name: 'Add funds', exact: true })).toBeVisible();
         await expect(done).not.toContainText('on its way');
         await expect(done, NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
+        await expect(done.getByRole('button', { name: 'Look around first', exact: true })).toBeVisible();
+        if (launchPress === 'Add funds') {
+          // The card's own Add funds opens the new wallet's deposit (J-wallet-24 #1).
+          await done.getByRole('button', { name: 'Add funds', exact: true }).click();
+          await expect(page).toHaveURL(/\/wallet\/embedded/);
+          await expect(sheet(page)).toHaveCount(0);
+          await expect(page.locator('[data-embedded-address]').first()).toHaveText(wallet.address, { timeout: 30_000 });
+          continue;
+        }
         await done.getByRole('button', { name: 'Look around first', exact: true }).click();
         await expect(page).toHaveURL(/\/trade\/futures/);
         await expect(page.getByTestId('venue-ticket-add-funds')).toHaveText('Add funds', { timeout: 30_000 });
+        // Zero visible "TEST" on the desk's ticket either.
+        await expect(page.getByTestId('venue-ticket'), NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
         await page.getByTestId('venue-ticket-add-funds').click();
         await expect(page).toHaveURL(/\/wallet\/embedded/);
       }
