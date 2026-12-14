@@ -7,15 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return { ...real, useVenueApi: () => ({ scheduledCancel: vi.fn() }) };
-});
-vi.mock('./VenueOrderChanges', () => ({ useAsk: () => [vi.fn(), false] }));
-
 import { venueStatusSchema, type VenueUp } from '../../venue-api';
 import { VenueDeadMan } from './VenueDeadMan';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+
+vi.mock('./VenueOrderChanges', () => ({ useAsk: () => [vi.fn(), false] }));
 
 function status(scheduledCancel: Record<string, unknown>): VenueUp {
   const parsed = venueStatusSchema.parse({
@@ -50,6 +46,7 @@ function openSheet(s: VenueUp) {
   act(() =>
     root!.render(
       <TestVenueProvider
+        api={{ scheduledCancel: vi.fn() }}
         read={() => ({
           data: { venueId: 'test-hl', asOf: '2026-12-04T10:00:00.000Z', value: { cancelsAt: null, lastFired: null } },
           failure: null,
