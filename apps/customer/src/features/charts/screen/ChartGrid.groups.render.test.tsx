@@ -6,10 +6,12 @@ import type { Candle } from '../../../data/types';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(TEST_NOW_MS);
 });
 afterEach(() => {
+  setDefaultPoller(null);
   vi.useRealTimers();
 });
 
@@ -76,20 +78,39 @@ vi.mock('./WorkbenchChart', async () => {
   };
 });
 vi.mock('./drawings/DrawingsLayer', () => ({ DrawingsLayer: () => null }));
-vi.mock('./owner-values', async (original) => ({
-  ...(await original<typeof import('./owner-values')>()),
-  useChartOwnerValues: () => ({ status: 'ready', data: world.owner, asOf: 0 }),
-}));
 vi.mock('./history', async (original) => ({
   ...(await original<typeof import('./history')>()),
   useChartHistory: () => ({ state: { status: 'idle' }, load: async () => ({ status: 'idle' }), oldestReachable: 0 }),
 }));
-vi.mock('./venue-charts', async (original) => ({
-  ...(await original<typeof import('./venue-charts')>()),
-  useVenueChartMarkets: () => ({ status: 'off' }),
-}));
+import { setDefaultPoller, type Poller } from '../../../data/poll';
 import ChartsScreen from './index';
 import { TestSessionProvider } from '../../session';
+
+const VENUE_OFF = { status: 'ready' as const, data: { kind: 'off' as const }, asOf: 0 };
+const LOADING = { status: 'loading' as const };
+let lastOwnerSig = '';
+let lastOwnerSnap: unknown = { status: 'ready' as const, data: {}, asOf: 0 };
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key === 'venue-chart-markets') return VENUE_OFF;
+      if (key.startsWith('chart-owner-values')) {
+        const sig = JSON.stringify(world.owner);
+        if (sig !== lastOwnerSig) {
+          lastOwnerSig = sig;
+          lastOwnerSnap = { status: 'ready' as const, data: world.owner, asOf: 0 };
+        }
+        return lastOwnerSnap;
+      }
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

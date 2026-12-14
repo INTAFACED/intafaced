@@ -1,32 +1,27 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('./use-notifications', () => ({
-  useUnreadCount: () => null,
-  useInboxPolicy: () => ({ status: 'loading' }),
-  useInboxView: () => ({ state: { status: 'loading' }, inbox: { reload: () => undefined, readAll: async () => undefined }, markets: [] }),
-}));
-vi.mock('./use-centre', () => ({ useCentre: () => ({ load: { status: 'loading' }, reload: () => undefined, mute: async () => true }) }));
-vi.mock('./use-category-prefs', () => ({
-  useCategoryPrefs: () => ({ load: { status: 'loading' }, reload: () => undefined, set: async () => 'saved' }),
-}));
-
-import { SessionProvider } from '../../session';
+import { TestSessionProvider } from '../../session';
+import { setDefaultPoller } from '../../../data/poll';
 import NotificationsPage from './NotificationsPage';
+
+const sessionApi = { rest: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(null);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
 });
 afterEach(() => {
   act(() => root.unmount());
+  setDefaultPoller(null);
   host.remove();
 });
 
@@ -44,9 +39,9 @@ describe('the inbox tabs', () => {
   it('Right, Left, Home and End move between All and Unread, and only the chosen tab is a Tab stop', () => {
     act(() =>
       root.render(
-        <SessionProvider>
+        <TestSessionProvider value={{ userId: null, api: sessionApi }}>
           <NotificationsPage />
-        </SessionProvider>,
+        </TestSessionProvider>,
       ),
     );
     act(() => tabs()[0]!.focus());

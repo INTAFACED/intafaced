@@ -3,14 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../data/favorites', async (original) => {
-  const real = await original<typeof import('../../../data/favorites')>();
-  return {
-    ...real,
-    useFavorites: () => ({ favorites: ['BTC/USDT', 'ETH/USDT'], isFavorite: () => false, toggle: () => undefined }),
-  };
-});
-
+import { writeFavorites } from '../../../data/favorites';
+import { TestSessionProvider } from '../../session';
 import { WatchlistAlert } from './WatchlistAlert';
 
 const markets = [
@@ -21,6 +15,8 @@ let host: HTMLDivElement, root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  localStorage.clear();
+  writeFavorites('u1', ['BTC/USDT', 'ETH/USDT']);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -28,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -35,7 +32,11 @@ const button = (text: string) => Array.from(host.querySelectorAll('button')).fin
 
 async function toReview(onSave: (intent: unknown) => Promise<'saved' | 'unknown' | 'refused'>) {
   await act(async () =>
-    root.render(<WatchlistAlert markets={markets} userId="u1" room={5} blockedReason={null} busy={false} onSave={onSave as never} />),
+    root.render(
+      <TestSessionProvider value={{ userId: 'u1', api: { call: () => new Promise(() => undefined) } }}>
+        <WatchlistAlert markets={markets} userId="u1" room={5} blockedReason={null} busy={false} onSave={onSave as never} />
+      </TestSessionProvider>,
+    ),
   );
   await act(async () => button('Choose all').click());
   const price = host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;

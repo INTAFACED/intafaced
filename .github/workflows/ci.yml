@@ -1764,10 +1764,40 @@ jobs:
       # repeated the same 3-4 minutes four times (measured on run 39314334555: 3m50s to 4m00s of each shard's
       # 8-12 minutes).
       - name: Build this job's packages
+        id: build-deps
         run: |
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
+          only=false
+          if [ -s "$RUNNER_TEMP/piece.txt" ]; then
+            only=true
+            while IFS= read -r line; do
+              if [ "$line" = "__NO_ONLY__" ]; then only=false; else filters+=("$line"); fi
+            done < <(
+              node -e '
+                const fs = require("fs");
+                const tasks = JSON.parse(fs.readFileSync("turbo.json", "utf8")).tasks ?? {};
+                const pkgs = fs.readFileSync(process.argv[1], "utf8").trim().split(/\s+/).filter(Boolean);
+                const out = new Set();
+                let ok = pkgs.length > 0;
+                for (const p of pkgs) {
+                  const deps = tasks[`${p}#test`]?.dependsOn ?? tasks.test?.dependsOn ?? [];
+                  for (const d of deps) {
+                    if (d === "^build") out.add(`--filter=${p}^...`);
+                    else if (d === "build") {
+                      if (p === "@intafaced/customer" || p === "@intafaced/admin") ok = false;
+                      else out.add(`--filter=${p}`);
+                    } else if (d.endsWith("#build")) out.add(`--filter=${d.slice(0, -6)}`);
+                    else ok = false;
+                  }
+                }
+                if (!ok) console.log("__NO_ONLY__");
+                for (const f of out) console.log(f);
+              ' "$RUNNER_TEMP/filters.txt"
+            )
+          fi
           pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
+          echo "only=$only" >> "$GITHUB_OUTPUT"
       # --continue: keep running after a failing package so one run lists every
       # failure instead of stopping at the first (the job is still red if any fail).
       # --concurrency=3: turbo's default is 10 packages at once, each with its own vitest worker pool, on a 4-core
@@ -1777,7 +1807,9 @@ jobs:
       # The filters are this shard's packages (test-shards.mjs) or, for a `changed` run, the dependents of the changed
       # packages plus the readers in test-read-edges.json (ci-affected.mjs --filters); turbo builds what those tests
       # depend on (^build).
-      # A piece shard passes vitest its `--shard=<k>/<m>` (after turbo's --), so it runs its share of the package's files.
+      # A piece shard passes vitest its `--shard=<k>/<m>` (after turbo's --), and uses `--only` once Build this job's
+      # packages built every `#build` dependency above: without `--only`, turbo hashes pass-through `--shard=<k>/<m>`
+      # CLI args into every `^build` dependency and misses `turbo-main` (~25–30 s wasted per shard, project-state#4859).
       # INTAFACED_TEST_RESULTS: each vitest run writes what it failed there (tooling/ci/test-results-reporter.mjs), and
       # --summarize writes turbo's task results to .turbo/runs; the next steps read both.
       # On a pull request a red here is judged by "Failures main already has" below, which fails the job unless every
@@ -1787,13 +1819,16 @@ jobs:
         continue-on-error: ${{ github.event_name == 'pull_request' }}
         env:
           INTAFACED_TEST_RESULTS: ${{ runner.temp }}/test-results
+          ONLY: ${{ steps.build-deps.outputs.only }}
         run: |
           set -o pipefail
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
+          extra=()
+          if [ "$ONLY" = true ]; then extra+=(--only); fi
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
-          pnpm test --continue --concurrency=3 --summarize "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
+          pnpm test --continue --concurrency=3 --summarize "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
 
       # What this job's tests failed, as data: on main it is kept for pull requests to compare with. A pull request runs
       # main's copy of the rules (base-failures.mjs and the files it imports, which base-failures.test.mjs keeps listed

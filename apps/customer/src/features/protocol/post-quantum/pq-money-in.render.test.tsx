@@ -106,27 +106,37 @@ async function moveIn(amount: string) {
 
 describe('Post-quantum money-in keeps an unknown send’s key (#13962)', () => {
   it('a press after the room remounts reuses the unknown send’s key', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
-    await mount();
-    await moveIn('5');
-    unmount();
-    now.mockReturnValue(2_000);
-    await mount();
-    await moveIn('5');
-    expect(venue.sendKeys).toHaveLength(2);
-    expect(venue.sendKeys[1]).toBe(venue.sendKeys[0]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(1_000);
+      await mount();
+      await moveIn('5');
+      unmount();
+      vi.setSystemTime(2_000);
+      await mount();
+      await moveIn('5');
+      expect(venue.sendKeys).toHaveLength(2);
+      expect(venue.sendKeys[1]).toBe(venue.sendKeys[0]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a definite answer frees the key, so the next send is a new one', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
-    venue.definite = true;
-    await mount();
-    await moveIn('5');
-    unmount();
-    now.mockReturnValue(2_000);
-    await mount();
-    await moveIn('5');
-    expect(venue.sendKeys).toHaveLength(2);
-    expect(venue.sendKeys[1]).not.toBe(venue.sendKeys[0]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(1_000);
+      venue.definite = true;
+      await mount();
+      await moveIn('5');
+      unmount();
+      vi.setSystemTime(2_000);
+      await mount();
+      await moveIn('5');
+      expect(venue.sendKeys).toHaveLength(2);
+      expect(venue.sendKeys[1]).not.toBe(venue.sendKeys[0]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

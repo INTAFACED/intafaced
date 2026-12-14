@@ -12,11 +12,11 @@ import { positionsCopy } from './positions-copy';
 import { triggersCopy } from './triggers-copy';
 import { futuresRefusal } from './refusals';
 import { TestSessionProvider } from '../../../session';
-import { TestResourceProvider } from '../../../../shared/resource';
-import { TestRiskProvider } from '../../risk/daily-loss-source';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const ASOF = '2026-11-24T00:00:00Z';
 const mockState: {
   markets: VenueMarket[];
   gated: VenueGatedContract[];
@@ -26,45 +26,7 @@ const mockState: {
   gated: [],
   owner: '0x1111111111111111111111111111111111111111',
 };
-
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets')
-      return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list')
-      return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.gated }, failure: null, reload: vi.fn() };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
-
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => mockState.owner,
-    useVenueAccount: () => ({
-      balances: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
-      positions: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
-      openOrders: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
-      fills: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
-    }),
-    useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    useVenueApi: () => ({}),
-  };
-});
-
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
+const emptyRead = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -135,20 +97,31 @@ afterEach(() => {
 function render(node: React.ReactElement) {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(node));
+  act(() =>
+    mounted.render(
+      <TestVenueProvider
+        owner={mockState.owner}
+        risk
+        resource
+        wallet={{}}
+        account={{ balances: emptyRead, positions: emptyRead, openOrders: emptyRead, fills: emptyRead }}
+        actions={{ run: vi.fn(), resend: vi.fn() }}
+        api={{}}
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list') return { data: { asOf: ASOF, value: mockState.gated }, failure: null, reload: vi.fn() };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>{node}</TestSessionProvider>
+      </TestVenueProvider>,
+    ),
+  );
 }
 
 describe('/trade/futures compact gating layout and plain copy (#6177)', () => {
   it('omits the empty Contracts panel when perpetuals exist and renders the gated list as one compact strip above the desk', () => {
-    render(
-      <TestSessionProvider value={{ api: {}, userId: null }}>
-        <TestResourceProvider>
-          <TestRiskProvider>
-            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
-          </TestRiskProvider>
-        </TestResourceProvider>
-      </TestSessionProvider>,
-    );
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />);
 
     expect(host.querySelector('[data-testid="venue-contracts"]')).toBeNull();
 
@@ -172,15 +145,7 @@ describe('/trade/futures compact gating layout and plain copy (#6177)', () => {
 
   it('keeps the Contracts empty notice and gated list when no perpetuals are listed', () => {
     mockState.markets = [];
-    render(
-      <TestSessionProvider value={{ api: {}, userId: null }}>
-        <TestResourceProvider>
-          <TestRiskProvider>
-            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={null} frame={flatFrame} />
-          </TestRiskProvider>
-        </TestResourceProvider>
-      </TestSessionProvider>,
-    );
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={null} frame={flatFrame} />);
 
     expect(host.querySelector('[data-testid="venue-contracts"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="venue-no-contract"]')?.textContent).toContain('No futures contract is listed');
@@ -252,15 +217,7 @@ describe('the desk’s Long and Short bring the ticket into view and keep it the
   });
 
   function tapShort() {
-    render(
-      <TestSessionProvider value={{ api: {}, userId: null }}>
-        <TestResourceProvider>
-          <TestRiskProvider>
-            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="ETH-PERP" frame={flatFrame} />
-          </TestRiskProvider>
-        </TestResourceProvider>
-      </TestSessionProvider>,
-    );
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="ETH-PERP" frame={flatFrame} />);
     const bar = host.querySelector('[data-testid="flat-sides"]');
     expect(bar).not.toBeNull();
     ticketEl = host.querySelector('[data-testid="venue-wallet"]')!.parentElement;
