@@ -167,8 +167,8 @@ test(`${J} #1 applies to lead while following another master: refused naming the
   ]);
   await expect(page.getByText(`You are following ${masterName}. Leave that leader before you apply to lead.`)).toBeVisible();
   await expect(terms(page)).toContainText(`You are following ${masterName}`);
-  // The venue balance the room shows is the venue's own figure for the wallet's account, labelled TEST.
-  await expect(terms(page)).toContainText('3,000 USDC TEST');
+  // The venue balance the room shows is the venue's own figure for the wallet's account.
+  await expect(terms(page)).toContainText('3,000 USDC');
   expect(await mineOf(applicant), 'a refused application writes nothing').toBeNull();
 
   // Leave the master on screen.

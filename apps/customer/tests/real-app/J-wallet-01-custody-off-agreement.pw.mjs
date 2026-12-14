@@ -289,11 +289,11 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   await expect(connectBrowser.or(connectedHeading).or(connectAccount)).toBeVisible({ timeout: 30_000 });
   if (await connectBrowser.isVisible()) await connectBrowser.click();
   await connectedNow(page);
-  await expect(page.getByTestId('venue-balance')).toHaveText(`${AMOUNT} TEST USDC`, { timeout: 30_000 });
+  await expect(page.getByTestId('venue-balance')).toHaveText(`${AMOUNT} USDC`, { timeout: 30_000 });
   const actions = page.getByRole('region', { name: 'Venue actions', exact: true });
   await expect(actions.getByLabel('Amount', { exact: true })).toBeVisible();
   await expect(actions.getByTestId('withdraw-destination')).toBeVisible();
-  await expect(actions.getByRole('button', { name: 'Withdraw TEST USDC', exact: true })).toBeEnabled();
+  await expect(actions.getByRole('button', { name: 'Withdraw USDC', exact: true })).toBeEnabled();
 
   // Fees & My tier: no own-book schedule anywhere.
   await expectLaunchFeesOnly(page);

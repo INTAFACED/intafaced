@@ -241,7 +241,6 @@ function RfqBoard({ board, makers }: { board: Loadable<Board>; makers: Loadable<
                             })}
                           </span>
                           {quote.best ? <Tag tone="accent">{t('Board best')}</Tag> : null}
-                          {quote.test ? <Tag tone="warn">{t('Board test')}</Tag> : null}
                         </li>
                       ))}
                     </ol>

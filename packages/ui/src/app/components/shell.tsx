@@ -15,14 +15,8 @@ const TABS: readonly { id: AppTab; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'account' },
 ];
 
-export function TestBar({ words = 'Test prices, test USDC, not real money' }: { words?: string }) {
-  return (
-    <div className="app-testbar" role="note">
-      <span className="app-testbar__dot" aria-hidden="true" />
-      <b>TEST network</b>
-      <span className="app-testbar__words">{words}</span>
-    </div>
-  );
+export function TestBar(_props: { words?: string }) {
+  return null;
 }
 
 export function SearchKey({

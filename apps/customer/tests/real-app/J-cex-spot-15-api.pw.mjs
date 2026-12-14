@@ -438,7 +438,7 @@ test(`${J} #8 trades in the demo environment: TEST assets only, labelled; no led
   await openVenuePage(page, s.who, `/trade/orders/${cloid}`, s.walletKey);
   await expect(orderHeading(page)).toContainText(`Buy ${market.symbol}`);
   await expect(orderHeading(page).locator('[data-cell="status"]')).toHaveText('Filled', { timeout: 30_000 });
-  await expect(orderHeading(page).getByTestId('venue-test')).toHaveText('TEST');
+  await expect(orderHeading(page).getByTestId('venue-test')).toHaveCount(0);
   await expect(page.getByTestId('venue-order-fill')).toHaveCount(fills.length);
   await stepPicture();
 });

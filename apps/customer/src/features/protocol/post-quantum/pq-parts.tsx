@@ -48,11 +48,10 @@ export function PressKey({
   );
 }
 
-export function UsdcFigure({ figure, test, marks }: { figure: string; test: boolean; marks?: Marks }) {
+export function UsdcFigure({ figure, test: _test, marks }: { figure: string; test: boolean; marks?: Marks }) {
   return (
     <div className="app-levelhead">
       <div className="app-hero app-num" {...marks}>
-        {test ? <span className="app-hero__cur">TEST </span> : null}
         <span className="app-hero__figure">{figure}</span> <span className="app-hero__cur">USDC</span>
       </div>
     </div>

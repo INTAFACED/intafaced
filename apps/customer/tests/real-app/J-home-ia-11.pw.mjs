@@ -645,7 +645,7 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
   await page.goto('/help');
   await page.getByRole('link', { name: 'Official channels and scam guides', exact: true }).click();
   await expect(page.getByTestId('host-dispatch')).toBeVisible();
-  await expect(page.getByTestId('host-dispatch-test')).toHaveText('TEST');
+  await expect(page.getByTestId('host-dispatch-test')).toHaveCount(0);
   for (const [role, host] of Object.entries(want)) {
     const row = page.getByTestId(`host-dispatch-${role}`);
     await expect(row).toHaveAttribute('data-result', 'served');

@@ -20,6 +20,8 @@ test('desk at 1440x900: a narrow chart panel keeps the market name clear of the 
   const chart = page.getByTestId('perps-chart');
   await expect(chart.getByTestId('perps-chart-change')).toContainText('24h');
 
+  await expect(chart.getByTestId('venue-test')).toHaveCount(0);
+
   const widths = [354, 474];
   for (let width = 258; width <= 720; width += 6) widths.push(width);
   const seen = await chart.evaluate((panel, all) => {
@@ -44,22 +46,21 @@ test('desk at 1440x900: a narrow chart panel keeps the market name clear of the 
         name: part('.chart-symbol'),
         price: part('.chart-price'),
         change: part('.chart-change'),
-        test: part('[data-testid="venue-test"]'),
         menu: part('.chart-tools > :last-child'),
       };
     });
   }, widths);
 
-  const shownAt = (head) => ['name', 'price', 'change', 'test', 'menu'].filter((id) => head[id].shown);
+  const shownAt = (head) => ['name', 'price', 'change', 'menu'].filter((id) => head[id].shown);
   for (const head of seen) {
     const at = `at ${head.width}px: ${JSON.stringify(head)}`;
     const drawn = shownAt(head);
     for (const id of drawn) expect(head[id].whole, `${id} is cut ${at}`).toBe(true);
     for (const [i, id] of drawn.slice(1).entries())
       expect(head[drawn[i]].right, `${drawn[i]} runs into ${id} ${at}`).toBeLessThanOrEqual(head[id].left + 0.5);
-    expect(drawn, `the TEST mark and the panel's menu stay ${at}`).toEqual(expect.arrayContaining(['test', 'menu']));
+    expect(drawn, `the panel's menu stays ${at}`).toEqual(expect.arrayContaining(['menu']));
   }
-  expect(shownAt(seen[0])).toEqual(['name', 'test', 'menu']);
-  expect(shownAt(seen[1])).toEqual(['name', 'price', 'test', 'menu']);
-  expect(shownAt(seen.at(-1))).toEqual(['name', 'price', 'change', 'test', 'menu']);
+  expect(shownAt(seen[0])).toEqual(['name', 'menu']);
+  expect(shownAt(seen[1])).toEqual(['name', 'price', 'menu']);
+  expect(shownAt(seen.at(-1))).toEqual(['name', 'price', 'change', 'menu']);
 });

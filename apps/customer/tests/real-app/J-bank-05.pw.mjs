@@ -197,7 +197,7 @@ test(`${J} #1 reads the quote: rate, fee, receive amount and valid-until from th
   await expect(recipient.locator('option', { hasText: 'Ada TEST' })).toHaveCount(1, { timeout: 30_000 });
   await recipient.selectOption({ label: await recipient.locator('option', { hasText: 'Ada TEST' }).innerText() });
   // Every figure on this card comes from the stand-in, and the card says so.
-  await expect(card.getByTestId('global-stand-in')).toContainText('TEST');
+  await expect(card.getByTestId('global-stand-in')).toContainText('Sandbox mode');
 
   /** Asks for a quote and reads it off the screen: each figure, and the instant it is valid until. */
   const readQuote = async (on, amount, want) => {
@@ -364,7 +364,7 @@ test(`${J}, the send (J-pay-12's): opens global send and picks the corridor: its
   await signIn(page);
   const card = await toGermany(page);
   // Every figure on this card comes from the stand-in, and the card says so.
-  await expect(card.getByTestId('global-stand-in')).toContainText('TEST');
+  await expect(card.getByTestId('global-stand-in')).toContainText('Sandbox mode');
   await expect(card.getByTestId('global-stand-in')).toContainText('Nobody receives the money');
   const where = card.getByLabel('Where it goes', { exact: true });
   // Exactly the stand-in's four TEST corridors: nothing typed in the app, nothing more.
