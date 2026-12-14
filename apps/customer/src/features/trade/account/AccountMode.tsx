@@ -390,7 +390,7 @@ function MoveForm({
           setStage({ at: 'idle' });
         }}
       />
-      <Button tone="primary" data-testid="mode-move-review" disabled={unknown} onClick={review}>
+      <Button tone="primary" data-testid="mode-move-review" disabled={unknown || mode.state === 'loading'} onClick={review}>
         {t('moveReview')}
       </Button>
       {problem ? (
