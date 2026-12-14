@@ -485,8 +485,8 @@ const volt = {
 
 export const solid: Partial<RoleMap> = {
   field: 'none',
-  'glass-bg': 'linear-gradient(transparent, transparent), rgba(15, 17, 23, 0.92)',
-  'glass-blur': 'blur(20px) saturate(120%)',
+  'glass-bg': 'var(--lit-solid-bg)',
+  'glass-blur': 'none',
   sheen: 'linear-gradient(transparent, transparent)',
   veil: 'color-mix(in srgb, var(--lit-page) 86%, transparent)',
   'corner-glow': 'transparent',

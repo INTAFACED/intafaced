@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { roleNames, roleVar, templateSlots, templates, typeRoles, type Role } from './contracts.js';
 import { formattedLitCss } from './format.js';
 import { looks } from '../theme/tokens.js';
-import { flat, flatTypeMap, limeA, lit, litLight, litType, pro } from './tokens.js';
+import { flat, flatTypeMap, limeA, lit, litLight, litType, pro, solid } from './tokens.js';
 import { contrastRatio, deltaE2000, hue, parseColour, toHex } from './colour.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -111,6 +111,7 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     for (const k of Object.keys(litLight)) expect(known.has(k), k).toBe(true);
   });
 
+  // Catches: re-introducing a data-direction or data-accent switch or drifting root V2 Bioluminescent Solid tokens in lit.css; types and lint do not inspect generated CSS selectors.
   it('draws V2 Bioluminescent Solid on the root with no switch: no direction or accent selector is left in lit.css', () => {
     expect(css).not.toMatch(/data-direction|data-accent/);
     expect(css.toLowerCase()).toContain(`--lit-accent: ${lit.accent.toLowerCase()};`);
@@ -435,6 +436,21 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     expect(css).toMatch(/\[data-panels='tiles'\] \{\n {2}--lit-radius-panel: 6px;/i);
     expect(pro['radius-panel']).toBe('6px');
     expect(pro['solid-rim']).toMatch(/,\s*0\)$/);
+  });
+  // Catches: solid-surfaces or prefers-reduced-transparency falling back to translucent blurred glass; TypeScript types allow any CSS string for solid.glass-bg and solid.glass-blur.
+  it('honours solid surfaces and reduced transparency by turning glass opaque with no blur', () => {
+    expect(solid['glass-bg']).toBe('var(--lit-solid-bg)');
+    expect(solid['glass-blur']).toBe('none');
+    const solidStart = css.indexOf("[data-surfaces='solid']) {");
+    expect(solidStart).toBeGreaterThan(-1);
+    const solidRule = css.slice(solidStart, css.indexOf('}', solidStart));
+    expect(solidRule).toContain('--lit-glass-bg: var(--lit-solid-bg);');
+    expect(solidRule).toContain('--lit-glass-blur: none;');
+    const mediaStart = css.indexOf('@media (prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce) {');
+    expect(mediaStart).toBeGreaterThan(-1);
+    const mediaRule = css.slice(mediaStart, css.indexOf('\n}', mediaStart));
+    expect(mediaRule).toContain('--lit-glass-bg: var(--lit-solid-bg);');
+    expect(mediaRule).toContain('--lit-glass-blur: none;');
   });
 });
 

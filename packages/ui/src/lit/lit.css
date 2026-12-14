@@ -424,8 +424,8 @@
 /* Solid surfaces: the in-app switch, and automatically for more contrast, forced colours or reduced transparency. */
 :root:where([data-look='lit'][data-surfaces='solid']) {
   --lit-field: none;
-  --lit-glass-bg: linear-gradient(transparent, transparent), rgba(15, 17, 23, 0.92);
-  --lit-glass-blur: blur(20px) saturate(120%);
+  --lit-glass-bg: var(--lit-solid-bg);
+  --lit-glass-blur: none;
   --lit-sheen: linear-gradient(transparent, transparent);
   --lit-veil: color-mix(in srgb, var(--lit-page) 86%, transparent);
   --lit-corner-glow: transparent;
@@ -434,8 +434,8 @@
 @media (prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce) {
   :root:where([data-look='lit']) {
     --lit-field: none;
-    --lit-glass-bg: linear-gradient(transparent, transparent), rgba(15, 17, 23, 0.92);
-    --lit-glass-blur: blur(20px) saturate(120%);
+    --lit-glass-bg: var(--lit-solid-bg);
+    --lit-glass-blur: none;
     --lit-sheen: linear-gradient(transparent, transparent);
     --lit-veil: color-mix(in srgb, var(--lit-page) 86%, transparent);
     --lit-corner-glow: transparent;

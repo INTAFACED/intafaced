@@ -143,7 +143,8 @@ describe('the 3:1 control edge (issue 15637)', () => {
     expect(all.get('cents-tone')).toBe('currentColor');
     expect(all.get('rim-e3')).toBe('color-mix(in srgb, var(--app-key) 22%, transparent)');
     expect(all.get('e3-depth')).toContain('inset 0 1px 0 var(--app-rim-e3)');
-    const scopeStart = partsCss.indexOf("[data-system='app']:not(.app-bare):not(:has(> .app-main--host)),");
+    const scopeStart = partsCss.indexOf("[data-system='app']:not(.app-bare) {");
+    expect(scopeStart).toBeGreaterThan(-1);
     const scopeRule = partsCss.slice(scopeStart, partsCss.indexOf('}', scopeStart));
     expect(scopeRule).toContain('--lit-font-ui: var(--app-font-ui);');
     expect(scopeRule).toContain('--lit-glass-bg: var(--app-panel);');

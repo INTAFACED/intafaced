@@ -4,11 +4,8 @@
  * the chosen tab or chip, and gains (--app-gain): tooling/ci/app-values.mjs refuses anything else. Load after app.css.
  */
 
-/* Scope V2 Bioluminescent Solid Geist faces, solid surfaces, and solid cents to APP rooms and bars, excluding hosted non-APP rooms (.app-main--host) and /trade (.app-bare) (project-state decision PR #4930). */
-[data-system='app']:not(.app-bare):not(:has(> .app-main--host)),
-.app-topbar-l,
-.app-topbar-p,
-.app-tabbar {
+/* Scope V2 Bioluminescent Solid Geist faces, solid surfaces, and solid cents to APP rooms and hosted Shell rooms, excluding /trade (.app-bare) (project-state decision PR #4930). */
+[data-system='app']:not(.app-bare) {
   --lit-font-ui: var(--app-font-ui);
   --lit-font-figure: var(--app-font-ui);
   --lit-font-mono: var(--app-font-mono);
