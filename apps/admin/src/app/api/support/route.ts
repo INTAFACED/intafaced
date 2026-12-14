@@ -24,6 +24,7 @@ import {
   loadTicketRouting,
   loadRatingSummary,
   loadCustomerCard,
+  loadAccountFreezes,
   loadChartsLookup,
   loadTicketLifecycle,
   loadTicketProperties,
@@ -100,6 +101,11 @@ export async function GET(request: Request) {
     const id = url.searchParams.get('id');
     if (!isTicketId(id)) return Response.json({ code: 'admin.support_ticket_id' }, { status: 400, headers: NO_STORE });
     return Response.json(await loadCustomerCard(session, id), { headers: NO_STORE });
+  }
+  if (url.searchParams.get('view') === 'freezes') {
+    const id = url.searchParams.get('id');
+    if (!isTicketId(id)) return Response.json({ code: 'admin.support_ticket_id' }, { status: 400, headers: NO_STORE });
+    return Response.json(await loadAccountFreezes(session, id), { headers: NO_STORE });
   }
   if (url.searchParams.get('view') === 'charts') {
     const id = url.searchParams.get('id');
@@ -327,5 +333,11 @@ function summaryOf(request: SupportActionRequest, data: unknown): string {
       return `svc-support saved your signature at revision ${String(d.revision)}.`;
     case 'kb_unpublish':
       return `svc-support says ${String(d.id)} is hidden from customers. Its revision is now ${String(d.revision)}; quote it to publish it again.`;
+    case 'link_record':
+      return `svc-support linked the customer's ${request.kind} ${String(d.recordId)} to this request, after the service that holds it said it is theirs.${d.recoveryRequired === true ? ' Its outcome is not known yet, so the request is marked for recovery.' : ''}`;
+    case 'account_freeze':
+      return d.changed === true
+        ? `svc-identity froze the customer's account: their trading is restricted. Audit row ${String(d.auditId)}, recorded ${String(d.recordedAt)}. Their own wallet and funds were not touched.`
+        : `svc-identity already holds this freeze for the request (audit row ${String(d.auditId)}, recorded ${String(d.recordedAt)}). Nothing new was recorded.`;
   }
 }
