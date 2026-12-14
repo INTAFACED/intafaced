@@ -55,26 +55,10 @@ const { session } = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../trade/screen/desk/data', () => ({
-  useDeskMarkets: () => world.markets,
-  useDeskApi: () => ({}),
-  useOpenOrders: () => ({ status: 'loading' }),
-}));
-vi.mock('../../trade/screen/chart/candles', async (original) => ({
-  ...(await original<typeof import('../../trade')>()),
-  useChartCandles: (symbol: string, interval: string) => {
-    world.asked.push(`${symbol}:${interval}`);
-    return world.candles;
-  },
-}));
 vi.mock('./WorkbenchChart', () => ({
   WorkbenchChart: ({ candles, style, scheme }: { candles: readonly Candle[]; style: string; scheme: string }) => (
     <div data-testid="price-chart" data-mode={style} data-scheme={scheme} data-last={candles[candles.length - 1]?.c ?? ''} />
   ),
-}));
-vi.mock('./history', async (original) => ({
-  ...(await original<typeof import('./history')>()),
-  useChartHistory: () => ({ state: world.history, load: async () => world.history, oldestReachable: 0 }),
 }));
 import { setDefaultPoller, type Poller } from '../../../data/poll';
 import ChartsScreen from './index';
@@ -94,29 +78,44 @@ function stableSnap(slot: string, value: unknown) {
   snapCache.set(slot, { sig, value });
   return value;
 }
+const BAR_T = Math.floor(TEST_NOW_MS / 900_000) * 900_000;
+function candlesToOhlcv(snap: unknown) {
+  const s = snap as { status: string; data?: Candle[]; asOf?: number };
+  if (s.status !== 'ready' || !s.data) return s;
+  const rows = s.data.map((c, i) => [BAR_T - (s.data!.length - 1 - i) * 900_000, c.o, c.h, c.l, c.c, c.v]);
+  return { status: 'ready' as const, data: rows, asOf: s.asOf ?? TEST_NOW_MS };
+}
 const testPoller: Poller = {
-  source: ((key: string) => ({
-    subscribe: () => () => undefined,
-    getSnapshot: () => {
-      if (key === 'venue-chart-markets') return VENUE_OFF;
-      if (key === 'chart-server-clock') return CLOCK_READY;
-      if (key.startsWith('chart-last-trade:')) return LAST_TRADE_READY;
-      if (key.startsWith('chart-lifecycle:')) {
-        const life = world.lifecycle as { status: string };
-        return stableSnap('life', life.status === 'ready' ? { ...life, asOf: TEST_NOW_MS } : life);
-      }
-      if (key.startsWith('chart-book-halt:')) {
-        const book = world.bookHalt as { status: string };
-        return stableSnap('book', book.status === 'ready' ? { ...book, asOf: TEST_NOW_MS } : book);
-      }
-      if (key.startsWith('chart-owner-values')) {
-        if (world.ownerStatus === 'loading') return OWNER_LOADING;
-        if (world.ownerStatus === 'error') return OWNER_ERROR;
-        return stableSnap('owner', { status: 'ready', data: world.owner, asOf: 0 });
-      }
-      return OWNER_LOADING;
-    },
-  })) as Poller['source'],
+  source: ((key: string) => {
+    if (key.startsWith('desk-candles:')) {
+      const parts = key.split(':');
+      world.asked.push(`${parts[1]}:${parts[2]}`);
+    }
+    return {
+      subscribe: () => () => undefined,
+      getSnapshot: () => {
+        if (key === 'venue-chart-markets') return VENUE_OFF;
+        if (key === 'desk-markets') return stableSnap('markets', world.markets);
+        if (key.startsWith('desk-candles:')) return stableSnap('candles', candlesToOhlcv(world.candles));
+        if (key === 'chart-server-clock') return CLOCK_READY;
+        if (key.startsWith('chart-last-trade:')) return LAST_TRADE_READY;
+        if (key.startsWith('chart-lifecycle:')) {
+          const life = world.lifecycle as { status: string };
+          return stableSnap('life', life.status === 'ready' ? { ...life, asOf: TEST_NOW_MS } : life);
+        }
+        if (key.startsWith('chart-book-halt:')) {
+          const book = world.bookHalt as { status: string };
+          return stableSnap('book', book.status === 'ready' ? { ...book, asOf: TEST_NOW_MS } : book);
+        }
+        if (key.startsWith('chart-owner-values')) {
+          if (world.ownerStatus === 'loading') return OWNER_LOADING;
+          if (world.ownerStatus === 'error') return OWNER_ERROR;
+          return stableSnap('owner', { status: 'ready', data: world.owner, asOf: 0 });
+        }
+        return OWNER_LOADING;
+      },
+    };
+  }) as Poller['source'],
   refresh: () => undefined,
   recordExternalRequest: () => undefined,
   stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
@@ -206,7 +205,7 @@ describe('chart workbench', () => {
           ch: 'candles',
           market: 'm1',
           interval: '15m',
-          data: { type: 'candle', marketId: 'm1', interval: '15m', t: 60_000, o: '1', h: '9', l: '1', c: '9', v: '5', closed: false },
+          data: { type: 'candle', marketId: 'm1', interval: '15m', t: BAR_T, o: '1', h: '9', l: '1', c: '9', v: '5', closed: false },
         }),
       }),
     );

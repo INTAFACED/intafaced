@@ -11,34 +11,12 @@ import { TestVenueProvider } from '../../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 
-const { createProtection, submit, markets, walletSign, reloadProtections, mockProtections } = vi.hoisted(() => ({
-  createProtection: vi.fn(),
-  markets: vi.fn(),
-  submit: vi.fn(),
-  walletSign: vi.fn(),
-  reloadProtections: vi.fn(),
-  mockProtections: { list: [] as ProtectionView[] },
-}));
-
-vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useConnectWallet: () => async () => ({ ok: true }),
-}));
-
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    useVenueApi: () => ({ createProtection, submit, markets }),
-    useExitSignerChoice: () => () => ({ signer: { role: 'owner', address: OWNER } }),
-    useDeskSigning: () => null,
-  };
-});
-
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return { ...real, useWallet: () => ({ sign: walletSign }) };
-});
+const createProtection = vi.fn();
+const markets = vi.fn();
+const submit = vi.fn();
+const walletSign = vi.fn();
+const reloadProtections = vi.fn();
+const mockProtections = { list: [] as ProtectionView[] };
 
 const MARKET: VenueMarket = {
   symbol: 'ETH-PERP',
@@ -202,6 +180,8 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     act(() => {
       root.render(
         <TestVenueProvider
+          api={{ createProtection, submit, markets }}
+          wallet={{ sign: walletSign }}
           read={() => ({
             data: { protections: mockProtections.list },
             failure: null,
@@ -274,6 +254,8 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     act(() => {
       root.render(
         <TestVenueProvider
+          api={{ createProtection, submit, markets }}
+          wallet={{ sign: walletSign }}
           read={() => ({
             data: { protections: mockProtections.list },
             failure: null,
@@ -322,6 +304,8 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
     act(() => {
       root.render(
         <TestVenueProvider
+          api={{ createProtection, submit, markets }}
+          wallet={{ sign: walletSign }}
           read={() => ({
             data: { protections: mockProtections.list },
             failure: null,
@@ -465,6 +449,8 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
     act(() => {
       root.render(
         <TestVenueProvider
+          api={{ createProtection, submit, markets }}
+          wallet={{ sign: walletSign }}
           read={() => ({
             data: { protections: mockProtections.list },
             failure: null,
@@ -617,6 +603,8 @@ describe('Exit orders on a position that lost its stop', () => {
     act(() => {
       root.render(
         <TestVenueProvider
+          api={{ createProtection, submit, markets }}
+          wallet={{ sign: walletSign }}
           read={() => ({
             data: { protections: mockProtections.list },
             failure: null,
@@ -672,6 +660,8 @@ describe('ProtectDialog reading back a trigger order the venue gave no definite 
 
   const dialog = () => (
     <TestVenueProvider
+      api={{ createProtection, submit, markets }}
+      wallet={{ sign: walletSign }}
       read={() => ({
         data: { protections: mockProtections.list },
         failure: null,

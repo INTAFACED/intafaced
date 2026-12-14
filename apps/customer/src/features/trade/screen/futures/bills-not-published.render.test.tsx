@@ -10,11 +10,10 @@ import { TestVenueProvider } from '../../venue/venue.testkit';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const PAYMENT = { paymentId: 'TEST-pay-1', symbol: 'BTC-PERP', amount: '-0.12', asset: 'USDC', periodAt: '2026-12-01T08:00:00.000Z' };
-
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) }),
-}));
+const unreachableApi = new Proxy(
+  {},
+  { get: (_t, prop) => (prop === 'then' ? undefined : async () => ({ ok: false, reason: 'unreachable' })) },
+);
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -44,6 +43,7 @@ describe('Bills with a venue that publishes no liquidations (#13863)', () => {
     act(() =>
       root.render(
         <TestVenueProvider
+          api={unreachableApi}
           read={(_fn: unknown, key: string) => {
             const read = (value: unknown) => ({ data: { asOf: '2026-12-02T00:00:00Z', value }, failure: null, reload: vi.fn() });
             if (key.startsWith('bills-fund:')) return read([PAYMENT]);
