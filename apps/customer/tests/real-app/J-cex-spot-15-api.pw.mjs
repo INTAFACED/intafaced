@@ -330,13 +330,15 @@ test(`${J} #5 places an order with a client id through our API, looks it up by c
 const DEMO = { amount: '0.1', price: '100' };
 const DEMO_MAKER = 'cs15-demo-maker';
 
-test(`${J} #8 trades in the demo environment: TEST assets only, labelled; no ledger entry for real money`, async ({
+test(`${J} #8 trades in the demo environment: demo/test-venue assets only with no visible TEST UI label; no ledger entry for real money`, async ({
   page,
   stepPicture,
 }) => {
   test.setTimeout(300_000);
   const s = state();
-  // ── The demo environment, as the bot reads it with its key: the stack's TEST venue, labelled TEST, nothing in our ledger ──
+  // ── The demo environment, as the bot reads it with its key: the stack's TEST venue, nothing in our ledger. `label` and
+  // `test` are the API's machine fields a bot reads to know it is in the demo; no screen shows them (the step's "no visible
+  // TEST UI label" is checked on the order page below). ──
   const venue = await venueInfo();
   const demo = await withKey(s.key, { path: '/api/v1/venue/demo' });
   expect(demo.status, JSON.stringify(demo.body)).toBe(200);
@@ -434,11 +436,14 @@ test(`${J} #8 trades in the demo environment: TEST assets only, labelled; no led
   // ── No ledger entry for real money: the person's balances in our ledger are as they were before the demo trade ──
   expect(await ledgerView(s.who)).toEqual(ledgerBefore);
 
-  // ── The step ends on the demo trade as the person sees it: its order page, filled, labelled TEST ──
+  // ── The step ends on the demo trade as the person sees it: its order page, filled, with no visible TEST label anywhere
+  // on the screen (the owner's rule: no visible TEST on customer screens; the demo stays marked on the backend: environment
+  // demo, test true) ──
   await openVenuePage(page, s.who, `/trade/orders/${cloid}`, s.walletKey);
   await expect(orderHeading(page)).toContainText(`Buy ${market.symbol}`);
   await expect(orderHeading(page).locator('[data-cell="status"]')).toHaveText('Filled', { timeout: 30_000 });
   await expect(orderHeading(page).getByTestId('venue-test')).toHaveCount(0);
+  await expect(page.getByText(/\bTEST\b/).filter({ visible: true }), 'no visible TEST UI label on the demo trade').toHaveCount(0);
   await expect(page.getByTestId('venue-order-fill')).toHaveCount(fills.length);
   await stepPicture();
 });
