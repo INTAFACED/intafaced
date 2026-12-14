@@ -669,14 +669,14 @@
      perpetual's market, mark, change and funding (issue 14858). */
   .pd-room > .pd-phone-ticker {
     flex: none;
-    padding-block: 0.75rem 0.125rem;
+    padding-block: 0.625rem 0;
     padding-inline: 0.875rem;
   }
   .pd-room > .pd-phone-ticker .pd-strip-markets {
     position: relative;
     display: inline-flex;
     align-items: center;
-    min-block-size: 0;
+    min-block-size: 1.5rem;
     min-inline-size: 0;
     gap: 0.25rem;
     padding: 0;
