@@ -1,15 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  const api = { query: () => new Promise(() => undefined), canWrite: () => true };
-  return { ...real, useApi: () => api as never };
-});
+import { describe, expect, it } from 'vitest';
+import { TestSessionProvider } from '../session';
 import { blockersFor, chainReasonWords, plainReason, type ProtocolSnapshot } from './blockers';
 import { protocolCopy } from './copy';
 import { Answer, ParkedProtocolRoom } from './ParkedProtocolRoom';
 import type { ApiResult } from '../../shared/api';
+
+const api = { query: () => new Promise(() => undefined), canWrite: () => true };
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const t = protocolCopy.forLocale('en').t;
@@ -57,7 +54,11 @@ describe('Protocol rooms speak plainly', () => {
   });
 
   it('says "Not INTACHAIN, not audited" once in the banner and does not repeat it above the page', () => {
-    const html = renderToStaticMarkup(<ParkedProtocolRoom slug="chain" />);
+    const html = renderToStaticMarkup(
+      <TestSessionProvider value={{ api }}>
+        <ParkedProtocolRoom slug="chain" />
+      </TestSessionProvider>,
+    );
     const eyebrow = /<p[^>]*class="[^"]*eyebrow[^"]*"[^>]*>(.*?)<\/p>/i.exec(html)?.[1] ?? '';
     expect(eyebrow).toContain(`<span>${t('bannerLine')}</span>`);
     expect(eyebrow).toContain(`<span class="badge protocol-pill">${t('bannerPill')}</span>`);

@@ -70,8 +70,8 @@ test('the verdict: head above 1.5 times base fails, base taken no lower than its
   assert.equal(at({}), false, 'base against itself passes');
   assert.equal(at({ firstDataMs: 3001 }), true, 'first data over 1.5 times fails');
   assert.equal(at({ firstDataMs: 3000 }), false, 'first data at 1.5 times passes');
-  assert.equal(at({ longTaskMs: 375 }), false, 'long tasks judged against their floor');
-  assert.equal(at({ longTaskMs: 376 }), true, 'long tasks over 1.5 times the floor fail');
+  assert.equal(at({ longTaskMs: 225 }), false, 'long tasks judged against their floor');
+  assert.equal(at({ longTaskMs: 226 }), true, 'long tasks over 1.5 times the floor fail');
   assert.equal(at({ frameP95Ms: 50 }), false, 'a frame gap within 1.5 times two refreshes passes');
   assert.equal(at({ frameP95Ms: 51 }), true, 'a frame gap over it fails');
   assert.equal(at({ frameP95Ms: Number.NaN }), true, 'a number that could not be measured fails');

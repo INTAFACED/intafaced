@@ -40,11 +40,7 @@ const api = {
     ]);
   },
 };
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({ userId: HEIR, api }),
-}));
-
+import { TestSessionProvider } from '../session';
 import { RecoveryClaim } from './RecoveryClaim';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -103,7 +99,13 @@ async function show(list: unknown) {
   world.estates = { ok: true, data: { estates: list } };
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<RecoveryClaim />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: HEIR, api }}>
+        <RecoveryClaim />
+      </TestSessionProvider>,
+    ),
+  );
   await settle();
 }
 const valueOf = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
