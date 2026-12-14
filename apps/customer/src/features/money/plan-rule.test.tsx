@@ -1,10 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { renderToStaticMarkup } from 'react-dom/server';
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 import { PlanRuleText, overBalanceProblem, planRuleLine } from './PlanRule';
 import type { ApiResult } from '../../shared/api';
 import type { AccountTerms } from './contracts';

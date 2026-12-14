@@ -32,10 +32,6 @@ const space = (id: string, kind: 'primary' | 'named', name: string, balance: str
 });
 let spaces: Space[];
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../components', async (original) => ({
   ...(await original<typeof import('../components')>()),
   useSpaces: () => ({ resource: { status: 'ready', data: spaces }, reload: () => undefined }),
