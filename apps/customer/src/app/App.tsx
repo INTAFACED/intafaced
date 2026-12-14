@@ -203,18 +203,15 @@ export function App() {
     const quiet = (load: () => Promise<unknown>) => void load().catch(() => undefined);
     if (room.screen) preloadScreen(room.screen);
     else if (room.area === 'public') quiet(loadPublic);
-    else if (web3Frame) [loadWeb3Shell, loadProtocol].forEach(quiet);
-    else if (room.area === 'web3') quiet(loadProtocol);
+    else if (room.area === 'web3') [loadWeb3Shell, loadProtocol].forEach(quiet);
     else if (room.area === 'person') quiet(preloadAccountRoutes);
     if (isMerchantArea(path)) quiet(preloadMerchantChrome);
   });
   const blocked = room && !isMerchantArea(path) ? blockedFeatureFor(path) : undefined;
   const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} />;
-  const framedFallback = web3Frame ? (
-    fallback
-  ) : (
-    <Shell door={room?.door} path={path}>
+  const framedFallback = (
+    <Shell door={web3Frame ? (room?.door ?? 'Money') : room?.door} path={path}>
       {fallback}
     </Shell>
   );
@@ -311,7 +308,9 @@ export function App() {
       <Web3Shell path={path}>
         <RoomBoundary key={path}>
           {ribbon}
-          <ProtocolRoutes path={path} />
+          <Suspense fallback={fallback}>
+            <ProtocolRoutes path={path} />
+          </Suspense>
         </RoomBoundary>
       </Web3Shell>
     </Suspense>

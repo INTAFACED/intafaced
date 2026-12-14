@@ -16,6 +16,7 @@
     "src/app/render-record/beta-dropped-links.test.tsx",
     "src/app/session-gate.render.test.tsx",
     "src/app/shell-bars.render.test.tsx",
+    "src/app/web3-frame-loading.render.test.tsx",
     "src/data/activity.test.ts",
     "src/features/account/account-language-sync.render.test.tsx",
     "src/features/account/account-subaccount-delete.render.test.tsx",
