@@ -443,7 +443,14 @@ test(`${J} #8 trades in the demo environment: demo/test-venue assets only with n
   await expect(orderHeading(page)).toContainText(`Buy ${market.symbol}`);
   await expect(orderHeading(page).locator('[data-cell="status"]')).toHaveText('Filled', { timeout: 30_000 });
   await expect(orderHeading(page).getByTestId('venue-test')).toHaveCount(0);
-  await expect(page.getByText(/\bTEST\b/).filter({ visible: true }), 'no visible TEST UI label on the demo trade').toHaveCount(0);
+  // The only visible TEST words allowed are the venue's own name (the stack's simulator calls itself "TEST venue
+  // simulator"; the beta's venue serves its own name): no TEST label, pill or badge of ours on any part of the screen.
+  const shown = await page
+    .getByText(/\bTEST\b/)
+    .filter({ visible: true })
+    .allInnerTexts();
+  const labels = shown.filter((text) => /\bTEST\b/.test(text.replaceAll(demo.body.displayName, '')));
+  expect(labels, 'no visible TEST UI label on the demo trade').toEqual([]);
   await expect(page.getByTestId('venue-order-fill')).toHaveCount(fills.length);
   await stepPicture();
 });
