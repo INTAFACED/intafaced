@@ -87,8 +87,8 @@ describe('rolling reserve fails closed until a ledger recipe exists', () => {
       merchantId,
       window,
       assetId: 'USDT',
-      from: new Date(Date.now() - 86_400_000),
-      to: new Date(Date.now() + 86_400_000),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
   }
 

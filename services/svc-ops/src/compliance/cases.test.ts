@@ -22,7 +22,7 @@ function principal(userId: string, overrides: Partial<Principal> = {}): Principa
     scopes: ['admin:compliance', 'admin:write'],
     tier: 'none',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
     ...overrides,
   } as Principal;
 }

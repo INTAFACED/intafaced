@@ -116,7 +116,7 @@ describe('HTTP perimeter current identity authority', () => {
       ipAllowlist: ['203.0.113.8'],
       originAllowlist: ['https://join.example'],
       productScopes: ['trade'],
-      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      expiresAt: '2099-01-01T00:00:00.000Z',
     };
     const fetcher: typeof fetch = async (url) =>
       Response.json(String(url).includes('/trpc/') ? { result: { data: eligible(keyed) } } : metadata);

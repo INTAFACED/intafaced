@@ -39,17 +39,13 @@ const venue = new Proxy({} as Record<string, unknown>, {
 });
 
 const SESSION = { userId: 'u-fees', api: { rest: refused, call: refused } };
-const ENV = { poller: { recordExternalRequest: () => undefined } };
-vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ENV }));
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
 
 let spotTif: 'GTC' | 'IOC' | 'ALO' | undefined;
-vi.mock('../perps/desk-settings', () => ({
-  useDeskSettings: () => ({ record: { status: 'ready', value: { orders: { spot: { timeInForce: spotTif } } } } }),
-}));
 
 import { venueStatusSchema, type VenueMarket } from '../../venue-api';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import { DeskSettingsProvider } from '../perps/desk-settings';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { TestSessionProvider } from '../../../session';
 
@@ -118,7 +114,14 @@ describe('the spot desk reads the venue’s fee page once', () => {
       mounted.render(
         <TestVenueProvider owner={null} api={venue} wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}>
           <TestSessionProvider value={SESSION}>
-            <VenueSpotDesk status={status} market={MARKET} />
+            <DeskSettingsProvider
+              value={{
+                record: { status: 'ready', value: { orders: { spot: { timeInForce: spotTif } } } },
+                change: async () => ({ ok: true }),
+              }}
+            >
+              <VenueSpotDesk status={status} market={MARKET} />
+            </DeskSettingsProvider>
           </TestSessionProvider>
         </TestVenueProvider>,
       ),

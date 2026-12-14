@@ -110,7 +110,7 @@ describe('D26-P2-01g public doors PG-hard', () => {
       scopes: ['token:read', 'token:stake'],
       tier: 'full',
       mfa: true,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
       ...overrides,
     } as Principal;
   }

@@ -27,7 +27,7 @@ async function caller(router: ReturnType<typeof createOpsRouter>, userId: string
     scopes: ['admin:read', 'admin:write'],
     tier: 'none',
     mfa,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
   } as Principal);
   return router.createCaller(
     await edgeContext({

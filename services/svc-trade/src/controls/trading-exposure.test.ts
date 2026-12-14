@@ -303,7 +303,7 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
       permittedMarkets: [spot.symbol],
       maxNotionalPerOrder: '500',
       maxAggregateExposure: '1000',
-      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      expiresAt: '2099-01-01T00:00:00.000Z',
     });
     await expect(trade.placeCopyMirror(principalFor(user), order(), randomUUID())).rejects.toMatchObject({
       code: 'auth.credential_denied',
