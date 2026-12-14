@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { median, percentile, verdict } from './desk-perf.mjs';
+import { median, percentile, runPairs, verdict } from './desk-perf.mjs';
 import { BUSY_PATHS, TRADES_PER_READ, busyAnswer, nudge, scale } from './busy-feed.mjs';
 
 const book = {
@@ -96,5 +96,43 @@ test('median and percentile', () => {
       95,
     ),
     95,
+  );
+});
+
+// Catches: a regression that serializes base/head trials or overlaps pairs across rounds in runPairs, which types, lint, and verdict tests miss.
+test('runPairs overlaps base and head within each pair and keeps pairs sequential', async () => {
+  let active = 0;
+  let maxActive = 0;
+  const started = [];
+  const waiting = new Map();
+  const runs = await runPairs(3, async (side, i) => {
+    started.push(`${side}:${i}`);
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    let gate = waiting.get(i);
+    if (!gate) {
+      let release;
+      const ready = new Promise((resolve) => {
+        release = resolve;
+      });
+      gate = { ready, release };
+      waiting.set(i, gate);
+      await gate.ready;
+    } else {
+      gate.release();
+      await Promise.resolve();
+    }
+    active -= 1;
+    return { side, i };
+  });
+  assert.equal(maxActive, 2, 'base and head overlap inside a pair without overlapping across pairs');
+  assert.deepEqual(started, ['before:0', 'after:0', 'after:1', 'before:1', 'before:2', 'after:2']);
+  assert.deepEqual(
+    runs.before.map((r) => r.i),
+    [0, 1, 2],
+  );
+  assert.deepEqual(
+    runs.after.map((r) => r.i),
+    [0, 1, 2],
   );
 });

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { marketSymbolSchema } from './market-symbol.js';
 
-export const CHART_TEMPLATES_NAMESPACE = 'charts.templates' as const;
+import { CHART_TEMPLATES_NAMESPACE } from './desk-preference-namespaces.js';
+export { CHART_TEMPLATES_NAMESPACE };
 
 export const CHART_TEMPLATES_HARD_MAX = 50;
 export const CHART_TEMPLATE_STUDIES_MAX = 25;
