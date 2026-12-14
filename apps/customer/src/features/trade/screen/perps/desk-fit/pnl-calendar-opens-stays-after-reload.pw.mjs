@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -17,6 +17,8 @@ for (const [width, height] of [
     await openDesk(page, width, height);
     await page.getByTestId('perps-layout-add').click();
     await page.getByTestId('perps-preset-pnl').click();
+    const phone = width < 1000;
+    if (phone) await showPart(page, 'Positions');
     await expect(page.getByTestId('perps-pnl-value')).toBeVisible();
     expect(months).toEqual([]);
     await page.getByRole('button', { name: 'Calendar', exact: true }).click();
@@ -38,6 +40,7 @@ for (const [width, height] of [
 
     await page.reload();
     await connectDemoWallet(page, { signedIn: true });
+    if (phone) await showPart(page, 'Positions');
     await expect(calendar.locator('[data-state="result"]').first()).toBeVisible();
   });
 }
