@@ -8,6 +8,8 @@ import { DeskViewProvider } from '../futures/desk-view';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import type { Resource } from '../../../../shared/resource';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
@@ -49,41 +51,69 @@ const candle = (hour: number, open: string, close: string) => ({
   baseVolume: '3',
 });
 
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: {} } }),
-}));
 let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
 let chartMarketsRead: VenueMarketsRead;
-let ownerReads: Array<{ symbol: string | null; enabled: boolean }>;
-vi.mock('../../../charts/screen/venue-charts', async (original) => ({
-  ...(await original<typeof import('../../../charts')>()),
-  useVenueChartMarkets: () => chartMarketsRead,
-}));
-vi.mock('../../../charts/screen/owner-values', async (original) => ({
-  ...(await original<typeof import('../../../charts')>()),
-  useChartOwnerValues: (symbol: string, enabled = true) => {
-    ownerReads.push({ symbol, enabled });
-    return { status: 'loading' };
-  },
-  useChartOwnerCounts: (enabled = true) => {
-    ownerReads.push({ symbol: null, enabled });
-    return { status: 'loading' };
-  },
-}));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+const LOADING = { status: 'loading' as const };
+const VENUE_OFF = { status: 'ready' as const, data: { kind: 'off' as const }, asOf: 0 };
+const EMPTY_TICKERS = { status: 'ready' as const, asOf: 0, data: { value: {} } };
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function stableSnap(slot: string, value: unknown) {
+  const sig = JSON.stringify(value);
+  const prev = snapCache.get(slot);
+  if (prev && prev.sig === sig) return prev.value;
+  snapCache.set(slot, { sig, value });
+  return value;
+}
+function marketsSnap() {
+  if (chartMarketsRead.status === 'loading') return LOADING;
+  if (chartMarketsRead.status === 'off') return VENUE_OFF;
+  if (chartMarketsRead.status === 'error') return chartMarketsRead;
+  const d = chartMarketsRead.data;
+  return stableSnap('markets', {
+    status: 'ready',
+    data: {
+      kind: 'venue',
+      read: {
+        venueId: d.venueId,
+        venueName: d.venueName,
+        test: d.test,
+        intervals: d.intervals,
+        asOf: new Date(d.asOf).toISOString(),
+        value: d.markets,
+      },
+    },
+    asOf: d.asOf,
+  });
+}
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key === 'venue-tickers') return EMPTY_TICKERS;
+      if (key === 'venue-chart-markets') return marketsSnap();
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const reload = vi.fn();
+const loadingResource = <T,>() => ({ resource: LOADING as Resource<T>, reload });
 const sent = vi.fn();
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
+  snapCache.clear();
   localStorage.clear();
   asked = [];
   failing = new Set();
   chartMarketsRead = { status: 'off' };
-  ownerReads = [];
   sent.mockReset();
   reads = {
     'venue-candles:BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')],
@@ -112,6 +142,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setDefaultPoller(null);
 });
 
 const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
@@ -180,6 +211,7 @@ const draw = (testId = 'perps-chart') =>
   act(() =>
     root.render(
       <TestVenueProvider
+        resource={loadingResource}
         read={(_load: unknown, key: string) => {
           asked.push(key);
           if (failing.has(key))
