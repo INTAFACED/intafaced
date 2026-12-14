@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { TestSessionProvider } from '../../session';
+import { TestMoney } from './TestMoney';
 
 const ADDRESS = '0x7a3e00000000000000000000000000000000c91e';
 const arrived: { value: unknown[] } = { value: [] };
@@ -9,21 +12,19 @@ const asked: string[] = [];
 const gift: { answer: unknown } = { answer: { ok: true, data: { gift: null } } };
 const records: string[] = [];
 
-const venue = {
-  arrivals: async (owner: string) => {
-    asked.push(owner);
-    return { ok: true, data: { venueId: 'hyperliquid', asOf: '2026-12-12T06:37:00.000Z', value: arrived.value } };
-  },
-};
 const api = {
   call: async (record: { name: string }) => {
     records.push(record.name);
     return gift.answer;
   },
+  rest: async (path: string, _schema: unknown, opts?: { query?: Record<string, string | undefined> }) => {
+    if (path === '/venue/arrivals') {
+      asked.push(opts?.query?.owner ?? '');
+      return { ok: true, data: { venueId: 'hyperliquid', asOf: '2026-12-12T06:37:00.000Z', value: arrived.value } };
+    }
+    throw new Error(`unexpected ${path}`);
+  },
 };
-vi.mock('../../trade', () => ({ useVenueApi: () => venue }));
-
-import { TestMoney } from './TestMoney';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,7 +32,13 @@ async function shown() {
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(<TestMoney address={ADDRESS} api={api as never} />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: null, api }}>
+        <TestMoney address={ADDRESS} api={api as never} />
+      </TestSessionProvider>,
+    ),
+  );
   await act(async () => {});
   const stages = [...host.querySelectorAll('.app-track li')].map((li) => ({
     label: li.textContent,

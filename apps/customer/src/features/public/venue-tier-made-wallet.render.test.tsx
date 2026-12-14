@@ -26,26 +26,18 @@ vi.mock('../protocol', async (importOriginal) => {
     useEmbeddedWalletAddress: () => made.address,
   };
 });
-vi.mock('../trade', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../trade')>();
-  return {
-    ...real,
-    useVenueApi: () => ({
-      feeTier: () => new Promise(() => undefined),
-      fills: () => new Promise(() => undefined),
-      staking: () => new Promise(() => undefined),
-    }),
-  };
-});
-
 const { WithVenueTier } = await import('./FeesPage');
 const { TierHero } = await import('./FeesPanels');
+const { TestSessionProvider } = await import('../session');
 const MODE = { mode: 'on', status: { enabled: true, available: true, chainId: 998 }, reload: () => undefined } as VenueMode;
+const sessionApi = { rest: () => new Promise(() => undefined) };
 const hero = () =>
   renderToString(
-    <WithVenueTier mode={MODE}>
-      {(reads) => <TierHero read={reads.tier} paid={reads.paid} fees={null} onVip={() => undefined} />}
-    </WithVenueTier>,
+    <TestSessionProvider value={{ userId: null, api: sessionApi }}>
+      <WithVenueTier mode={MODE}>
+        {(reads) => <TierHero read={reads.tier} paid={reads.paid} fees={null} onVip={() => undefined} />}
+      </WithVenueTier>
+    </TestSessionProvider>,
   );
 
 describe('My fee tier: a made INTAFACED wallet', () => {
