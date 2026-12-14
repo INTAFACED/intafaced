@@ -1,27 +1,27 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('./p2p-view', () => ({
-  useP2PView: () => ({ api: {}, userId: 'a0000000-0000-4000-8000-000000000001', epoch: 0, current: () => true }),
-}));
-const pending = () => new Promise<never>(() => {});
-const answers = vi.hoisted(() => ({ loaded: {} as Record<string, () => Promise<unknown>> }));
-vi.mock('./pay-api', async (original) => {
-  const real = await original<typeof import('./pay-api')>();
-  return {
-    ...real,
-    createPersonalPayApi: () =>
-      new Proxy({ guard: { status: () => undefined, restore: () => Promise.resolve() } } as Record<string, unknown>, {
-        get: (target, key: string) => (key in target ? target[key] : (answers.loaded[key] ?? pending)),
-      }),
-  };
-});
+import { P2P_ACCESS_ELIGIBILITY, P2P_FIAT_LIST, P2P_INSTRUMENTS_METHODS_LIST, P2P_OFFERS_PAGE } from '@intafaced/contracts/p2p-procedures';
+import { TestSessionProvider } from '../session';
 import { P2P } from './P2P';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const USER = 'a0000000-0000-4000-8000-000000000001';
+const pending = () => new Promise<never>(() => {});
+const answers: { loaded: Record<string, () => Promise<unknown>> } = { loaded: {} };
+
+const sessionApi = {
+  canWrite: () => true,
+  call: (record: { path: string }) => (answers.loaded[record.path] ?? pending)(),
+  query: (_module: string, path: string) => (answers.loaded[path] ?? pending)(),
+  mutate: (_module: string, path: string) => (answers.loaded[path] ?? pending)(),
+  guard: { status: () => undefined, restore: () => Promise.resolve() },
+};
+
+const withSession = (node: ReactNode) => <TestSessionProvider value={{ userId: USER, api: sessionApi }}>{node}</TestSessionProvider>;
 
 const render = (path: string) => {
   vi.stubGlobal('location', {
@@ -31,7 +31,7 @@ const render = (path: string) => {
     origin: 'https://app.test',
     href: `https://app.test${path}`,
   });
-  return renderToStaticMarkup(<P2P path={path} />);
+  return renderToStaticMarkup(withSession(<P2P path={path} />));
 };
 const current = (html: string) =>
   [...html.matchAll(/<a[^>]*aria-current="page"[^>]*>(.*?)<\/a>/g)].map((match) => match[1]!.replace(/<[^>]*>/g, ''));
@@ -42,10 +42,10 @@ async function loadedBoard() {
   const world = await vi.importActual<Sample>('./p2p-board/p2p.fixtures.mjs');
   const read = (data: unknown) => async () => ({ ok: true, data });
   answers.loaded = {
-    offerPage: read(world.offerPage()),
-    methods: read(world.methods()),
-    fiat: read(world.fiat()),
-    eligibility: read(world.eligibility()),
+    [P2P_OFFERS_PAGE.path]: read(world.offerPage()),
+    [P2P_INSTRUMENTS_METHODS_LIST.path]: read(world.methods()),
+    [P2P_FIAT_LIST.path]: read(world.fiat()),
+    [P2P_ACCESS_ELIGIBILITY.path]: read(world.eligibility()),
   };
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
@@ -53,7 +53,7 @@ async function loadedBoard() {
     act(() => root.unmount());
     host.remove();
   });
-  await act(async () => root.render(<P2P path="/p2p" />));
+  await act(async () => root.render(withSession(<P2P path="/p2p" />)));
   expect(host.querySelectorAll('[data-offer-id]').length, 'the loaded board lists its offers').toBeGreaterThan(0);
   return host;
 }

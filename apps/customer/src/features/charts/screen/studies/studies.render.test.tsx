@@ -3,21 +3,57 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Candle, Loadable } from '../../../../data/types';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import type { DeskMarket } from '../../../trade';
 import type { ChartHost } from '../chart-host';
 import type { Print } from './math';
-
-const world = vi.hoisted(() => ({
-  tape: { status: 'empty' } as unknown,
-  higher: { status: 'empty' } as unknown,
-}));
-vi.mock('./data', () => ({ useTape: () => world.tape }));
-vi.mock('../../../trade/screen/chart/candles', async (original) => ({
-  ...(await original<typeof import('../../../trade')>()),
-  useChartCandles: () => world.higher,
-}));
 import { StudiesBar, type StudiesBarProps, type StudyGroupLink } from './StudiesBar';
 import { TestSessionProvider } from '../../../session';
+
+const TEST_NOW_MS = 59 * 3_600_000;
+const LOADING = { status: 'loading' as const };
+const world = {
+  tape: { status: 'empty' } as Loadable<Print[]>,
+  higher: { status: 'empty' } as Loadable<Candle[]>,
+};
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function stableSnap(slot: string, value: unknown) {
+  const sig = JSON.stringify(value);
+  const prev = snapCache.get(slot);
+  if (prev && prev.sig === sig) return prev.value;
+  snapCache.set(slot, { sig, value });
+  return value;
+}
+function tapeSnap(symbol: string) {
+  if (world.tape.status !== 'ready') return world.tape;
+  return stableSnap(`tape:${symbol}`, {
+    status: 'ready',
+    asOf: world.tape.asOf,
+    data: world.tape.data.map((p) => ({ symbol, timestamp: p.t, side: p.side, amount: p.amount, price: p.price })),
+  });
+}
+function higherSnap(interval: string) {
+  if (world.higher.status !== 'ready') return world.higher;
+  return stableSnap(`higher:${interval}`, {
+    status: 'ready',
+    asOf: world.higher.asOf,
+    data: world.higher.data.map((c) => [c.t, c.o, c.h, c.l, c.c, c.v]),
+  });
+}
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key.startsWith('studies-tape:')) return tapeSnap(key.split(':')[1]!);
+      if (key.startsWith('desk-candles:')) return higherSnap(key.split(':')[2]!);
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -78,14 +114,14 @@ function fakeHost(): {
     subscribeCrosshairMove: (handler: (param: { time?: number }) => void) => crosshair.push(handler),
     unsubscribeCrosshairMove: (handler: (param: { time?: number }) => void) => crosshair.splice(crosshair.indexOf(handler), 1),
   };
-  const host = {
+  const host: ChartHost = Object.assign({} as ChartHost, {
     lib: { LineSeries: 'LineSeries', HistogramSeries: 'HistogramSeries' },
     chart,
     main: {},
     element: document.createElement('div'),
     tickSize: '0.01',
     symbol: 'BTC/USDT',
-  } as unknown as ChartHost;
+  });
   return { host, made, move: (time) => crosshair.forEach((handler) => handler({ time })), view };
 }
 
@@ -177,6 +213,10 @@ async function addStudy(search: string, name: string) {
 
 const EMPTY = JSON.stringify({ studies: [], remembered: {}, legendAlways: false });
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+  setDefaultPoller(testPoller);
+  snapCache.clear();
   host = document.createElement('div');
   document.body.append(host);
   localStorage.clear();
@@ -191,6 +231,8 @@ afterEach(() => {
   root = null;
   host.remove();
   document.body.innerHTML = '';
+  setDefaultPoller(null);
+  vi.useRealTimers();
 });
 
 describe('a fresh workbench', () => {
