@@ -130,8 +130,12 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     expect(await sidesAnswering(() => context.newCDPSession(page), { within: 1_500 })).toMatch(
       /^a new session: the browser answered in \d+ ms, the page no answer in 1500 ms$/,
     );
-    // Its renderers' main threads, read with gdb where the machine lets one attach (CI installs it), wait in libc.
-    const stacks = await stacksWhileStuck(before.list.filter((p) => p.type === 'renderer'));
+    // Its renderers' main threads, read with gdb where the machine lets one attach (CI installs it), wait in libc. The
+    // find is bounded inside the case's own limit: an install slower than that reads as not read, not a timeout.
+    const stacks = await stacksWhileStuck(
+      before.list.filter((p) => p.type === 'renderer'),
+      { findWithin: 15_000, within: 5_000 },
+    );
     if (!stacks.startsWith('stacks not read')) {
       expect(stacks).toMatch(/^stacks: renderer \d+ main: \S/);
       expect(stacks).toMatch(/renderer \d+ main: [^;]*(futex|syscall|pthread_cond|epoll|poll)[^;]* libc\.so\.6/);
@@ -222,8 +226,9 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     const asked = [];
     const run = async (cmd, args) => {
       asked.push([cmd, ...args].join(' '));
-      if (args.includes('cat')) return { code: 0, out: '555500000000-555510000000 r-xp 00000000 08:01 12 /x/chrome' };
-      if (args.includes('-p')) return { code: 0, out: `#0  0x0000555500000010 in ?? ()\n#1  0x0000555500000020 in ?? ()` };
+      const line = [cmd, ...args];
+      if (line.includes('cat')) return { code: 0, out: '555500000000-555510000000 r-xp 00000000 08:01 12 /x/chrome' };
+      if (line.includes('-p')) return { code: 0, out: `#0  0x0000555500000010 in ?? ()\n#1  0x0000555500000020 in ?? ()` };
       return { code: 0, out: '' };
     };
     const words = await stacksWhileStuck(
