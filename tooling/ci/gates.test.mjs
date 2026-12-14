@@ -129,7 +129,7 @@ test('on GitHub Actions each red gate is an error annotation titled by its id; a
 });
 
 const turns = async (n) => {
-  for (let k = 0; k < n; k += 1) await new Promise((r) => setImmediate(r));
+  for (let k = 0; k < n; k += 1) await Promise.resolve();
 };
 
 test('runGates: the tooling tests alone first, the money mutation alone last, the rest at most 4 at once; results in list order', async () => {

@@ -25,11 +25,20 @@ describe('L1073 private stream inbound order', () => {
 
   it('handles inbound COD text in arrival order even when the first live check settles last', async () => {
     let slowNext = false;
+    let markFirstEntered!: () => void;
+    let releaseFirst!: () => void;
+    const firstEntered = new Promise<void>((r) => {
+      markFirstEntered = r;
+    });
+    const firstGate = new Promise<void>((r) => {
+      releaseFirst = r;
+    });
     const live: LiveCredentialPort = {
       async getSession() {
         if (slowNext) {
           slowNext = false;
-          await new Promise((r) => setTimeout(r, 200));
+          markFirstEntered();
+          await firstGate;
         }
         return { id: SESSION, userId: USER, revoked: false };
       },
@@ -69,7 +78,14 @@ describe('L1073 private stream inbound order', () => {
     });
     slowNext = true;
     socket.send('{"type":"cod.arm","commandId":"first"}');
+    await firstEntered;
     socket.send('{"type":"cod.disarm","commandId":"second"}');
+    await new Promise<void>((resolve, reject) => {
+      socket.once('pong', () => resolve());
+      socket.once('error', reject);
+      socket.ping();
+    });
+    releaseFirst();
     await vi.waitFor(() => expect(seen.length).toBe(2), { timeout: 2_000 });
     expect(seen.map((t) => (JSON.parse(t) as { commandId: string }).commandId)).toEqual(['first', 'second']);
     socket.close();
@@ -124,7 +140,8 @@ describe('L1073 private stream inbound order', () => {
     socket.send('{"type":"cod.arm","commandId":"first"}');
     socket.send('{"type":"cod.arm","commandId":"second"}');
     await closed;
-    await new Promise((r) => setTimeout(r, 100));
+    await gateway.close('drain');
+    for (let i = 0; i < 8; i += 1) await Promise.resolve();
     expect(seen).toEqual([]);
     socket.terminate();
   });
