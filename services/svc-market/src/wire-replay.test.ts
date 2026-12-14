@@ -468,8 +468,8 @@ function calls(seed: Seed): Call[] {
         [
           'valid',
           {
-            from: new Date(Date.now() - 180 * 86_400_000).toISOString(),
-            to: new Date(Date.now() + 180 * 86_400_000).toISOString(),
+            from: '2020-01-01T00:00:00.000Z',
+            to: '2099-01-01T00:00:00.000Z',
             limit: 10,
           },
         ],

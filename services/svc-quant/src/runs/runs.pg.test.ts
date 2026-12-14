@@ -65,7 +65,7 @@ function signed(userId: string, scopes: string[] = ['trade:read']) {
     scopes,
     tier: 'basic' as const,
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
   } satisfies Parameters<typeof encodePrincipal>[0];
   const raw = encodePrincipal(principal);
   return edgeContext({
