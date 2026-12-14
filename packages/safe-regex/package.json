@@ -19,7 +19,7 @@
     "clean": "rimraf dist .turbo"
   },
   "dependencies": {
-    "re2js": "^2.10.0"
+    "re2js": "^2.11.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
