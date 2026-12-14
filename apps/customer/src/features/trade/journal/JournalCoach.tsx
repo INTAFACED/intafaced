@@ -152,7 +152,7 @@ function CoachAnswer({ result }: { result: Answered }) {
   const j = result.journal;
   const asset = j.feeAsset ?? '';
   const usd = (v: string | null) => (v === null ? t('unknownNet') : `${displayAmount(v)} ${asset}`.trim());
-  const stub = result.engine === 'sandbox';
+  const engineWroteWords = result.engine !== 'sandbox';
   const parts = (value: string, unit: string): readonly FigurePart[] => [
     ...formatNumberToParts(value, language),
     { type: 'literal', value: ' ' },
@@ -194,7 +194,7 @@ function CoachAnswer({ result }: { result: Answered }) {
       <p data-testid="coach-suggest">
         <Copy k="suggest" />
       </p>
-      {!stub && (
+      {engineWroteWords && (
         <p data-testid="coach-words">
           <Copy k="words" />:{' '}
           <span lang="und" data-coach-answer="">
