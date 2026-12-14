@@ -420,6 +420,34 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   await expectUsableShown(first, { waiting: true });
   await stepPicture(page);
 
+  // Usable only after its wait: a withdrawal to it now is refused by the account, naming why, before anything is signed.
+  const moved = async () => ({
+    balance: (await venueBalance(address, 'USDC')).total,
+    to: (await venueBalance(second, 'USDC')).total,
+    sends: (await venueRecord(address, '/departures')).value.length,
+  });
+  const before = await moved();
+  await openSheet(page, 'Withdraw');
+  const withdraw = account(page).locator('[data-pq-withdraw]');
+  await expect(withdraw.locator(`[data-pq-withdraw-to="${second}"]`)).toHaveCount(0);
+  await expect(withdraw.getByText('No withdrawal address has finished its wait yet.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await withdraw.getByLabel('Amount to withdraw (USDC)', { exact: true }).fill('5');
+  await withdraw.getByLabel('Another address', { exact: true }).fill(second);
+  await withdraw.getByRole('button', { name: 'Withdraw to another address', exact: true }).click();
+  const refusal = page.locator('[data-refusal="refused"]');
+  await expect(refusal.getByText('protocol.pq_address_waiting', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(refusal.getByText('Nothing was withdrawn', { exact: true })).toBeVisible();
+  await expect(
+    refusal.getByText('That address is still waiting out its delay. It can receive money once its wait is over. Nothing moved.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
+  expect(await moved()).toEqual(before);
+  expect(prompts, 'the refused withdrawal reached no passkey').toBe(1);
+  await withdraw.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(entry.locator('[data-pq-address-status]')).toHaveText('Waiting');
+
   // Cancelled before its wait is over: gone from the room and from the account.
   await entry.getByRole('button', { name: 'Cancel', exact: true }).click();
   await approveOnSigningPage('Cancel a withdrawal address', second);
