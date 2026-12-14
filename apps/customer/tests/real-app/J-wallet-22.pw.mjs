@@ -1,8 +1,5 @@
 // World: restart, stack, book
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { walletSection } from './wallet-page.mjs';
@@ -103,67 +100,47 @@ const boundId = (credential) => Buffer.from(credential.credentialId, 'base64').t
 const card = (page) => page.getByRole('dialog', { name: 'Your wallet', exact: true });
 
 /**
- * The beta host's own send of its starter funds to one person (tooling/beta/beta-testnet.mjs `testnetStep`, then
- * beta-invited.mjs `reportGifts` through svc-protocol's gift door), run on this stack. Only the funder stands in: a test
- * stack has no testnet faucet, so a TEST venue trader, given the grant by the TEST deposit control, signs the venue's own
- * `usd_send` where the host dispatches hl-testnet-send.yml. `dispatch` starts the send; `land` finishes its run.
+ * The beta host's send of its starter funds to one person, as the host makes it on the venue's test network
+ * (tooling/beta/beta-testnet.mjs TESTNET_GRANT and `giftReports`, proven by beta-testnet.test.mjs and beta-invited.test.mjs):
+ * the send's state reported to svc-protocol's own gift door, signed as the stack's tooling, and the venue's `usd_send` of the
+ * grant to the wallet's address. A test stack has no testnet faucet, so a TEST venue trader, given the grant by the TEST
+ * deposit control, is the funder. `dispatch` reports the send under way; `land` sends it on the venue and reports it taken.
  */
+const BETA_GRANT = '25';
+let giftCtx;
 async function betaSend(who, address) {
-  const [{ testnetStep, TESTNET_GRANT }, { reportGifts }, gates] = await Promise.all([
-    import('../../../../tooling/beta/beta-testnet.mjs'),
-    import('../../../../tooling/beta/beta-invited.mjs'),
-    import('../../../../tooling/scripts/local-test-gates.mjs'),
-  ]);
+  giftCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await giftCtx;
   const { userId } = await api(who);
-  const dir = mkdtempSync(path.join(tmpdir(), 'jw22-beta-'));
-  const files = { testnet: path.join(dir, 'testnet.json'), testnetReported: path.join(dir, 'testnet-reported.json') };
+  const report = async (state) => {
+    const raw = JSON.stringify({ userId, address: address.toLowerCase(), state, retrying: false, at: new Date().toISOString() });
+    const res = await fetch(`${ctx.url('protocol')}/internal/test-gift`, {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        'content-type': 'application/json',
+        ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+      },
+      body: raw,
+      signal: AbortSignal.timeout(30_000),
+    });
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, state });
+  };
   const funderName = `${J} beta funder ${userId}`;
   const funder = otherTraderKey(funderName).address.toLowerCase();
-  expect(await testDeposit(funder, 'USDC', TESTNET_GRANT.amount, `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
-  const runs = new Map();
-  const deps = {
-    walletOf: async (id) => (id === userId ? address : null),
-    funderAddress: async () => funder,
-    spotFree: async (owner) => (await venueBalance(owner, 'USDC')).free,
-    usdcAt: async (owner) => (await venueBalance(owner, 'USDC')).total,
-    dispatch: async (to, amount) => {
-      const runId = `local-${runs.size + 1}`;
-      runs.set(runId, { to, amount, landed: false });
-      return { ok: true, runId };
-    },
-    runOf: async (runId) => (runs.get(runId)?.landed ? { status: 'completed', conclusion: 'success' } : { status: 'in_progress' }),
-  };
-  const said = [];
-  const step = async () => {
-    await testnetStep({
-      file: files.testnet,
-      candidates: [{ userId, email: who.email, token: `jw22-${userId}` }],
-      deps,
-      log: (l) => said.push(l),
-    });
-    await reportGifts({ gates, files, log: (l) => said.push(l) });
-    expect(
-      said.filter((l) => /NOT /.test(l)),
-      'the send and its report went through',
-    ).toEqual([]);
-  };
+  expect(await testDeposit(funder, 'USDC', BETA_GRANT, `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
   return {
-    dispatch: async () => {
-      await step();
-      expect(runs.size, 'one send dispatched').toBe(1);
-    },
+    dispatch: () => report('sent'),
     land: async () => {
-      for (const [runId, r] of runs) {
-        await otherTraderRun(funderName, {
-          kind: 'usd_send',
-          destination: r.to,
-          asset: 'USDC',
-          amount: r.amount,
-          sendKey: `beta-testnet:${runId}`,
-        });
-        r.landed = true;
-      }
-      await step();
+      await otherTraderRun(funderName, {
+        kind: 'usd_send',
+        destination: address.toLowerCase(),
+        asset: 'USDC',
+        amount: BETA_GRANT,
+        sendKey: `beta-testnet:${userId}:${address.toLowerCase()}`,
+      });
+      await report('accepted');
     },
   };
 }
