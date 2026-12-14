@@ -36,13 +36,17 @@ const ROUTE = partial<RoutePreview>({
     test: true,
     reason: 'lowest_cost',
     cost: {
+      venueId: 'venue-b',
       fillsNow: '0.1',
       averagePrice: '100000',
+      fillsWhole: true,
+      notional: '10000',
+      knownFees: '5',
       total: '10005',
       unknownFees: [],
-      shortBy: null,
     },
     preview: {
+      venueId: 'venue-b',
       asOf: '2026-12-13T10:00:00.000Z',
       value: PREVIEW,
     },
