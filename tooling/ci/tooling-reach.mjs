@@ -239,6 +239,16 @@ export function journeyRoots(files) {
   );
 }
 
+function turboGlobalText(raw) {
+  try {
+    const json = JSON.parse(raw);
+    const tasks = Object.fromEntries(Object.entries(json.tasks ?? {}).filter(([k]) => !k.includes('#')));
+    return JSON.stringify({ globalDependencies: json.globalDependencies ?? [], tasks });
+  } catch {
+    return raw;
+  }
+}
+
 export function scanReach({ files, read }) {
   let pnpm = {};
   try {
@@ -260,12 +270,12 @@ export function scanReach({ files, read }) {
   } catch {}
   const testRoots = [
     'ci-jobs',
-    ...[...files].filter((f) => /^(turbo\.json|tsconfig[^/]*\.json|\.npmrc)$/.test(f)),
+    ...[...files].filter((f) => /^(turbo\.json|tsconfig[^/]*\.json|\.npmrc)$/.test(f) || /(?:^|\/)(?:vitest|vite)\.config\.[^/]+$/.test(f)),
     ...['preinstall', 'install', 'postinstall', 'prepare'].flatMap((n) => (pnpm[n] ? [`pnpm:${n}`] : [])),
   ];
   const { reached: tr } = follow(testRoots, {
     files,
-    read: (f) => (f === 'ci-jobs' ? jobsText(ci) : read(f)),
+    read: (f) => (f === 'ci-jobs' ? jobsText(ci) : f === 'turbo.json' ? turboGlobalText(read(f)) : read(f)),
     pnpm,
     follows: (f, how) => !f.startsWith('.github/workflows/') && !JOURNEY_CI.includes(f) && (!unitTest(f) || how === 'path'),
     scripts: (f) => testRoots.includes(f) || f.startsWith('pnpm:'),
@@ -282,33 +292,99 @@ export function scanReach({ files, read }) {
 
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export function readersOf(paths, tree = checkoutTree(ROOT)) {
+const isNonVitestReader = (f) =>
+  !/\.(?:[cm]?[jt]sx?|json|ya?ml|sh|html|css)$/.test(f) ||
+  (f.startsWith('apps/customer/tests/real-app/') && !/\.(?:test|spec|compare)\.[cm]?[jt]sx?$/.test(f));
+
+const TOOLING_REL_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"`](\.\.?\/[^'"`\n]+)['"`]/g;
+const toolingRevCache = new WeakMap();
+
+function toolingReverseImporters(tree) {
+  if (toolingRevCache.has(tree)) return toolingRevCache.get(tree);
+  const rev = new Map();
+  const add = (target, from) => {
+    let s = rev.get(target);
+    if (!s) rev.set(target, (s = new Set()));
+    s.add(from);
+  };
+  for (const f of tree.files) {
+    if (!f.startsWith('tooling/') || !/\.(?:[cm]?[jt]sx?)$/.test(f) || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(f)) continue;
+    let raw;
+    try {
+      raw = tree.read(f);
+    } catch {
+      continue;
+    }
+    const code = codeOf(f, raw);
+    const dir = dirname(f);
+    for (const m of code.matchAll(TOOLING_REL_IMPORT)) {
+      const base = normalize(join(dir, m[1])).replace(/\\/g, '/');
+      for (const cand of [base, `${base}.mjs`, `${base}.js`, `${base}.cjs`, `${base}.ts`, `${base}/index.mjs`, `${base}/index.js`]) {
+        if (tree.files.has(cand)) {
+          add(cand, f);
+          break;
+        }
+      }
+    }
+  }
+  toolingRevCache.set(tree, rev);
+  return rev;
+}
+
+function expandToolingImporters(path, rev) {
+  if (!path.startsWith('tooling/')) return [path];
+  const seen = new Set([path]);
+  const q = [path];
+  while (q.length) {
+    const cur = q.shift();
+    for (const next of rev.get(cur) ?? []) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        q.push(next);
+      }
+    }
+  }
+  return [...seen];
+}
+
+export function readerFilesOf(paths, tree = checkoutTree(ROOT)) {
   const list = [...new Set(paths)].filter(Boolean);
   if (!list.length) return {};
   const text = tree.read;
+  const rev = list.some((p) => p.startsWith('tooling/')) ? toolingReverseImporters(tree) : null;
+  const originsByExpanded = new Map();
+  for (const origin of list) {
+    const expanded = rev ? expandToolingImporters(origin, rev) : [origin];
+    for (const p of expanded) {
+      let s = originsByExpanded.get(p);
+      if (!s) originsByExpanded.set(p, (s = new Set()));
+      s.add(origin);
+    }
+  }
+  const searchPaths = [...originsByExpanded.keys()];
   const wordsOf = (p) => {
     const parts = p.split('/');
     const dirs = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'));
     return [parts.at(-1), ...dirs.filter((d) => d.includes('/')), ...(parts.length > 1 ? [`'${parts[0]}'`, `"${parts[0]}"`] : [])];
   };
-  const words = [...new Set(list.flatMap(wordsOf))];
+  const words = [...new Set(searchPaths.flatMap(wordsOf))];
   const all = tree.grep ? tree.grep(words) : tree.files;
   const pkgs = new Set([...tree.files].filter((f) => /^(apps|services|packages)\/[^/]+\/package\.json$/.test(f)).map((f) => dirname(f)));
-  const wanted = list.map((p) => {
+  const wanted = searchPaths.map((p) => {
     const parts = p.split('/');
     const dirs = parts
       .slice(0, -1)
       .map((_, i) => parts.slice(0, i + 1).join('/'))
-      .filter((d) => !/^(tooling|\.github)$/.test(d));
+      .filter((d) => d.includes('/'));
     const named = new RegExp(
       `(?<![\\w.-])(?:${esc(p)}(?![\\w-])|(?:${dirs.map(esc).join('|') || '(?!)'})(?=/?(?:['"\`\\s),\\]]|$|\\*|\\$\\{)))`,
     );
-    return { p, dirs: new Set([p, ...dirs]), named, words: wordsOf(p) };
+    return { p, origins: [...originsByExpanded.get(p)], dirs: new Set([p, ...dirs]), named, words: wordsOf(p) };
   });
   const out = {};
   for (const f of all) {
     const pkg = /^((?:apps|services|packages)\/[^/]+)\//.exec(f)?.[1];
-    if (!pkg || !pkgs.has(pkg) || !/\.(?:[cm]?[jt]sx?|json|ya?ml|sh|mdx?|html|css)$/.test(f)) continue;
+    if (!pkg || !pkgs.has(pkg) || isNonVitestReader(f)) continue;
     let raw;
     try {
       raw = text(f);
@@ -326,8 +402,25 @@ export function readersOf(paths, tree = checkoutTree(ROOT)) {
     );
     for (const w of maybe) {
       if (!w.named.test(both) && !rel.some((r) => w.dirs.has(r))) continue;
+      for (const origin of w.origins) {
+        out[origin] ??= [];
+        if (!out[origin].includes(f)) out[origin].push(f);
+      }
+    }
+  }
+  for (const files of Object.values(out)) files.sort();
+  return out;
+}
+
+export function readersOf(paths, tree = checkoutTree(ROOT)) {
+  const byPath = readerFilesOf(paths, tree);
+  const out = {};
+  for (const [p, files] of Object.entries(byPath)) {
+    for (const f of files) {
+      const pkg = /^((?:apps|services|packages)\/[^/]+)\//.exec(f)?.[1];
+      if (!pkg) continue;
       out[pkg] ??= [];
-      if (!out[pkg].includes(w.p)) out[pkg].push(w.p);
+      if (!out[pkg].includes(p)) out[pkg].push(p);
     }
   }
   return out;
