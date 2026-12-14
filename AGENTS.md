@@ -2,7 +2,7 @@
 
 Wins over repo; acceptance wins.
 
-## Floor
+## The floor
 
 1. **Money:** `packages/ledger-client` recipes in `svc-ledger` only (`garden/no-raw-ledger-post`); no module-balances/second-money-book/external-ledger-truth/own-order-book/`ccxt` (adapters: markets/wallets/FIX/SBE/Greeks); ledger=obligations-only; launch=INTAFACED-money-only; custody off (`LEDGER_CUSTODY_LAYER`, `docs/adr/2026-11-10-launch-money-model.md`).
 2. **No `number` money:** wire decimal-strings, in-memory scaled-bigint (`garden/no-number-money`).
@@ -18,4 +18,4 @@ Wins over repo; acceptance wins.
 - React; parked rooms honest (no "coming soon"); never Base=INTACHAIN-mainnet/`audited: true`; dark-beta kit.
 - 1 outcome (`journeys.json`), branch/worktree; [`build-slice.md`](docs/agents/build-slice.md), [`testing.md`](docs/agents/testing.md), squash-automerge, `design` label, `Left-or-replaced:`.
 - Merge: CI+journeys, no CI-review FAIL (gate=PASS; `project-state decision PR #N`); manual-runs never override red (#4482); reds: `why-red.mjs`.
-- `403 or 429` stops action (honour-resets); `git worktree remove <path>` (never `--force`); [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- `403 or 429` stops action (honour-resets, no bypass/retry/account switch); never delete branches or force-push others'; `git worktree remove <path>` (never `--force`); [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
