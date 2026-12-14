@@ -3,42 +3,34 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ restoring: true, restoreFailed: false, signedIn: false }));
-const reads = vi.hoisted(() => ({ count: 0 }));
-vi.mock('../features/session/session', async (original) => {
-  const real = await original<typeof import('../features/session/session')>();
-  const api = {
-    query: () => {
-      reads.count += 1;
-      return new Promise(() => undefined);
-    },
-    mutate: () => new Promise(() => undefined),
-    call: (record: { kind: string }) => (record.kind === 'query' ? api.query() : api.mutate()),
-    rest: () => new Promise(() => undefined),
-    canWrite: () => false,
-  };
-  const value = () => ({
-    session: state.signedIn ? { userId: '11111111-1111-4111-8111-111111111111' } : null,
-    userId: state.signedIn ? '11111111-1111-4111-8111-111111111111' : null,
-    api,
-    restoring: state.restoring,
-    restoreFailed: state.restoreFailed,
-    retryRestore: () => undefined,
-    commit: () => undefined,
-    clear: () => undefined,
-    logout: async () => ({ ok: true, data: { ok: true } }),
-    retryLogout: async () => ({ ok: true, data: { ok: true } }),
-    notice: null,
-    subAccountWaiting: false,
-    mode: 'Personal',
-    profiles: { list: [], business: null, select: () => undefined },
-    enterSubAccount: async () => ({ ok: false }),
-    leaveSubAccount: async () => ({ ok: false }),
-  });
-  return { ...real, useSession: () => value() as never, useApi: () => api as never };
-});
-
+import { TestSessionProvider } from '../features/session';
 import { App } from './App';
+
+const state = { restoring: true, restoreFailed: false, signedIn: false };
+const reads = { count: 0 };
+const api = {
+  query: () => {
+    reads.count += 1;
+    return new Promise(() => undefined);
+  },
+  mutate: () => new Promise(() => undefined),
+  call: (record: { kind: string }) => (record.kind === 'query' ? api.query() : api.mutate()),
+  rest: () => new Promise(() => undefined),
+  canWrite: () => false,
+};
+const appElement = () => (
+  <TestSessionProvider
+    value={{
+      session: state.signedIn ? { userId: '11111111-1111-4111-8111-111111111111' } : null,
+      userId: state.signedIn ? '11111111-1111-4111-8111-111111111111' : null,
+      api,
+      restoring: state.restoring,
+      restoreFailed: state.restoreFailed,
+    }}
+  >
+    <App />
+  </TestSessionProvider>
+);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -70,7 +62,7 @@ afterEach(() => {
 
 async function open(path: string) {
   history.replaceState(null, '', path);
-  await act(async () => root.render(<App />));
+  await act(async () => root.render(appElement()));
   // Proving nothing happens: give a room the gate let through time to render (its chunk is already loaded) and read.
   // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- proves the room stays unrendered, which no event can signal
   await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
@@ -105,7 +97,7 @@ describe('no room renders while the stored session is still restoring (#8658)', 
   it('renders the room once the boot refresh has answered', async () => {
     await open('/help');
     state.restoring = false;
-    await act(async () => root.render(<App />));
+    await act(async () => root.render(appElement()));
     await act(async () => {
       await vi.waitFor(() => expect(host.querySelector('header')).not.toBeNull());
     });
@@ -132,7 +124,7 @@ describe('no room renders while the stored session is still restoring (#8658)', 
     expect(host.querySelector('.tb-search-panel')?.textContent).toContain('Pay > Pay');
     state.restoring = false;
     state.signedIn = true;
-    await act(async () => root.render(<App />));
+    await act(async () => root.render(appElement()));
     await act(async () => {
       await vi.waitFor(() => expect(host.querySelector('[data-testid="home-total"]')).not.toBeNull());
     });

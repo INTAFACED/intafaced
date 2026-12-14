@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -24,6 +24,20 @@ import { MemoryCopyFollowStore } from './follow-store.js';
 import type { CopyFollow } from './follows.js';
 import { InMemoryVenueFollowStore, VenueCopy, venueMirrorKey, type VenueMirrorRow } from './venue-copy.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+let testNowMs = TEST_NOW_MS;
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(testNowMs);
+});
+beforeEach(() => {
+  testNowMs += 60_000;
+  vi.setSystemTime(testNowMs);
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
+
 const a = parseAmount;
 const LEADER = '11111111-1111-4111-8111-11111111aa01';
 const FOLLOWER = '11111111-1111-4111-8111-11111111aa02';
@@ -36,7 +50,7 @@ const principal = (userId: string) =>
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date(testNowMs + 600_000),
   }) as Principal;
 
 const leaderKey = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue copy leader')));
@@ -114,7 +128,7 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
       slippageCapBps: null,
       closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     accountStore = new InMemoryAgentAccountStore();
     accounts = new AgentAccounts({
@@ -123,7 +137,7 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
       stepUp,
       values: VALUES,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     orders = new AgentOrders({
       door,
@@ -133,7 +147,7 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
       stepUp,
       values: VALUES,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     copyStore = new MemoryCopyFollowStore();
     mirrors = [];
@@ -171,12 +185,12 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
       leaderId: LEADER,
       envelope: {} as CopyFollow['envelope'],
       region: 'TEST',
-      createdAt: new Date(),
+      createdAt: new Date(testNowMs),
       feeShareKilled: false,
       relationshipState: 'ACTIVE',
     };
     await copyStore.saveFollow(follow);
-    await desk.bind(FOLLOWER, FOLLOW, accountId, 'USDC', new Date(Date.now() - 1000));
+    await desk.bind(FOLLOWER, FOLLOW, accountId, 'USDC', new Date(testNowMs - 1000));
   });
 
   async function approveBuilder(who: Principal, key: PrivateKeyAccount, subAccount: string | null) {
@@ -231,7 +245,7 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
         symbol: fill.marketId,
         side: fill.side,
         qty: fill.qty,
-        placedAt: new Date(),
+        placedAt: new Date(testNowMs),
       });
     }
     return fills;
@@ -240,7 +254,7 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
   const subFills = async () => (await sim.fills(sub, new Date(0))).value;
 
   it("admits each copy against the follower's account before the agent key signs, and a frozen follower's copy is refused with nothing sent (#8184)", async () => {
-    const since = new Date(Date.now() - 1);
+    const since = new Date(testNowMs - 1);
     await leaderBuys('0.002', 1);
     const copied = await copyNewFills(since);
     expect(admissions).toEqual(
@@ -273,7 +287,7 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
   });
 
   it("lists each copy with who placed it and its fills, the venue's fee and our builder fee as the venue reports them (J-copy-bots-otc-01 #8)", async () => {
-    const since = new Date(Date.now() - 1);
+    const since = new Date(testNowMs - 1);
     await leaderBuys('0.002', 1);
     await copyNewFills(since);
     const copies = (await desk.copiedOrders(FOLLOW, FOLLOWER))!;

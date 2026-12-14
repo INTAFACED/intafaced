@@ -612,3 +612,102 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   assert.deepEqual([alone.status, alone.out], [0, ['vitest=true']], 'the Vitest part alone');
   assert.doesNotMatch(alone.stdout, /tooling-tests\.mjs/, 'no tooling tests when none are targeted');
 });
+
+// Catches: docs/agent prose, journey CI scripts, look-pr, desk-perf, or pre-push edits falling back to 46-shard full runs on main, or failing to run a Vitest test that reads a narrowed tooling file.
+test('narrowed tooling and docs resolve to exact Vitest readers instead of full fallback, and fail closed on planted readers', () => {
+  const files = [
+    'apps/customer/package.json',
+    'apps/customer/src/perps.ts',
+    'apps/customer/src/perps.test.ts',
+    'apps/customer/src/other.ts',
+    'apps/customer/src/other.test.ts',
+  ];
+  const content = {
+    'apps/customer/package.json': JSON.stringify({ name: '@intafaced/customer', scripts: { test: 'vitest', typecheck: 'tsc' } }),
+    'apps/customer/src/perps.ts': 'export const p = 1;',
+    'apps/customer/src/perps.test.ts': "import './perps';",
+    'apps/customer/src/other.ts': 'export const o = 1;',
+    'apps/customer/src/other.test.ts': "import './other';",
+  };
+  const graph = buildRepoImportGraph({ files, read: (f) => content[f] ?? '' });
+  const okPr = { ok: true, pr: { number: 77 }, runId: 1777, testsBase: 'b0' };
+  const readerFiles = { 'tooling/ci/desk-perf/desk-perf.mjs': ['apps/customer/src/perps.test.ts'] };
+  const nonVitestIgnored = new Set(['.github/workflows/look-pr.yml', 'tooling/ci/desk-perf/desk-perf.test.mjs']);
+
+  const disjointDesk = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h1',
+        parent: 'p0',
+        files: ['.github/workflows/look-pr.yml', 'tooling/ci/desk-perf/desk-perf.mjs', 'tooling/ci/desk-perf/desk-perf.test.mjs'],
+        prInfo: okPr,
+        movedFiles: ['apps/customer/src/other.ts'],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['.github/workflows/look-pr.yml', 'tooling/ci/desk-perf/desk-perf.mjs', 'tooling/ci/desk-perf/desk-perf.test.mjs'],
+    classification: { full: false, affected: true, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored,
+    readerFiles,
+  });
+  assert.equal(disjointDesk.testsMode, 'reuse');
+  assert.equal(disjointDesk.buildMode, 'targeted');
+  assert.deepEqual(disjointDesk.targetedBuildDirs, ['apps/customer']);
+
+  const collidingDesk = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h2',
+        parent: 'p0',
+        files: ['tooling/ci/desk-perf/desk-perf.mjs'],
+        prInfo: okPr,
+        movedFiles: ['apps/customer/src/perps.ts'],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/desk-perf/desk-perf.mjs'],
+    classification: { full: false, affected: true, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored,
+    readerFiles,
+  });
+  assert.equal(collidingDesk.testsMode, 'targeted');
+  assert.deepEqual(collidingDesk.targetedTests, ['apps/customer/src/perps.test.ts']);
+
+  const directDesk = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h3',
+        parent: 'p0',
+        files: ['.github/workflows/look-pr.yml', 'tooling/ci/desk-perf/desk-perf.mjs'],
+        prInfo: { ok: false, why: 'no PR run' },
+        movedFiles: null,
+        prBlobsVerified: false,
+      },
+    ],
+    diffFromBase: ['.github/workflows/look-pr.yml', 'tooling/ci/desk-perf/desk-perf.mjs'],
+    classification: { full: false, affected: true, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored,
+    readerFiles,
+  });
+  assert.equal(directDesk.testsMode, 'targeted');
+  assert.deepEqual(directDesk.targetedTests, ['apps/customer/src/perps.test.ts']);
+
+  const agentTooling = affectedToolingTests(['AGENTS.md', 'docs/agents/testing.md', '.claude/agents/explore.md'], ROOT);
+  assert.equal(agentTooling.mode, 'targeted');
+  assert.ok(agentTooling.files.includes('tooling/scripts/truth-check.test.mjs'), 'AGENTS.md still runs truth-check.test.mjs');
+  assert.ok(agentTooling.files.includes('tooling/scripts/agent-models.test.mjs'), '.claude/agents/* still runs agent-models.test.mjs');
+});

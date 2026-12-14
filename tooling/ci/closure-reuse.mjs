@@ -10,7 +10,7 @@ import { EXCUSE_STEP, JOB, mergedPull, testedIn } from './main-reuse.mjs';
 import { refusalDetail } from './refusal.mjs';
 import { runJobs } from './run-jobs.mjs';
 import { EVM_PACKAGES, JAVA_PACKAGES } from './test-shards.mjs';
-import { readersOf } from './tooling-reach.mjs';
+import { readerFilesOf, readersOf } from './tooling-reach.mjs';
 import {
   affectedPackagesForTask,
   affectedToolingTests,
@@ -94,6 +94,7 @@ export const isToolingScopeFile = (file) => {
     TOOLING_SCOPE_EXACT.has(f) ||
     f.startsWith('tooling/') ||
     f.startsWith('.github/') ||
+    f.startsWith('.claude/') ||
     f.startsWith('apps/customer/tests/real-app/') ||
     f.endsWith('/gates.mjs')
   );
@@ -131,6 +132,13 @@ export function nonVitestToolingSet(files, { edges, readers, tree } = {}) {
     }
   }
   return out;
+}
+
+export function narrowedReaderFiles(files, { readerFiles, tree } = {}) {
+  const list = [...new Set((files || []).map(posixPath).filter(Boolean))];
+  const narrow = narrowed(list, { tree });
+  if (!narrow.length) return {};
+  return readerFiles ?? readerFilesOf(narrow, tree);
 }
 
 const git = (cwd, ...args) =>
@@ -219,6 +227,7 @@ export function evaluateClosure({
   ws,
   crossReads,
   nonVitestIgnored = null,
+  readerFiles = null,
   toolingTarget = { mode: 'full', files: [] },
   maxTargetedTests = 120,
 }) {
@@ -330,6 +339,15 @@ export function evaluateClosure({
   }
   const allScopeFiles = [...diffFromBase, ...commits.flatMap((c) => [...(c.files ?? []), ...(c.movedFiles ?? [])])];
   const ignoreFiles = nonVitestIgnored ?? nonVitestToolingSet(allScopeFiles);
+  const mappedReaders = readerFiles ?? narrowedReaderFiles(allScopeFiles);
+  const readerDirsFor = (files) => [
+    ...new Set(
+      (files ?? [])
+        .flatMap((f) => mappedReaders[posixPath(f)] ?? [])
+        .map((rf) => packageDirOf(rf))
+        .filter(Boolean),
+    ),
+  ];
   const allPrsVerified =
     commits.length > 0 &&
     commits.length <= 15 &&
@@ -342,7 +360,7 @@ export function evaluateClosure({
       let fellBack = false;
 
       for (const c of commits) {
-        const rSelf = reachTests(graph, c.files, { crossReads, ignoreFiles });
+        const rSelf = reachTests(graph, c.files, { crossReads, ignoreFiles, readerFiles: mappedReaders });
         if (rSelf.fallback) {
           fellBack = true;
           break;
@@ -364,7 +382,7 @@ export function evaluateClosure({
           }
         }
         if (fellBack) break;
-        const rMoved = reachTests(graph, movedNonCfg, { crossReads, ignoreFiles });
+        const rMoved = reachTests(graph, movedNonCfg, { crossReads, ignoreFiles, readerFiles: mappedReaders });
         if (rMoved.fallback) {
           fellBack = true;
           break;
@@ -376,9 +394,11 @@ export function evaluateClosure({
         }
         const tsSelf = c.files.filter((f) => /\.(?:[cm]?tsx?|json|css)$/.test(f) && !/\.(?:test|spec|compare)\./.test(f));
         const tsMoved = c.movedFiles.filter((f) => /\.(?:[cm]?tsx?|json|css)$/.test(f) && !/\.(?:test|spec|compare)\./.test(f));
-        if (tsSelf.length && tsMoved.length) {
-          const pSelf = new Set(affectedPackagesForTask(tsSelf, { ws, task: 'typecheck', crossReads }).dirs);
-          const pMoved = affectedPackagesForTask(tsMoved, { ws, task: 'typecheck', crossReads }).dirs;
+        const extraSelf = readerDirsFor(c.files);
+        const extraMoved = readerDirsFor(c.movedFiles);
+        if ((tsSelf.length || extraSelf.length) && (tsMoved.length || extraMoved.length)) {
+          const pSelf = new Set(affectedPackagesForTask(tsSelf, { ws, task: 'typecheck', crossReads, extraDirs: extraSelf }).dirs);
+          const pMoved = affectedPackagesForTask(tsMoved, { ws, task: 'typecheck', crossReads, extraDirs: extraMoved }).dirs;
           for (const d of pMoved) if (pSelf.has(d)) overlapBuildPkgs.add(d);
         }
       }
@@ -423,7 +443,7 @@ export function evaluateClosure({
   }
   const direct = cls.full
     ? { fallback: true, reason: 'full-trigger without verified PR closure', tests: [] }
-    : reachTests(graph, diffFromBase, { crossReads, ignoreFiles });
+    : reachTests(graph, diffFromBase, { crossReads, ignoreFiles, readerFiles: mappedReaders });
   if (!direct.fallback && direct.tests.length > 0 && direct.tests.length <= maxTargetedTests) {
     const pwOnly = diffFromBase.every((f) => f.endsWith('.pw.mjs') || f.endsWith('.md'));
     return {

@@ -36,8 +36,7 @@ const api = {
       data: { userId: USER, sessions: [session(1, ago(0), true), session(2, ago(30)), session(3, ago(48))], nextCursor: null },
     }),
 };
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: USER, api }) }));
-
+import { TestSessionProvider } from '../session';
 import { Devices } from './Devices';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,7 +66,13 @@ const px = (body: string, property: string) => new RegExp(`(?:^|[;\\s])${propert
 describe('Your devices', () => {
   it('#13679: "Show more" lines its words up with the section text, its press area unchanged', async () => {
     root = createRoot(host);
-    act(() => root!.render(<Devices />));
+    act(() =>
+      root!.render(
+        <TestSessionProvider value={{ userId: USER, api }}>
+          <Devices />
+        </TestSessionProvider>,
+      ),
+    );
     await settleUntil(() => !!host.querySelector('button[aria-expanded]'));
     const more = host.querySelector<HTMLButtonElement>('button[aria-expanded]');
     expect(more?.textContent).toBe('Show more (2 idle for over a day)');
