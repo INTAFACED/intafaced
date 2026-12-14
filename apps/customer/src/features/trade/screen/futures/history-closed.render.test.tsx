@@ -1,20 +1,13 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { VenueFill, VenueMarket, VenueUp } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import { Blotter } from './VenueBlotter';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    useVenueApi: () => ({ settlements: () => Promise.resolve({ ok: true, data: { asOf: '2026-12-01T00:00:00.000Z', value: [] } }) }),
-  };
-});
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const market = { symbol: 'ETH-PERP', tickSize: '0.1', lotSize: '0.001', baseAsset: 'ETH' } as VenueMarket;
@@ -66,18 +59,20 @@ async function openHistory(fills: VenueFill[], desk: { onTrade: () => void }) {
   };
   await act(async () =>
     root.render(
-      <Blotter
-        status={status}
-        market={market}
-        perps={[market]}
-        owner={OWNER}
-        account={account}
-        run={() => Promise.resolve({ kind: 'rejected' })}
-        onBreakeven={() => {}}
-        breakevenBusy={false}
-        breakevenNote={() => null}
-        desk={desk}
-      />,
+      <TestVenueProvider api={{ settlements: () => Promise.resolve({ ok: true, data: { asOf: '2026-12-01T00:00:00.000Z', value: [] } }) }}>
+        <Blotter
+          status={status}
+          market={market}
+          perps={[market]}
+          owner={OWNER}
+          account={account}
+          run={() => Promise.resolve({ kind: 'rejected' })}
+          onBreakeven={() => {}}
+          breakevenBusy={false}
+          breakevenNote={() => null}
+          desk={desk}
+        />
+      </TestVenueProvider>,
     ),
   );
   const history = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'History')!;

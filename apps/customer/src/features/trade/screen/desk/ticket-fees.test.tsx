@@ -37,22 +37,11 @@ const venue = new Proxy({} as Record<string, unknown>, {
   get: (_, name) => (name === 'publicFees' ? publicFees : typeof name === 'string' && name !== 'then' ? refused : undefined),
 });
 
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return { ...real, useOwner: () => null, useVenueApi: () => venue };
-});
-vi.mock('../../venue/venue-words', async (original) => {
-  const real = await original<typeof import('../../venue/venue-words')>();
-  return { ...real, useVenueApi: () => venue };
-});
-vi.mock('../../../protocol', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return { ...real, useWallet: () => ({ status: 'disconnected', address: null, guard: null }) };
-});
 vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 
 import { venueStatusSchema, type VenueMarket, type VenueUp } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 import { VenueSideForm } from './VenueSideForm';
 import { useTicketRates } from './use-ticket-rates';
 import { TestSessionProvider } from '../../../session';
@@ -154,9 +143,11 @@ async function ticket() {
   const mounted = root;
   await act(async () =>
     mounted.render(
-      <TestSessionProvider value={{ userId: 'u-fees', api: { rest: refused, call: refused } }}>
-        <BuyTicket status={status} />
-      </TestSessionProvider>,
+      <TestVenueProvider owner={null} api={venue} wallet={{ status: 'disconnected', address: null, guard: null }}>
+        <TestSessionProvider value={{ userId: 'u-fees', api: { rest: refused, call: refused } }}>
+          <BuyTicket status={status} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   return () => document.querySelector('[data-testid="dk-form"]')?.textContent ?? '';

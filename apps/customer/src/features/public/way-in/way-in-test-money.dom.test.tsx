@@ -64,7 +64,7 @@ afterEach(() => {
   gift.answer = { ok: true, data: { gift: null } };
 });
 
-describe('You’re in: the 25 TEST USDC track reads each stage', () => {
+describe('You’re in: the 25 USDC track reads each stage', () => {
   // Catches: the drawn Sent / Confirming / In bar missing from You're in, or claiming the money landed before the venue
   // lists it; the journeys read the heading, not the bar.
   it('keeps the first stage in progress until anything is read, then marks all three done once the venue lists it', async () => {
@@ -72,6 +72,7 @@ describe('You’re in: the 25 TEST USDC track reads each stage', () => {
     expect(asked).toEqual([ADDRESS]);
     expect(records).toEqual(['protocol.testGift.status']);
     expect(waiting.text).toContain('25 USDC is on its way to your trading account');
+    expect(waiting.text).not.toMatch(/\btest\b/i);
     expect(waiting.stages).toEqual([
       { label: 'Sent', state: 'app-track--now', current: 'step' },
       { label: 'Confirming', state: 'next', current: null },
@@ -84,6 +85,7 @@ describe('You’re in: the 25 TEST USDC track reads each stage', () => {
     ];
     const landed = await shown();
     expect(landed.text).toContain('25 USDC is in your trading account');
+    expect(landed.text).not.toMatch(/\btest\b/i);
     expect(landed.stages.map((stage) => stage.state)).toEqual(['app-track--done', 'app-track--done', 'app-track--done']);
     expect(landed.stages.some((stage) => stage.current)).toBe(false);
   });

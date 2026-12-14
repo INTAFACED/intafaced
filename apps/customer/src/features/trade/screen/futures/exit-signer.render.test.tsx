@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeskSigningContext } from '../../venue/VenueKit';
 import type { SessionSigning } from '../../venue/session-signer';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 import { useExitSigner, useSignPrepared } from './VenueProtect';
 
 // External: On a venue whose trades only a session key signs (Hyperliquid: its orders name chain 1337, which a wallet
@@ -13,18 +14,6 @@ import { useExitSigner, useSignPrepared } from './VenueProtect';
 const submit = vi.fn();
 const walletSign = vi.fn();
 const walletState: { address?: string; guard?: { ok: boolean } } = {};
-vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useConnectWallet: () => async () => ({ ok: true }),
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return { ...real, useVenueApi: () => ({ submit }) };
-});
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return { ...real, useWallet: () => ({ sign: walletSign, ...walletState }) };
-});
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 
@@ -74,9 +63,11 @@ function render(signing: SessionSigning | null): Hooks {
   }
   act(() =>
     root.render(
-      <DeskSigningContext.Provider value={signing}>
-        <Probe />
-      </DeskSigningContext.Provider>,
+      <TestVenueProvider api={{ submit }} wallet={{ sign: walletSign, ...walletState }}>
+        <DeskSigningContext.Provider value={signing}>
+          <Probe />
+        </DeskSigningContext.Provider>
+      </TestVenueProvider>,
     ),
   );
   return out;

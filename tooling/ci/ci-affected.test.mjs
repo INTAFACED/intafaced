@@ -5,6 +5,7 @@ import {
   affectedFilters,
   buildFilters,
   buildsCustomer,
+  customerBuildFiles,
   builtPackages,
   classify,
   evmShards,
@@ -381,6 +382,22 @@ test('tested packages: what turbo says a filter tests', () => {
   assert(buildsCustomer({ full: false, affected: true }, null) === true, 'turbo failure falls back to building customer');
   assert(buildsCustomer({ full: false, affected: true }, ['@intafaced/customer']) === true, 'customer in build set');
   assert(buildsCustomer({ full: false, affected: true }, ['@intafaced/svc-trade']) === false, 'non-customer build skips phone-cold');
+  assert(
+    same(
+      customerBuildFiles([
+        'apps/customer/src/features/more/agent-allowance-left.dom.test.tsx',
+        'apps/customer/src/features/trade/screen/perps/desk-idle.render.test.tsx',
+        'apps/customer/tests/real-app/J-cex-spot-01.pw.mjs',
+        'apps/customer/vitest.render.config.ts',
+        'apps/customer/look-baselines/home.png',
+        'packages/ui/src/lit/lit.test.ts',
+        'apps/customer/src/features/session/session.testkit.tsx',
+        'apps/customer/src/features/home/screen/Home.tsx',
+      ]),
+      ['apps/customer/src/features/session/session.testkit.tsx', 'apps/customer/src/features/home/screen/Home.tsx'],
+    ),
+    'customerBuildFiles excludes non-runtime test and baseline files while keeping runtime code and re-exported testkits',
+  );
 });
 
 test('reachesRust: every file outside crates/ that the crates read with include_str! runs the Rust job', () => {

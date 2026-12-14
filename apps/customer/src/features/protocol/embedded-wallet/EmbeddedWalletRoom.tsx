@@ -83,7 +83,6 @@ export function EmbeddedWalletRoom() {
                       <dd data-embedded-wallet-id>{wallet.providerWalletId}</dd>
                     </div>
                   </dl>
-                  {wallet.test ? <p>{t('testWallet')}</p> : null}
                   <p data-embedded-record>{t('recordNote', { provider: name })}</p>
                   <section aria-label={t('venueTitle')}>
                     <h2>{t('venueTitle')}</h2>

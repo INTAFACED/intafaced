@@ -84,7 +84,6 @@ const en = {
   passedAt: 'Passed, {time}',
   signedInHere: 'Signed in on this device',
   fundsComing: '25 USDC is on its way to your trading account',
-  fundsNote: 'Starter funds on the venue’s beta network.',
   arrived: 'Arrived',
   fundsIn: '25 USDC is in your trading account',
   giftSent: 'Sent',
