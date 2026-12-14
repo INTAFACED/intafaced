@@ -1,16 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-
-vi.mock('../features/session/session', async (original) => {
-  const real = await original<typeof import('../features/session/session')>();
-  const api = { query: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
-  return { ...real, useSession: () => ({ session: null, restoring: false, api }) as never, useApi: () => api as never };
-});
-
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { TestSessionProvider } from '../features/session';
 import { barSlot } from '../shared/bar-slots';
 import { TopBar } from './TopBar';
+
+const api = { query: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,14 +18,14 @@ beforeEach(() => {
   root = createRoot(host);
   act(() =>
     root.render(
-      <>
+      <TestSessionProvider value={{ session: null, restoring: false, api }}>
         <TopBar path="/trade/futures" onSignOut={() => undefined} />
         <header>
           <span ref={barSlot.links} />
           <span ref={barSlot.notices} />
           <span ref={barSlot.account} />
         </header>
-      </>,
+      </TestSessionProvider>,
     ),
   );
 });

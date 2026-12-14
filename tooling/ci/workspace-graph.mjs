@@ -285,7 +285,7 @@ export function buildRepoImportGraph({ files, read }) {
   return { importers, readers, pkgTests };
 }
 
-export function reachTests(graph, changedFiles, { crossReads = [], ignoreFiles = null } = {}) {
+export function reachTests(graph, changedFiles, { crossReads = [], ignoreFiles = null, readerFiles = null } = {}) {
   const list = (changedFiles || []).map(posixPath).filter(Boolean);
   const vitestChanged = list.filter((f) => !isNonVitestFile(f) && !(ignoreFiles && ignoreFiles.has(f)));
   if (!vitestChanged.length) return { fallback: false, tests: [], packages: [] };
@@ -293,13 +293,13 @@ export function reachTests(graph, changedFiles, { crossReads = [], ignoreFiles =
   const seen = new Set();
   const touchedPkgs = new Set();
 
-  for (const f of vitestChanged) {
+  const seedProduct = (f) => {
     if (PACKAGE_CONFIG_RE.test(f) || SETUP_FILE_RE.test(f)) {
-      return { fallback: true, reason: `config/setup file changed: ${f}`, tests: [], packages: [] };
+      return `config/setup file changed: ${f}`;
     }
     const pkg = packageDirOf(f);
     if (!pkg || pkg.startsWith('tooling/')) {
-      return { fallback: true, reason: `non-product file in Vitest scope: ${f}`, tests: [], packages: [] };
+      return `non-product file in Vitest scope: ${f}`;
     }
     touchedPkgs.add(pkg);
     seen.add(f);
@@ -311,6 +311,20 @@ export function reachTests(graph, changedFiles, { crossReads = [], ignoreFiles =
         if (f.startsWith(`${r.scopeDir}/`)) seen.add(r.file);
       }
     }
+    return null;
+  };
+
+  for (const f of vitestChanged) {
+    const mapped = readerFiles?.[f];
+    if (Array.isArray(mapped) && mapped.length > 0) {
+      for (const rf of mapped) {
+        const err = seedProduct(rf);
+        if (err) return { fallback: true, reason: err, tests: [], packages: [] };
+      }
+      continue;
+    }
+    const err = seedProduct(f);
+    if (err) return { fallback: true, reason: err, tests: [], packages: [] };
   }
   for (const edge of crossReads) {
     if (!edgeMatchesFiles(edge, vitestChanged)) continue;
@@ -362,6 +376,7 @@ export function affectedToolingTests(changedFiles, root = ROOT) {
     (f) =>
       f.startsWith('tooling/') ||
       f.startsWith('.github/') ||
+      f.startsWith('.claude/') ||
       f === 'AGENTS.md' ||
       f === 'CLAUDE.md' ||
       f === 'docs/roadmap/journeys.json' ||
@@ -415,6 +430,19 @@ export function affectedToolingTests(changedFiles, root = ROOT) {
     }
     for (const changed of toolingChanges) {
       if (isGatesEntry(f)) continue;
+      if (changed.endsWith('.md')) {
+        if (f === 'tooling/ci/closure-reuse.mjs' || f === 'tooling/ci/workspace-graph.mjs') continue;
+        const parentDir = posix.dirname(changed);
+        if (allTestsSet.has(f)) {
+          if (txt.includes(changed) || (parentDir.includes('/') && txt.includes(parentDir))) addEdge(changed, f);
+        } else if (
+          /\breadFileSync\b|\bread\s*\(/.test(txt) &&
+          (txt.includes(`'${changed}'`) || txt.includes(`"${changed}"`) || txt.includes(`\`${changed}\``))
+        ) {
+          addEdge(changed, f);
+        }
+        continue;
+      }
       if (posix.dirname(changed) === dir && txt.includes(posix.basename(changed))) addEdge(changed, f);
       else if (txt.includes(changed)) addEdge(changed, f);
     }

@@ -8,11 +8,11 @@ import { makeRecoveryKey, RECOVERY_KEY_PREFIX } from './recovery-keys';
 const USER = '12345678-1234-4234-8234-123456789abc';
 const KEY = '0b6f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
 const FP = 'ab'.repeat(32);
-const world = vi.hoisted(() => ({
+const world = {
   list: null as unknown,
   mutate: [] as unknown[],
   asked: [] as Array<{ kind: string; procedure: string; input: unknown }>,
-}));
+};
 const api = {
   query: (_service: string, procedure: string, input: unknown) => {
     world.asked.push({ kind: 'query', procedure, input });
@@ -25,8 +25,7 @@ const api = {
     return Promise.resolve(world.mutate.shift());
   },
 };
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: USER, api }) }));
-
+import { TestSessionProvider } from '../session';
 import { RecoveryKeys } from './RecoveryKeys';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,7 +59,13 @@ async function show(list: unknown) {
   world.list = { ok: true, data: list };
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<RecoveryKeys />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: USER, api }}>
+        <RecoveryKeys />
+      </TestSessionProvider>,
+    ),
+  );
   await settle();
 }
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text);

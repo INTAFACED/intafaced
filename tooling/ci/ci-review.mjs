@@ -1442,6 +1442,7 @@ export async function writeReviewInputs(
   dir,
   {
     diff,
+    fullDiff = diff,
     base,
     head,
     pr,
@@ -1457,9 +1458,9 @@ export async function writeReviewInputs(
   },
 ) {
   mkdirSync(dir, { recursive: true });
-  let reviewBrief = composeBrief(briefText, diff);
-  const cited = citedOwnerItems(diff);
-  const citedRowIds = citedRows(diff);
+  let reviewBrief = composeBrief(briefText, fullDiff);
+  const cited = citedOwnerItems(fullDiff);
+  const citedRowIds = citedRows(fullDiff);
   if ((cited.length > 0 || citedRowIds.length > 0) && !revertOf) {
     if (!loadOwner) {
       const what = [cited.length ? `OWNER items ${cited.join(', ')}` : '', citedRowIds.length ? `rows ${citedRowIds.join(', ')}` : ''];
@@ -1469,7 +1470,7 @@ export async function writeReviewInputs(
     const items = ownerItems(text, cited);
     const rows = new Map(citedRowIds.map((r) => [r, readRows.get(r) ?? null]));
     reviewBrief = `${reviewBrief.trim()}\n\n${ownerRecordSection({ items, ref, rows })}`;
-    const open = shingles([diff]);
+    const open = shingles([fullDiff]);
     const own = [...shingles([...items.values(), ...rows.values()].filter((t) => t !== null))].filter((x) => !open.has(x));
     writeFileSync(join(dir, OWNER_SHINGLES), JSON.stringify(own));
   }
@@ -1683,6 +1684,7 @@ async function cmdDiff(dir) {
       diff: summarizeDeleted(foldRepeatedRecordings(summarizeGenerated(narrowed?.diff ?? diff, { readBlob })), (p) =>
         readFileSync(join(process.env.GITHUB_WORKSPACE ?? '.', p), 'utf8'),
       ),
+      fullDiff: diff,
       base: pull.base,
       head: pull.head,
       pr: pull.number,

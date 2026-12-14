@@ -9,15 +9,15 @@ export const BOOK_ROW = 'perps-book-row';
 
 const TRIALS = 5;
 const RATIO = 1.5;
-const FLOORS = { firstDataMs: 1000, longTaskMs: 250, frameP95Ms: 2 * (1000 / 60) };
-const BUSY_MS = 10_000;
-const WARM_MS = 2_000;
+const FLOORS = { firstDataMs: 1000, longTaskMs: 150, frameP95Ms: 2 * (1000 / 60) };
+const BUSY_MS = 6_000;
+const WARM_MS = 1_000;
 const SPEED = 20;
 const PLANT_MS = 100;
 const VIEWPORT = { width: 1440, height: 900 };
 const METRICS = [
   ['firstDataMs', 'first data (ms)'],
-  ['longTaskMs', 'long tasks under the busy feed (ms over 10 s)'],
+  ['longTaskMs', 'long tasks under the busy feed (ms over 6 s)'],
   ['frameP95Ms', '95th-percentile frame under the busy feed (ms)'],
 ];
 
