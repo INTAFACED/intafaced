@@ -273,7 +273,7 @@ export interface ProtocolRouterDeps {
   addressBook?: Omit<AddressBookDeps, 'chainId'>;
   addressRisk?: Omit<AddressRiskDeps, 'chainId'>;
   compliance?: Omit<ComplianceDeps, 'chainId' | 'now' | 'trustDesk'> & { trustDesk?: ComplianceDeps['trustDesk'] };
-  venueWallet?: Omit<VenueConnectionDeps, 'chainId'>;
+  venueWallet?: Omit<VenueConnectionDeps, 'chainId'> & { chainId?: VenueConnectionDeps['chainId'] };
   embeddedWallet?: EmbeddedWalletRouterDeps;
   testGifts?: TestGiftStore;
   pqAccount?: () => PqAccountSetting | null;
@@ -380,13 +380,13 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
   };
 
   const venueWalletDeps: VenueConnectionDeps = {
-    chainId: () => chain.config.chainId,
     ...(deps.venueWallet ?? {
       store: unwiredVenueConnectionStore,
       session: () => null,
       ttlSeconds: () => null,
       sanctions: () => null,
     }),
+    chainId: deps.venueWallet?.chainId ?? (() => chain.config.chainId),
   };
 
   const embeddedWalletDeps = deps.embeddedWallet;
