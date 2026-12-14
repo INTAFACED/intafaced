@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { median, percentile, runPairs, verdict } from './desk-perf.mjs';
+import { median, percentile, runPairs, sameBuild, verdict } from './desk-perf.mjs';
 import { BUSY_PATHS, TRADES_PER_READ, busyAnswer, nudge, scale } from './busy-feed.mjs';
 
 const book = {
@@ -135,4 +138,30 @@ test('runPairs overlaps base and head within each pair and keeps pairs sequentia
     runs.after.map((r) => r.i),
     [0, 1, 2],
   );
+});
+
+// Catches: sameBuild falsely skipping a changed build (e.g. a 1-byte content edit under the same filename or an added asset)
+// or failing to skip byte-identical Customer builds without launching Chromium.
+test('sameBuild detects byte-identical builds and catches content or file-list changes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'desk-perf-same-'));
+  const a = join(root, 'a');
+  const b = join(root, 'b');
+  try {
+    mkdirSync(join(a, 'assets'), { recursive: true });
+    mkdirSync(join(b, 'assets'), { recursive: true });
+    writeFileSync(join(a, 'index.html'), '<html>same</html>');
+    writeFileSync(join(b, 'index.html'), '<html>same</html>');
+    writeFileSync(join(a, 'assets', 'app.js'), 'console.log(1);');
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(1);');
+    assert.deepEqual(sameBuild(a, b), { same: true, count: 2 });
+
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(2);');
+    assert.equal(sameBuild(a, b).same, false, 'same filename with different byte fails');
+
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(1);');
+    writeFileSync(join(b, 'assets', 'extra.js'), 'export {};');
+    assert.equal(sameBuild(a, b).same, false, 'extra file fails');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

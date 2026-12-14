@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres';
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { describe, expect, it, beforeEach, vi, afterEach } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import { INTERACTIVE_ONLY_SCOPES, SESSION_SCOPES, assertKeyScopesAllowed, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -18,6 +18,15 @@ import type { DepositRecord, UserMoneyService, WithdrawalRecord } from './user-m
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { PublicCheckoutUnavailable } from './rails/posture.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function firstAttempt<E extends Error>(err: E): E {
   stampPostAttempts(err, 1);
@@ -1381,7 +1390,7 @@ describe('deposit.credit is operator-credentialed, never user-facing', () => {
 describe('leftover treasury mutates consume identity approval', () => {
   it('resolveReview refuses missing approval ids and does not write', async () => {
     const merchant = await caller(['pay:write']);
-    const id = `rev-dual-${Date.now()}`;
+    const id = `rev-dual-${TEST_NOW_MS}`;
     await merchant.fraud.enqueueReview({
       id,
       merchantId: MERCHANT,
@@ -1402,8 +1411,8 @@ describe('leftover treasury mutates consume identity approval', () => {
 
   it('resolveReview allow/decline with MFA plus a consumed approval', async () => {
     const merchant = await caller(['pay:write']);
-    const allowId = `rev-allow-${Date.now()}`;
-    const declineId = `rev-decline-${Date.now()}`;
+    const allowId = `rev-allow-${TEST_NOW_MS}`;
+    const declineId = `rev-decline-${TEST_NOW_MS}`;
     for (const id of [allowId, declineId]) {
       await merchant.fraud.enqueueReview({
         id,
@@ -1437,7 +1446,7 @@ describe('leftover treasury mutates consume identity approval', () => {
       throw firstAttempt(new InsufficientFundsError('acct', 'USDT', '40.5', '0'));
     };
     const api = await caller(['admin:treasury']);
-    const disputeId = `dsp-uncovered-${Date.now()}`;
+    const disputeId = `dsp-uncovered-${TEST_NOW_MS}`;
     const input = {
       disputeId,
       paymentId: PAYMENT,
@@ -1466,7 +1475,7 @@ describe('leftover treasury mutates consume identity approval', () => {
       throw refusal;
     };
     const api = await caller(['admin:treasury']);
-    const disputeId = `dsp-retried-${Date.now()}`;
+    const disputeId = `dsp-retried-${TEST_NOW_MS}`;
     const err = await api.fraud
       .openDispute({
         disputeId,
@@ -1485,7 +1494,7 @@ describe('leftover treasury mutates consume identity approval', () => {
   });
   it('openDispute and contestDispute refuse missing approval ids without mutating', async () => {
     const api = await caller(['admin:treasury']);
-    const disputeId = `dsp-dual-${Date.now()}`;
+    const disputeId = `dsp-dual-${TEST_NOW_MS}`;
     await expect(
       api.fraud.openDispute({
         disputeId,
@@ -1527,7 +1536,7 @@ describe('leftover treasury mutates consume identity approval', () => {
 
   it('listOpenReviews names who claimed a claimed review and when (#11917)', async () => {
     const merchant = await caller(['pay:write']);
-    const id = `rev-claimant-${Date.now()}`;
+    const id = `rev-claimant-${TEST_NOW_MS}`;
     await merchant.fraud.enqueueReview({
       id,
       merchantId: MERCHANT,
@@ -1548,7 +1557,7 @@ describe('leftover treasury mutates consume identity approval', () => {
 
   it('refuses list, claim, and decide to a caller who is not an operator', async () => {
     const merchant = await caller(['pay:write']);
-    const id = `rev-op-${Date.now()}`;
+    const id = `rev-op-${TEST_NOW_MS}`;
     await merchant.fraud.enqueueReview({
       id,
       merchantId: MERCHANT,
@@ -2002,7 +2011,7 @@ describe('fraud doors are fenced to the merchant on the case', () => {
   });
 
   it('enqueueReview refuses another merchant before the queue is written', async () => {
-    const id = `rev-fence-${Date.now()}`;
+    const id = `rev-fence-${TEST_NOW_MS}`;
     const other = await caller(['pay:write'], { userId: stranger });
     await expect(
       other.fraud.enqueueReview({

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex, type TypedDataDefinition } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -16,6 +16,15 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const a = parseAmount;
 const f = formatAmount;
 const USER = '11111111-1111-4111-8111-11111111c508';
@@ -26,7 +35,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade spot conditionals')));
 const owner = wallet.address.toLowerCase();
@@ -75,7 +84,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   let SYM = '';
   let BASE = '';
   const engine = () =>
-    new VenueSpotConditionals({ door, store, keySeed: SEED, liveTier: async () => 'basic', freeze, now: () => new Date() });
+    new VenueSpotConditionals({ door, store, keySeed: SEED, liveTier: async () => 'basic', freeze, now: () => new Date(TEST_NOW_MS) });
 
   const account = (who = owner): UserVenueAccount => ({ venueId, owner: who, subAccount: null });
   const balance = async (asset: string, who = owner) =>
@@ -153,7 +162,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       slippageCapBps: 500,
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
-      now: () => new Date(Date.now() + doorAhead),
+      now: () => new Date(TEST_NOW_MS + doorAhead),
     } as never);
     doorAhead = 0;
     freeze = new MemoryFreezeRead();
@@ -244,7 +253,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     if (made.restsOn !== 'engine') throw new Error('expected the engine');
     const row = store.rows.get(made.conditional.id)!;
     await printAt('94.5');
-    expect(await store.move(row.id, 'armed', 'firing', new Date())).toBe(true);
+    expect(await store.move(row.id, 'armed', 'firing', new Date(TEST_NOW_MS))).toBe(true);
     const other = engine();
     await Promise.all([s.tick(), other.tick()]);
     await s.tick();
@@ -302,7 +311,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
         approverId: 'TEST fixture approval',
         executorId: 'TEST fixture',
         reason: 'TEST fixture routing stop',
-        recordedAt: new Date(),
+        recordedAt: new Date(TEST_NOW_MS),
       }),
     ).toBe('written');
   }
@@ -635,7 +644,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       keySeed: SEED,
       liveTier: async () => 'basic',
       freeze,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     expect((await held.create(person, req({ kind: 'stop_market', triggerPrice: '95', signer }), REGION)).restsOn).toBe('venue');
     expect(asked).toEqual([{ signer }]);
@@ -652,11 +661,11 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   });
 
   describe('good-till-date (J-cex-spot-03 #7)', () => {
-    let clock = Date.now();
+    let clock = TEST_NOW_MS;
     const timed = () =>
       new VenueSpotConditionals({ door, store, keySeed: SEED, liveTier: async () => 'basic', freeze, now: () => new Date(clock) });
     beforeEach(() => {
-      clock = Date.now();
+      clock = TEST_NOW_MS;
     });
 
     it('needs an expiry in the future: a missing or past one is refused in words, and nothing is stored or prepared', async () => {
@@ -1040,11 +1049,11 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
         expect(await closeOf(rowId)).toBeNull();
         expect(store.rows.get(rowId)!.status).toBe('cancelling');
         const expiresAtMs = (await actions.find(USER, closeKey))!.prepared.expiresAtMs!;
-        expect(expiresAtMs).toBeGreaterThan(Date.now());
-        doorAhead = expiresAtMs - Date.now();
+        expect(expiresAtMs).toBeGreaterThan(TEST_NOW_MS);
+        doorAhead = expiresAtMs - TEST_NOW_MS;
         await s.tick();
         expect(store.rows.get(rowId)!.status).toBe('cancelling');
-        doorAhead = expiresAtMs + 11 * 60 * 1000 - Date.now();
+        doorAhead = expiresAtMs + 11 * 60 * 1000 - TEST_NOW_MS;
         await s.tick();
         expect(store.rows.get(rowId)!.status).toBe('cancelled');
         expect(await door.orderByKey(person, closeKey)).toMatchObject({ state: 'refused', refusal: { code: 'nonce_rejected' } });

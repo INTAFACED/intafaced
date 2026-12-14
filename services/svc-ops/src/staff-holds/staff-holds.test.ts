@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import {
   createEdgeContext,
@@ -27,6 +27,15 @@ import { createOpsRouter } from '../router.js';
 import { StaffHoldDesk, type StaffHoldLedger, type StaffHoldSettings } from './desk.js';
 import { MemoryStaffHoldStore, type StaffHoldStore } from './store.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const SECRET = 'a-ops-mount-test-edge-secret-long-enough';
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
 const APPROVER = '44444444-4444-4444-8444-444444444444';
@@ -42,7 +51,7 @@ async function signed(scopes: string[]) {
     scopes,
     tier: 'none',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal);
   return edgeContext({
     headers: {

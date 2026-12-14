@@ -842,8 +842,6 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          filter: blob:none
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -931,8 +929,6 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          filter: blob:none
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -1198,7 +1194,7 @@ jobs:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
       LOCAL_STACK_CUSTODY_LAYER: 'off'
-      LOCAL_STACK_PROFILE: launch-desk
+      LOCAL_STACK_PROFILE: phone-desk
       LOCAL_STACK_USER_VENUE: 'on'
       LOCAL_STACK_TEST_MARKETS: 'off'
       LOCAL_STACK_VALUATION_PRICES: test
@@ -1231,7 +1227,8 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --quiet --depth=1 origin "${{ github.event.repository.default_branch }}"
-          git worktree add --detach -q "$RUNNER_TEMP/main" FETCH_HEAD
+          mkdir -p "$RUNNER_TEMP/main"
+          git archive FETCH_HEAD tooling/ci tooling/bench tooling/uiproof | tar -x -C "$RUNNER_TEMP/main"
           if [[ "$PR_HEAD_REF" == revert/auto-* ]]; then git fetch --no-tags --quiet origin "$PR_HEAD_SHA"; fi
           pnpm install --frozen-lockfile
       # The Rust services' release binaries, from the cache Real-app journeys keeps (its key and path, so main's entry is
@@ -1256,13 +1253,16 @@ jobs:
       - name: Start the pull request's stack (TEST funds only)
         run: |
           set -euo pipefail
-          node tooling/scripts/local-test-stack.mjs start --no-admin
-          node tooling/scripts/local-test-gates.mjs apply
+          pnpm --filter @intafaced/customer^... --filter @intafaced/svc-edge... --filter @intafaced/svc-identity... --filter @intafaced/svc-trade... --filter @intafaced/svc-ws... build
+          VITE_TEAM_URL="https://127.0.0.1:3101" pnpm --filter @intafaced/customer exec vite build
+          rm -rf "$RUNNER_TEMP/customer-dist"
+          mv apps/customer/dist "$RUNNER_TEMP/customer-dist"
+          LOCAL_STACK_CUSTOMER_DIST="$RUNNER_TEMP/customer-dist" LOCAL_STACK_BACKEND_PREBUILT=1 node tooling/scripts/local-test-stack.mjs start --no-admin
       - name: Phone desk cold ceiling (rules from main)
         run: |
           guard=tooling/ci/phone-cold.mjs
           if [ -f "$RUNNER_TEMP/main/$guard" ]; then
-            (cd "$RUNNER_TEMP/main" && node "$RUNNER_TEMP/main/$guard" --app "$GITHUB_WORKSPACE" --ceilings "$RUNNER_TEMP/main/tooling/ci/ceilings.json")
+            node "$RUNNER_TEMP/main/$guard" --app "$GITHUB_WORKSPACE" --ceilings "$RUNNER_TEMP/main/tooling/ci/ceilings.json"
           else
             echo "main has no $guard yet: the pull request's own bench judges"
             node "$GITHUB_WORKSPACE/$guard" --app "$GITHUB_WORKSPACE" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
@@ -2066,6 +2066,11 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
       - name: Start the seal
         env:
           API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)

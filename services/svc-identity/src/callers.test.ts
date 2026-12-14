@@ -1,7 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import { procedureCallers, type CallerRule, type Context } from '@intafaced/contracts';
 import { bootIdentity } from './boot.testkit.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const stub: unknown = new Proxy(function stub() {}, {
   get: (_t, key) => (key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : stub),
@@ -123,7 +132,7 @@ const session = {
   scopes: [...SESSION_SCOPES],
   tier: 'full',
   mfa: true,
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date(TEST_NOW_MS + 60_000),
 } as Principal;
 const key = { ...session, kid: 'key-1' } as Principal;
 const subAccount = { ...session, sub_account: '33333333-3333-4333-8333-333333333333' } as Principal;

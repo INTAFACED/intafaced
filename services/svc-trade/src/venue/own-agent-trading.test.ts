@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import Fastify from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -29,6 +29,15 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111f1';
 const AGENT = '22222222-2222-4222-8222-2222222222f2';
@@ -39,7 +48,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade own agent trading')));
@@ -153,12 +162,12 @@ describe("a person's own agent trading their venue sub-account under an allowanc
       slippageCapBps: null,
       closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     store = new InMemoryAllowanceStore();
     if (p) policy = p;
     freeze = new MemoryFreezeRead();
-    trading = new OwnAgentTrading({ door, store, policy: p, values: VALUES, freeze, now: () => new Date() });
+    trading = new OwnAgentTrading({ door, store, policy: p, values: VALUES, freeze, now: () => new Date(TEST_NOW_MS) });
   }
 
   let runs = 0;
@@ -225,7 +234,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
   });
 
   it('#4: TEST 20 for a week asks the wallet to sign the agent permission on sub-account A only; signed, it lists 20 left and its end', async () => {
-    const before = Date.now();
+    const before = TEST_NOW_MS;
     const v = await grant(uuid('a11'));
     expect(v.status).toBe('signing');
     expect(v.next).toMatchObject({ step: 'approve_agent', actionKey: allowanceApproveKey(v.allowanceId), signed: false });
@@ -235,7 +244,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     const signed = await trading.submit(person, AGENT, v.allowanceId, v.next!.actionKey, await sign(v.next!.prepared));
     expect(signed).toMatchObject({ status: 'active', amount: a('20'), left: a('20'), asset: 'USDC', permissionOnVenue: true, next: null });
     expect(signed.endsAt.getTime() - before).toBeGreaterThanOrEqual(7 * 86_400_000 - 5_000);
-    expect(signed.endsAt.getTime() - Date.now()).toBeLessThanOrEqual(7 * 86_400_000);
+    expect(signed.endsAt.getTime() - TEST_NOW_MS).toBeLessThanOrEqual(7 * 86_400_000);
     expect((await sim.agents(subA)).value.map((x) => x.address.toLowerCase())).toContain(v.agentAddress);
     expect((await sim.agents(subB)).value.map((x) => x.address.toLowerCase())).not.toContain(v.agentAddress);
     expect((await sim.agents(main())).value.map((x) => x.address.toLowerCase())).not.toContain(v.agentAddress);
@@ -381,11 +390,11 @@ describe("a person's own agent trading their venue sub-account under an allowanc
       price: p.price,
       amount: p.notional,
       state: 'admitted' as const,
-      createdAt: new Date(),
+      createdAt: new Date(TEST_NOW_MS),
     };
-    expect((await store.admit(d, new Date())).admitted).toBe(true);
+    expect((await store.admit(d, new Date(TEST_NOW_MS))).admitted).toBe(true);
     await store.refuse(USER, orderId);
-    expect(await store.admit(d, new Date())).toMatchObject({ admitted: false, refusal: 'draw_refused' });
+    expect(await store.admit(d, new Date(TEST_NOW_MS))).toMatchObject({ admitted: false, refusal: 'draw_refused' });
     expect((await refusedAs(trading.place(person, AGENT, buy(orderId)))).code).toBe('agents.order_refused');
     expect(await agentKeys()).toEqual([]);
     expect((await sim.openOrders(subA)).value).toEqual([]);
@@ -459,7 +468,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
       status: 'signing',
       agentAddress: '0x00000000000000000000000000000000000000c1',
     });
-    await store.activate(OTHER, theirId, new Date());
+    await store.activate(OTHER, theirId, new Date(TEST_NOW_MS));
 
     freeze.frozenUsers.add(USER);
     expect(await trading.applySelfFreeze(USER)).toEqual({ allowances: 2 });

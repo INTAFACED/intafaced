@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, useState as useStateHook } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../../../shared/api';
 import type { VenueMarket } from '../../venue-api';
 import { savePreferences } from '../../../../shared/preferences';
@@ -10,6 +10,15 @@ import type { PriceAlert } from '../../../notifications';
 import { DeskAlerts, preloadAlertsPanel, type AlertDialogState } from './DeskAlerts';
 import { stepPrice } from './price-step';
 import { TestSessionProvider } from '../../../session';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 await preloadAlertsPanel();
 
@@ -539,7 +548,7 @@ describe('the perp desk alerts panel', () => {
   });
 
   it('groups fired alerts under a heading for each day in the person’s zone, newest day first, each row its market, rule, price and time (#13289)', async () => {
-    const year = new Date().getUTCFullYear();
+    const year = new Date(TEST_NOW_MS).getUTCFullYear();
     const at = (day: string, time: string) => `${year}-${day}T${time}:00.000Z`;
     const trig = (seq: number, symbol: string, firedAt: string, targetPrice: string) => ({
       alertId: `${seq}`.padStart(8, '0') + '-1111-4111-8111-111111111111',

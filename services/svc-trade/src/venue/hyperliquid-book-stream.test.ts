@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { readServerEvents, type ServerEvent } from '@intafaced/contracts/push-stream';
 import { HL_TESTNET_WALLET_CHAIN_ID, HyperliquidTestnetUserVenue, userVenueHandler, type FetchLike } from '@intafaced/venue-hyperliquid';
 import { HttpUserVenue } from './http-user-venue.js';
@@ -11,6 +11,15 @@ import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { UserVenueRouter } from './venue-router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 interface FakeHlSocket {
   sent: Array<Record<string, unknown>>;
@@ -119,10 +128,10 @@ describe('Hyperliquid book pushed through svc-trade /api/v1/venue/public-book/st
       slippageCapBps: null,
       closeSlippageBps: 1000,
       spreadLimitBps: 100,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], hlVenue.venue.id)),
     });
-    const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
+    const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) });
     attachUserVenueRoutes(app, router, {
       requirePrincipal: (_req, reply) => {
         void reply.code(401).send({ code: 'AuthenticationError' });

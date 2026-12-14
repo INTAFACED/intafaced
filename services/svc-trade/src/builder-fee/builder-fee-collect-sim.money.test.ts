@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { MemoryLedger } from '@intafaced/ledger-client';
 import { VenueRefusalError, type UserVenue } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator } from '@intafaced/venue-sim';
@@ -10,11 +10,20 @@ import { claimReader, wireBuilderFees } from './wire.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 import type { UserVenueDoor } from '../venue/user-venue-door.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const BUILDER = '0x7e57000000000000000000000000000000000b1d';
 
 describe('collect on the TEST venue claim record', () => {
   it('asks a venue whose builderClaims answers not_offered once across collect and copy fee-share ticks, with no errors (#12448)', async () => {
-    const sim = new TestVenueSimulator({ clock: () => new Date(), markets: TEST_VENUE_MARKETS });
+    const sim = new TestVenueSimulator({ clock: () => new Date(TEST_NOW_MS), markets: TEST_VENUE_MARKETS });
     let claimCalls = 0;
     const unsupportedVenue = new Proxy(sim as UserVenue, {
       get(target, key) {

@@ -1,4 +1,9 @@
-import { pathKind } from './journey-touch.mjs';
+import { CANARY, pathKind } from './journey-touch.mjs';
+import { pathReach, subscribesVia } from './journey-reach-map.mjs';
+
+const SCOPED_UNSAFE =
+  /^(?:packages\/ui\/|apps\/customer\/render-record\/|apps\/customer\/src\/(?:app|shared|styles|theme)\/|apps\/customer\/index\.html$|apps\/customer\/scripts\/render-record|tooling\/scripts\/local-test-stack\.mjs$|tooling\/scripts\/local-stack-services\/|tooling\/scripts\/local-stack-fixtures\/|tooling\/scripts\/journey-world\.mjs$)/;
+const GRAPH_EXT = /\.(?:[cm]?[jt]sx?|mts|cts|css|html?)$/;
 
 export const COMMENT_CODE = /\.(?:[cm]?[jt]s)$/;
 
@@ -211,11 +216,99 @@ export async function quietDelta({ files, before, after, text }) {
   };
 }
 
-export async function carriedHeads({ head, commits, compare, text }) {
+export function scopedDirtyFiles(files, map, { head = null, subscribes = null } = {}) {
+  if (!Array.isArray(files) || files.length >= COMPARE_FILES_MAX) return null;
+  if (!map || !Array.isArray(map.journeys) || !map.journeys.length) return null;
+  const dirty = new Set();
+  const addIdx = (idxs) => {
+    for (const i of idxs ?? []) if (map.journeys[i]) dirty.add(map.journeys[i]);
+  };
+  for (const f of files) {
+    const p = String(f?.filename ?? '');
+    const was = f?.previous_filename ? String(f.previous_filename) : null;
+    if (!p) return null;
+    const paths = was ? [p, was] : [p];
+    if (paths.every((x) => pathKind(x).kind === 'none' || pathKind(x).kind === 'judge')) continue;
+    for (const x of paths) {
+      const k = pathKind(x);
+      if (k.kind === 'none' || k.kind === 'judge') continue;
+      if (k.kind === 'file') {
+        dirty.add(k.file);
+        continue;
+      }
+      if (!k.product || SCOPED_UNSAFE.test(x) || f?.status === 'added' || f?.status === 'removed' || was) return null;
+      const key = k.as ?? x;
+      if (key.startsWith('apps/customer/src/') && !Object.hasOwn(map.customer ?? {}, key) && !Object.hasOwn(map.importers ?? {}, key)) {
+        return null;
+      }
+      const sub = key.startsWith('services/') ? (subscribes ? subscribes(key) : map.busLogged !== true) : false;
+      let r;
+      try {
+        r = pathReach(map, key, sub, head);
+      } catch {
+        return null;
+      }
+      if (r.full || !Array.isArray(r.journeys)) return null;
+      addIdx(r.journeys);
+    }
+  }
+  if (!dirty.size) return dirty;
+  for (const f of Object.keys(map.full ?? {})) dirty.add(f);
+  for (const c of CANARY) dirty.add(c);
+  if (dirty.size >= map.journeys.length) return null;
+  return dirty;
+}
+
+async function scopedInputsForDelta(files, map, head, text) {
+  let needHead = false;
+  const svcPaths = [];
+  for (const f of files ?? []) {
+    const p = String(f?.filename ?? '');
+    if (!p || f?.status === 'added' || f?.status === 'removed' || f?.previous_filename) continue;
+    const k = pathKind(p);
+    if (!k.product || SCOPED_UNSAFE.test(p)) continue;
+    const key = k.as ?? p;
+    if (key.startsWith('apps/customer/src/') && !Object.hasOwn(map.customer ?? {}, key) && Object.hasOwn(map.importers ?? {}, key)) {
+      needHead = true;
+    }
+    if (key.startsWith('services/')) svcPaths.push(key);
+  }
+  let headIn = null;
+  if (needHead && text) {
+    const texts = new Map();
+    for (const f of files ?? []) {
+      const p = String(f?.filename ?? '');
+      if (!GRAPH_EXT.test(p)) continue;
+      const t = await text(p, head);
+      if (typeof t !== 'string') return { head: null, subscribes: () => true };
+      texts.set(p, t);
+    }
+    headIn = { texts, based: new Set(), dirs: new Map() };
+  }
+  const subs = new Map();
+  if (svcPaths.length) {
+    if (!text) return { head: headIn, subscribes: () => true };
+    const read = async (p) => {
+      try {
+        return await text(p, head);
+      } catch {
+        return undefined;
+      }
+    };
+    for (const p of svcPaths) {
+      const t = await read(p);
+      subs.set(p, t === undefined ? true : t !== null && (await subscribesVia(p, (x) => (x === p ? t : read(x)))));
+    }
+  }
+  return { head: headIn, subscribes: (p) => subs.get(p) ?? false };
+}
+
+export async function carriedHeads({ head, commits, compare, text, map = null }) {
   const all = [...new Set((commits ?? []).map(String))];
   const at = all.indexOf(head);
   const shas = (at >= 0 ? all.slice(0, at) : all).filter((c) => /^[0-9a-f]{40}$/.test(c));
   const heads = [];
+  const scoped = [];
   const lines = [];
   let complete = null;
   const back = shas.reverse();
@@ -235,6 +328,21 @@ export async function carriedHeads({ head, commits, compare, text }) {
     }
     const q = await quietDelta({ files: cmp.files, before: c, after: head, text });
     if (!q.quiet) {
+      let dirty = null;
+      if (map) {
+        const extra = await scopedInputsForDelta(cmp.files, map, head, text);
+        dirty = scopedDirtyFiles(cmp.files, map, extra);
+      }
+      if (dirty !== null) {
+        if (!dirty.size) {
+          heads.push(c);
+          lines.push(`${c.slice(0, 10)}: only non-runtime or judge-only files changed since, so its journeys runs count for the head`);
+        } else {
+          scoped.push({ sha: c, excluded: [...dirty].sort() });
+          lines.push(`${c.slice(0, 10)}: ${dirty.size} journey file(s) changed since, so its clean runs carry every other journey`);
+        }
+        continue;
+      }
       complete = q.code === true;
       lines.push(`${c.slice(0, 10)}: ${q.why}, so its journeys runs do not count for the head`);
       break;
@@ -243,15 +351,15 @@ export async function carriedHeads({ head, commits, compare, text }) {
     lines.push(`${c.slice(0, 10)}: ${q.why}, so its journeys runs count for the head`);
   }
   if (complete === null) complete = back.length <= CARRY_COMMITS;
-  return { heads, lines, complete };
+  return { heads, scoped, lines, complete };
 }
 
 export function supersededRuns(
   runs,
-  { head, carried = [], complete = false, self, repo, branch, workflow = '.github/workflows/real-app-journeys.yml' },
+  { head, carried = [], scoped = [], complete = false, self, repo, branch, workflow = '.github/workflows/real-app-journeys.yml' },
 ) {
   if (complete !== true) return [];
-  const keep = new Set([head, ...carried]);
+  const keep = new Set([head, ...carried, ...scoped.map((s) => (typeof s === 'string' ? s : s?.sha)).filter(Boolean)]);
   return (runs ?? [])
     .filter(
       (r) =>

@@ -4,6 +4,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const world = vi.hoisted(() => ({ history: null as unknown, asked: [] as string[] }));
@@ -34,7 +43,7 @@ const ETH: VenueMarket = {
   mark: { known: true, value: '1452.2' },
   funding: {
     known: true,
-    value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: new Date(Date.now() + 1_830_000).toISOString() },
+    value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: new Date(TEST_NOW_MS + 1_830_000).toISOString() },
   },
 };
 
