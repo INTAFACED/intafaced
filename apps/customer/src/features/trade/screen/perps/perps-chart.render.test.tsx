@@ -99,10 +99,6 @@ vi.mock('../../../charts/screen/owner-values', async (original) => ({
   },
 }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
-});
 const sent = vi.fn();
 
 let host: HTMLDivElement;

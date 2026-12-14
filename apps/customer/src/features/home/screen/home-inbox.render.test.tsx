@@ -2,11 +2,6 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InboxState } from '../../notifications';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
-});
-
 const inbox = vi.hoisted(() => ({ state: { status: 'loading' } as InboxState }));
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();

@@ -6,10 +6,6 @@ import type { Space } from '../client';
 import type { sorterListSchema, sorterRunSchema } from '../contracts';
 import type { z } from 'zod';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 let list: z.infer<typeof sorterListSchema>;
 let runs: z.infer<typeof sorterRunSchema>[] = [];
 vi.mock('../components', async (original) => {

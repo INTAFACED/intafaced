@@ -6,10 +6,6 @@ import { NO_FILTERS } from './activity-filter';
 type VenueRead = (signal: AbortSignal) => Promise<{ ok: boolean; data?: unknown } | null>;
 const state = vi.hoisted(() => ({ venue: null as unknown, load: null as VenueRead | null, api: {} as Record<string, () => unknown> }));
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
-});
 vi.mock('../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: 'TEST-user' }) }));
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
