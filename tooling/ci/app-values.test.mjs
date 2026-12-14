@@ -187,3 +187,49 @@ test('allows --app-e3-depth emerald specular hairline on floating surfaces and r
   assert.equal(bad.status, 1, bad.out);
   assert.match(bad.out, /lime \(--app-e3-depth\) on "\.app-panel"/);
 });
+
+// Catches: lazy-loaded APP child components escaping the import graph for @intafaced/ui/lit imports, raw spacing,
+// font-weight, or Tailwind arbitrary px sizes, or screens re-introducing ad-hoc date formatters outside dates.ts
+// (project-state decision PR #4930, project-state decision PR #4936).
+test('closes APP import graph, lazy child lit-import, spacing/weight/Tailwind, and ad-hoc date formatter blind spots (project-state decision PR #4930, project-state decision PR #4936)', () => {
+  const lazyChild = 'apps/customer/src/features/home/screen/LazyPanel.tsx';
+  const baseFiles = {
+    ...MAIN,
+    [HOME]:
+      "import { Row } from '@intafaced/ui/app';\nimport { dates } from '../../../data/dates';\nconst Lazy = () => import('./LazyPanel');\nexport const Home = ({ ts }: { ts: string }) => <Row name={dates.stamp(ts)} value={String(Boolean(Lazy))} />;\n",
+    [lazyChild]: 'export const LazyPanel = () => <section className="panel" />;\n',
+    'apps/customer/src/data/dates.ts': 'export const dates = { stamp: (v: string) => v };\n',
+  };
+
+  const dirLit = tree(baseFiles);
+  assert.equal(check(dirLit).status, 0, check(dirLit).out);
+  put(dirLit, { [lazyChild]: "import { Panel } from '@intafaced/ui/lit/templates';\nexport const LazyPanel = () => <Panel />;\n" });
+  const litFail = check(dirLit);
+  assert.equal(litFail.status, 1, litFail.out);
+  assert.match(
+    litFail.out,
+    /lit import in APP screen graph: 0 on main, 1 here: apps\/customer\/src\/features\/home\/screen\/LazyPanel\.tsx/,
+  );
+
+  const dirSpacing = tree(baseFiles);
+  put(dirSpacing, {
+    [lazyChild]:
+      'export const LazyPanel = () => <div className="w-[400px] p-[12px] text-[15px]" style={{ padding: "12px", fontWeight: 600 }} />;\n',
+  });
+  const spacingFail = check(dirSpacing);
+  assert.equal(spacingFail.status, 1, spacingFail.out);
+  assert.match(
+    spacingFail.out,
+    /raw value in the APP system: 0 on main, [1-9]\d* here: apps\/customer\/src\/features\/home\/screen\/LazyPanel\.tsx/,
+  );
+
+  const dirDate = tree(baseFiles);
+  put(dirDate, {
+    [HOME]:
+      "import { Row } from '@intafaced/ui/app';\nexport const Home = ({ d }: { d: Date }) => <Row name={new Intl.DateTimeFormat('en-US').format(d)} value={d.toLocaleDateString()} />;\n",
+  });
+  const dateFail = check(dirDate);
+  assert.equal(dateFail.status, 1, dateFail.out);
+  assert.match(dateFail.out, /ad-hoc date formatter: use dates from apps\/customer\/src\/data\/dates\.ts/);
+  assert.match(dateFail.out, /ad-hoc date formatter outside dates\.ts: 0 on main, 1 here/);
+});
