@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { bootNotify } from './testing/boot.js';
@@ -13,6 +13,15 @@ import { NotificationDispatcher } from './dispatch.js';
 import { ChannelRegistry } from './channels/registry.js';
 import { InAppChannel, UnconfiguredChannel } from './channels/gateway.js';
 import type { DeliveryReceipt, NotificationChannel, OutboundMessage } from './channels/channel.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const PEPPER = 'test-verify-pepper';
 const OTHER_PEPPER = 'other-verify-pepper';
@@ -108,7 +117,7 @@ describe('verify-code pepper', () => {
       address: 'a@b.c',
       locale: 'en',
       verifyTokenHash: bare,
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
     });
     expect(await issued.verifyTarget(USER, 'email', code)).toEqual({ status: 'rejected' });
   });
@@ -137,7 +146,7 @@ describe('verify-code pepper', () => {
       scopes: ['notify:read', 'notify:write'],
       tier: 'none',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date(TEST_NOW_MS + 60_000),
     } as Principal;
     const raw = encodePrincipal(principal);
     const context = createEdgeContext({ secret, serviceName: 'svc-notify' })({

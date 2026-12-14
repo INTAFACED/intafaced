@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { AccountPace, accountPaceSetting } from './account-pace.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const id = (s: string) => s;
 const accounts = (n: number) => Array.from({ length: n }, (_, i) => `acct-${String(i).padStart(3, '0')}`);
@@ -108,6 +117,6 @@ describe('the account pace', () => {
     expect(accountPaceSetting('', 'X')).toBeNull();
     expect(accountPaceSetting(' 24 ', 'X')).toBe(24);
     for (const bad of ['0', '-1', '2.5', 'many', '1e3']) expect(() => accountPaceSetting(bad, 'X')).toThrow(/X must be blank/);
-    expect(() => new AccountPace(0, () => new Date())).toThrow(/above zero/);
+    expect(() => new AccountPace(0, () => new Date(TEST_NOW_MS))).toThrow(/above zero/);
   });
 });

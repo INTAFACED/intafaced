@@ -4,6 +4,15 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { createBlueprintRouter } from './router.js';
 import type { BlueprintService } from './blueprint-service.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
 const SECRET = 'a-blueprint-mount-test-edge-secret-long';
@@ -29,7 +38,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['blueprint:read'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -174,7 +183,7 @@ describe('svc-blueprint mount — a real session, on the real router', () => {
 
   it('reaches every procedure on this router — no scope is issued to nobody', async () => {
     const emptyExport = {
-      exportedAt: new Date().toISOString(),
+      exportedAt: new Date(TEST_NOW_MS).toISOString(),
       schemaVersion: 2 as const,
       blueprint: null,
       card: null,
@@ -228,7 +237,7 @@ describe('svc-blueprint mount — a real session, on the real router', () => {
           },
           cardAssetUrl: null,
           visibility: 'public' as const,
-          createdAt: new Date().toISOString(),
+          createdAt: new Date(TEST_NOW_MS).toISOString(),
         }),
         mentors: async () => [],
         export: async () => {
@@ -237,13 +246,13 @@ describe('svc-blueprint mount — a real session, on the real router', () => {
         },
         erase: async () => ({
           userId: USER,
-          erasedAt: new Date().toISOString(),
+          erasedAt: new Date(TEST_NOW_MS).toISOString(),
           removed: { blueprints: 0, crewMemberships: 0, matchRuns: 0, mentorMatches: 0, emptiedCrews: 0, shares: 0, cardOpens: 0 },
         }),
         createShare: async () => ({
           id: '44444444-4444-4444-8444-444444444444',
           size: 'portrait' as const,
-          createdAt: new Date().toISOString(),
+          createdAt: new Date(TEST_NOW_MS).toISOString(),
           revokedAt: null,
           state: 'active' as const,
           openCount: 0,
@@ -252,8 +261,8 @@ describe('svc-blueprint mount — a real session, on the real router', () => {
         revokeShare: async () => ({
           id: '44444444-4444-4444-8444-444444444444',
           size: 'portrait' as const,
-          createdAt: new Date().toISOString(),
-          revokedAt: new Date().toISOString(),
+          createdAt: new Date(TEST_NOW_MS).toISOString(),
+          revokedAt: new Date(TEST_NOW_MS).toISOString(),
           state: 'revoked' as const,
           openCount: 0,
         }),

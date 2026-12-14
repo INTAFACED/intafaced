@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -9,6 +9,15 @@ import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import { handleKillBasketDoor, handleStartBasketDoor, registerStartBasketDoor } from './oms-basket-http.js';
 import { createExecutionRouter } from './router.js';
 import { installOmsWriteRawBody } from './oms-write-hmac.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const OP = '33333333-3333-4333-8333-333333333333';
 const SECRET = 'a-execution-oms-basket-http-test-edge-secret';
@@ -87,7 +96,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['admin:read', 'admin:write'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }

@@ -6,6 +6,15 @@ import type { VenueUp } from '../../venue-api';
 import { TestSessionProvider } from '../../../session';
 import { TestWalletProvider } from '../../../protocol';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const OWNER = '0x1111111111111111111111111111111111111111';
 const world = vi.hoisted(() => ({
   balances: [] as Array<{ asset: string; free: string; locked: string; total: string }>,
@@ -150,15 +159,15 @@ const quote = (quoteKey: string) => ({
   spend: '20',
   size: '19.9',
   maxCost: '20',
-  bestPrice: { price: '1.002', asOf: new Date().toISOString() },
+  bestPrice: { price: '1.002', asOf: new Date(TEST_NOW_MS).toISOString() },
   limitPrice: '1.012',
   slippageBps: 100,
   builderFee: { kind: 'none', reason: 'buy' },
   venueFee: { known: true, asset: 'BTC', amount: '0.02' },
   fill: { known: true, amount: '19.94', averagePrice: '1.003' },
   held: false,
-  freshUntil: new Date(Date.now() + 15_000).toISOString(),
-  createdAt: new Date().toISOString(),
+  freshUntil: new Date(TEST_NOW_MS + 15_000).toISOString(),
+  createdAt: new Date(TEST_NOW_MS).toISOString(),
   cashLeg: null,
 });
 

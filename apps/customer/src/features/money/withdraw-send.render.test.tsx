@@ -4,6 +4,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Destination, WithdrawAsset } from './contracts';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -94,8 +103,8 @@ const quoteFor = (amount: string, over: Record<string, unknown> = {}) => ({
   netAmount: amount,
   totalDebit: (Number(amount) + 1.5).toString(),
   feeSource: 'fixed',
-  quotedAt: new Date().toISOString(),
-  expiresAt: new Date(Date.now() + 300_000).toISOString(),
+  quotedAt: new Date(TEST_NOW_MS).toISOString(),
+  expiresAt: new Date(TEST_NOW_MS + 300_000).toISOString(),
   expired: false,
   acceptedBy: null,
   ...over,

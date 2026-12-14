@@ -17,6 +17,15 @@ import type {
 } from './api';
 import { checkPending, intentId, loadIntent, runIntent, type Intent } from './write';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 function memoryStorage() {
   const data = new Map<string, string>();
   return {
@@ -45,8 +54,8 @@ function position(over: Partial<Position> = {}): Position {
   return {
     id: 'pos-1',
     symbol: 'BTC/USDT:USDT',
-    timestamp: Date.now(),
-    datetime: new Date().toISOString(),
+    timestamp: TEST_NOW_MS,
+    datetime: new Date(TEST_NOW_MS).toISOString(),
     side: 'long',
     status: 'open',
     closingReason: null,
@@ -530,7 +539,7 @@ describe('guards', () => {
 
   it('checkPending with no saved intent is blocked as unreadable and sends nothing', async () => {
     const { api, typed } = fakeApi();
-    const outcome = await checkPending(typed, USER, { kind: 'position', id: 'ghost', symbol: 'BTC/USDT:USDT', startedAt: Date.now() });
+    const outcome = await checkPending(typed, USER, { kind: 'position', id: 'ghost', symbol: 'BTC/USDT:USDT', startedAt: TEST_NOW_MS });
     expect(outcome).toEqual({ kind: 'blocked', reason: 'unreadable' });
     expect(api.placeOrder).not.toHaveBeenCalled();
   });

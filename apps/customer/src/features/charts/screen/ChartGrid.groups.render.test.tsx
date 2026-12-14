@@ -4,6 +4,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../../data/types';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const world = vi.hoisted(() => ({
   markets: { status: 'loading' } as unknown,
   candles: { status: 'ready', data: [], asOf: 0 } as unknown,
@@ -175,7 +184,7 @@ beforeEach(() => {
   localStorage.clear();
   for (const key of ['main', 'main:1', 'main:2', 'main:3']) localStorage.setItem(`charts-studies:u1:${key}`, EMPTY);
   world.markets = { status: 'ready', data: [market('BTC/USDT'), market('ETH/USDT')] };
-  world.candles = { status: 'ready', data: [bar(0, '1'), bar(60_000, '2')], asOf: Date.now() };
+  world.candles = { status: 'ready', data: [bar(0, '1'), bar(60_000, '2')], asOf: TEST_NOW_MS };
   world.unloaded = [];
   world.owner = {
     chartCountLimit: 4,

@@ -1,6 +1,5 @@
 import http from 'node:http';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BUSY_PATHS, busyAnswer } from './busy-feed.mjs';
@@ -69,20 +68,57 @@ const TYPES = {
   '.png': 'image/png',
 };
 
+function listFiles(root, prefix = '') {
+  const out = [];
+  for (const entry of readdirSync(join(root, prefix), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...listFiles(root, rel));
+    else if (entry.isFile()) out.push(rel);
+  }
+  return out;
+}
+
+export function sameBuild(beforeDir, afterDir) {
+  const aRoot = resolve(beforeDir);
+  const bRoot = resolve(afterDir);
+  if (!existsSync(aRoot) || !existsSync(bRoot)) return { same: false, count: 0 };
+  const aFiles = listFiles(aRoot);
+  const bFiles = listFiles(bRoot);
+  if (aFiles.length === 0 || aFiles.length !== bFiles.length) return { same: false, count: 0 };
+  for (let i = 0; i < aFiles.length; i++) {
+    if (aFiles[i] !== bFiles[i]) return { same: false, count: 0 };
+  }
+  for (const rel of aFiles) {
+    const aPath = join(aRoot, rel);
+    const bPath = join(bRoot, rel);
+    if (statSync(aPath).size !== statSync(bPath).size) return { same: false, count: 0 };
+    if (Buffer.compare(readFileSync(aPath), readFileSync(bPath)) !== 0) return { same: false, count: 0 };
+  }
+  return { same: true, count: aFiles.length };
+}
+
 function serve(dir) {
   const root = resolve(dir);
-  const server = http.createServer(async (req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    let file = resolve(root, `.${path}`);
-    if (!file.startsWith(root + sep)) file = join(root, 'index.html');
-    let body;
+  const cache = new Map();
+  const readCached = (pathname) => {
+    let entry = cache.get(pathname);
+    if (entry !== undefined) return entry;
+    let file = resolve(root, `.${pathname}`);
+    if (!file.startsWith(root + sep) || !existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
+    entry = { type: TYPES[extname(file)] ?? 'application/octet-stream', body: readFileSync(file) };
+    cache.set(pathname, entry);
+    return entry;
+  };
+  const server = http.createServer((req, res) => {
+    let pathname;
     try {
-      body = await readFile(file);
+      pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     } catch {
-      file = join(root, 'index.html');
-      body = await readFile(file);
+      res.writeHead(400).end();
+      return;
     }
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(body);
+    const entry = readCached(pathname);
+    res.writeHead(200, { 'content-type': entry.type, 'cache-control': 'no-store' }).end(entry.body);
   });
   return new Promise((ok, fail) => {
     server.once('error', fail);
@@ -252,6 +288,13 @@ export async function runPairs(trials, runTrial) {
 async function main(opts) {
   assertHeadlessBrowserAllowed();
   if (!opts.before || !opts.after) throw new Error('desk-perf: --before and --after name the two built Customer apps');
+  if (!opts.always && !opts.plant) {
+    const identical = sameBuild(opts.before, opts.after);
+    if (identical.same) {
+      console.log(`Head's desk loads the same ${identical.count} built files as base: nothing changed to measure.`);
+      return 0;
+    }
+  }
   const { chromium } = await import('@playwright/test');
   const { startDemoNode } = await import('../../../apps/customer/tests/demo-world/page.mjs');
   let browsers = null;
