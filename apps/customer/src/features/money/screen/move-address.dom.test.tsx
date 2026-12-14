@@ -1,19 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import betaScreens from '../../../app/beta-screens.json';
 import { findRoom, rooms, safeReturnTo } from '../../../app/navigation';
 
 const venue = vi.hoisted(() => ({ on: true, owner: null as string | null, route: null as object | null }));
-vi.mock('../../session/session', async (original) => {
-  const real = await original<object>();
-  const unanswered = () => new Promise(() => undefined);
-  const api = { query: unanswered, mutate: unanswered, call: unanswered, canWrite: () => false };
-  const session = { session: null, userId: null, api };
-  return { ...real, useSession: () => session as never, useApi: () => api as never };
-});
+const unanswered = () => new Promise(() => undefined);
+const sessionApi = { query: unanswered, mutate: unanswered, call: unanswered, rest: unanswered, canWrite: () => false };
 vi.mock('../../trade', async (original) => {
   const real = await original<typeof import('../../trade')>();
   const status = { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } };
@@ -28,13 +23,24 @@ vi.mock('../../protocol', async (original) => ({
   useVenueDepositRoute: () => venue.route,
 }));
 
+import { TestSessionProvider } from '../../session';
 import MoneyScreen from './index';
+const screen = (path: string) => (
+  <TestSessionProvider value={{ session: null, userId: null, api: sessionApi }}>
+    <MoneyScreen path={path} search="" params={{}} />
+  </TestSessionProvider>
+);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | undefined;
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-12T00:00:00Z'));
+});
 afterEach(() => {
   act(() => root?.unmount());
   document.body.replaceChildren();
+  vi.useRealTimers();
 });
 
 // Catches: /money/move opening Money without the Move money sheet, or closing it leaving the address behind; no type ties an address to a sheet.
@@ -47,13 +53,13 @@ it('/money/move opens Money with the Move money sheet, through sign-in and on th
     history.replaceState(null, '', '/money/move');
     const host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
-    await act(async () => root!.render(<MoneyScreen path="/money/move" search="" params={{}} />));
+    await act(async () => root!.render(screen('/money/move')));
     const sheet = document.querySelector('.app-sheet[role="dialog"]');
     expect(sheet?.querySelector('h2')?.textContent, `venue on: ${on}`).toBe('Move money');
     expect(host.querySelector('[data-testid="assets-by-source"]') !== null).toBe(on);
     await act(async () => sheet!.querySelector<HTMLElement>('button[aria-label="Close"]')!.click());
     expect(location.pathname).toBe('/money');
-    await act(async () => root!.render(<MoneyScreen path="/money" search="" params={{}} />));
+    await act(async () => root!.render(screen('/money')));
     expect(document.querySelector('.app-sheet')).toBeNull();
     act(() => root!.unmount());
   }
@@ -78,7 +84,7 @@ it('a deposit from another wallet names the person’s own wallet, unless the ve
     venue.route = { ...route, credits };
     history.replaceState(null, '', '/money/move');
     root = createRoot(document.body.appendChild(document.createElement('div')));
-    await act(async () => root!.render(<MoneyScreen path="/money/move" search="" params={{}} />));
+    await act(async () => root!.render(screen('/money/move')));
     await press('Your wallet');
     await press('Another wallet');
     expect(document.querySelector('[data-testid="move-deposit-address"]')?.textContent, `credits: ${credits}`).toBe(shown);
