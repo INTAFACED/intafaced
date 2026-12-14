@@ -3,10 +3,19 @@ import { merchantControlChangeInputSchema } from '@intafaced/contracts';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import type { ControlService } from './control/service.js';
 import { createPayNamespaces } from './namespaces/index.js';
 import { controlConfigureInputSchema, tierDefinitionSchema } from './control/schemas.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const populatePath = new URL('../../../tooling/scripts/local-test-world.mjs', import.meta.url).href;
 
@@ -45,7 +54,7 @@ describe('populate tier changes match svc-pay', () => {
       scopes: [...SESSION_SCOPES],
       mfa: true,
       tier: 'full',
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date(TEST_NOW_MS + 60_000),
     };
     const ctx: Context = { principal, service: null, region: 'DE', requestId: randomUUID() };
     const targets: unknown[] = [];
@@ -60,7 +69,7 @@ describe('populate tier changes match svc-pay', () => {
           outcome: 'pending_second_approval',
           actorUserId: founderId,
           version: BigInt(input.expectedVersion),
-          occurredAt: new Date(),
+          occurredAt: new Date(TEST_NOW_MS),
         };
       },
     );

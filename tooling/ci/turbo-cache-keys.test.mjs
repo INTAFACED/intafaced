@@ -47,7 +47,7 @@ export function cacheFault(ci, merged) {
   if (own[0] !== MAIN || own[1] !== 'turbo-pr-${{ runner.os }}-') return "the build job restores main's entry, then its own";
   if (
     !ci.includes(
-      `if [ "$EVENT" = push ]; then pnpm turbo run build '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer; fi`,
+      `if [ "$EVENT" = push ]; then pnpm turbo run build typecheck '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer; fi`,
     )
   )
     return 'main builds every package the test jobs build';

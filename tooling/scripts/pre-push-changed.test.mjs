@@ -85,6 +85,7 @@ test('the test checks run only on the changes they read, and none without the in
     'secrets',
     'dead-code',
     'ceilings',
+    'brand',
     'look drift',
     'app values',
     'recorded calls',
@@ -109,7 +110,7 @@ test('the test checks run only on the changes they read, and none without the in
     'conflict keys',
     'cross-package reads',
   ]);
-  assert.deepEqual(ids(['apps/customer/index.html']), ['app values', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['apps/customer/index.html']), ['brand', 'app values', 'recorded calls', 'render record']);
   assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), [
     'format',
     'secrets',
@@ -132,7 +133,7 @@ test('the test checks run only on the changes they read, and none without the in
   assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
-    ['secrets', 'ceilings', 'look drift', 'app values'],
+    ['secrets', 'ceilings', 'brand', 'look drift', 'app values'],
   );
   const wfSecret = plan({
     changed: ['.github/workflows/ci.yml'],
@@ -971,4 +972,50 @@ test('plan schedules feature map and formal manifest sync checks when covered fi
     formalChecks.some((c) => c.id === 'formal manifest sync'),
     'expected formal manifest sync check on TLA+-covered edit',
   );
+});
+
+// Catches: workflow edits skipping local workflow-guard tooling tests (turbo-cache-keys, setup-node-cache, rules-from-main, workflow-writes) and multi-file tooling tests serializing behind one slow suite.
+test('workflow edits run workflow-guard tooling tests with bounded concurrency when multiple tests run', () => {
+  const guards = [
+    'tooling/ci/rules-from-main.test.mjs',
+    'tooling/ci/setup-node-cache.test.mjs',
+    'tooling/ci/turbo-cache-keys.test.mjs',
+    'tooling/ci/workflow-concurrency.test.mjs',
+    'tooling/ci/workflow-group-width.test.mjs',
+    'tooling/ci/workflow-writes.test.mjs',
+  ];
+  const has = (p) => guards.includes(p);
+  assert.deepEqual(toolingTestsOf(['.github/workflows/ci.yml'], has), guards);
+  const [check] = plan({
+    changed: ['.github/workflows/ci.yml'],
+    present: ['.github/workflows/ci.yml'],
+    formatExts: [],
+    registries: [],
+    has,
+    jobs: 4,
+  });
+  assert.equal(check.id, 'tooling tests');
+  assert.deepEqual(check.cmd.slice(0, 3), ['node', '--test', '--test-concurrency=4']);
+});
+
+// Catches: editing a barrel index.ts failing to trigger unit tests that import its parent directory (e.g. from '../perps') and product edits skipping brand-scan locally.
+test('plan catches barrel index imports in besideTests and schedules brand-scan on product/docs edits', () => {
+  const present = ['apps/customer/src/features/trade/perps/index.ts'];
+  const checks = plan({
+    changed: present,
+    present,
+    formatExts: [],
+    registries: [],
+    has: (p) => p === 'node_modules/.bin/turbo' || p === 'apps/customer/node_modules/.bin/vitest' || p === 'tooling/ci/brand-scan.mjs',
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => ['apps/customer/src/features/trade/Desk.test.tsx'],
+    readSource: () => "import { PerpsDesk } from './perps';\n",
+  });
+  assert.ok(
+    checks.some((c) => c.id === 'brand'),
+    'expected brand-scan check on product edit',
+  );
+  const unit = checks.find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.ok(unit, 'expected customer unit test check');
+  assert.ok(unit.cmd.includes('src/features/trade/Desk.test.tsx'), 'expected barrel-importing test to be included');
 });

@@ -1027,6 +1027,10 @@ export function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGI
   );
 }
 
+function activeBackendPkgs() {
+  return BACKEND_PKGS.filter((s) => !profileOff(s.replace(/^svc-/, '')));
+}
+
 function buildPlan(rebuild, act = activeCustomerDist()) {
   const head = gitHead();
   const stamp = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
@@ -1035,7 +1039,7 @@ function buildPlan(rebuild, act = activeCustomerDist()) {
     ? !act.error
     : ownCustomerDistOk(stamp, { indexExists: fs.existsSync(path.join(P.customerDist, 'index.html')) });
   const edits = worktreeEdits(SOURCE_PATHS);
-  const missing = BACKEND_PKGS.filter((s) => !fs.existsSync(distOf(s)));
+  const missing = activeBackendPkgs().filter((s) => !fs.existsSync(distOf(s)));
   const backend = backendDecision({ rebuild, stamp, repo: REPO, head, edits, customerOk, missing });
   return { head, edits, stamp, override, missing, backend, customer: backend === 'full' && !override };
 }
@@ -1136,6 +1140,7 @@ function cargoBin(names) {
 
 function ensureRustBinaries(rebuild) {
   const stale = rustServices()
+    .filter((name) => !profileOff(name))
     .map((name) => ({ name, want: rustBinInputs(name) }))
     .filter(({ name, want }) => {
       const file = rustBinInputsFile(name);
@@ -1204,8 +1209,13 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
       { repo: REPO, head, edits: backendEdits },
       (a, b) => sourceUnchangedSince(a, b, BACKEND_SOURCE_PATHS),
     );
-  say('  build: backend packages and services (a few minutes on a cold tree)…');
-  runPnpm([...BACKEND_PKGS.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend');
+  const backendPkgs = activeBackendPkgs();
+  if (process.env.LOCAL_STACK_BACKEND_PREBUILT === '1' && missing.length === 0) {
+    say(`  build: ${backendPkgs.length} backend service(s) already prebuilt`);
+  } else if (backendPkgs.length) {
+    say(`  build: ${backendPkgs.length} backend service(s) and packages…`);
+    runPnpm([...backendPkgs.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend');
+  }
   if (!override) {
     say('  build: customer app…');
     runPnpm(['--filter', '@intafaced/customer...', 'build'], 'build-customer', {
@@ -2436,7 +2446,7 @@ async function cmdBuild(flags) {
   for (const d of [P.logs, path.join(STATE, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   adoptEnvCustomerDist();
   ensureBuilt(flags.includes('--rebuild'), { admin: !flags.includes('--no-admin') });
-  ensureInvitationBuilt(flags.includes('--rebuild'));
+  if (!profileOff('invitation')) ensureInvitationBuilt(flags.includes('--rebuild'));
   say(`  build: stamp ${P.buildStamp}`);
 }
 
@@ -2727,7 +2737,7 @@ async function cmdStart(flags) {
   const admin = adminWantedBy(flags, only, readText(P.adminWanted)) && on('admin');
   writePrivate(P.adminWanted, `${admin ? 'on' : 'off'}\n`);
   ensureBuilt(flags.includes('--rebuild'), { admin });
-  ensureInvitationBuilt(flags.includes('--rebuild'));
+  if (on('invitation') && (!only || only.includes('invitation'))) ensureInvitationBuilt(flags.includes('--rebuild'));
   ensurePostgres(secrets);
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
   const backendBuild = currentBuild('backendBuild');
@@ -2748,7 +2758,7 @@ async function cmdStart(flags) {
   if (toStart.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
   await startNats();
   ensureStreams();
-  const renewed = !only || only.includes('protocol') ? await startTestChain(secrets) : [];
+  const renewed = on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets) : [];
   const extra = await migrateRenewed({ renewed, toStart, secrets });
   if (extra.includes('support')) {
     if (supportCatalogueOff() && !keepSupportEmptyCatalogue()) await resetSupportEmptyCatalogue(secrets);
@@ -2779,7 +2789,7 @@ async function cmdStart(flags) {
   if (agentsEmpty || agentsEmptyExtra) emptyAgentsCatalogue(secrets);
   try {
     await ensureLocalTestFounders();
-    if (!only || only.includes('ops')) await pinOpsFounders();
+    if (on('ops') && (!only || only.includes('ops'))) await pinOpsFounders();
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }

@@ -28,7 +28,13 @@ runs:
     # A no-op when the cache held this revision. Otherwise a download from Playwright's own host, two tries of 4 minutes.
     - name: Install the browser
       shell: bash
+      env:
+        HIT: ${{ steps.browser-cache.outputs.cache-hit }}
       run: |
+        if [ "$HIT" = true ] && find "$HOME/.cache/ms-playwright" -type f \( -name chrome -o -name chrome-headless-shell \) -perm -u+x 2>/dev/null | grep -q .; then
+          echo "cached browser present"
+          exit 0
+        fi
         for try in 1 2; do
           if timeout --kill-after=30 240 pnpm exec playwright install chromium; then exit 0; fi
           echo "::warning::browser download try $try failed or ran past 4 minutes"
@@ -44,9 +50,52 @@ runs:
         path: ~/.cache/ms-playwright
         key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
+    - name: Read runner image version
+      id: img
+      shell: bash
+      run: |
+        lock=$(sha256sum pnpm-lock.yaml | cut -c1-24)
+        {
+          echo "key=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-${ImageVersion:-unknown}-$lock"
+          echo "prefix=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore those packages
+      id: debs-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
+      with:
+        path: ${{ runner.temp }}/playwright-debs
+        key: ${{ steps.img.outputs.key }}
+        restore-keys: ${{ steps.img.outputs.prefix }}
+
+    # Fast path when this exact runner image (ImageVersion) and lockfile already cached its missing-package list and .debs,
+    # skipping the 5 s `playwright install-deps --dry-run` simulation on every browser job. Falls through on any mismatch.
+    - name: Install cached system packages
+      id: debs-fast
+      if: steps.debs-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        set -uo pipefail
+        dir="$RUNNER_TEMP/playwright-debs"
+        if [ -n "${ImageVersion:-}" ] && [ -f "$dir/image.txt" ] && [ "$(cat "$dir/image.txt" 2>/dev/null)" = "$ImageVersion" ] && [ -f "$dir/list.txt" ]; then
+          if [ ! -s "$dir/list.txt" ]; then
+            echo "no system packages missing on image $ImageVersion"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ls "$dir"/*.deb > /dev/null 2>&1 && sudo dpkg -i "$dir"/*.deb; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::warning::cached system packages for image $ImageVersion failed to install; checking live with playwright"
+        fi
+
     # Playwright's own check (`install-deps --dry-run` simulates apt offline from the image's package lists).
     - name: List the system packages the image lacks
       id: missing
+      if: steps.debs-fast.outputs.done != 'true'
       shell: bash
       run: |
         set -uo pipefail
@@ -54,28 +103,25 @@ runs:
         echo "$out"
         if grep -q "All system dependencies are installed" <<<"$out"; then
           echo "list=" >> "$GITHUB_OUTPUT"
+          if [ -n "${ImageVersion:-}" ]; then
+            dir="$RUNNER_TEMP/playwright-debs"
+            mkdir -p "$dir"
+            : > "$dir/list.txt"
+            printf '%s\n' "$ImageVersion" > "$dir/image.txt"
+            echo "record_empty=true" >> "$GITHUB_OUTPUT"
+          fi
           exit 0
         fi
         list=$(sed -n '/^Missing system dependencies/,$ s/^  \([^ ][^ ]*\)$/\1/p' <<<"$out" | sort | tr '\n' ' ' | sed 's/ $//')
         if [ -z "$list" ]; then echo "::error::could not read Playwright's list of missing system packages"; exit 1; fi
         echo "list=$list" >> "$GITHUB_OUTPUT"
 
-    - name: Restore those packages
-      id: debs-cache
-      if: steps.missing.outputs.list != ''
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      env:
-        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
-      with:
-        path: ${{ runner.temp }}/playwright-debs
-        key: playwright-debs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-
     # From the cache when it holds them; otherwise from Ubuntu's mirror, once, with short network timeouts so an
     # unreachable mirror fails in seconds rather than hanging (each apt call at most 2.5 minutes). If that fails too, the
     # next step decides whether the browser can still run.
     - name: Install those packages
       id: debs
-      if: steps.missing.outputs.list != ''
+      if: steps.debs-fast.outputs.done != 'true' && steps.missing.outputs.list != ''
       shell: bash
       env:
         LIST: ${{ steps.missing.outputs.list }}
@@ -84,8 +130,15 @@ runs:
         set -uo pipefail
         dir="$RUNNER_TEMP/playwright-debs"
         read -ra pkgs <<<"$LIST"
-        # The cache key cannot name the image, so the cache records which packages it holds and is used only for those.
-        if [ "$HIT" = true ] && [ "$(cat "$dir/list.txt" 2>/dev/null)" = "$LIST" ] && sudo dpkg -i "$dir"/*.deb; then exit 0; fi
+        # The cache key cannot name the image when falling back via restore-keys, so check list.txt before installing.
+        if [ -f "$dir/list.txt" ] && [ "$(cat "$dir/list.txt" 2>/dev/null)" = "$LIST" ] && ls "$dir"/*.deb > /dev/null 2>&1 && sudo dpkg -i "$dir"/*.deb; then
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+          if [ -n "${ImageVersion:-}" ] && [ "$(cat "$dir/image.txt" 2>/dev/null)" != "$ImageVersion" ]; then
+            printf '%s\n' "$ImageVersion" > "$dir/image.txt"
+            echo "fetched=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit 0
+        fi
         [ "$HIT" = true ] && echo "::warning::the cached packages are not the ones missing here, or did not install; fetching them from Ubuntu's mirror"
         # One look-up of the mirror's names first: when none resolves, apt would wait 20 s on each package and list
         # (5 minutes on 11 Nov, run 43046948299) and still fail.
@@ -106,28 +159,32 @@ runs:
           sudo rm -rf "$dir/partial" "$dir/lock"
           sudo chown -R "$(id -u):$(id -g)" "$dir"
           echo "$LIST" > "$dir/list.txt"
-          if sudo dpkg -i "$dir"/*.deb; then echo "fetched=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -n "${ImageVersion:-}" ]; then printf '%s\n' "$ImageVersion" > "$dir/image.txt"; fi
+          if sudo dpkg -i "$dir"/*.deb; then
+            echo "fetched=true" >> "$GITHUB_OUTPUT"
+            echo "installed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
         fi
         echo "::warning::could not install $LIST from Ubuntu's mirror"
 
     - name: Keep those packages for later runs
-      if: steps.debs.outputs.fetched == 'true'
+      if: steps.debs.outputs.fetched == 'true' || steps.missing.outputs.record_empty == 'true'
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/playwright-debs
-        key: playwright-debs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        key: ${{ steps.img.outputs.key }}
 
     # Every package present: done. Otherwise the browser's own binaries decide: a shared library they need that is not
     # found fails the job here, by name. When they find every library, what is missing is only Playwright's extra fonts
     # and tools (on 11 Nov: CJK, Thai, Cyrillic and Unicode fallback fonts); the browser runs, with a warning naming them.
     - name: Check the browser can run
       shell: bash
+      env:
+        SATISFIED: ${{ steps.debs-fast.outputs.done == 'true' || steps.debs.outputs.installed == 'true' || (steps.debs-fast.outputs.done != 'true' && steps.missing.outputs.list == '') }}
       run: |
         set -uo pipefail
-        out=$(pnpm exec playwright install-deps --dry-run chromium 2>&1) || true # exits 1 when a package is missing
-        if grep -q "All system dependencies are installed" <<<"$out"; then echo "all system packages present"; exit 0; fi
-        echo "$out"
         bins=$(find "$HOME/.cache/ms-playwright" -type f \( -name chrome -o -name chrome-headless-shell \) -perm -u+x)
         if [ -z "$bins" ]; then echo "::error::the browser is not in ~/.cache/ms-playwright"; exit 1; fi
         lost=$(for b in $bins; do ldd "$b"; done | grep "not found" | sort -u) || true # grep finds nothing on a healthy image
@@ -135,4 +192,11 @@ runs:
           echo "::error::the browser lacks system libraries the runner image does not have and Ubuntu's mirror could not supply: $(tr -s ' \t\n' ' ' <<<"$lost")"
           exit 1
         fi
+        if [ "$SATISFIED" = true ]; then
+          echo "all system packages present and every shared library found"
+          exit 0
+        fi
+        out=$(pnpm exec playwright install-deps --dry-run chromium 2>&1) || true # exits 1 when a package is missing
+        if grep -q "All system dependencies are installed" <<<"$out"; then echo "all system packages present"; exit 0; fi
+        echo "$out"
         echo "::warning::the browser finds every library it needs; Playwright's extra fonts and tools above are missing because Ubuntu's mirror could not be reached"

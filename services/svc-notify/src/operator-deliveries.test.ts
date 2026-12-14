@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryNotifyStore } from './store.js';
@@ -10,6 +10,15 @@ import { InAppChannel, UnconfiguredChannel } from './channels/gateway.js';
 import { MemoryMuteStore } from './preferences/mute.js';
 import { createNotifyRouter } from './router.js';
 import { providerHealth } from './provider-health.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-notify-operator-deliveries-test-secret-long';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -23,7 +32,7 @@ function principal(scopes: string[]): Principal {
     scopes,
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 
