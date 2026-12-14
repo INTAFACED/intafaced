@@ -33,6 +33,7 @@ import type { ApiKeysCopyKey } from './api-keys-copy';
 import { subaccountsIn, type Subaccount } from './subaccount-guards';
 import { callAs } from '../../shared/api';
 import { dayDate } from '../../shared/time';
+import { API_KEY_ENV } from '../../shared/api-key-env';
 import { IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
 import { IDENTITY_WEBAUTHN_LIST } from '@intafaced/contracts/identity-webauthn-procedures';
 import { passkeysIn } from './security-guards';
@@ -262,8 +263,8 @@ export function createRefusal(result: Extract<ApiResult<unknown>, { ok: false }>
 }
 
 export function environmentFile(key: string, signingSecret?: string | null): string {
-  const signing = signingSecret ? `INTAFACED_API_SIGNING_SECRET=${signingSecret}\n` : '';
-  return `# API key for your program. Keep this file out of source control.\nINTAFACED_API_KEY=${key}\n${signing}`;
+  const signing = signingSecret ? `${API_KEY_ENV.signingSecret}=${signingSecret}\n` : '';
+  return `# API key for your program. Keep this file out of source control.\n${API_KEY_ENV.key}=${key}\n${signing}`;
 }
 
 export async function rotateDeveloperKey(
