@@ -55,6 +55,7 @@
   "services/svc-identity/src/auth/factor-changed-notice.pg.test.ts": 6,
   "services/svc-identity/src/auth/factor-gate.test.ts": 4,
   "services/svc-identity/src/auth/factor-step-up-lock.pg.test.ts": 1,
+  "services/svc-identity/src/auth/founder-enrolment.test.ts": 2,
   "services/svc-identity/src/auth/identity-credentials-concurrency.pg.test.ts": 5,
   "services/svc-identity/src/auth/identity-ownership-recovery.pg.test.ts": 1,
   "services/svc-identity/src/auth/login-code.pg.test.ts": 1,

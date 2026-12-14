@@ -1,17 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { canonicalInvite, hashInvite, parseInviteExpiry } from './founder-enrolment.js';
-
-const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(TEST_NOW_MS);
-});
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serviceDir = join(here, '..', '..');
@@ -33,7 +24,7 @@ describe('generateFounderInvites', () => {
     expect(expiry).not.toBeNull();
     expect(hashInvite(canonicalInvite(codes[0]!))).toBe(hashes![1]);
     expect(hashInvite(canonicalInvite(codes[1]!))).toBe(hashes![2]);
-    expect(parseInviteExpiry(expiry![1])!.getTime() - TEST_NOW_MS).toBeGreaterThan(71 * 3_600_000);
+    expect(parseInviteExpiry(expiry![1])!.getTime() - Date.now()).toBeGreaterThan(71 * 3_600_000);
     for (const line of stdout.split('\n').filter((l) => l.startsWith('IDENTITY_'))) {
       for (const code of codes) expect(line).not.toContain(canonicalInvite(code));
     }
@@ -90,7 +81,7 @@ describe('generateFounderInvites', () => {
       expect(lib.base32(new Uint8Array(lib.INVITE_BYTES))).toHaveLength(lib.INVITE_CANONICAL_LENGTH);
       expect(lib.matchInvite(out.codes[0]!, out.hashes)).toBe(out.hashes[0]);
       expect(lib.parseInviteHashes(out.hashes.join(','))).toEqual(out.hashes);
-      expect(lib.parseInviteExpiry(new Date(TEST_NOW_MS + 3_600_000).toISOString())).toBeInstanceOf(Date);
+      expect(lib.parseInviteExpiry(new Date(Date.now() + 3_600_000).toISOString())).toBeInstanceOf(Date);
       expect(lib.founderEnrolmentConfig(out.hashes.join(','), out.expiresAt)?.hashes).toEqual(out.hashes);
       expect(lib.founderEnrolmentConfig(undefined, undefined)).toBeUndefined();
       const functions = Object.entries(lib)
