@@ -105,6 +105,7 @@ export const tokens: readonly AppToken[] = [
   ['tabbar-h', '64px', 'the floating tab bar'],
   ['tabbar-inset', '12px', "the tab bar's distance from the screen's sides and foot"],
   ['sheet-w', '480px', 'Move money on a laptop'],
+  ['sheet-w-wide', '820px', 'a sheet holding a multi-column table on a laptop'],
   ['sheet-tallest', '960px', 'a sheet with a keypad on a screen taller than a phone'],
   ['r-panel', '12px', 'a crisp obsidian panel'],
   ['r-sheet', '20px', "a sheet's top corners"],

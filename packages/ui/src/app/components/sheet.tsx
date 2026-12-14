@@ -27,6 +27,7 @@ export function Sheet({
   children,
   foot,
   test = true,
+  wide = false,
   testId,
   closeLabel = 'Close',
 }: {
@@ -36,6 +37,7 @@ export function Sheet({
   children: ReactNode;
   foot?: ReactNode;
   test?: boolean;
+  wide?: boolean;
   testId?: string;
   closeLabel?: string;
 }) {
@@ -46,7 +48,7 @@ export function Sheet({
     <>
       <div className="app-veil" data-layer="sheet" aria-hidden="true" onClick={onClose} />
       <section
-        className="app-sheet"
+        className={wide ? 'app-sheet app-sheet--wide' : 'app-sheet'}
         role="dialog"
         aria-modal="true"
         aria-labelledby={head}

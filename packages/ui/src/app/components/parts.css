@@ -1140,6 +1140,7 @@ html[data-app-sheet='open'] {
   overflow: auto;
   padding: 0 var(--app-pad) var(--app-sp-3);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: max-content;
   gap: var(--app-sp-3);
   align-content: start;
@@ -1545,6 +1546,9 @@ html[data-app-sheet='open'] {
     border-radius: var(--app-r-sheet);
     transform: translate(-50%, -50%);
     animation: app-rise-centre var(--app-m-sheet) var(--app-ease);
+  }
+  .app-sheet--wide {
+    inline-size: min(var(--app-sheet-w-wide), calc(100vw - var(--app-sheet-gap)));
   }
   @keyframes app-rise-centre {
     from {
