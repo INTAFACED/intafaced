@@ -37,10 +37,6 @@ vi.mock('../../money', () => ({
   StandingTotal: () => null,
   standingCopy: { useCopy: () => ({ t: (key: string) => key }) },
 }));
-vi.mock('../../../shared/preferences', async (original) => ({
-  ...(await original<typeof import('../../../shared/preferences')>()),
-  usePreferences: () => ({ displayCurrency: 'USD' }),
-}));
 vi.mock('../../session', () => ({ useSession: () => ({ api: {}, userId: 'u-test' }) }));
 
 let host: HTMLDivElement;

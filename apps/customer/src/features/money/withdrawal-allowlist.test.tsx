@@ -30,10 +30,6 @@ vi.mock('../../shared/resource', async (original) => ({
   ...(await original<typeof import('../../shared/resource')>()),
   useResource: () => ({ resource: resources[call++ % resources.length]!, reload: () => undefined }),
 }));
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 import { WithdrawalAllowlist } from './WithdrawalAllowlist';
 
 const page = (search = '') => {

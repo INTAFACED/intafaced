@@ -36,10 +36,6 @@ vi.mock('../../shared/resource', async (original) => ({
   ...(await original<typeof import('../../shared/resource')>()),
   useResource: () => ({ resource, reload: () => undefined }),
 }));
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 import { WithdrawalApprovals } from './WithdrawalApprovals';
 
 const page = (search = '') => renderToStaticMarkup(<WithdrawalApprovals context={{ current: () => true }} search={search} />);

@@ -287,9 +287,7 @@ function openSinkSocket(): {
 }
 
 async function drainMicrotasks(): Promise<void> {
-  await new Promise((resolve) => {
-    setImmediate(resolve);
-  });
+  for (let i = 0; i < 8; i += 1) await Promise.resolve();
 }
 
 describe('private sink live-credential send order', () => {

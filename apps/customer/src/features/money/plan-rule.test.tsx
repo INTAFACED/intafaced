@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -9,10 +9,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-});
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
 });
 import { PlanRuleText, overBalanceProblem, planRuleLine } from './PlanRule';
 import type { ApiResult } from '../../shared/api';

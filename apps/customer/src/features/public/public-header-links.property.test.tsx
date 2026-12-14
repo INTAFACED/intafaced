@@ -2,11 +2,6 @@ import fc from 'fast-check';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const state: { session: { userId: string } | null; restoreFailed: boolean } = { session: null, restoreFailed: false };
 vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();

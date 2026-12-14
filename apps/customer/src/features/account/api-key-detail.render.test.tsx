@@ -99,9 +99,18 @@ const detail = (key: ApiKeyRecord, idleExpirySeconds: number | null = null): { o
   data: { key, requireNonEmptyIpAllowlist: true, idleExpirySeconds },
 });
 
-const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+const settle = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
 async function settleUntil(done: () => boolean) {
-  for (const started = Date.now(); !done() && Date.now() - started < 5000;) await settle();
+  await vi.waitFor(
+    async () => {
+      await settle();
+      expect(done()).toBe(true);
+    },
+    { timeout: 5000, interval: 5 },
+  );
 }
 const shows = (text: string) => () => Boolean(host.textContent?.includes(text));
 async function render(element: React.ReactElement) {

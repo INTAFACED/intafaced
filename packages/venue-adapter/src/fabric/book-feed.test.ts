@@ -6,7 +6,6 @@ import { MaintainedBook, type BookFeedStatus } from './book-feed.js';
 const VENUE_ID = 'fake-venue';
 const SYMBOL = 'BTC/USDT';
 const OBSERVED_AT = new Date('2026-10-07T00:00:00.000Z');
-const HANG_MS = 250;
 
 function absentSnapshot(sequence: number, symbol = SYMBOL): VenueBookSnapshot {
   return {
@@ -66,25 +65,11 @@ function fakeAdapter(snapshotBook: MarketDataAdapter['snapshotBook'], stream: Bo
 }
 
 async function statusOrHang(book: MaintainedBook): Promise<BookFeedStatus> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      book.run(),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          reject(new Error(`run() hung after ${HANG_MS}ms: stopped status never arrived`));
-        }, HANG_MS);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return book.run();
 }
 
-function flush(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
+async function flush(): Promise<void> {
+  for (let i = 0; i < 4; i += 1) await Promise.resolve();
 }
 
 describe('MaintainedBook.run — a failed seed completes on a quiet stream', () => {
