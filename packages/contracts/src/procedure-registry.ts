@@ -3395,6 +3395,7 @@ const part_support_desk_procedures: readonly ProcedureRecord[] = [
   m_support_desk_procedures.SUPPORT_DESK_TICKET_PROPERTIES,
   m_support_desk_procedures.SUPPORT_DESK_ACCOUNT_STATE,
   m_support_desk_procedures.SUPPORT_DESK_TICKET_LINKS,
+  m_support_desk_procedures.SUPPORT_DESK_LINK_RECORD,
   m_support_desk_procedures.SUPPORT_DESK_TICKET_LIFECYCLE,
   m_support_desk_procedures.SUPPORT_DESK_RATING_SUMMARY,
   m_support_desk_procedures.SUPPORT_DESK_PREVIEW_MERGE,
