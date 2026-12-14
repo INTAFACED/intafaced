@@ -1,10 +1,13 @@
 // World: restart, stack, book
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { walletSection } from './wallet-page.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { api, journeyState, restartService, stackUrl, startService, stopService, testPerson } from './stack.mjs';
+import { api, journeyState, restartService, stackUrl, startService, stopService, testPerson, toUnits } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import {
   otherTraderKey,
@@ -98,6 +101,72 @@ const passkeyOf = (held, credential) => held.find((c) => c.credentialId === cred
 const boundId = (credential) => Buffer.from(credential.credentialId, 'base64').toString('base64url');
 
 const card = (page) => page.getByRole('dialog', { name: 'Your wallet', exact: true });
+
+/**
+ * The beta host's own send of its starter funds to one person (tooling/beta/beta-testnet.mjs `testnetStep`, then
+ * beta-invited.mjs `reportGifts` through svc-protocol's gift door), run on this stack. Only the funder stands in: a test
+ * stack has no testnet faucet, so a TEST venue trader, given the grant by the TEST deposit control, signs the venue's own
+ * `usd_send` where the host dispatches hl-testnet-send.yml. `dispatch` starts the send; `land` finishes its run.
+ */
+async function betaSend(who, address) {
+  const [{ testnetStep, TESTNET_GRANT }, { reportGifts }, gates] = await Promise.all([
+    import('../../../../tooling/beta/beta-testnet.mjs'),
+    import('../../../../tooling/beta/beta-invited.mjs'),
+    import('../../../../tooling/scripts/local-test-gates.mjs'),
+  ]);
+  const { userId } = await api(who);
+  const dir = mkdtempSync(path.join(tmpdir(), 'jw22-beta-'));
+  const files = { testnet: path.join(dir, 'testnet.json'), testnetReported: path.join(dir, 'testnet-reported.json') };
+  const funderName = `${J} beta funder ${userId}`;
+  const funder = otherTraderKey(funderName).address.toLowerCase();
+  expect(await testDeposit(funder, 'USDC', TESTNET_GRANT.amount, `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  const runs = new Map();
+  const deps = {
+    walletOf: async (id) => (id === userId ? address : null),
+    funderAddress: async () => funder,
+    spotFree: async (owner) => (await venueBalance(owner, 'USDC')).free,
+    usdcAt: async (owner) => (await venueBalance(owner, 'USDC')).total,
+    dispatch: async (to, amount) => {
+      const runId = `local-${runs.size + 1}`;
+      runs.set(runId, { to, amount, landed: false });
+      return { ok: true, runId };
+    },
+    runOf: async (runId) => (runs.get(runId)?.landed ? { status: 'completed', conclusion: 'success' } : { status: 'in_progress' }),
+  };
+  const said = [];
+  const step = async () => {
+    await testnetStep({
+      file: files.testnet,
+      candidates: [{ userId, email: who.email, token: `jw22-${userId}` }],
+      deps,
+      log: (l) => said.push(l),
+    });
+    await reportGifts({ gates, files, log: (l) => said.push(l) });
+    expect(
+      said.filter((l) => /NOT /.test(l)),
+      'the send and its report went through',
+    ).toEqual([]);
+  };
+  return {
+    dispatch: async () => {
+      await step();
+      expect(runs.size, 'one send dispatched').toBe(1);
+    },
+    land: async () => {
+      for (const [runId, r] of runs) {
+        await otherTraderRun(funderName, {
+          kind: 'usd_send',
+          destination: r.to,
+          asset: 'USDC',
+          amount: r.amount,
+          sendKey: `beta-testnet:${runId}`,
+        });
+        r.landed = true;
+      }
+      await step();
+    },
+  };
+}
 
 /** A new TEST person on "Your wallet", the sign-up sheet's last card, on a device of their own in `page`. */
 async function newOnCard(page, prefix) {
@@ -343,11 +412,22 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
       // The venue's own record, as J-wallet-09 #2: the one signature gave no agent key for the new wallet, so only its own
       // key can act for its account there.
       expect((await onVenue(wallet.address)).agents, 'the venue knows no agent key for the wallet the card connected').toEqual([]);
+      // The card's own lines: the trading account connected until the expiry the venue connection holds, and the trading
+      // checks passed (About you cleared them), so the sheet ends here only once they have.
+      const line = (label) => done.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) });
+      await expect(line('Trading account')).toContainText('Connected until');
+      await expect(line('Trading account').getByTestId('embedded-venue-expires')).toBeVisible();
+      await expect(line('Trading checks')).toHaveText(/^Trading checksPassed, \d{2}:\d{2}/);
       if (beta) {
-        // The send itself is the beta host's (tooling/beta/beta-testnet.mjs TESTNET_GRANT, to the wallet's address once the
-        // trading checks pass, proven by beta-testnet.test.mjs); a test stack has no testnet funder, so the card's words are read.
-        // The venue credits it to that address's account there, never to the wallet on chain.
+        // Nothing is free on the venue for the new wallet yet: the starter funds come from the beta host's send below.
+        expect(sameDecimal((await venueBalance(wallet.address, 'USDC')).total, '0')).toBe(true);
         await expect(done.getByText('25 USDC is on its way to your trading account', { exact: true })).toBeVisible();
+        // The beta host sends them unasked, to this wallet's address once the wallet exists and the checks passed, and
+        // tells svc-protocol where the send stands; the card reads that and moves on by itself.
+        const send = await betaSend(who, wallet.address);
+        await send.dispatch();
+        const track = done.getByTestId('way-in-test-money');
+        await expect(track.locator('[aria-current="step"]')).toHaveText('Confirming', { timeout: 30_000 });
         // Zero visible "TEST" text on the card (the owner's rule: no visible TEST on customer screens; test isolation stays on the backend).
         await expect(done, NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
         await stepPicture(page);
@@ -361,12 +441,23 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         const free = ticket.getByTestId('perps-ticket-available');
         await expect(free).toHaveAttribute('data-value', '0');
         await expect(review).toBeEnabled();
-        expect(await testDeposit(wallet.address, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
-        // The venue's own record of the wallet's USDC, read on loopback, holds the 1000 free that the ticket then shows.
-        const held = await venueBalance(wallet.address, 'USDC');
-        expect(sameDecimal(held.free, '1000'), `the venue holds ${held.free} USDC free for the wallet`).toBe(true);
-        await expect(free).toHaveAttribute('data-value', '1000', { timeout: 30_000 });
+        await send.land();
+        // The venue's own record, read on loopback: one send of 25 USDC into the wallet's account, which the venue credits
+        // less its one-time fee to open the account; the ticket then shows the venue's figure.
+        const arrivals = (await venueRecord(wallet.address, '/arrivals')).value;
+        expect(arrivals).toHaveLength(1);
+        expect(arrivals[0]).toMatchObject({ kind: 'transfer_in', asset: 'USDC' });
+        const arrived = arrivals[0].amount;
+        expect(toUnits(arrived) + toUnits(arrivals[0].accountFee ?? '0'), 'the venue took the 25 USDC sent').toBe(toUnits('25'));
+        expect(sameDecimal((await venueBalance(wallet.address, 'USDC')).free, arrived)).toBe(true);
+        await expect
+          .poll(async () => sameDecimal((await free.getAttribute('data-value')) ?? 'none', arrived), { timeout: 30_000 })
+          .toBe(true);
         await expect(review).toBeEnabled();
+        // svc-protocol now holds the send as taken by the venue, the state the card reads.
+        const status = await (await api(who)).get('/api/protocol/trpc/testGift.status');
+        expect(status.status).toBe(200);
+        expect(status.body.result.data.gift).toMatchObject({ state: 'accepted', retrying: false });
       } else {
         await expect(done.getByRole('button', { name: 'Add funds', exact: true })).toBeVisible();
         await expect(done).not.toContainText('on its way');
