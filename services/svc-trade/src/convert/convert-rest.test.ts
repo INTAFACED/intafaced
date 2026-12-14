@@ -134,9 +134,16 @@ describe('convert API (J-cex-spot-11 #12)', () => {
         return fill;
       }) as unknown as ConvertRestPort['convertAccept'],
     });
+    let arrived = 0;
+    let markBothArrived!: () => void;
+    const bothArrived = new Promise<void>((r) => (markBothArrived = r));
+    server.addHook('preHandler', async () => {
+      arrived += 1;
+      if (arrived === 2) markBothArrived();
+    });
     const a = server.inject({ method: 'POST', url: '/api/v1/convert/accept', payload: { quoteId: 'cq-1' } });
     const b = server.inject({ method: 'POST', url: '/api/v1/convert/accept', payload: { quoteId: 'cq-1' } });
-    await entered;
+    await Promise.all([entered, bothArrived]);
     for (let i = 0; i < 8; i += 1) await Promise.resolve();
     expect(order).toEqual(['settle']);
     release();

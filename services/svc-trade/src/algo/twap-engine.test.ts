@@ -206,6 +206,12 @@ describe('TwapEngine: a slow queued save never leaves the store behind the engin
     };
     const firstPromise = tickAlgo();
     await firstEntered;
+    let firstSettledWhileSaveBlocked = false;
+    void firstPromise.then(() => {
+      firstSettledWhileSaveBlocked = true;
+    });
+    for (let i = 0; i < 8; i += 1) await Promise.resolve();
+    expect(firstSettledWhileSaveBlocked, 'tick must await its queued save before returning').toBe(false);
     releaseFirst();
     const first = await firstPromise;
     ports.advance(2_000);

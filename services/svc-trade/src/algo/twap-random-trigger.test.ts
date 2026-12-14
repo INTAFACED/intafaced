@@ -70,6 +70,7 @@ describe('a waiting schedule ends, and its saves land in order', () => {
       expect(engine.get(parent.id)?.triggeredAt).not.toBeNull();
     });
     engine.pause(USER, parent.id);
+    for (let i = 0; i < 8; i += 1) await Promise.resolve();
     expect(stored).toHaveLength(0);
     release();
     await ticking;
