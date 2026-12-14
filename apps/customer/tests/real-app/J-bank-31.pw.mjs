@@ -328,7 +328,9 @@ test(`${J} #1 opens Home: Spendable now is the partner balance, the venue's with
   const venue = await venueBalance(owner, 'USDC');
   const withdrawable = await venueWithdrawable(owner);
   expect(toUnits(withdrawable) < toUnits(venue.free), 'the venue keeps its fee out of what it lets leave').toBe(true);
-  const expected = { partner: PARTNER_USDC, venue: withdrawable, wallet: '100' };
+  // The wallet holds the TEST chain's 100 TESTUSD, which has no published price: Money names it unpriced, so Spendable
+  // now counts none of it.
+  const expected = { partner: PARTNER_USDC, venue: withdrawable, wallet: '0' };
   const names = {
     partner: `At ${PARTNER_BANK}`,
     venue: `Withdrawable on ${(await venueInfo()).displayName}`,
@@ -344,7 +346,7 @@ test(`${J} #1 opens Home: Spendable now is the partner balance, the venue's with
     await expect(row.locator('[data-part-source]')).toContainText(`${sources[id]}, as of`);
     await expect(row.locator('[data-part-source] time')).toHaveAttribute('dateTime', /^\d{4}-\d\d-\d\dT/);
   }
-  const total = fromUnits(toUnits(PARTNER_USDC) + toUnits(withdrawable) + toUnits('100'));
+  const total = fromUnits(toUnits(PARTNER_USDC) + toUnits(withdrawable));
   await expect
     .poll(async () => sameDecimal((await page.getByTestId('spendable-total').innerText()).replace(/,/g, '').replace(' USD', ''), total))
     .toBe(true);
@@ -554,7 +556,8 @@ test(`${J} #6 the partner's answer is held (TEST switch): "On its way", with whe
   const movesBefore = payIns(await partnerMoves(userId));
   const creditedBefore = movesBefore.length;
   const partnerBefore = fromUnits(toUnits(PARTNER_USDC) + movesBefore.reduce((sum, m) => sum + toUnits(m.amount), 0n));
-  const walletBefore = '100';
+  // The wallet's 100 TESTUSD has no published price, so Spendable now counts none of it.
+  const walletBefore = fromUnits(0n);
   expect(fromUnits(toUnits(await amountOf(part(page, 'partner').locator('[data-part-amount]'))))).toBe(partnerBefore);
   expect(fromUnits(toUnits(await amountOf(part(page, 'wallet').locator('[data-part-amount]'))))).toBe(walletBefore);
   const expectedBefore = fromUnits(toUnits(partnerBefore) + toUnits(venueBefore) + toUnits(walletBefore));

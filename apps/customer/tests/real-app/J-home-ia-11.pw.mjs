@@ -419,11 +419,12 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   await expect(total).toHaveAttribute('aria-label', cents(venueUsd + partnerUsd));
   await expect(standing.getByTestId('standing-test')).toHaveText('TEST');
 
-  // One TEST notice, the one the seed published (drafted by one founder and published by the other).
+  // One seeded notice, the one the seed published (drafted by one founder and published by the other); its words say
+  // this is a practice build, with no visible "TEST" on a customer screen.
   const shown = page.getByTestId('home-notice').filter({ hasText: HOME_NOTICE_TITLE });
   await expect(shown).toHaveCount(1);
-  expect(HOME_NOTICE_TITLE).toContain('TEST');
-  await expect(shown.getByTestId('home-notice__title')).toContainText('TEST');
+  await expect(shown.getByTestId('home-notice__title')).toHaveText(HOME_NOTICE_TITLE);
+  await expect(shown).not.toContainText(/\bTEST\b/);
   // One inbox row behind Home's bell, the one svc-notify filed for founder b's TEST payment, and it says TEST beside the amount.
   const inbox = await openBell(page);
   const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });

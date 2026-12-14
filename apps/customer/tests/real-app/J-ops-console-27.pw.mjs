@@ -848,10 +848,13 @@ test(`${J} #6 moves profit to spending: a signed venue withdrawal to the wallet,
     .poll(async () => sameDecimal(await amountOf(venueRow.locator('[data-part-amount]')), venueNow), { timeout: 30_000 })
     .toBe(true);
   keepShown(6, 'trading on the venue on Home, from the venue', await amountOf(venueRow.locator('[data-part-amount]')), venueNow);
-  // The wallet's own part, as the chain holds it now.
+  // The wallet's own part, read from the chain: it holds the TEST chain's TESTUSD, which has no published price, so
+  // Money names it unpriced and Spendable now counts none of it.
   const walletRow = part(page, 'wallet');
   await expect(walletRow.locator('[data-part-source]')).toContainText('read from the chain, as of');
-  const walletNow = usd(await chainBalance(TOKEN_USD.address, owner));
+  const walletHeld = usd(await chainBalance(TOKEN_USD.address, owner));
+  expect(toUnits(walletHeld) > 0n, 'the wallet holds TESTUSD on the chain').toBe(true);
+  const walletNow = '0';
   await expect
     .poll(async () => sameDecimal(await amountOf(walletRow.locator('[data-part-amount]')), walletNow), { timeout: 30_000 })
     .toBe(true);
