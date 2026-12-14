@@ -409,7 +409,7 @@ const messages = {
   'Price unsure': 'We could not confirm the save. The figures are being read again; check them before trying once more.',
   'Missing cost unreadable': 'Lots with no cost can’t be listed right now, so no price can be entered. Try again in a minute.',
   'No trades to measure yet': 'No trades to measure yet.',
-  'No trades to measure body': 'Your first trade starts it.',
+  'No trades to measure body': 'Your result shows after your first trade.',
   'Place a trade': 'Place a trade',
   'Back to Money': 'Back to Money',
   Method: 'Method',
