@@ -232,7 +232,7 @@ test(`${J} #1 Home's total adds what the wallet, the venue account and the partn
   await balancesShown(page);
 
   // The total is the sum of what is priced, worked out here from the venue's and the partner's own figures at svc-ops'
-  // published TEST prices, to the cent, with no TEST tag on screen (project-state#4936).
+  // published TEST prices, to the cent, with no TEST tag on screen.
   await totalIs(standing, owner);
   const { prices, venue, parts } = await expectedTotal({ owner });
   expect(venue.total).toBe(VENUE_USDC);

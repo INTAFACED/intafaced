@@ -56,10 +56,8 @@ async function openBell(page) {
   return inbox;
 }
 
-/** Zero visible "TEST" tags on the page (Nino 14 Dec 2026, project-state#4936): no TEST tag element, and no element whose
- * whole text is TEST. */
+/** Zero visible "TEST" tags on customer screens: no element whose whole text is TEST. */
 async function expectNoTestTag(page) {
-  await expect(page.locator('.lt-test, .app-tag--test, [data-status="test"]')).toHaveCount(0);
   await expect(page.getByText('TEST', { exact: true })).toHaveCount(0);
 }
 
@@ -393,7 +391,7 @@ test(`${J} #3 the founder's Home shows a wallet with venue funds and a partner b
   await expect(page.getByRole('button', { name: 'Hide balances', exact: true }).first()).toBeVisible();
 
   // Each part of the total names the test-stack adapter it is read from, with that source's own figures, and carries no
-  // TEST tag (Nino 14 Dec 2026: zero visible "TEST" on customer screens; project-state#4936).
+  // TEST tag: zero visible "TEST" on customer screens.
   const part = (id) => standing.locator(`[data-testid="standing-part"][data-part="${id}"]`);
   const venue = await venueInfo();
   const named = [

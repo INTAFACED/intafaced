@@ -37,8 +37,6 @@ describe('Where you stand: a test-stack part names its adapter, with no visible 
     expect(part('wallet')).toMatch(/data-testid="standing-part-adapter">from Local test chain</);
     expect(part('venue')).toMatch(/data-testid="standing-part-adapter">from TEST venue simulator</);
     expect(part('partner')).not.toContain('standing-part-adapter');
-    // Zero visible TEST tags (Nino 14 Dec 2026, project-state#4936): no tag on any part or on the total, and no text that is
-    // TEST alone; the test-stack money mode stays in the figure's data.
     expect(html).not.toContain('standing-part-test');
     expect(html).not.toContain('standing-test');
     expect(html).not.toContain('lt-test');
