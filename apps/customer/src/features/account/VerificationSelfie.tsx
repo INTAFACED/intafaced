@@ -11,9 +11,8 @@ import { base64Of, kib } from '../../shared/file-base64';
 import { useSession } from '../session';
 import { held, useResource } from '../../shared/resource';
 import { useStreamRelease } from '../../shared/media-stream';
-import { Button } from '@intafaced/ui/lit';
+import { encodeQr, Key, PFoot } from '@intafaced/ui/app';
 import { Failure, Loading } from './kit-parts';
-import { QrCode } from '@intafaced/ui/lit/templates';
 import { verificationSelfieCopy as copy } from './verification-selfie-copy';
 import {
   IDENTITY_KYC_SELFIE_READ,
@@ -23,7 +22,7 @@ import {
 } from '@intafaced/contracts/identity-kyc-procedures';
 import { callAs } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
-import { clockTime } from '../../shared/time';
+import { dates } from '../../data';
 import { useInterval, useTimeout, useEventListener } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -48,8 +47,40 @@ function handoffFromUrl(): { token: string | null; broken: boolean } {
   return TOKEN.test(raw) ? { token: raw, broken: false } : { token: null, broken: true };
 }
 
+function qrSvgData(value: string): { d: string; size: number } | null {
+  try {
+    const modules = encodeQr(value, 'M');
+    const border = 4;
+    const parts: string[] = [];
+    modules.forEach((row, y) => {
+      let x = 0;
+      while (x < row.length) {
+        if (!row[x]) {
+          x++;
+          continue;
+        }
+        let end = x;
+        while (end < row.length && row[end]) end++;
+        parts.push(`M${x + border},${y + border}h${end - x}v1h${x - end}z`);
+        x = end;
+      }
+    });
+    return { d: parts.join(''), size: modules.length + border * 2 };
+  } catch {
+    return null;
+  }
+}
+
 function PhoneCode({ value, label, failed }: { value: string; label: string; failed: string }) {
-  return <QrCode value={value} label={label} failed={failed} size="sm" marks={{ 'data-testid': 'verification__selfie-qr' }} />;
+  const qr = qrSvgData(value);
+  if (!qr) return <p className="app-label app-t2">{failed}</p>;
+  return (
+    <div className="app-qr">
+      <svg viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label={label} data-testid="verification__selfie-qr">
+        <path d={qr.d} fill="currentColor" />
+      </svg>
+    </div>
+  );
 }
 
 const FRAME_TYPES = ['image/jpeg', 'image/webp', 'image/png'] as const;
@@ -248,11 +279,11 @@ export function VerificationSelfie({
     const { latest, liveness, handoffTtlSeconds } = data;
     const phoneLink = handoff ? `${window.location.origin}/verification?handoff=${handoff.token}` : null;
     return (
-      <div className="lt-stack">
+      <div className="app-stack app-stack--col">
         <p data-testid="verification__selfie-manual" data-face-check={data.faceCheck}>
           <Copy k="manual" />
         </p>
-        <p className="lt-muted" data-testid="verification__selfie-liveness">
+        <p className="app-label app-t2" data-testid="verification__selfie-liveness">
           {liveness.recheckFor ? <Copy k="livenessFor" params={{ actions: liveness.recheckFor.join(', ') }} /> : <Copy k="livenessNone" />}
         </p>
         {latest && (
@@ -272,28 +303,28 @@ export function VerificationSelfie({
         ) : (
           !linkRefused &&
           link !== 'done' && (
-            <div className="lt-stack">
+            <div className="app-stack app-stack--col">
               {stream ? (
                 <>
                   <video className="lt-media" data-mirror ref={preview} autoPlay muted playsInline aria-label={t('cameraLabel')} />
-                  <div className="lt-actions">
-                    <Button tone="primary" type="button" disabled={disabled || busy} onClick={() => void take()}>
+                  <PFoot bare>
+                    <Key variant="lime" type="button" disabled={disabled || busy} onPress={() => void take()}>
                       <Copy k={busy ? 'sending' : 'take'} />
-                    </Button>
-                    <Button type="button" tone="secondary" disabled={busy} onClick={() => setStream(null)}>
+                    </Key>
+                    <Key variant="grey" type="button" disabled={busy} onPress={() => setStream(null)}>
                       <Copy k="stopCamera" />
-                    </Button>
-                  </div>
+                    </Key>
+                  </PFoot>
                 </>
               ) : (
-                <Button
-                  tone="primary"
+                <Key
+                  variant="lime"
                   type="button"
                   disabled={disabled || busy || (token !== null && link === null)}
-                  onClick={() => void openCamera()}
+                  onPress={() => void openCamera()}
                 >
                   <Copy k="openCamera" />
-                </Button>
+                </Key>
               )}
             </div>
           )
@@ -304,14 +335,14 @@ export function VerificationSelfie({
           </p>
         )}
         {token === null && !opened.broken && (
-          <div className="lt-stack" data-testid="verification__selfie-phone">
+          <div className="app-stack app-stack--col" data-testid="verification__selfie-phone">
             {!phoneLink || !handoff ? (
-              <Button type="button" tone="secondary" disabled={disabled || busy} onClick={() => void startHandoff()}>
+              <Key variant="grey" type="button" disabled={disabled || busy} onPress={() => void startHandoff()}>
                 <Copy k="usePhone" />
-              </Button>
+              </Key>
             ) : (
               <>
-                <h3>
+                <h3 className="app-head">
                   <Copy k="phoneTitle" />
                 </h3>
                 <p>
@@ -324,24 +355,24 @@ export function VerificationSelfie({
                 ) : (
                   <>
                     <PhoneCode value={phoneLink} label={t('qrLabel')} failed={t('qrFailed')} />
-                    <p className="lt-wrap">
-                      <a href={phoneLink} data-testid="verification__selfie-link">
+                    <p className="app-break">
+                      <a className="app-link" href={phoneLink} data-testid="verification__selfie-link">
                         {phoneLink}
                       </a>
                     </p>
-                    <p className="lt-muted" data-testid="verification__selfie-link-until">
-                      <Copy k="phoneUntil" params={{ time: clockTime(handoff.until, timeZone) }} />
+                    <p className="app-label app-t2" data-testid="verification__selfie-link-until">
+                      <Copy k="phoneUntil" params={{ time: dates.clock(handoff.until, timeZone) }} />
                     </p>
                   </>
                 )}
                 {handoffTtlSeconds && (
-                  <p className="lt-muted">
+                  <p className="app-label app-t2">
                     <Copy k="phoneRule" params={{ minutes: String(Math.round(handoffTtlSeconds / 60)) }} />
                   </p>
                 )}
-                <Button type="button" tone="secondary" disabled={disabled || busy} onClick={() => void startHandoff()}>
+                <Key variant="grey" type="button" disabled={disabled || busy} onPress={() => void startHandoff()}>
                   <Copy k="newLink" />
-                </Button>
+                </Key>
               </>
             )}
           </div>
@@ -352,17 +383,17 @@ export function VerificationSelfie({
 
   return (
     <section
-      className="lt-stack"
+      className="app-stack app-stack--col"
       aria-labelledby={inSheet ? undefined : 'verification-selfie-title'}
       aria-label={inSheet ? t('title') : undefined}
       data-testid="verification__selfie"
     >
       {!inSheet && (
-        <h2 id="verification-selfie-title">
+        <h2 className="app-head" id="verification-selfie-title">
           <Copy k="title" />
         </h2>
       )}
-      <p className="lt-muted">
+      <p className="app-label app-t2">
         <Copy k="intro" />
       </p>
       {body()}

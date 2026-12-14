@@ -6,9 +6,10 @@
 .nf-pop__inner {
   display: flex;
   flex-direction: column;
+  inline-size: min(var(--app-sheet-w), calc(100vw - var(--app-margin-phone)));
   outline: none;
   overflow: hidden;
-  background: var(--app-e1);
+  background: var(--app-panel);
   border-radius: var(--app-r-panel);
   box-shadow: var(--app-e1-depth);
 }
@@ -18,7 +19,7 @@
   align-items: baseline;
   gap: var(--app-sp-2);
 }
-.nf-pop__heading .lt-pop-title.app-head {
+.nf-pop__heading .lt-pop-title {
   flex: none;
   margin: 0;
   font-size: var(--app-t-head);
@@ -31,7 +32,7 @@
   gap: var(--app-sp-2);
   max-inline-size: 100%;
 }
-.nf-allow .app-key {
+.nf-allow > button {
   block-size: auto;
   min-block-size: var(--app-key-h);
   max-inline-size: 100%;
@@ -39,8 +40,7 @@
   text-align: center;
 }
 
-/* Unlayered: the kit's popover caps its measure outside any layer, so the bell's own width (its width classes on the
-   popover) comes back from the layers. */
+/* Unlayered: the kit's popover caps its measure outside any layer, so the inner APP panel carries the responsive width. */
 .lt-pop.nf-pop {
   max-inline-size: revert-layer;
   padding: 0;

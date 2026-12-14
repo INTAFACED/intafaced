@@ -760,7 +760,7 @@ export function OtherFees({ fees, opened = false }: { fees: VenuePublicFees | nu
       {words}
     </span>
   );
-  const network = terms?.networkFee.known ? `${terms.networkFee.value} ${terms.asset}` : t('notPublished');
+  const network = terms?.networkFee.known ? `${num.asSent(terms.networkFee.value)} ${terms.asset}` : t('notPublished');
   return (
     <div data-fees="withdrawal">
       <Panel headingId="fees-other" title={t('otherTitle')}>
@@ -792,7 +792,7 @@ export function OtherFees({ fees, opened = false }: { fees: VenuePublicFees | nu
                           })}
                     </span>
                   }
-                  trailing={end(terms.fee.known ? `${terms.fee.value} ${terms.asset}` : t('notPublished'))}
+                  trailing={end(terms.fee.known ? `${num.asSent(terms.fee.value)} ${terms.asset}` : t('notPublished'))}
                 />
               </li>
             ) : (

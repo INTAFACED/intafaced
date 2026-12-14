@@ -75,7 +75,7 @@ export function SupportReadAccess({
         {ticket.status === 'closed' ? (
           <p className="app-label app-t2">{copy.t('readAccessClosed')}</p>
         ) : (
-          <Fields two>
+          <Fields>
             <ChooseField
               label={copy.t('readAccessLength')}
               value={length}
@@ -83,14 +83,9 @@ export function SupportReadAccess({
               options={READ_GRANT_LENGTHS.map(([value, key]) => ({ value, label: copy.t(key) }))}
               chevron
             />
-            <div className="app-field">
-              <span className="app-field__k" aria-hidden="true">
-                {'\u00a0'}
-              </span>
-              <Key variant="grey" aria-disabled={action.disabled || undefined} onClick={allow}>
-                {copy.t('readAccessConfirm')}
-              </Key>
-            </div>
+            <Key variant="grey" aria-disabled={action.disabled || undefined} onClick={allow}>
+              {copy.t('readAccessConfirm')}
+            </Key>
           </Fields>
         )}
         <AppRead resource={access.resource} retry={access.reload} rows={1}>

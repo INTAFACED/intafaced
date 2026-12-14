@@ -1,5 +1,4 @@
 import { useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
-import { Bell } from 'lucide-react';
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-account.css';
 import './notifications.css';
@@ -17,7 +16,7 @@ let lastPath: string | undefined;
 
 export function BellPopover({
   path,
-  icon = <Bell size={18} aria-hidden="true" />,
+  icon = <Icon name="bell" small />,
   openAtStart = false,
 }: {
   path?: string;
@@ -51,7 +50,7 @@ export function BellPopover({
         sideOffset={8}
         positionMethod="fixed"
         data-testid="nf-pop"
-        className="nf-pop w-[400px] max-w-[calc(100vw-16px)] p-0"
+        className="nf-pop"
         initialFocus={inner}
       >
         <BellContent unread={unread ?? 0} shown={shown} onClose={() => setOpen(false)} innerRef={inner} />

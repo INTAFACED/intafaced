@@ -1,17 +1,22 @@
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { Column, Icon, Skel, ToolsPage } from '@intafaced/ui/app';
+import { AppScope } from '../shared/app-system';
 
 export function RoomLoading({ label }: { label: string }) {
   return (
-    <div className="lt-room room-loading" role="status">
-      <span className="room-loading__words">{label}…</span>
-      <div className="room-loading__panels">
-        <div className="room-loading__panel">
-          <Skeleton shape="figure" />
-          <Skeleton shape="chart" />
-        </div>
-        <Skeleton shape="rows" />
-      </div>
-      <Skeleton shape="grid" />
-    </div>
+    <AppScope label={label}>
+      <ToolsPage label={label}>
+        <Column span="centre">
+          <section className="app-panel room-loading" role="status" aria-busy="true">
+            <div className="app-statecard">
+              <span className="app-receipt__mark">
+                <Icon name="pulse" />
+              </span>
+              <p className="app-title">{label}…</p>
+              <Skel rows={3} label={label} />
+            </div>
+          </section>
+        </Column>
+      </ToolsPage>
+    </AppScope>
   );
 }

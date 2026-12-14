@@ -1,6 +1,6 @@
 import { useState } from 'react';
+import { Key } from '@intafaced/ui/app';
 import { useTimeout } from '../../../shared/outside';
-import { Button } from '@intafaced/ui/lit';
 import { accountScreenCopy } from './copy';
 
 export function CopyButton({ value, label }: { value: string; label?: string }) {
@@ -19,10 +19,10 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
   }
   return (
     <>
-      <Button tone="secondary" size="sm" aria-label={label ?? t('Copy account ID')} onClick={() => void copy()}>
+      <Key variant="line" aria-label={label ?? t('Copy account ID')} onClick={() => void copy()}>
         {state === 'done' ? t('Copied') : t('Copy')}
-      </Button>
-      <span className="acct-sr" role="status">
+      </Key>
+      <span className="app-sr" role="status">
         {state === 'done' ? t('Copied') : state === 'failed' ? t('Copy failed') : ''}
       </span>
     </>

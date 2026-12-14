@@ -120,7 +120,7 @@ export function VerificationGuided({
     const open = draft && !draft.recordId ? draft : null;
     if (!open)
       return (
-        <div className="lt-stack">
+        <div className="app-stack app-stack--col">
           {draft?.recordId && sent && (
             <p role="status" data-testid="verification__guided-sent">
               <Copy k="sent" />
@@ -132,7 +132,7 @@ export function VerificationGuided({
             </p>
           )}
           {documentCheck === 'not_connected' && (
-            <p className="lt-muted" data-testid="verification__guided-manual">
+            <p className="app-label app-t2" data-testid="verification__guided-manual">
               <Copy k="manualReview" />
             </p>
           )}
@@ -154,8 +154,8 @@ export function VerificationGuided({
     const shown = Math.min(view ?? open.step, open.step);
     const name = (n: number) => t(KYC_PROFILE_STEPS[n - 1]!);
     return (
-      <div className="lt-stack">
-        <p className="lt-muted" data-testid="verification__guided-level" data-level={open.tier}>
+      <div className="app-stack app-stack--col">
+        <p className="app-label app-t2" data-testid="verification__guided-level" data-level={open.tier}>
           <Copy k="startLevel" params={{ level: t(open.tier) }} />
           {open.tier !== tier && (
             <>
@@ -348,7 +348,7 @@ function GuidedStep({
   if (step === 'residence')
     return (
       <form
-        className="lt-stack"
+        className="app-stack app-stack--col"
         onSubmit={(e) => submit(e, { residence: trimmed('residence').toUpperCase(), nationality: trimmed('nationality').toUpperCase() })}
       >
         {field('residence', t('residenceField'), { required: true, maxLength: 2, pattern: '[a-zA-Z]{2}', hint: t('countryHint') })}
@@ -359,7 +359,7 @@ function GuidedStep({
   if (step === 'identity')
     return (
       <form
-        className="lt-stack"
+        className="app-stack app-stack--col"
         onSubmit={(e) =>
           submit(e, { legalName: trimmed('legalName'), localName: optional('localName'), dateOfBirth: trimmed('dateOfBirth') })
         }
@@ -382,7 +382,7 @@ function GuidedStep({
     const chosen = types.data.types.find((row) => row.type === values.documentType) ?? null;
     return (
       <form
-        className="lt-stack"
+        className="app-stack app-stack--col"
         data-testid="verification__guided-doc-types"
         data-published="true"
         onSubmit={(e) => submit(e, { documentType: trimmed('documentType'), documentNumber: trimmed('documentNumber') })}
@@ -396,7 +396,7 @@ function GuidedStep({
           options={[{ value: '', label: '', disabled: true }, ...types.data.types.map((row) => ({ value: row.type, label: row.label }))]}
         />
         {chosen?.originalRequired && (
-          <p className="lt-muted">
+          <p className="app-label app-t2">
             <Copy k="originalRequired" />
           </p>
         )}
@@ -408,7 +408,7 @@ function GuidedStep({
   if (step === 'address')
     return (
       <form
-        className="lt-stack"
+        className="app-stack app-stack--col"
         onSubmit={(e) => submit(e, { addressLine: trimmed('addressLine'), city: trimmed('city'), postalCode: trimmed('postalCode') })}
       >
         {field('addressLine', t('addressLineField'), { required: true, maxLength: 200 })}
@@ -426,7 +426,7 @@ function GuidedStep({
       );
     return (
       <form
-        className="lt-stack"
+        className="app-stack app-stack--col"
         onSubmit={(event) => {
           event.preventDefault();
           if (!file) return;
@@ -442,7 +442,7 @@ function GuidedStep({
         }}
       >
         {f.documentId && (
-          <p className="lt-muted">
+          <p className="app-label app-t2">
             <Copy k="fileStored" />
           </p>
         )}
@@ -482,7 +482,7 @@ function GuidedStep({
     [t('postalCodeField'), f.postalCode],
   ];
   return (
-    <div className="lt-stack" data-testid="verification__guided-review">
+    <div className="app-stack app-stack--col" data-testid="verification__guided-review">
       <dl>
         {rows.map(([label, value]) => (
           <div key={label}>

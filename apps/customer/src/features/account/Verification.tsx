@@ -58,7 +58,7 @@ import {
   type VerificationRecord,
   type VerificationStatus,
 } from './verification-guards';
-import { stamp } from '../../shared/time';
+import { dates } from '../../data';
 import { usePreferences } from '../../shared/preferences';
 import { callAs } from '../../shared/api';
 import { IDENTITY_KYC_SUBMIT, IDENTITY_KYC_STATUS, IDENTITY_KYC_TRADING_CHECKS_READ } from '@intafaced/contracts/identity-kyc-procedures';
@@ -317,7 +317,7 @@ export function Verification() {
   function time(value: string | null) {
     return value ? (
       <time dateTime={value} lang={requestedLocale}>
-        {stamp(value, timeZone)}
+        {dates.stamp(value, timeZone)}
       </time>
     ) : (
       <Copy k="noneRecorded" />

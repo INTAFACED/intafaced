@@ -4,8 +4,7 @@ import type { ApiResult } from '../../shared/api';
 import { base64Of, kib, localToday } from '../../shared/file-base64';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
-import { SelectField } from '@intafaced/ui/lit/templates';
+import { ChooseField, FileField, Key, TextField } from '@intafaced/ui/app';
 import { Failure, Loading } from './kit-parts';
 import { verificationPoaCopy as copy } from './verification-poa-copy';
 import { IDENTITY_KYC_PROOF_OF_ADDRESS_READ, IDENTITY_KYC_PROOF_OF_ADDRESS_SUBMIT } from '@intafaced/contracts/identity-kyc-procedures';
@@ -58,7 +57,7 @@ export function VerificationProofOfAddress({
     const reading = resource.status === 'loading';
     if (!requested)
       return (
-        <p className="lt-muted" data-testid="verification__poa-state" data-state="not-requested">
+        <p className="app-label app-t2" data-testid="verification__poa-state" data-state="not-requested">
           <Copy k="notRequested" />
         </p>
       );
@@ -129,13 +128,13 @@ export function VerificationProofOfAddress({
       }
     };
     return (
-      <div className="lt-stack">
+      <div className="app-stack app-stack--col">
         {rereadFailed && <Failure result={rereadFailed} retry={reload} />}
         <p data-testid="verification__poa-rule" data-max-age-days={maxAgeDays ?? ''}>
           {maxAgeDays ? <Copy k="rule" params={{ days: String(maxAgeDays) }} /> : <Copy k="ruleUnset" />}
         </p>
         {residence && (
-          <p className="lt-muted">
+          <p className="app-label app-t2">
             <Copy k="residence" params={{ country: residence }} />
           </p>
         )}
@@ -153,20 +152,20 @@ export function VerificationProofOfAddress({
           </p>
         )}
         {latest?.status === 'submitted' && (
-          <p className="lt-muted" data-testid="verification__poa-one-at-a-time">
+          <p className="app-label app-t2" data-testid="verification__poa-one-at-a-time">
             <Copy k="oneAtATime" />
           </p>
         )}
         <form
-          className="lt-stack"
+          className="app-stack app-stack--col"
           onSubmit={(event) => {
             event.preventDefault();
             void send();
           }}
         >
-          <Field
+          <TextField
             label={t('countryField')}
-            name="poa-country"
+            formName="poa-country"
             required
             maxLength={2}
             pattern="[a-zA-Z]{2}"
@@ -186,7 +185,7 @@ export function VerificationProofOfAddress({
               </p>
             ) : (
               <>
-                <h3>
+                <h3 className="app-head">
                   <Copy k="accepted" />
                 </h3>
                 <ul data-testid="verification__poa-accepted">
@@ -196,7 +195,7 @@ export function VerificationProofOfAddress({
                 </ul>
                 {documents.rejected.length > 0 && (
                   <>
-                    <h3>
+                    <h3 className="app-head">
                       <Copy k="refused" />
                     </h3>
                     <ul data-testid="verification__poa-refused">
@@ -210,7 +209,7 @@ export function VerificationProofOfAddress({
             )}
           </div>
           {documents.published && (
-            <SelectField
+            <ChooseField
               label={<Copy k="typeField" />}
               required
               value={documents.accepted.some((row) => row.type === type) ? type : ''}
@@ -222,9 +221,9 @@ export function VerificationProofOfAddress({
               ]}
             />
           )}
-          <Field
+          <TextField
             label={t('issuedOnField')}
-            name="poa-issued-on"
+            formName="poa-issued-on"
             type="date"
             required
             max={localToday()}
@@ -234,10 +233,9 @@ export function VerificationProofOfAddress({
             onChange={(event) => setIssuedOn(event.target.value)}
           />
           {uploadCaps ? (
-            <Field
+            <FileField
               label={t('fileField')}
               name="poa-file"
-              type="file"
               accept={uploadCaps.contentTypes.join(',')}
               required
               disabled={busy}
@@ -252,13 +250,13 @@ export function VerificationProofOfAddress({
               <Copy k="capsUnset" />
             </p>
           )}
-          <Button
-            tone="primary"
+          <Key
+            variant="lime"
             type="submit"
             disabled={disabled || busy || reading || !file || !uploadCaps || !documents.accepted.some((row) => row.type === type)}
           >
             <Copy k={busy ? 'sending' : 'send'} />
-          </Button>
+          </Key>
         </form>
         {sent && (
           <div role="status" data-testid="verification__poa-sent">
@@ -278,17 +276,17 @@ export function VerificationProofOfAddress({
 
   return (
     <section
-      className="lt-stack"
+      className="app-stack app-stack--col"
       aria-labelledby={inSheet ? undefined : 'verification-poa-title'}
       aria-label={inSheet ? t('title') : undefined}
       data-testid="verification__poa"
     >
       {!inSheet && (
-        <h2 id="verification-poa-title">
+        <h2 className="app-head" id="verification-poa-title">
           <Copy k="title" />
         </h2>
       )}
-      <p className="lt-muted">
+      <p className="app-label app-t2">
         <Copy k="intro" />
       </p>
       {body()}

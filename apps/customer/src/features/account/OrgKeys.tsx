@@ -1,12 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { DEVELOPER_ROLES, type DeveloperRole, type DeveloperTeam } from '@intafaced/contracts/api-keys';
-import { useSession } from '../session';
+import { ChooseField, Key, Panel, PFoot, PLine } from '@intafaced/ui/app';
 import { useResource } from '../../shared/resource';
-import { Button, Select } from '@intafaced/ui/lit';
+import { useSession } from '../session';
+import { RevokedReason, RevokeSheet, stateOf, type Sheet } from './ApiKeys';
 import { apiKeysCopy as copy, type ApiKeysPlainKey } from './api-keys-copy';
-import { RevokeSheet, stateOf, RevokedReason, type Sheet } from './ApiKeys';
-import { Failure, Loading } from './kit-parts';
 import { changeRefusal, developerRoleRequestId, readDeveloperTeam, readMyOrgs, revokeOrgKey, setDeveloperRole } from './developer-keys-api';
+import { Failure, Loading } from './kit-parts';
 
 const ROLE_REFUSALS = new Set([
   'identity.developer_roles_unset',
@@ -19,14 +19,14 @@ const ROLE_REFUSALS = new Set([
 function RoleRow({ team, member, onSaved }: { team: DeveloperTeam; member: DeveloperTeam['members'][number]; onSaved: () => void }) {
   const { t } = copy.useCopy();
   const { api } = useSession();
+  const [roleValue, setRoleValue] = useState(member.developerRole ?? '');
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<ApiKeysPlainKey | null>(null);
   const owner = member.orgRole === 'admin';
   const unset = team.rolesPublished === null;
-  async function save(form: HTMLFormElement) {
+  async function save() {
     if (busy) return;
-    const raw = String(new FormData(form).get('role') ?? '');
-    const role = (DEVELOPER_ROLES as readonly string[]).includes(raw) ? (raw as DeveloperRole) : null;
+    const role = (DEVELOPER_ROLES as readonly string[]).includes(roleValue) ? (roleValue as DeveloperRole) : null;
     setBusy(true);
     setSaid(null);
     try {
@@ -58,27 +58,25 @@ function RoleRow({ team, member, onSaved }: { team: DeveloperTeam; member: Devel
           t('roleOwner')
         ) : (
           <form
-            className="lt-toolbar"
+            className="app-keyrow"
             onSubmit={(event) => {
               event.preventDefault();
-              void save(event.currentTarget);
+              void save();
             }}
           >
-            <Select
+            <ChooseField
               label={t('colRole')}
-              name="role"
-              aria-label={t('colRole')}
-              defaultValue={member.developerRole ?? ''}
+              value={roleValue}
+              onChange={setRoleValue}
               disabled={unset || busy}
-              data-testid="api-keys__role-select"
               options={[
                 { value: '', label: t('roleNone') },
                 ...(team.rolesPublished ?? []).map((role) => ({ value: role, label: t(`role.${role}`) })),
               ]}
-            />{' '}
-            <Button type="submit" tone="secondary" disabled={unset || busy}>
+            />
+            <Key type="submit" variant="grey" disabled={unset || busy}>
               {t('roleSave')}
-            </Button>
+            </Key>
             {said && <p role="alert">{t(said)}</p>}
           </form>
         )}
@@ -123,115 +121,130 @@ function OrgArea({ orgId, at }: { orgId: string; at: (iso: string) => ReactNode 
   }
 
   return (
-    <section data-testid="api-keys__org" data-org-id={orgId} aria-labelledby={`org-${orgId}`}>
-      <h2 id={`org-${orgId}`}>{t('orgTitle', { org: team.orgName })}</h2>
-      <p className="lt-hint">{t('orgIntro')}</p>
-      {team.rolesPublished === null && (
-        <p data-testid="api-keys__roles-unset" role="status">
-          {t('rolesNotSet')}
-        </p>
-      )}
-      <p data-testid="api-keys__my-role">
-        {t('orgMyRole')}: {t(roleKey)}
-      </p>
-      {refusal && (
-        <p id={reasonId} data-testid="api-keys__manage-reason" role="status">
-          {t(`manage.${refusal}`)}
-        </p>
-      )}
-      {refusal ? (
-        <Button tone="primary" disabled aria-describedby={reasonId} data-testid="api-keys__org-create">
-          {t('orgCreate')}
-        </Button>
-      ) : (
-        <a className="lt-button lt-button-primary" href={`/uc/safe/api-keys/new?org=${orgId}`} data-testid="api-keys__org-create">
-          {t('orgCreate')}
-        </a>
-      )}
-      {notice && <p role="status">{t(notice)}</p>}
-      {team.keys.length === 0 ? (
-        <p role="status">{t('orgEmpty')}</p>
-      ) : (
-        <div>
-          <table data-testid="api-keys__org-table" className="lt-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('colName')}</th>
-                <th scope="col">{t('colPrefix')}</th>
-                <th scope="col">{t('colScopes')}</th>
-                <th scope="col">{t('colCreated')}</th>
-                <th scope="col">{t('colState')}</th>
-                <th scope="col">{t('colActions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {team.keys.map((key) => {
-                const state = stateOf(key, now);
-                return (
-                  <tr key={key.id} data-key-id={key.id}>
-                    <th scope="row">
-                      <bdi lang="und">{key.name}</bdi>
-                    </th>
-                    <td>
-                      <code lang="und">{key.prefix}</code>
-                    </td>
-                    <td>
-                      <bdi lang="und">{key.scopes.join(', ')}</bdi>
-                    </td>
-                    <td>{at(key.createdAt)}</td>
-                    <td>{state === 'stateRevoked' ? <RevokedReason apiKey={key} /> : t(state)}</td>
-                    <td>
-                      {!key.revoked && (
-                        <Button
-                          tone="secondary"
-                          disabled={refusal !== null || sheet !== null}
-                          aria-describedby={refusal ? reasonId : undefined}
-                          onClick={() => {
-                            setNotice(null);
-                            setSheet({ key, busy: false, refusal: null, failure: null });
-                          }}
-                        >
-                          {t('revoke')}
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {team.myRole === 'owner' && (
-        <>
-          <h3>{t('teamTitle')}</h3>
-          <div>
-            <table data-testid="api-keys__team" className="lt-table">
+    <div data-testid="api-keys__org" data-org-id={orgId}>
+      <Panel title={t('orgTitle', { org: team.orgName })} headingId={`org-${orgId}`}>
+        <PLine>{t('orgIntro')}</PLine>
+        {team.rolesPublished === null && (
+          <PLine>
+            <span data-testid="api-keys__roles-unset" role="status">
+              {t('rolesNotSet')}
+            </span>
+          </PLine>
+        )}
+        <PLine>
+          <span data-testid="api-keys__my-role">
+            {t('orgMyRole')}: {t(roleKey)}
+          </span>
+        </PLine>
+        {refusal && (
+          <PLine>
+            <span id={reasonId} data-testid="api-keys__manage-reason" role="status">
+              {t(`manage.${refusal}`)}
+            </span>
+          </PLine>
+        )}
+        <PFoot>
+          {refusal ? (
+            <Key variant="grey" disabled aria-describedby={reasonId} data-testid="api-keys__org-create">
+              {t('orgCreate')}
+            </Key>
+          ) : (
+            <Key variant="lime" href={`/uc/safe/api-keys/new?org=${orgId}`} data-testid="api-keys__org-create">
+              {t('orgCreate')}
+            </Key>
+          )}
+        </PFoot>
+        {notice && (
+          <PLine>
+            <span role="status">{t(notice)}</span>
+          </PLine>
+        )}
+        {team.keys.length === 0 ? (
+          <PLine>
+            <span role="status">{t('orgEmpty')}</span>
+          </PLine>
+        ) : (
+          <div className="app-keys">
+            <table data-testid="api-keys__org-table" className="app-table app-keys__table">
               <thead>
                 <tr>
-                  <th scope="col">{t('colMember')}</th>
-                  <th scope="col">{t('colRole')}</th>
+                  <th scope="col">{t('colName')}</th>
+                  <th scope="col">{t('colPrefix')}</th>
+                  <th scope="col">{t('colScopes')}</th>
+                  <th scope="col">{t('colCreated')}</th>
+                  <th scope="col">{t('colState')}</th>
+                  <th scope="col">{t('colActions')}</th>
                 </tr>
               </thead>
               <tbody>
-                {team.members.map((member) => (
-                  <RoleRow
-                    key={member.userId}
-                    team={team}
-                    member={member}
-                    onSaved={() => {
-                      setNotice('roleSaved');
-                      reload();
-                    }}
-                  />
-                ))}
+                {team.keys.map((key) => {
+                  const state = stateOf(key, now);
+                  return (
+                    <tr key={key.id} data-key-id={key.id}>
+                      <th scope="row">
+                        <bdi lang="und">{key.name}</bdi>
+                      </th>
+                      <td>
+                        <code lang="und">{key.prefix}</code>
+                      </td>
+                      <td className="app-keys__wrap">
+                        <bdi lang="und">{key.scopes.join(', ')}</bdi>
+                      </td>
+                      <td>{at(key.createdAt)}</td>
+                      <td>{state === 'stateRevoked' ? <RevokedReason apiKey={key} /> : t(state)}</td>
+                      <td>
+                        {!key.revoked && (
+                          <Key
+                            variant="quiet"
+                            disabled={refusal !== null || sheet !== null}
+                            aria-describedby={refusal ? reasonId : undefined}
+                            onClick={() => {
+                              setNotice(null);
+                              setSheet({ key, busy: false, refusal: null, failure: null });
+                            }}
+                          >
+                            {t('revoke')}
+                          </Key>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        </>
-      )}
-      {sheet && <RevokeSheet sheet={sheet} onClose={() => !sheet.busy && setSheet(null)} onSubmit={(reason) => void revoke(reason)} />}
-    </section>
+        )}
+        {team.myRole === 'owner' && (
+          <>
+            <h3 className="app-subhead">{t('teamTitle')}</h3>
+            <div className="app-keys">
+              <table data-testid="api-keys__team" className="app-table app-keys__table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('colMember')}</th>
+                    <th scope="col">{t('colRole')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {team.members.map((member) => (
+                    <RoleRow
+                      key={member.userId}
+                      team={team}
+                      member={member}
+                      onSaved={() => {
+                        setNotice('roleSaved');
+                        reload();
+                      }}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {sheet && <RevokeSheet sheet={sheet} onClose={() => !sheet.busy && setSheet(null)} onSubmit={(reason) => void revoke(reason)} />}
+      </Panel>
+    </div>
   );
 }
 

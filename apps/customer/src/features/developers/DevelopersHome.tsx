@@ -59,7 +59,7 @@ function PartPage({ at }: { at: DevelopersPart }) {
           <SectionsPart headingRef={part} />
         ) : (
           <Panel>
-            <div className="app-partbody">
+            <div className="app-partbody app-article" data-reading-rail="760">
               {at === 'hosts' ? <HostsPart headingRef={part} /> : null}
               {at === 'downloads' ? <DataDownloadsPart headingRef={part} /> : null}
               {at === 'permissions' ? <PermissionsPart headingRef={part} /> : null}

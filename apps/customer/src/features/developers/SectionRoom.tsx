@@ -1,5 +1,7 @@
-import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { type JSX } from 'react';
+import { Column, Key, PageHead, Panel, PFoot, ToolsPage } from '@intafaced/ui/app';
+import '@intafaced/ui/app/parts-wayin.css';
+import { AppScope } from '../../shared/app-system';
 import { betaDropsLink } from '../../app/beta-links';
 import { developersCopy } from './developers-copy';
 import { BackLink } from './DocPage';
@@ -55,38 +57,55 @@ export function SectionPage({ id }: { id: string }) {
   }
   const audience: Audience = section.audience;
   return (
-    <div data-testid={`developers-${id}`}>
-      <ReadingTemplate
-        title={title}
-        description={`${t('sectionFor')} ${t(`audience_${audience}` as const)}`}
-        state={{ kind: 'ready' }}
-        body={
-          <section className="lt-stack" role="status" data-waits-for={section.waitsFor}>
-            {section.published && betaDropsLink(section.published.href) ? (
-              <p>{t('notInBetaBody')}</p>
-            ) : section.published ? (
-              <a className="lt-button lt-button-primary" href={section.published.href}>
-                {t('sectionOpenPublished')} <span className="lt-arrow lt-arrow-out" aria-hidden="true" />
-              </a>
-            ) : (
-              <p>{section.waitsFor ? t('waitsForBody', { blocker: t(blockerKey(section.id)) }) : t('unpublished')}</p>
-            )}
-          </section>
-        }
-        footer={<BackLink label={t('back')} />}
-      />
-    </div>
+    <AppScope label={title}>
+      <div data-testid={`developers-${id}`} data-room="developers">
+        <ToolsPage label={title}>
+          <PageHead title={title} words={`${t('sectionFor')} ${t(`audience_${audience}` as const)}`} />
+          <Column span={12}>
+            <Panel>
+              <article className="app-article" data-reading-rail="760">
+                <section className="app-stack app-stack--col" role="status" data-waits-for={section.waitsFor}>
+                  {section.published && betaDropsLink(section.published.href) ? (
+                    <p>{t('notInBetaBody')}</p>
+                  ) : section.published ? (
+                    <Key variant="lime" href={section.published.href}>
+                      {t('sectionOpenPublished')}
+                    </Key>
+                  ) : (
+                    <p>{section.waitsFor ? t('waitsForBody', { blocker: t(blockerKey(section.id)) }) : t('unpublished')}</p>
+                  )}
+                </section>
+              </article>
+              <PFoot>
+                <BackLink label={t('back')} />
+              </PFoot>
+            </Panel>
+          </Column>
+        </ToolsPage>
+      </div>
+    </AppScope>
   );
 }
 
 export function UnknownSection() {
   const { t } = developersCopy.useCopy();
   return (
-    <ReadingTemplate
-      title={t('unknownTitle')}
-      state={{ kind: 'ready' }}
-      body={<p role="status">{t('unknownBody')}</p>}
-      footer={<BackLink label={t('back')} />}
-    />
+    <AppScope label={t('unknownTitle')}>
+      <div data-room="developers">
+        <ToolsPage label={t('unknownTitle')}>
+          <PageHead title={t('unknownTitle')} />
+          <Column span={12}>
+            <Panel>
+              <article className="app-article" data-reading-rail="760">
+                <p role="status">{t('unknownBody')}</p>
+              </article>
+              <PFoot>
+                <BackLink label={t('back')} />
+              </PFoot>
+            </Panel>
+          </Column>
+        </ToolsPage>
+      </div>
+    </AppScope>
   );
 }

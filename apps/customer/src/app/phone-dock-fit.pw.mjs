@@ -206,7 +206,7 @@ const barParts = (page) =>
     return {
       tabs: look(tabs),
       tab: look(tab),
-      bell: bell ? [...(bell.querySelector('svg')?.classList ?? [])].filter((c) => c.startsWith('lucide')).join(' ') : null,
+      bell: bell ? [...(bell.querySelector('svg')?.classList ?? [])].filter((c) => c.startsWith('app-ic')).join(' ') : null,
       account: account
         ? account.className
             .split(' ')
@@ -242,7 +242,7 @@ for (const signedIn of [true, false]) {
         seen[path] = await barParts(page);
       }
       if (signedIn) {
-        expect(seen['/home'].bell, "Home's bell").toBe('lucide lucide-bell');
+        expect(seen['/home'].bell, "Home's bell").toBe('app-ic app-ic--s');
         expect(seen['/home'].account, "Home's account key").toBe('app-avatar');
         expect(Boolean(seen['/home'].tabs), "Home's tab bar below 1024px only").toBe(size.width < 1024);
       } else expect(seen['/home'].signIn, "Home's sign-in words").toBe('Sign in');

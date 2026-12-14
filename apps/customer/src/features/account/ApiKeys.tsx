@@ -32,7 +32,7 @@ import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
 import { ApiKeysCallLog } from './ApiKeysCallLog';
 import { usePreferences } from '../../shared/preferences';
-import { dayDate } from '../../shared/time';
+import { dates } from '../../data';
 import { ApiKeysLimits } from './ApiKeysLimits';
 import { ApiKeysUsage } from './ApiKeysUsage';
 import { IDENTITY_DEVELOPER_SANDBOXES_LIST } from '@intafaced/contracts/identity-developer-sandboxes-procedures';
@@ -40,27 +40,34 @@ import { IDENTITY_DEVELOPER_SANDBOXES_LIST } from '@intafaced/contracts/identity
 export function KeySafety() {
   const { t } = copy.useCopy();
   return (
-    <section data-testid="security__card" aria-labelledby="api-keys-safety">
-      <h2 id="api-keys-safety">{t('safetyTitle')}</h2>
-      <ul>
-        <li>{t('safetyOnePurpose')}</li>
-        <li>{t('safetyLeast')}</li>
-        <li>{t('safetySource')}</li>
-        <li>{t('safetyIps')}</li>
-        <li>{t('safetyAgents')}</li>
-        <li>{t('safetyWithdraw')}</li>
-      </ul>
-      <p>
-        <a className="lt-link lt-link-alone" href="/developers/permissions">
-          {t('permissionsTableLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-        </a>
-      </p>
-      <p>
-        <a className="lt-link lt-link-alone" href="/developers/idempotency">
-          {t('idempotencyGuideLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-        </a>
-      </p>
-    </section>
+    <Panel title={t('safetyTitle')} headingId="api-keys-safety" testId="security__card">
+      <Rows>
+        <li>
+          <Row size="one" lead={<Icon name="key" small />} name={t('safetyOnePurpose')} />
+        </li>
+        <li>
+          <Row size="one" lead={<Icon name="eye" small />} name={t('safetyLeast')} />
+        </li>
+        <li>
+          <Row size="one" lead={<Icon name="lock" small />} name={t('safetySource')} />
+        </li>
+        <li>
+          <Row size="one" lead={<Icon name="compass" small />} name={t('safetyIps')} />
+        </li>
+        <li>
+          <Row size="one" lead={<Icon name="agent" small />} name={t('safetyAgents')} />
+        </li>
+        <li>
+          <Row size="one" lead={<Icon name="shield" small />} name={t('safetyWithdraw')} />
+        </li>
+        <li>
+          <Row size="one" lead={<Icon name="book" small />} name={t('permissionsTableLink')} href="/developers/permissions" chevron />
+        </li>
+        <li>
+          <Row size="one" lead={<Icon name="code" small />} name={t('idempotencyGuideLink')} href="/developers/idempotency" chevron />
+        </li>
+      </Rows>
+    </Panel>
   );
 }
 
@@ -266,7 +273,7 @@ export function ApiKeys() {
   const now = Date.now();
   const at = (iso: string, year = false) => (
     <time dateTime={iso} dir="auto">
-      {dayDate(iso, timeZone, now, { year })}
+      {year ? dates.fullDay(iso, timeZone, now) : dates.day(iso, timeZone, now)}
     </time>
   );
   const capped = resource.status === 'ready' ? capRefusal(resource.data.cap) : null;

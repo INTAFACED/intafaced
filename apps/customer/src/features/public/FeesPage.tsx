@@ -5,11 +5,10 @@ import { useFocusStep } from '../../shared/focus-step';
 import { usePreferences } from '../../shared/preferences';
 import type { ApiResult } from '../../shared/api';
 import { useResource, type Resource } from '../../shared/resource';
-import { clockTime } from '../../shared/time';
 import { useLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
 import { useDataEnv, useSource } from '../../data/hooks';
-import { refusalCopy, venueDoorOff } from '../../data';
+import { dates, refusalCopy, venueDoorOff } from '../../data';
 import type { Loadable } from '../../data/types';
 import type { VenueStaking } from '@intafaced/contracts/trade-venue-door';
 import { useSession } from '../session';
@@ -192,7 +191,7 @@ export function FeesView({
   const published = fees.status === 'ready' ? fees.data : null;
   const builderUnset =
     published !== null && published.value.markets.length > 0 && published.value.markets.every((m) => !m.builderFeeBps.known);
-  const scheduleLine = published ? t('readAt', { time: clockTime(Date.parse(published.asOf), timeZone) }) : undefined;
+  const scheduleLine = published ? t('readAt', { time: dates.clock(Date.parse(published.asOf), timeZone) }) : undefined;
   const discount = tier.state === 'ready' ? (tier.tier.value.account?.stakingDiscount ?? null) : null;
   const test = tier.state === 'ready' && tier.tier.test;
   const [open, setOpen] = useState<FeesSheet | null>(sheet ?? null);

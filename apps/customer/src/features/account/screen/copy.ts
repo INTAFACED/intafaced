@@ -59,6 +59,8 @@ const messages = {
   App: 'App',
   'Sign out': 'Sign out',
   'Sign out unconfirmed': 'Not signed out yet. Reloading would sign you back in.',
+  'Account eligibility': 'Account eligibility',
+  'Eligibility words': 'Who can open an account and region rules',
 } as const;
 
 export const accountScreenCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.account-screen', messages);

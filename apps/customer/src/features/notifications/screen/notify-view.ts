@@ -1,9 +1,8 @@
 import { inboxRoomHref, normalizePair } from '../../../app/navigation';
 import { isHiddenPath } from '../../../app/feature-registry';
+import { dates, num } from '../../../data';
 import { dec } from '../../../data/decimal';
-import { fmtAmount, fmtPrice } from '../../../data/format';
 import type { Preferences } from '../../../shared/preferences';
-import { stamp } from '../../../shared/time';
 import type { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
 
@@ -31,7 +30,7 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
 function priceText(price: unknown, market: NotifyMarket): string | null {
   const value = text(price);
   if (value === null || dec(value) === null) return null;
-  return `${fmtPrice(value, null)} ${market.quote}`;
+  return `${num.exact(value)} ${market.quote}`;
 }
 
 const TERMINAL_TITLE = {
@@ -44,7 +43,7 @@ export function bodyInZone(item: Pick<Notification, 'body' | 'params'>, zone: Pr
   const body = item.body.trim();
   const fired = text(item.params.firedAt);
   const utc = fired && /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC$/.exec(fired);
-  return utc ? body.replace(utc[0], stamp(`${utc[1]}T${utc[2]}Z`, zone)) : body;
+  return utc ? body.replace(utc[0], dates.stamp(`${utc[1]}T${utc[2]}Z`, zone)) : body;
 }
 
 export function describe(
@@ -60,7 +59,7 @@ export function describe(
 
   if (item.kind === 'trade.fill') {
     const price = market ? priceText(item.params.price, market) : null;
-    const amount = qty !== null && dec(qty) !== null ? fmtAmount(qty) : null;
+    const amount = qty !== null && dec(qty) !== null ? num.exact(qty) : null;
     const body =
       market && price && amount
         ? side === 'sell'
@@ -75,7 +74,7 @@ export function describe(
   if (item.kind === 'trade.order.terminal') {
     const status = text(item.params.status);
     const title = status && status in TERMINAL_TITLE ? t(TERMINAL_TITLE[status as keyof typeof TERMINAL_TITLE]) : t('Order update');
-    const amount = qty !== null && dec(qty) !== null ? fmtAmount(qty) : null;
+    const amount = qty !== null && dec(qty) !== null ? num.exact(qty) : null;
     let body = side === 'sell' ? t('Your sell order ended.') : t('Your buy order ended.');
     if (market && amount) {
       const price = priceText(item.params.price, market);
@@ -88,7 +87,7 @@ export function describe(
           : t('Buy {amount} {asset}', { amount, asset: market.base });
       const filled = text(item.params.filledQty);
       const filledValue = dec(filled);
-      if (filled !== null && filledValue !== null && filledValue > 0n) body += ` · ${t('{amount} filled', { amount: fmtAmount(filled) })}`;
+      if (filled !== null && filledValue !== null && filledValue > 0n) body += ` · ${t('{amount} filled', { amount: num.exact(filled) })}`;
     }
     return { title, body, icon: 'ended' };
   }
@@ -98,7 +97,7 @@ export function describe(
     const asset = text(item.params.asset);
     const body =
       amount !== null && dec(amount) !== null && asset !== null
-        ? t('{amount} {asset} to your trading account', { amount: fmtAmount(amount), asset })
+        ? t('{amount} {asset} to your trading account', { amount: num.exact(amount), asset })
         : '';
     return { title: t('Deposit credited'), body, icon: 'bell' };
   }
@@ -182,7 +181,7 @@ export function whenLabel(iso: string, now: number, zone: Preferences['timeZone'
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return copy.t('{count} h ago', { count: hours });
   if (hours < 48) return copy.t('Yesterday');
-  return stamp(iso, zone, now);
+  return dates.stamp(iso, zone, now);
 }
 
-export const fullTime = (iso: string, zone: Preferences['timeZone'], now: number) => stamp(iso, zone, now);
+export const fullTime = (iso: string, zone: Preferences['timeZone'], now: number) => dates.stamp(iso, zone, now);

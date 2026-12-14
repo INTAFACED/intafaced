@@ -6,6 +6,7 @@ const messages = {
   words: 'Keep your account safe: sign-in, devices, freeze, and who looked.',
   checked: 'Checked {time}',
   checklist: 'Your checklist',
+  protection: 'Protection score',
   doneOf: '{done} of {total} done',
   passkey: 'Passkey',
   passkeyWhy: 'Signs you in without a password',

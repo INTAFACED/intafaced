@@ -70,7 +70,7 @@ it('renders Bell, initials avatar, and Sign in on /trade without Sparkle or them
   );
   await act(async () => undefined);
   const bar = host.querySelector('[data-testid="room-bar"]')!;
-  expect(bar.querySelector('[data-testid="tb-bell"] svg.lucide-bell')?.tagName.toLowerCase()).toBe('svg');
+  expect(bar.querySelector('[data-testid="tb-bell"] svg.app-ic')?.tagName.toLowerCase()).toBe('svg');
   expect(bar.querySelector('svg.lucide-sparkles, svg.lucide-sun')).toBeNull();
   expect(bar.querySelector('button.app-avatar')?.textContent).toBe('TR');
   expect(bar.querySelector('.tb-account > .tb-icon-button')).toBeNull();

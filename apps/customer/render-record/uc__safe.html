@@ -31,10 +31,8 @@
 </button>
 </div>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
 </path>
 </svg>
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
@@ -78,6 +76,22 @@
 <span class="app-state__dot" aria-hidden="true">
 </span>Checked 12:00</span>
 <h1 class="app-title app-studio__title">Security</h1>
+<div class="app-studio__meta">
+<div class="safe-gauge" data-testid="security-protection-gauge" data-score="3">
+<span class="safe-gauge__ring">
+<svg viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Protection score: 3/5">
+<circle class="safe-gauge__track" cx="24" cy="24" r="20" stroke-width="4">
+</circle>
+<circle class="safe-gauge__arc safe-gauge-gain" cx="24" cy="24" r="20" stroke-width="4" stroke-dasharray="125.66370614359172" stroke-dashoffset="50.26548245743669">
+</circle>
+</svg>
+</span>
+<span class="safe-gauge__copy">
+<span class="safe-gauge__score">3/5</span>
+<span class="safe-gauge__label">Protection score</span>
+</span>
+</div>
+</div>
 </div>
 <div class="app-studio__actions">
 <div class="app-actions app-actions--bare" role="group" aria-label="If something is wrong" data-count="3" style="--app-n: 3;">

@@ -13,7 +13,7 @@ import { useFocusStep } from '../../../shared/focus-step';
 import { canonicalUiLocale, uiLocaleDescriptor } from '../../../shared/locale';
 import { useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
-import { dayDate } from '../../../shared/time';
+import { dates } from '../../../data';
 import { useSession } from '../../session';
 import { FailureNote, Waiting } from '../../more';
 import { helpCopy } from '../help-copy';
@@ -27,7 +27,7 @@ import { ArticleFacts } from './article-facts';
 import { helpArticleCopy as copy } from './help-article-copy';
 import { MONEY_ARTICLE_ID, MoneyTerms } from './MoneyTerms';
 
-const dayOf = (iso: string) => dayDate(iso);
+const dayOf = (iso: string) => dates.day(iso);
 const canonicalLanguage = (tag: string) => canonicalUiLocale(tag) ?? tag;
 
 function languageName(code: string, inLanguage: string): string {
@@ -142,7 +142,7 @@ export function HelpArticleRoom({
   const main = waiting ? (
     <Panel>
       {crumbs}
-      <div className="app-article">
+      <div className="app-article" data-reading-rail="760">
         <h1 className="app-title">{help.t('loadingArticle')}</h1>
         <Waiting label={help.t('loadingArticle')} />
       </div>
@@ -150,7 +150,7 @@ export function HelpArticleRoom({
   ) : article && text ? (
     <Panel>
       {crumbs}
-      <article className="app-article">
+      <article className="app-article" data-reading-rail="760">
         <h1 className="app-title" ref={heading} tabIndex={-1} lang={text.titleLanguage ?? undefined}>
           {text.title ?? help.t('textUnavailable')}
         </h1>
@@ -209,7 +209,7 @@ export function HelpArticleRoom({
   ) : read.status === 'failed' ? (
     <Panel>
       {crumbs}
-      <div className="app-article">
+      <div className="app-article" data-reading-rail="760">
         <h1 className="app-title" ref={heading} tabIndex={-1}>
           {t('unread')}
         </h1>
@@ -226,7 +226,7 @@ export function HelpArticleRoom({
   ) : door.status === 'ready' && door.data.signIn ? (
     <Panel>
       {crumbs}
-      <section className="app-article" data-testid="help-sign-in">
+      <section className="app-article" data-reading-rail="760" data-testid="help-sign-in">
         <h1 className="app-title" ref={heading} tabIndex={-1}>
           {t('lockTitle')}
         </h1>

@@ -31,10 +31,8 @@
 </button>
 </div>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
 </path>
 </svg>
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
@@ -91,7 +89,7 @@
 </span>
 </span>
 <button aria-label="Copy handle" type="button" class="app-key app-key--line">Copy</button>
-<span class="lt-sr" role="status">
+<span class="app-sr" role="status">
 </span>
 </div>
 </section>
@@ -104,11 +102,11 @@
 </span>
 </span>
 <button aria-label="Copy account ID" type="button" class="app-key app-key--line">Copy</button>
-<span class="lt-sr" role="status">
+<span class="app-sr" role="status">
 </span>
 </div>
 </section>
-<p class="app-pline app-pline--ruled app-ruled">Your account ID and handle are how support and other people find this account. Your perks come with your rank. A strategy subaccount belongs to your personal account and is separate from a business account.</p>
+<p class="app-pline app-pline--ruled app-ruled">Your account ID and handle identify this account. Strategy subaccounts stay separate from business accounts.</p>
 </section>
 <div class="app-only-l">
 <section class="app-panel" aria-label="Settings">
@@ -533,116 +531,134 @@
 </section>
 </div>
 <div class="app-c8 app-stack app-stack--col">
-<section id="account-status" aria-labelledby="account-status-title" data-testid="account-status">
-<h2 id="account-status-title">
+<section class="app-panel" id="account-status" data-testid="account-status" aria-labelledby="account-status-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="account-status-title">
 <span lang="en" dir="ltr" data-i18n="account.status.title">Account status</span>
 </h2>
-<h3>
+</div>
+<p class="app-pline">
+<strong class="app-t1">
 <span lang="en" dir="ltr" data-i18n="account.status.failedTitle">Account status could not be read</span>
-</h3>
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">
+</strong>
+</p>
+<div data-testid="failure" class="app-refusal" role="status">
+<h3 class="app-head">
 <span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
 </h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
+<p>No services run in the look gate.</p>
+<button type="button" class="app-key app-key--grey">
 <span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
 </button>
 </div>
 </section>
-<section id="rank-perks" data-testid="rank-perks" aria-label="Rank and perks">
-<section data-testid="rank-perks__rank" aria-labelledby="_r_2_-rank">
-<header class="lt-title-row">
-<h2 id="_r_2_-rank">
+<section id="rank-perks" class="app-stack app-stack--col" data-testid="rank-perks" aria-label="Rank and perks">
+<section class="app-panel" data-testid="rank-perks__rank" aria-labelledby="_r_2_-rank">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_2_-rank">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.rank">Current rank</span>
 </h2>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
+<button type="button" class="app-key app-key--quiet">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.refreshRank">Refresh rank</span>
 </button>
-</header>
-<p data-testid="rank-perks__number">
+</div>
+<p class="app-pline">
+<strong class="app-head app-t1" data-testid="rank-perks__number">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.rankValue">Rank 2</span>
+</strong>
 </p>
-<dl>
+<dl class="app-lines">
 <div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.xp">Lifetime XP</span>
-</dt>
-<dd lang="en">2,500</dd>
+<dt>Lifetime XP</dt>
+<dd>
+<span class="app-num" lang="en">2,500</span>
+</dd>
 </div>
 <div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.season">Season XP</span>
-</dt>
-<dd lang="en">400</dd>
+<dt>Season XP</dt>
+<dd>
+<span class="app-num" lang="en">400</span>
+</dd>
 </div>
 <div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.remaining">XP to next rank</span>
-</dt>
-<dd lang="en">1,500</dd>
+<dt>XP to next rank</dt>
+<dd>
+<span class="app-num" lang="en">1,500</span>
+</dd>
 </div>
 </dl>
-<p class="lt-hint">
+<p class="app-pline app-pline--ruled app-ruled">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.updated">Rank updated</span> <time datetime="2026-10-10T08:00:00.000Z" lang="en">10 Oct, 08:00</time>
 </p>
 </section>
-<section data-testid="rank-perks__perks" aria-labelledby="_r_2_-perks">
-<header class="lt-title-row">
-<h2 id="_r_2_-perks">
+<section class="app-panel" data-testid="rank-perks__perks" aria-labelledby="_r_2_-perks">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_2_-perks">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.perks">Current perks</span>
 </h2>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
+<button type="button" class="app-key app-key--quiet">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.refreshPerks">Refresh perks</span>
 </button>
-</header>
-<p class="lt-hint">
+</div>
+<p class="app-pline">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.separate">Rank and perks load separately and may update at different times.</span>
 </p>
-<dl data-testid="rank-perks__rows">
+<dl class="app-lines" data-testid="rank-perks__rows">
 <div>
 <dt>
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.fee">Trading fee discount</span>
 </dt>
-<dd>
+<dd class="app-num">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.bps">0.5%</span>
 </dd>
 </div>
 </dl>
-<p class="lt-hint">
+<p class="app-pline app-pline--ruled app-ruled">
 <span lang="en" dir="ltr" data-i18n="account.rankPerks.boundary">Each feature still checks your eligibility when you use it.</span>
 </p>
 </section>
 </section>
-<section aria-labelledby="_r_3_" id="membership">
-<h3 id="_r_3_">Membership</h3>
-<p class="lt-hint">The membership tiers this platform publishes, and yours.</p>
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">
+<section class="app-panel" id="membership" aria-labelledby="_r_3_">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_3_">Membership</h2>
+</div>
+<p class="app-pline">The membership tiers this platform publishes, and yours.</p>
+<div data-testid="failure" class="app-refusal" role="status">
+<h3 class="app-head">
 <span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
 </h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
+<p>No services run in the look gate.</p>
+<button type="button" class="app-key app-key--grey">
 <span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
 </button>
 </div>
 </section>
-<section aria-labelledby="_r_4_">
-<h3 id="_r_4_">Who can open an account</h3>
-<p class="lt-hint">The countries, account types and product limits the bank has published.</p>
-<div class="lt-refusal" data-testid="failure" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Account eligibility</h2>
 </div>
-<form novalidate="">
-<div class="lit-field-control">
-<label for="_r_5_">Check a country</label>
-<input maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" id="_r_5_" aria-describedby="_r_5_-hint" data-slot="input" value="">
-<span id="_r_5_-hint" data-part="hint">Two letters, such as DE.</span>
-</div>
-<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Check</button>
-</form>
+<ul class="app-rows">
+<li>
+<button type="button" class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM3.5 12h17M12 3.2c2.4 2.4 3.5 5.4 3.5 8.8s-1.1 6.4-3.5 8.8c-2.4-2.4-3.5-5.4-3.5-8.8s1.1-6.4 3.5-8.8z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Account eligibility</span>
+<span class="app-row__sub">Who can open an account and region rules</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+</li>
+</ul>
 </section>
 </div>
 <div class="app-c4 app-stack app-stack--col">
@@ -656,7 +672,10 @@
 <button type="button" class="app-key app-key--quiet">Refresh subaccounts</button>
 </div>
 <p class="app-pline">
-<span lang="en" dir="ltr" data-i18n="account.subaccounts.boundary">A strategy subaccount belongs to your personal account. It is separate from a business account.</span> <span lang="en" dir="ltr" data-i18n="account.subaccounts.window">Up to 50 recent subaccounts are shown, including revoked ones. Older entries may be outside this window.</span>
+<span lang="en" dir="ltr" data-i18n="account.subaccounts.boundary">A strategy subaccount belongs to your personal account. It is separate from a business account.</span>
+</p>
+<p class="app-pline">
+<span lang="en" dir="ltr" data-i18n="account.subaccounts.window">Up to 50 recent subaccounts are shown, including revoked ones. Older entries may be outside this window.</span>
 </p>
 <div class="app-note app-note--center app-note--tight">
 <span class="app-head">No strategy subaccounts yet</span>
@@ -675,12 +694,12 @@
 <form>
 <div class="app-fields">
 <div class="app-field">
-<label class="app-field__k" for="_r_6_">Label</label>
-<input required="" maxlength="64" lang="und" autocomplete="off" id="_r_6_" class="app-field__in" aria-label="Label" value="">
+<label class="app-field__k" for="_r_4_">Label</label>
+<input required="" maxlength="64" lang="und" autocomplete="off" id="_r_4_" class="app-field__in" aria-label="Label" value="">
 </div>
 <div class="app-field">
-<label class="app-field__k" for="_r_7_">Purpose (optional)</label>
-<input maxlength="200" lang="und" autocomplete="off" id="_r_7_" class="app-field__in" aria-label="Purpose (optional)" value="">
+<label class="app-field__k" for="_r_5_">Purpose (optional)</label>
+<input maxlength="200" lang="und" autocomplete="off" id="_r_5_" class="app-field__in" aria-label="Purpose (optional)" value="">
 </div>
 </div>
 <div class="app-pfoot app-pfoot--col">

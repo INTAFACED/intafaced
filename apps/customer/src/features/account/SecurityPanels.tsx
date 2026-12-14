@@ -34,14 +34,14 @@ import { IDENTITY_TOTP_MANAGE_STATUS } from '@intafaced/contracts/identity-totp-
 import { IDENTITY_TRUSTED_DEVICES_LIST } from '@intafaced/contracts/identity-trusted-devices-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
-import { num } from '../../data';
+import { dates, num } from '../../data';
 import { betaDropsLink } from '../../app/beta-links';
 import { navigate } from '../../app/location';
 import type { ApiResult } from '../../shared/api';
 import { useMounted } from '../../shared/outside';
 import { usePreferences } from '../../shared/preferences';
 import { held, useResource } from '../../shared/resource';
-import { clockTime, stamp } from '../../shared/time';
+import './security-gauge.css';
 import { createPostQuantumApi, createPqMoneyApi, shortAddress } from '../protocol';
 import { useSession } from '../session';
 import { byFamily, countryName, deviceName } from './devices-api';
@@ -69,9 +69,56 @@ type Log = ProcedureOutput<typeof IDENTITY_SECURITY_LOG>;
 
 const CODES_MADE = 10;
 const LOG_ROWS = 5;
+const GAUGE_RADIUS = 20;
+const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_RADIUS;
 const PHONE = /Android|iPhone|iPad|Mobile/;
 const named = (label: string) => deviceName({ userAgent: label, device: label }) ?? label;
 const lead = (name: IconName) => <Icon name={name} small />;
+
+function ProtectionGauge({
+  done,
+  total,
+  alert,
+  ready,
+  label,
+}: {
+  done: number;
+  total: number;
+  alert: boolean;
+  ready: boolean;
+  label: string;
+}) {
+  const ratio = ready && total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
+  const dashOffset = GAUGE_CIRCUMFERENCE * (1 - ratio);
+  const arcClass = alert
+    ? 'safe-gauge__arc safe-gauge__arc--danger'
+    : ratio > 0
+      ? 'safe-gauge__arc safe-gauge-gain'
+      : 'safe-gauge__arc safe-gauge__arc--muted';
+  const score = ready ? `${done}/${total}` : '...';
+  return (
+    <div className="safe-gauge" data-testid="security-protection-gauge" data-score={ready ? String(done) : ''}>
+      <span className="safe-gauge__ring">
+        <svg viewBox="0 0 48 48" width="48" height="48" role="img" aria-label={`${label}: ${score}`}>
+          <circle className="safe-gauge__track" cx="24" cy="24" r={GAUGE_RADIUS} strokeWidth="4" />
+          <circle
+            className={arcClass}
+            cx="24"
+            cy="24"
+            r={GAUGE_RADIUS}
+            strokeWidth="4"
+            strokeDasharray={GAUGE_CIRCUMFERENCE}
+            strokeDashoffset={dashOffset}
+          />
+        </svg>
+      </span>
+      <span className="safe-gauge__copy">
+        <span className="safe-gauge__score">{score}</span>
+        <span className="safe-gauge__label">{label}</span>
+      </span>
+    </div>
+  );
+}
 
 function useRead<T>(name: string, revision: number, read: (signal: AbortSignal) => Promise<ApiResult<T>>): Read<T> {
   const { userId } = useSession();
@@ -121,8 +168,8 @@ export function SecurityPanels({
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
-  const day = (iso: string) => stamp(iso, timeZone).split(',')[0] ?? '';
-  const at = (iso: string) => stamp(iso, timeZone);
+  const day = (iso: string) => dates.stamp(iso, timeZone).split(',')[0] ?? '';
+  const at = (iso: string) => dates.stamp(iso, timeZone);
 
   const factors = useRead('factors', revision, (signal) => api.call(IDENTITY_FACTOR_STATUS, undefined, { signal }));
   const methods = useRead('methods', revision, (signal) => api.call(IDENTITY_SIGNIN_METHODS, {}, { signal }));
@@ -145,6 +192,17 @@ export function SecurityPanels({
   const reads = [factors, methods, passkeys, totp, phishing, log, trusted, recoveryKeys, idle, freeze, lock, compromise, staff, pq];
   const frozenSince = freeze.data?.frozen ? freeze.data.since : null;
   const open = compromise.data?.case ?? null;
+  const protectionReady = Boolean(factors.data && phishing.data);
+  const protectionDone =
+    factors.data && phishing.data
+      ? [
+          factors.data.passkeys.count > 0,
+          factors.data.authenticator.on,
+          factors.data.passkeys.count > 1,
+          factors.data.recoveryCodesLeft > 0,
+          Boolean(phishing.data.code),
+        ].filter(Boolean).length
+      : 0;
 
   return (
     <>
@@ -152,8 +210,17 @@ export function SecurityPanels({
         <StudioHero
           art="security-shield"
           title={t('security')}
-          status={open ? t('secured') : frozenSince ? t('frozen') : t('checked', { time: clockTime(checkedAt, timeZone) })}
+          status={open ? t('secured') : frozenSince ? t('frozen') : t('checked', { time: dates.clock(checkedAt, timeZone) })}
           statusTone={open || frozenSince ? 'waiting' : 'done'}
+          meta={
+            <ProtectionGauge
+              done={protectionDone}
+              total={5}
+              alert={Boolean(open || frozenSince)}
+              ready={protectionReady}
+              label={t('protection')}
+            />
+          }
           actions={
             <QuickActions
               bare
@@ -999,7 +1066,7 @@ export function SecurityLog() {
   return (
     <section data-testid="security__log" aria-label={t('log')}>
       <Body read={log} rows={LOG_ROWS}>
-        {(data) => <LogRows events={data.events} t={t} at={(iso) => stamp(iso, timeZone)} />}
+        {(data) => <LogRows events={data.events} t={t} at={(iso) => dates.stamp(iso, timeZone)} />}
       </Body>
     </section>
   );

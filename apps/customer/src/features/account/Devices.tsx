@@ -4,7 +4,7 @@ import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button as FlushButton } from '@intafaced/ui/lit';
 import { Button, EmptyState, Failure, Loading } from './security-parts';
-import { stamp } from '../../shared/time';
+import { dates } from '../../data';
 import { usePreferences } from '../../shared/preferences';
 import { devicesCopy as copy } from './devices-copy';
 import { byFamily, countryName, deviceName } from './devices-api';
@@ -75,9 +75,9 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
                 <div>
                   <strong>{name}</strong> {device.isCurrent && <span data-testid="security__ref">{t('thisDevice')} · </span>}
                   <span>
-                    {t('lastActive', { time: stamp(device.lastUsedAt, timeZone) })}
+                    {t('lastActive', { time: dates.stamp(device.lastUsedAt, timeZone) })}
                     {' · '}
-                    {t('signedIn', { time: stamp(device.createdAt, timeZone) })}
+                    {t('signedIn', { time: dates.stamp(device.createdAt, timeZone) })}
                     {device.country ? ` · ${countryName(device.country, language)}` : ''}
                   </span>
                 </div>

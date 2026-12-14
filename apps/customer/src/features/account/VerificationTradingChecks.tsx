@@ -2,8 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { countryOptions } from '../public';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Checkbox, Field } from '@intafaced/ui/lit';
-import { SelectField } from '@intafaced/ui/lit/templates';
+import { ChooseField, Choice, Key, TextField } from '@intafaced/ui/app';
 import { Failure, Loading } from './kit-parts';
 import { verificationTradingCopy as copy } from './verification-trading-copy';
 import { IDENTITY_KYC_TRADING_CHECKS_READ, IDENTITY_KYC_TRADING_CHECKS_RUN } from '@intafaced/contracts/identity-kyc-procedures';
@@ -46,8 +45,8 @@ export function VerificationTradingChecks({
   if (resource.status === 'loading' || levelHeld === null) return <Loading />;
   if (resource.status === 'failed')
     return (
-      <section className="lt-stack" aria-label={t('form')} data-testid="verification__trading">
-        <h2>
+      <section className="app-stack app-stack--col" aria-label={t('form')} data-testid="verification__trading">
+        <h2 className="app-head">
           <Copy k="failedTitle" />
         </h2>
         <Failure result={resource.failure} retry={reload} />
@@ -75,8 +74,8 @@ export function VerificationTradingChecks({
 
   if (view.state !== 'not_run')
     return (
-      <section className="lt-stack" aria-label={t('form')} data-testid="verification__trading" data-state={view.state}>
-        <h2>
+      <section className="app-stack app-stack--col" aria-label={t('form')} data-testid="verification__trading" data-state={view.state}>
+        <h2 className="app-head">
           <Copy k={view.state === 'cleared' ? 'cleared' : 'held'} />
         </h2>
         <p role="status">
@@ -87,8 +86,8 @@ export function VerificationTradingChecks({
 
   if (levelHeld)
     return (
-      <section className="lt-stack" aria-label={t('form')} data-testid="verification__trading" data-state="level_held">
-        <h2>
+      <section className="app-stack app-stack--col" aria-label={t('form')} data-testid="verification__trading" data-state="level_held">
+        <h2 className="app-head">
           <Copy k="cleared" />
         </h2>
         <p role="status">
@@ -99,17 +98,17 @@ export function VerificationTradingChecks({
 
   const words = refused?.code ? REFUSED[refused.code] : undefined;
   return (
-    <section className="lt-stack" data-testid="verification__trading" data-state="not_run">
-      <form className="lt-stack" aria-label={t('form')} onSubmit={(event) => void submit(event)}>
-        <h2>
+    <section className="app-stack app-stack--col" data-testid="verification__trading" data-state="not_run">
+      <form className="app-stack app-stack--col" aria-label={t('form')} onSubmit={(event) => void submit(event)}>
+        <h2 className="app-head">
           <Copy k="form" />
         </h2>
-        <p className="lt-muted">
+        <p className="app-label app-t2">
           <Copy k="intro" />
         </p>
-        <Field
+        <TextField
           label={t('legalName')}
-          name="trading-legal-name"
+          formName="trading-legal-name"
           required
           minLength={2}
           maxLength={200}
@@ -119,9 +118,9 @@ export function VerificationTradingChecks({
           onChange={(event) => setLegalName(event.target.value)}
           hint={t('legalNameHint')}
         />
-        <SelectField
+        <ChooseField
           label={<Copy k="country" />}
-          name="trading-country"
+          formName="trading-country"
           required
           value={chosen}
           disabled={disabled || busy}
@@ -131,15 +130,15 @@ export function VerificationTradingChecks({
           }}
           options={[{ value: '', label: t('countryPick'), disabled: true }, ...countries.map((c) => ({ value: c.code, label: c.name }))]}
         />
-        <Checkbox required checked={confirmed} disabled={disabled || busy || !chosen} onCheckedChange={setConfirmed}>
+        <Choice checked={confirmed} disabled={disabled || busy || !chosen} onChange={setConfirmed}>
           {t('confirm', { country: chosenName || '…' })}
-        </Checkbox>
-        <Button tone="primary" type="submit" disabled={disabled || busy || !chosen || !confirmed || legalName.trim().length < 2}>
+        </Choice>
+        <Key variant="lime" type="submit" disabled={disabled || busy || !chosen || !confirmed || legalName.trim().length < 2}>
           <Copy k={busy ? 'running' : 'run'} />
-        </Button>
+        </Key>
         {refused ? (
           words ? (
-            <p className="lt-refusal" role="alert" data-code={refused.code ?? undefined}>
+            <p className="app-pline" role="alert" data-code={refused.code ?? undefined}>
               {words === 'regionBlocked' ? t('regionBlocked', { country: chosenName }) : <Copy k={words} />}
             </p>
           ) : (

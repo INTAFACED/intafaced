@@ -8,7 +8,7 @@ import { safeReturnTo } from '../../../app/navigation';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { isTestBuild } from '../../../shared/test-build';
-import { stamp } from '../../../shared/time';
+import { dates } from '../../../data';
 import { useSession } from '../../session';
 import {
   customerStatus,
@@ -174,7 +174,7 @@ export function MyRequests({ requests }: { requests: ReturnType<typeof useMyRequ
                 name={<span lang="und">{row.subject}</span>}
                 sub={
                   <>
-                    {stamp(row.updatedAt, timeZone)} · <span className="app-mono">{ticketReference(row.id)}</span>
+                    {dates.stamp(row.updatedAt, timeZone)} · <span className="app-mono">{ticketReference(row.id)}</span>
                   </>
                 }
                 trailing={<StatusWord tone={TONE[state]}>{t(state)}</StatusWord>}

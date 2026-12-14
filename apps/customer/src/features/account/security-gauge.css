@@ -1,0 +1,50 @@
+.safe-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-2) var(--app-sp-3);
+  border-radius: var(--app-r-panel);
+  background: var(--app-panel);
+  box-shadow: var(--app-e1-depth);
+}
+.safe-gauge__ring {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.safe-gauge__track {
+  fill: none;
+  stroke: var(--app-line-2);
+}
+.safe-gauge__arc {
+  fill: none;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+.safe-gauge-gain {
+  stroke: var(--app-gain);
+}
+.safe-gauge__arc--danger {
+  stroke: var(--app-down);
+}
+.safe-gauge__arc--muted {
+  stroke: var(--app-text-2);
+}
+.safe-gauge__copy {
+  display: grid;
+  gap: var(--app-sp-1);
+  text-align: start;
+}
+.safe-gauge__score {
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-head);
+  color: var(--app-text-1);
+  font-variant-numeric: var(--app-numerals);
+}
+.safe-gauge__label {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}

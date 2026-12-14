@@ -1,16 +1,15 @@
 import { useRef, useState, type FormEvent } from 'react';
 import type { AccountRestriction } from '@intafaced/contracts/identity-account-status';
-import { APPEAL_TEXT_MAX, type Appeal } from '@intafaced/contracts/identity-appeals';
-import { useSession } from '../session';
-import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
-import { TextAreaField } from '@intafaced/ui/lit/templates';
-import { Failure, Loading } from './kit-parts';
-import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
-import { appealsCopy as copy } from './appeals-copy';
 import { IDENTITY_ACCOUNT_APPEAL_MINE, IDENTITY_ACCOUNT_APPEAL_SUBMIT } from '@intafaced/contracts/identity-account-appeal-procedures';
+import { APPEAL_TEXT_MAX, type Appeal } from '@intafaced/contracts/identity-appeals';
+import { Fields, Key, PFoot, PLine, Row, TextAreaField } from '@intafaced/ui/app';
+import { dates } from '../../data';
 import { useMounted } from '../../shared/outside';
+import { usePreferences } from '../../shared/preferences';
+import { useResource } from '../../shared/resource';
+import { useSession } from '../session';
+import { appealsCopy as copy } from './appeals-copy';
+import { Failure, Loading } from './kit-parts';
 
 const APPEALABLE = new Set<AccountRestriction['kind']>(['trading_restricted']);
 const OPEN = new Set<Appeal['status']>(['submitted', 'in_review']);
@@ -46,7 +45,7 @@ export function AccountAppeals({ restrictions }: { restrictions: readonly Accoun
   if (resource.status === 'failed')
     return (
       <section data-testid="account-appeals">
-        <h3>
+        <h3 className="app-subhead">
           <Copy k="readFailed" />
         </h3>
         <Failure result={resource.failure} retry={reload} />
@@ -88,66 +87,92 @@ export function AccountAppeals({ restrictions }: { restrictions: readonly Accoun
 
   return (
     <section aria-labelledby="account-appeals-title" data-testid="account-appeals">
-      <h3 id="account-appeals-title">
+      <h3 id="account-appeals-title" className="app-subhead">
         <Copy k="title" />
       </h3>
-      <p>
+      <PLine>
         <Copy k="intro" />
-      </p>
+      </PLine>
       {mine.windowDays === null ? (
-        <p data-testid="account-appeals__closed" data-code="identity.appeal_window_unset">
-          <Copy k="windowUnset" /> <small lang="zxx">identity.appeal_window_unset</small>
-        </p>
+        <PLine>
+          <span data-testid="account-appeals__closed" data-code="identity.appeal_window_unset">
+            <Copy k="windowUnset" />{' '}
+            <small className="app-mono" lang="zxx">
+              identity.appeal_window_unset
+            </small>
+          </span>
+        </PLine>
       ) : (
-        <p>
+        <PLine>
           <Copy k="windowDays" params={{ days: String(mine.windowDays) }} />
-        </p>
+        </PLine>
       )}
       {appealable && mine.windowDays !== null && !openOne && (
         <form onSubmit={(e) => void send(e)} data-testid="account-appeals__form" noValidate>
-          <TextAreaField
-            id="appeal-text"
-            name="appeal-text"
-            label={<Copy k="textLabel" />}
-            hint={<Copy k="textHint" params={{ max: String(APPEAL_TEXT_MAX) }} />}
-            maxLength={APPEAL_TEXT_MAX}
-            value={text}
-            onChange={setText}
-            aria-invalid={empty || undefined}
-          />
-          {empty && (
-            <p role="alert">
-              <Copy k="textEmpty" />
-            </p>
-          )}
-          <Button tone="primary" type="submit" disabled={busy}>
-            <Copy k={busy ? 'sending' : 'send'} />
-          </Button>
+          <div className="app-panel__body">
+            <Fields>
+              <TextAreaField
+                label={<Copy k="textLabel" />}
+                hint={<Copy k="textHint" params={{ max: String(APPEAL_TEXT_MAX) }} />}
+                maxLength={APPEAL_TEXT_MAX}
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                bad={empty}
+                aria-invalid={empty || undefined}
+              />
+            </Fields>
+            {empty && (
+              <p className="app-label" role="alert">
+                <Copy k="textEmpty" />
+              </p>
+            )}
+          </div>
+          <PFoot>
+            <Key variant="grey" type="submit" disabled={busy}>
+              <Copy k={busy ? 'sending' : 'send'} />
+            </Key>
+          </PFoot>
         </form>
       )}
       {refusal && (
-        <p role="alert" data-testid="account-appeals__refused" data-code={refusal}>
-          {REFUSALS.has(refusal) ? t(`refused_${refusal}` as never) : t('refusedOther')} <small lang="zxx">{refusal}</small>
-        </p>
+        <PLine>
+          <span role="alert" data-testid="account-appeals__refused" data-code={refusal}>
+            {REFUSALS.has(refusal) ? t(`refused_${refusal}` as never) : t('refusedOther')}{' '}
+            <small className="app-mono" lang="zxx">
+              {refusal}
+            </small>
+          </span>
+        </PLine>
       )}
-      {note && <p role="status">{note}</p>}
+      {note && (
+        <PLine>
+          <span role="status">{note}</span>
+        </PLine>
+      )}
       {mine.appeals.length > 0 && (
         <>
-          <h4>
+          <h4 className="app-subhead">
             <Copy k="listTitle" />
           </h4>
-          <ul data-testid="account-appeals__list">
+          <ul className="app-rows" data-testid="account-appeals__list">
             {mine.appeals.map((a) => (
               <li key={a.id} data-testid="account-appeals__appeal" data-status={a.status} data-reason={a.decision?.reason.code ?? ''}>
-                <strong>{t(`status_${a.status}`)}</strong> <Copy k="submittedAt" params={{ time: stamp(a.submittedAt, timeZone) }} />{' '}
-                {a.decidedAt && <Copy k="decidedAt" params={{ time: stamp(a.decidedAt, timeZone) }} />}
-                {a.decision && (
-                  <span data-testid="account-appeals__decision">
-                    {' '}
-                    {a.decision.reason.text ?? t('decisionUnlisted')}{' '}
-                    {a.decision.reason.guidance && <Copy k="decisionNext" params={{ guidance: a.decision.reason.guidance }} />}
-                  </span>
-                )}
+                <Row
+                  name={<strong>{t(`status_${a.status}`)}</strong>}
+                  sub={
+                    <>
+                      <Copy k="submittedAt" params={{ time: dates.stamp(a.submittedAt, timeZone) }} />{' '}
+                      {a.decidedAt && <Copy k="decidedAt" params={{ time: dates.stamp(a.decidedAt, timeZone) }} />}
+                      {a.decision && (
+                        <span data-testid="account-appeals__decision">
+                          {' '}
+                          {a.decision.reason.text ?? t('decisionUnlisted')}{' '}
+                          {a.decision.reason.guidance && <Copy k="decisionNext" params={{ guidance: a.decision.reason.guidance }} />}
+                        </span>
+                      )}
+                    </>
+                  }
+                />
               </li>
             ))}
           </ul>

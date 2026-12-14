@@ -1,6 +1,5 @@
 import { lazy, Suspense, useState, type ComponentType } from 'react';
-import { Bell } from 'lucide-react';
-import { Button } from '@intafaced/ui/lit';
+import { Icon, Key } from '@intafaced/ui/app';
 import { navigationCopy } from './navigation-copy';
 
 type BellPanel = ComponentType<{ path?: string; openAtStart?: boolean }>;
@@ -13,16 +12,15 @@ export function lazyBell(load: () => Promise<{ default: BellPanel }>) {
     return (
       <Suspense
         fallback={
-          <Button
-            tone="bare"
+          <Key
+            variant="quiet"
             data-testid="tb-bell"
-            className="tb-icon-button tb-bell"
             aria-label={t('Notifications')}
             aria-busy={pressedWhileLoading || undefined}
-            onClick={() => setPressedWhileLoading(true)}
+            onPress={() => setPressedWhileLoading(true)}
           >
-            <Bell size={18} aria-hidden="true" />
-          </Button>
+            <Icon name="bell" small />
+          </Key>
         }
       >
         <Panel path={path} openAtStart={pressedWhileLoading} />

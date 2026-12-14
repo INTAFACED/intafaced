@@ -1,14 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { useSession } from '../session';
+import { IDENTITY_SUB_ACCOUNTS_DELETE, IDENTITY_SUB_ACCOUNTS_DELETE_CHECK } from '@intafaced/contracts/identity-sub-accounts-procedures';
+import { Fields, Key, PFoot, PLine, TextField } from '@intafaced/ui/app';
 import type { ApiResult } from '../../shared/api';
-import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Failure } from './kit-parts';
-import { subAccountDeleteCopy as copy } from './sub-account-delete-copy';
-import { BLOCKER_KEYS, DELETE_REFUSAL_KEYS, deleteStepUp, isSixDigits } from './sub-account-delete';
-import { confirmWithStepUp } from './security-step-up';
-import { IDENTITY_SUB_ACCOUNTS_DELETE_CHECK, IDENTITY_SUB_ACCOUNTS_DELETE } from '@intafaced/contracts/identity-sub-accounts-procedures';
 import { useMounted } from '../../shared/outside';
+import { useResource } from '../../shared/resource';
+import { useSession } from '../session';
+import { Failure } from './kit-parts';
+import { confirmWithStepUp } from './security-step-up';
+import { BLOCKER_KEYS, DELETE_REFUSAL_KEYS, deleteStepUp, isSixDigits } from './sub-account-delete';
+import { subAccountDeleteCopy as copy } from './sub-account-delete-copy';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -65,18 +65,20 @@ export function SubaccountDelete({ subAccountId, onDeleted }: { subAccountId: st
 
   if (!asking) {
     return (
-      <Button tone="quiet" aria-label={`${t('title')} ${subAccountId}`} onClick={() => setAsking(true)}>
-        {t('open')}
-      </Button>
+      <PLine>
+        <Key variant="quiet" aria-label={`${t('title')} ${subAccountId}`} onClick={() => setAsking(true)}>
+          {t('open')}
+        </Key>
+      </PLine>
     );
   }
   const refusal = failure && failure.code ? DELETE_REFUSAL_KEYS[failure.code] : undefined;
   const data = check.resource.status === 'ready' ? check.resource.data : null;
   return (
-    <div role="group" aria-label={t('title')}>
-      <h3>{t('title')}</h3>
-      <p>{t('body')}</p>
-      {check.resource.status === 'loading' && <p className="lt-hint">{t('checking')}</p>}
+    <div className="app-panel__body app-stack app-stack--col" role="group" aria-label={t('title')}>
+      <h3 className="app-head">{t('title')}</h3>
+      <p className="app-label app-t2">{t('body')}</p>
+      {check.resource.status === 'loading' && <p className="app-label app-t2">{t('checking')}</p>}
       {check.resource.status === 'failed' &&
         (check.resource.failure.code && DELETE_REFUSAL_KEYS[check.resource.failure.code] ? (
           <p role="status">{t(DELETE_REFUSAL_KEYS[check.resource.failure.code] as 'refusedCheck')}</p>
@@ -86,13 +88,13 @@ export function SubaccountDelete({ subAccountId, onDeleted }: { subAccountId: st
       {data && (
         <>
           {data.blockers.length === 0 ? (
-            <p>{t('allClear')}</p>
+            <p className="app-label app-t2">{t('allClear')}</p>
           ) : (
             <>
-              <p>{t('stillOpen')}</p>
-              <ul data-testid="security__rows">
+              <p className="app-label app-t2">{t('stillOpen')}</p>
+              <ul className="app-rows" data-testid="security__rows">
                 {data.blockers.map((blocker) => (
-                  <li key={blocker.code} data-testid="security__row">
+                  <li key={blocker.code} className="app-pline" data-testid="security__row">
                     {t((BLOCKER_KEYS[blocker.code] ?? 'blockOther') as 'blockOrder', { count: blocker.count })}
                   </li>
                 ))}
@@ -101,10 +103,10 @@ export function SubaccountDelete({ subAccountId, onDeleted }: { subAccountId: st
           )}
           {data.balances.length > 0 && (
             <>
-              <h3>{t('balancesTitle')}</h3>
-              <ul data-testid="security__rows">
+              <h3 className="app-subhead">{t('balancesTitle')}</h3>
+              <ul className="app-rows" data-testid="security__rows">
                 {data.balances.map((balance) => (
-                  <li key={balance.assetId} data-testid="security__row">
+                  <li key={balance.assetId} className="app-pline" data-testid="security__row">
                     {balance.amount} {balance.assetId}
                   </li>
                 ))}
@@ -112,36 +114,39 @@ export function SubaccountDelete({ subAccountId, onDeleted }: { subAccountId: st
             </>
           )}
           {data.blockers.length === 0 && (
-            <form method="post" onSubmit={submit} noValidate>
-              <h3>{t('confirmTitle')}</h3>
-              <p>{t('confirmBody')}</p>
-              <Field
-                label={t('codeField')}
-                name="delete-code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                required
-                disabled={busy}
-                error={problem ? t('invalidCode') : undefined}
-                data-security-sensitive="true"
-              />
-              <Button type="submit" tone="primary" disabled={busy}>
+            <form className="app-stack app-stack--col" method="post" onSubmit={submit} noValidate>
+              <h3 className="app-head">{t('confirmTitle')}</h3>
+              <p className="app-label app-t2">{t('confirmBody')}</p>
+              <Fields>
+                <TextField
+                  label={t('codeField')}
+                  formName="delete-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  disabled={busy}
+                  bad={problem}
+                  hint={problem ? t('invalidCode') : undefined}
+                  data-security-sensitive="true"
+                />
+              </Fields>
+              <Key type="submit" variant="lime" disabled={busy}>
                 {busy ? t('working') : t('delete')}
-              </Button>
+              </Key>
             </form>
           )}
         </>
       )}
       {failure && (refusal ? <p role="alert">{t(refusal as 'refusedBlocked')}</p> : <Failure result={failure} />)}
-      <div className="lt-actions">
-        <Button tone="quiet" onClick={check.reload}>
+      <PFoot bare>
+        <Key variant="quiet" onClick={check.reload}>
           {t('recheck')}
-        </Button>
-        <Button tone="quiet" disabled={busy} onClick={() => setAsking(false)}>
+        </Key>
+        <Key variant="quiet" disabled={busy} onClick={() => setAsking(false)}>
           {t('cancel')}
-        </Button>
-      </div>
+        </Key>
+      </PFoot>
     </div>
   );
 }

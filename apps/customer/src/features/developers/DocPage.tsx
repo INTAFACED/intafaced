@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
-import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { Column, Icon, PageHead, Panel, PFoot, ToolsPage } from '@intafaced/ui/app';
+import '@intafaced/ui/app/parts-wayin.css';
+import { AppScope } from '../../shared/app-system';
 import { docsCopy } from './developers-docs-copy';
 
 export function DocPage({
@@ -17,30 +19,38 @@ export function DocPage({
 }) {
   const { t } = docsCopy.useCopy();
   return (
-    <div data-testid={`developers-${id}`}>
-      <ReadingTemplate
-        title={title}
-        description={lead}
-        state={{ kind: 'ready' }}
-        body={<div className="lt-stack">{children}</div>}
-        footer={<BackLink label={back ?? t('back')} />}
-      />
-    </div>
+    <AppScope label={title}>
+      <div data-testid={`developers-${id}`} data-room="developers">
+        <ToolsPage label={title}>
+          <PageHead title={title} words={lead} />
+          <Column span={12}>
+            <Panel>
+              <article className="app-article" data-reading-rail="760">
+                <div className="app-stack app-stack--col">{children}</div>
+              </article>
+              <PFoot>
+                <BackLink label={back ?? t('back')} />
+              </PFoot>
+            </Panel>
+          </Column>
+        </ToolsPage>
+      </div>
+    </AppScope>
   );
 }
 
 export function BackLink({ label, href = '/developers' }: { label: string; href?: string }) {
   return (
-    <a className="lt-link lt-link-alone" href={href}>
-      <span className="lt-arrow lt-arrow-back" aria-hidden="true" /> {label}
+    <a className="app-link" href={href}>
+      <Icon name="back" small /> {label}
     </a>
   );
 }
 
 export function GoLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a className="lt-link lt-link-alone" href={href}>
-      {children} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+    <a className="app-link" href={href}>
+      {children} <Icon name="chev" small />
     </a>
   );
 }
