@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
+  BASE_MTIME_SEC,
   CI_PARTS,
   PARTS,
   SHARDS,
@@ -13,6 +16,7 @@ import {
   partInfo,
   scopeArgs,
   shardSlice,
+  syncRustMtimes,
 } from './rust-scope.mjs';
 import { rustScope } from './ci-affected.mjs';
 
@@ -198,4 +202,55 @@ test("ci.yml's Rust matrices run every part, and the Rust job is green only when
   assert.equal(SPLIT.length + 1, PARTS.length);
   const expectedCiParts = SPLIT.reduce((n, c) => n + (SHARDS[c] ?? 1), 0) + 1;
   assert.equal(CI_PARTS.length, expectedCiParts);
+});
+
+// Catches: syncRustMtimes failing to invalidate Cargo on a 1-bit same-length edit, deleted file, or unmanifested legacy cache.
+test('syncRustMtimes restores exact mtimes for unchanged files and fails closed on edits, deletes, and legacy caches', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rust-scope-mtime-'));
+  try {
+    mkdirSync(join(dir, 'crates/svc-a/src'), { recursive: true });
+    mkdirSync(join(dir, 'target/debug/.fingerprint'), { recursive: true });
+    const manifest = join(dir, 'target/debug/.cache-file-hashes.json');
+    const fpDir = join(dir, 'target/debug/.fingerprint');
+    writeFileSync(join(dir, 'Cargo.toml'), '[workspace]\n');
+    writeFileSync(join(dir, 'crates/svc-a/Cargo.toml'), '[package]\nname="a"\n');
+    writeFileSync(join(dir, 'crates/svc-a/src/lib.rs'), 'pub fn f() -> u32 { 1 }\n');
+    const files = ['Cargo.toml', 'crates/svc-a/Cargo.toml', 'crates/svc-a/src/lib.rs'];
+
+    const cold = syncRustMtimes({ root: dir, files, manifestPath: manifest, fingerprintDir: fpDir, nowSec: 1_800_000_000 });
+    assert.equal(cold.failClosed, false);
+    assert.equal(cold.unchanged, 3);
+    assert.equal(Math.trunc(statSync(join(dir, 'crates/svc-a/src/lib.rs')).mtimeMs / 1000), BASE_MTIME_SEC);
+
+    writeFileSync(join(fpDir, 'a.json'), '{}');
+
+    writeFileSync(join(dir, 'crates/svc-a/src/lib.rs'), 'pub fn f() -> u32 { 1 }\n');
+    const unchanged = syncRustMtimes({ root: dir, files, manifestPath: manifest, fingerprintDir: fpDir, nowSec: 1_800_000_100 });
+    assert.equal(unchanged.unchanged, 3);
+    assert.equal(unchanged.changed, 0);
+    assert.equal(Math.trunc(statSync(join(dir, 'crates/svc-a/src/lib.rs')).mtimeMs / 1000), BASE_MTIME_SEC);
+
+    writeFileSync(join(dir, 'crates/svc-a/src/lib.rs'), 'pub fn f() -> u32 { 2 }\n');
+    const edited = syncRustMtimes({ root: dir, files, manifestPath: manifest, fingerprintDir: fpDir, nowSec: 1_800_000_200 });
+    assert.equal(edited.changed, 1);
+    assert.ok(statSync(join(dir, 'crates/svc-a/src/lib.rs')).mtimeMs / 1000 >= 1_800_000_202);
+
+    const removed = syncRustMtimes({
+      root: dir,
+      files: ['Cargo.toml', 'crates/svc-a/Cargo.toml'],
+      manifestPath: manifest,
+      fingerprintDir: fpDir,
+      nowSec: 1_800_000_300,
+    });
+    assert.equal(removed.deleted, 1);
+    assert.ok(statSync(join(dir, 'crates/svc-a/Cargo.toml')).mtimeMs / 1000 >= 1_800_000_302);
+
+    rmSync(manifest);
+    const legacy = syncRustMtimes({ root: dir, files, manifestPath: manifest, fingerprintDir: fpDir, nowSec: 1_800_000_400 });
+    assert.equal(legacy.failClosed, true);
+    assert.equal(legacy.changed, 3);
+    assert.ok(statSync(join(dir, 'Cargo.toml')).mtimeMs / 1000 >= 1_800_000_402);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
