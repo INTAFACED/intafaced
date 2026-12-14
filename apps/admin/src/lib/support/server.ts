@@ -18,6 +18,7 @@ import {
   SUPPORT_DESK_GROUPS_REMOVE_MEMBER,
   SUPPORT_DESK_GROUPS_SAVE,
   SUPPORT_DESK_INTERNAL_NOTE,
+  SUPPORT_DESK_LINK_RECORD,
   SUPPORT_DESK_LIST_KB,
   SUPPORT_DESK_MACRO_APPLY,
   SUPPORT_DESK_MACROS,
@@ -49,6 +50,7 @@ import {
   SUPPORT_DESK_UNPUBLISH_KB,
   SUPPORT_DESK_VIEWS_COUNTS,
 } from '@intafaced/contracts/support-desk-procedures';
+import { SUPPORT_ACCOUNT_FREEZE_RECORDS, SUPPORT_REQUEST_ACCOUNT_FREEZE } from '@intafaced/contracts/support-account-freeze';
 import { SUPPORT_COMMENT, SUPPORT_EVENTS, SUPPORT_GET, SUPPORT_LIST_COMMENTS } from '@intafaced/contracts/support-customer-procedures';
 import {
   founderRecordCall,
@@ -68,6 +70,7 @@ import type {
   SupportLifecycleView,
   SupportMacrosView,
   SupportCustomerView,
+  SupportAccountFreezesView,
   SupportChartsLookupView,
   SupportPropertiesView,
   SupportRatingSummaryView,
@@ -220,7 +223,17 @@ export async function loadCustomerCard(ctx: FounderCallContext, ticketId: string
     asOf: now.toISOString(),
     account: partFrom(account, (a) => a, LABELS),
     orders: partFrom(links, (l) => l.filter((link) => link.kind === 'order').map((link) => link.recordId), LABELS),
+    links: partFrom(links, (l) => l, LABELS),
   };
+}
+
+export async function loadAccountFreezes(
+  ctx: FounderCallContext,
+  ticketId: string,
+  now: Date = new Date(),
+): Promise<SupportAccountFreezesView> {
+  const result = await founderRecordCall(ctx, SUPPORT_ACCOUNT_FREEZE_RECORDS, { ticketId });
+  return { asOf: now.toISOString(), freezes: partFrom(result, (r) => r.records, LABELS) };
 }
 
 export async function loadChartsLookup(
@@ -498,5 +511,13 @@ export async function runSupportAction(ctx: FounderCallContext, request: Support
         baseRevision: request.baseRevision,
         audience: request.audience,
       });
+    case 'link_record':
+      return founderRecordCall(ctx, SUPPORT_DESK_LINK_RECORD, {
+        ticketId: request.ticketId,
+        kind: request.kind,
+        recordId: request.recordId,
+      });
+    case 'account_freeze':
+      return founderRecordCall(ctx, SUPPORT_REQUEST_ACCOUNT_FREEZE, { ticketId: request.ticketId, reason: request.reason });
   }
 }

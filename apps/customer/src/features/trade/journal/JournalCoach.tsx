@@ -152,6 +152,7 @@ function CoachAnswer({ result }: { result: Answered }) {
   const j = result.journal;
   const asset = j.feeAsset ?? '';
   const usd = (v: string | null) => (v === null ? t('unknownNet') : `${displayAmount(v)} ${asset}`.trim());
+  const engineWroteWords = result.engine !== 'sandbox';
   const parts = (value: string, unit: string): readonly FigurePart[] => [
     ...formatNumberToParts(value, language),
     { type: 'literal', value: ' ' },
@@ -193,12 +194,14 @@ function CoachAnswer({ result }: { result: Answered }) {
       <p data-testid="coach-suggest">
         <Copy k="suggest" />
       </p>
-      <p data-testid="coach-words">
-        <Copy k="words" />:{' '}
-        <span lang="und" data-coach-answer="">
-          {result.answer}
-        </span>
-      </p>
+      {engineWroteWords && (
+        <p data-testid="coach-words">
+          <Copy k="words" />:{' '}
+          <span lang="und" data-coach-answer="">
+            {result.answer}
+          </span>
+        </p>
+      )}
       {result.charge.state === 'settled' ? (
         <p data-testid="coach-billed">
           <Copy k="billed" />: <Figure size="body" parts={parts(result.charge.billedAmount, result.assetId)} />
