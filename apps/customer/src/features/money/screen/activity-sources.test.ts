@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillParts, typeOf, venueLines, type SourceLine, type VenueOrderRead } from './activity-sources';
+import { fillParts, perpFillOf, typeOf, venueLines, type SourceLine, type VenueOrderRead } from './activity-sources';
 
 describe('venueLines', () => {
   it('a fill is one trade line with what was paid and the fee, as the venue records them', () => {
@@ -84,10 +84,56 @@ describe('fillParts', () => {
 
   it('J-portfolio-03 #3: a perp order locks margin only the venue knows, so its parts name no hold or release (#15333)', () => {
     const lines = venueLines([{ ...fill('f1', 'sell', '0.001'), symbol: 'BTC-PERP' }], [], 'TEST venue');
+    // A perp sell sells a contract: no coin leaves and no notional comes in (#15941).
     expect(parts(lines, order({ symbol: 'BTC-PERP', side: 'sell', status: 'canceled', locked: '0', lockedAsset: 'USDC' }))).toEqual([
-      ['sold', false, '0.001', 'BTC', 'f1'],
-      ['got', true, '60', 'USDC', 'f1'],
+      ['perp-sell', false, '0.001', 'BTC-PERP', 'f1'],
     ]);
+  });
+
+  it('J-portfolio-03 #1: a perp opening fill is no spot buy: it pays its fee, buys no coin and spends no notional (#15941)', () => {
+    const lines = venueLines(
+      [{ ...fill('sim-fill-2', 'buy', '1', '0.05'), venueClientOrderId: null, symbol: 'XJRN-PERP', price: '100', positionBefore: '0' }],
+      [],
+      'TEST venue',
+    );
+    expect(parts(lines, null)).toEqual([
+      ['perp-buy', true, '1', 'XJRN-PERP', 'sim-fill-2'],
+      ['fee', false, '0.05', 'USDC', 'sim-fill-2'],
+    ]);
+    expect(perpFillOf(lines[0]!)).toEqual({
+      market: 'XJRN-PERP',
+      move: { side: 'long', turn: 'opened' },
+      closing: false,
+      result: null,
+      shown: { amount: '0.05', asset: 'USDC', up: false },
+    });
+  });
+
+  it('a perp closing fill shows what the venue says it made, never the notional (#15941)', () => {
+    const lines = venueLines(
+      [
+        {
+          ...fill('c1', 'sell', '1', '0.05'),
+          venueClientOrderId: null,
+          symbol: 'XJRN-PERP',
+          price: '104',
+          positionBefore: '1',
+          realisedPnl: '4',
+        },
+      ],
+      [],
+      'TEST venue',
+    );
+    expect(perpFillOf(lines[0]!)).toMatchObject({
+      move: { side: 'long', turn: 'closed' },
+      closing: true,
+      result: '4',
+      shown: { amount: '4', asset: 'USDC', up: true },
+    });
+  });
+
+  it('a spot fill is not read as a perp', () => {
+    expect(perpFillOf(venueLines([fill('s1', 'buy', '0.001')], [], 'TEST venue')[0]!)).toBeNull();
   });
 });
 

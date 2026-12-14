@@ -513,9 +513,11 @@ test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": 
   }
   // It suggests a pause or the person's own cool-down rule, and makes no buy or sell call.
   await expect(answer.getByTestId('coach-suggest')).toContainText('take a pause, or set your own cool-down after a loss');
-  await expect(answer.getByTestId('coach-words')).not.toContainText(/\b(buy|sell|long|short)\b/i);
-  // The stub engine's words are labelled TEST, and its 0 bill too.
-  await expect(answer.getByTestId('coach-words').getByTestId('venue-test')).toHaveCount(0);
+  await expect(answer).not.toContainText(/\b(buy|sell|long|short)\b/i);
+  // The stub engine bills 0 with no visible TEST label, and its text (a digest of the question, not words) is never shown as the Coach's (#15943).
+  await expect(answer.getByTestId('coach-words')).toHaveCount(0);
+  await expect(answer).not.toContainText(data.answer);
+  await expect(answer).not.toContainText(/\bTEST\b/);
   await expect(answer.getByTestId('coach-billed')).toContainText(`Billed for this answer: 0 ${data.assetId}`);
   await expect(answer.getByTestId('coach-billed')).not.toContainText('TEST');
 

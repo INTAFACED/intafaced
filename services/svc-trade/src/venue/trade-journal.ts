@@ -394,6 +394,8 @@ export function journalTrade(
   read: {
     readonly candles: readonly VenueCandle[];
     readonly funding: readonly UserVenueFundingPayment[] | null;
+    /** When the person's other fills on this market were made: a minute that holds one is not this trade's alone (#15942). */
+    readonly elsewhere?: readonly Date[];
   } & Partial<RulesContext>,
 ): JournalTradeFigures {
   const { candles, funding } = read;
@@ -435,8 +437,17 @@ export function journalTrade(
   let mae: JournalTradeFigures['excursion']['mae'] = null;
   let mfe: JournalTradeFigures['excursion']['mfe'] = null;
   if (complete) {
-    const low = window.map((c) => c.lowPrice).reduce(min);
-    const high = window.map((c) => c.highPrice).reduce(max);
+    // A minute the trade shares with another of the person's own fills (the one it opened or closed in) holds prints from
+    // outside the trade, so its candle's low and high are not this trade's: there, only the trade's own fills count.
+    const outside = (read.elsewhere ?? []).filter((t) => t.getTime() < openedAt.getTime() || t.getTime() > closedAt.getTime());
+    const shared = new Set(outside.map(bucketOf));
+    const ranges = window.flatMap((c) =>
+      shared.has(c.openAt.getTime())
+        ? trip.parts.filter((p) => bucketOf(p.filledAt) === c.openAt.getTime()).map((p) => [p.price, p.price] as const)
+        : [[c.lowPrice, c.highPrice] as const],
+    );
+    const low = ranges.map(([l]) => l).reduce(min);
+    const high = ranges.map(([, h]) => h).reduce(max);
     const worst = long ? low : high;
     const best = long ? high : low;
     mae = excursion(worst, max(ZERO, long ? sub(entry, worst) : sub(worst, entry)));
@@ -635,8 +646,10 @@ export async function workTradeJournal(
       const warned = openedBy(trip, warnedBy);
       const cooledDown = openedBy(trip, cooledBy);
       const candles = await read;
+      const own = new Set(trip.parts.map((p) => p.fillId));
       const trade = journalTrade(trip, plannedLevels(trip, orders.value, moves), {
         candles,
+        elsewhere: perpFills.filter((f) => f.symbol === trip.symbol && !own.has(f.fillId)).map((f) => f.filledAt),
         funding: funding?.value ?? null,
         warned,
         cooledDown,

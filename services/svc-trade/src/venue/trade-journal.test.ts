@@ -443,6 +443,52 @@ describe('trade journal: every figure of a closed trade, against the hand-worked
     expect(t.disciplined).toEqual({ exit: 'no_plan', exitPrice: null, netPnl: null });
   });
 
+  it("J-portfolio-18 #3: a trade opened in the minute another of the person's trades closed in reads MAE and MFE from its own prints there, never the other trade's (#15942)", () => {
+    const fills = [
+      fill({ fillId: 'x1', symbol: 'XJRL-PERP', side: 'buy', price: a('95'), amount: a('1'), filledAt: at('09:59:30') }),
+      fill({
+        fillId: 'x2',
+        symbol: 'XJRL-PERP',
+        side: 'sell',
+        price: a('90.5'),
+        amount: a('1'),
+        realisedPnl: a('-4.5'),
+        filledAt: at('10:00:07'),
+      }),
+      fill({ fillId: 'y1', symbol: 'XJRL-PERP', side: 'buy', price: a('100'), amount: a('1'), filledAt: at('10:00:11') }),
+      fill({ fillId: 'y2', symbol: 'XJRL-PERP', side: 'buy', price: a('98'), amount: a('1'), filledAt: at('10:00:20') }),
+      fill({
+        fillId: 'y3',
+        symbol: 'XJRL-PERP',
+        side: 'sell',
+        price: a('102'),
+        amount: a('1'),
+        realisedPnl: a('3'),
+        filledAt: at('10:00:30'),
+      }),
+      fill({
+        fillId: 'y4',
+        symbol: 'XJRL-PERP',
+        side: 'sell',
+        price: a('104'),
+        amount: a('1'),
+        realisedPnl: a('5'),
+        filledAt: at('10:00:40'),
+      }),
+    ];
+    const scaled = roundTrips(fills, new Map()).find((t) => t.tradeId === 'y1')!;
+    const candles = [candle('09:59', '95', '95'), candle('10:00', '90.5', '104')];
+    const elsewhere = fills.filter((f) => !f.fillId.startsWith('y')).map((f) => f.filledAt);
+    const t = journalTrade(scaled, { stop: null, target: null }, { candles, funding: [], elsewhere });
+    expect(t.entryPrice).toBe('99');
+    expect(t.excursion).toEqual({
+      interval: '1m',
+      complete: true,
+      mae: { price: '98', perUnit: '1', usd: '2', pct: '1.01' },
+      mfe: { price: '104', perUnit: '5', usd: '10', pct: '5.05' },
+    });
+  });
+
   it('the stop it opened with: unattached, placed before the second fill; one placed after that is not', () => {
     const trip = roundTrips(btcFills, new Map())[0]!;
     expect(plannedLevels(trip, [trigger('BTC-PERP', 'sell', 'stop_loss', '97', at('10:01:00'), null)]).stop).toBe(a('97'));
